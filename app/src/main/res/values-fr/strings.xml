@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Réveillez le PC et lancez son application de streaming.\nUtilisez le même réseau, puis réessayez.</string>
     <string name="pair_pc_ingame">Arrêtez le stream du PC, puis associez de nouveau.</string>
     <string name="pair_pairing_title">Associer au PC</string>
-    <string name="pair_pairing_help">Sur le PC, ouvrez l’interface web de l’application de streaming et cherchez la demande d’association.</string>
     <string name="pair_incorrect_pin">Code PIN refusé. Relancez l’association et saisissez le nouveau code PIN sur le PC.</string>
     <string name="pair_fail">Le PC a mis fin à l’association, par exemple parce que le code PIN n’a pas été saisi à temps. Relancez l’association et saisissez le nouveau code PIN sur le PC.</string>
     <string name="pair_already_in_progress">Une autre demande d’association est en attente. Terminez-la sur le PC ou attendez qu’elle expire, puis réessayez.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Fluidité, image, son et commandes</string>
     <string name="summary_simple_hdr">Active des hautes lumières plus éclatantes et des couleurs plus riches sur les écrans HDR. Auto active le HDR uniquement si votre écran, le décodeur et le PC le prennent en charge.</string>
     <string name="home_setup_title">Tout est prêt</string>
-    <string name="home_setup_codec_auto">codec choisi au démarrage du stream</string>
     <string name="home_setup_dismiss">Ignorer</string>
     <string name="help_loading_error">Impossible d’ouvrir l’aide sans WebView ni navigateur.</string>
     <string name="summary_hdr_shield_firmware_update">Mettez à jour le micrologiciel de votre NVIDIA SHIELD Android TV pour activer le HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Paquet de réveil envoyé à %1$s</string>
     <string name="widget_config_title">Configurer le widget PC</string>
     <string name="widget_config_empty">Associez d’abord un PC dans Nightjar avant d’ajouter ce widget.</string>
-    <string name="pc_list_not_seen_hint">PC introuvable ? Vérifiez que les deux appareils sont sur le même réseau ou choisissez Ajouter un PC.</string>
     <string name="widget_config_prompt">Choisissez un PC associé à épingler sur votre écran d’accueil :</string>
     <string name="widget_quick_app_none">Reprendre le jeu en cours ou ouvrir la bibliothèque</string>
     <string name="widget_config_pick_app_title">Choisir l\'action de lancement rapide</string>

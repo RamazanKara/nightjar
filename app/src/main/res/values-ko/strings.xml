@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">PC를 절전 해제하고 스트리밍 앱을 실행하세요.\n같은 네트워크를 사용한 후 다시 시도하세요.</string>
     <string name="pair_pc_ingame">PC의 스트림을 중지한 후 다시 페어링하세요.</string>
     <string name="pair_pairing_title">PC와 페어링</string>
-    <string name="pair_pairing_help">PC에서 스트리밍 앱의 웹 UI를 열고 페어링 요청을 찾으세요.</string>
     <string name="pair_incorrect_pin">PIN이 거부되었습니다. 페어링을 다시 시작하고 PC에 새 PIN을 입력하세요.</string>
     <string name="pair_fail">PIN을 제시간에 입력하지 않는 등의 이유로 PC가 페어링을 끝냈습니다. 페어링을 다시 시작하고 새 PIN을 PC에 입력하세요.</string>
     <string name="pair_already_in_progress">다른 페어링 요청이 대기 중입니다. PC에서 완료하거나 요청이 만료될 때까지 기다린 후 다시 시도하세요.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">부드러움, 화면, 소리 및 조작</string>
     <string name="summary_simple_hdr">HDR 디스플레이에서 더 밝은 하이라이트와 풍부한 색상을 표시합니다. 자동은 화면, 디코더, PC가 모두 지원할 때만 HDR을 켭니다.</string>
     <string name="home_setup_title">모든 준비가 끝났습니다</string>
-    <string name="home_setup_codec_auto">코덱은 스트림 시작 시 선택</string>
     <string name="home_setup_dismiss">닫기</string>
     <string name="help_loading_error">WebView 또는 브라우저가 없어 도움말을 열 수 없습니다.</string>
     <string name="summary_hdr_shield_firmware_update">HDR을 사용하려면 NVIDIA SHIELD Android TV의 펌웨어를 업데이트하세요</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">%1$s에 깨우기 패킷을 보냈습니다</string>
     <string name="widget_config_title">PC 위젯 설정</string>
     <string name="widget_config_empty">이 위젯을 추가하기 전에 먼저 Nightjar에서 PC를 페어링하세요.</string>
-    <string name="pc_list_not_seen_hint">PC가 보이지 않나요? 두 기기가 같은 네트워크에 있는지 확인하거나 PC 추가를 선택하세요.</string>
     <string name="widget_config_prompt">홈 화면에 고정할 페어링된 PC를 선택하세요:</string>
     <string name="widget_quick_app_none">실행 중인 게임 재개 또는 라이브러리 열기</string>
     <string name="widget_config_pick_app_title">빠른 실행 동작 선택</string>

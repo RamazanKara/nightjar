@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">この PC 用にカスタマイズ</string>
     <string name="pc_menu_resume_game">%1$s を再開</string>
     <string name="pc_menu_quit_game">%1$s を終了</string>
-    <string name="discovery_still_looking">PC がまだ見つかりません。PC には Apollo、Rubylight、Sunshine、Vibepollo などの無料のストリーミングアプリが必要です。アプリが起動していて、両方のデバイスが同じネットワークにあるか確認してください。</string>
     <string name="pc_settings_wake_needs_mac">PC の電源を入れて接続し、PC の Wake-on-LAN 設定を確認してください。</string>
     <string name="host_wake_needs_mac">PC の電源が入っているときに接続すると、Nightjar がウェイク用のアドレスを取得できます。</string>
     <string name="first_run_none">PC がまだ見つかりません</string>

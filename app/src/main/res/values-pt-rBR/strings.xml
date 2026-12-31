@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Desperte o PC e inicie o app de transmissão dele.\nUse a mesma rede e tente novamente.</string>
     <string name="pair_pc_ingame">Pare a transmissão do PC e pareie novamente.</string>
     <string name="pair_pairing_title">Parear com o PC</string>
-    <string name="pair_pairing_help">No PC, abra a interface web do app de transmissão e procure a solicitação de pareamento.</string>
     <string name="pair_incorrect_pin">PIN recusado. Reinicie o pareamento e digite o novo PIN no PC.</string>
     <string name="pair_fail">O PC encerrou o pareamento, por exemplo porque o PIN não foi inserido a tempo. Inicie o pareamento de novo e insira o novo PIN no PC.</string>
     <string name="pair_already_in_progress">Há outra solicitação de pareamento pendente. Conclua o pareamento no PC ou aguarde a solicitação expirar e tente novamente.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Fluidez, imagem, som e controles</string>
     <string name="summary_simple_hdr">Ativa realces mais brilhantes e cores mais ricas em telas HDR. Automático liga o HDR apenas quando sua tela, decodificador e PC suportam.</string>
     <string name="home_setup_title">Tudo pronto</string>
-    <string name="home_setup_codec_auto">codec escolhido ao iniciar a transmissão</string>
     <string name="home_setup_dismiss">Dispensar</string>
     <string name="help_loading_error">Não é possível abrir a ajuda sem o WebView ou um navegador.</string>
     <string name="summary_hdr_shield_firmware_update">Atualize o firmware da sua NVIDIA SHIELD Android TV para ativar o HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Pacote de ativação enviado para %1$s</string>
     <string name="widget_config_title">Configurar widget do PC</string>
     <string name="widget_config_empty">Pareie um PC no Nightjar antes de adicionar este widget.</string>
-    <string name="pc_list_not_seen_hint">Não vê o PC? Confira se os dois dispositivos estão na mesma rede ou selecione Adicionar PC.</string>
     <string name="widget_config_prompt">Escolha um PC pareado para fixar na tela inicial:</string>
     <string name="widget_quick_app_none">Retomar jogo em execução ou abrir biblioteca</string>
     <string name="widget_config_pick_app_title">Escolher ação de início rápido</string>

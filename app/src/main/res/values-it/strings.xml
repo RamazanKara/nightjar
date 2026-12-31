@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Riattiva il PC e avvia la sua app di streaming.\nUsa la stessa rete, poi riprova.</string>
     <string name="pair_pc_ingame">Interrompi lo stream del PC, poi accoppia di nuovo.</string>
     <string name="pair_pairing_title">Accoppia con il PC</string>
-    <string name="pair_pairing_help">Sul PC, apri l’interfaccia web dell’app di streaming e cerca la richiesta di accoppiamento.</string>
     <string name="pair_incorrect_pin">PIN rifiutato. Riavvia l’accoppiamento e inserisci il nuovo PIN sul PC.</string>
     <string name="pair_fail">Il PC ha interrotto l’accoppiamento, ad esempio perché il PIN non è stato inserito in tempo. Avvia di nuovo l’accoppiamento e inserisci il nuovo PIN sul PC.</string>
     <string name="pair_already_in_progress">C’è un’altra richiesta di accoppiamento in sospeso. Completala sul PC o attendi che scada, poi riprova.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Fluidità, immagine, audio e comandi</string>
     <string name="summary_simple_hdr">Attiva alte luci più brillanti e colori più ricchi sui display HDR. Auto attiva l’HDR solo quando schermo, decoder e PC lo supportano.</string>
     <string name="home_setup_title">È tutto pronto</string>
-    <string name="home_setup_codec_auto">codec scelto all’avvio dello stream</string>
     <string name="home_setup_dismiss">Ignora</string>
     <string name="help_loading_error">Impossibile aprire la guida senza WebView o un browser.</string>
     <string name="summary_hdr_shield_firmware_update">Aggiorna il firmware del tuo NVIDIA SHIELD Android TV per abilitare l’HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Pacchetto di riattivazione inviato a %1$s</string>
     <string name="widget_config_title">Configura widget PC</string>
     <string name="widget_config_empty">Abbina prima un PC in Nightjar prima di aggiungere questo widget.</string>
-    <string name="pc_list_not_seen_hint">Non vedi il PC? Verifica che i dispositivi siano sulla stessa rete o scegli Aggiungi PC.</string>
     <string name="widget_config_prompt">Scegli un PC accoppiato da aggiungere alla schermata Home:</string>
     <string name="widget_quick_app_none">Riprendi il gioco in corso o apri la libreria</string>
     <string name="widget_config_pick_app_title">Scegli azione di avvio rapido</string>

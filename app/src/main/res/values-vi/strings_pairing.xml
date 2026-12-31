@@ -7,14 +7,12 @@
     <string name="pair_otp_invalid_pin">Nhập mã PIN bốn chữ số từ PC.</string>
     <string name="pair_otp_invalid_passphrase">Nhập cụm mật khẩu của PC (ít nhất bốn ký tự).</string>
     <string name="guide_title">Kết nối với PC của bạn</string>
-    <string name="guide_text">Cài đặt và mở một ứng dụng stream tương thích Moonlight trên PC. Chọn PC trong Nightjar, rồi nhập mã PIN vào ứng dụng trên PC.</string>
     <string name="guide_done">Đã hiểu</string>
     <string name="guide_troubleshooting">Trợ giúp</string>
     <string name="pair_guide_devices">Không thấy thông báo? Hãy mở ứng dụng stream trên đó rồi chọn “Thiết bị”.</string>
     <string name="pair_guide_generic">Không thấy thông báo? Hãy mở trang web của ứng dụng stream trên đó rồi chọn “PIN”.</string>
     <string name="pair_guide_enter">Trên PC vừa hiện một thông báo về thiết bị này. Hãy nhấp vào đó và nhập mã PIN ở trên.</string>
     <string name="pair_success_named">Đã ghép đôi với %1$s</string>
-    <string name="discovery_start">Mở ứng dụng stream trên PC và kết nối cả hai thiết bị với cùng một mạng.</string>
     <string name="pair_guide_enter_named">Trên PC vừa hiện một thông báo về %1$s. Hãy nhấp vào đó và nhập mã PIN ở trên.</string>
     <string name="guide_app">Cài đặt ứng dụng trên PC</string>
     <string name="guide_pair">Chọn PC của bạn rồi chọn “Ghép đôi”. Nightjar hiện mã PIN; hãy nhập mã đó trên PC.</string>

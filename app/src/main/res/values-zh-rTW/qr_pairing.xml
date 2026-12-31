@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">掃描 QR 碼</string>
-    <string name="addpc_scan_code">掃描配對碼</string>
     <string name="addpc_qr_hint">在電腦的「裝置」頁面上顯示配對 QR 碼並掃描，即可一次完成新增與配對。</string>
     <string name="addpc_qr_invalid">電腦需要顯示新的配對碼。</string>
     <string name="addpc_link_ended">此畫面尚未完成操作，Android 就將其重新啟動了。如果清單中沒有該電腦，請重新開啟連結或掃描新的 QR 碼。</string>

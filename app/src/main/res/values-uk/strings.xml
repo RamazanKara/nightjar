@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Розбудіть ПК і запустіть на ньому застосунок для трансляції.\nПідключіться до тієї самої мережі й спробуйте ще раз.</string>
     <string name="pair_pc_ingame">Зупиніть трансляцію на ПК, а потім виконайте сполучення знову.</string>
     <string name="pair_pairing_title">Сполучення з ПК</string>
-    <string name="pair_pairing_help">На ПК відкрийте вебінтерфейс застосунку для трансляції та знайдіть запит на сполучення.</string>
     <string name="pair_incorrect_pin">PIN-код відхилено. Почніть сполучення знову та введіть новий PIN-код на ПК.</string>
     <string name="pair_fail">ПК перервав сполучення, наприклад тому, що PIN-код не було введено вчасно. Почніть сполучення знову й введіть новий PIN-код на ПК.</string>
     <string name="pair_already_in_progress">Інший запит на сполучення ще чекає. Завершіть його на ПК або зачекайте, доки мине термін його дії, і повторіть спробу.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Плавність, зображення, звук і керування</string>
     <string name="summary_simple_hdr">Вмикає яскравіші світлі ділянки та насиченіші кольори на екранах HDR. Авто вмикає HDR лише за підтримки екрана, декодера та ПК.</string>
     <string name="home_setup_title">Усе готово</string>
-    <string name="home_setup_codec_auto">кодек обирається під час запуску стриму</string>
     <string name="home_setup_dismiss">Сховати</string>
     <string name="help_loading_error">Неможливо відкрити довідку без WebView або браузера.</string>
     <string name="summary_hdr_shield_firmware_update">Оновіть прошивку NVIDIA SHIELD Android TV, щоб увімкнути HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Пакет пробудження надіслано на %1$s</string>
     <string name="widget_config_title">Налаштування віджета ПК</string>
     <string name="widget_config_empty">Спочатку спаруйте ПК у Nightjar, перш ніж додавати цей віджет.</string>
-    <string name="pc_list_not_seen_hint">Не бачите ПК? Перевірте, чи обидва пристрої в одній мережі, або виберіть «Додати ПК».</string>
     <string name="widget_config_prompt">Виберіть спарований ПК для закріплення на головному екрані:</string>
     <string name="widget_quick_app_none">Продовжити запущену гру або відкрити бібліотеку</string>
     <string name="widget_config_pick_app_title">Виберіть дію швидкого запуску</string>

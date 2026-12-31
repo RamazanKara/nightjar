@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="addpc_scan_qr">扫描二维码</string>
-    <string name="addpc_scan_code">扫描配对码</string>
     <string name="addpc_qr_hint">在电脑网页界面的“设备”页面上显示配对二维码并扫描，即可一次性添加电脑并完成配对。</string>
     <string name="addpc_qr_invalid">电脑需要显示新的配对码。</string>
     <string name="addpc_link_ended">此屏幕尚未完成操作，Android 就将其重新启动了。如果列表中没有该电脑，请重新打开链接或扫描新的 QR 码。</string>

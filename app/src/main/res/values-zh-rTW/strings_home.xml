@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">為這部電腦自訂</string>
     <string name="pc_menu_resume_game">繼續 %1$s</string>
     <string name="pc_menu_quit_game">結束 %1$s</string>
-    <string name="discovery_still_looking">尚未找到電腦。電腦上需要安裝免費的串流應用程式，例如 Apollo、Rubylight、Sunshine 或 Vibepollo。請確認應用程式正在執行，且兩部裝置在同一個網路。</string>
     <string name="pc_settings_wake_needs_mac">請在電腦開機時連線一次，然後檢查電腦上的 Wake-on-LAN 設定。</string>
     <string name="host_wake_needs_mac">在電腦開機時連線，讓 Nightjar 取得喚醒位址。</string>
     <string name="first_run_none">尚未找到電腦</string>

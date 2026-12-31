@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">Tùy chỉnh cho PC này</string>
     <string name="pc_menu_resume_game">Tiếp tục %1$s</string>
     <string name="pc_menu_quit_game">Thoát %1$s</string>
-    <string name="discovery_still_looking">Chưa tìm thấy PC nào. PC cần một ứng dụng stream miễn phí, chẳng hạn Apollo, Rubylight, Sunshine hoặc Vibepollo. Hãy kiểm tra xem ứng dụng có đang chạy và hai thiết bị có cùng mạng hay không.</string>
     <string name="pc_settings_wake_needs_mac">Kết nối khi PC đang bật, sau đó kiểm tra Wake-on-LAN trên PC.</string>
     <string name="host_wake_needs_mac">Kết nối khi PC đang bật để Nightjar có thể lấy địa chỉ đánh thức máy.</string>
     <string name="first_run_none">Chưa tìm thấy PC nào</string>

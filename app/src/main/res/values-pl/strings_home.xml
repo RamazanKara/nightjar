@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">Dostosuj dla tego komputera</string>
     <string name="pc_menu_resume_game">Wznów: %1$s</string>
     <string name="pc_menu_quit_game">Zamknij: %1$s</string>
-    <string name="discovery_still_looking">Nie znaleziono jeszcze komputera. Komputer potrzebuje bezpłatnej aplikacji do strumieniowania, np. Apollo, Rubylight, Sunshine lub Vibepollo. Sprawdź, czy jest uruchomiona i czy oba urządzenia są w tej samej sieci.</string>
     <string name="pc_settings_wake_needs_mac">Połącz się z włączonym komputerem i sprawdź na nim ustawienia Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Połącz się z włączonym komputerem, aby Nightjar mógł zapisać jego adres do wybudzania.</string>
     <string name="first_run_none">Nie znaleziono jeszcze komputera</string>

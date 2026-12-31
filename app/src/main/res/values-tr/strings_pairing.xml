@@ -7,14 +7,12 @@
     <string name="pair_otp_invalid_pin">Bilgisayardaki dört haneli PIN’i girin.</string>
     <string name="pair_otp_invalid_passphrase">Bilgisayarın parolasını girin (en az dört karakter).</string>
     <string name="guide_title">Bilgisayarınıza bağlanın</string>
-    <string name="guide_text">Bilgisayarınıza Moonlight uyumlu bir yayın uygulaması yükleyip başlatın. Nightjar’da bilgisayarı seçip PIN’i bilgisayardaki uygulamaya girin.</string>
     <string name="guide_done">Anladım</string>
     <string name="guide_troubleshooting">Yardım</string>
     <string name="pair_guide_devices">Mesaj yok mu? Orada yayın uygulamasını açıp “Cihazlar” seçeneğini belirleyin.</string>
     <string name="pair_guide_generic">Mesaj yok mu? Orada yayın uygulamasının web sayfasını açıp “PIN” seçeneğini belirleyin.</string>
     <string name="pair_guide_enter">Bilgisayarda bu cihazla ilgili bir mesaj belirdi. Mesaja tıklayıp yukarıdaki PIN’i girin.</string>
     <string name="pair_success_named">%1$s ile eşleştirildi</string>
-    <string name="discovery_start">Bilgisayarınızda yayın uygulamasını başlatın ve iki cihazı aynı ağa bağlayın.</string>
     <string name="pair_guide_enter_named">Bilgisayarda %1$s ile ilgili bir mesaj belirdi. Mesaja tıklayıp yukarıdaki PIN’i girin.</string>
     <string name="guide_app">Bilgisayar uygulamasını kurun</string>
     <string name="guide_pair">Bilgisayarınızı seçip “Eşleştir”e basın. Nightjar bir PIN gösterir; onu bilgisayarda girin.</string>

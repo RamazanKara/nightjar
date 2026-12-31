@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Wybudź komputer i uruchom na nim aplikację do strumieniowania.\nUżyj tej samej sieci, a potem spróbuj ponownie.</string>
     <string name="pair_pc_ingame">Zatrzymaj strumień na komputerze, a potem sparuj ponownie.</string>
     <string name="pair_pairing_title">Parowanie z komputerem</string>
-    <string name="pair_pairing_help">Na komputerze otwórz interfejs WWW aplikacji do strumieniowania i znajdź prośbę o sparowanie.</string>
     <string name="pair_incorrect_pin">PIN został odrzucony. Rozpocznij parowanie ponownie i wpisz nowy PIN na komputerze.</string>
     <string name="pair_fail">Komputer zakończył parowanie, na przykład dlatego, że kod PIN nie został wpisany na czas. Rozpocznij parowanie ponownie i wpisz nowy kod PIN na komputerze.</string>
     <string name="pair_already_in_progress">Inna prośba o sparowanie oczekuje na zatwierdzenie. Dokończ parowanie na komputerze lub poczekaj, aż prośba wygaśnie, i spróbuj ponownie.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Płynność, obraz, dźwięk i sterowanie</string>
     <string name="summary_simple_hdr">Włącza jaśniejsze światła i bogatsze kolory na ekranach HDR. Automatycznie włącza HDR tylko wtedy, gdy ekran, dekoder i komputer go obsługują.</string>
     <string name="home_setup_title">Wszystko gotowe</string>
-    <string name="home_setup_codec_auto">kodek wybierany przy starcie strumienia</string>
     <string name="home_setup_dismiss">Odrzuć</string>
     <string name="help_loading_error">Nie można otworzyć pomocy bez komponentu WebView lub przeglądarki.</string>
     <string name="summary_hdr_shield_firmware_update">Zaktualizuj oprogramowanie układowe urządzenia NVIDIA SHIELD Android TV, aby włączyć HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Wysłano pakiet wybudzania do %1$s</string>
     <string name="widget_config_title">Konfiguruj widżet komputera</string>
     <string name="widget_config_empty">Najpierw sparuj PC w Nightjar przed dodaniem tego widżetu.</string>
-    <string name="pc_list_not_seen_hint">Nie widzisz komputera? Sprawdź, czy oba urządzenia są w tej samej sieci, lub wybierz Dodaj komputer.</string>
     <string name="widget_config_prompt">Wybierz sparowany komputer do przypięcia na ekranie głównym:</string>
     <string name="widget_quick_app_none">Wznów uruchomioną grę lub otwórz bibliotekę</string>
     <string name="widget_config_pick_app_title">Wybierz akcję szybkiego uruchomienia</string>

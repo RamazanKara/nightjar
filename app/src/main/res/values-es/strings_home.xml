@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">Personalizar para este PC</string>
     <string name="pc_menu_resume_game">Reanudar %1$s</string>
     <string name="pc_menu_quit_game">Cerrar %1$s</string>
-    <string name="discovery_still_looking">Aún no se ha encontrado ningún PC. El PC necesita una aplicación de transmisión gratuita, como Apollo, Rubylight, Sunshine o Vibepollo. Comprueba que está en ejecución y que ambos dispositivos están en la misma red.</string>
     <string name="pc_settings_wake_needs_mac">Conéctate con el PC encendido y luego comprueba Wake-on-LAN en el PC.</string>
     <string name="host_wake_needs_mac">Conéctate con el PC encendido para que Nightjar guarde la dirección de activación.</string>
     <string name="first_run_none">Aún no se ha encontrado ningún PC</string>

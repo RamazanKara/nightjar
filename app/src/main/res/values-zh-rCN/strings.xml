@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">请唤醒电脑并启动其串流应用。\n使用同一网络，然后重试。</string>
     <string name="pair_pc_ingame">请停止电脑的串流，然后重新配对。</string>
     <string name="pair_pairing_title">与电脑配对</string>
-    <string name="pair_pairing_help">在电脑上打开串流应用的网页界面，找到配对请求。</string>
     <string name="pair_incorrect_pin">PIN 码被拒绝。请重新开始配对并在电脑上输入新的 PIN 码。</string>
     <string name="pair_fail">电脑结束了配对，例如因为没有及时输入 PIN 码。请重新开始配对，并在电脑上输入新的 PIN 码。</string>
     <string name="pair_already_in_progress">另一个配对请求正在等待处理。请在电脑上完成配对，或等待请求过期后再试。</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">流畅度、画面、声音和操控</string>
     <string name="summary_simple_hdr">在 HDR 显示器上呈现更明亮的高光和更丰富的色彩。自动仅在屏幕、解码器和电脑全部支持时启用 HDR。</string>
     <string name="home_setup_title">一切就绪</string>
-    <string name="home_setup_codec_auto">编解码器在串流开始时选择</string>
     <string name="home_setup_dismiss">关闭</string>
     <string name="help_loading_error">没有 WebView 或浏览器，无法打开帮助。</string>
     <string name="summary_hdr_shield_firmware_update">更新 NVIDIA SHIELD Android TV 上的固件以启用 HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">已向 %1$s 发送唤醒数据包</string>
     <string name="widget_config_title">配置电脑小组件</string>
     <string name="widget_config_empty">添加此小组件前，请先在 Nightjar 中配对一台电脑。</string>
-    <string name="pc_list_not_seen_hint">看不到电脑？请确认两台设备在同一网络中，或选择“添加电脑”。</string>
     <string name="widget_config_prompt">选择要固定到主屏幕的已配对电脑：</string>
     <string name="widget_quick_app_none">继续运行中的游戏或打开游戏库</string>
     <string name="widget_config_pick_app_title">选择快速启动操作</string>

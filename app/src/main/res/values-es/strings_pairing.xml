@@ -7,14 +7,12 @@
     <string name="pair_otp_invalid_pin">Introduce el PIN de cuatro dígitos del PC.</string>
     <string name="pair_otp_invalid_passphrase">Introduce la frase de contraseña del PC (al menos cuatro caracteres).</string>
     <string name="guide_title">Conectar con tu PC</string>
-    <string name="guide_text">Instala y abre en el PC una aplicación de transmisión compatible con Moonlight. Elige el PC en Nightjar e introduce el PIN en la aplicación del PC.</string>
     <string name="guide_done">Entendido</string>
     <string name="guide_troubleshooting">Ayuda</string>
     <string name="pair_guide_devices">¿No hay ningún aviso? Abre allí la aplicación de transmisión y selecciona «Dispositivos».</string>
     <string name="pair_guide_generic">¿No hay ningún aviso? Abre allí la página web de la aplicación de transmisión y selecciona «PIN».</string>
     <string name="pair_guide_enter">En el PC ha aparecido un aviso sobre este dispositivo. Haz clic en él e introduce el PIN de arriba.</string>
     <string name="pair_success_named">Vinculado con %1$s</string>
-    <string name="discovery_start">Abre la aplicación de transmisión en el PC y conecta ambos dispositivos a la misma red.</string>
     <string name="pair_guide_enter_named">En el PC ha aparecido un aviso sobre %1$s. Haz clic en él e introduce el PIN de arriba.</string>
     <string name="guide_app">Instala la aplicación del PC</string>
     <string name="guide_pair">Elige tu PC y luego «Vincular». Nightjar muestra un PIN; introdúcelo en el PC.</string>

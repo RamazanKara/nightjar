@@ -52,7 +52,6 @@
     <string name="pair_pc_offline">Wake the PC and start its streaming app.\nUse the same network, then retry.</string>
     <string name="pair_pc_ingame">Stop the PC’s stream, then pair again.</string>
     <string name="pair_pairing_title">Pair with PC</string>
-    <string name="pair_pairing_help">On the PC, open the streaming app’s web interface and look for the pairing request.</string>
     <string name="pair_incorrect_pin">PIN rejected. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_fail">The PC ended the pairing, for example because the PIN was not entered in time. Start pairing again and enter the new PIN on the PC.</string>
     <string name="pair_unverified">The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.</string>
@@ -594,7 +593,6 @@
     <string name="game_info_credits">Artwork from SteamGridDB. Game facts from IGDB.com.</string>
     <!-- Home, after the first pairing: what the automatic settings will use for this device and that PC. -->
     <string name="home_setup_title">Everything is ready</string>
-    <string name="home_setup_codec_auto">codec chosen when the stream starts</string>
     <string name="home_setup_dismiss">Dismiss</string>
     <string name="full_range_vulkan_switched">The decoder dropped full color range. Switched to Vulkan to keep black levels right.</string>
     <string name="full_range_vulkan_unavailable">This device can’t show the full color range, so dark areas may look different.</string>
@@ -768,7 +766,6 @@
     <string name="widget_wake_sent">Wake packet sent to %1$s</string>
     <string name="widget_config_title">Configure PC widget</string>
     <string name="widget_config_empty">Pair a PC in Nightjar first before adding this widget.</string>
-    <string name="pc_list_not_seen_hint">Can’t see your PC? Check both devices are on the same network or choose Add PC.</string>
     <string name="widget_config_prompt">Choose a paired PC to pin on your home screen:</string>
     <string name="widget_quick_app_none">Resume running game or open library</string>
     <string name="widget_config_pick_app_title">Choose Quick Launch action</string>

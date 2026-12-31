@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">PC をウェイクしてストリーミングアプリを起動してください。\n同じネットワークに接続してから再試行してください。</string>
     <string name="pair_pc_ingame">PC のストリームを停止してから、もう一度ペアリングしてください。</string>
     <string name="pair_pairing_title">PC とペアリング</string>
-    <string name="pair_pairing_help">PC でストリーミングアプリのウェブ UI を開き、ペアリング要求を確認してください。</string>
     <string name="pair_incorrect_pin">PIN が拒否されました。もう一度ペアリングを開始し、新しい PIN を PC に入力してください。</string>
     <string name="pair_fail">PIN が時間内に入力されなかったなどの理由で、PC がペアリングを終了しました。もう一度ペアリングを始め、新しい PIN を PC に入力してください。</string>
     <string name="pair_already_in_progress">別のペアリング要求が保留中です。PC で完了するか、有効期限が切れるのを待ってから、もう一度お試しください。</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">滑らかさ、映像、サウンド、操作</string>
     <string name="summary_simple_hdr">HDR ディスプレイでより明るいハイライトと豊かな色彩を有効にします。自動は画面・デコーダー・PC のすべてが対応している時のみ HDR をオンにします。</string>
     <string name="home_setup_title">準備ができました</string>
-    <string name="home_setup_codec_auto">コーデックはストリーム開始時に選択</string>
     <string name="home_setup_dismiss">閉じる</string>
     <string name="help_loading_error">WebView またはブラウザーがないためヘルプを開けません。</string>
     <string name="summary_hdr_shield_firmware_update">HDR を有効にするには NVIDIA SHIELD Android TV のファームウェアを更新してください</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">%1$s に Wake-on-LAN パケットを送信しました</string>
     <string name="widget_config_title">PCウィジェットを設定</string>
     <string name="widget_config_empty">このウィジェットを追加する前に、NightjarでPCをペアリングしてください。</string>
-    <string name="pc_list_not_seen_hint">PC が見つからない場合は、両方のデバイスが同じネットワークにあることを確認するか、「PC を追加」を選んでください。</string>
     <string name="widget_config_prompt">ホーム画面にピン留めするペアリング済みの PC を選択してください：</string>
     <string name="widget_quick_app_none">実行中のゲームを再開またはライブラリを開く</string>
     <string name="widget_config_pick_app_title">クイック起動の動作を選択</string>

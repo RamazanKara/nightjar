@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Bilgisayarı uyandırın ve üzerindeki yayın uygulamasını başlatın.\nAynı ağı kullanıp tekrar deneyin.</string>
     <string name="pair_pc_ingame">Bilgisayardaki yayını durdurun, ardından yeniden eşleştirin.</string>
     <string name="pair_pairing_title">Bilgisayarla eşleştir</string>
-    <string name="pair_pairing_help">Bilgisayarda yayın uygulamasının web arayüzünü açıp eşleştirme isteğini bulun.</string>
     <string name="pair_incorrect_pin">PIN reddedildi. Eşleştirmeyi yeniden başlatıp yeni PIN’i bilgisayarda girin.</string>
     <string name="pair_fail">Bilgisayar eşleştirmeyi sonlandırdı; örneğin PIN zamanında girilmedi. Eşleştirmeyi yeniden başlatın ve yeni PIN’i bilgisayara girin.</string>
     <string name="pair_already_in_progress">Başka bir eşleştirme isteği bekliyor. Bilgisayarda işlemi tamamlayın veya isteğin süresinin dolmasını bekleyip tekrar deneyin.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Akıcılık, görüntü, ses ve kontroller</string>
     <string name="summary_simple_hdr">HDR ekranlarda daha parlak vurgular ve daha zengin renkler sağlar. Otomatik, HDR\'yi yalnızca ekranınız, kod çözücünüz ve bilgisayarınız destekliyorsa açar.</string>
     <string name="home_setup_title">Her şey hazır</string>
-    <string name="home_setup_codec_auto">kodek yayın başlarken seçilir</string>
     <string name="home_setup_dismiss">Kapat</string>
     <string name="help_loading_error">WebView veya tarayıcı olmadan yardım açılamıyor.</string>
     <string name="summary_hdr_shield_firmware_update">HDR’yi etkinleştirmek için NVIDIA SHIELD Android TV’nizin ürün yazılımını güncelleyin</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">%1$s için uyandırma paketi gönderildi</string>
     <string name="widget_config_title">Bilgisayar widget\'ını yapılandır</string>
     <string name="widget_config_empty">Bu widget\'ı eklemeden önce Nightjar\'da bir bilgisayar eşleştirin.</string>
-    <string name="pc_list_not_seen_hint">Bilgisayar görünmüyor mu? İki cihazın aynı ağda olduğunu kontrol edin veya Bilgisayar ekle’yi seçin.</string>
     <string name="widget_config_prompt">Ana ekrana sabitlemek için eşleştirilmiş bir bilgisayar seçin:</string>
     <string name="widget_quick_app_none">Çalışan oyunu sürdür veya kitaplığı aç</string>
     <string name="widget_config_pick_app_title">Hızlı Başlat eylemini seçin</string>

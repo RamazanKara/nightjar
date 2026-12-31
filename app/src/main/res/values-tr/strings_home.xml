@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">Bu bilgisayar için özelleştir</string>
     <string name="pc_menu_resume_game">%1$s oyununu sürdür</string>
     <string name="pc_menu_quit_game">%1$s oyunundan çık</string>
-    <string name="discovery_still_looking">Henüz bilgisayar bulunamadı. Bilgisayarda Apollo, Rubylight, Sunshine veya Vibepollo gibi ücretsiz bir yayın uygulaması gerekir. Uygulamanın çalıştığını ve iki cihazın aynı ağda olduğunu kontrol edin.</string>
     <string name="pc_settings_wake_needs_mac">Bilgisayar açıkken bağlanın, ardından bilgisayarda Wake-on-LAN ayarlarını kontrol edin.</string>
     <string name="host_wake_needs_mac">Nightjar’ın uyandırma adresini alabilmesi için bilgisayar açıkken bağlanın.</string>
     <string name="first_run_none">Henüz bilgisayar bulunamadı</string>

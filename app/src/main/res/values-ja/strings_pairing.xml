@@ -7,14 +7,12 @@
     <string name="pair_otp_invalid_pin">PC に表示された 4 桁の PIN を入力してください。</string>
     <string name="pair_otp_invalid_passphrase">PC のパスフレーズを入力してください（4 文字以上）。</string>
     <string name="guide_title">PC に接続</string>
-    <string name="guide_text">PC に Moonlight 互換のストリーミングアプリをインストールして起動します。Nightjar で PC を選び、表示された PIN を PC のアプリに入力してください。</string>
     <string name="guide_done">OK</string>
     <string name="guide_troubleshooting">ヘルプ</string>
     <string name="pair_guide_devices">メッセージがない場合は、PC でストリーミングアプリを開き、「デバイス」を選択します。</string>
     <string name="pair_guide_generic">メッセージがない場合は、PC でストリーミングアプリのウェブページを開き、「PIN」を選択します。</string>
     <string name="pair_guide_enter">PC にこのデバイスについてのメッセージが表示されました。クリックして、上の PIN を入力します。</string>
     <string name="pair_success_named">%1$s とペアリングしました</string>
-    <string name="discovery_start">PC でストリーミングアプリを起動し、両方のデバイスを同じネットワークに接続します。</string>
     <string name="pair_guide_enter_named">PC に「%1$s」についてのメッセージが表示されました。クリックして、上の PIN を入力します。</string>
     <string name="guide_app">PC 用アプリを入手</string>
     <string name="guide_pair">PC を選び、「ペアリング」を選択します。Nightjar に表示される PIN を PC で入力します。</string>

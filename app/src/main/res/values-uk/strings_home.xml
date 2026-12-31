@@ -8,7 +8,6 @@
     <string name="pc_menu_settings">Налаштувати для цього ПК</string>
     <string name="pc_menu_resume_game">Продовжити %1$s</string>
     <string name="pc_menu_quit_game">Закрити %1$s</string>
-    <string name="discovery_still_looking">ПК ще не знайдено. На ПК потрібен безкоштовний застосунок для трансляції, наприклад Apollo, Rubylight, Sunshine або Vibepollo. Перевірте, що його запущено й обидва пристрої в одній мережі.</string>
     <string name="pc_settings_wake_needs_mac">Підключіться, поки ПК увімкнено, а потім перевірте на ньому Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Підключіться, поки ПК увімкнено, щоб Nightjar дізнався його адресу для пробудження.</string>
     <string name="first_run_none">ПК ще не знайдено</string>

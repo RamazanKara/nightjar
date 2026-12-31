@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Hãy đánh thức PC và khởi động ứng dụng stream của PC.\nDùng cùng một mạng rồi thử lại.</string>
     <string name="pair_pc_ingame">Hãy dừng stream trên PC rồi ghép đôi lại.</string>
     <string name="pair_pairing_title">Ghép đôi với PC</string>
-    <string name="pair_pairing_help">Trên PC, mở giao diện web của ứng dụng stream rồi tìm yêu cầu ghép đôi.</string>
     <string name="pair_incorrect_pin">Mã PIN bị từ chối. Hãy bắt đầu ghép đôi lại và nhập mã PIN mới trên PC.</string>
     <string name="pair_fail">PC đã kết thúc ghép đôi, chẳng hạn vì mã PIN không được nhập kịp. Hãy bắt đầu ghép đôi lại và nhập mã PIN mới trên PC.</string>
     <string name="pair_already_in_progress">Đang có một yêu cầu ghép đôi khác. Hãy hoàn tất trên PC hoặc chờ yêu cầu hết hạn rồi thử lại.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Độ mượt, hình ảnh, âm thanh và điều khiển</string>
     <string name="summary_simple_hdr">Bật vùng sáng rực rỡ và màu sắc phong phú hơn trên màn hình HDR. Tự động chỉ bật HDR khi màn hình, bộ giải mã và PC đều hỗ trợ.</string>
     <string name="home_setup_title">Mọi thứ đã sẵn sàng</string>
-    <string name="home_setup_codec_auto">codec được chọn khi bắt đầu truyền</string>
     <string name="home_setup_dismiss">Bỏ qua</string>
     <string name="help_loading_error">Không thể mở trợ giúp khi không có WebView hoặc trình duyệt.</string>
     <string name="summary_hdr_shield_firmware_update">Cập nhật phần mềm hệ thống (firmware) của NVIDIA SHIELD Android TV để bật HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Đã gửi gói đánh thức tới %1$s</string>
     <string name="widget_config_title">Cấu hình tiện ích PC</string>
     <string name="widget_config_empty">Hãy ghép đôi PC trong Nightjar trước khi thêm tiện ích này.</string>
-    <string name="pc_list_not_seen_hint">Không thấy PC? Kiểm tra xem hai thiết bị có cùng mạng hay không hoặc chọn Thêm PC.</string>
     <string name="widget_config_prompt">Chọn PC đã ghép đôi để ghim lên màn hình chính:</string>
     <string name="widget_quick_app_none">Tiếp tục trò chơi đang chạy hoặc mở thư viện</string>
     <string name="widget_config_pick_app_title">Chọn thao tác khởi chạy nhanh</string>

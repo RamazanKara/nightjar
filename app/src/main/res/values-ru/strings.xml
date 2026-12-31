@@ -35,7 +35,6 @@
     <string name="pair_pc_offline">Разбудите ПК и запустите на нём приложение для трансляции.\nПодключитесь к той же сети и повторите попытку.</string>
     <string name="pair_pc_ingame">Остановите трансляцию на ПК и повторите сопряжение.</string>
     <string name="pair_pairing_title">Сопряжение с ПК</string>
-    <string name="pair_pairing_help">На ПК откройте веб-интерфейс приложения для трансляции и найдите запрос на сопряжение.</string>
     <string name="pair_incorrect_pin">PIN-код отклонён. Начните сопряжение заново и введите новый PIN-код на ПК.</string>
     <string name="pair_fail">ПК прервал сопряжение, например потому что PIN-код не был введён вовремя. Начните сопряжение снова и введите новый PIN-код на ПК.</string>
     <string name="pair_already_in_progress">Другой запрос на сопряжение ожидает ответа. Завершите сопряжение на ПК или дождитесь истечения срока запроса и повторите попытку.</string>
@@ -515,7 +514,6 @@
     <string name="settings_section_simple_summary">Плавность, изображение, звук и управление</string>
     <string name="summary_simple_hdr">Включает более яркие светлые участки и насыщенные цвета на экранах HDR. Авто включает HDR только при поддержке экрана, декодера и ПК.</string>
     <string name="home_setup_title">Всё готово</string>
-    <string name="home_setup_codec_auto">кодек выбирается при запуске трансляции</string>
     <string name="home_setup_dismiss">Скрыть</string>
     <string name="help_loading_error">Невозможно открыть справку без WebView или браузера.</string>
     <string name="summary_hdr_shield_firmware_update">Обновите прошивку NVIDIA SHIELD Android TV, чтобы включить HDR</string>
@@ -685,7 +683,6 @@
     <string name="widget_wake_sent">Пакет пробуждения отправлен на %1$s</string>
     <string name="widget_config_title">Настройка виджета ПК</string>
     <string name="widget_config_empty">Сначала выполните сопряжение с ПК в Nightjar, прежде чем добавлять виджет.</string>
-    <string name="pc_list_not_seen_hint">ПК не отображается? Проверьте, что оба устройства в одной сети, или выберите «Добавить ПК».</string>
     <string name="widget_config_prompt">Выберите сопряжённый ПК для закрепления на главном экране:</string>
     <string name="widget_quick_app_none">Продолжить запущенную игру или открыть библиотеку</string>
     <string name="widget_config_pick_app_title">Выберите действие быстрого запуска</string>
