@@ -1103,6 +1103,7 @@ fn every_page_asks_for_a_cover_at_one_version() {
         uuid: String::new(),
         host_index: None,
         art_version: art_version.into(),
+        desktop: false,
         control: AppControl::None,
         monitor_resume: false,
     };
@@ -1220,6 +1221,7 @@ fn corrupt_cached_cover_is_removed_instead_of_staying_stuck() {
         uuid: String::new(),
         host_index: None,
         art_version: "v1".into(),
+        desktop: false,
         control: AppControl::None,
         monitor_resume: false,
     }]));

@@ -546,6 +546,7 @@ mod tests {
             uuid: String::new(),
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control,
             monitor_resume: false,
         }

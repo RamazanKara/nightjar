@@ -52,6 +52,9 @@ pub struct App {
     /// The host's display order, when it gives one.
     pub host_index: Option<u32>,
     pub art_version: String,
+    /// The PC says the app starts nothing: a stream of it shows the desktop (`IsDesktop`). An older
+    /// host says it of none.
+    pub desktop: bool,
     pub control: AppControl,
     /// The catalogue has a Disconnect Monitor tile, so Resume rejoins as a monitor.
     pub monitor_resume: bool,
@@ -166,6 +169,7 @@ pub fn parse_app_list_with_uuid(
         let mut uuid = String::new();
         let mut host_index = None;
         let mut art_version = String::new();
+        let mut desktop = false;
         for field in element.descendants() {
             let text = field.text();
             if text.is_empty() {
@@ -187,6 +191,7 @@ pub fn parse_app_list_with_uuid(
                         .map(|i| i as u32)
                 }
                 "ArtVersion" => art_version = text,
+                "IsDesktop" => desktop = text == "1",
                 _ => {}
             }
         }
@@ -199,6 +204,7 @@ pub fn parse_app_list_with_uuid(
                 uuid,
                 host_index,
                 art_version,
+                desktop,
                 control,
                 monitor_resume: false,
             });
@@ -237,10 +243,13 @@ mod tests {
             <ArtVersion>881448767</ArtVersion><IsHdrSupported>1</IsHdrSupported></App>\
             <App><AppTitle>Resume</AppTitle><UUID></UUID><IDX>1</IDX><ID>2147483501</ID></App>\
             <App><AppTitle>Disconnect Monitor</AppTitle><ID>2147483502</ID></App>\
+            <App><AppTitle>Screen</AppTitle><ID>7</ID><IsDesktop>1</IsDesktop></App>\
             <App><AppTitle>Broken</AppTitle><ID>x</ID></App></root>";
         let apps = parse_app_list(list, &caps).unwrap();
-        assert_eq!(apps.len(), 3);
+        assert_eq!(apps.len(), 4);
         assert_eq!(apps[0].name, "Desktop & Co");
+        // The PC says which entry is its desktop; a name never does.
+        assert_eq!([0, 1, 2, 3].map(|n| apps[n].desktop), [false, false, false, true]);
         assert_eq!(
             (apps[0].id, apps[0].uuid.as_str(), apps[0].host_index),
             (881_448_767, "u-1", Some(0))

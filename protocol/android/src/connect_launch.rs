@@ -254,6 +254,7 @@ impl LaunchTransport for AndroidLaunchBridge<'_, '_> {
             Ok(Some(Launched {
                 game_target: None,
                 targeted_quit: false,
+                desktop: false,
                 stream_address: None,
                 rtsp_session_url: v
                     .get("rtsp_session_url")

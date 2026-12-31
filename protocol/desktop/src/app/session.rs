@@ -1,6 +1,7 @@
 //! A running stream: its start once connected, the second screen, its frames and events, and its end.
 
 use super::*;
+use nightjar_policy::launch::Leaving;
 
 mod loop_times;
 pub(crate) use loop_times::LoopTimes;
@@ -129,6 +130,15 @@ impl App {
             .map(str::to_owned)
     }
 
+    /// Keeps the place the player dragged the on-screen menu button to for every later stream.
+    fn keep_menu_button_place(&mut self) {
+        if let Some(place) = self.overlay.floating_orb.take_moved()
+            && let Err(e) = self.store.save_menu_button_place(&place)
+        {
+            eprintln!("nightjar: the on-screen menu button's place not saved: {e}");
+        }
+    }
+
     pub(crate) fn begin_stream(
         &mut self,
         connecting: Connecting,
@@ -141,9 +151,13 @@ impl App {
         self.ui_feedback.suspend_for_stream();
         self.work.set_stream_audio_suppressed(true);
         ui::feedback_hook::set_stream_active(&self.gui.ctx, true);
+        // Split screen's other side may have had it until now.
+        self.keep_menu_button_place();
         let magnifier = std::mem::take(&mut self.overlay.magnifier);
         self.overlay = StreamOverlay::default();
         self.overlay.magnifier = magnifier;
+        self.overlay.floating_orb =
+            ui::stream_hud::FloatingOrbState::at(self.store.menu_button_place());
         // With the start's notices on, every start says it (`start_toast`).
         self.overlay.menu_hint = (connecting.settings.hide_connection_warnings
             && !self.launcher.settings.menu_hint_shown)
@@ -291,7 +305,7 @@ impl App {
         let manual_bitrate = connecting.plan().bitrate_before_manual.is_some();
         let mut streaming = Streaming::new(connecting, session, facts, display, locked);
         streaming.clear_pending_warps();
-        self.overlay.disconnect_quits = self.disconnect_quits(&streaming);
+        self.overlay.leaving = self.leaving(&streaming);
         self.overlay.forget_pc();
         self.overlay.radial_wheel = nightjar_policy::radial_wheel::RadialWheelState::new();
         self.overlay.screenshot_after_menu = false;
@@ -810,6 +824,11 @@ impl App {
         )
     }
 
+    /// What the Control Center and the wheel call Leave for this stream.
+    pub(crate) fn leaving(&self, streaming: &Streaming) -> Leaving {
+        Leaving::of(streaming.shows_desktop(), self.disconnect_quits(streaming))
+    }
+
     pub(crate) fn end_stream(&mut self, exit: Exit) {
         // Before the overlay plane's renderer goes with the stream.
         self.gui_back_from_overlay();
@@ -971,6 +990,7 @@ impl App {
         let stopped_host = streaming.host_id;
         let closes_app = streaming.closes_app;
         self.overlay.floating_orb_finger = None;
+        self.keep_menu_button_place();
         if let Some(saved) = self.overlay.magnifier.unsaved()
             && let Err(e) = self.store.save_magnifier(&saved)
         {

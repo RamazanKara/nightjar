@@ -56,4 +56,15 @@ public final class CachedAppListSource implements ClassicAppSource {
         }
         return withoutUuid ? "" : installId;
     }
+
+    /** Whether {@code computer}'s app list says that the game a native library names {@code installId} is its desktop. */
+    public boolean isDesktop(ComputerDetails computer, String installId) {
+        if (installId == null || installId.isEmpty()) return false;
+        List<NvApp> apps = apps(computer);
+        if (apps == null) return false;
+        for (NvApp app : apps) {
+            if (installId.equalsIgnoreCase(app.getAppUuid())) return app.isDesktop();
+        }
+        return false;
+    }
 }

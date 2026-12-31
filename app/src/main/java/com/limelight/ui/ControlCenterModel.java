@@ -6,6 +6,8 @@
  */
 package com.limelight.ui;
 
+import android.graphics.RectF;
+
 import com.limelight.nvstream.jni.NightjarUiPolicyJni;
 
 import org.json.JSONArray;
@@ -247,6 +249,76 @@ public final class ControlCenterModel {
     /** control_center::placement in Java, for a library that cannot answer; pinned to the policy by a test. */
     static String placementMirror(String form, float widthDp, float heightDp) {
         return ViewportScaler.PHONE.equals(form) && widthDp < DOCK_MIN_WINDOW_DP && heightDp > widthDp ? SHEET : DOCK;
+    }
+
+    /** Whether the menu of the round button drops down from it in a window of this size: a phone has it in its usual place. */
+    public static boolean drops(float widthDp, float heightDp) {
+        try {
+            return Boolean.TRUE.equals(ask(new JSONObject().put("op", "drops").put("width_dp", widthDp).put("height_dp", heightDp)));
+        } catch (JSONException | StreamMenuModel.Refused e) {
+            com.limelight.LimeLog.warning("Control Center: where it opens is not known: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Where a menu that the round button over the stream opened may stand, in pixels. */
+    public static final class Dropdown {
+        /** The menu stays inside it. */
+        public final RectF area;
+        /** Its corner nearest the button. */
+        public final float x, y;
+        /** That corner is a right one, or a lower one: the menu reaches away from it. */
+        public final boolean leftward, upward;
+
+        Dropdown(RectF area, float x, float y, boolean leftward, boolean upward) {
+            this.area = area;
+            this.x = x;
+            this.y = y;
+            this.leftward = leftward;
+            this.upward = upward;
+        }
+
+        private static float from(float at, boolean back, float size, float least, float most) {
+            return Math.max(least, Math.min(back ? at - size : at, most - size));
+        }
+
+        /** The left edge of a menu this wide. */
+        public float left(float width) {
+            return from(x, leftward, width, area.left, area.right);
+        }
+
+        /** The top edge of a menu this high. */
+        public float top(float height) {
+            return from(y, upward, height, area.top, area.bottom);
+        }
+    }
+
+    /**
+     * Where the menu of {@code button} stands in {@code room}, its pages {@code wide} pixels wide (control_center::dropdown).
+     * Null from a library that cannot answer: the Control Center then opens in its usual place.
+     */
+    public static Dropdown dropdown(RectF room, RectF button, float wide, float density) {
+        try {
+            JSONObject answer = (JSONObject) ask(new JSONObject().put("op", "dropdown").put("room", area(room, density))
+                    .put("button", area(button, density)).put("wide", wide / density));
+            JSONObject area = answer.getJSONObject("area");
+            return new Dropdown(new RectF(pixels(area, "left", density), pixels(area, "top", density),
+                    pixels(area, "right", density), pixels(area, "bottom", density)),
+                    pixels(answer, "x", density), pixels(answer, "y", density),
+                    answer.getBoolean("leftward"), answer.getBoolean("upward"));
+        } catch (JSONException | ClassCastException | NullPointerException | StreamMenuModel.Refused e) {
+            com.limelight.LimeLog.warning("Control Center: the dropdown failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static JSONObject area(RectF box, float density) throws JSONException {
+        return new JSONObject().put("left", box.left / density).put("top", box.top / density)
+                .put("right", box.right / density).put("bottom", box.bottom / density);
+    }
+
+    private static float pixels(JSONObject from, String key, float density) throws JSONException {
+        return (float) from.getDouble(key) * density;
     }
 
     /**

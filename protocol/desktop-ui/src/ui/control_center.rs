@@ -1,6 +1,8 @@
 //! The Control Center over a live stream: one solid row low over the game ([`row`]) with Return to stream in
 //! its middle, a pill over it that says how the stream stands, a line that tunes the picture while the game
 //! shows what it does ([`line`]), and at the right a panel with everything else under More ([`page`]).
+//! Opened with the round button over the stream, all of it drops down from that button ([`State::drop_from`]),
+//! but on a phone, where it stands where it always does.
 //!
 //! The game stays as bright as it is: nothing dims it, so every surface is solid and carries its own
 //! contrast. Up, Down, Left and Right walk every surface; LT/RT and Ctrl+Tab go from group to group. What is
@@ -16,10 +18,11 @@ use egui::{
 use nightjar_policy::control_center::{Dock, Module, Surface};
 use nightjar_policy::split_screen::Side;
 use nightjar_policy::ui_feedback_contract::Event;
+use nightjar_policy::viewport_scale::FormFactor;
 
 use super::control_center_cards::{inks, line as one_line, lines};
 use super::design_tokens as tokens;
-use super::{feedback_hook, glass, spring, transition};
+use super::{feedback_hook, glass, safe_area, spring, transition};
 use crate::glyphs::{self, Piece};
 use crate::input_source::InputSource;
 use crate::strings::tr;
@@ -92,6 +95,8 @@ pub struct State {
     other_side: bool,
     /// The surfaces are still coming up.
     arriving: bool,
+    /// The round button over the stream that opened it, while it is open.
+    button: Option<Rect>,
 }
 
 impl Default for State {
@@ -109,6 +114,7 @@ impl Default for State {
             page_area: None,
             other_side: false,
             arriving: false,
+            button: None,
         }
     }
 }
@@ -129,6 +135,17 @@ impl State {
 
     pub fn view(&self) -> View {
         self.view
+    }
+
+    /// The round button at `button` opened it: until it closes, everything drops down from there. Called
+    /// again when the button's place changes. A phone leaves everything in its usual place.
+    pub fn drop_from(&mut self, button: Rect) {
+        self.button = Some(button);
+    }
+
+    /// Whether the round button opened it.
+    pub fn dropped(&self) -> bool {
+        self.button.is_some()
     }
 
     /// Shows `view` from the next frame on, with the focus where it was left there.
@@ -394,6 +411,15 @@ fn stage(
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Vec<Rect>>(covered_id()).clear();
     });
+    if safe_area::form_factor(ctx) == FormFactor::Phone {
+        state.button = None;
+    }
+    geometry::drop_from(ctx, state.button);
+    let rise = if geometry::room(ctx).hangs() {
+        -RISE
+    } else {
+        RISE
+    };
     let turned = transition::turned(ctx, turning, key);
     let along = if high_contrast() {
         // High contrast lets nothing of the video through, not even while something comes in.
@@ -422,7 +448,11 @@ fn stage(
                 ui.painter()
                     .rect_stroke(edge, 0, stroke, StrokeKind::Inside);
             }
-            let arrival = transition::Arrival::start(ui, along, vec2(0.0, RISE));
+            // Beside the surfaces as everything else: a press on it closes them again.
+            if let Some(button) = state.button {
+                super::stream_hud::paint_orb(ui.painter(), button, true);
+            }
+            let arrival = transition::Arrival::start(ui, along, vec2(0.0, rise));
             draw(ui, state, &mut shown);
             arrival.end(ui);
             if high_contrast() {
@@ -702,8 +732,17 @@ fn panel(
             }
             let glided = spring::glide(ctx, top_id, g.panel.height());
             let lift = g.panel.height() - glided;
+            // Under the round button the top stays and the foot glides; elsewhere it is the other way round.
+            let room = geometry::room(ctx);
+            let hangs = room.hangs() && foot < room.rect.bottom() - 0.5;
+            let glided_foot = g.panel.top() + glided;
             cover(ui, g.panel);
-            paint_surface(ui, g.panel.with_min_y(foot - glided), RADIUS);
+            let painted = if hangs {
+                g.panel.with_max_y(glided_foot)
+            } else {
+                g.panel.with_min_y(foot - glided)
+            };
+            paint_surface(ui, painted, RADIUS);
             let from = transition::Mark::here(ui);
             let mut header_bottom = header(ui, &g, frame, ways, shown);
             if let Some(switch) = &frame.sides {
@@ -790,8 +829,12 @@ fn panel(
             turn.end(ui);
             if lift != 0.0 {
                 let painted = from.to_here(ui);
-                painted.shift(ctx, vec2(0.0, lift));
-                painted.cut_below(ctx, page_rect.bottom());
+                if hangs {
+                    painted.cut_below(ctx, page_rect.bottom().min(glided_foot));
+                } else {
+                    painted.shift(ctx, vec2(0.0, lift));
+                    painted.cut_below(ctx, page_rect.bottom());
+                }
             }
             if pinned {
                 ui.scope_builder(UiBuilder::new().max_rect(footer_rect), draw_footer);

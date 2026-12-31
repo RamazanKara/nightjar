@@ -301,6 +301,7 @@ mod tests {
             uuid: "menu".into(),
             hdr_supported: false,
             art_version: String::new(),
+            desktop: false,
             host_index: None,
             control: AppControl::None,
             monitor_resume: false,

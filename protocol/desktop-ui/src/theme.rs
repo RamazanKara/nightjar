@@ -678,7 +678,7 @@ mod fonts;
 
 pub use controls::{
     VALUE_AFTER_KEY, bare_slider, column_slider, log_slider, logo_image, logo_rgba, mbps_text,
-    percent, slider, step_value,
+    paint_logo, percent, slider, step_value,
 };
 pub use fonts::{
     FontLoaderFn, FontValidateFn, LOADED, LOADING, Loading, ScriptSet, SystemFonts, apply, bold,

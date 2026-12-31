@@ -111,6 +111,7 @@ fn classic_app(id: i32, name: &str, uuid: &str, control: AppControl) -> App {
         uuid: uuid.into(),
         host_index: None,
         art_version: format!("v{id}"),
+        desktop: false,
         control,
         monitor_resume: false,
     }

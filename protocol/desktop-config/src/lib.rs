@@ -14,6 +14,7 @@ pub mod gamepad_types;
 pub mod host_error;
 pub mod hosts_types;
 pub mod latency_bench_state;
+pub mod menu_button_place;
 pub mod network_types;
 pub mod pads_view;
 pub mod performance;

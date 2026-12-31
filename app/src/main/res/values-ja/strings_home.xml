@@ -10,6 +10,8 @@
     <string name="pc_menu_quit_game">%1$s を終了</string>
     <string name="pc_settings_wake_needs_mac">PC の電源を入れて接続し、PC の Wake-on-LAN 設定を確認してください。</string>
     <string name="host_wake_needs_mac">PC の電源が入っているときに接続すると、Nightjar がウェイク用のアドレスを取得できます。</string>
+    <string name="pc_menu_end_session">セッションを終了</string>
+    <string name="pc_menu_end_session_confirm">PC 上のセッションを終了しますか?\n開いているプログラムは PC で実行されたままです。</string>
     <string name="first_run_none">PC がまだ見つかりません</string>
     <string name="first_run_step_app">ゲームが入っている PC で rubylight.de を開き、Rubylight をインストールします。無料です。Apollo、Sunshine、Vibepollo も使えます。</string>
     <string name="first_run_step_router">PC とこのデバイスを、ケーブルまたは Wi-Fi で同じルーターに接続します。</string>

@@ -369,7 +369,11 @@ impl Launcher {
         );
         let under = running.width(ui) > room;
         // The icon alone says Quit game where its words do not fit.
-        let quit = quit_face(!under || go_w + quit_face(true).width(ui) <= room);
+        let said = running.quit;
+        let quit = quit_face(
+            said,
+            !under || go_w + quit_face(said, true).width(ui) <= room,
+        );
         let quit_w = quit.width(ui);
         let (words, buttons) = if under {
             (
@@ -445,6 +449,8 @@ struct RunningGame {
     resume: Option<i32>,
     /// Whether this device may quit it.
     quits: bool,
+    /// The words for quitting it (`Host::quit_label`).
+    quit: &'static str,
 }
 
 impl RunningGame {
@@ -459,6 +465,7 @@ impl RunningGame {
             words,
             resume: resume_target(host),
             quits: host.can_quit_running(),
+            quit: tr(host.quit_label()),
         })
     }
 
@@ -472,7 +479,7 @@ impl RunningGame {
     fn width(&self, ui: &Ui) -> f32 {
         let name = line_width(&self.line, &self.words) + NAME_GAP;
         let quit = if self.quits {
-            quit_face(true).width(ui)
+            quit_face(self.quit, true).width(ui)
         } else {
             0.0
         };
@@ -484,8 +491,7 @@ fn resume_face<'a>() -> Face<'a> {
     Face::new(Some(Icon::Play), tr("Resume"), Tone::Primary, Size::CONTROL)
 }
 
-fn quit_face(words: bool) -> Face<'static> {
-    let said = tr("Quit game");
+fn quit_face(said: &'static str, words: bool) -> Face<'static> {
     let shown = if words { said } else { "" };
     Face::new(Some(Icon::Power), shown, Tone::Quiet, Size::CONTROL).said(said)
 }
@@ -509,7 +515,7 @@ fn standing(host: &Host, app: &App, running: bool, hidden: bool) -> (Badge, &'st
     }
     match app.control {
         AppControl::DisconnectMonitor | AppControl::DisconnectInput => says(tr("Leave")),
-        AppControl::Terminate => says(tr("Quit game")),
+        AppControl::Terminate => says(tr(host.quit_label())),
         _ if app.role(false) == AppRole::RemoteMonitor => says(tr("View only")),
         AppControl::Input => says(tr("Input-only")),
         AppControl::Resume | AppControl::RunningGame => (Badge::Says(tr("Resume")), en("Resume")),

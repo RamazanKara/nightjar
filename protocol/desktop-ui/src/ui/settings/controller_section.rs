@@ -920,8 +920,8 @@ fn controller_rows(
             |ui, s| toggle(ui, &mut s.disable_ui_gamepad),
         );
     }
-    // How the stream menu opens and what it holds, as Android's Stream menu group. Android's
-    // floating menu button has no desktop row: a window has a pointer and keys to open the menu.
+    // How the stream menu opens and what it holds, as Android's Stream menu group. The
+    // on-screen menu button is under Streaming here.
     rows.group(en("Control Center"));
     let editor = ui.make_persistent_id("settings-control-center-editor");
     let mut expanded = ui.data(|d| d.get_temp::<bool>(editor).unwrap_or_default());

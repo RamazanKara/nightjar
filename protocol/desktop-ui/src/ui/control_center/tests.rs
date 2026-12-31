@@ -10,9 +10,11 @@ use crate::theme::{self, Look};
 use crate::ui::control_center_cards as cards;
 use crate::ui::safe_area;
 use nightjar_policy::control_center::{Gates, Placement};
+use nightjar_policy::launch::Leaving;
 use nightjar_policy::overlay::Health;
 use nightjar_policy::viewport_scale::FormFactor;
 
+mod dropdown;
 mod layout;
 mod line;
 mod look;
@@ -87,6 +89,7 @@ struct Demo {
     /// How the picture stood when the tuning line came up.
     before: Option<Picture>,
     desktop_demo: bool,
+    leaving: Leaving,
     night_mode: bool,
     headphone_surround: bool,
     adaptive_bitrate: bool,
@@ -171,6 +174,7 @@ impl Demo {
             frames: 0,
             before: None,
             desktop_demo: false,
+            leaving: Leaving::Game,
             night_mode: true,
             headphone_surround: false,
             adaptive_bitrate: false,
@@ -348,7 +352,7 @@ impl Demo {
             sides: self.sides.map(|(_, switch)| switch),
         };
         if let Some(page) = &self.asked {
-            let question = page.question(false).expect("a page that asks");
+            let question = page.question(self.leaving).expect("a page that asks");
             let (shown, answer) = question_of(ctx, state, &frame, &question, back);
             self.answer = answer;
             return shown;
@@ -377,7 +381,7 @@ impl Demo {
                 let tiles = Row {
                     notice: self.notice,
                     vitals: self.vitals,
-                    ..stream_menu::row(ctx, &dock, &now, false, back, &self.favorites)
+                    ..stream_menu::row(ctx, &dock, &now, self.leaving, back, &self.favorites)
                 };
                 row(ctx, state, &frame, &tiles)
             }

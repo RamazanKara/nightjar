@@ -2,6 +2,7 @@
 
 use egui::{Event, Key, Modifiers};
 use nightjar_desktop_ui::ui::frame_generation::Ask;
+use nightjar_policy::launch::Leaving;
 use rubylight_native_api::frame_generation::FrameGenerationStatus;
 
 use super::*;
@@ -54,7 +55,7 @@ impl Tv {
             };
             if let MenuPage::Confirm(exit) = overlay.page {
                 let page = stream_menu::Page::Confirm(exit);
-                let question = page.question(false).unwrap();
+                let question = page.question(Leaving::Game).unwrap();
                 center::question(ctx, &mut overlay.center, &frame, &question.ask(None));
                 return;
             }
@@ -81,7 +82,7 @@ impl Tv {
             };
             let dock = stream_menu::dock(&available, 0, &Default::default(), &Gates::default());
             let now = stream_menu::Now::default();
-            let row = stream_menu::row(ctx, &dock, &now, false, None, "");
+            let row = stream_menu::row(ctx, &dock, &now, Leaving::Game, None, "");
             center::row(ctx, &mut overlay.center, &frame, &row);
         });
         output.textures_delta.clear();

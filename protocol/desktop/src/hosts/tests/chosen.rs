@@ -85,6 +85,7 @@ fn away_pc(name: &str, version: &str) -> Fixture {
         uuid: String::new(),
         host_index: None,
         art_version: version.into(),
+        desktop: false,
         control: AppControl::None,
         monitor_resume: false,
     }]));

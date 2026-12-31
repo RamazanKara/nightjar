@@ -314,7 +314,7 @@ final class AppViewChrome {
         boolean launch = control == NvApp.Control.NONE && !app.isRunning || control == NvApp.Control.TERMINATE;
         boolean allowed = GameAction.accessProblem(view.computer, launch) == 0
                 && view.computer.hasPermission(ComputerDetails.PERMISSION_LIST);
-        int action = control == NvApp.Control.TERMINATE ? R.string.applist_menu_quit
+        int action = control == NvApp.Control.TERMINATE ? GameAction.quitLabel(view.computer)
                 : control == NvApp.Control.RESUME || app.isRunning ? R.string.applist_menu_resume
                 : control == NvApp.Control.NONE ? R.string.library_play : R.string.console_hint_open;
         int state = AppGridAdapter.stateWord(app);

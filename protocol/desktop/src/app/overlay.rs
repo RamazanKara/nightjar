@@ -4,6 +4,7 @@
 //! Control Center (`control_center.rs` hosts it).
 
 use super::*;
+use nightjar_policy::launch::Leaving;
 
 pub(super) const NATIVE_NOTE: &str = crate::strings::en(
     "Your graphics chip now decodes the video directly. If the picture looks wrong, open the Control Center and turn this off.",
@@ -595,8 +596,9 @@ pub(crate) struct StreamOverlay {
     pub(crate) session_page_requested: bool,
     pub(crate) pending_exit: Option<page_hosts::PendingExit>,
     pub(crate) session_snapshot: page_hosts::SessionSnapshot,
-    /// The launch option for this game, including CLI and secondary display policy.
-    pub(crate) disconnect_quits: bool,
+    /// What Leave leaves: the PC's desktop, or a game that the launch option (the CLI's and the secondary
+    /// display's policy included) quits too.
+    pub(crate) leaving: Leaving,
     /// The held buttons while the menu is open, for its show/hide combo (`menu_combo::Gate`).
     pub(crate) menu_gate: nightjar_policy::controller::menu_combo::Gate,
     /// The game's cover from the launcher's PC, while the launch curtain is down.
@@ -611,7 +613,7 @@ pub(crate) struct StreamOverlay {
     /// Launcher UI zoom and Control Center scale in percent (0 = Auto), synced from launcher settings.
     pub(crate) ui_zoom: u32,
     pub(crate) control_center_scale: u32,
-    /// Optional draggable translucent ruby orb that opens the Control Center on click.
+    /// Optional draggable translucent orb that opens the Control Center on click.
     pub(crate) floating_orb: ui::stream_hud::FloatingOrbState,
     /// The magnifier's lens. It stays from stream to stream: a reconnect finds it open.
     pub(crate) magnifier: magnifier::StreamMagnifier,
@@ -1865,6 +1867,11 @@ pub(crate) fn draw_overlay(
             .map(|touch| nightjar_policy::overlay::Center::on(&on, scale, touch));
         ui::control_center::set_close(&gui.ctx, center.is_some_and(|center| center.close));
         let zoom = gui.follow_overlay_zoom(window, overlay.ui_zoom, center.map(|c| c.zoom));
+        // The round button stays as large as it is over the stream, and where it is.
+        overlay.floating_orb.scale = match center {
+            Some(_) => crate::gui::Gui::overlay_zoom(window, overlay.ui_zoom) / zoom.max(0.1),
+            None => 1.0,
+        };
         overlay.stats_on = Some(on);
         overlay.zoom_key = Some(zoom_key);
         overlay.cached_zoom_factor = Some(zoom);
@@ -2091,12 +2098,17 @@ pub(crate) fn draw_overlay(
                 );
             });
         }
+        // The window may have changed its size since the round button opened the Control Center.
+        if s.menu_visible && overlay.menu.center.dropped() {
+            let button = ui::stream_hud::orb_place(&ctx, &mut overlay.floating_orb);
+            overlay.menu.center.drop_from(button);
+        }
         if s.menu_visible && overlay.session_page.is_some() {
             // The page stands in the Control Center's frame, as a page a card opened does.
             let lines = page_hosts::connection_lines(s, &overlay.session_link);
             let hints = overlay.session_snapshot.hints(s.host_id);
             let target = s.quit_target();
-            let disconnect_quits = overlay.disconnect_quits;
+            let leaving = overlay.leaving;
             let mut outcome = session_ui::Outcome::Stay;
             if let Some(mut page) = overlay.session_page.take() {
                 control_center::show_page(
@@ -2109,7 +2121,7 @@ pub(crate) fn draw_overlay(
                     &title,
                     |ui| {
                         outcome =
-                            session_ui::show(ui, &mut page, &lines, hints, &target, disconnect_quits);
+                            session_ui::show(ui, &mut page, &lines, hints, &target, leaving);
                     },
                 );
                 overlay.session_page = Some(page);
@@ -2373,7 +2385,7 @@ pub(crate) fn draw_overlay(
                 controller_mouse_active: pads.mouse_active(),
                 controller_mouse_available: s.controller_mouse_offered(pads),
                 screenshot_available: control_center::screenshot_available(s),
-                disconnect_quits: overlay.disconnect_quits,
+                leaving: overlay.leaving,
                 virtual_keyboard_visible: overlay.pc_keyboard.visible,
                 stats_overlay_visible: s.overlay_visible,
                 dvr_available: s.dvr_menu().is_some_and(|entries| entries[0].enabled),
@@ -2408,6 +2420,10 @@ pub(crate) fn draw_overlay(
         {
             overlay.floating_orb.reset_interaction();
             s.toggle_menu(window, pads);
+            if s.menu_visible {
+                let button = ui::stream_hud::orb_place(&ctx, &mut overlay.floating_orb);
+                overlay.menu.center.drop_from(button);
+            }
         }
     });
     if (!floating_orb_shown && overlay.floating_orb.reset_interaction())

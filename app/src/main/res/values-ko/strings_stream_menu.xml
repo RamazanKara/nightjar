@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">메뉴 버튼 표시</string>
     <string name="stream_menu_button_hide">메뉴 버튼 숨기기</string>
     <string name="stream_menu_settings">제어 센터</string>
-    <string name="title_floating_menu_button">플로팅 메뉴 버튼</string>
-    <string name="summary_floating_menu_button">한 번 탭해 제어 센터를 여는 드래그 가능한 화면 버튼을 표시합니다.</string>
+    <string name="title_floating_menu_button">화면 메뉴 버튼</string>
+    <string name="summary_floating_menu_button">스트림 위에 둥근 버튼을 표시합니다. 탭하면 제어 센터가 열리고, 드래그해 옮길 수 있습니다.</string>
     <string name="stream_tile_keyboard">키보드</string>
     <string name="stream_tile_pc_keyboard">PC 키보드</string>
     <string name="stream_tile_mouse">마우스</string>
@@ -178,5 +178,7 @@
     <string name="summary_control_center_favorites">최대 7개의 동작과 간결한 레이아웃을 선택하세요. 지금 사용할 수 없는 동작도 다음 스트리밍을 위해 저장됩니다.</string>
     <string name="stream_privacy_curtain_dismissed">PC에서 해제되었습니다.</string>
     <string name="stream_privacy_curtain_unconfirmed">가림 여부 미확인</string>
+    <string name="stream_programs_keep_running">열려 있는 프로그램은 PC에서 계속 실행됩니다.</string>
+    <string name="stream_end_session_desktop_confirm">나가고 PC를 복원할까요?\nPC의 화면과 소리가 원래대로 돌아옵니다. 열려 있는 프로그램은 PC에서 계속 실행됩니다.</string>
     <string name="stream_menu_hint_first">메뉴 열기 또는 나가기: %1$s</string>
 </resources>

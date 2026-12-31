@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">顯示選單按鈕</string>
     <string name="stream_menu_button_hide">隱藏選單按鈕</string>
     <string name="stream_menu_settings">控制中心</string>
-    <string name="title_floating_menu_button">浮動選單按鈕</string>
-    <string name="summary_floating_menu_button">顯示可拖曳的螢幕按鈕，輕觸一下即可開啟控制中心。</string>
+    <string name="title_floating_menu_button">螢幕選單按鈕</string>
+    <string name="summary_floating_menu_button">在串流畫面上顯示一個圓形按鈕。輕觸可開啟控制中心；拖曳可移動按鈕。</string>
     <string name="stream_tile_keyboard">鍵盤</string>
     <string name="stream_tile_pc_keyboard">電腦鍵盤</string>
     <string name="stream_tile_mouse">滑鼠</string>
@@ -178,5 +178,7 @@
     <string name="summary_control_center_favorites">最多可選擇七項操作，還能啟用精簡配置。暫時無法使用的操作會保留到下次串流。</string>
     <string name="stream_privacy_curtain_dismissed">已在電腦上關閉。</string>
     <string name="stream_privacy_curtain_unconfirmed">尚未確認遮蔽</string>
+    <string name="stream_programs_keep_running">你開啟的程式仍在電腦上執行。</string>
+    <string name="stream_end_session_desktop_confirm">離開並還原電腦？\n電腦會恢復原本的螢幕和聲音，你開啟的程式仍在電腦上執行。</string>
     <string name="stream_menu_hint_first">如要開啟選單或離開，請%1$s。</string>
 </resources>
