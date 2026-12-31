@@ -461,8 +461,11 @@ fn a_start_without_hdr_offers_this_one_stream_in_sdr() {
             let (mut f, launch) = launching();
             f.size = size;
             f.connecting = None;
-            f.l.connection_failed(launch, "HDR output unavailable".into(), None, failure);
+            // As `launch::refusal_text` puts it: the reason stands on the card without Details.
+            let body = "On battery, Windows keeps HDR off. Plug in.\n\nHDR output unavailable";
+            f.l.connection_failed(launch, body.into(), None, failure);
             f.settle();
+            assert!(shows(&f, "On battery, Windows keeps HDR off."));
             assert!(shows(&f, "Try again"), "{size:?}");
             assert_eq!(shows(&f, "Play in SDR"), offered, "{size:?}");
             if offered {

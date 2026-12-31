@@ -66,6 +66,12 @@ pub(crate) fn windows_needs_linear_with(
         || (settings.upscaling == config::Upscaling::Ai && display_hdr)
 }
 
+/// HDR on Auto, and a screen Nightjar could switch.
+#[cfg(windows)]
+const AUTO_LEAVES_THE_SCREEN: &str = strings::en(
+    "HDR is off for this display in Windows. Turn it on there, or turn HDR off and on again in Nightjar’s video settings, and Nightjar switches the display for each stream.",
+);
+
 /// What the player reads about a screen Nightjar could not bring to HDR.
 #[cfg(windows)]
 pub(crate) fn screen_hdr_advice(
@@ -77,7 +83,7 @@ pub(crate) fn screen_hdr_advice(
         Refusal::Policy => tr("A system policy keeps HDR off on this display."),
         Refusal::RemoteDesktop => tr("HDR isn’t available over Remote Desktop."),
         Refusal::Battery => tr(
-            "Windows didn’t turn HDR on for this display. On battery it can keep HDR off: plug the PC in, or allow HDR on battery in the Windows display settings.",
+            "On battery, Windows keeps HDR off for this display. Plug the PC in, or allow HDR on battery in the Windows display settings.",
         ),
         Refusal::NotChanged(_) => tr(
             "Windows didn’t turn HDR on for this display. Turn on Use HDR in the Windows display settings, then start the stream again.",
@@ -89,31 +95,32 @@ pub(crate) fn screen_hdr_advice(
 }
 
 /// Whether a start with these settings may switch the screen's HDR on. Auto takes the screen as it
-/// is: a flicker at both ends of every stream is for players who asked for HDR. With a stream on
-/// the window already (split screen), its screen stays as that one found it.
+/// is: a flicker at both ends of every stream is for players who asked for HDR.
 #[cfg(any(windows, test))]
-pub(crate) fn may_switch_screen_hdr(
-    settings: &config::Settings,
-    hdr_auto: bool,
-    streaming: bool,
-) -> bool {
-    settings.hdr && settings.hdr_screen_switch && !hdr_auto && !streaming
+pub(crate) fn may_switch_screen_hdr(settings: &config::Settings, hdr_auto: bool) -> bool {
+    settings.hdr && settings.hdr_screen_switch && !hdr_auto
 }
 
 #[cfg(windows)]
 impl App {
-    /// Brings the window's screen to HDR for a stream with `settings`. True: not there yet, the
-    /// start comes back with the next frame, and the launcher keeps drawing.
+    /// Brings the window's screen to HDR for a stream with `settings`, or back for one that takes
+    /// the screen as the player has it. True: not there yet, the start comes back with the next
+    /// frame, and the launcher keeps drawing.
     pub(crate) fn screen_hdr_waits(&mut self, settings: &config::Settings, hdr_auto: bool) -> bool {
         use nightjar_desktop_media::hdr_switch::Start;
-        if !may_switch_screen_hdr(settings, hdr_auto, self.stream_holds_renderer()) {
+        // Split screen: the screen stays as the stream on this window already found it.
+        if self.stream_holds_renderer() {
             return false;
         }
+        if !may_switch_screen_hdr(settings, hdr_auto) {
+            return self.hdr_switch.start_without(Instant::now());
+        }
         let window = self.window;
-        let here = sdl::compositor_window_hdr(window);
-        let start = self
-            .hdr_switch
-            .start(|| sdl::window_screen(window), here, Instant::now());
+        let start = self.hdr_switch.start(
+            || sdl::window_screen(window),
+            || sdl::window_screen_lit(window),
+            Instant::now(),
+        );
         match start {
             Start::Go | Start::Refused(_) => false,
             Start::Wait { reread } => {
@@ -131,10 +138,34 @@ impl App {
             !self.stream_holds_renderer() && !self.stream_comes() && self.pending_end.is_none();
         let may_retry = matches!(self.launcher.dialog, Dialog::ConnectFailed { .. });
         self.hdr_switch.step(idle, may_retry, Instant::now());
+        if self.hdr_switch.take_late_notice() {
+            self.launcher
+                .toast(tr("This display’s HDR is off again, as before the stream."));
+        }
     }
 
     pub(crate) fn screen_hdr_coming(&self) -> bool {
         self.hdr_switch.turning_on()
+    }
+
+    /// What the player can do about a start that needs this screen's HDR, where the switch or
+    /// Windows says it. `hdr_auto`: Nightjar was not to switch it.
+    pub(crate) fn screen_hdr_trouble(
+        &self,
+        case: handheld::HdrRefusal,
+        hdr_auto: bool,
+    ) -> Option<&'static str> {
+        use nightjar_desktop_media::hdr_switch::Refusal;
+        if let Some(refusal) = self.hdr_switch.refusal() {
+            return Some(screen_hdr_advice(refusal));
+        }
+        let (_, state) = sdl::window_screen(self.window)?;
+        if case == handheld::HdrRefusal::TurnHdrOn && !state.supported {
+            return Some(screen_hdr_advice(&Refusal::NoHdr));
+        }
+        let could = self.launcher.hdr_switchable && self.launcher.settings.hdr_screen_switch;
+        // An "On" from before 8.0.2 reads as Auto too: the way out is the same for both.
+        (hdr_auto && could && !state.on).then(|| tr(AUTO_LEAVES_THE_SCREEN))
     }
 
     /// For the log line of a stream without its HDR: what Windows says of the screen, and what the
@@ -156,8 +187,8 @@ impl App {
     /// requires it (`windows_needs_linear_with`), so SDR and 10-bit SDR streams on SDR/Optimus
     /// displays avoid DWM scRGB composition overhead and desktop washout.
     pub(crate) fn switch_for_stream(&mut self, settings: &config::Settings) {
-        let window_hdr = sdl::compositor_window_hdr(self.window);
-        let display_hdr = !settings.hdr && self.window_shows_hdr();
+        let window_hdr = self.window_shows_hdr();
+        let display_hdr = !settings.hdr && window_hdr;
         let (caps, sdr10_scrgb) = if settings.sdr_10bit && !settings.hdr {
             let device =
                 sdl::renderer_pointer(self.renderer, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER);

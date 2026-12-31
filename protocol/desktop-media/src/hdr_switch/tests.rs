@@ -1,6 +1,7 @@
 //! The HDR switch over a fake screen: what is switched, what is put back, and when.
 
 use super::*;
+use std::sync::{Mutex, PoisonError};
 
 const SCREEN: &str = r"\\?\DISPLAY#TST0001#5&1&0&UID1#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
 const OTHER: &str = r"\\?\DISPLAY#TST0002#5&1&0&UID2#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
@@ -15,6 +16,11 @@ struct Fake {
     sets: Mutex<Vec<bool>>,
     /// Windows takes the request and stays in SDR.
     stuck: bool,
+    /// A locked PC: Windows lets nobody switch.
+    locked: AtomicBool,
+    /// How often a screen says "asked for" before it shows HDR, as during the real change.
+    slow: u32,
+    changing: Mutex<u32>,
     battery: bool,
     remote: bool,
 }
@@ -40,11 +46,21 @@ impl Fake {
 
 impl Screens for Fake {
     fn state(&self, screen: &str) -> Result<Option<ScreenHdr>, String> {
-        Ok(self.screens.lock().unwrap().iter().find(|(name, _)| *name == screen).map(|(_, state)| *state))
+        let mut state = self.screens.lock().unwrap().iter().find(|(name, _)| *name == screen).map(|(_, state)| *state);
+        let mut changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(state) = state.as_mut().filter(|_| *changing > 0) {
+            *changing -= 1;
+            state.on = !state.on;
+        }
+        Ok(state)
     }
 
     fn set(&self, screen: &str, on: bool) -> Result<(), String> {
+        if self.locked.load(Ordering::Relaxed) {
+            return Err("Windows error 5".to_owned());
+        }
         self.sets.lock().unwrap().push(on);
+        *self.changing.lock().unwrap() = self.slow;
         for (name, state) in self.screens.lock().unwrap().iter_mut() {
             if *name == screen {
                 state.asked = on;
@@ -62,7 +78,11 @@ impl Screens for Fake {
         self.battery
     }
 
-    fn pause(&self, _: Duration) {}
+    fn pause(&self, _: Duration) {
+        if self.slow > 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
 }
 
 struct Dir(PathBuf);
@@ -93,13 +113,22 @@ impl Drop for Dir {
 fn started(switch: &mut HdrSwitch, screens: &dyn Screens, screen: &str, now: &mut Instant) -> Start {
     for _ in 0..2000 {
         *now += Duration::from_millis(16);
-        let here = screens.state(screen).unwrap().unwrap().on;
-        match switch.start(|| Some(screen.to_owned()), here, *now) {
+        match asks(switch, screens, screen, *now) {
             Start::Wait { .. } => std::thread::sleep(Duration::from_millis(1)),
             done => return done,
         }
     }
     panic!("the start never ended");
+}
+
+fn asks(switch: &mut HdrSwitch, screens: &dyn Screens, screen: &str, now: Instant) -> Start {
+    let state = screens.state(screen).unwrap().unwrap();
+    switch.start(|| Some((screen.to_owned(), state)), || state.on, now)
+}
+
+/// A start whose window never shows the screen's HDR, or always says it does.
+fn asks_with(switch: &mut HdrSwitch, screens: &dyn Screens, lit: bool, now: Instant) -> Start {
+    switch.start(|| Some((SCREEN.to_owned(), screens.state(SCREEN).unwrap().unwrap())), || lit, now)
 }
 
 /// Frames of the launcher with nothing going on, until the switch has nothing left to do.
@@ -136,9 +165,11 @@ fn the_players_own_hdr_is_never_touched() {
     let (dir, screens) = (Dir::new("own"), Arc::new(Fake::with(ON)));
     let mut switch = dir.switch(&screens);
     let mut now = Instant::now();
-    let begun = now;
-    assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
-    assert!(now - begun < SETTLE && !switch.turning_on(), "no wait for a screen that is not switched");
+    // The same frame, whatever the window's own report says, and no word of turning anything on.
+    for lit in [true, false] {
+        assert_eq!(asks_with(&mut switch, &*screens, lit, now), Start::Go);
+        assert!(!switch.turning_on() && !switch.busy());
+    }
     idle(&mut switch, false, &mut now);
     switch.finish();
     assert!(screens.sets().is_empty() && screens.now().on);
@@ -154,7 +185,7 @@ fn starting_again_from_the_card_of_a_dropped_stream_switches_once() {
         now += Duration::from_secs(1);
         switch.step(true, true, now);
     }
-    assert_eq!(switch.start(|| Some(SCREEN.to_owned()), true, now), Start::Go);
+    assert_eq!(asks_with(&mut switch, &*screens, true, now), Start::Go);
     assert_eq!(screens.sets(), [true]);
     // Nobody starts again: it does not stay for ever.
     switch.step(true, true, now);
@@ -168,7 +199,7 @@ fn a_cancelled_start_is_put_back() {
     let (dir, screens) = (Dir::new("cancel"), Arc::new(Fake::with(OFF)));
     let mut switch = dir.switch(&screens);
     let mut now = Instant::now();
-    assert_eq!(switch.start(|| Some(SCREEN.to_owned()), false, now), Start::Wait { reread: false });
+    assert_eq!(asks_with(&mut switch, &*screens, false, now), Start::Wait { reread: false });
     assert!(switch.turning_on() && switch.busy());
     idle(&mut switch, false, &mut now);
     assert_eq!(screens.now(), OFF);
@@ -261,7 +292,7 @@ fn a_window_that_opened_on_an_hdr_screen_still_has_this_one_switched() {
     // SDL says HDR all along: the window was dragged here from a screen that shows it.
     loop {
         now += Duration::from_millis(16);
-        match switch.start(|| Some(SCREEN.to_owned()), true, now) {
+        match asks_with(&mut switch, &*screens, true, now) {
             Start::Wait { reread } => rereads += usize::from(reread),
             done => break assert_eq!(done, Start::Go),
         }
@@ -277,7 +308,9 @@ fn a_refusal_names_its_reason_and_leaves_nothing_behind() {
     let none = ScreenHdr::default();
     let cases = [
         (Fake::with(none), Refusal::NoHdr, vec![]),
-        (Fake::with(ScreenHdr { by_policy: true, ..none }), Refusal::Policy, vec![]),
+        (Fake::with(ScreenHdr { by_policy: true, ..OFF }), Refusal::Policy, vec![]),
+        (Fake { battery: true, ..Fake::with(ScreenHdr { by_policy: true, ..OFF }) }, Refusal::Battery, vec![]),
+        (Fake { battery: true, ..Fake::with(ScreenHdr { by_policy: true, ..none }) }, Refusal::NoHdr, vec![]),
         (Fake { remote: true, ..Fake::with(none) }, Refusal::RemoteDesktop, vec![]),
         (Fake { battery: true, stuck: true, ..Fake::with(OFF) }, Refusal::Battery, vec![true, false]),
         (Fake { battery: true, ..Fake::with(ScreenHdr { asked: true, ..OFF }) }, Refusal::Battery, vec![]),
@@ -289,11 +322,11 @@ fn a_refusal_names_its_reason_and_leaves_nothing_behind() {
         let mut now = Instant::now();
         assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Refused(refusal.clone()));
         // The same start comes back here until its card is up; the next one tries again.
-        assert_eq!(switch.start(|| Some(SCREEN.to_owned()), false, now), Start::Refused(refusal.clone()));
+        assert_eq!(asks_with(&mut switch, &*screens, false, now), Start::Refused(refusal.clone()));
         assert_eq!(screens.sets(), sets, "{refusal:?}");
         assert!(dir.notes().all().is_empty(), "{refusal:?}");
         switch.new_start();
-        assert!(matches!(switch.start(|| Some(SCREEN.to_owned()), false, now), Start::Wait { .. }));
+        assert!(matches!(asks_with(&mut switch, &*screens, false, now), Start::Wait { .. }));
     }
 }
 
@@ -305,7 +338,7 @@ fn a_screen_sdl_finds_no_hdr_on_is_put_back_and_said() {
     let mut reread = 0;
     let refused = loop {
         now += Duration::from_millis(16);
-        match switch.start(|| Some(SCREEN.to_owned()), false, now) {
+        match asks_with(&mut switch, &*screens, false, now) {
             Start::Wait { reread: asked } => reread += u32::from(asked),
             done => break done,
         }
@@ -328,4 +361,148 @@ fn a_torn_note_and_a_screen_that_is_away_are_told_apart() {
     assert!(!dir.0.join("0011223344556677.note").exists());
     assert_eq!(put_back(&*screens, &dir.notes(), gone), PutBack::Away);
     assert!(dir.notes().has(gone), "it waits for its screen");
+}
+
+#[test]
+fn a_screen_that_could_not_go_back_goes_back_later() {
+    // The PC is locked, or the monitor unplugged, when the stream ends.
+    for away in [false, true] {
+        let (dir, screens) = (Dir::new(&format!("later-{away}")), Arc::new(Fake::with(OFF)));
+        let mut switch = dir.switch(&screens);
+        let mut now = Instant::now();
+        assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
+        screens.locked.store(!away, Ordering::Relaxed);
+        let unplugged = away.then(|| screens.screens.lock().unwrap().remove(0));
+        idle(&mut switch, false, &mut now);
+        assert!(dir.notes().has(SCREEN));
+        // Not with every frame.
+        switch.step(true, false, now + RETRY_EVERY / 2);
+        assert!(!switch.busy());
+
+        screens.locked.store(false, Ordering::Relaxed);
+        if let Some(screen) = unplugged {
+            screens.screens.lock().unwrap().insert(0, screen);
+        }
+        assert!(!switch.take_late_notice());
+        now += RETRY_EVERY * 2;
+        idle(&mut switch, false, &mut now);
+        assert_eq!(screens.now(), OFF, "unplugged {away}");
+        assert!(switch.take_late_notice(), "the player hears of it");
+        assert!(!switch.take_late_notice(), "once");
+    }
+}
+
+#[test]
+fn leaving_tries_once_more_what_could_not_go_back() {
+    let (dir, screens) = (Dir::new("leaving"), Arc::new(Fake::with(OFF)));
+    let mut switch = dir.switch(&screens);
+    let mut now = Instant::now();
+    assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
+    screens.locked.store(true, Ordering::Relaxed);
+    idle(&mut switch, false, &mut now);
+    screens.locked.store(false, Ordering::Relaxed);
+    switch.finish();
+    assert_eq!(screens.now(), OFF);
+}
+
+#[test]
+fn a_stream_in_sdr_waits_until_the_screen_is_back() {
+    // Cancelled while Windows still switches, or held for another try.
+    for cancelled in [true, false] {
+        let (dir, screens) = (Dir::new(&format!("sdr-{cancelled}")), Arc::new(Fake::with(OFF)));
+        let mut switch = dir.switch(&screens);
+        let mut now = Instant::now();
+        if cancelled {
+            assert_eq!(asks(&mut switch, &*screens, SCREEN, now), Start::Wait { reread: false });
+        } else {
+            assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
+            switch.step(true, true, now);
+        }
+        let mut frames = 0;
+        while switch.start_without(now) {
+            frames += 1;
+            assert!(frames < 2000, "it never starts");
+            switch.step(false, false, now);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(screens.now(), OFF, "cancelled {cancelled}");
+        assert!(!switch.start_without(now), "nothing to wait for");
+    }
+}
+
+#[test]
+fn a_locked_pc_does_not_keep_a_stream_in_sdr_waiting() {
+    let (dir, screens) = (Dir::new("sdr-locked"), Arc::new(Fake::with(OFF)));
+    let mut switch = dir.switch(&screens);
+    let mut now = Instant::now();
+    assert_eq!(started(&mut switch, &*screens, SCREEN, &mut now), Start::Go);
+    screens.locked.store(true, Ordering::Relaxed);
+    let mut frames = 0;
+    while switch.start_without(now) {
+        frames += 1;
+        assert!(frames < 2000, "it never starts");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn two_windows_that_start_at_once_both_get_the_screen() {
+    let (dir, screens) = (Dir::new("at-once"), Arc::new(Fake { slow: 20, ..Fake::with(OFF) }));
+    let both: Vec<_> = (0..2)
+        .map(|_| {
+            let (screens, notes) = (screens.clone(), dir.notes());
+            std::thread::spawn(move || turn_on(&*screens, &notes, SCREEN.to_owned()).map(|held| held.screen))
+        })
+        .collect();
+    for window in both {
+        assert_eq!(window.join().unwrap(), Ok(SCREEN.to_owned()));
+    }
+    assert_eq!(screens.sets(), [true], "switched once");
+    assert!(dir.notes().has(SCREEN));
+}
+
+#[test]
+fn the_note_goes_with_the_request_and_not_with_the_picture() {
+    // Nightjar can be gone before the screen has changed.
+    struct Slow(Fake, Notes, Mutex<Vec<bool>>);
+    impl Screens for Slow {
+        fn state(&self, screen: &str) -> Result<Option<ScreenHdr>, String> {
+            // Asked for off, still shown.
+            let state = self.0.state(screen)?.map(|state| ScreenHdr { on: true, ..state });
+            self.2.lock().unwrap().push(self.1.has(screen));
+            Ok(state)
+        }
+        fn set(&self, screen: &str, on: bool) -> Result<(), String> {
+            self.0.set(screen, on)
+        }
+        fn remote_session(&self) -> bool {
+            false
+        }
+        fn on_battery(&self) -> bool {
+            false
+        }
+        fn pause(&self, _: Duration) {}
+    }
+    let dir = Dir::new("note");
+    dir.notes().hold(SCREEN).unwrap();
+    dir.notes().write(SCREEN).unwrap();
+    let screens = Slow(Fake::with(ON), dir.notes(), Mutex::default());
+    assert_eq!(put_back(&screens, &dir.notes(), SCREEN), PutBack::Done);
+    let noted = screens.2.lock().unwrap();
+    assert_eq!(noted.iter().filter(|noted| **noted).count(), 2, "before the request and right after it: {}", noted.len());
+}
+
+#[test]
+fn a_window_that_joins_another_says_nothing_of_turning_on() {
+    let (dir, screens) = (Dir::new("join"), Arc::new(Fake::with(OFF)));
+    let (mut first, mut second) = (dir.switch(&screens), dir.switch(&screens));
+    let mut now = Instant::now();
+    assert_eq!(started(&mut first, &*screens, SCREEN, &mut now), Start::Go);
+    assert_eq!(asks(&mut second, &*screens, SCREEN, now), Start::Wait { reread: false });
+    assert!(!second.turning_on());
+    assert_eq!(started(&mut second, &*screens, SCREEN, &mut now), Start::Go);
+    first.finish();
+    assert!(screens.now().on, "the second still streams");
+    second.finish();
+    assert_eq!(screens.now(), OFF);
 }

@@ -21,7 +21,8 @@ use std::process::{Child, ChildStdin, ExitStatus};
 #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nightjar_core::http::{App, AppControl};
@@ -237,7 +238,7 @@ impl Companion {
     }
 
     /// Ends the second screen: its input closes, which it takes for the first's end, and a process
-    /// still there after `END_WAIT` is killed. Waits on a thread of its own.
+    /// still there after `END_WAIT` is killed. Waits on a thread of its own ([`wait_ended`]).
     pub fn end(mut self) {
         drop(self.input.take());
         let spawned = std::thread::Builder::new().name("second screen end".into()).spawn(move || {
@@ -261,9 +262,21 @@ impl Companion {
                 }
             }
         });
-        if let Err(e) = spawned {
-            eprintln!("nightjar: second screen: no thread to wait for its end ({e}); its input is closed");
+        match spawned {
+            Ok(thread) => ENDING.lock().unwrap_or_else(PoisonError::into_inner).push(thread),
+            Err(e) => eprintln!("nightjar: second screen: no thread to wait for its end ({e}); its input is closed"),
         }
+    }
+}
+
+/// The second screens that were told to end.
+static ENDING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// Waits until every second screen told to end is gone, at the latest when it would be stopped.
+/// This process takes them along when it goes, before they have put their monitor's HDR back.
+pub fn wait_ended() {
+    for thread in ENDING.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
+        let _ = thread.join();
     }
 }
 
@@ -501,6 +514,27 @@ mod tests {
 
     /// The first line on the second screen's input is the PIN lock's hand-over; what follows only
     /// keeps the input open.
+    /// Closing Nightjar ended the second screen's process before it had put its monitor's HDR back.
+    // Linux and macOS (unix): the stand-in for the process is a shell script.
+    #[cfg(unix)]
+    #[test]
+    fn leaving_waits_until_the_second_screen_has_tidied_up() {
+        let done = std::env::temp_dir().join(format!("nightjar-second-screen-{}", std::process::id()));
+        let _ = std::fs::remove_file(&done);
+        let mut child = Command::new("sh")
+            .args(["-c", "read line; sleep 0.3; : > \"$0\""])
+            .arg(&done)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take();
+        Companion { child, monitors: [0; 2], input }.end();
+        assert!(!done.exists());
+        wait_ended();
+        assert!(done.exists());
+        let _ = std::fs::remove_file(&done);
+    }
+
     #[test]
     fn the_first_line_on_the_input_is_the_hand_over() {
         let token = "ab".repeat(32);

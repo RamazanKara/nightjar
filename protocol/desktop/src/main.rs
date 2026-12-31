@@ -1669,9 +1669,15 @@ impl App {
 fn finish_app(mut app: App) -> Result<(), String> {
     eprintln!("nightjar: leaving");
     app.shutdown();
-    // The window is gone, and a fullscreen mode with it: the screen goes back last.
+    // The window is gone, and a fullscreen mode with it: the screen goes back last, after the
+    // second screen has put back its own.
     #[cfg(windows)]
-    app.hdr_switch.finish();
+    {
+        if app.hdr_switch.something_noted() {
+            nightjar_desktop_media::second_screen::wait_ended();
+        }
+        app.hdr_switch.finish();
+    }
     if app.autostream.as_ref().is_some_and(|a| a.failed) {
         logpipe::shutdown();
         std::process::exit(2);

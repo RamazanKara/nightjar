@@ -12,7 +12,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -21,11 +21,12 @@ use sha2::{Digest, Sha256};
 const CHANGE_WAIT: Duration = Duration::from_secs(4);
 /// How long SDL may take to report the HDR a screen has, once Windows shows it.
 const SEEN_WAIT: Duration = Duration::from_secs(3);
-/// The same for a screen that had HDR on already: SDL knew, or a reopened window will.
-const SEEN_WAIT_UNCHANGED: Duration = Duration::from_millis(500);
-/// Windows gives a freshly switched screen its brightness values a moment after the mode.
+/// Windows gives a freshly switched screen its brightness values a moment after the mode. Longer
+/// than [`REREAD_EVERY`], so SDL has read them once more when the stream starts.
 const SETTLE: Duration = Duration::from_millis(300);
 const REREAD_EVERY: Duration = Duration::from_millis(200);
+/// A screen that is unplugged, or a locked PC that lets nobody switch it, is tried again.
+const RETRY_EVERY: Duration = Duration::from_secs(10);
 /// While the card of a failed or dropped stream offers to start again, HDR stays this long, so
 /// that another try does not switch the screen twice.
 const KEPT_FOR_RETRY: Duration = Duration::from_secs(10);
@@ -38,7 +39,7 @@ const LEAVE_WAIT: Duration = Duration::from_secs(6);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScreenHdr {
     pub supported: bool,
-    /// A system policy keeps it off.
+    /// Windows keeps it off: a system policy, or saving power on battery.
     pub by_policy: bool,
     /// Shown now. Wide-gamut SDR (automatic color management) is not.
     pub on: bool,
@@ -91,7 +92,7 @@ impl Refusal {
 /// The screens Nightjar switched on, a file each, and who streams on them. Several Nightjar windows
 /// share the folder: each holds a shared lock on a screen's lock file while it streams there, and
 /// only who gets the lock alone switches back, so the last one does. The system drops the locks of
-/// a process that is gone.
+/// a process that is gone. Who looks at a screen's state to change it holds [`Self::change`].
 #[derive(Clone, Debug)]
 struct Notes {
     dir: PathBuf,
@@ -104,9 +105,21 @@ impl Notes {
         self.dir.join(format!("{name}.{kind}"))
     }
 
-    fn lock_file(&self, screen: &str) -> io::Result<File> {
+    fn open(&self, path: PathBuf) -> io::Result<File> {
         fs::create_dir_all(&self.dir)?;
-        File::options().read(true).write(true).create(true).truncate(false).open(self.path(screen, "lock"))
+        File::options().read(true).write(true).create(true).truncate(false).open(path)
+    }
+
+    fn lock_file(&self, screen: &str) -> io::Result<File> {
+        self.open(self.path(screen, "lock"))
+    }
+
+    /// One change at a time over all Nightjar windows, until the file is dropped: nobody sees a
+    /// screen halfway through another's switch, or its note without the switch.
+    fn change(&self) -> io::Result<File> {
+        let file = self.open(self.dir.join("change.lock"))?;
+        file.lock()?;
+        Ok(file)
     }
 
     /// Streams on `screen` from now on, until the file is dropped.
@@ -166,8 +179,6 @@ impl Notes {
 /// A screen this process streams on in HDR.
 struct Held {
     screen: String,
-    /// Nightjar switched it on for this, just now.
-    switched: bool,
     _in_use: File,
 }
 
@@ -190,19 +201,23 @@ fn wait_for(screens: &dyn Screens, screen: &str, done: impl Fn(&ScreenHdr) -> bo
 
 fn turn_on(screens: &dyn Screens, notes: &Notes, screen: String) -> Result<Held, Refusal> {
     let unkept = |error: io::Error| Refusal::NotChanged(format!("it could not be noted for the way back: {error}"));
+    let _change = notes.change().map_err(unkept)?;
     let in_use = notes.hold(&screen).map_err(unkept)?;
     let before = screens
         .state(&screen)
         .and_then(|state| state.ok_or_else(|| "the screen is gone".to_owned()))
         .map_err(Refusal::NotChanged)?;
     if before.on {
-        return Ok(Held { screen, switched: false, _in_use: in_use });
+        return Ok(Held { screen, _in_use: in_use });
     }
     if screens.remote_session() {
         return Err(Refusal::RemoteDesktop);
     }
     if !before.supported {
-        return Err(if before.by_policy { Refusal::Policy } else { Refusal::NoHdr });
+        return Err(Refusal::NoHdr);
+    }
+    if before.by_policy {
+        return Err(if screens.on_battery() { Refusal::Battery } else { Refusal::Policy });
     }
     let refused = |why: &str| {
         if screens.on_battery() { Refusal::Battery } else { Refusal::NotChanged(why.to_owned()) }
@@ -218,7 +233,8 @@ fn turn_on(screens: &dyn Screens, notes: &Notes, screen: String) -> Result<Held,
     }
     let (on, seen) = wait_for(screens, &screen, |state| state.on);
     if on {
-        return Ok(Held { screen, switched: true, _in_use: in_use });
+        eprintln!("nightjar: HDR switch: the screen's HDR is on for this stream, and goes off again after it");
+        return Ok(Held { screen, _in_use: in_use });
     }
     // No request stays behind that Windows might follow later.
     if seen.is_some_and(|state| !state.asked) || screens.set(&screen, false).is_ok() {
@@ -243,6 +259,10 @@ enum PutBack {
 }
 
 fn put_back(screens: &dyn Screens, notes: &Notes, screen: &str) -> PutBack {
+    let _change = match notes.change() {
+        Ok(change) => change,
+        Err(error) => return PutBack::Failed(error.to_string()),
+    };
     let _alone = match notes.alone(screen) {
         Ok(Some(alone)) => alone,
         Ok(None) => return PutBack::InUse,
@@ -263,24 +283,43 @@ fn put_back(screens: &dyn Screens, notes: &Notes, screen: &str) -> PutBack {
     if let Err(error) = screens.set(screen, false) {
         return PutBack::Failed(error);
     }
-    if !wait_for(screens, screen, |state| !state.on && !state.asked).0 {
+    // The note goes with the request, not with the picture: leaving in between must not leave a
+    // note behind that later takes the player's own HDR for Nightjar's.
+    if !wait_for(screens, screen, |state| !state.asked).0 {
         return PutBack::Failed("the screen stayed in HDR".to_owned());
     }
     notes.remove(screen);
+    wait_for(screens, screen, |state| !state.on);
     PutBack::Done
 }
 
-fn put_all_back(screens: &dyn Screens, notes: &Notes) {
+/// What putting back came to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Undone {
+    /// A screen went back to SDR.
+    any: bool,
+    /// A screen is still to do.
+    left: bool,
+}
+
+/// `again`: a try that found the same before says nothing new.
+fn put_all_back(screens: &dyn Screens, notes: &Notes, again: bool) -> Undone {
+    let mut undone = Undone::default();
     for screen in notes.all() {
-        match put_back(screens, notes, &screen) {
+        let result = put_back(screens, notes, &screen);
+        undone.any |= result == PutBack::Done;
+        undone.left |= matches!(result, PutBack::Away | PutBack::Failed(_));
+        match result {
             PutBack::NotNoted => {}
-            PutBack::InUse => eprintln!("nightjar: HDR switch: the screen's HDR stays on, another Nightjar window streams there"),
             PutBack::Done => eprintln!("nightjar: HDR switch: the screen's HDR is off again, as before the stream"),
             PutBack::PlayersNow => eprintln!("nightjar: HDR switch: HDR was switched off by hand meanwhile, nothing to put back"),
+            _ if again => {}
+            PutBack::InUse => eprintln!("nightjar: HDR switch: the screen's HDR stays on, another Nightjar window streams there"),
             PutBack::Away => eprintln!("nightjar: HDR switch: the screen is not connected, its HDR is put back once it is"),
-            PutBack::Failed(why) => eprintln!("nightjar: HDR switch: the screen's HDR could not be put back, the next start tries again: {why}"),
+            PutBack::Failed(why) => eprintln!("nightjar: HDR switch: the screen's HDR could not be put back yet, Nightjar keeps trying: {why}"),
         }
     }
+    undone
 }
 
 /// What a stream's start does now.
@@ -295,9 +334,10 @@ pub enum Start {
 enum Phase {
     Idle,
     TurningOn(Receiver<Result<Held, Refusal>>),
-    /// `seen`: SDL reported its HDR since.
-    Held { held: Held, since: Instant, seen: bool },
-    PuttingBack(Receiver<()>),
+    /// `lit`: since when the window shows the screen's HDR. `seen`: long enough, the stream started.
+    Held { held: Held, since: Instant, lit: Option<Instant>, seen: bool },
+    /// `late`: not right after its stream, so the player hears of it.
+    PuttingBack { done: Receiver<Undone>, late: bool },
 }
 
 /// The screen's HDR over this process' streams.
@@ -308,12 +348,16 @@ pub struct HdrSwitch {
     phase: Phase,
     /// Kept for the start it happened in ([`Self::new_start`]).
     refused: Option<Refusal>,
+    /// The start changes the screen, rather than joining another window's change.
+    switching: bool,
     reread_at: Option<Instant>,
     put_back_at: Option<Instant>,
-    /// What an earlier run left behind was looked for.
-    swept: bool,
-    /// One change at a time, counted: a look from before the last one says nothing any more.
-    changes: Arc<Mutex<u64>>,
+    /// When to look for screens still to put back: at once for what an earlier run left behind.
+    sweep_at: Option<Instant>,
+    /// The sweep follows one that left a screen.
+    again: bool,
+    /// A screen was put back late ([`Self::take_late_notice`]).
+    late_notice: bool,
     looking: Arc<AtomicBool>,
 }
 
@@ -326,24 +370,21 @@ impl HdrSwitch {
             wake,
             phase: Phase::Idle,
             refused: None,
+            switching: false,
             reread_at: None,
             put_back_at: None,
-            swept: false,
-            changes: Arc::default(),
+            sweep_at: Some(Instant::now()),
+            again: false,
+            late_notice: false,
             looking: Arc::default(),
         }
     }
 
     fn work<T: Send + 'static>(&self, run: impl FnOnce(&dyn Screens, &Notes) -> T + Send + 'static) -> Receiver<T> {
         let (sender, receiver) = channel();
-        let (screens, notes) = (self.screens.clone(), self.notes.clone());
-        let (wake, changes) = (self.wake.clone(), self.changes.clone());
+        let (screens, notes, wake) = (self.screens.clone(), self.notes.clone(), self.wake.clone());
         std::thread::spawn(move || {
-            {
-                let mut count = changes.lock().unwrap_or_else(PoisonError::into_inner);
-                *count += 1;
-                let _ = sender.send(run(&*screens, &notes));
-            }
+            let _ = sender.send(run(&*screens, &notes));
             wake();
         });
         receiver
@@ -353,12 +394,7 @@ impl HdrSwitch {
     fn poll(&mut self, now: Instant) {
         match &self.phase {
             Phase::TurningOn(done) => match done.try_recv() {
-                Ok(Ok(held)) => {
-                    if held.switched {
-                        eprintln!("nightjar: HDR switch: the screen's HDR is on for this stream, and goes off again after it");
-                    }
-                    self.phase = Phase::Held { held, since: now, seen: false };
-                }
+                Ok(Ok(held)) => self.phase = Phase::Held { held, since: now, lit: None, seen: false },
                 Ok(Err(refusal)) => {
                     self.refused = Some(refusal);
                     self.phase = Phase::Idle;
@@ -369,20 +405,42 @@ impl HdrSwitch {
                     self.phase = Phase::Idle;
                 }
             },
-            Phase::PuttingBack(done) => {
-                if !matches!(done.try_recv(), Err(TryRecvError::Empty)) {
-                    self.phase = Phase::Idle;
-                }
+            Phase::PuttingBack { done, late } => {
+                let undone = match done.try_recv() {
+                    Err(TryRecvError::Empty) => return,
+                    answer => answer.unwrap_or_default(),
+                };
+                self.late_notice |= *late && undone.any;
+                self.again = undone.left;
+                self.sweep_at = undone.left.then(|| now + RETRY_EVERY);
+                self.phase = Phase::Idle;
             }
             Phase::Idle | Phase::Held { .. } => {}
         }
     }
 
-    fn begin_put_back(&mut self) {
+    fn begin_put_back(&mut self, late: bool) {
         self.put_back_at = None;
         // The lock goes first: `put_back` wants it alone.
         self.phase = Phase::Idle;
-        self.phase = Phase::PuttingBack(self.work(put_all_back));
+        let again = late && self.again;
+        self.phase = Phase::PuttingBack { done: self.work(move |screens, notes| put_all_back(screens, notes, again)), late };
+    }
+
+    /// Puts back what an earlier stream left, if it is time to look for that.
+    fn sweep(&mut self, now: Instant) {
+        if self.sweep_at.is_none_or(|at| now < at) {
+            return;
+        }
+        self.sweep_at = None;
+        if self.something_noted() {
+            self.begin_put_back(true);
+        }
+    }
+
+    /// Whether a screen was put back that an earlier stream had left in HDR: said once.
+    pub fn take_late_notice(&mut self) -> bool {
+        std::mem::take(&mut self.late_notice)
     }
 
     /// The player starts a stream: an earlier start's refusal is over.
@@ -394,10 +452,9 @@ impl HdrSwitch {
         self.refused.as_ref()
     }
 
-    /// Whether a start waits for the screen.
+    /// Whether a start waits for the screen it switches.
     pub fn turning_on(&self) -> bool {
-        matches!(self.phase, Phase::TurningOn(_))
-            || matches!(&self.phase, Phase::Held { held, seen: false, .. } if held.switched)
+        self.switching && matches!(self.phase, Phase::TurningOn(_) | Phase::Held { seen: false, .. })
     }
 
     /// Whether [`Self::step`] has something to do soon.
@@ -405,57 +462,65 @@ impl HdrSwitch {
         self.put_back_at.is_some() || !matches!(self.phase, Phase::Idle | Phase::Held { seen: true, .. })
     }
 
-    /// An HDR stream starts on `screen`, which SDL reports HDR for or not (`hdr_here`). Asked again
-    /// with each frame until it no longer says to wait. The screen is asked for only where it
-    /// matters: the question can block while Windows changes a mode. SDL's report alone says too
-    /// little: a window moved here keeps the HDR of the screen it opened on, so a worker asks
-    /// Windows too, at once.
-    pub fn start(&mut self, screen: impl FnOnce() -> Option<String>, hdr_here: bool, now: Instant) -> Start {
+    /// An HDR stream starts on the screen `look` finds, with what Windows says of it. Asked again
+    /// with each frame until it no longer says to wait. `lit`: the window itself shows that
+    /// screen's HDR now. SDL's report alone does not say so: a window keeps the HDR of the screen
+    /// it opened on.
+    pub fn start(&mut self, look: impl FnOnce() -> Option<(String, ScreenHdr)>, lit: impl FnOnce() -> bool, now: Instant) -> Start {
         self.poll(now);
         self.put_back_at = None;
         if let Some(refusal) = &self.refused {
             return Start::Refused(refusal.clone());
         }
-        if matches!(self.phase, Phase::TurningOn(_) | Phase::PuttingBack(_)) {
+        if matches!(self.phase, Phase::TurningOn(_) | Phase::PuttingBack { .. }) {
             return Start::Wait { reread: false };
         }
-        let Some(screen) = screen() else { return Start::Go };
-        if let Phase::Held { held, since, seen } = &mut self.phase {
+        let Some((screen, state)) = look() else { return Start::Go };
+        if let Phase::Held { held, since, lit: lit_since, seen } = &mut self.phase {
             if held.screen != screen {
                 // The window moved to another screen since: that one's turn, once this one is back.
-                self.begin_put_back();
+                self.begin_put_back(false);
                 return Start::Wait { reread: false };
             }
-            // SDL reads a switched screen at least once more, for its brightness.
-            let settled = now.duration_since(*since) >= SETTLE && self.reread_at.is_some();
-            if hdr_here && (*seen || !held.switched || settled) {
-                *seen = true;
-                return Start::Go;
-            }
-            if !*seen {
-                let wait = if held.switched { SEEN_WAIT } else { SEEN_WAIT_UNCHANGED };
-                if hdr_here || now.duration_since(*since) < wait {
+            if state.on {
+                *lit_since = if lit() { lit_since.or(Some(now)) } else { None };
+                if *seen && lit_since.is_some() || lit_since.is_some_and(|at| now.duration_since(at) >= SETTLE) {
+                    *seen = true;
+                    return Start::Go;
+                }
+                if lit_since.is_some() || now.duration_since(*since) < SEEN_WAIT {
                     let reread = self.reread_at.is_none_or(|at| now >= at);
                     if reread {
                         self.reread_at = Some(now + REREAD_EVERY);
                     }
                     return Start::Wait { reread };
                 }
-                if !held.switched {
-                    // What the window is missing is not the switch's to say (`HdrRefusal`).
-                    *seen = true;
-                    return Start::Go;
-                }
-                self.begin_put_back();
+                self.begin_put_back(false);
                 self.refused = Some(Refusal::NoHeadroom);
                 return Start::Refused(Refusal::NoHeadroom);
             }
             // Switched off since the last stream: on again for this one.
             self.phase = Phase::Idle;
+        } else if state.on && !self.notes.has(&screen) {
+            // The player's own HDR: nothing to switch, to wait for or to put back.
+            return Start::Go;
         }
+        self.switching = !state.on;
         self.reread_at = None;
         self.phase = Phase::TurningOn(self.work(move |screens, notes| turn_on(screens, notes, screen)));
         Start::Wait { reread: false }
+    }
+
+    /// A stream starts that does not want the screen switched. True: it waits, what an earlier
+    /// stream switched goes back first.
+    pub fn start_without(&mut self, now: Instant) -> bool {
+        self.poll(now);
+        match self.phase {
+            Phase::Held { .. } => self.begin_put_back(false),
+            Phase::Idle => self.sweep(now),
+            Phase::TurningOn(_) | Phase::PuttingBack { .. } => {}
+        }
+        !matches!(self.phase, Phase::Idle)
     }
 
     /// Between streams, with each frame of the launcher. `idle`: nothing streams, starts or
@@ -470,17 +535,11 @@ impl HdrSwitch {
             Phase::Held { .. } => {
                 let at = *self.put_back_at.get_or_insert(now + KEPT_FOR_RETRY);
                 if !may_retry || now >= at {
-                    self.begin_put_back();
+                    self.begin_put_back(false);
                 }
             }
-            Phase::Idle if !self.swept => {
-                self.swept = true;
-                if !self.notes.all().is_empty() {
-                    eprintln!("nightjar: HDR switch: an earlier run left a screen in HDR");
-                    self.begin_put_back();
-                }
-            }
-            _ => {}
+            Phase::Idle => self.sweep(now),
+            Phase::TurningOn(_) | Phase::PuttingBack { .. } => {}
         }
     }
 
@@ -492,36 +551,40 @@ impl HdrSwitch {
             return;
         }
         let screen = held.screen.clone();
-        let (screens, notes) = (self.screens.clone(), self.notes.clone());
-        let (changes, looking) = (self.changes.clone(), self.looking.clone());
-        let before = *changes.lock().unwrap_or_else(PoisonError::into_inner);
+        let (screens, notes, looking) = (self.screens.clone(), self.notes.clone(), self.looking.clone());
         std::thread::spawn(move || {
             screens.pause(PLAYER_CHANGED_AFTER);
             looking.store(false, Ordering::Release);
-            let count = changes.lock().unwrap_or_else(PoisonError::into_inner);
-            if *count == before && notes.has(&screen) && matches!(screens.state(&screen), Ok(Some(state)) if !state.asked) {
+            let Ok(_change) = notes.change() else { return };
+            if notes.has(&screen) && matches!(screens.state(&screen), Ok(Some(state)) if !state.asked) {
                 notes.remove(&screen);
                 eprintln!("nightjar: HDR switch: HDR was switched off by hand during the stream, it stays as the player leaves it");
             }
         });
     }
 
-    /// Nightjar closes: the screen goes back before the process does.
+    /// Whether a screen is in HDR for any Nightjar window, or waits to go back.
+    pub fn something_noted(&self) -> bool {
+        !self.notes.all().is_empty()
+    }
+
+    /// Nightjar closes: every screen goes back before the process does, also one an earlier try left.
     pub fn finish(&mut self) {
         let deadline = Instant::now() + LEAVE_WAIT;
         let left = || deadline.saturating_duration_since(Instant::now());
-        if let Phase::TurningOn(done) = &self.phase {
+        match &self.phase {
             // Dropped with its lock; the note says what to put back.
-            drop(done.recv_timeout(left()));
-        } else if let Phase::PuttingBack(done) = &self.phase {
-            let _ = done.recv_timeout(left());
-            self.phase = Phase::Idle;
-            return;
-        } else if matches!(self.phase, Phase::Idle) {
-            return;
+            Phase::TurningOn(done) => drop(done.recv_timeout(left())),
+            Phase::PuttingBack { done, .. } => {
+                let _ = done.recv_timeout(left());
+                self.phase = Phase::Idle;
+                return;
+            }
+            Phase::Idle if !self.something_noted() => return,
+            Phase::Idle | Phase::Held { .. } => {}
         }
-        self.begin_put_back();
-        if let Phase::PuttingBack(done) = &self.phase
+        self.begin_put_back(false);
+        if let Phase::PuttingBack { done, .. } = &self.phase
             && done.recv_timeout(left()).is_err()
         {
             eprintln!("nightjar: HDR switch: the screen did not answer while leaving; the next start puts it back");

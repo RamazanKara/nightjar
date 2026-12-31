@@ -759,16 +759,18 @@ impl App {
         if self.split_launch_failed() {
             return;
         }
-        let body = format!("{what}\n\n{advice}");
+        let body = refusal_text(what, advice, failure);
         self.show_failure(launch, Some(name), Some(mode), body, failure);
     }
 
     /// What the player can do about a stream without its HDR here.
-    fn no_hdr_advice(&self, refusal: handheld::HdrRefusal, why: &str) -> String {
+    fn no_hdr_advice(&self, refusal: handheld::HdrRefusal, why: &str, hdr_auto: bool) -> String {
         #[cfg(windows)]
-        if let Some(refusal) = self.hdr_switch.refusal() {
-            return super::win_renderer::screen_hdr_advice(refusal).to_owned();
+        if let Some(advice) = self.screen_hdr_trouble(refusal, hdr_auto) {
+            return advice.to_owned();
         }
+        #[cfg(not(windows))]
+        let _ = hdr_auto;
         match refusal {
             handheld::HdrRefusal::TurnHdrOn => {
                 tr("Turn HDR on for this display, then start the stream again.").to_owned()
@@ -1441,6 +1443,9 @@ impl App {
         let hdr_output = sdl::hdr_available(self.renderer)
             || monitor_hdr
             || (settings.hdr && kms_planes && kms_display_hdr(self.window));
+        // The renderer's report stays when the window moves off a screen with HDR on.
+        #[cfg(windows)]
+        let hdr_output = hdr_output && (!settings.hdr || self.window_shows_hdr());
         // The window's HDR report can come a moment after it is shown. The start waits for it
         // over the next frames and comes back here (`network_launch`), so the launcher keeps
         // drawing and Cancel works; at the wait's end it goes on with what the window reports.
@@ -1471,10 +1476,7 @@ impl App {
         // playable on Apple TV, where only the plain Metal renderer presents HDR.
         let tv_sdr = cfg!(target_os = "tvos")
             && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
-        // Auto leaves Windows' HDR switch alone, and never stops a stream over it.
-        let windows_auto = cfg!(windows) && hdr_auto;
-        let allow_sdr = kms_auto || tv_sdr || windows_auto;
-        match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, allow_sdr) {
+        match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, kms_auto || tv_sdr) {
             handheld::HdrStream::Refuse => {
                 let why = sdl::output_decision().and_then(Result::err).map_or(
                     "the compositor reports no HDR for this window",
@@ -1490,7 +1492,7 @@ impl App {
                 let advice = if kms::active() {
                     kms_no_hdr(kms_renderer_work(&settings), kms_planes)
                 } else {
-                    self.no_hdr_advice(refusal, why)
+                    self.no_hdr_advice(refusal, why, hdr_auto)
                 };
                 self.output_refused(
                     (host_id, app_id, resume, kind),
@@ -1506,18 +1508,12 @@ impl App {
                 let why = sdl::output_decision()
                     .and_then(Result::err)
                     .map_or("no HDR output", handheld::SdrReason::says);
-                eprintln!(
-                    "nightjar: HDR asked for, streaming in SDR: {why}{}",
-                    self.screen_hdr_facts()
-                );
+                eprintln!("nightjar: HDR asked for, streaming in SDR: {why}");
                 settings.hdr = false;
                 self.hdr_note = Some(if tv_sdr {
                     trf("HDR is off for this stream. {}", &[&tr("HDR output unavailable")])
                 } else if gamescope {
                     tr(HDR_OFF_NOTE).to_owned()
-                } else if windows_auto {
-                    let advice = self.no_hdr_advice(sdl::hdr_refusal(self.renderer), why);
-                    trf("HDR is off for this stream. {}", &[&advice])
                 } else {
                     let why = kms_no_hdr(kms_renderer_work(&settings), kms_planes);
                     trf("HDR is off for this stream. {}", &[&why])
@@ -2051,6 +2047,15 @@ pub(crate) fn audio_only_app(direction: stream::AudioOnly) -> nightjar_core::htt
 pub(crate) use crate::app_types::{ControllersFrom, controllers_line, hdr_is_auto};
 #[cfg(test)]
 pub(crate) use crate::app_types::{ControllersOffNotice, controllers_notice};
+
+/// The card's text for a start this device cannot show. Only its first sentence stands on the card,
+/// the rest under Details (`error_details::split`): for HDR that is the reason.
+pub(crate) fn refusal_text(what: &str, advice: &str, failure: ui::Failure) -> String {
+    match failure {
+        ui::Failure::NoHdr => format!("{advice}\n\n{what}"),
+        _ => format!("{what}\n\n{advice}"),
+    }
+}
 
 /// Why no read of the list a launch waits for could start: the PC was removed, or this device's
 /// key is still being made.
