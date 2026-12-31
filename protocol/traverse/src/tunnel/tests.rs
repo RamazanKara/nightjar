@@ -1016,3 +1016,22 @@ fn dead_reliable_layer_closes_tunnel_even_under_full_receive_backpressure() {
     );
     node.stop();
 }
+
+/// A path of Play over the internet never gets the port that names a device of the built-in
+/// Tailscale to the host.
+#[test]
+fn a_tunnel_never_connects_from_a_port_kept_for_a_tailnet_device() {
+    use crate::host::{pairing_peer, pairing_source};
+    use std::net::Ipv4Addr;
+    let (bind, alias) = (Ipv4Addr::LOCALHOST, Ipv4Addr::new(127, 78, 4, 9));
+    let source = SocketAddr::from((bind, pairing_source(bind.into(), alias.into(), 0)));
+    let refused = bridge::register_source(source, "phone").unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::AddrInUse);
+    assert_eq!(pairing_source(bind.into(), 0, source.port()), 0);
+
+    // Given back, the port is a tunnel's like any other, and the host sees no tailnet device.
+    let mark = bridge::register_source(source, "phone").unwrap();
+    assert!(crate::peers::is_tunnelled(source));
+    assert!(!crate::peers::on_tailnet(pairing_peer(source).ip()));
+    drop(mark);
+}

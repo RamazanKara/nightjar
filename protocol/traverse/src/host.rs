@@ -46,6 +46,12 @@ pub fn pairing_peer(source: SocketAddr) -> SocketAddr {
     SocketAddr::new(entry.alias, source.port())
 }
 
+/// Whether `source` is reserved for a device of the built-in Tailscale, whose name the host would
+/// give to whatever connects from there.
+pub(crate) fn reserved(source: SocketAddr) -> bool {
+    PAIRING_SOURCES.lock().unwrap().contains_key(&source)
+}
+
 // Called by tsnet/pairing.go. Port zero begins a reservation. Completing
 // a failed dial cancels it immediately. A successful dial waits for accept.
 #[doc(hidden)]
