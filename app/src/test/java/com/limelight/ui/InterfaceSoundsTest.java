@@ -2,6 +2,7 @@ package com.limelight.ui;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -484,6 +485,18 @@ public class InterfaceSoundsTest {
             decor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP));
             assertEquals(Haptics.Event.FOCUS_TICK, sound());
             assertEquals("each key arrives once", java.util.Arrays.asList(19, -19), page.keys);
+        }
+    }
+
+    /** Seen on a TV: Back did nothing on the pages without one of their own, since Android's never reached the window. */
+    @Test
+    public void aPageWithoutABackOfItsOwnKeepsAndroids() {
+        try (ActivityController<com.limelight.preferences.QrScanActivity> made =
+                Robolectric.buildActivity(com.limelight.preferences.QrScanActivity.class).setup().visible()) {
+            Object window = org.robolectric.util.ReflectionHelpers.getField(
+                    made.get().getWindow().getOnBackInvokedDispatcher(), "mActualDispatcher");
+            Object back = org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "getTopCallback");
+            assertNotNull(back);
         }
     }
 
