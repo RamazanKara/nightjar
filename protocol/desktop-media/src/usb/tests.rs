@@ -330,7 +330,7 @@ fn the_stream_controls_offer_usb_devices_only_when_the_pc_does() {
 fn a_pc_that_is_not_ready_says_what_is_missing() {
     let caps = nightjar_policy::http::ServerInfo::parse(
         "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort>\
-         <PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><RustHostVersion>8.4.0</RustHostVersion>\
+         <PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><RustHostVersion>8.3.2</RustHostVersion>\
          <NativeApiVersion>1</NativeApiVersion></root>",
         47989,
     ).unwrap().capabilities;

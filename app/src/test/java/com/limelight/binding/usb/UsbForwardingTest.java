@@ -581,7 +581,7 @@ public class UsbForwardingTest {
         assertFalse("Automatic off and nothing marked: no more questions", filterEnabled());
     }
 
-    /** The switch before 8.4, as an update finds it: the PC's Set up decides now. */
+    /** The switch before 8.3.2, as an update finds it: the PC's Set up decides now. */
     @Test
     public void theOldSwitchKeepsWhatItSaidAboutTheMarkedDevices() {
         android.content.SharedPreferences settings =

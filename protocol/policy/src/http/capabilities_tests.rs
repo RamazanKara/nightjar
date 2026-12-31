@@ -413,14 +413,14 @@ fn the_host_says_itself_what_is_missing_for_usb_devices() {
     let native = |usb: &str, listed: bool, permission: bool| {
         let features = if listed { r#""usb""# } else { "" };
         serde_json::from_str(&format!(
-            r#"{{"api_version":1,"host":{{"name":"PC","version":"8.4.0","unique_id":"1"}},
+            r#"{{"api_version":1,"host":{{"name":"PC","version":"8.3.2","unique_id":"1"}},
             "features":[{features}],"permissions":{{"list":true,"view":true,"launch":true,
             "host_control":false,"usb":{permission}}}{usb}}}"#
         ))
         .unwrap()
     };
     let caps = HostCapabilities::from_server_info_xml(
-        r#"<root status_code="200"><PairStatus>1</PairStatus><RustHostVersion>8.4.0</RustHostVersion><NativeApiVersion>1</NativeApiVersion></root>"#,
+        r#"<root status_code="200"><PairStatus>1</PairStatus><RustHostVersion>8.3.2</RustHostVersion><NativeApiVersion>1</NativeApiVersion></root>"#,
     )
     .unwrap();
     let setup = Unsupported(Some(Reason::UsbSetup));
