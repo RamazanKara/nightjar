@@ -675,7 +675,8 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 | Edit Control Center<br>`control_center_favorites` | More | Default layout | Button | Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream. |
 | Control Center size<br>`control_center_scale` | More | Auto (follows Interface scale) | Auto, 65, 75, 85, 100, 115, 130, 150 % | Adjusts the size of the in-stream Control Center without scaling the game video. Auto follows Interface scale and is smaller on computers: 80 % of it, except where a finger opens it, on a handheld or on a TV. Sizes whose text could not be read on this screen are not offered. |
 | USB DualSense audio and haptics<br>`controller_audio` | More | Off | On, Off | Waveform haptics, speaker, headset and microphone of a wired DualSense; see [USB DualSense audio and haptics](dualsense-haptics.md). |
-| Automatic USB forwarding<br>`usb_auto_forwarding` | More | On | On, Off | Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand; see [USB devices](sharing.md#usb-devices). |
+| Ask about USB devices<br>`usb_ask` | More | On | On, Off | Asks once whether to use a wheel, pedals, a flight stick or a drawing tablet on the PC when you plug it in. The answer is kept for that model. Turn it off to choose only in the list of USB devices; see [USB devices](sharing.md#usb-devices). |
+| Automatic USB forwarding<br>`usb_auto_forwarding` | More | On | On, Off | Devices that come along by themselves go to the PC when the stream starts or you plug them in. Turn this off to keep them here and choose under USB devices in the Control Center; see [USB devices](sharing.md#usb-devices). |
 
 ### Mouse & keyboard
 
