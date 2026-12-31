@@ -62,7 +62,7 @@ public final class UsbForwarding {
     static final String USED_KEY = "used";
     /** "Automatic USB forwarding" in Settings. */
     private static final String AUTO_SWITCH = "checkbox_usb_auto_forwarding";
-    /** The switch before 8.3.2. */
+    /** The switch before 8.3.1. */
     static final String OLD_SWITCH = "checkbox_usb_forwarding";
 
     /** The Rust engine's forwarder; MoonBridge outside tests. */
@@ -292,7 +292,7 @@ public final class UsbForwarding {
     }
 
     /**
-     * "USB forwarding" went with 8.3.2: the PC's Set up decides. Where it was off, the devices marked Automatic go on
+     * "USB forwarding" went with 8.3.1: the PC's Set up decides. Where it was off, the devices marked Automatic go on
      * staying here; where it was on, Android goes on remembering its answers. Every visit to Settings stored the
      * default, so an "off" without a marked device says nothing.
      */
