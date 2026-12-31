@@ -50,6 +50,8 @@ fn main() {
     // Apple TV at 120 Hz needs an undocumented interface, which Apple's App Store refuses. A build for
     // the store leaves out the file that names it, and the app finds no such mode.
     println!("cargo:rustc-check-cfg=cfg(tv_120hz)");
+    // iPhone's way to the Home Screen (`ios_bridge/home_screen.m`) is undocumented and left out alike.
+    println!("cargo:rustc-check-cfg=cfg(ios_home_screen)");
     println!("cargo:rerun-if-env-changed=NIGHTJAR_APP_STORE");
     let app_store = std::env::var("NIGHTJAR_APP_STORE").as_deref() == Ok("1");
     let tv_120hz = tvos && !app_store;
@@ -199,6 +201,10 @@ fn main() {
         if !tvos {
             println!("cargo:rerun-if-changed=src/ios_bridge/edge_swipe.h");
             objc_sources.push(("ios_launcher", "src/ios_bridge/launcher.m", true));
+            if !app_store {
+                println!("cargo:rustc-cfg=ios_home_screen");
+                objc_sources.push(("home_screen", "src/ios_bridge/home_screen.m", true));
+            }
         } else {
             objc_sources.push(("top_shelf", "src/ios_bridge/top_shelf.m", true));
         }
@@ -216,9 +222,6 @@ fn main() {
             let obj = out.join(format!("{name}.o"));
             let mut cmd = std::process::Command::new(&clang_bin);
             cmd.args(["-fobjc-arc", "-arch", arch, "-isysroot", &sysroot, &min_flag, "-c"]);
-            if app_store {
-                cmd.arg("-DNIGHTJAR_APP_STORE=1");
-            }
             if objc_opt {
                 cmd.arg("-O2");
             }

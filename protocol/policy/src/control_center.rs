@@ -88,11 +88,8 @@ impl Module {
 /// ([`FOOTER`]) and the menu's own More and Close have none.
 pub fn module_of(tile: &str) -> Option<Module> {
     Some(match tile {
-        "keyboard" | "controller_mouse" | "overlay" | "shortcuts" | "touch_mode" | "help" => {
-            Module::Quick
-        }
-        // Beside the everyday actions: a game is left for a moment, not ended.
-        "home_screen" => Module::Quick,
+        "keyboard" | "controller_mouse" | "overlay" | "shortcuts" | "touch_mode" | "help"
+        | "home_screen" => Module::Quick,
         "bitrate"
         | "rate_change"
         | "video_output"
@@ -759,12 +756,11 @@ mod tests {
                     "controller_mouse",
                     "overlay",
                     "shortcuts",
-                    "touch_mode",
-                    "home_screen"
+                    "touch_mode"
                 ]
             );
-            assert_eq!(quick.cards.len(), 6);
-            assert_eq!(quick.rows, ["help"]);
+            assert_eq!(quick.cards.len(), 5);
+            assert_eq!(quick.rows, ["help", "home_screen"]);
             assert_eq!(dock.hotkey(Hotkey::Lb), Some((Module::Quick, 3)));
         }
     }

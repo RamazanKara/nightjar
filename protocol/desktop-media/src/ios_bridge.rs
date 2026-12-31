@@ -60,6 +60,7 @@ mod ffi {
     unsafe extern "C" {
         pub fn nj_ios_is_foldable(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_known_foldable() -> bool;
+        #[cfg(ios_home_screen)]
         pub fn nj_ios_go_home() -> bool;
         pub fn nj_ios_regain_key(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_match_screen_scale(ui_window: *mut c_void) -> bool;
@@ -466,9 +467,10 @@ pub fn fold_division(ui_window: *mut c_void) -> Option<nightjar_policy::panel_fo
     }
 }
 
-/// Leaves Nightjar for the Home Screen of an iPhone or iPad. The main thread's.
+/// Leaves Nightjar for the Home Screen of an iPhone or iPad. The main thread's. Nothing elsewhere, nor
+/// in a build for Apple's App Store (`build.rs`).
 pub fn go_home() {
-    #[cfg(target_os = "ios")]
+    #[cfg(ios_home_screen)]
     {
         // SAFETY: called on the main thread, as UIKit wants.
         let left = unsafe { ffi::nj_ios_go_home() };

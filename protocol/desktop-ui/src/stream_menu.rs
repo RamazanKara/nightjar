@@ -337,7 +337,6 @@ pub fn label(id: &str) -> &'static str {
         "controls_layout" => tr("Controls layout"),
         "flip_screen" => tr("Flip screen"),
         "video_output" => tr("Video output"),
-        "home_screen" => tr("Home Screen"),
         "audio_haptics" => tr("Audio-to-haptics"),
         "controller_mouse" => tr("Mouse"),
         "overlay" => tr("Overlay"),
@@ -383,7 +382,6 @@ pub fn icon(id: &str) -> Icon {
         "record" => Icon::Record,
         "party_mix" => Icon::Speaker,
         "disconnect" | "quit_game" => Icon::Leave,
-        "home_screen" => Icon::Apps,
         "overlay_page" => Icon::Pulse,
         _ => Icon::More,
     }
@@ -490,6 +488,7 @@ pub struct AppTile<'a> {
 pub fn row_tile(id: &str) -> Option<AppTile<'static>> {
     let (id, icon, label) = match id {
         "reconnect" => ("reconnect", Icon::Reconnect, tr("Reconnect")),
+        "home_screen" => ("home_screen", Icon::Apps, tr("Home Screen")),
         "end_host_session" => ("end_host_session", Icon::Power, tr(HostExit::End.label())),
         _ => return None,
     };
@@ -781,10 +780,8 @@ pub fn row<'a>(
     };
     let more = Item::new(MORE, Icon::More, tr("More"));
     let (left, mut right) = if prefs.automatic {
-        // One more tile would push the keyboard off an iPhone; the clipboard is under More too.
-        let last = tile("home_screen", 1).or_else(|| tile("clipboard_send", 5));
         let mut right = vec![picture];
-        right.extend(last);
+        right.extend(tile("clipboard_send", 5));
         (defaults.into_iter().flatten().collect(), right)
     } else {
         let mut pins: Vec<_> = prefs
@@ -914,11 +911,11 @@ impl Page {
             Page::ConfirmDisconnect => (
                 tr("Nightjar won’t quit the game. You can resume if the PC keeps the session open.")
                     .into(),
-            Page::ConfirmSettings => (
-                tr("Ends the stream. The game keeps running on the PC.").into(),
                 tr("Leave"),
                 Icon::Leave,
             ),
+            Page::ConfirmSettings => (
+                tr("Ends the stream. The game keeps running on the PC.").into(),
                 tr("Leave"),
                 Icon::Leave,
             ),

@@ -10,7 +10,6 @@ fn screens() -> Vec<(&'static str, Demo)> {
     let of = |w: f32, h: f32, form| {
         let mut demo = Demo::new();
         (demo.size, demo.form) = (vec2(w, h), form);
-        demo.available.home_screen = matches!(form, FormFactor::Phone | FormFactor::Handheld);
         demo
     };
     let mut phone = of(393.0, 852.0, FormFactor::Phone);
@@ -178,14 +177,6 @@ fn the_row_fits_every_screen_in_every_language() {
             ] {
                 assert!(ctx.read_response(item_id(id)).is_some(), "{name}: no {id}");
             }
-            // Where a strip has no room for it (an upright iPad, longer words) it is under More.
-            if name.ends_with(" En") && !name.starts_with("tablet-upright") {
-                assert_eq!(
-                    ctx.read_response(item_id("home_screen")).is_some(),
-                    demo.available.home_screen,
-                    "{name}"
-                );
-            }
         }
     }
     none(flaws);
@@ -255,7 +246,6 @@ fn the_tuning_line_fits_every_screen_in_every_language() {
     none(flaws);
 }
 
-                Page::ConfirmSettings,
 #[test]
 fn the_questions_fit_every_screen_in_every_language() {
     let mut flaws = Vec::new();
@@ -265,6 +255,7 @@ fn the_questions_fit_every_screen_in_every_language() {
             let mut demo = demo.full(lang);
             for page in [
                 Page::ConfirmDisconnect,
+                Page::ConfirmSettings,
                 Page::Confirm(HostExit::QuitApp),
                 Page::ConfirmUpdateHost {
                     version: "8.2.0".into(),

@@ -570,15 +570,15 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
         ids(&right),
         [PICTURE, "clipboard_send", MORE, "disconnect", "close_game"]
     );
-    // On an iPhone or iPad the way to its Home Screen has the clipboard's place.
-    let [_, right] = row_of(
+    // An iPhone's or iPad's way to its Home Screen waits under More: it takes no button's place.
+    let [_, phone] = row_of(
         &Available {
             home_screen: true,
             ..available
         },
         false,
     );
-    assert_eq!(ids(&right)[..3], [PICTURE, "home_screen", MORE]);
+    assert_eq!(ids(&phone), ids(&right));
     // What the stream can't do has no tile, not one that does nothing. The overlay is this device's own.
     let [left, right] = {
         let ctx = egui::Context::default();

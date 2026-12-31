@@ -341,15 +341,17 @@ fn every_page_has_back_and_return_to_stream_in_its_header() {
     }
 }
 
-/// Reconnect, End session and the clipboard actions are done at once, so they are tiles; what opens
-/// more keeps its row.
+/// Reconnect, End session, the clipboard actions and an iPhone's Home Screen are done at once, so they are
+/// tiles; what opens more keeps its row.
 #[test]
 fn what_is_done_at_once_is_a_tile() {
     let ctx = context();
     let mut demo = Demo::new();
+    demo.available.home_screen = true;
     for (module, ids) in [
-        (Module::Power, ["reconnect", "end_host_session"]),
-        (Module::Pc, ["clipboard_send", "clipboard_receive"]),
+        (Module::Power, &["reconnect", "end_host_session"][..]),
+        (Module::Pc, &["clipboard_send", "clipboard_receive"]),
+        (Module::Quick, &["home_screen"]),
     ] {
         demo.on(&ctx, module);
         demo.settle(&ctx);
