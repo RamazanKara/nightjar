@@ -63,12 +63,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # By its commit: the tag of a beta may be gone, and the step below says so.
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             app/build.gradle
             RELEASE_NOTES.md
             scripts/extract_release_notes.py
+            scripts/beta_ready.py
+            scripts/signing_logins.py
           sparse-checkout-cone-mode: false
+      # Also before the login and before publishing. A beta that failed has no tag any more (job clean), however often it is run again.
+      - name: The beta can still be published
+        if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/beta_ready.py "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Check the tag against the app version
         id: version
         run: |
@@ -825,6 +835,11 @@ jobs:
           $busy = @(gh api 'repos/RamazanKara/Rubylight/actions/workflows/signing-check.yml/runs?per_page=100' --jq '.workflow_runs[] | select(.status != "completed") | .id')
           if ($LASTEXITCODE) { throw "Rubylight's runs can't be read. No login was used" }
           if ($busy) { throw "Never two logins at once: Rubylight's Signing check $($busy -join ', ') is not finished. No login was used. Re-run the failed jobs after its end" }
+      - name: The beta can still be published
+        if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/beta_ready.py $env:GITHUB_REF_NAME $env:GITHUB_SHA
       - name: No failed login that nobody cleared
         if: ${{ env.SIGN == 'true' }}
         env:
@@ -1216,6 +1231,8 @@ jobs:
             RELEASE_NOTES.md
             app/build.gradle
             fastlane/metadata/android/en-US/changelogs
+            scripts/beta_ready.py
+            scripts/signing_logins.py
             scripts/extract_release_notes.py
             scripts/gen_flatpak_repo_meta.py
             scripts/apple_release.py
@@ -1707,6 +1724,7 @@ jobs:
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease --latest=false); fi
           published_here=false
+          if [[ $VERSION == *-beta.* ]]; then python3 scripts/beta_ready.py "$GITHUB_REF_NAME" "$GITHUB_SHA"; fi
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # CI replaces assets only on a draft; a published release keeps what it has.
             if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
@@ -1752,7 +1770,8 @@ jobs:
         run: echo "::notice::dry run of $VERSION built and verified (APKs, bundle, desktop client, LG webOS .ipk); nothing was published"
 
   # A beta that was not published leaves no tag, no draft and no signed files: any account could download those.
-  # The next day's beta doesn't need it, and running failed jobs again here can't publish it any more.
+  # Running this run again then stops at once (scripts/beta_ready.py). The next day's beta may have the same number, so a
+  # tag at another commit is that one's, and so is its draft.
   clean:
     needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, decky, release]
     if: ${{ always() && github.ref_type == 'tag' && contains(github.ref_name, '-beta.') && needs.release.result != 'success' }}
@@ -1768,10 +1787,13 @@ jobs:
       - run: |
           made=$(gh api "$REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | \"\(.id) \(.draft)\"")
           if [[ $made == *false* ]]; then echo "::notice::$GITHUB_REF_NAME is published, so nothing of it is deleted"; exit 0; fi
-          while read -r id _; do [ -z "$id" ] || gh api -X DELETE "$REPO/releases/$id"; done <<< "$made"
           gh api "$REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id' |
             while read -r id; do gh api -X DELETE "$REPO/actions/artifacts/$id"; done
-          gh api -X DELETE "$REPO/git/refs/tags/$GITHUB_REF_NAME"
+          at=$(gh api "$REPO/git/matching-refs/tags/$GITHUB_REF_NAME" --jq ".[] | select(.ref == \"refs/tags/$GITHUB_REF_NAME\") | .object.sha")
+          if [[ -n $at && $at != "$GITHUB_SHA" ]]; then echo "::notice::$GITHUB_REF_NAME is another beta's by now"; exit 0; fi
+          while read -r id _; do [ -z "$id" ] || gh api -X DELETE "$REPO/releases/$id"; done <<< "$made"
+          # A refusal by the ruleset for v* tags leaves the tag, which the next beta's run tries again.
+          [ -z "$at" ] || gh api -X DELETE "$REPO/git/refs/tags/$GITHUB_REF_NAME" || echo "::warning::the tag $GITHUB_REF_NAME stays"
           echo "::notice::deleted what $GITHUB_REF_NAME left, which was not published"
 
   apple:

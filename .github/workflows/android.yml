@@ -438,7 +438,12 @@ jobs:
           workspaces: 'protocol -> target'
           key: ${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The Rust workspace tests already run in parallel in the build job (via nextest).
+      # Otherwise the build job tests the shared crates, which a pull request does not get.
+      - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
+        if: github.event_name == 'pull_request'
+      - name: Test the shared Rust crates
+        if: github.event_name == 'pull_request'
+        run: bash protocol/build-android.sh --tests-only
       - name: Check all native regressions with sanitizers
         env:
           TEST_NATIVE_SKIP_WORKSPACE_TESTS: '1'
