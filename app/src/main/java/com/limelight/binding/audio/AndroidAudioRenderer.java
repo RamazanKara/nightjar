@@ -78,6 +78,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
     long lastBufferCheckMs;
     int channelConfig, sampleRate, samplesPerFrame, channels;
     boolean passthroughPcm;
+    private int spdifRouteId = -1;  // The last output that takes bursts.
     private boolean stopped;
     // Buffers that never played, for the problem report: over the 40 ms queue bound, or refused by the output.
     long lateDropped, droppedWrites, nextDropReportAt;
@@ -236,8 +237,44 @@ public class AndroidAudioRenderer implements AudioRenderer {
         encodedOutput.spdif = spdif;
     }
 
+    /** No output of this stream took the bursts before: Opus from the start. */
+    public void refuseSpdif() {
+        encodedOutput.spdifRefused = true;
+    }
+
+    /** Runs once, on the audio thread, when no output takes the bursts: the stream is silent until it starts again. */
+    public void setSpdifRefusedListener(Runnable listener) {
+        encodedOutput.onSpdifRefused = listener;
+    }
+
+    /** Before a track for bursts is made or moved. */
+    boolean outputTakesSpdif() {
+        return AudioPassthrough.takesSpdif() && preferredOutputSupports(AudioPassthrough.CODEC_AC3, 2);
+    }
+
+    /** Where the track plays now, asked before every burst; null while Android doesn't say. Cheap: no call to another process. */
+    Boolean routeTakesSpdif(AudioTrack track) {
+        if (track == null) return null;
+        try {
+            AudioDeviceInfo device = track.getRoutedDevice();
+            if (device == null) return null;
+            if (device.getId() == spdifRouteId) return true;
+            boolean takes = AudioPassthrough.routeTakesSpdif(device.getType(), device.getEncodings(),
+                    device.getSampleRates(), device.getChannelCounts(), AudioPassthrough::takesSpdif);
+            if (takes) spdifRouteId = device.getId();
+            return takes;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    int minEncodedBuffer(int channelMask, int encoding) {
+        return AudioTrack.getMinBufferSize(sampleRate, channelMask, encoding);
+    }
+
     /** The direct playback probe describes Android's media route, before setPreferredDevice(). */
     public boolean preferredOutputSupports(int codec, int channels) {
+        if (encodedOutput.spdif && encodedOutput.spdifRefused) return false;
         AudioDeviceInfo device = preferredOutputDevice();
         if (device == null) return AudioOutputSupport.OUTPUT_AUTO.equals(audioOutputDevice);
         try {

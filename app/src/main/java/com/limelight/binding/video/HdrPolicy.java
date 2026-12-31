@@ -1,5 +1,7 @@
 package com.limelight.binding.video;
 
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.media.MediaCodecInfo.CodecProfileLevel;
 import android.media.MediaFormat;
 import android.os.Build;
@@ -130,13 +132,24 @@ public final class HdrPolicy {
     }
 
     /**
-     * Whether the settings offer HDR: the screen shows HDR10 now, or in another mode than the one the menu runs in
-     * (Android 14 and later). Not where the current mode has it and the device's own settings keep HDR off.
+     * The kinds of HDR the settings go by: the screen's own, or on a TV (Android 14 and later) those of its other modes
+     * where the menu runs in one without HDR10. Not where the current mode has it and the TV's own settings keep HDR off.
+     * From Moonlight V+ (qiin2333, GPL-3.0), commit ff50acee (#502).
      */
-    public static boolean offersHdr10(Display display) {
-        if (hasHdr10(displayHdrTypes(display))) return true;
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                && !hasHdr10(display.getMode().getSupportedHdrTypes()) && hasHdr10(anyModeHdrTypes(display));
+    public static int[] offeredHdrTypes(Context context, Display display) {
+        int[] now = displayHdrTypes(display);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || hasHdr10(now)
+                || !context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+                || hasHdr10(display.getMode().getSupportedHdrTypes())) {
+            return now;
+        }
+        int[] any = anyModeHdrTypes(display);
+        return hasHdr10(any) ? any : now;
+    }
+
+    /** Whether the settings offer HDR. */
+    public static boolean offersHdr10(Context context, Display display) {
+        return hasHdr10(offeredHdrTypes(context, display));
     }
 
     /** HDR10 PQ is what the PC encodes; HLG and Dolby Vision on the panel do not stand in for it. */

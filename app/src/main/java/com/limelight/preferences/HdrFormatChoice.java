@@ -58,7 +58,7 @@ public enum HdrFormatChoice {
 
     @SuppressWarnings("deprecation")
     static List<HdrFormatChoice> offered(Activity activity, HdrFormatChoice selected) {
-        int[] hdrTypes = HdrPolicy.displayHdrTypes(activity.getWindowManager().getDefaultDisplay());
+        int[] hdrTypes = HdrPolicy.offeredHdrTypes(activity, activity.getWindowManager().getDefaultDisplay());
         return offered(HdrPolicy.hasDolbyVision(hdrTypes),
                 HdrPolicy.hasHdr10Plus(hdrTypes) && MediaCodecHelper.hdr10PlusAddsDelay(), selected);
     }

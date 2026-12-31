@@ -494,7 +494,7 @@ final class GameLifecycle {
         } else {
             mainHandler.post(callPoll);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 && (game.prefConfig == null || !game.prefConfig.keepPlayingDuringCalls)) {
             spokenSound = new com.limelight.binding.audio.SpokenSound(audioManager, mainHandler, this::onSpokenOver);
         }
@@ -527,6 +527,12 @@ final class GameLifecycle {
         return game.localStreamVolumePct / 100f * (spokenOver ? com.limelight.binding.audio.SpokenSound.GAME_VOLUME : 1f);
     }
 
+    /** With the stream: nothing is left to lower, and the volume is whole again. */
+    void stopSpokenSound() {
+        if (spokenSound != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) spokenSound.stop();
+        spokenSound = null;
+    }
+
     /** Releases the call watch: focus abandoned, mode listener/poll stopped, call mutes undone. */
     void stopCallAudioWatch() {
         stopCallAudioWatch(false);
@@ -538,8 +544,7 @@ final class GameLifecycle {
             audioManager.removeOnModeChangedListener(modeListener);
         }
         modeListener = null;
-        if (spokenSound != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) spokenSound.stop();
-        spokenSound = null;
+        stopSpokenSound();
         abandonTransientAudioFocus();
         audioManager = null;
         if (tearingDown) {
@@ -1062,6 +1067,7 @@ final class GameLifecycle {
         if (game.conn != null) {
             game.displayedFailureDialog = true;
             game.streamConnection.stopConnection();
+            game.videoOutput.refresh.releaseHdrMode();
 
             // Clear the tombstone count if we terminated normally
             synchronized (game.tombstonePrefs) {

@@ -185,7 +185,7 @@ final class MediaCodecSession {
         if (profile == 0) {
             return false;
         }
-        if (!HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay), r.getStreamTransfer())) {
+        if (!HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(), r.getStreamTransfer())) {
             return false;
         }
         return DecoderSelection.supportsProfile(r.decoderFor(r.videoFormat), mimeType, profile);
@@ -200,7 +200,7 @@ final class MediaCodecSession {
                 (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_YUV444) == 0 &&
                 !r.codecSelector.sdr10 &&
                 (r.prefs == null || r.prefs.hdrFormat != HdrFormatChoice.HDR10) &&
-                HdrFormatPolicy.passesHdr10Plus(HdrPolicy.displayHdrTypes(r.outputDisplay), r.getStreamTransfer());
+                HdrFormatPolicy.passesHdr10Plus(r.displayHdrTypes(), r.getStreamTransfer());
     }
 
     /**

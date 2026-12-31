@@ -38,6 +38,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Handles {@link ControllerHandler.InputDeviceContext} and {@link ControllerHandler.UsbDeviceContext}
  * arrivals, battery polling, RGB LED sessions, context migration on device reconfiguration, and
  * teardown for {@link ControllerHandler}.
+ *
+ * <p>Android's own controllers are not asked for their battery, from Moonlight V+ (qiin2333, GPL-3.0), commit a15a1abd (#1016).
  */
 final class ControllerContextLifecycle {
     private final ControllerHandler handler;

@@ -54,6 +54,24 @@ public class GameRecoveryChromaTest {
         }
     }
 
+    @Test public void opticalSoundNoOutputTakesStartsTheStreamAgainWithOpus() throws Exception {
+        Game game = recoveryGame();
+        game.prefConfig.autoReconnect = false;
+        try {
+            game.streamRecovery.onSpdifRefused();
+            Intent retry = awaitRecoveryLaunch(game, 1);
+            assertTrue(retry.getBooleanExtra(Game.EXTRA_SPDIF_OFF, false));
+            assertFalse("the picture stays as it is", retry.getBooleanExtra("PackedChromaOff", false));
+        } finally {
+            cleanupRecovery(game);
+        }
+        com.limelight.binding.audio.AndroidAudioRenderer next = new com.limelight.binding.audio.AndroidAudioRenderer(null, false);
+        next.setSpdif(true);
+        assertTrue(next.preferredOutputSupports(com.limelight.binding.audio.AudioPassthrough.CODEC_AC3, 6));
+        next.refuseSpdif();
+        assertFalse(next.preferredOutputSupports(com.limelight.binding.audio.AudioPassthrough.CODEC_AC3, 6));
+    }
+
     @Test
     @Config(shadows = RecoveryBridge.class, instrumentedPackages = "com.limelight.nvstream.jni")
     public void packedChromaFailureThatCannotReconnectEndsTheStreamOffTheUiThread() throws Exception {

@@ -201,6 +201,22 @@ public class MediaCodecDirectHdr10PlusTest {
         return tu;
     }
 
+    /** A TV that still has to switch to the stream's mode says nothing of HDR yet: what the mode shows counts. */
+    @Test
+    public void theStreamsModeCountsBeforeTheTvHasSwitchedToIt() {
+        try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {
+            setDisplayHdrTypes(activity.get());
+            PreferenceConfiguration prefs = new PreferenceConfiguration();
+            prefs.videoFormat = PreferenceConfiguration.FormatOption.AUTO;
+            Display display = activity.get().getSystemService(WindowManager.class).getDefaultDisplay();
+            int[] mode = {Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS};
+            assertEquals(HEVC_HDR10_PLUS, new MediaCodecDecoderRenderer(activity.get(), prefs, null, 0, false, true, "",
+                    null, display, mode).hevcDecoder.getName());
+            assertEquals("the screen itself", HEVC_HDR10, new MediaCodecDecoderRenderer(activity.get(), prefs, null, 0,
+                    false, true, "", null, display, null).hevcDecoder.getName());
+        }
+    }
+
     @Test
     public void decoderSelectionPrefersHdr10PlusProfilesOnHdr10PlusDisplays() {
         try (ActivityController<Activity> activity = Robolectric.buildActivity(Activity.class).create()) {

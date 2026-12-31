@@ -373,7 +373,8 @@ final class GameStreamUiSetup {
                     }
                 },
                 game.tombstonePrefs.getInt("CrashCount", 0), connMgr.isActiveNetworkMetered(),
-                willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay());
+                willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay(),
+                willStreamHdr ? game.videoOutput.refresh.modeHdrTypes(game.videoOutput.getVideoDisplay()) : null);
         game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
         if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
         game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {
@@ -750,7 +751,7 @@ final class GameStreamUiSetup {
                 HdrFormatPolicy.masked(hostHdrFormats, game.prefConfig.hdrFormat),
                 MediaCodecDecoderRenderer.vulkanSurface(game.prefConfig, false));
         // prepareDisplayForRendering switches to the mode with HDR.
-        return refusal == HdrPolicy.Refusal.MODE_WITHOUT_HDR10 && game.videoOutput.refresh.hdrMode(display) != null
+        return refusal == HdrPolicy.Refusal.MODE_WITHOUT_HDR10 && game.videoOutput.refresh.pinHdrMode(display)
                 ? HdrPolicy.Refusal.NONE : refusal;
     }
 

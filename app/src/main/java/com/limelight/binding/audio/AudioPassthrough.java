@@ -2,6 +2,7 @@ package com.limelight.binding.audio;
 
 import android.annotation.SuppressLint;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
@@ -9,11 +10,15 @@ import android.os.Build;
 
 import androidx.annotation.RequiresApi;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * Which passthrough formats the current audio route plays without mixing, as the
  * {@code x-rl-audio} codec bits of rubylight_protocol::audio_ext. The Rust engine asks a Rubylight
  * PC for one of them and keeps Opus when there is none, so a stream never picks a format the
  * output would play as silence.
+ *
+ * <p>The part for {@link Spdif} bursts comes from Moonlight V+ (ghjkllasdf-fake, GPL-3.0), commit 0ff7da58 (#617).
  */
 public final class AudioPassthrough {
     public static final int CODEC_PCM = 2;
@@ -71,6 +76,15 @@ public final class AudioPassthrough {
     /** As above for {@link Spdif} bursts, which are stereo whatever they carry. */
     static boolean supportsSpdif(int[] encodings, int[] rates, int[] counts) {
         return takes(AudioFormat.ENCODING_IEC61937, 2, encodings, rates, counts);
+    }
+
+    /**
+     * Whether the output a track really plays on takes bursts. A digital one that doesn't name them is asked through
+     * {@code direct}; anything else, a speaker or Bluetooth, would play them as noise.
+     */
+    static boolean routeTakesSpdif(int type, int[] encodings, int[] rates, int[] counts, BooleanSupplier direct) {
+        return supportsSpdif(encodings, rates, counts)
+                || (type == AudioDeviceInfo.TYPE_LINE_DIGITAL || AudioOutputSupport.isHdmi(type)) && direct.getAsBoolean();
     }
 
     private static boolean takes(int encoding, int channels, int[] encodings, int[] rates, int[] counts) {

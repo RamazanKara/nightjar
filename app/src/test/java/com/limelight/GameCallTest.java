@@ -155,6 +155,27 @@ public class GameCallTest {
         assertNull("other apps' music plays on", shadowOf(audio).getLastAudioFocusRequest());
     }
 
+    /** Android says nothing when the last player of all goes away, and a stream that ends takes the watch with it. */
+    @Test
+    public void theGameNeverStaysQuiet() {
+        plays();
+        Game game = stream();
+        game.audioRenderer = new AndroidAudioRenderer(game, false);
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals(0.2f, game.audioRenderer.getLocalVolume(), 0.001f);
+        shadowOf(audio).setActivePlaybackConfigurationsFor(new ArrayList<>(), false);
+        shadowOf(Looper.getMainLooper()).idleFor(3, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(1f, game.audioRenderer.getLocalVolume(), 0f);
+
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals(0.2f, game.lifecycle.streamVolume(), 0.001f);
+        game.streamConnection.stopConnection();
+        assertEquals("whole again with the stream's end", 1f, game.lifecycle.streamVolume(), 0f);
+        plays();
+        plays(AudioAttributes.USAGE_ASSISTANT);
+        assertEquals("nobody watches any more", 1f, game.lifecycle.streamVolume(), 0f);
+    }
+
     @Test
     public void keepPlayingAlsoLeavesTheSoundUpUnderTheAssistant() {
         PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication()).edit()

@@ -91,7 +91,7 @@ public final class SimpleProfile {
             width = PreferenceConfiguration.getWidthFromResolutionString(nativeResolution);
             height = PreferenceConfiguration.getHeightFromResolutionString(nativeResolution);
         }
-        boolean hdr = display != null && HdrPolicy.offersHdr10(display);
+        boolean hdr = display != null && HdrPolicy.offersHdr10(context, display);
         // VRR stays the player's opt-in. Balanced, Smoothest, and Low delay turn it off in the
         // settings; the opt-in key keeps the value Auto restores, including after the player changed
         // VRR in Display.
@@ -115,7 +115,7 @@ public final class SimpleProfile {
     /** Whether this screen can show HDR10 at all; the simple HDR row shows only then. */
     static boolean hdrOffered(Context context) {
         android.view.Display display = PreferenceConfiguration.activeDisplay(context);
-        return display != null && HdrPolicy.offersHdr10(display);
+        return display != null && HdrPolicy.offersHdr10(context, display);
     }
 
     /** First start uses the same HDR decision as choosing Auto. Skip the decoder scan on SDR screens. */

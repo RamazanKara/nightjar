@@ -103,7 +103,7 @@ final class MediaCodecCodecSelector {
 
         boolean preferHdr10Plus = requestedHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 prefs.hdrFormat != HdrFormatChoice.HDR10 &&
-                HdrPolicy.hasHdr10Plus(HdrPolicy.displayHdrTypes(outputDisplay));
+                HdrPolicy.hasHdr10Plus(r.displayHdrTypes());
         selectHevcAndAv1Decoders(prefs, requestedHdr, false, preferHdr10Plus);
         // Many decoders before Android 10, and some since, name only Main10 and show HDR10 all the same. Auto can't
         // know which; a player who turned HDR on gets it. From Moonlight V+ (Yundi339 and qiin2333, GPL-3.0),
@@ -561,7 +561,7 @@ final class MediaCodecCodecSelector {
 
     boolean packedHdrAvailable() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
-        return HdrPolicy.hasHdr10(HdrPolicy.displayHdrTypes(r.outputDisplay));
+        return HdrPolicy.hasHdr10(r.displayHdrTypes());
     }
 
     /** Whether the PC is taken to send HDR until it reports otherwise: not for 10-bit SDR. */
@@ -614,7 +614,7 @@ final class MediaCodecCodecSelector {
         hostHdrFormats = HdrFormatPolicy.masked(hostHdrFormats, r.prefs.hdrFormat);
         hostSendsHdr10Plus = hostHdrFormats != 0;
         if (hostHdrFormats == 0) return 0;
-        int[] displayTypes = HdrPolicy.displayHdrTypes(r.outputDisplay);
+        int[] displayTypes = r.displayHdrTypes();
         // With "Full color range" on, Dolby Vision 8.1 stays full range from a PC that offers it
         // (hdrFormatRequest), then 8.1 alone where the stream will be HEVC Main10: a forced AV1 still
         // offers HEVC as a fallback, but the PC sends AV1, which cannot carry 8.1. Elsewhere a Dolby

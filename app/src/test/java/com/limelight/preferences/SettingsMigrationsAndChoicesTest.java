@@ -72,10 +72,16 @@ public class SettingsMigrationsAndChoicesTest {
     public void hdrIsOfferedWhereOnlyAnotherModeOfTheScreenShowsIt() {
         Application app = RuntimeEnvironment.getApplication();
         Display.Mode menu = RefreshSwitchMonitorTest.mode(1, 1920, 1080, 60f, new int[0]);
-        Display.Mode hdr = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f);
+        Display.Mode hdr = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f, new int[] {
+                Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION});
         try {
             RefreshSwitchMonitorTest.FakePanel.set(menu, menu, hdr);
+            assertFalse("a phone stays in its mode", SimpleProfile.hdrOffered(app));
+            org.robolectric.Shadows.shadowOf(app.getPackageManager())
+                    .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
             assertTrue(SimpleProfile.hdrOffered(app));
+            assertTrue("and what else that mode shows", com.limelight.binding.video.HdrPolicy.hasDolbyVision(
+                    com.limelight.binding.video.HdrPolicy.offeredHdrTypes(app, PreferenceConfiguration.activeDisplay(app))));
             RefreshSwitchMonitorTest.FakePanel.set(menu, menu);
             assertFalse("no mode shows HDR", SimpleProfile.hdrOffered(app));
             RefreshSwitchMonitorTest.FakePanel.set(hdr, menu, hdr);

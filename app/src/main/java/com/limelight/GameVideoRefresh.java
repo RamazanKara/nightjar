@@ -81,6 +81,8 @@ final class GameVideoRefresh {
     private int cachedHdrDisplayId = Display.INVALID_DISPLAY;
     private int[] cachedDisplayHdrTypes;
     private boolean hasCachedDisplayHdrTypes;
+    // The mode this stream pins for HDR (pinHdrMode); null where it runs in the mode it would get anyway.
+    private Display.Mode hdrPin;
 
     GameVideoRefresh(Game game, GameVideoOutput output) {
         this.game = game;
@@ -135,20 +137,39 @@ final class GameVideoRefresh {
         return current;
     }
 
-    /** The kinds of HDR the screen shows in the stream's mode, which need not be the mode it is in now. */
+    /**
+     * The kinds of HDR of the mode the stream runs in, which need not be the mode the screen is in now; null where no
+     * mode differs in them and the screen itself is to be asked.
+     */
+    int[] modeHdrTypes(Display display) {
+        if (!hdrDependsOnMode(display)) return null;
+        return HdrPolicy.effectiveHdrTypes((hdrPin != null ? hdrPin : expectedMode(display)).getSupportedHdrTypes());
+    }
+
     int[] streamHdrTypes(Display display) {
-        return hdrDependsOnMode(display)
-                ? HdrPolicy.effectiveHdrTypes(expectedMode(display).getSupportedHdrTypes()) : HdrPolicy.displayHdrTypes(display);
+        int[] types = modeHdrTypes(display);
+        return types != null ? types : HdrPolicy.displayHdrTypes(display);
     }
 
     /**
-     * The mode for an HDR stream where some of the screen's modes show HDR10 and others don't; null where all are alike or
-     * none fits. A lower refresh rate for the sake of HDR is only for a player who turned HDR on, never for Auto.
+     * Picks another mode of the same size for HDR where the one the stream would run in shows none, perhaps at a lower
+     * refresh rate. Only for a player who turned HDR on: Auto never switches a mode for it. False where none fits.
+     * From Moonlight V+ (qiin2333, GPL-3.0), commit ff50acee (#502).
      */
-    Display.Mode hdrMode(Display display) {
-        if (!hdrDependsOnMode(display)) return null;
-        Display.Mode expected = expectedMode(display);
-        if (showsHdr10(expected)) return expected;
+    boolean pinHdrMode(Display display) {
+        hdrPin = game.prefConfig.hdrChosen && hdrDependsOnMode(display) ? otherHdrMode(display, expectedMode(display)) : null;
+        return hdrPin != null;
+    }
+
+    /** The stream stopped: the screen goes back to its own mode, though a window on it may stay. */
+    void releaseHdrMode() {
+        if (hdrPin == null || game.exiting) return;  // A staged exit gives the mode back itself, once the picture is gone.
+        hdrPin = null;
+        DisplayFrameRatePolicy.applyWindowDisplayMode(output.getVideoWindow(), 0, 0f, false);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private Display.Mode otherHdrMode(Display display, Display.Mode expected) {
         Display.Mode[] supported = display.getSupportedModes();
         boolean[] hdr = new boolean[supported.length];
         for (int i = 0; i < supported.length; i++) hdr[i] = showsHdr10(supported[i]);
@@ -156,12 +177,7 @@ final class GameVideoRefresh {
                 game.prefConfig.width, game.prefConfig.height, game.prefConfig.fps,
                 PreferenceConfiguration.isNativeResolution(game.prefConfig.width, game.prefConfig.height),
                 output.mayReduceRefreshRate());
-        if (chosen < 0 || !game.prefConfig.hdrChosen && lowersRefresh(supported[chosen], expected)) return null;
-        return supported[chosen];
-    }
-
-    private static boolean lowersRefresh(Display.Mode mode, Display.Mode than) {
-        return Math.round(mode.getRefreshRate()) < Math.round(than.getRefreshRate());
+        return chosen < 0 ? null : supported[chosen];
     }
 
     /** The mode for the stream's size and rate, without a look at HDR. */
@@ -209,21 +225,21 @@ final class GameVideoRefresh {
                 LimeLog.info("Examining display mode: " + mode.getPhysicalWidth() + "x" +
                         mode.getPhysicalHeight() + "x" + mode.getRefreshRate());
             }
-            Display.Mode hdrMode = game.streamHdr ? hdrMode(display) : null;
-            // Auto on a screen that stays in its mode: nothing to pin, the vote goes out as ever.
-            if (hdrMode != null && !game.prefConfig.hdrChosen && hdrMode.getModeId() == currentMode.getModeId()) hdrMode = null;
-            Display.Mode bestMode = hdrMode != null ? hdrMode : chooseMode(display);
-            if (hdrMode != null && lowersRefresh(hdrMode, expectedMode(display))) {
-                game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),
-                        HostNotices.Notice.HDR_LOWERS_REFRESH, game.getString(R.string.stream_hdr_lowers_refresh,
-                                String.valueOf(Math.round(hdrMode.getRefreshRate())),
-                                String.valueOf(Math.round(expectedMode(display).getRefreshRate()))));
+            if (!game.streamHdr) hdrPin = null;  // The decoder has none.
+            Display.Mode bestMode = hdrPin != null ? hdrPin : chooseMode(display);
+            if (hdrPin != null) {
+                int pinned = Math.round(hdrPin.getRefreshRate()), expected = Math.round(expectedMode(display).getRefreshRate());
+                if (pinned < expected) {
+                    game.messages.notice(game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),
+                            HostNotices.Notice.HDR_LOWERS_REFRESH, game.getString(R.string.stream_hdr_lowers_refresh,
+                                    String.valueOf(pinned), String.valueOf(expected)));
+                }
             }
             LimeLog.info("Best display mode: " + bestMode.getPhysicalWidth() + "x" +
                     bestMode.getPhysicalHeight() + "x" + bestMode.getRefreshRate());
-            if (hdrMode != null) {
+            if (hdrPin != null) {
                 // Pinned, since a vote names only a rate and could end in a mode without HDR.
-                DisplayFrameRatePolicy.applyWindowDisplayMode(output.getVideoWindow(), hdrMode.getModeId(), 0f, false);
+                DisplayFrameRatePolicy.applyWindowDisplayMode(output.getVideoWindow(), hdrPin.getModeId(), 0f, false);
             } else {
                 DisplayFrameRatePolicy.configureWindowDisplayMode(
                         output.getVideoWindow(), currentMode, bestMode,
@@ -327,6 +343,8 @@ final class GameVideoRefresh {
 
     // The vote for the stream before the content rate is known, or when it is not followed.
     private float baseSurfaceFrameRate() {
+        // A vote for the stream's own rate would pull the screen off the mode with HDR.
+        if (hdrPin != null) return hdrPin.getRefreshRate();
         return withinRateLimit(wantedSurfaceFrameRate());
     }
 
@@ -909,7 +927,7 @@ final class GameVideoRefresh {
     // seamless modes only, so a vote never blanks the screen during the stream.
     void voteContentRate() {
         if (!game.surfaceCreated || game.videoSurface == null || !game.videoSurface.isValid() || game.decoderRenderer == null ||
-                !followsContentRate()) {
+                hdrPin != null || !followsContentRate()) {
             return;
         }
         long now = SystemClock.uptimeMillis();

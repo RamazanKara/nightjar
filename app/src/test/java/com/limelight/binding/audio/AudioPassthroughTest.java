@@ -1,5 +1,6 @@
 package com.limelight.binding.audio;
 
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 
@@ -75,6 +76,16 @@ public class AudioPassthroughTest {
         int[] any = {}, spdif = {AudioFormat.ENCODING_IEC61937};
         assertTrue(AudioPassthrough.supportsSpdif(spdif, new int[] {48000}, new int[] {2}));
         assertFalse(AudioPassthrough.supportsSpdif(new int[] {AudioFormat.ENCODING_AC3}, any, any));
+        int[] pcm = {AudioFormat.ENCODING_PCM_16BIT};
+        for (boolean direct : new boolean[] {true, false}) {
+            assertTrue(AudioPassthrough.routeTakesSpdif(AudioDeviceInfo.TYPE_USB_DEVICE, spdif, any, any, () -> direct));
+            assertEquals("optical that doesn't name it", direct,
+                    AudioPassthrough.routeTakesSpdif(AudioDeviceInfo.TYPE_LINE_DIGITAL, pcm, any, any, () -> direct));
+            for (int type : new int[] {AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    AudioDeviceInfo.TYPE_USB_DEVICE}) {
+                assertFalse("noise on " + type, AudioPassthrough.routeTakesSpdif(type, any, any, any, () -> direct));
+            }
+        }
     }
 
     @Test public void aSoundbarThatDecodesDolbyButNotSurroundPcmGetsOnlyDolby() {

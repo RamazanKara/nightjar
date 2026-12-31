@@ -133,8 +133,8 @@ final class StreamSettingsDisplayOptions {
             }
         }
 
-        int[] hdrTypes = display != null ? HdrPolicy.displayHdrTypes(display) : null;
-        boolean foundHdr10 = display != null && HdrPolicy.offersHdr10(display);
+        int[] hdrTypes = display != null ? HdrPolicy.offeredHdrTypes(activity, display) : null;
+        boolean foundHdr10 = HdrPolicy.hasHdr10(hdrTypes);
         boolean hasDolbyVision = foundHdr10 && HdrPolicy.hasDolbyVision(hdrTypes);
         boolean surround714Playable = Surround714.playable(activity);
         return new DisplayCapabilities(displayId, pixelCount, panel, maxSupportedResW, maxSupportedFps,

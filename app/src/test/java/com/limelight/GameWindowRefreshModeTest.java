@@ -263,6 +263,43 @@ public class GameWindowRefreshModeTest {
         assertEquals("VRR keeps the rate", "SDR, mode 0", tvStream(true, true, true, sdr120, sdr120, hdr60));
         Display.Mode hdr24 = RefreshSwitchMonitorTest.mode(3, 3840, 2160, 24f);
         assertEquals("not worth 24 Hz", "SDR, mode 0", tvStream(true, true, false, sdr120, sdr120, hdr24));
+        Display.Mode menu60 = RefreshSwitchMonitorTest.mode(4, 3840, 2160, 60f, SDR);
+        Display.Mode hdr120 = RefreshSwitchMonitorTest.mode(5, 3840, 2160, 120f);
+        assertEquals("Auto takes no other mode, not even a faster one", "SDR, mode 0",
+                tvStream(true, false, false, menu60, menu60, hdr120));
+        assertEquals("turned on", "HDR, mode 5", tvStream(true, true, false, menu60, menu60, hdr120));
+        Display.Mode sdr1080 = RefreshSwitchMonitorTest.mode(6, 1920, 1080, 60f, SDR);
+        assertEquals("the stream's mode shows it already: nothing is pinned", "HDR, mode 0",
+                tvStream(true, true, false, hdr60, hdr60, sdr1080));
+    }
+
+    /** The votes, the decoder and the HDR format go by the mode with HDR while it is pinned, and it goes with the stream. */
+    @Test
+    @Config(sdk = 35, shadows = {GameFrameRateTest.FrameRateSurface.class, RefreshSwitchMonitorTest.FakePanel.class})
+    public void nothingPullsTheTvOffTheModeWithHdr() {
+        Display.Mode sdr120 = RefreshSwitchMonitorTest.mode(1, 3840, 2160, 120f, SDR);
+        int[] kinds = {Display.HdrCapabilities.HDR_TYPE_HDR10, Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS};
+        Display.Mode hdr60 = RefreshSwitchMonitorTest.mode(2, 3840, 2160, 60f, kinds);
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        try (PanelFixture fx = PanelFixture.open(tvPrefs(true, false), sdr120, sdr120, hdr60)) {
+            GameVideoRefresh refresh = fx.activity.videoOutput.refresh;
+            fx.activity.streamHdr = GameStreamUiSetup.hdrRefusal(fx.activity, 0) == HdrPolicy.Refusal.NONE;
+            assertArrayEquals("before the TV has switched", kinds,
+                    refresh.modeHdrTypes(fx.activity.videoOutput.getVideoDisplay()));
+            fx.prepareDisplay();
+            fx.attachSurface();
+            fx.vote();
+            assertEquals("the pinned mode's rate, not the stream's", 60f,
+                    Shadow.<GameFrameRateTest.FrameRateSurface>extract(fx.surface).frameRate, 0f);
+            assertEquals(2, fx.activity.getWindow().getAttributes().preferredDisplayModeId);
+            fx.activity.exiting = true;
+            refresh.releaseHdrMode();
+            assertEquals("a staged exit gives it back itself", 2, fx.activity.getWindow().getAttributes().preferredDisplayModeId);
+            fx.activity.exiting = false;
+            refresh.releaseHdrMode();
+            assertEquals(0, fx.activity.getWindow().getAttributes().preferredDisplayModeId);
+        }
     }
 
     /** The menu's mode says nothing about HDR where the stream switches to another. */
@@ -294,14 +331,7 @@ public class GameWindowRefreshModeTest {
     private static String tvStream(boolean tv, boolean chosen, boolean vrr, Display.Mode current, Display.Mode... modes) {
         Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
                 .setSystemFeature(PackageManager.FEATURE_LEANBACK, tv);
-        PreferenceConfiguration prefs = new PreferenceConfiguration();
-        prefs.width = 3840;
-        prefs.height = 2160;
-        prefs.fps = 120;
-        prefs.enableHdr = true;
-        prefs.hdrChosen = chosen;
-        prefs.vrr = vrr;
-        try (PanelFixture fx = PanelFixture.open(prefs, current, modes)) {
+        try (PanelFixture fx = PanelFixture.open(tvPrefs(chosen, vrr), current, modes)) {
             Display display = fx.activity.videoOutput.getVideoDisplay();
             // As Android does: the screen's own list is that of its current mode.
             int[] now = Build.VERSION.SDK_INT >= 34 ? current.getSupportedHdrTypes()
@@ -312,6 +342,17 @@ public class GameWindowRefreshModeTest {
             return (fx.activity.streamHdr ? "HDR" : "SDR") + ", mode "
                     + fx.activity.getWindow().getAttributes().preferredDisplayModeId;
         }
+    }
+
+    private static PreferenceConfiguration tvPrefs(boolean hdrChosen, boolean vrr) {
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.width = 3840;
+        prefs.height = 2160;
+        prefs.fps = 120;
+        prefs.enableHdr = true;
+        prefs.hdrChosen = hdrChosen;
+        prefs.vrr = vrr;
+        return prefs;
     }
 
     /** nightjar#168: a Vulkan or PyroWave swapchain drops the window's vote, so a connected stream votes again. */
