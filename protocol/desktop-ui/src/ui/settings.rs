@@ -150,7 +150,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // shortcuts, Controllers, Control Center and USB.
     &[
         &["controllers", "multi_controller"],
-        &["siri_remote_pointer"],
+        &["siri_remote_use"],
         &["rumble_feel"],
         &["gamepad_menu_combo"],
         &["guide_hold_ms"],

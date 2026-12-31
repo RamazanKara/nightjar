@@ -828,6 +828,8 @@ impl Streaming {
 
     pub(super) fn raise_all_keys_with_pad_mask(&mut self, active_pads_mask: u16) {
         self.close_remote_pointer();
+        // Its arrows go up with the other keys.
+        self.remote_keys.forget();
         self.release_shortcut();
         self.lone_modifier = None;
         if cfg!(target_os = "tvos") && std::mem::take(&mut self.physical_left_in_mouse_down) {

@@ -394,6 +394,7 @@ impl Streaming {
         renderer: *mut SDL_Renderer,
         pads: &mut Gamepads,
     ) {
+        self.remote_slide(event);
         if self.handle_remote_pointer_event(event, window, renderer)
             || remote_touch_mouse_event(cfg!(target_os = "tvos"), event)
         {
@@ -1402,9 +1403,13 @@ impl Streaming {
         // SDL reports Siri Remote buttons as global keyboard events. Keep them local even
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
+            let typing = text_field::is_tv_typing(k.raw, self.text_field.active());
+            if !typing && self.remote_press(k) {
+                return;
+            }
             if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
                 self.toggle_menu(window, pads);
-            } else if self.text_field.active() {
+            } else if typing {
                 // What tvOS's keyboard types also comes as this keyboard's keys.
                 match text_field::typed(k.scancode, k.down, k.raw) {
                     text_field::Typed::Key(key) if self.captured && self.focused => {
@@ -1413,6 +1418,9 @@ impl Streaming {
                     text_field::Typed::Close => self.text_field.put_away(),
                     _ => {}
                 }
+            } else if self.remote_keys.on() && k.down && k.raw != remote_keys::SWIPE {
+                // Select and Back on the launch curtain, while it is down.
+                self.curtain_press(launch_curtain::key_press(k.scancode), pads);
             }
             return;
         }

@@ -2203,3 +2203,55 @@ fn split_park_releases_the_wheel_button_during_present() {
         assert_eq!(shared.radial_button.load(Ordering::Acquire), u32::MAX);
     }
 }
+
+/// The filter keeps captured motion from the main loop; TV remote mode still shows the pointer.
+#[test]
+fn captured_motion_counts_as_the_mouses_and_a_remote_press_does_not() {
+    use super::super::remote_keys::RemoteKeys;
+    let shared = test_shared(true);
+    let mut keys = RemoteKeys::default();
+    let press = |keys: &mut RemoteKeys| {
+        let mut press = key(SDL_SCANCODE_UP, SDL_KMOD_NONE, true);
+        // SAFETY: a valid SDL keyboard event.
+        assert!(unsafe { route_for_platform(&shared, &mut press, Instant::now, true) });
+        keys.pointer_moved = false;
+        keys.follow_mouse(shared.mouse_motions());
+        assert!(!keys.pointer_moved);
+    };
+    press(&mut keys);
+    for _ in 0..2 {
+        let mut motion = motion_event(SDL_MouseID(4), 5.0, 5.0, 3.0, 1.0);
+        // SAFETY: a valid SDL motion event.
+        let queued = unsafe { route_for_platform(&shared, &mut motion, Instant::now, true) };
+        assert!(!queued, "the main loop never sees it");
+        keys.follow_mouse(shared.mouse_motions());
+        assert!(keys.pointer_moved);
+        press(&mut keys);
+    }
+}
+
+/// What an Apple TV drops in the background was counted here first.
+#[test]
+fn a_remote_press_and_a_motion_sample_hold_input_back_until_dispatched() {
+    let shared = test_shared(false);
+    lock(&shared.frozen).rules = Some(PRESENTING);
+    let mut sample = event(SDL_EVENT_GAMEPAD_SENSOR_UPDATE);
+    sample.gsensor.which = SDL_JoystickID(9);
+    for mut dropped in [key(SDL_SCANCODE_UP, SDL_KMOD_NONE, true), sample] {
+        let paired = |down| {
+            let mut next = key(SDL_SCANCODE_A, SDL_KMOD_NONE, down);
+            next.key.which = SDL_KeyboardID(7);
+            // SAFETY: a valid SDL keyboard event.
+            assert!(unsafe { route_for_platform(&shared, &mut next, Instant::now, true) });
+            let direct = sent(&next);
+            shared.dispatched(&next);
+            direct
+        };
+        // SAFETY: a valid SDL event of its kind.
+        assert!(unsafe { route_for_platform(&shared, &mut dropped, Instant::now, true) });
+        assert!(!paired(true));
+        shared.dispatched(&dropped);
+        assert!(paired(true));
+        assert!(paired(false));
+    }
+}

@@ -925,6 +925,13 @@ impl<I> Shared<I> {
         self.human_input_epoch.fetch_add(1, Ordering::Release);
     }
 
+    /// The mouse movements counted so far, captured ones too, which the main loop never sees. The
+    /// presses are read second: a late one never looks like motion.
+    fn mouse_motions(&self) -> u64 {
+        let inputs = self.human_input_epoch.load(Ordering::Acquire);
+        inputs.saturating_sub(self.human_press_epoch.load(Ordering::Acquire))
+    }
+
     /// Runs `send` with what the main loop lent for its present; None while it lends nothing or
     /// holds the lock. Never waits: the filter may run under SDL's joystick lock, which the main
     /// loop may take while it holds this one.
@@ -2436,6 +2443,11 @@ impl DirectMotion {
     /// The part of [`Self::human_input_epoch`] that wasn't mouse movement. Read it second.
     pub fn human_press_epoch(&self) -> u64 {
         self.shared.human_press_epoch.load(Ordering::Acquire)
+    }
+
+    /// How many mouse movements there were, for TV remote mode's pointer.
+    pub(super) fn mouse_motions(&self) -> u64 {
+        self.shared.mouse_motions()
     }
 
     /// The positions the filter sent since the last call, oldest first, normalized like the PC's.

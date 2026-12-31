@@ -286,9 +286,11 @@ impl Streaming {
                 auto.policy.locked() == Some(nightjar_policy::cursor_mode::Mode::Absolute)
             });
         let reconnect_recovery = connecting.plan.recovery.is_some();
+        let remote_keys =
+            remote_keys::RemoteKeys::start(cfg!(target_os = "tvos"), settings.siri_remote_use);
         let remote_pointer = remote_pointer::RemotePointer::start(
             cfg!(target_os = "tvos"),
-            settings.siri_remote_pointer,
+            settings.siri_remote_use == nightjar_policy::siri_remote::Use::Mouse,
             connecting.host_id,
             connecting.plan.app.id,
             reconnect_recovery,
@@ -337,6 +339,7 @@ impl Streaming {
         let guests_changed = facts.guests_changed;
         let mut streaming = Self {
             remote_pointer,
+            remote_keys,
             audio_session: connecting.audio_session.take(),
             usb,
             usb_refused,

@@ -120,6 +120,12 @@ reason = "Folded into rumble_feel (Off)"
 
 [[retired]]
 platform = "desktop"
+key = "siri_remote_pointer"
+replacement = "siri_remote_use"
+reason = "Folded into siri_remote_use (Mouse)"
+
+[[retired]]
+platform = "desktop"
 key = "mcp_spectator_virtual_display"
 replacement = ""
 reason = "Spectator virtual display is a host setting, not client-side"
@@ -5177,12 +5183,12 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
-key = "siri_remote_pointer"
-search = ["siri remote", "remote mouse", "apple tv remote", "trackpad"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
+key = "siri_remote_use"
+search = ["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"]
+rust_type = "nightjar_policy::siri_remote::Use"
+default_expr = "nightjar_policy::siri_remote::Use::Default"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "swap_face_buttons"
