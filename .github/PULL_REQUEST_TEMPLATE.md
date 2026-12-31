@@ -24,3 +24,4 @@ The device, OS or platform you built it on, and what you ran or measured.
 - [ ] One change, with the issue it fixes linked
 - [ ] Screenshots for UI changes
 - [ ] GPL-3.0-only, like the rest of the project
+- [ ] My own code here may also be distributed under the [App Store Distribution Exception](https://github.com/RamazanKara/Rubylight/blob/main/client/APP-STORE-EXCEPTION.md) (optional)

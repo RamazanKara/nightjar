@@ -10,7 +10,7 @@ The wording is the one Moonlight uses in [moonlight-common-c](https://github.com
 
 - [RamazanKara](https://github.com/RamazanKara), for the code they wrote in Nightjar
 - Each contributor who agreed in [nightjar#527](https://github.com/RamazanKara/nightjar/issues/527), for their contributions
-- Each contributor whose pull request was opened after [the contributing guide](https://github.com/RamazanKara/Rubylight/blob/main/.github/CONTRIBUTING.md) began to ask for it, for that pull request
+- Each contributor who ticked it in their pull request or said yes to it there, for their own code in that pull request
 
 ## What it does not cover
 
