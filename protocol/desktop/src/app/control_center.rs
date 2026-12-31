@@ -268,6 +268,7 @@ fn available_now(
         controls_layout: is_ios,
         flip_screen: is_ios.then_some(s.settings.flip_screen),
         audio_haptics: is_ios.then_some(s.settings.audio_haptics),
+        home_screen: is_ios && !crate::config::APP_STORE,
         video_output: s.monitor_offered().then(|| s.on_monitor()),
         mouse: s
             .controller_mouse_offered(pads)

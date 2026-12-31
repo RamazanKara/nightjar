@@ -351,6 +351,7 @@ settings_fields!(
     bool controller_audio,
     bool back_opens_menu,
     bool back_as_guide,
+    bool home_button_home_screen,
     bool controller_mouse,
     bool gamepad_radial_wheel,
     bool mouse_fixed_step,

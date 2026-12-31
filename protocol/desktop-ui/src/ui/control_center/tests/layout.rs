@@ -10,6 +10,7 @@ fn screens() -> Vec<(&'static str, Demo)> {
     let of = |w: f32, h: f32, form| {
         let mut demo = Demo::new();
         (demo.size, demo.form) = (vec2(w, h), form);
+        demo.available.home_screen = matches!(form, FormFactor::Phone | FormFactor::Handheld);
         demo
     };
     let mut phone = of(393.0, 852.0, FormFactor::Phone);
@@ -36,6 +37,9 @@ fn screens() -> Vec<(&'static str, Demo)> {
         ("phone", phone),
         ("phone-on-side", on_side),
         ("small-phone", of(360.0, 640.0, FormFactor::Phone)),
+        ("duo", of(951.0, 669.0, FormFactor::Handheld)),
+        ("duo-upright", of(669.0, 951.0, FormFactor::Handheld)),
+        ("duo-closed", of(466.0, 678.0, FormFactor::Phone)),
     ]
 }
 
@@ -173,6 +177,14 @@ fn the_row_fits_every_screen_in_every_language() {
                 "quit_game",
             ] {
                 assert!(ctx.read_response(item_id(id)).is_some(), "{name}: no {id}");
+            }
+            // Where a strip has no room for it (an upright iPad, longer words) it is under More.
+            if name.ends_with(" En") && !name.starts_with("tablet-upright") {
+                assert_eq!(
+                    ctx.read_response(item_id("home_screen")).is_some(),
+                    demo.available.home_screen,
+                    "{name}"
+                );
             }
         }
     }

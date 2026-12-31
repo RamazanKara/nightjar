@@ -232,6 +232,8 @@ pub const TILES: &[Tile] = &[
     footer("close_game", Some(l("close_game", "Quit game"))),
     footer("quit_game", Some(l("quit_game", "Quit game"))),
     footer("end_session", None),
+    // iPhone's and iPad's: the stream stays, the device shows its Home Screen.
+    footer("home_screen", None),
 ];
 
 pub fn tile(id: &str) -> Option<&'static Tile> {

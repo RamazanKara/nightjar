@@ -1650,6 +1650,9 @@ impl App {
                 .streaming
                 .as_ref()
                 .is_some_and(|(s, _)| s.render_device_lost());
+        if self.pads.take_home_press() {
+            crate::ios_bridge::go_home();
+        }
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };

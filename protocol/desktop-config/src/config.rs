@@ -43,6 +43,13 @@ pub use start_bitrate::*;
 use store::HOTKEYS_FILE;
 pub use store::*;
 
+/// A build for Apple's App Store (`package-ios.py --app-store`), which refuses undocumented
+/// interfaces: it has no way to an iPhone's Home Screen.
+pub const APP_STORE: bool = match option_env!("NIGHTJAR_APP_STORE") {
+    Some(value) => matches!(value.as_bytes(), b"1"),
+    None => false,
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -198,6 +205,9 @@ pub struct Settings {
     /// Holding the controller's Guide (Home) button this long opens the stream menu; a shorter
     /// press still goes to the PC. 0 is off (one of [`GUIDE_HOLD_MS`], Android's stored values).
     pub guide_hold_ms: u32,
+    /// iPhone and iPad: a short press of the controller's home button shows the Home Screen instead
+    /// of going to the PC. Only with [`Self::guide_hold_ms`], which tells a short press from a hold.
+    pub home_button_home_screen: bool,
     pub gamepad_quit_combo: GamepadQuitCombo,
     /// Buttons held together that open the Control Center, and close it again: Start+Select unless
     /// another is chosen, none when Unset; never the quit combo ([`crate::gamepad_types::menu_combo_mask`]).

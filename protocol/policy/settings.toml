@@ -5240,6 +5240,13 @@ override_allowed = true
 android_key = "list_guide_menu_hold"
 
 [[desktop_setting]]
+key = "home_button_home_screen"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "gamepad_quit_combo"
 rust_type = "GamepadQuitCombo"
 default_expr = "GamepadQuitCombo::Off"

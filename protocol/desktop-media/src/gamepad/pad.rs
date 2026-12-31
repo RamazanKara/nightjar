@@ -57,6 +57,9 @@ pub struct Pad {
     /// With Back opening the stream controls: Back is held while other buttons of a quit combo
     /// with Select are, so it counts toward that combo and opens the controls on release instead.
     pub(super) back_waiting: bool,
+    /// Its home button was pressed for the Home Screen, until [`super::Gamepads::take_home_press`]
+    /// reads it.
+    pub(super) home_pressed: bool,
     /// Physical button bitmask SDL expects `set_motion` not to churn redundantly on repeated state.
     pub(super) motion_rates: [std::cell::Cell<u16>; 2],
     /// A game chose the light's colour ([`super::Gamepads::set_led`]).
