@@ -147,7 +147,8 @@ public class PairAgainTest {
             ComputerDetails saved = new ComputerDetails();
             saved.uuid = "tower";
             saved.name = "Tower";
-            saved.localAddress = new ComputerDetails.AddressTuple("127.0.0.1", server.httpPort());
+            // A loopback address counts only as a typed one: copies of the details drop a local one.
+            saved.manualAddress = new ComputerDetails.AddressTuple("127.0.0.1", server.httpPort());
             saved.httpsPort = server.httpsPort();
             saved.serverCert = old;
             ComputerDatabaseManager db = new ComputerDatabaseManager(RuntimeEnvironment.getApplication());
