@@ -405,6 +405,8 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
             Order::Under if low => tallest.min(102.0),
             Order::Above | Order::Under => tallest,
             _ if room.tv && page.picture == Picture::Wide => 197.0,
+            // A card has an edge of its own around the picture, and a TV's first row stands whole over the button hints.
+            _ if room.tv && panel && !room.game => 162.0,
             _ if room.tv => 176.0,
             _ => tallest.min(340.0),
         };

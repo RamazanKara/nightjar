@@ -467,6 +467,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         final TextView title;
         final TextView count;
         final View view;
+        private final int over = ((ViewGroup.MarginLayoutParams) itemView.getLayoutParams()).topMargin;
+        /** On a TV a look's heading stands under the stage as a shelf's does, and a later one a little nearer: the rows after them need that room over the button hints. */
+        private final boolean close = GlassForm.of(context) == GlassForm.TELEVISION && com.limelight.ui.PluginContext.of(context) != null;
 
         HeaderHolder(View line) {
             super(line);
@@ -483,6 +486,7 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
             view.setId(first ? R.id.console_view : R.id.shelf_view);
             view.setVisibility(first ? View.VISIBLE : View.GONE);
             view.setOnClickListener(first ? listener::onView : null);
+            ((ViewGroup.MarginLayoutParams) itemView.getLayoutParams()).topMargin = !close ? over : first ? 0 : over - metrics.px(6);
         }
     }
 

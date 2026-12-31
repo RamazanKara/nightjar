@@ -31,6 +31,8 @@ final class HomeChrome {
     private static final int UNDER_LAST_DP = 24;
     /** What the first row takes of a TV's stage, which leaves the space for it under the stage's actions. */
     private static final int INTO_STAGE_DP = 12;
+    /** Between the last whole row of a look's grid or list and what is over a TV's button hints. */
+    private static final int OVER_HINTS_DP = 8;
     /** A stream tip over a TV's art: it keeps to the half without the stage's words. */
     private static final int TV_TIP_DP = 380;
     /** A heading's words are gone once this much of their line is over a TV's list: no more than the air over their letters. */
@@ -68,6 +70,8 @@ final class HomeChrome {
     private int dockHeight, dockWidth;
     /** What a TV's grid keeps free under its last row for the ring, in pixels; one shelf at a time has that room itself. */
     private final int underRing;
+    /** What a look's rows keep free over a TV's button hints beyond that, as the end of a shelf does. */
+    private final int overHints;
     private boolean placed;
     private HomeSearch search;
 
@@ -85,6 +89,7 @@ final class HomeChrome {
         tipCard = activity.findViewById(R.id.stream_tip_card);
         fixedStage = form() == GlassForm.TELEVISION ? activity.findViewById(R.id.home_stage) : null;
         underRing = fixedStage == null || shelves ? 0 : PageMetrics.ringReach(activity);
+        overHints = underRing == 0 || com.limelight.ui.PluginContext.of(list.getContext()) == null ? 0 : metrics.px(OVER_HINTS_DP);
         if (fixedStage == null) HomeHints.fade(hints);
         else {
             // A TV's rows go under the stage, which stands still: they fade there, a shelf only over what its heading keeps free at rest.
@@ -323,7 +328,7 @@ final class HomeChrome {
         // Nothing covers the top of a list that has the stage over it or beside it.
         page.placeStage(left, frame.windowTop(), right, television || split() ? 0 : top, room, from + side, to + side);
         // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
-        int foot = docked ? 0 : bottom + (television ? HomeHints.foot(metrics, hints) + underRing : metrics.phone() ? metrics.px(UNDER_LAST_DP) : HomeHints.room(metrics));
+        int foot = docked ? 0 : bottom + (television ? HomeHints.foot(metrics, hints) + underRing + overHints : metrics.phone() ? metrics.px(UNDER_LAST_DP) : HomeHints.room(metrics));
         list.setPadding(from + side, television || page.hasStageRow() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
         page.placeLibrary(width - pageLeft - pageRight - 2 * (centring + margin), room, fold == null ? PluginPlace.Part.WHOLE : PluginPlace.Part.GAMES);
         if (television) placeUnderStage();
@@ -468,20 +473,35 @@ final class HomeChrome {
 
     /**
      * Under a TV's stage a heading shows whole or not at all: with larger type the covers may need its place. It goes over a few pixels
-     * of a scroll and never stands in between. Gone it keeps a trace, for a screen reader passes over what has none.
+     * of a scroll and never stands in between. Gone it keeps a trace, for a screen reader passes over what has none. The last
+     * games of a look's grid or list do the same over the hints.
      */
     private void fadeHeadings() {
         Rect at = new Rect();
         for (int i = 0; i < list.getChildCount(); i++) {
             View row = list.getChildAt(i), line = shelves ? row.findViewById(R.id.shelf_line) : row;
             View words = row.findViewById(shelves ? R.id.shelf_title : R.id.section_title);
-            if (line == null || words == null) continue;
-            at.set(0, 0, words.getWidth(), words.getHeight());
-            list.offsetDescendantRectToMyCoords(words, at);
-            float shown = 1f + (float) at.top / metrics.px(HEADING_FADE_DP);
+            if (line == null || words == null && overHints == 0) continue;
+            int over;
+            if (words != null) over = in(words, at).top;
+            else {
+                // A look's grid or list ends with a whole row over the hints: a game that does not fit there stays away like a heading.
+                View cover = row.findViewById(R.id.console_cover_frame), name = row.findViewById(R.id.console_title);
+                if (cover == null) continue;
+                int end = Math.max(in(cover, at).bottom, name == null || !name.isShown() ? 0 : in(name, at).bottom);
+                over = list.getHeight() - list.getPaddingBottom() + underRing - end;
+            }
+            float shown = 1f + (float) over / metrics.px(HEADING_FADE_DP);
             if (list.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) shown = shown >= .5f ? 1f : 0f;
             line.setAlpha(Math.max(HEADING_GONE, Math.min(1f, shown)));
         }
+    }
+
+    /** Where a part of a row stands in the list. */
+    private Rect in(View part, Rect at) {
+        at.set(0, 0, part.getWidth(), part.getHeight());
+        list.offsetDescendantRectToMyCoords(part, at);
+        return at;
     }
 
     private boolean searching() {

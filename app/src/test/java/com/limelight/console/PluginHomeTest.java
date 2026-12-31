@@ -458,6 +458,28 @@ public class PluginHomeTest extends HomeShellCase {
         RuntimeEnvironment.setFontScale(1);
     }
 
+    /** A TV's rows end well over the button hints, a name's second line included, and none is cut there. */
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) public void rowsEndOverATelevisionsHints() throws Exception {
+        for (String look : new String[] {"almanac", "high-score", "ledger", "pebble", "showcase"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open(look, "w960dp-h540dp-land-television")) {
+                HomeShellTest.Home home = controller.get();
+                int words = root(home).getHeight() - HomeHints.foot(com.limelight.ui.PageMetrics.of(home), home.findViewById(R.id.home_hints));
+                int air = Math.round(7 * home.getResources().getDisplayMetrics().density);
+                RecyclerView list = list(home);
+                int end = bounds(home, list).top + (list.getClipBounds() == null ? list.getHeight() : list.getClipBounds().bottom), rows = 0;
+                for (int id : new int[] {R.id.console_cover_frame, R.id.console_title}) for (View part : shown(home, all(list, id))) {
+                    Rect at = bounds(home, part);
+                    View row = list.findContainingItemView(part);
+                    if (at.top >= end || row != null && row.getAlpha() < .01f) continue;
+                    rows++;
+                    assertTrue(look + ": " + at + " over " + words, at.bottom <= words - air);
+                    assertTrue(look + ": " + at + " cut at " + end, at.bottom <= end);
+                }
+                assertTrue(look, rows > 0);
+            }
+        }
+    }
+
     /** With three buttons beside it Play still stands in the middle: on a narrow phone they have a row under it. */
     @Test public void aRoundPlayStaysInTheMiddleOfANarrowPhone() throws Exception {
         for (String size : new String[] {"w320dp-h676dp-port", "w411dp-h960dp-port", "w832dp-h750dp-land"}) {
