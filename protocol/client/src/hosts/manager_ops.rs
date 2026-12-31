@@ -4,7 +4,7 @@
 use std::io;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nightjar_policy::hosts::{
     CandidateSlot, EndpointSlot, HostReachState, filter_probe_plan_for_vpn, has_non_wan_candidate,
@@ -68,13 +68,14 @@ impl HostManager {
         &self,
         candidate: HostEntry,
     ) -> Result<HostSnapshot, LinkAddOutcome> {
-        self.add_beside(candidate, &beside::PORTS)
+        self.add_beside(candidate, &beside::PORTS, beside::PATIENCE)
     }
 
     pub(super) fn add_beside(
         &self,
         candidate: HostEntry,
         ports: &[u16],
+        patience: Duration,
     ) -> Result<HostSnapshot, LinkAddOutcome> {
         let address = candidate
             .manual_endpoint
@@ -88,7 +89,7 @@ impl HostManager {
             Some(&self.inner.shutdown_cancel),
         );
         let usual = self.add_typed_computer(candidate.clone());
-        let until = Instant::now() + beside::PATIENCE;
+        let until = Instant::now() + patience;
         let at = move |port| {
             let mut side = candidate.clone();
             side.shared.http_port = port;
