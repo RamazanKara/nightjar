@@ -149,6 +149,9 @@ pub struct Gamepads {
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
+    /// iPhone and iPad: a short press of the controller's home button is for the Home Screen, not
+    /// the PC ([`Self::take_home_press`]). Only beside `guide_hold`, which tells it from a hold.
+    guide_goes_home: bool,
     /// Split Screen routes the other side straight to its gamepads, outside the wheel.
     parked: bool,
     /// "Keep Steam buttons on this device": Steam and Quick Access stay with Game Mode, even with
@@ -201,6 +204,10 @@ pub struct Gamepads {
     sc26_events: Vec<SDL_Event>,
     /// Quick wheel capture for the next live HID poll.
     sc26_radial: WheelCapture,
+    /// The last poll's Steam Controller reports were the stream's.
+    sc26_live: bool,
+    /// Steam, another window or Nightjar's menu had the controllers since the last live poll.
+    sc26_away: bool,
     /// Local menu pointer deltas and pad clicks produced by physical SC26 trackpads outside live
     /// stream input (`nightjar#418`).
     sc26_pointer_events: Vec<crate::steam_controller_2026::Sc26PointerEvent>,
@@ -665,6 +672,9 @@ impl Gamepads {
     }
 
     fn configure_guide(&mut self, settings: &crate::config::Settings) {
+        self.guide_goes_home = cfg!(target_os = "ios")
+            && !crate::config::APP_STORE
+            && settings.home_button_home_screen;
         use nightjar_policy::radial_wheel::{HOLD_DELAY_MS, suppresses_guide_menu_hold};
         let wheel = suppresses_guide_menu_hold(
             settings.gamepad_radial_wheel,
@@ -910,6 +920,7 @@ impl Gamepads {
             mapping,
             raw_buttons: 0,
             raw_axes: [0; 6],
+            triggers_elsewhere: Default::default(),
             usb_id: (vendor, product),
             steam_virtual,
             #[cfg(target_os = "macos")]
@@ -929,6 +940,8 @@ impl Gamepads {
             has_touchpad_click,
             clickpad_swallowed: 0,
             back_waiting: false,
+            sticks_clicked: false,
+            home_pressed: false,
             guide: Guide::Up,
             guide_bit: 1 << SDL_GAMEPAD_BUTTON_GUIDE.0,
             shortcut_gate: None,
@@ -1286,6 +1299,7 @@ impl Gamepads {
         let mask = self.active_mask();
         let back_opens_menu = self.back_opens_menu;
         let guide_hold = local_actions.then_some(self.guide_hold).flatten();
+        let guide_goes_home = self.guide_goes_home;
         let quit = quit_mask(self.quit_combo);
         let menu_combo = menu_combo_mask(self.menu_combo, self.quit_combo);
         let menu_also = menu_also_mask(self.menu_combo, self.quit_combo);
@@ -1363,6 +1377,14 @@ impl Gamepads {
                                     return None;
                                 }
                             }
+                            (false, Guide::Held(_))
+                                if guide_goes_home
+                                    && i32::from(b.button) == SDL_GAMEPAD_BUTTON_GUIDE.0 =>
+                            {
+                                pad.guide = Guide::Up;
+                                pad.home_pressed = true;
+                                return None;
+                            }
                             (false, Guide::Held(_)) => {
                                 // Let go before the menu: the PC gets the whole press, and `guide_tick` its release.
                                 pad.raw_buttons |= flag;
@@ -1439,6 +1461,8 @@ impl Gamepads {
                         send_state(pad, peers, mask, queue);
                         return Some(action);
                     }
+                    // Only noted: both clicks still go to the PC, whose own menu may open on them.
+                    pad.sticks_clicked |= local_actions && b.down && held == pad::STICK_CLICKS;
                     let (fired, before) =
                         pad.step_shortcuts(pad.raw_buttons, rules, std::time::Instant::now());
                     if let Some(before) = before {
@@ -1468,13 +1492,14 @@ impl Gamepads {
                         imu.steam_trigger(a.axis, a.value, a.timestamp);
                     }
                     let before = *pad.raw_axes.get(usize::from(a.axis))?;
-                    if pad::pulls_trigger(a.axis, before, a.value)
+                    let value = pad.trigger_here(a.axis, a.value);
+                    if pad::pulls_trigger(a.axis, before, value)
                         && pad.pass_select_on(rules, std::time::Instant::now())
                     {
                         pad.update_with(pad_settings, forced_ctype);
                         send_state(pad, peers, mask, queue);
                     }
-                    pad.raw_axes[usize::from(a.axis)] = a.value;
+                    pad.raw_axes[usize::from(a.axis)] = value;
                     pad.update_with(pad_settings, forced_ctype);
                     send_state(pad, peers, mask, queue);
                 }

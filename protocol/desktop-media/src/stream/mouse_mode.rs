@@ -118,6 +118,16 @@ pub(super) fn automatic_blocked(ask: CursorAsk) -> Option<Blocked> {
     }
 }
 
+/// Whether the pointer is the desktop's, and no game's. `held` is what the PC says of its cursor;
+/// touch alone never switches the input, so `absolute` may lag behind it. A Mac says nothing and
+/// takes only relative input in Automatic (`mac`): its pointer counts as free.
+pub(super) fn pointer_is_free(absolute: bool, held: Option<bool>, mac: bool) -> bool {
+    match held {
+        Some(held) => absolute && !held,
+        None => absolute || mac,
+    }
+}
+
 /// The host's cursor state from `0x5542` version 2, as the policy reads it.
 pub(super) fn host_state(state: &CursorState) -> HostState {
     HostState {

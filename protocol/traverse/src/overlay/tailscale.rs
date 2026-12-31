@@ -1,6 +1,7 @@
 //! In-process tsnet carrier. The C ABI is defined in ../../tsnet/main.go.
 
 use super::{Config, Destination, PacketSocket, Status};
+use crate::record::Ports;
 use libloading::Library;
 use std::ffi::{CString, c_char};
 use std::io;
@@ -11,6 +12,10 @@ use std::time::{Duration, Instant};
 
 type Register = extern "C" fn(u32, u32, u16) -> u16;
 type BoundPairing = unsafe extern "C" fn(usize, u32, u16, u16, Register) -> i32;
+type Mark = extern "C" fn(u32, u32, u16);
+type Expects = extern "C" fn(u32) -> u8;
+type Stream =
+    unsafe extern "C" fn(usize, u32, u16, u16, u16, u16, u16, Register, Mark, Expects) -> i32;
 
 struct Api {
     start: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> usize,
@@ -18,6 +23,7 @@ struct Api {
     dial: unsafe extern "C" fn(usize, u32, u16, u16, u32) -> u16,
     pairing: unsafe extern "C" fn(usize, u32, u16, u16) -> i32,
     bound_pairing: Option<BoundPairing>,
+    stream: Option<Stream>,
     login: unsafe extern "C" fn(usize) -> i32,
     poll: unsafe extern "C" fn(usize, u16, u8, *mut u32, *mut u16, *mut u8, i32, *mut u8) -> i32,
     send: unsafe extern "C" fn(usize, *const u8, i32, u32, u16) -> i32,
@@ -69,6 +75,7 @@ fn load(path: &Path) -> io::Result<Api> {
             dial: *lib.get(b"rlts_dial").map_err(io::Error::other)?,
             pairing: *lib.get(b"rlts_pairing").map_err(io::Error::other)?,
             bound_pairing: lib.get(b"rlts_pairing_bound").ok().map(|f| *f),
+            stream: lib.get(b"rlts_stream").ok().map(|f| *f),
             login: *lib.get(b"rlts_login").map_err(io::Error::other)?,
             poll: *lib.get(b"rlts_poll").map_err(io::Error::other)?,
             send: *lib.get(b"rlts_send").map_err(io::Error::other)?,
@@ -159,27 +166,49 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
             1 => {
                 socket.local = (Ipv4Addr::from(ip), port).into();
                 if config.port == super::PORT
-                    && let Some((bind, http, https)) = *PAIRING.lock().unwrap()
+                    && let Some((bind, ports)) = services()
                 {
                     // SAFETY: the live node owns both listeners until close.
                     // The registration callback has static lifetime. Older
                     // providers must never dial from a trusted LAN address.
                     let result = if bind.is_loopback() {
-                        unsafe { (socket.api.pairing)(handle, bind.into(), http, https) }
+                        unsafe {
+                            (socket.api.pairing)(handle, bind.into(), ports.http, ports.https)
+                        }
                     } else {
                         let start = socket.api.bound_pairing.ok_or(io::ErrorKind::Unsupported)?;
                         unsafe {
                             start(
                                 handle,
                                 bind.into(),
-                                http,
-                                https,
+                                ports.http,
+                                ports.https,
                                 crate::host::pairing_source,
                             )
                         }
                     };
                     if result != 0 {
                         return Err(io::ErrorKind::AddrInUse.into());
+                    }
+                    if let Some(stream) = socket.api.stream {
+                        // SAFETY: as for the pairing listeners above.
+                        let result = unsafe {
+                            stream(
+                                handle,
+                                bind.into(),
+                                ports.rtsp,
+                                ports.video,
+                                ports.control,
+                                ports.audio,
+                                ports.mic,
+                                crate::host::pairing_source,
+                                crate::host::media_source,
+                                expects,
+                            )
+                        };
+                        if result != 0 {
+                            return Err(io::ErrorKind::AddrInUse.into());
+                        }
                     }
                 }
                 return Ok(Arc::new(socket));
@@ -216,10 +245,28 @@ pub(super) fn open(config: &Config, report: &dyn Fn(Status)) -> io::Result<Arc<d
     Err(io::ErrorKind::Interrupted.into())
 }
 
-static PAIRING: Mutex<Option<(Ipv4Addr, u16, u16)>> = Mutex::new(None);
+/// Whether the device at an address (127.78.x.y) has a launch or a stream.
+type Expected = Arc<dyn Fn(IpAddr) -> bool + Send + Sync>;
+struct Services {
+    bind: Ipv4Addr,
+    ports: Ports,
+    expected: Expected,
+}
+static SERVICES: Mutex<Option<Services>> = Mutex::new(None);
 
-/// Only the host sets these, before enabling membership workers.
-pub fn pairing_ports(bind: IpAddr, http: u16, https: u16) {
+fn services() -> Option<(Ipv4Addr, Ports)> {
+    let services = SERVICES.lock().unwrap();
+    services.as_ref().map(|s| (s.bind, s.ports))
+}
+
+/// The host's ports, which a device with the ordinary Tailscale app opens at this PC's tailnet
+/// address, and which of these devices it expects media from. Only the host sets these, before
+/// enabling membership workers.
+pub fn host_ports(
+    bind: IpAddr,
+    ports: Ports,
+    expected: impl Fn(IpAddr) -> bool + Send + Sync + 'static,
+) {
     let service = if bind.is_unspecified() {
         Some(Ipv4Addr::LOCALHOST)
     } else if let IpAddr::V4(ip) = bind {
@@ -227,7 +274,21 @@ pub fn pairing_ports(bind: IpAddr, http: u16, https: u16) {
     } else {
         None
     };
-    *PAIRING.lock().unwrap() = service.map(|ip| (ip, http, https));
+    *SERVICES.lock().unwrap() = service.map(|bind| Services {
+        bind,
+        ports,
+        expected: Arc::new(expected),
+    });
+}
+
+// Called by tsnet/streaming.go for a device's first datagram to a media port.
+extern "C" fn expects(alias: u32) -> u8 {
+    let services = SERVICES.lock().unwrap();
+    let Some(expected) = services.as_ref().map(|s| s.expected.clone()) else {
+        return 0;
+    };
+    drop(services);
+    expected(Ipv4Addr::from(alias).into()).into()
 }
 
 // Never ask the OS resolver to expand a short name before the joined

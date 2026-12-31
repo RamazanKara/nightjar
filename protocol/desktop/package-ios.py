@@ -664,11 +664,22 @@ def build_widget(app, info, sdk, arch):
         "-D", "NIGHTJAR_WIDGET", "-module-name", "NightjarPlay",
         "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "ActivityKit",
         "-Xlinker", "-weak_framework", "-Xlinker", "ActivityKit",
+        # The system's entry point sets the extension up before @main runs. Without it WidgetKit traps at launch.
+        "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
         str(DESKTOP_MEDIA / "src/ios_bridge/Activity.swift"),
         str(DESKTOP / "packaging/ios/NightjarWidget.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "ios", simulator, deploy)
+    check_extension_entry(binary)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+
+
+def check_extension_entry(binary):
+    """The verifier's check, for the builds nothing verifies afterwards."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+    import verify_ios_bundle
+
+    verify_ios_bundle.check_extension_entry(binary)
 
 
 def write_app_group(path, info):
@@ -704,6 +715,7 @@ def build_top_shelf(app, info, sdk, arch, entitlements):
         str(DESKTOP / "packaging/tvos/NightjarTopShelf.swift"), "-o", str(binary),
     ], check=True)
     check_binary(binary, arch, "tvos", simulator, deploy)
+    check_extension_entry(binary)
     check_principal_class(binary, TOP_SHELF_CLASS)
     subprocess.run(["codesign", "--force", "--sign", "-", "--entitlements", str(entitlements), str(bundle)], check=True)
 
@@ -749,6 +761,7 @@ def copy_licenses(notices, prefix):
     shutil.copy2(ROOT / "LICENSE.txt", notices / "Nightjar-GPL-3.0.txt")
     shutil.copy2(ROOT / "CONTRIBUTORS.md", notices)
     shutil.copy2(DESKTOP / "assets/Figtree-OFL.txt", notices)
+    shutil.copy2(DESKTOP / "assets/EguiFonts-LICENSES.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-SONORA.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
     shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)
@@ -804,7 +817,8 @@ def main():
     parser.add_argument(
         "--app-store",
         action="store_true",
-        help="leave out what Apple's App Store refuses: Apple TV's switch to 120 Hz, an undocumented interface",
+        help="leave out what Apple's App Store refuses, undocumented interfaces: Apple TV's switch to 120 Hz, and on "
+             "iPhone and iPad the way to the Home Screen",
     )
     args = parser.parse_args()
     if args.top_shelf is not None and not args.tvos:
@@ -924,11 +938,11 @@ def main():
         (app / "PkgInfo").write_bytes(b"APPL????")
 
         check_binary(binary, args.arch, platform, args.simulator, deploy)
-        if platform == "tvos":
-            sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
-            from verify_ios_bundle import check_undocumented
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+        from verify_ios_bundle import check_home_screen, check_undocumented
 
-            check_undocumented(binary.read_bytes(), app_store=args.app_store)
+        check = check_undocumented if platform == "tvos" else check_home_screen
+        check(binary.read_bytes(), app_store=args.app_store)
 
         if platform == "tvos":
             extra_icon_plist, has_asset_catalog = compile_tv_brand_assets(app, work, deploy, sdk)

@@ -1147,3 +1147,17 @@ fn camera_drag_synthetic_release_respects_a_manual_lock_and_an_ordinary_press() 
     assert_eq!(ordinary.release_buttons(2), None);
     assert_eq!(ordinary.policy.decision().mode, Mode::Absolute);
 }
+
+#[test]
+fn a_touch_scroll_runs_on_only_where_no_game_holds_the_pointer() {
+    // Desktop pointer, and Captured; the PC says nothing.
+    assert!(pointer_is_free(true, None, false));
+    assert!(!pointer_is_free(false, None, false));
+    // The PC says that a game holds its cursor; touch alone left the input absolute.
+    assert!(!pointer_is_free(true, Some(true), false));
+    assert!(pointer_is_free(true, Some(false), false));
+    // Locked to Captured on a desktop.
+    assert!(!pointer_is_free(false, Some(false), true));
+    // A Mac.
+    assert!(pointer_is_free(false, None, true));
+}

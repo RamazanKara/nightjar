@@ -26,6 +26,10 @@ pub struct DisplayInfo {
     pub safe_right: f32,
     pub is_pad: bool,
     pub reduce_motion: bool,
+    /// The window asked about covers the device's own screen, to half a point in width and in
+    /// height. False on Apple TV, on another screen, for a window beside other apps and without a
+    /// window.
+    pub fills_screen: bool,
     pub valid: bool,
 }
 
@@ -48,10 +52,16 @@ mod ffi {
     use super::DisplayInfo;
     use std::ffi::{c_char, c_void};
 
+    unsafe extern "C" {
+        pub fn nj_ios_text_field_editing(ui_window: *mut c_void) -> bool;
+    }
+
     #[cfg(target_os = "ios")]
     unsafe extern "C" {
         pub fn nj_ios_is_foldable(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_known_foldable() -> bool;
+        #[cfg(ios_home_screen)]
+        pub fn nj_ios_go_home() -> bool;
         pub fn nj_ios_regain_key(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_match_screen_scale(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_touch_radius(touch: *mut c_void) -> f32;
@@ -61,7 +71,6 @@ mod ffi {
         pub fn nj_ios_fold_division(ui_window: *mut c_void, out_rect: *mut f32) -> bool;
         pub fn nj_ios_orientations_changed(ui_window: *mut c_void, stay_sideways: bool);
         pub fn nj_ios_window_turned(ui_window: *mut c_void);
-        pub fn nj_ios_text_field_editing(ui_window: *mut c_void) -> bool;
         pub fn nj_ios_pick_files(
             extension: *const c_char,
             many: bool,
@@ -455,6 +464,20 @@ pub fn fold_division(ui_window: *mut c_void) -> Option<nightjar_policy::panel_fo
     {
         let _ = ui_window;
         None
+    }
+}
+
+/// Leaves Nightjar for the Home Screen of an iPhone or iPad. The main thread's. Nothing elsewhere, nor
+/// in a build for Apple's App Store (`build.rs`).
+pub fn go_home() {
+    #[cfg(ios_home_screen)]
+    {
+        // SAFETY: called on the main thread, as UIKit wants.
+        let left = unsafe { ffi::nj_ios_go_home() };
+        eprintln!(
+            "nightjar: to the Home Screen: {}",
+            if left { "asked" } else { "not possible" }
+        );
     }
 }
 
@@ -1026,12 +1049,12 @@ pub fn keyboard_height() -> f32 {
 
 /// Whether SDL's text field has the keyboard, also while iOS says that one hid. Main thread only.
 pub fn text_field_editing(ui_window: *mut c_void) -> bool {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
     {
         // SAFETY: the app's live window, or null, on the main thread.
         unsafe { ffi::nj_ios_text_field_editing(ui_window) }
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     {
         let _ = ui_window;
         false

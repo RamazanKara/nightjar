@@ -335,7 +335,11 @@ struct LoopState<'a> {
     sync_done: bool,
     pending_cb: *mut WlProxy,
     logged_ready: bool,
+    /// The callbacks matched this display at least once in this stream.
+    matched: bool,
     last_lock: Instant,
+    /// Callbacks since `last_lock`, for the log: none, or some that don't fit.
+    unmatched_ticks: u32,
 }
 
 #[repr(C)]
@@ -422,6 +426,7 @@ unsafe extern "C" fn on_frame_done(data: *mut c_void, callback: *mut WlProxy, _c
     }
     unsafe { (state.api.destroy)(callback) };
 
+    state.unmatched_ticks = state.unmatched_ticks.saturating_add(1);
     match state.estimator.on_tick(now) {
         TickOutcome::Locked(clock) => {
             if !state.logged_ready {
@@ -432,7 +437,9 @@ unsafe extern "C" fn on_frame_done(data: *mut c_void, callback: *mut WlProxy, _c
                     clock.period_ns as f64 / 1_000_000.0
                 );
             }
+            state.matched = true;
             state.last_lock = Instant::now();
+            state.unmatched_ticks = 0;
             state.bridge.update_clock(clock);
         }
         TickOutcome::Lost => {
@@ -830,7 +837,9 @@ fn run_vsync_loop(
         sync_done: false,
         pending_cb: null_mut(),
         logged_ready: false,
+        matched: false,
         last_lock: Instant::now(),
+        unmatched_ticks: 0,
     });
     // Use one stable pointer for every listener. Dispatch borrows only the external
     // API and stop signal, never the state the callbacks mutate synchronously.
@@ -903,10 +912,24 @@ fn run_vsync_loop(
     }
 
     if !state.borrow().surface.is_null() && !stop.is_stopped() {
+        let mut logged_wait = false;
         while !stop.is_stopped() {
-            if state.borrow().last_lock.elapsed() > DEFAULT_HANDSHAKE_TIMEOUT {
-                logf!("phase lock: no matching display callbacks, returning to normal polling");
-                break;
+            {
+                let state = state.borrow();
+                let waiting = state.last_lock.elapsed() > DEFAULT_HANDSHAKE_TIMEOUT;
+                if waiting && !state.matched {
+                    logf!("phase lock: no matching display callbacks, returning to normal polling");
+                    break;
+                }
+                // A display that matched before can go quiet or uneven for a while. The clock has
+                // expired, so the PC is released and polling is normal until it matches again.
+                if waiting && !logged_wait {
+                    logf!(
+                        "phase lock: display callbacks stopped matching ({} came), waiting for them",
+                        state.unmatched_ticks
+                    );
+                }
+                logged_wait = waiting;
             }
             let step = unsafe { poll_once(&api, dpy, wl_fd, &stop, POLL_SLICE) };
             match step {

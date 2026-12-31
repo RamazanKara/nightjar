@@ -928,14 +928,15 @@ pub(in crate::ui) fn setting_row(
     }
     if check_changed {
         // The control that has the focus or the drag, if it is this row's: a slider's rail or its number
-        // field, which have ids of their own.
+        // field, which have ids of their own. A finger that scrolls the page drags the page, which
+        // lies under every row, is no control and takes no focus.
         let ctx = ui.ctx().clone();
         let in_use = [ctx.memory(|m| m.focused()), ctx.dragged_id()]
             .into_iter()
             .flatten()
             .find(|held| {
                 ctx.read_response(*held)
-                    .is_some_and(|r| response.rect.intersects(r.rect))
+                    .is_some_and(|r| r.sense.is_focusable() && response.rect.intersects(r.rect))
             });
         ctx.data_mut(|d| match in_use {
             Some(held) => {

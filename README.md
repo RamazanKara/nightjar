@@ -362,7 +362,7 @@ Grab the package for your screen from the [latest release](https://github.com/Ra
 | Steam Deck &amp; SteamOS | Follow the [Flatpak, Game Mode &amp; Decky Loader guide](docs/steam-deck.md). |
 | iPhone &amp; iPad | [Sideload the iOS IPA](docs/ios.md) (`nightjar-ios-<version>-arm64.ipa`) with AltStore, SideStore, Sideloadly or Xcode. |
 | Apple TV 4K | [Re-sign and install the tvOS IPA](docs/tvos.md) (`nightjar-tvos-<version>-arm64.ipa`, when the release includes it) with an Apple TV provisioning profile. |
-| LG TV (webOS 4+) | Follow the [LG webOS guide](docs/webos.md) for Homebrew Channel or Developer Mode. |
+| LG TV (webOS 4+) | Follow the [LG webOS guide](docs/webos.md) for Homebrew Channel or Developer Mode. For rooted TVs there is also [Nightjar Root](docs/webos.md#nightjar-root-for-rooted-tvs). |
 
 ```sh
 flatpak install --user --from https://ramazankara.github.io/nightjar/flatpak/nightjar.flatpakref
@@ -470,7 +470,7 @@ Video, audio, input, clipboard contents and files travel directly between your d
 
 ## License and credits
 
-Nightjar is written and maintained by [RamazanKara](https://github.com/RamazanKara) and licensed under the [GNU General Public License v3.0](LICENSE.txt). Everyone who helped, with their GitHub names, is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+Nightjar is written and maintained by [RamazanKara](https://github.com/RamazanKara) and licensed under the [GNU General Public License v3.0](LICENSE.txt). Part of its code also carries an [app store permission](APP-STORE-EXCEPTION.md). Everyone who helped, with their GitHub names, is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 **Pull request contributors** — thank you to everyone whose pull requests have been merged into Nightjar:
 - **Wan Arif** ([@zerofltexx](https://github.com/zerofltexx)) for Apple TV (tvOS) support ([Rubylight#284](https://github.com/RamazanKara/Rubylight/pull/284)), **Cliwen21** ([@cliwen21](https://github.com/cliwen21)) for iPhone Duo screens and fold-aware layouts ([Rubylight#295](https://github.com/RamazanKara/Rubylight/pull/295)), **Karan Misra** ([@kidoman](https://github.com/kidoman)) for Apple CI runner retries and release verification ([Rubylight#300](https://github.com/RamazanKara/Rubylight/pull/300)), and **harleybong** ([@harleybong](https://github.com/harleybong)) for webOS packaging, quit handling, build optimization, defaults, polling, and cover-blur memory improvements ([#388](https://github.com/RamazanKara/nightjar/pull/388)–[#393](https://github.com/RamazanKara/nightjar/pull/393)) and separate pairings for two hosts on one PC ([#406](https://github.com/RamazanKara/nightjar/pull/406)), and **ouryuk** ([@ouryuk](https://github.com/ouryuk)) for direct HEVC display on the Raspberry Pi 5 ([Rubylight#323](https://github.com/RamazanKara/Rubylight/pull/323)).

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import plistlib
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -135,6 +136,29 @@ def check_top_shelf_links(binary):
                 )
 
 
+def check_extension_entry(binary):
+    """An extension that starts anywhere but in the system's entry point crashes at launch, though it builds,
+    signs and installs. Reads the address the process starts at and which import that is."""
+    commands = subprocess.check_output(["otool", "-l", str(binary)], text=True)
+    base = re.search(r"segname __TEXT\n\s+vmaddr (0x[0-9a-f]+)", commands)
+    entry = re.search(r"cmd LC_MAIN\n\s+cmdsize \d+\n\s+entryoff (\d+)", commands)
+    if not base or not entry:
+        raise ValueError(f"Could not read where {binary.name} starts")
+    start = int(base.group(1), 16) + int(entry.group(1))
+    imports = subprocess.check_output(["otool", "-Iv", str(binary)], text=True)
+    names = [name for address, name in re.findall(r"^(0x[0-9a-f]+)\s+\d+\s+(\S+)$", imports, re.MULTILINE)
+             if int(address, 16) == start]
+    if names != ["_NSExtensionMain"]:
+        raise ValueError(f"{binary.name} does not start at _NSExtensionMain")
+
+
+def check_widget_main(binary):
+    """The system's entry point goes on to the widget's own @main. The linker does not miss it."""
+    symbols = subprocess.check_output(["nm", "-gU", str(binary)], text=True)
+    if not re.search(r" T _main$", symbols, re.MULTILINE):
+        raise ValueError(f"{binary.name} has no @main widget")
+
+
 def check_vtool(binary, *, platform, max_minos):
     """Verifies Mach-O platform and deployment target ceiling."""
     text = subprocess.check_output(["vtool", "-show-build", str(binary)], text=True)
@@ -206,6 +230,43 @@ def check_undocumented(data, *, app_store):
         raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
     if not app_store and not set(UNDOCUMENTED) <= set(found):
         raise ValueError("The Apple TV app lacks its switch to 120 Hz: built with NIGHTJAR_APP_STORE=1?")
+
+
+# What an iPhone's and iPad's way to the Home Screen leaves in a program: the undocumented call and its function
+# (ios_bridge/home_screen.m), and the name of its setting. Ours is quick_suspend, a word of its own.
+HOME_SCREEN = {
+    "suspend": rb"(?<!\w)suspend\0",
+    "nj_ios_go_home": rb"nj_ios_go_home\0",
+    "Home button shows the Home Screen": rb"Home button shows the Home Screen",
+}
+
+
+def loaded_part(data):
+    """A program without its link table (__LINKEDIT, always last): there an unstripped build has the names of
+    Nightjar's own functions, cut into pieces such as "suspend"."""
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        return data
+    at = 32
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        command, size = struct.unpack_from("<II", data, at)
+        if command == 0x19 and data[at + 8 : at + 24].rstrip(b"\0") == b"__LINKEDIT":
+            return data[: struct.unpack_from("<Q", data, at + 40)[0]]
+        at += size
+    return data
+
+
+def check_home_screen(data, *, app_store):
+    """As check_undocumented, for iPhone and iPad."""
+    loaded = loaded_part(data)
+    found = [
+        name
+        for name, pattern in HOME_SCREEN.items()
+        if re.search(pattern, data if name == "nj_ios_go_home" else loaded)
+    ]
+    if app_store and found:
+        raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
+    if not app_store and "suspend" not in found:
+        raise ValueError("The iPhone app lacks its way to the Home Screen: built with NIGHTJAR_APP_STORE=1?")
 
 
 def check_top_shelf_info(info, extension):
@@ -378,6 +439,7 @@ def check_tvos_extensions(app, info, *, top_shelf, platform, arch, max_minos):
     binary = bundle / extension["CFBundleExecutable"]
     check_binary(binary, platform=platform, arch=arch, max_minos=max_minos)
     check_top_shelf_links(binary)
+    check_extension_entry(binary)
     check_principal_class(binary, extension["NSExtension"]["NSExtensionPrincipalClass"])
     check_top_shelf_resources(bundle)
     return bundle
@@ -432,12 +494,15 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         bundle = check_tvos_extensions(app, info, top_shelf=top_shelf, platform=platform, arch=arch,
                                        max_minos=max_minos)
     else:
+        check_home_screen((app / info["CFBundleExecutable"]).read_bytes(), app_store=app_store)
         bundle = app / "PlugIns/NightjarWidget.appex"
         if not (bundle / "Info.plist").is_file():
             raise ValueError("Missing NightjarWidget.appex or its Info.plist")
         widget = plistlib.loads((bundle / "Info.plist").read_bytes())
         check_widget_info(info, widget)
         check_binary(bundle / widget["CFBundleExecutable"], platform=platform, arch=arch, max_minos=max_minos)
+        check_extension_entry(bundle / widget["CFBundleExecutable"])
+        check_widget_main(bundle / widget["CFBundleExecutable"])
         storyboardc = app / f"{info['UILaunchStoryboardName']}.storyboardc"
         if not storyboardc.is_dir():
             raise ValueError(f"{app} is missing compiled launch storyboard {storyboardc.name}")
@@ -458,6 +523,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
     for notice in (
         "Nightjar-GPL-3.0.txt",
         "Figtree-OFL.txt",
+        "EguiFonts-LICENSES.txt",
         "PluginFonts-OFL.txt",
         "NOTICE-SONORA.txt",
         "NOTICE-DECODERS.txt",

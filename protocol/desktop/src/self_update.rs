@@ -90,12 +90,12 @@ impl Failure {
 pub enum CopyKind {
     /// The setup installed this folder.
     Installed,
-    /// Windows, anywhere else: an unpacked zip or a build. A Mac copy that cannot be replaced, a
-    /// deb or rpm, and a Linux copy whose program path cannot be read (`unknown_copy`): the release
-    /// page's link, nothing replaced in place.
+    /// Windows, anywhere else: an unpacked zip or a build. A deb or rpm, and a copy whose program
+    /// path cannot be read (`unknown_copy`): the release page's link, nothing replaced in place.
     Portable,
     /// An iPhone or iPad ("ios") or an Apple TV ("tvos"): it says that a release has a package for
-    /// it, which only a sideloading tool can install.
+    /// it, which only a sideloading tool can install. A Mac copy that cannot be replaced ("macos"):
+    /// the same, for the disk image.
     Sideloaded(&'static str),
     AppImage(PathBuf),
     /// A Mac's app bundle that this user can replace (mac_app.rs).
@@ -128,7 +128,7 @@ impl CopyKind {
         match self {
             Self::Installed => windows_setup_assets(version, windows_machine(), BUILD_ARCH),
             Self::AppImage(_) => vec![appimage_asset(version, std::env::consts::ARCH)],
-            Self::MacApp(_) => vec![mac_app::asset(version)],
+            Self::MacApp(_) | Self::Sideloaded("macos") => vec![mac_app::asset(version)],
             Self::Sideloaded(os) => vec![format!("nightjar-{os}-{version}-arm64.ipa")],
             Self::Portable | Self::Managed => Vec::new(),
         }
@@ -264,7 +264,7 @@ pub fn installed_by() -> Option<package::Package> {
 
 /// Resolves the update copy kind for an explicit target OS string (`"windows"`, `"macos"`,
 /// `"linux"`). A Mac copy is a [`CopyKind::MacApp`] where this user can replace its bundle and
-/// [`CopyKind::Portable`] everywhere else, so it always checks and at least links to the release
+/// [`CopyKind::Sideloaded`] everywhere else, so it always checks and at least links to the release
 /// page rather than falling into Linux's `CopyKind::Managed`.
 pub fn detect_for_os(
     os: &str,

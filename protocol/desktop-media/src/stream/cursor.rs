@@ -478,6 +478,9 @@ pub struct Cursor {
     /// The system shows no pointer of its own (Apple TV): the sprite stands for the PC's cursor in
     /// absolute input too, and no OS cursor is ever made or set. Outlives [`Self::clear`].
     pub overlay_only: bool,
+    /// The Siri Remote sends keys and nothing here moves the pointer: no sprite, in any mouse mode.
+    /// Outlives [`Self::clear`].
+    remote_hides: bool,
     /// With `overlay_only` in absolute input: this device's pointer, normalized like the PC's. The
     /// sprite draws there; until it is known, at the PC's position.
     local_position: Option<(u16, u16)>,
@@ -946,10 +949,20 @@ impl Cursor {
         self.enabled && self.sprite_shown() && self.sprite_position().is_some()
     }
 
+    /// Takes the sprite off the picture for the Siri Remote's keys, or gives it back. True for a
+    /// redraw.
+    pub fn remote_hides(&mut self, hides: bool) -> bool {
+        let was_drawn = self.draws_overlay();
+        self.remote_hides = hides;
+        was_drawn != self.draws_overlay()
+    }
+
     /// Whether the sprite is on: in automatic mode as its state says, otherwise in overlay mode
     /// until a hide has waited out [`HIDE_DELAY`].
     fn sprite_shown(&self) -> bool {
-        if self.automatic {
+        if self.remote_hides {
+            false
+        } else if self.automatic {
             self.auto_sprite
         } else {
             self.overlay_mode && !self.overlay_hidden
@@ -1857,6 +1870,28 @@ mod tests {
             original_width: 0,
             original_height: 0,
             rgba: [255u8, 255, 255, 255].repeat(16),
+        }
+    }
+
+    #[test]
+    fn the_remotes_keys_hide_the_sprite_in_every_mouse_mode() {
+        for automatic in [true, false] {
+            let mut cursor = overlay_only_cursor();
+            cursor.automatic = automatic;
+            cursor.auto_sprite = automatic;
+            cursor.overlay_mode = !automatic;
+            cursor.apply_position(CursorPosition {
+                visible: true,
+                x_norm: 1,
+                y_norm: 1,
+                seq: 1,
+            });
+            assert!(cursor.draws_overlay(), "automatic: {automatic}");
+            assert!(cursor.remote_hides(true), "a redraw");
+            assert!(!cursor.draws_overlay());
+            assert!(!cursor.remote_hides(true));
+            assert!(cursor.remote_hides(false));
+            assert!(cursor.draws_overlay());
         }
     }
 

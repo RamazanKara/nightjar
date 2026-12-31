@@ -205,6 +205,7 @@ New-Item -ItemType Directory -Force $nightjarLicences | Out-Null
 Copy-Item (Join-Path $clientRoot 'LICENSE.txt') (Join-Path $nightjarLicences 'Nightjar-GPL-3.0.txt')
 Copy-Item (Join-Path $clientRoot 'CONTRIBUTORS.md') $nightjarLicences
 Copy-Item (Join-Path $PSScriptRoot 'assets\Figtree-OFL.txt') $nightjarLicences
+Copy-Item (Join-Path $PSScriptRoot 'assets\EguiFonts-LICENSES.txt') $nightjarLicences
 $decoderNotice = Join-Path $PSScriptRoot 'assets\NOTICE-DECODERS.txt'
 Copy-Item $decoderNotice $nightjarLicences
 foreach ($notice in 'pyrowave_notices.txt', 'NOTICE-FSR1.txt', 'NOTICE-SGSR1.txt', 'PluginFonts-OFL.txt') {

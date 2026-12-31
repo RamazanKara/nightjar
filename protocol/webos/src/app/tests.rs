@@ -461,19 +461,11 @@ fn webos_24_rehides_the_pointer_after_sdl_redraws_the_normal_cursor() {
 }
 
 #[test]
-fn lg_pointer_hide_follows_mode_change_focus_and_first_warp_in_each_motion_burst() {
+fn lg_pointer_hides_on_mode_change_and_focus_but_never_puts_a_moving_remote_to_sleep() {
     use crate::sdl;
-    let mut pointer = super::input::PointerHide::default();
+    let pointer = super::input::PointerHide::default();
     let menu = StreamInputMode::default();
     let active = StreamInputMode::for_state(true, MouseMode::Capture, true, true);
-    let older = StreamInputMode::for_state(true, MouseMode::Capture, true, false);
-    let motion = |ms: u32| {
-        let mut event = sdl::Event::default();
-        event.bytes[..4].copy_from_slice(&sdl::MOUSEMOTION.to_ne_bytes());
-        event.bytes[4..8].copy_from_slice(&ms.to_ne_bytes());
-        event
-    };
-    assert!(!pointer.rehide(menu, &motion(0)));
     use super::input::PointerAction::{Hide, Relative};
     let mut actions = Vec::new();
     active.apply_pointer(menu, |action| actions.push(action));
@@ -482,12 +474,10 @@ fn lg_pointer_hide_follows_mode_change_focus_and_first_warp_in_each_motion_burst
     menu.apply_pointer(active, |action| actions.push(action));
     active.apply_pointer(menu, |action| actions.push(action));
     assert_eq!(actions, [Relative(false), Relative(true), Hide]);
-    assert!(pointer.rehide(active, &motion(u32::MAX - 4)));
-    for t in (3..1000).step_by(8) {
-        assert!(!pointer.rehide(active, &motion(t)));
-    }
-    assert!(pointer.rehide(active, &motion(1600)));
-    assert!(!pointer.rehide(older, &motion(2800)));
+    // Motion is what woke the remote, also the first one after a pause.
+    let mut motion = sdl::Event::default();
+    motion.bytes[..4].copy_from_slice(&sdl::MOUSEMOTION.to_ne_bytes());
+    assert!(!pointer.rehide(active, &motion));
     let mut focus = sdl::Event::default();
     focus.bytes[..4].copy_from_slice(&sdl::WINDOWEVENT.to_ne_bytes());
     for id in [

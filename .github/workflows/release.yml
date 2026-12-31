@@ -1,5 +1,5 @@
 name: Release
-# rc.yml looks for the dry run by this name. A tag's run keeps GitHub's own.
+# release-build.yml looks for the dry run by this name. A tag's run keeps GitHub's own.
 run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.refresh_repositories && 'Refresh the feeds' || inputs.dry_run && 'Release dry run') || '' }}
 
 # A pushed v* tag builds the signed release APKs and bundle, the LG webOS .ipk and the desktop client
@@ -9,7 +9,7 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.refresh_reposi
 # side by side, and the release job publishes only once all of them passed. Nothing here waits for a
 # Mac: the macOS, iOS and Apple TV packages follow into the same release from release-apple.yml.
 # Main's own CI (android.yml) already tested the commit: tag a commit whose
-# main run is green. rc.yml runs this for every green main run with a release candidate tag. The signing key and passwords are repository secrets,
+# main run is green. Rubylight's daily beta (beta.yml there) pushes a tag vX.Y.Z-beta.N whose commit sets that version. The signing key and passwords are repository secrets,
 # see "Releasing from CI" in docs/building.md.
 #
 # Run it by hand with dry_run (the default) on main to build, sign and verify without
@@ -48,7 +48,7 @@ jobs:
     if: ${{ !inputs.refresh_repositories }}
     # Seconds, not an hour: a tag that does not match versionName fails here, before the
     # desktop builds start. The release job checks it again next to the signing steps.
-    # For stable tags (non-prerelease, never dry_run and never RCs), also checks whether a
+    # For stable tags (never a beta or a dry run), also checks whether a
     # verified dry_run=true build from main on this exact commit SHA can be promoted safely.
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,12 +63,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # By its commit: the tag of a beta may be gone, and the step below says so.
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             app/build.gradle
             RELEASE_NOTES.md
             scripts/extract_release_notes.py
+            scripts/beta_ready.py
+            scripts/signing_logins.py
           sparse-checkout-cone-mode: false
+      # Also before the login and before publishing. A beta that failed has no tag any more (job clean), however often it is run again.
+      - name: The beta can still be published
+        if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/beta_ready.py "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Check the tag against the app version
         id: version
         run: |
@@ -126,7 +136,7 @@ jobs:
           PY
       - name: Check for a verified dry-run build to promote
         id: promote
-        # Never promote prereleases / RCs. Only stable tag publications may promote a verified main
+        # Never promote a beta. Only stable tag publications may promote a verified main
         # dry run when one exists; otherwise the tag run builds directly.
         if: github.ref_type == 'tag' && !inputs.dry_run && !contains(steps.version.outputs.version, '-')
         env:
@@ -201,6 +211,7 @@ jobs:
               },
               "webos-release": {
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
+                  f"com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
               },
           }
           optional_files = {
@@ -773,7 +784,7 @@ jobs:
     needs: [preflight, desktop-windows]
     if: needs.preflight.outputs.promote_run == ''
     # One login at a time, whatever the run is for. All of them wait in line (queue): by default a newer
-    # one would cancel the one that waits, and a candidate must never push out a release's dry run.
+    # one would cancel the one that waits, and a beta must never push out a release's dry run.
     concurrency:
       group: simplysign-login
       cancel-in-progress: false
@@ -824,6 +835,16 @@ jobs:
           $busy = @(gh api 'repos/RamazanKara/Rubylight/actions/workflows/signing-check.yml/runs?per_page=100' --jq '.workflow_runs[] | select(.status != "completed") | .id')
           if ($LASTEXITCODE) { throw "Rubylight's runs can't be read. No login was used" }
           if ($busy) { throw "Never two logins at once: Rubylight's Signing check $($busy -join ', ') is not finished. No login was used. Re-run the failed jobs after its end" }
+      - name: The beta can still be published
+        if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/beta_ready.py $env:GITHUB_REF_NAME $env:GITHUB_SHA
+      - name: No failed login that nobody cleared
+        if: ${{ env.SIGN == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/signing_logins.py
       - name: Log in to SimplySign
         if: ${{ env.SIGN == 'true' }}
         env:
@@ -1074,11 +1095,12 @@ jobs:
     # 32-bit ARM soft-float userland (armv7-unknown-linux-gnueabi, linked with zig against glibc
     # 2.24), downloads webosbrew's SDL-webOS 2.30.12 (verified by SHA-256), builds Opus and packs
     # com.butterpollo.nightjar_<version>_arm.ipk, the one package for every TV, with
-    # scripts/package-webos.py.
+    # scripts/package-webos.py; and Nightjar Root, the app for rooted TVs, from the same sources as
+    # com.butterpollo.nightjar.root_<version>_arm-rooted.ipk.
     needs: preflight
     if: needs.preflight.outputs.promote_run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # each of the two apps has a whole-program link of its own
     permissions:
       contents: read
     env:
@@ -1117,7 +1139,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: webos-release
-          path: protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
+          # The action has checked that both are there.
+          path: |
+            protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
+            protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk
           if-no-files-found: error
 
   decky:
@@ -1163,7 +1188,7 @@ jobs:
 
   release:
     needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, decky]
-    # Runs either after all build/sign jobs succeed (normal/dry-run/RC/fallback) OR when
+    # Runs either after all build/sign jobs succeed (normal/dry-run/beta/fallback) OR when
     # preflight selected a verified main dry_run build to promote (all build/sign jobs skipped).
     if: >-
       ${{ !cancelled() && needs.preflight.result == 'success' && (
@@ -1203,10 +1228,11 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            .github/scripts
             RELEASE_NOTES.md
             app/build.gradle
             fastlane/metadata/android/en-US/changelogs
+            scripts/beta_ready.py
+            scripts/signing_logins.py
             scripts/extract_release_notes.py
             scripts/gen_flatpak_repo_meta.py
             scripts/apple_release.py
@@ -1387,7 +1413,9 @@ jobs:
           PY
       - name: Verify final network packages and source, including promoted builds
         run: |
-          python3 scripts/check_webos_package.py "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" --max-glibc 2.24 --version "$VERSION" --networks
+          for ipk in "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" "webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk"; do
+            python3 scripts/check_webos_package.py "$ipk" --max-glibc 2.24 --version "$VERSION" --networks
+          done
           python3 protocol/traverse/test_network_sources.py android/nightjar-network-sdk-sources.tar.gz
           python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-x86_64.tar.gz" --linux-arch amd64
           python3 protocol/traverse/verify_networks.py linux-tar "desktop/nightjar-desktop-$VERSION-linux-aarch64.tar.gz" --linux-arch arm64
@@ -1444,7 +1472,10 @@ jobs:
               (
                   "LG webOS",
                   "required",
-                  [f"webos/com.butterpollo.nightjar_{version}_arm.ipk"],
+                  [
+                      f"webos/com.butterpollo.nightjar_{version}_arm.ipk",
+                      f"webos/com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
+                  ],
               ),
               (
                   "Decky plugin",
@@ -1545,6 +1576,7 @@ jobs:
               ], True),
               ("webos-release", "webos", [
                   f"com.butterpollo.nightjar_{version}_arm.ipk",
+                  f"com.butterpollo.nightjar.root_{version}_arm-rooted.ipk",
               ], True),
               ("decky-release", "decky-plugin", [
                   "nightjar-decky.zip",
@@ -1604,18 +1636,23 @@ jobs:
           overwrite: true
           retention-days: 7
           if-no-files-found: error
-      # What webosbrew's app catalog reads: always there in a stable release, under this name.
-      - name: Generate the webOS release manifest
+      # What webosbrew's app catalog reads, one for each app: always there in a stable release, under these names.
+      - name: Generate the webOS release manifests
         if: ${{ !contains(env.VERSION, '-') }}
         run: |
-          ipk="webos/com.butterpollo.nightjar_${VERSION}_arm.ipk"
           release="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}"
-          python3 scripts/gen_webos_repo.py --ipk "$ipk" --version "$VERSION" --max-glibc 2.24 \
-            --ipk-url "$release/$(basename "$ipk")" \
+          python3 scripts/gen_webos_repo.py --version "$VERSION" --max-glibc 2.24 --out-dir webos-meta \
+            --ipk "webos/com.butterpollo.nightjar_${VERSION}_arm.ipk" \
+            --ipk-url "$release/com.butterpollo.nightjar_${VERSION}_arm.ipk" \
             --icon-url "https://ramazankara.github.io/nightjar/webos/icon.png" \
             --manifest-url "$release/com.butterpollo.nightjar.manifest.json" \
-            --out-dir webos-meta
-          jq -e '.id == "com.butterpollo.nightjar"' webos-meta/manifest.json
+            --ipk "webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk" \
+            --ipk-url "$release/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk" \
+            --icon-url "https://ramazankara.github.io/nightjar/webos/icon-root.png" \
+            --manifest-url "$release/com.butterpollo.nightjar.root.manifest.json"
+          for id in com.butterpollo.nightjar com.butterpollo.nightjar.root; do
+            jq -e --arg id "$id" '.id == $id' "webos-meta/$id.manifest.json"
+          done
       - name: Generate nightjar.flatpakref
         env:
           PAGES_BASE_URL: https://ramazankara.github.io/nightjar
@@ -1655,7 +1692,7 @@ jobs:
           cp desktop/nightjar-desktop-* android/* webos/*.ipk flatpak-meta/nightjar.flatpakref out/
           if [[ -s decky-plugin/nightjar-decky.zip ]]; then cp decky-plugin/nightjar-decky.zip out/; fi
           if [[ $VERSION != *-* ]]; then
-            cp webos-meta/manifest.json out/com.butterpollo.nightjar.manifest.json
+            cp webos-meta/com.butterpollo.nightjar.manifest.json webos-meta/com.butterpollo.nightjar.root.manifest.json out/
           fi
           # Name only what this release has: its optional packages can be missing.
           others=("Linux .deb, .rpm, AppImage, Flatpak and tar.gz")
@@ -1675,10 +1712,10 @@ jobs:
             --version-code "$VERSION_CODE" \
             --signing-note "$SIGNING_NOTE" \
             --out release-notes.md
+          # Says that the Mac, iPhone and Apple TV apps follow; release-apple.yml rewrites it.
+          python3 scripts/apple_release.py body --version "$VERSION" --body release-notes.md
           if [[ $VERSION != *-* ]]; then
-            # Says that the Mac, iPhone and Apple TV apps follow; release-apple.yml rewrites it. AltStore reads
-            # its source from the latest release, so it keeps offering the previous version until then.
-            python3 scripts/apple_release.py body --version "$VERSION" --body release-notes.md
+            # AltStore reads its source from the latest release, so it keeps offering the previous version until then.
             gh release download --pattern nightjar-source.json --dir previous ||
               echo "::warning::the latest release has no nightjar-source.json to carry over"
           fi
@@ -1686,9 +1723,8 @@ jobs:
           if [[ -s previous/nightjar-source.json ]]; then cp previous/nightjar-source.json out/; fi
           flags=()
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease --latest=false); fi
-          # rc.yml made a release candidate's release as a draft with its text: publish it now.
-          if [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then flags+=(--draft=false); fi
           published_here=false
+          if [[ $VERSION == *-beta.* ]]; then python3 scripts/beta_ready.py "$GITHUB_REF_NAME" "$GITHUB_SHA"; fi
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # CI replaces assets only on a draft; a published release keeps what it has.
             if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
@@ -1729,23 +1765,44 @@ jobs:
         with:
           name: packages
           path: packages
-      # A full release removes the RCs it replaces; an RC drops failed RC drafts (rc.mjs prune).
-      - name: Remove replaced release candidates
-        if: ${{ env.PUBLISH == 'true' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/scripts/rc.mjs prune
       - name: Dry run result
         if: ${{ env.PUBLISH != 'true' }}
         run: echo "::notice::dry run of $VERSION built and verified (APKs, bundle, desktop client, LG webOS .ipk); nothing was published"
 
+  # A beta that was not published leaves no tag, no draft and no signed files: any account could download those.
+  # Running this run again then stops at once (scripts/beta_ready.py). The next day's beta may have the same number, so a
+  # tag at another commit is that one's, and so is its draft.
+  clean:
+    needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, decky, release]
+    if: ${{ always() && github.ref_type == 'tag' && contains(github.ref_name, '-beta.') && needs.release.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # deletes the tag and the draft
+      actions: write # deletes the artifacts
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: repos/${{ github.repository }}
+    steps:
+      - run: |
+          made=$(gh api "$REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | \"\(.id) \(.draft)\"")
+          if [[ $made == *false* ]]; then echo "::notice::$GITHUB_REF_NAME is published, so nothing of it is deleted"; exit 0; fi
+          gh api "$REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].id' |
+            while read -r id; do gh api -X DELETE "$REPO/actions/artifacts/$id"; done
+          at=$(gh api "$REPO/git/matching-refs/tags/$GITHUB_REF_NAME" --jq ".[] | select(.ref == \"refs/tags/$GITHUB_REF_NAME\") | .object.sha")
+          if [[ -n $at && $at != "$GITHUB_SHA" ]]; then echo "::notice::$GITHUB_REF_NAME is another beta's by now"; exit 0; fi
+          while read -r id _; do [ -z "$id" ] || gh api -X DELETE "$REPO/releases/$id"; done <<< "$made"
+          # A refusal by the ruleset for v* tags leaves the tag, which the next beta's run tries again.
+          [ -z "$at" ] || gh api -X DELETE "$REPO/git/refs/tags/$GITHUB_REF_NAME" || echo "::warning::the tag $GITHUB_REF_NAME stays"
+          echo "::notice::deleted what $GITHUB_REF_NAME left, which was not published"
+
   apple:
-    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release. A release
-    # candidate gets them only when somebody runs that workflow on its tag.
+    # Starts release-apple.yml, which adds the Mac, iPhone and Apple TV packages to this release or beta.
     needs: [preflight, release]
     if: >-
       ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' &&
-        github.ref_type == 'tag' && !inputs.dry_run && !contains(needs.preflight.outputs.version, '-') }}
+        github.ref_type == 'tag' && !inputs.dry_run &&
+        (!contains(needs.preflight.outputs.version, '-') || contains(needs.preflight.outputs.version, '-beta.')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1772,8 +1829,9 @@ jobs:
     secrets: inherit
 
   pages-repos:
-    # Generates the LG webOS Homebrew Channel repository (webos/repo.json + manifest.json, and the
-    # same package under webos44/, the address TVs with webOS 4 were given until 8.1),
+    # Generates the LG webOS Homebrew Channel repository (webos/repo.json with Nightjar and Nightjar
+    # Root, a manifest for each, and the same under webos44/, the address TVs with webOS 4 were given
+    # until 8.1),
     # the GitHub Pages Flatpak OSTree repository (flatpak/repo/ + nightjar.flatpakref/.flatpakrepo)
     # for SteamOS Discover / `flatpak update` auto-updates. Runs on dry runs too so packaging scripts
     # stay verified. Homebrew follows the disk image in release-apple.yml. Manual recovery on main
@@ -1844,9 +1902,12 @@ jobs:
               skipped+="${skipped:+ }${feed%% *}"
             fi
           done
-          # A manual feed refresh may target a historical release without an ARM bundle.
-          target="linux/nightjar-desktop-$version-aarch64.flatpak"
-          if has "${target##*/}"; then fetch "$target"; fi
+          # A manual feed refresh may target a historical release without an ARM bundle, or one from before
+          # Nightjar Root.
+          for target in "linux/nightjar-desktop-$version-aarch64.flatpak" \
+            "webos/com.butterpollo.nightjar.root_${version}_arm-rooted.ipk"; do
+            if has "${target##*/}"; then fetch "$target"; fi
+          done
           echo "SKIPPED_FEEDS=$skipped" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Fetch the webOS package
@@ -1964,19 +2025,31 @@ jobs:
           REFRESH: ${{ inputs.refresh_repositories }}
         run: |
           ipk="webos/com.butterpollo.nightjar_${VERSION}_arm.ipk"
+          root="webos/com.butterpollo.nightjar.root_${VERSION}_arm-rooted.ipk"
           if [[ ! -s "$ipk" && "$REFRESH" == true ]]; then echo "The LG feeds stay as they are"; exit 0; fi
           test -s "$ipk" || { echo "::error::$ipk is missing"; exit 1; }
-          # The same package at both addresses: TVs with webOS 4 keep the one they have.
+          # The entry for every TV comes first; "-root" after each name is the app for rooted TVs.
+          apps=("$ipk:")
+          if [[ -s "$root" ]]; then
+            apps+=("$root:-root")
+          elif [[ "$REFRESH" != true ]]; then
+            echo "::error::$root is missing"
+            exit 1
+          fi
+          # The same packages at both addresses: TVs with webOS 4 keep the one they have.
           for feed in webos webos44; do
-            python3 scripts/gen_webos_repo.py \
-              --ipk "$ipk" \
-              --version "$VERSION" \
-              --max-glibc 2.24 \
-              --ipk-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/$(basename "$ipk")" \
-              --icon-url "${PAGES_BASE_URL}/$feed/icon.png" \
-              --manifest-url "${PAGES_BASE_URL}/$feed/manifest.json" \
-              --out-dir "pages-out/$feed"
-            for file in repo.json manifest.json icon.png; do test -s "pages-out/$feed/$file"; done
+            args=()
+            for app in "${apps[@]}"; do
+              args+=(--ipk "${app%:*}"
+                --ipk-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/$(basename "${app%:*}")"
+                --icon-url "${PAGES_BASE_URL}/$feed/icon${app##*:}.png"
+                --manifest-url "${PAGES_BASE_URL}/$feed/manifest${app##*:}.json")
+            done
+            python3 scripts/gen_webos_repo.py --version "$VERSION" --max-glibc 2.24 --out-dir "pages-out/$feed" "${args[@]}"
+            test -s "pages-out/$feed/repo.json"
+            for app in "${apps[@]}"; do
+              for file in "manifest${app##*:}.json" "icon${app##*:}.png"; do test -s "pages-out/$feed/$file"; done
+            done
           done
       - name: Build the Flatpak OSTree repository and .flatpakref
         if: ${{ !contains(env.SKIPPED_FEEDS, 'Flatpak') }}

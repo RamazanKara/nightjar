@@ -1,0 +1,59 @@
+Nightjar, cliwen21 2026-12-30 (#477), changed 2026-12-31 by RamazanKara. tvOS's keyboard is full screen with a text field of its own. It shows what is
+typed, and the text the app's field already has, which the app gives as nightjar.textinput.text.
+
+--- a/src/video/uikit/SDL_uikitviewcontroller.m
++++ b/src/video/uikit/SDL_uikitviewcontroller.m
+@@ -272,7 +272,12 @@
+ // Set ourselves up as a UITextFieldDelegate
+ - (void)initKeyboard
+ {
++#ifdef SDL_PLATFORM_TVOS
++    // tvOS shows this field over the app. Spaces would push what is typed out of it: these have no width.
++    obligateForBackspace = [@"" stringByPaddingToLength:64 withString:@"\u200B" startingAtIndex:0];
++#else
+     obligateForBackspace = @"                                                                "; // 64 space
++#endif
+     textField = [[SDLUITextField alloc] initWithFrame:CGRectZero];
+     textField.delegate = self;
+     // placeholder so there is something to delete!
+@@ -476,6 +481,16 @@
+         textField.enablesReturnKeyAutomatically = NO;
+     }
+ 
++#ifdef SDL_PLATFORM_TVOS
++    // The text the app's field already has, to see it and to delete from it.
++    NSString *present = @(SDL_GetStringProperty(props, "nightjar.textinput.text", ""));
++    [self resetTextState];
++    if (present.length > 0 && !textField.secureTextEntry && !isOTPMode) {
++        textField.text = [obligateForBackspace stringByAppendingString:present];
++        committedText = textField.text;
++    }
++#endif
++
+     if (!textField.window) {
+         /* textField has not been added to the view yet,
+          we don't have to do anything. */
+@@ -585,6 +600,12 @@
+         }
+         if (matchLength < committedText.length && !SDL_HasKeyboard()) {
+             size_t deleteLength = SDL_utf8strlen([[committedText substringFromIndex:matchLength] UTF8String]);
++#ifdef SDL_PLATFORM_TVOS
++            // Only what could be seen is deleted on the PC. The placeholder stands for one Backspace, which
++            // Delete in an empty field is; replaced by a character, as a secure field may, it is none.
++            NSString *seen = [[committedText substringFromIndex:matchLength] stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
++            deleteLength = seen.length > 0 ? SDL_utf8strlen([seen UTF8String]) : (matchLength == textField.text.length ? 1 : 0);
++#endif
+             while (deleteLength > 0) {
+                 // Send distinct down and up events for each backspace action
+                 SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, true);
+@@ -595,6 +616,10 @@
+ 
+         if (matchLength < textField.text.length) {
+             NSString *pendingText = [textField.text substringFromIndex:matchLength];
++#ifdef SDL_PLATFORM_TVOS
++            // Typed into the placeholder, a character is followed by the rest of it.
++            pendingText = [pendingText stringByReplacingOccurrencesOfString:@"\u200B" withString:@""];
++#endif
+             if (!SDL_HardwareKeyboardKeyPressed()) {
+                 /* Go through all the characters in the string we've been sent and
+                  * convert them to key presses */

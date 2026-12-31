@@ -36,6 +36,9 @@ pub(super) fn screens() -> Vec<(&'static str, Demo)> {
         ("phone", phone),
         ("phone-on-side", on_side),
         ("small-phone", of(360.0, 640.0, FormFactor::Phone)),
+        ("duo", of(951.0, 669.0, FormFactor::Handheld)),
+        ("duo-upright", of(669.0, 951.0, FormFactor::Handheld)),
+        ("duo-closed", of(466.0, 678.0, FormFactor::Phone)),
     ]
 }
 
@@ -252,6 +255,7 @@ fn the_questions_fit_every_screen_in_every_language() {
             let mut demo = demo.full(lang);
             for page in [
                 Page::ConfirmDisconnect,
+                Page::ConfirmSettings,
                 Page::Confirm(HostExit::QuitApp),
                 Page::ConfirmUpdateHost {
                     version: "8.2.0".into(),

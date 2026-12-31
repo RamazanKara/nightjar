@@ -19,7 +19,7 @@
 # Otherwise it stops without sending, after a few tries where another one can help, as it does when it
 # can't find or read the fields or when this PC's clock is more than 5 seconds off. "Sending the login"
 # is the last line before Enter: a log that ends with this script's own error and doesn't have that line
-# says that nothing was sent, and the job may run again. A log that just breaks off says nothing.
+# says that nothing was sent, and signing_logins.py says how to clear it at once. A log that just breaks off says nothing.
 # Wrong codes lock the account: a login that is refused or brings no certificate prints which windows
 # are open and what SimplySign's say. Don't run the job again then; the maintainer looks at the
 # account first. Rubylight and Nightjar share the account: never two logins at once. Each job stops

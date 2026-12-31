@@ -1,3 +1,6 @@
+use crate::ios_bridge::DisplayInfo;
+use crate::startup::ios_window_pixels;
+
 use super::{first_frame_line, window_needs_a_frame};
 
 #[test]
@@ -824,6 +827,165 @@ fn native_resolution_is_the_display_in_pixels_at_any_scaling() {
     assert_eq!(mode_pixels(1512, 982, 2.0), (3024, 1964));
     // No density reported counts as 1.
     assert_eq!(mode_pixels(2560, 1440, 0.0), (2560, 1440));
+}
+
+/// SDL's pixel density as measured on an iPad with a 2420x1668 panel and Display Zoom on More Space,
+/// where the window that fills the screen is 1408x970 points.
+const IPAD_MORE_SPACE_DENSITY: f32 = 1.7194602;
+
+#[test]
+fn ios_window_pixels_use_panel_pixels_when_an_ipad_fills_its_screen() {
+    for (label, window, density, panel) in [
+        (
+            "11-inch More Space",
+            (1408, 970),
+            IPAD_MORE_SPACE_DENSITY,
+            (2420, 1668),
+        ),
+        ("11-inch Default", (1210, 834), 2.0, (2420, 1668)),
+        (
+            "11-inch portrait",
+            (970, 1408),
+            IPAD_MORE_SPACE_DENSITY,
+            (1668, 2420),
+        ),
+        ("13-inch Default", (1376, 1032), 2.0, (2752, 2064)),
+    ] {
+        let info = DisplayInfo {
+            is_pad: true,
+            fills_screen: true,
+            native_width: panel.0,
+            native_height: panel.1,
+            ..Default::default()
+        };
+        assert_eq!(ios_window_pixels(&info, window, density), panel, "{label}");
+    }
+}
+
+#[test]
+fn ios_window_pixels_use_window_density_outside_full_screen_ipad() {
+    let info = DisplayInfo {
+        is_pad: true,
+        native_width: 2420,
+        native_height: 1668,
+        ..Default::default()
+    };
+    // UIKit's side gives the panel turned as the window is.
+    let upright = DisplayInfo {
+        native_width: 1668,
+        native_height: 2420,
+        ..info
+    };
+    for (label, info, window, expected) in [
+        (
+            "the screen's size, not said to fill it",
+            info,
+            (1408, 970),
+            (2421, 1668),
+        ),
+        ("half the screen", upright, (704, 970), (1211, 1668)),
+        ("a point narrower", info, (1407, 970), (2419, 1668)),
+    ] {
+        assert_eq!(
+            ios_window_pixels(&info, window, IPAD_MORE_SPACE_DENSITY),
+            expected,
+            "{label}"
+        );
+    }
+    // Synthetic: no iPhone has this panel. Only `is_pad` differs from an iPad that fills its screen.
+    let phone = DisplayInfo {
+        is_pad: false,
+        fills_screen: true,
+        ..info
+    };
+    assert_eq!(
+        ios_window_pixels(&phone, (1408, 970), IPAD_MORE_SPACE_DENSITY),
+        (2421, 1668)
+    );
+}
+
+#[test]
+fn ios_window_pixels_handle_missing_native_dimensions_density_and_window_size() {
+    for (label, native_width, native_height) in
+        [("no native width", 0, 1668), ("no native height", 2420, 0)]
+    {
+        let info = DisplayInfo {
+            is_pad: true,
+            fills_screen: true,
+            native_width,
+            native_height,
+            ..Default::default()
+        };
+        assert_eq!(
+            ios_window_pixels(&info, (1408, 970), IPAD_MORE_SPACE_DENSITY),
+            (2421, 1668),
+            "{label}"
+        );
+    }
+    let info = DisplayInfo {
+        is_pad: true,
+        native_width: 1668,
+        native_height: 2420,
+        scale: 2.0,
+        ..Default::default()
+    };
+    assert_eq!(ios_window_pixels(&info, (704, 970), 0.0), (1408, 1940));
+    assert_eq!(ios_window_pixels(&info, (0, 0), 0.0), (1668, 2420));
+    // Neither a density nor a scale: a point counts as one pixel.
+    assert_eq!(
+        ios_window_pixels(&DisplayInfo::default(), (704, 970), 0.0),
+        (704, 970)
+    );
+    assert_eq!(
+        ios_window_pixels(&DisplayInfo::default(), (0, 0), 0.0),
+        (1, 1)
+    );
+}
+
+#[test]
+fn ios_window_pixels_feed_native_stream_modes_at_every_scale() {
+    use crate::config::Settings;
+    use crate::stream_types::{Display, stream_mode};
+
+    let info = DisplayInfo {
+        is_pad: true,
+        fills_screen: true,
+        native_width: 2420,
+        native_height: 1668,
+        ..Default::default()
+    };
+    let (width, height) = ios_window_pixels(&info, (1408, 970), IPAD_MORE_SPACE_DENSITY);
+    let display = Display {
+        width,
+        height,
+        refresh_hz: 120.0,
+        refresh_reported: true,
+    };
+    let mut settings = Settings {
+        width: 0,
+        height: 0,
+        fps: 0,
+        ..Default::default()
+    };
+    // Round each scaled axis to the nearest pixel, then align up to an even number.
+    // 67% uses two thirds, so 2420 * 2 / 3 rounds to 1613 before alignment.
+    // Only 100% and 50% differ from what the 2421x1668 read before gave (2422 and 1212 wide). The
+    // other steps and the fixed size below guard against regressions.
+    for (percent, expected) in [
+        (100, (2420, 1668, 120)),
+        (85, (2058, 1418, 120)),
+        (75, (1816, 1252, 120)),
+        (67, (1614, 1112, 120)),
+        (50, (1210, 834, 120)),
+    ] {
+        settings.native_scale = percent;
+        let (width, height, fps, _) = stream_mode(&settings, display);
+        assert_eq!((width, height, fps), expected, "{percent}%");
+    }
+    settings.width = 1920;
+    settings.height = 1080;
+    let (width, height, fps, _) = stream_mode(&settings, display);
+    assert_eq!((width, height, fps), (1920, 1080, 120));
 }
 
 // nightjar#118: a Mac's scaled mode draws a backing store larger than the panel (a 3840x2160 Dell

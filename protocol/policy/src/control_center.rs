@@ -89,9 +89,8 @@ impl Module {
 /// ([`FOOTER`]) and the menu's own More and Close have none.
 pub fn module_of(tile: &str) -> Option<Module> {
     Some(match tile {
-        "keyboard" | "controller_mouse" | "overlay" | "shortcuts" | "touch_mode" | "help" => {
-            Module::Quick
-        }
+        "keyboard" | "controller_mouse" | "overlay" | "shortcuts" | "touch_mode" | "help"
+        | "home_screen" => Module::Quick,
         "bitrate"
         | "rate_change"
         | "video_output"
@@ -762,7 +761,7 @@ mod tests {
                 ]
             );
             assert_eq!(quick.cards.len(), 5);
-            assert_eq!(quick.rows, ["help"]);
+            assert_eq!(quick.rows, ["help", "home_screen"]);
             assert_eq!(dock.hotkey(Hotkey::Lb), Some((Module::Quick, 3)));
         }
     }

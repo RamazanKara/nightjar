@@ -24,6 +24,8 @@ struct Menu {
     scaling: usize,
     /// A PC without anything to tune while it streams has no tuning line.
     tunes: bool,
+    /// More has the way to Nightjar's settings, as on an iPhone.
+    app_settings: bool,
     actions: Vec<Choice>,
     exits: Vec<Leave>,
     /// How often the PC was asked how it stands.
@@ -76,6 +78,7 @@ impl Menu {
             pending: None,
             scaling: 0,
             tunes: true,
+            app_settings: false,
             actions: Vec::new(),
             exits: Vec::new(),
             asked: 0,
@@ -117,6 +120,7 @@ impl Menu {
                 curtain: None,
                 now: stream_menu::Now::default(),
                 vitals: center::Vitals::default(),
+                app_settings: self.app_settings,
                 notice: None,
                 settings,
                 can_undo: self.scaling != 0,
@@ -641,6 +645,32 @@ fn controller_disconnect_and_quit_on_leave_never_bypass_the_question() {
         menu.access(way_out, accesskit::Action::Click);
         assert_eq!(menu.exits, [Leave::Disconnect]);
     }
+}
+
+/// Settings under More leaves the stream, so it asks first, and Cancel goes back to More.
+#[test]
+fn the_way_to_the_settings_asks_before_it_leaves_the_stream() {
+    let mut menu = Menu::new(Leaving::Game);
+    menu.app_settings = true;
+    menu.click("More");
+    menu.click("Settings");
+    assert_eq!(menu.overlay.menu.page, Page::ConfirmSettings);
+    assert!(menu.shows("Cancel"));
+    menu.focus("Return to stream");
+    menu.click("Cancel");
+    assert_eq!(menu.overlay.menu.page, Page::Grid);
+    assert_eq!(menu.overlay.menu.center.view(), center::View::More);
+    assert!(menu.actions.is_empty() && menu.exits.is_empty());
+    menu.click("Settings");
+    menu.access("Leave", accesskit::Action::Click);
+    assert!(
+        matches!(
+            menu.actions[..],
+            [Choice::Card(Chosen::Tile(center::SETTINGS))]
+        ),
+        "{:?}",
+        menu.actions
+    );
 }
 
 /// The question comes back to the page it was asked on, with the focus where it was.

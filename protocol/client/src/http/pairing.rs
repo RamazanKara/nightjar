@@ -381,7 +381,7 @@ mod tests {
         };
         use std::{
             env,
-            io::{BufRead, BufReader, Write},
+            io::{BufRead, BufReader, Read, Write},
             net::{Ipv4Addr, TcpListener},
             process::Command,
             sync::Arc,
@@ -431,9 +431,18 @@ mod tests {
                 )
             });
             let https = tls.https_port_cached();
-            overlay::pairing_ports(bind.into(), http, https);
+            let ports = Ports {
+                http,
+                https,
+                rtsp: 48010,
+                video: 47998,
+                audio: 48000,
+                control: 47999,
+                mic: 48002,
+            };
+            overlay::host_ports(bind.into(), ports, |_| true);
             overlay::init_host(&root.join("host")).unwrap();
-            Some((https, server))
+            Some((ports, server))
         };
         overlay::set_enabled(true);
         overlay::configure("tailscale", &control, false).unwrap();
@@ -442,18 +451,12 @@ mod tests {
             assert!(Instant::now() < until);
             thread::sleep(Duration::from_millis(100));
         }
-        if let Some((https, server)) = server {
+        if let Some((ports, server)) = server {
+            let https = ports.https;
             let listener = TcpListener::bind((bind, http)).unwrap();
+            let rtsp = TcpListener::bind((bind, ports.rtsp)).unwrap();
             let service = HostService::start(HostConfig {
-                ports: Ports {
-                    http,
-                    https,
-                    rtsp: 48010,
-                    video: 47998,
-                    audio: 48000,
-                    control: 47999,
-                    mic: 48002,
-                },
+                ports,
                 service: bind.into(),
                 per_device_source: false,
                 bind: (Ipv4Addr::LOCALHOST, 0).into(),
@@ -514,6 +517,16 @@ mod tests {
                 .unwrap();
             }
             assert!(pc.paired);
+            // What a device with the ordinary Tailscale app opens next.
+            let (mut stream, source) = rtsp.accept().unwrap();
+            assert_eq!(source.ip(), bind);
+            assert!(rubylight_traverse::peers::is_tunnelled(source));
+            // As the host does when it accepts. Nothing is sent before that.
+            let device = rubylight_traverse::host::pairing_peer(source).ip();
+            assert!(rubylight_traverse::peers::on_tailnet(device));
+            stream.read_exact(&mut [0; 7]).unwrap();
+            stream.write_all(b"200 OK!").unwrap();
+            drop(stream);
             assert!(child.wait().unwrap().success());
             server.join().unwrap();
             service.stop();
@@ -546,6 +559,13 @@ mod tests {
             let address = crate::internet::connected(&info.unique_id).unwrap();
             assert!(rubylight_traverse::peers::tunnel_range(address));
             assert_eq!(launch.stream_address, Some(address.to_string()));
+            let (_, mut stream) =
+                overlay::tailscale_connect("rubylight", None, 48010, Duration::from_secs(5))
+                    .unwrap();
+            stream.write_all(b"OPTIONS").unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            assert_eq!(answer, "200 OK!");
             crate::internet::set_enabled(false);
         }
         overlay::set_enabled(false);

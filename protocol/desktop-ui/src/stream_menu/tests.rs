@@ -570,6 +570,15 @@ fn the_row_has_the_quick_tiles_and_the_ways_out() {
         ids(&right),
         [PICTURE, "clipboard_send", MORE, "disconnect", "close_game"]
     );
+    // An iPhone's or iPad's way to its Home Screen waits under More: it takes no button's place.
+    let [_, phone] = row_of(
+        &Available {
+            home_screen: true,
+            ..available
+        },
+        Leaving::Game,
+    );
+    assert_eq!(ids(&phone), ids(&right));
     // What the stream can't do has no tile, not one that does nothing. The overlay is this device's own.
     let [left, right] = {
         let ctx = egui::Context::default();
@@ -655,6 +664,11 @@ fn every_way_out_asks_first() {
         assert_eq!(quit.yes, tr("Quit game"));
         assert_eq!(quit.text, tr(exit.confirm(Leaving::Game)));
     }
+    let settings = asked(&Page::ConfirmSettings, Leaving::Game);
+    assert_eq!(settings.yes, tr("Leave"));
+    assert!(settings.text.contains("The game keeps running"));
+    let settings = asked(&Page::ConfirmSettings, Leaving::Desktop);
+    assert_eq!(settings, desktop);
     let update = asked(&update, Leaving::Game);
     assert_eq!(update.yes, tr("Update"));
     assert!(update.text.contains("7.0.1"));

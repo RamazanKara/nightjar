@@ -119,7 +119,13 @@ impl Decoder {
         if picture_has_contrast(d.width(), d.height(), depth, |x, y| d.luma(x, y)) {
             c.detailed_frames.fetch_add(1, Ordering::SeqCst);
         }
-        if o.requested_hdr && (depth < 10 || d.primaries() != 9 || d.transfer() != 16) {
+        // A host told to expect no HDR falls back to ten-bit SDR and has to say so in the stream.
+        let colours = if o.expected_hdr_control == 0 {
+            (1, 1)
+        } else {
+            (9, 16)
+        };
+        if o.requested_hdr && (depth < 10 || (d.primaries(), d.transfer()) != colours) {
             c.fail();
         }
         let decoded = c.decoded_frames.fetch_add(1, Ordering::SeqCst) + 1;

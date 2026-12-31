@@ -239,6 +239,7 @@ mod launch_curtain;
 mod microphone_watch;
 mod notices;
 mod power_watch;
+mod remote_keys;
 mod remote_pointer;
 mod render;
 pub use render::LensSupport;
@@ -388,6 +389,7 @@ pub(super) use nightjar_policy::recovery::{automatic_bitrate_start, reconnect_bi
 pub struct Streaming {
     // Disarm and release before the session closes even when finish() is bypassed.
     remote_pointer: remote_pointer::RemotePointer,
+    remote_keys: remote_keys::RemoteKeys,
     /// Owned iOS/tvOS `AVAudioSession` hold moved from `Connecting`, released on finish/background/drop.
     audio_session: Option<crate::ios_bridge::AudioSessionGuard>,
     pub session: Session,
@@ -616,6 +618,9 @@ pub struct Streaming {
     render_device_lost: bool,
     /// The Settings section to open once the stream has ended, as the Control Center's Controller settings asks.
     pub settings_after: Option<&'static str>,
+    /// The player hid the floating button where its setting shows it, or the other way around, until
+    /// the Control Center opens or the stream ends.
+    pub floating_button_turned: bool,
     /// The Control Center's Controller settings was chosen once: the second choice leaves the stream.
     pub settings_asked: bool,
     /// Nightjar closes once this stream ends (a command-line start that quits on exit, an autostream
@@ -1159,6 +1164,12 @@ impl Streaming {
 
     /// Follows the host's focused text field with SDL text input, once per frame.
     pub fn follow_text_field(&mut self, window: *mut SDL_Window) {
+        #[cfg(target_os = "tvos")]
+        if self.text_field.active() {
+            let editing =
+                crate::ios_bridge::text_field_editing(crate::ios_bridge::uikit_window(window));
+            self.text_field.left(editing);
+        }
         self.text_field.apply(window, self.menu_visible);
         #[cfg(target_os = "ios")]
         {
@@ -1209,9 +1220,10 @@ impl Streaming {
         self.ime_guard.sync(want_suspended);
     }
 
-    /// Whether the optional floating Control Center button is enabled for this stream.
+    /// Whether the optional floating Control Center button is on now: its setting, or the other way
+    /// around while the player has [turned](Self::floating_button_turned) it.
     pub fn floating_button_enabled(&self) -> bool {
-        self.settings.floating_stream_button
+        self.settings.floating_stream_button != self.floating_button_turned
     }
 
     /// Whether the floating button stands in for the tap that opens the Control Center, which the

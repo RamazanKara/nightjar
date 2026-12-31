@@ -999,3 +999,34 @@ fn pairing_source_bound_dial_uses_the_registered_port() {
     assert_eq!(pairing_source(bind.into(), alias.into(), port), 1);
     assert!(!crate::peers::is_tunnelled(source));
 }
+
+/// RTSP and media sockets of the built-in Tailscale's devices can have one port number at once.
+#[test]
+fn a_media_socket_keeps_its_device_when_a_connection_with_its_port_ends() {
+    use std::net::Ipv4Addr;
+    let bind = Ipv4Addr::LOCALHOST;
+    let (phone, tablet) = (Ipv4Addr::new(127, 78, 4, 7), Ipv4Addr::new(127, 78, 4, 8));
+    let port = pairing_source(bind.into(), tablet.into(), 0);
+    let source = SocketAddr::from((bind, port));
+    media_source(bind.into(), phone.into(), port);
+    assert_eq!(media_peer(source).ip(), phone);
+    assert_eq!(pairing_peer(source).ip(), tablet);
+    assert_eq!(pairing_source(bind.into(), tablet.into(), port), 1);
+    assert_eq!(media_peer(source).ip(), phone);
+    let mapped = SocketAddr::new(bind.to_ipv6_mapped().into(), port);
+    assert_eq!(media_peer(mapped).ip(), phone);
+    assert!(crate::peers::is_tunnelled(source));
+
+    // And the other way round.
+    let port = pairing_source(bind.into(), tablet.into(), 0);
+    let other = SocketAddr::from((bind, port));
+    media_source(bind.into(), phone.into(), port);
+    media_source(bind.into(), 0, port);
+    assert!(crate::peers::is_tunnelled(other));
+    assert_eq!(pairing_source(bind.into(), 0, port), 0);
+    assert!(!crate::peers::is_tunnelled(other));
+
+    media_source(bind.into(), 0, source.port());
+    assert_eq!(media_peer(source), source);
+    assert!(!crate::peers::is_tunnelled(source));
+}

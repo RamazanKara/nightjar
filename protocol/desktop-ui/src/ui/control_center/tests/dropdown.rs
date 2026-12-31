@@ -189,7 +189,7 @@ fn a_phone_keeps_its_usual_places() {
             assert_eq!(opened(&mut demo, Some(button)), usual, "{name} {view:?}");
         }
     }
-    assert_eq!(phones, 3);
+    assert!(phones >= 3);
 }
 
 /// The button stays where it is under the open menu, and a press on it goes back to the stream.

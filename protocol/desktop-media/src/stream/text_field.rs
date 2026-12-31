@@ -65,18 +65,81 @@ pub fn props(notice: &TextInputNotice) -> Props {
     }
 }
 
-/// What a stream asks of a host that offers notices: raises and lowers, never the text around
-/// the cursor, which nothing here shows.
-pub fn request(ios: bool, capabilities: &HostCapabilities) -> TextInputRequest {
+/// What `tvos-remote-keys.patch` puts in the raw code of the Siri Remote's buttons. What tvOS's
+/// keyboard types comes from the same keyboard, with none.
+pub(super) const REMOTE_BUTTON: u16 = 2;
+
+/// Whether a key of SDL's global keyboard is for tvOS's keyboard: all of them while it is up, and
+/// what it typed itself also after. Done closes it before its Return arrives.
+pub fn is_tv_typing(raw: u16, active: bool) -> bool {
+    active || raw == 0
+}
+
+/// What a key does while tvOS's keyboard is up.
+#[derive(Debug, PartialEq)]
+pub enum Typed {
+    /// This Windows key goes to the PC, down and up.
+    Key(u16),
+    /// The keyboard closes.
+    Close,
+    Nothing,
+}
+
+/// tvOS's keyboard sends its characters as text; only Delete and Done are keys. The remote's own
+/// buttons are the keyboard's then.
+pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
+    const BACKSPACE: u16 = 0x08;
+    const ENTER: u16 = 0x0D;
+    match key {
+        _ if !down => Typed::Nothing,
+        SDL_SCANCODE_ESCAPE => Typed::Close,
+        SDL_SCANCODE_BACKSPACE if raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
+        SDL_SCANCODE_RETURN if raw != REMOTE_BUTTON => Typed::Key(ENTER),
+        _ => Typed::Nothing,
+    }
+}
+
+/// The most text an Apple TV's keyboard asks to show, in bytes.
+const TV_TEXT: u16 = 512;
+
+/// What tvOS's keyboard shows as already typed: the text before the PC's cursor, as Delete takes
+/// from there. Nothing for selected text, which the first letter replaces.
+fn typed_before(notice: &TextInputNotice) -> String {
+    use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    let (start, end) = (notice.selection_start, notice.selection_end);
+    if start == SELECTION_UNKNOWN || end == SELECTION_UNKNOWN {
+        return notice.text.clone();
+    }
+    if start != end {
+        return String::new();
+    }
+    let mut units = usize::from(start);
+    notice
+        .text
+        .chars()
+        .take_while(|c| {
+            let fits = c.len_utf16() <= units;
+            units = units.saturating_sub(c.len_utf16());
+            fits
+        })
+        .collect()
+}
+
+/// What a stream asks of a host that offers notices: raises and lowers. `place`: also where the
+/// field is. A PC asks a browser about the text fields of its pages only for a device that wants
+/// this, so an Apple TV asks too, though its keyboard is full screen. `tv`: also the text in the
+/// field, which that keyboard covers; the PC sends it only where its own setting allows that. And
+/// which field it is, as the player leaves that keyboard to reach the next one.
+pub fn request(place: bool, tv: bool, capabilities: &HostCapabilities) -> TextInputRequest {
     TextInputRequest {
         notices: true,
-        surrounding_text: false,
-        element_ids: false,
-        field_rect: ios
+        surrounding_text: tv,
+        element_ids: tv,
+        field_rect: place
             && capabilities
                 .evidence()
                 .is_some_and(|e| e.text_input_version >= 3),
-        max_text: 0,
+        max_text: if tv { TV_TEXT } else { 0 },
     }
 }
 
@@ -84,16 +147,22 @@ pub fn request(ios: bool, capabilities: &HostCapabilities) -> TextInputRequest {
 pub struct TextField {
     /// The field the host last raised, until it lowers it.
     focused: Option<Props>,
+    /// The text before the cursor in that field, where the PC tells it.
+    text: String,
     /// What SDL text input was started with, if this started it.
     started: Option<Props>,
     /// A key that types went to the host since the last text event, so that text is its echo.
     key_typed: bool,
     /// [`Self::put_away`] closed the keyboard: the field the host still has does not bring it back.
     away: bool,
+    /// The field the host last named, 0 where it names none.
+    element: u32,
     /// A mouse or a real keyboard was used last, not a finger, a pen, a controller or a remote.
     at_desk: bool,
     /// The field no keyboard opened for by itself: its element id, 0 when unknown.
     refused: Option<u32>,
+    /// Apple TV: the keyboard was seen up since it was started.
+    seen: bool,
     /// iPhone Duo: when the host lowered the field the keyboard is still up for.
     lowered: Option<(Props, Instant)>,
     #[cfg(any(target_os = "ios", test))]
@@ -169,10 +238,12 @@ impl TextField {
     /// `playing`: a controller is in use for the game, see [`Self::keeps_closed`].
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice(&mut self, notice: &TextInputNotice, playing: bool) {
-        if self.away && notice.kind == NoticeKind::Update {
+        let other = notice.element != 0 && notice.element != self.element;
+        if self.away && notice.kind == NoticeKind::Update && !other {
             return;
         }
         self.away = false;
+        self.element = notice.element;
         if self.keeps_closed(notice, playing) {
             return;
         }
@@ -180,6 +251,7 @@ impl TextField {
             NoticeKind::Lower => {
                 eprintln!("nightjar: text field: lower");
                 self.focused = None;
+                self.text.clear();
             }
             NoticeKind::Raise | NoticeKind::Update => {
                 eprintln!(
@@ -189,6 +261,7 @@ impl TextField {
                     if notice.sensitive { " (sensitive)" } else { "" }
                 );
                 self.focused = Some(props(notice));
+                self.text = typed_before(notice);
                 self.lowered = None;
             }
         }
@@ -345,11 +418,18 @@ impl TextField {
                 // A stale egui caret would make UIKit shift the entire view a second time.
                 SDL_SetTextInputArea(window, std::ptr::null(), 0);
             }
+            if cfg!(target_os = "tvos")
+                && let Ok(text) = std::ffi::CString::new(self.text.as_str())
+            {
+                // `tvos-keyboard-text.patch` reads it.
+                SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+            }
             let started = SDL_StartTextInputWithProperties(window, id);
             SDL_DestroyProperties(id);
             if started {
                 self.started = Some(props);
                 self.key_typed = false;
+                self.seen = false;
                 if crate::ios_bridge::known_foldable() {
                     let tries = self.opened.map_or(0, |(_, tries)| tries);
                     self.opened = Some((Instant::now(), tries));
@@ -368,6 +448,17 @@ impl TextField {
         self.started.is_some()
     }
 
+    /// tvOS closes its keyboard at Back and Done without a word to SDL: once it was up and SDL's
+    /// field is no longer `editing`, the player is done with it.
+    #[cfg_attr(not(target_os = "tvos"), allow(dead_code))]
+    pub fn left(&mut self, editing: bool) {
+        if editing {
+            self.seen = true;
+        } else if std::mem::take(&mut self.seen) {
+            self.put_away();
+        }
+    }
+
     /// Whether the host currently reports a focused text field that has not been put away.
     pub fn is_focused(&self) -> bool {
         self.focused.is_some()
@@ -380,6 +471,7 @@ impl TextField {
     }
 
     fn focus_manual(&mut self) {
+        self.text.clear();
         #[cfg(any(target_os = "ios", test))]
         {
             self.dismiss_ios();
@@ -745,6 +837,78 @@ mod tests {
     }
 
     #[test]
+    fn the_tvs_keyboard_shows_what_is_before_the_cursor() {
+        let mut raise = notice(NoticeKind::Raise, InputType::Search);
+        raise.text = "猫 😀 cats".to_owned();
+        assert_eq!(typed_before(&raise), "猫 😀 cats", "no cursor known");
+        for (start, end, shown) in [
+            (9, 9, "猫 😀 cats"),
+            (4, 4, "猫 😀"),
+            (3, 3, "猫 "),
+            (0, 0, ""),
+            (0, 9, ""),
+        ] {
+            (raise.selection_start, raise.selection_end) = (start, end);
+            assert_eq!(typed_before(&raise), shown, "{start} {end}");
+        }
+
+        let mut field = TextField::default();
+        (raise.selection_start, raise.selection_end) = (9, 9);
+        field.notice(&raise, false);
+        assert_eq!(field.text, raise.text);
+        field.notice(&notice(NoticeKind::Lower, InputType::Search), false);
+        assert!(field.text.is_empty());
+
+        let asked = request(true, true, &HostCapabilities::UNKNOWN);
+        assert!(asked.surrounding_text && asked.max_text > 0 && asked.element_ids);
+        let asked = request(true, false, &HostCapabilities::UNKNOWN);
+        assert!(!asked.surrounding_text && !asked.element_ids);
+    }
+
+    #[test]
+    fn the_tvs_keyboard_sends_delete_and_done_and_keeps_the_remotes_buttons() {
+        for (key, down, raw, does) in [
+            (SDL_SCANCODE_BACKSPACE, true, 0, Typed::Key(0x08)),
+            (SDL_SCANCODE_BACKSPACE, false, 0, Typed::Nothing),
+            (SDL_SCANCODE_RETURN, true, 0, Typed::Key(0x0D)),
+            (SDL_SCANCODE_RETURN, true, REMOTE_BUTTON, Typed::Nothing),
+            (SDL_SCANCODE_LEFT, true, REMOTE_BUTTON, Typed::Nothing),
+            (SDL_SCANCODE_A, true, 0, Typed::Nothing),
+            (SDL_SCANCODE_ESCAPE, true, REMOTE_BUTTON, Typed::Close),
+            (SDL_SCANCODE_ESCAPE, false, REMOTE_BUTTON, Typed::Nothing),
+        ] {
+            assert_eq!(typed(key, down, raw), does, "{} {down} {raw}", key.0);
+        }
+    }
+
+    #[test]
+    fn done_reaches_the_pc_after_the_keyboard_closed() {
+        assert!(is_tv_typing(0, false));
+        assert!(is_tv_typing(REMOTE_BUTTON, true));
+        assert!(!is_tv_typing(REMOTE_BUTTON, false));
+        assert!(!is_tv_typing(crate::stream::remote_keys::SWIPE, false));
+        assert_eq!(typed(SDL_SCANCODE_RETURN, true, 0), Typed::Key(0x0D));
+    }
+
+    #[test]
+    fn a_keyboard_left_on_the_tv_closes_and_opens_for_the_next_raise() {
+        let mut field = TextField::default();
+        let raise = notice(NoticeKind::Raise, InputType::Text);
+        field.notice(&raise, false);
+        field.started = field.focused;
+        field.left(false);
+        assert!(field.is_focused(), "it is still on its way up");
+        field.left(true);
+        assert!(field.is_focused());
+        field.left(false);
+        assert!(!field.is_focused());
+        field.notice(&notice(NoticeKind::Update, InputType::Text), false);
+        assert!(!field.is_focused());
+        field.notice(&raise, false);
+        assert!(field.is_focused());
+    }
+
+    #[test]
     fn a_keyboard_put_away_stays_away_until_the_host_raises_a_field() {
         let mut field = TextField::default();
         field.notice(&notice(NoticeKind::Raise, InputType::Search), false);
@@ -766,6 +930,28 @@ mod tests {
             field.focused.map(|p| p.kind.0),
             Some(SDL_TEXTINPUT_TYPE_NUMBER.0)
         );
+    }
+
+    /// Done in a user name and on to the password: the host only updates, as the focus went from
+    /// field to field.
+    #[test]
+    fn a_keyboard_left_on_the_tv_opens_for_the_next_field() {
+        let in_element = |kind, input, element| TextInputNotice {
+            element,
+            ..notice(kind, input)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, InputType::Text, 5), false);
+        field.started = field.focused;
+        field.left(true);
+        field.left(false);
+        field.notice(&in_element(NoticeKind::Update, InputType::Text, 5), false);
+        assert!(!field.is_focused(), "the field the player is done with");
+        field.notice(
+            &in_element(NoticeKind::Update, InputType::Password, 7),
+            false,
+        );
+        assert!(field.is_focused(), "the next one");
     }
 
     #[test]
@@ -952,7 +1138,7 @@ mod tests {
 
     #[test]
     fn the_request_asks_for_notices_only() {
-        let wire = request(false, &HostCapabilities::UNKNOWN).encode();
+        let wire = request(false, false, &HostCapabilities::UNKNOWN).encode();
         assert_eq!(
             TextInputRequest::decode(&wire),
             Some(TextInputRequest {

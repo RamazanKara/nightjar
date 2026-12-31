@@ -43,6 +43,13 @@ pub use start_bitrate::*;
 use store::HOTKEYS_FILE;
 pub use store::*;
 
+/// A build for Apple's App Store (`package-ios.py --app-store`), which refuses undocumented
+/// interfaces: it has no way to an iPhone's Home Screen.
+pub const APP_STORE: bool = match option_env!("NIGHTJAR_APP_STORE") {
+    Some(value) => matches!(value.as_bytes(), b"1"),
+    None => false,
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -134,6 +141,8 @@ pub struct Settings {
     /// Display phase lock (Android's `checkbox_phase_lock`): send display-latch timing reports
     /// (`0x5530`) to compatible hosts so captures land right before scanout.
     pub phase_lock: bool,
+    /// Nightjar Root only, the app for rooted LG TVs: Game picture and sound while a stream runs.
+    pub webos_game_mode: bool,
     /// The performance overlay is on (Android's `checkbox_enable_perf_overlay`), showing
     /// `overlay_mode` in the `overlay_position` corner. The stream menu and its shortcut change
     /// these and keep them.
@@ -154,6 +163,8 @@ pub struct Settings {
     /// In Automatic mouse mode, capture the mouse while dragging with the right button.
     pub right_drag_camera: bool,
     pub mouse_speed: u32,
+    /// How far the PC scrolls for a wheel turn or a trackpad's swipe, in percent (1 to 300).
+    pub scroll_speed: u32,
     pub mouse_nav_buttons: bool,
     /// A touchpad's fingers go to a PC that takes touchpad contacts (Foundation Sunshine,
     /// Rubylight) instead of the pointer the system makes of them: Raw Input on Windows, evdev
@@ -198,6 +209,9 @@ pub struct Settings {
     /// Holding the controller's Guide (Home) button this long opens the stream menu; a shorter
     /// press still goes to the PC. 0 is off (one of [`GUIDE_HOLD_MS`], Android's stored values).
     pub guide_hold_ms: u32,
+    /// iPhone and iPad: a short press of the controller's home button shows the Home Screen instead
+    /// of going to the PC. Only with [`Self::guide_hold_ms`], which tells a short press from a hold.
+    pub home_button_home_screen: bool,
     pub gamepad_quit_combo: GamepadQuitCombo,
     /// Buttons held together that open the Control Center, and close it again: Start+Select unless
     /// another is chosen, none when Unset; never the quit combo ([`crate::gamepad_types::menu_combo_mask`]).
@@ -205,9 +219,9 @@ pub struct Settings {
     /// What Y, X, LB and RB run while the stream menu is open; a button not here keeps its own.
     pub stream_menu_buttons: nightjar_policy::stream_menu::Buttons,
     pub controller_mouse: bool,
-    /// "Remote as mouse": every new stream on an Apple TV starts with the Siri Remote as the PC's
-    /// mouse. The Control Center changes only the running stream. Off by default.
-    pub siri_remote_pointer: bool,
+    /// "Remote use": what the Siri Remote is to the PC in every new stream on an Apple TV. The
+    /// Control Center's mouse switch changes only the running stream.
+    pub siri_remote_use: nightjar_policy::siri_remote::Use,
     /// Hold Start (or Guide, 400 ms) 8-sector radial quick wheel. Off by default so Hold-Start
     /// controller mouse mode (750 ms) is preserved unless opted in.
     pub gamepad_radial_wheel: bool,
@@ -304,6 +318,9 @@ pub struct Settings {
     /// up to the offer (8192 at most). Fewer, larger packets save CPU and interrupts at high
     /// bitrates; every hop must carry 9000-byte frames. Off by default.
     pub jumbo_frames: bool,
+    /// Nightjar Root only: a larger receive buffer and protection from the TV's memory killer.
+    /// Nothing else reads it, so it can be on by default everywhere.
+    pub webos_root_tune: bool,
     /// Keep Wi-Fi awake (Android's `checkbox_wifi_keepawake`): on Wi-Fi with a Rubylight PC that
     /// offers it, asks the host to send tiny 4-byte keep-awake datagrams during silent video gaps
     /// so aggressive Wi-Fi power saving does not batch frames into stutters. Off by default.
@@ -490,6 +507,9 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
+    /// iPhone and iPad: L3 and R3 pressed together hide or show that button during a stream. Off by
+    /// default: games use both stick clicks too.
+    pub floating_button_stick_clicks: bool,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).
@@ -715,6 +735,9 @@ pub(super) mod labels {
     use crate::strings::en;
 
     pub const FIT: &str = en("Fit");
+    pub const DEFAULT: &str = en("Default");
+    pub const MOUSE: &str = en("Mouse");
+    pub const TV_REMOTE_MODE: &str = en("TV remote mode");
     pub const FILL_CROP: &str = en("Fill (crop)");
     pub const STRETCH: &str = en("Stretch");
     pub const NATIVE_PIXELS: &str = en("1:1 pixels");

@@ -681,12 +681,12 @@ impl<'a> App<'a> {
             center::View::More if page == MenuPage::Grid => {
                 let mut opened = None;
                 let shown = center::page(ctx, center, &dock, &frame, back, |ui, _| {
-                    opened = center::grid(ui, &dock, |module| {
+                    opened = center::grid(ui, &dock, false, |module| {
                         let bitrate = now.picture.as_deref().filter(|_| module == Module::Picture);
                         bitrate.map(Into::into)
                     });
                 });
-                if let Some(module) = opened {
+                if let Some(center::Opened::Module(module)) = opened {
                     center.select(ctx, module);
                 }
                 shown

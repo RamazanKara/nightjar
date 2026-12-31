@@ -102,6 +102,7 @@ impl Evidence {
             controller_identity_version: -1,
             pipeline_rates_version: -1,
             display_scale_version: -1,
+            scroll_points_per_notch: -1,
             second_screen_version: -1,
             quick_suspend_version: -1,
             stream_dvr_version: -1,
@@ -194,6 +195,9 @@ impl Evidence {
                 }
                 "PipelineRatesVersion" => e.pipeline_rates_version = unsigned(&text, 0xFFFF) as i32,
                 "DisplayScaleVersion" => e.display_scale_version = unsigned(&text, 0xFFFF) as i32,
+                "ScrollPointsPerNotch" => {
+                    e.scroll_points_per_notch = unsigned(&text, 0xFFFF) as i32
+                }
                 "SecondScreenVersion" => e.second_screen_version = unsigned(&text, 0xFFFF) as i32,
                 "QuickSuspendVersion" => e.quick_suspend_version = unsigned(&text, 0xFFFF) as i32,
                 rubylight_protocol::stream_dvr::SERVERINFO_FIELD => {

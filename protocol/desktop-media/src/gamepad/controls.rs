@@ -354,6 +354,7 @@ impl Gamepads {
             mapping: Mapping::default(),
             raw_buttons: 0,
             raw_axes: [0; 6],
+            triggers_elsewhere: Default::default(),
             usb_id: (0, 0),
             steam_virtual: false,
             #[cfg(target_os = "macos")]
@@ -373,6 +374,8 @@ impl Gamepads {
             has_touchpad_click: false,
             clickpad_swallowed: 0,
             back_waiting: false,
+            sticks_clicked: false,
+            home_pressed: false,
             guide: Guide::Up,
             guide_bit: 1 << SDL_GAMEPAD_BUTTON_GUIDE.0,
             shortcut_gate: None,
@@ -380,6 +383,24 @@ impl Gamepads {
             deck_imu: None,
             rumble_failed: false,
         });
+    }
+
+    /// Whether a controller's sticks were clicked together, and nothing else, since the last call.
+    pub fn take_stick_clicks(&mut self) -> bool {
+        let clicked = self.pads.iter().any(|pad| pad.sticks_clicked);
+        for pad in &mut self.pads {
+            pad.sticks_clicked = false;
+        }
+        clicked
+    }
+
+    /// Whether a controller's home button asked for the Home Screen since the last call.
+    pub fn take_home_press(&mut self) -> bool {
+        let pressed = self.pads.iter().any(|pad| pad.home_pressed);
+        for pad in &mut self.pads {
+            pad.home_pressed = false;
+        }
+        pressed
     }
 
     /// What the user chose for the controller's buttons in the stream menu.

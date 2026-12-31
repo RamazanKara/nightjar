@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import check_webos_package as checker
+import gen_webos_repo
 
 SCRIPT = Path(__file__).resolve().parent / "package-webos.py"
 SPEC = importlib.util.spec_from_file_location("package_webos", SCRIPT)
@@ -111,12 +112,14 @@ class PackageProblemsTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
-    def package(self, folder, binary):
+    def package(self, folder, binary, app=gen_webos_repo.APP, name=None, **more):
+        home = f"usr/palm/applications/{app}"
         data = package_webos.tar_gz([
-            ("usr/palm/applications/com.example.tv/nightjar", binary, 0o755),
-            ("usr/palm/applications/com.example.tv/appinfo.json", json.dumps({"version": "8.0.2"}).encode(), 0o644),
+            (f"{home}/nightjar", binary, 0o755),
+            (f"{home}/appinfo.json", json.dumps({"id": app, "version": "8.0.2"}).encode(), 0o644),
+            *((f"{home}/{file}", content, 0o644) for file, content in more.items()),
         ])
-        ipk = Path(folder) / "tv.ipk"
+        ipk = Path(folder) / (name or gen_webos_repo.package_name(app, "8.0.2"))
         ipk.write_bytes(package_webos.ar([("debian-binary", b"2.0\n"), ("control.tar.gz", b""), ("data.tar.gz", data)]))
         return ipk
 
@@ -129,6 +132,34 @@ class CheckTest(unittest.TestCase):
         for fault in ("libSDL2-2.0.so.0 is missing", "nightjar is not for the TV's 32-bit ARM", "version 8.0.2, not 9.9.9",
                       "needs glibc 2.99, above 2.28"):
             self.assertIn(fault, str(raised.exception))
+
+    def test_only_nightjar_root_may_do_something_as_root_and_it_has_to(self):
+        plain, root = b"program", b"program \0" + checker.ROOT_COMMAND + b"\0"
+        ask = b"luna://org.webosbrew.hbchannel.service/getConfiguration"
+        every, rooted = gen_webos_repo.APP, gen_webos_repo.ROOT_APP
+        name = "com.butterpollo.nightjar_8.0.2_arm.ipk"
+        for case, fault in (
+            (dict(app=every, binary=plain), None),
+            (dict(app=rooted, binary=root), None),
+            (dict(app=every, binary=root), "nightjar names Homebrew Channel's service, which only Nightjar Root may use"),
+            (dict(app=every, binary=ask), "nightjar names Homebrew Channel's service"),
+            (dict(app=every, binary=plain, helper=root), "helper names Homebrew Channel's service"),
+            (dict(app=rooted, binary=plain), "nightjar has no root command"),
+            (dict(app=rooted, binary=ask), "nightjar has no root command"),
+            # The address every TV's update comes from must never hold the other app.
+            (dict(app=rooted, binary=root, name=name), "whose package is called com.butterpollo.nightjar.root_8.0.2_arm-rooted.ipk"),
+            (dict(app="com.example.tv", binary=plain, name=name), "no Nightjar app"),
+        ):
+            with self.subTest(case), tempfile.TemporaryDirectory() as folder:
+                ipk = self.package(folder, **case)
+                problems = checker.app_problems(ipk, gen_webos_repo.read_ipk_metadata(ipk)[0], checker.app_files(ipk))
+                self.assertEqual(len(problems), 0 if fault is None else 1, problems)
+                self.assertIn(fault or "", "".join(problems))
+
+    @unittest.skipUnless(sys.platform == "linux", "reads a Linux program with readelf")
+    def test_the_whole_check_looks_at_which_app_it_is(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "nightjar has no root command"):
+            checker.check(self.package(folder, Path("/bin/true").read_bytes(), gen_webos_repo.ROOT_APP), "9.9")
 
     def test_an_unreadable_program_is_an_error(self):
         with self.assertRaises(subprocess.CalledProcessError):

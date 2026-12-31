@@ -515,7 +515,8 @@ class WorkflowPhase2Tests(unittest.TestCase):
         concurrency = data["concurrency"]
         self.assertEqual(
             concurrency["group"],
-            "nightjar-android-${{ github.ref }}${{ github.event_name == 'schedule' && '-weekly' || '' }}",
+            "nightjar-android-${{ github.ref }}${{ github.event_name == 'schedule' && '-weekly' || '' }}"
+            "${{ github.event.action == 'labeled' && github.event.label.name != 'full checks' && github.run_id || '' }}",
         )
         self.assertTrue(concurrency["cancel-in-progress"])
         self._assert_split_gradle_caches(data, ".github/workflows/nightjar-android.yml")

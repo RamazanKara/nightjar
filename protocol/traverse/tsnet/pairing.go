@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Pairing uses ordinary GameStream TCP through the tailnet. Only the two
-// configured GameStream ports are exposed. TLS terminates in the apps.
+// Pairing uses ordinary GameStream TCP through the tailnet, on the host's two
+// configured HTTP ports. TLS terminates in the apps. See streaming.go for the others.
 package main
 
 /*
@@ -208,7 +208,21 @@ func dialPairing(bind, alias uint32, port uint16, register registerSource) net.C
 	return local
 }
 
-func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, register registerSource) {
+// peerAlias is the host's address for the device at a tailnet address, 0 for none.
+// It resolves both address families to one authenticated node. Custom
+// controllers may assign overlapping IPs and node IDs. Without the port: asked
+// with one about an address it does not know, WhoIs holds up the whole node.
+func (n *node) peerAlias(ctx context.Context, addr netip.Addr) uint32 {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	peer, err := n.client.WhoIs(ctx, addr.String())
+	if err != nil || peer.Node.StableID == "" {
+		return 0
+	}
+	return aliases.alias(n.server.ControlURL + "\x00" + string(peer.Node.StableID))
+}
+
+func (n *node) forwardTCP(remote net.Conn, from netip.Addr, bind uint32, port uint16, register registerSource) {
 	defer remote.Close()
 	if remote.SetDeadline(time.Now().Add(10*time.Second)) != nil {
 		return
@@ -227,15 +241,7 @@ func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, registe
 			return
 		}
 	}
-	// Resolve both address families to one authenticated node. Custom
-	// controllers may assign overlapping IPs and node IDs.
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	peer, err := n.client.WhoIs(ctx, remote.RemoteAddr().String())
-	cancel()
-	if err != nil || peer.Node.StableID == "" {
-		return
-	}
-	alias := aliases.alias(n.server.ControlURL + "\x00" + string(peer.Node.StableID))
+	alias := n.peerAlias(context.Background(), from)
 	if alias == 0 {
 		return
 	}
@@ -255,22 +261,56 @@ func (n *node) forwardPairing(remote net.Conn, bind uint32, port uint16, registe
 	splicePairing(local, remote)
 }
 
-func (n *node) servePairing(listener net.Listener, bind uint32, port uint16, register registerSource) {
-	slots := make(chan struct{}, 64)
+// Connections one port serves, in all and for one tailnet address. The host
+// allows a client 64 on its HTTP ports.
+const (
+	maxConns  = 256
+	addrConns = 32
+)
+
+// slots shares a port's connections between tailnet addresses. An address is
+// known before its connection says anything.
+type slots struct {
+	sync.Mutex
+	all int
+	of  map[netip.Addr]int
+}
+
+func (s *slots) take(addr netip.Addr) bool {
+	s.Lock()
+	defer s.Unlock()
+	if s.all >= maxConns || s.of[addr] >= addrConns {
+		return false
+	}
+	s.all++
+	s.of[addr]++
+	return true
+}
+
+func (s *slots) free(addr netip.Addr) {
+	s.Lock()
+	defer s.Unlock()
+	s.all--
+	if s.of[addr]--; s.of[addr] == 0 {
+		delete(s.of, addr)
+	}
+}
+
+func (n *node) serveTCP(listener net.Listener, bind uint32, port uint16, register registerSource) {
+	conns := slots{of: make(map[netip.Addr]int)}
 	for {
 		remote, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		select {
-		case slots <- struct{}{}:
-		default:
+		from, err := netip.ParseAddrPort(remote.RemoteAddr().String())
+		if err != nil || !conns.take(from.Addr()) {
 			remote.Close()
 			continue
 		}
 		go func() {
-			defer func() { <-slots }()
-			n.forwardPairing(remote, bind, port, register)
+			defer conns.free(from.Addr())
+			n.forwardTCP(remote, from.Addr(), bind, port, register)
 		}()
 	}
 }
@@ -300,7 +340,7 @@ func startPairing(handle uintptr, bind uint32, http, https uint16, register regi
 		if err != nil {
 			return -1
 		}
-		go n.servePairing(listener, bind, port, register)
+		go n.serveTCP(listener, bind, port, register)
 	}
 	return 0
 }

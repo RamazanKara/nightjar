@@ -926,6 +926,40 @@ fn a_grip_steam_maps_to_a_button_reaches_the_pc_only_as_that_button() {
     assert_eq!(imu.extra_buttons(), 0);
 }
 
+/// The right trackpad's click or a grip that went down between the last look and the menu's close.
+#[test]
+fn what_is_held_on_the_deck_as_a_menu_closes_waits_until_it_is_let_go() {
+    let imu = DeckImu::new(PathBuf::from("test-deck-hidraw"));
+    imu.shared.host_requested.store(true, Ordering::Release);
+    let (mut ag, mut gg) = (RateGate::default(), RateGate::default());
+    let mut touches = DeckTouchTracker::default();
+    let mut report = |low: u32, high: u32| {
+        let packet = full_deck_packet(low, high, (0, 0, 0), (0, 0, 0), [0; 3], [0; 3]);
+        imu.shared
+            .prepare_hid(&packet, now_us(), &mut ag, &mut gg, &mut touches);
+    };
+    let later = || now_us() + 2 * grips::HOLD_US;
+    imu.set_sending(false);
+    std::thread::sleep(Duration::from_millis(1));
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    std::thread::sleep(Duration::from_millis(1));
+    imu.resume(0, [0; 6]);
+    imu.set_sending(true);
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    assert!(imu.step_extra(now_us()).is_empty());
+    assert!(imu.step_extra(later()).is_empty());
+    report(0, 0);
+    assert!(imu.step_extra(later()).is_empty());
+
+    std::thread::sleep(Duration::from_millis(1));
+    report(DECK_BTN_L_RIGHT_PAD_CLICK, DECK_BTN_H_L4);
+    assert_eq!(imu.step_extra(now_us()), [button::TOUCHPAD]);
+    assert_eq!(
+        imu.step_extra(later()),
+        [button::TOUCHPAD | button::PADDLE2]
+    );
+}
+
 #[test]
 fn send_hid_if_current_drops_stale_touches_after_cancel_bump() {
     let shared = DeckImuShared::default();

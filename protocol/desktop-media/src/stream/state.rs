@@ -441,6 +441,12 @@ pub(super) fn sc26_live_forwarding_allowed(
     !menu_visible && !curtain_down && !virtual_keyboard_open && (focused || background_controllers)
 }
 
+/// Whether a trigger pulled now is Nightjar's menu's, Steam's or another window's. The button wheel
+/// and the PC keyboard leave a held trigger to the game, which goes on with it afterwards.
+pub(super) fn sc26_away(menu_visible: bool, focused: bool, background_controllers: bool) -> bool {
+    menu_visible || !(focused || background_controllers)
+}
+
 /// Whose a controller event is right now. The window has the input focus or not (`focused`), the
 /// stream sends controllers at all (`sends`), and plays on in the background or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

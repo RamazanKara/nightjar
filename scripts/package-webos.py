@@ -2,7 +2,10 @@
 """Packages Nightjar for LG webOS as an .ipk that webOS Dev Manager or `ares-install` installs.
 
 Usage: package-webos.py --binary <nightjar> --package-dir protocol/webos/package --version 6.5.0
-                        --out <dir> [--lib <file>]... [--sdl <libSDL2-2.0.so.0>]
+                        --out <dir> [--variant <dir>] [--lib <file>]... [--sdl <libSDL2-2.0.so.0>]
+
+--variant packs the same app under another id: what its appinfo.json names, and its pictures, take
+the place of the ones in --package-dir. Nightjar Root is one (protocol/webos/package/root).
 
 The .ipk is an `ar` archive of `debian-binary`, `control.tar.gz` and `data.tar.gz`, written here
 byte by byte: GNU `ar` ends each member name with `/`, which webOS's installer rejects ("Failed to
@@ -19,6 +22,8 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path
+
+from gen_webos_repo import package_name
 
 EPOCH = 1262304000  # 2010-01-01, a fixed time old opkg builds accept
 GLIBC_SYM_RE = re.compile(r"GLIBC_([0-9]+)\.([0-9]+)")
@@ -117,6 +122,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--binary", required=True, type=Path)
     parser.add_argument("--package-dir", required=True, type=Path)
+    parser.add_argument("--variant", type=Path,
+                        help="a folder whose appinfo.json and pictures go before those of --package-dir")
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--lib", action="append", default=[], type=Path,
@@ -132,7 +139,10 @@ def main():
     if args.max_glibc:
         verify_max_glibc(glibc_check_paths(args.binary, args.lib, args.sdl), args.max_glibc)
 
-    appinfo = json.loads((args.package_dir / "appinfo.json").read_text())
+    folders = [args.package_dir] if args.variant is None else [args.variant, args.package_dir]
+    appinfo = {}
+    for folder in reversed(folders):
+        appinfo |= json.loads((folder / "appinfo.json").read_text(encoding="utf-8"))
     appinfo["version"] = args.version
     app_id = appinfo["id"]
     app_dir = f"usr/palm/applications/{app_id}"
@@ -145,13 +155,15 @@ def main():
     # The icons and, where appinfo names one, the splash webOS shows while the app starts.
     images = {appinfo["icon"], appinfo["largeIcon"]} | ({appinfo["splashBackground"]} if "splashBackground" in appinfo else set())
     for icon in sorted(images):
-        files.append((f"{app_dir}/{icon}", (args.package_dir / icon).read_bytes(), 0o644))
+        source = next((folder / icon for folder in folders if (folder / icon).is_file()), args.package_dir / icon)
+        files.append((f"{app_dir}/{icon}", source.read_bytes(), 0o644))
     for lib in args.lib:
         files.append((f"{app_dir}/lib/{lib.name}", lib.read_bytes(), 0o755))
     if args.sdl:
         files.append((f"{app_dir}/lib/backports/libSDL2-2.0.so.0", args.sdl.read_bytes(), 0o755))
-    fonts = Path(__file__).resolve().parents[1] / "app/src/main/assets/PluginFonts-OFL.txt"
-    for notice in [*args.notice, fonts]:
+    client = Path(__file__).resolve().parents[1]
+    fonts = [client / "app/src/main/assets/PluginFonts-OFL.txt", client / "protocol/desktop/assets/EguiFonts-LICENSES.txt"]
+    for notice in [*args.notice, *fonts]:
         files.append((f"{app_dir}/licenses/{notice.name}", notice.read_bytes(), 0o644))
     packageinfo = {
         "app": app_id,
@@ -193,7 +205,7 @@ def main():
         ("data.tar.gz", data_tar),
     ])
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{app_id}_{args.version}_arm.ipk"
+    path = args.out / package_name(app_id, args.version)
     path.write_bytes(ipk)
     print(f"{path} ({len(ipk) // 1024} KiB)")
 

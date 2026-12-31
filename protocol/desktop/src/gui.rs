@@ -40,6 +40,37 @@ struct TextField {
 /// How long the remote's select is held to be More.
 const HOLD_OK: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// Whether this is a finger on a Mac's trackpad or on the Siri Remote's clickpad: on neither is it at
+/// a place of the screen. The trackpad is a mouse here already, and the clickpad's swipes come as
+/// arrows. The raw contacts belong to streams.
+pub(crate) fn beside_the_screen(event: &SDL_Event) -> bool {
+    // SAFETY: the finger member matches the event types. For an unknown touch ID SDL checks the video
+    // driver's ResetTouch callback, and standalone events (including the GUI tests) may have no
+    // video driver.
+    unsafe {
+        matches!(
+            SDL_EventType(event.r#type),
+            SDL_EVENT_FINGER_DOWN
+                | SDL_EVENT_FINGER_MOTION
+                | SDL_EVENT_FINGER_UP
+                | SDL_EVENT_FINGER_CANCELED
+        ) && SDL_WasInit(SDL_INIT_VIDEO) != 0
+            && is_pad(
+                std::env::consts::OS,
+                SDL_GetTouchDeviceType(event.tfinger.touchID),
+            )
+    }
+}
+
+/// Whether `os` reports its trackpad or remote as this kind of touch device.
+fn is_pad(os: &str, device: SDL_TouchDeviceType) -> bool {
+    matches!(os, "macos" | "tvos")
+        && matches!(
+            device,
+            SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE | SDL_TOUCH_DEVICE_INDIRECT_RELATIVE
+        )
+}
+
 pub struct Gui {
     pub ctx: egui::Context,
     textures: HashMap<TextureId, *mut SDL_Texture>,
@@ -1020,16 +1051,7 @@ impl Gui {
                 | SDL_EVENT_FINGER_UP
                 | SDL_EVENT_FINGER_CANCELED => {
                     let f = event.tfinger;
-                    // The Mac trackpad is already a mouse here. Its raw contacts belong to streams.
-                    // For an unknown touch ID SDL checks the video driver's ResetTouch callback.
-                    // Standalone events (including the GUI tests) may have no video driver.
-                    #[cfg(target_os = "macos")]
-                    if SDL_WasInit(SDL_INIT_VIDEO) != 0
-                        && matches!(
-                            SDL_GetTouchDeviceType(f.touchID),
-                            SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE | SDL_TOUCH_DEVICE_INDIRECT_RELATIVE
-                        )
-                    {
+                    if beside_the_screen(event) {
                         return false;
                     }
                     let at = point(f.x * scale.size.x, f.y * scale.size.y);

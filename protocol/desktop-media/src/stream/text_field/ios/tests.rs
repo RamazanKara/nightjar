@@ -26,16 +26,16 @@ fn tap(f: &mut TextField, point: (f32, f32)) {
 
 #[test]
 fn only_ios_with_rect_support_requests_positions() {
-    assert!(!request(true, &HostCapabilities::UNKNOWN).field_rect);
+    assert!(!request(true, false, &HostCapabilities::UNKNOWN).field_rect);
     for version in [0, 1, 2, 3, 4] {
         let caps = HostCapabilities::from_server_info_xml(&format!(
             "<root><TextInputVersion>{version}</TextInputVersion></root>"
         ))
         .unwrap();
-        let req = request(true, &caps);
+        let req = request(true, false, &caps);
         assert_eq!(req.field_rect, version >= 3);
         assert!(!req.surrounding_text && !req.element_ids && req.max_text == 0);
-        assert!(!request(false, &caps).field_rect);
+        assert!(!request(false, false, &caps).field_rect);
     }
 }
 

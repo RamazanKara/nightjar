@@ -193,7 +193,9 @@ Turning off **Play over the internet** suspends memberships and keeps their
 identities on this device. Remove the profile to delete its local identity
 once the provider shuts down. Revoke the device separately with the provider.
 On Apple TV, deleting the app may leave its saved sign-in in the Apple TV's
-Keychain, so remove private networks in Nightjar first.
+Keychain, so remove private networks in Nightjar first. The same goes for the
+list of your PCs, the pairing key and the PIN: first remove the PCs and the PIN
+in Nightjar, and the Apple TV on each PC.
 
 ### Other connections
 
@@ -268,6 +270,10 @@ are client certificates, private keys, the client identifier, preferences,
 the saved copies of what PCs have set for this device (`hub_sync`) and
 WebView data (`app_webview`).
 Crash records and temporary report files are kept outside Android backup.
+
+On an iPhone or iPad, a backup of the device to iCloud or a computer holds the
+app's files, including saved PCs, the client certificate, its private key and
+settings. Identities for private networks are left out.
 
 Remove a saved PC in Nightjar to remove its saved-host entry, per-PC and
 per-game settings, hidden-app choices, cached app list and artwork. Revoke
