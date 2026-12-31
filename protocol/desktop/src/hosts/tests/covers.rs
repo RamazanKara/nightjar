@@ -1312,7 +1312,7 @@ fn wide_art_is_as_wide_as_the_window_can_show() {
     let path = store.art_path("uid", 9, "hero-v1");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, png_of([3840, 1240], [80, 120, 200])).unwrap();
-    let mut shown = |hosts: &mut Hosts, [width, height]: [f32; 2]| {
+    let shown = |hosts: &mut Hosts, [width, height]: [f32; 2]| {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
         let input = egui::RawInput {
             screen_rect: Some(screen),
