@@ -122,11 +122,14 @@ pub(super) const MOST: f32 = 20_000.0;
 /// The most covers in a row.
 const COLUMNS: u8 = 24;
 
+/// Between the two. What is no number becomes the least, which `clamp` would leave as it is.
+pub(super) fn within(value: f32, least: f32, most: f32) -> f32 {
+    value.max(least).min(most)
+}
+
 impl Room {
-    /// The room with numbers that can be worked with, whatever the window says. `max` comes first: it turns what is no number
-    /// into the least one.
+    /// The room with numbers that can be worked with, whatever the window says.
     fn sane(&self) -> Self {
-        let within = |value: f32, least: f32, most: f32| value.max(least).min(most);
         let width = within(self.width, LEAST, MOST);
         Self {
             width,

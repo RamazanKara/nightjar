@@ -537,7 +537,8 @@ fn every_room_has_an_answer() {
                     }
                     assert!(c.width >= 1.0 && c.height >= 1.0 && c.shelf >= 1.0, "{at}");
                     // The least page there is, for one that is smaller still.
-                    let [wide, high] = [width, height].map(|v| v.clamp(place::LEAST, place::MOST));
+                    let [wide, high] =
+                        [width, height].map(|v| place::within(v, place::LEAST, place::MOST));
                     let columns = f32::from(c.columns);
                     assert!((1..=24).contains(&c.columns), "{at}");
                     assert!(
