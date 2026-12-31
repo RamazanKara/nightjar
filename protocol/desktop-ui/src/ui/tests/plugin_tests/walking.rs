@@ -408,3 +408,113 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
         assert_ne!(focused, Some(Id::unique("game-star")), "{size:?}");
     }
 }
+
+/// Whether Quit game stands on the page.
+fn quit_there(f: &Frames) -> bool {
+    part(f, "game-quit").is_some()
+}
+
+/// The page's game runs on its PC, or no longer does.
+pub(super) fn runs(f: &mut Frames, running: bool) {
+    let Screen::Game { app, .. } = f.l.screen else {
+        panic!("a game's page");
+    };
+    let pc = &mut f.hosts.list[0];
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    let mut now = 0;
+    for game in &mut library.games {
+        game.running = running && game.app_id == app;
+        if game.running {
+            now = app as i32;
+        }
+    }
+    pc.info.as_mut().unwrap().current_game = now;
+    f.settle();
+    f.settle();
+}
+
+fn quits(command: &Command) -> bool {
+    matches!(command, Command::QuitApp { .. } | Command::CloseGame(_))
+}
+
+/// Quit game stands beside a round Play only while the game runs, and the other looks keep it in Options.
+#[test]
+fn plugin_quit_game_stands_beside_a_round_play_while_the_game_runs() {
+    for look in LOOKS {
+        let mut f = keys("tv", [960., 540.], look, "en", true);
+        runs(&mut f, false);
+        assert!(!quit_there(&f), "{look}: nothing to quit");
+        runs(&mut f, true);
+        assert_eq!(quit_there(&f), look == "showcase", "{look}");
+    }
+}
+
+/// Right from Play leads over Options to Quit game, which asks first. Cancel goes back to it.
+#[test]
+fn plugin_quit_game_asks_first_and_cancel_goes_back_to_it() {
+    for (form, size) in [("tv", [960., 540.]), ("phone", [412., 915.])] {
+        for screens in [false, true] {
+            let what = format!("{form} screens={screens}");
+            let mut f = keys(form, size, "showcase", "en", true);
+            if screens {
+                offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
+            }
+            runs(&mut f, true);
+            focus(&mut f, "play");
+            let by = go(&mut f, Key::ArrowRight, 2, |key| key == "game-quit");
+            assert_eq!(by, ["options", "game-quit"], "{what}");
+            let mut commands = f.press(Key::Enter);
+            commands.extend(f.settle());
+            assert!(
+                !commands.iter().any(quits),
+                "{what}: nothing before the answer"
+            );
+            let asks = matches!(
+                f.l.dialog,
+                Dialog::ConfirmQuit { start: None, .. } | Dialog::ConfirmClose { .. }
+            );
+            assert!(asks, "{what}: {:?}", f.drawn);
+            f.press(Key::Escape);
+            f.settle();
+            assert!(matches!(f.l.dialog, Dialog::None), "{what}");
+            assert_eq!(at(&f), "game-quit", "{what}: after Cancel");
+            assert!(
+                f.ctx.memory(|m| m.has_focus(Id::unique("game-quit"))),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// When the game ends its button goes, and the focus on it goes to Play: after a yes, by itself, and under the question.
+#[test]
+fn plugin_quit_game_leaves_the_focus_to_play_when_the_game_ends() {
+    for way in ["yes", "itself", "question"] {
+        let mut f = keys("tv", [960., 540.], "showcase", "en", true);
+        runs(&mut f, true);
+        focus(&mut f, "game-quit");
+        if way != "itself" {
+            f.press(Key::Enter);
+            f.settle();
+        }
+        if way == "yes" {
+            let commands = click_text(&mut f, "Quit game");
+            assert!(commands.iter().any(quits));
+            f.hosts.list[0].native.acting = true;
+            f.settle();
+            assert!(!quit_there(&f), "not twice");
+            f.hosts.list[0].native.acting = false;
+        }
+        runs(&mut f, false);
+        if way == "question" {
+            f.press(Key::Escape);
+            f.settle();
+        }
+        assert!(!quit_there(&f), "{way}");
+        assert_eq!(at(&f), "play", "{way}");
+        assert!(
+            f.ctx.memory(|m| m.has_focus(Id::unique("game-play"))),
+            "{way}"
+        );
+    }
+}

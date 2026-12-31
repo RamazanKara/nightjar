@@ -385,24 +385,38 @@ fn plugin_squares_show_a_tall_cover_whole() {
 #[test]
 fn plugin_round_play_keeps_its_buttons_beside_or_under_it() {
     for (form, size) in SIZES {
-        let f = page(form, size, "showcase", "de", true);
-        let at = |id| part(&f, id).unwrap();
-        let [play, star, options] = ["game-play", "game-star", "game-options"].map(at);
-        assert!(
-            (play.width() - play.height()).abs() < 0.5,
-            "{size:?} {play:?}"
-        );
-        let middle = (star.left() + options.right()) * 0.5;
-        assert!(
-            (middle - play.center().x).abs() < 1.0,
-            "{size:?}: {star:?} {options:?}"
-        );
-        assert!((star.center().y - options.center().y).abs() < 0.5);
-        let (left, right) = edges(&f);
-        assert!(
-            (play.center().x - (left + right) * 0.5).abs() < 1.0,
-            "{size:?}"
-        );
+        for runs in [false, true] {
+            let mut f = page(form, size, "showcase", "de", true);
+            super::walking::runs(&mut f, runs);
+            let what = format!("{size:?} runs={runs}");
+            let at = |id| part(&f, id).unwrap();
+            let [play, star, options] = ["game-play", "game-star", "game-options"].map(at);
+            assert!(
+                (play.width() - play.height()).abs() < 0.5,
+                "{what} {play:?}"
+            );
+            // Beside Play Quit game is past Options, in a row under it the last one.
+            let mut last = options;
+            if runs {
+                let quit = at("game-quit");
+                assert!(quit.left() > options.right(), "{what}: {quit:?}");
+                assert!((quit.center().y - options.center().y).abs() < 0.5);
+                if star.top() > play.bottom() {
+                    last = quit;
+                }
+            }
+            let middle = (star.left() + last.right()) * 0.5;
+            assert!(
+                (middle - play.center().x).abs() < 1.0,
+                "{what}: {star:?} {last:?}"
+            );
+            assert!((star.center().y - options.center().y).abs() < 0.5);
+            let (left, right) = edges(&f);
+            assert!(
+                (play.center().x - (left + right) * 0.5).abs() < 1.0,
+                "{what}"
+            );
+        }
     }
 }
 
@@ -621,16 +635,22 @@ fn plugin_buttons_keep_their_room_on_the_narrowest_pages() {
         ("desktop", [288., 196.]),
     ] {
         for (look, _) in BUNDLED {
-            for (game, problem, screens) in [
-                (false, false, false),
-                (false, true, false),
-                (true, false, true),
-                (true, true, false),
-                (true, true, true),
+            for (game, problem, screens, runs) in [
+                (false, false, false, false),
+                (false, true, false, false),
+                (true, false, true, false),
+                (true, true, false, false),
+                (true, true, true, false),
+                (true, false, false, true),
+                (true, false, true, true),
+                (true, true, true, true),
             ] {
                 let mut f = page(form, size, look, "de", game);
                 if screens {
                     super::offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
+                }
+                if runs {
+                    super::walking::runs(&mut f, true);
                 }
                 if problem {
                     f.hosts.list[0].apps = crate::hosts::Apps::Failed("No answer".into());
@@ -645,6 +665,7 @@ fn plugin_buttons_keep_their_room_on_the_narrowest_pages() {
                         "game-monitor",
                         "game-star",
                         "game-options",
+                        "game-quit",
                     ][..]
                 } else {
                     &["hero-play", "hero-retry", "hero-options"]
@@ -653,7 +674,9 @@ fn plugin_buttons_keep_their_room_on_the_narrowest_pages() {
                     .iter()
                     .filter_map(|id| Some((*id, part(&f, id)?)))
                     .collect();
-                let what = format!("{look} {form} {size:?} problem={problem} screens={screens}");
+                let what = format!(
+                    "{look} {form} {size:?} problem={problem} screens={screens} runs={runs}"
+                );
                 for (n, (id, a)) in parts.iter().enumerate() {
                     if a.left() < left - 0.5 || a.right() > right + 0.5 {
                         faults.push(format!("{what}: {id} {a:?} leaves {left}..{right}"));

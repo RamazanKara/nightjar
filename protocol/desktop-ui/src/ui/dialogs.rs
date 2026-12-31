@@ -673,7 +673,7 @@ impl Launcher {
                 | Dialog::ProfileName { .. }
                 | Dialog::DeleteProfile { .. }
                 | Dialog::Picture(_)
-        );
+        ) || self.focused_key.as_deref() == Some(super::game::QUIT);
         self.dialog = Dialog::None;
         self.focus_dialog = false;
         // The first item takes the focus where the one it came from has gone (a deleted profile).
@@ -836,7 +836,7 @@ impl Launcher {
     }
 
     /// Re-evaluate the exact title on this PC before offering or confirming Quit.
-    fn end_game_prompt(&self, host: &Host, target: GameTarget) -> Option<Dialog> {
+    pub(super) fn end_game_prompt(&self, host: &Host, target: GameTarget) -> Option<Dialog> {
         let GameTarget::Library { app, .. } = target else {
             return None;
         };
