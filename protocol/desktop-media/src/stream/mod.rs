@@ -305,7 +305,7 @@ use negotiate::*;
 pub use negotiate::{
     base_probe_formats, claimed_color_notice, codec_name, color_probe_formats, hdr_lost_notice,
     plain_formats, probes_color, pyrowave_bitrate_warning, pyrowave_minimum_notice,
-    pyrowave_notices_if_stream, stream_mode,
+    pyrowave_notices_if_stream, stream_mode, yuv444_lost,
 };
 use pipeline::{Notice, Shared, lock};
 use present::{Pacer, PacingMode, VideoTexture, viewport};

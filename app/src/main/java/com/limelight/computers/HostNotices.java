@@ -43,8 +43,6 @@ public final class HostNotices {
         VULKAN_HDR10_PLUS_REFUSED,
         // Render through Vulkan presented too few of the stream's frames on this device's display.
         VULKAN_BEHIND,
-        // Full chroma is on and this stream starts without it: the PC or this device cannot do it.
-        PACKED_UNAVAILABLE,
         // Touchpad gestures on the PC is on and this stream takes no touchpad fingers, so the
         // touchpad moves the mouse.
         NATIVE_TOUCHPAD_UNAVAILABLE
@@ -71,15 +69,6 @@ public final class HostNotices {
         }
         long handle = HostMetaStores.openSource(context, PREFERENCES);
         NightjarHostsJni.metaResetNotice(handle, hostUuid, notice.name());
-    }
-
-    /** The user changed the setting the notice is about: every PC says it again when it applies. */
-    public static synchronized void resetEverywhere(Context context, Notice notice) {
-        if (context == null || notice == null) {
-            return;
-        }
-        long handle = HostMetaStores.openSource(context, PREFERENCES);
-        NightjarHostsJni.metaResetNoticeEverywhere(handle, notice.name());
     }
 
     public static synchronized void forget(Context context, String hostUuid) {

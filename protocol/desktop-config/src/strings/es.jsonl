@@ -3247,7 +3247,6 @@
 ["This device can’t display this stream in full color.", "Este dispositivo no puede mostrar la transmisión a todo color."]
 ["This device can’t display PyroWave video.", "Este dispositivo no puede mostrar vídeo de PyroWave."]
 ["Lowered the bitrate to {} Mbps for smoother play.", "Se redujo la tasa de bits a {} Mbps para que el juego vaya más fluido."]
-["Video stopped, so Nightjar reconnected with simpler picture settings.", "El vídeo se detuvo y Nightjar volvió a conectarse con ajustes de imagen más sencillos."]
 ["Nightjar undid the last automatic change after video stopped.", "Tras detenerse el vídeo, Nightjar deshizo el último cambio automático."]
 ["Pause and play", "Pausar y jugar"]
 ["Pause {} and play {}?", "¿Pausar {0} y jugar a {1}?"]
@@ -3844,3 +3843,4 @@
 ["Unpaired on this device", "Desvinculado en este dispositivo"]
 ["L3+R3 for the floating button", "L3+R3 para el botón flotante"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "Pulsa los dos sticks a la vez durante una transmisión para ocultar o mostrar el botón flotante del Centro de control. Déjalo desactivado si tus juegos usan ambos clics de stick a la vez: los siguen recibiendo, y mantenerlos pulsados puede abrir el Menú del sofá del PC."]
+["Video stopped, so this stream uses a simpler picture. The next one uses your settings again.", "El vídeo se detuvo, así que esta transmisión usa una imagen más sencilla. La próxima volverá a usar tus ajustes."]

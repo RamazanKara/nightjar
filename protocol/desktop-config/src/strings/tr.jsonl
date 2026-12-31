@@ -3247,7 +3247,6 @@
 ["This device can’t display this stream in full color.", "Bu cihaz bu yayını tam renkli gösteremiyor."]
 ["This device can’t display PyroWave video.", "Bu cihaz PyroWave videosunu gösteremiyor."]
 ["Lowered the bitrate to {} Mbps for smoother play.", "Daha akıcı bir oyun için bit hızı {} Mbps değerine düşürüldü."]
-["Video stopped, so Nightjar reconnected with simpler picture settings.", "Görüntü durduğu için Nightjar daha basit görüntü ayarlarıyla yeniden bağlandı."]
 ["Nightjar undid the last automatic change after video stopped.", "Görüntü durunca Nightjar son otomatik değişikliği geri aldı."]
 ["Pause and play", "Duraklat ve oyna"]
 ["Pause {} and play {}?", "{0} duraklatılıp {1} oynansın mı?"]
@@ -3844,3 +3843,4 @@
 ["Unpaired on this device", "Bu cihazda eşleştirme kaldırıldı"]
 ["L3+R3 for the floating button", "Kayan düğme için L3+R3"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "Yayın sırasında kayan Kontrol Merkezi düğmesini gizlemek veya göstermek için iki çubuğa birlikte basın. Oyunlarınız iki çubuk tıklamasını aynı anda kullanıyorsa kapalı bırakın: Oyunlar bunları almaya devam eder ve basılı tutmak bilgisayarın Koltuk menüsünü açabilir."]
+["Video stopped, so this stream uses a simpler picture. The next one uses your settings again.", "Görüntü durduğu için bu yayın daha basit bir görüntü kullanıyor. Sonraki yayın yine sizin ayarlarınızı kullanacak."]

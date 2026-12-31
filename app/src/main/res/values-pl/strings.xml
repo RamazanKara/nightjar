@@ -1194,7 +1194,7 @@
     <string name="frame_generation_reconnects">%1$s (ponownie łączy strumień)</string>
     <string name="frame_generation_both">PC też generuje klatki. Drobne błędy się sumują, więc zwykle wystarczy jedno z dwojga.</string>
     <string name="stream_auto_smoother">Dla płynniejszej gry obniżono przepływność do %1$.1f Mbps.</string>
-    <string name="stream_video_safe">Obraz się zatrzymał, więc Nightjar połączył się ponownie z prostszymi ustawieniami obrazu.</string>
+    <string name="stream_video_safe">Obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
     <string name="stream_video_restored">Po zatrzymaniu obrazu Nightjar cofnął ostatnią automatyczną zmianę.</string>
     <string name="ws_device_access">Dostęp urządzeń · %1$s</string>
     <string name="ws_access_view">Podgląd</string>
@@ -1224,4 +1224,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Własne flagi dekodera: pominięto (odrzucone przez dekoder)</string>
     <string name="title_hdr_window_color_mode">Tryb kolorów HDR okna</string>
     <string name="summary_hdr_window_color_mode">Prosi Androida 14+ o okno HDR podczas strumieniowania HDR; może zwiększyć obciążenie kompozycji GPU lub wpłynąć na jasność nakładek. Pozostaw wyłączone, chyba że HDR wygląda na wyblakły lub ciemny.</string>
+    <string name="stream_video_safe_after_crash">Ostatnio obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
 </resources>

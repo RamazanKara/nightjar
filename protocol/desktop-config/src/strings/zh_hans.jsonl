@@ -3247,7 +3247,6 @@
 ["This device can’t display this stream in full color.", "此设备无法以全彩显示此串流。"]
 ["This device can’t display PyroWave video.", "此设备无法显示 PyroWave 视频。"]
 ["Lowered the bitrate to {} Mbps for smoother play.", "已将码率降至 {} Mbps，让游戏更流畅。"]
-["Video stopped, so Nightjar reconnected with simpler picture settings.", "视频已停止，Nightjar 已简化画面设置并重新连接。"]
 ["Nightjar undid the last automatic change after video stopped.", "视频停止后，Nightjar 已撤销上次自动更改。"]
 ["Pause and play", "暂停并游玩"]
 ["Pause {} and play {}?", "暂停《{0}》并游玩《{1}》？"]
@@ -3844,3 +3843,4 @@
 ["Unpaired on this device", "已在此设备上取消配对"]
 ["L3+R3 for the floating button", "用 L3+R3 控制悬浮按钮"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "串流时同时按下两个摇杆，可隐藏或显示悬浮控制中心按钮。如果你的游戏会用到同时按下两个摇杆，请保持关闭：游戏仍会收到按键，长按还可能打开电脑的沙发菜单。"]
+["Video stopped, so this stream uses a simpler picture. The next one uses your settings again.", "视频已停止，因此本次串流使用较简单的画面。下次串流将恢复使用你的设置。"]

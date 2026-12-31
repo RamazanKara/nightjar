@@ -1190,7 +1190,7 @@
     <string name="frame_generation_reconnects">%1$s (riconnette lo stream)</string>
     <string name="frame_generation_both">Anche il PC genera fotogrammi. I piccoli errori si sommano, quindi di solito ne basta una delle due.</string>
     <string name="stream_auto_smoother">Bitrate ridotto a %1$.1f Mbps per un gioco più fluido.</string>
-    <string name="stream_video_safe">Il video si è interrotto e Nightjar si è riconnesso con impostazioni video più semplici.</string>
+    <string name="stream_video_safe">Il video si è interrotto, quindi questo stream usa un’immagine più semplice. Il prossimo userà di nuovo le tue impostazioni.</string>
     <string name="stream_video_restored">Dopo l’interruzione del video Nightjar ha annullato l’ultima modifica automatica.</string>
     <string name="ws_device_access">Accesso dispositivi · %1$s</string>
     <string name="ws_access_view">Visualizza</string>
@@ -1220,4 +1220,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Flag decoder personalizzati: ignorati (rifiutati dal decoder)</string>
     <string name="title_hdr_window_color_mode">Modalità colore HDR della finestra</string>
     <string name="summary_hdr_window_color_mode">Richiede ad Android 14+ una finestra HDR durante lo streaming HDR; può aumentare il carico di composizione GPU o influire sulla luminosità degli overlay. Lascia disattivato a meno che l’HDR non appaia slavato o spento.</string>
+    <string name="stream_video_safe_after_crash">L’ultima volta il video si è interrotto, quindi questo stream usa un’immagine più semplice. Il prossimo userà di nuovo le tue impostazioni.</string>
 </resources>

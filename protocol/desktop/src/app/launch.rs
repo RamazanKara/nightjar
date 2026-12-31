@@ -1733,7 +1733,7 @@ impl App {
                 };
                 packed_modes_that_fit(hardware, modes, size)
             });
-        if chroma.record_changed || renewed {
+        if renewed {
             self.save_hosts();
         }
         // The restart after a refusal decided without full chroma; the next start is a new one.
@@ -1892,6 +1892,7 @@ impl App {
             launch_monitor,
             reconnecting: false,
             pyrowave_fallback_shown: false,
+            full_color_lost_shown: false,
             negotiated_packet_size: 0,
             join: kind == LaunchKind::JoinRunning,
             joined: kind == LaunchKind::JoinRunning,

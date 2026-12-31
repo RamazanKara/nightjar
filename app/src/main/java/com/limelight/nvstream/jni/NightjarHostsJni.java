@@ -46,7 +46,6 @@ public final class NightjarHostsJni {
 
     public static native boolean metaClaimNotice(long handle, String uuid, String noticeName);
     public static native void metaResetNotice(long handle, String uuid, String noticeName);
-    public static native void metaResetNoticeEverywhere(long handle, String noticeName);
     public static native void metaForgetNotices(long handle, String uuid);
 
     public static native int metaPackedCached(long handle, String uuid);

@@ -3247,7 +3247,6 @@
 ["This device can’t display this stream in full color.", "이 기기에서는 이 스트림을 풀 컬러로 표시할 수 없습니다."]
 ["This device can’t display PyroWave video.", "이 기기에서는 PyroWave 동영상을 표시할 수 없습니다."]
 ["Lowered the bitrate to {} Mbps for smoother play.", "게임을 더 부드럽게 하려고 비트 전송률을 {} Mbps로 낮췄습니다."]
-["Video stopped, so Nightjar reconnected with simpler picture settings.", "동영상이 멈춰 Nightjar가 더 단순한 화면 설정으로 다시 연결했습니다."]
 ["Nightjar undid the last automatic change after video stopped.", "동영상이 멈춰 Nightjar가 마지막 자동 변경을 취소했습니다."]
 ["Pause and play", "일시 정지하고 플레이"]
 ["Pause {} and play {}?", "{0}을(를) 일시 정지하고 {1}을(를) 플레이할까요?"]
@@ -3844,3 +3843,4 @@
 ["Unpaired on this device", "이 기기에서 페어링 해제됨"]
 ["L3+R3 for the floating button", "L3+R3으로 플로팅 버튼"]
 ["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "스트림 중에 두 스틱을 함께 누르면 플로팅 제어 센터 버튼을 숨기거나 표시합니다. 게임에서 두 스틱을 동시에 누르는 조작을 쓴다면 꺼 두세요. 누른 입력은 게임에도 전달되며, 길게 누르면 PC의 소파 메뉴가 열릴 수 있습니다."]
+["Video stopped, so this stream uses a simpler picture. The next one uses your settings again.", "동영상이 멈춰 이번 스트림은 더 단순한 화면을 사용합니다. 다음 스트림에서는 원래 설정을 다시 사용합니다."]

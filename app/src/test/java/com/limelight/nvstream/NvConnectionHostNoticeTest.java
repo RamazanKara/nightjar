@@ -87,6 +87,7 @@ public class NvConnectionHostNoticeTest {
                 NvConnectionListener.class.getClassLoader(), new Class<?>[] {NvConnectionListener.class},
                 (proxy, method, args) -> {
                     if (method.getName().equals("displayTransientMessage")
+                            || method.getName().equals("fullColorLost")
                             || method.getName().equals("audioPassthroughFallback")) messages.add((String) args[0]);
                     if (method.getName().equals("stageFailed")) failedStages.add(args[0] + ":" + args[2]);
                     return null;
@@ -432,7 +433,7 @@ public class NvConnectionHostNoticeTest {
 
     // Nightjar #88: full chroma that cannot run was found out only after the game was launched. Sharper
     // colored text now decides before the launch (SharpColor): a start that cannot have packed full chroma
-    // starts without it, said once per PC, and a refusal in the handshake is remembered for the next start.
+    // starts without it and says so, and a refusal in the handshake is remembered for the next start.
     // The decision is nightjar-core's (sharp_color_contract.json); this holds what the start asks it and
     // what it does with each answer.
     @Test
@@ -456,8 +457,8 @@ public class NvConnectionHostNoticeTest {
             assertTrue(messages.contains(pcNotice));
             // The problem report gets the reason every time (#360).
             assertEquals("no 4:4:4 decoder on this device; the PC offers no packed mode", without444Seen);
-            // Once per PC.
-            assertFalse(stream(none, false, offered, false).contains(pcNotice));
+            // The next stream says it too.
+            assertTrue(stream(none, false, offered, false).contains(pcNotice));
             lastConnection.stop();
 
             // A PC that does not say is asked once this device verified its modes, and its refusal in the
@@ -475,7 +476,6 @@ public class NvConnectionHostNoticeTest {
             assertTrue(launchedOrResumed());
             assertTrue(failedStages.isEmpty());
             assertFalse(lastContext().streamConfig.isPacked444());
-            // The stream that had it re-armed the notice.
             assertTrue(messages.contains(pcNotice));
             assertEquals("no 4:4:4 decoder on this device; the PC refused packed 4:4:4 before", without444Seen);
 

@@ -25,7 +25,7 @@ pub use invite::{
 pub use meta::{
     ALL_PACKED_MODES, HostCapabilitiesSnapshot, HostNotice, HostNoticesState, HostPackedEntry,
     HostPackedModesState, NOTICE_DECK_MOTION_OFF, NOTICE_FRAME_WARP_UNAVAILABLE,
-    NOTICE_PACKED_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK,
+    NOTICE_PYROWAVE_FALLBACK,
 };
 pub use pairing::{
     PAIRING_WATCH_INTERVAL_MS, PairFailureKind, PairFailureState, PairingWatchCommand,

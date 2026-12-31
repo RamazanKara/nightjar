@@ -1073,7 +1073,7 @@ fn pyrowave_fallback_stays_visible_with_connection_warnings_hidden() {
             Some(fallback),
             None,
             true,
-            (hdr, Some(fallback)),
+            [hdr, None, Some(fallback)],
         )
     };
     let hidden = toast(true, None).unwrap();
@@ -1164,12 +1164,12 @@ fn a_stream_starts_with_what_became_of_4_4_4_and_10_bit_next_to_the_warning() {
             Some("Streaming in YUV 4:4:4."),
             Some("Start+Back opens the Control Center".into()),
             true,
-            (None, None),
+            [None; 3],
         ),
         None
     );
     assert_eq!(
-        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true, (None, None))
+        stream_start_toast(false, None, Some("Streaming in YUV 4:4:4."), None, true, [None; 3])
             .as_deref(),
         Some("Streaming in YUV 4:4:4.")
     );

@@ -905,8 +905,7 @@ final class MediaCodecSession {
                 r.activity.runOnUiThread(() -> {
                     StreamMessages messages = StreamMessages.activeFor(r.activity);
                     if (messages != null) {
-                        if (r.prefs != null && r.prefs.disableWarnings) messages.note(r.context.getString(fallback));
-                        else messages.alert(fallback, Toast.LENGTH_LONG);
+                        messages.fullColorLost(r.context.getString(fallback));
                     } else {
                         Toast.makeText(r.context, fallback, Toast.LENGTH_LONG).show();
                     }

@@ -1190,7 +1190,7 @@
     <string name="frame_generation_reconnects">%1$s (reconecta a transmissão)</string>
     <string name="frame_generation_both">O PC também gera quadros. Os pequenos erros se somam, então geralmente basta uma das duas.</string>
     <string name="stream_auto_smoother">Taxa de bits reduzida para %1$.1f Mbps para deixar o jogo mais fluido.</string>
-    <string name="stream_video_safe">O vídeo parou e o Nightjar se reconectou com configurações de imagem mais simples.</string>
+    <string name="stream_video_safe">O vídeo parou, então esta transmissão usa uma imagem mais simples. A próxima voltará a usar suas configurações.</string>
     <string name="stream_video_restored">O Nightjar desfez a última alteração automática depois que o vídeo parou.</string>
     <string name="ws_device_access">Acesso de dispositivos · %1$s</string>
     <string name="ws_access_view">Ver</string>
@@ -1220,4 +1220,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Sinalizadores personalizados do decodificador: ignorados (rejeitados pelo decodificador)</string>
     <string name="title_hdr_window_color_mode">Modo de cor HDR da janela</string>
     <string name="summary_hdr_window_color_mode">Solicita ao Android 14+ uma janela HDR ao transmitir em HDR; pode aumentar a carga de composição da GPU ou afetar o brilho das sobreposições. Deixe desativado, a menos que o HDR pareça lavado ou escuro.</string>
+    <string name="stream_video_safe_after_crash">O vídeo parou da última vez, então esta transmissão usa uma imagem mais simples. A próxima voltará a usar suas configurações.</string>
 </resources>

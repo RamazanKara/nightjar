@@ -14,7 +14,7 @@ use nightjar_policy::http::{App, ServerInfo};
 
 pub use nightjar_policy::hosts::{
     ALIAS_MAX_CHARS, IdentityFile as Identity, NOTICE_FRAME_WARP_UNAVAILABLE,
-    NOTICE_PACKED_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK,
+    NOTICE_PYROWAVE_FALLBACK,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

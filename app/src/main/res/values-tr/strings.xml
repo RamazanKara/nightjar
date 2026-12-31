@@ -1190,7 +1190,7 @@
     <string name="frame_generation_reconnects">%1$s (yayını yeniden bağlar)</string>
     <string name="frame_generation_both">PC de kare üretiyor. Küçük hatalar birikir, bu yüzden genelde ikisinden biri yeterlidir.</string>
     <string name="stream_auto_smoother">Daha akıcı bir oyun için bit hızı %1$.1f Mbps değerine düşürüldü.</string>
-    <string name="stream_video_safe">Görüntü durduğu için Nightjar daha basit görüntü ayarlarıyla yeniden bağlandı.</string>
+    <string name="stream_video_safe">Görüntü durduğu için bu yayın daha basit bir görüntü kullanıyor. Sonraki yayın yine sizin ayarlarınızı kullanacak.</string>
     <string name="stream_video_restored">Görüntü durunca Nightjar son otomatik değişikliği geri aldı.</string>
     <string name="ws_device_access">Cihaz erişimi · %1$s</string>
     <string name="ws_access_view">Görüntüle</string>
@@ -1220,4 +1220,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">Özel kod çözücü bayrakları: atlandı (kod çözücü tarafından reddedildi)</string>
     <string name="title_hdr_window_color_mode">HDR pencere renk modu</string>
     <string name="summary_hdr_window_color_mode">HDR akışı sırasında Android 14+ için HDR penceresi ister; GPU birleştirme yükünü artırabilir veya katman parlaklığını etkileyebilir. HDR soluk veya karanlık görünmüyorsa kapalı bırakın.</string>
+    <string name="stream_video_safe_after_crash">Geçen sefer görüntü durduğu için bu yayın daha basit bir görüntü kullanıyor. Sonraki yayın yine sizin ayarlarınızı kullanacak.</string>
 </resources>
