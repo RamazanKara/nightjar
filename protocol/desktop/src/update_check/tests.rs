@@ -137,8 +137,9 @@ fn beta_releases_offer_the_newest_version_with_this_copys_package() {
     ];
     for copy in &copies {
         let pick = |entries: &[String], current: &str| {
-            offer_beta(&format!("[{}]", entries.join(",")), current, copy)
+            newest_listed(&format!("[{}]", entries.join(",")), copy)
                 .unwrap()
+                .and_then(|newest| offer_beta(newest, current, copy))
                 .map(|release| (release.version, release.asset.is_ok()))
         };
         let rc = |n: u32, own| listed(copy, &format!("4.1.0-rc.{n}"), own);
@@ -163,9 +164,9 @@ fn beta_releases_offer_the_newest_version_with_this_copys_package() {
     }
     // A copy that only links to the page needs no package.
     let list = format!("[{}]", listed(&CopyKind::Portable, "4.1.0-rc.1", false));
-    let found = offer_beta(&list, "4.0.0", &CopyKind::Portable).unwrap();
-    assert_eq!(found.unwrap().version, "4.1.0-rc.1");
-    assert!(offer_beta("{}", "4.0.0", &CopyKind::Portable).is_err());
+    let found = newest_listed(&list, &CopyKind::Portable).unwrap();
+    assert_eq!(found.unwrap().tag, "v4.1.0-rc.1");
+    assert!(newest_listed("{}", &CopyKind::Portable).is_err());
 }
 
 /// Off, the request and the answer are the old ones; turning the switch on makes a check due that
@@ -210,7 +211,7 @@ fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
     };
     let asked = || net.0.lock().unwrap().clone();
     let latest = "/repos/RamazanKara/nightjar/releases/latest";
-    let list = "/repos/RamazanKara/nightjar/releases?per_page=10";
+    let list = "/repos/RamazanKara/nightjar/releases?per_page=30";
 
     let mut updates = launch(false);
     wait_until("no check", || read_last_check(&file, false) > 0);
@@ -242,6 +243,53 @@ fn the_beta_switch_changes_the_request_and_makes_the_next_check_due() {
         });
         assert_eq!(updates.answer(), Some(answer));
         assert_eq!(asked().last().unwrap(), address);
+    }
+
+    // Turned off before the answer is taken in: the full releases are asked for instead.
+    let before = asked().len();
+    assert!(updates.check_now());
+    updates.set_beta(false);
+    wait_until("no answer", || {
+        updates.step();
+        !updates.checking()
+    });
+    assert_eq!(updates.answer(), Some(Answer::UpToDate));
+    assert!(updates.found.is_none());
+    assert_eq!(asked()[before..], [list, latest]);
+}
+
+/// Betas that came without this copy's package hide no full release behind them.
+#[test]
+fn with_no_beta_for_this_copy_the_latest_full_release_is_offered() {
+    struct GitHub(CopyKind);
+    impl Transport for GitHub {
+        fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+            let body = if url.path.ends_with("/latest") {
+                listed(&self.0, "4.0.1", true)
+            } else {
+                let betas: Vec<_> = (1..=10)
+                    .map(|n| listed(&self.0, &format!("4.0.2-beta.{n}"), false))
+                    .collect();
+                format!("[{}]", betas.join(","))
+            };
+            Ok(Response {
+                status: 200,
+                location: None,
+                length: None,
+                body: Box::new(std::io::Cursor::new(body.into_bytes())),
+            })
+        }
+    }
+    for copy in [
+        CopyKind::Installed,
+        CopyKind::MacApp(PathBuf::from("/Applications/Nightjar.app")),
+        CopyKind::Sideloaded("ios"),
+    ] {
+        let net = GitHub(copy.clone());
+        let found = |current| check(&net, &copy, true, current, || true, None).unwrap();
+        assert_eq!(found("4.0.0").unwrap().version, "4.0.1", "{copy:?}");
+        assert_eq!(found("4.0.1"), None, "{copy:?}");
+        assert_eq!(found("4.0.2-beta.1"), None, "never back: {copy:?}");
     }
 }
 

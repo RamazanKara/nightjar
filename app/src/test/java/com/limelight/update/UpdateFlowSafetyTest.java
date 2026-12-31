@@ -230,4 +230,31 @@ public class UpdateFlowSafetyTest {
             UpdateFlow.source = real;
         }
     }
+
+    @Test
+    public void betaReleasesTurnedOffDuringACheckOffersNoBeta() throws Exception {
+        UpdateFlow.Source real = UpdateFlow.source;
+        try (ActivityController<SettingsScreen> screen = Robolectric.buildActivity(SettingsScreen.class).setup()) {
+            android.content.SharedPreferences settings =
+                    android.preference.PreferenceManager.getDefaultSharedPreferences(screen.get());
+            settings.edit().putBoolean(UpdatePrefs.BETA_PREF_STRING, true).commit();
+            java.util.List<Boolean> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            UpdateFlow.source = beta -> {
+                asked.add(beta);
+                settings.edit().putBoolean(UpdatePrefs.BETA_PREF_STRING, false).commit();
+                return new ReleaseInfo(beta ? "v900.0.1-beta.1" : "v0.0.1", "", false, beta,
+                        java.util.Collections.emptyList());
+            };
+            UpdateFlow.checkNow(screen.get());
+            for (int i = 0; i < 500 && ShadowToast.getTextOfLatestToast() == null; i++) {
+                Thread.sleep(10);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(screen.get().getString(R.string.update_up_to_date), ShadowToast.getTextOfLatestToast());
+            assertEquals(java.util.Arrays.asList(true, false), asked);
+            assertNull(new UpdatePrefs(screen.get()).availableVersion("8.3.0"));
+        } finally {
+            UpdateFlow.source = real;
+        }
+    }
 }

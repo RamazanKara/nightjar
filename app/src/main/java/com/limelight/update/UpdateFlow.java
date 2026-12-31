@@ -35,7 +35,7 @@ public final class UpdateFlow {
     private static java.lang.ref.WeakReference<Activity> waitingManualActivity;
     /** The offer waits behind Android's install permission settings. Ends with the app. */
     private static boolean offerWaits;
-    /** Where the Settings action asks; a test answers instead. */
+    /** Where a check asks; a test answers instead. */
     static Source source = UpdateChecker::fetchLatest;
 
     interface Source {
@@ -59,6 +59,18 @@ public final class UpdateFlow {
                 Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /** The newest release to offer. Asks again when Beta releases was turned off before the answer came. */
+    private static ReleaseInfo latest(UpdatePrefs prefs) throws Exception {
+        boolean beta = prefs.isBeta();
+        ReleaseInfo release = source.latest(beta);
+        if (beta && !prefs.isBeta()) {
+            beta = false;
+            release = source.latest(false);
+        }
+        prefs.recordRelease(release, System.currentTimeMillis(), beta);
+        return release;
     }
 
     /** Whether the updater exists in this build and install: not from Google Play, not built for a store. */
@@ -89,10 +101,10 @@ public final class UpdateFlow {
             try {
                 // Old downloads go once the app is running again, whether or not that install finished.
                 UpdateDownloader.cleanUp(app);
-                ReleaseInfo release = UpdateChecker.fetchLatest(beta);
-                prefs.recordRelease(release, now, beta);
-                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, beta)
-                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
+                ReleaseInfo release = latest(prefs);
+                boolean betaNow = prefs.isBeta();
+                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, betaNow)
+                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), betaNow)) {
                     activity.runOnUiThread(() -> {
                         if (canShow.getAsBoolean() && !activity.isFinishing() && !activity.isDestroyed()) {
                             prefs.clearAwaitedPermission();
@@ -100,7 +112,7 @@ public final class UpdateFlow {
                         }
                     });
                 }
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
+                if (release.isUpdateFor(BuildConfig.VERSION_NAME, betaNow)) {
                     offer = release;
                 } else {
                     prefs.clearAwaitedPermission();
@@ -167,11 +179,9 @@ public final class UpdateFlow {
             int message = 0;
             ReleaseInfo found = null;
             Activity latest = null;
-            boolean beta = prefs.isBeta();
             try {
-                ReleaseInfo release = source.latest(beta);
-                prefs.recordRelease(release, System.currentTimeMillis(), beta);
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
+                ReleaseInfo release = latest(prefs);
+                if (release.isUpdateFor(BuildConfig.VERSION_NAME, prefs.isBeta())) {
                     found = release;
                 } else {
                     message = R.string.update_up_to_date;
