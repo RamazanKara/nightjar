@@ -478,7 +478,7 @@ impl Streaming {
         }
         let moved = pads.take_mouse_moves();
         if self.controller_mouse_active && moved != (0, 0) {
-            self.remote_pointer_moved(true);
+            self.remote_keys.pointer_moved = true;
         }
         self.note_stick_moves(self.controller_mouse_active.then_some(moved));
     }

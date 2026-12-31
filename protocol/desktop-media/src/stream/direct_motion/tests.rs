@@ -2203,3 +2203,28 @@ fn split_park_releases_the_wheel_button_during_present() {
         assert_eq!(shared.radial_button.load(Ordering::Acquire), u32::MAX);
     }
 }
+
+/// The filter keeps captured motion from the main loop; TV remote mode still has to hear of it.
+#[test]
+fn captured_motion_counts_as_the_mouses_and_a_remote_press_does_not() {
+    let shared = test_shared(true);
+    let motions = || {
+        shared.human_input_epoch.load(Ordering::Acquire)
+            - shared.human_press_epoch.load(Ordering::Acquire)
+    };
+    let mut press = SDL_Event {
+        key: SDL_KeyboardEvent {
+            r#type: SDL_EVENT_KEY_DOWN,
+            scancode: SDL_SCANCODE_UP,
+            down: true,
+            ..Default::default()
+        },
+    };
+    // SAFETY: a valid SDL keyboard event.
+    assert!(unsafe { route_for_platform(&shared, &mut press, Instant::now, true) });
+    assert_eq!(motions(), 0);
+    let mut motion = motion_event(SDL_MouseID(4), 5.0, 5.0, 3.0, 1.0);
+    // SAFETY: a valid SDL motion event.
+    assert!(!unsafe { route_for_platform(&shared, &mut motion, Instant::now, true) });
+    assert_eq!(motions(), 1);
+}

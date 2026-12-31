@@ -709,7 +709,7 @@ impl Streaming {
         if !self.cursor.automatic {
             return;
         }
-        let on = self.captured && self.focused && !self.remote_hides_pointer();
+        let on = self.captured && self.focused;
         // Before the PC's first state, a locked desktop pointer shows the PC's shape (or SDL's
         // arrow) as Desktop pointer does: nothing says yet that the PC hides its cursor.
         let waiting = auto.policy.decision().mode == Mode::Fallback;

@@ -18,7 +18,17 @@ pub(crate) fn discard_tv_sample(event: &SDL_Event) -> bool {
             | SDL_EVENT_FINGER_CANCELED
             | SDL_EVENT_MOUSE_MOTION
             | SDL_EVENT_GAMEPAD_SENSOR_UPDATE
-    ) || nightjar_desktop_media::siri_remote::pointer_select(event)
+    ) || remote_press(event)
+        || nightjar_desktop_media::siri_remote::pointer_select(event)
+}
+
+/// A press of the Siri Remote (SDL's global keyboard), which would act on what the player sees after
+/// the interruption. Releases stay: without their press they do nothing.
+fn remote_press(event: &SDL_Event) -> bool {
+    // SAFETY: the type says which member of the union is set.
+    unsafe {
+        SDL_EventType(event.r#type) == SDL_EVENT_KEY_DOWN && event.key.which == SDL_KeyboardID(0)
+    }
 }
 
 /// An event with its own copy of the text it points to.
@@ -52,13 +62,19 @@ impl QueuedEvent {
         Self { event, text }
     }
 
-    /// Text belongs to the field that had focus before the interruption.
+    /// Text belongs to the field that had focus before the interruption, and on an Apple TV a press
+    /// of the remote to what was on the screen.
     pub(crate) fn survives_background(&self) -> bool {
+        self.survives(cfg!(target_os = "tvos"))
+    }
+
+    fn survives(&self, apple_tv: bool) -> bool {
         // SAFETY: every SDL event starts with its type.
-        !matches!(
-            SDL_EventType(unsafe { self.event.r#type }),
-            SDL_EVENT_TEXT_INPUT | SDL_EVENT_TEXT_EDITING
-        )
+        !(apple_tv && remote_press(&self.event))
+            && !matches!(
+                SDL_EventType(unsafe { self.event.r#type }),
+                SDL_EVENT_TEXT_INPUT | SDL_EVENT_TEXT_EDITING
+            )
     }
 
     pub(crate) fn is_apple_page_link(&self) -> bool {
@@ -92,6 +108,24 @@ mod tests {
             let mut event = SDL_Event::default();
             event.r#type = kind.0;
             assert_eq!(discard_tv_sample(&event), discard);
+        }
+    }
+
+    #[test]
+    fn a_press_of_the_remote_is_not_replayed_after_the_background() {
+        for (kind, keyboard, replayed) in [
+            (SDL_EVENT_KEY_DOWN, 0, false),
+            (SDL_EVENT_KEY_UP, 0, true),
+            (SDL_EVENT_KEY_DOWN, 7, true),
+        ] {
+            let mut event = SDL_Event::default();
+            event.key.r#type = kind;
+            event.key.which = SDL_KeyboardID(keyboard);
+            assert_eq!(discard_tv_sample(&event), !replayed);
+            // SAFETY: a key event has no strings.
+            let queued = unsafe { QueuedEvent::new(&event) };
+            assert_eq!(queued.survives(true), replayed);
+            assert!(queued.survives(false), "an iPhone's keyboard");
         }
     }
 

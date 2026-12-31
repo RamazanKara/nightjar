@@ -96,8 +96,11 @@ either (libsdl-org/SDL issue 10876; pull request 14157 adds no Vulkan path).
   separate from Siri Remote presses and sends clickpad contacts and clicks to Nightjar while
   the optional pointer is active. Back and Play/Pause stay on the local route.
 - `patches/tvos-remote-swipe.patch` (cliwen21, #479) follows the remote-keys patch. It marks the
-  arrows a swipe makes, so that TV remote mode can tell them from a press on the clickpad's edge,
-  and keeps the touch of a finger that swiped.
+  arrows a swipe makes and the releases of presses the system took, so that TV remote mode can tell
+  them from a press, and keeps the touch of a finger that swiped. These three change the same file
+  and only apply in this order: `build.rs` takes the patches by name, `desktop-media/ios-deps.sh`
+  by its own list. A new name or a change to one of them has to keep the later ones applying
+  (`desktop/tests/test_tvos_back.py`).
 - `patches/metal-command-queue.patch` (Metal renderer and Metal GPU backend; macOS, iOS and tvOS)
   puts the renderer's `MTLCommandQueue` in its property `SDL.renderer.metal.command_queue`, for
   MetalFX and a connected monitor. Changed 2026-12-22: it also calls the function in the global

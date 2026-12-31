@@ -18,7 +18,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 
 ### What the Siri Remote does in a stream
 
-**Settings › Controller › Remote use** decides what a physical Siri Remote (1st or 2nd generation) does in every new stream. A PC’s and a game’s own settings have the row too, so one app can differ from the others. The row is there with or without a controller, also with controllers off.
+**Settings › Controller › Remote use** decides what the remote does in every new stream. **TV remote mode** also works with the Apple TV Remote in an iPhone’s Control Center, **Mouse** only with a physical Siri Remote (1st or 2nd generation). A PC’s and a game’s own settings have the row too, so one app can differ from the others. The row is there with or without a controller, also with controllers off.
 
 - **Default**: the remote controls only Nightjar. **Play/Pause** opens the Control Center.
 - **Mouse**: the clickpad moves the PC’s mouse.
@@ -38,7 +38,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | **Play/Pause** | Space |
 | **Play/Pause**, held half a second | F5 |
 
-**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them.
+**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, and a finger that moves for more than a quarter of a second slides; one movement is never both.
 
 The PC’s resting mouse pointer is not drawn in this mode until a mouse or a controller moves it. While tvOS’s keyboard is open, the remote types on it. While a game’s launch screen covers the PC, **Back** cancels, **Select** shows the PC’s screen once there is one, and **Play/Pause** opens the Control Center.
 
