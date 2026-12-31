@@ -660,6 +660,12 @@ key = "usb_forwarding"
 replacement = "usb_auto_forwarding"
 reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
 
+[[retired]]
+platform = "desktop"
+key = "steamos_dock_vrr_recovery"
+replacement = ""
+reason = "Reset of one Steam Deck dock before a stream removed; plugging the dock in again does the same"
+
 [[renamed]]
 platform = "android"
 old = "performance_overlay_opacity"
@@ -5491,13 +5497,6 @@ override_allowed = false
 [[desktop_setting]]
 key = "amd_stable_clocks"
 search = ["amd", "gpu clocks", "power profile", "decode time"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "steamos_dock_vrr_recovery"
 rust_type = "bool"
 default_expr = "false"
 scope = "global"

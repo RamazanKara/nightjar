@@ -174,8 +174,8 @@ pub mod race_probe;
 pub mod scan_sync;
 pub mod scanline;
 mod text_field;
-// SteamOS Gamescope VRR overlay warning and opt-in BenQ GR10 dock VRR recovery; pure logic and
-// state machines are tested on every desktop OS, live hardware hooks run on Linux only.
+// SteamOS Gamescope VRR overlay warning; its logic is tested on every desktop OS, the live check
+// runs on Linux only.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub mod kms_hdr_calibration;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]

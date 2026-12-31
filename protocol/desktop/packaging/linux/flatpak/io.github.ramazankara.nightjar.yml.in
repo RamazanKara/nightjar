@@ -46,8 +46,6 @@ finish-args:
   # in XDG_RUNTIME_DIR), which --socket=wayland does not share. Do NOT export xdg-run/gamescope-stats:
   # a stale rotating symlink there aborts bubblewrap sandbox setup across SteamOS launches.
   - --filesystem=xdg-run/gamescope-0
-  # Shared runtime lock/state directory for opt-in BenQ GR10 dock VRR recovery on SteamOS.
-  - --filesystem=xdg-run/nightjar-gr10-vrr:create
   # Read-only host OS tree so the x86_64 launcher can probe the host Gamescope WSI Vulkan layer
   # and inspect /run/host/os-release for SteamOS 3.10+ preload safety.
   - --filesystem=host-os:ro

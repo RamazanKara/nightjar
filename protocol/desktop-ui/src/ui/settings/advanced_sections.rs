@@ -144,19 +144,6 @@ pub(super) fn draw_advanced_sections(
                 |ui, s| toggle(ui, &mut s.amd_stable_clocks),
             );
         }
-        // A PC, game or profile can turn VRR on, and its page doesn't have this row.
-        rows.unused(s.vrr, || {
-            trf("Not used without {}", &[&tr("Variable refresh rate")])
-        });
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["steamos_dock_vrr_recovery"],
-            "BenQ GR10 dock VRR recovery",
-            "On Steam Deck with a BenQ GR10 dock, resets the dock before streaming if a VRR display reports VRR unavailable. Briefly disconnects dock USB and Ethernet; enable only for VRR-capable displays.",
-            |ui, s| toggle(ui, &mut s.steamos_dock_vrr_recovery),
-        );
     }
     // Desktop-only MCP computer-use safety controls, disabled by default and never overridable
     // per PC, game, or profile.

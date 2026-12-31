@@ -279,9 +279,6 @@ pub struct Settings {
     /// Linux desktops with AMD graphics: hold the GPU at its standard clocks during a stream that
     /// gains from it (`stream::gpu_clocks::hold`). `NIGHTJAR_AMD_STABLE_CLOCKS` wins over it.
     pub amd_stable_clocks: bool,
-    /// Opt-in SteamOS pre-stream recovery for BenQ GR10 docks when a VRR-capable display loses its
-    /// DRM `vrr_capable` state. Off by default; has zero effect on non-Steam-Deck / non-GR10 hardware.
-    pub steamos_dock_vrr_recovery: bool,
     pub microphone: bool,
     /// Echo cancellation on the microphone (`stream::microphone`), automatic by default.
     pub mic_echo_cancel: MicEcho,

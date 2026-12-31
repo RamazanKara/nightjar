@@ -2259,12 +2259,7 @@ impl App {
         #[cfg(target_os = "ios")]
         LAUNCHER_DREW.with(|drew| drew.set(Some(Instant::now())));
 
-        let launch_notice = match (&self.steamos_vrr_overlay_note, &self.dock_vrr_note) {
-            (Some(a), Some(b)) => Some(format!("{a}\n{b}")),
-            (Some(a), None) => Some(a.clone()),
-            (None, Some(b)) => Some(b.clone()),
-            (None, None) => None,
-        };
+        let launch_notice = self.steamos_vrr_overlay_note.clone();
         self.launcher.reconnecting = self
             .attempts
             .current()
@@ -2296,7 +2291,7 @@ impl App {
                             .and_then(|h| app_name_of(h, app))
                             .unwrap_or_else(|| probe.app_name().to_owned()),
                         host: pc.map_or(String::new(), |h| h.display_name().to_owned()),
-                        stage: probe.stage().into(),
+                        stage: strings::en("Connecting").into(),
                         host_id: host,
                         app_id: app,
                         notice: launch_notice.clone(),
