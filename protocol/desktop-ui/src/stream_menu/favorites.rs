@@ -23,6 +23,7 @@ pub(super) fn name(id: &str) -> Option<&'static str> {
         "guests" => tr("Guests"),
         "split_screen" => tr("Split screen"),
         "help" => tr("Help"),
+        "home_screen" if cfg!(target_os = "ios") && !crate::config::APP_STORE => tr("Home Screen"),
         "end_host_session" => tr(HostExit::End.label()),
         "rate_change" => return None,
         "record" | "save_clip" | "party_mix" | "reconnect" | "controls_below"

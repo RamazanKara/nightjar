@@ -120,6 +120,12 @@ reason = "Folded into rumble_feel (Off)"
 
 [[retired]]
 platform = "desktop"
+key = "siri_remote_pointer"
+replacement = "siri_remote_use"
+reason = "Folded into siri_remote_use (Mouse)"
+
+[[retired]]
+platform = "desktop"
 key = "mcp_spectator_virtual_display"
 replacement = ""
 reason = "Spectator virtual display is a host setting, not client-side"
@@ -5007,6 +5013,14 @@ override_allowed = true
 android_key = "checkbox_phase_lock"
 
 [[desktop_setting]]
+key = "webos_game_mode"
+search = ["homebrew", "picture mode", "trumotion", "oled motion", "low latency", "input lag"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "overlay"
 rust_type = "bool"
 default_expr = "false"
@@ -5076,6 +5090,14 @@ default_expr = "100"
 scope = "layer"
 override_allowed = true
 android_key = "seekbar_mouse_speed"
+
+[[desktop_setting]]
+key = "scroll_speed"
+search = ["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "mouse_nav_buttons"
@@ -5172,12 +5194,12 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
-key = "siri_remote_pointer"
-search = ["siri remote", "remote mouse", "apple tv remote", "trackpad"]
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
+key = "siri_remote_use"
+search = ["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"]
+rust_type = "nightjar_policy::siri_remote::Use"
+default_expr = "nightjar_policy::siri_remote::Use::Default"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "swap_face_buttons"
@@ -5233,6 +5255,13 @@ default_expr = "1000"
 scope = "layer"
 override_allowed = true
 android_key = "list_guide_menu_hold"
+
+[[desktop_setting]]
+key = "home_button_home_screen"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
 
 [[desktop_setting]]
 key = "gamepad_quit_combo"
@@ -5572,6 +5601,14 @@ default_expr = "false"
 scope = "layer"
 override_allowed = true
 android_key = "jumbo_frames"
+
+[[desktop_setting]]
+key = "webos_root_tune"
+search = ["rooted", "homebrew", "udp buffer", "packet loss", "out of memory"]
+rust_type = "bool"
+default_expr = "true"
+scope = "global"
+override_allowed = false
 
 [[desktop_setting]]
 key = "wifi_keepawake"
@@ -6108,6 +6145,13 @@ override_allowed = false
 key = "floating_stream_button"
 rust_type = "bool"
 default_expr = "cfg!(target_os = \"ios\")"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "floating_button_stick_clicks"
+rust_type = "bool"
+default_expr = "false"
 scope = "layer"
 override_allowed = true
 

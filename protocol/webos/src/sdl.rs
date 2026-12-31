@@ -134,11 +134,6 @@ impl Event {
         self.u32_at(0)
     }
 
-    /// SDL's event time in wrapping milliseconds since initialization.
-    pub fn timestamp_ms(&self) -> u32 {
-        self.u32_at(4)
-    }
-
     /// `SDL_KeyboardEvent`: scancode, keycode and modifiers.
     pub fn key(&self) -> Key {
         Key {

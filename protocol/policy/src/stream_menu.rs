@@ -226,6 +226,8 @@ pub const TILES: &[Tile] = &[
     more("host_web_ui"),
     more("host_status"),
     more("help"),
+    // iPhone's and iPad's: the stream stays, the device shows its Home Screen.
+    more("home_screen"),
     more("reconnect"),
     more("end_host_session"),
     footer("disconnect", Some(l("disconnect", "Leave"))),

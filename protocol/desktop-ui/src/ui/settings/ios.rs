@@ -74,6 +74,8 @@ pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "safe_area_fit",
     "flip_screen",
     "external_display",
+    "home_button_home_screen",
+    "floating_button_stick_clicks",
     "show_onscreen_controls",
     "osc_below",
     "osc_auto_hide",
@@ -123,6 +125,7 @@ pub(super) fn finger_tap_name(action: FingerTapAction) -> &'static str {
         FingerTapAction::Keyboard => en("Keyboard"),
         FingerTapAction::PcKeyboard => en("PC keyboard"),
         FingerTapAction::OnScreenControls => en("On-screen controls"),
+        FingerTapAction::FloatingButton => en("Floating Control Center button"),
         FingerTapAction::RightClick => en("Right-click"),
         FingerTapAction::Escape => en("Escape"),
     }

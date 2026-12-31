@@ -393,6 +393,8 @@ pub struct ClickRules {
     pub nav_buttons: bool,
     /// A Mac's wheel stays vertical while Shift is held (the setting of that name).
     pub shift_wheel_vertical: bool,
+    /// Scroll speed, in percent.
+    pub scroll_speed: u32,
     /// Desktop pointer mode: where the picture is, so the pointer's positions leave from the
     /// filter as well. None with a relative pointer, whose motion always does.
     pub(super) pointer: Option<PointerMap>,
@@ -925,6 +927,13 @@ impl<I> Shared<I> {
         self.human_input_epoch.fetch_add(1, Ordering::Release);
     }
 
+    /// The mouse movements counted so far, captured ones too, which the main loop never sees. The
+    /// presses are read second: a late one never looks like motion.
+    fn mouse_motions(&self) -> u64 {
+        let inputs = self.human_input_epoch.load(Ordering::Acquire);
+        inputs.saturating_sub(self.human_press_epoch.load(Ordering::Acquire))
+    }
+
     /// Runs `send` with what the main loop lent for its present; None while it lends nothing or
     /// holds the lock. Never waits: the filter may run under SDL's joystick lock, which the main
     /// loop may take while it holds this one.
@@ -1003,7 +1012,9 @@ fn direct_key(
     mods: SDL_Keymod,
     down: bool,
 ) -> Option<KeyInput> {
-    if is_panic_kill_chord(scancode, mods, down) || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some()) {
+    if is_panic_kill_chord(scancode, mods, down)
+        || (down && crate::shortcuts_runtime::macro_digit(scancode, mods).is_some())
+    {
         return None;
     }
     let keys = rules?.keys.filter(|_| held == (0, 0))?;
@@ -1339,6 +1350,7 @@ unsafe fn route_for_platform<I: InputSink>(
                         send_wheel(
                             &event.wheel,
                             clicks.shift_wheel_vertical,
+                            clicks.scroll_speed,
                             |t| shared.filter_wheel(t),
                             q,
                         )
@@ -2051,8 +2063,14 @@ pub struct DirectMotion {
 impl DirectMotion {
     /// Installs the filter, unless `NIGHTJAR_DIRECT_MOTION=0` (measurement only) keeps all input
     /// on the main loop; `NIGHTJAR_DIRECT_INPUT=0` (measurement only) keeps keys, clicks and
-    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS).
-    pub fn new(input: InputHandle, touch: bool, raw_mouse: bool) -> Self {
+    /// controllers there. `raw_mouse` is the setting that sends the mouse's own motion (macOS);
+    /// `wheel` filters the wheel's turns for this PC.
+    pub fn new(
+        input: InputHandle,
+        touch: bool,
+        raw_mouse: bool,
+        wheel: crate::sdl::ScrollAxisLock,
+    ) -> Self {
         let shared = Arc::new(Shared {
             input,
             active: AtomicBool::new(false),
@@ -2067,7 +2085,7 @@ impl DirectMotion {
             raw: AtomicBool::new(false),
             raw_pending: Mutex::new((0.0, 0.0)),
             other_pointer: Mutex::default(),
-            wheel_axis: Mutex::default(),
+            wheel_axis: Mutex::new(wheel),
             ordered: AtomicU32::new(0),
             unsent_motion: AtomicBool::new(false),
             sent_positions: Mutex::new(VecDeque::new()),
@@ -2438,6 +2456,11 @@ impl DirectMotion {
         self.shared.human_press_epoch.load(Ordering::Acquire)
     }
 
+    /// How many mouse movements there were, for TV remote mode's pointer.
+    pub(super) fn mouse_motions(&self) -> u64 {
+        self.shared.mouse_motions()
+    }
+
     /// The positions the filter sent since the last call, oldest first, normalized like the PC's.
     pub(super) fn take_sent_positions(&self) -> VecDeque<(u16, u16)> {
         std::mem::take(&mut *lock(&self.shared.sent_positions))
@@ -2719,6 +2742,7 @@ mod sc26_warp_echo_tests {
             clicks: Some(ClickRules {
                 nav_buttons: true,
                 shift_wheel_vertical: false,
+                scroll_speed: 100,
                 pointer: None,
             }),
             ..Default::default()

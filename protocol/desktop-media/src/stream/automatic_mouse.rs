@@ -40,6 +40,26 @@ impl Streaming {
         })
     }
 
+    /// Points a notch scrolls on the PC while a flicked touch scroll may run on
+    /// ([`nightjar_policy::touch_modes::TouchConfig::scroll_run_on`]).
+    pub(super) fn scroll_run_on(&self) -> Option<f32> {
+        let mac = self
+            .plan
+            .info
+            .capabilities
+            .evidence()
+            .map(|e| e.scroll_points_per_notch as f32)
+            .filter(|points| *points > 0.0);
+        let held = self
+            .mouse_auto
+            .as_ref()
+            .filter(|_| self.automatic_mouse_engaged())
+            .map(|auto| auto.policy.host_wants_relative(recovery::now_ms()));
+        let automatic = self.settings.mouse_mode == MouseMode::Automatic;
+        mouse_mode::pointer_is_free(self.absolute, held, automatic && mac.is_some())
+            .then(|| mac.unwrap_or(nightjar_policy::touch_modes::WINDOWS_POINTS_PER_NOTCH))
+    }
+
     /// Whether automatic mode runs now: its request is on with the PC and the PC's first state
     /// came (the hotkeys lock its modes then; before, they keep their old meaning).
     pub(super) fn automatic_mouse_engaged(&self) -> bool {

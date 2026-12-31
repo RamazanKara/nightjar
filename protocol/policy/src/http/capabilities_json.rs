@@ -118,6 +118,10 @@ impl Evidence {
             Value::from(self.display_scale_version),
         );
         map.insert(
+            "scrollPointsPerNotch".into(),
+            Value::from(self.scroll_points_per_notch),
+        );
+        map.insert(
             "secondScreenVersion".into(),
             Value::from(self.second_screen_version),
         );
@@ -447,6 +451,7 @@ impl Evidence {
             controller_identity_version: opt_i32("controllerIdentityVersion", -1)?,
             pipeline_rates_version: opt_i32("pipelineRatesVersion", -1)?,
             display_scale_version: opt_i32("displayScaleVersion", -1)?,
+            scroll_points_per_notch: opt_i32("scrollPointsPerNotch", -1)?,
             second_screen_version: opt_i32("secondScreenVersion", -1)?,
             stream_dvr_version: opt_i32("streamDvrVersion", -1)?,
             nvidia_enhancements,

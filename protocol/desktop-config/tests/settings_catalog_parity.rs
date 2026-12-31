@@ -48,6 +48,7 @@ fn desktop_ux_control_settings_default_off_and_override_scopes_match() {
     assert!(!defaults.pointer_region_lock);
     assert!(!defaults.disable_ui_gamepad);
     assert!(!defaults.floating_stream_button);
+    assert!(!defaults.floating_button_stick_clicks);
     assert!(defaults.home_artwork);
 
     // Layer-overridable stream settings vs global app settings.

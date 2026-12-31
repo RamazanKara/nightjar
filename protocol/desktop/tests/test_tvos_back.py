@@ -21,7 +21,7 @@ class RemoteBack(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(SDL / "SDL" / path, target)
             source = Path(work) / "src/video/uikit/SDL_uikitview.m"
-            for change in (PATCH, PATCH.with_name("tvos-remote-keys.patch")):
+            for change in (PATCH, PATCH.with_name("tvos-remote-keys.patch"), PATCH.with_name("tvos-remote-swipe.patch")):
                 subprocess.run(["patch", "-p1", "-F0", "-i", str(change)], cwd=work, check=True)
             view = source.read_text(encoding="utf-8")
             policy = view.split("// Begin remote press policy", 1)[1].split("// End remote press policy", 1)[0]
@@ -64,6 +64,19 @@ int main(void) {
             route = view.split("- (NSSet<UIPress *> *)routeRemote:", 1)[1].split("return keyboard;", 1)[0]
             self.assertLess(route.index("if (press.key)"), route.index("handleRemoteSelect:press"))
             self.assertIn("UIPressTypeMenu", route)
+            # stream/remote_keys.rs and stream/text_field.rs tell a swipe, a button and typing apart.
+            self.assertIn("NIGHTJAR_REMOTE_SWIPE ((Uint16)1)", view)
+            self.assertIn("NIGHTJAR_REMOTE_BUTTON ((Uint16)2)", view)
+            self.assertIn("source:source raw:NIGHTJAR_REMOTE_BUTTON]", view)
+            self.assertIn("event.key.raw = raw;", view)
+            # The release of a press the system took has a mark of its own, however it comes.
+            self.assertIn("NIGHTJAR_REMOTE_CANCELED ((Uint16)3)", view)
+            self.assertIn("raw:phase == UIPressPhaseCancelled ? NIGHTJAR_REMOTE_CANCELED : NIGHTJAR_REMOTE_BUTTON]", route)
+            clear = view.split("- (void)clearRemotePresses:(NSNotification *)notification", 1)[1].split("\n}", 1)[0]
+            self.assertIn("source:SDL_GLOBAL_KEYBOARD_ID raw:NIGHTJAR_REMOTE_CANCELED]", clear)
+            names = [PATCH.name, "tvos-remote-keys.patch", "tvos-remote-swipe.patch"]
+            self.assertEqual(names, sorted(names))  # The order build.rs applies them in.
+            self.assertNotIn("pushRemoteKey", view.split("swipeGesture:(UISwipeGestureRecognizer", 1)[1])
             select = view.split("- (BOOL)handleRemoteSelect:", 1)[1].split("if (down)", 1)[0]
             self.assertIn("case SDL_SCANCODE_RETURN:", select)
             self.assertNotIn("SDL_SCANCODE_ESCAPE", select)
