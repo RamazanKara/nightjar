@@ -343,6 +343,8 @@ impl App {
     }
 
     pub(crate) fn shutdown(&mut self) {
+        // The second Nightjar gives Steam its choice of controller layouts back.
+        self.steam_layout = Default::default();
         self.launcher.finish_plugins();
         // Remove the tray icon, stop any active controller test rumble, and release the UI
         // feedback audio stream immediately before shutdown/SDL_Quit so no orphan icon, stuck

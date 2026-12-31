@@ -54,6 +54,7 @@ pub mod quick_suspend;
 pub mod rate_change;
 pub mod roaming;
 pub mod rtsp_parallel;
+pub mod running_game;
 pub mod screen_change;
 pub mod session_cipher;
 pub mod session_switch;

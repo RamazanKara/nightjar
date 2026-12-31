@@ -109,6 +109,8 @@ In Game Mode, Nightjar's Flatpak exposes Steam Input's read-only `virtualgamepad
 
 A back grip reaches the PC once. If Steam's layout for Nightjar on the Deck gives L4, R4, L5 or R5 a controller button, the PC gets that button and not the grip as well. Only a button that Steam presses more than a tenth of a second later, as for a long press, comes on top of the grip. A grip without a button there reaches the PC as a grip, for Steam or Rubylight to assign. Nightjar learns which it is from the first press in each stream, which can arrive 40 ms later for a grip without a button. If you change the layout during a stream, the first two presses can still give both. A grip that types a key or clicks the mouse in Steam's layout also reaches the PC as a grip, so leave that grip unassigned on the PC.
 
+To use the layout you made for a game in Steam while you stream that game, turn on **Settings → Controller → More settings → Use the game's Steam controller layout** ([how it works](controls.md#your-steam-layout-for-each-game)). While Steam's menu or the Quick Access menu is open, Steam uses its own layout as always.
+
 To aim with the Deck's gyro only while you hold a button, choose it under **Settings → Controller → Gyro button** ([controls](controls.md#aim-with-the-gyro-while-you-hold-a-button)).
 
 ## Variable refresh rate (VRR)

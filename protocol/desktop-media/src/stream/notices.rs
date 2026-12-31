@@ -620,6 +620,7 @@ impl Streaming {
             ControlEvent::StreamDvrState(state) => self.dvr_state(state),
             ControlEvent::StreamDvrClip(clip) => self.dvr_clip(&clip),
             ControlEvent::GuestsChanged => self.guests.reader.changed(),
+            ControlEvent::RunningGame(app) => self.running_game = Some(app),
             ControlEvent::LaunchCurtain(state) => self.curtain_heard(state),
             ControlEvent::PartyAudio(state) => self.party_audio_wire_sync(state),
             ControlEvent::ClockSync { reply, received } => {

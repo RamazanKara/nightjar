@@ -1535,6 +1535,7 @@ impl App {
             self.work.retry_renderers(Instant::now());
         }
         self.follow_steam_overlay();
+        self.follow_steam_layout();
         state_changed |= self.repeat_navigation();
         let had_dialog = !matches!(self.launcher.dialog, Dialog::None);
         if let Some(scanned) = ios_bridge::take_qr_scan_result() {

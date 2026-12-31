@@ -92,6 +92,7 @@ pub mod source_beat;
 pub mod spatial_sound;
 pub mod split_screen;
 pub mod stats;
+pub mod steam_layout;
 pub mod stick;
 pub mod stick_pointer;
 pub mod stream_menu;
