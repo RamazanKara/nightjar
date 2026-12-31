@@ -1378,6 +1378,42 @@ fn scroll_speed_scales_what_the_pc_is_sent() {
     }
 }
 
+/// At 1 % a trackpad's swipe is a tiny part of a click each time. Nothing of it is lost, up or down: the
+/// parts add up to the click they are.
+#[test]
+fn a_slow_scroll_speed_loses_nothing_of_a_swipe() {
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    for y in [0.25, -0.25] {
+        let shared = test_shared(true);
+        lock(&shared.frozen).rules = Some(Rules {
+            clicks: PRESENTING.clicks.map(|clicks| ClickRules {
+                scroll_speed: 1,
+                ..clicks
+            }),
+            ..PRESENTING
+        });
+        // 101 notches of swipe, one hundredth of which is a little more than one click.
+        for _ in 0..404 {
+            let mut turn = SDL_Event {
+                wheel: SDL_MouseWheelEvent {
+                    r#type: SDL_EVENT_MOUSE_WHEEL,
+                    which: SDL_MouseID(7),
+                    y,
+                    ..Default::default()
+                },
+            };
+            assert!(through(&shared, &mut turn) != 0 && sent(&turn));
+        }
+        let expected = TestInput::new();
+        expected.with_input(|q| {
+            let _ = q.send_wheel_turn(0.0, f64::from(y.signum()));
+        });
+        let packets = shared.input.drain_packets(late);
+        assert!(!packets.is_empty(), "{y}");
+        assert_eq!(packets, expected.drain_packets(late), "{y}");
+    }
+}
+
 /// A move the main loop has not sent holds every later position and click back: sent first, the
 /// click would land where the pointer was, and the older position would come last.
 #[test]
