@@ -848,6 +848,7 @@ public final class UsbForwarding {
             case "locked": return R.string.usb_forwarding_reason_locked;
             case "network_adapter": return R.string.usb_forwarding_reason_network_adapter;
             case "too_many": return R.string.usb_forwarding_reason_too_many;
+            case "restart": return R.string.usb_state_needs_restart;
             default:
                 LimeLog.severe("USB: unknown reason " + reason);
                 return R.string.usb_forwarding_reason_unknown;
