@@ -992,6 +992,9 @@ public class GameDetailShellTest {
             assertEquals(View.GONE, steam.getVisibility());
             assertEquals(View.VISIBLE, igdb.getVisibility());
             assertEquals("Steam · IGDB.com", source.getText().toString());
+            page.bindFactsForTest(new org.json.JSONObject().put("nightjar_source", "steam").put("publisher", "Its maker").put("filled", true));
+            assertTrue("clear of the facts above", ((android.view.ViewGroup.MarginLayoutParams)
+                    page.findViewById(R.id.detail_steam).getLayoutParams()).topMargin > 0);
             page.bindFactsForTest(new org.json.JSONObject().put("summary", "Its own"));
             assertEquals(View.VISIBLE, steam.getVisibility());
             assertEquals(View.GONE, igdb.getVisibility());

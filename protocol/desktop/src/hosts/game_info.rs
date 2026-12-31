@@ -365,10 +365,11 @@ impl Hosts {
             return;
         }
         let igdb = record.facts.filter(|f| !f.is_empty());
+        let mut first = false;
         if igdb.is_some() {
             Arc::make_mut(&mut self.igdb_missing).remove(&key);
         } else if record.info != Outcome::Skipped {
-            Arc::make_mut(&mut self.igdb_missing).insert(key.clone());
+            first = Arc::make_mut(&mut self.igdb_missing).insert(key.clone());
         }
         // Nor the player's choice of Steam: which comes first is read now, not when it was asked.
         match shown(self.kept_steam(&key), igdb) {
@@ -377,9 +378,13 @@ impl Hosts {
             }
             None => {
                 Arc::make_mut(&mut self.facts).remove(&key);
-                // Keep the store button usable on a failed account, without asking IGDB
-                // again every frame. Changing the account clears the request history.
-                if retry && nightjar_policy::game_info::names::steam_id(Some(&key)).is_none() {
+                // Asked once more, and then on a press: the kept failure answers at once, and
+                // each answer draws the page that asks. Changing the account clears the history.
+                // A Steam game has the store's button instead.
+                if retry
+                    && first
+                    && nightjar_policy::game_info::names::steam_id(Some(&key)).is_none()
+                {
                     Arc::make_mut(&mut self.facts_asked).remove(&key);
                 }
             }

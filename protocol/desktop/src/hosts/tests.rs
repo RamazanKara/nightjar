@@ -1797,6 +1797,14 @@ fn game_info_keys_removed_clears_cached_facts_and_retries_failed_entries() {
     hosts.drain(&egui::Context::default());
     assert!(!hosts.facts_asked.contains("entry-1"));
     assert!(!hosts.facts.contains_key("entry-1"));
+    // Failed again, it is not asked with every picture of the page that shows it.
+    Arc::make_mut(&mut hosts.facts_asked).insert("entry-1".into());
+    hosts.game_info_landed(nightjar_policy::game_info::cache::Record {
+        key: "entry-1".into(),
+        info: nightjar_policy::game_info::cache::Outcome::Failed,
+        ..Default::default()
+    });
+    assert!(hosts.facts_asked.contains("entry-1"));
 
     Arc::make_mut(&mut hosts.facts).insert(
         "entry-2".into(),

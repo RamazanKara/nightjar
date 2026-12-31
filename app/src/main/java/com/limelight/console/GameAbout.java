@@ -200,6 +200,8 @@ final class GameAbout {
             plugin.fill(facts, known, this);
             return;
         }
+        // What may be asked for online stands clear of the facts above it.
+        ((ViewGroup.MarginLayoutParams) store.getLayoutParams()).topMargin = known.isEmpty() ? 0 : metrics.px(16);
         int across = metrics.px(24), down = metrics.px(12);
         if (metrics.form == GlassForm.TELEVISION) {
             WrapRow line = new WrapRow(context);
