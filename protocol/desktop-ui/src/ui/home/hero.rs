@@ -313,18 +313,19 @@ impl Launcher {
             }
             _ => None,
         };
-        if !prefer_cover && let Some(Art::Ready(art)) = host.hero_art.get(&(app as i32)) {
-            crate::hosts::cover_used(ctx, art);
-            return Picture::Wide {
-                art: art.clone(),
-                soft: soft(art).or(cover_soft),
-            };
-        }
         let sharp = Sharp {
             id: Id::unique(("cover-in", host.id, app)),
             title: title.to_owned(),
             art: cover.cloned(),
         };
+        if !prefer_cover && let Some(Art::Ready(art)) = host.hero_art.get(&(app as i32)) {
+            crate::hosts::cover_used(ctx, art);
+            return Picture::Wide {
+                art: art.clone(),
+                soft: soft(art).or(cover_soft),
+                sharp: self.scene_up(view).then_some(sharp),
+            };
+        }
         match cover {
             Some(Art::Ready(_) | Art::Loading | Art::Dropped) => Picture::Cover {
                 soft: cover_soft,
