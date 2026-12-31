@@ -157,7 +157,6 @@ impl<'a> App<'a> {
                 }
             }
             PointerAction::Hide => {
-                self.overlay.pointer.last_motion_ms = None;
                 let result = self.sdl.hide_pointer();
                 if !self.overlay.pointer.logged {
                     self.overlay.pointer.logged = true;
@@ -978,14 +977,15 @@ pub(crate) fn background_after(background: bool, e: &SdlEvent) -> bool {
 
 /// SDL-webOS redraws the cursor on pointer enter and recenters it on relative motion.
 /// Its Wayland visibility callback does not forward visibility changes to the app.
+/// Never hide on motion: hiding puts the Magic Remote to sleep, and it only wakes by motion
+/// (nightjar#491).
 #[derive(Default)]
 pub(super) struct PointerHide {
     logged: bool,
-    last_motion_ms: Option<u32>,
 }
 
 impl PointerHide {
-    pub(super) fn rehide(&mut self, mode: StreamInputMode, event: &SdlEvent) -> bool {
+    pub(super) fn rehide(&self, mode: StreamInputMode, event: &SdlEvent) -> bool {
         if !mode.rehide_on_enter() {
             return false;
         }
@@ -998,13 +998,6 @@ impl PointerHide {
                     | sdl::WINDOWEVENT_RESTORED
                     | sdl::WINDOWEVENT_FOCUS_GAINED
             ),
-            sdl::MOUSEMOTION => {
-                // Retry after the first warp in a burst, never for every 120 Hz remote event.
-                let now = event.timestamp_ms();
-                self.last_motion_ms
-                    .replace(now)
-                    .is_none_or(|last| now.wrapping_sub(last) >= 500)
-            }
             _ => false,
         }
     }

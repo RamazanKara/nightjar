@@ -8,6 +8,10 @@ on:
     paths: ['**/*.md', 'docs/**', 'packaging/**', 'scripts/**', 'app/build.gradle', 'protocol/desktop/packaging/linux/*.metainfo.xml', 'site/data/**', '.github/scripts/**', '.github/workflows/docs.yml']
   workflow_dispatch:
 
+concurrency:
+  group: docs-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

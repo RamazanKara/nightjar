@@ -3,8 +3,8 @@ name: Google Play
 # Publishing a GitHub release (directly from release.yml via workflow_call, or a
 # draft made public by hand) uploads its bundle, R8 mapping and native symbols to
 # Google Play with the release notes from
-# fastlane/metadata/android/*/changelogs/<versionCode>.txt. Prereleases and release
-# candidates are skipped.
+# fastlane/metadata/android/*/changelogs/<versionCode>.txt. Betas and other
+# prereleases are skipped.
 # The track is the PLAY_TRACK repository variable (default beta). Production never
 # takes an upload: run this workflow by hand with promote once the beta is approved
 # and tested, and it sends that same bundle on. withdraw_production takes back a
@@ -81,9 +81,8 @@ concurrency:
 
 jobs:
   upload:
-    # Release candidates (vX.Y.Z-rc.N) and prereleases never go to Google Play automatically;
-    # RCs never go even by hand.
-    if: ${{ ((github.event_name == 'workflow_dispatch' && github.workflow == 'Google Play') || (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name != 'release' && inputs.tag != '' && !contains(inputs.tag, '-'))) && !contains(github.event.release.tag_name || inputs.tag, '-rc.') }}
+    # A beta (vX.Y.Z-beta.N) or another prerelease never goes to Google Play, not even by hand.
+    if: ${{ ((github.event_name == 'workflow_dispatch' && github.workflow == 'Google Play') || (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name != 'release' && inputs.tag != '')) && !contains(github.event.release.tag_name || inputs.tag, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

@@ -102,6 +102,41 @@ fn more_shows_the_modules_that_have_something_three_to_a_row() {
     );
 }
 
+/// Settings is the last tile, whole in every language on an iPhone, an iPad and a Duo.
+#[test]
+fn settings_stands_after_the_modules_and_is_pressed() {
+    for lang in Lang::all() {
+        for (w, h, form) in [
+            (951.0, 669.0, FormFactor::Handheld),
+            (669.0, 951.0, FormFactor::Handheld),
+            (466.0, 678.0, FormFactor::Phone),
+            (393.0, 852.0, FormFactor::Phone),
+            (852.0, 393.0, FormFactor::Phone),
+            (1180.0, 820.0, FormFactor::Handheld),
+        ] {
+            let (ctx, mut demo) = (context(), Demo::new());
+            (demo.size, demo.form, demo.lang) = (vec2(w, h), form, Some(lang));
+            demo.available.dvr = Some(false);
+            open_more(&mut demo, &ctx);
+            assert!(ctx.read_response(item_id(SETTINGS)).is_none(), "not asked for");
+            demo.settings_tile = true;
+            demo.settle(&ctx);
+            let last = *demo_modules(&demo).last().unwrap();
+            ctx.memory_mut(|m| m.request_focus(tab_id(last)));
+            demo.settle(&ctx);
+            demo.press(&ctx, Key::ArrowRight);
+            demo.settle(&ctx);
+            let name = format!("{lang:?} {w}x{h}");
+            assert_eq!(focused(&ctx), Some(item_id(SETTINGS)), "{name}");
+            let (tile, before) = (rect_of(&ctx, item_id(SETTINGS)), rect_of(&ctx, tab_id(last)));
+            assert!(tile.top() == before.top() && tile.left() > before.right(), "{name}");
+            assert_eq!(tile.size(), before.size(), "{name}");
+            demo.click(&ctx, tile.center());
+            assert_eq!(demo.pressed, [stream_menu::MORE, SETTINGS], "{name}");
+        }
+    }
+}
+
 #[test]
 fn the_arrows_walk_the_grid_and_its_header() {
     for mut demo in [Demo::new(), Demo::tv()] {
@@ -306,15 +341,17 @@ fn every_page_has_back_and_return_to_stream_in_its_header() {
     }
 }
 
-/// Reconnect, End session and the clipboard actions are done at once, so they are tiles; what opens
-/// more keeps its row.
+/// Reconnect, End session, the clipboard actions and an iPhone's Home Screen are done at once, so they are
+/// tiles; what opens more keeps its row.
 #[test]
 fn what_is_done_at_once_is_a_tile() {
     let ctx = context();
     let mut demo = Demo::new();
+    demo.available.home_screen = true;
     for (module, ids) in [
-        (Module::Power, ["reconnect", "end_host_session"]),
-        (Module::Pc, ["clipboard_send", "clipboard_receive"]),
+        (Module::Power, &["reconnect", "end_host_session"][..]),
+        (Module::Pc, &["clipboard_send", "clipboard_receive"]),
+        (Module::Quick, &["home_screen"]),
     ] {
         demo.on(&ctx, module);
         demo.settle(&ctx);

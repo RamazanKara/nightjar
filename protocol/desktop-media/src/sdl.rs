@@ -73,15 +73,41 @@ pub struct ScrollAxisLock {
     axis: ScrollAxis,
     cross_accum: f32,
     last: Option<std::time::Instant>,
+    /// What a trackpad's turn is multiplied with ([`Self::for_host`]); None leaves it.
+    trackpad: Option<f32>,
 }
 
+/// SDL counts ten points of a trackpad's scroll as one notch on macOS.
+const TRACKPAD_POINTS_PER_NOTCH: f32 = 10.0;
+
 impl ScrollAxisLock {
+    /// For a host that scrolls `points_per_notch` points of its screen for one notch
+    /// (`ScrollPointsPerNotch`, -1 where it does not say). On a Mac, a trackpad then scrolls the
+    /// page there as far as it scrolls one here, instead of a multiple of it in jumps of several
+    /// points; a mouse wheel's whole notches stay as they are.
+    pub fn for_host(points_per_notch: i32) -> Self {
+        Self {
+            trackpad: (cfg!(target_os = "macos") && points_per_notch > 0)
+                .then(|| TRACKPAD_POINTS_PER_NOTCH / points_per_notch as f32),
+            ..Self::default()
+        }
+    }
+
     const GESTURE_GAP: std::time::Duration = std::time::Duration::from_millis(150);
     const DOMINANCE_RATIO: f32 = 2.0;
     const UNLOCK_CROSS_NOTCHES: f32 = 0.5;
 
     /// Filters a wheel turn `(x, y)` in SDL notch units at timestamp `now`.
-    pub fn filter(&mut self, (x, y): (f32, f32), now: std::time::Instant) -> (f32, f32) {
+    pub fn filter(&mut self, turn: (f32, f32), now: std::time::Instant) -> (f32, f32) {
+        let (x, y) = self.lock_axis(turn, now);
+        match self.trackpad {
+            // Only a trackpad's fractions decide an axis.
+            Some(scale) if self.axis != ScrollAxis::Undecided => (x * scale, y * scale),
+            _ => (x, y),
+        }
+    }
+
+    fn lock_axis(&mut self, (x, y): (f32, f32), now: std::time::Instant) -> (f32, f32) {
         let x = if x.is_finite() { x } else { 0.0 };
         let y = if y.is_finite() { y } else { 0.0 };
         if x == 0.0 && y == 0.0 {
