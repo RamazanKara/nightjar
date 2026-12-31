@@ -159,8 +159,12 @@ public class PairAgainTest {
         }
 
         ComputerDetails away() {
-            ComputerDetails polled = binder.pollComputerNow("tower");
-            assertNotNull(polled);
+            ComputerDetails polled = null;
+            // One check alone does not call a PC offline.
+            for (int i = 0; i < 6 && (polled == null || polled.state != ComputerDetails.State.OFFLINE); i++) {
+                polled = binder.pollComputerNow("tower");
+                assertNotNull(polled);
+            }
             assertEquals(ComputerDetails.State.OFFLINE, polled.state);
             assertTrue(polled.anotherCertificate);
             return polled;
