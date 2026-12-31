@@ -582,6 +582,16 @@ mod mac {
         const MOVED: usize = 5;
         let window = Window::new();
 
+        // The first key and the first move load parts of AppKit, on a slow Mac for longer than the
+        // wait measured below.
+        window.key(DOWN, F13, 0);
+        window.mouse(MOVED, Point(320.0, 180.0));
+        window.key(UP, F13, 0);
+        window.key(DOWN, F14, 0);
+        window.wait(true, 5_000);
+        assert_eq!(seen(), [(DOWN, F13), (MOVED, 0), (UP, F13)]);
+        assert_eq!(window.left(), [(DOWN, F14)]);
+
         // In order, past the system's event, up to one that is the main loop's.
         window.key(DOWN, F13, 0);
         window.other(14);
