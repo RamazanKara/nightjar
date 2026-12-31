@@ -193,6 +193,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["control_center_favorites"],
         &["control_center_scale"],
         &["controller_audio"],
+        &["usb_ask"],
         &["usb_auto_forwarding"],
     ],
     // Mouse & keyboard: pointer, touchpad and keyboard rows.
@@ -1678,7 +1679,13 @@ impl Launcher {
             self.hdr_display = ctx.hdr_display;
             self.settings_view.hdr_probed = ctx.hdr_probed;
 
-            if searching && !profile_result && rows.found.iter().sum::<usize>() == 0 {
+            // Nothing lends a USB device from here: said to whoever looks for it.
+            let looks_for_usb = searching
+                && (self.tv || !crate::device::HAS_USB_DEVICES)
+                && choices::looks_for_usb_devices(&rows.query);
+            if looks_for_usb {
+                choices::usb_devices_elsewhere(ui);
+            } else if searching && !profile_result && rows.found.iter().sum::<usize>() == 0 {
                 instead = no_results(ui, self.settings_view.query.trim());
             } else if listing && !searching && rows.drawn.is_empty() {
                 nothing_customized(ui, layered);

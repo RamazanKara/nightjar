@@ -481,6 +481,8 @@ impl App {
             }
             Command::InstallUpdate { host } => self.hosts.install_update(host),
             Command::SetUpUsb { host } => self.hosts.set_up_usb(host),
+            Command::LookAtUsb => self.look_at_usb(),
+            Command::PrepareUsb { at } => self.prepare_usb(at),
             Command::GiveUsbDevicesBack => {
                 #[cfg(windows)]
                 nightjar_desktop_media::usb_windows::give_back_in_background();

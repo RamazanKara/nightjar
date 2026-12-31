@@ -286,6 +286,12 @@ public final class NightjarInputJni {
      */
     public static native String wheelCall(String request);
 
+    /**
+     * One JSON request about the USB devices plugged in here (nightjar-policy's {@code usb_devices::json}), answered with
+     * one entry for each; {@link com.limelight.binding.usb.UsbTable} asks.
+     */
+    public static native String usbDevicesCall(String request);
+
     public static native int guideHoldStep(int stateBits, int op, long holdMs, boolean repeat);
 
     public static native void usbGuideHoldStep(

@@ -160,7 +160,7 @@ impl Usbipd for Cli {
 fn journal_and_cli() -> Result<Option<(Journal, Cli)>, String> {
     let journal = Journal::real()?;
     if !journal.path().exists() { return Ok(None); }
-    let cli = Cli::find().ok_or_else(|| tr("usbipd-win isn’t installed. Install it, then press Refresh.").to_owned())?;
+    let cli = Cli::find().ok_or_else(|| tr("Install the free program usbipd-win on this computer. Windows keeps its own driver for the device then.").to_owned())?;
     Ok(Some((journal, cli)))
 }
 

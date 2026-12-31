@@ -1342,7 +1342,7 @@ impl App {
 
     /// Whether the player is just in the launcher: nothing streams, starts, ends or waits, nothing
     /// was opened from outside for one stream, and an answer can be saved.
-    fn launcher_idle_for_question(&mut self) -> bool {
+    pub(super) fn launcher_idle_for_question(&mut self) -> bool {
         self.streaming.is_none()
             && self.split.is_none()
             && !self.start_waits()
@@ -1437,6 +1437,7 @@ impl App {
                 _ => {}
             }
         }
+        state_changed |= self.usb_launcher_step();
         #[cfg(target_os = "linux")]
         self.apply_renderer_choice();
         #[cfg(any(target_os = "linux", target_os = "tvos"))]
@@ -2393,6 +2394,8 @@ impl App {
         if matches!(self.launcher.dialog, Dialog::ColorLut) {
             self.sync_color_lut_status();
         }
+        let hosts_view = self.hosts.ui_view();
+        self.usb_ask(&hosts_view);
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
         let launcher = &mut self.launcher;
@@ -2406,7 +2409,6 @@ impl App {
         {
             launcher.returned_to_launcher();
         }
-        let hosts_view = self.hosts.ui_view();
         let pads_view = self.pads.view();
         let rumble_map = self.pads.rumble_support_map();
         if launcher.pad_rumble_support != rumble_map {

@@ -93,6 +93,7 @@ fn shoot(
     }
     demo.settle(&ctx);
     paint(&ctx, &mut demo).save(&dir.join(format!("{name}.png")));
+    crate::ui::tests::usb_devices_tests::write_edges(&ctx, &dir.join(format!("{name}.edges.txt")));
     theme::own_palette();
 }
 
@@ -203,6 +204,53 @@ fn control_center_screenshots() {
         demo.on(ctx, Module::Pc);
         demo.sub_page = Some("Shortcuts");
     });
+}
+
+/// The page "USB devices" during a stream, the question over it, and the notice of a device on the PC.
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn usb_screenshots() {
+    use Lang::{De, En};
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
+    for (at, place) in [
+        ("desk", DESK),
+        ("deck", DECK),
+        ("compact", COMPACT),
+        ("tv", TV),
+    ] {
+        for lang in [En, De] {
+            for page in ["center", "question", "notice"] {
+                let name = format!("usb-{page}-{at}-{}", if lang == En { "en" } else { "de" });
+                shoot(
+                    &dir,
+                    &name,
+                    place,
+                    Look::Night,
+                    page != "center",
+                    |demo, ctx| {
+                        demo.lang = Some(lang);
+                        crate::strings::with_lang(lang, || match page {
+                            "center" => {
+                                demo.usb_list = crate::ui::usb_devices::demo_playing();
+                                demo.on(ctx, Module::Controller);
+                                demo.sub_page = Some(tr("USB devices"));
+                            }
+                            "question" => demo.usb_question = true,
+                            _ => {
+                                demo.toast = Some(crate::strings::trf(
+                                    "{} is on the PC",
+                                    &[&"Logitech G29"],
+                                ));
+                            }
+                        });
+                    },
+                );
+            }
+        }
+    }
 }
 
 #[test]

@@ -43,7 +43,7 @@ final class GameBackground {
                 && game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction()
                 && !game.app.isSmallStreamInputOnly() && !(game instanceof GameSplitSide)
                 && !DualScreen.isSecond(game.getIntent()) && game.prefConfig != null && !game.prefConfig.dualScreen
-                && game.externalPresentation == null && !game.outputSwitchPending && game.usbForwarding == null
+                && game.externalPresentation == null && !game.outputSwitchPending && (game.usbForwarding == null || !game.usbForwarding.busy())
                 && !PinGate.lockOn(game);
     }
 

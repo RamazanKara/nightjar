@@ -65,6 +65,7 @@ mod store_badges;
 pub mod stream_hud;
 pub mod transition;
 mod types;
+pub mod usb_devices;
 mod wheel_page;
 mod widgets;
 pub mod work;
@@ -142,6 +143,8 @@ pub struct Launcher {
     pub profiles: Profiles,
     /// The split screen setup page's choices, kept while Nightjar runs.
     pub split_draft: split_screen::SplitDraft,
+    /// The USB devices plugged in here.
+    pub usb: usb_devices::UsbDevices,
     /// The setup page's row whose choices are open, and the side the focus was last on.
     split_pick: Option<split_screen::Pick>,
     split_pick_opened: bool,
@@ -601,6 +604,7 @@ impl Launcher {
             home_ready: false,
             no_pcs: false,
             split_draft: Default::default(),
+            usb: Default::default(),
             split_pick: None,
             split_pick_opened: false,
             split_query: String::new(),
@@ -1092,6 +1096,9 @@ impl Launcher {
                                     self.host_details(ui, &view, id, &mut commands)
                                 }
                                 Screen::Files(id) => self.files_page(ui, &view, id, &mut commands),
+                                Screen::UsbDevices(id) => {
+                                    self.usb_page(ui, &view, id, &mut commands)
+                                }
                                 Screen::Profiles => self.profiles_page(ui, &mut commands),
                                 Screen::Controllers => {
                                     self.controllers_page(ui, view.pads, &mut commands)

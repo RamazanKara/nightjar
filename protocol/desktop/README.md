@@ -299,7 +299,7 @@ Everything below works on Windows and Linux unless a platform is named; the [mac
 
 **Sharing**
 
-- Clipboard sync, file transfer, shared folders and USB forwarding on hosts that offer them (see [sharing](../../docs/sharing.md)). On Windows, **Forward with usbipd-win** forwards a device another driver holds while Windows keeps its driver; on Linux, a device your user may not open goes through Linux's own USB/IP server after a password prompt; on macOS, a device that macOS keeps for its own driver (a joystick, a gamepad) is taken from it after an administrator password prompt, which comes up by itself for a device with **Automatic** ticked, and given back when it is detached. A controller forwarded to the PC is not also read as a gamepad here.
+- Clipboard sync, file transfer, shared folders and USB forwarding on hosts that offer them (see [sharing](../../docs/sharing.md)). On Windows, a device another driver holds goes through usbipd-win, and Windows keeps its driver; on Linux, a device your user may not open goes through Linux's own USB/IP server after a password prompt; on macOS, a device that macOS keeps for its own driver (a joystick, a gamepad) is taken from it after an administrator password prompt, which comes up by itself for a device that comes along, and given back when it is detached. A controller forwarded to the PC is not also read as a gamepad here.
 
 **Network and quality**
 

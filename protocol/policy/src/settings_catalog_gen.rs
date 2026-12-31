@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 240;
+pub const ANDROID_SETTING_COUNT: usize = 241;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 218;
+pub const DESKTOP_SETTING_COUNT: usize = 219;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -678,6 +678,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         scope: "global",
     },
     SharedSetting {
+        android_key: "checkbox_usb_ask",
+        desktop_key: "usb_ask",
+        tier: "main",
+        scope: "global",
+    },
+    SharedSetting {
         android_key: "checkbox_usb_auto_forwarding",
         desktop_key: "usb_auto_forwarding",
         tier: "more",
@@ -1141,6 +1147,7 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         "checkbox_usb_dualsense_haptics",
         &["ps5 controller", "adaptive triggers", "controller speaker"],
     ),
+    ("checkbox_usb_ask", &["steering wheel", "racing wheel", "flight stick", "usb passthrough"]),
     (
         "checkbox_usb_auto_forwarding",
         &["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"],
@@ -1311,6 +1318,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["away from home", "remote access", "vpn", "port forwarding", "outside network"],
     ),
     ("wake_on_lan", &["wake up pc", "turn on pc", "magic packet", "start computer", "sleeping pc"]),
+    ("usb_ask", &["steering wheel", "racing wheel", "flight stick", "usb passthrough"]),
     (
         "usb_auto_forwarding",
         &["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"],

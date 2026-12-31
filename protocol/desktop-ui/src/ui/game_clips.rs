@@ -116,6 +116,7 @@ impl Launcher {
             | Screen::HostDetails(host)
             | Screen::Apps(host)
             | Screen::Files(host)
+            | Screen::UsbDevices(host)
             | Screen::HostSettings(host)
             | Screen::AppSettings(host) => Some(host),
             _ => None,

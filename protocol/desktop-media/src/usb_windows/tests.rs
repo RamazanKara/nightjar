@@ -867,7 +867,7 @@ fn unattended_open_imports_already_shared_device_and_refuses_unshared_without_pr
     let fake = Arc::new(Fake::with(vec![listed(DUALSENSE, Some("1-3"), None)]));
     let before = crate::usb::password_failures();
     let err = open_with_for(fake.clone(), journal.clone(), LOOPBACK, &picked(), false).unwrap_err();
-    assert!(err.contains("usbipd bind"), "{err}");
+    assert!(err.contains("administrator rights"), "{err}");
     assert_eq!(crate::usb::password_failures(), before + 1);
     assert_eq!(
         fake.calls(),

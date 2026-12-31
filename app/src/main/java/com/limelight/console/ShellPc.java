@@ -39,6 +39,12 @@ public final class ShellPc {
         return uuid == null ? null : new ShellPc(uuid, saved.getString(NAME, ""), false);
     }
 
+    /** The UUID of the PC to name now, for a page without one of its own; null for none. */
+    public static String uuid(Context context) {
+        ShellPc now = shown(context);
+        return now == null ? null : now.uuid;
+    }
+
     /** What stands behind the picker. */
     static List<HostSheet.Row> rows() {
         return rows;

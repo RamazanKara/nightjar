@@ -9,7 +9,14 @@ impl Launcher {
         let (count, focused) = match self.screen {
             Screen::AllGames => self.all_games_named(ctx, view),
             Screen::Apps(id) if self.work_host != Some(id) => self.apps_named(view, id),
-            Screen::Files(id) => {
+            // Beside the back link's words the PC would stand there twice.
+            Screen::UsbDevices(_) if Form::of(ctx) != Form::Phone => {
+                return Some(PageName {
+                    title,
+                    ..Default::default()
+                });
+            }
+            Screen::Files(id) | Screen::UsbDevices(id) => {
                 let pc = view.hosts.get(id).map(|h| h.display_name().to_owned());
                 return Some(PageName {
                     over: pc,
@@ -75,6 +82,7 @@ impl Launcher {
             Screen::Apps(id) if self.work_host == Some(id) => "",
             Screen::Apps(id) | Screen::HostDetails(id) => pc(id),
             Screen::Files(_) => tr("Files"),
+            Screen::UsbDevices(_) => tr("USB devices"),
             Screen::HostSettings(_) | Screen::AppSettings(_) | Screen::ProfileSettings(_) => {
                 &self.edit_name
             }

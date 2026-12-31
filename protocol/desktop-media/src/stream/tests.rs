@@ -1282,6 +1282,20 @@ fn overlay_capture_state_releases_and_restores_across_radial_wheel_and_nested_me
 }
 
 #[test]
+fn the_question_about_a_usb_device_gives_the_mouse_back_with_its_answer() {
+    let mut state = OverlayCaptureState::default();
+    assert_eq!(state.set_question(true, true, false), Some(false));
+    assert_eq!(state.set_question(true, false, false), None);
+    assert_eq!(state.set_question(false, false, false), Some(true));
+
+    // The Control Center opened from it keeps the mouse until it closes too.
+    assert_eq!(state.set_question(true, true, false), Some(false));
+    assert_eq!(state.set_menu(true, false, false), Some(false));
+    assert_eq!(state.set_question(false, false, false), Some(false));
+    assert_eq!(state.set_menu(false, false, false), Some(true));
+}
+
+#[test]
 fn passive_overlay_updates_ride_incoming_pictures_with_idle_fallback() {
     let start = Instant::now();
     let mut pending = None;

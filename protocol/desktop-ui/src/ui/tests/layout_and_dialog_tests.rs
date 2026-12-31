@@ -365,7 +365,9 @@ fn every_option_is_reachable_with_the_keyboard() {
                 HostOption::UpdateHost => {
                     matches!(&f.l.dialog, Dialog::ConfirmUpdate { version, .. } if version == "3.4.0")
                 }
-                HostOption::SetUpUsb => matches!(f.l.dialog, Dialog::ConfirmUsbSetup { .. }),
+                HostOption::UsbDevices => {
+                    matches!(f.l.screen, Screen::UsbDevices(_)) && f.no_dialog()
+                }
                 HostOption::PairAnother => {
                     matches!(&f.l.dialog, Dialog::PairRequests { only: Some(_) })
                 }
@@ -409,7 +411,7 @@ fn every_option_is_reachable_with_the_keyboard() {
         RestartPc,
         ShutDownPc,
         UpdateHost,
-        SetUpUsb,
+        UsbDevices,
         PairAnother,
         Files,
         Settings,

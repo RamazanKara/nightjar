@@ -194,6 +194,8 @@ pub(super) struct Host<'a> {
     pub(super) split_add: Option<&'a mut ui::split_screen::AddView>,
     /// What split screen's row asked for this frame.
     pub(super) split_action: &'a mut Option<ui::split_screen::CardAction>,
+    /// What is plugged in here (`app::usb_plugged`).
+    pub(super) usb: &'a crate::app::usb_plugged::OverStream,
     /// The page to show from the next frame on.
     pub(super) next: Option<stream_menu::Page>,
     /// The module to turn to.
@@ -276,7 +278,8 @@ impl Controls<'_> {
                 // A pointer activation does not give the card keyboard focus. Remember the
                 // actual opener before the drawer falls back to focusing the active tab.
                 if let Some(Chosen::Tile(
-                    id @ ("shortcuts" | "server_commands" | "native_page" | "party_mix"),
+                    id @ ("shortcuts" | "server_commands" | "native_page" | "party_mix"
+                    | "usb_devices"),
                 )) = chosen
                 {
                     ui.ctx()
@@ -317,7 +320,7 @@ impl Controls<'_> {
                 Edited::Cancel => Choice::Open(Page::Shortcuts),
             },
             Page::Commands => self.commands(ui, focus_first),
-            Page::PartyAudio | Page::Overlay => Choice::Stay,
+            Page::PartyAudio | Page::Overlay | Page::UsbDevices => Choice::Stay,
         }
     }
 
@@ -412,6 +415,10 @@ impl Host<'_> {
             self.party_audio(ui, input.focus_first);
         } else if *input.page == Page::Overlay {
             self.overlay_diagnostics(ui);
+        } else if *input.page == Page::UsbDevices
+            && let Some(panel) = self.s.usb.as_mut()
+        {
+            self.usb.page(ui, panel, input.focus_first);
         }
         if on_module && tab == Module::Quick {
             self.news(ui);
@@ -863,6 +870,9 @@ impl Host<'_> {
                     self.ctx
                         .memory_mut(|m| m.surrender_focus(m.focused().unwrap_or(egui::Id::NULL)));
                 }
+                "usb_devices" if s.usb.is_some() => {
+                    self.next = Some(stream_menu::Page::UsbDevices);
+                }
                 "usb_devices" => self.select = Some(Module::Controller),
                 "native_page" => *self.session_page_requested = true,
                 "reconnect" => reconnect(s),
@@ -1208,19 +1218,10 @@ impl Host<'_> {
                 );
             }
             "usb_devices" => {
-                if let Some(panel) = s.usb.as_mut() {
-                    // Devices usbipd-win still lends since Nightjar closed show without opening the fold.
-                    let (left, giving_back) = panel.usbipd_left();
-                    if nightjar_desktop_ui::stream_overlay_widgets::usb_leftover_notice(
-                        ui,
-                        left,
-                        giving_back,
-                    ) {
-                        panel.give_back_usbipd();
+                if s.usb.is_some() {
+                    if menu_style::opens(ui, tr("USB devices"), None).clicked() {
+                        self.next = Some(Page::UsbDevices);
                     }
-                    menu_style::fold(ui, "usb", tr("USB devices"), |ui| {
-                        show_usb_section(ui, panel)
-                    });
                 } else if let Some(why) = s.usb_refused {
                     // Why there are no devices shows without opening anything.
                     nightjar_desktop_ui::stream_overlay_widgets::usb_show_refusal(ui, why);
@@ -1491,77 +1492,6 @@ fn show_guests_section(ui: &mut egui::Ui, s: &mut Streaming) {
             GuestUiAction::CreateInvite => s.create_invite(),
             GuestUiAction::ResetInvite => s.reset_invite(),
             GuestUiAction::Toast(msg) => s.show_toast(tr(msg)),
-        }
-    }
-}
-
-fn show_usb_section(ui: &mut egui::Ui, panel: &mut usb::Panel) {
-    use nightjar_desktop_ui::stream_overlay_widgets::{
-        UsbDeviceView, UsbFailedAttachment, UsbPanelView, UsbUiAction, usb_show,
-    };
-    if let Some(failed) = panel.take_opening_failed() {
-        panel.error = Some(failed);
-    }
-    let local = panel.local().to_vec();
-    let attachments = panel.attachments();
-    let devices = local
-        .iter()
-        .map(|d| UsbDeviceView {
-            busid: d.busid.clone(),
-            vid: d.vid,
-            pid: d.pid,
-            name: d.name.clone(),
-            blocked_message: usb::blocked_message(d),
-            usbipd: d.usbipd.available(),
-            can_auto: panel.auto_enabled && d.can_auto(panel.is_auto(d)),
-            auto_on: panel.is_auto(d),
-            ignored: panel.is_ignored(d),
-            opening: panel.is_opening(d),
-            active: panel
-                .active(d)
-                .map(|a| (a.request_id, usb::phase_label(&a.phase))),
-        })
-        .collect();
-    let mut shown = std::collections::HashSet::new();
-    let mut failed_attachments = Vec::new();
-    for attachment in attachments.iter().rev() {
-        if attachment.is_active()
-            || !usb::phase_failed(&attachment.phase)
-            || !shown.insert(attachment.busid.clone())
-            || panel.active_busid(&attachment.busid)
-        {
-            continue;
-        }
-        failed_attachments.push(UsbFailedAttachment {
-            busid: attachment.busid.clone(),
-            name: attachment.name.clone(),
-            phase_label: usb::phase_label(&attachment.phase),
-        });
-    }
-    let (helper_installed, helper_removing) = panel.helper_installed();
-    let view = UsbPanelView {
-        devices,
-        failed_attachments,
-        error: panel.error.clone(),
-        // Above the fold, where it shows without opening it.
-        usbipd_left: 0,
-        usbipd_giving_back: false,
-        helper_installed,
-        helper_removing,
-    };
-    for action in usb_show(ui, &view) {
-        match action {
-            UsbUiAction::Refresh => {
-                panel.error = None;
-                panel.refresh();
-            }
-            UsbUiAction::Attach(busid) => panel.attach_busid(&busid),
-            UsbUiAction::AttachUsbipd(busid) => panel.attach_usbipd_busid(&busid),
-            UsbUiAction::Detach(id) => panel.detach(id),
-            UsbUiAction::SetAuto(busid, on) => panel.set_auto_busid(&busid, on),
-            UsbUiAction::SetIgnored(busid, on) => panel.set_ignored_busid(&busid, on),
-            UsbUiAction::GiveBackUsbipd => panel.give_back_usbipd(),
-            UsbUiAction::RemoveHelper => panel.remove_helper(),
         }
     }
 }

@@ -1248,6 +1248,8 @@ fn the_demo_library_reaches_every_page() {
             Page::AppsEmpty => Screen::Apps(f.hosts.list[1].id),
             Page::Pc => Screen::HostDetails(pc),
             Page::Files => Screen::Files(pc),
+            Page::Usb => Screen::UsbDevices(pc),
+            Page::UsbQuestion(_) => Screen::Home,
             Page::Settings => Screen::Settings,
             Page::PcSettings => Screen::HostSettings(pc),
             Page::GameSettings => Screen::AppSettings(pc),

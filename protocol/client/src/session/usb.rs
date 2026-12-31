@@ -18,4 +18,10 @@ impl Session {
         let control = self.control().clone();
         Forwarder::for_host(host, move |message| control.send(message), changed)
     }
+
+    /// This session goes on with the devices `forwarder` attached before the launch.
+    pub fn take_over_usb(&self, forwarder: &Forwarder) {
+        let control = self.control().clone();
+        forwarder.join(move |message| control.send(message));
+    }
 }

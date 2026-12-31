@@ -386,6 +386,12 @@ pub enum Command {
         app: u32,
     },
     SaveSettings,
+    /// Look at the USB devices plugged in here again.
+    LookAtUsb,
+    /// macOS: have the system allow the device at this port now, before it is needed in a stream.
+    PrepareUsb {
+        at: String,
+    },
     CancelConnect,
     /// The first run: start looking for PCs on the network again, after it could not start.
     SearchAgain,
@@ -472,6 +478,8 @@ pub enum Screen {
     HostDetails(u64),
     /// A PC's transfer folder: send, list, download (Experimental).
     Files(u64),
+    /// The USB devices plugged in here, for a PC (`usb_devices`).
+    UsbDevices(u64),
     Settings,
     HostSettings(u64),
     AppSettings(u64),
@@ -506,6 +514,7 @@ impl Screen {
             | Self::Apps(_)
             | Self::HostDetails(_)
             | Self::Files(_)
+            | Self::UsbDevices(_)
             | Self::HostSettings(_)
             | Self::AppSettings(_) => Self::Hosts,
             Self::Settings
@@ -538,6 +547,7 @@ impl Screen {
             | Self::Apps(_)
             | Self::HostDetails(_)
             | Self::Files(_)
+            | Self::UsbDevices(_)
             | Self::Settings
             | Self::AppSettings(_)
             | Self::ProfileSettings(_)
@@ -659,6 +669,8 @@ pub enum Dialog {
         passphrase: String,
         error: Option<String>,
     },
+    /// A USB device was plugged in, or needs an answer (`usb_devices`).
+    UsbQuestion(super::usb_devices::Question),
     Message {
         title: String,
         body: String,

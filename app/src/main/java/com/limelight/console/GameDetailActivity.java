@@ -237,8 +237,21 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
      */
     @Override
     protected boolean holdsForm() {
+        return startsOrWakes() || usbQuestions.isOpen();
+    }
+
+    private boolean startsOrWakes() {
         return auto != Auto.OFF || playWhenReady || isWakeWaiting();
     }
+
+    /** A start or a wake under way has the page to itself. */
+    private final com.limelight.computers.UsbQuestions usbQuestions = com.limelight.computers.UsbQuestions.on(this,
+            new com.limelight.computers.UsbQuestions.Page() {
+                @Override public com.limelight.computers.ComputerManagerService.ComputerManagerBinder binder() {
+                    return feed == null || openedByLink || startsOrWakes() ? null : feed.binder();
+                }
+                @Override public String pc() { return hostUuid; }
+            }, this::followTurnSoon);
 
     boolean isWakeWaiting() {
         return waker != null && waker.isWaiting();

@@ -878,6 +878,11 @@
             android:dialogMessage="@string/summary_usb_switch_pro"
             android:defaultValue="false" />
         <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_usb_ask"
+            android:title="@string/title_usb_ask"
+            android:dialogMessage="@string/summary_usb_ask"
+            android:defaultValue="true" />
+        <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_usb_auto_forwarding"
             android:title="@string/title_usb_auto_forwarding"
             android:dialogMessage="@string/summary_usb_auto_forwarding"

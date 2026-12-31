@@ -1154,6 +1154,7 @@ impl App {
         self.follow_steam_overlay();
         // Split screen: the other side runs on, and the keyboard's side presents.
         self.split_step();
+        self.usb_stream_step();
         let window = self.window;
         let renderer = self.renderer;
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -1952,7 +1953,8 @@ impl App {
         streaming.set_interactive_hud_visible(
             overlay.pc_keyboard.visible
                 || overlay.radial_wheel.is_overlay_visible()
-                || overlay.split_panel_shown(),
+                || overlay.split_panel_shown()
+                || overlay.usb.asks(),
             overlay.agent_banner_visible(),
         );
         overlay.magnifier.follow(streaming, window);
@@ -2757,6 +2759,9 @@ impl App {
             .is_some_and(|(streaming, _)| streaming.menu_visible)
             && self.dispatch_stream_menu(event, kind, key_action, repeat)
         {
+            return;
+        }
+        if key_action.is_none() && self.usb_question_event(event, kind) {
             return;
         }
         if key_action == Some(Action::PcKeyboard) && !repeat {

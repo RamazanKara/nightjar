@@ -120,6 +120,11 @@ impl Navigation {
         self.page = next;
     }
 
+    /// The list of USB devices, where a question about one leads.
+    pub(crate) fn show_usb(&mut self, ctx: &egui::Context) {
+        self.change(ctx, Page::UsbDevices);
+    }
+
     /// A shortcut can open a particular module without first visiting More.
     pub(crate) fn select(&mut self, ctx: &egui::Context, module: Module) {
         self.center.select(ctx, module);
@@ -595,6 +600,7 @@ pub(crate) fn show(
         split_card: overlay.split_card.as_ref(),
         split_add: overlay.split_add.as_mut(),
         split_action: &mut overlay.split_action,
+        usb: &overlay.usb,
         next: None,
         select: None,
         shortcuts_changed: false,

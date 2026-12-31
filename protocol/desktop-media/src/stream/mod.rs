@@ -1307,6 +1307,18 @@ impl Streaming {
         }
     }
 
+    /// The question about a USB device is up over the picture: the pointer and the keyboard answer it,
+    /// and go back to the PC with it. Controllers play on.
+    pub fn set_question_open(&mut self, window: *mut SDL_Window, open: bool) {
+        let target = self
+            .overlay_capture
+            .set_question(open, self.captured, self.curtain_down());
+        if let Some(target) = target {
+            self.raise_all_keys();
+            self.set_capture(window, target);
+        }
+    }
+
     /// Whether the Hold-Start radial quick wheel or disconnect countdown overlay is open.
     pub fn is_radial_wheel_open(&self) -> bool {
         self.radial_wheel_visible

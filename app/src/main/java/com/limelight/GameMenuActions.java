@@ -101,6 +101,7 @@ final class GameMenuActions {
             });
             return;
         }
+        game.usb.giveWay();
         game.keyboardInput.hidePcKeyboard();
         game.keyboardInput.hideKeyboardOverlay();
         game.radialWheel.dismiss(true);
@@ -491,7 +492,7 @@ final class GameMenuActions {
         options.nativeHostControl = game.conn.hasNativeHostControl();
         options.nativeRestorePc = game.conn.offersRestorePc();
         options.hostMenu = game.conn.hasNativeCouchMenu();
-        options.usbForwarding = hostActions.showsUsbDevices();
+        options.usbForwarding = game.usb.listed();
         options.imageClipboard = game.conn.hasImageClipboard();
         options.sessionGuests = game.streamGuests != null && game.streamGuests.manages();
         options.microphoneOffered = game.conn.getMicrophoneStatus().canMute();
@@ -725,7 +726,7 @@ final class GameMenuActions {
             case SERVER_COMMANDS: action = () -> showServerCommands(details); break;
             case CLIPBOARD_SEND: action = () -> transferClipboard(true); break;
             case CLIPBOARD_RECEIVE: action = () -> transferClipboard(false); break;
-            case USB_DEVICES: action = hostActions::showUsbDevices; break;
+            case USB_DEVICES: action = game.usb::showDevices; break;
             case CONTROLLER_SETTINGS: action = hostActions::showControllerSettings; break;
             case GUESTS: action = () -> { if (game.streamGuests != null) game.streamGuests.showGuests(); }; break;
             case FILES: action = hostActions::showFiles; break;
@@ -878,10 +879,6 @@ final class GameMenuActions {
     void showMicrophoneNotice() { hostActions.showMicrophoneNotice(); }
 
     String wifiText(long stallPeriodMs) { return hostActions.wifiText(stallPeriodMs); }
-
-    com.limelight.binding.usb.UsbForwarding usbForwarding() { return hostActions.usbForwarding(); }
-
-    void startUsbAutoForwarding() { hostActions.startUsbAutoForwarding(); }
 
     void transferClipboard(boolean send) { hostActions.transferClipboard(send); }
 

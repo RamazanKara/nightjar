@@ -1,14 +1,12 @@
 package com.limelight.computers;
 
 import android.app.Activity;
-import android.content.pm.PackageManager;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.grid.PcGridAdapter;
 import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.KnownUpdates;
-import com.limelight.nativeapi.NativeCapabilities;
 import com.limelight.nativeapi.UsbHostState;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostCapabilities;
@@ -67,7 +65,7 @@ public final class HostMenu {
 
     public static final int HIDE_DEVICE = 31;
     public static final int UNHIDE_DEVICE = 32;
-    public static final int SET_UP_USB = 33;
+    public static final int USB_DEVICES = 33;
 
     private final Activity activity;
     private final ActionSheet sheet;
@@ -105,7 +103,6 @@ public final class HostMenu {
         boolean address = details.knownAddresses().size() > 1 || details.pinnedAddress != null;
         boolean webUi = offersWebUi(details, state);
         boolean update = updateOffer(details, caps) != null;
-        UsbHostState usb = usbSetup(activity, details, state);
 
         if (running) {
             primary(RESUME, R.drawable.ic_play, runningGame != null
@@ -145,6 +142,12 @@ public final class HostMenu {
         if (offersDvrClips(details, state)) {
             action(DVR_CLIPS, R.drawable.ic_video, R.string.dvr_clips_title);
         }
+        UsbHostState usb = usbDevices(activity, details, state);
+        if (usb != null) {
+            String label = activity.getString(R.string.stream_usb_devices);
+            choose(usb.waitsFor == 0 ? sheet.addAction(R.drawable.ic_usb, label)
+                    : sheet.addAction(R.drawable.ic_usb, label, activity.getString(usb.waitsFor)), USB_DEVICES);
+        }
         SleepEntry pairing = pairAnotherEntry(caps);
         if (pairing == SleepEntry.ENABLED) {
             action(PAIR_ANOTHER, R.drawable.ic_add, R.string.host_menu_pair_another);
@@ -154,7 +157,7 @@ public final class HostMenu {
         int detail = webUi ? R.string.host_feature_web_ui
                 : ready ? R.string.pcview_menu_unpair_pc : R.string.pcview_menu_delete_pc;
         page(R.drawable.ic_tune, R.string.host_menu_manage, summary(R.string.host_menu_rename, detail),
-                () -> manage(details.uuid, ready, ready && address, webUi, update, usb));
+                () -> manage(details.uuid, ready, ready && address, webUi, update));
         power(details, caps, webUi);
         if (running && details.canQuitGame()) {
             sheet.addDivider();
@@ -192,8 +195,7 @@ public final class HostMenu {
         }
     }
 
-    private void manage(String key, boolean ready, boolean address, boolean webUi, boolean update,
-                        UsbHostState usb) {
+    private void manage(String key, boolean ready, boolean address, boolean webUi, boolean update) {
         action(RENAME, R.drawable.ic_edit, R.string.host_menu_rename);
         if (activity instanceof com.limelight.PcView && key != null && !key.isEmpty()) {
             if (HiddenDevices.keys(activity).contains(key)) {
@@ -205,11 +207,6 @@ public final class HostMenu {
         if (address) action(CONNECTION_ADDRESS, R.drawable.ic_network, R.string.host_menu_connection_address);
         if (webUi) action(WEB_UI, R.drawable.ic_web, R.string.host_administration_menu);
         if (update) action(UPDATE_HOST, R.drawable.ic_download, R.string.host_menu_update);
-        if (usb != null) {
-            String label = activity.getString(R.string.usb_setup);
-            choose(usb.waitsFor == 0 ? sheet.addAction(R.drawable.ic_usb, label)
-                    : sheet.addAction(R.drawable.ic_usb, label, activity.getString(usb.waitsFor)), SET_UP_USB);
-        }
         sheet.addDivider();
         if (ready) {
             choose(sheet.addDestructiveAction(R.drawable.ic_unpair, activity.getString(R.string.pcview_menu_unpair_pc)), UNPAIR);
@@ -353,14 +350,12 @@ public final class HostMenu {
     }
 
     /**
-     * Set up USB devices: where a ready PC stands with them, as last read in this process. Null where nothing is
-     * missing or nothing this device could do about it, and on a device that has no USB devices to hand over.
+     * USB devices: where a ready PC stands with them, as last read in this process. Null from a PC that has nothing to say about
+     * them, and on a device that has no USB devices to hand over.
      */
-    static UsbHostState usbSetup(Activity activity, ComputerDetails details, PcGridAdapter.RowState state) {
+    static UsbHostState usbDevices(Activity activity, ComputerDetails details, PcGridAdapter.RowState state) {
         boolean ready = state == PcGridAdapter.RowState.RUNNING || state == PcGridAdapter.RowState.READY;
-        if (!ready || !activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)) return null;
-        NativeCapabilities known = NativeCapabilities.parseOptional(KnownCapabilities.of(details.uuid));
-        return known != null && known.usbState != null && known.usbState.inMenu() ? known.usbState : null;
+        return ready && UsbQuestions.hasUsb(activity) ? UsbHostState.known(details.uuid) : null;
     }
 
     /**

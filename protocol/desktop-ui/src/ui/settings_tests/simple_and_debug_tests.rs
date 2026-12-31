@@ -1158,13 +1158,13 @@ fn row_counts_at_defaults() {
 /// its keyboard, wheel, mouse and Steam Controller access, but no Fractional V-Sync or Native decoders. Three came with
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
-/// "Screen during a stream" show on all of them.
+/// "Screen during a stream" show on all of them, and so does "Ask about USB devices".
 const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    139
+    140
 } else if cfg!(windows) {
-    141
-} else {
     142
+} else {
+    143
 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it

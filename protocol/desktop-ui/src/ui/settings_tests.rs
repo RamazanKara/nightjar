@@ -936,6 +936,26 @@ fn the_search_finds_rows_in_every_section_and_says_when_nothing_matches() {
     );
 }
 
+/// A TV's app lends no USB devices, and says where that works to whoever looks for it.
+#[test]
+fn a_search_for_a_wheel_on_a_tv_says_where_it_works() {
+    let line = "Controllers work through the stream. For a wheel or stick, use Nightjar on a computer, Android or Android TV.";
+    let mut f = settings_with(Settings::default());
+    for (tv, query, said) in [
+        (true, "USB", true),
+        (true, "racing wheel", true),
+        (true, "zzzz", false),
+        (true, "volume", false),
+        (false, "USB", false),
+    ] {
+        f.l.tv = tv;
+        f.l.settings_view.query = query.into();
+        f.settle();
+        assert_eq!(shows(&f, line), said, "{query}: {:?}", f.drawn);
+        assert!(!said || !shows(&f, "Ask about USB devices"));
+    }
+}
+
 /// The rows are not offered in a Flatpak, on a phone or on a TV.
 #[test]
 fn client_command_rows_are_hidden_when_this_nightjar_does_not_offer_them() {

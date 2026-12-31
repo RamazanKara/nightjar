@@ -109,6 +109,13 @@ public final class KnownCapabilities {
         return entry == null || !entry.present ? null : entry.last;
     }
 
+    /** Every PC that was asked in this process, always in the same order. */
+    public static java.util.List<String> hosts() {
+        java.util.List<String> hosts = new java.util.ArrayList<>(byHost.keySet());
+        java.util.Collections.sort(hosts);
+        return hosts;
+    }
+
     /** Work requires a successful listing since the last disconnect or failed read. */
     public static String current(String hostUuid) {
         Read entry = hostUuid == null ? null : byHost.get(hostUuid);

@@ -69,10 +69,13 @@ pub enum Icon {
     SpeakerOff,
     Usb,
     Picture,
+    Wheel,
+    Stick,
+    FlashDrive,
 }
 
 /// How many icons there are: one place in [`flat`]'s cache for each.
-const COUNT: usize = Icon::Picture as usize + 1;
+const COUNT: usize = Icon::FlashDrive as usize + 1;
 
 /// The line's weight on the grid, a chevron's, and the thinnest a line gets on screen.
 const LINE: f32 = 1.75;
@@ -281,6 +284,18 @@ const fn drawing(icon: Icon) -> Drawing {
         // Android's ic_usb.
         Icon::Usb => lines(
             "M12 3v15M9.5 5.5 12 3l2.5 2.5M12 15 7 12v-1.5M12 13l5-3V8M15.5 5h3v3h-3ZM5.5 9a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
+        ),
+        Icon::Wheel => lines(
+            "M20.2 12a8.2 8.2 0 1 1-16.4 0a8.2 8.2 0 1 1 16.4 0ZM14.4 12a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 \
+             0ZM3.9 11.1h5.8M14.3 11.1h5.8M12 14.4v5.8",
+        ),
+        Icon::Stick => lines(
+            "M5 20h14M7 20v-2.4A1.6 1.6 0 0 1 8.6 16h6.8a1.6 1.6 0 0 1 1.6 1.6V20M12 16v-5M9.8 11V6a2.2 2.2 0 0 1 \
+             4.4 0v5ZM14.2 6.8h1.8",
+        ),
+        Icon::FlashDrive => lines(
+            "M8.9 9h6.2a1.9 1.9 0 0 1 1.9 1.9v7.2a1.9 1.9 0 0 1-1.9 1.9H8.9A1.9 1.9 0 0 1 7 18.1v-7.2A1.9 1.9 0 0 1 \
+             8.9 9ZM9.2 9V4h5.6v5",
         ),
         Icon::Picture => with_dots(
             "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM4.4 16.6l4.6-4.6 4 4 2.4-2.4 \
@@ -662,6 +677,9 @@ mod tests {
         Icon::SpeakerOff,
         Icon::Usb,
         Icon::Picture,
+        Icon::Wheel,
+        Icon::Stick,
+        Icon::FlashDrive,
     ];
 
     #[test]

@@ -106,6 +106,7 @@ impl Launcher {
             Screen::Apps(id)
             | Screen::HostDetails(id)
             | Screen::Files(id)
+            | Screen::UsbDevices(id)
             | Screen::HostSettings(id) => Some(id),
             Screen::Game { host, .. } => Some(host),
             Screen::Home => self.work_host,

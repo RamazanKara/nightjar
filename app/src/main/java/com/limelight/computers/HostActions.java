@@ -521,7 +521,10 @@ public final class HostActions {
     }
 
     private SleepFlow.Client nativeClient(ComputerDetails computer, ComputerManagerService.ComputerManagerBinder binder) {
-        final Context app = activity.getApplicationContext();
+        return nativeClient(activity.getApplicationContext(), computer, binder);
+    }
+
+    static SleepFlow.Client nativeClient(Context app, ComputerDetails computer, ComputerManagerService.ComputerManagerBinder binder) {
         return () -> {
             HostEndpoint endpoint = HostEndpoint.of(computer, binder.getUniqueId(),
                     PlatformBinding.getCryptoProvider(app));
@@ -681,7 +684,7 @@ public final class HostActions {
 
     /** Set up USB devices: asks first; a PC that waits for something else says for what. */
     public void setUpUsb(final ComputerDetails computer) {
-        UsbHostState state = HostMenu.usbSetup(activity, computer, PcGridAdapter.RowState.READY);
+        UsbHostState state = UsbHostState.known(computer.uuid);
         if (state != null && state != UsbHostState.NEEDS_SETUP) {
             showError(R.string.usb_setup, activity.getString(state.missing), null);
             return;

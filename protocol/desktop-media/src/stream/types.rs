@@ -150,6 +150,8 @@ pub struct LaunchPlan {
     /// automatic retries of the same start, and across split screen sides with the same layer
     /// and text.
     pub client_commands: Arc<crate::client_commands::ClientCommandSide>,
+    /// The USB devices plugged in here that come along, brought to the PC before the launch.
+    pub usb: crate::usb::Along,
 }
 
 /// What the Control Center says under a bitrate the player set ([`Streaming::start_bitrate`]).

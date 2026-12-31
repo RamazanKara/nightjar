@@ -535,6 +535,7 @@ final class GameStreamUiSetup {
                 game.getApplicationContext().createConfigurationContext(game.getResources().getConfiguration()),
                 new ComputerDetails.AddressTuple(host, port), httpsPort, uniqueId, config,
                 PlatformBinding.getCryptoProvider(game), serverCert);
+        game.conn.setBeforeLaunch(game.usb::bringAhead);
         game.conn.prefetch();
         // From here the stream (connecting) counts as active for the decoder benchmark's
         // deferral, and a call on this device gets the lifecycle's audio/mic watch.

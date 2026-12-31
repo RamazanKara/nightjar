@@ -27,12 +27,15 @@ use nightjar_core::http::{Availability, Feature, HostCapabilities, NativeCapabil
 use nightjar_core::usb::{AttachError, Attachment, Forwarder, Phase, UsbDevice, UsbReason, UsbState};
 #[cfg(any(windows, target_os = "linux"))]
 use rusb::TransferType;
+use nightjar_policy::usb_devices::{self, Answers, Kind, Stand};
 use rusb::UsbContext;
 
 use crate::strings::{en, tr, trf};
 use crate::usb_arbitration::is_known_controller_vendor;
 
+mod ahead;
 mod auto;
+pub mod plugged;
 mod winusb;
 
 // The devices themselves, through libusb: a crate of its own, which macOS's root helper is
@@ -40,6 +43,7 @@ mod winusb;
 pub use nightjar_desktop_usb::busid;
 use nightjar_desktop_usb::{iso, libusb, plugged_in};
 
+pub use ahead::{Along, Coming};
 pub use auto::auto_key;
 #[cfg(target_os = "macos")]
 pub(crate) use auto::note_password_asked;
@@ -140,20 +144,11 @@ pub struct Local {
     pub usbipd: UsbipdOffer,
 }
 
-impl Local {
-    /// Whether the stream controls should show the Automatic toggle for this device: direct
-    /// devices, devices already shared in usbipd-win (no administrator prompt needed), or any
-    /// device already on the automatic list so the user can untick it.
-    pub fn can_auto(&self, already_auto: bool) -> bool {
-        self.blocked.is_none() || self.usbipd.is_shared() || already_auto
-    }
-}
-
 /// Why `local` can't be forwarded as it is, with what usbipd-win would change about that.
 pub fn blocked_message(local: &Local) -> Option<String> {
     let blocked = local.blocked.as_ref()?.message();
     Some(match (&local.usbipd, local.blocked.as_ref()?) {
-        (UsbipdOffer::NotInstalled, _) => format!("{blocked} {}", tr("Or install usbipd-win, then press Refresh, to forward it while Windows keeps its own driver.")),
+        (UsbipdOffer::NotInstalled, _) => format!("{blocked} {}", tr("Install the free program usbipd-win on this computer. Windows keeps its own driver for the device then.")),
         (UsbipdOffer::Ready | UsbipdOffer::Shared, Blocked::NoWinUsb(driver)) => trf("Another driver has this device ({}). Forward it with usbipd-win, which leaves that driver on it, or install WinUSB for it.", &[driver]),
         _ => blocked,
     })
@@ -382,7 +377,7 @@ pub fn open(local: &Local, by_hand: bool, wanted: &dyn Fn() -> bool) -> Result<A
 /// shared yet (sharing requires Windows' administrator prompt) and returns the explanation.
 pub(crate) fn usbipd_unattended_refusal() -> String {
     auto::note_password_failed();
-    tr("Sharing this device with usbipd-win needs administrator rights, so it isn’t attached automatically. Share it with usbipd bind, or press Forward with usbipd-win.").to_owned()
+    tr("Windows asks for administrator rights first. Choose “Use on PC”.").to_owned()
 }
 
 /// Opens `local` through usbipd-win: Windows keeps its own driver on it, and usbipd-win lends it
@@ -391,13 +386,13 @@ pub(crate) fn usbipd_unattended_refusal() -> String {
 /// rights unattended.
 #[cfg(windows)]
 fn open_usbipd(local: &Local, by_hand: bool) -> Result<Arc<dyn UsbDevice>, String> {
-    let cli = crate::usb_windows::Cli::find().ok_or_else(|| tr("usbipd-win isn’t installed. Install it, then press Refresh.").to_owned())?;
+    let cli = crate::usb_windows::Cli::find().ok_or_else(|| tr("Install the free program usbipd-win on this computer. Windows keeps its own driver for the device then.").to_owned())?;
     let journal = crate::usb_windows::Journal::real()?;
     let nodes = crate::usb_winusb::nodes()?;
     let instance_id = match crate::usb_winusb::instance_ids(&nodes, local.vid, local.pid, &ports_of(&local.busid)).as_slice() {
         [] => return Err(tr("The device was unplugged.").to_owned()),
         [id] => id.clone(),
-        _ => return Err(tr("Two identical devices are on the same port number of different USB controllers, so Nightjar can’t tell them apart for usbipd-win. Plug one into another port, then press Refresh.").to_owned()),
+        _ => return Err(tr("Two identical devices are on the same port number of different USB controllers, so Nightjar can’t tell them apart for usbipd-win. Plug one into another port.").to_owned()),
     };
     let picked = crate::usb_windows::Picked { busid: local.busid.clone(), vid: local.vid, pid: local.pid, instance_id, class: device_class(local) };
     crate::usb_windows::open_with_for(Arc::new(cli), journal, crate::usb_windows::LOOPBACK, &picked, by_hand).map(|device| device as Arc<dyn UsbDevice>)
@@ -606,20 +601,20 @@ fn pre_share_usbipd(local: &Local, by_hand: bool) -> Result<Option<PreShared>, S
     use crate::usb_windows::Usbipd;
     let cli = Arc::new(
         crate::usb_windows::Cli::find()
-            .ok_or_else(|| tr("usbipd-win isn’t installed. Install it, then press Refresh.").to_owned())?,
+            .ok_or_else(|| tr("Install the free program usbipd-win on this computer. Windows keeps its own driver for the device then.").to_owned())?,
     );
     let journal = crate::usb_windows::Journal::real()?;
     let nodes = crate::usb_winusb::nodes()?;
     let instance_id = match crate::usb_winusb::instance_ids(&nodes, local.vid, local.pid, &ports_of(&local.busid)).as_slice() {
         [] => return Err(tr("The device was unplugged.").to_owned()),
         [id] => id.clone(),
-        _ => return Err(tr("Two identical devices are on the same port number of different USB controllers, so Nightjar can’t tell them apart for usbipd-win. Plug one into another port, then press Refresh.").to_owned()),
+        _ => return Err(tr("Two identical devices are on the same port number of different USB controllers, so Nightjar can’t tell them apart for usbipd-win. Plug one into another port.").to_owned()),
     };
     let state = cli.state()?;
     let device = crate::usb_windows::find(&state, &instance_id)
-        .ok_or_else(|| tr("usbipd-win doesn’t list this device. Press Refresh and attach again.").to_owned())?;
+        .ok_or_else(|| tr("usbipd-win doesn’t list this device. Unplug it and plug it in again.").to_owned())?;
     if device.busid().is_none() {
-        return Err(tr("usbipd-win doesn’t list this device. Press Refresh and attach again.").to_owned());
+        return Err(tr("usbipd-win doesn’t list this device. Unplug it and plug it in again.").to_owned());
     }
     if !by_hand && !device.shared() && !device.attached() {
         return Err(usbipd_unattended_refusal());
@@ -685,7 +680,7 @@ fn unattended_requires_password(by_hand: bool, allows_unattended: impl FnOnce() 
 fn kernel_by_hand<T>(unattended: bool, kernel: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     if unattended {
         auto::note_password_failed();
-        return Err(tr("Forwarding this device needs your password, so it isn’t attached automatically. Press Attach to forward it.").to_owned());
+        return Err(tr("Linux asks for your password first. Choose “Use on PC”.").to_owned());
     }
     kernel()
 }
@@ -704,28 +699,25 @@ fn open_error(e: rusb::Error) -> String {
     }
 }
 
-/// The stream controls' USB section: the devices plugged in here, and what the PC made of
-/// each one the user attached.
-type ListedResult = Option<Result<Vec<Local>, String>>;
-
-/// Local USB devices the user attaches and detaches from the stream controls.
+/// The USB devices plugged in here during a stream, and what the PC made of each one that went there.
 pub struct Panel {
     forwarder: Arc<Forwarder>,
-    /// Listed in the background when the section is first drawn and on Refresh.
+    /// What the app found plugged in here ([`plugged::Watch`]).
     local: Option<Vec<Local>>,
     /// The last thing that failed, until the next action.
     pub error: Option<String>,
-    /// Devices being opened on their own thread, and what failed there, until the next draw shows it.
+    /// Devices being opened on their own thread, and what failed there.
     opening: Arc<Mutex<Opening>>,
-    /// Background device enumeration in flight (`refresh` / `local`).
-    listing: Arc<AtomicBool>,
-    listed: Arc<Mutex<ListedResult>>,
     /// The devices (by [`auto_key`]) attached whenever they are plugged in during a stream.
     auto: Arc<Mutex<Vec<String>>>,
     /// Whether this stream may use the saved Automatic list.
     pub auto_enabled: bool,
     /// Set when the user changed `auto`, until the settings are saved.
     auto_changed: bool,
+    /// The devices (by [`auto_key`]) that come along with this stream only.
+    once: Arc<Mutex<Vec<String>>>,
+    /// The system may ask for a password or administrator rights: no stream runs yet ([`ahead`]).
+    prompts: Arc<AtomicBool>,
     /// The devices (by [`auto_key`]) hidden from forwarding and never offered or auto-attached.
     ignored: Arc<Mutex<Vec<String>>>,
     /// Set when the user changed `ignored`, until the settings are saved.
@@ -738,7 +730,7 @@ pub struct Panel {
     /// What this stream's forwarded devices are claimed as ([`crate::usb_arbitration`]), so
     /// the panel's end gives every controller among them back.
     owner: u64,
-    /// The shares Nightjar left in usbipd-win when it stopped, as the last list found them.
+    /// The shares Nightjar left in usbipd-win when it stopped, as last counted.
     usbipd_left: Arc<AtomicUsize>,
     /// macOS's root helper is being removed, behind its password prompt.
     removing_helper: Arc<AtomicBool>,
@@ -747,7 +739,10 @@ pub struct Panel {
 #[derive(Default)]
 struct Opening {
     busids: Vec<String>,
-    failed: Option<String>,
+    /// Why the last attach of the device at a port failed before the PC was asked, until the next one.
+    failed: std::collections::HashMap<String, String>,
+    /// What failed about no device in particular.
+    error: Option<String>,
 }
 
 impl Opening {
@@ -757,6 +752,7 @@ impl Opening {
             return false;
         }
         self.busids.push(busid.to_owned());
+        self.failed.remove(busid);
         true
     }
 
@@ -786,7 +782,7 @@ fn attach_tracked(forwarder: &Forwarder, owner: u64, (route, by_hand): (Route, b
     match auto::hushed_on_password_failure(quiet, local, || attach_now(forwarder, owner, route, by_hand, local)) {
         Ok(_) => true,
         Err(e) => {
-            opening.lock().unwrap_or_else(PoisonError::into_inner).failed = Some(e);
+            opening.lock().unwrap_or_else(PoisonError::into_inner).failed.insert(local.busid.clone(), e);
             false
         }
     }
@@ -795,12 +791,17 @@ fn attach_tracked(forwarder: &Forwarder, owner: u64, (route, by_hand): (Route, b
 impl Panel {
     /// `auto`: the devices to attach whenever they are plugged in (the `usb_auto` setting).
     /// `ignored`: the devices hidden from forwarding (the `usb_ignored` setting).
-    pub fn new(forwarder: Forwarder, auto_enabled: bool, mut auto: Vec<String>, ignored: Vec<String>) -> Self {
+    pub fn new(forwarder: Forwarder, auto_enabled: bool, auto: Vec<String>, ignored: Vec<String>) -> Self {
+        Self::bringing(forwarder, auto_enabled, (auto, ignored), Vec::new(), false)
+    }
+
+    /// `once`: the devices that come along with this stream only. `prompts`: whether the system may ask for them.
+    fn bringing(forwarder: Forwarder, auto_enabled: bool, (mut auto, ignored): (Vec<String>, Vec<String>), once: Vec<String>, prompts: bool) -> Self {
         auto.retain(|k| !ignored.contains(k));
         let mut panel = Self {
             forwarder: Arc::new(forwarder), local: None, error: None, opening: Arc::default(),
-            listing: Arc::new(AtomicBool::new(false)), listed: Arc::default(),
-            auto_enabled, auto: Arc::new(Mutex::new(auto)), auto_changed: false,
+            auto_enabled, auto: Arc::new(Mutex::new(auto)), auto_changed: false, once: Arc::new(Mutex::new(once)),
+            prompts: Arc::new(AtomicBool::new(prompts)),
             ignored: Arc::new(Mutex::new(ignored)), ignored_changed: false,
             auto_thread: None, quiet: Arc::default(),
             owner: crate::usb_arbitration::Registry::global().owner(), usbipd_left: Arc::default(),
@@ -810,69 +811,27 @@ impl Panel {
         panel
     }
 
+    /// The devices that come along with this stream only, as the player chose before it.
+    pub fn bring_once(&mut self, once: Vec<String>) {
+        *self.once() = once;
+        self.start_auto();
+    }
+
+    fn once(&self) -> MutexGuard<'_, Vec<String>> {
+        self.once.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn opening(&self) -> MutexGuard<'_, Opening> {
         self.opening.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether `local` is being opened.
-    pub fn is_opening(&self, local: &Local) -> bool {
-        self.opening().busids.contains(&local.busid)
-    }
-
-    fn apply_listed(&mut self) {
-        if let Some(result) = self.listed.lock().unwrap_or_else(PoisonError::into_inner).take() {
-            match result {
-                Ok(local) => {
-                    for device in &local {
-                        if device.usbipd.is_shared() {
-                            self.unhush(device);
-                        }
-                    }
-                    self.local = Some(local);
-                }
-                Err(e) => {
-                    eprintln!("nightjar: USB: {e}");
-                    self.local.get_or_insert_with(Vec::new);
-                    self.error = Some(e);
-                }
-            }
-        }
-    }
-
-    /// The devices here, triggering a background list if they haven't been listed yet.
-    pub fn local(&mut self) -> &[Local] {
-        self.apply_listed();
-        if self.local.is_none() { self.refresh(); }
-        self.local.as_deref().unwrap_or_default()
-    }
-
-    /// Starts enumerating plugged-in USB devices on a background thread (coalescing concurrent clicks).
-    pub fn refresh(&mut self) {
-        self.apply_listed();
-        if self.listing.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            return;
-        }
-        let (listing, listed, usbipd_left) = (self.listing.clone(), self.listed.clone(), self.usbipd_left.clone());
-        let spawned = std::thread::Builder::new().name("usb-list".into()).spawn(move || {
-            struct Clear<'a>(&'a AtomicBool);
-            impl Drop for Clear<'_> {
-                fn drop(&mut self) { self.0.store(false, Ordering::Release); }
-            }
-            let _clear = Clear(&listing);
-            let result = list();
-            *listed.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
-            // After the list, which shouldn't wait for usbipd-win's answer.
-            #[cfg(windows)]
-            usbipd_left.store(crate::usb_windows::leftovers(), Ordering::Relaxed);
-            #[cfg(not(windows))]
-            let _ = &usbipd_left;
-        });
-        if let Err(e) = spawned {
-            self.listing.store(false, Ordering::Release);
-            let message = trf("USB devices could not be listed: {}", &[&e]);
-            eprintln!("nightjar: USB: {message}");
-            self.local.get_or_insert_with(Vec::new);
-            self.error = Some(message);
+    /// Counts what usbipd-win still lends since Nightjar stopped, on a thread of its own: it asks that service.
+    #[cfg(windows)]
+    fn count_leftovers(&self) {
+        let left = self.usbipd_left.clone();
+        let count = move || left.store(crate::usb_windows::leftovers(), Ordering::Relaxed);
+        if let Err(e) = std::thread::Builder::new().name("usbipd-left".into()).spawn(count) {
+            eprintln!("nightjar: USB: usbipd-win's shares could not be counted: {e}");
         }
     }
 
@@ -885,12 +844,105 @@ impl Panel {
         self.attachments().into_iter().find(|a| a.is_active() && a.busid == local.busid)
     }
 
-    pub fn active_busid(&self, busid: &str) -> bool {
-        self.attachments().iter().any(|a| a.is_active() && a.busid == busid)
+    pub fn take_opening_error(&mut self) -> Option<String> {
+        self.opening().error.take()
     }
 
-    pub fn take_opening_failed(&mut self) -> Option<String> {
-        self.opening().failed.take()
+    /// Where the device at `busid` stands, with what it waits for or what went wrong in one line.
+    pub fn stand(&self, busid: &str) -> (Stand, Option<String>) {
+        let attachments = self.attachments();
+        let mine = || attachments.iter().rev().filter(|a| a.busid == busid);
+        if let Some(active) = mine().find(|a| a.is_active()) {
+            return match active.phase {
+                Phase::Attached => (Stand::OnPc, None),
+                Phase::Waiting { .. } => (Stand::Waiting, Some(phase_label(&active.phase))),
+                _ => (Stand::OnItsWay, None),
+            };
+        }
+        let opening = self.opening();
+        if opening.busids.iter().any(|b| b == busid) {
+            return (Stand::OnItsWay, None);
+        }
+        let failed = opening.failed.get(busid).cloned().or_else(|| {
+            mine().next().filter(|last| phase_failed(&last.phase)).map(|last| phase_label(&last.phase))
+        });
+        (if failed.is_some() { Stand::Failed } else { Stand::Here }, failed)
+    }
+
+    /// What was said about the model `key`, for the lists.
+    pub fn answers(&self, key: &str) -> Answers {
+        let mut answers = usb_devices::answers(key, &self.auto(), &self.once(), &self.ignored());
+        answers.along &= self.auto_enabled;
+        answers
+    }
+
+    /// The devices the app found plugged in here.
+    pub fn found(&mut self, local: Vec<Local>) {
+        for device in local.iter().filter(|device| device.usbipd.is_shared()) {
+            self.unhush(device);
+        }
+        #[cfg(windows)]
+        self.count_leftovers();
+        let mut opening = self.opening();
+        opening.failed.retain(|busid, _| local.iter().any(|l| l.busid == *busid));
+        drop(opening);
+        self.local = Some(local);
+    }
+
+    /// "Use on PC" for the device at `busid`: it goes to the PC now, and `kind` says whether its model
+    /// comes along by itself from then on.
+    pub fn use_on_pc(&mut self, busid: &str, kind: Kind) {
+        let Some(device) = self.displayed(busid) else { return };
+        self.answer(&device, kind, true);
+        let route = auto::auto_route(&device).unwrap_or(Route::Direct);
+        self.unhush(&device);
+        self.start_attach(&device, route);
+    }
+
+    /// "Keep here" for the device at `busid`.
+    pub fn keep_here(&mut self, busid: &str, kind: Kind) {
+        let Some(device) = self.displayed(busid) else { return };
+        self.answer(&device, kind, false);
+        if let Some(active) = self.active(&device) {
+            self.detach(active.request_id);
+        }
+    }
+
+    /// "Bring it along by itself" for the device at `busid`: on, it goes to the PC now as well.
+    pub fn bring_along(&mut self, busid: &str, kind: Kind, on: bool) {
+        let Some(device) = self.displayed(busid) else { return };
+        if on { self.set_auto(&device) } else { self.answer(&device, kind, false) }
+    }
+
+    /// Gives the device at `busid` back to this computer.
+    pub fn give_back(&mut self, busid: &str) {
+        if let Some(device) = self.displayed(busid) {
+            self.once().retain(|k| *k != auto_key(device.vid, device.pid));
+        }
+        let active = self.attachments().into_iter().find(|a| a.is_active() && a.busid == busid);
+        if let Some(active) = active {
+            self.detach(active.request_id);
+        }
+    }
+
+    /// Remembers what was said about a model. A game that keeps the marked devices here leaves the
+    /// answers of the others alone: there it counts for this stream.
+    fn answer(&mut self, device: &Local, kind: Kind, yes: bool) {
+        let key = auto_key(device.vid, device.pid);
+        let (along, keep) = {
+            let (mut along, mut once, mut keep) = (self.auto(), self.once(), self.ignored());
+            let before = (along.clone(), keep.clone());
+            once.retain(|k| *k != key);
+            if self.auto_enabled {
+                usb_devices::answer(kind, &key, yes, &mut along, &mut Vec::new(), &mut keep);
+            } else if yes {
+                keep.retain(|k| *k != key);
+            }
+            (before.0 != *along, before.1 != *keep)
+        };
+        self.auto_changed |= along;
+        self.ignored_changed |= keep;
+        if yes && along { self.start_auto(); }
     }
 
     /// What the stream should say now about a device being attached, by hand or
@@ -927,7 +979,7 @@ impl Panel {
             let (forwarder, opening, removing) = (self.forwarder.clone(), self.opening.clone(), self.removing_helper.clone());
             let spawned = std::thread::Builder::new().name("usb-helper-remove".into()).spawn(move || {
                 if let Err(e) = crate::usb_macos_root::remove(&|| !forwarder.is_ended()) {
-                    opening.lock().unwrap_or_else(PoisonError::into_inner).failed = Some(e);
+                    opening.lock().unwrap_or_else(PoisonError::into_inner).error = Some(e);
                 }
                 removing.store(false, Ordering::Release);
             });
@@ -944,40 +996,6 @@ impl Panel {
         self.local.as_ref()?.iter().find(|d| d.busid == busid).cloned()
     }
 
-    pub fn attach_busid(&mut self, busid: &str) {
-        if let Some(device) = self.displayed(busid) {
-            self.attach(&device);
-        }
-    }
-
-    pub fn set_auto_busid(&mut self, busid: &str, on: bool) {
-        if let Some(device) = self.displayed(busid) {
-            self.set_auto(&device, on);
-        }
-    }
-
-    pub fn set_ignored_busid(&mut self, busid: &str, on: bool) {
-        if let Some(device) = self.displayed(busid) {
-            self.set_ignored(&device, on);
-        }
-    }
-
-    /// Forwards `local` through usbipd-win, as the user asked (Windows has another driver on it).
-    pub fn attach_usbipd_busid(&mut self, busid: &str) {
-        if let Some(device) = self.displayed(busid) {
-            if self.is_ignored(&device) { return; }
-            self.unhush(&device);
-            self.start_attach(&device, Route::Usbipd);
-        }
-    }
-
-    /// Attaches `local`, as the user asked: its password may be asked for again.
-    pub fn attach(&mut self, local: &Local) {
-        if self.is_ignored(local) { return; }
-        self.unhush(local);
-        self.start_attach(local, Route::Direct);
-    }
-
     /// The shares Nightjar left in usbipd-win when it stopped (as the last list found them), and
     /// whether they are being given back. Picks up how the last giving back went: a failure is
     /// the panel's error, and the list is read again.
@@ -985,7 +1003,7 @@ impl Panel {
         #[cfg(windows)]
         if let Some(given) = crate::usb_windows::take_given_back() {
             if let Err(e) = given { self.error = Some(e); }
-            self.refresh();
+            self.count_leftovers();
         }
         #[cfg(windows)]
         let giving = crate::usb_windows::giving_back();
@@ -1066,12 +1084,14 @@ impl Panel {
         let request_id = waited.request_id;
         let failed = {
             let (forwarder, opening) = (forwarder.clone(), opening.clone());
+            let busid = waited.busid.clone();
             move |why: String| {
                 if forwarder.detach(request_id) {
                     opening
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .failed = Some(why);
+                        .failed
+                        .insert(busid.clone(), why);
                 }
             }
         };
@@ -1175,7 +1195,7 @@ pub fn refusal(offer: Offer) -> Option<&'static str> {
             UsbHostState::NeedsRestart => en("Restart the PC once to use USB devices on it."),
             UsbHostState::NeedsAdministrator => en("The PC’s administrator has to install its USB driver first. The PC’s web UI shows how, under Devices."),
             UsbHostState::Off => en("USB devices are turned off on this PC. Turn them on in its web UI, under Devices."),
-            _ => en("This PC needs one step for USB devices. After the stream, choose “Set up USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices."),
+            _ => en("This PC needs one step for USB devices. After the stream, choose “USB devices” in the PC’s menu in Nightjar, or press Set up in its web UI under Devices."),
         }),
         (Availability::Unknown, _) => Some(en("Could not ask the PC whether it forwards USB devices.")),
         _ => None,
@@ -1290,6 +1310,11 @@ fn attach_error(e: &AttachError) -> String {
         AttachError::Send(SendError::Unsupported) => tr("The PC does not forward USB devices.").to_owned(),
         AttachError::Send(e) => trf("The request did not reach the PC: {}", &[&format!("{e:?}")]),
     }
+}
+
+/// Whether SDL reads the model as a controller now, which goes through the stream.
+pub fn is_controller(vid: u16, pid: u16) -> bool {
+    crate::gamepad::Gamepads::is_attached_usb_id(vid, pid)
 }
 
 /// What the user sees of an attachment's phase.

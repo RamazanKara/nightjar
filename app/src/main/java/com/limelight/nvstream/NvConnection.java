@@ -63,6 +63,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -103,6 +104,7 @@ public class NvConnection {
     private NvConnectionPrefetch prefetch;
     private Thread connectionThread;
     volatile boolean stopRequested;
+    volatile Consumer<BooleanSupplier> beforeLaunch;
     boolean nativeStarted;
     volatile boolean nativeConnected;
     RoamingNetworkWatch roamingWatch;
@@ -846,6 +848,12 @@ public class NvConnection {
 
     /** Who places this stream's sound around the player; null with Spatial sound off. */
     public com.limelight.binding.audio.SpatialSound spatialSound() { return context.spatialSound; }
+
+    /**
+     * What has to be there when the game starts. It runs on the connection's thread right before a launch, not before a
+     * resume, and hears whether the start was given up meanwhile.
+     */
+    public void setBeforeLaunch(Consumer<BooleanSupplier> work) { beforeLaunch = work; }
 
     public boolean offersUsbForwarding() { return nativeUsbForwarding; }
     /** What is missing before the PC takes USB devices ({@link NativeCapabilities#usbMissing}); 0 when nothing is. */

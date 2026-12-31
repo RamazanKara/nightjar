@@ -15,6 +15,7 @@ mod sc26;
 mod slots;
 mod state;
 mod timed;
+mod usb_devices;
 mod wheel_slots;
 
 use jni::JNIEnv;

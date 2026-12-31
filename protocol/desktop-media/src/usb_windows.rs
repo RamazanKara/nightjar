@@ -2,15 +2,14 @@
 //! controller, a fightstick, storage, a Bluetooth dongle, a class-driver composite): Windows
 //! keeps its own driver on it, and usbipd-win lends the device only while it is attached.
 //!
-//! The user asks for it per device in the stream controls ("Forward with usbipd-win"); nothing
-//! shares a device by itself. A device the user already shared (`usbipd bind`) also offers
-//! Automatic forwarding and attaches/detaches without an administrator prompt. Sharing
-//! (`usbipd bind`) needs administrator rights, one Windows
-//! prompt, and leaves the device's driver alone: usbipd-win takes the device only while a client
-//! has imported it and gives it back when that connection closes. Nightjar imports it on
-//! loopback ([`LOOPBACK`], never another address), checks that usbipd-win answered with the
-//! device the user picked (busid, vendor and product), and relays the tunnel to that connection
-//! as it does for Linux's usbip-host ([`nightjar_core::usb::UsbDevice::relay`]).
+//! The user asks for it per device ("Use on PC"). A device the user already shared
+//! (`usbipd bind`) attaches and detaches without an administrator prompt. Sharing one
+//! (`usbipd bind`) needs administrator rights, one Windows prompt, and leaves the
+//! device's driver alone: usbipd-win takes the device only while a client has imported it and
+//! gives it back when that connection closes. Nightjar imports it on loopback ([`LOOPBACK`], never
+//! another address), checks that usbipd-win answered with the device the user picked (busid,
+//! vendor and product), and relays the tunnel to that connection as it does for Linux's usbip-host
+//! ([`nightjar_core::usb::UsbDevice::relay`]).
 //!
 //! Only what Nightjar shared is ever unshared: a device the user had shared already stays as it
 //! was. Before `usbipd bind` the device goes into a journal in Nightjar's config directory
@@ -651,7 +650,7 @@ pub fn recover(usbipd: &dyn Usbipd, journal: &Journal) -> Result<usize, String> 
 }
 
 fn not_listed() -> String {
-    tr("usbipd-win doesn’t list this device. Press Refresh and attach again.").to_owned()
+    tr("usbipd-win doesn’t list this device. Unplug it and plug it in again.").to_owned()
 }
 
 /// Imports `busid` from usbipd-win at `addr`, which must be on this computer: the connection,

@@ -980,13 +980,24 @@ fn controller_rows(
         |ui, s| toggle(ui, &mut s.controller_audio),
     );
     rows.always();
+    if rows.layer.is_none() {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["usb_ask"],
+            "Ask about USB devices",
+            "Asks once whether to use a wheel, pedals, a flight stick or a drawing tablet on the PC when you plug it in. Turn it off to choose only in the list of USB devices.",
+            |ui, s| toggle(ui, &mut s.usb_ask),
+        );
+    }
     setting_row(
         ui,
         s,
         rows,
         &["usb_auto_forwarding"],
         "Automatic USB forwarding",
-        "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand.",
+        "Devices that come along by themselves go to the PC when the stream starts or you plug them in. Turn this off to keep them here and choose in the list of USB devices.",
         |ui, s| toggle(ui, &mut s.usb_auto_forwarding),
     );
 }

@@ -563,6 +563,8 @@ pub(crate) struct StreamOverlay {
     pub(crate) split_selector: Option<ui::split_screen::SelectorView>,
     /// Its Done was clicked.
     pub(crate) split_selector_done: bool,
+    /// The question about a USB device that was plugged in during the stream (`app::usb_plugged`).
+    pub(crate) usb: super::usb_plugged::OverStream,
     /// What the starting side's PC asks first, and the half that asks it (`app::split`).
     pub(crate) split_question: Option<(SDL_FRect, ui::split_screen::QuestionView)>,
     /// Its answer, clicked.
@@ -1761,7 +1763,10 @@ pub(crate) fn draw_overlay(
         overlay.radial_wheel.is_overlay_visible() && !s.menu_visible && curtain.is_none();
     let audio_muted_badge = !s.menu_visible && s.local_audio_available() && s.stream_muted();
     s.set_interactive_hud_visible(
-        overlay.pc_keyboard.visible || radial_visible || overlay.split_panel_shown(),
+        overlay.pc_keyboard.visible
+            || radial_visible
+            || overlay.split_panel_shown()
+            || overlay.usb.asks(),
         agent_banner_shown,
     );
     // The picture is on a connected monitor: this screen says what it is for.
@@ -1790,6 +1795,7 @@ pub(crate) fn draw_overlay(
         && !radial_visible
         && !audio_muted_badge
         && !overlay.split_panel_shown()
+        && !overlay.usb.asks()
         && other_hud.is_none()
         && overlay.split_connecting.is_none()
         && !touchpad_text
@@ -1876,12 +1882,19 @@ pub(crate) fn draw_overlay(
     let visible = s.overlay_visible;
 
     // Screen readers get the menu, PC keyboard, Radial Wheel, and Remote Input screen, not every stats frame.
-    gui.set_readable(s.menu_visible || input_only || overlay.pc_keyboard.visible || radial_visible);
+    gui.set_readable(
+        s.menu_visible
+            || input_only
+            || overlay.pc_keyboard.visible
+            || radial_visible
+            || overlay.usb.asks(),
+    );
     // The menu and the screens that take input always run egui. The overlay repaints the shapes it
     // drew while what it shows is unchanged: its lines change once a second, not every present.
     let live = s.menu_visible
         || leaving
         || overlay.split_panel_shown()
+        || overlay.usb.asks()
         || overlay.split_connecting.is_some()
         || audio_only
         || input_only
@@ -1965,6 +1978,7 @@ pub(crate) fn draw_overlay(
                 overlay.split_answer = Some(answer);
             }
         }
+        overlay.usb.draw(&ctx);
         // A screenshot leaves the lens out, as the picture does (`render::lens`).
         if !s.capture_wanted {
             overlay.magnifier.draw(&ctx);
@@ -2384,7 +2398,12 @@ pub(crate) fn draw_overlay(
         gui.pointer_gone();
         s.needs_redraw = true;
     }
-    if s.menu_visible || overlay.menu_was_visible || overlay.pc_keyboard.visible || radial_visible {
+    if s.menu_visible
+        || overlay.menu_was_visible
+        || overlay.pc_keyboard.visible
+        || radial_visible
+        || overlay.usb.asks()
+    {
         gui.platform(window, &output.platform_output);
     }
     if std::mem::take(&mut overlay.open_soft_keyboard) {

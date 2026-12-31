@@ -350,6 +350,8 @@ pub struct Settings {
     /// for all others (`Feature::UsbForwarding`). Never saved.
     #[serde(skip)]
     pub no_usb_devices: bool,
+    /// Ask once per model whether to use a wheel, a stick or the like on the PC when it is plugged in.
+    pub usb_ask: bool,
     /// Attach the saved Automatic list during this stream. Turning it off leaves manual USB available.
     pub usb_auto_forwarding: bool,
     /// The USB devices (vendor:product, `usb::auto_key`) attached to the PC whenever they are

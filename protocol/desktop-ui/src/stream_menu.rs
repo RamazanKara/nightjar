@@ -57,6 +57,8 @@ pub enum Page {
     PartyAudio,
     /// Performance overlay, stutter diagnosis, and diagnostics export page.
     Overlay,
+    /// The USB devices plugged in here (`ui::usb_devices::panel_list`).
+    UsbDevices,
     Editor(Draft),
     /// Asks before a way out that ends the PC's session or game.
     Confirm(HostExit),
@@ -78,6 +80,7 @@ impl Page {
             Page::Commands => tr("PC commands"),
             Page::PartyAudio => tr("Party audio"),
             Page::Overlay => tr("Overlay & diagnostics"),
+            Page::UsbDevices => tr("USB devices"),
             Page::Editor(draft) if draft.id.is_some() => tr("Edit shortcut"),
             Page::Editor(_) => tr("New shortcut"),
             Page::Confirm(exit) => tr(exit.label()),

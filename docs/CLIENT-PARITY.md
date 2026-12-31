@@ -213,7 +213,7 @@ Each sharing feature appears only when the host reports it and allows it for thi
 | Clipboard images | Yes | Yes | Yes | |
 | Files | Yes | Yes | Yes | |
 | Shared folders | Yes | Yes | Yes | |
-| USB devices | Yes | Yes | Yes | **Set up USB devices** in the PC's menu, and what is missing in the Control Center, are the same everywhere. No setting turns the feature on; **Automatic USB forwarding** only attaches marked devices by itself. On Windows, devices already shared in `usbipd-win` show an **Automatic** toggle and forward at stream start or plug-in with no administrator prompt (suspending local SDL/DirectInput handles for claimed controllers); on Linux, automatic forwarding queries polkit non-interactively so allowed devices forward without a password prompt; on macOS, a device one of macOS's own drivers keeps is taken as root after an administrator password prompt, which **Automatic** brings up by itself once per plug-in or stream start. |
+| USB devices | Yes | Yes | Yes | The question on plug-in, the list **USB devices**, the PC's one step and devices that are there before the game are the same everywhere; which device is asked about comes from one table in `nightjar-policy`. **Ask about USB devices** turns the question off, **Automatic USB forwarding** keeps everything here. What the system asks differs: Windows for administrator rights (never for a device shared in `usbipd-win`), Linux for a password (not where a polkit or udev rule allows it), macOS for a password once for a model, Android for its own permission. iPhone, iPad, Apple TV and LG TVs hand no USB device over, and the search in Settings says so. |
 
 ## Diagnostics
 

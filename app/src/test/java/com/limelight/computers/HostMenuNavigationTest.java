@@ -121,6 +121,12 @@ public class HostMenuNavigationTest {
         return false;
     }
 
+    /** Whether the menu has the row "USB devices" with this second line; 0 for none. */
+    private static boolean usbRow(ActionSheet sheet, AppThemeTest.Screen screen, int note) {
+        String words = screen.getString(R.string.stream_usb_devices);
+        return containsText(sheet.findViewById(android.R.id.content), note == 0 ? words : words + "\n" + screen.getString(note));
+    }
+
     @Test public void pagesKeepTheSameComputerAndReturnToTheOriginalActions() throws Exception {
         try (var controller = Robolectric.buildActivity(AppThemeTest.Screen.class).setup().visible()) {
             AppThemeTest.Screen screen = controller.get();
@@ -163,26 +169,20 @@ public class HostMenuNavigationTest {
     }
 
     @Test @Config(qualifiers = "w393dp-h852dp-port-night-mdpi")
-    public void theOneStepForUsbDevicesIsOnTheManagePage() throws Exception {
+    public void usbDevicesAreInThePcsMenuAndSayWhatIsMissing() throws Exception {
         try (var controller = Robolectric.buildActivity(AppThemeTest.Screen.class).setup().visible()) {
             AppThemeTest.Screen screen = controller.get();
             shadowOf(screen.getPackageManager()).setSystemFeature(PackageManager.FEATURE_USB_HOST, true);
-            ActionSheet sheet = show(screen, true, "needs_setup");
-            open(sheet, R.string.host_menu_manage);
-            settle();
-            capture(screen, sheet, "manage-usb-night");
-            MaterialButton usb = button(sheet, R.string.usb_setup);
-            MaterialButton rename = button(sheet, R.string.host_menu_rename);
-            assertEquals("Lined up with its neighbours", rename.getLeft(), usb.getLeft());
-            assertEquals(rename.getWidth(), usb.getWidth());
-            assertEquals(rename.getHeight(), usb.getHeight());
+            ActionSheet sheet = show(screen, true, null);
+            assertFalse(usbRow(sheet, screen, 0));
             sheet.dismiss();
-
-            sheet = show(screen, true, "needs_restart");
-            open(sheet, R.string.host_menu_manage);
-            settle();
-            capture(screen, sheet, "manage-usb-restart-night");
-            sheet.dismiss();
+            for (Object[] said : new Object[][] {{"needs_setup", 0}, {"needs_restart", R.string.usb_setup_note_restart},
+                    {"ready", 0}}) {
+                sheet = show(screen, true, (String) said[0]);
+                capture(screen, sheet, "usb-" + said[0] + "-night");
+                assertTrue((String) said[0], usbRow(sheet, screen, (int) said[1]));
+                sheet.dismiss();
+            }
 
             ComputerDetails pc = NativeApiFixtures.nativeHost("desk", "Studio PC", true);
             new HostActions(screen, new UsbSetupFlowTest.NoPairing()).confirmUsbSetup(pc, () -> { });

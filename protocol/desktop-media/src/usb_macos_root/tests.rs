@@ -334,7 +334,7 @@ fn the_prompt_explains_automatic_attach_and_account_wide_model_access() {
     let by_hand = prompt("Thrustmaster T.16000M", true);
     assert_eq!(by_hand, format!("{why} {once}"));
     let automatic = prompt("Thrustmaster T.16000M", false);
-    assert_eq!(automatic, format!("{by_hand} {}", tr("Nightjar is asking by itself because Automatic is ticked for this device. Cancel to leave it with macOS.")));
+    assert_eq!(automatic, format!("{by_hand} {}", tr("Nightjar asks because this device comes along by itself. Cancel to leave it with macOS.")));
 }
 
 #[test]

@@ -72,6 +72,8 @@ public final class ModernController {
     private final View.OnLayoutChangeListener resize;
     private PadLayout layout;
     private boolean perGame, shown = true, landscape;
+    /** What a short-lived card covers of the window, or null. */
+    private Rect aside;
     private int lastPadL, lastPadT, lastPadR, lastPadB;
     private PadEditor editor;
     private final float[] box = new float[4];
@@ -429,7 +431,7 @@ public final class ModernController {
         for (Map.Entry<PadLayout.Control, PadControlView> entry : views.entrySet()) {
             PadLayout.Control control = entry.getKey();
             PadControlView view = entry.getValue();
-            boolean visible = shown && editor == null && shows(layout, control);
+            boolean visible = shown && editor == null && shows(layout, control) && !covered(control, width, height, density);
             if (!visible) view.release();
             view.setVisibility(visible ? View.VISIBLE : View.GONE);
             float reach = layout.spec(control).reach;
@@ -806,6 +808,25 @@ public final class ModernController {
 
     public boolean isLandscape() {
         return landscape;
+    }
+
+    /**
+     * Something short-lived stands at {@code over}, in the window's coordinates: a control it touches lets go and is off the
+     * screen until this is null again, instead of looking out from under it. The rest stays in play.
+     */
+    public void stepAside(Rect over) {
+        if (java.util.Objects.equals(over, aside)) return;
+        aside = over == null ? null : new Rect(over);
+        place();
+    }
+
+    private boolean covered(PadLayout.Control control, int width, int height, float density) {
+        if (aside == null || width == 0 || height == 0) return false;
+        int[] at = new int[2];
+        frame.getLocationInWindow(at);
+        layout.bounds(control, width, height, density, box);
+        float left = at[0] + frame.getPaddingLeft() + box[0], top = at[1] + frame.getPaddingTop() + box[1];
+        return aside.intersects(Math.round(left), Math.round(top), Math.round(left + box[2]), Math.round(top + box[3]));
     }
 
     /** The visible controls, in the frame's coordinates, so overlays keep clear of them. */

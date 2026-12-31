@@ -337,7 +337,7 @@ impl Gamepads {
     }
 
     /// Whether `(vid, pid)` matches a gamepad currently known/attached to SDL on this client.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(any(target_os = "ios", target_os = "tvos"), allow(dead_code))]
     pub(crate) fn is_attached_usb_id(vid: u16, pid: u16) -> bool {
         if (vid, pid) == (0, 0) {
             return false;

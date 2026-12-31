@@ -511,6 +511,7 @@ final class GameConnection {
         if (game.audioHapticsEngine != null) { game.audioHapticsEngine.stop(); game.audioHapticsEngine = null; }
         if (game.usbWaveformCompanion != null) { game.usbWaveformCompanion.stop(); game.usbWaveformCompanion = null; }
         if (game.usbRumbleCompanion != null) { game.usbRumbleCompanion.stop(); game.usbRumbleCompanion = null; }
+        game.usb.stop();
         com.limelight.binding.usb.UsbForwarding detaching = game.usbForwarding;
         if (detaching != null) { detaching.stop(); game.usbForwarding = null; }
         com.limelight.binding.input.driver.SteamControllerBleManager stoppingBle = releaseUsbDriverBinder(true);
@@ -702,6 +703,7 @@ final class GameConnection {
             }
             dropConnectingCover();
             game.connected = true;
+            if (game.usbForwarding != null) game.usbForwarding.connected();
             GameClips.streamStarted();
             if (game.getIntent().getBooleanExtra(SplitScreen.EXTRA_OPEN_SETUP, false)) {
                 game.getIntent().removeExtra(SplitScreen.EXTRA_OPEN_SETUP);
@@ -724,7 +726,7 @@ final class GameConnection {
             game.videoOutput.updatePlaybackState();
             startHostLossWatch();
             game.conn.refreshNativeHostControl(() -> game.runOnUiThread(() -> {
-                game.menuActions.startUsbAutoForwarding();
+                game.usb.start();
                 startStreamGuests();
                 startStreamDvr();
             }));

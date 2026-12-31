@@ -1,15 +1,16 @@
 //! USB forwarding during a stream (`RustBridge.usb*`): Java hands over a device the user
 //! picked and allowed, as its usbfs descriptor; the stream's [`Forwarder`] asks the host and
 //! serves it there. The forwarder lives as long as the stream: the first attach makes it,
-//! [`end`] (the stream stopping) detaches everything. Java hears of every change through
-//! `MoonBridge.bridgeClUsbChanged` and reads [`list_json`].
+//! [`end`] (the stream stopping) detaches everything. A device that comes along is attached
+//! before the launch, over HTTPS; the stream takes that forwarder over ([`join`]). Java hears of
+//! every change through `MoonBridge.bridgeClUsbChanged` and reads [`list_json`].
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
-use jni::sys::{jboolean, jint, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use serde_json::{Value, json};
 
 use nightjar_core::control::SendError;
@@ -55,6 +56,15 @@ pub const HOST_FAILED: i32 = -6;
 
 /// The forwarder and the session (`engine::session_id`) it belongs to.
 type Slot = Mutex<Option<(u64, Arc<Forwarder>)>>;
+
+/// Marks a session of ours before there is a stream: with the launch Java named.
+const AHEAD: u64 = 1 << 63;
+
+/// The launch whose forwarder the running stream took over, and that stream. Locked under the
+/// slot's lock.
+type Joined = Mutex<Option<(u64, u64)>>;
+
+static JOINED: Joined = Mutex::new(None);
 
 static FORWARDER: Slot = Mutex::new(None);
 
@@ -153,14 +163,58 @@ fn current(slot: &Slot) -> Option<Arc<Forwarder>> {
     lock(slot).as_ref().map(|(_, forwarder)| forwarder.clone())
 }
 
-/// Attaches `device` to the running stream's host; `make` builds the forwarder the first time.
+/// The session a device belongs to: the running stream, or the launch that Java named with
+/// `ahead` until that has a stream.
+fn session_for(
+    ahead: u64,
+    joined: Option<(u64, u64)>,
+    running: impl FnOnce() -> Option<u64>,
+) -> Option<u64> {
+    match (ahead, joined) {
+        (0, _) => running(),
+        (ahead, Some((launch, stream))) if launch == ahead => Some(stream),
+        (ahead, _) => Some(AHEAD | ahead),
+    }
+}
+
+/// Attaches `device` to the running stream's host, or before the launch `ahead`; `make` builds the
+/// forwarder the first time.
 pub fn attach(
+    ahead: u64,
     make: impl FnOnce() -> Result<Forwarder, String>,
     device: Arc<dyn UsbDevice>,
     name: &str,
 ) -> i32 {
     nightjar_core::usb::warn_with(record_diagnostic);
-    attach_in(&FORWARDER, crate::engine::session_id, make, device, name)
+    let session = || {
+        let joined = *JOINED.lock().unwrap_or_else(|p| p.into_inner());
+        session_for(ahead, joined, crate::engine::session_id)
+    };
+    attach_in(&FORWARDER, session, make, device, name)
+}
+
+/// Stream `session` is up: it goes on with what its launch attached.
+pub fn join(session: u64) {
+    join_in(&FORWARDER, &JOINED, session, |message| {
+        crate::engine::with_session(Err(SendError::Stopped), |s| s.send(message))
+    });
+}
+
+fn join_in(
+    slot: &Slot,
+    joined: &Joined,
+    session: u64,
+    send: impl Fn(nightjar_core::control::ClientMessage) -> Result<(), SendError>
+    + Send
+    + Sync
+    + 'static,
+) {
+    let mut slot = lock(slot);
+    if let Some((of, forwarder)) = slot.as_mut().filter(|(of, _)| of & AHEAD != 0) {
+        let launch = std::mem::replace(of, session) & !AHEAD;
+        forwarder.join(send);
+        *joined.lock().unwrap_or_else(|p| p.into_inner()) = Some((launch, session));
+    }
 }
 
 /// `device`, given back while the PC was locked, is open again: the PC takes it now. Returns
@@ -300,7 +354,8 @@ pub fn open(_: i32, _: &str) -> Result<Arc<dyn UsbDevice>, String> {
 }
 
 /// Attaches the device Java's `UsbDeviceConnection` has open (`fd`, its node `path`) to the
-/// stream's host: the request id, or a `USB_*` code.
+/// stream's host: the request id, or a `USB_*` code. `ahead` names a launch that is about to be
+/// asked for, which the device should be there for; 0 with a stream.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
@@ -316,7 +371,9 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
     unique_id: JString,
     client_certificate_der: JByteArray,
     client_private_key_pkcs8: JByteArray,
+    ahead: jlong,
 ) -> jint {
+    let ahead = u64::try_from(ahead).unwrap_or(0);
     let bytes = |array: &JByteArray| crate::bridge::byte_array_vec(&env, array);
     let (certificate, key) = (
         bytes(&client_certificate_der),
@@ -353,6 +410,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
     };
     let make = move || {
         let host = crate::native_api::client(&endpoint).map_err(|e| e.to_string())?;
+        let host = std::sync::Arc::new(host);
         let send = |message| {
             crate::engine::with_session(Err(nightjar_core::control::SendError::Stopped), |s| {
                 s.send(message)
@@ -363,13 +421,24 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbAttach(
                 bridge.post(bridge.m.usb_changed, &[]);
             }
         };
-        Ok(nightjar_core::usb::Forwarder::for_host(
-            std::sync::Arc::new(host),
-            send,
-            changed,
-        ))
+        Ok(match ahead {
+            0 => Forwarder::for_host(host, send, changed),
+            _ => Forwarder::ahead(host, changed),
+        })
     };
-    attach(make, device, &name)
+    attach(ahead, make, device, &name)
+}
+
+/// The launch `ahead` ended without a stream: what was attached for it goes back.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_usbEndAhead(
+    _: JNIEnv,
+    _: JClass,
+    ahead: jlong,
+) {
+    if let Ok(ahead @ 1..) = u64::try_from(ahead) {
+        end(AHEAD | ahead);
+    }
 }
 
 /// Goes on with the attachment `request_id`, whose device Java has open again (`fd`, its node
@@ -530,6 +599,46 @@ mod tests {
         end_in(&slot, 2);
         assert!(current(&slot).is_none());
         assert_eq!(to_json(&new.list())[0]["phase"], "ended");
+    }
+
+    #[test]
+    fn a_stream_goes_on_with_what_its_launch_attached() {
+        let (slot, joined): (Slot, Joined) = (Mutex::new(None), Mutex::new(None));
+        let before = Arc::new(Mutex::new(Vec::new()));
+        let launch = |running: Option<u64>| {
+            session_for(7, *joined.lock().unwrap(), move || running)
+        };
+        let made = || Ok(sent_to(before.clone(), None));
+        // An earlier stream may still be stopping: this launch is not its business.
+        assert_eq!(launch(Some(1)), Some(AHEAD | 7));
+        let (_, wheel) = device("1-5");
+        attach_in(&slot, || launch(None), made, wheel, "Wheel");
+        let forwarder = current(&slot).unwrap();
+        end_in(&slot, 1);
+
+        let stream = Arc::new(Mutex::new(Vec::new()));
+        let log = stream.clone();
+        join_in(&slot, &joined, 2, move |message| {
+            log.lock().unwrap().push(message);
+            Ok(())
+        });
+        // One more, asked for before the stream was up, and the launch that ends late.
+        let (_, stick) = device("1-6");
+        attach_in(&slot, || launch(None), made, stick, "Stick");
+        end_in(&slot, AHEAD | 7);
+        assert!(Arc::ptr_eq(&forwarder, &current(&slot).unwrap()));
+        assert_eq!(before.lock().unwrap().len(), 1);
+        assert_eq!(stream.lock().unwrap().len(), 1);
+        end_in(&slot, 2);
+        assert!(forwarder.is_ended());
+
+        // Another launch gets its own, which ends with it when no stream comes.
+        assert_eq!(session_for(8, *joined.lock().unwrap(), || None), Some(AHEAD | 8));
+        let (fake, pedals) = device("1-7");
+        attach_in(&slot, || Some(AHEAD | 8), made, pedals, "Pedals");
+        end_in(&slot, AHEAD | 8);
+        assert!(current(&slot).is_none());
+        assert_eq!(fake.closes(), 1);
     }
 
     #[test]

@@ -169,8 +169,8 @@ final class PcViewActions {
                 view.hostActions.updateHost(computer.details);
                 return true;
 
-            case HostMenu.SET_UP_USB:
-                view.hostActions.setUpUsb(computer.details);
+            case HostMenu.USB_DEVICES:
+                UsbDevicesActivity.open(view, computer.details);
                 return true;
 
             case HostMenu.PAIR_ANOTHER:

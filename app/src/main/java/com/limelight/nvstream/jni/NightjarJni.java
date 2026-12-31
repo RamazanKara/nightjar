@@ -391,7 +391,9 @@ public final class NightjarJni {
     public static native int usbAttach(
             int fd, String path, String name, String address, int httpPort,
             int httpsPort, String serverCertificatePem, String uniqueId,
-            byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8);
+            byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8, long ahead);
+
+    public static native void usbEndAhead(long ahead);
 
     public static native int usbResume(int requestId, int fd, String path);
 

@@ -158,6 +158,7 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "touch",
                 "moonlight",
                 "usb",
+                "usbready",
                 "profiles",
                 "film",
             ]
@@ -525,6 +526,9 @@ fn dressed(scene: &Scene) -> Frames {
     if has("usb") {
         pc.native.capabilities = Some(usb_native(UsbHostState::NeedsSetup));
     }
+    if has("usbready") {
+        pc.native.capabilities = Some(usb_native(UsbHostState::Ready));
+    }
     if let Some(count) = scene.monitors {
         offer_monitors(&mut f, &MONITORS[..count]);
     }
@@ -717,6 +721,8 @@ fn scene_screenshots() {
                         f.settle();
                     }
                     f.shoot(&dir, &scene.name);
+                    let edges = dir.join(format!("{}.edges.txt", scene.name));
+                    crate::ui::tests::usb_devices_tests::write_edges(&f.ctx, &edges);
                 }
             });
         }

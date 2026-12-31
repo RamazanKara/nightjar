@@ -434,6 +434,15 @@ pub(crate) fn connect(
     check_pause(plan, &mut request, || {
         pause_offer(plan, || client.quick_suspend().ok())
     })?;
+    // What comes along should be there when the game looks for it. A game that runs already
+    // gets it in the stream.
+    let brings = role == AppRole::Stream && !plan.resume && !plan.reconnecting;
+    let usb_began = Instant::now();
+    let usb = brings
+        .then(|| {
+            crate::usb::Panel::ahead(&client, plan.native.as_ref(), settings, &plan.usb)
+        })
+        .flatten();
     let launched = preflight_then_launch(
         || match preflight {
             JumboPreflight::Probe { candidate } => {
@@ -476,6 +485,15 @@ pub(crate) fn connect(
             }
             if !plan.reconnecting {
                 plan.client_commands.start_before_launch(&shared, interrupt);
+            }
+            if let Some(usb) = &usb {
+                let missing = timeline.step("usb devices", || {
+                    usb.settle(&plan.usb.devices, usb_began, &|| interrupt.is_interrupted())
+                });
+                for text in missing {
+                    eprintln!("nightjar: USB: {text}");
+                    shared.notify(Notice::UsbMissing(text));
+                }
             }
             if interrupt.is_interrupted() {
                 return Err(HttpError::Cancelled);
@@ -704,7 +722,10 @@ pub(crate) fn connect(
     let roam_shared = shared.clone();
     let usb_ask_started =
         !settings.no_usb_devices && plan.info.capabilities.has(Feature::NativeApi);
-    if usb_ask_started {
+    if usb.is_some() {
+        // It takes them: it just did. The stream goes on with the devices at once.
+        *lock(&shared.usb_native) = plan.native.clone().map(Ok);
+    } else if usb_ask_started {
         let usb_client = client.clone();
         let usb_shared = shared.clone();
         if let Err(err) = std::thread::Builder::new()
@@ -801,6 +822,10 @@ pub(crate) fn connect(
             ..ConnectError::default()
         }
     })?;
+    if let Some(usb) = usb {
+        usb.join(&session);
+        *lock(&shared.usb_ahead) = Some(usb);
+    }
     let outcome = session.outcome();
     let (stream_width, stream_height, stream_fps) = (
         outcome.config.width as u32,

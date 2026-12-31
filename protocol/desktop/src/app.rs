@@ -20,6 +20,7 @@ mod renderer;
 mod session;
 mod split;
 mod tips;
+pub(crate) mod usb_plugged;
 mod win_renderer;
 
 pub(crate) use launch::*;

@@ -233,6 +233,23 @@ pub(in crate::ui) fn reset_to_defaults(settings: &Settings, webos: bool) -> Sett
     defaults.apply(settings)
 }
 
+/// Whether a search is about USB devices, by the words of the setting this device leaves out.
+pub(super) fn looks_for_usb_devices(query: &settings_search::Query) -> bool {
+    let words = settings_search::desktop_words("usb_ask", Some("checkbox_usb_ask"));
+    let gear = tr("wheel, pedals, flight stick, drawing tablet");
+    settings_search::rank(query, tr("USB devices"), &[gear], words).is_some()
+}
+
+/// Where a wheel or stick works, on a device whose system lends none.
+pub(super) fn usb_devices_elsewhere(ui: &mut Ui) {
+    ui.add_space(crate::theme::plugin_metrics::gap(space::M));
+    ui.label(
+        RichText::new(tr("Controllers work through the stream. For a wheel or stick, use Nightjar on a computer, Android or Android TV."))
+            .font(regular(text::BODY))
+            .color(ON_SURFACE_VARIANT),
+    );
+}
+
 /// What the empty search page offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum NoResults {

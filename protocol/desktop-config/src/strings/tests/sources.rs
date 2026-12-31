@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 205] = [
+pub(super) const SOURCES: [(&str, &str); 209] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -81,6 +81,10 @@ pub(super) const SOURCES: [(&str, &str); 205] = [
         include_str!("../../../../desktop/src/app/split.rs"),
     ),
     (
+        "app/usb_plugged.rs",
+        include_str!("../../../../desktop/src/app/usb_plugged.rs"),
+    ),
+    (
         "ui/files.rs",
         include_str!("../../../../desktop-ui/src/ui/files.rs"),
     ),
@@ -103,6 +107,10 @@ pub(super) const SOURCES: [(&str, &str); 205] = [
     (
         "ui/chrome/back.rs",
         include_str!("../../../../desktop-ui/src/ui/chrome/back.rs"),
+    ),
+    (
+        "ui/usb_devices.rs",
+        include_str!("../../../../desktop-ui/src/ui/usb_devices.rs"),
     ),
     (
         "ui/chrome/head.rs",
@@ -544,6 +552,14 @@ pub(super) const SOURCES: [(&str, &str); 205] = [
     (
         "usb/auto.rs",
         include_str!("../../../../desktop-media/src/usb/auto.rs"),
+    ),
+    (
+        "usb/ahead.rs",
+        include_str!("../../../../desktop-media/src/usb/ahead.rs"),
+    ),
+    (
+        "usb/plugged.rs",
+        include_str!("../../../../desktop-media/src/usb/plugged.rs"),
     ),
     (
         "usb_linux.rs",

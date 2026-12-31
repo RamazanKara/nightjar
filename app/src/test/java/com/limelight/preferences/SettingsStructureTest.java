@@ -316,13 +316,13 @@ public class SettingsStructureTest {
             assertEquals("keyboard_shortcuts_editor", keys(keyboard).get(keys(keyboard).size() - 1));
             PreferenceGroup usb = (PreferenceGroup) open(screen, "controller").findPreference("category_usb_controllers");
             assertEquals(Arrays.asList("checkbox_usb_driver", "checkbox_usb_bind_all", "checkbox_usb_dualsense",
-                    "checkbox_usb_switch_pro", "checkbox_usb_auto_forwarding"), keys(usb));
+                    "checkbox_usb_switch_pro", "checkbox_usb_ask", "checkbox_usb_auto_forwarding"), keys(usb));
             // DualSense haptics shows under the DualSense switch while that is on.
             prefs().edit().putBoolean("checkbox_usb_dualsense", true).commit();
             usb = (PreferenceGroup) open(screen, "controller").findPreference("category_usb_controllers");
             assertEquals(Arrays.asList("checkbox_usb_driver", "checkbox_usb_bind_all", "checkbox_usb_dualsense",
                     "checkbox_usb_dualsense_haptics", "checkbox_usb_switch_pro",
-                    "checkbox_usb_auto_forwarding"), keys(usb));
+                    "checkbox_usb_ask", "checkbox_usb_auto_forwarding"), keys(usb));
             // The waveform-to-rumble fallback sits with audio-to-haptics, whose output it outranks (#339).
             PreferenceGroup audio = (PreferenceGroup) open(screen, "audio").findPreference("category_audio_settings");
             assertEquals("checkbox_waveform_rumble_fallback", keys(audio).get(keys(audio).size() - 1));

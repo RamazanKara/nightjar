@@ -111,6 +111,11 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
         @Override public void resumePolling() { startComputerUpdates(); }
     });
     volatile ComputerManagerService.ComputerManagerBinder managerBinder;
+    private final com.limelight.computers.UsbQuestions usbQuestions = com.limelight.computers.UsbQuestions.on(this,
+            new com.limelight.computers.UsbQuestions.Page() {
+                @Override public ComputerManagerService.ComputerManagerBinder binder() { return managerBinder; }
+                @Override public String pc() { return com.limelight.console.ShellPc.uuid(PcView.this); }
+            }, this::followFormSoon);
     private boolean managerServiceBound;
     private Thread serviceWaitThread;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
@@ -213,10 +218,10 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
         return true;
     }
 
-    /** A pairing, a wake or a failure's dialog keeps this screen until it is done; it then follows the form. */
+    /** A pairing, a wake, a failure's dialog or a question keeps this screen until it is done; it then follows the form. */
     @Override
     protected boolean holdsForm() {
-        return hostActions.hasPairingPanel() || hostActions.isWaking() || hostActions.isShowingError();
+        return hostActions.hasPairingPanel() || hostActions.isWaking() || hostActions.isShowingError() || usbQuestions.isOpen();
     }
 
     @Override

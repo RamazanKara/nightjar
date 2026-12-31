@@ -47,7 +47,7 @@ public class ControllerEditorDefaultsTest {
             {"checkbox_usb_driver", "true"}, {"checkbox_usb_bind_all", "false"}, {"checkbox_usb_dualsense", "false"},
             {"checkbox_usb_dualsense_haptics", "false"},
             {"checkbox_usb_switch_pro", "false"},
-            {"checkbox_usb_auto_forwarding", "true"},
+            {"checkbox_usb_ask", "true"}, {"checkbox_usb_auto_forwarding", "true"},
     };
     /** On-screen controls live under Touch & keyboard (input), preserving their keys and defaults. */
     private static final String[][] ONSCREEN_DEFAULTS = {

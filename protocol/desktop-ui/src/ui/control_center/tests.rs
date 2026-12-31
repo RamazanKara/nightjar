@@ -95,7 +95,11 @@ struct Demo {
     bitrate_row: Option<&'static str>,
     picture_modes: bool,
     audio_surround_row: bool,
-    usb_panel: Option<crate::stream_overlay_widgets::UsbPanelView>,
+    /// The page "USB devices" with these.
+    usb_list: Vec<crate::ui::usb_devices::Line>,
+    /// The question about a USB device over the stream, with nothing else open.
+    usb_question: bool,
+    toast: Option<String>,
     controller_settings_note: bool,
     guests: nightjar_policy::http::SessionGuests,
     lang: Option<crate::strings::Lang>,
@@ -174,7 +178,9 @@ impl Demo {
             bitrate_row: None,
             picture_modes: false,
             audio_surround_row: false,
-            usb_panel: None,
+            usb_list: Vec::new(),
+            usb_question: false,
+            toast: None,
             controller_settings_note: false,
             guests: Default::default(),
             lang: None,
@@ -280,6 +286,21 @@ impl Demo {
                     .tint(tint)
                     .paint_at(ui, screen);
             }
+            if self.usb_question {
+                use crate::ui::usb_devices::{Question, Stage, demo_plugged, question_over_stream};
+                let question = Question {
+                    device: demo_plugged().swap_remove(0),
+                    host: 1,
+                    pc: "Living Room PC".into(),
+                    stage: Stage::Ask,
+                };
+                question_over_stream(&ctx, &question, None);
+                return;
+            }
+            if let Some(words) = &self.toast {
+                crate::ui::stream_hud::toast(&ctx, words);
+                return;
+            }
             self.shown = self.draw(&ctx, &mut state);
             self.drive(&ctx, &mut state);
         });
@@ -335,7 +356,9 @@ impl Demo {
             _ if self.sub_page.is_some() => page(ctx, state, &dock, &frame, back, |ui, _| {
                 crate::gui::follow_focus_under(ui, "control-center-demo", 0.0);
                 let focus_first = ctx.memory(|m| m.focused().is_none());
-                if self.sub_page == Some(HELP) {
+                if !self.usb_list.is_empty() {
+                    crate::ui::usb_devices::panel_list(ui, &self.usb_list, focus_first);
+                } else if self.sub_page == Some(HELP) {
                     let quit = crate::config::GamepadQuitCombo::default();
                     let style = glyphs::Style::Xbox;
                     menu_style::sheet(ui, style, quit, Default::default(), true, true, true);
@@ -709,20 +732,7 @@ impl Demo {
                         );
                     }
                     "usb_devices" => {
-                        if let Some(panel) = &self.usb_panel {
-                            let id = ui.make_persistent_id("usb");
-                            egui::collapsing_header::CollapsingState::load_with_default_open(
-                                ui.ctx(),
-                                id,
-                                true,
-                            )
-                            .store(ui.ctx());
-                            menu_style::fold(ui, "usb", tr("USB devices"), |ui| {
-                                crate::stream_overlay_widgets::usb_show(ui, panel);
-                            });
-                        } else {
-                            menu_style::fold(ui, "usb", tr("USB devices"), |_| {});
-                        }
+                        menu_style::opens(ui, tr("USB devices"), None);
                     }
                     "controller_settings" => {
                         if self.controller_settings_note {
@@ -988,45 +998,6 @@ fn sample_guests() -> nightjar_policy::http::SessionGuests {
             guest(3, "Living room TV", GUEST_CONTROLLER, false),
         ],
         keyboard_mouse: Some(2),
-        ..Default::default()
-    }
-}
-
-fn usb_panel() -> crate::stream_overlay_widgets::UsbPanelView {
-    use crate::stream_overlay_widgets::{UsbDeviceView, UsbPanelView};
-    UsbPanelView {
-        devices: vec![
-            UsbDeviceView {
-                busid: "3-2".into(),
-                vid: 0x054c,
-                pid: 0x0ce6,
-                name: "Sony Interactive Entertainment DualSense Wireless Controller".into(),
-                blocked_message: Some(
-                    "Reenviar este dispositivo necesita tu contraseña del sistema, pero no hay ningún indicador gráfico de contraseña disponible aquí."
-                        .into(),
-                ),
-                usbipd: false,
-                can_auto: true,
-                auto_on: false,
-                ignored: false,
-                opening: false,
-                active: None,
-            },
-            UsbDeviceView {
-                busid: "1-4".into(),
-                vid: 0x046d,
-                pid: 0xc52b,
-                name: "Logitech, Inc. Unifying Receiver".into(),
-                blocked_message: None,
-                usbipd: false,
-                can_auto: true,
-                auto_on: true,
-                ignored: false,
-                opening: false,
-                active: None,
-            },
-        ],
-        helper_installed: true,
         ..Default::default()
     }
 }

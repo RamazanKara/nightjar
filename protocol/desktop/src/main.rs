@@ -195,6 +195,8 @@ struct App {
     network_query: Option<Receiver<network::Network>>,
     /// The network as the launcher shows and uses it between starts.
     network_watch: network::Watch,
+    /// The USB devices plugged in here.
+    usb: app::usb_plugged::Usb,
     /// What this PC's power allows, being asked once at start.
     power_probe: Option<Receiver<Vec<power::Offer>>>,
     /// A shut down, restart or sleep under way, and the system's answer to it.
@@ -1507,6 +1509,7 @@ fn init_app_inner(
         choosing,
         network_query: None,
         network_watch: network::Watch::start(waker.clone()),
+        usb: app::usb_plugged::Usb::new(waker.clone()),
         power_probe: Some(power::probe(waker.clone())),
         power_request: None,
         network_test: None,

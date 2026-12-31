@@ -2102,6 +2102,7 @@ mod device_loss_tests {
             resume_bitrate_kbps: None,
             resume_quality: None,
             client_commands: Default::default(),
+            usb: Default::default(),
         };
         let mut pending = Some(Box::new(plan));
         let mut dialog = Dialog::ConfirmReplace {

@@ -52,5 +52,6 @@ mod stage_shots;
 mod tip_tests;
 mod touch_feedback_tests;
 mod tvos_focus_recovery_tests;
+pub(super) mod usb_devices_tests;
 mod wake_and_play_tests;
 mod work_tests;

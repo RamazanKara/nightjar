@@ -342,6 +342,12 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
         <activity
+            android:name=".UsbDevicesActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="screenLayout|orientation|screenSize|smallestScreenSize" />
+        <activity
             android:name=".pin.PinLockActivity"
             android:exported="false"
             android:resizeableActivity="true"

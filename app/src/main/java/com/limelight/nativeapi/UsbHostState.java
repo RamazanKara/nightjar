@@ -23,7 +23,7 @@ public enum UsbHostState {
     private final String id;
     /** What is missing, for a page in the stream; 0 when nothing is. */
     @StringRes public final int missing;
-    /** What Set up waits for, for its row in the PC's menu; 0 when it can be pressed or isn't there. */
+    /** What a PC that is not ready waits for, for its row and its menu; 0 when Set up can be pressed or nothing is missing. */
     @StringRes public final int waitsFor;
 
     UsbHostState(String id, @StringRes int missing, @StringRes int waitsFor) {
@@ -32,9 +32,20 @@ public enum UsbHostState {
         this.waitsFor = waitsFor;
     }
 
-    /** Whether the PC's menu has Set up USB devices, to press or with what it waits for. */
-    public boolean inMenu() {
-        return this == NEEDS_SETUP || waitsFor != 0;
+    /** As the PC names it. */
+    public String id() {
+        return id;
+    }
+
+    /** Whether the PC takes this device's USB devices, or will after a step somebody can do. */
+    public boolean takes() {
+        return this == READY || this == NEEDS_SETUP || waitsFor != 0;
+    }
+
+    /** Where {@code hostUuid} stood when it was last asked in this process; null for a PC that tells none. */
+    public static UsbHostState known(String hostUuid) {
+        NativeCapabilities known = NativeCapabilities.parseOptional(KnownCapabilities.of(hostUuid));
+        return known == null ? null : known.usbState;
     }
 
     /** Null for a PC that tells none. */

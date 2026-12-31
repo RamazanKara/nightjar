@@ -931,6 +931,14 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         return true;
     }
 
+    /** Whether it is a controller Nightjar has a driver of its own for, whatever the settings say. */
+    public static boolean drives(UsbDevice device) {
+        return SteamController2026Driver.canClaimDevice(device) || GameSirHidController.canClaimDevice(device)
+                || DualSenseController.canClaimDevice(device) || SwitchProController.canClaimDevice(device)
+                || XboxOneController.canClaimDevice(device) || Xbox360Controller.canClaimDevice(device)
+                || Xbox360WirelessDongle.canClaimDevice(device);
+    }
+
     public static boolean shouldClaimDevice(Context context, UsbDevice device, PreferenceConfiguration config) {
         return !UsbForwarding.isForwardingDevice(device)
                 && !UsbForwarding.reservedForAuto(context, device, config)

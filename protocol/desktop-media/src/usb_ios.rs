@@ -1,156 +1,136 @@
-//! Stub USB forwarding module for iPhone, iPad and Apple TV, where raw USB device access (IOKit
-//! USB / libusb) is unavailable to sandboxed applications. Matches the public surface of `usb.rs`.
-
-use std::sync::Arc;
+//! USB devices on iPhone, iPad and Apple TV, where no app reaches them: the surface of `usb.rs` that
+//! the stream and the app name, with nothing behind it.
 
 use nightjar_core::http::native_api::usb::UsbHostState;
-use nightjar_core::http::{Availability, HostCapabilities, NativeCapabilities};
-use nightjar_core::usb::{Attachment, Forwarder, Phase, UsbDevice, UsbMessage};
+use nightjar_core::http::{Availability, HostCapabilities, HostClient, NativeCapabilities};
+use nightjar_core::session::Session;
+use nightjar_core::usb::{Attachment, Forwarder, UsbMessage};
+use nightjar_policy::usb_devices::{Answers, Kind, Stand};
+use std::sync::Arc;
+use std::time::Instant;
 
-/// Formats a `vid:pid` identifier matching Android/Desktop `usb_auto` entries.
-pub fn auto_key(vid: u16, pid: u16) -> String {
-    format!("{vid:04x}:{pid:04x}")
-}
+use crate::config::Settings;
 
-/// Why a plugged-in USB device cannot be forwarded.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Blocked {
-    NoWinUsb(String),
-}
-
-impl Blocked {
-    pub fn message(&self) -> String {
-        match self {
-            Self::NoWinUsb(driver) => driver.clone(),
-        }
-    }
-}
-
-/// Windows usbipd-win offer state (unused on iOS).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum UsbipdOffer {
-    #[default]
-    NotApplicable,
-    NotInstalled,
-    Ready,
-    Shared,
-}
-
-impl UsbipdOffer {
-    pub fn available(self) -> bool {
-        false
-    }
-
-    pub fn is_shared(self) -> bool {
-        false
-    }
-}
-
-/// A local USB device entry (always empty on iOS).
+/// A device plugged in here. There is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Local {
     pub busid: String,
     pub vid: u16,
     pub pid: u16,
-    pub name: String,
-    pub blocked: Option<Blocked>,
-    pub kernel: bool,
-    pub usbipd: UsbipdOffer,
 }
 
-impl Local {
-    pub fn can_auto(&self, _already_auto: bool) -> bool {
-        false
-    }
+pub fn is_controller(_vid: u16, _pid: u16) -> bool {
+    false
 }
 
-pub fn blocked_message(_local: &Local) -> Option<String> {
+/// What the PC says about USB devices from here. Nothing asks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub availability: Availability,
+    pub state: Option<UsbHostState>,
+}
+
+impl Offer {
+    pub const NONE: Self = Self {
+        availability: Availability::Unsupported(None),
+        state: None,
+    };
+}
+
+pub fn offer(
+    _caps: &HostCapabilities,
+    _native: Option<Result<NativeCapabilities, String>>,
+) -> Offer {
+    Offer::NONE
+}
+
+pub fn refusal(_offer: Offer) -> Option<&'static str> {
     None
 }
 
-pub fn ports_of(_busid: &str) -> Vec<u8> {
-    Vec::new()
+/// A device that comes along with a stream. There is none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Coming {
+    pub busid: String,
+    pub name: String,
+    pub asks: bool,
 }
 
-pub fn busid(bus: u8, ports: &[u8]) -> String {
-    if ports.is_empty() {
-        bus.to_string()
-    } else {
-        let chain = ports.iter().map(u8::to_string).collect::<Vec<_>>().join(".");
-        format!("{bus}-{chain}")
-    }
+/// What a launch brings to the PC: nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Along {
+    pub devices: Vec<Coming>,
+    pub once: Vec<String>,
 }
 
-pub fn list() -> Result<Vec<Local>, String> {
-    Ok(Vec::new())
-}
-
-pub fn open(_local: &Local, _by_hand: bool) -> Result<Arc<dyn UsbDevice>, String> {
-    Err("USB forwarding is not available on iOS.".into())
-}
-
-/// No-op USB panel on iOS.
+/// Never made: no PC's offer is taken up here.
 pub struct Panel {
-    forwarder: Arc<Forwarder>,
-    pub auto_enabled: bool,
+    forwarder: Forwarder,
     pub error: Option<String>,
+    pub auto_enabled: bool,
 }
 
 impl Panel {
-    pub fn new(forwarder: Forwarder, _auto_enabled: bool, _auto: Vec<String>, _ignored: Vec<String>) -> Self {
+    pub fn new(
+        forwarder: Forwarder,
+        auto_enabled: bool,
+        _auto: Vec<String>,
+        _ignored: Vec<String>,
+    ) -> Self {
         Self {
-            forwarder: Arc::new(forwarder),
-            auto_enabled: false,
+            forwarder,
             error: None,
+            auto_enabled,
         }
     }
 
-    pub fn is_opening(&self, _local: &Local) -> bool {
-        false
+    pub fn ahead(
+        _host: &Arc<HostClient>,
+        _native: Option<&NativeCapabilities>,
+        _settings: &Settings,
+        _along: &Along,
+    ) -> Option<Self> {
+        None
     }
 
-    pub fn local(&mut self) -> &[Local] {
-        &[]
+    pub fn settle(
+        &self,
+        _coming: &[Coming],
+        _began: Instant,
+        _stop: &dyn Fn() -> bool,
+    ) -> Vec<String> {
+        Vec::new()
     }
 
-    pub fn refresh(&mut self) {}
+    pub fn join(&self, _session: &Session) {}
+
+    pub fn bring_once(&mut self, _once: Vec<String>) {}
 
     pub fn attachments(&self) -> Vec<Attachment> {
         Vec::new()
     }
 
-    pub fn active(&self, _local: &Local) -> Option<Attachment> {
+    pub fn take_opening_error(&mut self) -> Option<String> {
         None
     }
 
-    pub fn active_busid(&self, _busid: &str) -> bool {
-        false
+    pub fn stand(&self, _busid: &str) -> (Stand, Option<String>) {
+        (Stand::Here, None)
     }
 
-    pub fn take_opening_failed(&mut self) -> Option<String> {
-        None
+    pub fn answers(&self, _key: &str) -> Answers {
+        Answers::default()
     }
+
+    pub fn found(&mut self, _local: Vec<Local>) {}
+    pub fn use_on_pc(&mut self, _busid: &str, _kind: Kind) {}
+    pub fn keep_here(&mut self, _busid: &str, _kind: Kind) {}
+    pub fn bring_along(&mut self, _busid: &str, _kind: Kind, _on: bool) {}
+    pub fn give_back(&mut self, _busid: &str) {}
 
     pub fn take_notice(&mut self) -> Option<String> {
         None
     }
-
-    pub fn attach_busid(&mut self, _busid: &str) {}
-    pub fn set_auto_busid(&mut self, _busid: &str, _on: bool) {}
-    pub fn set_ignored_busid(&mut self, _busid: &str, _on: bool) {}
-    pub fn attach_usbipd_busid(&mut self, _busid: &str) {}
-    pub fn attach(&mut self, _local: &Local) {}
-
-    pub fn is_auto(&self, _local: &Local) -> bool {
-        false
-    }
-
-    pub fn is_ignored(&self, _local: &Local) -> bool {
-        false
-    }
-
-    pub fn set_auto(&mut self, _local: &Local, _on: bool) {}
-    pub fn set_ignored(&mut self, _local: &Local, _on: bool) {}
 
     pub fn take_auto_change(&mut self) -> Option<Vec<String>> {
         None
@@ -172,8 +152,6 @@ impl Panel {
 
     pub fn remove_helper(&mut self) {}
 
-    pub fn detach(&mut self, _request_id: u32) {}
-
     #[must_use]
     pub fn on_message(&self, _message: UsbMessage) -> Option<Attachment> {
         None
@@ -188,36 +166,38 @@ impl Drop for Panel {
     }
 }
 
-/// What the PC says about USB devices from here: never asked, as none leaves these devices.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Offer {
-    pub availability: Availability,
-    pub state: Option<UsbHostState>,
-}
+pub mod plugged {
+    //! No device is ever plugged in here.
 
-impl Offer {
-    pub const NONE: Self = Self {
-        availability: Availability::Unsupported(None),
-        state: None,
-    };
-}
+    use nightjar_policy::usb_devices::Facts;
 
-pub fn offer(
-    _caps: &HostCapabilities,
-    _native: Option<Result<NativeCapabilities, String>>,
-) -> Offer {
-    Offer::NONE
-}
+    use super::Local;
 
-/// Nothing to say about a feature these devices don't have.
-pub fn refusal(_offer: Offer) -> Option<&'static str> {
-    None
-}
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Found {
+        pub local: Local,
+        pub facts: Facts,
+        pub needs: Option<String>,
+        pub asks: Option<String>,
+    }
 
-pub fn phase_label(_phase: &Phase) -> String {
-    String::new()
-}
+    pub struct Watch;
 
-pub fn phase_failed(_phase: &Phase) -> bool {
-    false
+    impl Watch {
+        pub fn start(_waker: crate::hosts::Waker) -> Self {
+            Self
+        }
+
+        pub fn set_on(&mut self, _on: bool) {}
+
+        pub fn look(&self) {}
+
+        pub fn news(&self) -> Option<Vec<Found>> {
+            None
+        }
+    }
+
+    pub fn prepare(_local: &Local) -> Result<(), String> {
+        Ok(())
+    }
 }

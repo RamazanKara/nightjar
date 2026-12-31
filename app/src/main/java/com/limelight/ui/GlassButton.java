@@ -38,6 +38,7 @@ public class GlassButton extends MaterialButton {
     private boolean danger;
     private int restInk;
     private boolean startsLine;
+    private boolean chosen;
     /** The room its words have beside others, kept while it starts a line. */
     private int restStart, restEnd;
 
@@ -132,6 +133,13 @@ public class GlassButton extends MaterialButton {
         applyLook();
     }
 
+    /** Shows the ring without the focus: over a stream the focus stays with the game. */
+    void setChosen(boolean chosen) {
+        if (this.chosen == chosen) return;
+        this.chosen = chosen;
+        invalidate();
+    }
+
     /** Quit game, Delete, Unpair: danger ink on the soft danger fill. */
     public void setDanger() {
         danger = true;
@@ -176,6 +184,6 @@ public class GlassButton extends MaterialButton {
     @Override
     public void draw(Canvas canvas) {
         super.draw(canvas);
-        if (isFocused()) focusRing.drawRing(canvas, 0, 0, getWidth(), getHeight(), shape.getCornerRadius());
+        if (isFocused() || chosen) focusRing.drawRing(canvas, 0, 0, getWidth(), getHeight(), shape.getCornerRadius());
     }
 }

@@ -670,7 +670,7 @@ fn prompt(name: &str, by_hand: bool) -> String {
     let why = trf("Nightjar wants to forward {} to the PC. macOS is using it, and only an administrator can take a device from macOS. macOS gets it back when you detach it or the stream ends.", &[&name]);
     let once = tr("Approval installs Nightjar’s USB helper if needed. Any app running under your account can then access devices of this model without another prompt.");
     if by_hand { return format!("{why} {once}"); }
-    format!("{why} {once} {}", tr("Nightjar is asking by itself because Automatic is ticked for this device. Cancel to leave it with macOS."))
+    format!("{why} {once} {}", tr("Nightjar asks because this device comes along by itself. Cancel to leave it with macOS."))
 }
 
 /// Nightjar's own helper, beside Nightjar in its bundle.

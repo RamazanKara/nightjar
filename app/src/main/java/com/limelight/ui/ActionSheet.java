@@ -244,6 +244,12 @@ public final class ActionSheet extends BottomSheetDialog {
         if (!panel) heading.setPadding(0, spacing, spacing, shown ? 0 : spacing);
     }
 
+    /** What stays under the rows when they scroll, such as a question's two answers. They are its ways out, so the X goes. */
+    void setFoot(android.view.View foot) {
+        body.findViewById(R.id.action_sheet_close).setVisibility(android.view.View.GONE);
+        body.addView(foot, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
     CharSequence heading() {
         return heading.getText();
     }

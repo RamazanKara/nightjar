@@ -2,7 +2,6 @@ package com.limelight.computers;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -126,45 +125,42 @@ public class UsbSetupFlowTest {
     }
 
     @Test
-    public void theMenuOffersItOnAReadyPcOneStepAway() throws Exception {
+    public void theMenuOpensThePageOfAReadyPc() throws Exception {
         try (ActivityController<ToolbarIconTintTest.Screen> controller = screen(true)) {
             Activity screen = controller.get();
-            assertNull("Not read yet", HostMenu.usbSetup(screen, pc(), READY));
+            assertNull("Not read yet", HostMenu.usbDevices(screen, pc(), READY));
             read("needs_setup");
-            assertEquals(UsbHostState.NEEDS_SETUP, HostMenu.usbSetup(screen, pc(), READY));
-            assertNull(HostMenu.usbSetup(screen, pc(), PcGridAdapter.RowState.OFFLINE));
+            assertEquals(UsbHostState.NEEDS_SETUP, HostMenu.usbDevices(screen, pc(), READY));
+            assertNull(HostMenu.usbDevices(screen, pc(), PcGridAdapter.RowState.OFFLINE));
             for (String state : new String[] {"setting_up", "needs_restart", "needs_administrator"}) {
                 read(state);
-                UsbHostState shown = HostMenu.usbSetup(screen, pc(), READY);
-                assertNotNull(state, shown);
-                assertTrue(state, shown.waitsFor != 0);
+                assertTrue(state, HostMenu.usbDevices(screen, pc(), READY).waitsFor != 0);
             }
-            // Nothing is missing, or nothing this device could do about it.
-            for (String state : new String[] {"ready", "off", "not_allowed", "later", null}) {
+            for (String state : new String[] {"ready", "off", "not_allowed", "later"}) {
                 read(state);
-                assertNull(state, HostMenu.usbSetup(screen, pc(), READY));
+                assertEquals(state, 0, HostMenu.usbDevices(screen, pc(), READY).waitsFor);
             }
-            read("needs_setup");
+            read(null);
+            assertNull("An older PC has nothing to say about them", HostMenu.usbDevices(screen, pc(), READY));
+
+            read("ready");
             List<Integer> chosen = new ArrayList<>();
             ActionSheet menu = HostMenu.build(screen, pc(), READY, null, chosen::add);
             menu.show();
-            assertNull("On its own page, not among the first actions", HostMenuFixture.button(menu, R.string.usb_setup));
-            HostMenuFixture.open(menu, R.string.host_menu_manage);
-            MaterialButton row = HostMenuFixture.button(menu, R.string.usb_setup);
-            assertEquals(screen.getString(R.string.usb_setup), row.getText().toString());
+            MaterialButton row = HostMenuFixture.button(menu, R.string.stream_usb_devices);
+            assertEquals(screen.getString(R.string.stream_usb_devices), row.getText().toString());
             row.performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(List.of(HostMenu.SET_UP_USB), chosen);
+            assertEquals(List.of(HostMenu.USB_DEVICES), chosen);
 
             read("needs_restart");
             menu = HostMenu.build(screen, pc(), READY, null, chosen::add);
             menu.show();
-            HostMenuFixture.open(menu, R.string.host_menu_manage);
-            row = HostMenuFixture.button(menu, R.string.usb_setup);
+            row = HostMenuFixture.button(menu, R.string.stream_usb_devices);
             assertTrue(row.getText().toString().contains(screen.getString(R.string.usb_setup_note_restart)));
         }
         try (ActivityController<ToolbarIconTintTest.Screen> controller = screen(false)) {
-            assertNull("No USB devices to hand over", HostMenu.usbSetup(controller.get(), pc(), READY));
+            assertNull("No USB devices to hand over", HostMenu.usbDevices(controller.get(), pc(), READY));
         }
     }
 
@@ -180,7 +176,7 @@ public class UsbSetupFlowTest {
         assertEquals(List.of("usb_setup.start", "usb_setup", "usb_setup", "usb_setup", "capabilities"), calls);
         assertEquals(3, slept.size());
         try (ActivityController<ToolbarIconTintTest.Screen> controller = screen(true)) {
-            assertNull(HostMenu.usbSetup(controller.get(), pc(), READY));
+            assertEquals(UsbHostState.READY, HostMenu.usbDevices(controller.get(), pc(), READY));
         }
     }
 

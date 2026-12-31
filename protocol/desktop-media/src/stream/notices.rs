@@ -297,7 +297,7 @@ impl Streaming {
                     }
                 }
                 Notice::Doctor(answer) => self.doctor_answer(answer),
-                Notice::ClientCommand(text) => self.show_toast(text),
+                Notice::ClientCommand(text) | Notice::UsbMissing(text) => self.show_toast(text),
                 Notice::HardwareMetrics { generation, result } => {
                     let answer = hardware_answer(&result);
                     match &result {

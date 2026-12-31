@@ -187,6 +187,8 @@ pub enum Notice {
     },
     /// A client start or end command failed or did not finish; the text is the short notice.
     ClientCommand(String),
+    /// The game started without a USB device that comes along; the text says which and why.
+    UsbMissing(String),
 }
 
 #[derive(Default)]
@@ -309,6 +311,8 @@ pub struct Shared {
     /// Deferred USB capability check (`usb_ask`) so slow hosts never delay the first video frame.
     pub usb_pending: std::sync::atomic::AtomicBool,
     pub usb_native: Mutex<Option<Result<nightjar_core::http::NativeCapabilities, String>>>,
+    /// The devices that were attached before the launch, for the stream to go on with.
+    pub usb_ahead: Mutex<Option<crate::usb::Panel>>,
     /// When the last of the pictures in a row the presenter could not show was ready (session
     /// clock, us; 0 for none): the decoder that made it gives way (`Decoder::presenter_refused`).
     pub present_refused: AtomicU64,
@@ -403,6 +407,7 @@ impl Shared {
             mic_failed_noted: std::sync::atomic::AtomicBool::new(false),
             usb_pending: std::sync::atomic::AtomicBool::new(false),
             usb_native: Mutex::new(None),
+            usb_ahead: Mutex::new(None),
             present_refused: AtomicU64::new(0),
             render_device_lost: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             audio_devices_changed: AtomicU64::new(0),

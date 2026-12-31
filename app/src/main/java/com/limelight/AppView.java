@@ -150,6 +150,11 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
     public final static String SHOW_HIDDEN_APPS_EXTRA = "ShowHiddenApps";
 
     volatile ComputerManagerService.ComputerManagerBinder managerBinder;
+    private final com.limelight.computers.UsbQuestions usbQuestions = com.limelight.computers.UsbQuestions.on(this,
+            new com.limelight.computers.UsbQuestions.Page() {
+                @Override public ComputerManagerService.ComputerManagerBinder binder() { return managerBinder; }
+                @Override public String pc() { return uuidString; }
+            }, this::followFormSoon);
     private boolean managerServiceBound;
     /** This PC was just paired: a TV asks once whether its channel may go on the home screen. */
     private boolean newPair;
@@ -485,6 +490,12 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
     @Override
     protected boolean followsForm() {
         return true;
+    }
+
+    /** An open question about a USB device keeps this screen; it then follows the form. */
+    @Override
+    protected boolean holdsForm() {
+        return usbQuestions.isOpen();
     }
 
     @Override

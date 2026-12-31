@@ -164,7 +164,7 @@ fn the_helpers_failures_read_as_what_to_do() {
     let fake = Fake::new("fail");
     for (code, stderr, expected) in [
         (3, "usbip tool not found", Missing::Usbip.message()),
-        (5, "device_changed", tr("Another device was plugged in there meanwhile. Press Refresh and attach again.").to_owned()),
+        (5, "device_changed", tr("Another device was plugged in there meanwhile. Try again.").to_owned()),
         (126, "", tr("Forwarding this device needs your password, and the prompt was cancelled or failed.").to_owned()),
         (127, "Error executing command as another user: No authentication agent found.", tr("No password prompt could be shown: no polkit authentication agent runs in this desktop session.").to_owned()),
         (1, "usbip: error: device on busid 1-2 is already bound to usbip-host\nlast words", trf("Linux’s USB/IP tools failed: {}", &[&"last words"])),

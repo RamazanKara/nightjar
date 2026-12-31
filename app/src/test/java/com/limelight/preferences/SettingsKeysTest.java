@@ -100,6 +100,8 @@ public class SettingsKeysTest {
             "simple_vrr_opt_in", "simple_vrr_last",
             "list_stream_menu_button_y", "list_stream_menu_button_x", "list_stream_menu_button_lb", "list_stream_menu_button_rb",
             com.limelight.console.OpenPlay.SETTING,
+            // Who is asked about: UsbAnswers reads it when something is plugged in.
+            "checkbox_usb_ask",
             com.limelight.outside.GamesOutside.PREF,
             com.limelight.ui.AppTheme.THEME,
             com.limelight.ui.AppTheme.HIGH_CONTRAST,

@@ -301,7 +301,9 @@ impl Launcher {
             Screen::Home | Screen::AllGames | Screen::Game { .. } | Screen::Apps(_) => {
                 Some(Place::Games)
             }
-            Screen::Hosts | Screen::HostDetails(_) | Screen::Files(_) => Some(Place::Pcs),
+            Screen::Hosts | Screen::HostDetails(_) | Screen::Files(_) | Screen::UsbDevices(_) => {
+                Some(Place::Pcs)
+            }
             Screen::Help | Screen::SplitScreen => None,
             _ => Some(Place::Settings),
         }

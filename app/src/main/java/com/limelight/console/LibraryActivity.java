@@ -102,6 +102,12 @@ abstract class LibraryActivity extends RateCheckPage implements HostFeed.Listene
         @Override public void resumePolling() { if (shown) feed.resume(); }
     });
 
+    private final com.limelight.computers.UsbQuestions usbQuestions = com.limelight.computers.UsbQuestions.on(this,
+            new com.limelight.computers.UsbQuestions.Page() {
+                @Override public ComputerManagerService.ComputerManagerBinder binder() { return feed == null ? null : feed.binder(); }
+                @Override public String pc() { return ShellPc.uuid(LibraryActivity.this); }
+            }, this::followFormSoon);
+
     void onPairingChanged() { }
 
     /** Its chrome follows the form: a rotation into another form lays it out again. */
@@ -110,10 +116,10 @@ abstract class LibraryActivity extends RateCheckPage implements HostFeed.Listene
         return true;
     }
 
-    /** A pairing or a wake from the PC capsule keeps this screen until it is done; it then follows the form. */
+    /** A pairing or a wake from the PC capsule, or a question, keeps this screen until it is done; it then follows the form. */
     @Override
     protected boolean holdsForm() {
-        return hostActions.isPairing() || hostActions.isWaking() || hostActions.isShowingError();
+        return hostActions.isPairing() || hostActions.isWaking() || hostActions.isShowingError() || usbQuestions.isOpen();
     }
 
     /** Recheck after returning from another screen, once the host has had time to end a session. */

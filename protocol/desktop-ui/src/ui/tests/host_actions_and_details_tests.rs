@@ -1039,7 +1039,7 @@ fn update_the_pcs_host_is_offered_with_host_control_and_confirmed_with_cancel_fo
 }
 
 #[test]
-fn a_pc_one_step_away_from_usb_devices_offers_set_up() {
+fn a_pc_that_takes_usb_devices_lists_them_and_its_one_step() {
     let frames = |state| {
         let mut f = every_state()
             .into_iter()
@@ -1050,33 +1050,34 @@ fn a_pc_one_step_away_from_usb_devices_offers_set_up() {
         f
     };
     let row = |f: &Frames| {
-        let host = &f.hosts.list[0];
-        f.l.menu_options(HostMenuPage::Manage, host)
-            .contains(&HostOption::SetUpUsb)
-            .then(|| HostOption::SetUpUsb.blocked(host))
+        f.l.menu_options(HostMenuPage::Main(None), &f.hosts.list[0])
+            .contains(&HostOption::UsbDevices)
     };
     use UsbHostState::*;
-    assert_eq!(row(&frames(NeedsSetup)), Some(None));
-    // What the PC waits for is said, and cannot be pressed.
-    for state in [SettingUp, NeedsRestart, NeedsAdministrator] {
-        assert!(matches!(row(&frames(state)), Some(Some(_))), "{state:?}");
+    // The page says what the PC waits for, or why it takes none.
+    for state in [
+        Ready,
+        NeedsSetup,
+        SettingUp,
+        NeedsRestart,
+        NeedsAdministrator,
+        Off,
+        NotAllowed,
+    ] {
+        assert!(row(&frames(state)), "{state:?}");
     }
-    // Nothing is missing, or nothing Nightjar could do about it.
-    for state in [Ready, Off, NotAllowed, Unknown] {
-        assert_eq!(row(&frames(state)), None, "{state:?}");
-    }
-    // A PC from before it says nothing; one that is off cannot be set up.
+    // A PC from before it says nothing; one that is off cannot be asked.
     let mut old = frames(NeedsSetup);
     let native = old.hosts.list[0].native.capabilities.as_mut().unwrap();
     native.capabilities.usb = None;
-    assert_eq!(row(&old), None);
+    assert!(!row(&old));
     let mut off = frames(NeedsSetup);
     off.hosts.list[0].reach = Reach::Offline;
-    assert_eq!(row(&off), None);
+    assert!(!row(&off));
     // A TV app hands over no USB devices.
     let mut tv = frames(NeedsSetup);
     tv.l.tv = true;
-    assert_eq!(row(&tv), None);
+    assert!(!row(&tv));
 
     let mut f = frames(NeedsSetup);
     let id = f.hosts.list[0].id;

@@ -1,14 +1,15 @@
-//! USB devices on the native API: Set up (`/api/native/v1/usb/setup`), and the USB tunnel
+//! USB devices on the native API: Set up (`/api/native/v1/usb/setup`), the messages of a device
+//! that is attached before the launch (`POST /api/native/v1/usb/attach`), and the USB tunnel
 //! (`GET /api/native/v1/usb/tunnel`, feature `usb`), the connection one forwarded device's
 //! USB/IP runs over, opened with the token of a `TunnelReady`. Gate the tunnel on
 //! `Feature::UsbForwarding`; `crate::usb` serves the device over it.
 
 use super::native::{ACTION_READ_TIMEOUT, EMPTY_BODY, MAX_JSON_BYTES, error_of};
 use super::native_api::PREFIX;
-use super::native_api::usb::{UsbHostState, UsbSetup};
+use super::native_api::usb::{UsbAttach, UsbAttachAnswer, UsbHostState, UsbSetup};
 use super::transport::{self, Request, Timeouts};
 use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
-use rubylight_protocol::usb::TOKEN_BYTES;
+use rubylight_protocol::usb::{TOKEN_BYTES, UsbMessage};
 
 pub use super::transport::Upgraded as UsbTunnel;
 
@@ -71,8 +72,9 @@ pub fn follow_setup(
     }
 }
 
-/// The path of Set up as [`HostClient`]'s calls name theirs.
+/// The paths as [`HostClient`]'s calls name theirs.
 const SETUP: &str = "usb/setup";
+const ATTACH: &str = "usb/attach";
 
 impl HostClient {
     /// Where the PC stands with USB devices. Only when its capabilities have `usb`.
@@ -84,6 +86,25 @@ impl HostClient {
     /// that is missing. Answers at once; [`HostClient::usb_setup`] follows an installation.
     pub fn set_up_usb(&self) -> Result<UsbSetup, Error> {
         self.native(SETUP, Some(EMPTY_BODY), MAX_JSON_BYTES, ACTION_READ_TIMEOUT)
+    }
+
+    /// Sends `message` for the stream that `start` announces and answers what the PC has to say,
+    /// oldest first. Without a message it only asks for that. Only for a PC whose capabilities
+    /// have `usb` with at least [`ATTACH_VERSION`](super::native_api::usb::ATTACH_VERSION).
+    pub(crate) fn usb_ahead(
+        &self,
+        start: &str,
+        message: Option<&UsbMessage>,
+    ) -> Result<Vec<UsbMessage>, Error> {
+        let body = UsbAttach {
+            start: start.to_owned(),
+            message: message.and_then(UsbMessage::encode),
+        };
+        let body = serde_json::to_vec(&body).map_err(|e| Error::Malformed(e.to_string()))?;
+        let answer: UsbAttachAnswer =
+            self.native(ATTACH, Some(&body), MAX_JSON_BYTES, READ_TIMEOUT)?;
+        let messages = answer.messages.iter();
+        Ok(messages.filter_map(|m| UsbMessage::decode(m)).collect())
     }
 
     /// Opens the USB tunnel for the token of a `TunnelReady`, aborted when either this client or
@@ -170,6 +191,7 @@ mod tests {
     #[test]
     fn the_routes_and_names_are_the_contracts() {
         assert_eq!(format!("/{SETUP}"), usb::SETUP_PATH);
+        assert_eq!(format!("/{ATTACH}"), usb::ATTACH_PATH);
         assert_eq!(TUNNEL_PATH, usb::TUNNEL_PATH);
         assert_eq!(UPGRADE, usb::UPGRADE);
         assert_eq!(TOKEN_HEADER, usb::TOKEN_HEADER);

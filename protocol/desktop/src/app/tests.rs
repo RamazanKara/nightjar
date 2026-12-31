@@ -1573,6 +1573,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
         resume_bitrate_kbps: None,
         resume_quality: None,
         client_commands: Default::default(),
+        usb: Default::default(),
     }
 }
 

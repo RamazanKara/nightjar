@@ -55,8 +55,8 @@ pub enum Missing {
 impl Missing {
     pub fn message(&self) -> String {
         match self {
-            Self::Usbip => tr("Webcams and audio devices are forwarded by Linux’s USB/IP tools, which aren’t installed. Install your distribution’s usbip package (on Ubuntu: linux-tools-generic), then press Refresh.").to_owned(),
-            Self::Pkexec => tr("Webcams and audio devices need pkexec to ask for your password, which isn’t installed. Install your distribution’s pkexec or polkit package, then press Refresh.").to_owned(),
+            Self::Usbip => tr("Linux needs its USB/IP tools for this device. Install your distribution’s usbip package (on Ubuntu: linux-tools-generic).").to_owned(),
+            Self::Pkexec => tr("Linux needs pkexec to ask for your password. Install your distribution’s pkexec or polkit package.").to_owned(),
             Self::Flatpak => tr("Webcams and audio devices can’t be forwarded from the Flatpak. Use the .deb, .rpm or AppImage of Nightjar for them.").to_owned(),
         }
     }
@@ -243,7 +243,7 @@ impl System {
         if !self.is_installed() {
             if !by_hand {
                 password_failed();
-                return Err(tr("Forwarding this device needs your password, so it isn’t attached automatically. Press Attach to forward it.").to_owned());
+                return Err(tr("Linux asks for your password first. Choose “Use on PC”.").to_owned());
             }
             self.install()?;
         }
@@ -311,7 +311,7 @@ fn failure(code: Option<i32>, stderr: &str) -> String {
         Some(126 | 127) => tr("Forwarding this device needs your password, and the prompt was cancelled or failed.").to_owned(),
         Some(3) => Missing::Usbip.message(),
         Some(4) => tr("Linux’s USB/IP module (usbip-host) could not be loaded. Install your distribution’s extra kernel modules (on Ubuntu: linux-modules-extra), then retry.").to_owned(),
-        Some(5) => tr("Another device was plugged in there meanwhile. Press Refresh and attach again.").to_owned(),
+        Some(5) => tr("Another device was plugged in there meanwhile. Try again.").to_owned(),
         Some(8) => tr("The device’s last connection didn’t let go. Unplug it, plug it in again and retry.").to_owned(),
         Some(10) => busy(),
         code => {

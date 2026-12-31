@@ -839,7 +839,7 @@ fn no_shown_text_says_experimental_in_any_language() {
             "ui/settings/controls_sections.rs",
             "Seamless network roaming",
         ),
-        ("ui/dialogs.rs", "Set up USB devices"),
+        ("ui/usb_devices.rs", "Use on PC"),
     ] {
         assert!(shown(file, text), "{file} shows {text:?}");
     }

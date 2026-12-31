@@ -449,6 +449,7 @@ public class SettingsCatalogGen {
             {"list_work_shortcut_mode", "alt tab", "ctrl c"},
             {"checkbox_usb_dualsense", "ps5 controller", "adaptive triggers", "wired controller"},
             {"checkbox_usb_dualsense_haptics", "ps5 controller", "adaptive triggers", "controller speaker"},
+            {"checkbox_usb_ask", "steering wheel", "racing wheel", "flight stick", "usb passthrough"},
             {"checkbox_usb_auto_forwarding", "steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"},
             {"list_audio_config", "surround sound", "5.1", "7.1", "stereo", "home theater"},
             {"checkbox_spatial_sound", "3d sound", "3d audio", "head tracking", "virtual surround", "airpods", "galaxy buds"},

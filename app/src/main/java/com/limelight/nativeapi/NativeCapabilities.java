@@ -27,6 +27,8 @@ public final class NativeCapabilities {
     public static final String WAKE = "wake";
     /** USB devices this device forwards to the host during a stream (control message 0x553A). */
     public static final String USB = "usb";
+    /** The first {@code usb.version} with {@code /usb/attach}. */
+    private static final int USB_AHEAD_VERSION = 3;
     /** /actions/clipboard?type=png carries PNG images; the clipboard permissions still decide each request. */
     public static final String CLIPBOARD_IMAGE = "clipboard.image";
     /** GET /folders lists the folders the PC shares while it shares one; this device's grants decide which. */
@@ -76,6 +78,8 @@ public final class NativeCapabilities {
     public final boolean pairingApprove;
     /** Where the PC stands with USB devices from this device, or null when it does not say. */
     public final UsbHostState usbState;
+    /** What the PC speaks about USB devices ({@code usb.version}); 0 when it does not say. */
+    private int usbVersion;
 
     NativeCapabilities(int apiVersion, String hostName, String hostVersion, List<String> features,
                        boolean list, boolean view, boolean launch, boolean hostControl, boolean usb,
@@ -116,6 +120,11 @@ public final class NativeCapabilities {
     /** Whether the host forwards USB devices and lets this device do it. */
     public boolean offersUsbForwarding() {
         return usb && has(USB) && (usbState == null || usbState.missing == 0);
+    }
+
+    /** Whether the host takes them before a launch too, so that they are there when the game starts. */
+    public boolean takesUsbAhead() {
+        return offersUsbForwarding() && usbState == UsbHostState.READY && usbVersion >= USB_AHEAD_VERSION;
     }
 
     /** What is missing before the host takes this device's USB devices; 0 when nothing is, or it never does. */
@@ -262,7 +271,7 @@ public final class NativeCapabilities {
             String feature = array.getString(i);
             if (!feature.isEmpty()) features.add(feature);
         }
-        return new NativeCapabilities(ok.optInt("api_version", 0),
+        NativeCapabilities parsed = new NativeCapabilities(ok.optInt("api_version", 0),
                 optNonEmpty(host, "name"),
                 optNonEmpty(host, "version"),
                 optNonEmpty(host, "os"),
@@ -275,6 +284,8 @@ public final class NativeCapabilities {
                 permissions.optBoolean("host_control"), permissions.optBoolean("usb"),
                 permissions.optBoolean("pairing_approve"),
                 usb == null ? null : UsbHostState.of(usb.optString("state", "")));
+        if (usb != null) parsed.usbVersion = usb.optInt("version", 0);
+        return parsed;
     }
 
     static NativeCapabilities parse(Json.Obj json) {

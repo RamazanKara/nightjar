@@ -563,6 +563,7 @@ pub fn start(bridge: Arc<Bridge>, params: StartParams) -> i32 {
         crate::usb::end(old_id);
         old_session.stop_checked();
     }
+    crate::usb::join(id);
     crate::frame_warp::after_start();
     if events.started.load(Ordering::SeqCst) {
         bridge.post(bridge.m.connection_started, &[]);

@@ -504,7 +504,6 @@ fn spanish_german_and_japanese_pages_stay_inside_the_panel() {
                 demo.picture_modes = true;
                 demo.audio_surround_row = true;
                 demo.night_mode = false;
-                demo.usb_panel = Some(usb_panel());
                 demo.controller_settings_note = true;
                 demo.available.dvr = Some(false);
                 demo.guests = sample_guests();

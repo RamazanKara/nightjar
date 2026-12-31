@@ -3,7 +3,8 @@
 //! root, behind a password prompt: the automatic attach never brings one up for a device libusb
 //! is refused (`usb::open_or_kernel`), and one whose prompt was cancelled or refused, or whose
 //! helper failed after it, is left alone until the user attaches it by hand or ticks Automatic
-//! again. The prompt never comes back by itself.
+//! again. The prompt never comes back by itself. Only before the launch, while the launcher is in
+//! front, may it come up for a device that comes along ([`super::ahead`]).
 //!
 //! macOS's helper for a device one of its drivers keeps
 //! ([`usb_macos_root`](crate::usb_macos_root)) takes a device an administrator allowed it
@@ -220,11 +221,11 @@ pub(super) fn auto_due(
 }
 
 impl Panel {
-    fn auto(&self) -> MutexGuard<'_, Vec<String>> {
+    pub(super) fn auto(&self) -> MutexGuard<'_, Vec<String>> {
         self.auto.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ignored(&self) -> MutexGuard<'_, Vec<String>> {
+    pub(super) fn ignored(&self) -> MutexGuard<'_, Vec<String>> {
         self.ignored.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -234,77 +235,26 @@ impl Panel {
         self.quiet.lock().unwrap_or_else(PoisonError::into_inner).retain(|k| *k != key);
     }
 
-    /// Whether `local` is hidden from forwarding (never offered or auto-attached).
-    pub fn is_ignored(&self, local: &Local) -> bool {
-        self.ignored().contains(&auto_key(local.vid, local.pid))
-    }
-
-    /// Whether `local` is attached automatically when it is plugged in.
-    pub fn is_auto(&self, local: &Local) -> bool {
-        let key = auto_key(local.vid, local.pid);
-        !self.ignored().contains(&key) && self.auto().contains(&key)
-    }
-
-    /// Adds `local` to the automatic list or takes it off; the thread attaches an added one.
-    /// Enabling Automatic clears any ignore entry for the same `vid:pid`.
-    pub fn set_auto(&mut self, local: &Local, on: bool) {
+    /// "Bring it along by itself", switched on: `local`'s model goes on the automatic list and off the one that
+    /// stays here, and the thread attaches it. A game that keeps the marked devices here leaves the lists alone.
+    pub(super) fn set_auto(&mut self, local: &Local) {
         if !self.auto_enabled { return; }
         let key = auto_key(local.vid, local.pid);
-        if on {
-            self.unhush(local);
-            let removed = {
-                let mut ignored = self.ignored();
-                let before = ignored.len();
-                ignored.retain(|k| *k != key);
-                ignored.len() != before
-            };
-            if removed {
-                self.ignored_changed = true;
-            }
-        }
+        self.unhush(local);
+        let kept = {
+            let mut ignored = self.ignored();
+            let before = ignored.len();
+            ignored.retain(|k| *k != key);
+            ignored.len() != before
+        };
+        self.ignored_changed |= kept;
         {
             let mut auto = self.auto();
-            if on == auto.contains(&key) { return; }
-            if on { auto.push(key); } else { auto.retain(|k| *k != key); }
+            if auto.contains(&key) { return; }
+            auto.push(key);
         }
         self.auto_changed = true;
-        if on {
-            if let Some(handle) = &self.auto_thread {
-                handle.wake();
-            } else {
-                self.start_auto();
-            }
-        }
-    }
-
-    /// Adds `local` to the ignore list ("Never offer") or restores it. Ignoring removes it from
-    /// Automatic forwarding and detaches every active attachment matching its `vid:pid`.
-    pub fn set_ignored(&mut self, local: &Local, on: bool) {
-        let key = auto_key(local.vid, local.pid);
-        {
-            let mut ignored = self.ignored();
-            if on == ignored.contains(&key) { return; }
-            if on { ignored.push(key.clone()); } else { ignored.retain(|k| *k != key); }
-        }
-        self.ignored_changed = true;
-        if on {
-            let removed = {
-                let mut auto = self.auto();
-                let before = auto.len();
-                auto.retain(|k| *k != key);
-                auto.len() != before
-            };
-            if removed {
-                self.auto_changed = true;
-            }
-            for active in self
-                .attachments()
-                .into_iter()
-                .filter(|a| a.is_active() && auto_key(a.vid, a.pid) == key)
-            {
-                self.detach(active.request_id);
-            }
-        }
+        self.start_auto();
     }
 
     /// The automatic list after the user changed it, once, for saving.
@@ -319,8 +269,12 @@ impl Panel {
 
     /// Starts the thread that attaches the automatic list's devices, while the list has any.
     pub(super) fn start_auto(&mut self) {
-        if !self.auto_enabled || self.auto_thread.is_some() || self.auto().is_empty() { return; }
+        // What was chosen for this stream alone comes along also where nothing does by itself.
+        let nothing = (!self.auto_enabled || self.auto().is_empty()) && self.once().is_empty();
+        if nothing { return; }
+        if let Some(handle) = &self.auto_thread { return handle.wake(); }
         let (stop, wake_state) = AutoHandle::pair();
+        let (enabled, once, prompts) = (self.auto_enabled, self.once.clone(), self.prompts.clone());
         let (forwarder, opening, auto, ignored, quiet, owner) = (
             self.forwarder.clone(),
             self.opening.clone(),
@@ -337,7 +291,14 @@ impl Panel {
                 if is_stopped() || forwarder.is_ended() {
                     return;
                 }
-                let wanted = auto.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                let wants = || {
+                    let mut all = once.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    if enabled {
+                        all.extend(auto.lock().unwrap_or_else(PoisonError::into_inner).iter().cloned());
+                    }
+                    all
+                };
+                let wanted = wants();
                 if wanted.is_empty() {
                     if !AutoHandle::park_until_woken_or_stopped(&wake_state) {
                         return;
@@ -389,7 +350,7 @@ impl Panel {
                                 let key = auto_key(device.vid, device.pid);
                                 // The list or a previous open may have taken seconds. Recheck
                                 // consent before starting, and allow a later opt-in to retry.
-                                if !auto.lock().unwrap_or_else(PoisonError::into_inner).contains(&key)
+                                if !wants().contains(&key)
                                     || ignored.lock().unwrap_or_else(PoisonError::into_inner).contains(&key)
                                 {
                                     tried.remove(&device.busid);
@@ -399,7 +360,8 @@ impl Panel {
                                     continue;
                                 }
                                 eprintln!("nightjar: USB {}: attaching {} automatically", device.busid, device.name);
-                                if !attach_tracked(&forwarder, owner, (route, false), &opening, &quiet, &device) {
+                                let may_ask = prompts.load(std::sync::atomic::Ordering::Acquire);
+                                if !attach_tracked(&forwarder, owner, (route, may_ask), &opening, &quiet, &device) {
                                     tried.insert(device.busid, Some(Instant::now() + AUTO_RETRY_COOLDOWN));
                                 } else if ignored.lock().unwrap_or_else(PoisonError::into_inner).contains(&key) {
                                     // User hid this model while open/attach was in flight: detach it immediately.

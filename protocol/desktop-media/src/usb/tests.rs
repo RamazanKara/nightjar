@@ -142,29 +142,35 @@ fn a_cancelled_password_prompt_stops_the_automatic_attach_until_the_user_acts() 
 }
 
 #[test]
-fn a_refresh_finishing_during_a_click_cannot_change_the_selected_model() {
+fn an_answer_counts_for_the_model_at_the_port_alone() {
     let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});
-    let mut panel = Panel::new(forwarder, false, vec![], vec![]);
-    let shown = plugged("1-2", 0x28de, 0x1304, None);
-    let next = plugged("1-2", 0x044f, 0xb10a, None);
-    panel.local = Some(vec![shown.clone()]);
-    *panel.listed.lock().unwrap() = Some(Ok(vec![next.clone()]));
-    panel.set_ignored_busid("1-2", true);
-    assert!(panel.is_ignored(&shown));
-    assert!(!panel.is_ignored(&next));
-    assert_eq!(panel.local(), &[next]);
+    let mut panel = Panel::new(forwarder, true, vec![], vec![]);
+    let shown = plugged("1-2", 0x044f, 0xb10a, None);
+    let next = plugged("1-3", 0x046d, 0xc24f, None);
+    panel.found(vec![shown.clone(), next.clone()]);
+    panel.keep_here("1-2", Kind::Stick);
+    assert!(panel.answers(&auto_key(shown.vid, shown.pid)).keep);
+    assert!(!panel.answers(&auto_key(next.vid, next.pid)).keep);
+    assert_eq!(panel.take_ignored_change(), Some(vec![auto_key(shown.vid, shown.pid)]));
+    // Nothing is plugged in at that port any more: nothing is answered.
+    panel.keep_here("1-4", Kind::Wheel);
+    assert_eq!(panel.take_ignored_change(), None);
 }
 
 #[test]
-fn manual_usb_skips_the_worker_and_keeps_automatic_devices_for_other_games() {
+fn a_game_that_keeps_the_marked_devices_here_leaves_the_lists_alone() {
     let forwarder = Forwarder::new(|_| Ok(()), |_| Err("unused".into()), || {});
-    let puck = plugged("1-2", 0x28de, 0x1304, None);
-    let mut panel = Panel::new(forwarder, false, vec![auto_key(puck.vid, puck.pid)], vec![]);
+    let wheel = plugged("1-2", 0x046d, 0xc24f, None);
+    let key = auto_key(wheel.vid, wheel.pid);
+    let mut panel = Panel::new(forwarder, false, vec![key.clone()], vec![]);
     assert!(panel.auto_thread.is_none());
-    panel.set_auto(&puck, false);
-    assert!(panel.is_auto(&puck));
+    panel.found(vec![wheel]);
+    panel.bring_along("1-2", Kind::Wheel, true);
+    panel.keep_here("1-2", Kind::Wheel);
     assert_eq!(panel.take_auto_change(), None);
-    assert!(!panel.is_ignored(&puck));
+    assert_eq!(panel.take_ignored_change(), None);
+    assert!(!panel.answers(&key).along, "it stays here in this game");
+    assert_eq!(*panel.auto(), [key]);
 }
 
 #[test]
@@ -204,7 +210,7 @@ fn panel_with(sent: &Arc<Mutex<Vec<nightjar_core::usb::UsbMessage>>>) -> Panel {
 fn a_device_the_pc_takes_after_its_sign_in_is_opened_again_or_says_why_not() {
     use nightjar_core::usb::{Blocking, UsbMessage, fake::FakeDevice};
     let sent = Arc::new(Mutex::new(Vec::new()));
-    let mut panel = panel_with(&sent);
+    let panel = panel_with(&sent);
     let ask = |busid: &str| {
         panel
             .forwarder
@@ -239,7 +245,7 @@ fn a_device_the_pc_takes_after_its_sign_in_is_opened_again_or_says_why_not() {
     panel.open_again(again);
     let until = std::time::Instant::now() + Duration::from_secs(30);
     let why = loop {
-        if let Some(why) = panel.take_opening_failed() {
+        if let (Stand::Failed, Some(why)) = panel.stand("250-2") {
             break why;
         }
         assert!(std::time::Instant::now() < until, "nothing said");
@@ -251,7 +257,7 @@ fn a_device_the_pc_takes_after_its_sign_in_is_opened_again_or_says_why_not() {
             .unwrap()
             .contains(&UsbMessage::Detach { request_id: waited })
     );
-    assert!(!panel.active_busid("250-2"));
+    assert!(panel.attachments().iter().all(|a| !a.is_active() || a.busid != "250-2"));
 }
 
 #[test]
@@ -938,7 +944,7 @@ fn the_automatic_attach_never_takes_a_device_to_the_kernel_server_behind_the_pas
     let quiet = Mutex::new(Vec::new());
     let no_prompt = || -> Result<&str, String> { panic!("the automatic attach started the password prompt") };
     let opened = hushed_on_password_failure(&quiet, &webcam, || kernel_by_hand(true, no_prompt));
-    let press_attach = tr("Forwarding this device needs your password, so it isn’t attached automatically. Press Attach to forward it.");
+    let press_attach = tr("Linux asks for your password first. Choose “Use on PC”.");
     assert_eq!(opened, Err(press_attach.to_owned()));
     assert_eq!(*quiet.lock().unwrap(), vec![auto_key(0x046d, 0x085e)]);
     // Unplugged and plugged in again, past the cooldown: still left to the user.
@@ -1099,11 +1105,6 @@ fn windows_usbipd_shared_devices_offer_automatic_and_route_without_prompting() {
     let ready_puck = puck_with(UsbipdOffer::Ready);
     let unlisted_puck = puck_with(UsbipdOffer::None);
 
-    // UI Automatic visibility: shared usbipd-win devices offer it; unshared only when already on usb_auto.
-    assert!(shared_puck.can_auto(false));
-    assert!(!ready_puck.can_auto(false));
-    assert!(ready_puck.can_auto(true), "an existing usb_auto entry stays untickable");
-    assert!(!unlisted_puck.can_auto(false));
     assert!(shared_puck.usbipd.available() && ready_puck.usbipd.available() && !unlisted_puck.usbipd.available());
     assert!(blocked_message(&shared_puck).is_some_and(|m| m.contains("usbipd-win")));
 
@@ -1133,7 +1134,7 @@ fn windows_usbipd_shared_devices_offer_automatic_and_route_without_prompting() {
     // Unshared usbipd-win device is hushed cleanly when refused unattended.
     let quiet = Mutex::new(Vec::new());
     let err = hushed_on_password_failure::<()>(&quiet, &ready_puck, || Err(usbipd_unattended_refusal())).unwrap_err();
-    assert!(err.contains("usbipd bind"), "{err}");
+    assert!(err.contains("administrator rights"), "{err}");
     assert_eq!(*quiet.lock().unwrap(), vec![auto_key(0x28de, 0x1304)]);
     assert!(auto_due(std::slice::from_ref(&ready_puck), &auto, &[], &quiet.lock().unwrap(), |_| false, &mut HashMap::new(), t0).is_empty());
 }
