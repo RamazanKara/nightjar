@@ -83,8 +83,13 @@ fn a_mac_copy_always_checks_and_is_never_managed() {
     // No bundle is there, so none can be replaced: the link, on every platform this test runs on.
     let exe = Path::new("/nowhere/Nightjar.app/Contents/MacOS/nightjar");
     let copy = detect_for_os("macos", exe, None, None, None);
-    assert_eq!(copy, CopyKind::Portable);
+    assert_eq!(copy, CopyKind::Sideloaded("macos"));
     assert!(copy.checks(), "macOS .app bundles must check for updates");
+    assert_eq!(
+        copy.asset_name("8.0.3").unwrap(),
+        "nightjar-desktop-8.0.3-macos-universal.dmg",
+        "it waits for the disk image"
+    );
     assert_eq!(
         detect_for_os("linux", exe, None, None, None),
         CopyKind::Managed
