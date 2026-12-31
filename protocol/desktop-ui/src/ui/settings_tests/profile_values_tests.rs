@@ -75,7 +75,6 @@ fn everything() -> Settings {
         virtual_display: true,
         controller_mouse: true,
         gamepad_radial_wheel: true,
-        usb_forwarding: true,
         microphone: true,
         overlay: true,
         overlay_mode: crate::config::OverlayMode::Compact,
