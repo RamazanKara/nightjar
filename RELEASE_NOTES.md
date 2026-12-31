@@ -107,6 +107,7 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 ### Fixes
 
 - Getting a game's info from Steam no longer replaces what IGDB knew: ratings and play times stay, and with your IGDB key you can go back to IGDB at any time. If IGDB doesn't accept your key, the game's page now tells you.
+- **Remote wake relay:** the device at home that wakes your PC now puts far less load on your router. If the router keeps devices on mobile data from reaching it, Nightjar says so and tells you what can help.
 
 #### Android and Android TV
 
