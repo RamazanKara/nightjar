@@ -82,6 +82,59 @@ public class SplitScreenTest {
         assertEquals(com.limelight.preferences.HostDisplayChoice.HOST_DEFAULT, config.hostDisplay);
     }
 
+    /** One screen, and each side's stream on it side by side and one above the other. */
+    private static void sides(String screen, String sideBySide, String topBottom, boolean foldable) {
+        String[] px = screen.split("x");
+        int width = Integer.parseInt(px[0]), height = Integer.parseInt(px[1]);
+        org.robolectric.RuntimeEnvironment.setQualifiers(
+                "w" + width + "dp-h" + height + "dp-" + (height > width ? "port" : "land") + "-mdpi");
+        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE, foldable);
+        android.app.Activity activity = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).get();
+        int[] full = SplitScreen.turned(new int[] {width, height}, SplitScreen.upright(activity,
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        for (String layout : new String[] {"side_by_side", "top_bottom"}) {
+            for (int which = 0; which < 2; which++) {
+                PreferenceConfiguration config = new PreferenceConfiguration();
+                config.fps = 60;
+                SplitScreen.configureSide(config, side(which, layout, 50, 0).putExtra(SplitScreen.EXTRA_FULL_SIZE, full));
+                assertEquals(screen + (foldable ? " foldable " : " ") + layout, layout.equals("top_bottom") ? topBottom : sideBySide,
+                        config.width + "x" + config.height);
+            }
+        }
+    }
+
+    /** An upright screen is cut as it stands (nightjar#545); one that lies on its side as before. */
+    @Test
+    public void eachSideHasTheShapeOfItsHalfOfTheScreen() {
+        // Upright: a small tablet, a large one, a phone.
+        sides("1600x2560", "796x2560", "1600x1276", false);
+        sides("1840x2944", "916x2944", "1840x1468", false);
+        sides("1080x2400", "538x2400", "1080x1198", false);
+        // The same screens on their side, and a TV.
+        sides("2560x1600", "1276x1600", "2560x796", false);
+        sides("2944x1840", "1468x1840", "2944x916", false);
+        sides("2400x1080", "1198x1080", "2400x538", false);
+        sides("3840x2160", "1916x2160", "3840x1076", false);
+        // A foldable's inner screen and its cover screen, both ways.
+        sides("1968x2184", "980x2184", "1968x1088", true);
+        sides("2184x1968", "1088x1968", "2184x980", true);
+        sides("1080x2520", "538x2520", "1080x1258", true);
+        sides("2520x1080", "1258x1080", "2520x538", true);
+    }
+
+    /** A side left alone gets the orientation it asks for, so its stream has that shape however the screen stands now. */
+    @Test
+    @Config(qualifiers = "w1080dp-h2400dp-port-mdpi")
+    public void aSideAloneTakesTheShapeItAsksTheScreenFor() {
+        android.app.Activity phone = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).get();
+        assertFalse(SplitScreen.upright(phone, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE));
+        assertTrue(SplitScreen.upright(phone, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT));
+        assertTrue(SplitScreen.upright(phone, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER));
+        org.junit.Assert.assertArrayEquals("a size picked in the setup turns too", new int[] {2160, 3840},
+                SplitScreen.turned(new int[] {3840, 2160}, true));
+    }
+
     @Test
     public void theSideLeftAloneTakesTheWholeScreenAndBitrate() {
         PreferenceConfiguration config = new PreferenceConfiguration();
