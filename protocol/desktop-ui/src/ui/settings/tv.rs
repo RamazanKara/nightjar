@@ -25,6 +25,7 @@ const HIDDEN: &[&str] = &[
     "adaptive_quality",
     "quality_min_short_edge",
     "quality_min_fps",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     "rtx_hdr",
     "rtx_video",

@@ -113,6 +113,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["fps"],
         &["bitrate_kbps", "lower_bitrate"],
         &["hdr"],
+        &["hdr_screen_switch"],
         &["hdr_max_brightness"],
         &["hdr_white_nits"],
         &["mobile_bitrate_kbps"],
@@ -578,6 +579,7 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) gpu_decoder_error: Option<String>,
     pub(super) fullscreen_modes: &'a [FullscreenMode],
     pub(super) hdr_display: bool,
+    pub(super) hdr_switchable: bool,
     pub(super) hdr_display_probe: Option<fn() -> bool>,
     /// Optional confirmation toast emitted by an action inside a settings section.
     pub(super) toast: Option<String>,
@@ -1593,6 +1595,7 @@ impl Launcher {
                 gpu_decoder_error,
                 fullscreen_modes: &self.fullscreen_modes,
                 hdr_display: self.hdr_display,
+                hdr_switchable: self.hdr_switchable,
                 hdr_display_probe: self.hdr_display_probe,
                 toast: None,
                 hdr_probed: self.settings_view.hdr_probed,

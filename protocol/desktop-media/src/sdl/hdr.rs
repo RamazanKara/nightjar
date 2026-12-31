@@ -87,12 +87,48 @@ pub fn window_monitor_hdr(window: *mut SDL_Window) -> bool {
     hdr_monitors(window).0
 }
 
+/// `window`'s `HWND`.
+#[cfg(windows)]
+fn window_handle(window: *mut SDL_Window) -> *mut std::ffi::c_void {
+    // SAFETY: a live window; the property is its HWND.
+    unsafe { SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, std::ptr::null_mut()) }
+}
+
 /// `gpu_adapters::hdr_monitors` of `window`.
 #[cfg(windows)]
 fn hdr_monitors(window: *mut SDL_Window) -> (bool, bool) {
-    // SAFETY: a live window; the property is its HWND.
-    let hwnd = unsafe { SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, std::ptr::null_mut()) };
-    crate::gpu_adapters::hdr_monitors(hwnd)
+    crate::gpu_adapters::hdr_monitors(window_handle(window))
+}
+
+/// The screen `window` is on, by its device path (`hdr_switch`).
+#[cfg(windows)]
+pub fn window_screen(window: *mut SDL_Window) -> Option<String> {
+    crate::hdr_switch::windows::screen_of(window_handle(window))
+}
+
+/// What Windows says of the HDR of `window`'s screen, for the log.
+#[cfg(windows)]
+pub fn window_screen_hdr(window: *mut SDL_Window) -> &'static str {
+    use crate::hdr_switch::windows::{describe, window_state};
+    describe(window_state(window_handle(window)))
+}
+
+/// Whether Windows can switch HDR on for the screen `window` is on.
+#[cfg(windows)]
+pub fn screen_hdr_switchable(window: *mut SDL_Window) -> bool {
+    crate::hdr_switch::windows::switchable(window_handle(window))
+}
+
+/// Has SDL read its displays again now. It does so with each `WM_DISPLAYCHANGE`, which Windows can
+/// send before DXGI has a switched screen's HDR and brightness; this is the same message once more.
+#[cfg(windows)]
+pub fn reread_displays(window: *mut SDL_Window) {
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_DISPLAYCHANGE};
+    // SAFETY: this thread's own live window; SDL reads neither parameter.
+    unsafe {
+        SendMessageW(HWND(window_handle(window)), WM_DISPLAYCHANGE, Some(WPARAM(32)), Some(LPARAM(0)));
+    }
 }
 
 /// What a GPU renderer's swapchain answer depends on, read with cheap property queries: the device,

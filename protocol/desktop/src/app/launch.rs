@@ -618,6 +618,9 @@ impl App {
         if !busy {
             self.full_chroma_off = None;
             self.hdr_wait = None;
+            self.sdr_once &= from == LaunchFrom::Retry;
+            #[cfg(windows)]
+            self.hdr_switch.new_start();
             self.dock_vrr_checked = false;
             self.dock_vrr_note = None;
             self.steamos_vrr_overlay_note = None;
@@ -749,14 +752,44 @@ impl App {
         settings: &config::Settings,
         what: &str,
         advice: &str,
+        failure: ui::Failure,
     ) {
         let mode = stream::stream_mode(settings, stream_display_of(self.window));
-        self.start_failed(
-            launch,
-            Some(name),
-            Some(mode),
-            format!("{what}\n\n{advice}"),
-        );
+        self.pending_client_commands = None;
+        if self.split_launch_failed() {
+            return;
+        }
+        let body = format!("{what}\n\n{advice}");
+        self.show_failure(launch, Some(name), Some(mode), body, failure);
+    }
+
+    /// What the player can do about a stream without its HDR here.
+    fn no_hdr_advice(&self, refusal: handheld::HdrRefusal, why: &str) -> String {
+        #[cfg(windows)]
+        if let Some(refusal) = self.hdr_switch.refusal() {
+            return super::win_renderer::screen_hdr_advice(refusal).to_owned();
+        }
+        match refusal {
+            handheld::HdrRefusal::TurnHdrOn => {
+                tr("Turn HDR on for this display, then start the stream again.").to_owned()
+            }
+            handheld::HdrRefusal::RendererSdr => {
+                self.gpu_missing(strings::en("HDR")).unwrap_or_else(|| {
+                    trf(
+                        "This display has HDR on, but the renderer cannot present HDR: {}.",
+                        &[&why],
+                    )
+                })
+            }
+            handheld::HdrRefusal::ReopenHere => tr(
+                "HDR is on for this display, but Nightjar only sees that when it opens there. Close Nightjar here, open it again, then start the stream.",
+            )
+            .to_owned(),
+            handheld::HdrRefusal::MoveWindow => tr(
+                "Move this window to the display with HDR on, then start the stream again.",
+            )
+            .to_owned(),
+        }
     }
 
     /// The PC refused full chroma after `plan`'s launch, so its app runs there: the PC is
@@ -1240,6 +1273,9 @@ impl App {
             ],
             cli_options.is_some_and(|options| options.hdr.is_some()),
         );
+        if self.sdr_once {
+            settings.hdr = false;
+        }
         let input_only = input_only_launch(audio_only, app.role(small));
         if input_only {
             input_only_settings(&mut settings);
@@ -1328,6 +1364,12 @@ impl App {
             eprintln!(
                 "nightjar: steamos: Steam Performance Overlay is off with VRR enabled; set it to level 1 or higher if Gamescope VRR pacing stalls"
             );
+        }
+        // The screen first: the renderer, the stream's rate and the decoder checks below follow it.
+        #[cfg(windows)]
+        if self.screen_hdr_waits(&settings, hdr_auto) {
+            self.network_launch = Some((host_id, app_id, resume, kind));
+            return;
         }
         self.gpu_failure = None;
         // Sharper colored text without the GPU renderer starts without it (`full_chroma::decide`), as
@@ -1429,35 +1471,26 @@ impl App {
         // playable on Apple TV, where only the plain Metal renderer presents HDR.
         let tv_sdr = cfg!(target_os = "tvos")
             && (hdr_auto || sdl::renderer_is(self.renderer, "gpu"));
-        match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, kms_auto || tv_sdr) {
+        // Auto leaves Windows' HDR switch alone, and never stops a stream over it.
+        let windows_auto = cfg!(windows) && hdr_auto;
+        let allow_sdr = kms_auto || tv_sdr || windows_auto;
+        match handheld::hdr_stream(settings.hdr, hdr_output, gamescope, allow_sdr) {
             handheld::HdrStream::Refuse => {
                 let why = sdl::output_decision().and_then(Result::err).map_or(
                     "the compositor reports no HDR for this window",
                     handheld::SdrReason::says,
                 );
-                eprintln!("nightjar: HDR asked for, refused: {why}");
-                let advice = match sdl::hdr_refusal(self.renderer) {
-                    // No desktop here to turn HDR on in.
-                    _ if kms::active() => kms_no_hdr(kms_renderer_work(&settings), kms_planes),
-                    handheld::HdrRefusal::TurnHdrOn => {
-                        tr("Turn HDR on for this display, then start the stream again.").to_owned()
-                    }
-                    handheld::HdrRefusal::RendererSdr => {
-                        self.gpu_missing(strings::en("HDR")).unwrap_or_else(|| {
-                            trf(
-                                "This display has HDR on, but the renderer cannot present HDR: {}.",
-                                &[&why],
-                            )
-                        })
-                    }
-                    handheld::HdrRefusal::ReopenHere => tr(
-                        "HDR is on for this display, but Nightjar only sees that when it opens there. Close Nightjar here, open it again, then start the stream.",
-                    )
-                    .to_owned(),
-                    handheld::HdrRefusal::MoveWindow => tr(
-                        "Move this window to the display with HDR on, then start the stream again.",
-                    )
-                    .to_owned(),
+                let refusal = sdl::hdr_refusal(self.renderer);
+                eprintln!(
+                    "nightjar: HDR asked for, refused ({}): {why}{}",
+                    refusal.case(),
+                    self.screen_hdr_facts()
+                );
+                // No desktop with KMS to turn HDR on in.
+                let advice = if kms::active() {
+                    kms_no_hdr(kms_renderer_work(&settings), kms_planes)
+                } else {
+                    self.no_hdr_advice(refusal, why)
                 };
                 self.output_refused(
                     (host_id, app_id, resume, kind),
@@ -1465,6 +1498,7 @@ impl App {
                     &settings,
                     tr("HDR output unavailable"),
                     &advice,
+                    ui::Failure::NoHdr,
                 );
                 return;
             }
@@ -1472,12 +1506,18 @@ impl App {
                 let why = sdl::output_decision()
                     .and_then(Result::err)
                     .map_or("no HDR output", handheld::SdrReason::says);
-                eprintln!("nightjar: HDR asked for, streaming in SDR: {why}");
+                eprintln!(
+                    "nightjar: HDR asked for, streaming in SDR: {why}{}",
+                    self.screen_hdr_facts()
+                );
                 settings.hdr = false;
                 self.hdr_note = Some(if tv_sdr {
                     trf("HDR is off for this stream. {}", &[&tr("HDR output unavailable")])
                 } else if gamescope {
                     tr(HDR_OFF_NOTE).to_owned()
+                } else if windows_auto {
+                    let advice = self.no_hdr_advice(sdl::hdr_refusal(self.renderer), why);
+                    trf("HDR is off for this stream. {}", &[&advice])
                 } else {
                     let why = kms_no_hdr(kms_renderer_work(&settings), kms_planes);
                     trf("HDR is off for this stream. {}", &[&why])
@@ -1542,6 +1582,7 @@ impl App {
                         &settings,
                         tr("PyroWave output unavailable"),
                         &advice,
+                        ui::Failure::Start,
                     );
                     return;
                 }
@@ -1560,6 +1601,7 @@ impl App {
                         &settings,
                         tr("PyroWave GPU decoding unavailable"),
                         &advice,
+                        ui::Failure::Start,
                     );
                     return;
                 }

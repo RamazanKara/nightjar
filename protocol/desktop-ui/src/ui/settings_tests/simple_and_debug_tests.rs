@@ -1676,6 +1676,28 @@ fn inactive_video_choices_follow_the_effective_display_and_codec() {
 }
 
 #[test]
+fn the_screens_hdr_switch_shows_only_where_windows_can_switch_it() {
+    let mut f = settings_with(Settings::default());
+    open_folds(&mut f);
+    let id = f.hosts.list[0].id;
+    for (switchable, screen, shown) in [
+        (false, Screen::Settings, false),
+        (true, Screen::Settings, true),
+        (true, Screen::HostSettings(id), false),
+    ] {
+        f.l.hdr_switchable = switchable;
+        f.l.go(screen);
+        in_section(&mut f, "Video");
+        assert_eq!(
+            setting_keys(&f).contains(&"hdr_screen_switch"),
+            shown,
+            "{switchable} {screen:?}"
+        );
+    }
+    assert!(f.l.settings.hdr_screen_switch, "on by itself");
+}
+
+#[test]
 fn inactive_search_obeys_device_eligibility_even_with_overrides() {
     let mut f = settings_with(Settings {
         hdr_max_brightness: true,

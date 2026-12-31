@@ -454,6 +454,33 @@ fn only_a_missing_game_refreshes_the_original_pcs_loaded_list_and_keeps_details(
 }
 
 #[test]
+fn a_start_without_hdr_offers_this_one_stream_in_sdr() {
+    // Beside the first button where there is room, under it on a narrow window.
+    for size in [vec2(1280.0, 800.0), vec2(390.0, 844.0)] {
+        for (failure, offered) in [(Failure::NoHdr, true), (Failure::Start, false)] {
+            let (mut f, launch) = launching();
+            f.size = size;
+            f.connecting = None;
+            f.l.connection_failed(launch, "HDR output unavailable".into(), None, failure);
+            f.settle();
+            assert!(shows(&f, "Try again"), "{size:?}");
+            assert_eq!(shows(&f, "Play in SDR"), offered, "{size:?}");
+            if offered {
+                let at = |text| f.placed.iter().find(|(t, ..)| t == text).unwrap().1;
+                let (first, sdr) = (at("Try again"), at("Play in SDR"));
+                assert!(
+                    !first.intersects(sdr) && sdr.right() <= size.x,
+                    "{first:?} {sdr:?}"
+                );
+                let commands = click_in_dialog(&mut f, "Play in SDR");
+                assert!(matches!(commands.as_slice(), [Command::RetryLaunchInSdr]));
+                assert!(f.no_dialog());
+            }
+        }
+    }
+}
+
+#[test]
 fn a_removed_or_unpaired_pc_cannot_be_retried_from_a_stale_card() {
     for removed in [true, false] {
         let (mut f, launch) = launching();

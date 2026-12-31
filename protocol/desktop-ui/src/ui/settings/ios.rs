@@ -11,6 +11,7 @@ use super::en;
 const HIDDEN: &[&str] = &[
     // Video
     "native_decoding",
+    "hdr_screen_switch",
     "hdr_desktop_brightness",
     // Display & image
     "window_mode",

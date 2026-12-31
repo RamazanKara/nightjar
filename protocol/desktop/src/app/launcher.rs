@@ -435,6 +435,11 @@ impl App {
         #[cfg(windows)]
         {
             self.calibration_display_hdr = self.window_shows_hdr();
+            let switchable = sdl::screen_hdr_switchable(self.window);
+            if self.launcher.hdr_switchable != switchable {
+                self.launcher.hdr_switchable = switchable;
+                self.window_changed = true;
+            }
         }
     }
     /// Whether controller navigation of launcher menus is currently enabled.
@@ -1038,6 +1043,10 @@ impl App {
         {
             self.launcher.display = stream_display_of(self.window);
         }
+        #[cfg(windows)]
+        if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
+            self.hdr_switch.screen_changed();
+        }
         if refreshes_hdr_display(kind) {
             if kind != SDL_EVENT_WINDOW_FOCUS_GAINED {
                 sdl::forget_swapchain_answers();
@@ -1433,13 +1442,21 @@ impl App {
         #[cfg(any(target_os = "linux", target_os = "tvos"))]
         self.leave_hdr_after_stream();
         #[cfg(windows)]
-        self.apply_graphics_card();
+        {
+            self.hdr_switch_step();
+            self.apply_graphics_card();
+        }
+        #[cfg(windows)]
+        let hdr_switch_busy = self.hdr_switch.busy();
+        #[cfg(not(windows))]
+        let hdr_switch_busy = false;
         // Drain screenshot completions that arrived before wait so toasts render immediately.
         state_changed |= self.drain_screenshot_results();
         // The PC, network and decoder workers each push an SDL event.
         // Leave redraws to the UI's own animation deadlines while they run.
         let busy = self.attempts.is_connecting()
             || self.hdr_wait.is_some()
+            || hdr_switch_busy
             || self.waking.host().is_some()
             || self.network_test.is_some()
             || self.launcher.remote.running()
@@ -2297,6 +2314,8 @@ impl App {
                                 && pc.is_some_and(|h| matches!(h.apps, Apps::Loading))
                             {
                                 strings::en("Loading the games…")
+                            } else if self.screen_hdr_coming() {
+                                strings::en("Turning on this screen’s HDR")
                             } else {
                                 strings::en("Connecting")
                             }

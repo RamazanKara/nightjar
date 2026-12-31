@@ -2460,6 +2460,10 @@ impl App {
         let kind = SDL_EventType(unsafe { event.r#type });
         self.note_render_device(kind);
         self.note_display_colors(kind);
+        #[cfg(windows)]
+        if kind == SDL_EVENT_WINDOW_HDR_STATE_CHANGED {
+            self.hdr_switch.screen_changed();
+        }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
             return;

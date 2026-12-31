@@ -2,7 +2,6 @@
 //! and switches to 16-bit floating-point scRGB (`SDL_COLORSPACE_SRGB_LINEAR`) only for HDR,
 //! 10-bit SDR on an HDR-active non-hybrid/HDR-capable display, or AI enhancement on an HDR display.
 
-#[cfg(any(windows, test))]
 use super::*;
 
 /// Optional environment override (`1`/`true` forces scRGB, `0`/`false` forces 8-bit sRGB) for
@@ -67,8 +66,91 @@ pub(crate) fn windows_needs_linear_with(
         || (settings.upscaling == config::Upscaling::Ai && display_hdr)
 }
 
+/// What the player reads about a screen Nightjar could not bring to HDR.
+#[cfg(windows)]
+pub(crate) fn screen_hdr_advice(
+    refusal: &nightjar_desktop_media::hdr_switch::Refusal,
+) -> &'static str {
+    use nightjar_desktop_media::hdr_switch::Refusal;
+    match refusal {
+        Refusal::NoHdr => tr("Windows reports no HDR support for this display."),
+        Refusal::Policy => tr("A system policy keeps HDR off on this display."),
+        Refusal::RemoteDesktop => tr("HDR isn’t available over Remote Desktop."),
+        Refusal::Battery => tr(
+            "Windows didn’t turn HDR on for this display. On battery it can keep HDR off: plug the PC in, or allow HDR on battery in the Windows display settings.",
+        ),
+        Refusal::NotChanged(_) => tr(
+            "Windows didn’t turn HDR on for this display. Turn on Use HDR in the Windows display settings, then start the stream again.",
+        ),
+        Refusal::NoHeadroom => {
+            tr("Windows turned HDR on, but this display reports no extra brightness for it.")
+        }
+    }
+}
+
+/// Whether a start with these settings may switch the screen's HDR on. Auto takes the screen as it
+/// is: a flicker at both ends of every stream is for players who asked for HDR. With a stream on
+/// the window already (split screen), its screen stays as that one found it.
+#[cfg(any(windows, test))]
+pub(crate) fn may_switch_screen_hdr(
+    settings: &config::Settings,
+    hdr_auto: bool,
+    streaming: bool,
+) -> bool {
+    settings.hdr && settings.hdr_screen_switch && !hdr_auto && !streaming
+}
+
 #[cfg(windows)]
 impl App {
+    /// Brings the window's screen to HDR for a stream with `settings`. True: not there yet, the
+    /// start comes back with the next frame, and the launcher keeps drawing.
+    pub(crate) fn screen_hdr_waits(&mut self, settings: &config::Settings, hdr_auto: bool) -> bool {
+        use nightjar_desktop_media::hdr_switch::Start;
+        if !may_switch_screen_hdr(settings, hdr_auto, self.stream_holds_renderer()) {
+            return false;
+        }
+        let window = self.window;
+        let here = sdl::compositor_window_hdr(window);
+        let start = self
+            .hdr_switch
+            .start(|| sdl::window_screen(window), here, Instant::now());
+        match start {
+            Start::Go | Start::Refused(_) => false,
+            Start::Wait { reread } => {
+                if reread {
+                    sdl::reread_displays(self.window);
+                }
+                true
+            }
+        }
+    }
+
+    /// Puts the screen's HDR back once no stream runs, starts or comes back.
+    pub(crate) fn hdr_switch_step(&mut self) {
+        let idle =
+            !self.stream_holds_renderer() && !self.stream_comes() && self.pending_end.is_none();
+        let may_retry = matches!(self.launcher.dialog, Dialog::ConnectFailed { .. });
+        self.hdr_switch.step(idle, may_retry, Instant::now());
+    }
+
+    pub(crate) fn screen_hdr_coming(&self) -> bool {
+        self.hdr_switch.turning_on()
+    }
+
+    /// For the log line of a stream without its HDR: what Windows says of the screen, and what the
+    /// switch did about it.
+    pub(crate) fn screen_hdr_facts(&self) -> String {
+        let screen = sdl::window_screen_hdr(self.window);
+        let switch = match self.hdr_switch.refusal() {
+            Some(refusal) => refusal.says(),
+            None if !self.launcher.settings.hdr_screen_switch => {
+                "the setting that switches it on is off".to_owned()
+            }
+            None => "Nightjar did not switch it".to_owned(),
+        };
+        format!("; {screen}; {switch}")
+    }
+
     /// Before a stream's checks on Windows: switches the Direct3D 11 swapchain between 8-bit sRGB
     /// (`BGRA8`) and 16-bit float scRGB (`SDL_COLORSPACE_SRGB_LINEAR`) only when the stream format
     /// requires it (`windows_needs_linear_with`), so SDR and 10-bit SDR streams on SDR/Optimus
@@ -217,5 +299,16 @@ impl App {
             }
         );
         true
+    }
+}
+
+#[cfg(not(windows))]
+impl App {
+    pub(crate) fn screen_hdr_coming(&self) -> bool {
+        false
+    }
+
+    pub(crate) fn screen_hdr_facts(&self) -> String {
+        String::new()
     }
 }

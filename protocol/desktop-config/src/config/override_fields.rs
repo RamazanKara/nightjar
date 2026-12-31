@@ -318,6 +318,7 @@ settings_fields!(
     plain work_shortcut_mode,
     ;
     bool hdr,
+    bool hdr_screen_switch,
     bool hdr_desktop_brightness,
     bool prefer_yuv444,
     bool sdr_10bit,

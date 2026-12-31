@@ -81,6 +81,8 @@ fn the_section_key_table_is_what_the_page_draws() {
         }
         // They need HDR, which hides Less color banding.
         "hdr_desktop_brightness" | "hdr_format" => false,
+        // Only on a Windows screen that can show HDR (`Launcher::hdr_switchable`).
+        "hdr_screen_switch" => false,
         // A PC's own settings, for a host that reports them (NvidiaEnhancements).
         "rtx_hdr" | "rtx_video" => false,
         // Only where a saved PC offers more than stock packets; the fixture PC has no serverinfo.

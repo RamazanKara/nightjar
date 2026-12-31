@@ -163,6 +163,32 @@ fn a_manual_pc_recheck_uses_the_answer_even_when_the_worker_beats_the_next_frame
 }
 
 #[test]
+fn only_hdr_turned_on_by_hand_switches_the_screen() {
+    let by_hand = config::Settings {
+        hdr: true,
+        ..Default::default()
+    };
+    assert!(win_renderer::may_switch_screen_hdr(&by_hand, false, false));
+    assert!(
+        !win_renderer::may_switch_screen_hdr(&by_hand, true, false),
+        "Auto"
+    );
+    assert!(
+        !win_renderer::may_switch_screen_hdr(&by_hand, false, true),
+        "beside a stream on the same window"
+    );
+    let kept = config::Settings {
+        hdr_screen_switch: false,
+        ..by_hand
+    };
+    assert!(!win_renderer::may_switch_screen_hdr(&kept, false, false));
+    assert!(
+        !win_renderer::may_switch_screen_hdr(&Default::default(), false, false),
+        "SDR"
+    );
+}
+
+#[test]
 fn windows_only_uses_scrgb_swapchain_for_hdr_10bit_sdr_and_ai_on_hdr_display() {
     let default = config::Settings::default();
     // PyroWave, 4:4:4 and shader upscaling in 8-bit SDR stay on 8-bit BGRA.
