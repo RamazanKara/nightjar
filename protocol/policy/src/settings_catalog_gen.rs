@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 243;
+pub const ANDROID_SETTING_COUNT: usize = 242;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 218;
 
@@ -1147,7 +1147,6 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("seekbar_mouse_speed", &["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]),
     ("checkbox_local_mouse_cursor", &["mouse lag", "invisible cursor", "two cursors"]),
     ("checkbox_pinch_to_zoom", &["magnify", "small text", "zoom in"]),
-    ("checkbox_zoom_follows_pointer", &["follow cursor", "center cursor"]),
     ("stream_hotkeys", &["quit stream", "shortcuts", "key combo"]),
     ("checkbox_capture_system_keys", &["alt tab", "windows key", "super key", "keyboard grab"]),
     ("list_work_shortcut_mode", &["alt tab", "ctrl c"]),

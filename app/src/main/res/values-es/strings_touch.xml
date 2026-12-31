@@ -45,6 +45,4 @@
     <string name="summary_multi_touch_finger_taps">Activa los atajos de tres y cuatro dedos en modo multitáctil en lugar de enviar esos toques al PC.</string>
     <string name="title_pinch_to_zoom">Pellizcar para hacer zoom</string>
     <string name="summary_pinch_to_zoom">Pellizca con dos dedos para acercar y mover la imagen en modo Táctil. Déjalo desactivado para reservar los gestos de dos dedos al desplazamiento.</string>
-    <string name="title_zoom_follows_pointer">La imagen ampliada sigue al puntero</string>
-    <string name="summary_zoom_follows_pointer">Con zoom, el puntero se queda en el centro y dos dedos desplazan el contenido del PC en vez de mover la imagen. Requiere un modo táctil de trackpad, un ratón capturado o el ratón con mando; si el PC no informa de su puntero, solo funciona con los cursores locales.</string>
 </resources>

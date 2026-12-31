@@ -311,11 +311,6 @@
             android:title="@string/title_pinch_to_zoom"
             android:dialogMessage="@string/summary_pinch_to_zoom"
             android:defaultValue="false" />
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_zoom_follows_pointer"
-            android:title="@string/title_zoom_follows_pointer"
-            android:dialogMessage="@string/summary_zoom_follows_pointer"
-            android:defaultValue="false" />
         <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_mouse_speed"
             android:title="@string/title_mouse_speed"

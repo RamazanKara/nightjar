@@ -45,6 +45,4 @@
     <string name="summary_multi_touch_finger_taps">Löst im Multitouch-Modus die Aktionen für Tippen mit drei und vier Fingern aus, statt das Tippen an den PC zu senden.</string>
     <string name="title_pinch_to_zoom">Zoomen mit zwei Fingern</string>
     <string name="summary_pinch_to_zoom">Zoomt und verschiebt den Stream im Touch-Modus jederzeit mit zwei Fingern. Aus lassen, um Zwei-Finger-Gesten fürs Scrollen freizuhalten.</string>
-    <string name="title_zoom_follows_pointer">Gezoomtes Bild folgt dem Mauszeiger</string>
-    <string name="summary_zoom_follows_pointer">Beim Zoomen bleibt der Mauszeiger in der Mitte, und zwei Finger scrollen auf dem PC, statt das Bild zu verschieben. Braucht einen Trackpad-Touchmodus, eine erfasste Maus oder die Controller-Maus; meldet der PC seinen Mauszeiger nicht, geht es nur mit einem lokalen Mauszeiger.</string>
 </resources>

@@ -49,8 +49,4 @@
         <item>A</item><item>B</item><item>X</item><item>Y</item><item>LB</item><item>RB</item>
         <item>Linker Stick (Klick)</item><item>Rechter Stick (Klick)</item><item>Start</item><item>Select</item><item>Guide</item>
     </string-array>
-    <string name="desktop_zoom_follow_enable">Dem Mauszeiger folgen</string>
-    <string name="desktop_zoom_follow_disable">Dem Mauszeiger nicht mehr folgen</string>
-    <string name="desktop_zoom_follow_help">Mit Trackpad, lokalem Mauszeiger, erfasster Maus oder Controller-Maus hält das gezoomte Bild den Mauszeiger in der Mitte. Zwei Finger scrollen dann auf dem PC, Auf- und Zuziehen zoomt weiterhin.</string>
-    <string name="desktop_zoom_follow_unavailable">Dieser PC meldet nicht, wo sein Mauszeiger ist. Stelle den Touchmodus auf „Lokaler Mauszeiger“, dann folgt ihm das Bild.</string>
 </resources>

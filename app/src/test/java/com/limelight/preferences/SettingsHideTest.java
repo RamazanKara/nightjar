@@ -280,7 +280,6 @@ public class SettingsHideTest {
             new Row("seekbar_trackpad_scroll_speed", "input", true, NO_TOUCH_SCREEN, TOUCH_SCREEN, untouchable(number("seekbar_trackpad_scroll_speed", 100))),
             new Row("checkbox_right_alt_as_meta", "input", true, NOTHING, (e, d) -> d.keyboard = true, on("checkbox_right_alt_as_meta")),
             new Row("checkbox_pinch_to_zoom", "input", true, NO_TOUCH_SCREEN, TOUCH_SCREEN, untouchable(on("checkbox_pinch_to_zoom"))),
-            new Row("checkbox_zoom_follows_pointer", "input", true, NO_TOUCH_SCREEN, TOUCH_SCREEN, untouchable(on("checkbox_zoom_follows_pointer"))),
             new Row("seekbar_trackpad_sensitivity_x", "input", true, NOTHING, (e, d) -> d.touchpad = true, number("seekbar_trackpad_sensitivity_x", 150)),
             new Row("seekbar_trackpad_sensitivity_y", "input", true, NOTHING, (e, d) -> d.touchpad = true, number("seekbar_trackpad_sensitivity_y", 150)),
             new Row("checkbox_trackpad_swap_axis", "input", true, NOTHING, (e, d) -> d.touchpad = true, on("checkbox_trackpad_swap_axis")),

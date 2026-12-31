@@ -1448,12 +1448,6 @@ type = "String"
 value = "checkbox_pinch_to_zoom"
 
 [[android_const]]
-name = "ZOOM_FOLLOWS_POINTER_PREF_STRING"
-vis = "public"
-type = "String"
-value = "checkbox_zoom_follows_pointer"
-
-[[android_const]]
 name = "PC_KEYBOARD_LAYOUT_PREF_STRING"
 vis = "package"
 type = "String"
@@ -3430,17 +3424,6 @@ xml_default = "false"
 scope = "global"
 shown_only = "on a device with a touch screen"
 advice = "Off by default so two-finger touches scroll without unintended zooming. Turn on to allow passive two-finger pinch to zoom and pan at any time while Touch mode is enabled, or toggle Zoom temporarily from the Control Center."
-
-[[android_setting]]
-key = "checkbox_zoom_follows_pointer"
-search = ["follow cursor", "center cursor"]
-category = "category_input_settings"
-tier = "more"
-kind = "bool"
-xml_default = "false"
-scope = "global"
-shown_only = "on a device with a touch screen"
-advice = "Off by default: two fingers move the zoomed-in picture. Turn on to keep the pointer in the middle while zoomed in, up to the picture's edge, and scroll on the PC with two fingers. Works with Trackpad, Local cursor, a captured mouse and the controller mouse, not with Direct mouse or Multi-touch; a pointer hidden by a game is not followed. The PC has to report its pointer, as Rubylight does; otherwise only Local cursor and Local mouse cursor work. Zoom in the Control Center switches it too."
 
 [[android_setting]]
 key = "seekbar_trackpad_sensitivity_x"

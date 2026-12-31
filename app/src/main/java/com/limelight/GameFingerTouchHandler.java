@@ -66,8 +66,6 @@ final class GameFingerTouchHandler {
         int vw = game.streamView.getWidth();
         int vh = game.streamView.getHeight();
         float speed = game.prefConfig.trackpadSpeed / 100f;
-        // The picture that follows the pointer keeps pace with the finger, as in the other trackpad modes.
-        if (game.trackpadPointer != null && game.trackpadPointer.isReportedCursor()) speed /= game.trackpadPointer.zoomScale();
         if (!motionScaleValid || rw != cachedRefWidth || rh != cachedRefHeight
                 || vw != cachedViewWidth || vh != cachedViewHeight
                 || speed != cachedTrackpadSpeed || isotropic != cachedIsotropic) {
@@ -104,7 +102,6 @@ final class GameFingerTouchHandler {
         game.trackpadPointer.stopMomentum();
         game.trackpadPointer.setReferenceSize(game.prefConfig.width, game.prefConfig.height);
         game.trackpadPointer.setLocalCursor(mode == TouchMode.LOCAL_CURSOR);
-        if (TouchMode.isRelative(mode)) game.trackpadPointer.noteSteered();
         syncMouseLocalCursor();
     }
 
@@ -401,7 +398,6 @@ final class GameFingerTouchHandler {
             if (beside) return true;
             if (GameNativeTouchSender.trySendTouchEvent(game, event, coordScale, nativeOffsetX, nativeOffsetY,
                     game.streamView.abovePad() ? nativeTouchPointers : null)) {
-                if (game.trackpadPointer != null) game.trackpadPointer.notePointedDirectly();
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
                     nativeTouchPointers.remove(event.getPointerId(event.getActionIndex()));
                 } else if (action == MotionEvent.ACTION_CANCEL) {
@@ -420,10 +416,6 @@ final class GameFingerTouchHandler {
         if (handleFingerTapGesture(event, coordScale, gestureOffsetX, gestureOffsetY)) return true;
         // Direct touch and the trackpad gestures send their moves themselves, past TrackpadPointer.
         if (usesTrackpadGestures || !game.prefConfig.touchscreenTrackpad) game.touchInput.noteOtherPointer();
-        if (game.trackpadPointer != null) {
-            if (game.prefConfig.touchscreenTrackpad) game.trackpadPointer.noteSteered();
-            else game.trackpadPointer.notePointedDirectly();
-        }
 
         // If this is the parent view, we'll offset our coordinates to appear as if they
         // are relative to the StreamView like our StreamView touch events are.

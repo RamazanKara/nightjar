@@ -575,7 +575,9 @@ final class GameStreamUiSetup {
         game.desktopGestures = new DesktopGestures(game, game.streamView,
                 game.touchInput::cancelHostTouchInput, game.touchInput::clickRightMouseButton);
         game.trackpadPointer.setViewport(game.desktopGestures.viewport());
-        game.touchInput.setUpPointerFollow();
+        game.desktopGestures.setOnTransformChanged(() -> {
+            if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();
+        });
         if (game.app.getRole() != NvApp.Role.REMOTE_MONITOR) {
             String profile = TouchLayout.savedKey(game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID),
                     game.app.getAppUuid(), game.app.getStableId(), game.app.getAppId());

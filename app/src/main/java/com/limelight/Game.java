@@ -347,7 +347,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     StreamView renderView;
     com.limelight.ui.StreamPresentation externalPresentation;
     com.limelight.ui.DesktopGestures desktopGestures;
-    com.limelight.ui.PointerFollow pointerFollow;
     com.limelight.ui.GameTouchControls gameTouchControls;
     boolean outputSwitchPending;
     Surface videoSurface;

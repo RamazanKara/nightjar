@@ -68,8 +68,4 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
-    <string name="desktop_zoom_follow_enable">Suivre le pointeur</string>
-    <string name="desktop_zoom_follow_disable">Ne plus suivre le pointeur</string>
-    <string name="desktop_zoom_follow_help">Avec Pavé tactile, Curseur local, une souris capturée ou la souris à la manette, l’image agrandie garde le pointeur au centre. Deux doigts font alors défiler sur le PC, et pincer zoome toujours.</string>
-    <string name="desktop_zoom_follow_unavailable">Ce PC n’indique pas où se trouve son pointeur. Passez le mode tactile sur Curseur local, et l’image le suivra.</string>
 </resources>

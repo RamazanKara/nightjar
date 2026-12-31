@@ -45,6 +45,4 @@
     <string name="summary_multi_touch_finger_taps">Kích hoạt phím tắt chạm ba và bốn ngón khi ở chế độ Đa điểm thay vì gửi các cú chạm đó tới PC.</string>
     <string name="title_pinch_to_zoom">Chụm để thu phóng</string>
     <string name="summary_pinch_to_zoom">Chụm hai ngón để phóng to và kéo luồng bất cứ lúc nào trong chế độ Cảm ứng. Hãy để tắt nếu muốn dành cử chỉ hai ngón cho việc cuộn.</string>
-    <string name="title_zoom_follows_pointer">Hình phóng to đi theo con trỏ</string>
-    <string name="summary_zoom_follows_pointer">Khi phóng to, con trỏ luôn ở giữa và hai ngón tay cuộn trên PC thay vì di chuyển hình. Cần chế độ cảm ứng bàn di chuột, chuột đã chiếm hoặc chuột bằng tay cầm; nếu PC không báo vị trí con trỏ thì chỉ dùng được với con trỏ cục bộ.</string>
 </resources>

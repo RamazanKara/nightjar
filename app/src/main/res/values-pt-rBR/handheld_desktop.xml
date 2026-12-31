@@ -68,8 +68,4 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
-    <string name="desktop_zoom_follow_enable">Seguir o ponteiro</string>
-    <string name="desktop_zoom_follow_disable">Parar de seguir o ponteiro</string>
-    <string name="desktop_zoom_follow_help">Com Trackpad, Cursor local, um mouse capturado ou o mouse pelo controle, a imagem ampliada mantém o ponteiro no centro. Dois dedos então rolam no PC, e a pinça continua dando zoom.</string>
-    <string name="desktop_zoom_follow_unavailable">Este PC não informa onde está o ponteiro. Mude o modo de toque para Cursor local, e a imagem o seguirá.</string>
 </resources>

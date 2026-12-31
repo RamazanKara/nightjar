@@ -45,6 +45,4 @@
     <string name="summary_multi_touch_finger_taps">En mode Multitouch, déclenche les raccourcis à trois et quatre doigts au lieu d’envoyer ces appuis au PC.</string>
     <string name="title_pinch_to_zoom">Pincer pour zoomer</string>
     <string name="summary_pinch_to_zoom">Pincez à deux doigts pour zoomer et déplacer le flux à tout moment en mode Tactile. Laissez désactivé pour réserver les gestes à deux doigts au défilement.</string>
-    <string name="title_zoom_follows_pointer">L’image agrandie suit le pointeur</string>
-    <string name="summary_zoom_follows_pointer">Avec le zoom, le pointeur reste au centre et deux doigts font défiler sur le PC au lieu de déplacer l’image. Nécessite un mode pavé tactile, une souris capturée ou la souris à la manette ; si le PC n’indique pas son pointeur, seuls les curseurs locaux conviennent.</string>
 </resources>

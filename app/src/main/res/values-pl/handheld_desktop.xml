@@ -68,8 +68,4 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
-    <string name="desktop_zoom_follow_enable">Podążaj za kursorem</string>
-    <string name="desktop_zoom_follow_disable">Przestań podążać za kursorem</string>
-    <string name="desktop_zoom_follow_help">W trybach Touchpad i Lokalny kursor, z przechwyconą myszą lub myszą z kontrolera powiększony obraz utrzymuje kursor na środku. Dwa palce przewijają wtedy na komputerze, a szczypnięcie nadal zmienia powiększenie.</string>
-    <string name="desktop_zoom_follow_unavailable">Ten komputer nie podaje położenia kursora. Zmień tryb dotyku na Lokalny kursor, a obraz będzie za nim podążać.</string>
 </resources>

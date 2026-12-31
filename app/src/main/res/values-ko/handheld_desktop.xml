@@ -68,8 +68,4 @@
         <item>Select</item>
         <item>Guide</item>
     </string-array>
-    <string name="desktop_zoom_follow_enable">포인터 따라가기</string>
-    <string name="desktop_zoom_follow_disable">포인터 따라가기 중지</string>
-    <string name="desktop_zoom_follow_help">트랙패드, 로컬 커서, 캡처된 마우스 또는 컨트롤러 마우스를 쓰면 확대 중에도 포인터가 가운데에 유지됩니다. 이때 두 손가락으로 PC에서 스크롤하고, 핀치로 계속 확대/축소할 수 있습니다.</string>
-    <string name="desktop_zoom_follow_unavailable">이 PC는 포인터 위치를 알려 주지 않습니다. 터치 모드를 로컬 커서로 바꾸면 화면이 따라갑니다.</string>
 </resources>

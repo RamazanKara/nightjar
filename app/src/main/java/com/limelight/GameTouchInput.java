@@ -38,15 +38,6 @@ final class GameTouchInput {
     // (e.g. a Bluetooth controller waking/sleeping) does not clear physicalMouseSeen for built-in/DeX touchpads.
     private boolean hadExternalMouse;
 
-    /** After zooming out the PC keeps reporting its cursor this long: zooming in again soon must not make it flicker. */
-    private static final long REPORTS_LINGER_MS = 1000;
-    private boolean pointerReports, reportsEnding;
-    private final Runnable endPointerReports = () -> {
-        reportsEnding = false;
-        pointerReports = false;
-        updateHostCursorShapes();
-    };
-
     private int desktopHeldButtons;
     private final float[] desktopMotionScale = new float[2];
     private MouseDeltaAccumulator desktopDeltaX = new MouseDeltaAccumulator();
@@ -167,23 +158,16 @@ final class GameTouchInput {
         }
         boolean automatic = startAutomaticMouse();
         updateMouseStatus();
-        if (game.trackpadPointer != null) {
-            game.trackpadPointer.setReportedCursor(!automatic && pointerReports && hostReportsPointer());
-        }
         if (automatic) return;
-        boolean wanted = game.trackpadPointer != null && game.trackpadPointer.isLocalCursor() && hostSendsCursorShapes();
-        boolean atVideoSize = wanted && game.trackpadPointer.isReportedCursor();
+        ComputerDetails details = game.conn != null ? game.conn.getHostDetails() : null;
+        boolean wanted = game.connected && game.trackpadPointer != null && game.trackpadPointer.isLocalCursor() && details != null &&
+                details.caps.has(HostCapabilities.Feature.CURSOR_SHAPE) &&
+                MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_CURSOR_SHAPE_REQUEST);
         HostCursorShapes current = game.hostCursorShapes;
-        if (current != null && wanted && current.atVideoSize() != atVideoSize) {
-            // Local cursor and the reported cursor differ in size only; the new request sends the shape again.
-            game.hostCursorShapes = null;
-            current.close();
-            current = null;
-        }
         if (wanted == (current != null)) return;
         if (wanted) {
             HostCursorShapes shapes = new HostCursorShapes(game.getResources(), game.findViewById(R.id.localCursor), game.trackpadPointer,
-                    () -> game.messages.alert(R.string.stream_cursor_shape_rejected, Toast.LENGTH_LONG), atVideoSize);
+                    () -> game.messages.alert(R.string.stream_cursor_shape_rejected, Toast.LENGTH_LONG));
             game.hostCursorShapes = shapes;
             if (MoonBridge.sendCursorShapeRequest(true)) {
                 LimeLog.info("Host cursor shapes requested");
@@ -192,85 +176,10 @@ final class GameTouchInput {
             LimeLog.warning("Host cursor shape request could not be sent; keeping the local arrow");
             game.hostCursorShapes = null;
             shapes.close();
-            // The PC still draws its cursor into the picture.
-            game.trackpadPointer.setReportedCursor(false);
         } else {
             game.hostCursorShapes = null;
             MoonBridge.sendCursorShapeRequest(false);
             current.close();
-        }
-    }
-
-    private boolean hostSendsCursorShapes() {
-        ComputerDetails details = game.conn != null ? game.conn.getHostDetails() : null;
-        return game.connected && details != null && details.caps.has(HostCapabilities.Feature.CURSOR_SHAPE) &&
-                MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_CURSOR_SHAPE_REQUEST);
-    }
-
-    /** Whether the PC can say where its cursor is, for a pointer this device only moves (0x5542). */
-    private boolean hostReportsPointer() {
-        return followsHere() && hostSendsCursorShapes() &&
-                MoonBridge.hostSupportsControlMessage(MoonBridge.CONTROL_MESSAGE_CURSOR_POSITION);
-    }
-
-    /** Not for a picture on another display or a session without one. */
-    private boolean followsHere() {
-        return game.externalPresentation == null && (game.app == null || game.app.getRole() != NvApp.Role.INPUT_ONLY);
-    }
-
-    /** Once for the stream: the drawn pointer stays on its spot of the zoomed picture, or the picture follows it. */
-    void setUpPointerFollow() {
-        game.desktopGestures.setOnTransformChanged(() -> {
-            game.trackpadPointer.syncCursor();
-            updatePointerReports();
-        });
-        game.pointerFollow = game.desktopGestures.followPointer(game.trackpadPointer);
-        game.pointerFollow.setWhenNeeded(this::updatePointerReports);
-        game.pointerFollow.setEnabled(game.prefConfig.zoomFollowsPointer && followsHere());
-    }
-
-    /**
-     * Asks the PC where its cursor is while the zoomed-in picture follows it, and draws the cursor here meanwhile. Local
-     * cursor and automatic mouse mode need no request of their own. Runs on every change of the zoom.
-     */
-    void updatePointerReports() {
-        boolean needed = game.pointerFollow != null && game.pointerFollow.isZoomed() &&
-                (pointerReports || !game.trackpadPointer.isPointedDirectly());
-        if (needed) {
-            if (reportsEnding) {
-                reportsEnding = false;
-                game.bitrateHandler.removeCallbacks(endPointerReports);
-            }
-            if (pointerReports) return;
-            pointerReports = true;
-            updateHostCursorShapes();
-        } else if (pointerReports && !reportsEnding) {
-            reportsEnding = true;
-            game.bitrateHandler.postDelayed(endPointerReports, REPORTS_LINGER_MS);
-        }
-    }
-
-    /** Whether the pointer's place can be known for the way it is moved now. */
-    private boolean pointerPlaceKnown() {
-        return followsHere() && (touchMode() == TouchMode.LOCAL_CURSOR || hostReportsPointer()
-                || (game.trackpadPointer != null && game.trackpadPointer.isMouseLocalCursor()));
-    }
-
-    /** The picture follows the trackpad's pointer, so two fingers scroll on the PC instead of moving the picture. */
-    private boolean followsTrackpad() {
-        return game.pointerFollow != null && game.pointerFollow.isEnabled() && TouchMode.isRelative(touchMode()) &&
-                pointerPlaceKnown() && !game.trackpadPointer.isHiddenByHost();
-    }
-
-    /** The Control Center's choice, kept as the setting. */
-    void setZoomFollowsPointer(boolean follow) {
-        game.prefConfig.zoomFollowsPointer = follow;
-        DualScreen.saveSettings(game, editor -> editor.putBoolean(
-                com.limelight.preferences.PreferenceConfiguration.ZOOM_FOLLOWS_POINTER_PREF_STRING, follow));
-        if (game.pointerFollow != null) game.pointerFollow.setEnabled(follow && followsHere());
-        if (follow) {
-            game.messages.alert(pointerPlaceKnown() ? R.string.desktop_zoom_follow_help
-                    : R.string.desktop_zoom_follow_unavailable, Toast.LENGTH_LONG);
         }
     }
 
@@ -846,12 +755,11 @@ final class GameTouchInput {
                     TouchMode.isRelative(touchMode()) && fingerTouch.isInTrackpadArea(view, event);
             float offsetX = GameNativeTouchSender.getStreamViewOffsetX(game, view);
             float offsetY = GameNativeTouchSender.getStreamViewOffsetY(game, view);
-            boolean scrolls = !game.desktopGestures.enabled() || followsTrackpad();
             game.desktopGestures.holdPicture(fingerTouch.fingerTapPossible(event));
             boolean handled = game.desktopGestures.onTouch(event, offsetX, offsetY,
-                    allowRightClick, scrolls);
+                    allowRightClick, !game.desktopGestures.enabled());
             if (handled) {
-                if (!scrolls) {
+                if (game.desktopGestures.enabled()) {
                     fingerTouch.handleFingerTapInZoomMode(view, event, touchMode());
                 }
                 if (game.trackpadPointer != null) game.trackpadPointer.syncCursor();

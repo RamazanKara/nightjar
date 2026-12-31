@@ -45,6 +45,4 @@
     <string name="summary_multi_touch_finger_taps">在多點觸控模式下執行三指與四指輕觸的快速動作，而不將這些觸控傳送給電腦。</string>
     <string name="title_pinch_to_zoom">雙指縮放</string>
     <string name="summary_pinch_to_zoom">在觸控模式下隨時以雙指縮放與平移串流畫面。若要保留雙指手勢供捲動使用，請保持關閉。</string>
-    <string name="title_zoom_follows_pointer">放大的畫面跟隨指標</string>
-    <string name="summary_zoom_follows_pointer">放大時指標會保持在畫面中央，雙指會在電腦上捲動，而不是移動畫面。需要觸控板類觸控模式、已擷取的滑鼠或控制器滑鼠；如果電腦不回報指標位置，則只適用於本機游標。</string>
 </resources>

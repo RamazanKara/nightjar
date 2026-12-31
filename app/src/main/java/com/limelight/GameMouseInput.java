@@ -370,7 +370,6 @@ final class GameMouseInput {
             short deltaY = (short)mouseDeltaY.scale(rawY, scaleY);
 
             if (deltaX != 0 || deltaY != 0) {
-                if (game.trackpadPointer != null) game.trackpadPointer.noteSteered();
                 if (game.trackpadPointer != null && game.trackpadPointer.isMouseLocalCursor()) {
                     game.trackpadPointer.moveMouseBy(deltaX, deltaY);
                 }
@@ -420,7 +419,6 @@ final class GameMouseInput {
                         if (game.prefConfig.trackpadSensitivityY < 0) {
                             posY = yMax - posY;
                         }
-                        if (game.trackpadPointer != null) game.trackpadPointer.notePointedDirectly();
                         game.conn.sendMousePosition((short)posX, (short)posY,
                                 (short)xMax, (short)yMax);
                     }
@@ -428,7 +426,6 @@ final class GameMouseInput {
             }
         }
         else if (hasView && GameNativeTouchSender.trySendPenEvent(game, event, coordScale, coordOffsetX, coordOffsetY)) {
-            if (game.trackpadPointer != null) game.trackpadPointer.notePointedDirectly();
             updateNativePenActive(GameNativeTouchSender.getLiTouchTypeFromEvent(event));
             // If our host supports pen events, send it directly; still track stylus barrel buttons
             // (including BUTTON_TERTIARY 0x04 from 3-button pens) for custom mappings and
@@ -601,10 +598,7 @@ final class GameMouseInput {
         if (!stylusTool && game.trackpadPointer != null && game.trackpadPointer.isMouseLocalCursor()) {
             game.trackpadPointer.moveMouseTo(eventX, eventY, game.streamView.getWidth(), game.streamView.getHeight());
         } else {
-            if (game.trackpadPointer != null) {
-                if (stylusTool) game.trackpadPointer.noteOtherPointer();
-                game.trackpadPointer.notePointedDirectly();
-            }
+            if (stylusTool && game.trackpadPointer != null) game.trackpadPointer.noteOtherPointer();
             game.conn.sendMousePosition((short)eventX, (short)eventY, (short)game.streamView.getWidth(), (short)game.streamView.getHeight());
         }
     }
