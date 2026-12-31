@@ -2,7 +2,7 @@
 
 [Nightjar docs](index.md) › [Get started](index.md#get-started) · [Building](building.md) · [Code map](code-map.md)
 
-Nightjar runs as a native app on LG TVs from 2018 on (webOS 4 and later). It streams from PCs running Sunshine or another Moonlight host. You install it in the TV's Developer Mode as an `.ipk`; one file is for every TV.
+Nightjar runs as a native app on LG TVs from 2018 on (webOS 4 and later). It streams from PCs running Sunshine or another Moonlight host. You install it in the TV's Developer Mode as an `.ipk`; one file is for every TV. If your TV is rooted, there is also [Nightjar Root](#nightjar-root-for-rooted-tvs), an app of its own with two more switches.
 
 To open Playnite Fullscreen or a game each time you launch Nightjar, choose **Open when Nightjar starts** in its menu. Press **Back** during the three-second countdown to stay in Nightjar. A sleeping PC wakes first if Wake-on-LAN is ready. If a start fails, Nightjar skips the next attempt so you can change **Settings → App → Startup screen**. Returning from another TV app leaves the current session alone.
 
@@ -72,7 +72,7 @@ Each stable GitHub release automatically publishes an updated repository manifes
 
 **If you added `https://ramazankara.github.io/nightjar/webos44/repo.json`** for a TV with webOS 4, you don't have to change anything. Until version 8.1.0, these TVs had a package of their own there; the address now brings the same package as the other one, as a normal update that keeps your PCs and settings.
 
-For catalog maintainers, every stable release has `com.butterpollo.nightjar.manifest.json`. Its download URL and SHA-256 digest identify the package of that exact release.
+For catalog maintainers, every stable release has `com.butterpollo.nightjar.manifest.json` and, for Nightjar Root, `com.butterpollo.nightjar.root.manifest.json`. The download URL and SHA-256 digest in each identify the package of that exact release.
 
 ## Install with webOS Dev Manager
 
@@ -89,6 +89,30 @@ For catalog maintainers, every stable release has `com.butterpollo.nightjar.mani
 4. Start **Nightjar** from the TV's home screen.
 
 Developer Mode expires after 50 hours unless you extend it in the Developer Mode app. Dev Manager can extend it for you.
+
+## Nightjar Root for rooted TVs
+
+Nightjar Root is Nightjar with two things that only a rooted TV allows. It is an app of its own with a `#` on its icon, so you can have it beside the ordinary Nightjar or instead of it. The ordinary Nightjar never asks for root.
+
+**Rooted** means that apps like Homebrew Channel can change parts of the TV that LG keeps closed. Whether your TV can be rooted depends on its model and webOS version. If you don't know whether yours is rooted, take the ordinary Nightjar. Nightjar Root doesn't root a TV.
+
+Both switches are under **Settings → Streaming → Rooted TV**:
+
+- **Larger receive buffer and memory protection** (on). High bitrates get more room, so fewer packets are lost: the TV's limit for receive buffers rises to 8 MiB, unless it is higher already. It also keeps the TV from closing Nightjar when its memory runs low. The larger limit stays until the TV restarts, for other apps too.
+- **TV game mode** (off). When you start a stream, the TV switches to its Game picture and sound, and motion smoothing and noise reduction go off, which means less delay. In HDR it uses the TV's Game mode for HDR. When the stream ends, your own settings come back. What you change with the remote during a stream stays as you set it. If a stream is cut off, for example by a power cut, your settings come back at the next start of Nightjar Root. Those for HDR come back after the next HDR stream, because webOS changes them only while the TV shows HDR.
+
+Everything else works as in the ordinary Nightjar. If Nightjar Root finds no Homebrew Channel with root access, it says so beside the switches and plays like the ordinary app.
+
+**Install it** in one of these ways:
+
+- **Homebrew Channel:** add [the same repository](#install-with-homebrew-channel-automatic-updates) as for Nightjar and pick **Nightjar Root**. Each app gets its own updates.
+- **webOS Dev Manager:** pick the file ending in `_arm-rooted.ipk` on the page of the [latest release](https://github.com/RamazanKara/nightjar/releases/latest).
+
+The first time it starts, Nightjar Root takes over your PCs, their pairing and your settings from the ordinary Nightjar, where the TV lets it read them. If it shows no PCs, add and pair them again. From then on each app keeps its own list and settings, and its own `nightjar.log`, in `/media/developer/temp/nightjar-root/`.
+
+**To go back**, end the stream so that your picture settings return, uninstall Nightjar Root in Homebrew Channel or Dev Manager, and restart the TV. The restart sets the receive buffer back to the TV's own limit. Nothing else stays changed, and the ordinary Nightjar has its PCs and settings as before.
+
+The lines in `nightjar.log` that begin with `root:` or `game mode:` say what it found and changed.
 
 ## Private networks
 
@@ -110,7 +134,7 @@ To include both providers, install Go 1.27.5 and Git, then run
 `RUBYLIGHT_NETWORK_SDKS=1 protocol/build-webos.sh`. CI checks the final
 package using QEMU with the ARM glibc 2.24 loader.
 
-- **Output:** `protocol/target/webos/com.butterpollo.nightjar_<version>_arm.ipk`. The version is the Android app's `versionName`.
+- **Output:** `com.butterpollo.nightjar_<version>_arm.ipk` and, for rooted TVs, `com.butterpollo.nightjar.root_<version>_arm-rooted.ipk`, both in `protocol/target/webos/`. The version is the Android app's `versionName`. They come from the same code; the Cargo feature `root` adds what [Nightjar Root](#nightjar-root-for-rooted-tvs) does.
 - **No LG SDK needed:** zig cross-compiles and links for the TV's 32-bit ARM userland, against the system library (glibc 2.24) of webOS 4, so that the app starts there too. The app opens NDL DirectMedia and libopus from the TV at run time.
 - **SDL comes with the app:** the first build downloads webosbrew's [SDL-webOS](https://github.com/webosbrew/SDL-webOS) 2.30.12, the build moonlight-tv ships. The download is checked against a fixed SHA-256 and packaged in `lib/backports/`. LG's own SDL 2.0.14 does not deliver the remote's arrow keys to the app.
 - **`NIGHTJAR_WEBOS_SDL=/path/libSDL2-2.0.so.0`** ships another SDL build instead. **`NIGHTJAR_WEBOS_SDL=system`** ships none and uses the TV's SDL.
@@ -130,6 +154,6 @@ Nightjar writes `nightjar.log` (and `nightjar.log.prev` from the run before) to 
 - **It worked before a webOS update and now hangs:** reinstall the `.ipk`.
 - **No PCs appear:** add the PC by its address. Discovery needs mDNS, which some networks block.
 - **"The PC answered, but no video arrived":** the PC's firewall must let TCP 48010 and UDP 47998–48000 through.
-- **The picture stutters or breaks up.** Check **More → Picture → Why did my stream stutter?** for the cause and any automatic change. A wired connection helps most at 4K and 120 fps. On a rooted TV with Homebrew Channel, **Settings → Streaming → Larger TV receive buffer** (off by default) raises `net.core.rmem_max` to 8 MiB (raise-only, kept until the TV restarts) so high-bitrate streams receive the full UDP receive buffer instead of webOS's 512 KiB cap, and lowers Nightjar's `oom_score_adj` to `-500` (lower-only) to shield long streams from kernel OOM kills.
-- **The picture lags behind the controls:** **Statistics** splits the delay Nightjar can see into its stages: **PC encode** (the host's capture to send), **Frame transfer** (a frame's first packet to its last), **Nightjar** (its queue and the hand-off to the TV's decoder), **TV buffer** (pictures waiting inside the TV's decoder) and their sum, **Measured delay**; the TV's own decoding and picture processing are not in it. A TV buffer of more than one or two frames, or one that keeps rising, means the TV can't keep up: lower Resolution or Frame rate. A long Frame transfer means the link is slow for the bitrate. The TV's TruMotion (OLED Motion) and noise reduction add delay of their own; the remote's settings key turns them off during a stream. On a rooted TV with Homebrew Channel, **Settings → Display & image → TV game mode** (off by default) can switch the TV to Game picture and sound modes and turn off those filters automatically while streaming, then restore your previous settings when you leave (and on the next start if a stream ends unexpectedly).
+- **The picture stutters or breaks up.** Check **More → Picture → Why did my stream stutter?** for the cause and any automatic change. A wired connection helps most at 4K and 120 fps. On a rooted TV, [Nightjar Root](#nightjar-root-for-rooted-tvs) gives high bitrates more room.
+- **The picture lags behind the controls:** **Statistics** splits the delay Nightjar can see into its stages: **PC encode** (the host's capture to send), **Frame transfer** (a frame's first packet to its last), **Nightjar** (its queue and the hand-off to the TV's decoder), **TV buffer** (pictures waiting inside the TV's decoder) and their sum, **Measured delay**; the TV's own decoding and picture processing are not in it. A TV buffer of more than one or two frames, or one that keeps rising, means the TV can't keep up: lower Resolution or Frame rate. A long Frame transfer means the link is slow for the bitrate. The TV's TruMotion (OLED Motion) and noise reduction add delay of their own; the remote's settings key turns them off during a stream. On a rooted TV, [Nightjar Root](#nightjar-root-for-rooted-tvs) can do that for each stream.
 - **Surround sound shows "Stereo only on this TV":** the TV's NDL output does not report multichannel PCM, so Nightjar asks the PC for stereo.

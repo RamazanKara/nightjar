@@ -362,7 +362,7 @@ Grab the package for your screen from the [latest release](https://github.com/Ra
 | Steam Deck &amp; SteamOS | Follow the [Flatpak, Game Mode &amp; Decky Loader guide](docs/steam-deck.md). |
 | iPhone &amp; iPad | [Sideload the iOS IPA](docs/ios.md) (`nightjar-ios-<version>-arm64.ipa`) with AltStore, SideStore, Sideloadly or Xcode. |
 | Apple TV 4K | [Re-sign and install the tvOS IPA](docs/tvos.md) (`nightjar-tvos-<version>-arm64.ipa`, when the release includes it) with an Apple TV provisioning profile. |
-| LG TV (webOS 4+) | Follow the [LG webOS guide](docs/webos.md) for Homebrew Channel or Developer Mode. |
+| LG TV (webOS 4+) | Follow the [LG webOS guide](docs/webos.md) for Homebrew Channel or Developer Mode. For rooted TVs there is also [Nightjar Root](docs/webos.md#nightjar-root-for-rooted-tvs). |
 
 ```sh
 flatpak install --user --from https://ramazankara.github.io/nightjar/flatpak/nightjar.flatpakref
