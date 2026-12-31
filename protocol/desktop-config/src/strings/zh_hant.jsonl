@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "更早取得新版本，大約每天一個。可能會有錯誤。"]
 ["Changes here are saved in the profile.", "在此處所做的變更會儲存到設定檔中。"]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "此網路上的串流使用設定檔 {}。它更改的設定會顯示該設定檔的值。"]
+["Your profiles", "你的設定檔"]
+["Built-in presets", "內建預設組合"]
+["Save as a profile…", "另存為設定檔…"]
+["Choose the active profile again to turn it off.", "再次選擇使用中的設定檔即可將其關閉。"]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "依目前設定儲存解析度、影格率、位元速率、編解碼器、HDR 和流暢度。"]

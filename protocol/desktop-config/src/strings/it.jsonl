@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "Ricevi prima le nuove versioni, quasi ogni giorno. Possono contenere errori."]
 ["Changes here are saved in the profile.", "Le modifiche fatte qui vengono salvate nel profilo."]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "Gli stream su questa rete usano il profilo {}. I suoi valori compaiono nelle impostazioni che cambia."]
+["Your profiles", "I tuoi profili"]
+["Built-in presets", "Preset integrati"]
+["Save as a profile…", "Salva come profilo…"]
+["Choose the active profile again to turn it off.", "Scegli di nuovo il profilo attivo per disattivarlo."]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "Conserva risoluzione, frequenza dei fotogrammi, bitrate, codec, HDR e fluidità come sono ora."]

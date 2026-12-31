@@ -65,6 +65,7 @@ On Mac, **Native touchpad gestures → Exclusive** can send trackpad swipes to a
 | Settings search | Yes | Yes | Yes | Desktop: the search field or Ctrl+F. |
 | Only the settings changed from their defaults | Yes | Yes | Yes | Android: the **Customized settings** page, whose rows lead to the setting. Desktop: **Customized only** under the search field. |
 | Settings presets (Native, Desktop text, Enthusiast, Smooth TV, Wi-Fi / Away, Battery saver) | Yes | Yes | Yes | Apple TV also has 1080p and 1440p at 120 fps, on a TV with those modes. |
+| Own profiles beside the presets, chosen and turned off with one press | No | Yes | Yes | Also in Quick settings on desktop, iPhone, iPad, Apple TV and LG TVs. On Android the Profiles page chooses the active profile. |
 | Preview pictures for Frame pacing, HDR, Upscaling and Video scaling | Yes | Yes | Yes | |
 | PIN lock | Yes | Yes | Yes | Android can also lock individual PCs. |
 | Launching from a launcher or frontend | Yes | Yes | Yes | Android: TV home screen, Beacon, ES-DE, Daijisho, Pegasus and shortcuts. Desktop: `nightjar --host … [--app …] [--quit-on-exit]`, or moonlight-qt's `nightjar stream … …` with its stream options. |

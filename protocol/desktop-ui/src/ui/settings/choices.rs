@@ -134,8 +134,11 @@ pub(super) const PRESET_KEYS: [&str; 10] = [
     "frame_pacing",
 ];
 
-/// Whether `section` holds a row a preset changes: only those show the presets.
+/// Whether the cards stand on this section's page: Quick settings, and wherever a row they change is.
 pub(in crate::ui) fn preset_section(section: &str) -> bool {
+    if section == essentials::QUICK_SETTINGS {
+        return true;
+    }
     SETTINGS_SECTIONS
         .iter()
         .position(|&name| name == section)

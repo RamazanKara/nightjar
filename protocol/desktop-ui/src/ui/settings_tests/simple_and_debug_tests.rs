@@ -859,7 +859,7 @@ fn custom_recommended_rows_reset_independently_even_when_auto_was_last_chosen() 
     f.l.settings_view.section = "Quick settings";
     f.settle();
     let customs = f.drawn.iter().filter(|t| *t == "Custom").count();
-    assert_eq!(customs, 2, "each row says it: {:?}", f.drawn);
+    assert_eq!(customs, 3, "the presets and each row say it: {:?}", f.drawn);
     assert_eq!(marked_stop(&mut f, "Stream smoothness"), None);
     assert!(row_words(&f, "Picture quality").contains(&"Reset"));
     click_value(&mut f, "Picture quality", "Reset");

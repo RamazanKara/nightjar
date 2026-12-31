@@ -21,6 +21,7 @@ use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
 mod essentials;
 mod shortcut_pages;
 use essentials::QUICK_SETTINGS;
+pub(super) use preset_cards::own_key;
 pub(super) use shortcut_pages::{RowAct, more_button};
 
 pub(super) const STREAM_RESET_LINK: &str = "stream-reset-link";
@@ -1074,7 +1075,10 @@ impl Launcher {
         }
         if layered {
             self.layer_header(&mut column);
-        } else if !self.settings_view.listing() {
+        } else if !self.settings_view.listing()
+            // The cards say it themselves, unless a rule decides, which only the notice's page changes.
+            && (!preset_section(self.settings_view.section) || self.profile_decided())
+        {
             manage |= self.active_profile_notice(&mut column);
         }
         if manage {
@@ -1083,10 +1087,15 @@ impl Launcher {
             self.open(Screen::Profiles);
             return;
         }
-        // Android's Presets, under the section's title and above the rows they change; a PC's,
-        // game's or profile's settings, a search and "Customized only" have none.
+        // The player's profiles and Android's Presets, under the section's title and above the rows they
+        // change; a PC's, game's or profile's settings, a search and "Customized only" have none.
         if !layered && !self.settings_view.listing() && preset_section(self.settings_view.section) {
-            self.presets_row(&mut column, commands);
+            let brief = self.settings_view.section == QUICK_SETTINGS;
+            if self.presets_row(&mut column, brief, commands) {
+                commands.push(Command::SaveSettings);
+                self.open(Screen::Profiles);
+                return;
+            }
             // A card of its own: the rows' group would otherwise join it.
             column.add_space(crate::theme::plugin_metrics::gap(space::L));
         }

@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "Nhận phiên bản mới sớm hơn, gần như mỗi ngày. Chúng có thể có lỗi."]
 ["Changes here are saved in the profile.", "Thay đổi tại đây được lưu vào hồ sơ."]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "Luồng trên mạng này dùng hồ sơ {}. Giá trị của hồ sơ hiện ở các cài đặt mà nó thay đổi."]
+["Your profiles", "Hồ sơ của bạn"]
+["Built-in presets", "Cấu hình có sẵn"]
+["Save as a profile…", "Lưu thành hồ sơ…"]
+["Choose the active profile again to turn it off.", "Chọn lại hồ sơ đang dùng để tắt."]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "Giữ độ phân giải, tốc độ khung hình, tốc độ bit, codec, HDR và độ mượt như hiện tại."]

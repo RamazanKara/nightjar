@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "새 버전을 거의 매일, 더 빨리 받습니다. 버그가 있을 수 있습니다."]
 ["Changes here are saved in the profile.", "여기서 바꾼 내용은 프로필에 저장됩니다."]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "이 네트워크의 스트림은 프로필 {}을(를) 사용합니다. 프로필이 바꾸는 설정에는 프로필의 값이 표시됩니다."]
+["Your profiles", "내 프로필"]
+["Built-in presets", "기본 제공 프리셋"]
+["Save as a profile…", "프로필로 저장…"]
+["Choose the active profile again to turn it off.", "활성 프로필을 다시 선택하면 꺼집니다."]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "해상도, 프레임 속도, 비트레이트, 코덱, HDR, 부드러움을 현재 설정 그대로 저장합니다."]

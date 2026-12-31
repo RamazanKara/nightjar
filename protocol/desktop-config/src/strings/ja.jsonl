@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "新しいバージョンをいち早く、ほぼ毎日受け取れます。不具合が含まれることがあります。"]
 ["Changes here are saved in the profile.", "ここでの変更はプロファイルに保存されます。"]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "このネットワークのストリームはプロファイル{}を使います。プロファイルが変更する設定には、その値が表示されます。"]
+["Your profiles", "自分のプロファイル"]
+["Built-in presets", "内蔵プリセット"]
+["Save as a profile…", "プロファイルとして保存…"]
+["Choose the active profile again to turn it off.", "有効なプロファイルをもう一度選ぶとオフになります。"]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "解像度、フレームレート、ビットレート、コーデック、HDR、滑らかさを今の設定のまま保存します。"]

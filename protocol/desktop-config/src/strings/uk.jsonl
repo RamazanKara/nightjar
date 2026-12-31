@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "Нові версії надходять раніше, приблизно щодня. У них можуть бути помилки."]
 ["Changes here are saved in the profile.", "Зміни тут зберігаються в профілі."]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "Трансляції в цій мережі використовують профіль {}. Його значення показано біля налаштувань, які він змінює."]
+["Your profiles", "Ваші профілі"]
+["Built-in presets", "Вбудовані пресети"]
+["Save as a profile…", "Зберегти як профіль…"]
+["Choose the active profile again to turn it off.", "Виберіть активний профіль ще раз, щоб вимкнути його."]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "Зберігає поточні роздільну здатність, частоту кадрів, бітрейт, кодек, HDR і плавність."]

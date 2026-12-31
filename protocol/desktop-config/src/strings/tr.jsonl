@@ -3777,3 +3777,8 @@
 ["Get new versions sooner, about every day. They can have bugs.", "Yeni sürümleri daha erken, neredeyse her gün alın. Hatalar içerebilirler."]
 ["Changes here are saved in the profile.", "Buradaki değişiklikler profile kaydedilir."]
 ["Streams on this network use the profile {}. Its values show at the settings it changes.", "Bu ağdaki yayınlar {} profilini kullanır. Profilin değerleri, değiştirdiği ayarlarda gösterilir."]
+["Your profiles", "Profillerin"]
+["Built-in presets", "Yerleşik hazır ayarlar"]
+["Save as a profile…", "Profil olarak kaydet…"]
+["Choose the active profile again to turn it off.", "Kapatmak için etkin profili yeniden seç."]
+["Keeps resolution, frame rate, bitrate, codec, HDR and smoothness as they are now.", "Çözünürlüğü, kare hızını, bit hızını, kodeği, HDR’yi ve akıcılığı şu anki haliyle saklar."]

@@ -585,6 +585,8 @@ Defaults are those of a fresh installation. **Main** rows show when a section op
 
 **Smoothness** puts Low delay and the Bitrate selector together. **Picture** includes picture quality, display details, HDR and Reset stream settings. **Sound** has audio channels and microphone controls. **Controls** includes controllers and, on supported touch devices, touch mode. Each shortcut edits the same saved value as its full section.
 
+**Presets** stands at the top, in **Video** and **Display & image** too. **Your profiles** come first, each with its resolution and frame rate, then the **Built-in presets**. Choose a profile to stream with it, and choose it again to go back to the main settings. **Save as a profile…** keeps the current resolution, frame rate, bitrate, codec, HDR and smoothness under a name; **Manage profiles** renames, edits or deletes them. A preset turns the active profile off, and **Undo** brings it back. While a rule for a screen or network chooses the profile, a profile here opens the Profiles page.
+
 | Setting | Tier | Default | Choices | Notes |
 | --- | --- | --- | --- | --- |
 | Stream smoothness<br>`simple_smoothness` | Main | Auto (recommended) | Auto (recommended), Smoothest, Balanced, Low delay | Auto uses VRR when available or tear-free V-Sync. Balanced paces to the stream’s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns V-Sync and VRR off to show frames immediately. |
