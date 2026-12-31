@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">Іти за вказівником</string>
     <string name="desktop_zoom_follow_disable">Не йти за вказівником</string>
-    <string name="desktop_zoom_follow_help">Під час збільшення зображення тримає вказівник посередині. Два пальці прокручують на ПК, а зведення пальців і далі змінює масштаб.</string>
+    <string name="desktop_zoom_follow_help">У режимах «Трекпад» і «Локальний курсор», із захопленою мишею або мишею з контролера збільшене зображення тримає вказівник посередині. Два пальці тоді прокручують на ПК, а зведення пальців і далі змінює масштаб.</string>
     <string name="desktop_zoom_follow_unavailable">Цей ПК не повідомляє, де його вказівник. Виберіть сенсорний режим «Локальний курсор», і зображення йтиме за ним.</string>
 </resources>

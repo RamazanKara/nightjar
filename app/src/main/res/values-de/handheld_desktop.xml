@@ -51,6 +51,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">Dem Mauszeiger folgen</string>
     <string name="desktop_zoom_follow_disable">Dem Mauszeiger nicht mehr folgen</string>
-    <string name="desktop_zoom_follow_help">Beim Zoomen hält das Bild den Mauszeiger in der Mitte. Zwei Finger scrollen auf dem PC, Auf- und Zuziehen zoomt weiterhin.</string>
+    <string name="desktop_zoom_follow_help">Mit Trackpad, lokalem Mauszeiger, erfasster Maus oder Controller-Maus hält das gezoomte Bild den Mauszeiger in der Mitte. Zwei Finger scrollen dann auf dem PC, Auf- und Zuziehen zoomt weiterhin.</string>
     <string name="desktop_zoom_follow_unavailable">Dieser PC meldet nicht, wo sein Mauszeiger ist. Stelle den Touchmodus auf „Lokaler Mauszeiger“, dann folgt ihm das Bild.</string>
 </resources>

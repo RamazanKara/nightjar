@@ -46,5 +46,5 @@
     <string name="title_pinch_to_zoom">ピンチでズーム</string>
     <string name="summary_pinch_to_zoom">タッチモードが「マルチタッチ」と「タッチオフ」以外のとき、2 本指のピンチでいつでもストリームを拡大・移動できます。2 本指ジェスチャーをスクロール専用にする場合はオフのままにしてください。</string>
     <string name="title_zoom_follows_pointer">拡大した画面がポインターを追う</string>
-    <string name="summary_zoom_follows_pointer">拡大中はポインターが画面の中央に保たれ、2 本指は画面の移動ではなく PC のスクロールになります。トラックパッド系のタッチモード、マウス、またはコントローラーマウスが必要です。ポインターの位置を知らせない PC では、ローカルカーソルでのみ使えます。</string>
+    <string name="summary_zoom_follows_pointer">拡大中はポインターが画面の中央に保たれ、2 本指は画面の移動ではなく PC のスクロールになります。トラックパッド系のタッチモード、キャプチャしたマウス、またはコントローラーマウスが必要です。ポインターの位置を知らせない PC では、ローカルカーソルでのみ使えます。</string>
 </resources>

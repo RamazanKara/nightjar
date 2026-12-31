@@ -46,5 +46,5 @@
     <string name="title_pinch_to_zoom">Sıkıştırarak yakınlaştır</string>
     <string name="summary_pinch_to_zoom">Dokunma modunda istediğiniz zaman iki parmakla yakınlaştırma ve kaydırma yapın. İki parmak hareketlerini kaydırmaya ayırmak için kapalı bırakın.</string>
     <string name="title_zoom_follows_pointer">Yakınlaştırılan görüntü işaretçiyi izler</string>
-    <string name="summary_zoom_follows_pointer">Yakınlaştırılmışken işaretçi ortada kalır ve iki parmak görüntüyü taşımak yerine bilgisayarda kaydırır. Trackpad dokunma modu, fare veya kontrolcü faresi gerekir; bilgisayar işaretçisini bildirmiyorsa yalnızca yerel imleçle çalışır.</string>
+    <string name="summary_zoom_follows_pointer">Yakınlaştırılmışken işaretçi ortada kalır ve iki parmak görüntüyü taşımak yerine bilgisayarda kaydırır. Trackpad dokunma modu, yakalanmış fare veya kontrolcü faresi gerekir; bilgisayar işaretçisini bildirmiyorsa yalnızca yerel imleçle çalışır.</string>
 </resources>

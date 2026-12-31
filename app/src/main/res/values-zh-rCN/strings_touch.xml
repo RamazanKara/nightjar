@@ -46,5 +46,5 @@
     <string name="title_pinch_to_zoom">双指捏合缩放</string>
     <string name="summary_pinch_to_zoom">在触控模式下随时双指捏合以缩放和平移画面。若需保留双指手势用于滚动，请保持关闭。</string>
     <string name="title_zoom_follows_pointer">放大的画面跟随指针</string>
-    <string name="summary_zoom_follows_pointer">放大时指针保持在画面中央，双指在电脑上滚动，而不是移动画面。需要触控板类触控模式、鼠标或手柄鼠标；如果电脑不报告指针位置，则只适用于本地光标。</string>
+    <string name="summary_zoom_follows_pointer">放大时指针保持在画面中央，双指在电脑上滚动，而不是移动画面。需要触控板类触控模式、已捕获的鼠标或手柄鼠标；如果电脑不报告指针位置，则只适用于本地光标。</string>
 </resources>

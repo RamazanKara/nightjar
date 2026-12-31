@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">跟隨指標</string>
     <string name="desktop_zoom_follow_disable">停止跟隨指標</string>
-    <string name="desktop_zoom_follow_help">放大時，畫面會讓指標保持在中央。雙指在電腦上捲動，雙指縮放仍可使用。</string>
+    <string name="desktop_zoom_follow_help">使用觸控板、本機游標、已擷取的滑鼠或控制器滑鼠時，放大的畫面會讓指標保持在中央。此時雙指在電腦上捲動，雙指縮放仍可使用。</string>
     <string name="desktop_zoom_follow_unavailable">這台電腦不回報指標位置。將觸控模式切換為「本機游標」，畫面就會跟隨它。</string>
 </resources>

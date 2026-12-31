@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">Segui il puntatore</string>
     <string name="desktop_zoom_follow_disable">Non seguire più il puntatore</string>
-    <string name="desktop_zoom_follow_help">Con lo zoom l’immagine tiene il puntatore al centro. Due dita scorrono sul PC e pizzicando si ingrandisce ancora.</string>
+    <string name="desktop_zoom_follow_help">Con Trackpad, Cursore locale, un mouse catturato o il mouse con controller, l’immagine ingrandita tiene il puntatore al centro. Due dita scorrono allora sul PC e pizzicando si ingrandisce ancora.</string>
     <string name="desktop_zoom_follow_unavailable">Questo PC non comunica dove si trova il puntatore. Imposta la modalità touch su Cursore locale e l’immagine lo seguirà.</string>
 </resources>

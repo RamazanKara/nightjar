@@ -51,6 +51,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">Follow the pointer</string>
     <string name="desktop_zoom_follow_disable">Stop following the pointer</string>
-    <string name="desktop_zoom_follow_help">While zoomed in, the picture keeps the pointer in the middle. Two fingers scroll on the PC, and a pinch still zooms.</string>
+    <string name="desktop_zoom_follow_help">With Trackpad, Local cursor, a captured mouse or the controller mouse, the zoomed-in picture keeps the pointer in the middle. Two fingers then scroll on the PC, and a pinch still zooms.</string>
     <string name="desktop_zoom_follow_unavailable">This PC does not report where its pointer is. Switch the touch mode to Local cursor, and the picture follows it.</string>
 </resources>

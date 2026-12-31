@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">ポインターを追う</string>
     <string name="desktop_zoom_follow_disable">ポインターを追うのをやめる</string>
-    <string name="desktop_zoom_follow_help">拡大中はポインターが中央に保たれます。2 本指で PC をスクロールし、ピンチで引き続き拡大・縮小できます。</string>
+    <string name="desktop_zoom_follow_help">トラックパッド、ローカルカーソル、キャプチャしたマウス、コントローラーマウスでは、拡大中もポインターが中央に保たれます。そのとき 2 本指で PC をスクロールし、ピンチで引き続き拡大・縮小できます。</string>
     <string name="desktop_zoom_follow_unavailable">この PC はポインターの位置を知らせません。タッチモードを「ローカルカーソル」に切り替えると、画面が追います。</string>
 </resources>

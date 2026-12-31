@@ -46,5 +46,5 @@
     <string name="title_pinch_to_zoom">Gesto de pinça para zoom</string>
     <string name="summary_pinch_to_zoom">Faça o gesto de pinça com dois dedos para dar zoom e mover a transmissão a qualquer momento no modo de toque. Deixe desativado para reservar os gestos de dois dedos à rolagem.</string>
     <string name="title_zoom_follows_pointer">A imagem ampliada segue o ponteiro</string>
-    <string name="summary_zoom_follows_pointer">Com zoom, o ponteiro fica no centro e dois dedos rolam no PC em vez de mover a imagem. Requer um modo de toque trackpad, um mouse ou o mouse pelo controle; se o PC não informa o ponteiro, funciona só com os cursores locais.</string>
+    <string name="summary_zoom_follows_pointer">Com zoom, o ponteiro fica no centro e dois dedos rolam no PC em vez de mover a imagem. Requer um modo de toque trackpad, um mouse capturado ou o mouse pelo controle; se o PC não informa o ponteiro, funciona só com os cursores locais.</string>
 </resources>

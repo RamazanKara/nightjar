@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">跟随指针</string>
     <string name="desktop_zoom_follow_disable">停止跟随指针</string>
-    <string name="desktop_zoom_follow_help">放大时，画面让指针保持在中央。双指在电脑上滚动，捏合仍可缩放。</string>
+    <string name="desktop_zoom_follow_help">使用触控板、本地光标、已捕获的鼠标或手柄鼠标时，放大的画面让指针保持在中央。此时双指在电脑上滚动，捏合仍可缩放。</string>
     <string name="desktop_zoom_follow_unavailable">这台电脑不报告指针位置。将触控模式切换为“本地光标”，画面就会跟随它。</string>
 </resources>

@@ -70,6 +70,6 @@
     </string-array>
     <string name="desktop_zoom_follow_enable">İşaretçiyi izle</string>
     <string name="desktop_zoom_follow_disable">İşaretçiyi izlemeyi bırak</string>
-    <string name="desktop_zoom_follow_help">Yakınlaştırılmışken görüntü işaretçiyi ortada tutar. İki parmak bilgisayarda kaydırır, sıkıştırma yine yakınlaştırır.</string>
+    <string name="desktop_zoom_follow_help">Trackpad, Yerel imleç, yakalanmış fare veya kontrolcü faresiyle yakınlaştırılmış görüntü işaretçiyi ortada tutar. İki parmak o zaman bilgisayarda kaydırır, sıkıştırma yine yakınlaştırır.</string>
     <string name="desktop_zoom_follow_unavailable">Bu bilgisayar işaretçisinin yerini bildirmiyor. Dokunma modunu Yerel imleç yapın, görüntü onu izler.</string>
 </resources>
