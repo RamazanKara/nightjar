@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "このデバイスはペアリングを解除しました。PCには伝えられなかったため、PCの一覧にこのデバイスが残っている場合があります。PC側でも削除してください。"]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "このPCにはもう問い合わせできないため、このデバイスだけがペアリングを解除します。PCとその設定は一覧に残ります。ストリーミングするにはもう一度ペアリングしてください。"]
 ["Unpaired on this device", "このデバイスでペアリングを解除しました"]
-["L3+R3 for the floating button", "L3+R3 でフローティングボタン"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "ストリーム中に両方のスティックを同時に押すと、フローティングコントロールセンターボタンの表示と非表示を切り替えます。両スティックの同時押しを使うゲームではオフのままにしてください。押した操作はゲームにも届き、長押しすると PC のソファメニューが開くことがあります。"]
 ["Use the game's Steam controller layout", "ゲームの Steam コントローラーレイアウトを使う"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "ストリーミング中、このデバイスの Steam は Nightjar 用ではなく、そのゲーム用のレイアウトを使います。ゲームパッドのボタンが必要です。ゲーム独自のアクション用のレイアウトは PC に届きません。"]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "このゲームの Steam レイアウトにはゲームパッドのボタンがないため、Nightjar のレイアウトのままです。ここで使うには、Steam でゲーム用のゲームパッドレイアウトを選んでください。"]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "例: 192.168.1.20 または GAMING-PC"]
 ["The PC’s address or name", "PC のアドレスまたは名前"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "PC のファイアウォールで配信アプリを許可してから、もう一度お試しください。それでも直らない場合は、HDRとアップスケーリングをオフにして720pのH.264を試し、それから設定を1つずつ上げてください。"]
+["Switch display", "ディスプレイを切り替え"]

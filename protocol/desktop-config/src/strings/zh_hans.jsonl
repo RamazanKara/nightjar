@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "此设备已忘记配对。无法通知电脑，电脑的列表中可能仍有此设备：请在电脑上也将其移除。"]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "已无法再询问这台电脑，因此只有此设备会忘记配对。电脑及其设置会保留在列表中；要串流请重新配对。"]
 ["Unpaired on this device", "已在此设备上取消配对"]
-["L3+R3 for the floating button", "用 L3+R3 控制悬浮按钮"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "串流时同时按下两个摇杆，可隐藏或显示悬浮控制中心按钮。如果你的游戏会用到同时按下两个摇杆，请保持关闭：游戏仍会收到按键，长按还可能打开电脑的沙发菜单。"]
 ["Use the game's Steam controller layout", "使用游戏的 Steam 手柄布局"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "串流时，此设备上的 Steam 会使用你为该游戏设置的布局，而不是 Nightjar 的布局。布局需要包含手柄按键：为游戏自身动作制作的布局无法传到电脑。"]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "此游戏的 Steam 布局没有手柄按键，因此继续使用 Nightjar 的布局。要在这里使用，请在 Steam 中为该游戏选择手柄布局。"]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "例如 192.168.1.20 或 GAMING-PC"]
 ["The PC’s address or name", "电脑的地址或名称"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "请在电脑的防火墙中允许串流应用，然后重试。如果仍然不行，请尝试 720p 的 H.264，并关闭 HDR 和画面放大，然后一次只调高一项设置。"]
+["Switch display", "切换显示器"]

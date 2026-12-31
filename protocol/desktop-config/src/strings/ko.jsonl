@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "이 기기에서 페어링을 지웠습니다. PC에는 알릴 수 없어 PC 목록에 이 기기가 남아 있을 수 있으니 PC에서도 제거하세요."]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "이 PC에는 더 이상 요청할 수 없어 이 기기에서만 페어링을 지웁니다. PC와 설정은 목록에 남으며, 스트리밍하려면 다시 페어링하세요."]
 ["Unpaired on this device", "이 기기에서 페어링 해제됨"]
-["L3+R3 for the floating button", "L3+R3으로 플로팅 버튼"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "스트림 중에 두 스틱을 함께 누르면 플로팅 제어 센터 버튼을 숨기거나 표시합니다. 게임에서 두 스틱을 동시에 누르는 조작을 쓴다면 꺼 두세요. 누른 입력은 게임에도 전달되며, 길게 누르면 PC의 소파 메뉴가 열릴 수 있습니다."]
 ["Use the game's Steam controller layout", "게임의 Steam 컨트롤러 레이아웃 사용"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "스트리밍하는 동안 이 기기의 Steam이 Nightjar용 대신 해당 게임용 레이아웃을 사용합니다. 게임패드 버튼이 필요합니다. 게임 고유 동작용으로 만든 레이아웃은 PC에 전달되지 않습니다."]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "이 게임의 Steam 레이아웃에는 게임패드 버튼이 없어 Nightjar 레이아웃이 유지됩니다. 여기서 사용하려면 Steam에서 이 게임의 게임패드 레이아웃을 선택하세요."]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "예: 192.168.1.20 또는 GAMING-PC"]
 ["The PC’s address or name", "PC의 주소 또는 이름"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "PC의 방화벽에서 스트리밍 앱을 허용한 다음 다시 시도하세요. 그래도 안 되면 HDR과 업스케일링을 끄고 720p H.264를 시도한 다음 설정을 하나씩 올리세요."]
+["Switch display", "디스플레이 전환"]

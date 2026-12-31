@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "Este dispositivo esqueceu o pareamento. Não foi possível avisar o PC, que talvez ainda liste este dispositivo: remova-o lá também."]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "Não é mais possível consultar este PC, então só este dispositivo esquece o pareamento. O PC e as configurações dele continuam na lista; pareie de novo para transmitir."]
 ["Unpaired on this device", "Despareado neste dispositivo"]
-["L3+R3 for the floating button", "L3+R3 para o botão flutuante"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "Pressione os dois analógicos juntos durante uma transmissão para ocultar ou mostrar o botão flutuante da Central de controle. Deixe desativado se seus jogos usam os dois cliques ao mesmo tempo: eles continuam a recebê-los, e segurá-los pode abrir o Menu do sofá do PC."]
 ["Use the game's Steam controller layout", "Usar o layout de controle do Steam para o jogo"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "Durante a transmissão, o Steam neste dispositivo usa o seu layout para esse jogo em vez do layout do Nightjar. Ele precisa de botões de gamepad: um layout feito para as ações próprias do jogo não chega ao PC."]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "O layout do Steam deste jogo não tem botões de gamepad, então o layout do Nightjar continua ativo. Para usá-lo aqui, escolha no Steam um layout de gamepad para o jogo."]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "Ex.: 192.168.1.20 ou GAMING-PC"]
 ["The PC’s address or name", "Endereço ou nome do PC"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Permita o app de transmissão no firewall do PC e tente de novo. Se não resolver, tente H.264 em 720p com HDR e upscaling desativados, depois aumente uma configuração por vez."]
+["Switch display", "Trocar tela"]

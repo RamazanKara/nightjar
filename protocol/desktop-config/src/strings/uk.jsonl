@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "Цей пристрій забув сполучення. Повідомити ПК не вдалося, тож пристрій міг залишитися в його списку: видаліть його й там."]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "Цей ПК більше не можна опитати, тому сполучення забуде лише цей пристрій. ПК і його налаштування залишаться у списку; щоб транслювати, сполучіть знову."]
 ["Unpaired on this device", "Сполучення видалено на цьому пристрої"]
-["L3+R3 for the floating button", "L3+R3 для плаваючої кнопки"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "Натисніть обидва стіки одночасно під час трансляції, щоб сховати або показати плаваючу кнопку Центру керування. Залиште вимкненим, якщо ваші ігри використовують натискання обох стіків одразу: вони й далі його отримують, а утримання може відкрити Диванне меню ПК."]
 ["Use the game's Steam controller layout", "Використовувати розкладку контролера Steam для гри"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "Під час стріму Steam на цьому пристрої використовує вашу розкладку для цієї гри замість розкладки для Nightjar. У ній мають бути кнопки геймпада: розкладка для власних дій гри до ПК не доходить."]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "У розкладці Steam для цієї гри немає кнопок геймпада, тому залишається розкладка Nightjar. Щоб використовувати її тут, виберіть у Steam розкладку геймпада для цієї гри."]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "Напр., 192.168.1.20 або GAMING-PC"]
 ["The PC’s address or name", "Адреса або назва ПК"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Дозвольте програму трансляції в брандмауері ПК і спробуйте ще раз. Якщо не допоможе, спробуйте H.264 у 720p без HDR і масштабування, а потім підвищуйте налаштування по одному."]
+["Switch display", "Перемкнути дисплей"]

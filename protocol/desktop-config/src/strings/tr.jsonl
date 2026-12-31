@@ -3820,8 +3820,6 @@
 ["This device forgot the pairing. The PC could not be told, so it may still list this device: remove it there too.", "Bu cihaz eşleştirmeyi unuttu. PC’ye bildirilemedi, bu yüzden PC bu cihazı hâlâ listeliyor olabilir: oradan da kaldırın."]
 ["This PC can’t be asked any more, so only this device forgets the pairing. The PC and its settings stay in the list; pair again to stream.", "Bu PC’ye artık sorulamıyor, bu yüzden eşleştirmeyi yalnızca bu cihaz unutur. PC ve ayarları listede kalır; yayın için yeniden eşleştirin."]
 ["Unpaired on this device", "Bu cihazda eşleştirme kaldırıldı"]
-["L3+R3 for the floating button", "Kayan düğme için L3+R3"]
-["Press both sticks together during a stream to hide or show the floating Control Center button. Leave it off if your games use both stick clicks at once: they still get them, and holding them can open the PC’s Couch menu.", "Yayın sırasında kayan Kontrol Merkezi düğmesini gizlemek veya göstermek için iki çubuğa birlikte basın. Oyunlarınız iki çubuk tıklamasını aynı anda kullanıyorsa kapalı bırakın: Oyunlar bunları almaya devam eder ve basılı tutmak bilgisayarın Koltuk menüsünü açabilir."]
 ["Use the game's Steam controller layout", "Oyunun Steam kumanda düzenini kullan"]
 ["While you stream, Steam on this device uses your layout for that game instead of the one for Nightjar. It needs gamepad buttons: a layout made for the game's own actions can't reach the PC.", "Yayın sırasında bu cihazdaki Steam, Nightjar düzeni yerine o oyun için seçtiğin düzeni kullanır. Oyun kumandası düğmeleri gerekir: oyunun kendi eylemleri için yapılmış bir düzen bilgisayara ulaşmaz."]
 ["This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.", "Bu oyunun Steam düzeninde oyun kumandası düğmesi yok, bu yüzden Nightjar düzeni kalıyor. Burada kullanmak için Steam'de oyun için bir oyun kumandası düzeni seç."]
@@ -3863,3 +3861,4 @@
 ["For example 192.168.1.20 or GAMING-PC", "Örn. 192.168.1.20 veya GAMING-PC"]
 ["The PC’s address or name", "Bilgisayarın adresi veya adı"]
 ["Allow the streaming app in the PC’s firewall, then try again. If that doesn’t help, try H.264 at 720p with HDR and upscaling off, then raise one setting at a time.", "Bilgisayarın güvenlik duvarında yayın uygulamasına izin verin ve yeniden deneyin. İşe yaramazsa HDR ve ölçeklendirme kapalıyken 720p H.264 deneyin, sonra ayarları teker teker yükseltin."]
+["Switch display", "Ekranı değiştir"]

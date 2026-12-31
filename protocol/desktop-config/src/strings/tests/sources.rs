@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 205] = [
+pub(super) const SOURCES: [(&str, &str); 215] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -692,6 +692,46 @@ pub(super) const SOURCES: [(&str, &str); 205] = [
     (
         "ui/pc_keyboard.rs",
         include_str!("../../../../desktop-ui/src/ui/pc_keyboard.rs"),
+    ),
+    (
+        "steam_layout.rs",
+        include_str!("../../../../desktop/src/steam_layout.rs"),
+    ),
+    (
+        "stream_menu/favorites.rs",
+        include_str!("../../../../desktop-ui/src/stream_menu/favorites.rs"),
+    ),
+    (
+        "ui/game/blocks.rs",
+        include_str!("../../../../desktop-ui/src/ui/game/blocks.rs"),
+    ),
+    (
+        "ui/plugins.rs",
+        include_str!("../../../../desktop-ui/src/ui/plugins.rs"),
+    ),
+    (
+        "ui/plugins/catalog.rs",
+        include_str!("../../../../desktop-ui/src/ui/plugins/catalog.rs"),
+    ),
+    (
+        "ui/popover.rs",
+        include_str!("../../../../desktop-ui/src/ui/popover.rs"),
+    ),
+    (
+        "ui/settings/profile_values.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/profile_values.rs"),
+    ),
+    (
+        "app/session/runtime.rs",
+        include_str!("../../../../desktop/src/app/session/runtime.rs"),
+    ),
+    (
+        "iphone.rs",
+        include_str!("../../../../desktop/src/iphone.rs"),
+    ),
+    (
+        "stream/split.rs",
+        include_str!("../../../../desktop-media/src/stream/split.rs"),
     ),
     ("tray.rs", include_str!("../../../../desktop/src/tray.rs")),
     (
