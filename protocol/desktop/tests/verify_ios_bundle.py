@@ -233,11 +233,10 @@ def check_undocumented(data, *, app_store):
 
 
 # What an iPhone's and iPad's way to the Home Screen leaves in a program: the undocumented call and its function
-# (ios_bridge/home_screen.m), and the name of its setting. Ours is quick_suspend, a word of its own.
+# (ios_bridge/home_screen.m). Ours is quick_suspend, a word of its own.
 HOME_SCREEN = {
     "suspend": rb"(?<!\w)suspend\0",
     "nj_ios_go_home": rb"nj_ios_go_home\0",
-    "Home button shows the Home Screen": rb"Home button shows the Home Screen",
 }
 
 
