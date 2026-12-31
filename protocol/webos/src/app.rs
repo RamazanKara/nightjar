@@ -54,7 +54,6 @@ mod session;
 mod tests;
 mod tips;
 
-use input::StreamInputMode;
 pub(crate) use input::background_after;
 use overlay::Overlay;
 
@@ -516,14 +515,10 @@ pub struct App<'a> {
     just_started: bool,
     /// True on webOS 9 (webOS 24) and newer where SDL's hidden cursor surface freezes the TV cursor.
     avoid_sdl_cursor_hide: bool,
-    /// Currently applied SDL pointer/relative/Meta-key state so transitions stay idempotent.
-    applied_input_mode: StreamInputMode,
-    /// The USB mice, held while a stream captures them on webOS 24 and newer.
-    usb_mouse: Option<crate::usb_mouse::UsbMouse>,
+    /// The pointer, relative mouse, Meta key and USB mice as they are set for the stream.
+    stream_input: input::StreamInput<crate::usb_mouse::UsbMouse>,
     /// Those that sent keys during the running stream.
     usb_keyboards: crate::usb_mouse::Keyboards,
-    /// False while a page of the TV (Settings, the Home bar) lies over Nightjar.
-    focused: bool,
     tx: Sender<Event>,
     rx: Receiver<Event>,
     /// Input for the next egui frame.
@@ -700,10 +695,8 @@ impl<'a> App<'a> {
             stream_shows: overlay::StreamShows::default(),
             just_started: true,
             avoid_sdl_cursor_hide,
-            applied_input_mode: StreamInputMode::default(),
-            usb_mouse: None,
+            stream_input: Default::default(),
             usb_keyboards: Default::default(),
-            focused: true,
             tx,
             rx,
             input: Vec::new(),

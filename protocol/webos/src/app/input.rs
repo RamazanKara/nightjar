@@ -17,6 +17,7 @@ use crate::logf;
 use crate::pads::Action as PadAction;
 use crate::sdl::{self, Event as SdlEvent};
 use crate::text_follow::Step;
+use crate::usb_mouse::UsbMouse;
 
 use super::overlay::MenuPage;
 use super::{App, LAUNCHER_AWAKE};
@@ -136,57 +137,30 @@ impl<'a> App<'a> {
     /// or exit).
     pub(super) fn sync_stream_input_mode(&mut self) {
         let keyboard_up = self.stream_keyboard_up();
-        let desired = StreamInputMode::for_state(
+        let wanted = StreamInputMode::for_state(
             self.streaming_input() && !keyboard_up,
             self.stream_mouse_mode,
             self.stream_capture_system_keys,
             self.avoid_sdl_cursor_hide,
         );
-        let current = self.applied_input_mode;
-        if desired == current {
-            return;
-        }
-        desired.apply_pointer(current, |action| match action {
-            PointerAction::Show(show) => self.sdl.show_cursor(show),
-            PointerAction::Relative(relative) => {
-                if relative && self.avoid_sdl_cursor_hide {
-                    self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
-                }
-                if !self.sdl.set_relative_mouse_mode(relative) && relative {
-                    logf!("SDL_SetRelativeMouseMode(true) failed: {}", self.sdl.error());
-                }
-            }
-            PointerAction::Hide => {
-                let why = if desired.relative_mouse {
-                    "captured mouse"
-                } else {
-                    "desktop pointer"
-                };
-                self.overlay.pointer.hide(self.sdl, why);
-            }
-        });
-        if desired.capture_meta != current.capture_meta {
-            self.sdl.hint(
-                "SDL_WEBOS_ACCESS_POLICY_KEYS_META",
-                if desired.capture_meta {
-                    "true"
-                } else {
-                    "false"
-                },
-            );
-        }
-        self.applied_input_mode = desired;
-        self.sync_usb_mouse();
+        self.follow_input(|input, tv| input.want(wanted, tv));
     }
 
-    /// Holds the USB mice while a captured stream has the focus. A page of the TV over the stream
-    /// needs them for itself.
-    fn sync_usb_mouse(&mut self) {
-        let wanted = self.applied_input_mode.takes_usb_mouse() && self.focused;
-        if wanted && self.usb_mouse.is_none() {
-            let keyboards = self.usb_keyboards.clone();
-            self.usb_mouse = crate::usb_mouse::UsbMouse::take(self.tx.clone(), keyboards);
-        } else if !wanted && self.usb_mouse.take().is_some() {
+    /// Passes a change on to the TV, and lets the held buttons go when the mouse is no longer
+    /// captured. Returns whether anything changed.
+    fn follow_input(
+        &mut self,
+        change: impl FnOnce(&mut StreamInput<UsbMouse>, &mut TvInput) -> bool,
+    ) -> bool {
+        let captured = self.stream_input.mode.takes_usb_mouse();
+        let mut tv = TvInput {
+            sdl: self.sdl,
+            pointer: &mut self.overlay.pointer,
+            tx: &self.tx,
+            keyboards: &self.usb_keyboards,
+        };
+        let changed = change(&mut self.stream_input, &mut tv);
+        if captured && !self.stream_input.mode.takes_usb_mouse() {
             let ups = input::release_mouse(&mut self.pads.held_mouse_buttons);
             self.with_input(|q| {
                 for button in ups {
@@ -194,11 +168,12 @@ impl<'a> App<'a> {
                 }
             });
         }
+        changed
     }
 
     /// The TV sees nothing of this mouse any more, so its pointer stays away once it is hidden.
     pub(super) fn usb_mouse_taken(&mut self) {
-        if self.applied_input_mode.takes_usb_mouse() {
+        if self.stream_input.mode.takes_usb_mouse() {
             self.overlay.pointer.hide(self.sdl, "USB mouse taken");
         }
     }
@@ -305,14 +280,11 @@ impl<'a> App<'a> {
 
     pub fn sdl_event(&mut self, e: &SdlEvent) {
         // Still queued when the mouse went back to the TV: its buttons were let go already.
-        if e.taken_mouse().is_some() && !self.usb_mouse.as_ref().is_some_and(|m| m.sent(e)) {
+        if e.taken_mouse().is_some() && !self.stream_input.mouse.as_ref().is_some_and(|m| m.sent(e))
+        {
             return;
         }
-        let focused = focused_after(self.focused, e);
-        if self.focused != focused {
-            self.focused = focused;
-            self.sync_usb_mouse();
-        }
+        let changed = self.follow_input(|input, tv| input.event(e, tv));
         let background = background_after(self.background, e);
         if self.background != background {
             self.background = background;
@@ -326,11 +298,14 @@ impl<'a> App<'a> {
                 self.sync_model();
             }
         }
-        if !self.background && self.overlay.pointer.rehide(self.applied_input_mode, e) {
+        // A change of the mode has hidden it already.
+        if !changed && !self.background && self.overlay.pointer.rehide(self.stream_input.mode, e) {
             self.overlay.pointer.hide(self.sdl, "focus is back");
         }
         match e.kind() {
             sdl::USEREVENT => {}
+            // It is meant for the TV's page, and would turn the camera behind it.
+            sdl::MOUSEMOTION | sdl::MOUSEWHEEL if self.stream_input.covered() => {}
             sdl::QUIT | sdl::APP_TERMINATING => self.quit = true,
             sdl::APP_WILL_ENTER_BACKGROUND | sdl::APP_DID_ENTER_BACKGROUND => {
                 self.went_to_background();
@@ -1013,7 +988,9 @@ pub(crate) fn focused_after(focused: bool, e: &SdlEvent) -> bool {
         sdl::MOUSEBUTTONDOWN if e.taken_mouse().is_none() => true,
         sdl::WINDOWEVENT => match e.window_event() {
             sdl::WINDOWEVENT_FOCUS_LOST => false,
-            sdl::WINDOWEVENT_FOCUS_GAINED => true,
+            sdl::WINDOWEVENT_SHOWN | sdl::WINDOWEVENT_RESTORED | sdl::WINDOWEVENT_FOCUS_GAINED => {
+                true
+            }
             _ => focused,
         },
         _ => focused,
@@ -1140,6 +1117,130 @@ impl StreamInputMode {
             relative_mouse: mouse_mode != MouseMode::Absolute,
             capture_meta: capture_system_keys,
         }
+    }
+}
+
+/// What [`StreamInput`] sets on the TV.
+pub(super) trait StreamInputTarget {
+    type Mouse;
+    fn pointer(&mut self, mode: StreamInputMode, action: PointerAction);
+    fn capture_meta(&mut self, on: bool);
+    fn take_mouse(&mut self) -> Option<Self::Mouse>;
+}
+
+/// How the stream's input is set now, and whether Nightjar has the TV's focus.
+pub(super) struct StreamInput<M> {
+    /// What the stream wants while nothing lies over it.
+    wanted: StreamInputMode,
+    pub(super) mode: StreamInputMode,
+    /// The USB mice, held while a stream captures them on webOS 24 and newer.
+    pub(super) mouse: Option<M>,
+    /// False while a page of the TV (Settings, the Home bar) lies over Nightjar.
+    focused: bool,
+}
+
+impl<M> Default for StreamInput<M> {
+    fn default() -> Self {
+        Self {
+            wanted: StreamInputMode::default(),
+            mode: StreamInputMode::default(),
+            mouse: None,
+            focused: true,
+        }
+    }
+}
+
+impl<M> StreamInput<M> {
+    /// A page of the TV lies over a stream that captures the mouse, and needs mouse and pointer for
+    /// itself. The Desktop pointer and older TVs stay as they are.
+    pub(super) fn covered(&self) -> bool {
+        !self.focused && self.wanted.takes_usb_mouse()
+    }
+
+    /// Both return whether the mode changed.
+    pub(super) fn want(
+        &mut self,
+        wanted: StreamInputMode,
+        tv: &mut impl StreamInputTarget<Mouse = M>,
+    ) -> bool {
+        self.wanted = wanted;
+        self.follow(tv)
+    }
+
+    pub(super) fn event(
+        &mut self,
+        e: &SdlEvent,
+        tv: &mut impl StreamInputTarget<Mouse = M>,
+    ) -> bool {
+        self.focused = focused_after(self.focused, e);
+        self.follow(tv)
+    }
+
+    fn follow(&mut self, tv: &mut impl StreamInputTarget<Mouse = M>) -> bool {
+        let desired = if self.covered() {
+            StreamInputMode::default()
+        } else {
+            self.wanted
+        };
+        let current = std::mem::replace(&mut self.mode, desired);
+        if desired == current {
+            return false;
+        }
+        desired.apply_pointer(current, |action| tv.pointer(desired, action));
+        if desired.capture_meta != current.capture_meta {
+            tv.capture_meta(desired.capture_meta);
+        }
+        if !desired.takes_usb_mouse() {
+            self.mouse = None;
+        } else if self.mouse.is_none() {
+            self.mouse = tv.take_mouse();
+        }
+        true
+    }
+}
+
+struct TvInput<'a> {
+    sdl: &'a sdl::Sdl,
+    pointer: &'a mut PointerHide,
+    tx: &'a std::sync::mpsc::Sender<super::Event>,
+    keyboards: &'a crate::usb_mouse::Keyboards,
+}
+
+impl StreamInputTarget for TvInput<'_> {
+    type Mouse = UsbMouse;
+
+    fn pointer(&mut self, mode: StreamInputMode, action: PointerAction) {
+        match action {
+            PointerAction::Show(show) => self.sdl.show_cursor(show),
+            PointerAction::Relative(relative) => {
+                if relative && !mode.cursor_hidden {
+                    self.sdl.hint("SDL_MOUSE_RELATIVE_CURSOR_VISIBLE", "1");
+                }
+                if !self.sdl.set_relative_mouse_mode(relative) && relative {
+                    logf!(
+                        "SDL_SetRelativeMouseMode(true) failed: {}",
+                        self.sdl.error()
+                    );
+                }
+            }
+            PointerAction::Hide => {
+                let why = if mode.relative_mouse {
+                    "captured mouse"
+                } else {
+                    "desktop pointer"
+                };
+                self.pointer.hide(self.sdl, why);
+            }
+        }
+    }
+
+    fn capture_meta(&mut self, on: bool) {
+        let on = if on { "true" } else { "false" };
+        self.sdl.hint("SDL_WEBOS_ACCESS_POLICY_KEYS_META", on);
+    }
+
+    fn take_mouse(&mut self) -> Option<UsbMouse> {
+        UsbMouse::take(self.tx.clone(), self.keyboards.clone())
     }
 }
 

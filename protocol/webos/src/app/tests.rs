@@ -546,6 +546,8 @@ fn a_page_of_the_tv_over_the_stream_gets_the_mouse_until_nightjar_is_back() {
     assert!(!focused_after(false, &event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_ENTER)));
     for back in [
         event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_FOCUS_GAINED),
+        event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_SHOWN),
+        event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_RESTORED),
         event(sdl::KEYDOWN, 0),
         event(sdl::MOUSEBUTTONDOWN, 0),
     ] {
@@ -553,6 +555,89 @@ fn a_page_of_the_tv_over_the_stream_gets_the_mouse_until_nightjar_is_back() {
     }
     // A click of the mouse Nightjar held says nothing of who is in front.
     assert!(!focused_after(false, &sdl::Event::of_taken_button(1, 1, true)));
+}
+
+#[test]
+fn losing_the_focus_ends_the_capture_and_gives_the_mouse_back_until_it_returns() {
+    use super::input::{PointerAction, StreamInput, StreamInputTarget};
+    use crate::sdl;
+    use PointerAction::{Hide, Relative};
+    use std::rc::Rc;
+
+    /// Counts the mice held, and keeps what the TV was asked for.
+    #[derive(Default)]
+    struct Tv {
+        mice: Rc<()>,
+        asked: Vec<PointerAction>,
+        meta: bool,
+    }
+    impl StreamInputTarget for Tv {
+        type Mouse = Rc<()>;
+        fn pointer(&mut self, _: StreamInputMode, action: PointerAction) {
+            self.asked.push(action);
+        }
+        fn capture_meta(&mut self, on: bool) {
+            self.meta = on;
+        }
+        fn take_mouse(&mut self) -> Option<Rc<()>> {
+            Some(self.mice.clone())
+        }
+    }
+    let event = |kind: u32, window: u8| {
+        let mut e = sdl::Event::default();
+        e.bytes[..4].copy_from_slice(&kind.to_ne_bytes());
+        e.bytes[12] = window;
+        e
+    };
+    let lost = event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_FOCUS_LOST);
+    let captured = StreamInputMode::for_state(true, MouseMode::Capture, true, true);
+
+    let mut tv = Tv::default();
+    let mut input = StreamInput::default();
+    // No TV has to say that Nightjar has the focus at the start.
+    assert!(input.want(captured, &mut tv));
+    assert_eq!((input.mode, Rc::strong_count(&tv.mice)), (captured, 2));
+    for back in [
+        event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_FOCUS_GAINED),
+        event(sdl::WINDOWEVENT, sdl::WINDOWEVENT_SHOWN),
+        event(sdl::KEYDOWN, 0),
+        event(sdl::MOUSEBUTTONDOWN, 0),
+    ] {
+        tv.asked.clear();
+        assert!(input.event(&lost, &mut tv));
+        assert!(input.covered());
+        assert_eq!(input.mode, StreamInputMode::default());
+        assert_eq!(Rc::strong_count(&tv.mice), 1, "the TV has the mouse");
+        assert_eq!(tv.asked, [Relative(false)]);
+        assert!(!tv.meta);
+        // The stream asks again on every turn of the main loop.
+        assert!(!input.want(captured, &mut tv));
+        assert!(!input.event(&event(sdl::MOUSEMOTION, 0), &mut tv));
+        assert_eq!(Rc::strong_count(&tv.mice), 1);
+
+        tv.asked.clear();
+        assert!(input.event(&back, &mut tv));
+        assert!(!input.covered());
+        assert_eq!((input.mode, Rc::strong_count(&tv.mice)), (captured, 2));
+        assert_eq!(tv.asked, [Relative(true), Hide]);
+        assert!(tv.meta);
+    }
+    // A stream that ended meanwhile is not captured again.
+    input.event(&lost, &mut tv);
+    input.want(StreamInputMode::default(), &mut tv);
+    input.event(&event(sdl::KEYDOWN, 0), &mut tv);
+    assert_eq!(input.mode, StreamInputMode::default());
+    assert_eq!(Rc::strong_count(&tv.mice), 1);
+    // The Desktop pointer and older TVs go on as before.
+    for other in [
+        StreamInputMode::for_state(true, MouseMode::Absolute, true, true),
+        StreamInputMode::for_state(true, MouseMode::Capture, true, false),
+    ] {
+        input.want(other, &mut tv);
+        assert!(!input.event(&lost, &mut tv));
+        assert!(!input.covered());
+        assert_eq!(input.mode, other);
+    }
 }
 
 #[test]
