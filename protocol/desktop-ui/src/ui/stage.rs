@@ -14,7 +14,7 @@ mod plugins;
 pub(super) use art::words_scrim;
 use art::{Above, Fade};
 pub(super) use art::{Picture, Sharp};
-pub(super) use buttons::{Fit, Offer, Round, action_gap};
+pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;
 #[cfg(test)]
 pub(super) use plugins::sharp_size;

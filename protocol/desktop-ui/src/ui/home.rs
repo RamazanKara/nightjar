@@ -386,9 +386,12 @@ impl Launcher {
     /// The first thing Down from the stage, or from a card under it, goes to: what egui finds below may be a
     /// heading or, from a wide window's end side, nothing at all.
     fn below_stage(&mut self, ui: &Ui, next: Option<String>) {
-        let on_stage = ["hero-play", "hero-retry", "hero-options"]
-            .iter()
-            .any(|id| ui.memory(|m| m.has_focus(Id::unique(id))));
+        // Under a line at the foot are the destinations.
+        let docked = frame::dock(ui.ctx()) > 0.0;
+        let on_stage = !docked
+            && ["hero-play", "hero-retry", "hero-options"]
+                .iter()
+                .any(|id| ui.memory(|m| m.has_focus(Id::unique(id))));
         if (on_stage || std::mem::take(&mut self.leaves_card))
             && next.is_some()
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))

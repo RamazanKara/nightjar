@@ -953,6 +953,12 @@ impl Launcher {
                 Color32::WHITE,
             );
         }
+        let works = self
+            .destination_pc(&view)
+            .is_some_and(|pc| self.work_host == Some(pc.id));
+        if self.screen != Screen::Home || works {
+            frame::clear_dock(&ctx);
+        }
         let (left, right) = frame::margins(&ctx);
         let content = Rect::from_min_max(
             Pos2::new(full.left() + left, full.top() + frame::page_top(&ctx)),

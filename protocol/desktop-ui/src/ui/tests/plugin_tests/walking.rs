@@ -271,3 +271,140 @@ fn plugin_showcase_keeps_its_height_from_game_to_game() {
         }
     }
 }
+
+/// On a phone Ledger's line stands over the destinations: Down goes through the games to it and on to them, never back to the top.
+#[test]
+fn plugin_down_goes_from_the_games_over_the_docked_line_to_the_destinations() {
+    for size in [[412., 915.], [375., 667.]] {
+        let mut f = keys("phone", size, "ledger", "en", false);
+        assert!(crate::ui::frame::dock(&f.ctx) > 0., "{size:?}");
+        first_game(&mut f);
+        while !at(&f).starts_with("favourites:") && !at(&f).starts_with("top-") {
+            let before = at(&f);
+            pad_press(&mut f, Key::ArrowUp);
+            if at(&f) == before {
+                break;
+            }
+        }
+        let place = |f: &Frames| {
+            let id = f.ctx.memory(|m| m.focused()).expect("a focus");
+            f.ctx
+                .read_response(id)
+                .expect("it is drawn")
+                .rect
+                .center()
+                .y
+        };
+        let mut by = vec![at(&f)];
+        let mut last = place(&f);
+        while !(by.len() > 1 && at(&f).starts_with("top-")) {
+            pad_press(&mut f, Key::ArrowDown);
+            let now = at(&f);
+            assert!(!by.contains(&now), "{size:?}: {now} again after {by:?}");
+            // A list that scrolls keeps the row in one place, it never goes far up.
+            assert!(
+                place(&f) >= last - 130.,
+                "{size:?}: {now} jumps up after {by:?}"
+            );
+            last = place(&f);
+            by.push(now);
+            assert!(by.len() < 80, "{size:?}: {by:?}");
+        }
+        assert_eq!(by[by.len() - 2], "hero-play", "{size:?}: {by:?}");
+        let up = go(&mut f, Key::ArrowUp, 4, |key| key.contains(':'));
+        assert!(
+            up.len() > 1 && up.last().unwrap().contains(':'),
+            "{size:?}: {up:?}"
+        );
+        assert!(
+            up[..up.len() - 1]
+                .iter()
+                .all(|key| key.starts_with("hero-")),
+            "{size:?}: {up:?}"
+        );
+    }
+}
+
+/// On a narrow page Options stands in a row under Play, and where the PC did not send its list Try again stands before it, with
+/// Play off. Each of them is reached, and Down leads on from the last row.
+#[test]
+fn plugin_buttons_beside_and_under_play_are_reached() {
+    let mut rows = 0;
+    for look in LOOKS.into_iter().skip(1) {
+        for (form, size, failed) in [
+            ("phone", [187., 333.], false),
+            ("phone", [320., 568.], true),
+            ("tablet", [832., 750.], true),
+            ("tv", [960., 540.], true),
+        ] {
+            let mut f = keys(form, size, look, "de", false);
+            if failed {
+                f.hosts.list[0].apps = crate::hosts::Apps::Failed("No answer".into());
+            }
+            f.settle();
+            let ids = ["hero-play", "hero-retry", "hero-options"];
+            let buttons: Vec<_> = ids
+                .into_iter()
+                .filter_map(|id| Some((id, part(&f, id)?)))
+                .collect();
+            assert_eq!(buttons.len(), 2 + usize::from(failed), "{look} {size:?}");
+            let what = format!("{look} {form} {size:?}: {buttons:?}");
+            let first = if failed { "hero-retry" } else { "hero-play" };
+            let (mut seen, mut steps) = (vec![first.to_owned()], Vec::new());
+            for n in 0..3 {
+                let Some(start) = seen.get(n).cloned() else {
+                    break;
+                };
+                for key in [Key::ArrowLeft, Key::ArrowRight, Key::ArrowDown] {
+                    focus(&mut f, &start);
+                    pad_press(&mut f, key);
+                    let now = at(&f);
+                    steps.push(format!("{start} {key:?} {now}"));
+                    if ids.contains(&now.as_str()) && !seen.contains(&now) {
+                        seen.push(now);
+                    }
+                }
+            }
+            assert_eq!(seen.len(), 2, "{what}: {steps:?}");
+            let (play, last) = (buttons[0].1, buttons[buttons.len() - 1].1);
+            let round = play.width() == play.height();
+            let under = last.top() >= play.bottom() && !round && !failed;
+            if under && crate::ui::frame::dock(&f.ctx) == 0. {
+                rows += 1;
+                focus(&mut f, "hero-play");
+                pad_press(&mut f, Key::ArrowDown);
+                assert!(
+                    at(&f).starts_with("hero-"),
+                    "{what}: Down passes to {}",
+                    at(&f)
+                );
+                pad_press(&mut f, Key::ArrowDown);
+                assert!(
+                    !at(&f).starts_with("hero-"),
+                    "{what}: and stays at {}",
+                    at(&f)
+                );
+            }
+        }
+    }
+    assert!(rows > 0, "no look had a second row");
+}
+
+/// Without a name for its PC a game cannot be a favourite: Left from Play passes the star that does nothing.
+#[test]
+fn plugin_left_from_a_round_play_never_loses_the_focus() {
+    for size in [[1280., 800.], [412., 915.]] {
+        let mut f = keys("desktop", size, "showcase", "en", true);
+        f.hosts.list[0].record.unique_id = String::new();
+        f.settle();
+        focus(&mut f, "play");
+        pad_press(&mut f, Key::ArrowLeft);
+        let focused = f.ctx.memory(|m| m.focused());
+        assert!(
+            focused.is_some_and(|id| f.ctx.read_response(id).is_some_and(|r| r.enabled())),
+            "{size:?}: {:?}",
+            at(&f)
+        );
+        assert_ne!(focused, Some(Id::unique("game-star")), "{size:?}");
+    }
+}

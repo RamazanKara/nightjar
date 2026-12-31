@@ -481,3 +481,80 @@ fn with_large_letters_a_line_has_its_buttons_under_the_words() {
         assert_eq!(place.order == Order::Line, wide, "{what}: {place:?}");
     });
 }
+
+/// Whatever is left of a window, down to nothing: every number is one, none is negative, and nothing is larger than its room.
+#[test]
+fn every_room_has_an_answer() {
+    let sizes = [
+        1.0, 20.0, 96.0, 200.0, 288.0, 560.0, 1280.0, 3840.0, 20_000.0,
+    ];
+    let odd = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -50.0, 0.0];
+    let mut rooms: Vec<[f32; 2]> = Vec::new();
+    for width in sizes {
+        rooms.extend(sizes.map(|height| [width, height]));
+    }
+    rooms.extend(odd.iter().flat_map(|&v| [[v, 640.0], [360.0, v], [v, v]]));
+    for form in [Form::Phone, Form::Desktop, Form::Tv] {
+        for look in looks(form) {
+            for (game, part, text) in [
+                (false, Part::Whole, 1.0),
+                (false, Part::Whole, 2.0),
+                (false, Part::Stage, 2.0),
+                (false, Part::Games, 1.0),
+                (true, Part::Whole, 1.0),
+                (true, Part::Whole, 2.0),
+            ] {
+                for &[width, height] in &rooms {
+                    let page = if game {
+                        &look.parts.game
+                    } else {
+                        &look.parts.home
+                    };
+                    let room = Room {
+                        width,
+                        height,
+                        text,
+                        game,
+                        part,
+                        tv: form == Form::Tv,
+                        ..Room::default()
+                    };
+                    let p = place(page, look.spacing, &room);
+                    let at = format!("{} {room:?}: {p:?}", look.choice.id);
+                    let c = p.cells;
+                    let all = [
+                        p.picture,
+                        p.grown,
+                        p.title,
+                        [p.least, p.most],
+                        [p.fill, p.top],
+                        [p.pad, p.gap],
+                        [p.after, p.foot],
+                        [p.play, c.row],
+                    ];
+                    for value in all.into_iter().flatten() {
+                        assert!(value.is_finite() && value >= 0.0, "{at}");
+                    }
+                    assert!(c.width >= 1.0 && c.height >= 1.0 && c.shelf >= 1.0, "{at}");
+                    // The least page there is, for one that is smaller still.
+                    let [wide, high] =
+                        [width, height].map(|v| v.max(place::LEAST).min(place::MOST));
+                    let columns = f32::from(c.columns);
+                    assert!((1..=24).contains(&c.columns), "{at}");
+                    assert!(
+                        columns * (c.width + room.gap) <= wide + room.gap + 0.5,
+                        "{at}"
+                    );
+                    assert!(c.shelf <= wide + 0.5, "{at}");
+                    assert!(p.picture[0] <= wide - 2.0 * p.pad + 0.5, "{at}");
+                    assert!(
+                        p.least <= p.picture[1] + 0.5 || p.order == Order::Line,
+                        "{at}"
+                    );
+                    let stands = room.tv && part == Part::Whole;
+                    assert!(!stands || p.fill <= high, "{at}");
+                }
+            }
+        }
+    }
+}

@@ -21,6 +21,8 @@ pub(in crate::ui) struct Fit {
     pub rest: Vec<f32>,
     /// The first of them that goes in a row of its own under Play, if they take one.
     pub under: Option<usize>,
+    /// What is between those in that row.
+    pub between: f32,
 }
 
 /// A round Play in the middle of a stage.
@@ -35,6 +37,8 @@ pub(in crate::ui) struct Round {
 const WORD_GAP: f32 = 12.0;
 const WORD_LINE: f32 = 20.0;
 
+const LEAST_GAP: f32 = 4.0;
+
 /// Between a stage's buttons. A look's ring may be wider than Nightjar's own.
 pub(in crate::ui) fn action_gap() -> f32 {
     if crate::theme::plugin::active().is_some() {
@@ -44,15 +48,39 @@ pub(in crate::ui) fn action_gap() -> f32 {
     }
 }
 
+/// How wide each of `count` icons in one row is and what is between them. Where `width` has no room for that the gaps give way
+/// first, then the icons: at 200 % they are still larger than usual.
+pub(in crate::ui) fn icon_row(width: f32, count: usize) -> (f32, f32) {
+    let (gap, icon) = (action_gap(), Size::STAGE.height);
+    let (count, gaps) = (count.max(1) as f32, count.saturating_sub(1).max(1) as f32);
+    let gap = gap.min((width - count * icon) / gaps).max(LEAST_GAP);
+    (icon.min((width - gaps * gap) / count), gap)
+}
+
 impl Fit {
+    /// Down from Play goes to `first` of the row under it, however near the page's foot and what stands there is.
+    pub(in crate::ui) fn down(&self, play: &Response, first: Id) {
+        let ctx = &play.ctx;
+        if self.under.is_some()
+            && play.has_focus()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
+        {
+            ctx.memory_mut(|m| {
+                m.move_focus(egui::FocusDirection::None);
+                m.request_focus(first);
+            });
+        }
+    }
+
     /// What the buttons take in rows.
     pub(super) fn size(&self) -> Vec2 {
         let (gap, height) = (action_gap(), Size::STAGE.height);
         let row = |widths: &[f32]| widths.iter().map(|width| width + gap).sum::<f32>();
+        let spare = |widths: &[f32]| (gap - self.between) * widths.len().saturating_sub(1) as f32;
         match self.under {
             Some(from) => {
                 let (beside, below) = self.rest.split_at(from);
-                let width = (self.main + row(beside)).max(row(below) - gap);
+                let width = (self.main + row(beside)).max(row(below) - gap - spare(below));
                 vec2(width, 2.0 * height + gap)
             }
             None => vec2(self.main + row(&self.rest), height),
@@ -127,10 +155,13 @@ impl Placed {
             );
             let count = fit.rest.len();
             let before = count / 2;
+            let (icon, between) = icon_row(room.width(), count);
             let place = |n: usize| {
                 let at = if round.below {
-                    let left = room.center().x - (count as f32 * step - gap) * 0.5;
-                    pos2(left + n as f32 * step, room.bottom() - height)
+                    let step = icon + between;
+                    let left = room.center().x - (count as f32 * step - between) * 0.5;
+                    let at = pos2(left + n as f32 * step, room.bottom() - height);
+                    return Rect::from_min_size(at, vec2(icon, height));
                 } else if n < before {
                     let x = play.left() - (before - n) as f32 * step;
                     pos2(x, play.center().y - height * 0.5)
@@ -149,7 +180,8 @@ impl Placed {
                 next = pos2(room.left(), room.top() + step);
             }
             let rect = Rect::from_min_size(next, vec2(width, height));
-            next.x = rect.right() + gap;
+            let under = fit.under.is_some_and(|from| n >= from);
+            next.x = rect.right() + if under { fit.between } else { gap };
             rect
         };
         (main, fit.rest.iter().enumerate().map(place).collect())

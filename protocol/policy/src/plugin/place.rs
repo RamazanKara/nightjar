@@ -116,8 +116,29 @@ pub struct Place {
 
 /// Below this the page is one column.
 const NARROW: f32 = 560.0;
+/// The least and the most a page is laid out for. One that is smaller, as a window is while it is dragged, is cut or scrolls.
+pub(super) const LEAST: f32 = 96.0;
+pub(super) const MOST: f32 = 20_000.0;
+/// The most covers in a row.
+const COLUMNS: u8 = 24;
 
 impl Room {
+    /// The room with numbers that can be worked with, whatever the window says. `max` comes first: it turns what is no number
+    /// into the least one.
+    fn sane(&self) -> Self {
+        let within = |value: f32, least: f32, most: f32| value.max(least).min(most);
+        let width = within(self.width, LEAST, MOST);
+        Self {
+            width,
+            height: within(self.height, LEAST, MOST),
+            text: within(self.text, 0.5, 4.0),
+            cover: within(self.cover, 0.25, 4.0),
+            gap: within(self.gap, 0.0, 32.0),
+            aside: within(self.aside, 0.0, width * 0.5),
+            ..*self
+        }
+    }
+
     /// One column of words over buttons as wide as the page.
     fn narrow(&self) -> bool {
         self.width < NARROW + 90.0 * (self.text - 1.0).max(0.0)
@@ -153,6 +174,7 @@ pub fn name_lines(names: Names, width: f32, text: f32) -> u8 {
 
 /// The columns, and covers small enough that the first row of games stands whole under the stage where there is room for both.
 pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
+    let room = &room.sane();
     let narrow = room.narrow();
     let tall = aspect(page.covers);
     let target = room.cover
@@ -238,9 +260,10 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
     } else {
         fit.floor()
     }
-    .clamp(least, 24.0) as u8;
+    .clamp(least, f32::from(COLUMNS)) as u8;
     let mut best = of(first);
-    if room.tv || room.alone() || room.game {
+    // The lines of a list are as high in any number of columns.
+    if room.tv || room.alone() || room.game || page.library == Library::List {
         return best;
     }
     let bare = room.part == Part::Games;
@@ -255,7 +278,7 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
     while best.row + want > room.height {
         columns += 1;
         best = of(columns);
-        if best.width < smallest {
+        if best.width < smallest || columns > COLUMNS {
             return of(first);
         }
     }
@@ -294,6 +317,7 @@ fn columns_near(page: &Page, room: &Room, cells: &Cells, width: f32) -> Option<f
 }
 
 pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
+    let room = &room.sane();
     let cells = cells(page, spacing, room);
     let low = room.low();
     // A half to itself is too much for one line: there it shows the cover as the others do.
@@ -468,7 +492,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         order,
         picture,
         grown,
-        least: if line { 64.0 } else { 88.0 },
+        least: if line { 64.0 } else { picture[1].min(88.0) },
         most,
         fill: if !center {
             0.0
@@ -476,13 +500,14 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
             most
         } else if room.tv {
             // The bar over it is not in this room, and the first row stands whole under it.
-            if room.game {
+            let fill: f32 = if room.game {
                 288.0
             } else if large_type {
                 244.0
             } else {
                 248.0
-            }
+            };
+            fill.min(room.height)
         } else {
             most
         },

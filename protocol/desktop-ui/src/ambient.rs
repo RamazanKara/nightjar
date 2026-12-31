@@ -89,6 +89,8 @@ struct CoverThumbs {
     by_art: HashMap<TextureId, Arc<PreparedCover>>,
     /// The soft copies stages have shown, by the `TextureId` of their picture.
     softs: HashMap<TextureId, egui::TextureHandle>,
+    /// The frame that made the last one for a cover.
+    made: Option<u64>,
 }
 
 fn bytes_of(pixels: &[[f32; 3]]) -> Vec<[u8; 3]> {
@@ -113,6 +115,27 @@ pub fn soft_texture(ctx: &Context, art: TextureId) -> Option<egui::TextureHandle
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
     guard.softs.insert(art, soft.clone());
     Some(soft)
+}
+
+/// [`soft_texture`] for one of many covers: a frame makes at most one new one, so a page of them scrolls on without a stop.
+/// None until it is this one's turn.
+pub fn soft_in_turn(ctx: &Context, art: TextureId) -> Option<egui::TextureHandle> {
+    let cache = cover_cache(ctx);
+    {
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(soft) = guard.softs.get(&art) {
+            return Some(soft.clone());
+        }
+        if !guard.by_art.contains_key(&art) {
+            return None;
+        }
+        let frame = ctx.cumulative_frame_nr();
+        if guard.made.replace(frame) == Some(frame) {
+            ctx.request_repaint();
+            return None;
+        }
+    }
+    soft_texture(ctx, art)
 }
 
 fn cover_cache(ctx: &Context) -> Arc<Mutex<CoverThumbs>> {

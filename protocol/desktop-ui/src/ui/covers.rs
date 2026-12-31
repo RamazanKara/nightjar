@@ -117,24 +117,40 @@ pub(super) fn cover_uv(art: Vec2, box_size: Vec2) -> Rect {
 /// Where a tall cover stands whole in a look's square or wide `frame`, over a soft copy of itself. Games print their
 /// names at a cover's top or foot, and a cut would go through them. None where it is cropped by a few points at most.
 pub(super) fn whole_in(art: Vec2, frame: Rect) -> Option<Rect> {
-    let tall = art.y * frame.width() >= 1.15 * art.x * frame.height();
+    let tall = art.y * frame.width() > 1.15 * art.x * frame.height();
     (tall && art.x > 0.0 && crate::theme::plugin::active().is_some()).then(|| {
         let width = (frame.height() * art.x / art.y).round();
         Rect::from_center_size(frame.center(), vec2(width, frame.height()))
     })
 }
 
-/// The whole cover in `rect`, its two sides fading into what is behind it.
-fn soft_sides(texture: egui::TextureId, rect: Rect, tint: Color32) -> egui::epaint::Mesh {
+/// The whole cover in `rect`, its two sides fading into what is behind it. It stays inside the round corners of `frame`.
+pub(super) fn soft_sides(
+    texture: egui::TextureId,
+    rect: Rect,
+    frame: Rect,
+    r: f32,
+    tint: Color32,
+) -> egui::epaint::Mesh {
     const FADE: f32 = 0.07;
+    // Steps along a corner's arc.
+    const STEPS: usize = 8;
     let mut mesh = egui::epaint::Mesh::with_texture(texture);
-    for (x, ink) in [
-        (0.0, Color32::TRANSPARENT),
-        (FADE, tint),
-        (1.0 - FADE, tint),
-        (1.0, Color32::TRANSPARENT),
-    ] {
-        for y in [0.0, 1.0] {
+    let r = r.min(frame.width() * 0.5).min(frame.height() * 0.5);
+    let arc = (0..=STEPS)
+        .map(|n| (frame.left() + r * n as f32 / STEPS as f32 - rect.left()) / rect.width());
+    let mut left: Vec<f32> = arc
+        .filter(|x| *x > 0.0 && *x < 0.5)
+        .chain([0.0, FADE])
+        .collect();
+    left.sort_by(f32::total_cmp);
+    let right: Vec<f32> = left.iter().rev().map(|x| 1.0 - x).collect();
+    for x in left.into_iter().chain(right) {
+        let at = rect.left() + rect.width() * x;
+        let into = (r - (at - frame.left()).min(frame.right() - at)).clamp(0.0, r);
+        let cut = (r - (r * r - into * into).sqrt()) / rect.height();
+        let ink = tint.gamma_multiply((x.min(1.0 - x) / FADE).min(1.0));
+        for y in [cut, 1.0 - cut] {
             mesh.vertices.push(egui::epaint::Vertex {
                 pos: rect.min + rect.size() * vec2(x, y),
                 uv: pos2(x, y),
@@ -142,7 +158,7 @@ fn soft_sides(texture: egui::TextureId, rect: Rect, tint: Color32) -> egui::epai
             });
         }
     }
-    for i in [0, 2, 4] {
+    for i in (0..mesh.vertices.len() as u32 - 2).step_by(2) {
         mesh.add_triangle(i, i + 1, i + 2);
         mesh.add_triangle(i + 1, i + 2, i + 3);
     }
@@ -332,17 +348,18 @@ pub(super) fn cover_art(
                 0.0
             };
             let reveal = ctx.animate_bool_with_time(anim_id, true, seconds);
-            if reveal < 1.0 {
-                glass::solid(out, ctx, rect, r, shade::COVER_PLACEHOLDER.get());
-            }
             let tint = Color32::WHITE.gamma_multiply(reveal);
             let whole = whole_in(texture.size_vec2(), rect);
+            let soft = whole.and_then(|_| crate::ambient::soft_in_turn(ctx, texture.id()));
+            if reveal < 1.0 || whole.is_some() && soft.is_none() {
+                glass::solid(out, ctx, rect, r, shade::COVER_PLACEHOLDER.get());
+            }
             if let Some(whole) = whole {
-                if let Some(soft) = crate::ambient::soft_texture(ctx, texture.id()) {
+                if let Some(soft) = soft {
                     let uv = cover_uv(soft.size_vec2(), rect.size());
                     glass::image(out, ctx, rect, r, soft.id(), uv, tint);
                 }
-                out.push(Shape::mesh(soft_sides(texture.id(), whole, tint)));
+                out.push(Shape::mesh(soft_sides(texture.id(), whole, rect, r, tint)));
             } else {
                 let uv = cover_uv(texture.size_vec2(), rect.size());
                 glass::image(out, ctx, rect, r, texture.id(), uv, tint);

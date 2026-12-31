@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ui::pcs::PcAction;
-use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, played_words};
+use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, icon_row, played_words};
 
 /// How long the focus rests on a cover before a TV's stage turns to that game.
 const REST: f64 = 0.3;
@@ -486,19 +486,10 @@ impl Launcher {
         if state.detail.can_start && matches!(host.apps, Apps::NotLoaded) {
             commands.push(Command::LoadApps(host.id));
         }
-        let height = Size::STAGE.height;
-        let retry_face = Face::new(
-            Some(Icon::Refresh),
-            if placed.round.is_some() {
-                ""
-            } else {
-                tr("Try again")
-            },
-            Tone::Quiet,
-            Size::STAGE,
-        )
-        .said(tr("Try again"))
-        .on_art(placed.over_art);
+        let retry_word = Self::retry_word(ui, placed.offer());
+        let retry_face = Face::new(Some(Icon::Refresh), retry_word, Tone::Quiet, Size::STAGE)
+            .said(tr("Try again"))
+            .on_art(placed.over_art);
         let (main, fit) = self.home_buttons(ui, host, game, state, problem, placed.offer());
         let (play_rect, rest) = placed.buttons(&fit);
         let mut rest = rest.into_iter();
@@ -553,7 +544,9 @@ impl Launcher {
             *first = false;
         }
         self.focus_item(&play, "hero-play", takes);
-        placed.sideways(&play, None, Id::unique("hero-options"));
+        let options = Id::unique("hero-options");
+        placed.sideways(&play, None, options);
+        fit.down(&play, options);
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -578,7 +571,6 @@ impl Launcher {
             }
         }
         let rect = rest.next().expect("the place of Options");
-        debug_assert_eq!(rect.size(), Vec2::splat(height));
         let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
@@ -589,6 +581,18 @@ impl Launcher {
         let pressed = options.clicked().then_some(Anchor::Below(rect));
         if let Some(anchor) = asked.or(pressed) {
             self.open_menu(menu(), anchor, "hero-options".into());
+        }
+    }
+
+    /// The word of Try again where it and Options have room in one row.
+    fn retry_word(ui: &Ui, offer: Offer) -> &'static str {
+        let words = tr("Try again");
+        let face = Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE);
+        let icon = action_gap() + Size::STAGE.height;
+        if offer.round || face.width(ui) + icon > offer.width {
+            ""
+        } else {
+            words
         }
     }
 
@@ -603,12 +607,23 @@ impl Launcher {
         offer: Offer,
     ) -> (MainAction, Fit) {
         let (gap, height) = (action_gap(), Size::STAGE.height);
-        let mut rest = Vec::with_capacity(2);
+        let mut rest = vec![height];
+        let mut between = gap;
         if problem {
-            let words = if offer.round { "" } else { tr("Try again") };
-            rest.push(Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE).width(ui));
+            let words = Self::retry_word(ui, offer);
+            if words.is_empty() && !offer.round {
+                (rest[0], between) = icon_row(offer.width, 2);
+            }
+            let retry = Face::new(Some(Icon::Refresh), words, Tone::Quiet, Size::STAGE);
+            rest.insert(
+                0,
+                if words.is_empty() {
+                    rest[0]
+                } else {
+                    retry.width(ui)
+                },
+            );
         }
-        rest.push(height);
         let left = offer.width - rest.iter().map(|width| width + gap).sum::<f32>();
         let main = self.main_action(ui, host, game, state, left);
         // A look measures its stage with the buttons, so they may take a second row where a word needs it.
@@ -625,6 +640,7 @@ impl Launcher {
             main: width,
             rest,
             under: under.then_some(0),
+            between,
         };
         (main, fit)
     }

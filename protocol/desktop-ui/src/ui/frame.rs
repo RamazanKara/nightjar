@@ -307,6 +307,11 @@ pub(super) fn set_dock(ctx: &Context, height: f32) {
     }
 }
 
+/// Another page than Home has the whole foot, from its first picture on.
+pub(super) fn clear_dock(ctx: &Context) {
+    ctx.data_mut(|d| d.remove_temp::<(u64, f32)>(dock_id()));
+}
+
 pub(super) fn dock(ctx: &Context) -> f32 {
     let pass = ctx.cumulative_pass_nr();
     ctx.data(|d| d.get_temp::<(u64, f32)>(dock_id()))

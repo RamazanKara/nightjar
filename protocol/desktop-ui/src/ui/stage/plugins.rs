@@ -487,11 +487,19 @@ impl Stage<'_> {
             [0.0; 2]
         };
         let mut gap = if shown { p.gap } else { 0.0 };
+        let mut fold = setting
+            .fold
+            .filter(|fold| x + COLUMN < fold.min && fold.max < x + inner);
+        let mut inner = inner;
+        if let Some(fold) = fold.take_if(|_| above || under || !shown && !row) {
+            // Nothing stands beside the words that could have the other half: all of it keeps to this one.
+            let half = fold.min - x;
+            (pw, ph) = ((pw * half / inner).floor(), (ph * half / inner).floor());
+            inner = half;
+        }
         let start = page.at == At::Start || above || row;
-        // The fold takes the place of the gap: the picture on one side of it, the words on the other.
-        let fold = setting.fold.filter(|fold| {
-            shown && !above && !under && x + COLUMN < fold.min && fold.max < x + inner
-        });
+        // The fold takes the place of the gap: the picture on one side of it, the words on the other. In a line it is between the
+        // words and the buttons.
         if let Some(fold) = fold.filter(|_| !row) {
             let side = if start {
                 fold.min - x
@@ -510,7 +518,7 @@ impl Stage<'_> {
         let mut w = if above { inner } else { inner - pw - gap }.max(COLUMN);
         let mut offer = Offer {
             width: if row {
-                w * 0.6
+                fold.map_or(w * 0.6, |fold| (w * 0.6).min(x + inner - fold.max))
             } else if above || under {
                 inner
             } else {
@@ -522,6 +530,9 @@ impl Stage<'_> {
         let mut size = (setting.ask.fit)(ui, offer).size();
         if row {
             w = (w - size.x - gap).max(COLUMN);
+            if let Some(fold) = fold {
+                w = w.min(fold.min - x - pw - gap);
+            }
         }
         let least = if shown { p.least } else { 0.0 };
         let free = if above {
@@ -652,7 +663,7 @@ impl Stage<'_> {
 
         let mut background = Vec::new();
         let edge = recipe.parts.shape;
-        if page.panel || page.stage == Kind::Line {
+        if !center && (page.panel || page.stage == Kind::Line) {
             let card = body.with_min_y(top).with_max_y(bottom).translate(down);
             let radius = f32::from(edge.surface);
             glass::solid(&mut background, &ctx, card, radius, *SURFACE);

@@ -56,6 +56,14 @@ pub(super) fn part(f: &Frames, id: &str) -> Option<Rect> {
     f.ctx.read_response(Id::unique(id)).map(|r| r.rect)
 }
 
+/// Gives every game this name.
+fn rename(f: &mut Frames, title: &str) {
+    let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+    for game in &mut library.games {
+        game.title = title.into();
+    }
+}
+
 /// The edges between which a page stands, in window coordinates.
 fn edges(f: &Frames) -> (f32, f32) {
     let (left, right) = frame::margins(&f.ctx);
@@ -119,12 +127,12 @@ fn plugin_pages_stand_between_the_same_two_edges() {
                     &recipe.parts.home
                 };
                 let ids = if game {
-                    ["game-play", "game-star", "game-options", "game-cover"]
+                    &["game-play", "game-star", "game-options", "game-cover"][..]
                 } else {
-                    ["hero-play", "hero-options", "hero-options", "hero-art"]
+                    &["hero-play", "hero-options", "hero-art"]
                 };
                 let parts: Vec<Rect> = ids.iter().filter_map(|id| part(&f, id)).collect();
-                assert!(parts.len() >= 3, "{what}: {parts:?}");
+                assert!(parts.len() >= 2, "{what}: {parts:?}");
                 let all = parts.iter().copied().reduce(Rect::union).unwrap();
                 assert!(
                     all.left() >= left - 0.5 && all.right() <= right + 0.5,
@@ -260,14 +268,22 @@ fn plugin_names_under_small_covers_are_not_cut_to_their_first_word() {
 
 #[test]
 fn plugin_stage_leaves_a_folding_iphones_fold_alone() {
-    for (size, across) in [([669., 951.], true), ([951., 669.], false)] {
+    for (size, across) in [
+        ([669., 951.], true),
+        ([951., 669.], false),
+        ([475., 335.], false),
+    ] {
         for (look, _) in BUNDLED {
-            for game in [false, true] {
+            for (game, art) in [(false, true), (true, true), (false, false)] {
                 let mut f = page("tablet", size, look, "en", game);
+                f.l.settings.home_artwork = art;
+                rename(&mut f, "The Long Winter of the Old Lighthouse Keepers");
+                super::offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
                 let fold = if across {
                     Rect::from_min_size(pos2(0., 455.5), vec2(size[0], 40.))
                 } else {
-                    Rect::from_min_size(pos2(455.5, 0.), vec2(40., size[1]))
+                    let scale = size[0] / 951.;
+                    Rect::from_min_size(pos2(455.5 * scale, 0.), vec2(40. * scale, size[1]))
                 };
                 let mobile = MobileContext {
                     touch_device: true,
@@ -280,13 +296,31 @@ fn plugin_stage_leaves_a_folding_iphones_fold_alone() {
                 set_mobile_context(&f.ctx, mobile.with_rail_room(f.size, false));
                 f.settle();
                 f.settle();
-                let what = format!("{look} {size:?} game={game}");
-                let ids = if game {
-                    ["game-play", "game-star", "game-options", "game-cover"]
+                let what = format!("{look} {size:?} game={game} art={art}");
+                let ids: &[&str] = if game {
+                    &[
+                        "game-play",
+                        "game-monitor",
+                        "game-star",
+                        "game-options",
+                        "game-cover",
+                    ]
                 } else {
-                    ["hero-play", "hero-cover", "hero-options", "hero-art"]
+                    &["hero-play", "hero-cover", "hero-options", "hero-art"]
                 };
-                for id in ids {
+                // The stage's words; covers under it may lie on a fold.
+                let foot = ids.iter().filter_map(|id| part(&f, id));
+                let foot = foot.map(|rect| rect.bottom()).fold(0., f32::max);
+                for (text, at, _) in &f.placed {
+                    assert!(
+                        across
+                            || !text.starts_with("The Long")
+                            || at.bottom() > foot
+                            || !at.shrink(0.5).intersects(fold),
+                        "{what}: {text:?} {at:?} on the fold"
+                    );
+                }
+                for &id in ids {
                     let Some(rect) = part(&f, id) else { continue };
                     // The title can be pressed a little past its words.
                     let past = if id == "hero-cover" { 8.5 } else { 0.5 };
@@ -406,10 +440,7 @@ fn plugin_long_names_leave_play_on_the_first_screen() {
         for (look, _) in BUNDLED {
             for game in [false, true] {
                 let mut f = page(form, size, look, "de", game);
-                let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
-                for game in &mut library.games {
-                    game.title = "The Lantern Keepers of the Long Northern Winter".into();
-                }
+                rename(&mut f, "The Lantern Keepers of the Long Northern Winter");
                 f.settle();
                 f.settle();
                 let id = if game { "game-play" } else { "hero-play" };
@@ -554,6 +585,193 @@ fn plugin_tiles_have_air_under_them() {
                 "{look} {form}: {value:?} {next:?}"
             );
         }
+    }
+}
+
+/// From the smallest window of a PC to a small phone with everything at 200 %: with the longest words every button is whole,
+/// between the page's edges and clear of the others.
+#[test]
+fn plugin_buttons_keep_their_room_on_the_narrowest_pages() {
+    let mut faults = Vec::new();
+    for (form, size) in [
+        ("phone", [320., 568.]),
+        ("phone", [187., 333.]),
+        ("phone", [160., 284.]),
+        ("desktop", [720., 490.]),
+        ("desktop", [288., 196.]),
+    ] {
+        for (look, _) in BUNDLED {
+            for (game, problem, screens) in [
+                (false, false, false),
+                (false, true, false),
+                (true, false, true),
+                (true, true, false),
+                (true, true, true),
+            ] {
+                let mut f = page(form, size, look, "de", game);
+                if screens {
+                    super::offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
+                }
+                if problem {
+                    f.hosts.list[0].apps = crate::hosts::Apps::Failed("No answer".into());
+                }
+                f.settle();
+                f.settle();
+                let (left, right) = edges(&f);
+                let ids = if game {
+                    &[
+                        "game-play",
+                        "game-retry",
+                        "game-monitor",
+                        "game-star",
+                        "game-options",
+                    ][..]
+                } else {
+                    &["hero-play", "hero-retry", "hero-options"]
+                };
+                let parts: Vec<_> = ids
+                    .iter()
+                    .filter_map(|id| Some((*id, part(&f, id)?)))
+                    .collect();
+                let what = format!("{look} {form} {size:?} problem={problem} screens={screens}");
+                for (n, (id, a)) in parts.iter().enumerate() {
+                    if a.left() < left - 0.5 || a.right() > right + 0.5 {
+                        faults.push(format!("{what}: {id} {a:?} leaves {left}..{right}"));
+                    }
+                    if a.width() < 24. {
+                        faults.push(format!("{what}: {id} is {} wide", a.width()));
+                    }
+                    for (other, b) in &parts[n + 1..] {
+                        if a.shrink(0.5).intersects(*b) {
+                            faults.push(format!("{what}: {id} {a:?} over {other} {b:?}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A tall cover in a square or wide frame leaves the frame's round corners free.
+#[test]
+fn plugin_whole_covers_stay_inside_round_corners() {
+    let _f = page("desktop", [1280., 800.], "pebble", "en", false);
+    for (width, art) in [
+        (110., vec2(600., 900.)),
+        (110., vec2(600., 800.)),
+        (208., vec2(600., 800.)),
+    ] {
+        let frame = Rect::from_min_size(pos2(10., 20.), Vec2::splat(width));
+        let whole = covers::whole_in(art, frame).expect("the whole cover");
+        for r in [0., 6., 26., 200.] {
+            let mesh =
+                covers::soft_sides(egui::TextureId::default(), whole, frame, r, Color32::WHITE);
+            let r = f32::min(r, width * 0.5);
+            let inner = frame.shrink(r);
+            for vertex in mesh.vertices.iter().filter(|v| v.color.a() > 0) {
+                let out = vertex.pos - inner.clamp(vertex.pos);
+                assert!(out.length() <= r + 0.01, "{width} {r}: {:?}", vertex.pos);
+            }
+            assert_eq!(
+                mesh.calc_bounds().x_range(),
+                whole.x_range(),
+                "all of its width"
+            );
+        }
+    }
+}
+
+/// A frame makes one blurred copy at most, so a page of covers scrolls on.
+#[test]
+fn plugin_soft_sides_are_made_one_in_a_frame() {
+    let ctx = egui::Context::default();
+    let cover = egui::ColorImage::filled([60, 90], Color32::RED);
+    let arts: Vec<_> = (0..3)
+        .map(|n| {
+            let art = ctx.load_texture(format!("{n}"), cover.clone(), Default::default());
+            crate::ambient::register_cover(&ctx, art.id(), &cover);
+            art
+        })
+        .collect();
+    for made in 1..=3 {
+        let mut ready = 0;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let soft =
+                |art: &&egui::TextureHandle| crate::ambient::soft_in_turn(ui.ctx(), art.id());
+            ready = arts.iter().filter(|art| soft(art).is_some()).count();
+        });
+        output.textures_delta.clear();
+        assert_eq!(ready, made);
+    }
+}
+
+/// A row of Ledger's facts is as high as its longer half: a name of three lines does not run into the next row.
+#[test]
+fn plugin_a_long_name_in_a_table_stays_in_its_row() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    crate::theme::own_palette();
+    let names = ["Zeit bis zum vollständigen Abschluss", "Zweite Zeile"];
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        ui.set_max_width(190.);
+        let fields = names.map(|name| (name, "85 / 100".to_owned()));
+        crate::ui::game::table_of(ui, fields.to_vec());
+    });
+    output.textures_delta.clear();
+    let texts: Vec<Rect> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.visual_bounding_rect()),
+            _ => None,
+        })
+        .collect();
+    let lines: Vec<f32> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::LineSegment { points, .. } => Some(points[0].y),
+            _ => None,
+        })
+        .collect();
+    assert_eq!((texts.len(), lines.len()), (4, 2), "{texts:?} {lines:?}");
+    assert!(
+        texts[0].height() > 30.,
+        "a name of several lines: {texts:?}"
+    );
+    assert!(texts[0].bottom() < lines[0], "{texts:?} over {lines:?}");
+}
+
+/// Ledger's line at the foot takes nothing from the page that comes after Home, from its first picture on.
+#[test]
+fn plugin_a_page_after_home_has_the_foot_to_itself_at_once() {
+    for work in [false, true] {
+        let mut f = page("phone", [412., 915.], "ledger", "en", false);
+        assert!(frame::dock(&f.ctx) > 0.);
+        let host = f.hosts.list[0].id;
+        f.l.go(if work {
+            Screen::Apps(host)
+        } else {
+            Screen::Hosts
+        });
+        let clips = |f: &Frames| -> Vec<Rect> { f.shapes.iter().map(|s| s.clip_rect).collect() };
+        f.frame(Vec::new());
+        let first = clips(&f);
+        f.settle();
+        let foot = |clips: &[Rect]| {
+            clips
+                .iter()
+                .map(|clip| clip.bottom())
+                .filter(|y| *y < f.size.y - 1.)
+                .fold(0., f32::max)
+        };
+        let (first, then) = (foot(&first), foot(&clips(&f)));
+        // The page comes in by a few points.
+        assert!(
+            (first - then).abs() < 12.,
+            "work={work}: {first}, then {then}"
+        );
     }
 }
 

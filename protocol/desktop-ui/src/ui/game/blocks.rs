@@ -36,22 +36,26 @@ pub(super) fn tiles(ui: &mut Ui, facts: Option<&Facts>, minutes: Option<u64>, ra
     for row in shown.chunks(per) {
         // The tiles of a row end where the page does and are all as high as the one with the most lines.
         let spans = spans(ui, row.len(), per);
-        let height = row
+        let words: Vec<_> = row
             .iter()
             .zip(&spans)
             .map(|((name, value), span)| {
-                about::fact_height(ui, name, value, span.span() - 2. * TILE_PAD)
+                about::fact_words(ui, name, value, span.span() - 2. * TILE_PAD)
             })
+            .collect();
+        let height = words
+            .iter()
+            .map(|[name, value]| name.size().y + value.size().y)
             .fold(0., f32::max);
         let size = vec2(page, height + 2. * TILE_PAD);
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        for ((name, value), span) in row.iter().zip(spans) {
+        for (((name, value), span), words) in row.iter().zip(spans).zip(words) {
             let tile = Rect::from_x_y_ranges(span, rect.y_range());
             ui.painter().rect_filled(tile, radius, *SURFACE);
             // A child of its own: the next part starts under the tile, not under its words.
-            let words = UiBuilder::new().max_rect(tile.shrink(TILE_PAD));
+            let place = UiBuilder::new().max_rect(tile.shrink(TILE_PAD));
             let room = tile.width() - 2. * TILE_PAD;
-            about::fact(&mut ui.new_child(words), name, value, Some(room));
+            about::paint_fact(&mut ui.new_child(place), name, value, words, Some(room));
         }
         ui.add_space(gap);
     }
@@ -100,7 +104,7 @@ fn baseline(text: &egui::Galley) -> f32 {
     })
 }
 
-pub(super) fn table(ui: &mut Ui, fields: Vec<(&'static str, String)>) {
+pub(in crate::ui) fn table(ui: &mut Ui, fields: Vec<(&'static str, String)>) {
     let w = ui.available_width();
     // The values begin in one line, right of the longest name.
     let longest = fields
@@ -121,20 +125,18 @@ pub(super) fn table(ui: &mut Ui, fields: Vec<(&'static str, String)>) {
         let text = ui
             .painter()
             .layout(value.clone(), semibold(15.), *ON_SURFACE, w - left - 14.);
-        let h = (label.size().y.max(text.size().y) + 18.).max(40.);
+        // A name stands on the first line of its value.
+        let shift = (baseline(&text) - baseline(&label)).max(0.);
+        let high = text.size().y.max(shift + label.size().y);
+        let h = (high + 18.).max(40.);
         let (r, response) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{name}, {value}"))
         });
         ui.painter().rect_filled(r, 0., *SURFACE);
-        // A name stands on the first line of its value.
-        let (first, below) = (baseline(&label), baseline(&text));
-        let top = (h - text.size().y) * 0.5;
-        ui.painter().galley(
-            r.min + vec2(10., (top + below - first).max(0.)),
-            label,
-            *ON_SURFACE_VARIANT,
-        );
+        let top = (h - high) * 0.5;
+        ui.painter()
+            .galley(r.min + vec2(10., top + shift), label, *ON_SURFACE_VARIANT);
         ui.painter()
             .galley(r.min + vec2(left, top), text, *ON_SURFACE);
         ui.painter().line_segment(
