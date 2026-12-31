@@ -84,7 +84,7 @@ mod worker {
 
     use super::News;
     use crate::app::{Event, send_event};
-    use crate::game_mode::GameMode;
+    use crate::game_mode::{GameMode, Range};
     use crate::homebrew::{self, Tv};
     use crate::root_tune::{self, PROC};
     use crate::{logf, paths};
@@ -96,11 +96,12 @@ mod worker {
         Duration::from_secs(5),
         Duration::from_secs(15),
     ];
-    /// The TV follows its decoder into another picture range within a second or so.
+    /// The TV follows its decoder into another picture range within a second or so. One short
+    /// question each, as below.
     const RANGE_CHECKS: u32 = 15;
     const RANGE_CHECK: Duration = Duration::from_millis(150);
     /// webOS 6 and later go on to a range for low latency once the decoder plays, a moment after
-    /// the stream started. One short question each.
+    /// the stream started.
     const LOW_LATENCY_CHECKS: u32 = 5;
     const LOW_LATENCY_CHECK: Duration = Duration::from_secs(1);
     /// Looks for a change that went without an answer and came late after all.
@@ -113,21 +114,39 @@ mod worker {
     const BEFORE_EXIT: Duration = Duration::from_millis(1500);
 
     enum Job {
-        Tune,
+        /// The player changed one.
+        Switches(Switches),
         /// A stream runs with TV game mode on, and shows HDR or not.
         Stream {
             hdr: bool,
         },
         /// It ends; the TV still shows its range.
         Ending(Sender<()>),
-        /// To put back what is left: the decoder let go of the picture, or a stream runs with TV
-        /// game mode off and may show the range that has to be on for it.
+        /// Its decoder let go of the picture, so the rest can go back.
         PutBack,
+        /// A stream runs with TV game mode off. It may show the range that something the player
+        /// wants back had to wait for.
+        WithoutGameMode,
         /// The player's answers to [`News::OfferRestore`].
         Restore,
         Discard,
         /// The app closes and waits a moment for what is under way.
         Finish(Sender<()>),
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct Switches {
+        tune: bool,
+        game_mode: bool,
+    }
+
+    impl Switches {
+        fn of(settings: &Settings) -> Self {
+            Self {
+                tune: settings.webos_root_tune,
+                game_mode: settings.webos_game_mode,
+            }
+        }
     }
 
     struct Jobs {
@@ -142,12 +161,13 @@ mod worker {
                 .or_else(|| self.incoming.recv().ok())
         }
 
-        /// Whether something else is to be done now, so that what is being done should stop.
+        /// Whether something else is to be done now, so that what is being done should stop. The
+        /// switches and the end of the app wait for it instead.
         fn superseded(&mut self) -> bool {
             self.waiting.extend(self.incoming.try_iter());
             self.waiting
                 .iter()
-                .any(|job| !matches!(job, Job::Finish(_)))
+                .any(|job| !matches!(job, Job::Switches(_) | Job::Finish(_)))
         }
 
         fn finishing(&self) -> bool {
@@ -177,9 +197,8 @@ mod worker {
         game: GameMode,
         root: Arc<AtomicBool>,
         tell: Box<dyn Fn(News) + Send>,
-        /// The two switches, as the app started with them or a stream has since.
-        tune: bool,
-        game_mode: bool,
+        /// As they are now.
+        switches: Switches,
     }
 
     impl Worker {
@@ -207,13 +226,20 @@ mod worker {
 
         /// What is due as soon as the app can act as root.
         fn begin(&mut self) {
-            if self.tune {
+            if self.switches.tune {
                 root_tune::apply(&*self.tv, &PROC);
             }
             // What the last run could not put back: it was closed or lost power mid-stream.
-            if self.game_mode || self.game.agreed() {
+            if self.switches.game_mode || self.game.agreed() {
                 self.game.restore(&*self.tv);
-            } else if self.game.still_owes(&*self.tv) {
+            } else {
+                self.ask();
+            }
+        }
+
+        /// With TV game mode off, what a stream left on the TV only goes back if the player says so.
+        fn ask(&mut self) {
+            if !self.game.agreed() && self.game.still_owes(&*self.tv) {
                 (self.tell)(News::OfferRestore);
             }
         }
@@ -231,12 +257,18 @@ mod worker {
 
         fn work(&mut self, job: Job) {
             match job {
-                Job::Tune => {
-                    self.tune = true;
-                    if self.root.load(Ordering::Acquire) {
-                        root_tune::apply(&*self.tv, &PROC);
-                    } else {
-                        self.has_root();
+                Job::Switches(now) => {
+                    let was = std::mem::replace(&mut self.switches, now);
+                    let known = self.root.load(Ordering::Acquire);
+                    if now.tune && !was.tune {
+                        if known {
+                            root_tune::apply(&*self.tv, &PROC);
+                        } else {
+                            self.has_root();
+                        }
+                    }
+                    if known && was.game_mode && !now.game_mode {
+                        self.ask();
                     }
                 }
                 Job::Stream { hdr } => self.stream(hdr),
@@ -245,6 +277,11 @@ mod worker {
                     let _ = done.send(());
                 }
                 Job::PutBack => self.put_back(),
+                Job::WithoutGameMode => {
+                    if self.game.agreed() {
+                        self.put_back();
+                    }
+                }
                 Job::Restore => {
                     self.game.agree();
                     self.restore();
@@ -261,41 +298,40 @@ mod worker {
             if self.jobs.superseded() || !self.has_root() {
                 return;
             }
-            self.game_mode = true;
-            for check in 0..=RANGE_CHECKS {
-                // A TV that never follows (HDR switched off in its own settings) gets Game mode for
-                // what it does show.
-                let wanted = (check < RANGE_CHECKS).then_some(hdr);
-                let jobs = &mut self.jobs;
-                let done = self
-                    .game
-                    .apply(&*self.tv, wanted, &mut || !jobs.superseded());
-                if done {
+            for _ in 0..RANGE_CHECKS {
+                // In HDR only the range for low latency will do, where the TV has one: from there it
+                // goes back to SDR, so nothing could be put back in the range on the way there.
+                let follows =
+                    |range: &Range| range.hdr == hdr && (range.low_latency() || !range.hdr);
+                if self.game.range(&*self.tv).is_some_and(follows) {
                     break;
                 }
                 if !self.jobs.pause(RANGE_CHECK) {
                     return;
                 }
             }
+            // A TV that never follows (an older webOS without that range, or HDR switched off in the
+            // TV's own settings) gets Game mode for what it does show.
+            self.turn_on();
             for _ in 0..LOW_LATENCY_CHECKS {
                 if self.jobs.finishing() || !self.jobs.pause(LOW_LATENCY_CHECK) {
                     return;
                 }
-                if self.game.low_latency(&*self.tv) {
-                    let jobs = &mut self.jobs;
-                    self.game.apply(&*self.tv, None, &mut || !jobs.superseded());
+                if self.game.range(&*self.tv).is_some_and(Range::low_latency) {
+                    self.turn_on();
                     return;
                 }
             }
         }
 
-        /// Puts back what is in reach; true when something is left. With TV game mode off, what an
-        /// interrupted stream left only goes back once the player said so.
+        fn turn_on(&mut self) {
+            let jobs = &mut self.jobs;
+            self.game.apply(&*self.tv, &mut || !jobs.superseded());
+        }
+
+        /// Puts back what is in reach; true when something is left.
         fn restore(&mut self) -> bool {
-            (self.game_mode || self.game.agreed())
-                && self.game.owes()
-                && self.has_root()
-                && self.game.restore(&*self.tv)
+            self.game.owes() && self.has_root() && self.game.restore(&*self.tv)
         }
 
         fn put_back(&mut self) {
@@ -330,7 +366,7 @@ mod worker {
     pub struct Rooted {
         jobs: Sender<Job>,
         root: Arc<AtomicBool>,
-        tune: bool,
+        switches: Switches,
         /// [`GameMode::bound`].
         bound: Arc<AtomicBool>,
         /// A stream left the TV in Game mode for the one that follows it.
@@ -368,8 +404,7 @@ mod worker {
                 game,
                 root: Arc::clone(&root),
                 tell,
-                tune: settings.webos_root_tune,
-                game_mode: settings.webos_game_mode,
+                switches: Switches::of(settings),
             };
             let started = std::thread::Builder::new()
                 .name("root".into())
@@ -380,18 +415,20 @@ mod worker {
             Self {
                 jobs,
                 root,
-                tune: settings.webos_root_tune,
+                switches: Switches::of(settings),
                 bound,
                 left_on: Arc::default(),
             }
         }
 
-        /// Turning the receive buffer on takes effect at once; off, when the TV restarts.
+        /// Turning the receive buffer on takes effect at once; off, when the TV restarts. TV game
+        /// mode does with the next stream.
         pub fn settings_saved(&mut self, settings: &Settings) {
-            if settings.webos_root_tune && !self.tune {
-                let _ = self.jobs.send(Job::Tune);
+            let now = Switches::of(settings);
+            if now != self.switches {
+                self.switches = now;
+                let _ = self.jobs.send(Job::Switches(now));
             }
-            self.tune = settings.webos_root_tune;
         }
 
         /// A stream with a picture starts, with HDR on or off.
@@ -461,7 +498,7 @@ mod worker {
             let _ = self.jobs.send(if self.on {
                 Job::Stream { hdr }
             } else {
-                Job::PutBack
+                Job::WithoutGameMode
             });
         }
     }
@@ -709,9 +746,9 @@ mod worker {
             let (folder, tv) = (Folder::new("slow"), FakeTv::new());
             let (rooted, settings, news) = start(&tv, &folder, true);
             assert_eq!(heard(&news), News::Access(true));
-            tv.show("hdr");
+            tv.show("hdrALLM");
             let mut stream = rooted.stream(&settings, true);
-            soon("HDR", || tv.now().modes["hdr"] == "hdrGame");
+            soon("HDR", || tv.now().modes["hdrALLM"] == "hdrGame");
             tv.now().takes = Duration::from_millis(2500);
             let started = Instant::now();
             stream.ending();
@@ -763,11 +800,58 @@ mod worker {
             assert_eq!(tv.all(), before);
         }
 
+        /// The TV goes through the range before it, and back to SDR from the one for low latency. In
+        /// the range before it nothing could be put back, after this stream or any other.
+        #[test]
+        fn hdr_only_changes_the_range_it_ends_in() {
+            let (folder, tv) = (Folder::new("hdr-allm"), FakeTv::new());
+            let before = tv.all();
+            let (rooted, settings, _news) = start(&tv, &folder, true);
+            let mut stream = rooted.stream(&settings, true);
+            tv.show("hdr");
+            std::thread::sleep(Duration::from_millis(400));
+            tv.show("hdrALLM");
+            soon("low latency", || tv.now().modes["hdrALLM"] == "hdrGame");
+            end(&mut stream);
+            stream.unloaded();
+            tv.show("sdr");
+            idle(&rooted);
+            assert_eq!(tv.all(), before);
+            assert!(!folder.file().exists());
+        }
+
+        #[test]
+        fn turning_the_switch_off_leaves_what_is_left_to_the_player() {
+            let (folder, tv) = (Folder::new("turned-off"), FakeTv::new());
+            let before = tv.all();
+            let (mut rooted, mut settings, news) = start(&tv, &folder, true);
+            assert_eq!(heard(&news), News::Access(true));
+            tv.show("hdrALLM");
+            let mut stream = rooted.stream(&settings, true);
+            soon("HDR", || tv.now().modes["hdrALLM"] == "hdrGame");
+            // HDR goes off before the stream ends.
+            tv.show("sdr");
+            end(&mut stream);
+            stream.unloaded();
+            settings.webos_game_mode = false;
+            rooted.settings_saved(&settings);
+            assert_eq!(heard(&news), News::OfferRestore);
+            let changes = tv.now().changes.len();
+            tv.show("hdrALLM");
+            let mut stream = rooted.stream(&settings, true);
+            idle(&rooted);
+            assert_eq!(tv.now().changes.len(), changes, "nothing without a yes");
+            rooted.restore();
+            idle(&rooted);
+            assert_eq!(tv.all(), before);
+            end(&mut stream);
+        }
+
         #[test]
         fn a_reconnect_leaves_the_tv_in_game_mode_and_waits_for_nothing() {
             let (folder, tv) = (Folder::new("reconnect"), FakeTv::new());
             let before = tv.all();
-            tv.show("hdr");
+            tv.show("hdrALLM");
             let (rooted, settings, _news) = start(&tv, &folder, true);
             let drops = |stream: &mut Stream| {
                 tv.now().takes = Duration::from_millis(700);
@@ -787,7 +871,7 @@ mod worker {
             rooted.no_stream_follows();
             idle(&rooted);
             assert_eq!(tv.now().changes.len(), 3, "neither back nor on again");
-            assert_eq!(tv.now().modes["hdr"], "hdrGame");
+            assert_eq!(tv.now().modes["hdrALLM"], "hdrGame");
             // The next one never comes back.
             drops(&mut stream);
             rooted.no_stream_follows();
@@ -801,7 +885,7 @@ mod worker {
             let left = |name: &str, range: &'static str| {
                 let (folder, tv) = (Folder::new(name), FakeTv::new());
                 tv.show(range);
-                GameMode::new(&folder.0).apply(&tv, None, &mut || true);
+                GameMode::new(&folder.0).apply(&tv, &mut || true);
                 tv.restart();
                 tv.now().changes.clear();
                 (folder, tv)
@@ -858,7 +942,7 @@ mod worker {
                 tv.now().sound = "game".into();
                 let before = tv.all();
                 tv.show(range);
-                GameMode::new(&folder.0).apply(&tv, None, &mut || true);
+                GameMode::new(&folder.0).apply(&tv, &mut || true);
                 tv.restart();
                 let (rooted, _, news) = start(&tv, &folder, false);
                 assert_eq!(heard(&news), News::Access(true));
@@ -882,7 +966,7 @@ mod worker {
         fn with_the_switch_on_an_interrupted_stream_is_put_right_at_the_next_start() {
             let (folder, tv) = (Folder::new("killed"), FakeTv::new());
             let before = tv.all();
-            GameMode::new(&folder.0).apply(&tv, Some(false), &mut || true);
+            GameMode::new(&folder.0).apply(&tv, &mut || true);
             tv.restart();
             let (rooted, _, _news) = start(&tv, &folder, true);
             idle(&rooted);
