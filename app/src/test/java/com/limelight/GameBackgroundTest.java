@@ -103,6 +103,18 @@ public class GameBackgroundTest {
         assertNull(shadowOf(game).getNextStartedActivity());
     }
 
+    @Test public void theDecoderKnowsWhenItsPictureIsHidden() {
+        java.util.List<Boolean> inView = new java.util.ArrayList<>();
+        game.decoderRenderer = new MediaCodecDecoderRenderer(game, game.prefConfig, null, 0, false, false, "", null) {
+            @Override public boolean hasShownVideo() { return true; }
+            @Override public void setInView(boolean seen) { inView.add(seen); }
+        };
+        away();
+        assertEquals(java.util.List.of(false), inView);
+        back();
+        assertEquals(java.util.List.of(false, true), inView);
+    }
+
     @Test public void rollbackReissuedAfterHomeAndRoamStartsOneResumeOnlyStream() throws Exception {
         game.getIntent().setClass(game, Game.class);
         long[] generation = {9};

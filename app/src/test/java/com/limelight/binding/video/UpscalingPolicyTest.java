@@ -31,6 +31,21 @@ public class UpscalingPolicyTest {
     }
 
     @Test
+    public void timeOutOfViewIsNoStall() {
+        long limit = UpscalingPolicy.STALL_LIMIT_NS;
+        UpscalingPolicy policy = new UpscalingPolicy(60);
+        policy.setInView(false, 0);
+        policy.checkStall(1, 60 * limit);
+        assertEquals(NONE, policy.getReason());
+        // Back in view, the picture that waited all along gets the whole limit again.
+        policy.setInView(true, 60 * limit);
+        policy.checkStall(1, 61 * limit);
+        assertEquals(NONE, policy.getReason());
+        policy.checkStall(1, 61 * limit + 1);
+        assertEquals(SLOW, policy.getReason());
+    }
+
+    @Test
     public void tenBitSdrIsNamedAsTenBitAndRealHdrStaysHdr() {
         assertEquals(TEN_BIT, UpscalingPolicy.colorReason(HDR, false, true));
         assertEquals(HDR, UpscalingPolicy.colorReason(HDR, true, true));

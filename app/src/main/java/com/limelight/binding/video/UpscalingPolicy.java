@@ -70,6 +70,19 @@ public final class UpscalingPolicy {
     private int ringIndex, ringFilled, ringSlow;
     private volatile Reason reason = Reason.NONE;
     private volatile float addedMs = -1;
+    // When the picture last came into view, on System.nanoTime; Long.MAX_VALUE while it is hidden.
+    private volatile long inViewSinceNs = Long.MIN_VALUE;
+
+    /** A hidden window may hold the GPU's pictures back as long as it likes: that time is no stall. */
+    void setInView(boolean inView, long nowNs) {
+        inViewSinceNs = inView ? nowNs : Long.MAX_VALUE;
+    }
+
+    /** {@link #checkStall} for work that has been waiting since {@code sinceNs}. */
+    void checkStall(long sinceNs, long nowNs) {
+        long inViewNs = inViewSinceNs;
+        if (inViewNs != Long.MAX_VALUE) checkStall(nowNs - Math.max(sinceNs, inViewNs));
+    }
 
     public UpscalingPolicy(int fps) {
         setFrameRate(fps);

@@ -99,7 +99,7 @@ final class MediaCodecVulkanHelper {
     // The decoder's presentation time per output buffer index, for the GLES presenter's Frame Warp.
     private volatile long[] frameWarpOutputPtsUs = new long[16];
     private final Hdr10PlusSei.Scratch hdr10PlusScratch = new Hdr10PlusSei.Scratch();
-    boolean packingFailed;
+    volatile boolean packingFailed;
 
     MediaCodecVulkanHelper(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;

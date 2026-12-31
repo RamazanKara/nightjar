@@ -55,6 +55,7 @@ final class GameBackground {
             deadline = 0;
             return false;
         }
+        game.decoderRenderer.setInView(false);
         game.lifecycle.silenceForAppSwitch();
         game.bitrateHandler.postDelayed(lowerBitrate, 1000);
         game.bitrateHandler.postDelayed(timeout, GRACE_MS);
@@ -181,6 +182,7 @@ final class GameBackground {
 
     private void clear() {
         deadline = 0;
+        if (game.decoderRenderer != null) game.decoderRenderer.setInView(true);
         game.bitrateHandler.removeCallbacks(lowerBitrate);
         detached = false;
         game.bitrateHandler.removeCallbacks(timeout);
