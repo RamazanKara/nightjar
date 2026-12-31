@@ -1101,6 +1101,10 @@ impl Gamepads {
                     HOST_RUMBLE_MS,
                 )
             };
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.grips(shape(low, self.rumble_feel), shape(high, self.rumble_feel));
+            }
         }
     }
 
@@ -1119,6 +1123,13 @@ impl Gamepads {
                     HOST_RUMBLE_MS,
                 )
             };
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.triggers(
+                    shape(left, self.rumble_feel),
+                    shape(right, self.rumble_feel),
+                );
+            }
         }
     }
 
@@ -1139,6 +1150,10 @@ impl Gamepads {
             unsafe {
                 SDL_RumbleGamepad(pad.handle, 0, 0, 0);
                 SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
+            }
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.still();
             }
         }
     }
@@ -1411,6 +1426,10 @@ impl Gamepads {
                     SDL_SetGamepadLED(pad.handle, r, g, b);
                 }
             }
+            #[cfg(any(windows, test))]
+            if let Some(motors) = &pad.trigger_motors {
+                motors.still();
+            }
             for rate in &pad.motion_rates {
                 rate.set(0);
             }
@@ -1659,6 +1678,10 @@ fn sdl_description(pad: &Pad, mapping: &Mapping, forced_ctype: u8) -> SdlDescrip
             caps |= capability::RUMBLE;
         }
         if has(SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN) {
+            caps |= capability::TRIGGER_RUMBLE;
+        }
+        #[cfg(any(windows, test))]
+        if pad.trigger_motors.is_some() {
             caps |= capability::TRIGGER_RUMBLE;
         }
         if has(SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN) {

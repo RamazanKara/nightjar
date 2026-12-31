@@ -32,6 +32,8 @@ mod steam_deck_grips;
 mod steam_deck_imu;
 #[cfg(any(target_os = "ios", target_os = "tvos", test))]
 pub(crate) mod trigger_modes;
+#[cfg(any(windows, test))]
+mod trigger_motors;
 
 pub use pad::Pad;
 pub use protocol::LaunchControllers;
@@ -946,6 +948,10 @@ impl Gamepads {
             touchpad_contacts: Vec::new(),
             deck_imu: None,
             rumble_failed: false,
+            #[cfg(windows)]
+            trigger_motors: trigger_motors::TriggerMotors::of(handle, steam_virtual),
+            #[cfg(all(test, not(windows)))]
+            trigger_motors: None,
         });
         self.note_connected();
         self.note_opened(id);

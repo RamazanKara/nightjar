@@ -79,6 +79,9 @@ pub struct Pad {
     /// Latched when `SDL_RumbleGamepad` returns `false` despite SDL's static cap property so
     /// `rumble_support_map()` persistently reports unsupported until reconnect.
     pub(super) rumble_failed: bool,
+    /// The motors in the triggers of a controller SDL reads through XInput, which has none.
+    #[cfg(any(windows, test))]
+    pub(super) trigger_motors: Option<super::trigger_motors::TriggerMotors>,
 }
 
 /// A Guide press while holding it opens the stream menu. The press is kept from the PC until it is
