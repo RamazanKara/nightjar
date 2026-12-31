@@ -600,6 +600,12 @@ final class GameVideoRefresh {
         }
     }
 
+    /**
+     * The output {@link TvCompositorHistory} remembers, null when nothing can be learned or used now. The firmware is
+     * in it because an update can bring another display software, the mode because the TV composes each in its own way
+     * (size and rate; its id is only a number that can change). The app's version is not: every remembered start is
+     * checked with fresh callbacks, and an app update must not ask for the evidence again.
+     */
     private String tvCompositorTarget() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || game.tombstonePrefs == null
                 || game.decoderRenderer == null || game.renderView == null || !game.surfaceCreated
@@ -615,8 +621,7 @@ final class GameVideoRefresh {
         if (decoder == null || display == null || !display.isValid()
                 || display.getDisplayId() != Display.DEFAULT_DISPLAY) return null;
         Display.Mode mode = display.getMode();
-        return BuildConfig.VERSION_CODE + "|" + Build.FINGERPRINT + "|" + mode.getModeId() + "|"
-                + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight() + "@" + mode.getRefreshRate()
+        return Build.FINGERPRINT + "|" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight() + "@" + mode.getRefreshRate()
                 + "|" + decoder;
     }
 
@@ -665,7 +670,10 @@ final class GameVideoRefresh {
             }
             output.setAutoCompositorKeepalive(true);
         } else if (action == com.limelight.binding.video.CompositorWatch.ACTION_STOP) {
-            if (rememberedProbe) TvCompositorHistory.forget(game.tombstonePrefs, callbackProbeTarget);
+            // A display change or a decoder restart also ends the probe, and says nothing against the record.
+            if (rememberedProbe && game.decoderRenderer.rememberedCompositorProbeFailed()) {
+                TvCompositorHistory.forget(game.tombstonePrefs, callbackProbeTarget);
+            }
             if (overlayVisible || rememberedProbe) {
                 output.clearAutoCompositorKeepalive();
             } else {

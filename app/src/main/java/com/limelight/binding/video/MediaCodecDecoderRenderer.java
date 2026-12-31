@@ -403,13 +403,21 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return compositorWatch.startRememberedProbe(System.nanoTime());
     }
 
-    /** A frame callback describes the screen only when the codec outputs straight to the display. */
+    public boolean rememberedCompositorProbeFailed() { return compositorWatch.rememberedProbeFailed(); }
+
+    /**
+     * The decoder's part of the output {@link com.limelight.TvCompositorHistory} remembers; null when frame callbacks
+     * don't describe the screen, which they do only when the codec outputs straight to it. It names what decides how
+     * the TV composes the picture: the decoder, whose buffers it takes, their bit depth, and their size, which says
+     * whether they are scaled. The frame rate and the pacing only decide when a picture is handed over. A TV that
+     * needed the layer at 60 fps needs it at 90 too, also above the refresh rate it reports (nightjar#379).
+     */
     public String directCompositorTarget() {
         String decoder = activeDecoderName;
         if (decoder == null || !session.frameRenderedListenerSet || vulkanRenderer != null
-                || upscaler != null || packing != null || vsyncPacer.streamExceedsDisplayRefresh()) return null;
-        return decoder + "|" + videoFormat + "|" + initialWidth + "x" + initialHeight + "@"
-                + streamFrameRateMilliHz + "|" + prefs.framePacing;
+                || upscaler != null || packing != null) return null;
+        int bits = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0 ? 10 : 8;
+        return decoder + "|" + bits + "|" + initialWidth + "x" + initialHeight;
     }
     public void setRenderTarget(Surface renderTarget, int width, int height) {
         frameLatencyStats.resetDisplayedIntervals();
@@ -808,8 +816,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         sourceBeatEnabled = MediaCodecHelper.debugSwitch("source_beat", true);
         bunchesEnabled = MediaCodecHelper.debugSwitch("balanced_bunches", true);
         startHostFrameClock(trackContentRate, clockSync);
-        boolean measureWrites = configuredFormat != null && VendorLowLatencyKeys.asksForOutputFence(configuredFormat)
-                && vulkanRenderer == null && upscaler == null && outputVsyncAvailable && !prefs.ultraLowLatency;
+        boolean measureWrites = measuresWrites();
         writtenTimes.start(measureWrites ? benchmarkedLagNs() : 0, vsyncPacer, measureWrites);
         if (asyncMode.isActive()) {
             asyncMode.commitMode();
@@ -818,6 +825,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             startRendererThread();
         }
         if (vulkanRenderer == null) vsyncPacer.startChoreographerThread();
+    }
+
+    /**
+     * Off for every decoder that was not asked for the Qualcomm output fence: it gives out what it has written, and the
+     * questions are transactions on the video's surface, which not every TV takes well (nightjar#379).
+     */
+    boolean measuresWrites() {
+        return configuredFormat != null && VendorLowLatencyKeys.asksForOutputFence(configuredFormat)
+                && vulkanRenderer == null && upscaler == null && outputVsyncAvailable && !prefs.ultraLowLatency;
     }
 
     /**

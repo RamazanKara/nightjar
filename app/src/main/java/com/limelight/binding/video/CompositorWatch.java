@@ -82,6 +82,11 @@ public final class CompositorWatch implements AutoCloseable {
         return !closed && NightjarPolicyJni.compositorWatchOp(6, handle, 0, 0, false) != 0;
     }
 
+    /** True when the remembered probe ran to its end without callbacks, not when something cut it short. */
+    public synchronized boolean rememberedProbeFailed() {
+        return !closed && NightjarPolicyJni.compositorWatchOp(9, handle, 0, 0, false) != 0;
+    }
+
     /** Drains one human-readable transition message for logging, or {@code null}. */
     public synchronized String takeEvent() {
         if (closed) return null;

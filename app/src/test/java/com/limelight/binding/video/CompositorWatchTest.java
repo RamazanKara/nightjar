@@ -64,6 +64,7 @@ public class CompositorWatchTest {
             assertTrue(watch.startRememberedProbe(SEC));
             assertEquals(CompositorWatch.ACTION_STOP, watch.poll(6 * SEC, false, false));
             assertFalse(watch.isCallbackRecoveryLocked());
+            assertTrue(watch.rememberedProbeFailed());
             assertEquals(CompositorWatch.ACTION_NONE, watch.poll(7 * SEC, false, false));
         }
     }

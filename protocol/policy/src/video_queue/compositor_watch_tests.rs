@@ -205,6 +205,7 @@ fn remembered_probe_stops_once_on_suppression_or_reset() {
         }
         assert_eq!(w.poll(2 * SEC_NS, overlay, manual), CompositorAction::Stop);
         assert!(!w.is_callback_recovery_locked());
+        assert!(!w.remembered_probe_failed(), "cut short, not failed");
         assert!(!w.start_remembered_probe(2 * SEC_NS));
         assert_eq!(w.poll(3 * SEC_NS, false, false), CompositorAction::None);
     }
@@ -296,6 +297,42 @@ fn above_refresh_only_missing_reports_trigger_two_bounded_attempts() {
                 CompositorAction::None
             }
         );
+    }
+}
+
+/// nightjar#379: a display that leaves out what it has no refresh for is healthy, so the
+/// remembered layer stays; one that shows a fraction of its refreshes is not.
+#[test]
+fn remembered_probe_above_refresh_asks_for_what_the_screen_can_show() {
+    // Streamed fps, callbacks a second, kept.
+    for (fps, shown, kept) in [
+        (90u32, 90u32, true),
+        (90, 52, true),
+        (120, 59, true),
+        (240, 60, true),
+        (90, 29, false),
+        (240, 20, false),
+        (90, 0, false),
+    ] {
+        let mut w = CompositorWatch::new();
+        let mut now = 10 * SEC_NS;
+        assert!(w.start_remembered_probe(now));
+        let mut stopped = false;
+        for _ in 0..5 {
+            for i in 0..fps {
+                let t = now + u64::from(i) * SEC_NS / u64::from(fps);
+                w.on_released(t, true);
+                if i * shown / fps != (i + 1) * shown / fps {
+                    w.on_rendered(t, t, t);
+                }
+            }
+            now += SEC_NS;
+            stopped |= w.poll_for_refresh(now, false, false, true) == CompositorAction::Stop;
+        }
+        let case = format!("{shown} of {fps}");
+        assert_eq!(w.is_callback_recovery_locked(), kept, "{case}");
+        assert_eq!(stopped, !kept, "{case}");
+        assert_eq!(w.remembered_probe_failed(), !kept, "{case}");
     }
 }
 

@@ -98,7 +98,10 @@ public class DecoderBenchmarkCompatibilityTest {
             renderer.initialHeight = 1080;
             assertEquals("no output fence: what comes out is written", 0L,
                     (long) ReflectionHelpers.callInstanceMethod(renderer, "benchmarkedLagNs"));
+            // nightjar#379: a decoder never asked for the fence, such as a MediaTek TV's, is never measured either.
+            assertFalse("no questions on the video's surface", renderer.measuresWrites());
             renderer.configuredFormat.setInteger("vendor.qti-ext-output-fence.enable", 1);
+            assertTrue(renderer.measuresWrites());
             long[] expected = {4_000_000L, 1_777_777L, 4_000_000L};
             int[] heights = {1080, 720, 2160};
             for (int i = 0; i < heights.length; i++) {

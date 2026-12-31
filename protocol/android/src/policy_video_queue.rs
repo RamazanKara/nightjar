@@ -522,6 +522,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarPolicyJni_composi
                 w.on_untimed_callback(a.max(0) as u64);
                 0
             }
+            9 => i64::from(w.remembered_probe_failed()),
             _ => 0,
         })
         .unwrap_or(0)
