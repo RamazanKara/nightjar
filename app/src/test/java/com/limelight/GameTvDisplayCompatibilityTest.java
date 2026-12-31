@@ -485,6 +485,100 @@ public class GameTvDisplayCompatibilityTest {
                 there ? new android.view.SurfaceControl.Builder().setName("video").build() : null);
     }
 
+    /** A TV that reports 60 Hz, its video surface there, and a decoder that reports its pictures. */
+    private Game onATv(int fpsMilliHz, int framePacing) {
+        shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+        Game game = connecting();
+        game.streamView.initializeSurface();
+        game.surfaceCreated = true;
+        surfaceControl(game, true);
+        game.tombstonePrefs = game.getSharedPreferences("DecoderTombstone", 0);
+        game.prefConfig.framePacing = framePacing;
+        ReflectionHelpers.setField(game.decoderRenderer, "activeDecoderName", "c2.test.hevc");
+        ReflectionHelpers.setField(game.decoderRenderer, "streamFrameRateMilliHz", fpsMilliHz);
+        ReflectionHelpers.setField(game.decoderRenderer, "vsyncIntervalNs", 16_666_667L);
+        ReflectionHelpers.setField((Object) ReflectionHelpers.getField(game.decoderRenderer, "session"),
+                "frameRenderedListenerSet", true);
+        return game;
+    }
+
+    private static String target(Game game) {
+        boolean connected = game.connected;
+        game.connected = true;
+        String target = ReflectionHelpers.callInstanceMethod(game.videoOutput.refresh, "tvCompositorTarget");
+        game.connected = connected;
+        return target;
+    }
+
+    /** nightjar#379: a TV that reports 60 Hz and shows 90 had every stream begin without the layer. */
+    @Test
+    public void evidenceFromTwoStreamsStartsTheNextWithTheLayerAtAnyFrameRateAndPacing() {
+        long now = System.currentTimeMillis();
+        int[] pacings = {PreferenceConfiguration.FRAME_PACING_MIN_LATENCY, PreferenceConfiguration.FRAME_PACING_BALANCED};
+        for (int next : new int[] {60_000, 90_000}) {
+            Game first = onATv(90_000, pacings[0]);
+            TvCompositorHistory.recordRecovery(first.tombstonePrefs, target(first), now - 2);
+            Game once = onATv(next, pacings[1]);
+            assertFalse("one stream is no evidence",
+                    TvCompositorHistory.proven(once.tombstonePrefs, target(once), now));
+            TvCompositorHistory.recordRecovery(once.tombstonePrefs, target(onATv(60_000, pacings[1])), now - 1);
+
+            Game game = onATv(next, pacings[1]);
+            start(game);
+            GameVideoRefresh refresh = game.videoOutput.refresh;
+            assertTrue(next + " starts with it", ReflectionHelpers.<Boolean>getField(refresh, "rememberedProbe"));
+            assertTrue(game.videoOutput.compositorHeartbeat.usesSurfaceControl());
+
+            // Something on the display changed meanwhile: the probe ends, and what was learned stays.
+            game.decoderRenderer.resetCompositorWatchWindow();
+            ReflectionHelpers.callInstanceMethod(refresh, "checkCompositorWatch");
+            assertNull(game.videoOutput.compositorHeartbeat);
+            assertFalse(ReflectionHelpers.<Boolean>getField(refresh, "rememberedProbe"));
+            assertTrue("cut short, not failed", TvCompositorHistory.proven(game.tombstonePrefs, target(game), now));
+            TvCompositorHistory.forget(game.tombstonePrefs, target(game));
+        }
+    }
+
+    /** The PC may show a still picture for the whole probe: only a layer that failed with pictures loses its record. */
+    @Test
+    public void aRememberedLayerThatBringsNoCallbacksForgetsItsRecord() {
+        for (int pictures : new int[] {0, 60}) {
+            Game game = onATv(90_000, PreferenceConfiguration.FRAME_PACING_BALANCED);
+            start(game);
+            String target = target(game);
+            long now = System.currentTimeMillis();
+            TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 2);
+            TvCompositorHistory.recordRecovery(game.tombstonePrefs, target, now - 1);
+            com.limelight.binding.video.CompositorWatch watch =
+                    ReflectionHelpers.getField(game.decoderRenderer, "compositorWatch");
+            long begun = System.nanoTime() - TimeUnit.SECONDS.toNanos(6);
+            assertTrue(watch.startRememberedProbe(begun));
+            for (int i = 1; i <= pictures; i++) watch.onReleased(begun + TimeUnit.MILLISECONDS.toNanos(16L * i), true);
+            watch.poll(begun + TimeUnit.SECONDS.toNanos(1), false, false);
+            GameVideoRefresh refresh = game.videoOutput.refresh;
+            ReflectionHelpers.setField(refresh, "callbackProbeTarget", target);
+            ReflectionHelpers.setField(refresh, "rememberedProbe", true);
+            game.videoOutput.setAutoCompositorKeepalive(true);
+            assertTrue(game.videoOutput.compositorHeartbeat.usesSurfaceControl());
+            ReflectionHelpers.callInstanceMethod(refresh, "checkCompositorWatch");
+            assertNull(game.videoOutput.compositorHeartbeat);
+            assertEquals(pictures + " pictures", pictures == 0,
+                    TvCompositorHistory.proven(game.tombstonePrefs, target, now));
+            TvCompositorHistory.forget(game.tombstonePrefs, target);
+        }
+    }
+
+    /** An app update must not ask for the evidence again, and a mode's number can change by itself. */
+    @Test
+    public void theRememberedOutputNamesTheFirmwareTheModeAndTheDecoderAndNothingElse() {
+        Game game = onATv(90_000, PreferenceConfiguration.FRAME_PACING_BALANCED);
+        android.view.Display.Mode mode = game.videoOutput.getVideoDisplay().getMode();
+        assertEquals(android.os.Build.FINGERPRINT + "|" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight()
+                + "@" + mode.getRefreshRate() + "|" + game.decoderRenderer.directCompositorTarget(), target(game));
+        assertTrue(game.decoderRenderer.directCompositorTarget().startsWith("c2.test.hevc|8|420|"));
+    }
+
     @Test
     public void rememberedTargetRequiresADirectCallbackListenerAndMatchesTheStream() {
         Game game = connecting();
@@ -499,10 +593,18 @@ public class GameTvDisplayCompatibilityTest {
         assertNotEquals(hevc, renderer.directCompositorTarget());
         String fullHd = renderer.directCompositorTarget();
         ReflectionHelpers.setField(renderer, "activeDecoderName", "c2.test.avc");
-        assertNotEquals(fullHd, renderer.directCompositorTarget());
+        String avc = renderer.directCompositorTarget();
+        assertNotEquals(fullHd, avc);
         ReflectionHelpers.setField(renderer, "streamFrameRateMilliHz", 120000);
         ReflectionHelpers.setField(renderer, "vsyncIntervalNs", 16_666_667L);
-        assertNull("above display refresh", renderer.directCompositorTarget());
+        assertEquals("the same output above the display refresh", avc, renderer.directCompositorTarget());
+        ReflectionHelpers.setField(renderer, "videoFormat",
+                com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_MAIN10);
+        assertNotEquals("10-bit pictures take another way", avc, renderer.directCompositorTarget());
+        String tenBit = renderer.directCompositorTarget();
+        ReflectionHelpers.setField(renderer, "videoFormat",
+                com.limelight.nvstream.jni.MoonBridge.VIDEO_FORMAT_H265_REXT10_444);
+        assertNotEquals("and so does full color", tenBit, renderer.directCompositorTarget());
     }
 
     @Test

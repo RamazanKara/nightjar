@@ -157,13 +157,6 @@ impl HostMetaStore {
         })
     }
 
-    pub fn reset_notice_everywhere(&self, notice: &str) -> io::Result<bool> {
-        self.with_notices_mut(|s| {
-            let changed = s.reset_everywhere(notice);
-            (changed, changed)
-        })
-    }
-
     pub fn forget_notices(&self, uuid: &str) -> io::Result<bool> {
         if uuid.is_empty() {
             return Ok(false);
@@ -373,6 +366,22 @@ impl HostMetaStore {
         }
         self.write_unlocked(&mut file)?;
         Ok(true)
+    }
+
+    /// The PCs the player did something with: everything here but what a poll alone keeps. An
+    /// error when the file is there and cannot be read, as nobody knows then.
+    pub fn used_hosts(&self) -> io::Result<BTreeSet<String>> {
+        let _guard = self.file.lock();
+        let file = self.read_unlocked();
+        self.file.check_read()?;
+        Ok(file
+            .hosts
+            .into_iter()
+            .filter_map(|(uuid, mut entry)| {
+                entry.capabilities = None;
+                (!entry.is_empty()).then_some(uuid)
+            })
+            .collect())
     }
 
     /// Drops all metadata for `uuid` (notices, packed modes, capabilities, alias, pinned address,

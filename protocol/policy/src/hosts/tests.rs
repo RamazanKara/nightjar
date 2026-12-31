@@ -56,12 +56,12 @@ fn alias_normalization_respects_codepoints_and_own_name() {
 
 #[test]
 fn notices_packed_modes_and_capability_snapshot_behave_consistently() {
-    assert_eq!(HostNotice::all_count_check(), 19);
+    assert_eq!(HostNotice::all_count_check(), 18);
     let mut notices = HostNoticesState::default();
     assert!(notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(!notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.claim("other", HostNotice::VirtualDisplayUnavailable.as_str()));
-    assert!(notices.reset_everywhere(HostNotice::VirtualDisplayUnavailable.as_str()));
+    assert!(notices.reset("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.claim("pc", HostNotice::VirtualDisplayUnavailable.as_str()));
     assert!(notices.forget("pc"));
 
@@ -120,7 +120,6 @@ impl HostNotice {
             Self::Sdr10HostHdr,
             Self::VulkanHdr10PlusRefused,
             Self::VulkanBehind,
-            Self::PackedUnavailable,
             Self::NativeTouchpadUnavailable,
         ]
         .iter()

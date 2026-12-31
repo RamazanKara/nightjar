@@ -455,7 +455,7 @@
     <string name="scut_unreadable">無法讀取這個捷徑。請改從電腦清單啟動遊戲。</string>
     <string name="scut_which_pc">哪台電腦？</string>
     <string name="pair_unverified">電腦未通過身分驗證，因此沒有進行配對。這個網路上的另一台裝置可能在冒充你的電腦：請只在可信任的網路中配對。</string>
-    <string name="pair_older_way">這台電腦不再提供安全的配對方式。請在電腦上更新 Rubylight。</string>
+    <string name="pair_older_way">請在這台電腦上更新 Rubylight。它不再提供安全的配對方式。</string>
     <string name="conn_stage_finding">正在尋找電腦</string>
     <string name="conn_stage_setup">正在設定串流</string>
     <string name="conn_stage_stream">正在啟動串流</string>
@@ -1188,7 +1188,7 @@
     <string name="frame_generation_reconnects">%1$s (會重新連線串流)</string>
     <string name="frame_generation_both">電腦也在生成影格。小瑕疵會疊加，通常只開其中一個就夠了。</string>
     <string name="stream_auto_smoother">已將位元率降至 %1$.1f Mbps，讓遊戲更流暢。</string>
-    <string name="stream_video_safe">影片已停止，Nightjar 已簡化畫面設定並重新連線。</string>
+    <string name="stream_video_safe">影片已停止，因此本次串流使用較簡單的畫面。下次串流將恢復使用你的設定。</string>
     <string name="stream_video_restored">影片停止後，Nightjar 已復原上次自動變更。</string>
     <string name="ws_device_access">裝置存取權 · %1$s</string>
     <string name="ws_access_view">檢視</string>
@@ -1218,4 +1218,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">自訂解碼器旗標：已略過（被解碼器拒絕）</string>
     <string name="title_hdr_window_color_mode">HDR 視窗色彩模式</string>
     <string name="summary_hdr_window_color_mode">在 Android 14 及以上版本串流 HDR 時要求 HDR 視窗；可能會增加 GPU 合成負載或影響疊加層亮度。除非 HDR 畫面發灰或偏暗，否則請保持關閉。</string>
+    <string name="stream_video_safe_after_crash">上次影片停止了，因此本次串流使用較簡單的畫面。下次串流將恢復使用你的設定。</string>
 </resources>

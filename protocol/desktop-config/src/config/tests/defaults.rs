@@ -648,7 +648,7 @@ fn keep_wifi_awake_goes_off_once_unless_it_was_chosen_before_it_was_the_default(
 #[test]
 fn retired_debug_keys_are_ignored_in_settings_and_dropped_from_overrides() {
     let parsed: Settings = serde_json::from_str(
-        r#"{"software_slices": true, "pyrowave_async_compute": true, "link_probe": true, "early_decode": true, "sops": false, "decode_queue_frames": 5, "tell_host_wireless": false, "fps": 120}"#,
+        r#"{"software_slices": true, "pyrowave_async_compute": true, "link_probe": true, "early_decode": true, "sops": false, "decode_queue_frames": 5, "tell_host_wireless": false, "steamos_dock_vrr_recovery": true, "fps": 120}"#,
     )
     .unwrap();
     assert_eq!(parsed.fps, 120);
@@ -661,6 +661,7 @@ fn retired_debug_keys_are_ignored_in_settings_and_dropped_from_overrides() {
         "sops",
         "decode_queue_frames",
         "tell_host_wireless",
+        "steamos_dock_vrr_recovery",
     ] {
         assert!(saved.get(key).is_none(), "{key} must not be serialized");
     }

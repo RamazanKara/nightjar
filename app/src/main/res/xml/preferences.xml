@@ -178,6 +178,14 @@
             android:entries="@array/stream_orientation_names"
             android:entryValues="@array/stream_orientation_values"
             android:defaultValue="auto" />
+        <!-- Minutes without input after which a stream no longer keeps the screen on (GameScreenHold). -->
+        <com.limelight.preferences.MaterialListPreference
+            android:key="screen_timeout_minutes"
+            android:title="@string/title_screen_timeout"
+            android:dialogMessage="@string/summary_screen_timeout"
+            android:entries="@array/screen_timeout_names"
+            android:entryValues="@array/screen_timeout_values"
+            android:defaultValue="0" />
         <!-- Adaptive refresh replaces frame pacing and the lower refresh rate (StreamSettings, SettingRules). -->
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_vrr"
@@ -738,7 +746,7 @@
             android:key="seekbar_deadzone"
             android:defaultValue="7"
             android:max="20"
-            seekbar:min="-20"
+            seekbar:min="-30"
             android:dialogMessage="@string/summary_seekbar_deadzone"
             android:text="@string/suffix_seekbar_deadzone"
             android:title="@string/title_seekbar_deadzone"/>

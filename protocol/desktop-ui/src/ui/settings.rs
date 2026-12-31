@@ -299,7 +299,6 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["display_output"],
         &["amd_low_latency_decode"],
         &["amd_stable_clocks"],
-        &["steamos_dock_vrr_recovery"],
         &["mcp_troubleshooting_enabled"],
         &["mcp_computer_use_enabled"],
         &["mcp_require_session_approval"],
@@ -554,7 +553,6 @@ pub(super) struct SectionsCtx<'a, 'h> {
     /// The controller remaps of the PC or game the page is for.
     pub(super) layers: &'a crate::controller_layers::MappingLayers,
     pub(super) open: &'static str,
-    pub(super) vrr_offered: bool,
     pub(super) vrr_capable: bool,
     pub(super) mobile_shown: bool,
     pub(super) jumbo_offered: bool,
@@ -1402,9 +1400,8 @@ impl Launcher {
         let mut shown = profile.as_ref().map(ProfileValues::shown);
         let inherited = &self.inherited_settings;
         // Variable refresh rate needs tearing on Windows and VRR capability on Linux: where the
-        // display can't, VRR is not active (`vrr_capable = false`) even if opt-in Linux dock
-        // recovery keeps the VRR toggle offered (`vrr_offered = true`).
-        let (vrr_capable, vrr_offered) = (self.vrr_capable(), self.vrr_offered());
+        // display can't, VRR is not active and its row is not offered.
+        let vrr_capable = self.vrr_capable();
         let overrides = &mut self.edit_overrides;
         let own = match self.screen {
             Screen::HostSettings(_) => en("For this PC"),
@@ -1578,7 +1575,6 @@ impl Launcher {
                 ui_zoom,
                 layers: &layers,
                 open,
-                vrr_offered,
                 vrr_capable,
                 mobile_shown,
                 jumbo_offered,

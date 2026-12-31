@@ -413,6 +413,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
         &[
             "video_scaling",
             "stream_orientation",
+            "screen_timeout_minutes",
             "checkbox_vrr",
             "frame_pacing",
         ],
@@ -506,6 +507,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("quality_min_fps", "adaptive_quality_min_fps"),
     // Display & image
     ("video_scaling", "video_scaling"),
+    ("screen_timeout_minutes", "screen_timeout_minutes"),
     ("vrr", "checkbox_vrr"),
     ("frame_pacing", "frame_pacing"),
     ("fractional_vsync", "checkbox_fractional_vsync"),
@@ -649,13 +651,11 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 ];
 
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
-/// after a change to or from Own Space), how long a stream holds the screen on, the graphics
-/// card and renderer beside Android's own Advanced main rows, and the two of Nightjar Root,
-/// which is there for them.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 8] = [
+/// after a change to or from Own Space), the graphics card and renderer beside Android's own
+/// Advanced main rows, and the two of Nightjar Root, which is there for them.
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
     "siri_remote_use",
     "window_mode",
-    "screen_timeout_minutes",
     "restart_nightjar",
     "graphics_card",
     "renderer",

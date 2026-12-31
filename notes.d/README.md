@@ -16,6 +16,8 @@ A merged pull request from a contributor (anyone but RamazanKara) always gets a 
 - Dual screen shows a second PC screen on the device's other display. Thanks to **Umberto Marotta** (@umbertomarotta, #75).
 ```
 
+`headline.md` is optional and no fragment: free text that opens the page of Nightjar's next beta, in one bold sentence and a few highlights. It never reaches a full release and goes with the fragments.
+
 At release time, after bumping `versionName` and `versionCode` in `client/app/build.gradle`:
 
 ```powershell

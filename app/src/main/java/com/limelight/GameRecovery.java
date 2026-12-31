@@ -496,8 +496,7 @@ final class GameRecovery {
         if (PackedFallback.onFailure(unpacked, canReconnect) != PackedFallback.Action.RECONNECT_WITHOUT_PACKED) return false;
         LimeLog.warning(logLine);
         if (!tryAutomaticRecovery(true)) return false;
-        if (game.prefConfig != null && game.prefConfig.disableWarnings) game.messages.note(toast);
-        else game.messages.alert(toast, Toast.LENGTH_LONG);
+        game.messages.alert(toast, Toast.LENGTH_LONG);
         return true;
     }
 
@@ -522,8 +521,7 @@ final class GameRecovery {
         // Read and cleared when this start was configured; the same press still stands.
         if (joinedRunning) again.putExtra(EXTRA_JOIN_RUNNING, true);
         startReconnect(false, again, false, game.getString(R.string.conn_establishing_msg));
-        if (game.prefConfig != null && game.prefConfig.disableWarnings) game.messages.note(toast);
-        else game.messages.alert(toast, Toast.LENGTH_LONG);
+        game.messages.alert(toast, Toast.LENGTH_LONG);
         return true;
     }
 

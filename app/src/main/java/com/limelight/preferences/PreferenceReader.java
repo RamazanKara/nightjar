@@ -204,9 +204,10 @@ final class PreferenceReader {
 
         readAudioConfig(context, prefs, config);
         config.mobileBitrateLimit = PreferenceResolution.mobileBitrateLimit(prefs.getString(MOBILE_BITRATE_PREF_STRING, "0"));
+        config.screenTimeoutMinutes = screenTimeoutMinutes(prefs.getString(SCREEN_TIMEOUT_PREF_STRING, "0"));
         config.setFramePacing(PreferenceResolution.storedFramePacing(context));
         config.analogStickForScrolling = PreferenceResolution.getAnalogStickForScrollingValue(context);
-        config.deadzonePercentage = Math.max(-20, Math.min(20,
+        config.deadzonePercentage = Math.max(PreferenceConfiguration.MIN_STICK_DEADZONE, Math.min(20,
                 safeInt(prefs, DEADZONE_PREF_STRING, DEFAULT_DEADZONE)));
         config.stickOuterDeadzonePercentage = Math.max(0, Math.min(MAX_STICK_OUTER_DEADZONE,
                 prefs.getInt(STICK_OUTER_DEADZONE_PREF_STRING, DEFAULT_STICK_OUTER_DEADZONE)));
@@ -553,5 +554,13 @@ final class PreferenceReader {
         if ("on".equals(value)) return Boolean.TRUE;
         if ("off".equals(value)) return Boolean.FALSE;
         return null;
+    }
+
+    /** Minutes without input before a stream lets the screen go; anything but an offered time keeps it on. */
+    static int screenTimeoutMinutes(String stored) {
+        switch (stored) {
+            case "5": case "10": case "20": case "30": return Integer.parseInt(stored);
+            default: return 0;
+        }
     }
 }

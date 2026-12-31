@@ -51,6 +51,8 @@ pub struct LaunchPlan {
     pub reconnecting: bool,
     /// Reconnects clone this plan. A new launch starts with its own notice.
     pub pyrowave_fallback_shown: bool,
+    /// As above, for the 4:4:4 the player chose and this stream goes without.
+    pub full_color_lost_shown: bool,
     /// The whole video packet size the session being resumed asked the PC for, encryption header
     /// included (0 when none is known): a reconnect carries it into the resume, which probes
     /// nothing while the old session may run. It is the launch's request, never the ANNOUNCE's
@@ -256,6 +258,13 @@ impl LaunchPlan {
             return None;
         }
         self.pyrowave_fallback_shown = true;
+        Some(text)
+    }
+
+    /// The 4:4:4 the player chose is not in this stream: once per stream, reconnects included.
+    pub fn full_color_lost_notice(&mut self, lost: Option<String>) -> Option<String> {
+        let text = lost.filter(|_| !self.full_color_lost_shown)?;
+        self.full_color_lost_shown = true;
         Some(text)
     }
 

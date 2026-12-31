@@ -486,25 +486,15 @@ pub(in crate::ui) fn window_size(ctx: &egui::Context) -> Option<Vec2> {
 
 impl Launcher {
     /// Whether this platform and display offer VRR in the settings UI: matches `startup.rs`,
-    /// where Linux checks DRM `vrr_capable` (plus opt-in GR10 dock recovery), Windows queries the
-    /// DXGI swap chain, macOS asks for a display that refreshes at any moment, and iOS leaves
-    /// `tearing_supported` off.
+    /// where Linux checks DRM `vrr_capable`, Windows queries the DXGI swap chain, macOS asks for a
+    /// display that refreshes at any moment, and iOS leaves `tearing_supported` off.
     pub(in crate::ui) fn vrr_offered_for(tearing_supported: bool) -> bool {
         tearing_supported
     }
 
-    /// Whether the current display actually supports VRR right now (without Linux dock-recovery
-    /// opt-in overriding a negative connector capability check).
+    /// Whether the current display actually supports VRR right now.
     pub(in crate::ui) fn vrr_capable(&self) -> bool {
         Self::vrr_offered_for(self.tearing_supported)
-    }
-
-    /// Whether the settings have the row: also while the dock recovery may bring VRR back.
-    pub(in crate::ui) fn vrr_offered(&self) -> bool {
-        Self::vrr_offered_for(
-            self.tearing_supported
-                || (cfg!(target_os = "linux") && self.settings.steamos_dock_vrr_recovery),
-        )
     }
 
     pub fn new(

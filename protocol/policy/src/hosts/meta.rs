@@ -9,8 +9,6 @@ use crate::http::HostCapabilities;
 
 /// PyroWave was chosen and a stream from this PC ran another codec.
 pub const NOTICE_PYROWAVE_FALLBACK: &str = "PYROWAVE_FALLBACK";
-/// Full chroma is on and a stream from this PC starts without it: the PC or this device cannot do it.
-pub const NOTICE_PACKED_UNAVAILABLE: &str = "PACKED_UNAVAILABLE";
 /// Frame Warp is on and a stream from this PC runs without it: the PC does not offer it.
 pub const NOTICE_FRAME_WARP_UNAVAILABLE: &str = "FRAME_WARP_UNAVAILABLE";
 /// Desktop on a Steam Deck: Steam Input switched the motion sensor off.
@@ -39,7 +37,6 @@ pub enum HostNotice {
     Sdr10HostHdr,
     VulkanHdr10PlusRefused,
     VulkanBehind,
-    PackedUnavailable,
     NativeTouchpadUnavailable,
 }
 
@@ -63,7 +60,6 @@ impl HostNotice {
             Self::Sdr10HostHdr => "SDR10_HOST_HDR",
             Self::VulkanHdr10PlusRefused => "VULKAN_HDR10_PLUS_REFUSED",
             Self::VulkanBehind => "VULKAN_BEHIND",
-            Self::PackedUnavailable => "PACKED_UNAVAILABLE",
             Self::NativeTouchpadUnavailable => "NATIVE_TOUCHPAD_UNAVAILABLE",
         }
     }
@@ -87,7 +83,6 @@ impl HostNotice {
             "SDR10_HOST_HDR" => Some(Self::Sdr10HostHdr),
             "VULKAN_HDR10_PLUS_REFUSED" => Some(Self::VulkanHdr10PlusRefused),
             "VULKAN_BEHIND" => Some(Self::VulkanBehind),
-            "PACKED_UNAVAILABLE" => Some(Self::PackedUnavailable),
             "NATIVE_TOUCHPAD_UNAVAILABLE" => Some(Self::NativeTouchpadUnavailable),
             _ => None,
         }
@@ -117,17 +112,6 @@ impl HostNoticesState {
             self.hosts.remove(uuid);
         }
         removed
-    }
-
-    pub fn reset_everywhere(&mut self, notice: &str) -> bool {
-        let mut changed = false;
-        self.hosts.retain(|_, set| {
-            if set.remove(notice) {
-                changed = true;
-            }
-            !set.is_empty()
-        });
-        changed
     }
 
     pub fn forget(&mut self, uuid: &str) -> bool {

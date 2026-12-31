@@ -5,7 +5,6 @@
 package com.limelight;
 
 import android.content.Context;
-import android.view.WindowManager;
 import android.widget.Toast;
 
 import com.limelight.binding.video.DecoderSetupFailure;
@@ -296,7 +295,7 @@ final class GameTerminationFlow {
             NativeApiClient moveClient, boolean transientFailure, boolean recoveryExhausted,
             String hostFailure, int portFlags, int portTestResult) {
         if (!game.foreground && transientFailure) game.streamRecovery.rememberStreamForResume(false);
-        game.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        game.screenHold.stop();
         if (game.controllerHandler != null) game.controllerHandler.stop();
         game.touchInput.setInputGrabState(false);
 

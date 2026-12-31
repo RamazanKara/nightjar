@@ -78,6 +78,8 @@
     <string name="pad_zone_preset_custom">カスタム枠</string>
     <string name="pad_zone_auto_sprint">押し込みで自動ダッシュ</string>
     <string name="pad_zone_deadzone">デッドゾーン</string>
+    <string name="pad_zone_game_deadzone">ゲームのデッドゾーンを飛ばす</string>
+    <string name="pad_zone_game_deadzone_hint">ゆっくりスワイプしてカメラがわずかに動くところまで上げてください。</string>
     <string name="pad_zone_sensitivity">感度</string>
     <string name="pad_zone_invert_y">Y 軸反転</string>
     <string name="pad_zone_accel_linear">カーブ: リニア</string>

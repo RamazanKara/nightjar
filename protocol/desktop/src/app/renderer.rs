@@ -1440,7 +1440,6 @@ impl App {
         let deadline = Instant::now() + stream::LEAVE_WAIT;
         let mut probes_stopped = true;
         for probe in std::mem::take(&mut self.ending_probes) {
-            probe.cancel();
             probes_stopped &= probe.finish_until(deadline);
         }
         let pyrowave_stopped = stream::pyrowave_mode::settings_probe_finish_until(deadline);
@@ -2052,6 +2051,7 @@ mod device_loss_tests {
             launch_monitor: None,
             reconnecting: false,
             pyrowave_fallback_shown: false,
+            full_color_lost_shown: false,
             negotiated_packet_size: 0,
             join: false,
             joined: false,

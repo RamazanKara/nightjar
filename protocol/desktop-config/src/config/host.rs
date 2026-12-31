@@ -14,7 +14,7 @@ use nightjar_policy::http::{App, ServerInfo};
 
 pub use nightjar_policy::hosts::{
     ALIAS_MAX_CHARS, IdentityFile as Identity, NOTICE_FRAME_WARP_UNAVAILABLE,
-    NOTICE_PACKED_UNAVAILABLE, NOTICE_PYROWAVE_FALLBACK,
+    NOTICE_PYROWAVE_FALLBACK,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +327,8 @@ impl HostRecord {
             full_chroma: self.full_chroma.clone(),
             pairs_by_pake: self.pairs_by_pake,
             internet_play: self.internet_play.clone(),
+            // What only the shared host manager keeps: this app polls and saves a list of its own.
+            ..Default::default()
         }
     }
 

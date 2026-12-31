@@ -56,7 +56,6 @@ const HIDDEN: &[&str] = &[
     "display_output",
     "amd_low_latency_decode",
     "amd_stable_clocks",
-    "steamos_dock_vrr_recovery",
     // An agent's program would run on this device beside Nightjar, where no app can reach another's.
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",

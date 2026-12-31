@@ -550,7 +550,7 @@ mod tests {
         wire[8] = 5;
         assert_eq!(UsbMessage::decode(&wire), None, "unknown state");
         wire[8] = 0;
-        wire[9] = 11;
+        wire[9] = 12;
         assert_eq!(UsbMessage::decode(&wire), None, "unknown reason");
 
         let ready = UsbMessage::TunnelReady {

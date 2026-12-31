@@ -54,7 +54,11 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int bitrate;
     // The bitrate limit on mobile data in kbps; 0 for none.
     public int mobileBitrateLimit;
+    /** Minutes without input after which a stream no longer keeps the screen on; 0 = it always does (nightjar#526). */
+    public int screenTimeoutMinutes;
     public FormatOption videoFormat;
+    /** Below zero small stick movements jump past a dead zone of the game this large. */
+    public static final int MIN_STICK_DEADZONE = -30;
     public int deadzonePercentage;
     public int stickOuterDeadzonePercentage = DEFAULT_STICK_OUTER_DEADZONE;
     public int triggerDeadzonePercentage = DEFAULT_TRIGGER_DEADZONE;

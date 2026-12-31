@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import com.limelight.binding.usb.UsbAnswers;
 import com.limelight.binding.usb.UsbGear;
 import com.limelight.binding.usb.UsbTable;
+import com.limelight.nvstream.http.NvApp;
 import com.limelight.ui.UsbCards;
 import com.limelight.ui.UsbQuestionCard.Stage;
 import com.limelight.ui.UsbQuestionPanel;
@@ -174,6 +175,23 @@ public class GameUsbTest {
         game.prefConfig.usbAutoForwarding = false;
         assertTrue("this game keeps them here", launch(() -> false, () -> { }) < 1000);
         assertNull(game.usbForwarding);
+    }
+
+    @Test
+    public void onlyAGameOnThisScreenBringsThem() throws Exception {
+        UsbGear.pcSays("pc", "ready", 3);
+        comesAlong(true);
+        NvApp played = game.app, small = new NvApp("Desktop", 11, false), quit = new NvApp("Terminate", 2147483504, false);
+        small.setSmallStreamInputOnly(true);
+        NvApp[] others = {small, quit, new NvApp("Input", 2147483506, false), new NvApp("Monitor", 2147483505, false), NvApp.speakersOnly("Sound")};
+        for (NvApp other : others) {
+            game.app = other;
+            launch(() -> false, () -> { });
+            assertNull(other.getAppName(), game.usbForwarding);
+        }
+        game.app = played;
+        launch(() -> true, () -> { });
+        assertNotNull(game.usbForwarding);
     }
 
     @Test

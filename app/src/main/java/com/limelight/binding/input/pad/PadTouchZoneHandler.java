@@ -88,6 +88,13 @@ public final class PadTouchZoneHandler {
             }
         }
 
+        /** Aims the way {@code zone} is set. */
+        void reconfigure(PadTouchZone zone) {
+            reconfigure(zone.accelerationCurve, zone.sensitivityPercent, zone.invertY,
+                    zone.kind == PadTouchZone.Kind.LOOK_STICK);
+            camera.setGameDeadzone(zone.gameDeadzonePercent / 100f);
+        }
+
         public void reconfigure(String curve, int sensitivityPercent, boolean invertY, boolean stickMode) {
             String normalized = PadTouchZone.normalizeCurve(curve);
             int clampedSens = Math.max(PadTouchZone.MIN_SENSITIVITY,
@@ -97,6 +104,7 @@ public final class PadTouchZoneHandler {
             this.sensitivityPercent = clampedSens;
             this.invertY = invertY;
             if (this.stickMode && !stickMode) centerCamera();
+            camera.setGameDeadzone(PadCameraStick.GAME_DEADZONE);
             this.stickMode = stickMode;
             for (int i = 0; i < SLOTS; i++) {
                 if (accels[i] == null || changedCurve) accels[i] = PointerAcceleration.forCurve(normalized);
@@ -319,8 +327,7 @@ public final class PadTouchZoneHandler {
         float dz = Math.max(0f, Math.min(PadTouchZone.MAX_DEADZONE, zone.deadzone));
         stick = new LayoutStick(true, dz);
         if (zone.kind.isLook()) {
-            aim.reconfigure(zone.accelerationCurve, zone.sensitivityPercent, zone.invertY,
-                    zone.kind == PadTouchZone.Kind.LOOK_STICK);
+            aim.reconfigure(zone);
         }
         if (!zone.autoSprint || zone.kind != PadTouchZone.Kind.MOVE_WASD) {
             setSprinting(false);
@@ -345,8 +352,7 @@ public final class PadTouchZoneHandler {
             emitMoveState();
         } else {
             aim.mergeSinks(pointerOut, stickSink);
-            aim.reconfigure(zone.accelerationCurve, zone.sensitivityPercent, zone.invertY,
-                    zone.kind == PadTouchZone.Kind.LOOK_STICK);
+            aim.reconfigure(zone);
             aim.begin(aimToken, frameX, frameY);
         }
     }

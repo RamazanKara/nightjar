@@ -115,7 +115,7 @@ public final class UsbGear {
 
     /** {@code version}: 3 and up take devices before a launch too. */
     public static void pcSays(String uuid, String state, int version) throws NativeApiException {
-        new NativeApiClient((host, op, argument) -> "{\"ok\":{\"api_version\":1,\"host\":{\"name\":\"PC\",\"version\":\"8.4.0\",\"unique_id\":\"U\"},"
+        new NativeApiClient((host, op, argument) -> "{\"ok\":{\"api_version\":1,\"host\":{\"name\":\"PC\",\"version\":\"8.3.2\",\"unique_id\":\"U\"},"
                 + "\"features\":[\"usb\"],\"permissions\":{\"list\":true,\"view\":true,\"launch\":true,\"host_control\":false,\"usb\":true}"
                 + (state == null ? "" : ",\"usb\":{\"version\":" + version + ",\"state\":\"" + state + "\"}") + "}}",
                 new HostEndpoint(uuid, "192.0.2.1", 47989, 47984, "pem", "unique", new byte[1], new byte[1])).capabilities();

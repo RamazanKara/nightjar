@@ -14,4 +14,11 @@
     <string name="stream_orientation_decoder_limit">Dekoder tego urządzenia nie obsługuje obróconego rozmiaru, więc strumień zachowuje swój kształt i jest dopasowywany.</string>
     <string name="stream_flip_screen">Obróć ekran o 180°</string>
     <string name="stream_flip_unavailable">Obracanie ekranu nie działa w oknie ani na zewnętrznym ekranie.</string>
+    <string name="title_screen_timeout">Ekran podczas transmisji</string>
+    <string name="summary_screen_timeout">„Zawsze włączony” nie pozwala ekranowi zgasnąć przez całą transmisję. Po wybraniu czasu, gdy tak długo nie użyjesz klawisza, dotyku, myszy ani kontrolera, zadziała wygaszanie ekranu lub wygaszacz Twojego urządzenia, a każda akcja znów utrzyma ekran włączony. Ruchy żyroskopu kontrolera się nie liczą.</string>
+    <string name="screen_timeout_never">Zawsze włączony</string>
+    <string name="screen_timeout_5">Wyłącz po 5 minutach bez aktywności</string>
+    <string name="screen_timeout_10">Wyłącz po 10 minutach bez aktywności</string>
+    <string name="screen_timeout_20">Wyłącz po 20 minutach bez aktywności</string>
+    <string name="screen_timeout_30">Wyłącz po 30 minutach bez aktywności</string>
 </resources>

@@ -128,8 +128,11 @@ final class HostFrontendExporter {
     }
 
     void start() {
-        if (exportRunning || !GamesOutside.canPublishShortcuts(activity.computer)
-                || RUNNING_HOSTS.contains(activity.computer.uuid)) return;
+        if (!GamesOutside.canPublishShortcuts(activity.computer)) return;
+        if (exportRunning || RUNNING_HOSTS.contains(activity.computer.uuid)) {
+            Toast.makeText(activity, R.string.frontend_export_working, Toast.LENGTH_SHORT).show();
+            return;
+        }
         FrontendLauncher[] launchers = FrontendLauncher.values();
         String[] labels = new String[launchers.length];
         for (int i = 0; i < labels.length; i++) labels[i] = launchers[i].label;

@@ -323,6 +323,7 @@ public class SettingsKeysTest {
         reads.put("checkbox_stretch_video", new Read(false, true, c -> c.videoScaling));
         reads.put(com.limelight.ui.VideoScaling.PREF, new Read("fit", "fill", c -> c.videoScaling));
         reads.put("video_alignment", new Read("center", "top", c -> c.videoAlignment));
+        reads.put("screen_timeout_minutes", new Read("0", "10", c -> c.screenTimeoutMinutes));
         reads.put("stream_orientation", new Read("auto", "rotate", c -> c.streamOrientation));
         reads.put("checkbox_yuv444", new Read(false, true, c -> c.enableYuv444));
         reads.put("checkbox_full_range", new Read(false, true, c -> c.fullRange));

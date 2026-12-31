@@ -456,6 +456,8 @@ final class GameLifecycle {
             game.clipboardSync.focusChanged(hasFocus);
         }
         if (hasFocus) {
+            // Back from the Control Center or another window, whose input the stream did not see.
+            game.screenHold.noteInput();
             if (game.connected && game.streamMenu == null) {
                 game.videoOutput.hideSystemUi(150);
                 if (game.grabbedInput) {
@@ -939,6 +941,7 @@ final class GameLifecycle {
 
     void onResume() {
         game.foreground = true;
+        game.screenHold.noteInput();
         if (game.streamGuests != null) game.streamGuests.resumed();
         if (game.keyboardInput != null && game.desktopWindowFocused) {
             game.keyboardInput.setAccessibilityKeyTargetActive(true);

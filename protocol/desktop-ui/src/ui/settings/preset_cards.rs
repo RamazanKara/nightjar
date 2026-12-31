@@ -385,7 +385,7 @@ impl Launcher {
         let offered = |row: &str| {
             super::rows::page_offers(Screen::ProfileSettings(0), row)
                 && !super::rows::hidden_here(self.tv, self.apple_tv, self.ios, row)
-                && (row != "vrr" || self.vrr_offered())
+                && (row != "vrr" || self.vrr_capable())
         };
         let rows = SAVED.into_iter().filter(|row| offered(row[0]));
         rows.flatten().copied().collect()

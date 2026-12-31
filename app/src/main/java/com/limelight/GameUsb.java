@@ -93,6 +93,7 @@ final class GameUsb {
             game.usbForwarding = new UsbForwarding(game, game.prefConfig, game.conn, text -> game.messages.alert(text, Toast.LENGTH_LONG));
             game.usbForwarding.setOnChanged(this::changed);
             game.usbForwarding.setHeldInputReleaser(() -> game.keyboardInput.releaseKeyboardInput());
+            game.usbForwarding.setOnInputTaken(game.screenHold::noteInput);
         }
         return game.usbForwarding;
     }
@@ -149,8 +150,7 @@ final class GameUsb {
 
     /** A game or the desktop on this whole screen: input alone, a second monitor and one side of two bring nothing along. */
     private boolean plays() {
-        return game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction()
-                && !game.app.isSmallStreamInputOnly() && !(game instanceof GameSplitSide);
+        return game.app != null && game.app.getRole() == NvApp.Role.STREAM && !game.app.isControlAction() && !(game instanceof GameSplitSide);
     }
 
     private static boolean takesAhead(String pc) {

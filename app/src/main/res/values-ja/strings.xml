@@ -455,7 +455,7 @@
     <string name="scut_unreadable">このショートカットを読み取れません。代わりに PC 一覧からゲームを起動してください。</string>
     <string name="scut_which_pc">どの PC ですか？</string>
     <string name="pair_unverified">PC が識別情報の確認に失敗したため、ペアリングは行われませんでした。このネットワーク上の別のデバイスが PC になりすましている可能性があります。信頼できるネットワークでのみペアリングしてください。</string>
-    <string name="pair_older_way">この PC では安全なペアリング方法を利用できなくなっています。PC の Rubylight を更新してください。</string>
+    <string name="pair_older_way">この PC の Rubylight を更新してください。安全なペアリング方法を利用できなくなっています。</string>
     <string name="conn_stage_finding">PC を探しています</string>
     <string name="conn_stage_setup">ストリームを準備しています</string>
     <string name="conn_stage_stream">ストリームを開始しています</string>
@@ -1188,7 +1188,7 @@
     <string name="frame_generation_reconnects">%1$s（ストリームに再接続します）</string>
     <string name="frame_generation_both">PC でもフレームを生成しています。小さな乱れが重なるため、通常はどちらか一方で十分です。</string>
     <string name="stream_auto_smoother">ゲームを滑らかにするため、ビットレートを %1$.1f Mbps に下げました。</string>
-    <string name="stream_video_safe">映像が止まったため、Nightjar は画質設定を簡素化して再接続しました。</string>
+    <string name="stream_video_safe">映像が止まったため、このストリームは簡素な画質で表示しています。次回は元の設定に戻ります。</string>
     <string name="stream_video_restored">映像が止まったため、Nightjar は直前の自動変更を取り消しました。</string>
     <string name="ws_device_access">デバイスのアクセス権 · %1$s</string>
     <string name="ws_access_view">表示</string>
@@ -1218,4 +1218,5 @@
     <string name="perf_overlay_custom_decoder_flags_dropped">カスタムデコーダーフラグ：スキップ（デコーダーにより拒否）</string>
     <string name="title_hdr_window_color_mode">HDR ウィンドウカラーモード</string>
     <string name="summary_hdr_window_color_mode">HDR ストリーミング中に Android 14 以降へ HDR ウィンドウを要求します。GPU コンポジションの負荷が増えたり、オーバーレイの明るさが変わったりする場合があります。HDR が白っぽく見える・暗い場合以外はオフのままにしてください。</string>
+    <string name="stream_video_safe_after_crash">前回映像が止まったため、このストリームは簡素な画質で表示しています。次回は元の設定に戻ります。</string>
 </resources>

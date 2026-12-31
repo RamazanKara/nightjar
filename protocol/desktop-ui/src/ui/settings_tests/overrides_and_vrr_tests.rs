@@ -88,7 +88,6 @@ fn the_section_key_table_is_what_the_page_draws() {
         "jumbo_frames" => false,
         "frame_pacing" => !vrr,
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
-        "steamos_dock_vrr_recovery" => cfg!(target_os = "linux"),
         "renderer" | "display_output" => cfg!(target_os = "linux"),
         "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
@@ -307,7 +306,7 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
             );
             if section == "Expert" {
                 assert!(drawn.contains(&"codec") && drawn.contains(&"sdr_10bit"));
-                // The renderer, display output and SteamOS dock recovery are Linux's choices for the whole app.
+                // The renderer and display output are Linux's choices for the whole app.
                 assert_eq!(
                     drawn.contains(&"renderer"),
                     cfg!(target_os = "linux") && screen == Screen::Settings,
@@ -319,11 +318,6 @@ fn the_developer_rows_and_diagnostics_are_in_debug() {
                     "{drawn:?}"
                 );
                 assert!(!drawn.contains(&"amd_low_latency_decode"), "{drawn:?}");
-                assert_eq!(
-                    drawn.contains(&"steamos_dock_vrr_recovery"),
-                    cfg!(target_os = "linux") && screen == Screen::Settings,
-                    "{drawn:?}"
-                );
                 assert!(!drawn.contains(&"cursor_shapes"), "{screen:?}: {drawn:?}");
             }
         }
@@ -416,36 +410,6 @@ fn the_vrr_rows_follow_their_own_gates() {
         !shows(&f, vrr_row) && shows(&f, pacing) && shows(&f, vsync),
         "{:?}",
         f.drawn
-    );
-    // On Linux with opt-in dock VRR recovery and a non-VRR display (`tearing_supported = false`),
-    // the VRR toggle remains offered so the user can configure preflight recovery, while Frame
-    // pacing stays visible and V-Sync / Fractional V-Sync / Display phase lock are NOT falsely
-    // marked unused with VRR.
-    let dock_recovery = display(
-        Settings {
-            vrr: true,
-            steamos_dock_vrr_recovery: true,
-            frame_pacing: crate::config::FramePacing::Balanced,
-            vsync: true,
-            ..Settings::default()
-        },
-        false,
-    );
-    assert_eq!(
-        shows(&dock_recovery, vrr_row),
-        cfg!(target_os = "linux"),
-        "{:?}",
-        dock_recovery.drawn
-    );
-    assert!(
-        shows(&dock_recovery, pacing) && shows(&dock_recovery, vsync),
-        "{:?}",
-        dock_recovery.drawn
-    );
-    assert!(
-        !shows(&dock_recovery, "Not used with Variable refresh rate"),
-        "{:?}",
-        dock_recovery.drawn
     );
     // Windowed VRR falls back to V-Sync, so Variable refresh rate notes the fallback and V-Sync
     // does not falsely claim it is unused with Variable refresh rate.

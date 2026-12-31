@@ -4,9 +4,9 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 241;
+pub const ANDROID_SETTING_COUNT: usize = 242;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 217;
+pub const DESKTOP_SETTING_COUNT: usize = 216;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -179,6 +179,7 @@ pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "ui_zoom_auto_migrated", replacement: "settings_version" },
     RetiredKey { key: "overlay_opacity", replacement: "overlay_panel_opacity" },
     RetiredKey { key: "usb_forwarding", replacement: "usb_auto_forwarding" },
+    RetiredKey { key: "steamos_dock_vrr_recovery", replacement: "" },
 ];
 
 /// Renamed Android preference keys `(old, new)`.
@@ -319,6 +320,12 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
     SharedSetting {
         android_key: "stream_orientation",
         desktop_key: "stream_orientation",
+        tier: "main",
+        scope: "global",
+    },
+    SharedSetting {
+        android_key: "screen_timeout_minutes",
+        desktop_key: "screen_timeout_minutes",
         tier: "main",
         scope: "global",
     },
@@ -1072,6 +1079,10 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["black bars", "stretch", "letterbox", "crop", "aspect ratio", "fill screen"],
     ),
     ("stream_orientation", &["portrait", "landscape", "rotate screen"]),
+    (
+        "screen_timeout_minutes",
+        &["screen off", "screensaver", "sleep", "screen timeout", "burn in", "keep awake"],
+    ),
     ("checkbox_vrr", &["gsync", "freesync", "screen tearing", "adaptive sync"]),
     (
         "frame_pacing",

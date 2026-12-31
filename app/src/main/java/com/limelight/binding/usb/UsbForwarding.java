@@ -58,7 +58,7 @@ public final class UsbForwarding {
     static final String USED_KEY = "used";
     /** "Automatic USB forwarding" in Settings. */
     static final String AUTO_SWITCH = "checkbox_usb_auto_forwarding";
-    /** The switch before 8.4. */
+    /** The switch before 8.3.2. */
     static final String OLD_SWITCH = "checkbox_usb_forwarding";
 
     /** The Rust engine's forwarder; MoonBridge outside tests. */
@@ -171,6 +171,7 @@ public final class UsbForwarding {
         UsbWaveformCompanion.releaseActiveDevice(device);
         UsbRumbleCompanion.releaseActiveDevice(device);
     };
+    private Runnable onInputTaken = () -> { };
     private Runnable heldInput = () -> { };
     long releaseWaitMs = 4000L;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -298,7 +299,7 @@ public final class UsbForwarding {
     }
 
     /**
-     * "USB forwarding" went with 8.4: the PC's Set up decides. Where it was off, the devices that were marked go on
+     * "USB forwarding" went with 8.3.2: the PC's Set up decides. Where it was off, the devices that were marked go on
      * staying here; where it was on, Android goes on remembering its answers. Every visit to Settings stored the
      * default, so an "off" without a marked device says nothing.
      */
@@ -372,6 +373,32 @@ public final class UsbForwarding {
     /** Overrides the callback invoked to release an in-process USB controller driver before opening a device. */
     public void setDeviceReleaser(DeviceReleaser releaser) {
         this.deviceReleaser = releaser;
+    }
+
+    /** Runs on the main thread when a device that may be input starts to go to the PC: somebody picked it or plugged it in. */
+    public void setOnInputTaken(Runnable listener) {
+        this.onInputTaken = listener;
+    }
+
+    /**
+     * Whether a device a person may play with goes to the PC now: Android sees none of what it does. One given back
+     * while the PC is locked works here, and Android sees it.
+     */
+    public boolean takesInput() {
+        synchronized (forwarded) {
+            for (Forwarded entry : forwarded.values()) if (!entry.givenBack && mayBeInput(entry.device)) return true;
+        }
+        return false;
+    }
+
+    /** A controller, mouse, keyboard, tablet or a device of its maker's own kind; not a drive, a camera or a headset alone. */
+    private static boolean mayBeInput(UsbDevice device) {
+        int interfaces = device.getInterfaceCount();
+        for (int i = 0; i < interfaces; i++) {
+            int kind = device.getInterface(i).getInterfaceClass();
+            if (kind == UsbConstants.USB_CLASS_HID || kind == UsbConstants.USB_CLASS_VENDOR_SPEC) return true;
+        }
+        return interfaces == 0;
     }
 
     /** What lets go of the keys and buttons held in the stream before the PC takes a device it was used on. */
@@ -735,6 +762,7 @@ public final class UsbForwarding {
     /** Opens the device once everything here let go of it, and hands it to the engine with {@code engine}. */
     private void handOver(String path, Forwarded entry, IntUnaryOperator engine) {
         UsbDevice device = entry.device;
+        if (mayBeInput(device)) onInputTaken.run();
         long waitMs = releaseWaitMs;
         worker.execute(() -> {
             // Wait off the main thread for any in-process USB input driver (e.g. Steam Controller 2026)

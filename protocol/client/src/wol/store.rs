@@ -1,6 +1,6 @@
 //! Atomic, `0600`-protected `wake_targets.json` persistence with one-time legacy import.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -105,6 +105,14 @@ impl WakeTargetsStore {
             }
         }
         macs
+    }
+
+    /// The PCs with user-added MACs. An error where the file cannot be read.
+    pub fn manual_hosts(&self) -> io::Result<BTreeSet<String>> {
+        let _guard = self.file.lock();
+        let file = self.read_unlocked();
+        self.file.check_read()?;
+        Ok(file.manual.into_keys().collect())
     }
 
     pub fn store_manual(&self, uuid: &str, macs: &[String]) -> io::Result<()> {

@@ -6,7 +6,7 @@ import com.limelight.R;
 
 /**
  * Where the PC stands with USB devices from this device ({@code usb.state} in the capabilities, {@code state} of
- * {@code /usb/setup}). A PC that never takes any and one before 8.4 tell none.
+ * {@code /usb/setup}). A PC that never takes any and one before 8.3.2 tell none.
  */
 public enum UsbHostState {
     READY("ready", 0, 0),

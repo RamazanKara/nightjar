@@ -55,6 +55,9 @@ final class PadCustomInspector {
     private SwitchCompat autoSprintSwitch;
     private SeekBar deadzoneBar;
     private TextView deadzoneValue;
+    private LinearLayout gameDeadzoneGroup;
+    private SeekBar gameDeadzoneBar;
+    private TextView gameDeadzoneValue;
     private View lookGroup;
     private SeekBar sensitivityBar;
     private TextView sensitivityValue;
@@ -190,6 +193,24 @@ final class PadCustomInspector {
                     z.setSensitivityPercent(sens);
                     sensitivityValue.setText(sens + "%");
                 });
+
+        gameDeadzoneGroup = new LinearLayout(context);
+        gameDeadzoneGroup.setOrientation(LinearLayout.VERTICAL);
+        gameDeadzoneValue = new TextView(context);
+        gameDeadzoneBar = makeSeekRow(gameDeadzoneGroup, context.getString(R.string.pad_zone_game_deadzone),
+                gameDeadzoneValue, PadTouchZone.MAX_GAME_DEADZONE,
+                progress -> {
+                    PadTouchZone z = editor.selectedZone();
+                    if (z == null) return;
+                    z.setGameDeadzonePercent(progress);
+                    gameDeadzoneValue.setText(progress + "%");
+                });
+        TextView hint = new TextView(context);
+        hint.setText(R.string.pad_zone_game_deadzone_hint);
+        hint.setTextColor(ContextCompat.getColor(context, R.color.nj_surface_control_center_label_secondary));
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        gameDeadzoneGroup.addView(hint, marginLp(0, 0, 0, gap));
+        lookCol.addView(gameDeadzoneGroup);
 
         invertYSwitch = makeSwitch(context.getString(R.string.pad_zone_invert_y), checked -> {
             if (binding) return;
@@ -501,6 +522,9 @@ final class PadCustomInspector {
                     zone.sensitivityPercent - PadTouchZone.MIN_SENSITIVITY));
             sensitivityBar.setProgress(sensProg);
             sensitivityValue.setText(zone.sensitivityPercent + "%");
+            gameDeadzoneGroup.setVisibility(zone.kind == PadTouchZone.Kind.LOOK_STICK ? View.VISIBLE : View.GONE);
+            gameDeadzoneBar.setProgress(zone.gameDeadzonePercent);
+            gameDeadzoneValue.setText(zone.gameDeadzonePercent + "%");
             invertYSwitch.setChecked(zone.invertY);
             String[] curves = {
                     PointerAcceleration.LINEAR, PointerAcceleration.GENTLE,

@@ -1024,7 +1024,7 @@ pub const PAIR_UNVERIFIED: &str = en(
     "The PC failed its identity check, so nothing was paired. Another device on this network may be posing as your PC: pair only on a network you trust.",
 );
 pub const PAIR_OLDER_WAY: &str =
-    en("This PC no longer offers the safe way to pair. Update Rubylight there.");
+    en("Update Rubylight on this PC. It no longer offers the safe way to pair.");
 pub const PAIR_NETWORK: &str =
     en("Use the same network and start the PC’s streaming app. Check its firewall, then retry.");
 pub const PAIR_LINK_MISMATCH: &str = en(
