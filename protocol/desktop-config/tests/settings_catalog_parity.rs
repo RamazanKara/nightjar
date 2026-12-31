@@ -17,8 +17,8 @@ fn desktop_default_serializes_every_catalog_field_except_skipped_and_retired() {
         .map(String::as_str)
         .collect();
 
-    // `packet_size` is #[serde(skip)].
-    let skipped = BTreeSet::from(["packet_size"]);
+    // `packet_size` and `no_usb_devices` are #[serde(skip)].
+    let skipped = BTreeSet::from(["packet_size", "no_usb_devices"]);
     let expected: BTreeSet<&str> = DESKTOP_SETTING_KEYS
         .iter()
         .copied()

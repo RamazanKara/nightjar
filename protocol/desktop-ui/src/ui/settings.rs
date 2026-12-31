@@ -189,7 +189,6 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["control_center_favorites"],
         &["control_center_scale"],
         &["controller_audio"],
-        &["usb_forwarding"],
         &["usb_auto_forwarding"],
     ],
     // Mouse & keyboard: pointer, touchpad and keyboard rows.

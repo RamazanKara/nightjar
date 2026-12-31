@@ -744,6 +744,31 @@ impl Host {
         }
     }
 
+    /// "Set up USB devices" for a PC that is not ready for them: Ok to press it, or what it waits
+    /// for. None where nothing is missing, or nothing this device could do about it.
+    pub fn usb_setup_option(&self) -> Option<Result<(), &'static str>> {
+        use rubylight_native_api::usb::UsbHostState;
+        if self.reach != Reach::Online || !self.paired() {
+            return None;
+        }
+        let usb = self
+            .native
+            .capabilities
+            .as_ref()?
+            .capabilities
+            .usb
+            .as_ref()?;
+        match usb.state {
+            UsbHostState::NeedsSetup => Some(Ok(())),
+            UsbHostState::SettingUp => Some(Err(en("Being set up on the PC…"))),
+            UsbHostState::NeedsRestart => Some(Err(en("Restart the PC once"))),
+            UsbHostState::NeedsAdministrator => {
+                Some(Err(en("The PC’s web UI shows how, under Devices")))
+            }
+            _ => None,
+        }
+    }
+
     pub fn update_offer(&self) -> Option<&str> {
         if self.reach != Reach::Online || !self.paired() || !self.native.host_control() {
             return None;

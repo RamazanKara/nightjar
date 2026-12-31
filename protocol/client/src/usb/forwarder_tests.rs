@@ -137,6 +137,47 @@ fn wait_closed(device: &FakeDevice) {
 }
 
 #[test]
+fn a_locked_pc_keeps_the_request_until_somebody_signs_in() {
+    let rig = rig(None, false);
+    let device = FakeDevice::new("1-4");
+    let id = rig
+        .forwarder
+        .attach(Arc::new(Blocking::new(device.clone())), "Fake")
+        .unwrap();
+    rig.forwarder.on_message(UsbMessage::Status {
+        request_id: id,
+        state: UsbState::Waiting,
+        reason: UsbReason::Locked,
+    });
+    let waiting = Phase::Waiting {
+        reason: UsbReason::Locked,
+    };
+    assert_eq!(rig.phase(id), waiting);
+    assert!(rig.forwarder.list()[0].is_active(), "it still counts");
+    assert_eq!(device.closes(), 0, "the device stays ready");
+    // Signed in: the host answers the same request.
+    rig.forwarder.on_message(UsbMessage::TunnelReady {
+        request_id: id,
+        token: TOKEN,
+    });
+    let mut driver = rig.drivers.recv_timeout(Duration::from_secs(10)).unwrap();
+    driver.import(&device.describe_busid()).unwrap();
+    rig.forwarder.on_message(UsbMessage::Status {
+        request_id: id,
+        state: UsbState::Attached,
+        reason: UsbReason::None,
+    });
+    assert_eq!(rig.phase(id), Phase::Attached);
+    // Late, out of order: an attached device waits for nothing.
+    rig.forwarder.on_message(UsbMessage::Status {
+        request_id: id,
+        state: UsbState::Waiting,
+        reason: UsbReason::Locked,
+    });
+    assert_eq!(rig.phase(id), Phase::Attached);
+}
+
+#[test]
 fn an_attach_asks_once_per_device_and_follows_the_host() {
     let rig = rig(None, false);
     let device = FakeDevice::new("1-4");

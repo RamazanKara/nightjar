@@ -11,6 +11,8 @@ pub use crate::hosts_model::UpdateStep;
 pub use nightjar_core::hosts::power::{
     Handed, PcPowerFailure, PcPowerHost, PowerHost, SleepFailure, UpdateHost, pc_power_refusal,
 };
+use nightjar_core::http::native_api::usb::UsbHostState;
+use nightjar_core::http::usb::{SETUP_POLL, SETUP_POLLS, SetupFailure, follow_setup};
 use nightjar_policy::hosts::{
     PcPowerStepAction, SleepUnavailableReason, UPDATE_MAX_WAIT_MS, UPDATE_POLL_MS, UPDATE_WAIT_MS,
     UpdateStepAction,
@@ -537,6 +539,46 @@ impl Hosts {
                 });
             }
             None
+        });
+    }
+
+    /// Presses Set up for USB devices on the PC, and says once more when an installation is through.
+    pub fn set_up_usb(&self, id: u64) {
+        let Some(host) = self.get(id) else { return };
+        let record = host.connect_record();
+        let name = host.display_name().to_owned();
+        let Some(identity) = self.identity.clone() else {
+            return;
+        };
+        let sender = self.sender.clone();
+        let waker = self.waker.clone();
+        self.spawn("usb-setup", move || {
+            let result = client_for(&identity, &record, &record.address).and_then(|client| {
+                let pressed = client.set_up_usb().map_err(|e| native_error(&e))?;
+                if pressed.state == UsbHostState::SettingUp {
+                    let _ = sender.send(Event::UsbSetup {
+                        id,
+                        name: name.clone(),
+                        result: Ok(UsbHostState::SettingUp),
+                    });
+                    waker();
+                }
+                follow_setup(
+                    pressed,
+                    SETUP_POLLS,
+                    || client.usb_setup(),
+                    || std::thread::sleep(SETUP_POLL),
+                )
+                .map_err(|failure| match failure {
+                    SetupFailure::Pc(error) => error,
+                    SetupFailure::Request(error) => native_error(&error),
+                    SetupFailure::TimedOut => {
+                        tr("The PC did not finish in time. Its web UI shows more under Devices.")
+                            .to_owned()
+                    }
+                })
+            });
+            Some(Event::UsbSetup { id, name, result })
         });
     }
 

@@ -75,6 +75,9 @@ c-settings-1280x720 1280x720 night | go settings
 c-settings-1280x720-ja 1280x720 day lang=Japanese | go settings
 c-settings-1920x1080 1920x1080 night | go settings
 c-settings-4k 1920x1080@2 day | go settings
+c-pc-menu-usb 1280x800 night usb | go pcs; ask pc-menu; press Manage PC
+c-pc-menu-usb-small-de 720x600@2 day usb lang=German | go pcs; ask pc-menu; press PC verwalten
+c-pc-menu-usb-ask 1280x800 night usb | go pcs; ask pc-menu; press Manage PC; press Set up USB devices
 c-pc-settings 1280x800 night | go pc-settings
 c-pc-settings-phone 412x915@2 night touch safe=44,24 | go pc-settings
 c-pc-settings-tv-de 960x540@2 night tv input=remote lang=German | go pc-settings

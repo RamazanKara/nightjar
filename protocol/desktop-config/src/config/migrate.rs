@@ -142,6 +142,13 @@ pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_js
     if version < 8 {
         values.insert("settings_version".to_owned(), 8.into());
     }
+    // Every save wrote the switch, so an "off" beside an empty list is only the old default.
+    if values
+        .get("usb_auto")
+        .is_none_or(|marked| marked == &serde_json::json!([]))
+    {
+        values.remove("usb_forwarding");
+    }
     fold_earlier_keys(values);
     // A saved Off may be a deliberate opt-out. Only a missing choice gets the new default.
     let new_default = !values.contains_key("native_decoding");
@@ -219,7 +226,25 @@ pub(super) fn fold_earlier_keys(values: &mut serde_json::Map<String, serde_json:
     fold_ultra(values);
     fold_native_decoders(values);
     fold_disable_rumble(values);
+    fold_usb_forwarding(values);
     drop_retired_keys(values);
+}
+
+/// `usb_forwarding` went with 8.4: the PC's Set up decides. Where it was off, the devices marked
+/// Automatic go on staying here; a PC or game that turned it on goes on taking them.
+fn fold_usb_forwarding(values: &mut serde_json::Map<String, serde_json::Value>) {
+    match values
+        .remove("usb_forwarding")
+        .and_then(|value| value.as_bool())
+    {
+        Some(false) => {
+            values.insert("usb_auto_forwarding".to_owned(), false.into());
+        }
+        Some(true) => {
+            values.entry("usb_auto_forwarding").or_insert(true.into());
+        }
+        None => {}
+    }
 }
 
 /// Folds retired `disable_rumble` into `rumble_feel` across every layer (matching Android's

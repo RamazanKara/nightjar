@@ -202,19 +202,54 @@ fn the_stream_controls_offer_usb_devices_only_when_the_pc_does() {
         nightjar_policy::http::ServerInfo::parse(&xml, 47989).unwrap().capabilities
     };
     let caps = info("<RustHostVersion>3.0.0</RustHostVersion><NativeApiVersion>1</NativeApiVersion>");
-    let offered = |native| refusal(availability(&caps, Some(native)));
+    let offered = |native| refusal(offer(&caps, Some(native)));
     assert_eq!(offered(Ok(native("\"usb\"", true))), None);
     assert_eq!(
         offered(Ok(native("\"usb\"", false))),
         Some("This PC has not allowed USB devices for this device. On the PC, open the web UI’s Devices page and allow USB devices for it.")
     );
-    // The permission alone is no offer: the host turned USB forwarding off.
-    assert_eq!(offered(Ok(native("\"files.upload\"", true))), Some("The PC does not forward USB devices."));
+    // The permission alone is no offer: an older host turned USB forwarding off. Nobody asked.
+    let off = offer(&caps, Some(Ok(native("\"files.upload\"", true))));
+    assert_eq!((off, refusal(off)), (Offer::NONE, None));
     assert_eq!(offered(Err("timed out".into())), Some("Could not ask the PC whether it forwards USB devices."));
     // A host without the native API is not asked, and offers nothing.
     let old = info("<RustHostVersion>2.6.4</RustHostVersion>");
-    assert_eq!(refusal(availability(&old, None)), Some("The PC does not forward USB devices."));
+    assert_eq!(refusal(offer(&old, None)), None);
     assert!(!old.has(Feature::NativeApi));
+}
+
+#[test]
+fn a_pc_that_is_not_ready_says_what_is_missing() {
+    let caps = nightjar_policy::http::ServerInfo::parse(
+        "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort>\
+         <PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><RustHostVersion>8.4.0</RustHostVersion>\
+         <NativeApiVersion>1</NativeApiVersion></root>",
+        47989,
+    ).unwrap().capabilities;
+    let told = |state, listed: bool, permission| {
+        let mut native = native(if listed { "\"usb\"" } else { "" }, permission);
+        native.capabilities.usb = Some(nightjar_core::http::native_api::usb::UsbHost { version: 2, state });
+        offer(&caps, Some(Ok(native)))
+    };
+    let ready = told(UsbHostState::Ready, true, true);
+    assert!(ready.availability.is_supported() && refusal(ready).is_none());
+    let mut said = std::collections::HashSet::new();
+    for state in [UsbHostState::NeedsSetup, UsbHostState::SettingUp, UsbHostState::NeedsRestart, UsbHostState::NeedsAdministrator, UsbHostState::Off] {
+        let offer = told(state, state == UsbHostState::NeedsRestart, true);
+        assert!(!offer.availability.is_supported(), "{state:?}");
+        assert!(said.insert(refusal(offer).unwrap()), "{state:?} has words of its own");
+    }
+    assert!(refusal(told(UsbHostState::NotAllowed, true, false)).unwrap().contains("has not allowed"));
+}
+
+#[test]
+fn a_locked_pc_and_the_pcs_new_reasons_have_words_of_their_own() {
+    assert!(phase_label(&Phase::Waiting { reason: UsbReason::Locked }).contains("signs in"));
+    assert!(!phase_failed(&Phase::Waiting { reason: UsbReason::Locked }));
+    let refused = |reason| phase_label(&Phase::Ended { state: UsbState::Refused, reason, error: None });
+    for reason in [UsbReason::Locked, UsbReason::NetworkAdapter, UsbReason::TooMany] {
+        assert_ne!(refused(reason), refused(UsbReason::None), "{reason:?}");
+    }
 }
 
 #[test]
@@ -346,7 +381,7 @@ fn refusals_and_failures_say_why() {
     let refused = ended(UsbState::Refused, UsbReason::Permission);
     assert_eq!(phase_label(&refused), "On the PC, open Devices and allow USB forwarding for this client.");
     assert!(phase_failed(&refused));
-    assert!(phase_label(&ended(UsbState::Refused, UsbReason::Disabled)).contains("Settings"));
+    assert!(phase_label(&ended(UsbState::Refused, UsbReason::Disabled)).contains("under Devices"));
     assert!(phase_label(&ended(UsbState::Refused, UsbReason::Driver)).contains("Troubleshoot"));
     assert!(phase_failed(&ended(UsbState::Failed, UsbReason::None)));
     assert!(phase_failed(&ended(UsbState::Detached, UsbReason::DeviceError)));

@@ -403,7 +403,7 @@ fn the_tier_tables_name_each_row_once() {
         !main_row("swap_face_buttons")
             && !main_row("prefer_yuv444")
             && !main_row("pyrowave_pace")
-            && !main_row("usb_forwarding")
+            && !main_row("usb_auto_forwarding")
     );
 }
 

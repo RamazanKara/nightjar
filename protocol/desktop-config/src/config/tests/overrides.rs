@@ -230,19 +230,51 @@ fn clipboard_sync_is_off_by_default_and_in_old_files() {
     );
 }
 
+/// Up to 8.3 USB forwarding was a switch here, off by default and written by every save.
 #[test]
-fn usb_forwarding_is_off_by_default_and_in_old_files() {
-    assert!(!Settings::default().usb_forwarding);
-    assert!(
-        !serde_json::from_str::<Settings>("{}")
-            .unwrap()
-            .usb_forwarding
-    );
-    assert!(
-        serde_json::from_str::<Settings>(r#"{"usb_forwarding":true}"#)
-            .unwrap()
-            .usb_forwarding
-    );
+fn a_usb_switch_that_was_off_keeps_the_marked_devices_here() {
+    let dir = std::env::temp_dir().join(format!("nightjar-usb-fold-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::at(dir.clone()).unwrap();
+    for (saved, automatic) in [
+        (
+            r#"{"usb_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        (r#"{"usb_forwarding":true,"usb_auto":["28de:1304"]}"#, true),
+        // Its own switch was off already.
+        (
+            r#"{"usb_forwarding":true,"usb_auto_forwarding":false,"usb_auto":["28de:1304"]}"#,
+            false,
+        ),
+        // Never used: only the old default.
+        (r#"{"usb_forwarding":false,"usb_auto":[]}"#, true),
+        (r#"{"usb_forwarding":false}"#, true),
+    ] {
+        std::fs::write(dir.join("settings.json"), saved).unwrap();
+        let settings = store.settings();
+        assert_eq!(settings.usb_auto_forwarding, automatic, "{saved}");
+        store.save_settings(&settings).unwrap();
+        let written = std::fs::read_to_string(dir.join("settings.json")).unwrap();
+        assert!(!written.contains("\"usb_forwarding\""), "{written}");
+        assert_eq!(store.settings(), settings, "once");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    // A PC's or a game's own.
+    let base = Settings::default();
+    for (own, automatic) in [("false", false), ("true", true)] {
+        let layer: Overrides =
+            serde_json::from_str(&format!(r#"{{"usb_forwarding":{own}}}"#)).unwrap();
+        for marked in [true, false] {
+            let mut base = base.clone();
+            base.usb_auto_forwarding = marked;
+            assert_eq!(layer.apply(&base).usb_auto_forwarding, automatic);
+        }
+    }
+}
+
+#[test]
+fn no_device_is_marked_automatic_by_default() {
     assert!(Settings::default().usb_auto.is_empty());
     assert!(
         serde_json::from_str::<Settings>("{}")
@@ -260,15 +292,14 @@ fn usb_forwarding_is_off_by_default_and_in_old_files() {
 
 #[test]
 fn game_can_pause_automatic_usb_without_changing_manual_access_or_the_saved_list() {
-    let base: Settings =
-        serde_json::from_str(r#"{"usb_forwarding":true,"usb_auto":["28de:1304"]}"#).unwrap();
+    let base: Settings = serde_json::from_str(r#"{"usb_auto":["28de:1304"]}"#).unwrap();
     assert!(base.usb_auto_forwarding);
     let mut game = Overrides::default();
     let mut draft = base.clone();
     draft.usb_auto_forwarding = false;
     game.capture(&draft, &["usb_auto_forwarding"]);
     let paused = game.apply(&base);
-    assert!(paused.usb_forwarding && !paused.usb_auto_forwarding);
+    assert!(!paused.no_usb_devices && !paused.usb_auto_forwarding);
     assert_eq!(paused.usb_auto, ["28de:1304"]);
     game.clear(&["usb_auto_forwarding"]);
     let restored = game.apply(&base);

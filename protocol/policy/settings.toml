@@ -640,6 +640,19 @@ key = "overlay_opacity"
 replacement = "overlay_panel_opacity"
 reason = "Was a share of the panel's own 80 %; folded into the panel's real opacity"
 
+[[retired]]
+platform = "android"
+key = "checkbox_usb_forwarding"
+replacement = "checkbox_usb_auto_forwarding"
+in_android_retired_set = true
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
+[[retired]]
+platform = "desktop"
+key = "usb_forwarding"
+replacement = "usb_auto_forwarding"
+reason = "The PC's Set up replaced the switch here; a switch that was off keeps marked devices here"
+
 [[renamed]]
 platform = "android"
 old = "performance_overlay_opacity"
@@ -1067,12 +1080,6 @@ name = "SOUND_AS_MEDIA_PREF_STRING"
 vis = "package"
 type = "String"
 value = "checkbox_sound_as_media"
-
-[[android_const]]
-name = "USB_FORWARDING_PREF_STRING"
-vis = "package"
-type = "String"
-value = "checkbox_usb_forwarding"
 
 [[android_const]]
 name = "USB_AUTO_FORWARDING_PREF_STRING"
@@ -3773,27 +3780,15 @@ scope = "global"
 advice = "Enable to read a wired Nintendo Switch Pro Controller directly: calibrated sticks, Home and Capture, motion, rumble, player lights and battery. Accept Android's USB permission during a stream; Bluetooth and Joy-Con keep Android's input path. See [Switch Pro over USB](controls.md#switch-pro-over-usb)."
 
 [[android_setting]]
-key = "checkbox_usb_forwarding"
-search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough"]
-category = "category_usb_controllers"
-tier = "more"
-kind = "bool"
-xml_default = "false"
-scope = "global"
-desktop_key = "usb_forwarding"
-advice = "Off by default. Adds USB devices to the Control Center, which hands a device plugged into this one (a drawing tablet, a security key) to the PC until you detach or unplug it or the stream ends. Needs a PC that offers USB forwarding (Rubylight 3.0); hubs and controllers the drivers above take are not listed."
-
-[[android_setting]]
 key = "checkbox_usb_auto_forwarding"
-search = ["auto attach"]
+search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"]
 category = "category_usb_controllers"
 tier = "more"
 kind = "bool"
 xml_default = "true"
 scope = "layer"
 desktop_key = "usb_auto_forwarding"
-shown_while = { parent = "checkbox_usb_forwarding", on = true }
-advice = "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand."
+advice = "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand under USB devices in the Control Center; see [USB devices](sharing.md#usb-devices)."
 
 [[android_setting]]
 key = "list_audio_config"
@@ -5610,12 +5605,11 @@ override_allowed = true
 android_key = "checkbox_wake_on_lan"
 
 [[desktop_setting]]
-key = "usb_forwarding"
+key = "no_usb_devices"
 rust_type = "bool"
 default_expr = "false"
-scope = "layer"
-override_allowed = true
-android_key = "checkbox_usb_forwarding"
+scope = "runtime"
+override_allowed = false
 
 [[desktop_setting]]
 key = "usb_auto_forwarding"

@@ -938,27 +938,11 @@ fn controller_rows(
         ui,
         s,
         rows,
-        &["usb_forwarding"],
-        "USB forwarding",
-        "Forward plugged-in USB devices (such as drawing tablets or security keys) to the PC from the Control Center. Requires PC support.",
-        |ui, s| toggle(ui, &mut s.usb_forwarding),
-    );
-    rows.requires(
-        s.usb_forwarding,
-        "usb_forwarding",
-        en("USB forwarding"),
-        || tr("Turn on USB forwarding.").to_owned(),
-    );
-    setting_row(
-        ui,
-        s,
-        rows,
         &["usb_auto_forwarding"],
         "Automatic USB forwarding",
         "Attach devices marked Automatic when the stream starts or you plug them in. Turn this off to keep them here and attach them by hand.",
         |ui, s| toggle(ui, &mut s.usb_auto_forwarding),
     );
-    rows.always();
 }
 
 fn resolve_combo_conflict(s: &mut Settings, rows: &mut Rows<'_>) {

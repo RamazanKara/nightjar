@@ -176,6 +176,10 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
                 name: "A long name for a gaming PC".into(),
                 version: "3.4.0".into(),
             },
+            Dialog::ConfirmUsbSetup {
+                host: id,
+                name: "A long name for a gaming PC".into(),
+            },
             Dialog::ConfirmUsbGiveBack { count: 2 },
             #[cfg(target_os = "macos")]
             Dialog::InputMonitoring {

@@ -813,6 +813,19 @@ impl Hosts {
                     }
                     out.push(Event::HostUpdate { id, name, result });
                 }
+                Event::UsbSetup { id, name, result } => {
+                    // The menu says what the PC said, until the next read.
+                    if let (Ok(state), Some(usb)) = (
+                        &result,
+                        self.get_mut(id)
+                            .and_then(|host| host.native.capabilities.as_mut())
+                            .and_then(|native| native.capabilities.usb.as_mut()),
+                    ) {
+                        usb.state = *state;
+                    }
+                    self.refresh_native(id, false);
+                    out.push(Event::UsbSetup { id, name, result });
+                }
                 Event::Action { id, result } => {
                     self.refresh_after_exit(id);
                     self.load_apps(id);

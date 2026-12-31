@@ -297,6 +297,7 @@ public class RustEngineJniParityTest {
                 "com/limelight/computers/SleepFlow",
                 "com/limelight/computers/PcPowerFlow",
                 "com/limelight/computers/HostUpdateFlow",
+                "com/limelight/computers/UsbSetupFlow",
                 "com/limelight/computers/PairingWatch",
                 "com/limelight/computers/Invites",
                 "com/limelight/console/OpenPlayModel",

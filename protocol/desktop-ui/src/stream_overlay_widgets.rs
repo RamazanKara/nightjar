@@ -601,7 +601,7 @@ pub enum UsbUiAction {
     RemoveHelper,
 }
 
-/// The stream controls' USB section when the setting is on but the PC offers nothing: why.
+/// The stream controls' USB section when the PC takes no USB devices yet: why.
 pub fn usb_show_refusal(ui: &mut egui::Ui, why: &str) {
     menu_style::name(ui, tr("USB devices"));
     menu_style::problem(ui, tr(why));

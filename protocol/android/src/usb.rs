@@ -213,6 +213,7 @@ fn state_name(state: UsbState) -> &'static str {
         UsbState::Detached => "detached",
         UsbState::Refused => "refused",
         UsbState::Failed => "failed",
+        UsbState::Waiting => "waiting",
     }
 }
 
@@ -226,6 +227,9 @@ fn reason_name(reason: UsbReason) -> &'static str {
         UsbReason::TunnelTimeout => "tunnel_timeout",
         UsbReason::DeviceError => "device_error",
         UsbReason::SessionEnd => "session_end",
+        UsbReason::Locked => "locked",
+        UsbReason::NetworkAdapter => "network_adapter",
+        UsbReason::TooMany => "too_many",
     }
 }
 
@@ -242,6 +246,10 @@ fn to_json(attachments: &[Attachment]) -> Value {
             });
             let phase = match &a.phase {
                 Phase::Asking => "asking",
+                Phase::Waiting { reason } => {
+                    entry["reason"] = json!(reason_name(*reason));
+                    "waiting"
+                }
                 Phase::Opening => "opening",
                 Phase::Attached => "attached",
                 Phase::Ended {

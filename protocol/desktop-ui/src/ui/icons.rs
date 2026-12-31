@@ -67,6 +67,7 @@ pub enum Icon {
     Camera,
     Guests,
     SpeakerOff,
+    Usb,
     Picture,
 }
 
@@ -277,6 +278,10 @@ const fn drawing(icon: Icon) -> Drawing {
         Icon::SpeakerOff => {
             lines("M4 9.6h3.2L12 5.6v12.8l-4.8-4H4ZM15.4 9.6l4.8 4.8M20.2 9.6l-4.8 4.8")
         }
+        // Android's ic_usb.
+        Icon::Usb => lines(
+            "M12 3v15M9.5 5.5 12 3l2.5 2.5M12 15 7 12v-1.5M12 13l5-3V8M15.5 5h3v3h-3ZM5.5 9a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
+        ),
         Icon::Picture => with_dots(
             "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM4.4 16.6l4.6-4.6 4 4 2.4-2.4 \
              4.2 4.2",
@@ -655,6 +660,7 @@ mod tests {
         Icon::Camera,
         Icon::Guests,
         Icon::SpeakerOff,
+        Icon::Usb,
         Icon::Picture,
     ];
 

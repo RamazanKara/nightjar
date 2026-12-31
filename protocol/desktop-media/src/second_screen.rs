@@ -150,7 +150,7 @@ pub fn stream_settings(settings: &mut Settings) {
     settings.microphone = false;
     settings.controllers = false;
     settings.controller_audio = false;
-    settings.usb_forwarding = false;
+    settings.no_usb_devices = true;
     settings.clipboard_sync = false;
     settings.window_mode = WindowMode::Borderless;
 }
@@ -537,7 +537,6 @@ mod tests {
             mute_audio: false,
             microphone: true,
             controllers: true,
-            usb_forwarding: true,
             clipboard_sync: true,
             window_mode: WindowMode::Windowed,
             ..Settings::default()
@@ -546,7 +545,7 @@ mod tests {
         assert_eq!((settings.width, settings.height), (1280, 720));
         assert!(!settings.dual_screen, "a second screen starts no third");
         assert!(settings.mute_audio && !settings.microphone && !settings.controllers);
-        assert!(!settings.usb_forwarding && !settings.clipboard_sync);
+        assert!(settings.no_usb_devices && !settings.clipboard_sync);
         assert_eq!(settings.window_mode, WindowMode::Borderless);
         let mut native = Settings { second_screen_width: 0, second_screen_height: 0, ..Settings::default() };
         stream_settings(&mut native);

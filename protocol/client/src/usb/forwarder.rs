@@ -20,6 +20,8 @@ const ENDED_KEPT: usize = 16;
 pub enum Phase {
     /// Asked the host; waiting for its token.
     Asking,
+    /// The host takes the device by itself once `reason` is over: its screen is locked.
+    Waiting { reason: UsbReason },
     /// Opening the tunnel; the host's driver imports the device.
     Opening,
     /// The host's driver has the device.
@@ -539,7 +541,12 @@ impl Forwarder {
         let cleanup = match message {
             UsbMessage::TunnelReady { token, .. } => {
                 match table.active(request_id) {
-                    Some(entry) if entry.attachment.phase == Phase::Asking => {
+                    Some(entry)
+                        if matches!(
+                            entry.attachment.phase,
+                            Phase::Asking | Phase::Waiting { .. }
+                        ) =>
+                    {
                         entry.attachment.phase = Phase::Opening;
                     }
                     _ => return,
@@ -571,6 +578,19 @@ impl Forwarder {
                 match table.active(request_id) {
                     Some(entry) if entry.attachment.phase == Phase::Opening => {
                         entry.attachment.phase = Phase::Attached;
+                    }
+                    _ => return,
+                }
+                None
+            }
+            UsbMessage::Status {
+                state: UsbState::Waiting,
+                reason,
+                ..
+            } => {
+                match table.active(request_id) {
+                    Some(entry) if entry.attachment.phase == Phase::Asking => {
+                        entry.attachment.phase = Phase::Waiting { reason };
                     }
                     _ => return,
                 }

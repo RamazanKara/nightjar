@@ -57,6 +57,12 @@ public final class UsbForwarding {
     static final String AUTO_PREFS = "usb_forwarding";
     static final String AUTO_KEY = "auto";
     static final String IGNORED_KEY = "ignored";
+    /** Set once somebody handed a device over by hand: Android goes on offering to remember its answer. */
+    static final String USED_KEY = "used";
+    /** "Automatic USB forwarding" in Settings. */
+    private static final String AUTO_SWITCH = "checkbox_usb_auto_forwarding";
+    /** The switch before 8.4. */
+    static final String OLD_SWITCH = "checkbox_usb_forwarding";
 
     /** The Rust engine's forwarder; MoonBridge outside tests. */
     interface Bridge {
@@ -91,7 +97,7 @@ public final class UsbForwarding {
     static final class Attachment {
         final int requestId;
         final String name;
-        /** asking, opening, attached or ended. */
+        /** asking, waiting (the PC is locked), opening, attached or ended. */
         final String phase;
         /** Once ended: attached, detached, refused or failed, the host's reason, and what failed here. */
         final String state, reason, error;
@@ -227,7 +233,7 @@ public final class UsbForwarding {
         this.auto = ConcurrentHashMap.newKeySet();
         this.auto.addAll(prefs.getStringSet(AUTO_KEY, Collections.emptySet()));
         this.auto.removeAll(this.ignored);
-        syncPersistentPermission(context, prefConfig.usbForwarding || !auto.isEmpty());
+        syncPersistentPermission(context, remembersAnswers(context, prefConfig.usbAutoForwarding));
     }
 
     /** Android TV (Leanback) USB permission dialogs never persist "Always allow" across detach. */
@@ -239,7 +245,7 @@ public final class UsbForwarding {
     /**
      * Android offers "Always allow" in its USB permission dialog, and keeps the answer after the app restarts, only for
      * a device an activity of the app is declared for. Any device may be forwarded, so the catch-all declaration is on
-     * while forwarding is: off, plugging in a keyboard or a drive asks nothing of Nightjar.
+     * once one was ({@link #remembersAnswers}): before, plugging in a keyboard or a drive asks nothing of Nightjar.
      *
      * <p>On Android TV ({@link PackageManager#FEATURE_LEANBACK}), AOSP's TV USB permission dialogs never
      * persist grants across detach, so keeping the catch-all enabled only causes unwanted prompts for
@@ -266,16 +272,42 @@ public final class UsbForwarding {
         }
     }
 
-    /** The same, following the setting and the automatic list. */
+    /**
+     * Whether Android should offer to remember its answer for any device: some are marked Automatic, or one was handed
+     * over by hand while Automatic USB forwarding is on. Turning that off without marked devices ends the questions.
+     */
+    static boolean remembersAnswers(Context context, boolean automatic) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE);
+        return !prefs.getStringSet(AUTO_KEY, Collections.emptySet()).isEmpty()
+                || automatic && prefs.getBoolean(USED_KEY, false);
+    }
+
+    /**
+     * "USB forwarding" went with 8.4: the PC's Set up decides. Where it was off, the devices marked Automatic go on
+     * staying here; where it was on, Android goes on remembering its answers. Every visit to Settings stored the
+     * default, so an "off" without a marked device says nothing.
+     */
+    public static void foldOldSwitch(Context context, android.content.SharedPreferences prefs) {
+        if (!prefs.contains(OLD_SWITCH)) return;
+        android.content.SharedPreferences own = context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor editor = prefs.edit().remove(OLD_SWITCH);
+        if (prefs.getBoolean(OLD_SWITCH, false)) {
+            own.edit().putBoolean(USED_KEY, true).apply();
+        } else if (!own.getStringSet(AUTO_KEY, Collections.emptySet()).isEmpty()) {
+            editor.putBoolean(AUTO_SWITCH, false);
+        }
+        editor.apply();
+    }
+
+    /** The same, following the setting, the automatic list and what was handed over before. */
     public static void syncPersistentPermission(Context context) {
         if (context == null) return;
-        boolean auto = !context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE)
-                .getStringSet(AUTO_KEY, Collections.emptySet()).isEmpty();
         android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         // Keep matching at attach even between streams. Android grants a remembered choice at attach time.
         setFilter(context, UsbAttachedActivity.class, prefs.getBoolean("checkbox_usb_driver", true), true);
         setFilter(context, UsbAttachedActivity.Switch.class, prefs.getBoolean("checkbox_usb_switch_pro", false), false);
-        syncPersistentPermission(context, auto || prefs.getBoolean("checkbox_usb_forwarding", false));
+        syncPersistentPermission(context, remembersAnswers(context,
+                prefs.getBoolean(AUTO_SWITCH, true)));
     }
 
     /** True when any active forwarding session is started and currently handling or auto-forwarding {@code device}. */
@@ -312,7 +344,7 @@ public final class UsbForwarding {
 
     /** Whether local drivers must leave this device for automatic forwarding before the stream connects. */
     public static boolean reservedForAuto(Context context, UsbDevice device, PreferenceConfiguration config) {
-        return config != null && config.usbForwarding && config.usbAutoForwarding && isAutoForwarded(context, device);
+        return config != null && config.usbAutoForwarding && isAutoForwarded(context, device);
     }
 
     /** Whether {@code device} is on the persistent automatic USB forwarding list (and not hidden). */
@@ -360,7 +392,7 @@ public final class UsbForwarding {
                 .edit().putStringSet(AUTO_KEY, new HashSet<>(auto));
         if (ignoredChanged) editor.putStringSet(IGNORED_KEY, new HashSet<>(ignored));
         editor.apply();
-        syncPersistentPermission(context, prefConfig.usbForwarding || !auto.isEmpty());
+        syncPersistentPermission(context, remembersAnswers(context, true));
         if (added.isEmpty()) return;
         autoActive = true;
         // The picker has one row per model. Match the live non-hub devices just as startAuto does.
@@ -393,7 +425,7 @@ public final class UsbForwarding {
         if (autoChanged) editor.putStringSet(AUTO_KEY, new HashSet<>(auto));
         editor.apply();
         if (autoChanged) {
-            syncPersistentPermission(context, prefConfig.usbForwarding || !auto.isEmpty());
+            syncPersistentPermission(context, remembersAnswers(context, prefConfig.usbAutoForwarding));
         }
         if (newlyIgnoredKeys.isEmpty()) return;
         // Cancel any pending permission asks for every physical device matching the hidden models.
@@ -514,6 +546,7 @@ public final class UsbForwarding {
         }
         if (!asking.add(device.getDeviceName())) return;
         // Declared for the device first, so the dialog can offer to remember the answer.
+        context.getSharedPreferences(AUTO_PREFS, Context.MODE_PRIVATE).edit().putBoolean(USED_KEY, true).apply();
         syncPersistentPermission(context, true);
         try {
             int flags = 0;
@@ -706,6 +739,8 @@ public final class UsbForwarding {
                 entry.announced = attachment.key();
                 if ("attached".equals(attachment.phase)) {
                     say(R.string.usb_forwarding_attached, entry.name);
+                } else if ("waiting".equals(attachment.phase)) {
+                    say(R.string.usb_forwarding_waiting, entry.name);
                 } else if (attachment.ended()) {
                     end(e.getKey(), entry);
                     announceEnd(entry.name, attachment);
@@ -746,12 +781,15 @@ public final class UsbForwarding {
         switch (reason) {
             case "none": return 0;
             case "permission": return R.string.usb_forwarding_reason_permission;
-            case "disabled": return R.string.usb_forwarding_reason_disabled;
+            case "disabled": return R.string.usb_state_off;
             case "limit": return R.string.usb_forwarding_reason_limit;
             case "driver": return R.string.usb_forwarding_reason_driver;
             case "tunnel_timeout": return R.string.usb_forwarding_reason_timeout;
             case "device_error": return R.string.usb_forwarding_reason_device;
             case "session_end": return R.string.usb_forwarding_reason_session;
+            case "locked": return R.string.usb_forwarding_reason_locked;
+            case "network_adapter": return R.string.usb_forwarding_reason_network_adapter;
+            case "too_many": return R.string.usb_forwarding_reason_too_many;
             default:
                 LimeLog.severe("USB: unknown reason " + reason);
                 return R.string.usb_forwarding_reason_unknown;

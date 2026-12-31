@@ -2840,7 +2840,7 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
     open_folds(&mut f);
     let pad_keys = setting_keys(&f);
     assert!(
-        pad_keys.contains(&"emulated_controller") && !pad_keys.contains(&"usb_forwarding"),
+        pad_keys.contains(&"emulated_controller") && !pad_keys.contains(&"usb_auto_forwarding"),
         "{pad_keys:?}"
     );
     f.l.settings.vsync = false;

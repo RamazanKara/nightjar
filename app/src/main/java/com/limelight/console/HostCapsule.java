@@ -288,6 +288,9 @@ final class HostCapsule {
             case HostMenu.UPDATE_HOST:
                 actions.updateHost(details);
                 break;
+            case HostMenu.SET_UP_USB:
+                actions.setUpUsb(details);
+                break;
             case HostMenu.PAIR_ANOTHER:
                 actions.pairAnother(details);
                 break;

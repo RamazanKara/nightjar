@@ -324,9 +324,13 @@ public class UsbControllerLifecycleTest {
         try {
             com.limelight.preferences.PreferenceConfiguration config = new com.limelight.preferences.PreferenceConfiguration();
             config.usbDualSense = true;
-            // Stored "auto" list alone outside an active stream forwarding that device must not block claiming.
+            // The stored list alone keeps no pad from the driver while Automatic USB forwarding is off.
+            config.usbAutoForwarding = false;
             assertTrue(UsbDriverService.shouldClaimDevice(app, pad, config));
-            bind(pad).start();
+            UsbDriverService.UsbDriverBinder binder = bind(pad);
+            // As a stream does with its own settings.
+            binder.setAutoForwarding(config.usbAutoForwarding);
+            binder.start();
             UsbPads.await(() -> listener.has("added"));
             assertEquals("Inactive auto pref must not prevent UsbDriverService claiming", 1, UsbPads.Connection.claims.get());
 
