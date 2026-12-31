@@ -26,6 +26,10 @@ pub struct DisplayInfo {
     pub safe_right: f32,
     pub is_pad: bool,
     pub reduce_motion: bool,
+    /// The window asked about covers the device's own screen, to half a point in width and in
+    /// height. False on Apple TV, on another screen, for a window beside other apps and without a
+    /// window.
+    pub fills_screen: bool,
     pub valid: bool,
 }
 

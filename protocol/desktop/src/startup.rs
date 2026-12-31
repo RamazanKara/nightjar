@@ -42,19 +42,7 @@ pub(crate) fn display_of_with_info(
                 SDL_GetWindowSize(window, &mut w, &mut h);
                 SDL_GetWindowPixelDensity(window)
             };
-            let scale = if density > 0.0 {
-                density
-            } else {
-                info.scale.max(1.0)
-            };
-            let (width, height) = if w > 0 && h > 0 {
-                (
-                    (w as f32 * scale).round() as u32,
-                    (h as f32 * scale).round() as u32,
-                )
-            } else {
-                (info.native_width.max(1), info.native_height.max(1))
-            };
+            let (width, height) = ios_window_pixels(&info, (w, h), density);
             let hz = if info.max_fps.is_finite() && info.max_fps > 0.0 {
                 info.max_fps
             } else {
@@ -466,6 +454,35 @@ pub(crate) fn mode_pixels(w: i32, h: i32, pixel_density: f32) -> (u32, u32) {
     };
     let pixels = |points: i32| (points.max(0) as f32 * density).round() as u32;
     (pixels(w), pixels(h))
+}
+
+/// The pixels of an iPhone's, iPad's or Apple TV's screen that `window` (in points, `density`
+/// pixels each) stands on. An iPad window that fills the screen gets the panel's own size: with
+/// Display Zoom on More Space the density is no whole number, and whole points times it can miss
+/// the panel by a pixel. Every other window gets that product, and one without a size yet the
+/// panel's.
+#[cfg(any(target_os = "ios", target_os = "tvos", test))]
+pub(crate) fn ios_window_pixels(
+    info: &ios_bridge::DisplayInfo,
+    window: (i32, i32),
+    density: f32,
+) -> (u32, u32) {
+    if info.is_pad && info.fills_screen && info.native_width > 0 && info.native_height > 0 {
+        return (info.native_width, info.native_height);
+    }
+    let (w, h) = window;
+    if w > 0 && h > 0 {
+        let scale = if density > 0.0 {
+            density
+        } else {
+            info.scale.max(1.0)
+        };
+        return (
+            (w as f32 * scale).round() as u32,
+            (h as f32 * scale).round() as u32,
+        );
+    }
+    (info.native_width.max(1), info.native_height.max(1))
 }
 
 /// The refresh rate exclusive fullscreen asks the display for. With VRR the display's top rate
@@ -1504,14 +1521,15 @@ pub(crate) fn configure_display_tearing(
     {
         if let Some(info) = ios_bridge::display_info(ios_bridge::uikit_window(window)) {
             eprintln!(
-                "nightjar: iOS display {}x{} @{:.0} Hz (scale {:.1}, EDR {:.2}/{:.2}, pad={})",
+                "nightjar: iOS display {}x{} @{:.0} Hz (scale {:.1}, EDR {:.2}/{:.2}, pad={}, fills={})",
                 info.native_width,
                 info.native_height,
                 info.max_fps,
                 info.scale,
                 info.edr_current,
                 info.edr_potential,
-                info.is_pad
+                info.is_pad,
+                info.fills_screen
             );
         }
         launcher.tearing_supported = false;

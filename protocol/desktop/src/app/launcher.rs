@@ -1027,12 +1027,14 @@ impl App {
             self.launcher.display = stream_display_of(self.window);
         }
         // A phone that folds (iPhone Duo) changes screens as a resize of its window: the size
-        // Settings shows follows it.
+        // Settings shows follows it. An iPad's does too: it may have been read before the window was
+        // laid out. SDL tells the iPad by its idiom, so other iPhones read no screen here.
+        // SAFETY: SDL reads the device's kind.
         #[cfg(target_os = "ios")]
         if matches!(
             kind,
             SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
-        ) && startup::ios_phone_panel(self.window).is_some()
+        ) && (startup::ios_phone_panel(self.window).is_some() || unsafe { SDL_IsTablet() })
         {
             self.launcher.display = stream_display_of(self.window);
         }
