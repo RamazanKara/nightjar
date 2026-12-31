@@ -8,6 +8,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -286,6 +287,20 @@ class TopShelfTests(unittest.TestCase):
         for data, app_store in (*((leak, True) for leak in leaks), (without, False)):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 check(data, app_store=app_store)
+        # An unstripped program's link table has "suspend" from Nightjar's own functions: no call, either way.
+        header = b"\xcf\xfa\xed\xfe" + bytes(12) + struct.pack("<I", 2) + bytes(12)
+        text = struct.pack("<II16s", 0x19, 24, b"__TEXT")
+        end = len(header) + len(text) + 48
+        table = struct.pack("<II16s3Q", 0x19, 48, b"__LINKEDIT", 0, 0, end + len(with_it))
+        program = header + text + table
+        self.assertEqual(len(program), end)
+        check(program + with_it + b"\x03suspend\0", app_store=False)
+        check(program + without.ljust(len(with_it), b"\0") + b"\x03suspend\0", app_store=True)
+        for data, app_store in ((with_it, True), (without.ljust(len(with_it), b"\0") + b"\x03suspend\0", False)):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                check(program + data, app_store=app_store)
+        with self.assertRaises(ValueError):
+            check(program + without.ljust(len(with_it), b"\0") + b"_nj_ios_go_home\0", app_store=True)
         media = DESKTOP.parent / "desktop-media"
         self.assertIn('@"suspend"', (media / "src/ios_bridge/home_screen.m").read_text(encoding="utf-8"))
         self.assertNotIn('@"suspend"', (media / "src/ios_bridge.m").read_text(encoding="utf-8"))

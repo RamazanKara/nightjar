@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import plistlib
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -240,9 +241,28 @@ HOME_SCREEN = {
 }
 
 
+def loaded_part(data):
+    """A program without its link table (__LINKEDIT, always last): there an unstripped build has the names of
+    Nightjar's own functions, cut into pieces such as "suspend"."""
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        return data
+    at = 32
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        command, size = struct.unpack_from("<II", data, at)
+        if command == 0x19 and data[at + 8 : at + 24].rstrip(b"\0") == b"__LINKEDIT":
+            return data[: struct.unpack_from("<Q", data, at + 40)[0]]
+        at += size
+    return data
+
+
 def check_home_screen(data, *, app_store):
     """As check_undocumented, for iPhone and iPad."""
-    found = [name for name, pattern in HOME_SCREEN.items() if re.search(pattern, data)]
+    loaded = loaded_part(data)
+    found = [
+        name
+        for name, pattern in HOME_SCREEN.items()
+        if re.search(pattern, data if name == "nj_ios_go_home" else loaded)
+    ]
     if app_store and found:
         raise ValueError(f"The App Store refuses undocumented interfaces: {', '.join(found)}")
     if not app_store and "suspend" not in found:
