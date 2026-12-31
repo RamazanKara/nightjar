@@ -103,6 +103,38 @@ public class GameBackgroundTest {
         assertNull(shadowOf(game).getNextStartedActivity());
     }
 
+    private void fullChromaFails() {
+        game.streamRecovery.onPackedChromaFailure("the GPU path failed");
+        ShadowLooper.idleMainLooper();
+        assertTrue("the stream stays", game.connected);
+        assertFalse(game.isFinishing());
+        assertNull(game.pendingRecovery);
+    }
+
+    @Test public void fullChromaThatStopsInAnotherAppFallsBackOnTheWayBackEvenWithReconnectOff() throws Exception {
+        game.prefConfig.autoReconnect = false;
+        away();
+        fullChromaFails();
+        back();
+        assertTrue(awaitRecoveryLaunch(game, 1).getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
+    @Test public void fullChromaThatStopsUnderAnotherWindowFallsBackOnceItIsGone() throws Exception {
+        game.prefConfig.autoReconnect = false;
+        game.onPause();
+        fullChromaFails();
+        game.onResume();
+        assertTrue(awaitRecoveryLaunch(game, 1).getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
+    @Test public void aStreamThatEndsAwayAfterFullChromaStoppedResumesWithoutIt() {
+        away();
+        fullChromaFails();
+        ShadowLooper.idleMainLooper(GameBackground.GRACE_MS, TimeUnit.MILLISECONDS);
+        assertFalse(game.connected);
+        assertTrue(game.stoppedStreamResumeIntent.getBooleanExtra(Game.EXTRA_PACKED_OFF, false));
+    }
+
     @Test public void theDecoderKnowsWhenItsPictureIsHidden() {
         java.util.List<Boolean> inView = new java.util.ArrayList<>();
         game.decoderRenderer = new MediaCodecDecoderRenderer(game, game.prefConfig, null, 0, false, false, "", null) {

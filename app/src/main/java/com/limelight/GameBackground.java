@@ -23,6 +23,7 @@ final class GameBackground {
     private final Runnable lowerBitrate = this::lowerBitrate;
     private boolean detached;
     private Runnable pendingPacket;
+    private String packedFailure;
     private ActivityManager.AppTask shownTask;
 
     GameBackground(Game game) {
@@ -117,11 +118,26 @@ final class GameBackground {
         if ((result & 1) != 0) game.streamRecovery.reconnectStream(false, true);
     }
 
-    private void resumePacket() {
-        if (pendingPacket == null) return;
+    /**
+     * Packed full chroma stopped with the stream out of view or covered, where nothing can reconnect: the return does,
+     * without it. False in front, without a stream to come back to, or with the next start already on its way.
+     */
+    boolean keepPackedFailure(String reason) {
+        if ((game.foreground && !held()) || !game.connected || game.displayedFailureDialog
+                || game.streamConnection.streamEnding() || game.stoppedStreamResumeIntent != null
+                || game.pendingRecovery != null || game.recoveryHandoffInProgress) return false;
+        LimeLog.warning("Packed full chroma stopped while away: " + reason);
+        packedFailure = reason;
+        return true;
+    }
+
+    private void resumePending() {
         Runnable pending = pendingPacket;
         pendingPacket = null;
-        pending.run();
+        if (pending != null) pending.run();
+        String reason = packedFailure;
+        packedFailure = null;
+        if (reason != null) game.streamRecovery.onPackedChromaFailure(reason);
     }
 
     private void resumeBitrate() {
@@ -135,7 +151,7 @@ final class GameBackground {
         if (!game.foreground) return;
         if (!held()) {
             resumeBitrate();
-            resumePacket();
+            resumePending();
             return;
         }
         if (SystemClock.elapsedRealtime() >= deadline || !game.connected || game.streamConnection.streamEnding()
@@ -145,7 +161,7 @@ final class GameBackground {
             resumeBitrate();
             clear();
             game.lifecycle.restoreAfterAppSwitch();
-            resumePacket();
+            resumePending();
         }
     }
 
@@ -171,6 +187,12 @@ final class GameBackground {
 
     void stopping() {
         pendingPacket = null;
+        if (packedFailure != null) {
+            // Ended before the player came back: whatever starts this stream again leaves full chroma out.
+            packedFailure = null;
+            game.getIntent().putExtra(Game.EXTRA_PACKED_OFF, true);
+            if (game.stoppedStreamResumeIntent != null) game.stoppedStreamResumeIntent.putExtra(Game.EXTRA_PACKED_OFF, true);
+        }
         if (!held()) return;
         clear();
         // onStop deferred these while the stream was alive. A return already took the gate again.
