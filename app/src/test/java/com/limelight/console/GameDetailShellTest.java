@@ -138,7 +138,7 @@ public class GameDetailShellTest {
             View play = next.findViewById(R.id.hero_play);
             assertTrue(play.isShown() && play.isEnabled());
             assertEquals(next.getString(R.string.applist_menu_resume), text(next, R.id.hero_play));
-            assertNull("used once", KeptHome.of(next).take(KeptHome.Game.class));
+            assertNull("used once", KeptHome.of(next).take(KeptHome.Detail.class));
         } finally {
             controller.pause().stop().destroy();
         }

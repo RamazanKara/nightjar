@@ -63,7 +63,7 @@ public final class KeptHome extends ViewModel {
     }
 
     /** The same for a game's page. */
-    static final class Game {
+    static final class Detail {
         final GameDetailModel model;
         final ComputerDetails computer;
         final List<ComputerDetails> hosts;
@@ -72,7 +72,7 @@ public final class KeptHome extends ViewModel {
         final JSONObject facts;
         final boolean favourite, hidden;
 
-        Game(GameDetailModel model, ComputerDetails computer, List<ComputerDetails> hosts, String uniqueId, ConsoleSnapshot.Host similar, JSONObject facts,
+        Detail(GameDetailModel model, ComputerDetails computer, List<ComputerDetails> hosts, String uniqueId, ConsoleSnapshot.Host similar, JSONObject facts,
                 boolean favourite, boolean hidden) {
             this.model = model;
             this.computer = computer;
