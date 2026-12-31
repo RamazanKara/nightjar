@@ -87,7 +87,8 @@ impl<'a> App<'a> {
         }
         self.repeat_navigation();
         if self.running.is_some() {
-            self.pads.keep_rumbling(self.sdl, Instant::now());
+            let still = self.overlay.open || self.background;
+            self.pads.keep_rumbling(self.sdl, Instant::now(), still);
             if self.overlay.telemetry.is_some() {
                 self.poll_clock_probe();
             }
