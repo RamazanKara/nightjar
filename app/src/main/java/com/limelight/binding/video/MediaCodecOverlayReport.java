@@ -335,6 +335,27 @@ final class MediaCodecOverlayReport {
         return sb.toString();
     }
 
+    /** Once a second, with the overlay on or off: the Control Center's light goes by it too. */
+    static void judgeHealth(MediaCodecDecoderRenderer r) {
+        MediaCodecTelemetry t = r.telemetry;
+        VideoStatsFps fps = t.overlayFps;
+        if (fps == null) return;
+        float[] rates = r.frameLatencyStats.getFrameRates(System.nanoTime());
+        float shown = PerformanceOverlay.healthFps(rates);
+        long rttInfo = MoonBridge.getEstimatedRttInfo();
+        t.unshownTicks = NightjarPolicyJni.overlayUnshownTicks(t.unshownTicks, shown, rates[0]);
+        t.health = PerformanceOverlay.health(shown, rates[0], panelHz(r), rttInfo == -1 ? -1 : (int) (rttInfo >> 32),
+                fps.judgedLossPercent, t.getDecodeTimeMs(), t.unshownTicks);
+    }
+
+    private static float panelHz(MediaCodecDecoderRenderer r) {
+        long vsyncNs;
+        synchronized (r.vsyncMonitor) {
+            vsyncNs = r.vsyncIntervalNs;
+        }
+        return PerformanceOverlay.panelHz(vsyncNs, r.outputDisplay == null ? -1 : r.outputDisplay.getMode().getRefreshRate());
+    }
+
     static void updatePerformanceOverlay(MediaCodecDecoderRenderer r) {
         MediaCodecTelemetry t = r.telemetry;
         VideoStatsFps fps = t.overlayFps;
@@ -453,8 +474,7 @@ final class MediaCodecOverlayReport {
         }
         decode.append('\n').append(t.latencyOverlay);
         double[][] timings = t.recentLatencySummary;
-        float panelHz = PerformanceOverlay.panelHz(vsyncNs, r.outputDisplay == null ? -1 :
-                r.outputDisplay.getMode().getRefreshRate());
+        float panelHz = panelHz(r);
         CharSequence statsText = PerformanceOverlay.statisticsText(r.context, stream, PerformanceOverlay.renderedFps(frameRates),
                 frameRates[0], t.receivedVideoMbps, t.wireMbps, fps.lossPercent,
                 networkMs, varianceMs, t.shownHostProcessingMs,
@@ -466,9 +486,6 @@ final class MediaCodecOverlayReport {
         statsText = PerformanceOverlay.withLine(statsText, t.heatLine());
         statsText = PerformanceOverlay.withLine(statsText, t.batteryLine());
         float healthFps = PerformanceOverlay.healthFps(frameRates);
-        t.unshownTicks = NightjarPolicyJni.overlayUnshownTicks(t.unshownTicks, healthFps, frameRates[0]);
-        PerformanceOverlay.Health health = PerformanceOverlay.health(healthFps, frameRates[0], panelHz, networkMs,
-                fps.judgedLossPercent, t.getDecodeTimeMs(), t.unshownTicks);
         r.perfListener.onPerfSnapshot(new PerformanceHudConfig.Snapshot(
                 stream,
                 PerformanceOverlay.renderedFps(frameRates),
@@ -491,9 +508,9 @@ final class MediaCodecOverlayReport {
         r.perfListener.onPerfUpdate(video.toString(), network, decode.toString(),
                 statsText,
                 PerformanceOverlay.compactText(r.context, PerformanceOverlay.renderedFps(frameRates),
-                        frameRates[0], panelHz, networkMs, fps.lossPercent, health),
+                        frameRates[0], panelHz, networkMs, fps.lossPercent, t.health),
                 PerformanceOverlay.microText(r.context, PerformanceOverlay.renderedFps(frameRates),
-                        networkMs, fps.lossPercent, health));
+                        networkMs, fps.lossPercent, t.health));
     }
 
     static String formatRendererException(MediaCodecDecoderRenderer renderer, Exception originalException, String delimiter) {

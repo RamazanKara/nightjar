@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Manter minha taxa de bits</string>
     <string name="stream_keep_bitrate_off">O PC decide a partir da próxima transmissão; esta mantém sua taxa de bits.</string>
     <string name="overlay_health_good">Transmissão boa</string>
-    <string name="overlay_health_fair">Transmissão instável</string>
-    <string name="overlay_health_poor">Transmissão ruim</string>
+    <string name="overlay_health_fair">Transmissão regular</string>
+    <string name="overlay_health_poor">Transmissão instável</string>
     <string name="overlay_health_unknown">Iniciando transmissão</string>
     <string name="stream_section_input">Entrada</string>
     <string name="stream_section_display">Tela</string>

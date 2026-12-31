@@ -239,6 +239,10 @@ public final class StreamMenu {
         public String problems;
         /** A reconnect helps against {@link #problems}: the first page offers one beside them. */
         public boolean problemsReconnect;
+        /** The PC says that the picture stopped or its display is lost: the stream struggles, whatever was measured. */
+        public boolean pictureGone;
+        /** How the stream does as the performance overlay measures it, for the first page's light. */
+        public com.limelight.binding.video.PerformanceOverlay.Health health = com.limelight.binding.video.PerformanceOverlay.Health.UNKNOWN;
         /** What the PC says about the picture's colours, under {@link #problems}, each with its button. */
         public List<com.limelight.nativeapi.StreamProblems.Colour> colours = java.util.Collections.emptyList();
         /** Runs a button of {@link #colours}. */

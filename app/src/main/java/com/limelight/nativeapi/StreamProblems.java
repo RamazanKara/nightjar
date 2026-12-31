@@ -137,6 +137,11 @@ public final class StreamProblems {
                 Collections.unmodifiableList(colours));
     }
 
+    /** The PC says there is no picture to stream. The other problems leave the picture and the connection alone. */
+    public boolean pictureGone() {
+        return names.contains("picture_stopped") || names.contains("display_lost");
+    }
+
     /** One paragraph for each problem but the colours, or null for none. */
     public String text(Resources resources) {
         if (names.isEmpty()) return null;

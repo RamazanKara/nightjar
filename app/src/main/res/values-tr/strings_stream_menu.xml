@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Bit hızımı koru</string>
     <string name="stream_keep_bitrate_off">Bir sonraki yayından itibaren bilgisayar karar verir; bu yayın bit hızını korur.</string>
     <string name="overlay_health_good">Yayın iyi</string>
-    <string name="overlay_health_fair">Yayın zorlanıyor</string>
-    <string name="overlay_health_poor">Yayın zayıf</string>
+    <string name="overlay_health_fair">Yayın orta</string>
+    <string name="overlay_health_poor">Yayın zorlanıyor</string>
     <string name="overlay_health_unknown">Yayın başlıyor</string>
     <string name="stream_section_input">Giriş</string>
     <string name="stream_section_display">Ekran</string>

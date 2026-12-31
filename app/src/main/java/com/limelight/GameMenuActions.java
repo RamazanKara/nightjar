@@ -587,6 +587,8 @@ final class GameMenuActions {
                 game.getString(R.string.launch_warning_split_controllers));
         options.problems = doctor.problemsText();
         options.problemsReconnect = doctor.reconnectHelps();
+        options.pictureGone = doctor.pictureGone();
+        options.health = doctor.health();
         options.colours = doctor.colours();
         options.colourPress = doctor::press;
         options.encoderLoad = game.overlays.encoderLoad();

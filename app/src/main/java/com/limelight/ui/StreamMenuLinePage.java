@@ -365,8 +365,13 @@ final class StreamMenuLinePage {
             if (header[1] != null) details.add(header[1]);
         } else {
             boolean starting = o.videoFormat == 0 || o.streamWidth <= 0;
-            health = o.problems != null ? ControlCenterPill.Health.STRUGGLING : starting ? ControlCenterPill.Health.STARTING : ControlCenterPill.Health.GOOD;
-            word = activity.getString(o.problems != null ? R.string.overlay_health_fair : starting ? R.string.overlay_health_unknown : R.string.overlay_health_good);
+            health = health(o, starting);
+            word = activity.getString(switch (health) {
+                case GOOD -> R.string.overlay_health_good;
+                case FAIR -> R.string.overlay_health_fair;
+                case STRUGGLING -> R.string.overlay_health_poor;
+                default -> R.string.overlay_health_unknown;
+            });
             said.add(word);
             if (!starting && o.streamFps > 0) details.add(o.streamFps + " fps");
             if (o.connection != null && o.connection.rttMs >= 0) details.add(o.connection.rttMs + " ms");
@@ -382,6 +387,18 @@ final class StreamMenuLinePage {
         showFix(o, pill);
     }
 
+    // The overlay's judgement, not the notes over the line: a muted sound or a missing controller is no weak stream.
+    private static ControlCenterPill.Health health(Options o, boolean starting) {
+        if (o.pictureGone) return ControlCenterPill.Health.STRUGGLING;
+        if (starting) return ControlCenterPill.Health.STARTING;
+        return switch (o.health) {
+            case UNKNOWN -> ControlCenterPill.Health.STARTING;
+            case GOOD -> ControlCenterPill.Health.GOOD;
+            case FAIR -> ControlCenterPill.Health.FAIR;
+            case POOR -> ControlCenterPill.Health.STRUGGLING;
+        };
+    }
+
     /** This device's battery, or null for one that has none or does not say. */
     private String battery() {
         if (StreamMenuCatalog.television(context)) return null;
@@ -393,10 +410,11 @@ final class StreamMenuLinePage {
         return batteryPercent < 0 ? null : activity.getString(R.string.control_center_battery, batteryPercent);
     }
 
-    // While something is wrong, the one thing that helps: the PC says when that is connecting again, else Auto where it is off.
+    // The one thing that helps: connecting again where the PC says so, else Auto where it is off and the stream measures poor.
     private void showFix(Options o, ControlCenterPill pill) {
         boolean again = o.problems != null && o.problemsReconnect && reconnect != null;
-        boolean automatic = o.problems != null && !again && switchesAuto(o) && !auto(o);
+        boolean automatic = !again && o.mediaStream() && !o.pictureGone
+                && o.health == com.limelight.binding.video.PerformanceOverlay.Health.POOR && switchesAuto(o) && !auto(o);
         String label = again ? activity.getString(reconnect.label) : automatic ? activity.getString(R.string.control_center_auto_bitrate) : null;
         MaterialButton shown = pill.fix();
         if (label == null ? shown == null : shown != null && label.contentEquals(shown.getText())) return;

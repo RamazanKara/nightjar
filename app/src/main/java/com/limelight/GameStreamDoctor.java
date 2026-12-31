@@ -10,6 +10,7 @@ import android.widget.Toast;
 
 import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.video.PerformanceOverlay;
 import com.limelight.binding.video.StreamDoctorController;
 import com.limelight.binding.video.UpscalingPolicy;
 import com.limelight.nativeapi.HostErrorText;
@@ -57,6 +58,8 @@ final class GameStreamDoctor implements StreamDoctorController.Host {
     private boolean pressing;
     // The text the page last got, with this device's own part.
     private String problemsTold;
+    // How the stream did when the page was last told.
+    private PerformanceOverlay.Health healthTold;
 
     GameStreamDoctor(Game game, GameMenuActions menu, GameHostActions hostActions) {
         this.game = game;
@@ -94,6 +97,16 @@ final class GameStreamDoctor implements StreamDoctorController.Host {
     /** Whether a reconnect helps against what the PC says. */
     boolean reconnectHelps() {
         return pcProblems().reconnect;
+    }
+
+    boolean pictureGone() {
+        return pcProblems().pictureGone();
+    }
+
+    /** How the stream does as the performance overlay measures it, whether that shows or not. */
+    PerformanceOverlay.Health health() {
+        healthTold = game.decoderRenderer == null ? PerformanceOverlay.Health.UNKNOWN : game.decoderRenderer.health();
+        return healthTold;
     }
 
     /** What the PC says about the picture's colours, each line with its button. */
@@ -142,9 +155,11 @@ final class GameStreamDoctor implements StreamDoctorController.Host {
             main.postDelayed(readProblems, PROBLEMS_EVERY_MS);
             return;
         }
-        // This device's own part: its volume or a controller may have changed since the page was drawn.
+        // This device's own part: its volume, a controller or how the stream does may have changed since the page was drawn.
         String told = problemsTold;
-        if (!java.util.Objects.equals(told, problemsText())) menu.refreshStreamMenu();
+        PerformanceOverlay.Health was = healthTold;
+        boolean changed = !java.util.Objects.equals(told, problemsText());
+        if (health() != was || changed) menu.refreshStreamMenu();
         if (!listed()) {
             // The capabilities may still be on their way.
             main.postDelayed(readProblems, PROBLEMS_EVERY_MS);

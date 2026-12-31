@@ -16,8 +16,8 @@
     <string name="stream_keep_bitrate">Garder mon débit</string>
     <string name="stream_keep_bitrate_off">Le PC décide à partir du prochain stream ; celui-ci garde son débit.</string>
     <string name="overlay_health_good">Stream fluide</string>
-    <string name="overlay_health_fair">Stream en difficulté</string>
-    <string name="overlay_health_poor">Stream médiocre</string>
+    <string name="overlay_health_fair">Stream moyen</string>
+    <string name="overlay_health_poor">Stream en difficulté</string>
     <string name="overlay_health_unknown">Démarrage du stream</string>
     <string name="stream_section_input">Saisie</string>
     <string name="stream_section_display">Affichage</string>
