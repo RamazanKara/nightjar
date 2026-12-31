@@ -539,11 +539,10 @@ impl Forwarder {
             let mut table = self.inner.table();
             match table.active(request_id) {
                 Some(entry) if entry.attachment.busid == device.describe().busid => {
-                    entry.token.take().map(|token| {
+                    entry.token.take().inspect(|_| {
                         entry.given_back =
                             Some(std::mem::replace(&mut entry.device, device.clone()));
                         entry.attachment.phase = Phase::Opening;
-                        token
                     })
                 }
                 _ => None,
