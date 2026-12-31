@@ -359,7 +359,7 @@ impl Launcher {
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
             let home_action = matches!(self.screen, Screen::Home)
                 && ctx.memory(|m| {
-                    ["hero-play", "hero-retry", "hero-options"]
+                    super::home::STAGE
                         .iter()
                         .any(|key| m.has_focus(Id::unique(*key)))
                 });
@@ -387,6 +387,7 @@ impl Launcher {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(play.into());
             }
+            self.walk.bar = self.tv && hidden;
             if self.tv
                 && hidden
                 && !ctx.memory(|m| m.has_focus(Place::Games.id()))
@@ -406,6 +407,7 @@ impl Launcher {
                     })
                 }
             {
+                self.walk.bar = false;
                 return;
             }
         }

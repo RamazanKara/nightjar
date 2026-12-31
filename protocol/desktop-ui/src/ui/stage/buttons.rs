@@ -37,6 +37,9 @@ pub(in crate::ui) struct Round {
 const WORD_GAP: f32 = 12.0;
 const WORD_LINE: f32 = 20.0;
 
+/// Between a round Play and the first button beside it.
+const ROUND_GAP: f32 = 28.0;
+
 const LEAST_GAP: f32 = 4.0;
 
 /// Between a stage's buttons. A look's ring may be wider than Nightjar's own.
@@ -93,7 +96,7 @@ impl Round {
     pub(super) fn new(play: f32, below: bool, count: usize, width: f32) -> Self {
         let step = Size::STAGE.height + action_gap();
         // The side with more of them decides: Play stands in the middle.
-        let side = count.div_ceil(2) as f32 * step;
+        let side = count.div_ceil(2) as f32 * step + ROUND_GAP - action_gap();
         Self {
             play,
             below: count > 0 && (below || play + 2.0 * side > width),
@@ -139,9 +142,27 @@ impl Placed {
         });
     }
 
-    /// Where the word under a round Play starts.
-    pub(in crate::ui) fn word_top(&self) -> f32 {
-        self.actions.top() + self.round.map_or(0.0, |round| round.play) + WORD_GAP
+    /// Whether the buttons beside a round Play say their names under them, as Play does.
+    pub(in crate::ui) fn names_sides(&self) -> bool {
+        self.round.is_some_and(|round| !round.below)
+    }
+
+    /// `words` under `button`, in the line under a round Play.
+    pub(in crate::ui) fn say(&self, ui: &Ui, button: Rect, words: &str) {
+        let Some(round) = self.round else {
+            return;
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            words.to_owned(),
+            semibold(16.0),
+            Color32::WHITE,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width(self.actions.width());
+        let word = ui.painter().layout_job(job);
+        let most = (self.actions.right() - word.size().x).max(self.actions.left());
+        let x = (button.center().x - word.size().x / 2.0).clamp(self.actions.left(), most);
+        let y = self.actions.top() + round.play + WORD_GAP;
+        ui.painter().galley(pos2(x, y), word, Color32::WHITE);
     }
 
     /// Where Play stands, and each of the others.
@@ -163,10 +184,10 @@ impl Placed {
                     let at = pos2(left + n as f32 * step, room.bottom() - height);
                     return Rect::from_min_size(at, vec2(icon, height));
                 } else if n < before {
-                    let x = play.left() - (before - n) as f32 * step;
+                    let x = play.left() - ROUND_GAP + gap - (before - n) as f32 * step;
                     pos2(x, play.center().y - height * 0.5)
                 } else {
-                    let x = play.right() + gap + (n - before) as f32 * step;
+                    let x = play.right() + ROUND_GAP + (n - before) as f32 * step;
                     pos2(x, play.center().y - height * 0.5)
                 };
                 Rect::from_min_size(at, Vec2::splat(height))

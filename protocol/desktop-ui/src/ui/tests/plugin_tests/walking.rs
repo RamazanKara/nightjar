@@ -408,3 +408,87 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
         assert_ne!(focused, Some(Id::unique("game-star")), "{size:?}");
     }
 }
+
+/// On a TV the first row stands whole under Showcase's stage, over the hints: Down and Up move nothing.
+#[test]
+fn plugin_showcase_keeps_its_stage_when_the_focus_goes_to_the_first_row() {
+    for (form, size) in [("tv", [960., 540.]), ("desktop", [1280., 800.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        focus(&mut f, "hero-play");
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        for key in [Key::ArrowDown, Key::ArrowRight, Key::ArrowRight] {
+            pad_press(&mut f, key);
+            rest(&mut f);
+            assert!(at(&f).contains(':'), "{form}: {}", at(&f));
+            assert_eq!(f.l.page_scrolled, 0., "{form}: at {}", at(&f));
+            assert_eq!(part(&f, "hero-play"), Some(play), "{form}");
+        }
+        let id = f.ctx.memory(|m| m.focused()).unwrap();
+        let card = f.ctx.read_response(id).unwrap().rect;
+        let foot = f.size.y - crate::ui::frame::planned_foot(&f.ctx);
+        assert!(card.bottom() <= foot, "{form}: {card:?} over {foot}");
+    }
+}
+
+/// A TV and a finger start on Play, a keyboard on the first game.
+#[test]
+fn plugin_showcase_starts_on_play_or_on_the_first_game() {
+    for (form, size, game) in [
+        ("tv", [960., 540.], false),
+        ("desktop", [1280., 800.], true),
+        ("desktop", [1920., 1080.], true),
+        // The first row does not stand whole there.
+        ("desktop", [852., 393.], false),
+    ] {
+        let f = keys(form, size, "showcase", "en", false);
+        assert_eq!(at(&f).contains(':'), game, "{form} {size:?}: {}", at(&f));
+        assert_eq!(f.l.page_scrolled, 0., "{form} {size:?}");
+    }
+}
+
+/// Favourite and Options stand on both sides of Play, and the one with the focus says its name under it.
+#[test]
+fn plugin_showcase_has_favourite_and_options_beside_play_with_their_names() {
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("phone", [402., 874.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        let ids = ["hero-star", "hero-play", "hero-options"];
+        let [star, play, options] = ids.map(|id| part(&f, id).unwrap());
+        assert!(star.right() < play.left() && play.right() < options.left());
+        for (id, says) in ids
+            .into_iter()
+            .zip(["Add to favourites", "Resume", "Options"])
+        {
+            focus(&mut f, id);
+            f.settle();
+            let button = part(&f, id).unwrap();
+            let under = f.placed.iter().any(|(text, at, _)| {
+                text == says
+                    && at.top() >= play.bottom()
+                    && at.top() < play.bottom() + 30.
+                    && (at.center().x - button.center().x).abs() < 1.
+            });
+            assert!(under, "{form}: no {says} under {id}, {:?}", f.drawn);
+        }
+        focus(&mut f, "hero-star");
+        let sent = f.press(Key::Enter);
+        assert!(
+            sent.iter()
+                .any(|c| matches!(c, Command::ToggleFavourite(_))),
+            "{form}: Favourite does nothing"
+        );
+    }
+}
+
+/// About four wide cards stand beside each other in a window, however wide it is.
+#[test]
+fn plugin_showcase_has_four_cards_in_a_window() {
+    for size in [[1280., 800.], [1920., 1080.], [2560., 1440.]] {
+        let f = page("desktop", size, "showcase", "en", false);
+        assert_eq!(f.l.look_cells(&f.ctx).unwrap().columns, 4, "{size:?}");
+    }
+}

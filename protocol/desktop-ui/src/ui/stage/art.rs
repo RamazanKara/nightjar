@@ -34,7 +34,7 @@ pub(in crate::ui) struct Sharp {
 
 /// Where the part of wide art stands that matters most, as shares of it.
 const FOCUS_WIDE: Vec2 = vec2(0.5, 0.42);
-const FOCUS_UPRIGHT: Vec2 = vec2(0.74, 0.5);
+pub(super) const FOCUS_UPRIGHT: Vec2 = vec2(0.74, 0.5);
 /// The least of a wide window the sharp art takes, and how much of its own width its start edge fades in
 /// over.
 const ART_SHARE: f32 = 0.8;
@@ -84,7 +84,7 @@ fn wash_alpha(tile: bool) -> f32 {
 }
 
 /// The part of art of size `art` that fills `size` without stretching it, held at `focus`.
-fn fill_uv(art: Vec2, size: Vec2, focus: Vec2) -> Rect {
+pub(super) fn fill_uv(art: Vec2, size: Vec2, focus: Vec2) -> Rect {
     let part = cover_uv(art, size).size();
     let free = Vec2::splat(1.0) - part;
     Rect::from_min_size((free * focus).to_pos2(), part)

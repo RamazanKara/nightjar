@@ -14,7 +14,7 @@ pub mod tip_flow;
 mod walk;
 #[cfg(test)]
 pub(super) use hero::placed;
-pub(super) use hero::{Follow, Known, MainAction, game_lines, live_running, unix_now};
+pub(super) use hero::{Follow, Known, MainAction, STAGE, game_lines, live_running, unix_now};
 use shelves::Heading;
 pub(super) use shelves::cover_width;
 pub(super) use walk::Walk;
@@ -389,7 +389,7 @@ impl Launcher {
         // Under a line at the foot are the destinations.
         let docked = frame::dock(ui.ctx()) > 0.0;
         let on_stage = !docked
-            && ["hero-play", "hero-retry", "hero-options"]
+            && hero::STAGE
                 .iter()
                 .any(|id| ui.memory(|m| m.has_focus(Id::unique(id))));
         if (on_stage || std::mem::take(&mut self.leaves_card))
@@ -652,6 +652,7 @@ impl Launcher {
         let before = self.focused_key.clone();
         let id = Id::unique(("shelf", heading.key));
         let (name, leads) = (heading.key, self.leads());
+        let under_stage = leads && self.walk.staged;
         self.walk_heading(ui, name, heading.view, leads);
         self.shelf_heading(ui, heading, gap);
         let list = self.plugins.look.is_some()
@@ -737,7 +738,7 @@ impl Launcher {
                 self.follow.swiped = items.get(whole).map(|item| item.key.clone());
                 ui.ctx().request_repaint();
             }
-            self.follow_shelf(ui, before.as_deref(), row.with_min_y(top));
+            self.follow_shelf(ui, before.as_deref(), row.with_min_y(top), under_stage);
         }
         // The focus moves to the next favourite (else the one before), not back to the top.
         if let Some(n) = unstarred {
