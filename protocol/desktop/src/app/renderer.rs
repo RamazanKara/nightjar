@@ -2030,7 +2030,7 @@ mod device_loss_tests {
     /// comes back does not pass `switch_for_stream`.
     #[test]
     fn a_renderer_made_after_a_loss_has_the_screens_hdr() {
-        let source = include_str!("renderer.rs");
+        let source = include_str!("renderer.rs").replace("\r\n", "\n");
         let recover = &source[source.find("cfg(windows)]\n    pub(crate) fn recover_renderer(").unwrap()..];
         let follow = recover.find("sdl::refollow_screen_hdr(").unwrap();
         assert!(follow < recover.find("sdl::remake_renderer(").unwrap());
