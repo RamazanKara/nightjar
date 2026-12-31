@@ -730,6 +730,7 @@ mod tests {
                 Ok(Some(Launched {
                     game_target: None,
                     targeted_quit: false,
+                    desktop: false,
                     stream_address: None,
                     rtsp_session_url: Some("rtsp://127.0.0.1".into()),
                     warning: None,

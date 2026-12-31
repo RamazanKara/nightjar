@@ -4,14 +4,15 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
 import com.limelight.R;
 
 /**
- * The stream's floating menu button: a round glass button that opens the stream menu with one tap and moves
- * when dragged, as the microphone button does. Off unless its setting is on. Where it sits is kept as a
+ * The stream's floating menu button: Nightjar's bird on a round glass button that opens the stream menu with one
+ * tap and moves when dragged, as the microphone button does. Off unless its setting is on. Where it sits is kept as a
  * fraction of the stream, in its own preferences file, so it survives rotations and new sessions.
  */
 @SuppressLint("ViewConstructor") // Created by Game for the stream.
@@ -25,15 +26,19 @@ public final class MenuButton extends FloatingStreamButton {
     }
 
     static final String PREFS = "menu_button";
+    /** How wide the bird stands in the button, as a part of it; the desktop's button has the same. */
+    private static final float MARK = .62f;
 
     private final Host host;
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Drawable bird;
 
     public MenuButton(Context context, Host host) {
         super(context, PREFS);
         this.host = host;
-        ink.setStyle(Paint.Style.STROKE);
-        ink.setStrokeCap(Paint.Cap.ROUND);
+        bird = context.getDrawable(R.drawable.ic_home_nightjar);
+        rim.setStyle(Paint.Style.STROKE);
+        rim.setColor(0x59FFFFFF);
         setContentDescription(context.getString(R.string.stream_menu_settings));
         setVisibility(GONE);
     }
@@ -69,16 +74,13 @@ public final class MenuButton extends FloatingStreamButton {
     protected void onDraw(Canvas canvas) {
         float size = Math.min(getWidth(), getHeight()), r = size / 2;
         float stroke = 1.5f * density;
-        fill.setColor(isPressed() ? 0xB3000000 : 0x8C000000);
+        fill.setColor(isPressed() ? 0xB3000000 : 0x7A000000);
         canvas.drawCircle(r, r, r - stroke / 2, fill);
-        ink.setStrokeWidth(stroke);
-        ink.setColor(0x66FFFFFF);
-        canvas.drawCircle(r, r, r - stroke / 2, ink);
-        // Three lines, the menu's sign.
-        ink.setStrokeWidth(2 * density);
-        ink.setColor(0xF2FFFFFF);
-        float half = size * .18f, gap = size * .13f;
-        for (int line = -1; line <= 1; line++) canvas.drawLine(r - half, r + line * gap, r + half, r + line * gap, ink);
+        rim.setStrokeWidth(stroke);
+        canvas.drawCircle(r, r, r - stroke / 2, rim);
+        int from = Math.round(r - r * MARK), to = Math.round(r + r * MARK);
+        bird.setBounds(from, from, to, to);
+        bird.draw(canvas);
     }
 
     @Override

@@ -1,8 +1,10 @@
 //! Where the Control Center's surfaces stand: the row low in the middle of the window over the game, a sheet
-//! across the bottom of an upright phone, and the panel of a page at the right, as high as its page. What a
-//! device keeps at its edges stays clear, as does the edge of a TV's picture.
+//! across the bottom of an upright phone, and the panel of a page at the right, as high as its page. Opened
+//! from the round button over the stream, all of them drop down from it instead. What a device keeps at its
+//! edges stays clear, as does the edge of a TV's picture.
 
-use egui::{Context, Rect, pos2, vec2};
+use egui::{Context, Id, Rect, pos2, vec2};
+use nightjar_policy::control_center::dropdown::{Area, Dropdown, dropdown};
 use nightjar_policy::control_center::{self as model, Placement};
 use nightjar_policy::viewport_scale::FormFactor;
 
@@ -18,10 +20,12 @@ const TV_MARGIN: egui::Vec2 = vec2(tokens::LAYOUT_SAFE_TV, 27.0);
 /// A window lower than this takes the compact measures: TVs and handhelds.
 pub(super) const COMPACT_HEIGHT: f32 = 600.0;
 /// The panel's width; a narrower window gives it all it has.
-const PANEL_W: f32 = tokens::SIZE_CONTROL_CENTER_WIDTH;
+pub(super) const PANEL_W: f32 = tokens::SIZE_CONTROL_CENTER_WIDTH;
 /// The part of the window's height the panel takes at most, and what it may take of a low one.
 const PART: f32 = 0.72;
 const LOW: f32 = 440.0;
+/// The least height of a menu at the round button with all of its tiles.
+const LEAST_MENU: f32 = 312.0;
 
 /// Where a page's panel is in a window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,6 +48,8 @@ pub(super) struct Room {
     pub placement: Placement,
     pub form: FormFactor,
     pub compact: bool,
+    /// The round button opened the Control Center: its surfaces drop from it.
+    pub dropped: Option<Dropdown>,
 }
 
 impl Room {
@@ -66,7 +72,71 @@ impl Room {
             placement,
             form,
             compact: area.height() < COMPACT_HEIGHT,
+            dropped: None,
         }
+    }
+
+    /// The part of the room that a menu dropped from `button` has.
+    fn dropped_from(self, button: Rect) -> Self {
+        let area = |rect: Rect| Area {
+            left: rect.left(),
+            top: rect.top(),
+            right: rect.right(),
+            bottom: rect.bottom(),
+        };
+        let dropped = dropdown(area(self.rect), area(button), PANEL_W);
+        Self {
+            rect: rect_of(dropped.area),
+            placement: Placement::Dock,
+            dropped: Some(dropped),
+            ..self
+        }
+    }
+
+    /// The surface stands under the button that opened it: what belongs to it goes below, not above.
+    pub fn hangs(&self) -> bool {
+        self.dropped.is_some_and(|dropped| !dropped.upward)
+    }
+
+    /// The room of a menu at the round button with `notes` points kept free at its far end. A window too low
+    /// for both has them beside the menu, which keeps all of it.
+    pub fn keeping(self, notes: f32) -> Self {
+        let Some(mut dropped) = self.dropped else {
+            return self;
+        };
+        if dropped.area.height() - notes < LEAST_MENU {
+            return self;
+        }
+        if dropped.upward {
+            dropped.area.top += notes;
+        } else {
+            dropped.area.bottom -= notes;
+        }
+        Self {
+            rect: rect_of(dropped.area),
+            dropped: Some(dropped),
+            ..self
+        }
+    }
+
+    /// How wide a sheet gets that is `usual` wide elsewhere: dropped from the button, as wide as the pages.
+    pub fn sheet_width(&self, usual: f32) -> f32 {
+        if self.dropped.is_some() {
+            PANEL_W
+        } else {
+            usual
+        }
+    }
+
+    /// Where a surface of `size` stands, on whole points: at the button that opened the Control Center, else
+    /// low in the middle.
+    pub fn stand(&self, size: egui::Vec2) -> Rect {
+        if let Some(dropped) = self.dropped {
+            let at = rect_of(dropped.place(size.x, size.y));
+            return Rect::from_min_size(at.min.round(), size);
+        }
+        let left = (self.rect.center().x - size.x / 2.0).round();
+        Rect::from_min_size(pos2(left, self.rect.bottom() - size.y), size)
     }
 
     pub fn tv(&self) -> bool {
@@ -95,7 +165,10 @@ impl Room {
             Placement::Sheet => self.rect.width(),
         };
         let size = vec2(width, height.map_or(most, |height| height.min(most)));
-        let panel = Rect::from_min_max(self.rect.max - size, self.rect.max);
+        let panel = match self.dropped {
+            Some(_) => self.stand(size),
+            None => Rect::from_min_max(self.rect.max - size, self.rect.max),
+        };
         let pad = match self.compact {
             true => vec2(space::L, 14.0),
             false => vec2(space::L, space::L),
@@ -107,6 +180,19 @@ impl Room {
             compact: self.compact,
         }
     }
+}
+
+fn rect_of(area: Area) -> Rect {
+    Rect::from_min_max(pos2(area.left, area.top), pos2(area.right, area.bottom))
+}
+
+fn button_id() -> Id {
+    Id::unique("control-center-button")
+}
+
+/// The round button the surfaces of this frame drop from.
+pub(super) fn drop_from(ctx: &Context, button: Option<Rect>) {
+    ctx.data_mut(|d| d.insert_temp(button_id(), button));
 }
 
 /// The panel at its highest in a desktop window.
@@ -146,16 +232,13 @@ pub(super) fn room(ctx: &Context) -> Room {
         })
     });
     let (area, safe) = pane.unwrap_or((screen, safe));
-    Room::of(area, form, safe)
+    let room = Room::of(area, form, safe);
+    match ctx.data(|d| d.get_temp::<Option<Rect>>(button_id())) {
+        Some(Some(button)) => room.dropped_from(button),
+        _ => room,
+    }
 }
 
 pub(super) fn placed(ctx: &Context, height: Option<f32>) -> Geometry {
     room(ctx).panel(height)
-}
-
-/// `size` low in the middle of `room`, on whole points.
-pub(super) fn low(room: &Room, size: egui::Vec2) -> Rect {
-    let left = (room.rect.center().x - size.x / 2.0).round();
-    let min = pos2(left, room.rect.bottom() - size.y);
-    Rect::from_min_size(min, size)
 }

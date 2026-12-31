@@ -19,6 +19,7 @@ use super::kinds::{
     SHORTCUTS, each_hosts_settings,
 };
 use super::{HostRecord, Identity, Profile, Profiles, ScanUntrusted, Settings};
+use crate::menu_button_place::MenuButtonPlace;
 use crate::notify_internet_enabled;
 pub use crate::{downloads_dir, register_internet_hook};
 pub use nightjar_policy::console::{
@@ -1122,9 +1123,9 @@ impl Store {
         self.write(&self.dir.join("window.json"), placement)
     }
 
-    /// Where the player left the magnifier; None before its first use or when it doesn't read.
-    pub fn magnifier(&self) -> Option<nightjar_policy::magnifier::Saved> {
-        let path = self.dir.join("magnifier.json");
+    /// What `name` holds; None when there is no such file yet or it doesn't read.
+    fn read_or_none<T: for<'de> Deserialize<'de>>(&self, name: &str) -> Option<T> {
+        let path = self.dir.join(name);
         let text = match read_text(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
@@ -1138,8 +1139,23 @@ impl Store {
             .ok()
     }
 
+    /// Where the player left the magnifier; None before its first use or when it doesn't read.
+    pub fn magnifier(&self) -> Option<nightjar_policy::magnifier::Saved> {
+        self.read_or_none("magnifier.json")
+    }
+
     pub fn save_magnifier(&self, saved: &nightjar_policy::magnifier::Saved) -> std::io::Result<()> {
         self.write(&self.dir.join("magnifier.json"), saved)
+    }
+
+    /// Where the player left the on-screen menu button; None until it is moved or when it doesn't
+    /// read.
+    pub fn menu_button_place(&self) -> Option<MenuButtonPlace> {
+        self.read_or_none("menu_button.json")
+    }
+
+    pub fn save_menu_button_place(&self, place: &MenuButtonPlace) -> std::io::Result<()> {
+        self.write(&self.dir.join("menu_button.json"), place)
     }
 
     pub fn save_shortcuts(&self, shortcuts: &crate::shortcuts::Shortcuts) -> std::io::Result<()> {
@@ -1854,6 +1870,22 @@ mod tests {
         scanner.join().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_menu_buttons_place_comes_back_and_a_broken_file_does_not_stop_it() {
+        let dir = std::env::temp_dir().join(format!("nightjar-menu-button-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::at(dir.clone()).unwrap();
+        assert_eq!(store.menu_button_place(), None, "never moved");
+        let left = MenuButtonPlace { x: 0.0, y: 0.62 };
+        store.save_menu_button_place(&left).unwrap();
+        assert_eq!(store.menu_button_place(), Some(left));
+        std::fs::write(dir.join("menu_button.json"), "{").unwrap();
+        assert_eq!(store.menu_button_place(), None);
+        store.save_menu_button_place(&left).unwrap();
+        assert_eq!(store.menu_button_place(), Some(left));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,0 +1,5 @@
+<!-- Opened with the round button over the stream, the Control Center comes down from it a little as it fades in. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@android:interpolator/linear_out_slow_in">
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="@integer/nj_motion_fade_ms" />
+    <translate android:fromYDelta="-2%" android:toYDelta="0" android:duration="@integer/nj_motion_fade_ms" />
+</set>

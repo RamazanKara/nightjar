@@ -97,6 +97,7 @@ mod tests {
             hdr_supported: false,
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control: AppControl::None,
             monitor_resume: false,
         }

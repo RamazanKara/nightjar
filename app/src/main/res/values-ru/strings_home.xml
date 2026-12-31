@@ -10,6 +10,8 @@
     <string name="pc_menu_quit_game">Закрыть %1$s</string>
     <string name="pc_settings_wake_needs_mac">Подключитесь к включённому компьютеру и проверьте на нём настройки Wake-on-LAN.</string>
     <string name="host_wake_needs_mac">Подключитесь к включённому компьютеру, чтобы Nightjar мог получить адрес для пробуждения.</string>
+    <string name="pc_menu_end_session">Завершить сеанс</string>
+    <string name="pc_menu_end_session_confirm">Завершить сеанс на ПК?\nОткрытые программы продолжат работать на ПК.</string>
     <string name="first_run_none">ПК пока не найден</string>
     <string name="first_run_step_app">На ПК с играми откройте rubylight.de и установите Rubylight. Это бесплатно. Apollo, Sunshine и Vibepollo тоже подойдут.</string>
     <string name="first_run_step_router">Подключите ПК и это устройство к одному роутеру, кабелем или по Wi-Fi.</string>

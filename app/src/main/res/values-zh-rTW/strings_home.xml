@@ -10,6 +10,8 @@
     <string name="pc_menu_quit_game">結束 %1$s</string>
     <string name="pc_settings_wake_needs_mac">請在電腦開機時連線一次，然後檢查電腦上的 Wake-on-LAN 設定。</string>
     <string name="host_wake_needs_mac">在電腦開機時連線，讓 Nightjar 取得喚醒位址。</string>
+    <string name="pc_menu_end_session">結束工作階段</string>
+    <string name="pc_menu_end_session_confirm">要結束電腦上的工作階段嗎？\n你開啟的程式仍在電腦上執行。</string>
     <string name="first_run_none">尚未找到電腦</string>
     <string name="first_run_step_app">在裝有遊戲的電腦上開啟 rubylight.de，安裝免費的 Rubylight。也可以使用 Apollo、Sunshine 或 Vibepollo。</string>
     <string name="first_run_step_router">用網路線或 Wi-Fi 將電腦和這部裝置連上同一個路由器。</string>

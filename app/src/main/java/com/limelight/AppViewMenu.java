@@ -92,7 +92,7 @@ final class AppViewMenu {
                     R.drawable.ic_play, view.getString(R.string.applist_menu_resume));
             if (view.computer.canQuitGame()) {
                 addAppAction(sheet, selectedApp, selectedView, QUIT_ID,
-                        R.drawable.ic_stop, view.getString(R.string.applist_menu_quit));
+                        R.drawable.ic_stop, view.getString(GameAction.quitLabel(view.computer)));
             }
         } else if (view.hostRunningGame && canLaunch) {
             AppView.AppObject running = view.runningApp();
@@ -113,7 +113,9 @@ final class AppViewMenu {
         }
         addSmallStreamInputOnlyAction(sheet, selectedApp);
         addProfileAction(sheet);
-        if (LaunchPolicy.offersQuitOnLeave(canLaunch, selectedApp.app.getControl(), selectedApp.app.getRole())) {
+        if (LaunchPolicy.offersQuitOnLeave(canLaunch, selectedApp.app.getControl(), selectedApp.app.getRole(),
+                selectedApp.app.isDesktop(), AppQuitOnLeave.isEnabled(view, view.uuidString,
+                        selectedApp.app.getAppUuid(), selectedApp.app.getAppId()))) {
             addQuitOnLeaveAction(sheet, selectedApp);
         }
         if (selectedApp.app.getControl() == NvApp.Control.NONE || selectedApp.app.getControl() == NvApp.Control.MONITOR ||
@@ -321,7 +323,8 @@ final class AppViewMenu {
 
             case QUIT_ID:
                 // Display a confirmation dialog first
-                UiHelper.displayQuitConfirmationDialog(view, () -> {
+                UiHelper.displayQuitConfirmationDialog(view, GameAction.quitQuestion(view.computer),
+                        GameAction.quitLabel(view.computer), () -> {
                     if (!choice.ready(true)) return;
                     if (!choice.shown.sameQuit(view.computer, choice.selected)) {
                         GameAction.say(view, R.string.library_replace_changed);

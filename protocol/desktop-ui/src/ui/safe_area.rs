@@ -411,8 +411,7 @@ pub fn classify_form_factor(
     if !is_ios {
         return FormFactor::Desktop;
     }
-    let short_edge = width_pt.min(height_pt);
-    if is_pad || short_edge >= 600.0 {
+    if is_pad || !nightjar_policy::viewport_scale::is_phone(width_pt, height_pt) {
         FormFactor::Desktop
     } else {
         FormFactor::Phone

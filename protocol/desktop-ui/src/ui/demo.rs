@@ -157,6 +157,7 @@ pub fn fill(hosts: &mut Hosts, launcher: &mut Launcher, ctx: &egui::Context) {
             uuid: g.install_id.clone(),
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control: AppControl::None,
             monitor_resume: false,
         })

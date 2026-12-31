@@ -1515,6 +1515,7 @@ mod tests {
             uuid: uuid.into(),
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control: nightjar_core::http::AppControl::None,
             monitor_resume: false,
         };

@@ -52,6 +52,32 @@ public class StreamMenuNavigationTest {
         }
     }
 
+    /** The PC's desktop has no game to quit: Leave is the one way out, in the danger ink and with its own words. */
+    @Test
+    public void theDesktopHasLeaveAsItsOneDestructiveExit() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            activity.setTheme(R.style.StreamTheme);
+            StreamMenu.Options state = options("rubylight-serverinfo.xml", NvApp.Role.STREAM);
+            state.gameQuitTarget = com.limelight.nvstream.http.TestHosts
+                    .desktopTarget("73.73234ea1-70ad-4b79-b664-bdc2bd42bdf1.0").gameQuitTarget();
+            assertTrue(state.leavesDesktop());
+            for (boolean hostControl : new boolean[] {false, true}) {
+                state.nativeHostControl = hostControl;
+                StreamMenu menu = new StreamMenu(activity, () -> state, item -> { });
+                menu.show();
+                assertEquals(activity.getString(R.string.stream_disconnect), menu.row(DISCONNECT).getText().toString());
+                assertNull(menu.row(QUIT_GAME));
+                assertNull(menu.row(CLOSE_GAME));
+                for (List<StreamMenu.Entry> page : List.of(StreamMenu.mainPage(state), StreamMenu.nativePage(state))) {
+                    assertTrue(page.stream().anyMatch(entry -> entry.item == DISCONNECT && entry.destructive
+                            && entry.label == R.string.stream_disconnect));
+                    assertTrue(page.stream().noneMatch(entry -> entry.item == QUIT_GAME || entry.item == CLOSE_GAME));
+                }
+            }
+        }
+    }
+
     /** As desktop Nightjar's: the game over the stream's mode from the shared model, the PC while the mode is unknown. */
     @Test
     public void theHeaderNamesTheGameOverTheStreamsMode() {

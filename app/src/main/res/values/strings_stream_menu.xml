@@ -74,8 +74,8 @@
     <string name="stream_menu_button_show">Show menu button</string>
     <string name="stream_menu_button_hide">Hide menu button</string>
     <string name="stream_menu_settings">Control Center</string>
-    <string name="title_floating_menu_button">Floating menu button</string>
-    <string name="summary_floating_menu_button">Show a draggable on-screen button that opens the Control Center with one tap.</string>
+    <string name="title_floating_menu_button">On-screen menu button</string>
+    <string name="summary_floating_menu_button">Puts a round button over the stream. Tap it to open the Control Center; drag it to move it.</string>
     <!-- A stream menu tile's short name, the same on desktop Nightjar (nightjar-policy's stream_menu::label); two lines at most in a compact tile. -->
     <string name="stream_tile_keyboard">Keyboard</string>
     <string name="stream_tile_pc_keyboard">PC keyboard</string>
@@ -199,5 +199,7 @@
     <string name="stream_privacy_curtain_count">Monitors covered %1$d/%2$d</string>
     <string name="stream_privacy_curtain_dismissed">Dismissed on the PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Coverage unconfirmed</string>
+    <string name="stream_programs_keep_running">Your open programs keep running on the PC.</string>
+    <string name="stream_end_session_desktop_confirm">Leave and restore the PC?\nThe PC gets its screen and sound back. Your open programs keep running there.</string>
     <string name="stream_menu_hint_first">For the menu or to leave, %1$s.</string>
 </resources>

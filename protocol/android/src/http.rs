@@ -422,6 +422,7 @@ fn app_json(app: &App) -> Value {
         "uuid": app.uuid,
         "host_index": app.host_index,
         "art_version": app.art_version,
+        "desktop": app.desktop,
         "control": control,
         "monitor_resume": app.monitor_resume,
     })

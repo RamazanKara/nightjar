@@ -11,7 +11,7 @@ use super::super::control_center_cards::{inks, line_icon};
 use super::super::{Icon as Line, design_tokens as tokens, feedback_hook, lift_shapes, space};
 use super::geometry::{self, Room};
 use super::pill::Vitals;
-use super::row::{GAP, Row, above};
+use super::row::{GAP, Row, above, notes};
 use super::tile::{self, Under, button, button_width, centred};
 use super::{Frame, Press, RADIUS, Shown, State, ctrl_tab, stage, steer, surface, triggers};
 use crate::glyphs::{self, Piece};
@@ -155,7 +155,7 @@ fn strip(ui: &Ui, room: &Room, tuning: &Tuning<'_>, hints: Option<f32>) -> Optio
             return None;
         }
     }
-    let bar = geometry::low(room, vec2(width, high + 2.0 * pad));
+    let bar = room.stand(vec2(width, high + 2.0 * pad));
     let inside = bar.shrink(pad);
     let mut x = inside.left();
     let mut place = |width: f32| {
@@ -192,18 +192,18 @@ fn strip(ui: &Ui, room: &Room, tuning: &Tuning<'_>, hints: Option<f32>) -> Optio
     })
 }
 
-/// The same in lines on the sheet of an upright phone.
+/// The same in lines on the sheet of an upright phone, and in the menu under the round button.
 fn sheet(ui: &Ui, room: &Room, tuning: &Tuning<'_>) -> Layout {
     let pad = space::M;
     let least = room.target();
-    let width = room.rect.width().min(SHEET_W).floor();
+    let width = room.rect.width().min(room.sheet_width(SHEET_W)).floor();
     let named = if tuning.settings.len() > 1 {
         CONTROL_H + GAP
     } else {
         0.0
     };
     let high = 2.0 * pad + least + GAP + named + CONTROL_H + GAP + least;
-    let bar = geometry::low(room, vec2(width, high));
+    let bar = room.stand(vec2(width, high));
     let inside = bar.shrink(pad);
     let line = |from: f32, high: f32| {
         Rect::from_min_size(pos2(inside.left(), from), vec2(inside.width(), high))
@@ -306,11 +306,12 @@ pub fn line(
             let widest = each.map(|hint| glyphs::width(ui, std::slice::from_ref(hint)));
             2.0 * (widest[0].max(widest[1]) + 2.0 * space::XS)
         });
+        let menu = room.keeping(notes(ui, frame, &room, tuning.notice));
         let plan = match room.placement {
-            Placement::Dock => strip(ui, &room, tuning, width),
-            Placement::Sheet => None,
+            Placement::Dock if room.dropped.is_none() => strip(ui, &room, tuning, width),
+            _ => None,
         }
-        .unwrap_or_else(|| sheet(ui, &room, tuning));
+        .unwrap_or_else(|| sheet(ui, &menu, tuning));
         surface(ui, plan.bar, RADIUS);
         let row = Row {
             notice: tuning.notice,

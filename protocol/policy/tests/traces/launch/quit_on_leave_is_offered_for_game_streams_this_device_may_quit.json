@@ -4,7 +4,9 @@
   "java": "com.limelight.LaunchTrace",
   "new": null,
   "calls": [
-    {"call": "offers_quit_on_leave", "args": [true, "none", "stream"], "expect": true},
-    {"call": "offers_quit_on_leave", "args": [false, "none", "stream"], "expect": false}
+    {"call": "offers_quit_on_leave", "args": [true, "none", "stream", false, false], "expect": true},
+    {"call": "offers_quit_on_leave", "args": [false, "none", "stream", false, false], "expect": false},
+    {"call": "offers_quit_on_leave", "args": [true, "none", "stream", true, false], "expect": false},
+    {"call": "offers_quit_on_leave", "args": [true, "none", "stream", true, true], "expect": true}
   ]
 }

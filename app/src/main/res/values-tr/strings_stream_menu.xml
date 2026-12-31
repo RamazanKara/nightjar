@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Menü düğmesini göster</string>
     <string name="stream_menu_button_hide">Menü düğmesini gizle</string>
     <string name="stream_menu_settings">Kontrol Merkezi</string>
-    <string name="title_floating_menu_button">Kayan menü düğmesi</string>
-    <string name="summary_floating_menu_button">Tek dokunuşla Kontrol Merkezini açan, sürüklenebilir bir ekran düğmesi gösterir.</string>
+    <string name="title_floating_menu_button">Ekrandaki menü düğmesi</string>
+    <string name="summary_floating_menu_button">Yayının üzerinde yuvarlak bir düğme gösterir. Dokunduğunuzda Kontrol Merkezi açılır; taşımak için sürükleyin.</string>
     <string name="stream_tile_keyboard">Klavye</string>
     <string name="stream_tile_pc_keyboard">Bilgisayar klavyesi</string>
     <string name="stream_tile_mouse">Fare</string>
@@ -178,5 +178,7 @@
     <string name="summary_control_center_favorites">En fazla yedi eylem ve kompakt düzen seçin. Kullanılamayan eylemler sonraki yayın için kayıtlı kalır.</string>
     <string name="stream_privacy_curtain_dismissed">Bilgisayarda kapatıldı.</string>
     <string name="stream_privacy_curtain_unconfirmed">Örtü doğrulanamadı</string>
+    <string name="stream_programs_keep_running">Açık programlarınız bilgisayarda çalışmaya devam eder.</string>
+    <string name="stream_end_session_desktop_confirm">Ayrılıp bilgisayar eski hâline getirilsin mi?\nPC ekranını ve sesini geri alır. Açık programlarınız orada çalışmaya devam eder.</string>
     <string name="stream_menu_hint_first">Menüyü açmak veya çıkmak için %1$s.</string>
 </resources>

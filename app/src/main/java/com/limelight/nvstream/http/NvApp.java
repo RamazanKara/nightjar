@@ -31,6 +31,7 @@ public class NvApp {
     private String storeId;
     private int hostIndex = Integer.MAX_VALUE;
     private String artVersion = "";
+    private boolean desktop;
     private boolean monitorResume;
     private boolean controlTiles = true;
     private boolean apolloApps = true;
@@ -232,6 +233,15 @@ public class NvApp {
 
     public String getArtVersion() {
         return artVersion;
+    }
+
+    public void setDesktop(boolean desktop) {
+        this.desktop = desktop;
+    }
+
+    /** The PC says the app starts nothing: a stream of it shows the desktop. An older PC says it of none. */
+    public boolean isDesktop() {
+        return desktop;
     }
 
     /** Shows what this app has without a choice, for the preview beside the choices. */

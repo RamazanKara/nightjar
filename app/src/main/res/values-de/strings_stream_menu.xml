@@ -62,8 +62,8 @@
     <string name="stream_menu_button_show">Menütaste einblenden</string>
     <string name="stream_menu_button_hide">Menütaste ausblenden</string>
     <string name="stream_menu_settings">Kontrollzentrum</string>
-    <string name="title_floating_menu_button">Schwebende Menütaste</string>
-    <string name="summary_floating_menu_button">Zeigt eine verschiebbare Schaltfläche, die das Kontrollzentrum per Fingertipp öffnet.</string>
+    <string name="title_floating_menu_button">Menütaste auf dem Bildschirm</string>
+    <string name="summary_floating_menu_button">Zeigt eine runde Taste über dem Stream. Tippe darauf, um das Kontrollzentrum zu öffnen; ziehe sie, um sie zu verschieben.</string>
     <string name="stream_tile_keyboard">Tastatur</string>
     <string name="stream_tile_pc_keyboard">PC-Tastatur</string>
     <string name="stream_tile_mouse">Maus</string>
@@ -181,5 +181,7 @@
     <string name="summary_control_center_favorites">Wähle bis zu sieben Aktionen und ein kompaktes Layout. Nicht verfügbare Aktionen bleiben für den nächsten Stream gespeichert.</string>
     <string name="stream_privacy_curtain_dismissed">Auf dem PC aufgehoben.</string>
     <string name="stream_privacy_curtain_unconfirmed">Abdeckung unbestätigt</string>
+    <string name="stream_programs_keep_running">Deine geöffneten Programme laufen auf dem PC weiter.</string>
+    <string name="stream_end_session_desktop_confirm">Verlassen und den PC wiederherstellen?\nDer PC bekommt Bildschirm und Ton zurück. Deine geöffneten Programme laufen dort weiter.</string>
     <string name="stream_menu_hint_first">Für das Menü oder zum Verlassen %1$s.</string>
 </resources>

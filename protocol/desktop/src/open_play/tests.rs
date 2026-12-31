@@ -1371,6 +1371,7 @@ fn launched_shortcut() -> (Run, Hosts, nightjar_policy::http::App) {
         uuid: "x".into(),
         hdr_supported: false,
         art_version: String::new(),
+        desktop: false,
         host_index: None,
         control: nightjar_policy::http::AppControl::None,
         monitor_resume: false,

@@ -17,6 +17,7 @@ pub(super) fn launch_plan() -> LaunchPlan {
             uuid: String::new(),
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control: nightjar_core::http::AppControl::None,
             monitor_resume: false,
         },

@@ -10,6 +10,8 @@
     <string name="pc_menu_quit_game">%1$s oyunundan çık</string>
     <string name="pc_settings_wake_needs_mac">Bilgisayar açıkken bağlanın, ardından bilgisayarda Wake-on-LAN ayarlarını kontrol edin.</string>
     <string name="host_wake_needs_mac">Nightjar’ın uyandırma adresini alabilmesi için bilgisayar açıkken bağlanın.</string>
+    <string name="pc_menu_end_session">Oturumu sonlandır</string>
+    <string name="pc_menu_end_session_confirm">PC\'deki oturum sonlandırılsın mı?\nAçık programlarınız bilgisayarda çalışmaya devam eder.</string>
     <string name="first_run_none">Henüz bilgisayar bulunamadı</string>
     <string name="first_run_step_app">Oyunlarınızın olduğu bilgisayarda rubylight.de adresini açıp Rubylight’ı kurun. Ücretsizdir. Apollo, Sunshine ve Vibepollo da olur.</string>
     <string name="first_run_step_router">Bilgisayarı ve bu cihazı kabloyla veya Wi-Fi ile aynı yönlendiriciye bağlayın.</string>

@@ -376,7 +376,16 @@ final class GameMenuActions {
         showStreamMenu(byController, null);
     }
 
+    /** The round button over the stream was tapped: the menu drops down from it, but on a phone. */
+    void showStreamMenuFromButton() {
+        showStreamMenu(false, null, game.menuButton);
+    }
+
     private void showStreamMenu(boolean byController, com.limelight.ui.StreamMenu.Item shortcut) {
+        showStreamMenu(byController, shortcut, null);
+    }
+
+    private void showStreamMenu(boolean byController, com.limelight.ui.StreamMenu.Item shortcut, View button) {
         if (game.streamRecovery.endHoldEarly()) return;
         // This side's controller plays on under a Control Center the other side drives: its menu buttons close it.
         if (byController && splitSide() != null && streamMenuOpen()) {
@@ -390,7 +399,7 @@ final class GameMenuActions {
         if (splitSide() != null && !splitSide().splitStage.ready()) {
             SplitStage stage = splitSide().splitStage;
             if (!stage.opening()) stage.with(() -> {
-                showStreamMenu(byController, shortcut);
+                showStreamMenu(byController, shortcut, button);
                 // The stream ended while the screen opened.
                 if (game.streamMenu == null && !stage.opening()) splitSide().split.panelStaysThere();
             });
@@ -414,6 +423,7 @@ final class GameMenuActions {
             if (page != null) streamMenuSheet.open(page);
             else streamMenuSheet.openQuality(shortcut);
         }
+        streamMenuSheet.sheet().dropFrom(button);
         streamMenuSheet.sheet().setMenuCombo(com.limelight.nvstream.jni.NightjarInputJni.menuComboMask(
                 game.prefConfig.gamepadMenuCombo, game.prefConfig.gamepadQuitCombo));
         showStreamDialog(streamMenuSheet.sheet());
@@ -475,7 +485,7 @@ final class GameMenuActions {
     private com.limelight.ui.StreamMenu.Options streamMenuOptions() {
         com.limelight.ui.StreamMenu.Options options = new com.limelight.ui.StreamMenu.Options(game.app.getRole(), game.conn.getHostDetails());
         options.gameQuitTarget = game.conn.gameQuitTarget();
-        options.disconnectQuits = quitsOnLeave();
+        options.disconnectQuits = asksToQuitOnLeave();
         options.appName = game.app.getAppName();
         options.cover = game.streamConnection.connectingCover();
         options.bitrateKbps = game.currentBitrate == 0 ? game.prefConfig.bitrate : game.currentBitrate;
@@ -895,7 +905,8 @@ final class GameMenuActions {
     }
 
     private void confirmEndHostSession() {
-        confirmHostExit(R.string.stream_end_session, R.string.stream_end_session_confirm, this::endHostSession);
+        confirmHostExit(R.string.stream_end_session, leavesDesktop() ? R.string.stream_end_session_desktop_confirm
+                : R.string.stream_end_session_confirm, this::endHostSession);
     }
 
     private void confirmUpdateHost() {
@@ -967,17 +978,17 @@ final class GameMenuActions {
     private void disconnectFromMenu() {
         // Re-evaluate the live policy after the animation, even if the rendered
         // row belonged to a menu opened before a connection change.
-        if (quitsOnLeave()) confirmDisconnect();
+        if (asksToQuitOnLeave()) confirmDisconnect();
         else leaveStream();
     }
 
     private void confirmDisconnect() {
-        if (quitsOnLeave()) {
+        if (asksToQuitOnLeave()) {
             confirmHostExit(R.string.stream_leave_and_quit, R.string.stream_leave_and_quit_confirm, this::leaveStream);
             return;
         }
         showStreamDialog(new NavigationDialogBuilder(game).startOnCancel().setTitle(R.string.stream_disconnect)
-                .setMessage(R.string.stream_disconnect_confirm).setNegativeButton(android.R.string.cancel, null)
+                .setMessage(leavesDesktop() ? R.string.stream_programs_keep_running : R.string.stream_disconnect_confirm).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.stream_disconnect, (prompt, which) -> game.streamMenuAction = this::disconnectFromMenu).create());
     }
 
@@ -1039,6 +1050,17 @@ final class GameMenuActions {
                 GameAdaptation.endHostAction(game, actionToken);
             }
         }, threadName).start();
+    }
+
+    /** The stream shows the PC's desktop: there is no game to quit, and no progress to lose. */
+    private boolean leavesDesktop() {
+        return game.app != null && game.app.getRole() == com.limelight.nvstream.http.NvApp.Role.STREAM && game.conn != null
+                && game.conn.gameQuitTarget().isDesktop();
+    }
+
+    /** Leave is called Quit game, and asks first: the game would close with it. */
+    boolean asksToQuitOnLeave() {
+        return quitsOnLeave() && !leavesDesktop();
     }
 
     boolean quitsOnLeave() {

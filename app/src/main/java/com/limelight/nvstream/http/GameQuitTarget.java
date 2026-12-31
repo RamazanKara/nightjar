@@ -10,20 +10,27 @@ import java.util.Objects;
  * A separate game has its own target. Only a legacy host may omit the target when quitting.
  */
 public final class GameQuitTarget {
-    public static final GameQuitTarget LEGACY = new GameQuitTarget(null, 0);
+    public static final GameQuitTarget LEGACY = new GameQuitTarget(null, 0, false);
 
     private final String target;
     private final int foregroundAppId;
+    private final boolean desktop;
 
-    private GameQuitTarget(String target, int foregroundAppId) {
+    private GameQuitTarget(String target, int foregroundAppId, boolean desktop) {
         this.target = target;
         this.foregroundAppId = foregroundAppId;
+        this.desktop = desktop;
     }
 
     static GameQuitTarget read(Json.Obj reply) {
         if (!reply.optBoolean("targeted_quit", false)) return LEGACY;
         return new GameQuitTarget(NvHttpJson.optNullString(reply, "game_quit_target"),
-                reply.optInt("game_quit_app_id", 0));
+                reply.optInt("game_quit_app_id", 0), reply.optBoolean("game_is_desktop", false));
+    }
+
+    /** The PC says that what runs is its desktop: no game closes with it. An older PC never says so. */
+    public boolean isDesktop() {
+        return desktop;
     }
 
     public boolean canQuit() {

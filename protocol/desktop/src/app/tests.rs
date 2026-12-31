@@ -1487,6 +1487,7 @@ fn join_running_target_resolves_without_loaded_apps_or_reported_running_game() {
         uuid: "GAME-UUID".into(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control: nightjar_core::http::AppControl::None,
         monitor_resume: false,
     };
@@ -1538,6 +1539,7 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
             uuid: String::new(),
             host_index: None,
             art_version: String::new(),
+            desktop: false,
             control: nightjar_core::http::AppControl::None,
             monitor_resume: false,
         },

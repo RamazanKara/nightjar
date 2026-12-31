@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Mostrar botão do menu</string>
     <string name="stream_menu_button_hide">Ocultar botão do menu</string>
     <string name="stream_menu_settings">Central de controle</string>
-    <string name="title_floating_menu_button">Botão de menu flutuante</string>
-    <string name="summary_floating_menu_button">Mostra um botão arrastável na tela que abre a Central de controle com um toque.</string>
+    <string name="title_floating_menu_button">Botão de menu na tela</string>
+    <string name="summary_floating_menu_button">Mostra um botão redondo sobre a transmissão. Toque nele para abrir a Central de controle; arraste para movê-lo.</string>
     <string name="stream_tile_keyboard">Teclado</string>
     <string name="stream_tile_pc_keyboard">Teclado de PC</string>
     <string name="stream_tile_mouse">Mouse</string>
@@ -178,5 +178,7 @@
     <string name="summary_control_center_favorites">Escolha até sete ações e um layout compacto. As ações indisponíveis ficam salvas para a próxima transmissão.</string>
     <string name="stream_privacy_curtain_dismissed">Desativada no PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Cobertura não confirmada</string>
+    <string name="stream_programs_keep_running">Seus programas abertos continuam em execução no PC.</string>
+    <string name="stream_end_session_desktop_confirm">Sair e restaurar o PC?\nO PC recupera a tela e o som. Seus programas abertos continuam em execução nele.</string>
     <string name="stream_menu_hint_first">Para abrir o menu ou sair, %1$s.</string>
 </resources>

@@ -350,6 +350,52 @@ fn a_game_only_another_device_may_quit_resumes_here_without_quit_game() {
     }
 }
 
+/// The PC's desktop closes no game, so the PC's menu and the game's end the session, and the question says so.
+#[test]
+fn a_desktop_left_running_ends_its_session_instead_of_quitting_a_game() {
+    let mut f = home_with_games(1);
+    let pc = &mut f.hosts.list[0];
+    let id = pc.id;
+    pc.native.library_live = true;
+    Arc::make_mut(pc.native.library.as_mut().unwrap()).games[0].running = true;
+    let mut info = quit_target(1000, &format!("1000.{RUN}"));
+    let mut fields = info.capabilities.evidence().unwrap().clone();
+    fields.game_is_desktop = true;
+    info.capabilities = nightjar_policy::http::HostCapabilities::from_evidence(fields);
+    pc.info = Some(info);
+    pc.apps = Apps::Loaded(Arc::new(vec![nightjar_policy::http::App {
+        name: "Game 00".into(),
+        uuid: "install-0".into(),
+        desktop: true,
+        ..game(1000)
+    }]));
+    assert!(pc.runs_desktop());
+    assert_eq!(pc.quit_label(), "End session");
+    f.l.go(Screen::Game {
+        host: id,
+        app: 1000,
+    });
+    no_start(&f.settle());
+    open_options(&mut f, "game-options");
+    assert!(shows(&f, "End session"), "{:?}", f.drawn);
+    assert!(!shows(&f, "Quit game"), "{:?}", f.drawn);
+    click_text(&mut f, "End session");
+    f.settle();
+    assert!(shows(&f, "End the session on the PC?"), "{:?}", f.drawn);
+    assert!(
+        shows(&f, crate::session_page::PROGRAMS_KEEP_RUNNING),
+        "{:?}",
+        f.drawn
+    );
+    let commands = click_text(&mut f, "End session");
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, Command::QuitApp { named: Some(1000), .. })),
+        "the button ends it"
+    );
+}
+
 #[test]
 fn a_game_the_library_alone_marks_has_no_quit_game_where_the_pc_would_refuse_it() {
     let mut f = home_with_games(1);

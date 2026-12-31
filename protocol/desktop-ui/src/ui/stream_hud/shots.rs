@@ -161,6 +161,36 @@ fn hud_overlay_screenshots() {
     }
 }
 
+/// The round button at rest and under the pointer, or with the menu open, over pictures it has to stay
+/// readable on.
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn round_button_screenshots() {
+    let videos = [
+        ("white", Color32::WHITE),
+        ("sky", Color32::from_rgb(120, 170, 220)),
+        ("grass", Color32::from_rgb(90, 120, 60)),
+        ("dark", Color32::from_rgb(30, 30, 34)),
+        ("black", Color32::BLACK),
+        ("red", Color32::from_rgb(190, 30, 40)),
+    ];
+    for (tag, look) in [("night", Look::Night), ("contrast", Look::HighContrast)] {
+        for (name, video) in videos {
+            shoot(&format!("orb-{tag}-{name}"), vec2(300.0, 120.0), look, video, |ctx| {
+                egui::Area::new(egui::Id::unique("orbs"))
+                    .fixed_pos(egui::Pos2::ZERO)
+                    .fade_in(false)
+                    .show(ctx, |ui| {
+                        for (x, size, lit) in [(20.0, 40.0, false), (80.0, 40.0, true), (150.0, 80.0, false)] {
+                            let place = Rect::from_min_size(egui::pos2(x, 20.0), vec2(size, size));
+                            paint_orb(ui.painter(), place, lit);
+                        }
+                    });
+            });
+        }
+    }
+}
+
 /// The performance overlay alone in the corner of whole screens: once over white and once over black,
 /// from which a script puts it over any picture. The files are named by screen, Interface scale,
 /// mode, size and opacity.

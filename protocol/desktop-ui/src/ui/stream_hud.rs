@@ -17,6 +17,7 @@ use egui::{
 use super::design_tokens as t;
 use crate::strings::tr;
 use crate::theme::{obsidian_ruby as ob, radius, regular, semibold, space, text};
+use nightjar_desktop_config::menu_button_place::MenuButtonPlace;
 use nightjar_desktop_config::performance::Reading;
 
 /// The round of the statistics capsule.
@@ -1047,9 +1048,9 @@ fn agent_pill_button(
     response
 }
 
-/// Diameter of the optional floating Control Center ruby orb, in egui points.
+/// Diameter of the optional floating Control Center orb, in egui points.
 pub const FLOATING_ORB_DIAMETER: f32 = 40.0;
-/// Margin kept between the floating ruby orb and the stream viewport edge.
+/// Margin kept between the floating orb and the stream viewport edge.
 pub const FLOATING_ORB_MARGIN: f32 = 16.0;
 /// Pointer drag distance (in points) above which a press on the orb counts as a drag rather than
 /// a click to open the Control Center.
@@ -1103,6 +1104,11 @@ pub struct FloatingOrbState {
     pub drag_distance: f32,
     /// Last rendered screen-space rect for mouse hit-testing in the stream event loop.
     pub last_rect: Option<Rect>,
+    /// The orb's points over this pass's: the open Control Center has a zoom of its own, in which
+    /// the orb keeps the size and the place it has over the stream.
+    pub scale: f32,
+    /// The player dragged it to a place that is not kept for later streams yet.
+    pub(super) moved: bool,
 }
 
 impl Default for FloatingOrbState {
@@ -1117,28 +1123,56 @@ impl Default for FloatingOrbState {
             clear_hover_after_snap: false,
             drag_distance: 0.0,
             last_rect: None,
+            scale: 1.0,
+            moved: false,
         }
     }
 }
 
 impl FloatingOrbState {
+    /// The orb where the player left it in an earlier stream, or at its usual place.
+    pub fn at(place: Option<MenuButtonPlace>) -> Self {
+        let mut orb = Self::default();
+        if let Some(MenuButtonPlace { x, y }) = place {
+            (orb.norm_x, orb.norm_y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        }
+        orb
+    }
+
+    /// Where the player dragged it since the last call, for [`Self::at`] in later streams. A place it
+    /// has by itself, as on iPhone Duo's screens, is not the player's.
+    pub fn take_moved(&mut self) -> Option<MenuButtonPlace> {
+        std::mem::take(&mut self.moved).then_some(MenuButtonPlace {
+            x: self.norm_x,
+            y: self.norm_y,
+        })
+    }
+
+    /// The orb's diameter and its margin in this pass's points.
+    fn measures(&self) -> (f32, f32) {
+        (
+            FLOATING_ORB_DIAMETER * self.scale,
+            FLOATING_ORB_MARGIN * self.scale,
+        )
+    }
+
     /// Computes the orb's clamped screen rect inside `viewport`.
     pub fn rect_in(&self, viewport: Rect) -> Rect {
-        let min_x = viewport.left() + FLOATING_ORB_MARGIN;
-        let max_x = (viewport.right() - FLOATING_ORB_MARGIN - FLOATING_ORB_DIAMETER).max(min_x);
-        let min_y = viewport.top() + FLOATING_ORB_MARGIN;
-        let max_y = (viewport.bottom() - FLOATING_ORB_MARGIN - FLOATING_ORB_DIAMETER).max(min_y);
+        let (diameter, margin) = self.measures();
+        let min_x = viewport.left() + margin;
+        let max_x = (viewport.right() - margin - diameter).max(min_x);
+        let min_y = viewport.top() + margin;
+        let max_y = (viewport.bottom() - margin - diameter).max(min_y);
         let x = egui::lerp(min_x..=max_x, self.norm_x.clamp(0.0, 1.0));
         let y = egui::lerp(min_y..=max_y, self.norm_y.clamp(0.0, 1.0));
-        Rect::from_min_size(egui::pos2(x, y), Vec2::splat(FLOATING_ORB_DIAMETER))
+        Rect::from_min_size(egui::pos2(x, y), Vec2::splat(diameter))
     }
 
     /// Updates normalized coordinates by a pointer delta in `viewport`.
     pub fn drag_by(&mut self, delta: Vec2, viewport: Rect) {
-        let usable_w =
-            (viewport.width() - 2.0 * FLOATING_ORB_MARGIN - FLOATING_ORB_DIAMETER).max(1.0);
-        let usable_h =
-            (viewport.height() - 2.0 * FLOATING_ORB_MARGIN - FLOATING_ORB_DIAMETER).max(1.0);
+        let (diameter, margin) = self.measures();
+        let usable_w = (viewport.width() - 2.0 * margin - diameter).max(1.0);
+        let usable_h = (viewport.height() - 2.0 * margin - diameter).max(1.0);
         self.norm_x = (self.norm_x + delta.x / usable_w).clamp(0.0, 1.0);
         self.norm_y = (self.norm_y + delta.y / usable_h).clamp(0.0, 1.0);
         self.drag_distance += delta.length();
@@ -1323,9 +1357,8 @@ fn clear_of_camera(rect: Rect, camera: Option<Rect>) -> Rect {
     Rect::from_min_size(egui::pos2(rect.left(), y), rect.size())
 }
 
-/// Draws the subtle translucent ruby Control Center orb over the stream (zero blur, zero shadow)
-/// and handles drag-to-edge snapping and click-to-open.
-pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButtonAction {
+/// The part of the window the orb may stand in, and iPhone Duo's camera beside it.
+fn orb_room(ctx: &Context, state: &mut FloatingOrbState) -> (Rect, Option<Rect>) {
     let screen = ctx.content_rect();
     let mut viewport = super::safe_area::safe_area(ctx).inset_rect(screen);
     if let Some(duo) = super::safe_area::duo(ctx) {
@@ -1349,6 +1382,19 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
     if camera.is_some() {
         (viewport.min.x, viewport.max.x) = (screen.left(), screen.right());
     }
+    (viewport, camera)
+}
+
+/// Where the orb stands in this window, shown or not: the Control Center it opened drops from there.
+pub fn orb_place(ctx: &Context, state: &mut FloatingOrbState) -> Rect {
+    let (viewport, camera) = orb_room(ctx, state);
+    clear_of_camera(state.rect_in(viewport), camera)
+}
+
+/// Draws the subtle translucent Control Center orb over the stream (zero blur, zero shadow)
+/// and handles drag-to-edge snapping and click-to-open.
+pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButtonAction {
+    let (viewport, camera) = orb_room(ctx, state);
     let rect = clear_of_camera(state.rect_in(viewport), camera);
     let mut action = FloatingButtonAction::None;
 
@@ -1358,10 +1404,8 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
         .fade_in(false)
         .fixed_pos(rect.min)
         .show(ctx, |ui| {
-            let (btn_rect, response) = ui.allocate_exact_size(
-                Vec2::splat(FLOATING_ORB_DIAMETER),
-                egui::Sense::click_and_drag(),
-            );
+            let (btn_rect, response) =
+                ui.allocate_exact_size(rect.size(), egui::Sense::click_and_drag());
             state.last_rect = Some(btn_rect);
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Control Center"))
@@ -1382,6 +1426,7 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
                 state.pointer_down = false;
                 if was_drag {
                     state.snap_to_nearest_edge();
+                    state.moved = true;
                     let snapped = clear_of_camera(state.rect_in(viewport), camera);
                     state.last_rect = Some(snapped);
                     let still_over = ctx
@@ -1401,32 +1446,37 @@ pub fn floating_orb(ctx: &Context, state: &mut FloatingOrbState) -> FloatingButt
                 action = FloatingButtonAction::OpenControlCenter;
             }
 
-            let radius = FLOATING_ORB_DIAMETER / 2.0;
-            let center = btn_rect.center();
-            let high = crate::theme::high_contrast();
-            let painter = ui.painter();
-            let ink = if high {
-                painter.circle_filled(center, radius, ob::GLASS_SOLID_FILL);
-                let rim = Stroke::new(2.0, ob::GLASS_SOLID_RIM);
-                painter.circle_stroke(center, radius - 1.0, rim);
-                ob::HC_ON_SURFACE
-            } else {
-                // A dark hairline keeps it apart from a bright or a red picture.
-                let edge = Stroke::new(1.0, ob::SURFACE_HUD_FILL.gamma_multiply(0.6));
-                painter.circle_stroke(center, radius + 0.5, edge);
-                let alpha = if hovered { 1.0 } else { 0.86 };
-                painter.circle_filled(center, radius, ob::RUBY_FILL.gamma_multiply(alpha));
-                ob::RUBY_ON_FILL
-            };
-            for dy in [-5.0f32, 0.0, 5.0] {
-                let half = egui::vec2(7.0, 0.0);
-                let middle = center + egui::vec2(0.0, dy);
-                painter.line_segment([middle - half, middle + half], Stroke::new(1.75, ink));
-            }
+            paint_orb(ui.painter(), btn_rect, hovered);
             response.on_hover_text(tr("Control Center"));
         });
 
     action
+}
+
+/// How wide the folded bird stands in the orb, as a part of the orb.
+const ORB_MARK: f32 = 0.62;
+
+/// The orb itself: the folded bird on dark glass that lets the stream through. `lit` under the
+/// pointer and while the Control Center it opened is up.
+pub(super) fn paint_orb(painter: &egui::Painter, rect: Rect, lit: bool) {
+    let center = rect.center();
+    let radius = rect.width() / 2.0;
+    let mark = Rect::from_center_size(center, rect.size() * ORB_MARK);
+    // Lines keep their weight beside the orb's size.
+    let line = rect.width() / FLOATING_ORB_DIAMETER;
+    if crate::theme::high_contrast() {
+        painter.circle_filled(center, radius, ob::GLASS_SOLID_FILL);
+        let rim = Stroke::new(2.0 * line, ob::GLASS_SOLID_RIM);
+        painter.circle_stroke(center, radius - line, rim);
+        crate::theme::paint_logo(painter, mark, Some(ob::HC_ON_SURFACE));
+        return;
+    }
+    let (glass, rim) = if lit { (0.9, 0.55) } else { (0.62, 0.35) };
+    painter.circle_filled(center, radius, ob::SURFACE_HUD_FILL.gamma_multiply(glass));
+    // The rim keeps the glass apart from a dark picture.
+    let rim = Stroke::new(line, Color32::WHITE.gamma_multiply(rim));
+    painter.circle_stroke(center, radius - line / 2.0, rim);
+    crate::theme::paint_logo(painter, mark, None);
 }
 
 #[cfg(test)]
@@ -2118,6 +2168,54 @@ mod tests {
         );
     }
 
+    /// The Control Center has a zoom of its own: the orb it opened from is neither smaller nor
+    /// larger in it, and stays where it is.
+    #[test]
+    fn the_orb_keeps_its_size_and_place_while_the_control_center_is_open() {
+        let window = egui::vec2(3024.0, 1890.0);
+        for (over_stream, open) in [(1.0, 0.8), (1.25, 1.0), (1.0, 1.0), (1.0, 2.0)] {
+            for (norm_x, norm_y) in [(1.0, 0.18), (0.0, 0.5), (0.3, 1.0), (0.5, 0.0)] {
+                let on_screen = |zoom: f32| {
+                    let orb = FloatingOrbState {
+                        norm_x,
+                        norm_y,
+                        scale: over_stream / zoom,
+                        ..Default::default()
+                    };
+                    orb.rect_in(Rect::from_min_size(egui::Pos2::ZERO, window / zoom)) * zoom
+                };
+                let (closed, open) = (on_screen(over_stream), on_screen(open));
+                assert!((closed.width() - 40.0 * over_stream).abs() < 0.01);
+                assert!(
+                    (closed.min - open.min).length() < 0.01
+                        && (closed.max - open.max).length() < 0.01,
+                    "{closed:?} {open:?}"
+                );
+            }
+        }
+    }
+
+    /// What is painted fills the orb's place at every size, and nothing beyond it.
+    #[test]
+    fn the_orb_is_painted_as_large_as_its_place() {
+        for diameter in [30.0, 40.0, 52.0] {
+            let place = Rect::from_min_size(egui::pos2(20.0, 30.0), Vec2::splat(diameter));
+            for lit in [false, true] {
+                let mut output = Context::default().run_ui(Default::default(), |ui| {
+                    paint_orb(ui.painter(), place, lit);
+                });
+                output.textures_delta.clear();
+                let mut painted = Rect::NOTHING;
+                for shape in &output.shapes {
+                    painted |= shape.shape.visual_bounding_rect();
+                }
+                let beyond = (painted.min - place.min).abs().max_elem()
+                    + (painted.max - place.max).abs().max_elem();
+                assert!(beyond < 0.5, "{painted:?} for {place:?}");
+            }
+        }
+    }
+
     #[test]
     fn floating_orb_drags_and_snaps_to_nearest_edge() {
         let vp = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
@@ -2336,6 +2434,23 @@ mod tests {
             !orb.over_orb(mid),
             "last_rect must reflect snapped position immediately"
         );
+        // The player's own place is kept once, and the next stream's orb stands there.
+        let left = orb.take_moved().expect("dragged");
+        assert_eq!(orb.take_moved(), None);
+        let mut next = FloatingOrbState::at(Some(left));
+        assert_eq!(next.rect_in(vp), orb.rect_in(vp));
+        assert_eq!(next.take_moved(), None, "already kept");
+    }
+
+    /// The usual places are not the player's, and a damaged file never puts the orb off the screen.
+    #[test]
+    fn only_a_dragged_orb_has_a_place_to_keep() {
+        let vp = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+        let mut orb = FloatingOrbState::at(None);
+        assert_eq!(orb.rect_in(vp), FloatingOrbState::default().rect_in(vp));
+        assert_eq!(orb.take_moved(), None);
+        let far = FloatingOrbState::at(Some(MenuButtonPlace { x: 9.0, y: -4.0 }));
+        assert!(vp.contains_rect(far.rect_in(vp)));
     }
 
     /// Hidden (the focus went for a moment, as folding does) and shown again, the orb takes no tap

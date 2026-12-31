@@ -1259,6 +1259,7 @@ fn pc_that_moves_streams(features: &str) -> super::UiHost {
         uuid: String::new(),
         host_index: None,
         art_version: String::new(),
+        desktop: false,
         control,
         monitor_resume: false,
     };

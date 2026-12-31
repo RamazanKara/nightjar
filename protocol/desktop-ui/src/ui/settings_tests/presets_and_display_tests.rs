@@ -1169,7 +1169,7 @@ fn desktop_ux_controls_settings_rows_and_tv_hiding() {
 
     f.l.settings_view.section = "Streaming";
     f.settle();
-    assert!(shows(&f, "Floating Control Center button"));
+    assert!(shows(&f, "On-screen menu button"));
     assert!(setting_keys(&f).contains(&"floating_stream_button"));
 
     // All four desktop-only controls stay hidden on webOS TV.

@@ -161,7 +161,7 @@ final class HomeGameActions {
         ComputerDetails asked = host.feed().host(card.hostUuid);
         boolean elsewhere = asked != null && HomeHero.modelOf(card, asked, host.shownSnapshot()).playingElsewhere;
         UiHelper.displayQuitConfirmationDialog(activity, elsewhere ? R.string.applist_quit_other_device_confirm
-                : R.string.applist_quit_confirmation, () -> {
+                : GameAction.quitQuestion(asked), GameAction.quitLabel(asked), () -> {
             ComputerDetails current = host.feed().host(card.hostUuid);
             int issue = shown.problem(current, host.feed().binder(), true);
             if (issue == 0 && (!shown.sameQuit(current, app)
@@ -266,7 +266,7 @@ final class HomeGameActions {
             ComputerDetails pc = host.feed().host(card.hostUuid);
             if (pc != null && pc.canQuitGame()) {
                 GameAction shown = new GameAction(pc, host.feed().binder());
-                labels.add(activity.getString(R.string.applist_menu_quit));
+                labels.add(activity.getString(GameAction.quitLabel(pc)));
                 actions.add(() -> quitHero(card, shown));
             }
         }

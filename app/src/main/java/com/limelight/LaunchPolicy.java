@@ -14,8 +14,11 @@ final class LaunchPolicy {
         return quickResume && gameRunning;
     }
 
-    /** Quit on leave is offered for a game stream this device may quit; actions and other roles end differently. */
-    static boolean offersQuitOnLeave(boolean canLaunch, NvApp.Control control, NvApp.Role role) {
-        return canLaunch && control == NvApp.Control.NONE && role == NvApp.Role.STREAM;
+    /**
+     * Quit on leave is offered for a game stream this device may quit; actions and other roles end differently. The PC's
+     * desktop has no game to quit: there it stays only where it was {@code chosen} before, so that it can be turned off.
+     */
+    static boolean offersQuitOnLeave(boolean canLaunch, NvApp.Control control, NvApp.Role role, boolean desktop, boolean chosen) {
+        return canLaunch && control == NvApp.Control.NONE && role == NvApp.Role.STREAM && (!desktop || chosen);
     }
 }

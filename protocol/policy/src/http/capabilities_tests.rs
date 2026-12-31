@@ -408,6 +408,24 @@ fn reading_the_native_capabilities_again_drops_what_the_host_stopped_offering() 
 }
 
 #[test]
+fn only_a_paired_pc_that_says_so_runs_its_desktop() {
+    let caps = |paired: u8, field: &str| {
+        let xml =
+            format!(r#"<root status_code="200"><PairStatus>{paired}</PairStatus>{field}</root>"#);
+        HostCapabilities::from_server_info_xml(&xml).unwrap()
+    };
+    assert!(!HostCapabilities::UNKNOWN.runs_desktop());
+    for field in ["", "<GameIsDesktop>0</GameIsDesktop>"] {
+        assert!(!caps(1, field).runs_desktop(), "{field:?}");
+    }
+    assert!(!caps(0, "<GameIsDesktop>1</GameIsDesktop>").runs_desktop());
+    let desktop = caps(1, "<GameIsDesktop>1</GameIsDesktop>");
+    assert!(desktop.runs_desktop());
+    let saved = desktop.to_versioned_json().unwrap();
+    assert_eq!(HostCapabilities::from_versioned_json(&saved), desktop);
+}
+
+#[test]
 fn the_host_says_itself_what_is_missing_for_usb_devices() {
     use Availability::{Supported, Unsupported};
     let native = |usb: &str, listed: bool, permission: bool| {

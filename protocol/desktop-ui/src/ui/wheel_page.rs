@@ -31,7 +31,7 @@ const EVERYTHING: WheelToggles = WheelToggles {
     controller_mouse_active: false,
     controller_mouse_available: true,
     screenshot_available: true,
-    disconnect_quits: false,
+    leaving: nightjar_policy::launch::Leaving::Game,
     virtual_keyboard_visible: false,
     stats_overlay_visible: false,
     dvr_available: true,

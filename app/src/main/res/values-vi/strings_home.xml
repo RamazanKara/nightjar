@@ -10,6 +10,8 @@
     <string name="pc_menu_quit_game">Thoát %1$s</string>
     <string name="pc_settings_wake_needs_mac">Kết nối khi PC đang bật, sau đó kiểm tra Wake-on-LAN trên PC.</string>
     <string name="host_wake_needs_mac">Kết nối khi PC đang bật để Nightjar có thể lấy địa chỉ đánh thức máy.</string>
+    <string name="pc_menu_end_session">Kết thúc phiên</string>
+    <string name="pc_menu_end_session_confirm">Kết thúc phiên trên PC?\nCác chương trình đang mở vẫn tiếp tục chạy trên PC.</string>
     <string name="first_run_none">Chưa tìm thấy PC nào</string>
     <string name="first_run_step_app">Trên PC có trò chơi của bạn, hãy mở rubylight.de và cài đặt Rubylight. Miễn phí. Apollo, Sunshine và Vibepollo cũng dùng được.</string>
     <string name="first_run_step_router">Kết nối PC và thiết bị này với cùng một router, bằng cáp hoặc Wi-Fi.</string>

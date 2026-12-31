@@ -59,8 +59,8 @@
     <string name="stream_menu_button_show">Mostra pulsante del menu</string>
     <string name="stream_menu_button_hide">Nascondi pulsante del menu</string>
     <string name="stream_menu_settings">Centro di controllo</string>
-    <string name="title_floating_menu_button">Pulsante flottante del menu</string>
-    <string name="summary_floating_menu_button">Mostra un pulsante trascinabile a schermo che apre il Centro di controllo con un tocco.</string>
+    <string name="title_floating_menu_button">Pulsante del menu a schermo</string>
+    <string name="summary_floating_menu_button">Mostra un pulsante rotondo sopra lo stream. Toccalo per aprire il Centro di controllo; trascinalo per spostarlo.</string>
     <string name="stream_tile_keyboard">Tastiera</string>
     <string name="stream_tile_pc_keyboard">Tastiera PC</string>
     <string name="stream_tile_mouse">Mouse</string>
@@ -178,5 +178,7 @@
     <string name="summary_control_center_favorites">Scegli fino a sette azioni e un layout compatto. Le azioni non disponibili restano salvate per la prossima sessione di streaming.</string>
     <string name="stream_privacy_curtain_dismissed">Chiusa dal PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Copertura non confermata</string>
+    <string name="stream_programs_keep_running">I programmi aperti restano in esecuzione sul PC.</string>
+    <string name="stream_end_session_desktop_confirm">Uscire e ripristinare il PC?\nIl PC riprende il suo schermo e l’audio. I programmi aperti restano in esecuzione lì.</string>
     <string name="stream_menu_hint_first">Per aprire il menu o uscire, %1$s.</string>
 </resources>
