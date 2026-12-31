@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 240;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 218;
+pub const DESKTOP_SETTING_COUNT: usize = 217;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -179,6 +179,7 @@ pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "ui_zoom_auto_migrated", replacement: "settings_version" },
     RetiredKey { key: "overlay_opacity", replacement: "overlay_panel_opacity" },
     RetiredKey { key: "usb_forwarding", replacement: "usb_auto_forwarding" },
+    RetiredKey { key: "steamos_dock_vrr_recovery", replacement: "" },
 ];
 
 /// Renamed Android preference keys `(old, new)`.

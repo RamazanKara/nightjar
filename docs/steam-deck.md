@@ -115,7 +115,6 @@ To aim with the Deck's gyro only while you hold a button, choose it under **Sett
 
 - **Host Gamescope WSI preference.** On SteamOS x86-64, Nightjar's Flatpak wrapper tests whether the host's Gamescope WSI Vulkan layer loads cleanly (including SteamOS 3.10+ C++ runtime compatibility) and prefers it automatically for HDR + VRR presentation, falling back safely to the Flathub extension if unavailable.
 - **Steam Performance Overlay advisory.** Under SteamOS Gamescope, leaving Steam's Performance Overlay turned completely **Off** (level 0) can stall Gamescope VRR frame pacing on some displays. When Nightjar detects VRR enabled with Steam's overlay turned off, it shows a non-blocking hint during stream launch and in **Stream Doctor** recommending Performance Overlay level 1 or higher — it never blocks launching or changes your VRR setting.
-- **BenQ GR10 dock VRR recovery (opt-in).** When a Steam Deck docked to a BenQ GR10 dock wakes up with HDMI VRR stuck off on an external VRR-capable display, enabling **BenQ GR10 dock VRR recovery** under **Settings → Advanced** runs an automatic pre-stream DisplayPort/USB-C handshake reset before connecting. The setting is off by default and has no effect when disabled or on other docks.
 
 ## Decky Loader plugin
 

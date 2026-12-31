@@ -1577,36 +1577,24 @@ pub(super) fn launch_plan(settings: config::Settings) -> LaunchPlan {
 }
 
 #[test]
-fn dock_vrr_recovery_does_not_force_vrr_pacing_and_refresh_recomputes_plan_vrr() {
+fn a_display_without_vrr_gets_no_vrr_pacing_and_refresh_recomputes_plan_vrr() {
     use crate::stream::present::PacingMode;
 
     let settings = config::Settings {
         vrr: true,
         vsync: true,
-        steamos_dock_vrr_recovery: true,
         ..config::Settings::default()
     };
 
-    // Finding #4: opt-in dock VRR recovery may initiate preflight when connector reports no VRR,
-    // but post-preflight overlay warnings and final pacing gate strictly on `tearing_supported`.
-    let (for_recovery, for_launch) = App::vrr_launch_flags(false, false, &settings, false, true);
-    assert_eq!(for_recovery, cfg!(target_os = "linux"));
+    // Overlay warnings and final pacing gate strictly on `tearing_supported`.
+    let vrr = |small, audio, tearing| App::vrr_for_launch(small, audio, &settings, tearing, true);
     assert!(
-        !for_launch,
+        !vrr(false, false, false),
         "negative connector capability must not activate VRR overlay warning"
     );
-    assert_eq!(
-        App::vrr_launch_flags(false, false, &settings, true, true),
-        (true, true)
-    );
-    assert_eq!(
-        App::vrr_launch_flags(true, false, &settings, true, true),
-        (false, false)
-    );
-    assert_eq!(
-        App::vrr_launch_flags(false, true, &settings, true, true),
-        (false, false)
-    );
+    assert!(vrr(false, false, true));
+    assert!(!vrr(true, false, true));
+    assert!(!vrr(false, true, true));
 
     let mut plan = launch_plan(settings);
     // Reached through a router's port 50000, the PC's stream still uses the ports beside its own.
@@ -1671,7 +1659,7 @@ fn dock_vrr_recovery_does_not_force_vrr_pacing_and_refresh_recomputes_plan_vrr()
     assert_eq!(plan.pacing, PacingMode::HostTimes);
 
     // Finding #5: moving to a fixed-refresh monitor before ConfirmReplace or reconnect clears
-    // stale VRR and falls back to the user's non-VRR pacing even with dock recovery enabled.
+    // stale VRR and falls back to the user's non-VRR pacing.
     App::apply_plan_vrr_pacing(&mut plan, false);
     assert!(!plan.vrr);
     assert_eq!(plan.pacing, PacingMode::Vsync);

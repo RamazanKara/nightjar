@@ -1440,7 +1440,6 @@ impl App {
         let deadline = Instant::now() + stream::LEAVE_WAIT;
         let mut probes_stopped = true;
         for probe in std::mem::take(&mut self.ending_probes) {
-            probe.cancel();
             probes_stopped &= probe.finish_until(deadline);
         }
         let pyrowave_stopped = stream::pyrowave_mode::settings_probe_finish_until(deadline);

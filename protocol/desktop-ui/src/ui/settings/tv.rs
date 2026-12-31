@@ -131,7 +131,6 @@ const HIDDEN: &[&str] = &[
     "display_output",
     "amd_low_latency_decode",
     "amd_stable_clocks",
-    "steamos_dock_vrr_recovery",
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
     "mcp_require_session_approval",

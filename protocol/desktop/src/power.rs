@@ -350,7 +350,6 @@ mod tests {
             "- --device=all",
             "- --filesystem=xdg-data/Steam/config/virtualgamepadinfo.txt:ro",
             "- --filesystem=xdg-run/gamescope-0",
-            "- --filesystem=xdg-run/nightjar-gr10-vrr:create",
             "- --filesystem=host-os:ro",
         ] {
             assert!(

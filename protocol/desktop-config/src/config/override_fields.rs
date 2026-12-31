@@ -407,7 +407,6 @@ settings_fields!(
     bool check_updates,
     bool beta_releases,
     bool wake_relay,
-    bool steamos_dock_vrr_recovery,
     bool amd_stable_clocks,
     bool minimize_to_tray,
     bool right_drag_camera,

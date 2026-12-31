@@ -111,7 +111,6 @@ pub(super) fn draw_video_sections(
     let tv = rows.tv;
     let wayland = ctx.wayland;
     let open = ctx.open;
-    let vrr_offered = ctx.vrr_offered;
     let vrr_capable = ctx.vrr_capable;
     let mobile_shown = ctx.mobile_shown;
     let mut mobile_limit = ctx.mobile_limit;
@@ -1069,7 +1068,7 @@ pub(super) fn draw_video_sections(
     rows.always();
     let windowed = crate::platform_hooks::hooks().windowed_stream(s.window_mode);
     let windowed_vrr_fallback = s.vrr && vrr_capable && windowed;
-    rows.when(vrr_offered);
+    rows.when(vrr_capable);
     if windowed_vrr_fallback {
         rows.note(
             tr("In Windowed mode, Variable refresh rate falls back to your V-Sync setting.")

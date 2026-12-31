@@ -451,7 +451,6 @@ impl App {
             self.steamos_vrr_overlay_note = None;
             None
         };
-        let dock_vrr_note = self.dock_vrr_note.take();
         let kms_notes = std::mem::take(&mut self.kms_notes);
         let notices: Vec<&str> = hdr_note
             .as_deref()
@@ -460,7 +459,6 @@ impl App {
             .chain(packed_note.as_deref())
             .chain(pyrowave_note.as_deref())
             .chain(steamos_vrr_overlay_note.as_deref())
-            .chain(dock_vrr_note.as_deref())
             .chain(decoder_notes.iter().map(String::as_str))
             .chain(pyrowave)
             .chain(streaming.facts.pyrowave_link.as_deref())
