@@ -270,6 +270,9 @@ final class HostCapsule {
             case HostMenu.LIBRARY:
                 openLibrary(activity, details.uuid, details.displayName());
                 break;
+            case HostMenu.PAIR:
+                actions.pair(details);
+                break;
             case HostMenu.WAKE:
                 actions.wake(details);
                 break;

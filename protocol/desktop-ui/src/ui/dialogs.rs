@@ -204,8 +204,9 @@ impl HostMenuPage {
                 if host.update_offer().is_some() {
                     options.push(HostOption::UpdateHost);
                 }
-                // Unpairing asks the PC to forget this device, so the PC must be reachable.
-                if host.paired() && host.reach == Reach::Online {
+                // Unpairing asks the PC to forget this device, so the PC must be reachable. One that
+                // was set up again never can be: this device lets go of it alone.
+                if host.paired() && (host.reach == Reach::Online || pcs::replaced(host)) {
                     options.push(HostOption::Unpair);
                 }
                 options.push(HostOption::Remove);

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,7 +23,6 @@ use rubylight_traverse::{DHT_BOOTSTRAP, STUN_SERVERS};
 use serde::{Deserialize, Serialize};
 
 pub const KEYS_FILE_NAME: &str = "wake-relay-keys.json";
-const BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
 
 /// Result of querying `GET /wake/relay` during a full native read.
 #[derive(Clone, PartialEq, Eq)]
@@ -556,7 +555,7 @@ pub fn run_away_wake(
     let bootstrap: Vec<String> = DHT_BOOTSTRAP.iter().map(|s| (*s).to_owned()).collect();
     let target = RelayTarget {
         pc,
-        bind: BIND,
+        bind: rubylight_traverse::node::any_dual_stack(),
         stun: &stun,
         bootstrap: &bootstrap,
     };

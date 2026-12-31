@@ -41,6 +41,7 @@ public final class GpuDriverStore {
     static final long MAX_ARCHIVE_BYTES = 128L * 1024 * 1024;
     static final long MAX_UNPACKED_BYTES = 256L * 1024 * 1024;
     private static final int MAX_FILES = 64;
+    private static final int SIGTERM = 15;
     private static final int MAX_DRIVERS = 8;
     private static final String[] EMPTY_NAMES = new String[0];
     private static final Map<String, Integer> active = new HashMap<>();
@@ -354,10 +355,14 @@ public final class GpuDriverStore {
                 return true;
             }
             int reason = reasons.get(0).getReason();
+            if (reason == ApplicationExitInfo.REASON_SIGNALED) {
+                // Android and task managers end an app with these two; a driver dies of another signal.
+                int signal = reasons.get(0).getStatus();
+                return signal != Process.SIGNAL_KILL && signal != SIGTERM;
+            }
             return reason == ApplicationExitInfo.REASON_CRASH
                     || reason == ApplicationExitInfo.REASON_CRASH_NATIVE
                     || reason == ApplicationExitInfo.REASON_ANR
-                    || reason == ApplicationExitInfo.REASON_SIGNALED
                     || reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE
                     || reason == ApplicationExitInfo.REASON_UNKNOWN;
         } catch (RuntimeException ignored) {

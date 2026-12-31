@@ -237,6 +237,7 @@ fn merge_preserving_desktop(existing: &HostEntry, mut incoming: HostEntry) -> Ho
         incoming.shared.missed_days = existing.shared.missed_days;
         incoming.shared.missed_day = existing.shared.missed_day;
     }
+    incoming.shared.pairs_by_pake |= existing.shared.pairs_by_pake;
     if incoming.shared.internet_play.is_none() {
         incoming.shared.internet_play = existing.shared.internet_play.clone();
     }

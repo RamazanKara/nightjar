@@ -310,6 +310,30 @@ public class GpuDriverStoreTest {
         assertTrue(GpuDriverStore.usedFallback(context));
     }
 
+    /** Android, or a task manager, ending the app is no crash of the driver; every other signal is one. */
+    @Test
+    @Config(sdk = 34)
+    public void onlyTheSignalsThatEndAnAppKeepTheDriver() throws Exception {
+        GpuDriverStore.Driver driver = install(packageFiles());
+        int signaled = android.app.ApplicationExitInfo.REASON_SIGNALED;
+        int[][] exits = {{signaled, 9, 1}, {signaled, 15, 1}, {signaled, 4, 0}, {signaled, 6, 0}, {signaled, 7, 0},
+                {signaled, 11, 0}, {android.app.ApplicationExitInfo.REASON_CRASH, 0, 0},
+                {android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, 9, 0},
+                {android.app.ApplicationExitInfo.REASON_ANR, 9, 0}, {android.app.ApplicationExitInfo.REASON_UNKNOWN, 9, 0},
+                {android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE, 0, 0}};
+        org.robolectric.shadows.ShadowActivityManager am = org.robolectric.Shadows.shadowOf(
+                context.getSystemService(android.app.ActivityManager.class));
+        for (int[] exit : exits) {
+            GpuDriverStore.select(context, driver);
+            context.getSharedPreferences("gpu-drivers", Context.MODE_PRIVATE).edit()
+                    .putString("active", driver.id).putBoolean("fallback", false).commit();
+            am.addApplicationExitInfo(context.getPackageName(), 123, exit[0], exit[1]);
+            String name = "reason " + exit[0] + ", status " + exit[1];
+            assertEquals(name, exit[2] == 1, GpuDriverStore.selected(context) != null);
+            assertEquals(name, exit[2] == 0, GpuDriverStore.usedFallback(context));
+        }
+    }
+
     @Implements(value = PyroWaveDecoderRenderer.class, isInAndroidSdk = false)
     public static class MaliOnlyGpu {
         @Implementation protected static boolean hasAdrenoGpu() { return false; }

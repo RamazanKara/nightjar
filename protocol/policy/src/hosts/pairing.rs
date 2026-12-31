@@ -62,6 +62,8 @@ pub enum PairFailureKind {
     LinkCertMismatch,
     Network,
     Refused,
+    /// The PC offered the newer way to pair before and does not now.
+    OlderWay,
     Failed,
 }
 
@@ -147,7 +149,7 @@ pub fn pc_pairing_reason(kind: PairFailureKind, words: &str) -> Option<PcReason>
     match kind {
         // A refused one-time PIN or link may also be a PC that pairs with nobody now.
         Declined | Refused | Failed | InGame | OneTimePinWrong | LinkPinWrong => {}
-        PinWrong | AlreadyInProgress | ServerUnverified | LinkCertMismatch | Network => {
+        PinWrong | AlreadyInProgress | ServerUnverified | LinkCertMismatch | Network | OlderWay => {
             return None;
         }
     }

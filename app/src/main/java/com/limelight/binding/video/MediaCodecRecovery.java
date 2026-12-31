@@ -810,7 +810,8 @@ final class MediaCodecRecovery {
 
     void onOutputProgressTick() {
         long observed = generation;
-        if (r.stopping || (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0 || r.videoDecoder == null) {
+        if (r.stopping || (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0 || r.videoDecoder == null
+                || !r.takesPictures()) {
             outputStallSeconds = 0;
             pendingStallIdr.set(null);
             lastStallFramesIn = r.numFramesIn;
