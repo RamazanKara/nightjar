@@ -151,4 +151,86 @@ public class PadPainterTest {
         painter.setOpacity(1);
         return bitmap;
     }
+
+    /** The text a canvas is asked for, with the box that its letters fill. */
+    private static final class Labels extends Canvas {
+        final java.util.List<String> texts = new java.util.ArrayList<>();
+        final java.util.List<android.graphics.RectF> boxes = new java.util.ArrayList<>();
+
+        Labels() {
+            super(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888));
+        }
+
+        @Override public void drawText(String text, float x, float y, android.graphics.Paint paint) {
+            android.graphics.Rect ink = new android.graphics.Rect();
+            paint.getTextBounds(text, 0, text.length(), ink);
+            float left = x - paint.measureText(text) / 2;
+            texts.add(text);
+            boxes.add(new android.graphics.RectF(left + ink.left, y + ink.top, left + ink.right, y + ink.bottom));
+        }
+    }
+
+    /** Every corner of every label lies within the round or pill-shaped part of {@code width} x {@code height}. */
+    private static void assertLabelsInside(String what, Labels drawn, float width, float height, float edge, float radius) {
+        assertFalse(what + ": no label", drawn.boxes.isEmpty());
+        for (int i = 0; i < drawn.boxes.size(); i++) {
+            android.graphics.RectF box = drawn.boxes.get(i);
+            for (float x : new float[] {box.left, box.right}) {
+                for (float y : new float[] {box.top, box.bottom}) {
+                    float rx = Math.min(radius, width / 2) - edge, ry = Math.min(radius, height / 2) - edge;
+                    float dx = Math.max(0, Math.abs(x - width / 2) - (width / 2 - edge - rx)) / rx;
+                    float dy = Math.max(0, Math.abs(y - height / 2) - (height / 2 - edge - ry)) / ry;
+                    assertTrue(what + ": " + drawn.texts.get(i) + " at " + box, dx * dx + dy * dy < 1);
+                }
+            }
+        }
+    }
+
+    @Test public void aLabelStaysInsideItsButtonAtEverySize() {
+        PadSkin70 skin = new PadSkin70(RuntimeEnvironment.getApplication());
+        float d = skin.density, edge = PadPainter.EDGE_DP * d + skin.rimWidth;
+        String[] labels = {"E", "SPACE", "Ctrl+Shift+Esc", "Lautstärke hoch", "WWWWWWWWWWWW"};
+        for (PadCustomButton.Shape shape : PadCustomButton.Shape.values()) {
+            for (String label : labels) {
+                for (boolean icon : new boolean[] {false, true}) {
+                    for (float w = PadCustomButton.MIN_TOUCH_DP * d; w < 300 * d; w *= 1.4f) {
+                        for (float h = PadCustomButton.MIN_TOUCH_DP * d; h < 300 * d; h *= 1.4f) {
+                            for (float press = 0; press <= 1; press++) {
+                                PadCustomButton button = PadCustomButton.key("k", 'E', label, .5f, .5f);
+                                button.shape = shape;
+                                button.toggle = press == 0;
+                                if (icon) button.icon = PadCustomButton.Icon.values()[1];
+                                Labels drawn = new Labels();
+                                PadCustomButtonView.drawButton(drawn, skin, button, 0, 0, w, h, press, false);
+                                float least = Math.min(w, h);
+                                float radius = shape == PadCustomButton.Shape.ROUND ? Math.max(w, h)
+                                        : shape == PadCustomButton.Shape.PILL ? least / 2 : least * .22f;
+                                assertLabelsInside(shape + " " + w / d + " x " + h / d + " icon " + icon,
+                                        drawn, w, h, edge, radius);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test public void aShoulderButtonsLabelStaysInsideItAtEverySize() {
+        PadPainter painter = new PadPainter(RuntimeEnvironment.getApplication());
+        float d = painter.density, edge = PadPainter.EDGE_DP * d;
+        for (PadLayout.Glyph glyph : PadLayout.Glyph.values()) {
+            painter.setGlyph(glyph);
+            for (PadLayout.Control control : PadLayout.Control.values()) {
+                if (control.shape != PadLayout.Shape.PILL || control == PadLayout.Control.TOUCHPAD) continue;
+                for (float w = PadLayout.MIN_PILL_WIDTH_DP * d; w < 300 * d; w *= 1.4f) {
+                    for (float h = PadLayout.MIN_TOUCH_DP * d; h < 300 * d; h *= 1.4f) {
+                        Labels drawn = new Labels();
+                        painter.draw(drawn, control, 0, 0, w, h, new PadPainter.State());
+                        assertLabelsInside(glyph + " " + control + " " + w / d + " x " + h / d,
+                                drawn, w, h, edge, Math.min(w, h) / 2);
+                    }
+                }
+            }
+        }
+    }
 }
