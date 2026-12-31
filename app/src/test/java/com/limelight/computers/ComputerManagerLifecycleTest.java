@@ -489,7 +489,7 @@ public class ComputerManagerLifecycleTest {
                 @Override public void setListener(MdnsDiscoveryListener listener) {
                     ComputerDetails details = new ComputerDetails();
                     try {
-                        Inet4Address v4 = (Inet4Address) InetAddress.getByAddress(new byte[] {(byte) 192, (byte) 168, 4, 21});
+                        Inet4Address v4 = (Inet4Address) InetAddress.getByAddress(new byte[] {(byte) 192, (byte) 168, 6, 21});
                         Inet6Address v6 = (Inet6Address) InetAddress.getByAddress(
                                 new byte[] {0x20, 1, 0x0d, (byte) 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x21});
                         MdnsComputer discovered = new MdnsComputer("Desk", v4, v6, 47989);

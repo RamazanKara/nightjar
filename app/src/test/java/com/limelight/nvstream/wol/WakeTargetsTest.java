@@ -89,7 +89,7 @@ public class WakeTargetsTest {
         // A leading zero still reads as a number; names would need DNS and are dropped.
         assertEquals(Arrays.asList("192.168.6.255", "10.0.0.255"), stored.broadcasts);
         assertNull(WakeTargets.ipv4("pc.example"));
-        assertArrayEquals(new byte[] {(byte) 192, (byte) 168, 4, (byte) 255}, WakeTargets.ipv4("192.168.6.255"));
+        assertArrayEquals(new byte[] {(byte) 192, (byte) 168, 6, (byte) 255}, WakeTargets.ipv4("192.168.6.255"));
     }
 
     @Test
