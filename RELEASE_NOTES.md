@@ -28,6 +28,10 @@ Thanks to **JustAnotherPU** (@JustAnotherPU) for three changes at once for iPhon
 
 Thanks to **Randy Kim** (@rhkim1292) for **Scroll speed** ([#494](https://github.com/RamazanKara/Rubylight/pull/494)) and for bringing back a row of the settings ([#493](https://github.com/RamazanKara/Rubylight/pull/493)).
 
+Thanks to **Jason** (@jtsorlinis, [#512](https://github.com/RamazanKara/Rubylight/pull/512)), whose fix leaves you with one mouse pointer while the Control Center is open.
+
+Thanks to **Benja444** (@Benja444, [#540](https://github.com/RamazanKara/nightjar/issues/540)), who found out why DualSense haptics stuttered over Bluetooth on a Mac, measured it and wrote a first version of the fix.
+
 Thanks to **harleybong** (@harleybong, [#531](https://github.com/RamazanKara/nightjar/pull/531)), whose change clears old PCs out of the list.
 
 Thanks to **Kamil Postrożny** (@KamilPostrozny), who gives rooted LG TVs more: a TV game mode ([#468](https://github.com/RamazanKara/Rubylight/pull/468)) and more room for high bitrates ([#472](https://github.com/RamazanKara/Rubylight/pull/472)), and a steadier **Display phase lock** for every LG TV ([#489](https://github.com/RamazanKara/Rubylight/pull/489)).
@@ -131,6 +135,7 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### iPhone, iPad, Apple TV and Mac
 
+- On a Mac, a game's DualSense haptics over Bluetooth run on without breaks instead of arriving as separate pulses, as long as the controller's own speaker is silent.
 - Two-finger scrolling on iPhone and iPad runs on after a flick, about as far as a page on the device. A touch, a click or a key stops it. In a game that holds the pointer it ends with your fingers.
 - From Nightjar on a Mac to a Mac, a trackpad scrolls the page as far as your fingers go, instead of three times as far. Needs this version's Rubylight on the other Mac.
 - When Nightjar fills the iPad's own screen, streams at the display's resolution now ask for the screen's exact pixel size, also with Display Zoom set to More Space. Before, the picture could come out slightly larger than the screen. Thanks to **NickMagic25** (@NickMagic25, [#480](https://github.com/RamazanKara/Rubylight/pull/480)).
@@ -141,6 +146,7 @@ Thanks to **NickMagic25** (@NickMagic25), who repaired the widget ([#488](https:
 
 #### Windows, Linux and Steam Deck
 
+- With the Control Center open, the PC's mouse pointer no longer shows as a second one in the picture. That was so on Mac, too.
 - The triggers of an Xbox One or Xbox Series controller on a Windows computer now vibrate when the game on the PC asks for it.
 - Closing Steam's menu with B in Game Mode no longer presses B on the PC. What you hold while Steam has the controller counts once you press it again.
 - **BenQ GR10 dock VRR recovery** for the Steam Deck is gone from the settings. If variable refresh rate is missing after waking the Deck, unplug the dock and plug it in again: that does the same.
