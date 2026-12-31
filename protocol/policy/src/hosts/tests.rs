@@ -577,6 +577,51 @@ fn sync_slots_from_shared_never_promotes_other_addresses_ipv6_with_default_port(
 }
 
 #[test]
+fn announced_addresses_are_tried_in_one_order_and_keep_the_zone_they_need() {
+    let mut said = [
+        "fe80::2%en0",
+        "169.254.3.4",
+        "2001:db8::7",
+        "::1",
+        "127.0.0.1",
+        "203.0.113.5",
+        "192.168.1.50",
+        "fd00::7%en0",
+        "192.168.1.50",
+        "fe80::4%",
+        "192.168.1.51%en0",
+        "not-an-ip",
+    ]
+    .map(String::from);
+    for _ in 0..said.len() {
+        said.rotate_left(1);
+        assert_eq!(
+            super::announced_addresses(said.clone()),
+            [
+                "192.168.1.50",
+                "203.0.113.5",
+                "2001:db8::7",
+                "fd00::7",
+                "169.254.3.4",
+                "fe80::2%en0",
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_link_local_address_with_its_zone_is_an_ipv6_endpoint() {
+    let shared = SharedHostFields {
+        address: "fe80::2%en0".into(),
+        ..Default::default()
+    };
+    let mut slots = super::HostSlots::default();
+    super::sync_slots_from_shared(&shared, &mut slots);
+    assert_eq!(slots.local, None);
+    assert_eq!(slots.ipv6.unwrap().address, "fe80::2%en0");
+}
+
+#[test]
 fn cgnat_tailscale_classification_and_extra_endpoint_probing() {
     use super::{
         CandidateSlot, EndpointSlot, HostSlots, is_cgnat_ipv4, is_overlay_ip, is_site_local_ip,

@@ -177,10 +177,11 @@ impl Host {
         if self.reach != Reach::Online {
             return None;
         }
-        let address: IpAddr = self.connect_address().parse().ok()?;
+        use nightjar_policy::hosts::literal_ip;
+        let address = literal_ip(self.connect_address())?;
         let lan: Vec<IpAddr> = std::iter::once(&self.record.address)
             .chain(&self.record.other_addresses)
-            .filter_map(|a| a.parse().ok())
+            .filter_map(|a| literal_ip(a))
             .collect();
         let info = internet_reply(&self.record);
         let path = nightjar_core::internet::path_for_host(

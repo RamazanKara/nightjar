@@ -1451,12 +1451,11 @@ impl Hosts {
     pub(super) fn apply_discovery(
         &mut self,
         name: String,
-        addresses: Vec<IpAddr>,
+        mut addresses: Vec<String>,
         port: u16,
     ) -> bool {
-        let addresses = addresses.iter().take(MOST_ADDRESSES);
-        let texts = addresses.map(IpAddr::to_string).collect();
-        self.sighted(name, texts, port, None)
+        addresses.truncate(MOST_ADDRESSES);
+        self.sighted(name, addresses, port, None)
     }
 
     /// A PC announced itself where a listed PC was, and that one's check found the other there: the
@@ -1475,7 +1474,7 @@ impl Hosts {
             // An IPv6 address stays its PC's own. An announcement that names one of this PC's is
             // its own, and another PC still answers at the address the router has just given it.
             let own = |a: &String| {
-                a.parse::<std::net::Ipv6Addr>().is_ok()
+                nightjar_policy::hosts::literal_ip(a).is_some_and(|ip| ip.is_ipv6())
                     && !texts.contains(a)
                     && (host.record.address == *a || host.record.other_addresses.contains(a))
             };

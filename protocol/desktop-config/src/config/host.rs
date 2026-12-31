@@ -397,10 +397,7 @@ impl HostRecord {
             port
         };
         let slot = nightjar_policy::hosts::EndpointSlot::new(address, port);
-        if address
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_ipv6())
-        {
+        if nightjar_policy::hosts::literal_ip(address).is_some_and(|ip| ip.is_ipv6()) {
             self.ipv6_endpoint = slot;
         } else if self.manual && self.local_endpoint.is_none() {
             self.manual_endpoint = slot;

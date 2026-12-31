@@ -1,6 +1,6 @@
 //! Host worker events (`Event`), per-PC background worker lanes, mDNS discovery, STUN lookup and polling.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Instant;
@@ -397,7 +397,7 @@ pub enum Event {
     },
     Discovered {
         name: String,
-        addresses: Vec<IpAddr>,
+        addresses: Vec<String>,
         port: u16,
     },
     /// A Rubylight answered on a port beside the typed address's usual one; None once all of
@@ -877,7 +877,7 @@ impl Hosts {
                             if sender
                                 .send(Event::Discovered {
                                     name,
-                                    addresses: vec![IpAddr::V4(ip)],
+                                    addresses: vec![ip.to_string()],
                                     port: 47989,
                                 })
                                 .is_err()
@@ -990,14 +990,9 @@ impl Hosts {
                 while let Ok(event) = receiver.recv() {
                     if let mdns_sd::ServiceEvent::ServiceResolved(service) = event {
                         MDNS_FOUND.store(true, std::sync::atomic::Ordering::Release);
-                        let mut addresses: Vec<IpAddr> = service
-                            .addresses
-                            .iter()
-                            .map(|a| a.to_ip_addr())
-                            .filter(|a| !a.is_loopback())
-                            .collect();
-                        // IPv4 first: link-local IPv6 needs a scope the HTTP client may lack.
-                        addresses.sort_by_key(|a| !a.is_ipv4());
+                        let addresses = nightjar_policy::hosts::announced_addresses(
+                            service.addresses.iter().map(ToString::to_string),
+                        );
                         let name = service
                             .fullname
                             .split("._nvstream")
