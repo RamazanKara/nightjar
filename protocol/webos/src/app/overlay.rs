@@ -348,6 +348,7 @@ impl<'a> App<'a> {
         }
         if running.role == AppRole::InputOnly && !self.overlay.open {
             let leave = stream_controls_hint(
+                self.input_source,
                 self.pads.start_back_count(),
                 self.stream_capture_system_keys,
             );
@@ -355,7 +356,7 @@ impl<'a> App<'a> {
                 stream_hud::heading(ui, tr("Remote Input connected"));
                 stream_hud::line(ui, &title);
                 stream_hud::line(ui, tr("Keyboard, mouse and controllers control the PC."));
-                stream_hud::line(ui, leave);
+                stream_hud::line(ui, &leave);
             });
         }
         let problems = self.stream_problems();

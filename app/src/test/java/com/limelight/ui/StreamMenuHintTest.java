@@ -70,14 +70,14 @@ public class StreamMenuHintTest {
     @Test
     public void theHintNamesOnlyTheInputsThisDeviceHas() {
         Context en = context(Locale.US);
-        assertEquals("To open the Control Center, swipe back from the screen edge.",
+        assertEquals("To open the Control Center, swipe back twice from the screen edge.",
                 StreamMenuHint.text(en, StreamMenuHint.Back.GESTURE, false, null));
-        assertEquals("To open the Control Center, swipe up from the bottom and tap Back.",
+        assertEquals("To open the Control Center, swipe down from the top and tap Back.",
                 StreamMenuHint.text(en, StreamMenuHint.Back.BUTTONS, false, null));
-        assertEquals("To open the Control Center, swipe back from the screen edge or press Start + Select + LB + RB on the controller.",
+        assertEquals("To open the Control Center, swipe back twice from the screen edge or press Start + Select + LB + RB on the controller.",
                 StreamMenuHint.text(en, StreamMenuHint.Back.GESTURE, true, null));
         // The controller's is the chosen "Buttons to show/hide the Control Center"; Unset and the quit combo's name none.
-        assertEquals("To open the Control Center, swipe back from the screen edge or press Start + Select on the controller.",
+        assertEquals("To open the Control Center, swipe back twice from the screen edge or press Start + Select on the controller.",
                 StreamMenuHint.text(en, StreamMenuHint.Back.GESTURE, StreamMenuHint.comboLabel(en, "start_select", "off"), null));
         assertEquals("LB + RB + X + Y", StreamMenuHint.comboLabel(en, "lb_rb_x_y", "off"));
         assertEquals(null, StreamMenuHint.comboLabel(en, "unset", "off"));
@@ -89,9 +89,32 @@ public class StreamMenuHintTest {
                 StreamMenuHint.text(en, StreamMenuHint.Back.REMOTE, true, "Ctrl + Alt + Shift + Tab"));
     }
 
+    /** The connecting screen and the first game name one way: the one in the hand, or Back. */
+    @Test
+    public void whatIsInTheHandIsTheOnlyWayNamed() {
+        Context en = context(Locale.US);
+        String combo = com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_MENU_COMBO;
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager())
+                .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+        String back = "For the menu or to leave, press Back.";
+        String pad = "For the menu or to leave, press Start + Select + LB + RB on the controller.";
+        assertEquals(pad, StreamMenuHint.inHand(en, InputSource.PAD, true, combo, "off"));
+        assertEquals("nothing pressed yet, and a controller is there", pad, StreamMenuHint.inHand(en, null, true, combo, "off"));
+        assertEquals("the remote started the game", back, StreamMenuHint.inHand(en, InputSource.REMOTE, true, combo, "off"));
+        assertEquals("a finger did", back, StreamMenuHint.inHand(en, InputSource.NONE, true, combo, "off"));
+        assertEquals("its combination is unset", back, StreamMenuHint.inHand(en, InputSource.PAD, true, "unset", "off"));
+        android.content.SharedPreferences prefs =
+                android.preference.PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication());
+        prefs.edit().clear().commit();
+        assertEquals("For the menu or to leave, press Ctrl + Alt + Shift + Tab.",
+                StreamMenuHint.inHand(en, InputSource.KEYBOARD, false, combo, "off"));
+        assertEquals("Für das Menü oder zum Verlassen drücke Zurück.",
+                StreamMenuHint.inHand(context(Locale.GERMANY), InputSource.REMOTE, false, combo, "off"));
+    }
+
     @Test
     public void germanReadsAsOneNaturalSentence() {
-        assertEquals("Zum Öffnen des Kontrollzentrums wische vom Bildschirmrand nach innen oder drücke am Controller " +
+        assertEquals("Zum Öffnen des Kontrollzentrums wische zweimal vom Bildschirmrand nach innen oder drücke am Controller " +
                         "Start + Select + LB + RB.",
                 StreamMenuHint.text(context(Locale.GERMANY), StreamMenuHint.Back.GESTURE, true, null));
     }

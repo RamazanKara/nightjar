@@ -1116,8 +1116,8 @@ impl<'a> App<'a> {
         let hint =
             (!self.launcher.settings.control_center_opened && !intent.resume_only && !input_only)
                 .then(|| {
-                    stream_controls_hint(self.pads.start_back_count(), settings.capture_system_keys)
-                        .to_owned()
+                    let pads = self.pads.start_back_count();
+                    stream_controls_hint(self.input_source, pads, settings.capture_system_keys)
                 });
         let names_other_device = h.info.as_ref().is_some_and(|info| {
             info.capabilities

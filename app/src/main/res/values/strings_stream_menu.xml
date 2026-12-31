@@ -47,11 +47,11 @@
     <string name="stream_choice_not_selected">Not selected</string>
     <string name="stream_web_ui_leaves">Opening the browser leaves the stream; the game keeps running on the PC.</string>
 
-    <!-- First-stream hint: "To open the Control Center, swipe back from the screen edge or press …"; the controller's
+    <!-- First-stream hint: "To open the Control Center, swipe back twice from the screen edge or press …"; the controller's
          %1$s is the chosen "Buttons to show/hide the Control Center", as its list names it. -->
     <string name="stream_menu_hint">To open the Control Center, %1$s.</string>
-    <string name="stream_menu_hint_swipe">swipe back from the screen edge</string>
-    <string name="stream_menu_hint_buttons">swipe up from the bottom and tap Back</string>
+    <string name="stream_menu_hint_swipe">swipe back twice from the screen edge</string>
+    <string name="stream_menu_hint_buttons">swipe down from the top and tap Back</string>
     <string name="stream_menu_hint_back">press Back</string>
     <string name="stream_menu_hint_controller">press %1$s on the controller</string>
     <string name="stream_menu_hint_keyboard">press %1$s</string>
@@ -199,4 +199,5 @@
     <string name="stream_privacy_curtain_count">Monitors covered %1$d/%2$d</string>
     <string name="stream_privacy_curtain_dismissed">Dismissed on the PC.</string>
     <string name="stream_privacy_curtain_unconfirmed">Coverage unconfirmed</string>
+    <string name="stream_menu_hint_first">For the menu or to leave, %1$s.</string>
 </resources>

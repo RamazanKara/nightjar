@@ -7,6 +7,7 @@ use nightjar_core::control::ClientMessage;
 use nightjar_core::input::{InputError, shortcuts::Playback};
 use nightjar_policy::shortcuts::Shortcut;
 use nightjar_desktop_config::strings::{tr, trf};
+use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::session_page::HostExit;
 use nightjar_desktop_ui::stream_menu::{self, Chosen, Leave};
 use nightjar_desktop_ui::ui::{ConnectingView, Dialog, Failure, settings_line};
@@ -992,20 +993,20 @@ pub(super) fn end_failure(pictures: u64, input_only: bool) -> Failure {
     }
 }
 
-/// Onboarding toast text when a stream starts, naming the real Control Center chord
-/// (`Start + Back`, matching `shortcuts::stream_controls_mask()`) rather than the Quit chord.
-pub(super) fn stream_controls_hint(pad_count: usize, capture_system_keys: bool) -> &'static str {
-    match (pad_count > 0, capture_system_keys) {
-        (false, true) => {
-            tr("Hold BACK on the remote, or Ctrl+Alt+Shift+Tab, opens the Control Center.")
-        }
-        (true, true) => tr(
-            "Hold BACK on the remote, or Start + Back on the controller, opens the Control Center.",
-        ),
-        (false, false) => tr("BACK on the remote opens the Control Center."),
-        (true, false) => tr(
-            "BACK on the remote, or Start + Back on the controller, opens the Control Center.",
-        ),
+/// How to get to the Control Center and out, with what is in the `hand`: a controller's real chord
+/// (`Start+Back`, matching `shortcuts::stream_controls_mask()`) rather than the Quit chord, else
+/// the remote, which every TV has.
+pub(super) fn stream_controls_hint(
+    hand: InputSource,
+    pad_count: usize,
+    capture_system_keys: bool,
+) -> String {
+    if matches!(hand, InputSource::Pad(_)) && pad_count > 0 {
+        trf("Press {} for the menu or to leave", &[&"Start+Back"])
+    } else if capture_system_keys {
+        tr("Hold BACK on the remote for the menu or to leave").to_owned()
+    } else {
+        tr("Press BACK on the remote for the menu or to leave").to_owned()
     }
 }
 

@@ -2274,13 +2274,7 @@ impl App {
                 host_id: c.host_id,
                 app_id: c.plan().app.id,
                 notice: launch_notice.clone(),
-                hint: {
-                    let plan = c.plan();
-                    let role = plan.app.role(plan.small_stream_input_only);
-                    (plan.audio_only.is_none())
-                        .then(|| self.connecting_hint(&c.settings, role))
-                        .flatten()
-                },
+                hint: self.connecting_hint(c),
             })
             .or_else(|| {
                 self.probe.as_ref().and_then(|probe| {

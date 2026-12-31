@@ -74,7 +74,7 @@ final class GameOverlays {
     private android.view.ViewGroup customPosParent;
     private android.view.ViewTreeObserver.OnPreDrawListener pendingCustomPosPreDraw;
 
-    private final Runnable expireStreamMenuHint = () -> dismissStreamMenuHint(true);
+    private final Runnable expireStreamMenuHint = this::streamMenuHintShown;
     private HardwareMetrics hardwareMetrics;
     private boolean hardwareMetricsPolling;
     private int hardwareMetricsGeneration;
@@ -169,17 +169,17 @@ final class GameOverlays {
                 (game.controllerHandler != null && game.controllerHandler.hasUsbControllers());
     }
 
-    // How to open the stream menu with the inputs in hand and the chosen button combination.
+    // How to get to the stream menu and out, with what was pressed last and the chosen button combination.
     String streamMenuHintText() {
-        return com.limelight.ui.StreamMenuHint.text(game, hasController(),
+        return com.limelight.ui.StreamMenuHint.inHand(game, com.limelight.ui.InputSource.last(), hasController(),
                 game.prefConfig.gamepadMenuCombo, game.prefConfig.gamepadQuitCombo);
     }
 
-    // Once, on the first stream: how to open the stream menu with this device's own inputs.
+    // Once, over the first game: how to get to the stream menu and out. No warning, so hiding those does not hide it.
     void showStreamMenuHint() {
-        if ((game.prefConfig != null && game.prefConfig.disableWarnings)
-                || !game.foreground || !game.connected || game.isFinishing() || game.streamMenu != null || game.streamMenuHint == null ||
-                game.isHidingOverlays || game.callNotice.showing() || com.limelight.ui.StreamMenuHint.seen(game)) {
+        if (!game.foreground || !game.desktopWindowFocused || !game.connected || game.isFinishing() || game.streamMenu != null || game.streamMenuHint == null ||
+                game.isHidingOverlays || game.callNotice.showing() || !com.limelight.ui.StreamMenuHint.due(game) ||
+                !game.streamConnection.leavesByMenu()) {
             return;
         }
         String text = streamMenuHintText();
@@ -330,6 +330,11 @@ final class GameOverlays {
                 com.limelight.ui.StreamMenuHint.place(hint, localOverlay, this::collectOverlayObstacles);
             }
         }
+    }
+
+    private void streamMenuHintShown() {
+        dismissStreamMenuHint(false);
+        com.limelight.ui.StreamMenuHint.markShown(game);
     }
 
     void dismissStreamMenuHint(boolean read) {

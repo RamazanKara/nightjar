@@ -178,6 +178,12 @@ public class OverlayShotsTest {
         return out;
     }
 
+    /** The way to the menu with what the scene has in the hand. */
+    private static String menuHint(Activity activity) {
+        return StreamMenuHint.inHand(activity, InputSource.last(), InputSource.last() == InputSource.PAD,
+                com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_MENU_COMBO, "off");
+    }
+
     private void connecting(Activity activity, String name, String state) throws Exception {
         String pc = "Studio PC", game = name.contains("-de-") ? "Landwirtschafts-Simulator 25" : "Redline";
         ConnectingScreen screen;
@@ -191,10 +197,9 @@ public class OverlayShotsTest {
                 screen.showCover(cover(activity));
                 if (state.equals("nocontroller")) {
                     screen.showMenuHint(activity.getString(R.string.stream_no_controller) + "\n" + activity.getString(
-                            R.string.stream_menu_hint_connecting, StreamMenuHint.text(activity, StreamMenuHint.Back.REMOTE, false, null)));
+                            R.string.stream_menu_hint_connecting, menuHint(activity)));
                 } else if (state.equals("hint")) {
-                    screen.showMenuHint(activity.getString(R.string.stream_menu_hint_connecting, StreamMenuHint.text(activity,
-                            name.contains("-tv-") ? StreamMenuHint.Back.REMOTE : StreamMenuHint.Back.GESTURE, true, "Ctrl + Alt + Shift + Tab")));
+                    screen.showMenuHint(activity.getString(R.string.stream_menu_hint_connecting, menuHint(activity)));
                 } else if (state.equals("dropped")) {
                     screen.setWord(activity.getString(R.string.lost_connection));
                     screen.setDetail(activity.getString(R.string.stream_recovery_attempt, 2, 5));
@@ -307,7 +312,12 @@ public class OverlayShotsTest {
         View panel = window.findViewById(R.id.performanceOverlayScroll);
         TextView hint = window.findViewById(R.id.streamMenuHint), notice = window.findViewById(R.id.notificationOverlay);
         StreamGlass.dressHud(panel, hint, notice);
-        if (state.equals("wheel")) {
+        if (state.equals("stats-menu")) {
+            // The first game's one line.
+            hint.setText(menuHint(activity));
+            hint.setVisibility(View.VISIBLE);
+            StreamMenuHint.place(hint, panel);
+        } else if (state.equals("wheel")) {
             RadialQuickWheelView wheel = window.findViewById(R.id.radialQuickWheel);
             wheel.setVisibility(View.VISIBLE);
             wheel.setSelectedSector(2);
@@ -331,8 +341,7 @@ public class OverlayShotsTest {
             StatsPanel.pad(panel, style.ordinal() == 0, first, second);
             StatsPanel.face(line, style.ordinal() == 3, first, second);
             StatsPanel.opacity(panel, 1f, 1f, false, first, second);
-            hint.setText(StreamMenuHint.text(activity, form.equals("tv") ? StreamMenuHint.Back.REMOTE : StreamMenuHint.Back.GESTURE, true,
-                    "Ctrl + Alt + Shift + Tab"));
+            hint.setText(menuHint(activity));
             hint.setVisibility(line && !art.equals("game") ? View.VISIBLE : View.GONE);
             ((FrameLayout.LayoutParams) hint.getLayoutParams()).topMargin = Math.round(64 * size.density);
             notice.setText(R.string.slow_connection_msg);

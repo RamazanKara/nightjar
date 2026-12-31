@@ -13,13 +13,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The one-time line on the first stream that tells how to open the stream menu with this device's
- * own inputs: the Back gesture or button, a controller's menu combination, a keyboard's shortcut.
+ * The line that tells how to get to the stream menu and out of the game, on the connecting screen and once over the first
+ * game: with what is in the hand, a controller's menu combination, a keyboard's shortcut, or this device's Back.
  */
 public final class StreamMenuHint {
     static final String PREFERENCES = "FirstRun";
     private static final String GAME_MODE_SEEN = "tv_game_picture_mode_seen";
     static final String SEEN = "stream_menu_hint_seen";
+    static final String SHOWN = "stream_menu_hint_shown";
     /** How long the hint stays before it counts as read and goes. */
     public static final long SHOW_MS = 10000;
 
@@ -29,8 +30,18 @@ public final class StreamMenuHint {
     private StreamMenuHint() {
     }
 
+    /** The menu was opened once, or the line tapped away: the connecting screen stops saying it too. */
     public static boolean seen(Context context) {
         return preferences(context).getBoolean(SEEN, false);
+    }
+
+    /** Whether a game is still to say it: the first one does, no other. */
+    public static boolean due(Context context) {
+        return !seen(context) && !preferences(context).getBoolean(SHOWN, false);
+    }
+
+    public static void markShown(Context context) {
+        preferences(context).edit().putBoolean(SHOWN, true).apply();
     }
 
     /** On Android 9 the TV may need Game mode selected by hand (nightjar#487). */
@@ -103,6 +114,24 @@ public final class StreamMenuHint {
                     context.getString(R.string.stream_menu_hint_list, joined, next);
         }
         return context.getString(R.string.stream_menu_hint, joined);
+    }
+
+    /**
+     * "For the menu or to leave, press Back.": one way only, the one in the {@code hand}, null while nothing was pressed yet. A
+     * controller whose combination opens nothing, and a keyboard whose hotkey is off, leave the device's Back.
+     */
+    public static String inHand(Context context, InputSource hand, boolean controller, String menuCombo, String quitCombo) {
+        String way = null;
+        if (controller && (hand == InputSource.PAD || hand == null)) {
+            String combo = comboLabel(context, menuCombo, quitCombo);
+            if (combo != null) way = context.getString(R.string.stream_menu_hint_controller, combo);
+        } else if (hand == InputSource.KEYBOARD) {
+            String chord = com.limelight.binding.input.StreamHotkeys.streamMenuLabel(context,
+                    android.preference.PreferenceManager.getDefaultSharedPreferences(context));
+            if (chord != null) way = context.getString(R.string.stream_menu_hint_keyboard, chord);
+        }
+        if (way == null) way = context.getString(methods(back(context), false, false).get(0));
+        return context.getString(R.string.stream_menu_hint_first, way);
     }
 
     /** The hint for the inputs this device has right now, with the chosen menu combo (and the quit combo beside it). */

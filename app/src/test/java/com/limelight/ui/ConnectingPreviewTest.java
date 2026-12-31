@@ -64,10 +64,9 @@ public class ConnectingPreviewTest {
             ConnectingScreen screen = ConnectingScreen.show(activity, "Racing Game", "Living room PC",
                     activity.getString(R.string.conn_establishing_title), null, () -> { });
             screen.showCover(cover);
-            // The longest line on the Control Center: every way at once. A reconnect, below, has none.
-            screen.showMenuHint(StreamMenuHint.text(activity,
-                    form.startsWith("tv") ? StreamMenuHint.Back.REMOTE : StreamMenuHint.Back.GESTURE, true,
-                    "Ctrl + Alt + Shift + Tab"));
+            // The longest line on the menu: a controller's four buttons. A reconnect, below, has none.
+            screen.showMenuHint(StreamMenuHint.inHand(activity, InputSource.PAD, true,
+                    com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_MENU_COMBO, "off"));
             capture(activity, screen, form + "-starting");
             screen.showMenuHint(null);
             screen.setWord(activity.getString(R.string.lost_connection));

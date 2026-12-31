@@ -252,11 +252,11 @@ fn the_interruption_survives_the_workers_stage_changes_until_cancelled() {
 fn a_start_says_how_to_open_the_control_center() {
     let (mut f, mut launch) = launching();
     f.ctx.enable_accesskit();
-    let hint = "Start+Back opens the Control Center";
+    let hint = "Press Start+Back for the menu or to leave";
     launch.hint = Some(hint.into());
     f.connecting = Some(launch);
     f.settle();
-    let hint = "In the game: Start+Back opens the Control Center";
+    let hint = "In the game: Press Start+Back for the menu or to leave";
     assert!(shows(&f, hint), "{:?}", f.drawn);
     let speech = format!("Racing Game, Living Room PC, Checking network profile, {hint}");
     let said = |f: &Frames| {
@@ -933,12 +933,11 @@ fn launch_scene_screenshots() {
             }
         } else {
             f.l.reconnecting = name.starts_with("retry");
-            // The longest of the hints is the TV's with a controller.
+            // The longest of the hints is the TV's.
             launch.hint = Some(if name.contains("tv") || name.contains("phone") {
-                "Hold BACK on the remote, or Start + Back on the controller, opens the Control Center."
-                    .into()
+                "Hold BACK on the remote for the menu or to leave".into()
             } else {
-                "Start+Back opens the Control Center".into()
+                "Press Start+Back for the menu or to leave".into()
             });
             launch.stage = if f.l.reconnecting {
                 trf(

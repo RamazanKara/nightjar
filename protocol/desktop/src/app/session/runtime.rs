@@ -593,6 +593,11 @@ pub(super) fn save_stream_settings(
         settings.control_center_opened = true;
         discrete_changed = true;
     }
+    let ready = streaming.toast.is_none() && streaming.has_picture();
+    if let Some(hint) = overlay.say_menu_hint(settings, streaming.menu_visible, ready) {
+        streaming.show_toast(hint);
+        discrete_changed = true;
+    }
     if overlay.offer_native_note(settings, &streaming.settings, split_active, || {
         streaming.toast.is_none()
             && streaming.split_view().is_none()

@@ -101,7 +101,7 @@ Nightjar opens fullscreen without a window border. The controller drives everyth
 
 In Game Mode, when gamescope's frame queue holds a V-Sync stream back after a game changes its frame rate, Nightjar notices within a few seconds and shows the newest frame at each refresh instead, still without tearing, and says so. This applies to Low latency, Ultra low latency and Balanced; Balanced at the screen's own frame rate shows the newest frame that way from the start. A gamescope frame limit keeps its own pacing.
 
-Steam keeps the Steam button in Game Mode, so the Hold Guide shortcut does not reach Nightjar there; Start+Back opens the Control Center instead, and the first seconds of each stream say so. The trackpads move the pointer, and the pointer hides again as soon as the controller is used. The Quick Access menu (…) still opens Steam's own overlay.
+Steam keeps the Steam button in Game Mode, so the Hold Guide shortcut does not reach Nightjar there; Start+Back opens the Control Center instead, as the first game says. The trackpads move the pointer, and the pointer hides again as soon as the controller is used. The Quick Access menu (…) still opens Steam's own overlay.
 
 While that menu, the Steam menu or Steam's on-screen keyboard is open, the controller belongs to Steam. Nightjar and the streamed game ignore it and let go of any button that was held. Sound, picture and typing carry on. Turn on **Background controller input** if the game should keep getting the controller.
 
