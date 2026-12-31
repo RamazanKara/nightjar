@@ -429,7 +429,7 @@ PyroAcquire Renderer::takeDrawImage(uint32_t *imageIndex, uint64_t timeoutNs) {
     if (directWanted()) {
         const int64_t now = nowNs();
         if (directScreen.take(now)) return PyroAcquire::READY;
-        if (!directScreen.stuck(now, inView.load(std::memory_order_relaxed))) return PyroAcquire::NOT_READY;  // The next picture replaces this one
+        if (!directScreen.stuck(now, inViewSinceNs.load(std::memory_order_relaxed))) return PyroAcquire::NOT_READY;  // The next picture replaces this one
         directScreen.giveUp("the compositor returned no buffer");
     }
     if (sharedPresented) {

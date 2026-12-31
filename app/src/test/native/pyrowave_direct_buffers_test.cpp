@@ -83,7 +83,7 @@ static void buffersGoRoundOnceTheDisplayLetGo() {
     assert(buffers.take(6 * ms) == -1);
     state.signalled[20] = 0;
     assert(buffers.take(7 * ms) == first && state.closed[20] == 1);
-    assert(!buffers.stuck(4 * ms + Buffers::STUCK_NS, true));
+    assert(!buffers.stuck(4 * ms + Buffers::STUCK_NS, 0));
 }
 
 static void aBufferIsHeldForGoodOnlyUntilTheLayerIsGivenUp() {
@@ -92,12 +92,12 @@ static void aBufferIsHeldForGoodOnlyUntilTheLayerIsGivenUp() {
     buffers.add();
     buffers.handOver(buffers.take(ms), picture(1), ms);
     assert(buffers.take(10 * ms) == -1);
-    assert(!buffers.stuck(10 * ms + Buffers::STUCK_NS - 1, true));
-    assert(buffers.stuck(10 * ms + Buffers::STUCK_NS, true));
+    assert(!buffers.stuck(10 * ms + Buffers::STUCK_NS - 1, 0));
+    assert(buffers.stuck(10 * ms + Buffers::STUCK_NS, 0));
     // Room for more until MAX, and no further
     for (int i = 0; i < 8; ++i) buffers.add();
     assert(buffers.count() == Buffers::MAX && !buffers.canGrow());
-    assert(buffers.take(11 * ms) >= 0 && !buffers.stuck(11 * ms + Buffers::STUCK_NS, true));
+    assert(buffers.take(11 * ms) >= 0 && !buffers.stuck(11 * ms + Buffers::STUCK_NS, 0));
 }
 
 // Another app is in front for a minute and nothing comes back. Back in view, the display has its half second again.
@@ -108,12 +108,25 @@ static void aHiddenWindowIsNotAStuckLayer() {
     buffers.handOver(buffers.take(ms), picture(1), ms);
     for (int64_t now = 10; now < 60'000; now += 16) {
         assert(buffers.take(now * ms) == -1);
-        assert(!buffers.stuck(now * ms, false));
+        assert(!buffers.stuck(now * ms, INT64_MAX));
     }
     const int64_t back = 62'000 * ms;
-    assert(buffers.take(back) == -1 && !buffers.stuck(back, true));
-    assert(!buffers.stuck(back + Buffers::STUCK_NS - 1, true));
-    assert(buffers.stuck(back + Buffers::STUCK_NS, true));
+    assert(buffers.take(back) == -1 && !buffers.stuck(back, back));
+    assert(!buffers.stuck(back + Buffers::STUCK_NS - 1, back));
+    assert(buffers.stuck(back + Buffers::STUCK_NS, back));
+}
+
+// The last buffer went just before the player left, and nothing was drawn for the ten seconds away.
+static void aWaitFromBeforeTheWindowWasHiddenStartsAnew() {
+    Fences::State state;
+    Buffers buffers(Fences{&state});
+    buffers.add();
+    buffers.handOver(buffers.take(ms), picture(1), ms);
+    assert(buffers.take(2 * ms) == -1 && !buffers.stuck(2 * ms, 0));
+    const int64_t back = 10'100 * ms, first = back + 8 * ms;
+    assert(buffers.take(first) == -1 && !buffers.stuck(first, back));
+    assert(!buffers.stuck(back + Buffers::STUCK_NS - 1, back));
+    assert(buffers.stuck(back + Buffers::STUCK_NS, back));
 }
 
 // After a pause of the network four pictures wait for their refresh. The next still finds a buffer, beside
@@ -214,6 +227,7 @@ int main() {
     buffersGoRoundOnceTheDisplayLetGo();
     aBufferIsHeldForGoodOnlyUntilTheLayerIsGivenUp();
     aHiddenWindowIsNotAStuckLayer();
+    aWaitFromBeforeTheWindowWasHiddenStartsAnew();
     aBunchOfPicturesFindsRoom();
     picturesAreReportedInTurnWithTheTimeTheyWereSeen();
     aFenceWithoutATimeCountsAsNotMeasured();

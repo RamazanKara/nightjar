@@ -382,7 +382,8 @@ final class MediaCodecVulkanHelper {
         VulkanRendererBridge.setAppContext(r.context);
         Display display = r.outputDisplay;
         float panelHz = display.getMode().getRefreshRate();
-        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))));
+        r.upscalingPolicy = new UpscalingPolicy(Math.max(1, Math.min(r.refreshRate, Math.round(panelHz))),
+                () -> r.inViewSinceNs);
         r.wantVulkan = false;
         frameWarp = false;
         // Only with the setting on: MoonBridge's statics load the native engine.

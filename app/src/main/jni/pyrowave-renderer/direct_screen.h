@@ -60,7 +60,7 @@ public:
 
     // A free buffer for the next draw; false without one. drawing() until show().
     bool take(int64_t nowNs);
-    bool stuck(int64_t nowNs, bool inView) { return layer != nullptr && layer->buffers.stuck(nowNs, inView); }
+    bool stuck(int64_t nowNs, int64_t inViewSinceNs) const { return layer != nullptr && layer->buffers.stuck(nowNs, inViewSinceNs); }
     bool drawing() const { return current >= 0; }
     VkRenderPass renderPass() const { return pass; }
     VkFramebuffer framebuffer() const { return images[current].framebuffer; }

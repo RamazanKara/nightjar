@@ -957,6 +957,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private float maxDisplayRefreshRate() { return session.maxDisplayRefreshRate(); }
     // When the picture last came into view, in uptime milliseconds; Long.MAX_VALUE while it is hidden.
     private volatile long inViewSinceMs;
+    // The same on System.nanoTime, for the GPU's work.
+    volatile long inViewSinceNs = Long.MIN_VALUE;
 
     /**
      * Whether the stream's picture can be seen. Hidden, Android may give no buffer back, and everything before the
@@ -964,8 +966,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
      */
     public void setInView(boolean inView) {
         inViewSinceMs = inView ? SystemClock.uptimeMillis() : Long.MAX_VALUE;
-        UpscalingPolicy policy = upscalingPolicy;
-        if (policy != null) policy.setInView(inView, System.nanoTime());
+        inViewSinceNs = inView ? System.nanoTime() : Long.MAX_VALUE;
         PyroWaveDecoderRenderer pyroWave = pyroWaveRenderer;
         if (pyroWave != null) pyroWave.setInView(inView);
     }

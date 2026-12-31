@@ -3,6 +3,8 @@ package com.limelight.binding.video;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 
+import java.util.function.LongSupplier;
+
 /**
  * GPU video upscaling mode parsing, eligibility and crop-rect calculation, and frame-time
  * watchdog tracking for FSR 1 and SGSR 1 output.
@@ -70,22 +72,28 @@ public final class UpscalingPolicy {
     private int ringIndex, ringFilled, ringSlow;
     private volatile Reason reason = Reason.NONE;
     private volatile float addedMs = -1;
-    // When the picture last came into view, on System.nanoTime; Long.MAX_VALUE while it is hidden.
-    private volatile long inViewSinceNs = Long.MIN_VALUE;
+    // When the picture last came into view, on System.nanoTime; Long.MAX_VALUE while it is hidden. A hidden window may
+    // hold the GPU's pictures back as long as it likes. Read from the stream, which outlives a policy.
+    private final LongSupplier inViewSinceNs;
 
-    /** A hidden window may hold the GPU's pictures back as long as it likes: that time is no stall. */
-    void setInView(boolean inView, long nowNs) {
-        inViewSinceNs = inView ? nowNs : Long.MAX_VALUE;
+    public UpscalingPolicy(int fps) {
+        this(fps, () -> Long.MIN_VALUE);
+    }
+
+    UpscalingPolicy(int fps, LongSupplier inViewSinceNs) {
+        this.inViewSinceNs = inViewSinceNs;
+        setFrameRate(fps);
     }
 
     /** {@link #checkStall} for work that has been waiting since {@code sinceNs}. */
     void checkStall(long sinceNs, long nowNs) {
-        long inViewNs = inViewSinceNs;
+        long inViewNs = inViewSinceNs.getAsLong();
         if (inViewNs != Long.MAX_VALUE) checkStall(nowNs - Math.max(sinceNs, inViewNs));
     }
 
-    public UpscalingPolicy(int fps) {
-        setFrameRate(fps);
+    /** {@link #recordFrame} for a draw begun at {@code startNs}; one that was hidden for any part of it says nothing. */
+    void recordFrame(long startNs, long addedNs, int dropped) {
+        if (startNs >= inViewSinceNs.getAsLong()) recordFrame(addedNs, dropped);
     }
 
     synchronized void setFrameRate(int fps) {
