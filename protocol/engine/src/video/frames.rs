@@ -144,6 +144,7 @@ impl FrameBytes {
     /// The unshared `storage`, with the padding written after its bytes. Storage that is shared
     /// after all (never the pool's) is copied rather than written.
     #[doc(hidden)]
+    #[inline]
     pub fn seal(mut storage: Arc<Vec<u8>>) -> Self {
         let bytes = Arc::make_mut(&mut storage);
         bytes.reserve(FRAME_PADDING);
@@ -188,6 +189,7 @@ impl FrameBytes {
     /// The storage, emptied, for the next frame; None while another holder still has the bytes
     /// (they are freed when it lets go).
     #[doc(hidden)]
+    #[inline]
     pub fn reclaim(self) -> Option<Arc<Vec<u8>>> {
         let mut storage = self.0;
         Arc::get_mut(&mut storage)?.clear();

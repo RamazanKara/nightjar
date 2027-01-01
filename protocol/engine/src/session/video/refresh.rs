@@ -69,6 +69,7 @@ impl KeyFrameRequests {
     }
 
     /// When a deferred request falls due (session clock, us), if one waits.
+    #[inline]
     pub fn held_until_us(&self) -> Option<u64> {
         if !self.deferred {
             return None;

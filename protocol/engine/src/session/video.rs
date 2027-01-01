@@ -185,7 +185,6 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
     /// The receive thread is the sole publisher. An ordinary batch within a frame changes
     /// only the packet count. Publish that count under the lock whenever anything else changes,
     /// so a reader holding the lock cannot pair it with the wrong frame or loss counters.
-    #[inline]
     pub fn publish_stats(&self, stats: VideoStats, previous: &mut Option<VideoStats>) {
         if let Some(last) = previous {
             let packets = std::mem::replace(&mut last.packets_received, stats.packets_received);
