@@ -323,7 +323,8 @@ class TestShardPlanner {
         Long timed = timingMap.get(relPath)
         if (timed != null && timed > 0L) return timed
         String text = file.getText('UTF-8')
-        long size = file.length()
+        // Without the \r of a Windows checkout: shards on two systems must add up to all tests.
+        long size = file.length() - text.count('\r')
         int testCount = 0
         def testMatcher = TEST_ANNOTATION.matcher(text)
         while (testMatcher.find()) {
