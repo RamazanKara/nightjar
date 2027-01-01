@@ -1266,17 +1266,25 @@ pub(crate) fn name_for_readers(ui: &Ui, response: &Response, label: &str, descri
     });
 }
 
+/// Only Apple TV's keyboard says what a field is called.
+const NAMES_FIELDS: bool = cfg!(any(target_os = "tvos", test));
+
 /// The focused field and what its row is called.
 #[derive(Clone)]
 struct FieldName(egui::Id, String);
 
 /// Says which number belongs to a slider: the slider's response stands for both.
 pub(crate) fn slider_field(ui: &Ui, slider: egui::Id, field: egui::Id) {
-    ui.data_mut(|d| d.insert_temp(slider.with("field"), field));
+    if NAMES_FIELDS {
+        ui.data_mut(|d| d.insert_temp(slider.with("field"), field));
+    }
 }
 
 /// Keeps the name of the row for [`field_name`]. A number's own label is its unit.
-fn name_field(ui: &Ui, id: egui::Id, label: &str) {
+pub(crate) fn name_field(ui: &Ui, id: egui::Id, label: &str) {
+    if !NAMES_FIELDS {
+        return;
+    }
     let Some(focused) = ui.memory(|m| m.focused()) else {
         return;
     };

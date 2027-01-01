@@ -37,6 +37,8 @@ struct TextField {
     long: bool,
     /// The screen reader's tree is made for the keyboard's sake only.
     tree: bool,
+    /// What had the focus last frame.
+    last: Option<egui::Id>,
 }
 
 /// How long the remote's select is held to be More.
@@ -1396,14 +1398,27 @@ impl Gui {
             if !self.text_field.open {
                 self.text_field.arming = false;
             }
+            // SAFETY: a live window.
+            let active = unsafe { SDL_TextInputActive(window) };
+            let focused = self.ctx.memory(|memory| memory.focused());
+            if ime::goes_on(&mut self.text_field.last, focused, active) {
+                // Straight to the next field (Tab on a paired keyboard): it has its own kind,
+                // name and text.
+                // SAFETY: a live window.
+                unsafe { SDL_StopTextInput(window) };
+                self.text_field.open = false;
+            }
             self.text_field.shown = self.text_field.open && ready;
+            // Not before the field is known, with a paired keyboard too: a password starts hidden.
             output
                 .ime
-                .filter(|_| (self.text_field.open && ready) || self.text_field.keyboard)
+                .filter(|_| (self.text_field.open || self.text_field.keyboard) && ready)
         } else {
             output.ime
         };
-        let field = ime::field(&self.ctx, output).filter(|_| cfg!(target_os = "tvos"));
+        let field = cfg!(target_os = "tvos")
+            .then(|| ime::field(&self.ctx, output))
+            .flatten();
         let field = field.as_ref();
         // SAFETY: a live window.
         let started = unsafe {

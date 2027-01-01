@@ -122,6 +122,17 @@ pub(super) fn field(ctx: &egui::Context, output: &egui::PlatformOutput) -> Optio
     })
 }
 
+/// Whether the focus went straight from the `last` frame's field to another one, with text
+/// input `active`. Remembers the focused one.
+pub(super) fn goes_on(
+    last: &mut Option<egui::Id>,
+    focused: Option<egui::Id>,
+    active: bool,
+) -> bool {
+    let before = std::mem::replace(last, focused);
+    active && focused.is_some() && before.is_some() && before != focused
+}
+
 /// Puts the focused field's cursor behind its text, with nothing selected: Apple TV's keyboard
 /// adds and deletes there.
 pub(super) fn cursor_to_end(ctx: &egui::Context, text: &str) {
@@ -261,6 +272,18 @@ mod tests {
         step(false);
         step(false);
         assert_eq!(step(false).as_deref(), Some("63"));
+    }
+
+    #[test]
+    fn the_next_field_starts_text_input_again() {
+        let [pin, passphrase] = ["pin", "passphrase"].map(|name| Some(egui::Id::unique(name)));
+        let mut last = None;
+        assert!(!goes_on(&mut last, pin, false), "not started yet");
+        assert!(!goes_on(&mut last, pin, true), "the same field");
+        assert!(goes_on(&mut last, passphrase, true));
+        assert!(!goes_on(&mut last, passphrase, true), "once");
+        assert!(!goes_on(&mut last, None, true), "no field: it stops");
+        assert!(!goes_on(&mut last, pin, false));
     }
 
     /// What is typed next goes behind the number, as Apple TV's keyboard shows it, and does not

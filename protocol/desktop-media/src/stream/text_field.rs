@@ -9,10 +9,13 @@
 //! touch keyboard's characters) goes as UTF-8. On iOS, the field rectangle lets a tap
 //! confirm focus and keeps the field visible above the keyboard.
 
+mod clearing;
 #[cfg(any(target_os = "ios", test))]
 mod ios;
 #[cfg(any(target_os = "ios", test))]
 pub(crate) use ios::KeyboardPan;
+
+pub(super) use clearing::Out;
 
 use std::ffi::CStr;
 use std::time::{Duration, Instant};
@@ -90,23 +93,25 @@ pub fn is_tv_typing(raw: u16, active: bool) -> bool {
 pub enum Typed {
     /// This Windows key goes to the PC, down and up.
     Key(u16),
+    /// Delete in a password field that shows nothing: all of the password on the PC goes.
+    Clear,
     /// The keyboard closes.
     Close,
     Nothing,
 }
 
 /// tvOS's keyboard sends its characters as text; only Delete and Done are keys. The remote's own
-/// buttons are the keyboard's then.
-pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
+/// buttons are the keyboard's then. Once it is no longer `active`, only Done still counts: another
+/// field may have the focus.
+pub fn typed(key: SDL_Scancode, down: bool, raw: u16, active: bool) -> Typed {
     const BACKSPACE: u16 = 0x08;
     const ENTER: u16 = 0x0D;
-    const DELETE: u16 = 0x2E;
     match key {
         _ if !down => Typed::Nothing,
         SDL_SCANCODE_ESCAPE => Typed::Close,
-        SDL_SCANCODE_BACKSPACE if raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
-        // With Backspace, for all of a password (`tvos-keyboard-text.patch`).
-        SDL_SCANCODE_DELETE if raw != REMOTE_BUTTON => Typed::Key(DELETE),
+        SDL_SCANCODE_BACKSPACE if active && raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
+        // `tvos-keyboard-text.patch` sends it for an empty password field only.
+        SDL_SCANCODE_DELETE if active && raw != REMOTE_BUTTON => Typed::Clear,
         SDL_SCANCODE_RETURN if raw != REMOTE_BUTTON => Typed::Key(ENTER),
         _ => Typed::Nothing,
     }
@@ -116,9 +121,13 @@ pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
 const TV_TEXT: u16 = 512;
 
 /// What tvOS's keyboard shows as already typed: the text before the PC's cursor, as Delete takes
-/// from there. Nothing for selected text, which the first letter replaces.
+/// from there. Nothing for selected text, which the first letter replaces, and never a password,
+/// whatever the host sends.
 fn typed_before(notice: &TextInputNotice) -> String {
     use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    if notice.sensitive || notice.input_type == InputType::Password {
+        return String::new();
+    }
     let (start, end) = (notice.selection_start, notice.selection_end);
     if start == SELECTION_UNKNOWN || end == SELECTION_UNKNOWN {
         return notice.text.clone();
@@ -182,6 +191,8 @@ pub struct TextField {
     leaving: Option<Instant>,
     /// Apple TV: the player left the keyboard with the focus in another field already.
     next: bool,
+    /// Apple TV: the rest of a password that is being cleared on the PC.
+    clearing: Option<clearing::Clearing>,
     /// iPhone Duo: when the host lowered the field the keyboard is still up for.
     lowered: Option<(Props, Instant)>,
     #[cfg(any(target_os = "ios", test))]
@@ -251,6 +262,7 @@ impl TextField {
         playing: bool,
         remote_pointer: bool,
     ) {
+        self.clearing_follows(notice);
         if remote_pointer && self.focused.is_none() && notice.kind != NoticeKind::Lower {
             self.refused = Some(notice.element);
             return;
@@ -261,6 +273,7 @@ impl TextField {
     /// `playing`: a controller is in use for the game, see [`Self::keeps_closed`].
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice(&mut self, notice: &TextInputNotice, playing: bool) {
+        self.clearing_follows(notice);
         let other = notice.element != 0 && notice.element != self.element;
         if self.away && notice.kind == NoticeKind::Update && !other {
             return;
@@ -453,11 +466,11 @@ impl TextField {
                 // A stale egui caret would make UIKit shift the entire view a second time.
                 SDL_SetTextInputArea(window, std::ptr::null(), 0);
             }
-            if cfg!(target_os = "tvos")
-                && let Ok(text) = std::ffi::CString::new(self.text.as_str())
-            {
-                // `tvos-keyboard-text.patch` reads it.
-                SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+            if cfg!(target_os = "tvos") {
+                // `tvos-keyboard-text.patch` reads both.
+                if let Ok(text) = std::ffi::CString::new(self.text.as_str()) {
+                    SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+                }
                 if let Some(Ok(title)) = title(props).map(std::ffi::CString::new) {
                     SDL_SetStringProperty(id, c"nightjar.textinput.title".as_ptr(), title.as_ptr());
                 }
@@ -516,7 +529,9 @@ impl TextField {
             if self.focused.is_some() && self.element != self.opened_for {
                 self.next = true;
             } else {
+                let clearing = self.clearing.take();
                 self.put_away();
+                self.clearing = clearing.map(|clearing| clearing.closed(Instant::now()));
             }
         }
     }
@@ -569,6 +584,7 @@ impl TextField {
         self.closing = None;
         self.opened = None;
         self.next = false;
+        self.clearing = None;
         self.away = true;
     }
 
@@ -922,6 +938,15 @@ mod tests {
         field.notice(&notice(NoticeKind::Lower, InputType::Search), false);
         assert!(field.text.is_empty());
 
+        let mut secret = raise.clone();
+        secret.sensitive = true;
+        field.notice(&secret, false);
+        assert!(field.text.is_empty(), "sensitive");
+        secret.sensitive = false;
+        secret.input_type = InputType::Password;
+        field.notice(&secret, false);
+        assert!(field.text.is_empty(), "a password");
+
         let asked = request(true, true, &HostCapabilities::UNKNOWN);
         assert!(asked.surrounding_text && asked.max_text > 0 && asked.element_ids);
         let asked = request(true, false, &HostCapabilities::UNKNOWN);
@@ -933,7 +958,7 @@ mod tests {
         for (key, down, raw, does) in [
             (SDL_SCANCODE_BACKSPACE, true, 0, Typed::Key(0x08)),
             (SDL_SCANCODE_BACKSPACE, false, 0, Typed::Nothing),
-            (SDL_SCANCODE_DELETE, true, 0, Typed::Key(0x2E)),
+            (SDL_SCANCODE_DELETE, true, 0, Typed::Clear),
             (SDL_SCANCODE_RETURN, true, 0, Typed::Key(0x0D)),
             (SDL_SCANCODE_RETURN, true, REMOTE_BUTTON, Typed::Nothing),
             (SDL_SCANCODE_LEFT, true, REMOTE_BUTTON, Typed::Nothing),
@@ -941,7 +966,7 @@ mod tests {
             (SDL_SCANCODE_ESCAPE, true, REMOTE_BUTTON, Typed::Close),
             (SDL_SCANCODE_ESCAPE, false, REMOTE_BUTTON, Typed::Nothing),
         ] {
-            assert_eq!(typed(key, down, raw), does, "{} {down} {raw}", key.0);
+            assert_eq!(typed(key, down, raw, true), does, "{} {down} {raw}", key.0);
         }
     }
 
@@ -951,7 +976,10 @@ mod tests {
         assert!(is_tv_typing(REMOTE_BUTTON, true));
         assert!(!is_tv_typing(REMOTE_BUTTON, false));
         assert!(!is_tv_typing(crate::stream::remote_keys::SWIPE, false));
-        assert_eq!(typed(SDL_SCANCODE_RETURN, true, 0), Typed::Key(0x0D));
+        let after = |key| typed(key, true, 0, false);
+        assert_eq!(after(SDL_SCANCODE_RETURN), Typed::Key(0x0D));
+        assert_eq!(after(SDL_SCANCODE_BACKSPACE), Typed::Nothing);
+        assert_eq!(after(SDL_SCANCODE_DELETE), Typed::Nothing);
     }
 
     #[test]

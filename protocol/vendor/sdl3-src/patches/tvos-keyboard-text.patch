@@ -1,26 +1,22 @@
-Nightjar, cliwen21 2026-12-30 (#477), changed 2026-12-31 by RamazanKara. tvOS's keyboard is full screen with a text field of its own. It shows what is
+Nightjar, cliwen21 2026-12-30 (#477), changed 2026-12-31 and 2027-01-01 by RamazanKara. tvOS's keyboard is full screen with a text field of its own. It shows what is
 typed, and the text the app's field already has, which the app gives as nightjar.textinput.text. A password starts
 without the placeholder, which would show as dots. nightjar.textinput.title says over the keyboard what the field is for.
 
 --- a/src/video/uikit/SDL_uikitviewcontroller.m
 +++ b/src/video/uikit/SDL_uikitviewcontroller.m
-@@ -65,6 +65,23 @@
+@@ -65,6 +65,19 @@
  
      return [super canPerformAction:action withSender:sender];
  }
 +
 +#ifdef SDL_PLATFORM_TVOS
-+// A password's field has no placeholder, which would show as dots. While it is empty, Delete clears the
-+// app's field: nobody can count the characters of a password already there. Both ways, as its cursor
-+// may be anywhere.
++// A password's field has no placeholder, which would show as dots. Delete in an empty one is one press of the
++// Delete key: the app's field may have a password that nobody can see here.
 +- (void)deleteBackward
 +{
-+    if (self.secureTextEntry && self.text.length == 0 && !SDL_HasKeyboard()) {
-+        for (int i = 0; i < 128; ++i) {
-+            SDL_Scancode key = i < 64 ? SDL_SCANCODE_BACKSPACE : SDL_SCANCODE_DELETE;
-+            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, key, true);
-+            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, key, false);
-+        }
++    if (self.editing && self.secureTextEntry && self.text.length == 0 && !SDL_HasKeyboard()) {
++        SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_DELETE, true);
++        SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_DELETE, false);
 +    }
 +    [super deleteBackward];
 +}
@@ -28,7 +24,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
  @end
  
  @implementation SDL_uikitviewcontroller
-@@ -272,7 +289,12 @@
+@@ -272,7 +285,12 @@
  // Set ourselves up as a UITextFieldDelegate
  - (void)initKeyboard
  {
@@ -41,7 +37,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
      textField = [[SDLUITextField alloc] initWithFrame:CGRectZero];
      textField.delegate = self;
      // placeholder so there is something to delete!
-@@ -476,6 +498,29 @@
+@@ -476,6 +494,29 @@
          textField.enablesReturnKeyAutomatically = NO;
      }
  
@@ -71,7 +67,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
      if (!textField.window) {
          /* textField has not been added to the view yet,
           we don't have to do anything. */
-@@ -585,6 +630,12 @@
+@@ -585,6 +626,12 @@
          }
          if (matchLength < committedText.length && !SDL_HasKeyboard()) {
              size_t deleteLength = SDL_utf8strlen([[committedText substringFromIndex:matchLength] UTF8String]);
@@ -84,7 +80,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
              while (deleteLength > 0) {
                  // Send distinct down and up events for each backspace action
                  SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, true);
-@@ -595,6 +646,10 @@
+@@ -595,6 +642,10 @@
  
          if (matchLength < textField.text.length) {
              NSString *pendingText = [textField.text substringFromIndex:matchLength];
@@ -95,7 +91,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
              if (!SDL_HardwareKeyboardKeyPressed()) {
                  /* Go through all the characters in the string we've been sent and
                   * convert them to key presses */
-@@ -651,6 +706,12 @@
+@@ -651,6 +702,12 @@
  // UITextFieldDelegate method.  Invoked when user types something.
  - (BOOL)textField:(UITextField *)_textField shouldChangeCharactersInRange:(NSRange)range replacementString:(NSString *)string
  {
@@ -108,7 +104,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
      if (!isOTPMode) {
          if (textField.markedTextRange == nil && [string length] == 0 && textField.text.length < 16) {
              [self resetTextState];
-@@ -674,6 +735,11 @@
+@@ -674,6 +731,11 @@
  {
      if (!isOTPMode) {
          textField.text = obligateForBackspace;
