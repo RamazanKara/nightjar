@@ -1625,7 +1625,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "Um anti-cheat ({}) está em execução no PC, então ele não vai pausar o jogo."]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "Um programa protegido ou do sistema roda com este jogo, então o PC não vai pausá-lo."]
 ["Others are playing or watching, so the PC won’t pause the game.", "Outras pessoas estão jogando ou assistindo, então o PC não vai pausar o jogo."]
-["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "Só os aplicativos aprovados estão disponíveis. No PC, permita toda a área de trabalho em Trabalho → Acesso dos dispositivos."]
+["Only approved apps are available. On your PC, allow the whole desktop in Second desktop → Device access.", "Só os aplicativos aprovados estão disponíveis. No PC, permita toda a área de trabalho em Segunda área de trabalho → Acesso dos dispositivos."]
 ["Only the device that started the game, or one with host control, can pause it.", "Só o dispositivo que iniciou o jogo, ou um com controle do host, pode pausá-lo."]
 ["The game is starting or stopping. Try again in a moment.", "O jogo está iniciando ou fechando. Tente novamente em instantes."]
 ["There is no game the PC can pause right now.", "No momento não há nenhum jogo que o PC possa pausar."]

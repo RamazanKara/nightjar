@@ -56,7 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar, İş görüntüsünü geri getirmeye çalışıyor.</string>
     <string name="ws_no_picture_not_shown">Bu cihaz İş görüntüsünü gösteremiyor.</string>
     <string name="ws_no_picture_none_came">Nightjar, bilgisayarın İş görüntüsünü göstermesini bekliyor.</string>
-    <string name="ws_desktop_apps_only">Yalnızca onaylı uygulamalar kullanılabilir. Bilgisayarda İş → Cihaz erişimi bölümünden tüm masaüstüne izin ver.</string>
+    <string name="ws_desktop_apps_only">Yalnızca onaylı uygulamalar kullanılabilir. Bilgisayarda İkinci masaüstü → Cihaz erişimi bölümünden tüm masaüstüne izin ver.</string>
     <string name="ws_typing_lost">Yazdıklarınızın veya tıkladıklarınızın bir kısmı bilgisayara ulaşmamış olabilir. Devam etmeden önce kontrol edin.</string>
     <string name="ws_typing_tap">Yazdıklarınız şu anda bu pencereye ulaşmıyor. Devam etmek için pencereye dokunun.</string>
 </resources>

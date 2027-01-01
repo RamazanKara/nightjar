@@ -3268,7 +3268,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 noticeShown = true;
                 noticeUntil = now + 8000;
             }
-            if (now < noticeUntil) return str("ws_desktop_apps_only", "Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.");
+            if (now < noticeUntil) return str("ws_desktop_apps_only", "Only approved apps are available. Allow the whole desktop on your PC.");
         }
         return types ? whatWasLost(bridge.typingNote()) : null;
     }

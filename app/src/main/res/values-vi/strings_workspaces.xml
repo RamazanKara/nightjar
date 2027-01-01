@@ -56,7 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar đang tìm cách khôi phục hình ảnh của Làm việc.</string>
     <string name="ws_no_picture_not_shown">Thiết bị này không thể hiển thị hình ảnh của Làm việc.</string>
     <string name="ws_no_picture_none_came">Nightjar đang chờ PC hiển thị Làm việc.</string>
-    <string name="ws_desktop_apps_only">Chỉ dùng được ứng dụng đã duyệt. Trên PC, hãy cho phép điều khiển toàn bộ màn hình nền trong Làm việc → Quyền truy cập của thiết bị.</string>
+    <string name="ws_desktop_apps_only">Chỉ dùng được ứng dụng đã duyệt. Trên PC, hãy cho phép điều khiển toàn bộ màn hình nền trong Màn hình nền thứ hai → Quyền truy cập của thiết bị.</string>
     <string name="ws_typing_lost">Một phần những gì bạn đã gõ hoặc nhấp có thể chưa đến được PC. Hãy kiểm tra trước khi tiếp tục.</string>
     <string name="ws_typing_tap">Những gì bạn gõ hiện không đến được cửa sổ này. Hãy chạm vào cửa sổ để tiếp tục.</string>
 </resources>

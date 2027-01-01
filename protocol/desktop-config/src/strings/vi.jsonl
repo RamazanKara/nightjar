@@ -1625,7 +1625,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "PC đang chạy phần mềm chống gian lận ({}) nên sẽ không tạm dừng trò chơi."]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "Một chương trình được bảo vệ hoặc chương trình hệ thống đang chạy cùng trò chơi này nên PC sẽ không tạm dừng nó."]
 ["Others are playing or watching, so the PC won’t pause the game.", "Người khác đang chơi hoặc đang xem nên PC sẽ không tạm dừng trò chơi."]
-["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "Chỉ dùng được ứng dụng đã duyệt. Trên PC, hãy cho phép điều khiển toàn bộ màn hình nền trong Làm việc → Quyền truy cập của thiết bị."]
+["Only approved apps are available. On your PC, allow the whole desktop in Second desktop → Device access.", "Chỉ dùng được ứng dụng đã duyệt. Trên PC, hãy cho phép điều khiển toàn bộ màn hình nền trong Màn hình nền thứ hai → Quyền truy cập của thiết bị."]
 ["Only the device that started the game, or one with host control, can pause it.", "Chỉ thiết bị đã khởi động trò chơi, hoặc thiết bị có quyền “Điều khiển PC”, mới có thể tạm dừng trò chơi."]
 ["The game is starting or stopping. Try again in a moment.", "Trò chơi đang khởi động hoặc đang dừng. Hãy thử lại sau giây lát."]
 ["There is no game the PC can pause right now.", "Hiện không có trò chơi nào mà PC có thể tạm dừng."]

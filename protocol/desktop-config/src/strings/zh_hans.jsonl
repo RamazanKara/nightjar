@@ -1625,7 +1625,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "电脑上正在运行反作弊程序（{}），因此不会暂停游戏。"]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "有受保护的程序或系统程序与此游戏一同运行，因此电脑不会暂停它。"]
 ["Others are playing or watching, so the PC won’t pause the game.", "有其他人正在游玩或观看，因此电脑不会暂停游戏。"]
-["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "只能使用已批准的应用。请在电脑上的“工作 → 设备访问权限”中允许控制整个桌面。"]
+["Only approved apps are available. On your PC, allow the whole desktop in Second desktop → Device access.", "只能使用已批准的应用。请在电脑上的“第二个桌面 → 设备访问权限”中允许控制整个桌面。"]
 ["Only the device that started the game, or one with host control, can pause it.", "只有启动游戏的设备，或拥有“主机控制”权限的设备，才能暂停游戏。"]
 ["The game is starting or stopping. Try again in a moment.", "游戏正在启动或退出。请稍后再试。"]
 ["There is no game the PC can pause right now.", "现在没有电脑可以暂停的游戏。"]

@@ -1625,7 +1625,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "Bilgisayarda hile önleyici ({}) çalışıyor, bu yüzden oyunu duraklatmaz."]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "Bu oyunla birlikte korumalı veya sistem programı çalışıyor, bu yüzden bilgisayar onu duraklatmaz."]
 ["Others are playing or watching, so the PC won’t pause the game.", "Başkaları oynuyor veya izliyor, bu yüzden bilgisayar oyunu duraklatmaz."]
-["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "Yalnızca onaylı uygulamalar kullanılabilir. Bilgisayarda İş → Cihaz erişimi bölümünden tüm masaüstüne izin ver."]
+["Only approved apps are available. On your PC, allow the whole desktop in Second desktop → Device access.", "Yalnızca onaylı uygulamalar kullanılabilir. Bilgisayarda İkinci masaüstü → Cihaz erişimi bölümünden tüm masaüstüne izin ver."]
 ["Only the device that started the game, or one with host control, can pause it.", "Oyunu yalnızca onu başlatan cihaz veya “Ana bilgisayar denetimi” izni olan bir cihaz duraklatabilir."]
 ["The game is starting or stopping. Try again in a moment.", "Oyun başlıyor veya kapanıyor. Birazdan tekrar deneyin."]
 ["There is no game the PC can pause right now.", "Şu anda bilgisayarın duraklatabileceği bir oyun yok."]
