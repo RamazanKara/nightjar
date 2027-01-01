@@ -715,6 +715,7 @@ pub(crate) fn connect(
             .unwrap_or_else(|| plan.record.address.clone()),
         app_version: plan
             .info
+            .game_stream()
             .app_version
             .clone()
             .unwrap_or_else(|| "7.1.431.-1".into()),
@@ -1026,7 +1027,10 @@ pub(crate) fn connect(
                 .as_ref()
                 .map(|n| n.capabilities.host.version.clone())
                 .filter(|s| !s.is_empty())
-                .or_else(|| plan.info.app_version.clone().filter(|s| !s.is_empty())),
+                .or_else(|| {
+                    let app_version = &plan.info.game_stream().app_version;
+                    app_version.clone().filter(|s| !s.is_empty())
+                }),
             os: plan
                 .native
                 .as_ref()

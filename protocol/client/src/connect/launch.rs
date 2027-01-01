@@ -3,7 +3,7 @@
 
 use nightjar_policy::continue_here::{self, ResumeRefusal};
 use nightjar_policy::http::{
-    App, AppControl, AppRole, Feature, HostCapabilities, MovedTo, ServerInfo,
+    App, AppControl, AppRole, Feature, HostCapabilities, HostStatus, MovedTo,
 };
 
 use super::{ConnectError, LocalLaunchFailure, http_cause_key};
@@ -61,7 +61,7 @@ impl LaunchTarget {
 /// Transport abstraction allowing shared launch orchestration over either a direct
 /// [`HostClient`] (Desktop & Rust tests) or an Android `NvHTTP` callback facade.
 pub trait LaunchTransport {
-    fn server_info(&self, fast: bool) -> Result<ServerInfo, http::Error>;
+    fn server_info(&self, fast: bool) -> Result<HostStatus, http::Error>;
     fn app_list(&self, caps: &HostCapabilities) -> Result<Vec<App>, http::Error>;
     fn stream_move(&self) -> Result<StreamMove, http::Error>;
     fn has_ended_session(&self) -> bool;
@@ -82,13 +82,13 @@ pub trait LaunchTransport {
 pub struct HostClientLaunch<'a> {
     pub client: &'a HostClient,
     pub request: LaunchRequest,
-    pub info: &'a ServerInfo,
+    pub info: &'a HostStatus,
     /// The player's Cancel, asked before each request that follows another.
     pub interrupt: &'a Interrupt,
 }
 
 impl LaunchTransport for HostClientLaunch<'_> {
-    fn server_info(&self, fast: bool) -> Result<ServerInfo, http::Error> {
+    fn server_info(&self, fast: bool) -> Result<HostStatus, http::Error> {
         self.client.server_info(fast)
     }
 
@@ -133,7 +133,7 @@ impl LaunchTransport for HostClientLaunch<'_> {
 
 impl HostClient {
     /// Keep a replacement tied to the foreground game shown before launch.
-    pub fn quit_app(&self, info: &ServerInfo) -> Result<bool, http::Error> {
+    pub fn quit_app(&self, info: &HostStatus) -> Result<bool, http::Error> {
         let target = info.capabilities.confirmed_quit(info.current_game as u32)?;
         self.cancel_game(target.as_ref())
     }
@@ -359,7 +359,7 @@ pub fn launch_confirming(
 /// Executes the full `launchOrResume` / `quitAndLaunch` orchestration matching `NvConnection`.
 pub fn execute_launch_or_resume(
     transport: &dyn LaunchTransport,
-    info: &ServerInfo,
+    info: &HostStatus,
     target: &LaunchTarget,
     opts: LaunchFlowOptions,
     confirm: &dyn ConfirmReplace,
@@ -496,7 +496,7 @@ mod tests {
     }
 
     impl LaunchTransport for FakeTransport {
-        fn server_info(&self, _: bool) -> Result<ServerInfo, http::Error> {
+        fn server_info(&self, _: bool) -> Result<HostStatus, http::Error> {
             Err(http::Error::Cancelled)
         }
         fn app_list(&self, _: &HostCapabilities) -> Result<Vec<App>, http::Error> {
@@ -561,7 +561,7 @@ mod tests {
         }
     }
 
-    fn parse_info(current_game: i32) -> ServerInfo {
+    fn parse_info(current_game: i32) -> HostStatus {
         let state = if current_game != 0 {
             "SUNSHINE_SERVER_BUSY"
         } else {
@@ -570,7 +570,7 @@ mod tests {
         let xml = format!(
             r#"<?xml version="1.0" encoding="utf-8"?><root status_code="200"><uniqueid>uid</uniqueid><state>{state}</state><PairStatus>1</PairStatus><currentgame>{current_game}</currentgame></root>"#
         );
-        ServerInfo::parse(&xml, 47989).unwrap()
+        HostStatus::parse(&xml, 47989).unwrap()
     }
 
     #[test]

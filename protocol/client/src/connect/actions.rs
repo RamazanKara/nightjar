@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use nightjar_policy::http::{AppRole, ServerInfo};
+use nightjar_policy::http::{AppRole, HostStatus};
 use nightjar_policy::overlay::{HardwareAnswer, HardwarePoll};
 use nightjar_policy::permissions::{
     StreamPermissionContext, can_quit_or_control_session,
@@ -104,7 +104,7 @@ pub fn serverinfo_confirms_ended_session(
     stop_requested: bool,
     role: AppRole,
     is_control_action: bool,
-    info: &ServerInfo,
+    info: &HostStatus,
 ) -> bool {
     if stop_requested || role != AppRole::Stream || is_control_action {
         return false;

@@ -1463,6 +1463,7 @@ fn connect(
             .stream_address
             .unwrap_or_else(|| request.address.clone()),
         app_version: info
+            .game_stream()
             .app_version
             .clone()
             .unwrap_or_else(|| "7.1.431.-1".into()),

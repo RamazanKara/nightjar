@@ -5,10 +5,11 @@
 mod availability;
 mod parse;
 mod types;
+mod versions;
 
-pub use parse::parse_rubylight_version;
-pub(crate) use parse::video_packet_offer;
 pub use types::*;
+pub use versions::parse_rubylight_version;
+pub(crate) use versions::video_packet_offer;
 
 use super::native_types::NativeCapabilities;
 
@@ -97,10 +98,6 @@ impl Evidence {
 }
 
 impl HostCapabilities {
-    pub fn from_server_info_xml(xml: &str) -> Result<Self, super::Error> {
-        Ok(Self::from_evidence(Evidence::parse_xml(xml)?))
-    }
-
     /// A host never reached from this device: nothing is known, so nothing is ruled out.
     pub const UNKNOWN: HostCapabilities = HostCapabilities { evidence: None };
 
@@ -313,21 +310,6 @@ impl HostCapabilities {
 
     pub fn offers_enhancement(&self, bit: u8) -> bool {
         (self.nvidia_enhancements() & bit) != 0
-    }
-
-    pub fn enhancement_parameters(&self, rtx_hdr: Option<bool>, rtx_video: Option<bool>) -> String {
-        let mut out = String::new();
-        for (k, v) in rubylight_protocol::nvidia_enhance::launch_parameters(
-            self.nvidia_enhancements(),
-            rtx_hdr,
-            rtx_video,
-        ) {
-            out.push('&');
-            out.push_str(k);
-            out.push('=');
-            out.push_str(v);
-        }
-        out
     }
 
     pub fn family(&self) -> Family {

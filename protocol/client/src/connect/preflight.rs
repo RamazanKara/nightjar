@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 
-use nightjar_policy::http::{AppControl, AppRole, Feature, ServerInfo};
+use nightjar_policy::http::{AppControl, AppRole, Feature, HostStatus};
 use nightjar_policy::pyrowave::{self, LinkNotice};
 use rubylight_protocol::video_packet::{MAX_VIDEO_PACKET, STOCK_MAX_VIDEO_PACKET};
 
@@ -293,7 +293,7 @@ pub fn probes_first_bitrate(
     role: AppRole,
     small_stream_input_only: bool,
     negotiated_video_formats: u32,
-    info: &ServerInfo,
+    info: &HostStatus,
 ) -> bool {
     link_probe_enabled
         && automatic_bitrate

@@ -150,7 +150,7 @@ pub struct HandshakeParams {
     pub address: IpAddr,
     /// The serverinfo `appversion`.
     pub app_version: String,
-    /// ServerCodecModeSupport, trusted (see `ServerInfo::trusted_codec_mode_support`).
+    /// ServerCodecModeSupport, trusted (see `HostStatus::trusted_codec_mode_support`).
     pub server_codec_mode_support: u32,
     /// `sessionUrl0` from the launch reply.
     pub rtsp_session_url: Option<String>,

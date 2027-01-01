@@ -11,8 +11,8 @@ use nightjar_policy::hosts::{
 };
 
 use crate::http::{
-    Error, HostApiError, HostCapabilities, HostClient, HostClientCanceller, InfoPath, InternetPlay,
-    ServerInfo,
+    Error, HostApiError, HostCapabilities, HostClient, HostClientCanceller, HostStatus, InfoPath,
+    InternetPlay,
 };
 use crate::internet::{self, Tried};
 use crate::session;
@@ -23,7 +23,7 @@ use super::client_pool::HostClientPool;
 #[derive(Clone, Debug)]
 pub struct PollIpSuccess {
     pub candidate: ProbeCandidate,
-    pub info: ServerInfo,
+    pub info: HostStatus,
     pub path: InfoPath,
     pub should_clear_cert: bool,
 }

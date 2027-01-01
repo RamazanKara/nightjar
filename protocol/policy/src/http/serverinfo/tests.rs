@@ -410,3 +410,37 @@ fn the_hosts_private_networks_epoch_is_read_when_it_is_there() {
         12
     );
 }
+
+/// Shared code compares and keeps a [`HostStatus`]; what only Moonlight needs sits apart from it.
+#[test]
+fn what_only_moonlight_needs_stays_beside_the_shared_status() {
+    let info = HostStatus::parse(RUBYLIGHT, 47989).unwrap();
+    let HostProtocol::GameStream(reply) = &info.protocol;
+    assert_eq!(reply, info.game_stream());
+    assert_eq!(reply.raw, RUBYLIGHT);
+    assert_eq!(reply.app_version.as_deref(), Some("7.1.431.-1"));
+    assert_eq!(reply.gfe_version.as_deref(), Some("3.23.0.74"));
+    assert_eq!(reply.state, "SUNSHINE_SERVER_BUSY");
+    // The same host over a protocol without these texts is the same host to shared code.
+    let mut other = info.clone();
+    other.protocol = HostProtocol::GameStream(GameStreamHost::default());
+    assert_ne!(other, info);
+    other.protocol = info.protocol.clone();
+    assert_eq!(other, info);
+    assert!(!info.session_idle);
+    assert_eq!(
+        info.trusted_codec_mode_support(),
+        info.capabilities
+            .trusted_codec_mode_support(info.server_codec_mode_support)
+    );
+    // A status put together from known fields still says busy or free as a reply would.
+    for (idle, state) in [
+        (true, "SUNSHINE_SERVER_FREE"),
+        (false, "SUNSHINE_SERVER_BUSY"),
+    ] {
+        let known = HostStatus::synthetic(true, 5, "", idle, false, false, None);
+        assert_eq!(known.game_stream().state, state);
+        assert_eq!(known.session_idle, idle);
+        assert_eq!(known.game_stream().raw, "");
+    }
+}
