@@ -1,3 +1,4 @@
+/** The launch curtain from engine updates through dismissal. */
 package com.limelight.ui;
 
 import static org.junit.Assert.assertEquals;
@@ -250,6 +251,24 @@ public class LaunchCurtainControllerTest {
     }
 
     @Test
+    public void steamShowsOnlyReportedProgressAndClearsTheBarWhenSizeIsUnknown() {
+        String card = "{\"key\":\"steam_updating\"}";
+        engine.state = down("starting", card, true, true, 10_000).replaceFirst("\\{",
+                "{\"download\":true,\"progress\":{\"done\":\"3.2\",\"total\":\"8.1 GB\",\"per_mille\":395},");
+        curtain.hold(screen);
+        ShadowLooper.idleMainLooper();
+        assertEquals(string(R.string.launch_curtain_steam_updating), text(R.id.conn_attention_line));
+        assertEquals(string(R.string.launch_curtain_downloaded, "3.2", "8.1 GB"), text(R.id.conn_attention_title));
+        assertEquals(View.VISIBLE, visibility(R.id.conn_steps));
+        assertEquals(View.GONE, visibility(R.id.conn_attention_hint));
+        engine.state = down("starting", card, true, true, 10_000).replaceFirst("\\{", "{\"download\":true,");
+        curtain.changed();
+        ShadowLooper.idleMainLooper();
+        assertEquals(View.GONE, visibility(R.id.conn_steps));
+        assertEquals(View.GONE, visibility(R.id.conn_attention_title));
+    }
+
+    @Test
     public void theAttentionCardNamesTheLauncherAndShowPcScreenLiftsAtOnceAndTellsTheHost() {
         String card = "{\"key\":\"sign_in\",\"launcher\":\"Steam\",\"title\":\"Steam Guard\"}";
         engine.state = down("starting", card, true, true, 10_000);
@@ -391,7 +410,7 @@ public class LaunchCurtainControllerTest {
             assertEquals(field.getName(), field.getInt(null), LaunchCurtainController.word(key));
             found++;
         }
-        assertEquals("the 15 words of nightjar_policy::launch_curtain::ALL", 15, found);
+        assertEquals("the 19 words of nightjar_policy::launch_curtain::ALL", 19, found);
         assertEquals(0, LaunchCurtainController.word("from_a_newer_engine"));
         assertEquals(0, LaunchCurtainController.word(null));
     }

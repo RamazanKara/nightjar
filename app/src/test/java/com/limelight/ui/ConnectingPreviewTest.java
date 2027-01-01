@@ -77,6 +77,9 @@ public class ConnectingPreviewTest {
             screen.showCurtain(activity.getString(R.string.launch_curtain_opening),
                     activity.getString(R.string.launch_curtain_sign_in_any), "Racing Game", () -> { });
             capture(activity, screen, form + "-attention");
+            screen.showCurtain(null, activity.getString(R.string.launch_curtain_steam_updating),
+                    LaunchCurtainController.downloaded(activity, "3.2", "8.1 GB"), true, 395, () -> { });
+            capture(activity, screen, form + "-steam");
             assertTrue(screen.dialog().findViewById(R.id.conn_show_screen).getWidth() > 0);
             screen.dismiss();
             ConnectingScreen failed = ConnectingScreen.failure(activity, "Racing Game", "Living room PC", cover,

@@ -160,8 +160,9 @@ public final class LaunchCurtainController {
             return;
         }
         int stage = word(state.stage);
+        String detail = state.perMille < 0 ? state.attentionTitle : downloaded(context, state.done, state.total);
         screen.showCurtain(stage == 0 ? null : context.getString(stage), attentionLine(state),
-                state.attentionTitle, state.dismissible ? this::showPcScreen : null);
+                detail, state.download, state.perMille, state.dismissible ? this::showPcScreen : null);
         handler.removeCallbacks(watchdog);
         if (state.dueMs >= 0) handler.postDelayed(watchdog, state.dueMs);
     }
@@ -179,6 +180,12 @@ public final class LaunchCurtainController {
     private void say(State state) {
         CharSequence words = state == null ? null : noticeText(state);
         if (words != null) notice.accept(words);
+    }
+
+    static String downloaded(Context context, String done, String total) {
+        var locale = context.getResources().getConfiguration().getLocales().get(0);
+        char decimal = java.text.DecimalFormatSymbols.getInstance(locale).getDecimalSeparator();
+        return context.getString(R.string.launch_curtain_downloaded, done.replace('.', decimal), total.replace('.', decimal));
     }
 
     private CharSequence attentionLine(State state) {
@@ -218,6 +225,10 @@ public final class LaunchCurtainController {
             case "focusing": return R.string.launch_curtain_focusing;
             case "updating": return R.string.launch_curtain_updating;
             case "updating_any": return R.string.launch_curtain_updating_any;
+            case "steam_updating": return R.string.launch_curtain_steam_updating;
+            case "steam_waiting": return R.string.launch_curtain_steam_waiting;
+            case "steam_paused": return R.string.launch_curtain_steam_paused;
+            case "downloaded": return R.string.launch_curtain_downloaded;
             case "sign_in": return R.string.launch_curtain_sign_in;
             case "sign_in_any": return R.string.launch_curtain_sign_in_any;
             case "waiting": return R.string.launch_curtain_waiting;
@@ -239,6 +250,10 @@ public final class LaunchCurtainController {
         String attentionKey;
         String attentionLauncher;
         String attentionTitle;
+        boolean download;
+        String done;
+        String total;
+        int perMille = -1;
         boolean dismissible;
         boolean hostDismissible;
         long dueMs = -1;
@@ -259,6 +274,13 @@ public final class LaunchCurtainController {
                     s.attentionKey = attention.optString("key", null);
                     s.attentionLauncher = attention.optString("launcher", null);
                     s.attentionTitle = attention.optString("title", "");
+                }
+                s.download = o.optBoolean("download", false);
+                Json.Obj progress = o.optObject("progress");
+                if (s.download && progress != null) {
+                    s.done = progress.optString("done", "");
+                    s.total = progress.optString("total", "");
+                    s.perMille = progress.optInt("per_mille", -1);
                 }
                 s.dismissible = o.optBoolean("dismissible", false);
                 s.hostDismissible = o.optBoolean("host_dismissible", false);

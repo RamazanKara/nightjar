@@ -6,7 +6,7 @@
 //! ([`flags`]), prompt kind u8 ([`PromptKind`]), sequence u32, elapsed ms u32, launcher length
 //! u8, title length u16, reason length u16, then the launcher id, the prompt window's title and
 //! the reason as UTF-8 ([`HEADER_BYTES`] + at most [`MAX_LAUNCHER_BYTES`],
-//! [`MAX_TITLE_BYTES`] and [`MAX_REASON_BYTES`]).
+//! [`MAX_TITLE_BYTES`] and [`MAX_REASON_BYTES`]). An optional Steam download follows the texts.
 //!
 //! The sequence grows with every frame of a launch, so a client keeps the newest; the host
 //! repeats its state every couple of seconds while the curtain is up, so a client that hears
@@ -23,8 +23,9 @@ use alloc::vec::Vec;
 pub const LAUNCH_CURTAIN_STATE_MESSAGE_TYPE: u16 = 0x5548;
 /// The serverinfo element of a host that follows a game's start for a curtain.
 pub const SERVERINFO_FIELD: &str = "LaunchCurtainVersion";
-/// Its value: this frame version.
-pub const SERVERINFO_VERSION: u8 = 1;
+/// Version 2 offers an optional download after the unchanged v1 frame.
+pub const SERVERINFO_VERSION: u8 = 2;
+pub const PROGRESS_PARAMETER: &str = "rlCurtainProgress";
 /// The `/launch` and `/resume` parameter a client sends, with `1`, to get the state.
 pub const LAUNCH_PARAMETER: &str = "rlLaunchCurtain";
 /// The frame version this crate writes.
@@ -137,6 +138,41 @@ pub mod flags {
     pub const DISMISSIBLE: u8 = 0x08;
 }
 
+/// Steam's last reported state for the launched game. Zero total means size unknown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Download {
+    pub state: DownloadState,
+    pub done: u64,
+    pub total: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DownloadState {
+    Updating = 1,
+    Waiting = 2,
+    Paused = 3,
+}
+
+impl Download {
+    const SIZE: usize = 18;
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let [1, kind, rest @ ..] = bytes else {
+            return None;
+        };
+        let state = match kind {
+            1 => DownloadState::Updating,
+            2 => DownloadState::Waiting,
+            3 => DownloadState::Paused,
+            _ => return None,
+        };
+        let done = u64::from_le_bytes(rest.get(..8)?.try_into().ok()?);
+        let total = u64::from_le_bytes(rest.get(8..16)?.try_into().ok()?);
+        (done <= total).then_some(Self { state, done, total })
+    }
+}
+
 /// One state of a launch's curtain.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CurtainState {
@@ -153,6 +189,7 @@ pub struct CurtainState {
     pub title: String,
     /// Why the curtain timed out or the start failed, in plain words, or empty.
     pub reason: String,
+    pub download: Option<Download>,
 }
 
 impl CurtainState {
@@ -163,6 +200,11 @@ impl CurtainState {
 
     /// The frame, or none when a text is longer than the frame carries ([`clip`] it first).
     pub fn encode(&self) -> Option<Vec<u8>> {
+        self.encode_for(true)
+    }
+
+    /// Keep a v1 peer's frame unchanged, including on a resume of a newer client's launch.
+    pub fn encode_for(&self, progress: bool) -> Option<Vec<u8>> {
         let (launcher, title, reason) = (
             self.launcher.as_bytes(),
             self.title.as_bytes(),
@@ -174,8 +216,20 @@ impl CurtainState {
         {
             return None;
         }
-        let mut out =
-            Vec::with_capacity(HEADER_BYTES + launcher.len() + title.len() + reason.len());
+        let download = self.download.filter(|_| progress);
+        let len = HEADER_BYTES
+            + launcher.len()
+            + title.len()
+            + reason.len()
+            + if download.is_some() {
+                Download::SIZE
+            } else {
+                0
+            };
+        if len > MAX_BYTES || download.is_some_and(|d| d.done > d.total) {
+            return None;
+        }
+        let mut out = Vec::with_capacity(len);
         out.extend_from_slice(&[VERSION, self.phase as u8, self.flags, self.prompt as u8]);
         out.extend_from_slice(&self.sequence.to_le_bytes());
         out.extend_from_slice(&self.elapsed_ms.to_le_bytes());
@@ -185,6 +239,11 @@ impl CurtainState {
         out.extend_from_slice(launcher);
         out.extend_from_slice(title);
         out.extend_from_slice(reason);
+        if let Some(download) = download {
+            out.extend_from_slice(&[1, download.state as u8]);
+            out.extend_from_slice(&download.done.to_le_bytes());
+            out.extend_from_slice(&download.total.to_le_bytes());
+        }
         Some(out)
     }
 
@@ -219,6 +278,9 @@ impl CurtainState {
             launcher: text(launcher)?,
             title: text(title)?,
             reason: text(reason)?,
+            download: Download::decode(
+                &bytes[HEADER_BYTES + texts.len()..bytes.len().min(MAX_BYTES)],
+            ),
         })
     }
 }
@@ -250,6 +312,7 @@ mod tests {
             launcher: "steam".into(),
             title: "Steam Guard - Computer Authorization Required".into(),
             reason: String::new(),
+            download: None,
         }
     }
 
@@ -350,6 +413,29 @@ mod tests {
     }
 
     #[test]
+    fn launch_curtain_download_is_optional_and_never_invalidates_the_base_frame() {
+        let state = CurtainState {
+            download: Some(Download {
+                state: DownloadState::Waiting,
+                done: 10,
+                total: 40,
+            }),
+            ..waiting()
+        };
+        let mut wire = state.encode().unwrap();
+        let base = wire.len() - Download::SIZE;
+        assert_eq!(CurtainState::decode(&wire), Some(state));
+        for n in base..wire.len() {
+            assert_eq!(CurtainState::decode(&wire[..n]), Some(waiting()));
+        }
+        wire[base + 1] = 4;
+        assert_eq!(CurtainState::decode(&wire), Some(waiting()));
+        wire[base + 1] = 1;
+        wire[base + 2] = 41;
+        assert_eq!(CurtainState::decode(&wire), Some(waiting()));
+    }
+
+    #[test]
     fn launch_curtain_largest_frame_fits_its_bound() {
         let state = CurtainState {
             launcher: "l".repeat(MAX_LAUNCHER_BYTES),
@@ -374,6 +460,6 @@ mod tests {
         assert!(requested(Some("1")));
         assert!(!requested(Some("0")));
         assert!(!requested(None));
-        assert_eq!("1".to_string(), SERVERINFO_VERSION.to_string());
+        assert_eq!("2".to_string(), SERVERINFO_VERSION.to_string());
     }
 }

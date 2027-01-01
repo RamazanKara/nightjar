@@ -101,6 +101,12 @@ fn state_json(slot: &Option<Curtain>, now: Instant) -> Option<Value> {
     Some(json!({
         "down": curtain.down(),
         "stage": view.stage.map(|words| words.key),
+        "download": view.attention.as_ref().is_some_and(|a| a.is_download()),
+        "progress": view.attention.as_ref().and_then(|a| a.progress.as_ref()).map(|p| json!({
+            "done": p.done,
+            "total": p.total,
+            "per_mille": p.per_mille,
+        })),
         "attention": view.attention.map(|attention| json!({
             "key": attention.words.key,
             "launcher": attention.launcher,

@@ -188,16 +188,56 @@ fn a_failure_carries_the_hosts_reason() {
 }
 
 #[test]
-fn every_line_has_its_own_key_and_only_a_named_line_takes_a_name() {
+fn every_line_has_its_own_key_and_the_right_placeholders() {
     let mut keys = std::collections::BTreeSet::new();
     for words in ALL {
         assert!(keys.insert(words.key), "{}", words.key);
         assert!(!words.en.is_empty());
         assert_eq!(
             words.en.contains("{}"),
-            [UPDATING, SIGN_IN, WAITING].contains(&words),
+            [UPDATING, SIGN_IN, WAITING, DOWNLOADED].contains(&words),
             "{:?}",
             words.en
         );
     }
+}
+
+#[test]
+fn steam_download_only_shows_measured_progress_until_the_game_is_ready() {
+    let now = Instant::now();
+    let mut curtain = Curtain::new(now);
+    let mut send = |sequence, phase, kind, total: u64| {
+        let mut wire = state(sequence, phase).encode().unwrap();
+        wire.extend_from_slice(&[1, kind]);
+        wire.extend_from_slice(&3_200_000_000u64.min(total).to_le_bytes());
+        wire.extend_from_slice(&total.to_le_bytes());
+        curtain.heard(now, CurtainState::decode(&wire).unwrap());
+        curtain.view().attention
+    };
+    let card = send(1, Phase::StartingApp, 1, 8_100_000_000).unwrap();
+    assert_eq!(card.words.en, "Steam is updating this game");
+    assert_eq!(
+        card.progress.unwrap(),
+        Progress {
+            done: "3.2".into(),
+            total: "8.1 GB".into(),
+            per_mille: 395
+        }
+    );
+    assert_eq!(
+        send(2, Phase::StartingApp, 2, 0).unwrap().words.en,
+        "Steam update queued"
+    );
+    assert_eq!(
+        send(3, Phase::StartingApp, 3, 0).unwrap().words.en,
+        "Steam update paused"
+    );
+    assert!(
+        send(4, Phase::StartingApp, 1, 0)
+            .unwrap()
+            .progress
+            .is_none()
+    );
+    assert!(send(5, Phase::Ready, 1, 8_100_000_000).is_none());
+    assert!(!curtain.down());
 }

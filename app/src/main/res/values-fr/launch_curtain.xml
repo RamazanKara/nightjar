@@ -15,4 +15,8 @@
     <string name="launch_curtain_show_screen">Afficher l’écran du PC</string>
     <string name="launch_curtain_still_starting">Écran du PC affiché. Le jeu est encore en cours de lancement.</string>
     <string name="launch_curtain_failed">Le jeu n’a pas démarré sur le PC.</string>
+    <string name="launch_curtain_steam_updating">Steam met ce jeu à jour</string>
+    <string name="launch_curtain_steam_waiting">Mise à jour Steam en attente</string>
+    <string name="launch_curtain_steam_paused">Mise à jour Steam en pause</string>
+    <string name="launch_curtain_downloaded">%1$s sur %2$s</string>
 </resources>

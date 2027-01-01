@@ -7,7 +7,7 @@
 //! from edge to edge, under the Control Center and the toasts. Night-locked like the stream's HUD,
 //! since it draws over video.
 
-use nightjar_policy::launch_curtain::{Attention, HINT, SHOW_SCREEN, View};
+use nightjar_policy::launch_curtain::{Attention, DOWNLOADED, HINT, SHOW_SCREEN, View};
 
 use super::launch_scene::{
     Lead, Line, Placed, Under, Words, curtain_words, stage_button, words_column,
@@ -148,7 +148,21 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         None if scene.game.trim().is_empty() => (Lead::Turning, tr("Connecting")),
         None => (Lead::Turning, scene.pc),
     };
+    let progress = asked.and_then(|a| a.progress.as_ref());
+    let amount = progress.map(|p| {
+        let line = fill(curtain_words(DOWNLOADED), &[&p.done, &p.total]);
+        if crate::strings::current().decimal_comma() {
+            line.replace('.', ",")
+        } else {
+            line
+        }
+    });
     let lines = match asked {
+        Some(asked) if asked.is_download() => amount
+            .as_deref()
+            .map(|text| line(text, 2))
+            .into_iter()
+            .collect(),
         Some(asked) => {
             let window = Some(asked.title.as_str()).filter(|title| !title.is_empty());
             let window = window.map(|title| line(title, 2));
@@ -165,6 +179,7 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         title: scene.title(),
         lines,
         done: None,
+        download: progress.map(|p| p.per_mille),
     };
     words.show(ui, under, actions_h)
 }
@@ -392,6 +407,7 @@ mod tests {
     #[test]
     fn the_card_says_who_wants_the_player_with_the_window_and_the_hint() {
         let attention = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Steam"),
             title: "Steam Guard - Computer Authorization Required".into(),
@@ -420,6 +436,7 @@ mod tests {
     #[test]
     fn the_cards_line_fills_the_launchers_name_in_the_users_language() {
         let named = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Epic Games"),
             title: String::new(),
@@ -434,6 +451,7 @@ mod tests {
             "{german}"
         );
         let windows = Attention {
+            progress: None,
             words: UAC,
             launcher: None,
             title: String::new(),
@@ -456,6 +474,36 @@ mod tests {
         assert!(has(&drawn, "A") && has(&drawn, "B"), "{:?}", drawn.texts);
     }
 
+    fn steam_view() -> View {
+        use rubylight_protocol::launch_curtain::{CurtainState, Download, DownloadState, Phase};
+        let now = std::time::Instant::now();
+        let mut curtain = nightjar_policy::launch_curtain::Curtain::new(now);
+        curtain.picture(now);
+        curtain.heard(
+            now,
+            CurtainState {
+                phase: Phase::StartingApp,
+                download: Some(Download {
+                    state: DownloadState::Updating,
+                    done: 3_200_000_000,
+                    total: 8_100_000_000,
+                }),
+                ..Default::default()
+            },
+        );
+        curtain.view()
+    }
+
+    #[test]
+    fn steam_shows_downloaded_bytes_instead_of_prompt_instructions() {
+        let drawn = with_lang(Lang::En, || draw(&steam_view(), None));
+        assert!(has(&drawn, "Steam is updating this game"));
+        assert!(has(&drawn, "3.2 of 8.1 GB"));
+        assert!(!has(&drawn, HINT.en));
+        let german = with_lang(Lang::De, || draw(&steam_view(), None));
+        assert!(has(&german, "3,2 von 8,1 GB"));
+    }
+
     /// The curtain's stage and its card over a white frame, for the eye:
     /// `NIGHTJAR_SHOTS=<dir> cargo test -p nightjar-desktop-ui --lib launch_curtain_screenshots -- --ignored`.
     #[test]
@@ -466,11 +514,13 @@ mod tests {
         };
         std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
         let sign_in = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Steam"),
             title: "Steam Guard - Computer Authorization Required".into(),
         };
         let cases = [
+            ("curtain-steam", steam_view()),
             (
                 "curtain-opening",
                 View {
@@ -500,6 +550,7 @@ mod tests {
                 View {
                     stage: None,
                     attention: Some(Attention {
+                        progress: None,
                         words: UAC,
                         launcher: None,
                         title: String::new(),

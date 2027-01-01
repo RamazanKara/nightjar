@@ -207,3 +207,26 @@ fn every_word_of_the_shared_rules_has_an_android_string() {
         assert_eq!(line.contains("%1$s"), filled, "{line}");
     }
 }
+
+#[test]
+fn steam_progress_uses_the_same_units_and_bar_as_desktop() {
+    use rubylight_protocol::launch_curtain::{Download, DownloadState};
+    let now = Instant::now();
+    let mut slot = Some(Curtain::new(now));
+    let frame = CurtainState {
+        download: Some(Download {
+            state: DownloadState::Paused,
+            done: 1_500_000,
+            total: 2_000_000,
+        }),
+        ..state(1, Phase::StartingApp)
+    };
+    heard_in(&mut slot, now, frame);
+    let card = json_at(&slot, now);
+    assert_eq!(card["attention"]["key"], "steam_paused");
+    assert_eq!(card["download"], true);
+    assert_eq!(
+        card["progress"],
+        json!({"done":"1.5","total":"2.0 MB","per_mille":750})
+    );
+}
