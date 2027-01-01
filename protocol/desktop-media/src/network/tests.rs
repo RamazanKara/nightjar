@@ -472,10 +472,30 @@ fn linux_sysfs_fallback_reads_loopback_route_without_network_manager() {
 
 #[test]
 fn local_outputs_are_filtered_only_for_this_pc() {
+    let here = |name| super::controller_address(name, None, None).is_some_and(super::this_pc);
     for name in ["localhost", "127.0.0.1", "::1", "::ffff:127.0.0.1"] {
-        assert!(super::this_pc(name, Some("192.0.2.1")));
+        assert!(here(name));
     }
-    assert!(!super::this_pc("computer.local", None));
-    assert!(!super::this_pc("0.0.0.0", None));
-    assert!(!super::this_pc("192.0.2.1", Some("127.0.0.1")));
+    assert!(!here("computer.local"));
+    assert!(!here("0.0.0.0"));
+    assert!(!here("127.78.1.1"));
+}
+
+#[test]
+fn local_outputs_ignore_a_vpn_hosts_colliding_lan_address() {
+    let local = "192.168.1.10";
+    let vpn = "100.64.5.2".parse().unwrap();
+    let target = |peer| super::controller_address("computer.example", peer, Some(local));
+    assert_eq!(target(Some(vpn)), Some(vpn));
+    assert_eq!(target(None), Some(local.parse().unwrap()));
+}
+
+#[test]
+fn local_outputs_never_use_an_advertised_loopback() {
+    let remote = "192.0.2.1".parse().unwrap();
+    for local in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        let target = |peer| super::controller_address("computer.example", peer, Some(local));
+        assert_eq!(target(Some(remote)), Some(remote));
+        assert_eq!(target(None), None);
+    }
 }

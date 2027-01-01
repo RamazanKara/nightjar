@@ -41,19 +41,13 @@ impl<P> Client<P> {
         };
         let paired = self.state.lock().unwrap().server_certificate.is_some();
         if paired {
-            let raw = self.request_text(
-                Scheme::Https,
-                "serverinfo",
-                None,
-                connect,
-                Some(READ_TIMEOUT),
-            );
+            let raw = self.pinned_status_reply(connect);
             let refused = if raw.is_ok() {
                 InfoPath::Refused
             } else {
                 InfoPath::Unauthorized
             };
-            match raw.and_then(|raw| ServerInfo::parse(&raw, self.http_port)) {
+            match raw.and_then(|(raw, peer)| self.parse_pinned_status(&raw, peer)) {
                 Ok(info) => return Ok((info, InfoPath::Pinned)),
                 Err(Error::Status { code: 401, .. }) => {
                     return self
@@ -103,14 +97,35 @@ impl<P> Client<P> {
 
     /// Serverinfo over pinned HTTPS only, without fallback (verifies the paired host).
     pub fn server_info_https(&self) -> Result<ServerInfo, Error> {
-        let raw = self.request_text(
+        let (raw, peer) = self.pinned_status_reply(SHORT_CONNECT_TIMEOUT)?;
+        self.parse_pinned_status(&raw, peer)
+    }
+
+    fn pinned_status_reply(
+        &self,
+        connect: Duration,
+    ) -> Result<(String, Option<std::net::IpAddr>), Error> {
+        let (body, peer) = self.request(
             Scheme::Https,
             "serverinfo",
             None,
-            SHORT_CONNECT_TIMEOUT,
+            connect,
             Some(READ_TIMEOUT),
+            MAX_XML_RESPONSE_BYTES,
         )?;
-        ServerInfo::parse(&raw, self.http_port)
+        let raw = String::from_utf8(body)
+            .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
+        Ok((raw, peer.map(|addr| addr.ip())))
+    }
+
+    fn parse_pinned_status(
+        &self,
+        raw: &str,
+        peer: Option<std::net::IpAddr>,
+    ) -> Result<ServerInfo, Error> {
+        let mut info = ServerInfo::parse(raw, self.http_port)?;
+        info.connected_ip = peer;
+        Ok(info)
     }
 
 }

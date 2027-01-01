@@ -2415,10 +2415,12 @@ impl App {
                 }
                 _ => None,
             };
-            self.pads.launcher_host(host.map(|host| {
-                (
+            self.pads.launcher_host(host.and_then(|host| {
+                let info = host.info.as_ref();
+                nightjar_desktop_media::network::controller_address(
                     host.connect_address(),
-                    host.info.as_ref().and_then(|i| i.local_ip.as_deref()),
+                    info.and_then(|i| i.connected_ip),
+                    info.and_then(|i| i.local_ip.as_deref()),
                 )
             }));
             self.pads.back_in_launcher();

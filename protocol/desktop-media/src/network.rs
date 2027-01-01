@@ -365,22 +365,36 @@ pub enum LinkEvent {
     Changed { metered: bool, after_loss: bool },
 }
 
-/// Suppress host outputs only on a known route back to this computer.
-/// Never block the UI for DNS or assume an unresolved host is local.
-pub fn this_pc(address: &str, advertised: Option<&str>) -> bool {
-    use nightjar_policy::hosts::literal_ip;
+/// A hostname on a VPN can reach another PC that advertises the same LAN
+/// address as this one. Use the actual peer before considering LocalIP.
+/// A loopback LocalIP only describes the host to itself.
+pub fn controller_address(
+    address: &str,
+    connected: Option<IpAddr>,
+    advertised: Option<&str>,
+) -> Option<IpAddr> {
+    use nightjar_policy::hosts::{is_tunnel_address, literal_ip};
+    if is_tunnel_address(address) {
+        return None;
+    }
     if address.eq_ignore_ascii_case("localhost") {
-        return true;
+        return Some(Ipv4Addr::LOCALHOST.into());
     }
     literal_ip(address)
-        .or_else(|| advertised.and_then(literal_ip))
-        .is_some_and(|ip| {
-            let ip = ip.to_canonical();
-            ip.is_loopback()
-                || (!ip.is_unspecified()
-                    && local_toward((ip, 47989).into())
-                        .is_some_and(|local| local.to_canonical() == ip))
+        .or(connected)
+        .map(|ip| ip.to_canonical())
+        .or_else(|| {
+            advertised
+                .and_then(literal_ip)
+                .map(|ip| ip.to_canonical())
+                .filter(|ip| !ip.is_loopback())
         })
+}
+
+pub fn this_pc(ip: IpAddr) -> bool {
+    ip.is_loopback()
+        || (!ip.is_unspecified()
+            && local_toward((ip, 47989).into()).is_some_and(|local| local.to_canonical() == ip))
 }
 
 /// The local address the system routes traffic for `remote` from. Connecting a UDP socket

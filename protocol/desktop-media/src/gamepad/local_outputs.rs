@@ -120,21 +120,11 @@ impl Gamepads {
     }
 
     /// Avoid looking up a route on every frame of the same host's menu.
-    pub fn launcher_host(&mut self, host: Option<(&str, Option<&str>)>) {
-        let local = if let Some((address, advertised)) = host {
-            match &self.launcher_target {
-                Some((last, ip, local)) if last == address && ip.as_deref() == advertised => *local,
-                _ => {
-                    let local = crate::network::this_pc(address, advertised);
-                    self.launcher_target =
-                        Some((address.to_owned(), advertised.map(str::to_owned), local));
-                    local
-                }
-            }
-        } else {
-            self.launcher_target = None;
-            false
-        };
+    pub fn launcher_host(&mut self, host: Option<std::net::IpAddr>) {
+        if self.launcher_target.map(|(ip, _)| ip) != host {
+            self.launcher_target = host.map(|ip| (ip, crate::network::this_pc(ip)));
+        }
+        let local = self.launcher_target.is_some_and(|(_, local)| local);
         if local != self.filter_outputs {
             self.filter_host_controllers(local);
         }

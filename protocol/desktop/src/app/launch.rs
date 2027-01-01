@@ -342,10 +342,12 @@ impl App {
         plan.lut_assets_dir = self.store.color_luts_dir();
         plan.display_id = self.launcher.current_display_id.clone();
         plan.display_name = self.launcher.current_display_name.clone();
-        let local = nightjar_desktop_media::network::this_pc(
+        let local = nightjar_desktop_media::network::controller_address(
             &plan.record.address,
+            plan.info.connected_ip,
             plan.info.local_ip.as_deref(),
-        );
+        )
+        .is_some_and(nightjar_desktop_media::network::this_pc);
         let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);
         pads.filter_host_controllers(local);
         let mask = pads.launch_mask(&plan.settings);
@@ -1779,10 +1781,12 @@ impl App {
             self.launcher.tearing_supported,
             packed_modes != 0,
         );
-        let local = nightjar_desktop_media::network::this_pc(
+        let local = nightjar_desktop_media::network::controller_address(
             host.connect_address(),
+            info.connected_ip,
             info.local_ip.as_deref(),
-        );
+        )
+        .is_some_and(nightjar_desktop_media::network::this_pc);
         let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);
         pads.filter_host_controllers(local);
         let gamepad_mask = pads.launch_mask(&settings);
