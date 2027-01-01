@@ -14,8 +14,8 @@ public final class PluginStore {
     /** The bundled looks have independent device-local View preferences. */
     public static final String VIEW_PREFIX = "NightjarView.";
     public static final java.util.List<String> STORES = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
-            STORE, VIEW_PREFIX + "showcase", VIEW_PREFIX + "pebble", VIEW_PREFIX + "high-score",
-            VIEW_PREFIX + "ledger", VIEW_PREFIX + "almanac"));
+            STORE, VIEW_PREFIX + "showcase", VIEW_PREFIX + "panorama", VIEW_PREFIX + "almanac",
+            VIEW_PREFIX + "high-score", VIEW_PREFIX + "ledger"));
 
     private PluginStore() {}
 

@@ -32,7 +32,7 @@ public final class PluginVectorsTest {
                 assertEquals(expected.getString("bar"), home.getString("bar"));
                 assertEquals(0, look.getJSONArray("corrections").length());
             }
-            assertEquals(18, n);
+            assertEquals(17, n);
         }
     }
 }

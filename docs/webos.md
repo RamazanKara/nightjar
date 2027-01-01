@@ -32,6 +32,7 @@ The TV app shows Nightjar's own interface, the one the desktop app draws: Home w
 - **HEVC with one reference frame:** Nightjar asks the PC to build each HEVC picture from a single earlier one. The TV then holds fewer pictures, which can reduce delay at high frame rates. AV1 can also recover from loss without a key frame.
 - **When the TV's player is late:** a TV can take the first pictures before its player is ready for them. Nightjar then asks the PC for a fresh key frame, and `nightjar.log` has a line beginning with `ndl: player ready`. This hasn't been confirmed on a TV yet.
 - **Not on the TV:** the microphone, clipboard, USB forwarding, a DualSense's speaker and waveform haptics, and files: sending them, shared folders and saved clips. The TV has no browser for Nightjar to open either, so its guides, a PC's web UI and other links show their address to open on another device.
+- **Xbox Elite Series 2 over Bluetooth:** webOS 26 also takes this controller for a remote, so each press would count twice and games would switch between keyboard and controller prompts. While Nightjar is in front, it keeps the controller from the TV. The TV gets it back for its own pages, its keyboard and when you leave Nightjar. On LG's home screen the buttons stay as the TV reads them.
 - **The TV's own settings:** the remote's settings key opens them at any time, also over a running game. On webOS 26 this also leaves a controller's View button to webOS, which may open LG's Gaming Portal.
 
 ## TVs with webOS 4

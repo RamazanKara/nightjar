@@ -46,11 +46,11 @@ Other language keys are `es`, `fr`, `it`, `ja`, `ko`, `pl`, `pt_br`, `ru`, `tr`,
 
 ### One row over artwork
 
-Showcase uses `home.stage` set to `foot`. The artwork follows the cover you stop on. Play starts selected and the TV bar stays visible. The navigation and controls use the text colours. The selected palette colours the shading over the artwork, menus and other pages.
+Panorama uses `home.stage` set to `foot`. The artwork follows the cover you stop on. Play starts selected and the TV bar stays visible. The navigation and controls use the text colours. The selected palette colours the shading over the artwork, menus and other pages.
 
 With an ungrouped library in `rows`, this stage replaces the individual `home.rows` with one scrolling row. The switch appears when there are favourites. The grid button opens All games when the row runs past the edge. A short screen keeps the controls close to the covers, and a narrow one gives the switch its own line. Half open, several rows can fit in the games half.
 
-Choose `poster` for tall 2:3 covers throughout Showcase, including All games and Search. The other shapes use square frames in this row. The row omits captions and keeps spoken names and titles on tiles without artwork. Other pages use `names` as usual. Keep `rows` in the file for older readers, which use the `side` stage when they encounter `foot`.
+Choose `poster` for tall 2:3 covers throughout Panorama, including All games and Search. The other shapes use square frames in this row. The row omits captions and keeps spoken names and titles on tiles without artwork. Other pages use `names` as usual. Keep `rows` in the file for older readers, which use the `side` stage when they encounter `foot`.
 
 ## What Nightjar does for every screen
 
@@ -70,7 +70,7 @@ A look feels at home everywhere when it has one clear idea and few parts. Check 
 
 ## Optional local check
 
-Only the local check needs Python 3, the packages listed below and the [Rust toolchain](https://rustup.rs/). In a terminal at the repository root, run these commands with your id. To try the look while editing, start the desktop app with `nightjar --plugin client/plugins/my-look`.
+Only the local check needs Python 3, the packages listed below and the [Rust toolchain](https://rustup.rs/). In a terminal at the repository root, run these commands with your id. To try the look while editing, start the desktop app with `nightjar --plugin client/plugins/my-look`. Pebble’s file from [v8.3.1](https://github.com/RamazanKara/Rubylight/blob/v8.3.1/client/plugins/pebble/plugin.json) still works as your own look.
 
 ```sh
 python3 -m pip install -r tools/requirements-plugin.txt

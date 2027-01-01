@@ -32,7 +32,7 @@ import java.util.Map;
 
 /** Run the debug test APK built with -PpluginLayoutTest on Android 11 or later. */
 public final class PluginLayoutTest extends Instrumentation {
-    private static final String[] IDS = {"", "showcase", "ledger", "pebble", "high-score", "almanac"};
+    private static final String[] IDS = {"", "showcase", "panorama", "almanac", "high-score", "ledger"};
     /** The page's width and height; 1 where the stage has a half of a folded screen to itself. */
     private static final int[][] FORMS = {{360, 800, 0}, {1200, 800, 0}, {720, 404, 0}, {960, 540, 0}, {320, 676, 0},
             // A foldable: its cover screen, opened upright and sideways, half open like a book and on a table, and a flip's small one.
@@ -81,23 +81,23 @@ public final class PluginLayoutTest extends Instrumentation {
             PluginSession.choose(isolated, "try", "showcase", "");
             check(PluginSession.trial(), "trial");
             PluginSession.beginRestore(isolated);
-            JSONObject next = new JSONObject().put("saved", new JSONObject().put("id", "pebble"))
+            JSONObject next = new JSONObject().put("saved", new JSONObject().put("id", "panorama"))
                     .put("guard", new JSONObject());
             check(PluginStore.write(isolated, next), "restore write");
             PluginSession.event(isolated, "keep", null);
             PluginSession.endRestore(isolated);
-            check(!PluginSession.trial() && "pebble".equals(PluginSession.id()), "old trial after restore");
+            check(!PluginSession.trial() && "panorama".equals(PluginSession.id()), "old trial after restore");
             PluginSession.event(isolated, "exit", null);
-            check("pebble".equals(PluginStore.read(isolated).getJSONObject("saved").getString("id")), "stale exit");
+            check("panorama".equals(PluginStore.read(isolated).getJSONObject("saved").getString("id")), "stale exit");
             for (int i = 0; i < 10; i++) {
                 PluginSession.event(isolated, "start", null);
                 check(!PluginStore.read(isolated).getJSONObject("guard").isNull("started_ms"), "guard not persisted");
                 PluginSession.event(isolated, "exit", null);
-                check("pebble".equals(PluginSession.id()), "disabled after clean exits");
+                check("panorama".equals(PluginSession.id()), "disabled after clean exits");
             }
             PluginSession.event(isolated, "start", null);
             PluginSession.event(isolated, "start", null); // First process died before Exit.
-            check("pebble".equals(PluginSession.id()), "first crash disabled");
+            check("panorama".equals(PluginSession.id()), "first crash disabled");
             PluginSession.event(isolated, "exit", null);
             PluginSession.event(isolated, "start", null);
             PluginSession.event(isolated, "start", null); // Another early death after a clean departure.
@@ -106,7 +106,7 @@ public final class PluginLayoutTest extends Instrumentation {
                 android.preference.PreferenceManager.getDefaultSharedPreferences(isolated).edit()
                         .putString("list_languages", "de").commit();
                 JSONObject request = new JSONObject().put("op", "resolve").put("options", PluginSession.options(isolated))
-                        .put("choice", new JSONObject().put("id", "pebble"));
+                        .put("choice", new JSONObject().put("id", "panorama"));
                 JSONObject look = new JSONObject(NightjarPolicyJni.plugin(request.toString())).getJSONObject("look");
                 Context dock = PluginContext.controls(new ContextThemeWrapper(isolated, R.style.ControlCenterWindow), look);
                 check("de".equals(dock.getResources().getConfiguration().getLocales().get(0).getLanguage()), "dock locale");

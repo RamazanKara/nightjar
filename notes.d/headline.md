@@ -1,6 +1,7 @@
-**Typing and pointing with the Siri Remote, longer browser visits, and a pointer that stays free in co-op: Nightjar's newest beta is here.**
+**A second desktop you can really use from your phone, a calmer Showcase, and files you drop straight onto the stream.**
 
-- **Apple TV:** the keyboard opens for the next field too, hides passwords as you type them, and three quick presses of **Play/Pause** turn the Siri Remote into a mouse.
-- **Work in a browser** for up to a week: choose how long an invited browser may stay.
-- **Co-op:** your mouse and keyboard stay with your own device.
-- **LG TVs:** lost packets are repaired with the faster method.
+- **Your second desktop, full screen.** Fill the whole screen with an app or the desktop, tap to click, drag windows and scroll with two fingers.
+- **Showcase has the game first.** Play sits beside the game's name with your favourites below, and you choose a stream profile right there.
+- **Drop files onto the stream** from your computer, and Nightjar tells you which folder on the PC they landed in.
+- **Choose who is Player 1** before or during a game.
+- **Steadier on TVs.** Vibration no longer restarts TV boxes with Android 14, and an Xbox Elite Series 2 works properly on LG TVs.

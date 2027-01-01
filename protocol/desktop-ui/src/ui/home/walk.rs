@@ -238,7 +238,7 @@ impl Launcher {
 }
 
 #[test]
-fn showcase_down_from_the_last_row_is_left_for_the_bar() {
+fn panorama_down_from_the_last_row_is_left_for_the_bar() {
     let mut launcher = Launcher::new(
         Default::default(),
         Default::default(),

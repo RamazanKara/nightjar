@@ -991,18 +991,18 @@ public class WorkViewsTest {
 
                 click(views.performancePage(), "Custom");
                 assertEquals(WorkHostState.ResourceProfile.CUSTOM, state.resourceProfile());
-                assertNotNull(button(views.performancePage(), "Apply custom limits"));
+                assertNotNull(button(views.performancePage(), "Save limits on this device"));
                 StepSlider cpu = firstSlider(views.performancePage());
                 assertNotNull(cpu);
                 assertEquals("CPU limit", String.valueOf(cpu.getContentDescription()));
                 cpu.setPosition(20 - cpu.getKeyStep());
                 cpu.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT));
-                click(views.performancePage(), "Apply custom limits");
+                click(views.performancePage(), "Save limits on this device");
                 assertEquals(25, state.customCpuLimitPercent());
 
                 click(views.performancePage(), "Work priority");
                 assertEquals(WorkHostState.ResourceProfile.WORKSTATION_PRIORITY, state.resourceProfile());
-                assertNull(findButton(views.performancePage(), "Apply custom limits"));
+                assertNull(findButton(views.performancePage(), "Save limits on this device"));
                 assertTrue(transport.calls.isEmpty());
             } finally {
                 views.dispose();

@@ -64,7 +64,7 @@ const EVIOCGPHYS: c_ulong = 0x07;
 const EVIOCGKEY: c_ulong = 0x18;
 const EVIOCGBIT: c_ulong = 0x20;
 /// `_IOW('E', 0x90, int)`.
-const EVIOCGRAB: c_ulong = 0x4004_4590;
+pub(crate) const EVIOCGRAB: c_ulong = 0x4004_4590;
 
 /// `input_id.bustype` of a USB device.
 const BUS_USB: u16 = 3;
@@ -130,7 +130,7 @@ struct Device {
     rel: [u8; 2],
 }
 
-fn has(bits: &[u8], bit: usize) -> bool {
+pub(crate) fn has(bits: &[u8], bit: usize) -> bool {
     bits.get(bit / 8).is_some_and(|b| b & (1 << (bit % 8)) != 0)
 }
 
@@ -154,7 +154,7 @@ impl Device {
 }
 
 /// Fills `buf` with what the device answers to `nr`; false when it does not.
-fn ask(file: &File, nr: c_ulong, buf: &mut [u8]) -> bool {
+pub(crate) fn ask(file: &impl AsRawFd, nr: c_ulong, buf: &mut [u8]) -> bool {
     // SAFETY: the request carries the buffer's length, and the kernel writes no more than that.
     unsafe {
         libc::ioctl(
@@ -192,7 +192,7 @@ fn describe(file: &File) -> Device {
 }
 
 /// The keys and buttons that are down now.
-fn keys_down(file: &File) -> [u8; KEY_BYTES] {
+pub(crate) fn keys_down(file: &impl AsRawFd) -> [u8; KEY_BYTES] {
     let mut down = [0; KEY_BYTES];
     ask(file, EVIOCGKEY, &mut down);
     down
@@ -216,7 +216,7 @@ fn sdl_button(code: u16) -> u8 {
     }
 }
 
-fn open(node: &str) -> std::io::Result<File> {
+pub(crate) fn open(node: &str) -> std::io::Result<File> {
     let path = CString::new(format!("/dev/input/{node}"))?;
     let flags = libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC;
     // SAFETY: a valid C string; the descriptor is owned by the returned file alone.

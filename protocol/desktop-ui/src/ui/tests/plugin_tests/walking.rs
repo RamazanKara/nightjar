@@ -59,7 +59,14 @@ const WALKED: [(&str, [f32; 2]); 5] = [
     ("tablet", [750., 832.]),
     ("tv", [960., 540.]),
 ];
-const LOOKS: [&str; 6] = ["", "almanac", "high-score", "ledger", "pebble", "showcase"];
+const LOOKS: [&str; 6] = [
+    "",
+    "almanac",
+    "high-score",
+    "ledger",
+    "panorama",
+    "showcase",
+];
 
 /// From any game Up leads to Play and on to the bar, and Down comes back the same way to the same game. Sideways the focus
 /// stays in its row.
@@ -112,7 +119,7 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
-                if look == "showcase" {
+                if look == "panorama" {
                     assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
                     continue;
                 }
@@ -188,35 +195,44 @@ fn first_shelf(f: &mut Frames) -> Vec<(String, String)> {
 /// The stage turns to the game that has the focus after a short rest, with its name, its artwork and Play.
 #[test]
 fn plugin_showcase_turns_to_the_game_with_the_focus() {
-    for (form, size) in [
-        ("desktop", [1920., 1080.]),
-        ("tablet", [832., 750.]),
-        ("phone", [412., 915.]),
-    ] {
-        let mut f = keys(form, size, "showcase", "en", false);
-        let first = shown(&f);
-        let games = first_shelf(&mut f);
-        let names: Vec<_> = games.iter().map(|(_, name)| name.as_str()).collect();
-        assert!(
-            names.windows(2).all(|pair| pair[0] != pair[1]),
-            "{form}: {names:?}"
-        );
-        assert!(names.contains(&first.as_str()), "{form} began with {first}");
-        // Quick steps ask for nothing on their way.
-        focus(&mut f, &games[0].0);
-        rest(&mut f);
-        f.frame(tap_key(Key::ArrowRight).to_vec());
-        f.frame(tap_key(Key::ArrowRight).to_vec());
-        assert_eq!(shown(&f), names[0], "{form}: not at once");
-        rest(&mut f);
-        assert_eq!(shown(&f), names[2], "{form}: where the focus rests");
-        // Up before it rested: Play is for the game the player came from.
-        f.frame(tap_key(Key::ArrowLeft).to_vec());
-        f.frame(Vec::new());
-        f.l.restore_key = Some("hero-play".into());
-        rest(&mut f);
-        assert_eq!(at(&f), "hero-play");
-        assert_eq!(shown(&f), names[1], "{form}: Play is for the last game");
+    for look in ["showcase", "panorama"] {
+        for (form, size) in [
+            ("desktop", [1920., 1080.]),
+            ("tablet", [832., 750.]),
+            ("phone", [412., 915.]),
+        ] {
+            let mut f = keys(form, size, look, "en", false);
+            let first = shown(&f);
+            let games = first_shelf(&mut f);
+            let names: Vec<_> = games.iter().map(|(_, name)| name.as_str()).collect();
+            assert!(
+                names.windows(2).all(|pair| pair[0] != pair[1]),
+                "{look} {form}: {names:?}"
+            );
+            assert!(
+                names.contains(&first.as_str()),
+                "{look} {form} began with {first}"
+            );
+            // Quick steps ask for nothing on their way.
+            focus(&mut f, &games[0].0);
+            rest(&mut f);
+            f.frame(tap_key(Key::ArrowRight).to_vec());
+            f.frame(tap_key(Key::ArrowRight).to_vec());
+            assert_eq!(shown(&f), names[0], "{look} {form}: not at once");
+            rest(&mut f);
+            assert_eq!(shown(&f), names[2], "{look} {form}: where the focus rests");
+            // Up before it rested: Play is for the game the player came from.
+            f.frame(tap_key(Key::ArrowLeft).to_vec());
+            f.frame(Vec::new());
+            f.l.restore_key = Some("hero-play".into());
+            rest(&mut f);
+            assert_eq!(at(&f), "hero-play");
+            assert_eq!(
+                shown(&f),
+                names[1],
+                "{look} {form}: Play is for the last game"
+            );
+        }
     }
     // The others have a card for the game to continue there, as Nightjar's own look has.
     let mut f = keys("desktop", [1920., 1080.], "almanac", "en", false);
@@ -230,50 +246,54 @@ fn plugin_showcase_turns_to_the_game_with_the_focus() {
 /// A pointer that rests on a game is at it. One on its way to Play is not at the games it crosses.
 #[test]
 fn plugin_showcase_turns_to_the_game_under_the_pointer() {
-    let mut f = keys("desktop", [1920., 1080.], "showcase", "en", false);
-    let games = first_shelf(&mut f);
-    // Down now returns to the last game. Start the pointer walk at the first one.
-    focus(&mut f, &games[0].0);
-    let names: Vec<_> = games.into_iter().map(|game| game.1).collect();
-    let first = first_game(&mut f);
-    let second = in_row(&mut f, first, 2).expect("two games").center();
-    let third = second + (second - first.center());
-    f.l.follow = Default::default();
-    f.l.input_source = crate::input_source::InputSource::None;
-    f.settle();
-    let start = shown(&f);
-    let above = |x: f32| pos2(x, first.top() - 200.);
-    for at in [third, second, above(second.x)] {
-        f.frame(vec![egui::Event::PointerMoved(at)]);
+    for look in ["showcase", "panorama"] {
+        let mut f = keys("desktop", [1920., 1080.], look, "en", false);
+        let games = first_shelf(&mut f);
+        // Down now returns to the last game. Start the pointer walk at the first one.
+        focus(&mut f, &games[0].0);
+        let names: Vec<_> = games.into_iter().map(|game| game.1).collect();
+        let first = first_game(&mut f);
+        let second = in_row(&mut f, first, 2).expect("two games").center();
+        let third = second + (second - first.center());
+        f.l.follow = Default::default();
+        f.l.input_source = crate::input_source::InputSource::None;
+        f.settle();
+        let start = shown(&f);
+        let above = |x: f32| pos2(x, first.top() - 200.);
+        for at in [third, second, above(second.x)] {
+            f.frame(vec![egui::Event::PointerMoved(at)]);
+        }
+        rest(&mut f);
+        assert_eq!(shown(&f), start, "{look}: only passing");
+        f.frame(vec![egui::Event::PointerMoved(third)]);
+        rest(&mut f);
+        assert_eq!(shown(&f), names[2], "{look}: at the third game");
+        f.frame(vec![egui::Event::PointerMoved(above(third.x))]);
+        rest(&mut f);
+        assert_eq!(shown(&f), names[2], "{look}: Play is for it now");
     }
-    rest(&mut f);
-    assert_eq!(shown(&f), start, "only passing");
-    f.frame(vec![egui::Event::PointerMoved(third)]);
-    rest(&mut f);
-    assert_eq!(shown(&f), names[2], "at the third game");
-    f.frame(vec![egui::Event::PointerMoved(above(third.x))]);
-    rest(&mut f);
-    assert_eq!(shown(&f), names[2], "Play is for it now");
 }
 
 /// What stands under the stage keeps its place while the stage turns from game to game, whatever their names and facts need.
 #[test]
 fn plugin_showcase_keeps_its_height_from_game_to_game() {
-    for (form, size) in super::placing::SIZES {
-        for language in ["en", "de"] {
-            let mut f = keys(form, size, "showcase", language, false);
-            let games = first_shelf(&mut f);
-            let heights: Vec<f32> = games
-                .iter()
-                .map(|(key, _)| {
-                    focus(&mut f, key);
-                    rest(&mut f);
-                    let home = crate::ui::home::placed(&f.ctx).expect("a stage");
-                    home.stage.height()
-                })
-                .collect();
-            let what = format!("{form} {size:?} {language} {games:?} {heights:?}");
-            assert!(heights.iter().all(|high| *high == heights[0]), "{what}");
+    for look in ["showcase", "panorama"] {
+        for (form, size) in super::placing::SIZES {
+            for language in ["en", "de"] {
+                let mut f = keys(form, size, look, language, false);
+                let games = first_shelf(&mut f);
+                let heights: Vec<f32> = games
+                    .iter()
+                    .map(|(key, _)| {
+                        focus(&mut f, key);
+                        rest(&mut f);
+                        let home = crate::ui::home::placed(&f.ctx).expect("a stage");
+                        home.stage.height()
+                    })
+                    .collect();
+                let what = format!("{look} {form} {size:?} {language} {games:?} {heights:?}");
+                assert!(heights.iter().all(|high| *high == heights[0]), "{what}");
+            }
         }
     }
 }
@@ -416,8 +436,8 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
 }
 
 #[test]
-fn showcase_one_step_keeps_the_row_and_uses_loaded_pictures() {
-    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+fn panorama_one_step_keeps_the_row_and_uses_loaded_pictures() {
+    let mut f = keys("tv", [960., 540.], "panorama", "en", false);
     // Demo textures arrive directly. A real cache hit also records the version the PC supplied.
     let pc = &mut f.hosts.list[0];
     pc.art_versions = Arc::new(
@@ -445,9 +465,9 @@ fn showcase_one_step_keeps_the_row_and_uses_loaded_pictures() {
 }
 
 #[test]
-fn showcase_switch_and_icons_fit_a_narrow_screen() {
+fn panorama_switch_and_icons_fit_a_narrow_screen() {
     for size in [[320., 676.], [288., 570.], [375., 416.]] {
-        let f = keys("phone", size, "showcase", "de", false);
+        let f = keys("phone", size, "panorama", "de", false);
         let mut edge = 0.0;
         for key in [
             "home-all",
@@ -467,9 +487,9 @@ fn showcase_switch_and_icons_fit_a_narrow_screen() {
 }
 
 #[test]
-fn showcase_half_open_arrows_follow_the_columns() {
+fn panorama_half_open_arrows_follow_the_columns() {
     use crate::ui::safe_area::{Duo, MobileContext, set_mobile_context};
-    let mut f = keys("tablet", [750., 1000.], "showcase", "en", false);
+    let mut f = keys("tablet", [750., 1000.], "panorama", "en", false);
     let fold = Rect::from_min_size(pos2(0., 460.), vec2(750., 35.));
     set_mobile_context(
         &f.ctx,
@@ -503,9 +523,9 @@ fn showcase_half_open_arrows_follow_the_columns() {
 }
 
 #[test]
-fn showcase_keeps_a_hidden_session_in_reach_even_when_it_is_alone() {
+fn panorama_keeps_a_hidden_session_in_reach_even_when_it_is_alone() {
     for alone in [false, true] {
-        let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+        let mut f = keys("desktop", [1280., 800.], "panorama", "en", false);
         let id = f.hosts.list[0].id;
         let app = demo::FIRST_APP + 3;
         if alone {
@@ -537,9 +557,9 @@ fn showcase_keeps_a_hidden_session_in_reach_even_when_it_is_alone() {
 }
 
 #[test]
-fn showcase_view_replaces_the_favourites_strip() {
+fn panorama_view_replaces_the_favourites_strip() {
     for layout in [HomeLayout::Grid, HomeLayout::List, HomeLayout::Rows] {
-        let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+        let mut f = keys("desktop", [1280., 800.], "panorama", "en", false);
         focus(&mut f, "home-favourites");
         pad_press(&mut f, Key::Enter);
         rest(&mut f);
@@ -567,8 +587,8 @@ fn showcase_view_replaces_the_favourites_strip() {
 }
 
 #[test]
-fn showcase_announces_the_game_before_the_actions_and_distinguishes_the_library() {
-    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+fn panorama_announces_the_game_before_the_actions_and_distinguishes_the_library() {
+    let mut f = keys("desktop", [1280., 800.], "panorama", "en", false);
     f.ctx.enable_accesskit();
     rest(&mut f);
     let update = f.access.as_ref().unwrap();
@@ -594,8 +614,8 @@ fn showcase_announces_the_game_before_the_actions_and_distinguishes_the_library(
 }
 
 #[test]
-fn showcase_reuses_the_projection_when_walking_two_thousand_games() {
-    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+fn panorama_reuses_the_projection_when_walking_two_thousand_games() {
+    let mut f = keys("tv", [960., 540.], "panorama", "en", false);
     let pc = &mut f.hosts.list[0];
     let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
     let mut game = library.games[0].clone();
@@ -626,7 +646,7 @@ fn showcase_reuses_the_projection_when_walking_two_thousand_games() {
 }
 
 #[test]
-fn showcase_game_profile_starts_at_play_and_returns_there() {
+fn panorama_game_profile_starts_at_play_and_returns_there() {
     use crate::config::{Overrides, Profile};
     for (form, size) in [
         ("phone", [393., 852.]),
@@ -634,7 +654,7 @@ fn showcase_game_profile_starts_at_play_and_returns_there() {
         ("desktop", [1280., 800.]),
         ("tv", [960., 540.]),
     ] {
-        let mut f = keys(form, size, "showcase", "en", false);
+        let mut f = keys(form, size, "panorama", "en", false);
         f.l.profiles.entries = vec![Profile::new(1, "Couch", Overrides::default())];
         f.settle();
         assert!(part(&f, "hero-profile").is_none());
@@ -687,9 +707,9 @@ fn showcase_game_profile_starts_at_play_and_returns_there() {
 }
 
 #[test]
-fn showcase_game_profile_gets_a_row_at_large_zoom() {
+fn panorama_game_profile_gets_a_row_at_large_zoom() {
     use crate::config::{Overrides, Profile};
-    let mut f = keys("phone", [360. / 1.3, 780. / 1.3], "showcase", "en", false);
+    let mut f = keys("phone", [360. / 1.3, 780. / 1.3], "panorama", "en", false);
     f.l.auto_zoom = Some(130);
     f.l.profiles.entries = vec![
         Profile::new(1, "Couch", Overrides::default()),
@@ -741,7 +761,7 @@ fn showcase_game_profile_gets_a_row_at_large_zoom() {
 }
 
 #[test]
-fn showcase_game_profile_focus_round_trip() {
+fn panorama_game_profile_focus_round_trip() {
     use crate::config::{Language, Overrides, Profile};
     for (form, width, height) in [
         ("phone", 393., 852.),
@@ -758,7 +778,7 @@ fn showcase_game_profile_focus_round_trip() {
                 let mut f = keys(
                     form,
                     [width / scale, height / scale],
-                    "showcase",
+                    "panorama",
                     "en",
                     false,
                 );
@@ -813,10 +833,10 @@ fn showcase_game_profile_focus_round_trip() {
 }
 
 #[test]
-fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
+fn panorama_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
     use crate::config::{Overrides, Profile};
     for (lose_pc, empty) in [(false, false), (true, false), (true, true)] {
-        let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+        let mut f = keys("tv", [960., 540.], "panorama", "en", false);
         f.l.profiles.entries = vec![
             Profile::new(1, "A", Overrides::default()),
             Profile::new(2, "B", Overrides::default()),
@@ -863,9 +883,9 @@ fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
 }
 
 #[test]
-fn showcase_game_profile_tracks_refresh_and_removal() {
+fn panorama_game_profile_tracks_refresh_and_removal() {
     use crate::{config::Profile, hosts::Apps};
-    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    let mut f = keys("tv", [960., 540.], "panorama", "en", false);
     f.l.profiles.entries = vec![
         Profile::new(1, "A", Default::default()),
         Profile::new(2, "B", Default::default()),
@@ -898,9 +918,9 @@ fn showcase_game_profile_tracks_refresh_and_removal() {
 }
 
 #[test]
-fn showcase_game_profile_second_pc_has_its_own_row() {
+fn panorama_game_profile_second_pc_has_its_own_row() {
     use crate::config::Profile;
-    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+    let mut f = keys("desktop", [1280., 800.], "panorama", "en", false);
     f.l.profiles.entries = vec![
         Profile::new(1, "A", Default::default()),
         Profile::new(2, "B", Default::default()),
@@ -963,7 +983,11 @@ fn plugin_quit_game_stands_beside_a_round_play_while_the_game_runs() {
         runs(&mut f, false);
         assert!(!quit_there(&f), "{look}: nothing to quit");
         runs(&mut f, true);
-        assert_eq!(quit_there(&f), look == "showcase", "{look}");
+        assert_eq!(
+            quit_there(&f),
+            matches!(look, "showcase" | "panorama"),
+            "{look}"
+        );
     }
 }
 
