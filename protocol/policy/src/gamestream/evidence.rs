@@ -1,8 +1,8 @@
 //! Capability [`Evidence`] read from a `/serverinfo` reply.
 
-use super::super::xml::Element;
-use super::{
-    Evidence, HostCapabilities, PYROWAVE_BANDWIDTH_PROBE_BYTES, PYROWAVE_CODEC_BITS,
+use super::xml::{self, Element};
+use crate::http::{
+    Error, Evidence, HostCapabilities, PYROWAVE_BANDWIDTH_PROBE_BYTES, PYROWAVE_CODEC_BITS,
     video_packet_offer,
 };
 
@@ -25,14 +25,14 @@ fn flag(value: &str) -> Option<bool> {
 }
 
 impl HostCapabilities {
-    pub fn from_server_info_xml(xml: &str) -> Result<Self, super::super::Error> {
+    pub fn from_server_info_xml(xml: &str) -> Result<Self, Error> {
         Ok(Self::from_evidence(Evidence::parse_xml(xml)?))
     }
 }
 
 impl Evidence {
-    pub fn parse_xml(xml: &str) -> Result<Self, super::super::Error> {
-        Ok(Self::parse(&super::super::xml::parse(xml)?))
+    pub fn parse_xml(xml: &str) -> Result<Self, Error> {
+        Ok(Self::parse(&xml::parse(xml)?))
     }
 
     pub fn parse(root: &Element) -> Self {

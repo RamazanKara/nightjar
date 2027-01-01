@@ -1,9 +1,9 @@
 //! What leaves the device for a start, as the host reads it: whole requests, not single parameters.
 
-use super::super::serverinfo::{ServerInfo, tests::RUBYLIGHT};
 use super::*;
 use crate::connect::request::LaunchAsks;
 use crate::http::native_api::session::ActionId;
+use crate::http::serverinfo::{ServerInfo, tests::RUBYLIGHT};
 use crate::http::tests::https_host_that_sends;
 use crate::http::{DisplayLuminance, HostClient, InternetPlay, SECOND_SCREEN_PARAMETER};
 use crate::stream_settings::AudioConfiguration;

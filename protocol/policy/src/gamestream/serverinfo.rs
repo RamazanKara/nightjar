@@ -1,10 +1,11 @@
 //! The host's `/serverinfo` reply, read as NvHTTP.getComputerDetails does, including the
 //! Sunshine, Apollo, Vibepollo and Rubylight extensions.
 
-use super::capabilities::{Evidence, Family, HostCapabilities, PYROWAVE_BANDWIDTH_PROBE_BYTES};
-use super::host_status::{GameStreamHost, HostPlatform, HostProtocol, HostStatus};
 use super::xml::{self, Element};
-use super::{DEFAULT_HTTPS_PORT, Error};
+use crate::http::{
+    DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, Error, Evidence, Family, GameStreamHost,
+    HostCapabilities, HostPlatform, HostProtocol, HostStatus, PYROWAVE_BANDWIDTH_PROBE_BYTES,
+};
 
 /// Long.parseLong without trimming, 0 when out of [0, max].
 fn unsigned(value: Option<&str>, max: u64) -> u64 {
@@ -214,7 +215,7 @@ impl HostStatus {
             unique_id: String::new(),
             gpu_type: None,
             https_port: DEFAULT_HTTPS_PORT,
-            external_port: super::DEFAULT_HTTP_PORT,
+            external_port: DEFAULT_HTTP_PORT,
             mac_address: None,
             local_ip: None,
             external_ip: None,

@@ -58,7 +58,7 @@ struct Routes {
     pins: usize,
 }
 
-pub(super) struct RoutePin<'a>(&'a Mutex<Routes>);
+pub(crate) struct RoutePin<'a>(&'a Mutex<Routes>);
 
 impl Drop for RoutePin<'_> {
     fn drop(&mut self) {
@@ -128,7 +128,7 @@ impl Host {
         })
     }
 
-    pub(super) fn pin_route(&self) -> RoutePin<'_> {
+    pub(crate) fn pin_route(&self) -> RoutePin<'_> {
         self.route.lock().unwrap().pins += 1;
         RoutePin(&self.route)
     }
@@ -191,7 +191,7 @@ impl Host {
         }
     }
 
-    pub(super) fn launch_peer(&self, port: u16) -> Option<Destination> {
+    pub(crate) fn launch_peer(&self, port: u16) -> Option<Destination> {
         self.select_route(port, super::LONG_CONNECT_TIMEOUT).0
     }
 

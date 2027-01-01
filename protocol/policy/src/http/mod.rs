@@ -2,7 +2,7 @@
 //! TLS, sockets, or crypto dependencies.
 
 mod apps;
-mod capabilities;
+pub(crate) mod capabilities;
 mod capabilities_json;
 mod coop;
 mod device_approval;
@@ -16,13 +16,14 @@ mod native_types;
 mod network_path_types;
 mod pc_power;
 mod remote_check_types;
-pub mod serverinfo;
 mod session_guests;
 pub mod transfers;
-pub mod xml;
 
-pub use crate::gamestream::{LEGACY_ORDERING, parse_app_list, parse_app_list_with_uuid};
+pub use crate::gamestream::{
+    LEGACY_ORDERING, parse_app_list, parse_app_list_with_uuid, serverinfo, xml,
+};
 pub use apps::{App, AppControl, AppRole, app_control};
+pub(crate) use capabilities::video_packet_offer;
 pub use capabilities::{
     Availability, Evidence, Family, Feature, HostCapabilities, PERMISSION_CLIPBOARD_READ,
     PERMISSION_CLIPBOARD_SET, PERMISSION_CONTROLLER, PERMISSION_INPUT, PERMISSION_LAUNCH,

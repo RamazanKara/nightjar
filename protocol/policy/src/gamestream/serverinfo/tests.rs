@@ -1,5 +1,5 @@
-use super::super::capabilities::{Availability, Feature, Reason};
 use super::*;
+use crate::http::{Availability, Feature, Reason};
 
 /// A paired Rubylight reply, field for field as rust/host/src/nvhttp/serverinfo.rs writes it.
 pub const RUBYLIGHT: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\">\
@@ -52,7 +52,7 @@ fn the_hosts_last_failure_is_read_when_it_says_one() {
     let told = ServerInfo::parse(&reply, 47989).unwrap().capabilities;
     for (keeps, caps) in [(false, silent), (true, told), (true, empty.capabilities)] {
         assert_eq!(caps.keeps_failure_reason(), keeps);
-        let bit = super::super::capabilities::NATIVE_FAILURE_REASON;
+        let bit = crate::http::capabilities::NATIVE_FAILURE_REASON;
         assert_eq!(caps.native_features() & bit != 0, keeps);
         // As both apps keep it from one start to the next.
         let kept = HostCapabilities::from_versioned_json(&caps.to_versioned_json().unwrap());

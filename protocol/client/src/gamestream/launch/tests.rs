@@ -1,7 +1,7 @@
-use super::super::capabilities::{Availability, Family, Reason};
-use super::super::serverinfo::{ServerInfo, tests::RUBYLIGHT};
 use super::*;
 use crate::http::DisplayLuminance;
+use crate::http::capabilities::{Availability, Family, Reason};
+use crate::http::serverinfo::{ServerInfo, tests::RUBYLIGHT};
 use crate::stream_settings::AudioConfiguration;
 use rubylight_protocol::fec_report::FecChoice;
 
@@ -284,7 +284,7 @@ fn launch_curtain_is_asked_only_of_a_host_that_offers_it_for_a_picture() {
 
 #[test]
 fn headphone_surround_is_chosen_only_on_a_host_that_offers_it() {
-    let native: super::super::NativeCapabilities = serde_json::from_str(
+    let native: crate::http::NativeCapabilities = serde_json::from_str(
         r#"{"api_version":1,"host":{"name":"RL","version":"8.0.2","unique_id":"rl"},"features":["audio.headphone_surround"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
     )
     .unwrap();
@@ -373,7 +373,7 @@ fn a_launch_names_the_start_its_usb_devices_came_under() {
 
 #[test]
 fn a_picked_monitor_goes_only_to_a_host_that_offers_it_and_only_for_a_monitor_stream() {
-    let native: super::super::NativeCapabilities = serde_json::from_str(
+    let native: crate::http::NativeCapabilities = serde_json::from_str(
         r#"{"api_version":1,"host":{"name":"PC","version":"8.0.0","unique_id":"pc"},"features":["session.launch_monitor"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
     )
     .unwrap();
@@ -1122,7 +1122,7 @@ fn a_refusal_has_a_reason_only_where_the_host_names_one_this_client_knows() {
 
 #[test]
 fn a_paused_launch_never_falls_through_to_an_ordinary_launch() {
-    let native: super::super::NativeCapabilities = serde_json::from_str(
+    let native: crate::http::NativeCapabilities = serde_json::from_str(
         r#"{"api_version":1,"host":{"name":"RL","version":"8.1.6","unique_id":"rl"},"features":["session.quick_suspend","session.pause_and_play"],"permissions":{"list":true,"view":true,"launch":true,"host_control":false}}"#,
     )
     .unwrap();

@@ -147,7 +147,7 @@ pub(super) fn https_host(
 }
 
 /// The same with an answer that `send` writes itself, for the request head it gets.
-pub(super) fn https_host_that_sends(
+pub(crate) fn https_host_that_sends(
     bind: std::net::Ipv4Addr,
     requests: usize,
     send: impl Fn(&str, &mut dyn std::io::Write) -> std::io::Result<()> + Send + 'static,

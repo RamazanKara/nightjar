@@ -1,12 +1,11 @@
 //! The `/launch` and `/resume` query, with each extension only for a host that shows it
 //! (NvHTTP.getLaunchQuery), and the reply.
 
-use super::apps::AppRole;
-use super::capabilities::{Feature, HostCapabilities};
-use super::transport::encode_query;
-use super::{
-    Error, HostStatus, InternetPlay, LAUNCH_READ_TIMEOUT, LONG_CONNECT_TIMEOUT, Scheme, ServerInfo,
-    der, launch_failure, xml,
+use crate::http::transport::{Host, encode_query};
+use crate::http::{
+    self, AppRole, Error, Feature, HostApiError, HostCapabilities, HostClient, HostStatus,
+    InternetPlay, LAUNCH_READ_TIMEOUT, LONG_CONNECT_TIMEOUT, Scheme, ServerInfo, der,
+    launch_failure, xml,
 };
 use crate::session::HostInfo;
 use crate::stream_settings::SCM_H264;
@@ -86,7 +85,7 @@ pub fn is_terminate_completed(error: &Error) -> bool {
 
 /// Generates a random 16-byte remote input key.
 pub fn random_ri_key() -> [u8; 16] {
-    super::crypto::random::<16>()
+    http::crypto::random::<16>()
 }
 
 impl SessionTicket {
@@ -117,9 +116,9 @@ impl SessionTicket {
     }
 }
 
-impl super::HostClient {
+impl HostClient {
     /// Starts an app. Waits up to [`LAUNCH_READ_TIMEOUT`] while the host prepares the session,
-    /// then fails with [`super::LaunchUnanswered`]. None when the host declined without an error status.
+    /// then fails with [`http::LaunchUnanswered`]. None when the host declined without an error status.
     pub fn launch(
         &self,
         request: &LaunchRequest,
@@ -218,7 +217,7 @@ impl super::HostClient {
                 Some(&query),
                 LONG_CONNECT_TIMEOUT,
                 Some(read_timeout),
-                super::MAX_XML_RESPONSE_BYTES,
+                http::MAX_XML_RESPONSE_BYTES,
             )
             .map_err(|e| launch_failure(e, started.elapsed(), read_timeout))?;
         let raw = std::str::from_utf8(&body)
@@ -243,12 +242,12 @@ impl super::HostClient {
     fn over_tailscale(
         &self,
         reach: impl FnOnce(&str, InternetPlay) -> Result<(std::net::SocketAddr, u16), String>,
-    ) -> Result<super::HostClient, Error> {
+    ) -> Result<HostClient, Error> {
         let info = self.server_info_https()?;
         let (_, reply) = self
             .internet_play(&info.capabilities)
             .map_err(|err| match err {
-                super::HostApiError::Host(cause) => cause,
+                HostApiError::Host(cause) => cause,
                 _ => Error::Io(std::io::ErrorKind::NotConnected.into()),
             })?;
         let (http, https) = reach(&info.unique_id, reply).map_err(|e| {
@@ -260,7 +259,7 @@ impl super::HostClient {
         })?;
         let mut tunnel = self.detached();
         tunnel.cancel = self.cancel.clone();
-        tunnel.host = super::Host::parse(&http.ip().to_string())?;
+        tunnel.host = Host::parse(&http.ip().to_string())?;
         tunnel.http_port = http.port();
         tunnel.set_https_port(https);
         Ok(tunnel)
@@ -279,11 +278,11 @@ impl super::HostClient {
         );
         let parsed = self
             .request_text(
-                super::Scheme::Https,
+                Scheme::Https,
                 "launch",
                 Some(&query),
-                super::LONG_CONNECT_TIMEOUT,
-                Some(super::READ_TIMEOUT),
+                LONG_CONNECT_TIMEOUT,
+                Some(http::READ_TIMEOUT),
             )
             .and_then(|raw| {
                 xml::parse_reply(&raw)?.required_text("gamesession")?;

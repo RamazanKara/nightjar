@@ -3,7 +3,6 @@
 //! alone decide what a client offers.
 
 mod availability;
-mod parse;
 mod types;
 mod versions;
 
