@@ -482,7 +482,7 @@ public class SettingsTiersTest {
     /** nightjar#422: a customized (non-default) setting stays visible outside its closed More fold. */
     @Test
     public void aCustomizedFoldedRowStaysSurfacedOutsideClosedMoreFold() {
-        String key = "checkbox_mute_audio";
+        String key = "checkbox_mute_on_focus_loss";
         assertTrue(StreamSettings.foldsInSection(context(), "audio", key));
         android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context());
         prefs.edit().putBoolean(key, true).commit();

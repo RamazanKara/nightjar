@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 244;
+pub const ANDROID_SETTING_COUNT: usize = 243;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 217;
 
@@ -760,12 +760,6 @@ pub const SHARED_SETTINGS: &[SharedSetting] = &[
         desktop_key: "audio_output_device",
         tier: "more",
         scope: "global",
-    },
-    SharedSetting {
-        android_key: "checkbox_mute_audio",
-        desktop_key: "mute_audio",
-        tier: "more",
-        scope: "layer",
     },
     SharedSetting {
         android_key: "checkbox_mute_on_focus_loss",

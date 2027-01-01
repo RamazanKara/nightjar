@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">声音播放位置</string>
+    <string name="summary_sound_destination">选择游戏声音在本设备、本设备和电脑同时播放，还是仅在电脑播放。将在下次串流时生效。</string>
+    <string name="sound_destination_this_device">此设备</string>
+    <string name="sound_destination_both">两者</string>
+    <string name="sound_destination_pc">电脑</string>
+    <string name="sound_destination_muted">已静音</string>
+    <string name="sound_destination_next_stream">下次串流</string>
+</resources>

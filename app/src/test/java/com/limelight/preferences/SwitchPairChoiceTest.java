@@ -58,6 +58,34 @@ public class SwitchPairChoiceTest {
         assertEquals(0, SwitchPairChoice.BACK_BUTTON.read(prefs));
         assertEquals(1, SwitchPairChoice.SYSTEM_KEYS.read(prefs));
         assertEquals(1, SwitchPairChoice.ROAMING.read(prefs));
+        assertEquals(SwitchPairChoice.SOUND_THIS_DEVICE, SwitchPairChoice.SOUND_DESTINATION.read(prefs));
+    }
+
+    @Test
+    public void soundDestinationReadsAllFourPairsAndPreservesMutedAndLayers() {
+        android.content.Context context = RuntimeEnvironment.getApplication();
+        assertEquals(SwitchPairChoice.SOUND_THIS_DEVICE, read(SwitchPairChoice.SOUND_DESTINATION, false, false));
+        assertEquals(SwitchPairChoice.SOUND_BOTH, read(SwitchPairChoice.SOUND_DESTINATION, true, false));
+        assertEquals(SwitchPairChoice.SOUND_PC, read(SwitchPairChoice.SOUND_DESTINATION, true, true));
+        assertEquals(SwitchPairChoice.SOUND_MUTED, read(SwitchPairChoice.SOUND_DESTINATION, false, true));
+
+        // Saved silence shows "Muted" and keeps (false, true) until the player picks a destination.
+        assertEquals("Muted", SwitchPairChoice.soundDestinationNote(context, prefs));
+        assertTrue(prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false));
+        assertFalse(prefs.getBoolean(PreferenceConfiguration.HOST_AUDIO_PREF_STRING, true));
+
+        // Profile layers over main settings without losing either switch.
+        PreferenceConfiguration main = new PreferenceConfiguration();
+        main.playHostAudio = false;
+        main.muteAudio = false;
+        HostStreamProfile profile = new HostStreamProfile();
+        profile.playHostAudio = true;
+        profile.applyTo(main);
+        assertEquals(SwitchPairChoice.SOUND_BOTH,
+                SwitchPairChoice.soundDestination(main.playHostAudio, main.muteAudio));
+        prefs.edit().putBoolean(PreferenceConfiguration.HOST_AUDIO_PREF_STRING, true)
+                .putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false).commit();
+        assertNull(SwitchPairChoice.soundDestinationNote(context, prefs));
     }
 
     @Test

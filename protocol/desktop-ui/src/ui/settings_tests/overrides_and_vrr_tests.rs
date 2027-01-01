@@ -1960,6 +1960,137 @@ fn sound_output_delay_shows_only_where_it_does_something() {
     );
 }
 
+/// "Where the sound plays" replaces the two audio switches with one choice, preserves saved
+/// silence as "Muted" until changed, and lets profiles override the main setting.
+#[test]
+fn sound_destination_replaces_audio_switches_and_preserves_layers() {
+    let mut f = settings_with(Settings {
+        play_audio_on_host: true,
+        mute_audio: false,
+        ..Settings::default()
+    });
+    f.l.go(Screen::Settings);
+    f.l.settings_view.section = "Audio";
+    f.settle();
+    assert!(shows(&f, "Where the sound plays"));
+    assert!(shows(&f, "This device"));
+    assert!(shows(&f, "Both"));
+    assert!(shows(&f, "The PC"));
+    assert!(!shows(&f, "Keep PC audio playing"));
+    assert!(!shows(&f, "Mute audio"));
+
+    // All four saved pairs round-trip and saved silence shows "Muted" without overwriting it.
+    for (pc, muted, expects_muted_note) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (false, true, true),
+    ] {
+        f.l.settings.play_audio_on_host = pc;
+        f.l.settings.mute_audio = muted;
+        f.settle();
+        assert_eq!(
+            (f.l.settings.play_audio_on_host, f.l.settings.mute_audio),
+            (pc, muted),
+            "viewing must not rewrite saved switches"
+        );
+        assert_eq!(
+            shows(&f, "Muted"),
+            expects_muted_note,
+            "pc={pc} muted={muted}"
+        );
+    }
+
+    // Picking a segment writes the backing switch pair.
+    click_text(&mut f, "The PC");
+    assert_eq!(
+        (f.l.settings.play_audio_on_host, f.l.settings.mute_audio),
+        (true, true)
+    );
+    assert!(!shows(&f, "Muted"));
+    click_text(&mut f, "This device");
+    assert_eq!(
+        (f.l.settings.play_audio_on_host, f.l.settings.mute_audio),
+        (false, false)
+    );
+
+    // Profile layer overrides main setting.
+    let main = Settings {
+        play_audio_on_host: false,
+        mute_audio: false,
+        ..Settings::default()
+    };
+    let mut overrides = Overrides::default();
+    let profile_src = Settings {
+        play_audio_on_host: true,
+        mute_audio: false,
+        ..Settings::default()
+    };
+    overrides.capture(&profile_src, &["play_audio_on_host"]);
+    let effective = overrides.apply(&main);
+    assert_eq!(
+        (effective.play_audio_on_host, effective.mute_audio),
+        (true, false)
+    );
+
+    // TV offers This device and Both only.
+    f.l.tv = true;
+    f.settle();
+    assert!(shows(&f, "This device"));
+    assert!(shows(&f, "Both"));
+    assert!(!shows(&f, "The PC"));
+}
+
+/// Optional screenshot generator for the approved-picture comparison sheet (runs only when
+/// `SOUND_CHOICE_SHOT_DIR` is set).
+#[test]
+#[ignore = "writes PNGs; set SOUND_CHOICE_SHOT_DIR"]
+fn sound_destination_shots() {
+    let Some(dir) = std::env::var_os("SOUND_CHOICE_SHOT_DIR").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
+    let settings = Settings {
+        play_audio_on_host: true,
+        mute_audio: false,
+        ..Settings::default()
+    };
+    for (name, width, height, ios) in [
+        ("phone-audio", 412.0, 820.0, true),
+        ("desktop-audio", 1040.0, 720.0, false),
+    ] {
+        let mut f = settings_with(settings.clone());
+        f.size = vec2(width, height);
+        f.shots = true;
+        f.l.logo = None;
+        f.l.ios = ios;
+        f.l.go(Screen::Settings);
+        f.l.settings_view.section = "Audio";
+        f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
+        f.l.settings_view.to_top = true;
+        f.ctx.set_pixels_per_point(2.0);
+        f.settle();
+        f.shoot(&dir, name);
+    }
+    // Exceptional state: saved silence (false, true) shows "Muted" until changed.
+    let mut f = settings_with(Settings {
+        play_audio_on_host: false,
+        mute_audio: true,
+        ..Settings::default()
+    });
+    f.size = vec2(412.0, 820.0);
+    f.shots = true;
+    f.l.logo = None;
+    f.l.ios = true;
+    f.l.go(Screen::Settings);
+    f.l.settings_view.section = "Audio";
+    f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
+    f.l.settings_view.to_top = true;
+    f.ctx.set_pixels_per_point(2.0);
+    f.settle();
+    f.shoot(&dir, "phone-audio-muted");
+}
+
 /// Scroll speed steps down to 1 %, and a third of the way along its rail is still a slow speed: an iPad's
 /// trackpad needs the low ones.
 #[test]

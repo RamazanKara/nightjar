@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Wo der Ton spielt</string>
+    <string name="summary_sound_destination">Wähle, ob der Spielton auf diesem Gerät, auf diesem Gerät und dem PC oder nur auf dem PC spielt. Gilt ab dem nächsten Stream.</string>
+    <string name="sound_destination_this_device">Dieses Gerät</string>
+    <string name="sound_destination_both">Beide</string>
+    <string name="sound_destination_pc">Der PC</string>
+    <string name="sound_destination_muted">Stummgeschaltet</string>
+    <string name="sound_destination_next_stream">Nächster Stream</string>
+</resources>

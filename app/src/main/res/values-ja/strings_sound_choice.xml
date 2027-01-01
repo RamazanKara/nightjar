@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">音声の再生先</string>
+    <string name="summary_sound_destination">ゲームの音声をこのデバイス、このデバイスと PC の両方、または PC のみで再生するかを選びます。次のストリームから適用されます。</string>
+    <string name="sound_destination_this_device">このデバイス</string>
+    <string name="sound_destination_both">両方</string>
+    <string name="sound_destination_pc">PC</string>
+    <string name="sound_destination_muted">ミュート中</string>
+    <string name="sound_destination_next_stream">次のストリーム</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Dove si sente l’audio</string>
+    <string name="summary_sound_destination">Scegli se l’audio del gioco si sente su questo dispositivo, su questo dispositivo e sul PC o solo sul PC. Vale dal prossimo stream.</string>
+    <string name="sound_destination_this_device">Questo dispositivo</string>
+    <string name="sound_destination_both">Entrambi</string>
+    <string name="sound_destination_pc">Il PC</string>
+    <string name="sound_destination_muted">Disattivato</string>
+    <string name="sound_destination_next_stream">Prossimo stream</string>
+</resources>

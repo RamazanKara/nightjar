@@ -610,6 +610,8 @@ pub(crate) fn show(
         split_add: overlay.split_add.as_mut(),
         split_action: &mut overlay.split_action,
         usb: &overlay.usb,
+        saved_sound_destination: overlay.saved_sound_destination,
+        next_sound_destination: &mut overlay.next_sound_destination,
         next: None,
         select: None,
         shortcuts_changed: false,

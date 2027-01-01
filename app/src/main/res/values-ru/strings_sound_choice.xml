@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Где звучит звук</string>
+    <string name="summary_sound_destination">Выберите, где звучит игра: на этом устройстве, на этом устройстве и ПК или только на ПК. Применится к следующей трансляции.</string>
+    <string name="sound_destination_this_device">Это устройство</string>
+    <string name="sound_destination_both">Оба</string>
+    <string name="sound_destination_pc">ПК</string>
+    <string name="sound_destination_muted">Микрофон выкл.</string>
+    <string name="sound_destination_next_stream">Следующая трансляция</string>
+</resources>

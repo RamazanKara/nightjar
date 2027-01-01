@@ -58,6 +58,7 @@ pub mod safe_area;
 mod search;
 mod settings;
 pub use settings::ios::touch_mode_name;
+pub use settings::{sound_destination_name, sound_destination_segments};
 mod settings_previews;
 pub mod split_screen;
 mod spring;

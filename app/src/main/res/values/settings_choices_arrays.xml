@@ -16,4 +16,9 @@
         <item>@string/roaming_not_metered</item>
         <item>@string/roaming_any_network</item>
     </string-array>
+    <string-array name="sound_destination_names" translatable="false">
+        <item>@string/sound_destination_this_device</item>
+        <item>@string/sound_destination_both</item>
+        <item>@string/sound_destination_pc</item>
+    </string-array>
 </resources>

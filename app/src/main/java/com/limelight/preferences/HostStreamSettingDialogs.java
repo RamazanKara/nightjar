@@ -60,6 +60,39 @@ final class HostStreamSettingDialogs {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
+    static void showSoundDestination(HostStreamSettings.SettingsFragment fragment, HostStreamSettings activity) {
+        HostStreamProfile own = activity.overrides;
+        int inherited = SwitchPairChoice.soundDestination(activity.global.playHostAudio, activity.global.muteAudio);
+        String inheritedLabel = SwitchPairChoice.soundDestinationLabel(activity, inherited);
+        HostStreamProfile.Field field = own.playHostAudio == null && own.muteAudio != null
+                ? HostStreamProfile.Field.MUTE_AUDIO : HostStreamProfile.Field.PLAY_HOST_AUDIO;
+        CharSequence[] items = {
+                inheritOption(activity, field, inheritedLabel),
+                activity.getString(R.string.sound_destination_this_device),
+                activity.getString(R.string.sound_destination_both),
+                activity.getString(R.string.sound_destination_pc)};
+        int checked = 0;
+        if (own.playHostAudio != null || own.muteAudio != null) {
+            int resolved = SwitchPairChoice.soundDestination(
+                    own.playHostAudio != null ? own.playHostAudio : activity.global.playHostAudio,
+                    own.muteAudio != null ? own.muteAudio : activity.global.muteAudio);
+            checked = resolved >= 0 ? resolved + 1 : -1;
+        }
+        new NavigationDialogBuilder(activity).setTitle(R.string.title_sound_destination)
+                .setSingleChoiceItems(choices(activity, items), checked, (dialog, which) -> {
+                    if (which == 0) {
+                        own.playHostAudio = null;
+                        own.muteAudio = null;
+                    } else {
+                        int picked = which - 1;
+                        own.playHostAudio = SwitchPairChoice.SOUND_DESTINATION.first(picked);
+                        own.muteAudio = SwitchPairChoice.SOUND_DESTINATION.second(picked);
+                    }
+                    fragment.updateSummaries();
+                    dialog.dismiss();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     static void showVrr(HostStreamSettings.SettingsFragment fragment, HostStreamSettings activity) {
         HostStreamProfile own = activity.overrides;
         CharSequence[] items = {inheritOption(activity, HostStreamProfile.Field.VRR, vrrText(activity, activity.global)),

@@ -65,6 +65,8 @@ final class SettingsCustomized {
                 Preference row = StreamSettingsSearchAndSummaries.link(fragment, pref);
                 if (pref instanceof TwoStatePreference) {
                     row.setSummary(state(context, (TwoStatePreference) pref, stored.get(key), row.getSummary()));
+                } else if (SwitchPairChoice.SOUND_DESTINATION.key.equals(key)) {
+                    row.setSummary(SwitchPairChoice.soundDestinationLabel(context, prefs));
                 }
                 SettingRules.Block block = fragment.blocked.get(key);
                 if (block != null) {

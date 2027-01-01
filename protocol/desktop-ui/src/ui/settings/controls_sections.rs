@@ -739,14 +739,38 @@ pub(super) fn draw_controls_sections(
         "Puts surround sound around you on headphones: this device does it if it can, otherwise your PC. Applies to the next stream.",
         |ui, s| toggle(ui, &mut s.spatial_sound),
     );
+    let sound_destination = SoundDestination::from_saved(s.play_audio_on_host, s.mute_audio);
+    if sound_destination == SoundDestination::Muted {
+        rows.note(tr("Muted").to_owned(), *ON_SURFACE_VARIANT);
+    }
     setting_row(
         ui,
         s,
         rows,
-        &["play_audio_on_host"],
-        "Keep PC audio playing",
-        "Keep game audio playing on the PC's speakers as well as this device.",
-        |ui, s| toggle(ui, &mut s.play_audio_on_host),
+        &["play_audio_on_host", "mute_audio"],
+        "Where the sound plays",
+        "Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.",
+        |ui, s| {
+            let current = SoundDestination::from_saved(s.play_audio_on_host, s.mute_audio);
+            let width = ui.available_width();
+            let (picked, responses) = sound_destination_segments(
+                ui,
+                Id::unique("sound-destination"),
+                current,
+                tv,
+                width,
+            );
+            if let Some(next) = picked
+                && next != current
+            {
+                (s.play_audio_on_host, s.mute_audio) = next.to_saved();
+            }
+            let selected = current.segment_index().unwrap_or(0).min(responses.len() - 1);
+            responses
+                .into_iter()
+                .nth(selected)
+                .expect("at least one sound destination")
+        },
     );
     setting_row(
         ui,
@@ -971,16 +995,11 @@ pub(super) fn draw_controls_sections(
                 .response
         },
     );
-    setting_row(
-        ui,
-        s,
-        rows,
-        &["mute_audio"],
-        "Mute audio",
-        "Mutes stream playback on this device while keeping microphone forwarding and PC audio active.",
-        |ui, s| toggle(ui, &mut s.mute_audio),
-    );
-    rows.applies(!s.mute_audio, || not_used_with(tr("Mute audio")));
+    let silent_label = tr(sound_destination_name(SoundDestination::from_saved(
+        s.play_audio_on_host,
+        s.mute_audio,
+    )));
+    rows.applies(!s.mute_audio, || not_used_with(silent_label));
     setting_row(
         ui,
         s,
@@ -999,7 +1018,7 @@ pub(super) fn draw_controls_sections(
         "Receive uncompressed PCM audio from the PC (~1.5 Mbps stereo, up to 6 Mbps for 7.1). Leave off on slow networks; requires PC support.",
         |ui, s| toggle(ui, &mut s.audio_passthrough),
     );
-    rows.applies(!s.mute_audio, || not_used_with(tr("Mute audio")));
+    rows.applies(!s.mute_audio, || not_used_with(silent_label));
     setting_row(
         ui,
         s,
@@ -1019,7 +1038,7 @@ pub(super) fn draw_controls_sections(
         },
     );
     if (crate::platform_hooks::hooks().sound_period)() {
-        rows.applies(!s.mute_audio, || not_used_with(tr("Mute audio")));
+        rows.applies(!s.mute_audio, || not_used_with(silent_label));
         setting_row(
             ui,
             s,

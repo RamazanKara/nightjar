@@ -615,6 +615,10 @@ pub(crate) struct StreamOverlay {
     /// Launcher UI zoom and Control Center scale in percent (0 = Auto), synced from launcher settings.
     pub(crate) ui_zoom: u32,
     pub(crate) control_center_scale: u32,
+    /// Main settings' saved sound destination, refreshed by `save_stream_settings`.
+    pub(crate) saved_sound_destination: Option<nightjar_policy::choices::SoundDestination>,
+    /// Destination picked in Control Center → Audio for the next stream (does not alter this stream).
+    pub(crate) next_sound_destination: Option<nightjar_policy::choices::SoundDestination>,
     /// Optional draggable translucent orb that opens the Control Center on click.
     pub(crate) floating_orb: ui::stream_hud::FloatingOrbState,
     /// The magnifier's lens. It stays from stream to stream: a reconnect finds it open.

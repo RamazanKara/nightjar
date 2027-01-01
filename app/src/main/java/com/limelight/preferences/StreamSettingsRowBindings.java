@@ -474,7 +474,7 @@ final class StreamSettingsRowBindings {
                 CharSequence[] all = fragment.getResources().getTextArray(pair.names);
                 int[] order = pair.displayOrder(pair.offered(fragment.getActivity(), prefs));
                 CharSequence[] names = new CharSequence[order.length];
-                int current = 0;
+                int current = -1;
                 for (int i = 0; i < order.length; i++) {
                     names[i] = all[order[i]];
                     if (order[i] == pair.read(prefs)) current = i;

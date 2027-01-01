@@ -862,10 +862,7 @@ public class HostStreamSettings extends NightjarActivity {
                 }
             }
             PreferenceCategory audio = category(screen, R.string.settings_section_audio);
-            row(audio, "host_audio", R.string.title_checkbox_host_audio,
-                    () -> showSwitch("host_audio", R.string.title_checkbox_host_audio));
-            row(audio, "mute_audio", R.string.title_checkbox_mute_audio,
-                    () -> showSwitch("mute_audio", R.string.title_checkbox_mute_audio));
+            row(audio, "sound_destination", R.string.title_sound_destination, this::showSoundDestination);
             PreferenceCategory controller = category(screen, R.string.settings_section_controller);
             row(controller, CONTROLLER_ROW, R.string.title_list_emulated_controller, this::showEmulatedController);
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
@@ -998,6 +995,7 @@ public class HostStreamSettings extends NightjarActivity {
         }
 
         private void showSwitch(String key, int title) { HostStreamSettingDialogs.showSwitch(this, activity, key, title); }
+        private void showSoundDestination() { HostStreamSettingDialogs.showSoundDestination(this, activity); }
         private void showVrr() { HostStreamSettingDialogs.showVrr(this, activity); }
         private void showPreset() { HostStreamSettingDialogs.showPreset(this, activity); }
         private void showPacing() { HostStreamSettingDialogs.showPacing(this, activity); }

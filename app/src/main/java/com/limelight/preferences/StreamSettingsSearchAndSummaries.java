@@ -335,10 +335,14 @@ final class StreamSettingsSearchAndSummaries {
             } else if (SwitchPairChoice.forKey(pref.getKey()) != null) {
                 SwitchPairChoice pair = SwitchPairChoice.forKey(pref.getKey());
                 int choice = pair.read(prefs);
-                value = fragment.getResources().getStringArray(pair.names)[choice];
+                value = choice < 0
+                        ? fragment.getString(R.string.sound_destination_muted)
+                        : fragment.getResources().getStringArray(pair.names)[choice];
                 if (pair == SwitchPairChoice.SYSTEM_KEYS) {
                     String note = SwitchPairChoice.systemKeysNote(activity, choice);
                     if (note != null) value = value + "\n" + note;
+                } else if (pair == SwitchPairChoice.SOUND_DESTINATION) {
+                    value = SwitchPairChoice.soundDestinationNote(activity, prefs);
                 }
             } else if (StreamSettings.CONTROLLERS_KEY.equals(pref.getKey())) {
                 value = fragment.getResources().getStringArray(R.array.controllers_names)[ControllersChoice.read(prefs)];

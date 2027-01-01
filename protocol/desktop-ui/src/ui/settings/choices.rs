@@ -722,6 +722,41 @@ pub(super) fn roaming_name(choice: Roaming) -> &'static str {
     }
 }
 
+/// "Where the sound plays" as the choice says each destination (English; the caller translates).
+pub fn sound_destination_name(choice: SoundDestination) -> &'static str {
+    match choice {
+        SoundDestination::ThisDevice => en("This device"),
+        SoundDestination::Both => en("Both"),
+        SoundDestination::Pc => en("The PC"),
+        SoundDestination::Muted => en("Muted"),
+    }
+}
+
+/// Draws the segmented control for "Where the sound plays" (`This device` / `Both` / `The PC`, or
+/// `This device` / `Both` on a TV without local mute). Saved silence shows no active segment and
+/// is kept until the player picks one.
+pub fn sound_destination_segments(
+    ui: &mut Ui,
+    id: Id,
+    current: SoundDestination,
+    tv: bool,
+    width: f32,
+) -> (Option<SoundDestination>, Vec<Response>) {
+    let options: &[SoundDestination] = if tv {
+        &SoundDestination::TV
+    } else {
+        &SoundDestination::ALL
+    };
+    let labels: Vec<&str> = options
+        .iter()
+        .map(|choice| tr(sound_destination_name(*choice)))
+        .collect();
+    let selected = options.iter().position(|choice| *choice == current);
+    let (picked, responses) =
+        crate::ui::widgets::segments(ui, id, &labels, selected, Some(width));
+    (picked.map(|index| options[index]), responses)
+}
+
 /// "4:4:4 full color" is On (`prefer_yuv444`).
 pub(in crate::ui) fn sharp_color(s: &Settings) -> bool {
     s.prefer_yuv444

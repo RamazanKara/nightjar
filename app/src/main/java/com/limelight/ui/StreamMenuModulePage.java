@@ -421,6 +421,9 @@ final class StreamMenuModulePage {
             streamVolumeShown = true;
             addVolumeSlider(o);
         }
+        if (ControlCenterModel.AUDIO.equals(page.module)) {
+            addSoundDestinationCard();
+        }
         if (ControlCenterModel.AUDIO.equals(page.module) && o.spatialSound != null) {
             spatialSoundNote = view.addNote(view.addGroup(), o.spatialSound, false);
         }
@@ -582,6 +585,45 @@ final class StreamMenuModulePage {
         });
         volumeSlider = slider;
         volumeShown = shown;
+    }
+
+    /**
+     * "Next stream" card on Control Center -> Audio: edits the saved sound destination pair for
+     * subsequent streams without touching the running stream.
+     */
+    private void addSoundDestinationCard() {
+        view.addSection(R.string.sound_destination_next_stream);
+        android.content.SharedPreferences prefs =
+                android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        View card = android.view.LayoutInflater.from(context)
+                .inflate(R.layout.settings_preference_segments, null);
+        android.content.res.Resources res = context.getResources();
+        int pad = res.getDimensionPixelSize(R.dimen.nj_space_m);
+        card.setPadding(pad, pad, pad, pad);
+        TextView title = card.findViewById(android.R.id.title);
+        if (title != null) title.setText(R.string.title_sound_destination);
+        TextView summary = card.findViewById(android.R.id.summary);
+        int current = com.limelight.preferences.SegmentedChoicePreference.readSoundDestination(prefs);
+        CharSequence note = com.limelight.preferences.SegmentedChoicePreference.soundDestinationNote(context, prefs);
+        if (summary != null) {
+            if (note != null && note.length() > 0) {
+                summary.setText(note);
+                summary.setVisibility(View.VISIBLE);
+            } else {
+                summary.setVisibility(View.GONE);
+            }
+        }
+        LinearLayout track = card.findViewById(R.id.segments_track);
+        if (track != null) {
+            CharSequence[] labels = res.getTextArray(R.array.sound_destination_names);
+            com.limelight.preferences.SegmentedChoicePreference.bindTrack(context, track, labels, current, which -> {
+                com.limelight.preferences.SegmentedChoicePreference.saveSoundDestination(prefs, which);
+                if (summary != null) summary.setVisibility(View.GONE);
+            });
+        }
+        LinearLayout tile = view.addSliderTile();
+        tile.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
     private CharSequence volumeText(int pct, boolean muted, boolean gainSupported) {

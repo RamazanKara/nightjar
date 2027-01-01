@@ -124,18 +124,19 @@ final class SettingRules {
                 return prefs.getBoolean("checkbox_only_show_L3R3", false) ? unusedWith(context, R.string.title_only_l3r3) : null;
             case "checkbox_mute_on_focus_loss":
                 // GameConnection.renderers: muted audio plays nothing to silence.
-                return prefs.getBoolean("checkbox_mute_audio", false) ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+                return prefs.getBoolean("checkbox_mute_audio", false)
+                        ? context.getString(R.string.tag_unused_with, SwitchPairChoice.soundDestinationLabel(context, prefs)) : null;
             case PreferenceConfiguration.DARKEN_SECOND_SCREEN_PREF_STRING:
                 // Dual screen mode streams to the second panel instead of leaving it unused.
                 return prefs.getBoolean("checkbox_dual_screen", false) ? unusedWith(context, R.string.title_checkbox_dual_screen) : null;
             case PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING:
                 // NvConnectionAudio.passthrough: muted audio asks for nothing to pass through.
                 return prefs.getBoolean("checkbox_mute_audio", false) && !FoldedChoice.AUDIO_PASSTHROUGH.isOff(prefs)
-                        ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+                        ? context.getString(R.string.tag_unused_with, SwitchPairChoice.soundDestinationLabel(context, prefs)) : null;
             case PreferenceConfiguration.SOUND_BUFFER_PREF_STRING:
                 // Only negotiated Dolby bypasses the buffer. Any requested format can fall back to Opus.
                 return prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)
-                        ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+                        ? context.getString(R.string.tag_unused_with, SwitchPairChoice.soundDestinationLabel(context, prefs)) : null;
             case PreferenceConfiguration.DIRECT_TO_SCREEN_PREF_STRING:
                 DirectToScreen direct = PreferenceConfiguration.readDirectToScreen(prefs);
                 if (direct == DirectToScreen.OFF) return null;
@@ -824,7 +825,7 @@ final class SettingRules {
             case PreferenceConfiguration.ENABLE_AUDIO_FX_PREF_STRING:
             case PreferenceConfiguration.SOUND_AS_MEDIA_PREF_STRING:
                 return prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)
-                        ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+                        ? context.getString(R.string.tag_unused_with, SwitchPairChoice.soundDestinationLabel(context, prefs)) : null;
             default:
                 return NOTE_ROWS.contains(key) ? unusedReason(context, key, prefs) : null;
         }
