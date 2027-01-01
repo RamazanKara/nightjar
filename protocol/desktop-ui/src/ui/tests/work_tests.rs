@@ -145,7 +145,7 @@ fn sample_work_state() -> WorkHostState {
         viewer_choices: Default::default(),
         viewers: vec![WorkMember {
             visit_id: 9,
-            device: "Galaxy Tab".into(),
+            device: "Den tablet".into(),
             role: WorkRole::Viewer,
             is_self: false,
             since_label: "1m ago".into(),

@@ -30,12 +30,15 @@ fn shoot(name: &str, size: egui::Vec2, look: Look, video: Color32, mut add: impl
     theme::set_over_video(&ctx, true);
     // A dialog that still fades in would look dim.
     ctx.global_style_mut(|style| style.animation_time = 0.0);
+    let scale = crate::shot::scale();
     let (mut shapes, mut textures) = (Vec::new(), egui::TexturesDelta::default());
     for _ in 0..5 {
-        let input = egui::RawInput {
+        let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
         };
+        let window = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        window.native_pixels_per_point = Some(scale);
         let output = ctx.run_ui(input, |ui| {
             let ctx = ui.ctx().clone();
             ui.painter().rect_filled(ctx.content_rect(), 0, video);
@@ -44,10 +47,11 @@ fn shoot(name: &str, size: egui::Vec2, look: Look, video: Color32, mut add: impl
         textures.append(output.textures_delta);
         shapes = output.shapes;
     }
-    let primitives = ctx.tessellate(shapes, 1.0);
-    let mut canvas = crate::shot::Canvas::new(size.x as usize, size.y as usize);
+    let primitives = ctx.tessellate(shapes, scale);
+    let pixels = size * scale;
+    let mut canvas = crate::shot::Canvas::new(pixels.x as usize, pixels.y as usize);
     canvas.update_textures(&textures);
-    canvas.paint(&primitives, 1.0);
+    canvas.paint(&primitives, scale);
     textures.clear();
     canvas.save(&dir.join(format!("{name}.png")));
     theme::own_palette();

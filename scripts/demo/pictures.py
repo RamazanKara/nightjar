@@ -8,8 +8,7 @@ the real screens. Android's are `DesignShotsTest` and `OverlayShotsTest`, the de
 here names its screenshot; `--list` prints all of them. A missing one stops the run before anything is written,
 `--partial` builds the rest.
 
-The pictures of the tour in Nightjar's README are composed by hand and are not built here, so a run never writes over
-them: docs/demo/README.md, "The README's tour", says what each of them shows.
+The README's own pictures and films are made by readme_pictures.py, and a run here never writes over them.
 
     docs/assets/readme/   single screens for the guides, the Linux store entry, the trailer and Rubylight, and the film
     docs/assets/shots/    the guides
@@ -44,9 +43,6 @@ FRAME_RATE = 20
 README_PICTURES = [
     ('desktop-home', 'desktop-home', DESKTOP, False),
     ('phone-home', 'phone-home', PHONE, False),
-    ('phone-game', 'phone-game', PHONE, False),
-    ('phone-settings', 'phone-settings', PHONE, False),
-    ('tablet-home', 'tablet-home', DESKTOP, False),
     ('handheld-home', 'handheld-home', WIDE, False),
     ('tv-home', 'tv-home', WIDE, False),
     ('control-center', 'cc-picture-handheld-dark-en-1-game', WIDE, True),

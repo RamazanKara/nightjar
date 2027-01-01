@@ -75,7 +75,7 @@ pub(super) struct Frames {
     pub(super) access: Option<egui::accesskit::TreeUpdate>,
     /// Keeps every texture for `shoot` (screenshots at any scale, 100 % too).
     pub(super) shots: bool,
-    /// Every frame from now on as a picture: `<path>-0000.png` and on, 20 to the second.
+    /// Every frame from now on as a picture: `<path>-0000.png` and on.
     pub(super) film: Option<Film>,
 }
 
@@ -83,6 +83,8 @@ pub(super) struct Film {
     pub(super) path: std::path::PathBuf,
     pub(super) canvas: crate::shot::Canvas,
     pub(super) frames: usize,
+    /// Frames to the second.
+    pub(super) rate: f64,
 }
 
 impl Drop for Frames {
@@ -128,7 +130,7 @@ impl Frames {
         events: Vec<egui::Event>,
         mut overlay: impl FnMut(&egui::Context),
     ) -> Vec<Command> {
-        self.time += 0.05;
+        self.time += self.film.as_ref().map_or(0.05, |film| 1.0 / film.rate);
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),

@@ -1440,29 +1440,17 @@ mod tests {
             std::path::PathBuf::from(std::env::var("NIGHTJAR_SHOTS").expect("NIGHTJAR_SHOTS"));
         std::fs::create_dir_all(&dir).expect("create screenshot dir");
 
-        let cases = [
-            (
-                "radial-wheel-night-selected.png",
-                false,
-                false,
-                UiStyle::Xbox,
-            ),
-            (
-                "radial-wheel-night-countdown.png",
-                false,
-                true,
-                UiStyle::PlayStation,
-            ),
-            (
-                "radial-wheel-hc-selected.png",
-                true,
-                false,
-                UiStyle::Nintendo,
-            ),
-            ("radial-wheel-hc-countdown.png", true, true, UiStyle::Xbox),
+        let chosen = Some(Sector::Screenshot.place());
+        let mut cases = vec![
+            ("night-selected", false, chosen, UiStyle::Xbox),
+            ("night-countdown", false, None, UiStyle::PlayStation),
+            ("hc-selected", true, chosen, UiStyle::Nintendo),
+            ("hc-countdown", true, None, UiStyle::Xbox),
         ];
+        // The stick at every place, for a film of it going round.
+        cases.extend(Sector::ALL.map(|s| (s.key(), false, Some(s.place()), UiStyle::Xbox)));
 
-        for (file, hc, countdown, style) in cases {
+        for (name, hc, chosen, style) in cases {
             crate::theme::own_look(if hc {
                 crate::theme::Look::HighContrast
             } else {
@@ -1475,10 +1463,10 @@ mod tests {
             let mut wheel = RadialWheelState::new();
             wheel.on_start_down(true, 1, false, 0);
             wheel.on_hold_expired(1);
-            if countdown {
-                wheel.start_disconnect_countdown(Sector::Disconnect.place(), 1_000);
+            if chosen.is_some() {
+                wheel.set_selected_place(chosen);
             } else {
-                wheel.set_selected_place(Some(Sector::Screenshot.place()));
+                wheel.start_disconnect_countdown(Sector::Disconnect.place(), 1_000);
             }
             let view = View {
                 state: wheel,
@@ -1502,7 +1490,8 @@ mod tests {
 
             let size = vec2(1280.0, 720.0);
             const SCALE: f32 = 1.5;
-            let still = crate::ui::demo::video_still(&ctx);
+            let still =
+                crate::shot::behind(&ctx).unwrap_or_else(|| crate::ui::demo::video_still(&ctx));
             let mut textures = egui::TexturesDelta::default();
             let mut shapes = Vec::new();
             for _ in 0..3 {
@@ -1526,7 +1515,7 @@ mod tests {
             canvas.update_textures(&textures);
             textures.clear();
             canvas.paint(&primitives, SCALE);
-            canvas.save(&dir.join(file));
+            canvas.save(&dir.join(format!("radial-wheel-{name}.png")));
         }
         crate::theme::own_palette();
     }

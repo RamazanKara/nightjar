@@ -25,15 +25,19 @@
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
 //! `monitors=<n>` is how many monitors the PC offers a stream to start on.
+//! `away` reaches the first PC over the internet and the second through Tailscale.
 //! `plugin=<id>` gives the launcher the look of one of the bundled plugins.
 //! `pad=xbox`, `pad=playstation` or `pad=nintendo` connects a controller, and the step `play` holds some of its buttons.
-//! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second;
-//! `wait <frames>` lets time pass in it.
+//! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second
+//! or as many as `film=30` says; `wait <frames>` lets time pass in it, and `play <frames>` has the controller in use.
+//!
+//! `NIGHTJAR_SHOTS_BEHIND` names a picture to stand behind the stream menu in place of the Racing Game.
 
 use std::time::{Duration, Instant};
 
 use nightjar_policy::console::pictures::{Chosen, OWN_TILE, PcApp};
 use nightjar_policy::game_info::job::{Reply, Request};
+use nightjar_policy::internet_path::InternetPath;
 
 use super::*;
 use crate::config::{Language, Theme};
@@ -70,6 +74,8 @@ struct Scene {
     plugin: Option<String>,
     /// How many monitors the PC offers; None from a PC that offers no choice.
     monitors: Option<usize>,
+    /// The frames a second of a film.
+    rate: f64,
     steps: Vec<Do>,
 }
 
@@ -89,6 +95,8 @@ enum Do {
     Wait(usize),
     /// Buttons and a stick of the connected controller go down.
     Play,
+    /// This many frames of the controller in use. They end as they began.
+    Played(usize),
 }
 
 fn scene(line: &str) -> Result<Scene, String> {
@@ -126,6 +134,7 @@ fn scene(line: &str) -> Result<Scene, String> {
         pad: None,
         plugin: None,
         monitors: None,
+        rate: 20.0,
         steps: Vec::new(),
     };
     for word in words {
@@ -165,10 +174,15 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "settled",
                 "offline",
                 "cellular",
+                "away",
             ]
             .contains(&word) =>
             {
                 scene.has.push(word.to_owned());
+            }
+            Some(("film", rate)) => {
+                scene.rate = number(rate)?.max(1.0).into();
+                scene.has.push("film".into());
             }
             Some(("monitors", count)) => {
                 scene.monitors = Some((number(count)? as usize).min(MONITORS.len()));
@@ -205,6 +219,7 @@ fn scene(line: &str) -> Result<Scene, String> {
             }
             Some(("write", text)) => Do::Write(text.trim().to_owned()),
             Some(("wait", frames)) => Do::Wait(number(frames)? as usize),
+            Some(("play", frames)) => Do::Played(number(frames)? as usize),
             None if step == "play" => Do::Play,
             _ => Do::Demo(parse(step)?),
         });
@@ -384,6 +399,7 @@ fn dressed(scene: &Scene) -> Frames {
     f.l.tv = has("tv");
     f.l.ios = has("touch") && !has("tv");
     f.l.covers = Some(DemoCovers::service(&scene.covers));
+    f.l.demo_video = crate::shot::behind(&f.ctx);
     f.l.settings.theme = scene.look.0;
     f.l.settings.high_contrast = scene.look.1;
     f.l.settings.language = scene.language;
@@ -451,6 +467,14 @@ fn dressed(scene: &Scene) -> Frames {
             ..Default::default()
         };
         f.l.select_plugin(&f.ctx, nightjar_policy::plugin::Event::Use { choice });
+        // It has been on for a while: nothing says so any more.
+        f.l.toast = None;
+    }
+    if has("away") {
+        let paths = [InternetPath::Punched, InternetPath::Tailscale];
+        for (pc, path) in f.hosts.list.iter_mut().zip(paths) {
+            pc.path_override = Some(path);
+        }
     }
     let Some(pc) = f.hosts.list.first_mut() else {
         return f;
@@ -649,6 +673,23 @@ fn act(f: &mut Frames, step: &Do) {
             f.settle();
             return;
         }
+        Do::Played(frames) => {
+            // The left stick goes round once, the right trigger is pulled twice, and the face buttons go down in turn.
+            for n in 0..*frames {
+                let turn = n as f32 / *frames as f32 * std::f32::consts::TAU;
+                let stick = |v: f32| (v * 26_000.0) as i16;
+                let pull = ((1.0 - (2.0 * turn).cos()) * 16_000.0) as i16;
+                let axes = [stick(turn.sin()), stick(-turn.cos()), 0, 0, 0, pull];
+                let quarter = n * 4 / *frames;
+                let down = (n * 8 / *frames) % 2 == 1;
+                let held = if down { 1 << [0, 1, 3, 2][quarter] } else { 0 };
+                for pad in &mut f.pads.pads {
+                    pad.read_raw = Some(Arc::new(move || (held, axes)));
+                }
+                f.frame(Vec::new());
+            }
+            return;
+        }
         Do::Wait(frames) => {
             for _ in 0..*frames {
                 f.frame(Vec::new());
@@ -719,6 +760,7 @@ fn scene_screenshots() {
                             path: dir.join(&scene.name),
                             canvas: crate::shot::Canvas::new(w, h),
                             frames: 0,
+                            rate: scene.rate,
                         });
                     }
                     for step in &scene.steps {
