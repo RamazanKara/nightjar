@@ -137,8 +137,8 @@ fn player_rows(
         .fold(0.0, f32::max);
     for (at, player) in players.iter().enumerate() {
         rows.action("controller_players");
-        // Said once, above the list.
-        let help = if at == 0 {
+        // Said once, above the list, where every row shows its explanation; else at the row in focus.
+        let help = if at == 0 || ui.available_width() > row::WIDE_FROM + 2.0 * space::L {
             en(
                 "Two controllers change places until Nightjar closes. The selected one rumbles briefly.",
             )
