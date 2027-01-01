@@ -192,8 +192,12 @@ impl App {
             // Nothing keeps these current any more.
             self.launcher.assist = ui::AssistView::default();
             self.overlay.agent_hud = None;
+            self.overlay.measurement_grant = None;
             self.overlay.agent_banner_rect = None;
             let _ = self.overlay.reset_agent_banner_all();
+        }
+        if let (Some(bridge), Some(pin)) = (&self.mcp_bridge, &mut self.launcher.pin) {
+            bridge.watch_pin(pin);
         }
         self.launcher.mcp_bridge_status = status;
     }
@@ -201,21 +205,23 @@ impl App {
     /// Keeps the AI troubleshooting card current and tells the player when an assistant waits
     /// for an answer.
     pub(crate) fn sync_assist(&mut self) {
-        let view = match self.mcp_bridge.as_ref() {
-            Some(bridge) => match bridge.assist().view(self.assist_viewed) {
-                Some(view) => view,
-                None => return,
-            },
-            None => return,
+        let Some(bridge) = &self.mcp_bridge else {
+            return;
+        };
+        // A PIN screen disables requests synchronously. Unlocking allows a new
+        // question only. Focus and minimization never revoke measurements.
+        let assist = bridge.assist();
+        if self.launcher.settings.mcp_allow_requests
+            && !self.launcher.pin.as_ref().is_some_and(pin_ui::PinLock::up)
+            && !assist.enabled()
+        {
+            assist.set_enabled(true);
+        }
+        let Some(view) = assist.view(self.assist_viewed) else {
+            return;
         };
         self.assist_viewed = Some(Instant::now());
-        if view.access.as_ref().is_some_and(|access|access.grant.is_some())
-            // SAFETY: only the main thread queries the application window.
-            && (self.window.is_null()|| unsafe { SDL_GetWindowFlags(self.window)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)!=0 })
-        {
-            self.assist_click(&ui::AssistClick::End);
-            return;
-        }
+        self.window_changed |= self.launcher.assist.access != view.access;
         let notice = view.new_since(&self.launcher.assist);
         self.launcher.assist = view;
         let Some(notice) = notice else {
@@ -224,6 +230,25 @@ impl App {
         match self.streaming.as_mut() {
             Some((streaming, _)) => streaming.add_toast(tr(notice)),
             None => self.launcher.toast(tr(notice)),
+        }
+    }
+
+    /// Keep the scope visible in the task switcher while the player uses another app.
+    pub(crate) fn sync_assist_title(&mut self) {
+        let title = assist::title(
+            &self.launcher.assist,
+            self.overlay
+                .agent_hud
+                .as_ref()
+                .is_some_and(|hud| hud.active),
+            self.launcher.pin.as_ref().is_some_and(pin_ui::PinLock::up),
+        );
+        if title != self.assist_title && !self.window.is_null()
+            && let Ok(text) = std::ffi::CString::new(title.unwrap_or("Nightjar"))
+            // SAFETY: this is the main thread and the window and string are live.
+            && unsafe { SDL_SetWindowTitle(self.window, text.as_ptr()) }
+        {
+            self.assist_title = title;
         }
     }
 
@@ -258,6 +283,7 @@ impl App {
             // The rest of a save: what else follows the settings.
             self.command(ui::Command::SaveSettings);
         }
+        self.sync_assist();
         match done {
             Ok(()) if matches!(click, ui::AssistClick::Apply(_) | ui::AssistClick::Undo(_)) => {
                 self.launcher

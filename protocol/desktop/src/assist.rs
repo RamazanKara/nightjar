@@ -35,6 +35,18 @@ const MAX_LINE_CHARS: usize = 400;
 /// The card's times stay true to the second, without a new view each frame.
 const VIEW_EVERY: Duration = Duration::from_secs(1);
 
+/// Measurements remain visible in the task switcher even when Nightjar is minimized.
+pub(crate) fn title(view: &AssistView, controlling: bool, locked: bool) -> Option<&'static str> {
+    use crate::strings::tr;
+    if controlling {
+        Some(tr("Nightjar · AI controls the stream"))
+    } else if !locked && view.access.as_ref().is_some_and(|a| a.grant.is_some()) {
+        Some(tr("Nightjar · AI reads measurements"))
+    } else {
+        None
+    }
+}
+
 /// What the main thread gives to one call.
 pub(crate) struct Need {
     /// The call's own answer; null for the log, which the bridge's thread reads.

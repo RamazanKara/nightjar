@@ -2275,6 +2275,8 @@ impl App {
         if std::mem::take(&mut self.overlay.end_measurements) {
             self.assist_click(&ui::AssistClick::End);
         }
+        // Visibility events can raise the PIN screen between step() and the first restored frame.
+        self.sync_assist();
         let Some(bridge) = self.mcp_bridge.as_mut() else {
             return;
         };
@@ -2291,7 +2293,12 @@ impl App {
         // Keyboard takeover and the visible overlay belong to this window only.
         // SAFETY: the live streaming window is queried only by the UI thread.
         let supervised = !window.is_null()
-            && unsafe { SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS != 0 }
+            && unsafe {
+                let flags = SDL_GetWindowFlags(window);
+                flags & SDL_WINDOW_INPUT_FOCUS != 0
+                    && flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED) == 0
+            }
+            && !self.launcher.pin.as_ref().is_some_and(pin_ui::PinLock::up)
             && !streaming.curtain_down();
         if !supervised {
             if matches!(
@@ -2662,6 +2669,8 @@ impl App {
             SDL_EVENT_WINDOW_RESIZED
                 | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
                 | SDL_EVENT_WINDOW_EXPOSED
+                | SDL_EVENT_WINDOW_RESTORED
+                | SDL_EVENT_WINDOW_SHOWN
                 | SDL_EVENT_WINDOW_HDR_STATE_CHANGED
                 | SDL_EVENT_WINDOW_DISPLAY_CHANGED
         ) && let Some((s, _)) = self.streaming.as_mut()
@@ -2786,16 +2795,23 @@ impl App {
                 streaming.needs_redraw = true;
             }
         }
-        if kind == SDL_EVENT_WINDOW_FOCUS_LOST {
+        if matches!(
+            kind,
+            SDL_EVENT_WINDOW_FOCUS_LOST
+                | SDL_EVENT_WINDOW_MINIMIZED
+                | SDL_EVENT_WINDOW_HIDDEN
+                | SDL_EVENT_WINDOW_OCCLUDED
+        ) {
             self.overlay.pending_agent_action = None;
             if let (Some(bridge), Some((streaming, _))) =
                 (&self.mcp_bridge, self.streaming.as_mut())
+                && let Some(held) = bridge.end_unattended_control()
             {
-                if let Some(held) = bridge.end_unattended_control() {
-                    streaming.release_agent_held(&held);
-                    streaming.needs_redraw = true;
-                }
+                streaming.release_agent_held(&held);
+                streaming.needs_redraw = true;
             }
+        }
+        if kind == SDL_EVENT_WINDOW_FOCUS_LOST {
             self.gui.clear_touch_state();
             self.drop_stream_pad_holds();
         }

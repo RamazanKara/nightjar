@@ -1299,6 +1299,15 @@ impl McpBridge {
         self.shared.bridge_info()
     }
 
+    pub(crate) fn watch_pin(&self, pin: &mut crate::pin_ui::PinLock) {
+        let bridge = Arc::downgrade(&self.shared);
+        pin.on_raise(move || {
+            if let Some(shared) = bridge.upgrade() {
+                shared.assist.set_enabled(false);
+            }
+        });
+    }
+
     /// AI troubleshooting's consent and proposals.
     pub(crate) fn assist(&self) -> &Assist {
         &self.shared.assist
@@ -3215,7 +3224,8 @@ mod tests {
                 allow_dev: false,
                 socket: Some(sock.clone()),
             };
-            let bridge = McpBridge::start(&cli, wake).unwrap();
+            let mut bridge = McpBridge::start(&cli, wake).unwrap();
+            bridge.set_stream_active(true); // Reach the disabled guard in a live stream.
             assert!(sock.exists());
 
             let mut client = UnixStream::connect(&sock).unwrap();
@@ -3280,7 +3290,7 @@ mod tests {
             match r1.result.unwrap() {
                 McpResult::AgentControl { state, hud, .. } => {
                     assert_eq!(state, AgentState::AwaitingApproval);
-                    assert!(!hud.unwrap().active);
+                    assert!(hud.is_none(), "no HUD before the player approves");
                 }
                 other => panic!("unexpected result: {other:?}"),
             }
@@ -3503,7 +3513,7 @@ mod tests {
             // 6. Reconnect, activate, test physical human-input preemption + cooldown
             let mut c2 = UnixStream::connect(&sock).unwrap();
             c2.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            let _ = send_req(
+            let requested = send_req(
                 &mut c2,
                 5,
                 McpProfile::ComputerUse,
@@ -3513,6 +3523,14 @@ mod tests {
                     limit: None,
                 },
             );
+            assert!(requested.ok);
+            // The real socket uses the boot clock. A reconnect cannot shorten
+            // the ten-second block on a new human decision.
+            assert_eq!(
+                bridge.approve_session().unwrap_err().code,
+                McpErrorCode::Preempted
+            );
+            std::thread::sleep(Duration::from_secs(10));
             assert_eq!(bridge.approve_session().unwrap(), AgentState::Active);
             shared_ref
                 .lock_guard()

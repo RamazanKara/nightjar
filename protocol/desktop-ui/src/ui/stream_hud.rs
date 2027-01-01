@@ -1053,6 +1053,11 @@ pub fn measurement_notice(
         .fade_in(false)
         .anchor(Align2::RIGHT_TOP, egui::vec2(-12.0, top))
         .show(ctx, |ui| {
+            // A new egui area first measures itself invisibly. Finish that pass
+            // before presenting the first frame, also after a surface restore.
+            if ui.is_sizing_pass() {
+                ctx.request_discard("measure the assistant notice");
+            }
             ui.set_max_width((ctx.content_rect().width() - 36.0).clamp(200.0, 560.0));
             egui::Frame::new()
                 .fill(fill)
@@ -2825,6 +2830,32 @@ mod tests {
             item.outcome = AgentActionOutcome::Denied;
             assert_eq!(action_words(&item), "Assistant action · Didn’t work");
         });
+    }
+
+    #[test]
+    fn measurement_notice_is_above_the_curtain_on_the_first_frame() {
+        let ctx = Context::default();
+        let grant = rubylight_native_api::mcp_ipc::assist::AssistGrant {
+            id: "1".into(),
+            client: "Test".into(),
+            reason: String::new(),
+            rights: Default::default(),
+            remaining_seconds: 300,
+        };
+        let curtain = egui::Color32::from_rgb(6, 7, 8);
+        let mut frame = ctx.run_ui(Default::default(), |ui| {
+            ui.painter().rect_filled(ctx.content_rect(), 0.0, curtain);
+            measurement_notice(&ctx, Some(&grant), None, 12.0);
+        });
+        frame.textures_delta.clear();
+        let background = frame
+            .shapes
+            .iter()
+            .position(|s| matches!(&s.shape, Shape::Rect(r) if r.fill == curtain))
+            .unwrap();
+        assert!(frame.shapes[background + 1..].iter().any(|s| {
+            matches!(&s.shape, Shape::Text(t) if t.galley.text().contains("Reading measurements"))
+        }));
     }
 
     #[test]

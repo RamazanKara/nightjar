@@ -3940,3 +3940,5 @@
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Действует, пока Nightjar не будет закрыт. Контроллер нового игрока 1 коротко вибрирует."]
 ["Make Player {}", "Сделать игроком {}"]
 ["You took over", "Вы вернули управление"]
+["Nightjar · AI reads measurements", "Nightjar · ИИ читает показатели"]
+["Nightjar · AI controls the stream", "Nightjar · ИИ управляет трансляцией"]

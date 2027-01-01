@@ -2277,7 +2277,7 @@ pub(crate) fn draw_overlay(
                 hud,
                 &mut overlay.agent_feed_open,
                 12.0,
-                Some(egui::Id::new(("stream consent",overlay.stream_consent.request))),
+                Some(egui::Id::unique(("stream consent",overlay.stream_consent.request))),
                 Some(&overlay.stream_consent),
             );
             overlay.agent_banner_rect = rect;
