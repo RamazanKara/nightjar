@@ -418,7 +418,8 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
                         showAppListStatus(R.string.applist_load_failed);
                         return;
                     } else if (details.state == ComputerDetails.State.ONLINE) {
-                        if (libraryStatus == R.string.library_offline || libraryStatus == R.string.applist_permission_required) {
+                        if (libraryStatus == R.string.library_offline || libraryStatus == R.string.applist_permission_required
+                                || libraryStatus == R.string.device_access_ended) {
                             // With no saved games the returning PC still owes us an app list.
                             if (lastRawApplist == null) loadAppsBlocking();
                             else showAppListStatus(lastAppListEmpty ? R.string.library_no_apps : 0);
