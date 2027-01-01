@@ -106,11 +106,11 @@ Open it while you play. Nothing is dimmed, and **Return to stream** is already s
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/looks-small.webp">
-    <img src="docs/assets/readme/looks.webp" width="1120" alt="Home in six looks: Nightjar, Showcase, Pebble, Almanac, High Score and Ledger.">
+    <img src="docs/assets/readme/looks.webp" width="1120" alt="Home in six looks: Nightjar, Showcase, Panorama, Almanac, High Score and Ledger.">
   </picture>
 </p>
 
-Five more looks come with the app, under **Settings → App → Plugins**. **Showcase** has one game and one big Play button, **Pebble** soft colors and round covers. **Almanac** puts everything about a game on one page, **High Score** is an arcade at night, and **Ledger** turns your library into one quick list. Or [make your own](plugins/README.md): a look is one small text file.
+Five more looks come with the app, under **Settings → App → Plugins**. **Showcase** has one game and one big Play button, **Panorama** full-screen artwork above one row of tall covers. **Almanac** puts everything about a game on one page, **High Score** is an arcade at night, and **Ledger** turns your library into one quick list. Or [make your own](plugins/README.md): a look is one small text file.
 
 There is a night look, a day look, **OLED black** and **high contrast**, and Nightjar speaks 15 languages.
 

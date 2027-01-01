@@ -28,7 +28,7 @@ OUT = Path(os.environ.get('PICTURES_OUT', ROOT / 'docs/assets/readme')).resolve(
 CODE = Path(__file__).with_name('assets') / 'pair-code.webp'
 WIDE, SMALL = 1676, 760
 EDGE = {'night': '#3A3843', 'day': '#CFCCD4'}
-LOOK_NAMES = {'own': 'Nightjar', 'showcase': 'Showcase', 'pebble': 'Pebble', 'almanac': 'Almanac', 'high-score': 'High Score',
+LOOK_NAMES = {'own': 'Nightjar', 'showcase': 'Showcase', 'panorama': 'Panorama', 'almanac': 'Almanac', 'high-score': 'High Score',
               'ledger': 'Ledger'}
 
 
@@ -444,7 +444,7 @@ def fold():
             shots.append(picture)
         film(name, shots, quality, moving=True)
 
-    cut('fold', 1120, 547, ('own', 'pebble'), 56)
+    cut('fold', 1120, 547, ('own', 'panorama'), 56)
     cut('fold-small', 560, 560, ('own',), 50)
 
 

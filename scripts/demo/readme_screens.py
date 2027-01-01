@@ -44,7 +44,7 @@ def smoothness(stops, y):
                       *(f'click {x} {y}; wait {36 if x != stops[0] else 12}' for x in (*stops[1:], stops[0]))])
 
 
-LOOKS = ('own', 'almanac', 'high-score', 'ledger', 'pebble', 'showcase')
+LOOKS = ('own', 'showcase', 'panorama', 'almanac', 'high-score', 'ledger')
 
 PLAIN = [
     'home-tv 960x540@2 night tv input=remote | go home',
@@ -183,7 +183,7 @@ def group_touch():
 # A foldable's screens in pixels at 420 dpi, and where its hinge is.
 HINGE = 'fold-[984,0,984,2184]'
 FOLD_SCREENS = {'cover': ('1080x2520', None), 'half': ('1968x2184', f'{HINGE}-half-opened'), 'open': ('1968x2184', f'{HINGE}-flat')}
-FOLD_LOOKS = ('own', 'pebble')
+FOLD_LOOKS = ('own', 'panorama')
 
 
 def mended(data):
