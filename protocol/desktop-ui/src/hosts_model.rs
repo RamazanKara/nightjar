@@ -592,58 +592,62 @@ impl Host {
     /// The version of a game's wide art to ask for; None while it is here, on its way or known to be
     /// missing. `offered` when an art service may have it where the PC has none.
     pub fn wide_request(&self, app: i32, offered: bool) -> Option<String> {
-        let (art, versions) = (&self.hero_art, &self.hero_art_versions);
-        self.wide_wanted(app, offered, art, versions, &self.hero_art_retry)
+        let version = self.wide_version(app, offered)?;
+        self.wide_wanted(
+            app,
+            version,
+            &self.hero_art,
+            &self.hero_art_versions,
+            &self.hero_art_retry,
+        )
+        .map(str::to_owned)
     }
 
-    /// [`Self::wide_request`] for the small copy in a wide card.
-    pub fn card_request(&self, app: i32, offered: bool) -> Option<String> {
+    /// The small wide picture to show (None for the cover) and the version to request if visible.
+    /// A removed source invalidates even a ready texture. A dropped one needs a way to load again.
+    pub fn card_picture(&self, app: i32, offered: bool) -> (Option<&Art>, Option<&str>) {
+        let Some(version) = self.wide_version(app, offered) else {
+            return (None, None);
+        };
         let card = &self.card_art;
-        self.wide_wanted(app, offered, &card.art, &card.versions, &card.retry)
+        let request = self.wide_wanted(app, version, &card.art, &card.versions, &card.retry);
+        let picture = match card.art.get(&app) {
+            Some(art @ (Art::Ready(_) | Art::Loading)) if !card.failed.contains(&app) => Some(art),
+            None | Some(Art::Dropped) if request.is_some() && !card.failed.contains(&app) => {
+                Some(&Art::Loading)
+            }
+            _ => None,
+        };
+        (picture, request)
     }
 
-    /// The small copy of a game's wide art for a card. None when its cover is to stand there, as the game has no wide
-    /// art. A cover chosen on this device does not take the wide art's place.
-    pub fn card_picture(&self, app: i32, offered: bool) -> Option<&Art> {
-        match self.card_art.art.get(&app) {
-            Some(art @ Art::Ready(_)) => Some(art),
-            // One that failed before is no reason to take its cover away.
-            _ if self.card_art.failed.contains(&app) => None,
-            Some(Art::Missing) => None,
-            Some(art) => Some(art),
-            // On its way from here on, or the cover would flash first.
-            None => self.card_request(app, offered).map(|_| &Art::Loading),
-        }
-    }
-
-    fn wide_wanted(
-        &self,
-        app: i32,
-        offered: bool,
-        art: &HashMap<i32, Art>,
-        versions: &HashMap<i32, String>,
-        retry: &HashMap<i32, Instant>,
-    ) -> Option<String> {
+    fn wide_version(&self, app: i32, offered: bool) -> Option<&str> {
         let game = self
             .library()?
             .games
             .iter()
             .find(|g| g.app_id as i32 == app)?;
-        if game.artwork.hero.is_none() && !offered {
-            return None;
-        }
-        let version = game.artwork.version.as_str();
+        (offered || game.artwork.hero.is_some()).then_some(game.artwork.version.as_str())
+    }
+
+    fn wide_wanted<'a>(
+        &self,
+        app: i32,
+        version: &'a str,
+        art: &HashMap<i32, Art>,
+        versions: &HashMap<i32, String>,
+        retry: &HashMap<i32, Instant>,
+    ) -> Option<&'a str> {
         let known = versions.get(&app);
         if known.is_some_and(|known| known != version && !version.is_empty()) {
-            return Some(version.to_owned());
+            return Some(version);
         }
-        // Away, one look at the disk is enough: it is asked for again once the PC is back. One given up
-        // for room is on the disk.
+        // Away, one look at the disk is enough. An evicted texture can still be on disk.
         let looked = known.is_some() && !matches!(art.get(&app), Some(Art::Dropped));
         if Art::held(app, art, retry, false) || (self.reach != Reach::Online && looked) {
             return None;
         }
-        Some(version.to_owned())
+        Some(version)
     }
 
     pub fn begin_hero_art(&mut self, app: i32, version: &str) -> Option<String> {

@@ -972,7 +972,9 @@ impl Launcher {
         let list = words.is_some();
         let offered = view.hosts.art_offered();
         let pc = view.hosts.get(item.host).filter(|_| !list && wide_cards());
-        let wide = pc.and_then(|pc| pc.card_picture(item.app as i32, offered));
+        let (wide, request) = pc
+            .map(|pc| pc.card_picture(item.app as i32, offered))
+            .unwrap_or_default();
         let cover = item.cover(view.hosts).filter(|_| wide.is_none());
         let art = wide.or_else(|| shown_cover_art(view, cover?.host, cover?.app, true));
         let (host, app) = cover.map_or((item.host, item.app), |c| (c.host, c.app));
@@ -993,13 +995,11 @@ impl Launcher {
                 let own = cover.is_some_and(|c| c.own);
                 request_listed_cover(ui, view, host, app, own, commands);
             }
-            if let Some(pc) = pc
-                && let Some(version) = pc.card_request(item.app as i32, offered)
-            {
+            if let Some(version) = request {
                 commands.push(Command::RequestCardArt {
                     host: item.host,
                     app: item.app as i32,
-                    version,
+                    version: version.to_owned(),
                 });
             }
         }

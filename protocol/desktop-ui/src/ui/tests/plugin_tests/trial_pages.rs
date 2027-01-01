@@ -239,7 +239,11 @@ fn plugin_wide_cards_ask_for_wide_art_and_fall_back_to_the_cover() {
         game.artwork.hero = Some("/wide".into());
     }
     f.hosts.list[0].card_art.forget(app);
-    let version = f.hosts.list[0].card_request(app, true).expect("wanted");
+    let version = f.hosts.list[0]
+        .card_picture(app, true)
+        .1
+        .expect("wanted")
+        .to_owned();
     assert_eq!(asks(&f.frame(Vec::new())), 1);
     assert!(!shows(&f, cover), "its wide art may still come");
     let soon = std::time::Instant::now();
@@ -396,4 +400,23 @@ fn plugin_tv_trial_walks_every_column_before_returning_to_keep() {
             assert_eq!(at(&f), last, "{name} {apple}: resume from Keep");
         }
     }
+}
+
+#[test]
+fn wide_card_uses_the_cover_when_the_pc_removes_its_picture() {
+    let mut f = scene("tv", [960., 540.], false);
+    demo_page(&mut f, demo::Page::Home);
+    let pc = &mut f.hosts.list[0];
+    let app = *pc.card_art.art.keys().next().unwrap();
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    library
+        .games
+        .iter_mut()
+        .find(|g| g.app_id as i32 == app)
+        .unwrap()
+        .artwork
+        .hero = None;
+    assert!(pc.card_picture(app, false).0.is_none());
+    Arc::make_mut(&mut pc.card_art.art).insert(app, Art::Dropped);
+    assert!(pc.card_picture(app, false).0.is_none());
 }
