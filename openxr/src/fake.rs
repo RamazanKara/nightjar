@@ -1,0 +1,360 @@
+//! Deterministic in-memory OpenXR runtime for unit tests without a headset.
+
+use crate::abi::*;
+use crate::runtime::{OpenXrError, OpenXrRuntime};
+use crate::screen::{BlendMode, ScreenLayer};
+use std::collections::{HashSet, VecDeque};
+use std::ffi::c_void;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordedFrame {
+    pub display_time: XrTime,
+    pub blend_mode: BlendMode,
+    pub layer: Option<ScreenLayer>,
+}
+
+#[derive(Clone, Default)]
+pub struct LeakTracker {
+    inner: Arc<Mutex<LiveCounts>>,
+}
+
+#[derive(Default)]
+struct LiveCounts {
+    instances: HashSet<XrInstance>,
+    sessions: HashSet<XrSession>,
+    spaces: HashSet<XrSpace>,
+    swapchains: HashSet<XrSwapchain>,
+}
+
+impl LeakTracker {
+    pub fn live_objects(&self) -> usize {
+        let g = self.inner.lock().expect("lock");
+        g.instances.len() + g.sessions.len() + g.spaces.len() + g.swapchains.len()
+    }
+}
+
+pub struct FakeOpenXrRuntime {
+    extensions: Vec<String>,
+    next_id: u64,
+    next_surface_addr: usize,
+    frame_clock_ns: XrTime,
+    frame_period_ns: XrDuration,
+    pub next_should_render: bool,
+    loader_initialized: bool,
+    session_running: bool,
+    frame_waited: bool,
+    frame_begun: bool,
+    active_session: XrSession,
+    events: VecDeque<XrEventDataBuffer>,
+    pub submitted_frames: Vec<RecordedFrame>,
+    leaks: LeakTracker,
+}
+
+impl FakeOpenXrRuntime {
+    pub fn with_extensions(exts: &[&str]) -> Self {
+        Self {
+            extensions: exts.iter().map(|s| (*s).to_string()).collect(),
+            next_id: 1,
+            next_surface_addr: 0x1000,
+            frame_clock_ns: 1_000_000_000,
+            frame_period_ns: 11_111_111, // ~90 Hz
+            next_should_render: true,
+            loader_initialized: false,
+            session_running: false,
+            frame_waited: false,
+            frame_begun: false,
+            active_session: XR_NULL_HANDLE,
+            events: VecDeque::new(),
+            submitted_frames: Vec::new(),
+            leaks: LeakTracker::default(),
+        }
+    }
+
+    /// Simulates a Meta Quest 3 / Steam Frame Lepton runtime advertising all relevant extensions.
+    pub fn quest3_like() -> Self {
+        Self::with_extensions(&[
+            XR_KHR_ANDROID_CREATE_INSTANCE_EXT,
+            XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT,
+            XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT,
+            XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT,
+            XR_FB_PASSTHROUGH_EXT,
+            XR_FB_DISPLAY_REFRESH_RATE_EXT,
+            XR_EXT_HAND_TRACKING_EXT,
+            XR_FB_HAND_TRACKING_AIM_EXT,
+        ])
+    }
+
+    /// Simulates a Steam Frame / Lepton runtime where SteamVR omits `XR_KHR_android_surface_swapchain`.
+    pub fn steam_frame_lepton_without_surface_swapchain() -> Self {
+        Self::with_extensions(&[
+            XR_KHR_ANDROID_CREATE_INSTANCE_EXT,
+            XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT,
+            XR_FB_DISPLAY_REFRESH_RATE_EXT,
+            XR_EXT_HAND_TRACKING_EXT,
+        ])
+    }
+
+    /// Simulates a minimal Android OpenXR runtime without cylinder composition layers.
+    pub fn without_cylinder() -> Self {
+        Self::with_extensions(&[
+            XR_KHR_ANDROID_CREATE_INSTANCE_EXT,
+            XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT,
+        ])
+    }
+
+    pub fn push_session_state(&mut self, state: i32) {
+        let mut buf = XrEventDataBuffer::empty();
+        let changed = XrEventDataSessionStateChanged {
+            ty: XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED,
+            next: std::ptr::null(),
+            // Sentinel 0 is patched to `active_session` on poll_event if queued before open().
+            session: self.active_session,
+            state,
+            time: self.frame_clock_ns,
+        };
+        // SAFETY: XrEventDataSessionStateChanged fits inside XrEventDataBuffer (tested in abi.rs).
+        unsafe {
+            std::ptr::write(
+                (&mut buf as *mut XrEventDataBuffer).cast::<XrEventDataSessionStateChanged>(),
+                changed,
+            );
+        }
+        self.events.push_back(buf);
+    }
+
+    pub fn leak_tracker(&self) -> LeakTracker {
+        self.leaks.clone()
+    }
+
+    fn alloc_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+}
+
+impl OpenXrRuntime for FakeOpenXrRuntime {
+    fn initialize_loader_android(
+        &mut self,
+        application_vm: *mut c_void,
+        application_context: *mut c_void,
+    ) -> Result<(), OpenXrError> {
+        if application_vm.is_null() || application_context.is_null() {
+            return Err(OpenXrError::XrCallFailed(
+                "xrInitializeLoaderKHR",
+                XR_ERROR_VALIDATION_FAILURE,
+            ));
+        }
+        self.loader_initialized = true;
+        Ok(())
+    }
+
+    fn enumerate_instance_extensions(&self) -> Result<Vec<String>, OpenXrError> {
+        Ok(self.extensions.clone())
+    }
+
+    fn create_instance(
+        &mut self,
+        _app_name: &str,
+        extensions: &[&str],
+        _android_vm_and_activity: Option<(*mut c_void, *mut c_void)>,
+    ) -> Result<XrInstance, OpenXrError> {
+        for ext in extensions {
+            if !self.extensions.iter().any(|e| e == ext) {
+                return Err(OpenXrError::XrCallFailed(
+                    "xrCreateInstance",
+                    XR_ERROR_EXTENSION_NOT_PRESENT,
+                ));
+            }
+        }
+        let id = self.alloc_id();
+        self.leaks.inner.lock().expect("lock").instances.insert(id);
+        Ok(id)
+    }
+
+    fn destroy_instance(&mut self, instance: XrInstance) {
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .instances
+            .remove(&instance);
+    }
+
+    fn get_hmd_system(&self, _instance: XrInstance) -> Result<XrSystemId, OpenXrError> {
+        Ok(42)
+    }
+
+    fn create_session(
+        &mut self,
+        _instance: XrInstance,
+        _system_id: XrSystemId,
+        _graphics_binding_next: *const c_void,
+    ) -> Result<XrSession, OpenXrError> {
+        let id = self.alloc_id();
+        self.active_session = id;
+        self.leaks.inner.lock().expect("lock").sessions.insert(id);
+        Ok(id)
+    }
+
+    fn destroy_session(&mut self, session: XrSession) {
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .sessions
+            .remove(&session);
+    }
+
+    fn begin_session(&mut self, _session: XrSession) -> Result<(), OpenXrError> {
+        if self.session_running {
+            return Err(OpenXrError::XrCallFailed(
+                "xrBeginSession",
+                XR_ERROR_SESSION_RUNNING,
+            ));
+        }
+        self.session_running = true;
+        Ok(())
+    }
+
+    fn end_session(&mut self, _session: XrSession) -> Result<(), OpenXrError> {
+        if !self.session_running {
+            return Err(OpenXrError::XrCallFailed(
+                "xrEndSession",
+                XR_ERROR_SESSION_NOT_RUNNING,
+            ));
+        }
+        self.session_running = false;
+        Ok(())
+    }
+
+    fn create_reference_space(
+        &mut self,
+        _session: XrSession,
+        _space_type: i32,
+    ) -> Result<XrSpace, OpenXrError> {
+        let id = self.alloc_id();
+        self.leaks.inner.lock().expect("lock").spaces.insert(id);
+        Ok(id)
+    }
+
+    fn destroy_space(&mut self, space: XrSpace) {
+        self.leaks.inner.lock().expect("lock").spaces.remove(&space);
+    }
+
+    fn create_android_surface_swapchain(
+        &mut self,
+        _session: XrSession,
+        width: u32,
+        height: u32,
+        fb_surface_flags: Option<XrAndroidSurfaceSwapchainFlagsFB>,
+    ) -> Result<(XrSwapchain, *mut c_void), OpenXrError> {
+        if width == 0 || height == 0 {
+            return Err(OpenXrError::XrCallFailed(
+                "xrCreateSwapchainAndroidSurfaceKHR",
+                XR_ERROR_VALIDATION_FAILURE,
+            ));
+        }
+        if fb_surface_flags.is_some()
+            && !self
+                .extensions
+                .iter()
+                .any(|e| e == XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT)
+        {
+            return Err(OpenXrError::XrCallFailed(
+                "xrCreateSwapchainAndroidSurfaceKHR",
+                XR_ERROR_EXTENSION_NOT_PRESENT,
+            ));
+        }
+        let id = self.alloc_id();
+        self.next_surface_addr += 0x10;
+        let fake_surface = self.next_surface_addr as *mut c_void;
+        self.leaks.inner.lock().expect("lock").swapchains.insert(id);
+        Ok((id, fake_surface))
+    }
+
+    fn destroy_swapchain(&mut self, swapchain: XrSwapchain) {
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .swapchains
+            .remove(&swapchain);
+    }
+
+    fn poll_event(
+        &mut self,
+        _instance: XrInstance,
+    ) -> Result<Option<XrEventDataBuffer>, OpenXrError> {
+        let Some(mut ev) = self.events.pop_front() else {
+            return Ok(None);
+        };
+        if ev.ty == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED {
+            // SAFETY: event was written as XrEventDataSessionStateChanged.
+            let changed = unsafe {
+                &mut *(&mut ev as *mut XrEventDataBuffer).cast::<XrEventDataSessionStateChanged>()
+            };
+            if changed.session == XR_NULL_HANDLE {
+                changed.session = self.active_session;
+            }
+        }
+        Ok(Some(ev))
+    }
+
+    fn wait_frame(&mut self, _session: XrSession) -> Result<XrFrameState, OpenXrError> {
+        if !self.session_running {
+            return Err(OpenXrError::XrCallFailed(
+                "xrWaitFrame",
+                XR_ERROR_SESSION_NOT_RUNNING,
+            ));
+        }
+        self.frame_waited = true;
+        self.frame_clock_ns += self.frame_period_ns;
+        Ok(XrFrameState {
+            ty: XR_TYPE_FRAME_STATE,
+            next: std::ptr::null_mut(),
+            predicted_display_time: self.frame_clock_ns,
+            predicted_display_period: self.frame_period_ns,
+            should_render: if self.next_should_render {
+                XR_TRUE
+            } else {
+                XR_FALSE
+            },
+        })
+    }
+
+    fn begin_frame(&mut self, _session: XrSession) -> Result<(), OpenXrError> {
+        if !self.frame_waited {
+            return Err(OpenXrError::XrCallFailed(
+                "xrBeginFrame",
+                XR_ERROR_CALL_ORDER_INVALID,
+            ));
+        }
+        self.frame_waited = false;
+        self.frame_begun = true;
+        Ok(())
+    }
+
+    fn end_frame(
+        &mut self,
+        _session: XrSession,
+        display_time: XrTime,
+        blend_mode: BlendMode,
+        layer: Option<&ScreenLayer>,
+    ) -> Result<(), OpenXrError> {
+        if !self.frame_begun {
+            return Err(OpenXrError::XrCallFailed(
+                "xrEndFrame",
+                XR_ERROR_CALL_ORDER_INVALID,
+            ));
+        }
+        self.frame_begun = false;
+        self.submitted_frames.push(RecordedFrame {
+            display_time,
+            blend_mode,
+            layer: layer.copied(),
+        });
+        Ok(())
+    }
+}

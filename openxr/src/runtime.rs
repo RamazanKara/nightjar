@@ -1,0 +1,632 @@
+//! OpenXR runtime abstraction and dynamic `libopenxr_loader.so` loader.
+//!
+//! Loading `libopenxr_loader.so` at runtime mirrors `nightjar-webos`: the crate builds and runs
+//! unit tests on any host without bundling vendor SDK headers or linking a platform loader.
+
+use crate::abi::*;
+use crate::screen::{BlendMode, ScreenLayer};
+use std::ffi::{CString, c_char, c_void};
+use std::fmt;
+
+/// Errors surfaced by the OpenXR loader or runtime.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpenXrError {
+    LoaderUnavailable(String),
+    SymbolMissing(&'static str),
+    ExtensionMissing(&'static str),
+    InvalidConfig(&'static str),
+    XrCallFailed(&'static str, XrResult),
+    NullSurface,
+}
+
+impl fmt::Display for OpenXrError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LoaderUnavailable(msg) => write!(f, "OpenXR loader unavailable: {msg}"),
+            Self::SymbolMissing(sym) => write!(f, "OpenXR symbol missing: {sym}"),
+            Self::ExtensionMissing(ext) => write!(f, "required OpenXR extension absent: {ext}"),
+            Self::InvalidConfig(msg) => write!(f, "invalid OpenXR configuration: {msg}"),
+            Self::XrCallFailed(op, code) => write!(f, "{op} failed with XrResult({code})"),
+            Self::NullSurface => write!(f, "OpenXR returned a null Android Surface"),
+        }
+    }
+}
+
+impl std::error::Error for OpenXrError {}
+
+/// Abstraction over OpenXR calls used by [`crate::session::OpenXrScreenSession`].
+///
+/// Implemented by [`DynamicOpenXrRuntime`] for real headsets and by an in-memory fake runtime
+/// in unit tests.
+pub trait OpenXrRuntime {
+    fn initialize_loader_android(
+        &mut self,
+        application_vm: *mut c_void,
+        application_context: *mut c_void,
+    ) -> Result<(), OpenXrError>;
+
+    fn enumerate_instance_extensions(&self) -> Result<Vec<String>, OpenXrError>;
+
+    fn create_instance(
+        &mut self,
+        app_name: &str,
+        extensions: &[&str],
+        android_vm_and_activity: Option<(*mut c_void, *mut c_void)>,
+    ) -> Result<XrInstance, OpenXrError>;
+
+    fn destroy_instance(&mut self, instance: XrInstance);
+
+    fn get_hmd_system(&self, instance: XrInstance) -> Result<XrSystemId, OpenXrError>;
+
+    fn create_session(
+        &mut self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+        graphics_binding_next: *const c_void,
+    ) -> Result<XrSession, OpenXrError>;
+
+    fn destroy_session(&mut self, session: XrSession);
+
+    fn begin_session(&mut self, session: XrSession) -> Result<(), OpenXrError>;
+
+    fn end_session(&mut self, session: XrSession) -> Result<(), OpenXrError>;
+
+    fn create_reference_space(
+        &mut self,
+        session: XrSession,
+        space_type: i32,
+    ) -> Result<XrSpace, OpenXrError>;
+
+    fn destroy_space(&mut self, space: XrSpace);
+
+    fn create_android_surface_swapchain(
+        &mut self,
+        session: XrSession,
+        width: u32,
+        height: u32,
+        fb_surface_flags: Option<XrAndroidSurfaceSwapchainFlagsFB>,
+    ) -> Result<(XrSwapchain, *mut c_void), OpenXrError>;
+
+    fn destroy_swapchain(&mut self, swapchain: XrSwapchain);
+
+    fn poll_event(
+        &mut self,
+        instance: XrInstance,
+    ) -> Result<Option<XrEventDataBuffer>, OpenXrError>;
+
+    fn wait_frame(&mut self, session: XrSession) -> Result<XrFrameState, OpenXrError>;
+
+    fn begin_frame(&mut self, session: XrSession) -> Result<(), OpenXrError>;
+
+    fn end_frame(
+        &mut self,
+        session: XrSession,
+        display_time: XrTime,
+        blend_mode: BlendMode,
+        layer: Option<&ScreenLayer>,
+    ) -> Result<(), OpenXrError>;
+}
+
+struct InstanceProcs {
+    destroy_instance: PfnXrDestroyInstance,
+    get_system: PfnXrGetSystem,
+    create_session: PfnXrCreateSession,
+    destroy_session: PfnXrDestroySession,
+    begin_session: PfnXrBeginSession,
+    end_session: PfnXrEndSession,
+    create_reference_space: PfnXrCreateReferenceSpace,
+    destroy_space: PfnXrDestroySpace,
+    create_swapchain_android_surface: Option<PfnXrCreateSwapchainAndroidSurfaceKHR>,
+    destroy_swapchain: PfnXrDestroySwapchain,
+    poll_event: PfnXrPollEvent,
+    wait_frame: PfnXrWaitFrame,
+    begin_frame: PfnXrBeginFrame,
+    end_frame: PfnXrEndFrame,
+}
+
+/// Runtime-loaded OpenXR client using `libopenxr_loader.so`.
+pub struct DynamicOpenXrRuntime {
+    lib_handle: *mut c_void,
+    get_instance_proc_addr: PfnXrGetInstanceProcAddr,
+    procs: Option<InstanceProcs>,
+}
+
+// OpenXR handles and loader library handles are used from the owning session thread.
+unsafe impl Send for DynamicOpenXrRuntime {}
+
+impl DynamicOpenXrRuntime {
+    /// Default Khronos Android / Linux OpenXR loader library name.
+    pub const DEFAULT_LIBRARY_NAME: &'static str = "libopenxr_loader.so";
+
+    /// Loads `libopenxr_loader.so` (or a custom path) and resolves `xrGetInstanceProcAddr`.
+    pub fn open(library_name: &str) -> Result<Self, OpenXrError> {
+        #[cfg(unix)]
+        {
+            let c_name = CString::new(library_name)
+                .map_err(|_| OpenXrError::InvalidConfig("library name contains NUL"))?;
+            // SAFETY: c_name is a valid NUL-terminated C string.
+            let handle = unsafe { unix_dl::dlopen(c_name.as_ptr(), unix_dl::RTLD_NOW) };
+            if handle.is_null() {
+                return Err(OpenXrError::LoaderUnavailable(unix_dl::last_error()));
+            }
+            let sym_name = c"xrGetInstanceProcAddr";
+            // SAFETY: handle is a valid dlopen handle and sym_name is NUL-terminated.
+            let raw_sym = unsafe { unix_dl::dlsym(handle, sym_name.as_ptr()) };
+            if raw_sym.is_null() {
+                // SAFETY: handle is valid and being closed on error.
+                unsafe {
+                    unix_dl::dlclose(handle);
+                }
+                return Err(OpenXrError::SymbolMissing("xrGetInstanceProcAddr"));
+            }
+            // SAFETY: Khronos OpenXR ABI guarantees xrGetInstanceProcAddr matches PfnXrGetInstanceProcAddr.
+            let get_instance_proc_addr: PfnXrGetInstanceProcAddr =
+                unsafe { std::mem::transmute(raw_sym) };
+            Ok(Self {
+                lib_handle: handle,
+                get_instance_proc_addr,
+                procs: None,
+            })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = library_name;
+            Err(OpenXrError::LoaderUnavailable(
+                "dynamic OpenXR loader is only wired for Unix/Android targets".into(),
+            ))
+        }
+    }
+
+    unsafe fn load_proc<T>(
+        &self,
+        instance: XrInstance,
+        name: &'static str,
+    ) -> Result<T, OpenXrError> {
+        let c_name = CString::new(name).map_err(|_| OpenXrError::SymbolMissing(name))?;
+        let mut func: Option<PfnXrVoidFunction> = None;
+        // SAFETY: caller guarantees `instance` is valid (or XR_NULL_HANDLE for global procs).
+        let res = unsafe { (self.get_instance_proc_addr)(instance, c_name.as_ptr(), &mut func) };
+        if !xr_succeeded(res) {
+            return Err(OpenXrError::XrCallFailed(name, res));
+        }
+        let Some(ptr) = func else {
+            return Err(OpenXrError::SymbolMissing(name));
+        };
+        // SAFETY: caller supplies the exact OpenXR function pointer type matching `name`.
+        Ok(unsafe { std::mem::transmute_copy(&ptr) })
+    }
+
+    fn procs(&self) -> Result<&InstanceProcs, OpenXrError> {
+        self.procs
+            .as_ref()
+            .ok_or(OpenXrError::InvalidConfig("OpenXR instance not created"))
+    }
+}
+
+impl Drop for DynamicOpenXrRuntime {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if !self.lib_handle.is_null() {
+            // SAFETY: lib_handle was opened with dlopen and has not been closed yet.
+            unsafe {
+                unix_dl::dlclose(self.lib_handle);
+            }
+            self.lib_handle = std::ptr::null_mut();
+        }
+    }
+}
+
+impl OpenXrRuntime for DynamicOpenXrRuntime {
+    fn initialize_loader_android(
+        &mut self,
+        application_vm: *mut c_void,
+        application_context: *mut c_void,
+    ) -> Result<(), OpenXrError> {
+        // SAFETY: xrInitializeLoaderKHR is a global OpenXR function queried with XR_NULL_HANDLE.
+        let init_fn: PfnXrInitializeLoaderKHR =
+            unsafe { self.load_proc(XR_NULL_HANDLE, "xrInitializeLoaderKHR")? };
+        let info = XrLoaderInitInfoAndroidKHR {
+            ty: XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR,
+            next: std::ptr::null(),
+            application_vm,
+            application_context,
+        };
+        // SAFETY: info begins with XrLoaderInitInfoBaseHeaderKHR as required by OpenXR.
+        let res = unsafe { init_fn((&info as *const XrLoaderInitInfoAndroidKHR).cast()) };
+        check_xr("xrInitializeLoaderKHR", res)
+    }
+
+    fn enumerate_instance_extensions(&self) -> Result<Vec<String>, OpenXrError> {
+        // SAFETY: xrEnumerateInstanceExtensionProperties is a global OpenXR function.
+        let enum_fn: PfnXrEnumerateInstanceExtensionProperties =
+            unsafe { self.load_proc(XR_NULL_HANDLE, "xrEnumerateInstanceExtensionProperties")? };
+        let mut count = 0u32;
+        // SAFETY: two-call OpenXR enumeration idiom with null output buffer first.
+        let res = unsafe { enum_fn(std::ptr::null(), 0, &mut count, std::ptr::null_mut()) };
+        check_xr("xrEnumerateInstanceExtensionProperties(count)", res)?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut props = vec![XrExtensionProperties::empty(); count as usize];
+        // SAFETY: props has `count` initialized XrExtensionProperties slots.
+        let res = unsafe { enum_fn(std::ptr::null(), count, &mut count, props.as_mut_ptr()) };
+        check_xr("xrEnumerateInstanceExtensionProperties(list)", res)?;
+        props.truncate(count as usize);
+        Ok(props
+            .iter()
+            .map(|p| read_cstr_buf(&p.extension_name))
+            .collect())
+    }
+
+    fn create_instance(
+        &mut self,
+        app_name: &str,
+        extensions: &[&str],
+        android_vm_and_activity: Option<(*mut c_void, *mut c_void)>,
+    ) -> Result<XrInstance, OpenXrError> {
+        // SAFETY: xrCreateInstance is a global OpenXR function.
+        let create_fn: PfnXrCreateInstance =
+            unsafe { self.load_proc(XR_NULL_HANDLE, "xrCreateInstance")? };
+        let ext_cstrings: Vec<CString> = extensions
+            .iter()
+            .map(|e| CString::new(*e).map_err(|_| OpenXrError::InvalidConfig("extension NUL")))
+            .collect::<Result<_, _>>()?;
+        let ext_ptrs: Vec<*const c_char> = ext_cstrings.iter().map(|s| s.as_ptr()).collect();
+
+        let android_info =
+            android_vm_and_activity.map(|(vm, activity)| XrInstanceCreateInfoAndroidKHR {
+                ty: XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR,
+                next: std::ptr::null(),
+                application_vm: vm,
+                application_activity: activity,
+            });
+        let next = android_info
+            .as_ref()
+            .map_or(std::ptr::null(), |info| std::ptr::from_ref(info).cast());
+
+        let create_info = XrInstanceCreateInfo {
+            ty: XR_TYPE_INSTANCE_CREATE_INFO,
+            next,
+            create_flags: 0,
+            application_info: XrApplicationInfo {
+                application_name: copy_cstr_buf(app_name),
+                application_version: 1,
+                engine_name: copy_cstr_buf("Nightjar"),
+                engine_version: 1,
+                api_version: XR_API_VERSION_1_0,
+            },
+            enabled_api_layer_count: 0,
+            enabled_api_layer_names: std::ptr::null(),
+            enabled_extension_count: ext_ptrs.len() as u32,
+            enabled_extension_names: if ext_ptrs.is_empty() {
+                std::ptr::null()
+            } else {
+                ext_ptrs.as_ptr()
+            },
+        };
+        let mut instance = XR_NULL_HANDLE;
+        // SAFETY: create_info and its chained pointers stay alive for the duration of the call.
+        let res = unsafe { create_fn(&create_info, &mut instance) };
+        check_xr("xrCreateInstance", res)?;
+
+        // Resolve instance-scoped entry points right away so later calls never re-query.
+        // SAFETY: instance was just created by xrCreateInstance.
+        let procs = unsafe {
+            InstanceProcs {
+                destroy_instance: self.load_proc(instance, "xrDestroyInstance")?,
+                get_system: self.load_proc(instance, "xrGetSystem")?,
+                create_session: self.load_proc(instance, "xrCreateSession")?,
+                destroy_session: self.load_proc(instance, "xrDestroySession")?,
+                begin_session: self.load_proc(instance, "xrBeginSession")?,
+                end_session: self.load_proc(instance, "xrEndSession")?,
+                create_reference_space: self.load_proc(instance, "xrCreateReferenceSpace")?,
+                destroy_space: self.load_proc(instance, "xrDestroySpace")?,
+                create_swapchain_android_surface: self
+                    .load_proc(instance, "xrCreateSwapchainAndroidSurfaceKHR")
+                    .ok(),
+                destroy_swapchain: self.load_proc(instance, "xrDestroySwapchain")?,
+                poll_event: self.load_proc(instance, "xrPollEvent")?,
+                wait_frame: self.load_proc(instance, "xrWaitFrame")?,
+                begin_frame: self.load_proc(instance, "xrBeginFrame")?,
+                end_frame: self.load_proc(instance, "xrEndFrame")?,
+            }
+        };
+        self.procs = Some(procs);
+        Ok(instance)
+    }
+
+    fn destroy_instance(&mut self, instance: XrInstance) {
+        if let Some(procs) = self.procs.take() {
+            // SAFETY: instance is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_instance)(instance);
+            }
+        }
+    }
+
+    fn get_hmd_system(&self, instance: XrInstance) -> Result<XrSystemId, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSystemGetInfo {
+            ty: XR_TYPE_SYSTEM_GET_INFO,
+            next: std::ptr::null(),
+            form_factor: XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY,
+        };
+        let mut system_id = XR_NULL_SYSTEM_ID;
+        // SAFETY: instance is valid and info is properly typed.
+        let res = unsafe { (procs.get_system)(instance, &info, &mut system_id) };
+        check_xr("xrGetSystem", res)?;
+        Ok(system_id)
+    }
+
+    fn create_session(
+        &mut self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+        graphics_binding_next: *const c_void,
+    ) -> Result<XrSession, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSessionCreateInfo {
+            ty: XR_TYPE_SESSION_CREATE_INFO,
+            next: graphics_binding_next,
+            create_flags: 0,
+            system_id,
+        };
+        let mut session = XR_NULL_HANDLE;
+        // SAFETY: caller ensures graphics_binding_next is null or points to a valid XR graphics binding.
+        let res = unsafe { (procs.create_session)(instance, &info, &mut session) };
+        check_xr("xrCreateSession", res)?;
+        Ok(session)
+    }
+
+    fn destroy_session(&mut self, session: XrSession) {
+        if let Ok(procs) = self.procs() {
+            // SAFETY: session is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_session)(session);
+            }
+        }
+    }
+
+    fn begin_session(&mut self, session: XrSession) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSessionBeginInfo {
+            ty: XR_TYPE_SESSION_BEGIN_INFO,
+            next: std::ptr::null(),
+            primary_view_configuration_type: XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+        };
+        // SAFETY: session is valid.
+        let res = unsafe { (procs.begin_session)(session, &info) };
+        check_xr("xrBeginSession", res)
+    }
+
+    fn end_session(&mut self, session: XrSession) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        // SAFETY: session is valid.
+        let res = unsafe { (procs.end_session)(session) };
+        check_xr("xrEndSession", res)
+    }
+
+    fn create_reference_space(
+        &mut self,
+        session: XrSession,
+        space_type: i32,
+    ) -> Result<XrSpace, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrReferenceSpaceCreateInfo {
+            ty: XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+            next: std::ptr::null(),
+            reference_space_type: space_type,
+            pose_in_reference_space: XrPosef::IDENTITY,
+        };
+        let mut space = XR_NULL_HANDLE;
+        // SAFETY: session is valid.
+        let res = unsafe { (procs.create_reference_space)(session, &info, &mut space) };
+        check_xr("xrCreateReferenceSpace", res)?;
+        Ok(space)
+    }
+
+    fn destroy_space(&mut self, space: XrSpace) {
+        if let Ok(procs) = self.procs() {
+            // SAFETY: space is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_space)(space);
+            }
+        }
+    }
+
+    fn create_android_surface_swapchain(
+        &mut self,
+        session: XrSession,
+        width: u32,
+        height: u32,
+        fb_surface_flags: Option<XrAndroidSurfaceSwapchainFlagsFB>,
+    ) -> Result<(XrSwapchain, *mut c_void), OpenXrError> {
+        let procs = self.procs()?;
+        let create_fn =
+            procs
+                .create_swapchain_android_surface
+                .ok_or(OpenXrError::SymbolMissing(
+                    "xrCreateSwapchainAndroidSurfaceKHR",
+                ))?;
+        let fb_info = fb_surface_flags.map(|create_flags| XrAndroidSurfaceSwapchainCreateInfoFB {
+            ty: XR_TYPE_ANDROID_SURFACE_SWAPCHAIN_CREATE_INFO_FB,
+            next: std::ptr::null(),
+            create_flags,
+        });
+        // Per Khronos XR_KHR_android_surface_swapchain valid usage, format, sampleCount,
+        // faceCount, arraySize, and mipCount MUST be 0.
+        let info = XrSwapchainCreateInfo {
+            ty: XR_TYPE_SWAPCHAIN_CREATE_INFO,
+            next: fb_info
+                .as_ref()
+                .map_or(std::ptr::null(), |f| std::ptr::from_ref(f).cast()),
+            create_flags: 0,
+            usage_flags: XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT,
+            format: 0,
+            sample_count: 0,
+            width,
+            height,
+            face_count: 0,
+            array_size: 0,
+            mip_count: 0,
+        };
+        let mut swapchain = XR_NULL_HANDLE;
+        let mut surface: *mut c_void = std::ptr::null_mut();
+        // SAFETY: session is valid and info matches XR_KHR_android_surface_swapchain requirements.
+        let res = unsafe { create_fn(session, &info, &mut swapchain, &mut surface) };
+        check_xr("xrCreateSwapchainAndroidSurfaceKHR", res)?;
+        if surface.is_null() {
+            // SAFETY: avoid leaking the swapchain if runtime returned a null Surface.
+            unsafe {
+                let _ = (procs.destroy_swapchain)(swapchain);
+            }
+            return Err(OpenXrError::NullSurface);
+        }
+        Ok((swapchain, surface))
+    }
+
+    fn destroy_swapchain(&mut self, swapchain: XrSwapchain) {
+        if let Ok(procs) = self.procs() {
+            // SAFETY: swapchain is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_swapchain)(swapchain);
+            }
+        }
+    }
+
+    fn poll_event(
+        &mut self,
+        instance: XrInstance,
+    ) -> Result<Option<XrEventDataBuffer>, OpenXrError> {
+        let procs = self.procs()?;
+        let mut buf = XrEventDataBuffer::empty();
+        // SAFETY: instance is valid and buf.ty is XR_TYPE_EVENT_DATA_BUFFER.
+        let res = unsafe { (procs.poll_event)(instance, &mut buf) };
+        if res == XR_EVENT_UNAVAILABLE {
+            return Ok(None);
+        }
+        check_xr("xrPollEvent", res)?;
+        Ok(Some(buf))
+    }
+
+    fn wait_frame(&mut self, session: XrSession) -> Result<XrFrameState, OpenXrError> {
+        let procs = self.procs()?;
+        let wait_info = XrFrameWaitInfo {
+            ty: XR_TYPE_FRAME_WAIT_INFO,
+            next: std::ptr::null(),
+        };
+        let mut state = XrFrameState {
+            ty: XR_TYPE_FRAME_STATE,
+            next: std::ptr::null_mut(),
+            predicted_display_time: 0,
+            predicted_display_period: 0,
+            should_render: XR_FALSE,
+        };
+        // SAFETY: session is valid and structs are properly initialized.
+        let res = unsafe { (procs.wait_frame)(session, &wait_info, &mut state) };
+        check_xr("xrWaitFrame", res)?;
+        Ok(state)
+    }
+
+    fn begin_frame(&mut self, session: XrSession) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrFrameBeginInfo {
+            ty: XR_TYPE_FRAME_BEGIN_INFO,
+            next: std::ptr::null(),
+        };
+        // SAFETY: session is valid.
+        let res = unsafe { (procs.begin_frame)(session, &info) };
+        check_xr("xrBeginFrame", res)
+    }
+
+    fn end_frame(
+        &mut self,
+        session: XrSession,
+        display_time: XrTime,
+        blend_mode: BlendMode,
+        layer: Option<&ScreenLayer>,
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let header_ptr = layer.map(ScreenLayer::as_base_header);
+        let layers_slice = header_ptr.as_ref().map(std::slice::from_ref);
+        let info = XrFrameEndInfo {
+            ty: XR_TYPE_FRAME_END_INFO,
+            next: std::ptr::null(),
+            display_time,
+            environment_blend_mode: blend_mode.xr_environment_blend_mode(),
+            layer_count: layers_slice.map_or(0, |s| s.len() as u32),
+            layers: layers_slice.map_or(std::ptr::null(), |s| s.as_ptr()),
+        };
+        // SAFETY: `layer` and `header_ptr` remain alive across xrEndFrame.
+        let res = unsafe { (procs.end_frame)(session, &info) };
+        check_xr("xrEndFrame", res)
+    }
+}
+
+fn check_xr(op: &'static str, res: XrResult) -> Result<(), OpenXrError> {
+    if xr_succeeded(res) {
+        Ok(())
+    } else {
+        Err(OpenXrError::XrCallFailed(op, res))
+    }
+}
+
+#[cfg(unix)]
+mod unix_dl {
+    use std::ffi::{CStr, c_char, c_int, c_void};
+
+    pub const RTLD_NOW: c_int = 2;
+
+    unsafe extern "C" {
+        pub fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+        pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+        pub fn dlclose(handle: *mut c_void) -> c_int;
+        fn dlerror() -> *const c_char;
+    }
+
+    pub fn last_error() -> String {
+        // SAFETY: dlerror returns either null or a valid NUL-terminated error string.
+        let ptr = unsafe { dlerror() };
+        if ptr.is_null() {
+            "unknown dlopen error".to_string()
+        } else {
+            // SAFETY: non-null pointer from dlerror is a valid C string.
+            unsafe { CStr::from_ptr(ptr) }
+                .to_string_lossy()
+                .into_owned()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_nonexistent_loader_reports_clean_error() {
+        let err = DynamicOpenXrRuntime::open("libnightjar_nonexistent_openxr_loader.so")
+            .err()
+            .expect("missing loader should return an error");
+        assert!(matches!(err, OpenXrError::LoaderUnavailable(_)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn host_khronos_loader_smoke_test_when_installed() {
+        let path = "/usr/lib/libopenxr_loader.so";
+        if !std::path::Path::new(path).exists() {
+            return;
+        }
+        // Verifies dlopen + xrGetInstanceProcAddr + xrEnumerateInstanceExtensionProperties ABI
+        // against the real Khronos loader on this PC without requiring a headset or GPU.
+        let rt = DynamicOpenXrRuntime::open(path).expect("real Khronos loader should open");
+        let res = rt.enumerate_instance_extensions();
+        // Either succeeds (if a runtime like Monado is active) or returns a clean XrCallFailed
+        // (typically XR_ERROR_RUNTIME_UNAVAILABLE = -51) without crashing or leaking.
+        match res {
+            Ok(_) => {}
+            Err(OpenXrError::XrCallFailed(_, code)) => assert!(code < 0),
+            Err(other) => panic!("unexpected loader error: {other}"),
+        }
+    }
+}

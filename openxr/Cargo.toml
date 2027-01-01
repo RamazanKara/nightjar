@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "nightjar-openxr"
+description = "Opt-in OpenXR quad/cylinder virtual screen layer fed by Nightjar's MediaCodec surface"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.94"
+publish = false
+
+[lib]
+name = "nightjar_openxr"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Export JNI entry points (`Java_com_limelight_xr_OpenXrScreenBridge_*`) for opt-in Android builds.
+android-jni = []
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
