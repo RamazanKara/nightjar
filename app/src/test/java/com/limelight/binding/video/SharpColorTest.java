@@ -14,12 +14,12 @@ import static org.junit.Assert.*;
 
 /**
  * Sharper colored text over JNI. The contract test holds {@link SharpColor} to
- * protocol/client/src/sharp_color_contract.json, running directly against {@link NightjarJni#sharpColorCall}:
+ * protocol/engine/src/sharp_color_contract.json, running directly against {@link NightjarJni#sharpColorCall}:
  * each answer read by Java matches the shared Rust policy end-to-end.
  */
 public class SharpColorTest {
     private static JSONArray contract() throws Exception {
-        for (String path : new String[] {"../protocol/client/src/sharp_color_contract.json", "protocol/client/src/sharp_color_contract.json"}) {
+        for (String path : new String[] {"../protocol/engine/src/sharp_color_contract.json", "protocol/engine/src/sharp_color_contract.json"}) {
             File file = new File(path);
             if (file.isFile()) return new JSONArray(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
         }

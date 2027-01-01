@@ -1,8 +1,11 @@
 //! Unit tests for session configuration, startup helpers, termination gating and stages.
 
+use std::{sync::{Mutex, atomic::AtomicBool}, time::Instant};
+use crate::video::Frame;
 use std::sync::atomic::AtomicUsize;
 
-use super::shared::{first_outcome, rtsp_error_code};
+use super::shared::first_outcome;
+use super::start::rtsp_error_code;
 use super::start::{
     decide_location, microphone_wanted, open_microphone_socket, ping_audio_after_play,
 };
@@ -208,7 +211,7 @@ fn a_microphone_socket_that_does_not_open_is_warned_about() {
     let _sockets = [open(StreamLocation::Local), open(StreamLocation::Remote)];
     #[cfg(any(target_os = "linux", target_os = "android"))]
     assert_eq!(
-        _sockets.map(|s| priority::tests::read_option(&s, libc::IPPROTO_IP, libc::IP_TOS)),
+        _sockets.map(|s| priority::socket_tests::read_option(&s, libc::IPPROTO_IP, libc::IP_TOS)),
         [priority::AUDIO_TOS, 0],
         "marked at home only"
     );
@@ -324,6 +327,50 @@ impl AudioRenderer for TrackedAudio {
 }
 
 #[test]
+fn another_source_plays_audio_and_loss_in_order_directly_and_on_the_renderer_thread() {
+    use super::audio::{AudioPipeline, AudioShared, AudioStream};
+    use crate::audio::AudioOutput::{Lost, Packet};
+
+    struct Output(std::sync::mpsc::Sender<Option<Vec<u8>>>);
+    impl AudioRenderer for Output {
+        fn init(&mut self, _: &AudioSetup) -> Result<(), i32> {
+            Ok(())
+        }
+        fn play(&mut self, data: Option<&[u8]>) {
+            self.0.send(data.map(<[u8]>::to_vec)).unwrap();
+        }
+    }
+
+    for direct in [true, false] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let audio = Arc::new(AudioShared::default());
+        audio.set_timing(5, 5000, None);
+        let stream = AudioStream::start(
+            || {
+                Ok(
+                    |pipeline: &mut AudioPipeline, session: &Arc<Shared>, _: &AtomicBool| {
+                        pipeline.play(session, 5_000, Packet(b"one"));
+                        pipeline.play(session, 10_000, Lost);
+                        pipeline.play(session, 15_000, Packet(b"three"));
+                    },
+                )
+            },
+            Box::new(Output(tx)),
+            direct,
+            audio.clone(),
+            Arc::new(Shared::new(heard().0, false, false)),
+        )
+        .unwrap();
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next().as_deref(), Some(b"one".as_slice()));
+        assert_eq!(next(), None);
+        assert_eq!(next().as_deref(), Some(b"three".as_slice()));
+        drop(stream);
+        assert_eq!(audio.packets.load(Ordering::Relaxed), 3);
+    }
+}
+
+#[test]
 fn dropping_audio_stream_stops_and_cleans_up_renderer() {
     use crate::audio::{AudioConfig, AudioReceiver};
     for direct_submit in [false, true] {
@@ -342,7 +389,7 @@ fn dropping_audio_stream_stops_and_cleans_up_renderer() {
         let audio_shared = Arc::new(super::audio::AudioShared::default());
         let (heard, _) = heard();
         let shared = Arc::new(Shared::new(heard, false, false));
-        let stream = super::audio::AudioStream::start(
+        let stream = super::audio_recv::start(
             &socket,
             next_socket,
             receiver,
@@ -438,13 +485,13 @@ fn audio_ping_after_play_wakes_pinger_immediately() {
     let client = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let payload = Some(*b"0123456789abcdef");
     let mut pinger =
-        super::net::Pinger::start("AudioPing", &client, host.local_addr().unwrap(), payload)
+        super::ping::Pinger::start("AudioPing", &client, host.local_addr().unwrap(), payload)
             .unwrap();
     let mut buffer = [0u8; 64];
     // Pre-PLAY ping #1.
     let (n, from) = host.recv_from(&mut buffer).unwrap();
     assert_eq!(from, client.local_addr().unwrap());
-    assert_eq!(&buffer[..n], super::net::ping_datagram(payload, 1));
+    assert_eq!(&buffer[..n], super::ping::ping_datagram(payload, 1));
 
     // Post-PLAY immediate wake must send ping #2 well before the 500 ms ping interval.
     let woke = Instant::now();
@@ -456,7 +503,7 @@ fn audio_ping_after_play_wakes_pinger_immediately() {
         woke.elapsed()
     );
     assert_eq!(from, client.local_addr().unwrap());
-    assert_eq!(&buffer[..n], super::net::ping_datagram(payload, 2));
+    assert_eq!(&buffer[..n], super::ping::ping_datagram(payload, 2));
     pinger.stop();
 }
 
@@ -485,7 +532,7 @@ fn a_sound_output_that_hangs_does_not_hold_up_the_end_of_the_stream() {
     let cleaned = Arc::new(AtomicBool::new(false));
     let cleanups = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let (heard, _) = heard();
-    let mut parts = super::shared::Parts::new(heard.clone(), false, false);
+    let mut parts = super::Parts::new(heard.clone(), false, false);
     parts.audio_renderer = Some(Box::new(Hanging {
         released,
         cleaned: cleaned.clone(),
@@ -536,11 +583,11 @@ fn a_sound_output_stuck_in_play_is_waited_for_unless_it_can_be_left_behind() {
         let (release, released) = std::sync::mpsc::channel();
         let cleaned = Arc::new(AtomicBool::new(false));
         let (heard, _) = heard();
-        let mut parts = super::shared::Parts::new(heard.clone(), false, false);
+        let mut parts = super::Parts::new(heard.clone(), false, false);
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let audio_shared = Arc::new(super::audio::AudioShared::default());
         parts.audio = Some(
-            super::audio::AudioStream::start(
+            super::audio_recv::start(
                 &socket,
                 Arc::new(super::net::NextSocket::default()),
                 AudioReceiver::new(AudioConfig {

@@ -10,7 +10,8 @@ use nightjar_core::connect::launch::{
     ConfirmChoice, ConfirmReplace, LaunchFlowError, LaunchFlowOptions, LaunchOutcome, LaunchTarget,
     LaunchTransport, execute_launch_or_resume, launch_confirming, quit_and_launch,
 };
-use nightjar_core::http::{self, Launched, StreamMove};
+use nightjar_core::connect::request::{LaunchVerb, Launched, SessionTicket};
+use nightjar_core::http::{self, StreamMove};
 use nightjar_policy::http::{App, AppControl, AppRole, HostCapabilities, ServerInfo};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -214,7 +215,7 @@ impl LaunchTransport for AndroidLaunchBridge<'_, '_> {
 
     fn launch(
         &self,
-        verb: &str,
+        verb: LaunchVerb,
         app_id: i32,
         hdr: bool,
         confirm_replace: bool,
@@ -227,7 +228,7 @@ impl LaunchTransport for AndroidLaunchBridge<'_, '_> {
         }
         let mut env = self.env.borrow_mut();
         let res = env.with_local_frame(8, |env| {
-            let j_verb = match env.new_string(verb) {
+            let j_verb = match env.new_string(verb.as_str()) {
                 Ok(s) => s,
                 Err(e) => {
                     let _ = env.exception_clear();
@@ -257,11 +258,13 @@ impl LaunchTransport for AndroidLaunchBridge<'_, '_> {
                 desktop: false,
                 controllers_only: false,
                 stream_address: None,
-                rtsp_session_url: v
-                    .get("rtsp_session_url")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned),
+                ticket: SessionTicket::GameStream {
+                    rtsp_session_url: v
+                        .get("rtsp_session_url")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned),
+                },
                 // Android reads and shows the launch warning in Java (NvHTTP).
                 warning: None,
             }))
@@ -343,8 +346,8 @@ fn outcome_to_json(
             used_verb,
         }) => json!({
             "kind": "started",
-            "verb": used_verb,
-            "rtsp_session_url": launched.rtsp_session_url,
+            "verb": used_verb.as_str(),
+            "rtsp_session_url": launched.ticket.rtsp_session_url(),
             "confirm_replace": confirm_replace,
         }),
         Ok(LaunchOutcome::ActionCompleted(message)) => json!({
@@ -381,7 +384,7 @@ fn outcome_to_json(
         }),
         Err(LaunchFlowError::Declined { verb }) => json!({
             "kind": "declined",
-            "verb": verb,
+            "verb": verb.as_str(),
             "confirm_replace": confirm_replace,
         }),
         Err(LaunchFlowError::QuitFailed) => json!({"kind": "quit_failed"}),
@@ -403,10 +406,10 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarSessionJni_launch
 ) -> jstring {
     let target = parse_target(&jstr(&mut env, &target_json).unwrap_or_default());
     let opts = parse_opts(&jstr(&mut env, &opts_json).unwrap_or_default());
-    let verb_str = jstr(&mut env, &verb).unwrap_or_else(|| "launch".to_owned());
+    let verb = LaunchVerb::from_name(&jstr(&mut env, &verb).unwrap_or_default());
     let bridge = AndroidLaunchBridge::new(env, &host_callback);
     let res = crate::engine::launch().step("launch request", || {
-        launch_confirming(&bridge, &target, opts, &verb_str, &bridge)
+        launch_confirming(&bridge, &target, opts, verb, &bridge)
     });
     let reply = outcome_to_json(res, bridge.confirm_replace_used.get());
     let env = bridge.env.into_inner();

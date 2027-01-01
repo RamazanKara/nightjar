@@ -84,13 +84,13 @@ jobs:
           cargo clippy --workspace --exclude rubylight-protocol-ffi --all-targets --features nightjar-desktop/demo-library --keep-going --locked -- -D warnings
           # It has no std, so it cannot unwind.
           CARGO_PROFILE_DEV_PANIC=abort cargo clippy -p rubylight-protocol-ffi --all-targets --locked -- -D warnings
-          # OS-independent crates (nightjar-core, nightjar-policy, rubylight-protocol) are already
+          # OS-independent crates (nightjar-core, nightjar-engine, nightjar-gamestream, nightjar-policy, rubylight-protocol) are already
           # tested on Linux in android.yml; run desktop/Apple crate tests here.
           # The mouse-pace loopback test measures wall-clock gaps for an idle machine; the shared
           # macOS runners' scheduling misses its 3 ms (p90 5.9 ms, 2026-11-10); run it on a Mac by hand.
           cargo nextest run --locked --no-fail-fast -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-desktop-usb -E 'not test(unbatched_mouse_motion_reaches_the_host_at_the_mouse_pace)'
           # Keep Darwin-only syscall/errno tests running on macOS (skipped on Linux/iOS).
-          cargo nextest run --locked --no-fail-fast --lib -p nightjar-core -p rubylight-traverse -E '(package(nightjar-core) & (test(macos) | test(control::driver::tests))) | (package(rubylight-traverse) & (test(congestion_errors_are_classified_separately_from_route_errors) | test(transient_recv_errors_skip_sleep) | test(recv_error_backoff_prevents_spin_on_netdown_and_repeated_enobufs) | test(unreachable_send_errors_classify_route_and_family_failures) | test(nonblocking_send_to_unread_peer_is_bounded_and_counts_congestion_drops)))'
+          cargo nextest run --locked --no-fail-fast --lib -p nightjar-core -p nightjar-engine -p nightjar-gamestream -p rubylight-traverse -E '((package(nightjar-core) | package(nightjar-engine) | package(nightjar-gamestream)) & (test(macos) | test(control::driver::tests))) | (package(rubylight-traverse) & (test(congestion_errors_are_classified_separately_from_route_errors) | test(transient_recv_errors_skip_sleep) | test(recv_error_backoff_prevents_spin_on_netdown_and_repeated_enobufs) | test(unreachable_send_errors_classify_route_and_family_failures) | test(nonblocking_send_to_unread_peer_is_bounded_and_counts_congestion_drops)))'
           cargo test --doc --locked -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-desktop-usb
       - &check-media
         name: Check the regular prefix before caching it

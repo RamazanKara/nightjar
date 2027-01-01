@@ -94,7 +94,8 @@ fn a_confirmed_ac3_offer_plays_unchunked_frames_whole() {
         (outcome.audio_codec, outcome.audio_unchunked),
         (CODEC_AC3, true)
     );
-    assert!(outcome.sdp.contains("a=x-ss-audio-codec-accept:AC3 \r\n"));
+    let announced = host.announce_sdp.lock().unwrap().clone().unwrap();
+    assert!(announced.contains("a=x-ss-audio-codec-accept:AC3 \r\n"));
     let setup = record.lock().unwrap().audio_setup.unwrap();
     assert_eq!(
         (
@@ -156,8 +157,9 @@ fn without_the_hosts_confirmation_or_passthrough_the_stream_plays_opus() {
         let session = start_session(&host, config(output), &record);
         let outcome = session.outcome();
         assert_eq!((outcome.audio_codec, outcome.audio_unchunked), (0, false));
+        let announced = host.announce_sdp.lock().unwrap().clone().unwrap();
         assert_eq!(
-            outcome.sdp.contains("x-ss-audio-codec-accept"),
+            announced.contains("x-ss-audio-codec-accept"),
             accepted,
             "{confirm} {output}"
         );

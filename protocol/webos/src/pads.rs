@@ -906,10 +906,13 @@ impl Pads {
         } else {
             pad.sent()
         };
+        let number = u16::from(pad.sent_as);
+        let mask = self.mask();
+        let buttons = host_buttons(report.buttons, queue.controller_identity());
         let _ = queue.send_controller(
-            u16::from(pad.sent_as),
-            self.mask(),
-            host_buttons(report.buttons, queue.controller_identity()),
+            number,
+            mask,
+            buttons,
             report.lt,
             report.rt,
             report.ls,
@@ -1371,6 +1374,7 @@ impl Pads {
 
 #[cfg(test)]
 mod tests {
+    use nightjar_core::input::packets::InputWire;
     use super::*;
     use nightjar_core::control::HostCapabilities;
 

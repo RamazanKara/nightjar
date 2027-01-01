@@ -99,13 +99,14 @@ pub(crate) fn put_explanation(
 }
 
 pub(crate) fn server_info_json(info: &ServerInfo) -> Value {
+    let game_stream = info.game_stream();
     json!({
-        "raw": info.raw,
+        "raw": game_stream.raw,
         "hostname": info.hostname,
         "host_platform": info.host_platform.as_str(),
         "unique_id": info.unique_id,
-        "app_version": info.app_version,
-        "gfe_version": info.gfe_version,
+        "app_version": game_stream.app_version,
+        "gfe_version": game_stream.gfe_version,
         "gpu_type": info.gpu_type,
         "https_port": info.https_port,
         "external_port": info.external_port,
@@ -113,7 +114,7 @@ pub(crate) fn server_info_json(info: &ServerInfo) -> Value {
         "local_ip": info.local_ip,
         "external_ip": info.external_ip,
         "paired": info.paired,
-        "state": info.state,
+        "state": game_stream.state,
         "session_idle": info.session_idle,
         "current_game": info.current_game,
         "current_game_uuid": info.current_game_uuid,
