@@ -2400,10 +2400,27 @@ impl App {
                 | Screen::HostDetails(id)
                 | Screen::HostSettings(id)
                 | Screen::Game { host: id, .. } => self.hosts.get(id),
+                Screen::Home | Screen::Hosts => {
+                    // A shared page has no destination of its own. Keep
+                    // navigation available to a parent stream or if several
+                    // PCs are paired and the player could choose another.
+                    static NESTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+                        std::env::var_os("SUNSHINE_APP_ID").is_some()
+                            && std::env::var_os("SUNSHINE_CLIENT_GCMAP").is_some()
+                    });
+                    let mut paired = self.hosts.list.iter().filter(|h| h.paired());
+                    paired
+                        .next()
+                        .filter(|_| !*NESTED && paired.next().is_none())
+                }
                 _ => None,
             };
-            self.pads
-                .launcher_host(host.map(|host| host.connect_address()));
+            self.pads.launcher_host(host.map(|host| {
+                (
+                    host.connect_address(),
+                    host.info.as_ref().and_then(|i| i.local_ip.as_deref()),
+                )
+            }));
             self.pads.back_in_launcher();
         }
         let launcher = &mut self.launcher;

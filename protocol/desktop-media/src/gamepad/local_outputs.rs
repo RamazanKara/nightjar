@@ -120,13 +120,14 @@ impl Gamepads {
     }
 
     /// Avoid looking up a route on every frame of the same host's menu.
-    pub fn launcher_host(&mut self, address: Option<&str>) {
-        let local = if let Some(address) = address {
+    pub fn launcher_host(&mut self, host: Option<(&str, Option<&str>)>) {
+        let local = if let Some((address, advertised)) = host {
             match &self.launcher_target {
-                Some((last, local)) if last == address => *local,
+                Some((last, ip, local)) if last == address && ip.as_deref() == advertised => *local,
                 _ => {
-                    let local = crate::network::this_pc(address, None);
-                    self.launcher_target = Some((address.to_owned(), local));
+                    let local = crate::network::this_pc(address, advertised);
+                    self.launcher_target =
+                        Some((address.to_owned(), advertised.map(str::to_owned), local));
                     local
                 }
             }

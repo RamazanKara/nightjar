@@ -608,7 +608,7 @@ fn local_outputs_can_play_on_a_different_pc_and_never_drive_the_local_menu() {
     couch.pads.launcher_host(None);
     couch.pads.back_in_launcher();
     assert_eq!(couch.pads.connected_count(), 1);
-    couch.pads.launcher_host(Some("localhost"));
+    couch.pads.launcher_host(Some(("localhost", None)));
     assert_eq!(couch.pads.connected_count(), 0);
     assert!(couch.pads.suppresses_output_event(&event));
     couch.pads.removed(id);
@@ -632,6 +632,15 @@ fn local_outputs_are_rechecked_before_launch_and_can_feed_the_remote_split() {
     assert!(!other.consume_output_event(&event, Some(&couch.pads), |_| panic!("remote pad")));
     couch.pads.filter_host_controllers(true);
     assert_eq!(couch.pads.connected_count(), 0);
-    couch.pads.launcher_host(Some("unresolved.invalid"));
+    couch.pads.launcher_host(Some(("computer.local", None)));
+    assert_eq!(couch.pads.connected_count(), 1);
+    // The local PC just answered. Its name did not change.
+    couch
+        .pads
+        .launcher_host(Some(("computer.local", Some("127.0.0.1"))));
+    assert_eq!(couch.pads.connected_count(), 0);
+    couch
+        .pads
+        .launcher_host(Some(("computer.local", Some("192.0.2.1"))));
     assert_eq!(couch.pads.connected_count(), 1);
 }
