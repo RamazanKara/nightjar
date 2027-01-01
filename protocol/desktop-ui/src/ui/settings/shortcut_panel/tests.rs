@@ -5,7 +5,7 @@ use crate::{
     strings::{self, Lang},
     theme::{self, Look},
 };
-use nightjar_policy::shortcut_panel::{Contact, Controller, Grid, Target};
+use nightjar_policy::shortcut_panel::{Button, Contact, Controller, Grid, Target};
 use std::path::Path;
 
 fn drawing() -> Panel {

@@ -96,7 +96,6 @@ pub(in crate::ui) enum End {
     Arrow,
     Switch(bool),
     Menu(bool),
-    Selected(bool),
 }
 
 /// Labels supplied by the caller include player-entered layout names. Translate only literals.
@@ -112,7 +111,6 @@ pub(in crate::ui) fn line(
         End::Value | End::Arrow => 36.,
         End::Switch(_) => 72.,
         End::Menu(_) => 84.,
-        End::Selected(_) => 48.,
     };
     let available = (ui.available_width() - left - right).max(1.);
     let p = ui.painter().clone();
@@ -182,8 +180,6 @@ pub(in crate::ui) fn line(
     let mut more = None;
     match end {
         End::Arrow | End::Value => glyph(Icon::Right, r.right() - 22., 16., *ON_SURFACE_VARIANT),
-        End::Selected(true) => glyph(Icon::Check, r.right() - 28., 22., *ACCENT_TEXT),
-        End::Selected(false) => {}
         End::Menu(on) => {
             if on {
                 glyph(Icon::Check, r.right() - 66., 22., *ACCENT_TEXT);
