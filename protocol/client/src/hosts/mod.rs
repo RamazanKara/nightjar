@@ -3,6 +3,7 @@
 
 pub mod applist;
 pub mod beside;
+pub(crate) mod cancel;
 pub mod client_pool;
 pub mod identity;
 pub mod io;

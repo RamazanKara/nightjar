@@ -523,7 +523,7 @@ impl AudioStream {
 
     /// Stops and joins the threads under the caller's teardown deadline, returning the
     /// renderer for `stop` and `cleanup`.
-    pub(super) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
+    pub(crate) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
         self.shutdown_inner(deadline)
     }
 }

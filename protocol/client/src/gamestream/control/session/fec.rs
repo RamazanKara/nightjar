@@ -1,6 +1,7 @@
 //! Control-stream FEC reporting, frame-loss accounting, and Frame Warp dispatch helpers for [`ControlSession`].
 //! Modified 2026-12-30 for [Rubylight](https://github.com/RamazanKara/Rubylight) to report HEVC startup waits.
 
+use crate::control::messages::MessageWire;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 

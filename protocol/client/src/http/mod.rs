@@ -580,3 +580,5 @@ fn is_client_refusal(body: &[u8]) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+pub(crate) mod fixtures;

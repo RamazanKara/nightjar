@@ -226,7 +226,7 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
         self.snapshot(lock(&self.stats))
     }
 
-    pub(super) fn try_stats(&self) -> Option<VideoStats> {
+    pub(crate) fn try_stats(&self) -> Option<VideoStats> {
         self.stats.try_lock().ok().map(|stats| self.snapshot(stats))
     }
 

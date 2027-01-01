@@ -755,6 +755,8 @@ fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Re
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
 pub(crate) mod receive_bench;
+#[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
+pub(crate) mod cpu;
 
 #[cfg(test)]
 mod tests;

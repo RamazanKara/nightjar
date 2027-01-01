@@ -7,7 +7,7 @@
 //! of this device; the caller then talks to that address exactly as to the host, so streams,
 //! pairing pins and Moonlight's engine stay as they are.
 
-use crate::hosts::poll::PollCancel;
+use crate::hosts::cancel::PollCancel;
 use crate::http::InternetPlay;
 use nightjar_policy::away::PathFailure;
 use nightjar_policy::hosts::PATH_HEAD_START_MS;

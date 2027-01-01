@@ -485,7 +485,7 @@ fn gf16_alternating_frame_sizes_allocate_nothing_in_steady_state() {
 #[test]
 #[ignore = "receive CPU per packet and last data packet to direct decoder"]
 fn video_pipeline_bench() {
-    use net::receive_bench::cpu::thread_time;
+    use net::cpu::thread_time;
 
     const FRAMES: usize = 4096;
     static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
