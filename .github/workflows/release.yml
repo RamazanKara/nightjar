@@ -780,9 +780,27 @@ jobs:
   # (scripts/sign-windows-release.ps1 -From), running the install test on the x86_64 one again.
   # Without the variable it passes the unsigned builds through. Only this job sees the secrets;
   # release publishes what this job hands it, and a failed signing publishes nothing.
-  sign-windows:
+  turn:
     needs: [preflight, desktop-windows]
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && vars.CERTUM_SIGNING == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 59
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_TOKEN: ${{ github.token }}
+        run: python3 scripts/signing_turn.py wait
+  sign-windows:
+    needs: [preflight, desktop-windows, turn]
+    if: >-
+      !cancelled() && needs.preflight.result == 'success' && needs.desktop-windows.result == 'success' &&
+      needs.preflight.outputs.promote_run == '' && (needs.turn.result == 'success' || needs.turn.result == 'skipped')
     # One login at a time, whatever the run is for. All of them wait in line (queue): by default a newer
     # one would cancel the one that waits, and a beta must never push out a release's dry run.
     concurrency:
@@ -826,15 +844,12 @@ jobs:
           $process = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', '/NOICONS', "/DIR=`"$dir`"" -Wait -PassThru
           if ($process.ExitCode -ne 0 -or -not (Test-Path "$dir\ISCC.exe")) { throw "Inno Setup did not install (exit $($process.ExitCode))" }
           "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
-      # Rubylight signs with the same account, and looks at this workflow's runs in the same way before it does.
+      # Older reruns predate the shared queue.
       - name: No login of Rubylight's under way
         if: ${{ env.SIGN == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $busy = @(gh api 'repos/RamazanKara/Rubylight/actions/workflows/signing-check.yml/runs?per_page=100' --jq '.workflow_runs[] | select(.status != "completed") | .id')
-          if ($LASTEXITCODE) { throw "Rubylight's runs can't be read. No login was used" }
-          if ($busy) { throw "Never two logins at once: Rubylight's Signing check $($busy -join ', ') is not finished. No login was used. Re-run the failed jobs after its end" }
+        run: python scripts/signing_logins.py --legacy-host
       - name: The beta can still be published
         if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
         env:
@@ -844,7 +859,7 @@ jobs:
         if: ${{ env.SIGN == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/signing_logins.py
+        run: python scripts/signing_logins.py --turn
       - name: Log in to SimplySign
         if: ${{ env.SIGN == 'true' }}
         env:

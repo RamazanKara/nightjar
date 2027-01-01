@@ -9,7 +9,7 @@ logged in clears it, whatever Nightjar's runs did since. The maintainer looks at
 line since before anybody could look. Both workflows ask right before their login, so a run that
 waited in line stops by itself, and so does Rubylight's daily beta before it starts one. Needs `gh`. It only reads.
 """
-import argparse, datetime, json, subprocess, sys
+import argparse, base64, datetime, json, subprocess, sys
 
 STEP = 'Log in to SimplySign'
 SIGNING_CHECK = ('RamazanKara/Rubylight', 'signing-check.yml')
@@ -48,6 +48,20 @@ def time(text):
     return datetime.datetime.fromisoformat(text)
 
 
+def coordinated(repository, workflow, sha):
+    """Old reruns have their old workflow. Keep the whole-run exclusion for them."""
+    [content] = api(f'{repository}/contents/.github/workflows/{workflow}?ref={sha}', '.content | tojson')
+    return b'signing_turn.py wait' in base64.b64decode(content)
+
+
+def legacy_host():
+    repository, workflow = SIGNING_CHECK
+    for run in api(f'{repository}/actions/workflows/{workflow}/runs',
+                   '.workflow_runs[] | select(.status != "completed") | {head_sha} | tojson', '--paginate'):
+        if not coordinated(repository, workflow, run['head_sha']):
+            sys.exit('A Signing check without the shared queue is still running')
+
+
 def failed():
     """The newest login that failed and that no later Signing check cleared, or None."""
     cleared, bad = '', []
@@ -80,6 +94,15 @@ def refusal(run=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--run', type=int)
-    if why := refusal(parser.parse_args().run):
+    parser.add_argument('--turn', action='store_true')
+    parser.add_argument('--legacy-host', action='store_true')
+    args = parser.parse_args()
+    if args.legacy_host:
+        legacy_host()
+        sys.exit(0)
+    if why := refusal(args.run):
         sys.exit(f'::error::{why}')
+    if args.turn:
+        import signing_turn
+        signing_turn.check()
     print('No failed login stands against this one')
