@@ -452,6 +452,10 @@ impl Stage<'_> {
             words.say(0.0, title);
             status.into_iter().for_each(|said| words.say(2.0, said));
         } else {
+            if center && !setting.ask.game && status.is_none() {
+                // A game that was never played, without a store, leaves the line over its name empty, as the one under it below.
+                words.size.y = t::TYPE_BODY_LINE + gap;
+            }
             status.into_iter().for_each(|said| words.say(0.0, said));
             words.say(gap, title);
         }
