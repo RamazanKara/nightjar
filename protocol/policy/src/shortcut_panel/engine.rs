@@ -4,7 +4,7 @@ use super::{Binding, Button, Press};
 use crate::shortcuts::{HOLD_MS, key_code, normalize_keys, timed::Runner};
 use std::collections::{BTreeMap, VecDeque};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Input {
     Key(u16),
     Mouse(u8),

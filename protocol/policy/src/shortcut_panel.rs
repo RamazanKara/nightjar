@@ -68,6 +68,31 @@ impl Panel {
             || self.double_tap != Pencil::RightClick
     }
 
+    /// Imports and copies never replace a layout solely on a name match.
+    pub fn available_name(&self, desired: &str) -> String {
+        let desired = desired.trim();
+        for n in 1.. {
+            let suffix = if n == 1 {
+                String::new()
+            } else {
+                format!(" ({n})")
+            };
+            let mut used = suffix.len();
+            let mut name = desired
+                .chars()
+                .take_while(|ch| {
+                    used += ch.len_utf16();
+                    used <= shortcuts::MAX_NAME
+                })
+                .collect::<String>();
+            name.push_str(&suffix);
+            if !self.layouts.iter().any(|l| l.name == name) {
+                return name;
+            }
+        }
+        unreachable!("layouts are bounded")
+    }
+
     pub fn duplicate(&mut self, name: String) -> bool {
         let Some(mut layout) = self.active().cloned() else {
             return false;
@@ -199,6 +224,65 @@ impl Button {
 }
 
 impl Layout {
+    /// Pick a stable identifier, including when a removed slot is reused after import.
+    pub fn new_button(&self, label: &str) -> Option<Button> {
+        let count = self.buttons.len() + self.gamepad.len();
+        if count >= MAX_BUTTONS {
+            return None;
+        }
+        let mut b = Button::new(count, label, "SPACE", Press::Tap);
+        b.id = (0..=MAX_BUTTONS).map(|id| format!("key{id}")).find(|id| {
+            self.buttons.iter().all(|other| other.id != *id)
+                && self.gamepad.iter().all(|v| v["id"].as_str() != Some(id))
+        })?;
+        Some(b)
+    }
+
+    pub fn remove_button(&mut self, index: usize) {
+        let removed = self.buttons.remove(index);
+        for b in &mut self.buttons {
+            if b.group == removed.id {
+                b.group.clear();
+            }
+        }
+    }
+
+    pub fn positions(&self, group: &str) -> Vec<usize> {
+        let mut indices: Vec<_> = (0..self.buttons.len())
+            .filter(|&i| self.buttons[i].group == group)
+            .collect();
+        indices.sort_by(|&a, &b| {
+            let (a, b) = (&self.buttons[a], &self.buttons[b]);
+            a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x))
+        });
+        indices
+    }
+
+    /// The grid follows Android reading order. Exchange places within the current
+    /// group and keep every resized rectangle on the exported control surface.
+    pub fn move_button(&mut self, index: usize, delta: isize) {
+        let group = &self.buttons[index].group;
+        let order = self.positions(group);
+        let Some(other) = order
+            .iter()
+            .position(|&i| i == index)
+            .and_then(|i| i.checked_add_signed(delta))
+            .and_then(|i| order.get(i))
+            .copied()
+        else {
+            return;
+        };
+        let (x, y) = (self.buttons[index].x, self.buttons[index].y);
+        let (ox, oy) = (self.buttons[other].x, self.buttons[other].y);
+        let a = &mut self.buttons[index];
+        a.x = ox.min(1. - a.width);
+        a.y = oy.min(1. - a.height);
+        let b = &mut self.buttons[other];
+        b.x = x.min(1. - b.width);
+        b.y = y.min(1. - b.height);
+        self.buttons.swap(index, other);
+    }
+
     pub fn valid(&self) -> bool {
         let mut ids = std::collections::HashSet::new();
         label(&self.name)

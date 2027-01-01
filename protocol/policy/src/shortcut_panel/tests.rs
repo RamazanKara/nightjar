@@ -426,3 +426,28 @@ fn shared_panel_file_round_trips_the_group_wheel_and_keyboard_views() {
     assert_eq!(l.buttons[2].binding, Binding::Scroll(1));
     assert_eq!(Layout::parse(&l.encode().unwrap(), ""), Some(l));
 }
+
+#[test]
+fn edit_copy_move_remove_and_reuse_a_slot_without_losing_children() {
+    let mut panel = session().panel;
+    let name = panel.available_name("Photoshop");
+    assert_eq!(name, "Photoshop (2)");
+    assert!(panel.duplicate(name));
+    let l = &mut panel.layouts[1];
+    let mut group = l.new_button("Tools").unwrap();
+    group.binding = Binding::Group {
+        close_after_press: true,
+    };
+    l.buttons[0].group.clone_from(&group.id);
+    l.buttons.push(group);
+    l.move_button(1, 1);
+    assert_eq!(l.buttons[l.positions("")[0]].name, "Brush −");
+    assert!(l.valid());
+    l.remove_button(9);
+    assert!(l.buttons[0].group.is_empty());
+    l.remove_button(6);
+    l.buttons.push(l.new_button("Again").unwrap());
+    assert!(l.valid());
+    assert_eq!(Layout::parse(&l.encode().unwrap(), ""), Some(l.clone()));
+    assert_eq!(panel.layouts[0], sample());
+}

@@ -79,16 +79,10 @@ impl Grid {
         let mut items: Vec<_> = if state.layouts {
             (0..state.panel.layouts.len()).map(Target::Layout).collect()
         } else {
-            let mut indices: Vec<_> = layout
-                .buttons
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| b.group == group)
-                .collect();
-            indices.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x)));
-            indices
+            layout
+                .positions(group)
                 .into_iter()
-                .map(|(i, _)| Target::Button(i))
+                .map(Target::Button)
                 .collect()
         };
         let row_height = if short { 48. } else { 60. };
