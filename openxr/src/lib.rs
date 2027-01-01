@@ -8,6 +8,7 @@
 //! zero compile time and never link it.
 
 pub mod abi;
+pub mod bar;
 pub mod gles_fallback;
 pub mod input;
 pub mod passthrough;
@@ -23,6 +24,7 @@ pub mod jni;
 #[cfg(test)]
 mod fake;
 
+pub use bar::{BarAction, BarOutcome, HeadsetRoute, apply_bar_action, hit_test_bar};
 pub use gles_fallback::{GlesSwapchainFallback, choose_gles_swapchain_format};
 pub use input::{
     ControllerHand, GamepadState, HeadsetInputRouter, InputFrameResult, InputMode, PinchSource,

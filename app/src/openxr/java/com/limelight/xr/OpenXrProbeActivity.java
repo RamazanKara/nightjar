@@ -98,6 +98,9 @@ public final class OpenXrProbeActivity extends Activity {
             long config = eglOk ? egl.getEglConfigHandle() : 0L;
             long context = eglOk ? egl.getEglContextHandle() : 0L;
 
+            boolean virtualDisplayOk = OpenXrVirtualDisplayHost.probeVirtualDisplaySupport(
+                    this, 1920, 1080);
+
             String nativeReport = OpenXrScreenBridge.runProbe(
                     this,
                     display,
@@ -106,13 +109,15 @@ public final class OpenXrProbeActivity extends Activity {
                     Build.VERSION.SDK_INT);
             if (nativeReport == null || nativeReport.isEmpty()) {
                 headline = "Nightjar Headset Probe: FALLBACK (native probe unavailable)";
-                reportText = fallbackReport("native_probe_returned_null", eglOk);
+                reportText = fallbackReport("native_probe_returned_null", eglOk)
+                        + "virtual_display_presentation=" + virtualDisplayOk + "\n";
             } else {
                 boolean passed = nativeReport.contains("failure_reason=none");
                 headline = passed
                         ? "Nightjar Headset Probe: PASS"
                         : "Nightjar Headset Probe: FALLBACK (see details below)";
-                reportText = nativeReport;
+                reportText = nativeReport
+                        + "virtual_display_presentation=" + virtualDisplayOk + "\n";
             }
         } catch (Throwable t) {
             headline = "Nightjar Headset Probe: FALLBACK (" + t.getClass().getSimpleName() + ")";
