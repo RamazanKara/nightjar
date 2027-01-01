@@ -1,0 +1,16 @@
+POST /access/v1/pake/start HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+Content-Type: application/json\r
+Content-Length: 139\r
+\r
+{"client_msg_hex":"[66 hex digits]","name":"Test device","unique_id":"0123456789abcdef"}
+POST /access/v1/pake/finish HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+Content-Type: application/json\r
+Content-Length: 112\r
+\r
+{"client_confirm_hex":"[64 hex digits]","session_id":"fixture"}
