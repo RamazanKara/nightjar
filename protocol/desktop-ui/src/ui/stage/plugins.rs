@@ -81,6 +81,15 @@ pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
     frame::has_bottom_bar(ctx) && places(&look.parts.home, look.spacing, &room).dock
 }
 
+/// Whether a game's page opens on its stage alone: one in the middle that has its facts as tiles has them in one line under its
+/// buttons, and the rest of the page a screen lower. Half open like a laptop, the page is on the half that lies.
+pub(in crate::ui) fn fronts(ctx: &egui::Context, look: &Recipe) -> bool {
+    let page = &look.parts.game;
+    page.stage == Kind::Center
+        && page.facts == Facts::Tiles
+        && safe_area::duo_fold_across(ctx).is_none()
+}
+
 /// The words of a stage, laid out but not painted.
 #[derive(Default)]
 struct Words {
@@ -642,12 +651,27 @@ impl Stage<'_> {
         } else {
             self.beside(ui, setting, left, inner, top + p.pad)
         };
-        let bottom = parts.bottom + if center { 0.0 } else { p.pad };
+        let fronts = setting.ask.game && fronts(&ctx, recipe);
+        let mut bottom = parts.bottom + if center { 0.0 } else { p.pad };
+        let mut up = 0.0;
+        if fronts {
+            // The line of facts leaves the words and Play as they are. On a low page they make room for it where the words can
+            // stand beside the way back, not under it.
+            let with = bottom + super::super::game::front::ROOM;
+            let over = (with + p.foot - bar - room.height).max(0.0);
+            let back = ctx.read_response(Id::unique("back"));
+            let beside = back.is_some_and(|back| {
+                parts.words.size.x * 0.5 + p.gap <= body.center().x - back.rect.right()
+            });
+            if over == 0.0 || over <= self.over && beside {
+                (bottom, up) = (with - over, over);
+            }
+        }
         let mut end = bottom + p.foot;
         if center {
             end = end.max(bar + p.fill);
         }
-        if alone {
+        if alone || fronts {
             end = end.max(bar + room.height);
         }
         // A stage with room to spare stands in the middle of it, on a narrow page a little lower: nearer to the thumb.
@@ -657,9 +681,12 @@ impl Stage<'_> {
             () if center || alone => 0.5,
             () => 0.0,
         };
-        let down = vec2(0.0, (spare * share).round());
+        let down = vec2(0.0, (spare * share - up).round());
         if let Some(fold) = safe_area::duo_fold_across(&ctx).filter(|_| alone) {
             end = end.max(body.top() + fold.bottom() - screen.top());
+        }
+        if fronts {
+            end = end.max(body.top() + screen.height());
         }
 
         let mut background = Vec::new();
@@ -675,7 +702,7 @@ impl Stage<'_> {
             }
         }
         let cover = if center {
-            let foot = end + if alone { 0.0 } else { ART_FOOT };
+            let foot = end + if alone || fronts { 0.0 } else { ART_FOOT };
             self.behind(
                 ui,
                 &mut background,

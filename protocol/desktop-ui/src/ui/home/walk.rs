@@ -16,6 +16,8 @@ pub(in crate::ui) struct Walk {
     /// What the focus was sent to in the last frame, by its key: it has the focus, but was not drawn with it yet. It must be in
     /// the next frame too, however far off, and the next arrow counts from there.
     pub(in crate::ui) sent: Option<String>,
+    /// A game's page that opens on its stage alone, as it was drawn last.
+    pub(in crate::ui) front: Option<crate::ui::game::front::Front>,
 }
 
 impl Walk {

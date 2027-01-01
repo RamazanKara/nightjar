@@ -12,6 +12,7 @@ use egui::Shape;
 
 mod about;
 mod blocks;
+pub(super) mod front;
 #[cfg(test)]
 pub(super) use blocks::table as table_of;
 pub(super) mod monitor;
@@ -132,6 +133,8 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         ui.spacing_mut().item_spacing.y = 0.0;
+        self.walk.front = None;
+        let before = self.focused_key.clone();
         let Some(host) = view.hosts.get(host_id) else {
             self.leave();
             return;
@@ -175,6 +178,16 @@ impl Launcher {
         let update = console::update_line(source, game)
             .filter(|_| state.detail.state == GameState::Idle && !game.running);
         known.update = update;
+        let look = self.plugins.look.as_deref();
+        let fronts = look.is_some_and(|look| stage::fronts(ui.ctx(), look));
+        let store = known.store.clone();
+        if fronts {
+            // The line of facts and About say the rest.
+            known = Known {
+                update,
+                ..Default::default()
+            };
+        }
         let (status, facts_line) = game_lines(host, &state, running, known, String::new());
         let problem = state.list_problem(host);
         let note = state
@@ -254,6 +267,7 @@ impl Launcher {
 
         let form = Form::of(ui.ctx());
         ui.add_space(match form {
+            _ if fronts => frame::page_top(ui.ctx()) + crate::theme::plugin_metrics::gap(space::S),
             _ if placed.upright => crate::theme::plugin_metrics::gap(space::XXL),
             Form::Desktop => crate::theme::plugin_metrics::gap(space::L),
             _ => crate::theme::plugin_metrics::gap(space::XS),
@@ -264,13 +278,21 @@ impl Launcher {
             .filter(|f| about::says_something(f));
         use nightjar_policy::plugin::{Block, Facts as Style};
         let minutes = minutes.or(game.playtime_minutes);
-        let personal = about::personal(source, game, steam);
+        let mut personal = about::personal(source, game, steam);
+        if fronts {
+            let played = about::last_played(source, game);
+            front::show(ui, &placed, &front::short_facts(minutes, played, facts));
+            if !store.is_empty() {
+                personal.insert(0, (tr("Store"), store));
+            }
+        }
         let recipe = self.plugins.look.as_ref().map(|l| &l.parts.game);
         let blocks = recipe
             .map(|p| p.blocks.as_slice())
             .filter(|b| !b.is_empty());
         let alike = blocks.is_some_and(|b| b.contains(&Block::Alike));
-        let style = recipe.map_or(Style::Line, |p| p.facts);
+        // Under a first screen of its own, About has room for all of them.
+        let style = recipe.map_or(Style::Line, |p| if fronts { Style::Line } else { p.facts });
         let blocks = blocks.map(|b| [b.contains(&Block::Ratings), b.contains(&Block::Time)]);
         if style == Style::Tiles
             && let Some(l) = &self.plugins.look
@@ -326,6 +348,8 @@ impl Launcher {
             None => ROWS_MOST,
         };
         let mut bottom = page.top();
+        // Where the first row of each column may start.
+        let mut columns = Vec::new();
         let room = |rect: Rect| {
             UiBuilder::new()
                 .max_rect(rect)
@@ -336,16 +360,21 @@ impl Launcher {
                 ui.set_max_width(left.width().min(most));
                 if clips {
                     column_heading(ui, tr("Clips"));
+                    columns.push(ui.cursor().min);
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
                     ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
                 }
                 if info {
-                    about::show(ui, facts, personal, self.tv, blocks, style, minutes);
+                    let low = self.tv && !fronts;
+                    about::show(ui, facts, personal, low, blocks, style, minutes);
                 }
                 if alike {
                     self.alike(ui, view, &sources, &facts_key, commands);
                 }
                 if !online.is_empty() {
+                    if !clips {
+                        columns.push(ui.cursor().min);
+                    }
                     self.paint_rows(ui, &online, host, commands);
                     flush_group_run(ui.ctx());
                 }
@@ -357,6 +386,7 @@ impl Launcher {
         } else {
             right
         };
+        let mut option = None;
         ui.scope_builder(room(controls), |ui| {
             ui.set_max_width(controls.width().min(most));
             column_heading(ui, tr("Options"));
@@ -382,6 +412,8 @@ impl Launcher {
             if open {
                 rows.splice(at + 1..at + 1, self.stream_controls(host, &state));
             }
+            columns.push(ui.cursor().min);
+            option = rows.iter().find(|row| row.enabled).map(|r| r.key.clone());
             self.paint_rows(ui, &rows, host, commands);
             flush_group_run(ui.ctx());
             let end = ui.cursor().top();
@@ -395,6 +427,12 @@ impl Launcher {
             );
             bottom = bottom.max(notice.max(end));
         });
+        if fronts {
+            let second = placed.stage.bottom();
+            self.follow_front(ui, second, option, columns, before.as_deref());
+            // A few rows leave room for the page to go up whole.
+            bottom = bottom.max(second + frame::page_rect(ui.ctx()).height());
+        }
         ui.advance_cursor_after_rect(Rect::from_min_max(page.min, pos2(page.right(), bottom)));
     }
 

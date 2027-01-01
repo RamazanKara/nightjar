@@ -25,6 +25,7 @@ pub(in crate::ui) struct Follow {
 }
 
 /// What is known of a game beyond its name.
+#[derive(Default)]
 pub(in crate::ui) struct Known {
     pub store: String,
     pub genres: Vec<String>,

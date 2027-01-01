@@ -1,7 +1,7 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 219] = [
+pub(super) const SOURCES: [(&str, &str); 220] = [
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -720,6 +720,10 @@ pub(super) const SOURCES: [(&str, &str); 219] = [
     (
         "ui/game/blocks.rs",
         include_str!("../../../../desktop-ui/src/ui/game/blocks.rs"),
+    ),
+    (
+        "ui/game/front.rs",
+        include_str!("../../../../desktop-ui/src/ui/game/front.rs"),
     ),
     (
         "ui/plugins.rs",
