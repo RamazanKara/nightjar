@@ -242,6 +242,12 @@ pub enum Command {
     StreamHotkeys,
     /// Save the stream hotkeys as `shortcuts::hotkey_bindings` holds them now.
     SaveHotkeys,
+    #[cfg(target_os = "ios")]
+    ImportShortcutLayout(
+        std::sync::mpsc::Sender<Result<Option<nightjar_policy::shortcut_panel::Layout>, ()>>,
+    ),
+    #[cfg(target_os = "ios")]
+    ExportShortcutLayout(String),
     ImportShortcuts,
     ExportShortcuts,
     /// Show the folder a saved clip went to in the file manager.

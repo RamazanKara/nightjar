@@ -715,6 +715,44 @@ impl App {
                         .message(tr("Could not save shortcuts"), e.to_string());
                 }
             }
+            #[cfg(target_os = "ios")]
+            Command::ImportShortcutLayout(done) => {
+                let wake = self.waker.clone();
+                crate::ios_bridge::pick_files(
+                    Some(c"json"),
+                    false,
+                    Box::new(move |picked| {
+                        use std::io::Read;
+                        let result = picked.map_err(|_| ()).and_then(|files| {
+                            let Some(path) = files.first() else {
+                                return Ok(None);
+                            };
+                            let mut text = String::new();
+                            std::fs::File::open(path)
+                                .map_err(|_| ())?
+                                .take((nightjar_policy::shortcuts::MAX_BYTES + 1) as u64)
+                                .read_to_string(&mut text)
+                                .map_err(|_| ())?;
+                            let name = path
+                                .file_stem()
+                                .and_then(|v| v.to_str())
+                                .unwrap_or("Layout");
+                            nightjar_policy::shortcut_panel::Layout::parse(&text, name)
+                                .map(Some)
+                                .ok_or(())
+                        });
+                        let _ = done.send(result);
+                        wake();
+                    }),
+                );
+            }
+            #[cfg(target_os = "ios")]
+            Command::ExportShortcutLayout(text) => match sdl::share_shortcut_layout(&text) {
+                Ok(()) => self.launcher.toast(tr("Shortcuts exported")),
+                Err(e) => self
+                    .launcher
+                    .message(tr("Could not export shortcuts"), e.to_string()),
+            },
             Command::ImportShortcuts | Command::ExportShortcuts => {
                 if self.shortcut_file.is_none() {
                     let export = matches!(command, Command::ExportShortcuts);
