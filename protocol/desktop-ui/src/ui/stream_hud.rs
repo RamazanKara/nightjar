@@ -846,6 +846,12 @@ pub fn supervised_banner(
         return (None, None);
     }
     let (border_color, badge_fill, badge_rim, badge_ink) = agent_hud_palette(hud.paused);
+    let hotkey = hud
+        .takeover_hotkey
+        .split('+')
+        .map(crate::shortcuts::Chord::keycap)
+        .collect::<Vec<_>>()
+        .join("+");
     let label = if hud.paused {
         let secs = hud.cooldown_remaining_ms.div_ceil(1000);
         crate::strings::trf(
@@ -855,13 +861,10 @@ pub fn supervised_banner(
     } else if let Some(local) = local {
         crate::strings::trf(
             "Using this stream · {} min left · Press {} to take over",
-            &[&local.minutes_left, &hud.takeover_hotkey],
+            &[&local.minutes_left, &hotkey],
         )
     } else {
-        crate::strings::trf(
-            "AI AGENT ACTIVE — Press {} to take over",
-            &[&hud.takeover_hotkey],
-        )
+        crate::strings::trf("AI AGENT ACTIVE — Press {} to take over", &[&hotkey])
     };
 
     let mut action = None;

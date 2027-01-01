@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "Vous décidez chaque fois qu’un assistant demande à vérifier des mesures ou à utiliser cette diffusion."]
 ["{} · Didn’t work", "{} · Échec"]
 ["“{0}” says “{1}”", "« {0} » dit « {1} »"]
-["“{}”", "« {} »"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Valable jusqu’à la fermeture de Nightjar. Le nouveau joueur 1 vibre brièvement."]
 ["Make Player {}", "Passer joueur {}"]
 ["You took over", "Vous avez repris la main"]

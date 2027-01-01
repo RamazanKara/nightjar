@@ -1785,10 +1785,7 @@ impl ServerHandler for RubylightMcpServer {
             "Rubylight computer-use MCP server. Call agent_control(action=\"request_control\") before screen_capture or input actions; control actions require explicit opt-in and human approval; human input always preempts."
         };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new(
-                "rubylight-mcp",
-                crate::cli::version(),
-            ))
+            .with_server_info(Implementation::new("rubylight-mcp", crate::cli::version()))
             .with_instructions(instructions)
     }
 }

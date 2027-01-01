@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "測定値の確認や配信の使用を求められるたびに、許可するかどうかを決められます。"]
 ["{} · Didn’t work", "{} · 失敗しました"]
 ["“{0}” says “{1}”", "「{0}」 からの説明 「{1}」"]
-["“{}”", "「{}」"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Nightjarを閉じるまで有効です。新しいプレイヤー1が短く振動します。"]
 ["Make Player {}", "プレイヤー{}にする"]
 ["You took over", "操作を取り戻しました"]

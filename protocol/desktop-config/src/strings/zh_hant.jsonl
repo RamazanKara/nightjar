@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "每當助理要求檢查測量資料或使用這個串流時，都由你決定是否允許。"]
 ["{} · Didn’t work", "{} · 操作失敗"]
 ["“{0}” says “{1}”", "「{0}」 表示「{1}」"]
-["“{}”", "「{}」"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "在 Nightjar 關閉前有效。新的玩家 1 會短暫震動。"]
 ["Make Player {}", "設為玩家 {}"]
 ["You took over", "你已接管"]

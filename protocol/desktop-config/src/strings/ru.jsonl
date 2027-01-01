@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "Вы решаете каждый раз, когда помощник просит проверить показатели или использовать эту трансляцию."]
 ["{} · Didn’t work", "{} · Не удалось"]
 ["“{0}” says “{1}”", "«{0}» сообщает «{1}»"]
-["“{}”", "«{}»"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Действует, пока Nightjar не будет закрыт. Контроллер нового игрока 1 коротко вибрирует."]
 ["Make Player {}", "Сделать игроком {}"]
 ["You took over", "Вы вернули управление"]

@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "Bir asistan ölçümleri denetlemek veya bu yayını kullanmak istediğinde her seferinde siz karar verirsiniz."]
 ["{} · Didn’t work", "{} · Başarısız oldu"]
 ["“{0}” says “{1}”", "‘{0}’ şöyle diyor: ‘{1}’"]
-["“{}”", "‘{}’"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Nightjar kapanana kadar geçerlidir. Yeni Oyuncu 1 kısa süre titrer."]
 ["Make Player {}", "Oyuncu {} yap"]
 ["You took over", "Denetimi aldınız"]

@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "Bạn quyết định mỗi khi trợ lý yêu cầu kiểm tra số liệu hoặc dùng luồng phát này."]
 ["{} · Didn’t work", "{} · Thất bại"]
 ["“{0}” says “{1}”", "‘{0}’ cho biết ‘{1}’"]
-["“{}”", "‘{}’"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi 1 mới rung nhẹ."]
 ["Make Player {}", "Đặt làm người chơi {}"]
 ["You took over", "Bạn đã lấy lại quyền điều khiển"]

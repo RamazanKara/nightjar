@@ -172,7 +172,7 @@ fn setup(ui: &mut Ui, connected: bool, toast: &mut Option<String>, commands: &mu
         en("Why does my stream stutter?"),
         en("Fill in the test form in my stream."),
     ] {
-        setup_row(ui, trf("“{}”", &[&tr(prompt)]), &[en("Copy")], |ui| {
+        setup_row(ui, tr(prompt).to_owned(), &[en("Copy")], |ui| {
             copy(ui, en("Copy"), tr(prompt), toast);
         });
     }

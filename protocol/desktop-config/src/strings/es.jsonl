@@ -3937,7 +3937,6 @@
 ["You decide each time an assistant asks to check measurements or use this stream.", "Tú decides cada vez que un asistente pide comprobar mediciones o usar esta transmisión."]
 ["{} · Didn’t work", "{} · No funcionó"]
 ["“{0}” says “{1}”", "«{0}» dice «{1}»"]
-["“{}”", "«{}»"]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Dura hasta que se cierre Nightjar. El nuevo jugador 1 vibra un momento."]
 ["Make Player {}", "Convertir en jugador {}"]
 ["You took over", "Tomaste el control"]
