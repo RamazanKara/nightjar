@@ -204,3 +204,52 @@ fn plugin_other_looks_have_one_cover_for_rows_and_grids() {
         }
     }
 }
+
+/// On a TV the heading comes to the top with the first line, and nothing of Your games stays over it.
+#[test]
+fn plugin_all_games_come_to_the_top_of_a_tv() {
+    let size = [960., 540.];
+    let mut f = on_first_card("tv", size);
+    focus(&mut f, "hero-play");
+    rest(&mut f);
+    assert_eq!(f.l.page_scrolled, 0.);
+    // The foot of the first screen is empty: no cover begins there.
+    let peeking = f.ctx.viewport(|v| {
+        let drawn = v.prev_pass.widgets.layers();
+        drawn
+            .flat_map(|(_, widgets)| widgets)
+            .filter(|w| w.rect.height() > 1.4 * w.rect.width())
+            .filter(|w| (80. ..300.).contains(&w.rect.width()))
+            .any(|w| w.rect.top() < size[1])
+    });
+    assert!(!peeking);
+    go(&mut f, Key::ArrowDown, 1, in_row);
+    go(&mut f, Key::ArrowRight, 1, in_row);
+    rest(&mut f);
+    let before = f.l.page_scrolled;
+    for _ in 0..2 {
+        go(&mut f, Key::ArrowDown, 1, in_grid);
+        rest(&mut f);
+        let placed = |f: &Frames, words: &str| {
+            let found = f.placed.iter().find(|(text, _, _)| text == words);
+            found.map(|(_, at, _)| *at)
+        };
+        let heading = placed(&f, "All games").expect("the heading");
+        assert!((24. ..64.).contains(&heading.top()), "{heading:?}");
+        assert!(place(&f).top() > heading.bottom());
+        let cards = f.ctx.viewport(|v| {
+            let drawn = v.prev_pass.widgets.layers();
+            drawn
+                .flat_map(|(_, widgets)| widgets)
+                .filter(|w| w.rect.width() > 1.5 * w.rect.height() && w.rect.height() > 80.)
+                .filter(|w| w.rect.width() < 300. && w.rect.bottom() > 2.)
+                .map(|w| w.rect)
+                .collect::<Vec<_>>()
+        });
+        assert!(cards.is_empty(), "{cards:?}");
+        // Up is the first screen again, as it was.
+        go(&mut f, Key::ArrowUp, 1, in_row);
+        rest(&mut f);
+        assert_eq!(f.l.page_scrolled, before);
+    }
+}

@@ -809,7 +809,10 @@ impl Launcher {
             said,
             view: stands.view,
         };
-        let gap = stands.gap;
+        let mut gap = stands.gap;
+        if self.tv && stands.over.is_some() {
+            gap = gap.max(shelves::below_the_window(ui));
+        }
         let games = || row.game_indices.iter().map(move |&idx| &entries[idx]);
         if self.home_layout() == HomeLayout::Rows {
             let items: Vec<CoverItem<'_>> = games()
@@ -909,7 +912,11 @@ impl Launcher {
                         self.game_cover(ui, view, &item, caption, width, takes, commands);
                     }
                 });
-                self.centre_line(ui, was.as_deref(), (line == 0).then_some(head));
+                if line == 0 && stands.over.is_some() {
+                    self.lift_line(ui, was.as_deref(), head - stands.gap);
+                } else {
+                    self.centre_line(ui, was.as_deref(), (line == 0).then_some(head));
+                }
             });
         });
         frame::ends_in_names(ui.ctx(), !list);
