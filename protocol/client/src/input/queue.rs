@@ -239,6 +239,8 @@ pub struct InputQueue {
     touchpad_buttons: u8,
     pen_barrel_roll: bool,
     controller_identity: bool,
+    /// Slots for which this host has a nonzero model on file.
+    known_models: u16,
     replaces_controllers: bool,
     scroll_accumulator: i32,
     /// Fractional wheel units (1/120 of a click) not yet sent, per axis: a trackpad reports a
@@ -304,6 +306,7 @@ impl InputQueue {
             touchpad_buttons: 0,
             pen_barrel_roll: false,
             controller_identity: false,
+            known_models: 0,
             replaces_controllers: false,
             scroll_accumulator: 0,
             wheel_units: (0.0, 0.0),
@@ -467,6 +470,12 @@ impl InputQueue {
 
     pub fn replaces_controllers(&self) -> bool {
         self.replaces_controllers
+    }
+
+    /// Only hosts that take arrivals but ignore a second one need an unplug to change type.
+    /// GameStream has no arrivals and every controller is always an Xbox controller.
+    pub fn needs_controller_unplug(&self) -> bool {
+        self.sunshine && !self.replaces_controllers
     }
 
     /// Lets a controller's gyro through only by this button ("Gyro button"). Set it before the

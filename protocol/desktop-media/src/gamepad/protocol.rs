@@ -1205,12 +1205,8 @@ impl Gamepads {
             self.remember(index, |asked| asked.light = Some([r, g, b]));
         }
         for pad in self.sent_as(index) {
-            // SAFETY: an open gamepad.
-            unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+            set_pad_light(pad, r, g, b);
             pad.game_light.set(true);
-            if let Some(audio) = &pad.audio {
-                audio.send(pad.handle);
-            }
         }
     }
 
@@ -1733,15 +1729,22 @@ pub(super) fn still(pad: &Pad) {
     sdl();
 }
 
+// An SDL light report can also reset the DualSense audio route.
+fn set_pad_light(pad: &Pad, r: u8, g: u8, b: u8) {
+    // SAFETY: an open gamepad.
+    unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+    if let Some(audio) = &pad.audio {
+        audio.send(pad.handle);
+    }
+}
+
 /// The game's colour is over: the light is the controller's own again.
 pub(super) fn give_light_back(pad: &Pad) {
     if pad.game_light.take() {
         // SAFETY: an open gamepad.
-        unsafe {
-            let player = SDL_GetGamepadPlayerIndex(pad.handle);
-            let [r, g, b] = pad.brand().resting_light(player);
-            SDL_SetGamepadLED(pad.handle, r, g, b);
-        }
+        let player = unsafe { SDL_GetGamepadPlayerIndex(pad.handle) };
+        let [r, g, b] = pad.brand().resting_light(player);
+        set_pad_light(pad, r, g, b);
     }
 }
 
@@ -1795,7 +1798,7 @@ pub(super) fn announce(
     // SAFETY: pad.handle is an open SDL_Gamepad for the lifetime of pad.
     let gamepad_type = unsafe { SDL_GetGamepadType(pad.handle) };
     let identity = effective_controller_identity(pad.usb_id, gamepad_type);
-    if identity != (0, 0) {
+    if identity != (0, 0) || queue.replaces_controllers() {
         let _ = queue.send_controller_identity(pad.sent_as, identity.0, identity.1);
     }
     if let Some(mask) = mask {

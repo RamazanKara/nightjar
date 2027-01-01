@@ -214,12 +214,17 @@ fn player_pages() {
             f.pads.pads.push(pad);
         }
         f.settle();
-        let second = crate::ui::players::line_id(1);
-        f.ctx.memory_mut(|m| m.request_focus(second));
+        let focused = crate::ui::players::line_id(if device == "desktop" { 2 } else { 1 });
+        f.ctx.memory_mut(|m| m.request_focus(focused));
         for _ in 0..4 {
             f.settle();
         }
         f.shoot(&dir, &format!("settings-players-{device}"));
+        if device == "desktop" {
+            f.pads.stream_players = Some(Vec::new());
+            f.settle();
+            f.shoot(&dir, "settings-guest-desktop");
+        }
         crate::theme::own_palette();
     }
 }

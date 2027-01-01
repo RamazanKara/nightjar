@@ -385,6 +385,7 @@ impl<'a> App<'a> {
         numpad::set_pad_active(ctx, matches!(self.input_source, InputSource::Pad(_)));
         // A remote monitor only shows: nothing goes to the PC.
         let sends = running.role != AppRole::RemoteMonitor;
+        let can_change_players = self.can_change_players();
         let available = stream_menu::Available {
             keyboard: sends && self.sdl.has_screen_keyboard(),
             mouse: (sends && self.pads.sends() && self.pads.count() > 0)
@@ -607,7 +608,7 @@ impl<'a> App<'a> {
         };
         let back = Some(back_hint.as_str());
         // Which controller is which player. A remote monitor sends none.
-        let player_rows = if sends {
+        let player_rows = if can_change_players {
             self.pads.player_rows()
         } else {
             Vec::new()

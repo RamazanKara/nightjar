@@ -138,20 +138,19 @@ fn player_rows(
         .fold(0.0, f32::max);
     for (at, player) in players.iter().enumerate() {
         rows.action("controller_players");
-        // Said once, above the list, where every row shows its explanation; else at the row in focus.
         let wide = ui.available_width() > row::WIDE_FROM + 2.0 * space::L;
-        let help = if at == 0 || wide {
-            en("Stays until Nightjar closes. The new Player 1 rumbles briefly.")
-        } else {
-            ""
-        };
-        let button = setting_row(ui, s, rows, &[], &player.title(), help, |ui, _| {
+        if at == 0 {
+            let help = en("Stays until Nightjar closes. The new Player 1 rumbles briefly.");
+            rows.note(tr(help).to_owned(), *ON_SURFACE_VARIANT);
+        }
+        let title = player.title();
+        let button = setting_row(ui, s, rows, &[], &title, "", |ui, _| {
             let Some(action) = player.action() else {
                 // Player 1 is only named, in a line as high as the others where the buttons stand beside them.
                 let high = if wide { size.height } else { 0.0 };
                 return ui.allocate_response(vec2(0.0, high), egui::Sense::hover());
             };
-            button_at_least(
+            let button = button_at_least(
                 ui,
                 Some(players::line_id(at)),
                 None,
@@ -160,7 +159,12 @@ fn player_rows(
                 Tone::Quiet,
                 size,
                 width,
-            )
+            );
+            ui.ctx().accesskit_node_builder(button.id, |node| {
+                node.set_label(title.as_str());
+                node.set_description(action.as_str());
+            });
+            button
         });
         if let Some(button) = button {
             watch.line(at, player, &button);
@@ -206,10 +210,14 @@ fn controller_rows(
         },
     );
     // Who is who now is no setting of a PC, game or profile.
-    if !layered
-        && Controllers::from_saved(s.controllers, s.multi_controller) == Controllers::PlayerEach
-    {
-        player_rows(ui, &pads.player_rows(), s, rows, commands);
+    if !layered {
+        if let Some(live) = &pads.stream_players {
+            player_rows(ui, live, s, rows, commands);
+        } else if Controllers::from_saved(s.controllers, s.multi_controller)
+            == Controllers::PlayerEach
+        {
+            player_rows(ui, &pads.player_rows(), s, rows, commands);
+        }
     }
     // A profile has no remaps of its own.
     if !matches!(screen, Screen::ProfileSettings(_)) {

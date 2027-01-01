@@ -134,13 +134,15 @@ fn a_number_is_kept_for_one_that_comes_back_and_the_order_closes_up_before_a_str
     pads.exchange([1, 0]);
     let gone = pads.pads.remove(&11).unwrap();
     assert_eq!(pads.number_for(&gone.who()), Some(0));
-    assert_eq!(pads.close_up(), [0, 1]);
+    assert!(pads.close_up(true).is_empty());
+    assert_eq!(numbers(&pads), [(10, 1), (12, 2)]);
+    assert_eq!(pads.close_up(false), [0, 1]);
     assert_eq!(numbers(&pads), [(10, 0), (12, 1)]);
     // It comes back before the stream: first again.
     let mut back = gone;
     back.index = 2;
     pads.pads.insert(11, back);
-    pads.close_up();
+    pads.close_up(false);
     assert_eq!(numbers(&pads), [(11, 0), (10, 1), (12, 2)]);
 }
 
@@ -156,4 +158,54 @@ fn one_player_and_off_have_no_list() {
         assert_eq!(numbers(&pads).len(), lines);
     }
     assert!(numbers(&couch(&[pad::TYPE_XBOXONE])).is_empty());
+}
+
+#[test]
+fn game_stream_keeps_both_slots_for_different_physical_types() {
+    let mut pads = couch(&[pad::TYPE_XBOXONE, pad::TYPE_PS5]);
+    let mut queue = InputQueue::new(&HostCapabilities {
+        app_version: [7, 1, 431, 0],
+        ..Default::default()
+    });
+    pads.announce_all(&mut queue);
+    sent(&mut queue);
+    pads.hand_over([1, 0], &mut queue);
+    let packets = sent(&mut queue);
+    assert!(!packets.is_empty());
+    assert!(
+        packets
+            .iter()
+            .all(|p| matches!(p, Sent::State { mask: 3, .. })),
+        "{packets:?}"
+    );
+}
+
+#[test]
+fn replacing_a_model_twice_clears_its_identity_and_requests() {
+    let mut pads = couch(&[pad::TYPE_PS5, pad::TYPE_XBOXONE]);
+    let mut queue = queue(true);
+    queue.set_controller_identity(true);
+    pads.pads.get_mut(&10).unwrap().controller.vendor = 0x054c;
+    pads.pads.get_mut(&11).unwrap().controller.vendor = 0;
+    pads.announce_all(&mut queue);
+    sent(&mut queue);
+    pads.asked[0].light = Some([7, 9, 3]);
+    pads.asked[0].motion = [100, 250];
+    pads.hand_over([1, 0], &mut queue);
+    let mut packets = Vec::new();
+    queue.drain(
+        Instant::now() + Duration::from_millis(50),
+        false,
+        &mut packets,
+    );
+    let arrives = packets
+        .iter()
+        .position(|p| matches!(Sent::read(&p.data), Some(Sent::Arrival { number: 0, .. })))
+        .unwrap();
+    assert!(packets[..arrives].iter().any(|p| {
+        rubylight_protocol::controller_identity::ControllerIdentity::decode(&p.data)
+            .is_ok_and(|i| (i.controller, i.vendor, i.product) == (0, 0, 0))
+    }));
+    pads.hand_over([1, 0], &mut queue);
+    assert_eq!(pads.asked[0], super::Asked::default());
 }

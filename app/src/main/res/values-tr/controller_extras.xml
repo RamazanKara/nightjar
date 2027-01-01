@@ -76,8 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android bu kumandayı titretemiyor. Oyun sırasında bunu Nightjar dener.</string>
     <string name="wired_xbox_rumble_note_off">Android bu kumandayı titretemiyor. Oyun sırasında belki Nightjar yapabilir.</string>
     <string name="wired_xbox_rumble_note_always">Android bu kumandayı titretemiyor. Bunu Nightjar’ın yapması için ayarlarda “%1$s” seçeneğini aç ve kumandayı yeniden bağla.</string>
-    <string name="title_controller_players">Oyuncu 1 kim</string>
-    <string name="controller_players_help">Nightjar kapanana kadar geçerlidir. Yeni Oyuncu 1 kısa süre titrer.</string>
+    <string name="title_controller_players">Oyuncu %1$d kim</string>
+    <string name="controller_players_help">Nightjar kapanana kadar geçerlidir. Yeni Oyuncu %1$d kısa süre titrer.</string>
     <string name="controller_player_line">Oyuncu %1$d: %2$s</string>
     <string name="controller_player_first">Oyuncu %1$d yap</string>
 </resources>

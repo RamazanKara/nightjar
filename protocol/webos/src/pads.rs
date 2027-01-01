@@ -611,6 +611,7 @@ impl Pads {
     /// The controllers for the launcher's Controller pages.
     pub fn view(&self) -> PadsView {
         PadsView {
+            stream_players: None,
             pads: self
                 .pads
                 .values()
@@ -904,8 +905,9 @@ impl Pads {
         let kind = pad.arrival_kind();
         let supported = pad.mapping.map_buttons(c.buttons, self.settings.swap);
         let caps = self.capabilities(pad);
-        if c.vendor != 0 {
-            let _ = queue.send_controller_identity(pad.sent_as, c.vendor, c.product);
+        if c.vendor != 0 || queue.replaces_controllers() {
+            let product = if c.vendor == 0 { 0 } else { c.product };
+            let _ = queue.send_controller_identity(pad.sent_as, c.vendor, product);
         }
         if self.controllers == Controllers::OnePlayer && self.pads.len() > 1 {
             let _ = queue.send_controller_capabilities(pad.sent_as, kind, supported, caps);

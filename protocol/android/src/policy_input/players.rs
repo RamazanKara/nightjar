@@ -12,6 +12,33 @@ use nightjar_policy::controller::player_order::{
 
 use crate::policy::jbool;
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersAllowed(
+    _: JNIEnv,
+    _: JClass,
+    sends: jboolean,
+    separate: jboolean,
+    joined: jboolean,
+    controllers_only: jboolean,
+) -> jboolean {
+    jbool(nightjar_policy::controller::player_order::can_change(
+        sends != 0,
+        separate != 0,
+        joined != 0,
+        controllers_only != 0,
+    ))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersNeedUnplug(
+    mut env: JNIEnv,
+    _: JClass,
+    version: JString,
+) -> jboolean {
+    let version = text(&mut env, &version);
+    jbool(version.is_empty() || nightjar_core::rtsp::parse_app_version(&version)[3] < 0)
+}
+
 static ORDER: Mutex<PlayerOrder> = Mutex::new(PlayerOrder::new());
 
 fn order() -> MutexGuard<'static, PlayerOrder> {

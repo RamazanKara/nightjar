@@ -534,6 +534,8 @@ public final class StreamMenu {
         dock.setKeyHandler(this::hotkey);
         dock.setNavigation(this::enter, this::step);
         StreamMenuModulePage.Host host = new StreamMenuModulePage.Host() {
+            @Override public void refresh() { StreamMenu.this.refresh(); }
+
             @Override public Options current() {
                 return options.get();
             }

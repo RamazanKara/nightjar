@@ -76,8 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Androidはこのコントローラーを振動させられません。プレイ中はNightjarが振動を試みます。</string>
     <string name="wired_xbox_rumble_note_off">Androidはこのコントローラーを振動させられません。プレイ中はNightjarなら振動させられるかもしれません。</string>
     <string name="wired_xbox_rumble_note_always">Androidはこのコントローラーを振動させられません。Nightjarで振動させるには、設定で「%1$s」をオンにして、コントローラーをつなぎ直してください。</string>
-    <string name="title_controller_players">プレイヤー1は誰？</string>
-    <string name="controller_players_help">Nightjarを閉じるまで有効です。新しいプレイヤー1が短く振動します。</string>
+    <string name="title_controller_players">プレイヤー%1$dは誰</string>
+    <string name="controller_players_help">Nightjarを閉じるまで有効です。新しいプレイヤー%1$dが短く振動します。</string>
     <string name="controller_player_line">プレイヤー%1$d：%2$s</string>
     <string name="controller_player_first">プレイヤー%1$dにする</string>
 </resources>

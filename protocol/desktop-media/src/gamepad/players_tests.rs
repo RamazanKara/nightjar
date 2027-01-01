@@ -15,6 +15,7 @@ use crate::config::Settings;
 struct Told {
     rumble: AtomicU32,
     light: AtomicU32,
+    audio: AtomicU32,
     player: AtomicU32,
 }
 
@@ -35,6 +36,18 @@ unsafe extern "C" fn rumble(userdata: *mut std::ffi::c_void, low: u16, high: u16
 unsafe extern "C" fn light(userdata: *mut std::ffi::c_void, r: u8, g: u8, b: u8) -> bool {
     let value = u32::from_be_bytes([0, r, g, b]);
     unsafe { Told::of(userdata) }.light.store(value, SeqCst);
+    true
+}
+
+unsafe extern "C" fn effect(
+    userdata: *mut std::ffi::c_void,
+    data: *const std::ffi::c_void,
+    size: std::ffi::c_int,
+) -> bool {
+    // SAFETY: SDL passes size bytes at data for this callback.
+    if size == 47 && unsafe { *data.cast::<u8>() } & 0xF0 == 0xF0 {
+        unsafe { Told::of(userdata) }.audio.fetch_add(1, SeqCst);
+    }
     true
 }
 
@@ -92,6 +105,7 @@ impl Couch {
             desc.userdata = (told as *const Told).cast_mut().cast();
             desc.Rumble = Some(rumble);
             desc.SetLED = Some(light);
+            desc.SendEffect = Some(effect);
             desc.SetPlayerIndex = Some(player);
             SDL_AttachVirtualJoystick(&desc)
         };
@@ -385,7 +399,7 @@ fn without_a_choice_and_with_one_player_everything_stays_as_it_is() {
 #[test]
 fn hello_reaches_one_controller_and_none_with_vibration_off() {
     let mut couch = Couch::new(true);
-    let (_, first_told) = couch.sit(XBOX.0, XBOX.1);
+    let (first, first_told) = couch.sit(XBOX.0, XBOX.1);
     let (second, second_told) = couch.sit(XBOX.0, XBOX.1);
     couch.pads.configure(&Settings {
         rumble_feel: nightjar_policy::rumble::RumbleFeel::Off,
@@ -394,7 +408,135 @@ fn hello_reaches_one_controller_and_none_with_vibration_off() {
     couch.pads.say_hello(second.0);
     assert_eq!(second_told.rumble.load(SeqCst), 0);
     couch.pads.configure(&Settings::default());
-    couch.pads.say_hello(second.0);
+    assert!(!couch.pads.change_player(first.0, None));
+    assert_eq!(first_told.rumble.load(SeqCst), 0);
+    assert!(couch.pads.change_player(second.0, None));
     assert_ne!(second_told.rumble.load(SeqCst), 0);
     assert_eq!(first_told.rumble.load(SeqCst), 0);
+}
+
+#[test]
+fn returning_the_game_light_restores_the_usb_audio_report() {
+    let mut couch = Couch::new(true);
+    let (id, told) = couch.sit(DUALSENSE.0, DUALSENSE.1);
+    // SAFETY: the dummy backend and the gamepad live on this test's SDL thread.
+    unsafe {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, c"dummy".as_ptr());
+        assert!(SDL_InitSubSystem(SDL_INIT_AUDIO));
+    }
+    let pad = &mut couch.pads.pads[0];
+    assert_eq!(pad.id.0, id.0);
+    pad.audio = Some(
+        crate::controller_audio::Audio::open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, pad.handle)
+            .unwrap(),
+    );
+    couch.pads.set_led(0, 7, 8, 9);
+    assert_ne!(told.audio.swap(0, SeqCst), 0);
+    protocol::give_light_back(&couch.pads.pads[0]);
+    let restored = told.audio.load(SeqCst);
+    drop(couch.pads.pads[0].audio.take());
+    // SAFETY: matches the subsystem initialization above.
+    unsafe { SDL_QuitSubSystem(SDL_INIT_AUDIO) };
+    assert_eq!(restored, 1);
+}
+
+#[test]
+fn a_game_stream_host_keeps_both_xbox_slots_even_when_the_physical_types_differ() {
+    let mut couch = Couch::new(false);
+    couch.queue = InputQueue::new(&HostCapabilities {
+        app_version: [7, 1, 431, 0],
+        ..Default::default()
+    });
+    couch.sit(XBOX.0, XBOX.1);
+    let (sense, _) = couch.sit(DUALSENSE.0, DUALSENSE.1);
+    couch.start();
+    assert!(couch.change(sense));
+    let sent = couch.sent();
+    assert!(!sent.is_empty());
+    assert!(
+        sent.iter()
+            .all(|p| matches!(p, Sent::State { mask: 3, .. })),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn two_swaps_and_a_return_from_sleep_never_revive_a_previous_types_effects() {
+    let mut couch = Couch::new(true);
+    let (sense, _) = couch.sit(DUALSENSE.0, DUALSENSE.1);
+    let (xbox, _) = couch.sit(XBOX.0, XBOX.1);
+    couch.start();
+    couch.pads.set_led(0, 4, 5, 6);
+    couch.pads.set_motion(0, motion_type::GYRO, 250, None);
+    couch
+        .pads
+        .adaptive_triggers(0, 0x0C, 2, 2, &[7; 10], &[7; 10]);
+    assert!(couch.change(xbox));
+    assert!(couch.change(sense));
+    assert_eq!(couch.pads.asked.get()[0], players::Asked::default());
+    assert_eq!(
+        *couch.pads.trigger_memory.borrow(),
+        TriggerMemory::default()
+    );
+    couch.pads.removed(xbox);
+    // SAFETY: attached by sit.
+    unsafe { SDL_DetachVirtualJoystick(xbox) };
+    couch.here.retain(|at| *at != xbox);
+    let (back, _) = couch.sit(XBOX.0, XBOX.1);
+    couch.pads.announce_new(&mut couch.queue);
+    couch.pads.set_led(0, 4, 5, 6);
+    assert!(couch.change(back));
+    assert_eq!(couch.pads.asked.get()[0], players::Asked::default());
+}
+
+#[test]
+fn an_unidentified_pad_replaces_a_known_model_before_arrival() {
+    use rubylight_protocol::controller_identity::ControllerIdentity;
+    let mut couch = Couch::new(true);
+    couch.sit(0x057e, 0x2069);
+    let (other, _) = couch.sit(0, 0);
+    couch.start();
+    assert!(couch.change(other));
+    let mut packets = Vec::new();
+    couch.queue.drain(
+        Instant::now() + Duration::from_millis(50),
+        false,
+        &mut packets,
+    );
+    let mut identity = None;
+    for packet in packets {
+        if let Ok(i) = ControllerIdentity::decode(&packet.data)
+            && i.controller == 0
+        {
+            identity = Some((i.vendor, i.product));
+        }
+        if matches!(
+            Sent::read(&packet.data),
+            Some(Sent::Arrival { number: 0, .. })
+        ) {
+            assert_eq!(identity, Some((0, 0)));
+            return;
+        }
+    }
+    panic!("missing replacement");
+}
+
+#[test]
+fn reconnect_leaves_a_sleeping_players_place_open() {
+    let mut couch = Couch::new(true);
+    let (a, _) = couch.sit(XBOX.0, XBOX.1);
+    let (b, _) = couch.sit(DUALSENSE.0, DUALSENSE.1);
+    couch.start();
+    assert!(couch.change(b));
+    couch.pads.removed(b);
+    // SAFETY: attached by sit.
+    unsafe { SDL_DetachVirtualJoystick(b) };
+    couch.here.retain(|at| *at != b);
+    couch.pads.keep_players_for_reconnect();
+    couch.pads.reset();
+    couch.pads.configure(&Settings::default());
+    couch.start();
+    assert_eq!(couch.pads.active_mask(), 2);
+    let (back, _) = couch.sit(DUALSENSE.0, DUALSENSE.1);
+    assert_eq!(couch.numbers(), [(back.0, 0), (a.0, 1)]);
 }

@@ -69,10 +69,47 @@ public class PlayerOrderSheetTest {
             ActionSheet sheet = show(activity, "First", "Second", "Third");
             assertTrue(line(sheet, "Player 3: Third").getText().toString().contains("Make Player 1"));
             assertEquals("Player 1: First", line(sheet, "Player 1: First").getText().toString());
+            assertEquals("android.widget.TextView",
+                    line(sheet, "Player 1: First").createAccessibilityNodeInfo().getClassName().toString());
             line(sheet, "Player 3: Third").performClick();
             assertEquals(Arrays.asList("0 Third", "1 Second", "2 First"), players(activity));
             assertEquals("Player 1: Third\nPlayer 2: Second\nPlayer 3: First", PlayerOrderSheet.summary(activity).toString());
             sheet.dismiss();
+        }
+    }
+
+    @Test public void theOpenSheetFollowsHotplug() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            ActionSheet sheet = show(activity, "First", "Second");
+            ControllerPreparationTestSupport.addJoypad(activity, 4, "Third");
+            // Robolectric adds the device to the table without sending a device callback.
+            activity.sendBroadcast(new android.content.Intent(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            line(sheet, "Player 3: Third").performClick();
+            assertEquals("Player 1: Third", line(sheet, "Player 1: Third").getText().toString());
+            sheet.dismiss();
+        }
+    }
+
+    @Test public void theHeadingAndHelpNameTheFirstPhysicalPlayer() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            PreferenceManager.getDefaultSharedPreferences(activity).edit()
+                    .putBoolean("checkbox_multi_controller", true)
+                    .putBoolean("checkbox_show_onscreen_controls", true)
+                    .putBoolean("checkbox_onscreen_own_player", true).commit();
+            ActionSheet sheet = show(activity, "First", "Second");
+            assertEquals("Who is Player 2", PlayerOrderSheet.title(activity));
+            assertTrue(sheet.subtitle().getText().toString().contains("Player 2"));
+            assertEquals("Player 2: First", line(sheet, "Player 2: First").getText().toString());
+            sheet.dismiss();
+        }
+    }
+
+    @Test @Config(qualifiers = "ja") public void japaneseTitleUsesTheSamePunctuation() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            assertEquals("プレイヤー1は誰", PlayerOrderSheet.title(controller.get()));
         }
     }
 

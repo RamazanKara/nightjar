@@ -31,6 +31,8 @@ final class StreamMenuModulePage {
     interface Host {
         Options current();
 
+        void refresh();
+
         /** A card or row was chosen. */
         void choose(Entry entry);
 
@@ -206,7 +208,7 @@ final class StreamMenuModulePage {
     }
 
     private boolean playersMatch(Options o) {
-        if (players != null) return players.refresh();
+        if (players != null) return o.players != null && players.refresh();
         return o.players == null || o.players.rows().isEmpty();
     }
 
@@ -447,6 +449,8 @@ final class StreamMenuModulePage {
         }
         if (ControlCenterModel.CONTROLLER.equals(page.module) && o.players != null) {
             PlayerRows list = new PlayerRows(activity, o.players, new PlayerRows.Look() {
+                @Override public void rebuild() { host.refresh(); }
+
                 @Override public MaterialButton add(CharSequence title, CharSequence action) {
                     return view.addWideTile(R.drawable.ic_gamepad, title, action);
                 }

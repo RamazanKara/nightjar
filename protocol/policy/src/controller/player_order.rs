@@ -178,6 +178,11 @@ impl<K: Copy + PartialEq> Hello<K> {
     }
 }
 
+/// Guests and co-op players get a place from the host, even with multiple local pads.
+pub fn can_change(sends: bool, separate: bool, joined: bool, controllers_only: bool) -> bool {
+    sends && separate && !joined && !controllers_only
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,5 +376,14 @@ mod tests {
         assert_eq!(hello.focus(None, 21_000), None);
         assert_eq!(hello.focus(Some(2), 22_000), None);
         assert_eq!(hello.focus(Some(2), 22_000 + DWELL_MS), Some(2));
+    }
+
+    #[test]
+    fn player_order_is_only_for_a_stream_with_separate_local_places() {
+        assert!(can_change(true, true, false, false));
+        assert!(!can_change(false, true, false, false));
+        assert!(!can_change(true, false, false, false));
+        assert!(!can_change(true, true, true, false));
+        assert!(!can_change(true, true, false, true));
     }
 }

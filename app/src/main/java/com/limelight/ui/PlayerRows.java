@@ -20,6 +20,8 @@ public final class PlayerRows {
         MaterialButton add(CharSequence title, CharSequence action);
 
         void write(MaterialButton line, CharSequence title, CharSequence action);
+
+        void rebuild();
     }
 
     private final Context context;
@@ -63,6 +65,7 @@ public final class PlayerRows {
     private static void takePress(MaterialButton line, PlayerSource.Row row) {
         line.setFocusable(row.to >= 0);
         line.setClickable(row.to >= 0);
+        if (line instanceof ChoiceButton choice) choice.announceAsText(row.to < 0);
     }
 
     public int count() {
@@ -92,10 +95,13 @@ public final class PlayerRows {
         boolean focused = line.isFocused();
         // The line has the one that was Player 1 now, and that one stays still.
         forget(line);
-        source.change(id);
-        source.hello(id);
+        if (source.change(id)) source.hello(id);
+        if (!refresh()) {
+            look.rebuild();
+            return;
+        }
         // The first line can be pressed while Player 1 is away, and takes no focus from then on.
-        if (refresh() && focused && !line.isFocusable()) {
+        if (focused && !line.isFocusable()) {
             MaterialButton next = lines.get(1);
             next.requestFocus();
             forget(next);
@@ -112,7 +118,7 @@ public final class PlayerRows {
         if (!focused || place >= rows.size()) return;
         due = () -> {
             due = null;
-            if (line.isFocused() && place < rows.size()) source.hello(rows.get(place).id);
+            if (line.isAttachedToWindow() && line.isFocused() && place < rows.size()) source.hello(rows.get(place).id);
         };
         line.postDelayed(due, NightjarInputJni.playersHello()[0]);
     }

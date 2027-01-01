@@ -175,6 +175,8 @@ pub struct Gamepads {
     /// The gamepad slots this stream's host takes ([`InputQueue::max_controllers`]), set when a
     /// stream starts. None before one, which takes every slot.
     limit: Option<u8>,
+    /// A reconnect is still the same game, even during the gap between sessions.
+    keeping_players: bool,
     /// The stream's one notice for controllers past [`Self::limit`] has been shown.
     refused_notice_shown: bool,
     /// Controllers left closed while they are forwarded over USB to the host, with what matched
@@ -475,6 +477,7 @@ impl Gamepads {
             .collect();
         pads.extend(self.sc26.pad_entries());
         PadsView {
+            stream_players: None,
             pads,
             mappings: self.mappings.clone(),
             swap_face_buttons: self.swap_face_buttons,
@@ -1152,6 +1155,7 @@ impl Gamepads {
     /// Nightjar's own menu, but nothing of theirs is sent, and [`Self::refused_notice`] says why
     /// once.
     pub fn set_limit(&mut self, limit: u8) -> usize {
+        self.keeping_players = false;
         self.limit = Some(limit.clamp(1, MAX_PADS as u8));
         self.refused_notice_shown = false;
         self.assign_slots();

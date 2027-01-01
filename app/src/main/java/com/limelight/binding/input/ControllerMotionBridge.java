@@ -71,7 +71,10 @@ public final class ControllerMotionBridge {
     /** The pad's motion ends under the number it has; on the main thread. */
     void letGo(ControllerHandler.GenericControllerContext pad) {
         if (pad instanceof ControllerHandler.UsbDeviceContext) {
-            unregisterUsbDeviceMotion((ControllerHandler.UsbDeviceContext) pad);
+            ControllerHandler.UsbDeviceContext usb = (ControllerHandler.UsbDeviceContext) pad;
+            usb.device.setMotionEventState(MoonBridge.LI_MOTION_TYPE_ACCEL, (short) 0);
+            usb.device.setMotionEventState(MoonBridge.LI_MOTION_TYPE_GYRO, (short) 0);
+            unregisterUsbDeviceMotion(usb);
         } else {
             disableInputContextSensors((ControllerHandler.InputDeviceContext) pad, true);
         }

@@ -57,9 +57,11 @@ public class PlayerRowsTest {
             return rows;
         }
 
-        @Override public void change(int id) {
+        @Override public boolean change(int id) {
+            if (order.indexOf(id) <= 0 || order.size() < 2) return false;
             java.util.Collections.swap(order, order.indexOf(id), 0);
             asked.add("change " + id);
+            return true;
         }
 
         @Override public void hello(int id) { asked.add("hello " + id); }
@@ -93,6 +95,7 @@ public class PlayerRowsTest {
             assertEquals("Player 3: Pro Controller\nMake Player 1", third.getText().toString());
             assertEquals("only named", "Player 1: DualSense", first.getText().toString());
             assertFalse(first.isFocusable() || first.isClickable());
+            assertEquals("android.widget.TextView", first.createAccessibilityNodeInfo().getClassName().toString());
             assertEquals("all as high as each other", third.getHeight(), first.getHeight());
             third.requestFocusFromTouch();
             third.performClick();
@@ -102,6 +105,20 @@ public class PlayerRowsTest {
             assertEquals("Player 1: Pro Controller", first.getText().toString());
             assertEquals("Player 3: DualSense\nMake Player 1", third.getText().toString());
             assertTrue("the focus stays where it is", third.isFocused());
+            menu.sheet().dismiss();
+        }
+    }
+
+    @Test public void aStalePressDoesNotGreetAndRebuildsAfterAControllerLeft() throws Exception {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Couch couch = new Couch(1, 2, 3);
+            StreamMenu menu = show(controller.get(), couch);
+            MaterialButton third = line(menu, "Player 3:");
+            couch.order.remove(2);
+            third.performClick();
+            settle();
+            assertTrue(couch.asked.isEmpty());
+            assertNull(line(menu, "Player 3:"));
             menu.sheet().dismiss();
         }
     }

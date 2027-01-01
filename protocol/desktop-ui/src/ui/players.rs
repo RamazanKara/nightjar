@@ -77,7 +77,6 @@ impl Watch {
             }
             hello.pressed(stays, now);
             actions.push(PlayerAction::Change(id));
-            actions.push(PlayerAction::Hello(id));
         } else {
             let due = hello.focus(self.focused.map(|(place, _)| place), now);
             let controller = due.and(self.focused).map(|(_, id)| id);

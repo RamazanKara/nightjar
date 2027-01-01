@@ -62,13 +62,13 @@ fn a_press_makes_player_1_and_the_focus_stays_where_it_is() {
     page.at(0.1, &[1, 2, 3], false);
     assert_eq!(
         page.at(0.2, &[1, 2, 3], true),
-        [PlayerAction::Change(3), PlayerAction::Hello(3)]
+        [PlayerAction::Change(3)]
     );
     // The line has the one that was Player 1 now. It didn't get the focus, so it stays still.
     assert_eq!(page.at(5.0, &[3, 2, 1], false), []);
     assert_eq!(
         page.at(5.1, &[3, 2, 1], true),
-        [PlayerAction::Change(1), PlayerAction::Hello(1)]
+        [PlayerAction::Change(1)]
     );
 }
 

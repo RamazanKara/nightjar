@@ -25,8 +25,8 @@ public interface PlayerSource {
     /** Empty while there is nobody to change with. */
     List<Row> rows();
 
-    /** This controller changes places as its row says. */
-    void change(int id);
+    /** True only when this controller changed places as its row says. */
+    boolean change(int id);
 
     /** This controller vibrates for a moment, and no other. */
     void hello(int id);

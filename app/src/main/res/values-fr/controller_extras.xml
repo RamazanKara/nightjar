@@ -76,8 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android ne peut pas faire vibrer cette manette. Nightjar essaie de le faire pendant que vous jouez.</string>
     <string name="wired_xbox_rumble_note_off">Android ne peut pas faire vibrer cette manette. Nightjar le peut peut-être pendant que vous jouez.</string>
     <string name="wired_xbox_rumble_note_always">Android ne peut pas faire vibrer cette manette. Pour que Nightjar s’en charge, activez « %1$s » dans les paramètres, puis reconnectez la manette.</string>
-    <string name="title_controller_players">Qui est le joueur 1</string>
-    <string name="controller_players_help">Valable jusqu’à la fermeture de Nightjar. Le nouveau joueur 1 vibre brièvement.</string>
+    <string name="title_controller_players">Qui est le joueur %1$d</string>
+    <string name="controller_players_help">Valable jusqu’à la fermeture de Nightjar. Le nouveau joueur %1$d vibre brièvement.</string>
     <string name="controller_player_line">Joueur %1$d : %2$s</string>
     <string name="controller_player_first">Passer joueur %1$d</string>
 </resources>

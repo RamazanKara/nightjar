@@ -76,8 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android는 이 컨트롤러를 진동시킬 수 없습니다. 플레이하는 동안 Nightjar가 시도합니다.</string>
     <string name="wired_xbox_rumble_note_off">Android는 이 컨트롤러를 진동시킬 수 없습니다. 플레이하는 동안 Nightjar가 대신할 수 있을지도 모릅니다.</string>
     <string name="wired_xbox_rumble_note_always">Android는 이 컨트롤러를 진동시킬 수 없습니다. Nightjar가 대신하게 하려면 설정에서 ‘%1$s’을(를) 켜고 컨트롤러를 다시 연결하세요.</string>
-    <string name="title_controller_players">플레이어 1은 누구</string>
-    <string name="controller_players_help">Nightjar를 닫을 때까지 유지됩니다. 새 플레이어 1이 짧게 진동합니다.</string>
+    <string name="title_controller_players">플레이어 %1$d은 누구</string>
+    <string name="controller_players_help">Nightjar를 닫을 때까지 유지됩니다. 새 플레이어 %1$d이 짧게 진동합니다.</string>
     <string name="controller_player_line">플레이어 %1$d: %2$s</string>
     <string name="controller_player_first">플레이어 %1$d로 지정</string>
 </resources>

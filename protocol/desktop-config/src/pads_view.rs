@@ -166,6 +166,8 @@ impl PadEntry {
 #[derive(Clone, Debug, Default)]
 pub struct PadsView {
     pub pads: Vec<PadEntry>,
+    /// During play, the exact list the stream menu allows, including an empty one.
+    pub stream_players: Option<Vec<PlayerRow>>,
     pub mappings: BTreeMap<String, Mapping>,
     pub swap_face_buttons: bool,
 }

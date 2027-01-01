@@ -7,7 +7,6 @@ import android.view.InputDevice;
 
 import com.limelight.LimeLog;
 import com.limelight.binding.usb.UsbForwarding;
-import com.limelight.nvstream.http.HostCapabilities;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.nvstream.jni.NightjarInputJni;
 
@@ -88,6 +87,17 @@ final class ControllerPlayers implements PlayerSource {
             if (!sticks && (ControllerDeviceClassifier.isAssociatedJoystick(device, InputDevice.getDevice(id + 1))
                     || ControllerDeviceClassifier.isAssociatedJoystick(device, InputDevice.getDevice(id - 1)))) continue;
             out.add(device);
+        }
+        // Two Joy-Cons are one controller, as in ControllerDeviceClassifier's count.
+        java.util.Map<Integer, JoyConPairing.Side> sides = new java.util.HashMap<>();
+        for (InputDevice pad : out) {
+            JoyConPairing.Side side = JoyConPairing.sideFor(pad.getVendorId(), pad.getProductId());
+            if (side != null) sides.put(pad.getId(), side);
+        }
+        if (!sides.isEmpty()) {
+            JoyConPairing pairing = new JoyConPairing();
+            pairing.update(sides);
+            out.removeIf(pad -> sides.get(pad.getId()) == JoyConPairing.Side.RIGHT && pairing.isPaired(pad.getId()));
         }
         return out;
     }
@@ -192,13 +202,14 @@ final class ControllerPlayers implements PlayerSource {
     }
 
     /** What the PC makes of the pads on a number: {type, capabilities}, null without one that was announced. */
-    private int[] kind(List<ControllerHandler.GenericControllerContext> pads) {
+    private int[] kind(List<ControllerHandler.GenericControllerContext> pads, boolean moved) {
         for (ControllerHandler.GenericControllerContext pad : pads) {
             if (pad instanceof ControllerHandler.UsbDeviceContext) {
                 ControllerHandler.UsbDeviceContext usb = (ControllerHandler.UsbDeviceContext) pad;
                 return new int[] {usb.arrivalType(), usb.capabilities()};
             }
             ControllerHandler.InputDeviceContext context = (ControllerHandler.InputDeviceContext) pad;
+            if (moved && context.inputDevice != null) return handler.lifecycle.describeInputDevice(context);
             return new int[] {context.reportedType, context.reportedCapabilities};
         }
         return null;
@@ -214,45 +225,47 @@ final class ControllerPlayers implements PlayerSource {
      * one after the other, so a game never sees both gone at once.
      */
     @Override
-    public void change(int id) {
+    public boolean change(int id) {
         synchronized (handler) {
             TreeMap<Short, ControllerHandler.GenericControllerContext> holders = holders();
             ControllerHandler.GenericControllerContext chosen = find(holders.values(), id);
-            if (chosen == null) return;
+            if (chosen == null || holders.size() < 2) return false;
             short from = chosen.controllerNumber;
             short to = (short) NightjarInputJni.playersChange(from, handler.deviceFallbackSlot);
-            if (to < 0) return;
+            if (to < 0) return false;
             LimeLog.info("Controllers " + from + " and " + to + " change places");
 
             List<ControllerHandler.GenericControllerContext> ours = padsOn(from), theirs = padsOn(to);
-            int[] oursKind = kind(ours), theirsKind = kind(theirs);
+            int[] oursKind = kind(ours, false), theirsKind = kind(theirs, false);
+            boolean litFrom = handler.usb.lit(from), litTo = handler.usb.lit(to);
             short[][] levels = {handler.rumble.still(from), handler.rumble.still(to)};
             for (short number : new short[] {from, to}) handler.usb.still(number);
             for (List<ControllerHandler.GenericControllerContext> pads : java.util.Arrays.asList(ours, theirs)) {
                 for (ControllerHandler.GenericControllerContext pad : pads) {
-                    handler.gamepad.letGo(pad);
+                    if (pad instanceof ControllerHandler.UsbDeviceContext usb) usb.changingPlayer = true;
                     handler.motion.letGo(pad);
+                    handler.gamepad.letGo(pad);
                 }
             }
             if (from == 0 || to == 0) handler.steamPadTouchX = Float.NaN;
             handler.slots.exchange(ours, from, theirs, to);
 
-            boolean same = sameKind(oursKind, theirsKind);
-            announce(from, theirs, same, levels[0]);
-            announce(to, ours, same, levels[1]);
-            handler.usb.giveBack(from, to);
+            handler.usb.exchangeCompanions(from, to);
+            announce(from, theirs, sameKind(oursKind, kind(theirs, true)), levels[0]);
+            announce(to, ours, sameKind(theirsKind, kind(ours, true)), levels[1]);
+            handler.usb.giveBack(from, to, litFrom, litTo);
             remember();
             handler.notifySlotTopologyChanged();
+            return true;
         }
     }
 
     /** The number's new controller goes to the PC, and takes over what the PC asked of the number. */
     private void announce(short number, List<ControllerHandler.GenericControllerContext> pads, boolean same, short[] levels) {
-        boolean replaces = handler.conn.getHostDetails().caps.has(HostCapabilities.Feature.CONTROLLER_PREPARATION);
         boolean live = handler.connectionStarted && handler.conn.canSendControllerInput();
         short mask = handler.getActiveControllerMask();
         // A PC that keeps the controller it made for a number has to take it away first when the new one is another kind.
-        if (live && (pads.isEmpty() || (!same && !replaces))) {
+        if (live && (pads.isEmpty() || (!same && handler.conn.playersNeedUnplug()))) {
             handler.gamepad.sendNeutral(number, (short) (mask & ~(1 << number)));
         }
         if (!same) {
@@ -263,6 +276,9 @@ final class ControllerPlayers implements PlayerSource {
         if (live) {
             for (ControllerHandler.GenericControllerContext pad : pads) pad.sendControllerArrival();
             handler.sendControllerInputPacket(pads.get(0));
+        }
+        for (ControllerHandler.GenericControllerContext pad : pads) {
+            if (pad instanceof ControllerHandler.UsbDeviceContext usb) usb.changingPlayer = false;
         }
         handler.motion.askAgain(number);
         if (same) handler.rumble.play(number, levels);

@@ -215,10 +215,14 @@ impl<'a> App<'a> {
     /// Restores the launcher's global controller settings (undoing any per-PC/per-game override
     /// applied while launching or streaming) and refreshes the UI's controller view.
     pub(super) fn restore_pads(&mut self) {
+        self.restore_pad_settings(false);
+    }
+
+    pub(super) fn restore_pad_settings(&mut self, reconnecting: bool) {
         self.pads.set_layers(Default::default());
         self.pads.configure(&self.launcher.settings);
         if self.running.is_none() {
-            self.pads.line_up(self.sdl);
+            self.pads.line_up(self.sdl, reconnecting);
         }
         self.pads_view = self.pads.view();
     }
@@ -420,7 +424,7 @@ impl<'a> App<'a> {
             sdl::CONTROLLERDEVICEADDED => {
                 if let Some((name, instance_id)) = self.pads.added(self.sdl, e.controller_which()) {
                     if self.running.is_none() {
-                        self.pads.line_up(self.sdl);
+                        self.pads.line_up(self.sdl, self.connecting.is_some());
                     }
                     if let Some(number) = self.pads.number_of(instance_id) {
                         self.pads.show_number(self.sdl, number);
@@ -443,7 +447,7 @@ impl<'a> App<'a> {
                 }
                 if let Some(number) = self.pads.removed(self.sdl, which) {
                     if self.running.is_none() {
-                        self.pads.line_up(self.sdl);
+                        self.pads.line_up(self.sdl, self.connecting.is_some());
                     }
                     self.pads_view = self.pads.view();
                     self.controllers_changed();
@@ -635,8 +639,23 @@ impl<'a> App<'a> {
         }
     }
 
+    pub(super) fn can_change_players(&self) -> bool {
+        self.running.as_ref().is_none_or(|running| {
+            nightjar_policy::controller::player_order::can_change(
+                running.role != nightjar_policy::http::AppRole::RemoteMonitor,
+                self.pads.separate_players(),
+                self.running_launch
+                    .is_some_and(|spec| spec.intent.join_running),
+                running.controllers_only,
+            )
+        })
+    }
+
     /// The list of players asks for a controller's short rumble, or for its new place.
     pub(super) fn player_action(&mut self, action: PlayerAction) {
+        if !self.can_change_players() {
+            return;
+        }
         match action {
             PlayerAction::Hello(id) => self.pads.say_hello(self.sdl, id),
             PlayerAction::Change(id) => {
@@ -649,6 +668,7 @@ impl<'a> App<'a> {
                     None => pads.exchange(both),
                 }
                 pads.settle(self.sdl, both);
+                pads.say_hello(self.sdl, id);
                 self.pads_view = self.pads.view();
                 self.dirty = true;
             }

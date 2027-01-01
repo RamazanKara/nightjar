@@ -16,10 +16,14 @@ pub(super) struct Asked {
 }
 
 impl Pads {
+    pub fn separate_players(&self) -> bool {
+        self.controllers == Controllers::PlayerEach
+    }
+
     /// The controllers in the players' order, for a list where a press changes it. Empty with one
     /// controller, and unless every controller is a player of its own.
     pub fn player_rows(&self) -> Vec<PlayerRow> {
-        if self.controllers != Controllers::PlayerEach {
+        if !self.separate_players() {
             return Vec::new();
         }
         player_rows(
@@ -69,9 +73,11 @@ impl Pads {
         // One after the other, so the game never misses both controllers at once.
         for (number, before) in both.into_iter().zip(before) {
             let after = self.plugged_at(number);
-            // A number nobody has any more, or a host that keeps the type it plugged first.
+            if before != after {
+                self.asked[usize::from(number)] = Asked::default();
+            }
             if after.is_none()
-                || before.is_some() && after != before && !queue.replaces_controllers()
+                || before.is_some() && after != before && queue.needs_controller_unplug()
             {
                 let without = mask & !(1 << number);
                 let _ = queue.send_controller(number.into(), without, 0, 0, 0, (0, 0), (0, 0));
@@ -117,15 +123,16 @@ impl Pads {
 
     /// Outside a stream the chosen order closes up: Player 1 is there even when the one who was it
     /// is off.
-    pub fn line_up(&mut self, sdl: &Sdl) {
-        for number in self.close_up() {
+    pub fn line_up(&mut self, sdl: &Sdl, reconnecting: bool) {
+        for number in self.close_up(reconnecting) {
             self.show_number(sdl, number);
         }
     }
 
     /// [`Self::line_up`] without the lights; the numbers that have another controller now.
-    pub(super) fn close_up(&mut self) -> Vec<u8> {
-        if self.controllers != Controllers::PlayerEach || !self.order.is_chosen() {
+    pub(super) fn close_up(&mut self, reconnecting: bool) -> Vec<u8> {
+        // A reconnect continues the same game, including places left open for sleeping pads.
+        if reconnecting || !self.separate_players() || !self.order.is_chosen() {
             return Vec::new();
         }
         let mut seats: Vec<_> = (self.pads.iter())

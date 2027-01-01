@@ -705,3 +705,24 @@ fn controller_updates_stay_ordered_behind_same_slot_trackpad_release() {
         [Input::Controller { sticks: [6000, 0, 0, 0], .. }]
     ));
 }
+
+#[test]
+fn an_unknown_controller_only_clears_a_known_live_identity_once() {
+    let mut q = queue(&sunshine());
+    q.set_controller_identity(true);
+    let mut out = Vec::new();
+    for vendor in [0, 0x057e, 0, 0, 0x054c] {
+        q.send_controller_identity(0, vendor, 0).unwrap();
+    }
+    q.send_controller(0, 0, 0, 0, 0, (0, 0), (0, 0)).unwrap();
+    q.send_controller_identity(0, 0, 0).unwrap();
+    q.poll(Instant::now(), false, &mut out);
+    let vendors: Vec<_> = out
+        .iter()
+        .filter_map(|p| match classify(&p.data) {
+            Sent::Identity(id) => Some(id.vendor),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(vendors, [0x057e, 0, 0x054c]);
+}

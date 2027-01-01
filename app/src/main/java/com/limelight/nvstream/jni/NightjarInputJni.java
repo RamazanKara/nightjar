@@ -198,6 +198,10 @@ public final class NightjarInputJni {
     /** Whether the player changed the order since the app started. */
     public static native boolean playersChosen();
 
+    public static native boolean playersAllowed(boolean sends, boolean separate, boolean joined, boolean controllersOnly);
+
+    public static native boolean playersNeedUnplug(String appVersion);
+
     /** The connected controllers have these numbers now. */
     public static native void playersChoose(String[] models, String[] units, int[] numbers);
 

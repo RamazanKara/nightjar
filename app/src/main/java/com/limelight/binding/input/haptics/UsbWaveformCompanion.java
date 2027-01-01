@@ -433,11 +433,14 @@ public final class UsbWaveformCompanion extends UsbHapticsCompanion<UsbWaveformS
             return;
         }
 
-        // Reuse an operational companion if still on the same slot.
-        if (existing != null && existing.sink.isOperational() && existing.playerSlot == slot) {
+        // A player swap has already moved the output. Keep its USB interface open.
+        if (existing != null && existing.sink.isOperational()
+                && (existing.playerSlot == slot || (controllerHandler != null
+                && controllerHandler.companionWaveformSlot(existing.sink) == slot))) {
             synchronized (stateLock) {
-                if (stopped) {
-                    return;
+                if (stopped || activeCompanions.get(key) != existing) return;
+                if (existing.playerSlot != slot) {
+                    activeCompanions.put(key, new CompanionBinding(existing.token, slot, existing.sink));
                 }
                 registerOrUpdateRouteLocked(
                         candidate,
@@ -480,7 +483,8 @@ public final class UsbWaveformCompanion extends UsbHapticsCompanion<UsbWaveformS
             }
             sink.setOnPlaybackChanged(active -> {
                 if (controllerHandler != null) {
-                    controllerHandler.setHardwareWaveformActive(slot, active);
+                    short current = controllerHandler.companionWaveformSlot(sink);
+                    if (current >= 0) controllerHandler.setHardwareWaveformActive(current, active);
                 }
                 catalog.updateActivity(key, token, active, sink.isTesting());
                 notifyChanged();
@@ -546,7 +550,6 @@ public final class UsbWaveformCompanion extends UsbHapticsCompanion<UsbWaveformS
 
     private void unregister(short slot, UsbWaveformSink sink) {
         controllerHandler.unregisterCompanionWaveformSink(slot, sink);
-        controllerHandler.setHardwareWaveformActive(slot, false);
         if (sink instanceof UsbRumbleSink) {
             controllerHandler.unregisterCompanionRumbleSink(slot, (UsbRumbleSink) sink);
         }
@@ -576,6 +579,7 @@ public final class UsbWaveformCompanion extends UsbHapticsCompanion<UsbWaveformS
             CompanionBinding cur = activeCompanions.get(key);
             if (cur != null && cur.sink == failedSink && cur.token == token) {
                 activeCompanions.remove(key);
+                slot = cur.playerSlot;
                 removed = true;
             }
         }

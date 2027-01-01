@@ -668,7 +668,7 @@ impl Host<'_> {
                 self.privacy_curtain.error.as_deref(),
             ),
             // Which controller is which player. A guest's number is the PC's to give.
-            Module::Controller if !self.s.plan.join && self.s.sends_controllers() => {
+            Module::Controller if self.s.can_change_players() => {
                 let rows = self.pads.player_rows();
                 if rows.is_empty() {
                     for line in &self.pads.player_lines() {

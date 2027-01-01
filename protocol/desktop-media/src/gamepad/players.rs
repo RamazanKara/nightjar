@@ -41,6 +41,18 @@ pub(super) fn who(handle: *mut SDL_Gamepad, key: &str) -> Who {
 }
 
 impl Gamepads {
+    /// Keep a sleeping controller's place until we know whether the game comes back.
+    pub fn keep_players_for_reconnect(&mut self) {
+        self.keeping_players = true;
+    }
+
+    /// The reconnect was cancelled or failed. A new game starts without gaps.
+    pub fn back_in_launcher(&mut self) {
+        if std::mem::take(&mut self.keeping_players) {
+            self.assign_slots();
+        }
+    }
+
     /// The controllers in the players' order, for a list where a press changes it. Empty with one
     /// controller, and with "Controllers" One player, where there is nothing to change.
     pub fn player_rows(&self) -> Vec<PlayerRow> {
@@ -74,11 +86,15 @@ impl Gamepads {
     /// ([`nightjar_policy::controller::player_order::change`]). During a stream the PC has both let go first, and then knows them
     /// by their new numbers. False when nothing changed.
     pub fn change_player(&mut self, id: u32, input: Option<&InputHandle>) -> bool {
-        self.change_player_with(id, input, |f| {
+        let changed = self.change_player_with(id, input, |f| {
             if let Some(handle) = input {
                 handle.input(f);
             }
-        })
+        });
+        if changed {
+            self.say_hello(id);
+        }
+        changed
     }
 
     pub(super) fn change_player_with(
@@ -145,9 +161,12 @@ impl Gamepads {
         // One after the other, so the game never misses both controllers at once.
         for (number, before) in both.into_iter().zip(before) {
             let after = self.arrival_at(number);
-            // A number nobody has any more, or a host that keeps the type it plugged first.
+            if before != after {
+                self.remember(number.into(), |asked| *asked = Asked::default());
+                self.trigger_memory.borrow_mut().forget(number);
+            }
             let gone = after.is_none()
-                || before.is_some() && after != before && !queue.replaces_controllers();
+                || before.is_some() && after != before && queue.needs_controller_unplug();
             if gone {
                 let without = mask & !(1 << number);
                 let _ = queue.send_controller(number.into(), without, 0, 0, 0, (0, 0), (0, 0));
@@ -218,7 +237,11 @@ impl Gamepads {
     /// Before a stream the chosen order closes up: Player 1 is there even when the one who was it
     /// is off.
     pub(super) fn line_up(&mut self) {
-        if self.limit.is_some() || self.one_player || !self.order.is_chosen() {
+        if self.keeping_players
+            || self.limit.is_some()
+            || self.one_player
+            || !self.order.is_chosen()
+        {
             return;
         }
         let seats = self.seats();
