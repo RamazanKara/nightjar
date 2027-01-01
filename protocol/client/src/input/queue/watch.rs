@@ -6,7 +6,7 @@ use std::ops::Deref;
 use std::time::{Duration, Instant};
 
 use super::{Entry, Pending};
-use crate::input::packets::InputEvent;
+use crate::input::event::InputEvent;
 
 /// Input this old when it leaves is late: a player feels it, and no batching waits as long.
 pub const LATE_INPUT: Duration = Duration::from_millis(50);

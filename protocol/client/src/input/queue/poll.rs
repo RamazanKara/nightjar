@@ -2,54 +2,18 @@
 
 use std::time::Instant;
 
-use rubylight_protocol::direct_input::FLAG_ADDITIVE;
-
 use super::{
-    entry_channel, entry_kind, is_controller_setup_for, is_controller_touch_barrier_for,
-    is_mouse_entry, Entry, InputBatch, InputKind, InputPacket, InputQueue, InputSink, Pending,
-    TEXT_SETTLE,
+    Entry, InputEncoder, InputKind, InputTransport, Pending, Queue, TEXT_SETTLE, entry_channel,
+    entry_kind, is_controller_setup_for, is_controller_touch_barrier_for, is_mouse_entry,
 };
-use crate::control::wire::Delivery;
-use crate::input::packets::{motion_type, touch_event, InputEvent};
+use crate::input::event::Delivery;
+use crate::input::event::{InputEvent, motion_type, touch_event};
 
-impl InputQueue {
-    /// Takes what is ready to send into `out`. `contact_lost` is the driver's view that the
-    /// host has been silent through a network grace period. Returns when to call again for
-    /// input waiting on a batching interval or the text settle time.
-    pub fn poll(
-        &mut self,
-        now: Instant,
-        contact_lost: bool,
-        out: &mut Vec<InputPacket>,
-    ) -> Option<Instant> {
-        self.poll_inner(now, contact_lost, false, false, out).0
-    }
+#[cfg(test)]
+use crate::input::InputQueue;
 
-    /// Takes everything without waiting for batching intervals, as the C drains its queue
-    /// when input stops.
-    pub fn drain(&mut self, now: Instant, contact_lost: bool, out: &mut Vec<InputPacket>) {
-        self.poll_inner(now, contact_lost, true, false, out);
-    }
-
-    /// Polls into `out` while optionally holding ENet-reliable entries back when ENet's reliable
-    /// congestion window is full, without stalling Direct-UDP or unreliable/unsequenced entries.
-    /// Returns `(next_wake, waited_for_window)`.
-    pub(crate) fn poll_batch_with_window(
-        &mut self,
-        now: Instant,
-        contact_lost: bool,
-        hold_reliable: bool,
-        out: &mut InputBatch,
-    ) -> (Option<Instant>, bool) {
-        self.poll_inner(now, contact_lost, false, hold_reliable, out)
-    }
-
-    /// Allocation-free drain into a reusable flat [`InputBatch`], for the control driver teardown.
-    pub(crate) fn drain_batch(&mut self, now: Instant, contact_lost: bool, out: &mut InputBatch) {
-        self.poll_inner(now, contact_lost, true, false, out);
-    }
-
-    fn poll_inner<S: InputSink>(
+impl<T: InputTransport> Queue<T> {
+    pub fn poll_into<S: InputEncoder<T>>(
         &mut self,
         now: Instant,
         contact_lost: bool,
@@ -59,7 +23,7 @@ impl InputQueue {
     ) -> (Option<Instant>, bool) {
         self.mouse_timer_armed = false;
         let hold_reliable =
-            hold_reliable && !force && !contact_lost && !self.repeat_carries_events();
+            hold_reliable && !force && !contact_lost && !self.transport.carries_events();
         let mut waited_for_window = false;
         if self.holding && !contact_lost {
             if hold_reliable {
@@ -132,9 +96,10 @@ impl InputQueue {
                             continue;
                         }
                         Entry::Motion { number, kind } => {
-                            let sensor = &self.sensors[usize::from(*number)][usize::from(*kind - 1)];
-                            let is_gyro_park = *kind == motion_type::GYRO
-                                && sensor.xyz == [0.0, 0.0, 0.0];
+                            let sensor =
+                                &self.sensors[usize::from(*number)][usize::from(*kind - 1)];
+                            let is_gyro_park =
+                                *kind == motion_type::GYRO && sensor.xyz == [0.0, 0.0, 0.0];
                             if is_gyro_park {
                                 waited_for_window = true;
                                 index += 1;
@@ -147,17 +112,15 @@ impl InputQueue {
                             continue;
                         }
                         Entry::RelativeMouse(_) => {
-                            let use_direct = !self.holding && self.direct_input.is_some();
-                            if !use_direct
-                                || self.entries.iter().take(index).any(is_mouse_entry)
-                            {
+                            let use_direct = !self.holding && self.transport.has_direct();
+                            if !use_direct || self.entries.iter().take(index).any(is_mouse_entry) {
                                 waited_for_window = true;
                                 index += 1;
                                 continue;
                             }
                         }
                         Entry::AbsoluteMouse(_) => {
-                            let use_direct = !self.holding && self.direct_input.is_some();
+                            let use_direct = !self.holding && self.transport.has_direct();
                             let blocked_before =
                                 self.entries.iter().take(index).any(is_mouse_entry);
                             let blocked_after =
@@ -210,7 +173,13 @@ impl InputQueue {
                         self.last_mouse.map(|t| t + motion_interval)
                     }
                     Entry::Event(Pending {
-                        event: InputEvent::Pen { event, tool, buttons, .. },
+                        event:
+                            InputEvent::Pen {
+                                event,
+                                tool,
+                                buttons,
+                                ..
+                            },
                         ..
                     }) if touch_event::is_batchable(*event)
                         && !self.has_non_collapsible_pen_after(index, *event, *tool, *buttons) =>
@@ -237,7 +206,12 @@ impl InputQueue {
             let made = entry_kind(&entry);
             match entry {
                 Entry::Event(mut pending) => {
-                    if let InputEvent::Pen { event, tool, buttons, .. } = pending.event
+                    if let InputEvent::Pen {
+                        event,
+                        tool,
+                        buttons,
+                        ..
+                    } = pending.event
                         && touch_event::is_batchable(event)
                     {
                         pending = self.collapse_pen(index, pending, event, tool, buttons);
@@ -278,11 +252,11 @@ impl InputQueue {
                     let split = |remaining: i32| {
                         remaining.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
                     };
-                    let use_direct = !contact_lost && !self.holding && self.direct_input.is_some();
+                    let use_direct = !contact_lost && !self.holding && self.transport.has_direct();
                     while (x, y) != (0, 0) {
                         let (dx, dy) = (split(x), split(y));
                         let event = InputEvent::MouseMove { dx, dy };
-                        if !(use_direct && self.try_send_direct(&event, FLAG_ADDITIVE)) {
+                        if !(use_direct && self.try_send_direct(&event)) {
                             if hold_reliable {
                                 break;
                             }
@@ -308,12 +282,12 @@ impl InputQueue {
                         width: width.wrapping_sub(1),
                         height: height.wrapping_sub(1),
                     };
-                    let use_direct = !contact_lost && !self.holding && self.direct_input.is_some();
+                    let use_direct = !contact_lost && !self.holding && self.transport.has_direct();
                     let has_later_mouse = self.entries.iter().skip(index).any(is_mouse_entry);
                     if use_direct && !has_later_mouse {
                         // Keep continuous coalesced absolute motion on Direct UDP so it stays on
                         // one ordered channel instead of interleaving ENet and Direct UDP.
-                        if self.try_send_direct(&event, 0) {
+                        if self.try_send_direct(&event) {
                             self.last_mouse = Some(now);
                         } else if hold_reliable {
                             self.entries.insert(index, entry, since);
@@ -329,8 +303,8 @@ impl InputQueue {
                         // on ENet and also advance the Direct-UDP MousePos watermark so any delayed
                         // earlier direct move cannot snap the cursor back.
                         // A numbered position needs no such mark.
-                        if use_direct && self.repeat.is_none() {
-                            let _ = self.try_send_direct(&event, 0);
+                        if use_direct && !self.transport.repeats() {
+                            let _ = self.try_send_direct(&event);
                         }
                         self.last_mouse = Some(now);
                         self.emit(Pending::new(event), made, contact_lost, out);
@@ -356,7 +330,7 @@ impl InputQueue {
                     };
                     self.emit(
                         Pending {
-                            channel: event.channel(),
+                            channel: event.group(),
                             delivery,
                             event,
                         },
@@ -453,7 +427,7 @@ impl InputQueue {
         pending
     }
 
-    fn emit<S: InputSink>(
+    fn emit<S: InputEncoder<T>>(
         &mut self,
         pending: Pending,
         kind: Option<InputKind>,
@@ -470,7 +444,7 @@ impl InputQueue {
 
 /// Counts a packet that goes on the wire for Frame Warp: relative mouse motion and controller
 /// state, exactly as sent.
-pub(super) fn note_sent(frame_warp: Option<&crate::frame_warp::FrameWarp>, event: &InputEvent) {
+pub(crate) fn note_sent(frame_warp: Option<&crate::frame_warp::FrameWarp>, event: &InputEvent) {
     let Some(frame_warp) = frame_warp else { return };
     match *event {
         InputEvent::MouseMove { dx, dy } => frame_warp.note_mouse(dx, dy),
@@ -514,7 +488,7 @@ pub(super) fn code_points(text: &[u8]) -> Vec<&[u8]> {
 mod tests {
     use super::*;
     use crate::control::negotiation::HostCapabilities;
-    use crate::input::packets::mouse_button;
+    use crate::input::event::mouse_button;
 
     #[test]
     fn mouse_button_waits_behind_settling_text() {

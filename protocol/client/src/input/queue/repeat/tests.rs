@@ -16,7 +16,7 @@ use rubylight_wire::input::{Input, decode};
 use super::*;
 use crate::control::driver::direct_input::DirectInputSender;
 use crate::control::negotiation::{HostCapabilities, encryption, feature};
-use crate::input::InputPacket;
+use crate::input::{InputPacket, InputQueue};
 use crate::input::packets::{mouse_button, touch_event};
 
 struct Pc {
@@ -313,7 +313,7 @@ fn an_idle_pad_repeats_its_release_until_confirmed_then_only_refreshes() {
     assert!(pc.nothing_more());
     // At the refresh deadline, only a new report from the pad can send a packet.
     let now = Instant::now();
-    q.repeat.as_mut().unwrap().next_idle[0] = now;
+    q.transport.repeat.as_mut().unwrap().next_idle[0] = now;
     assert_eq!(q.poll_repeat(now + Duration::from_secs(1), true), None);
     send_pad(&mut q, 0, 0);
     assert_eq!(pc.direct(pc.next().unwrap()), [pad(0, 0)]);
@@ -345,7 +345,7 @@ fn an_idle_pad_still_carries_lost_mouse_motion_before_the_timer() {
     q.send_mouse_move(7, -3).unwrap();
     recover(&mut q, &[Input::Relative { x: 7, y: -3 }]);
     // Continuous mouse activity cannot prevent a due refresh either.
-    q.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
+    q.transport.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
     q.send_mouse_position(100, 50, 1920, 1080).unwrap();
     recover(
         &mut q,
@@ -391,13 +391,13 @@ fn an_optional_idle_refresh_cannot_displace_a_retry_from_a_full_datagram() {
     let warp = crate::frame_warp::FrameWarp::new(Some(0), 64);
     q.set_frame_warp(Some(warp.clone()));
     let before = warp.input_seq();
-    q.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
+    q.transport.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
     send_pad(&mut q, 0, 0);
     let (seq, body) = pc.next().unwrap();
     assert_eq!(body, full);
     assert_eq!(warp.input_seq(), before, "the pad did not fit");
     q.repeat_confirmed(seq);
-    q.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
+    q.transport.repeat.as_mut().unwrap().next_idle[0] = Instant::now();
     send_pad(&mut q, 0, 0);
     assert_eq!(warp.input_seq(), before + 1, "the pad was sent");
 }
@@ -423,7 +423,7 @@ fn an_idle_pad_still_reports_on_reconnect_and_rearrival() {
     q.poll(Instant::now(), false, &mut out);
     assert_eq!(pc.enet(&out).last(), Some(&pad(0, 0)));
     out.clear();
-    q.direct_input.as_ref().unwrap().clear();
+    q.transport.direct_input.as_ref().unwrap().clear();
     send_pad(&mut q, 0, 0);
     q.poll(Instant::now(), false, &mut out);
     assert_eq!(pc.enet(&out), [pad(0, 0)]);

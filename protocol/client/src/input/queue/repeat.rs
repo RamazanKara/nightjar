@@ -5,10 +5,10 @@
 use std::time::{Duration, Instant};
 
 use rubylight_protocol::direct_input::{FLAG_REPEAT, StreamKey};
-use rubylight_protocol::input_repeat::{Sender, trigger_pulled};
+use rubylight_protocol::input_repeat::Sender;
 
-use super::poll::note_sent;
-use super::{InputQueue, InputSink};
+use super::encoder::{InputSink, Moonlight};
+use crate::input::queue::note_sent;
 use crate::control::wire::{Delivery, channel};
 use crate::input::packets::{InputEvent, MAX_CONTROLLERS};
 
@@ -67,22 +67,6 @@ impl Repeat {
     }
 }
 
-/// The bits [`InputQueue::send_controller`] adds to a controller's axes for pulled triggers,
-/// above its four for axes away from neutral.
-pub(super) const TRIGGER_BITS: u8 = 0x30;
-
-/// Those bits for the triggers' values now, after `before`.
-pub(super) fn trigger_bits(before: u8, left: u8, right: u8) -> u8 {
-    let bit = |value, bit: u8| {
-        if trigger_pulled(value, before & bit != 0) {
-            bit
-        } else {
-            0
-        }
-    };
-    bit(left, 0x10) | bit(right, 0x20)
-}
-
 /// Whether the events of `channel` are numbered. Screen touch, pen and laptop touchpad are not:
 /// their moves are many and travel over ENet, and an event must not overtake them.
 fn is_numbered(channel: u8) -> bool {
@@ -92,13 +76,8 @@ fn is_numbered(channel: u8) -> bool {
         || (channel::SENSOR_BASE..channel::SENSOR_BASE + PADS).contains(&channel)
 }
 
-impl InputQueue {
-    /// Whether the control thread has work here, or must stay awake for a repeat.
-    pub(crate) fn has_work(&self) -> bool {
-        !self.is_empty() || self.repeat_pending()
-    }
-
-    fn repeat_pending(&self) -> bool {
+impl Moonlight {
+    pub(super) fn repeat_pending(&self) -> bool {
         self.repeat.as_ref().is_some_and(|r| r.sender.pending())
     }
 
@@ -132,7 +111,6 @@ impl InputQueue {
         out: &mut S,
     ) {
         note_sent(self.frame_warp.as_deref(), event);
-        self.mouse_in_batch |= channel == channel::MOUSE;
         // A finger's move or a gyro reading that had to queue is numbered too. Without a number
         // it could reach the host after the finger's lift, which a datagram brought sooner.
         let numbered =
@@ -309,4 +287,5 @@ impl InputQueue {
 }
 
 #[cfg(test)]
+#[path = "repeat/tests.rs"]
 mod tests;

@@ -119,16 +119,7 @@ pub mod channel {
     pub const COUNT: usize = 0x30;
 }
 
-/// How ENet delivers a message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delivery {
-    /// Acknowledged and resent (`ENET_PACKET_FLAG_RELIABLE`).
-    Reliable,
-    /// Sequenced, not resent; a late one is dropped (flags 0).
-    Unreliable,
-    /// Neither sequenced nor resent (`ENET_PACKET_FLAG_UNSEQUENCED`).
-    Unsequenced,
-}
+pub use crate::input::event::Delivery;
 
 /// Size of the encrypted envelope header: type 0x0001, length, sequence.
 pub const ENCRYPTED_HEADER_BYTES: usize = rubylight_wire::packet::ENCRYPTED_HEADER_BYTES;

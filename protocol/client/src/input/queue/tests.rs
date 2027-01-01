@@ -842,3 +842,33 @@ fn keypad_enter_goes_out_as_an_extended_enter_both_ways() {
         .collect();
     assert_eq!(decoded, [key(0x11, true), key(0x10, false)]);
 }
+
+#[test]
+fn another_encoder_gets_batched_events_and_ordered_releases() {
+    struct Local;
+    impl InputTransport for Local {}
+
+    #[derive(Default)]
+    struct Events(Vec<InputEvent>);
+    impl InputEncoder<Local> for Events {
+        fn encode(&mut self, _: &mut Local, event: &InputEvent, _: Delivery) {
+            self.0.push(event.clone());
+        }
+    }
+
+    let mut queue = Queue::with_transport(Local, 0, true, false);
+    queue.send_mouse_move(3, -1).unwrap();
+    queue.send_mouse_move(2, 4).unwrap();
+    queue.send_mouse_button(1, true).unwrap();
+    queue.send_mouse_button(1, false).unwrap();
+    let mut events = Events::default();
+    queue.poll_into(Instant::now(), false, true, false, &mut events);
+    assert_eq!(
+        events.0,
+        [
+            InputEvent::MouseMove { dx: 5, dy: 3 },
+            InputEvent::MouseButton { button: 1, down: true },
+            InputEvent::MouseButton { button: 1, down: false },
+        ]
+    );
+}

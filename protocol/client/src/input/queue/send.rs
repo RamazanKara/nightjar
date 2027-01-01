@@ -4,22 +4,34 @@
 use std::time::Instant;
 
 use nightjar_policy::controller::gyro_button::GyroSample;
-use rubylight_protocol::direct_input::FLAG_ADDITIVE;
 use rubylight_protocol::pen;
 
-use super::repeat::{IDLE_REFRESH, TRIGGER_BITS, trigger_bits};
-use super::{
-    Entry, GFE_CONTROLLERS, InputError, InputQueue, MAX_MOTION_TYPES, Pending, WHEEL_DELTA,
-    is_mouse_entry,
-};
-use crate::control::negotiation::feature;
-use crate::control::wire::Delivery;
-use crate::input::packets::{
-    InputEvent, MAX_CONTROLLERS, TouchpadContact, button, capability, motion_type, touch_event,
-    touchpad,
+use super::{InputTransport, Queue};
+use rubylight_protocol::input_repeat::trigger_pulled;
+use super::{Entry, InputError, MAX_MOTION_TYPES, Pending, WHEEL_DELTA, is_mouse_entry};
+use crate::input::event::Delivery;
+use crate::input::event::feature;
+use crate::input::event::{
+    InputEvent, MAX_CONTROLLERS, TouchpadContact, capability, motion_type, touch_event, touchpad,
 };
 
-impl InputQueue {
+/// The bits [`InputQueue::send_controller`] adds to a controller's axes for pulled triggers,
+/// above its four for axes away from neutral.
+pub(super) const TRIGGER_BITS: u8 = 0x30;
+
+/// Those bits for the triggers' values now, after `before`.
+pub(super) fn trigger_bits(before: u8, left: u8, right: u8) -> u8 {
+    let bit = |value, bit: u8| {
+        if trigger_pulled(value, before & bit != 0) {
+            bit
+        } else {
+            0
+        }
+    };
+    bit(left, 0x10) | bit(right, 0x20)
+}
+
+impl<T: InputTransport> Queue<T> {
     pub fn send_mouse_move(&mut self, dx: i16, dy: i16) -> Result<(), InputError> {
         self.check()?;
         if dx == 0 && dy == 0 {
@@ -27,7 +39,7 @@ impl InputQueue {
         }
         // The pointer was just placed and the host may not know: that comes first.
         if !self.has_mouse_barrier(true)
-            && let Some(position) = self.unconfirmed_position()
+            && let Some(position) = self.transport.unconfirmed_position()
         {
             let _ = self.offer_event(position);
         }
@@ -37,10 +49,7 @@ impl InputQueue {
             x += moved.0;
             y += moved.1;
         }
-        if self.direct_input.is_some()
-            && !self.holding
-            && !self.has_mouse_barrier(true)
-        {
+        if self.transport.has_direct() && !self.holding && !self.has_mouse_barrier(true) {
             let now = Instant::now();
             let interval = self.relative_motion_interval();
             let due = interval.is_zero()
@@ -50,7 +59,7 @@ impl InputQueue {
             if due
                 && let (Ok(dx), Ok(dy)) = (i16::try_from(x), i16::try_from(y))
                 && (dx != 0 || dy != 0)
-                && self.try_send_direct(&InputEvent::MouseMove { dx, dy }, FLAG_ADDITIVE)
+                && self.try_send_direct(&InputEvent::MouseMove { dx, dy })
             {
                 if let Some((at, _)) = waiting {
                     self.entries.remove(at);
@@ -95,10 +104,7 @@ impl InputQueue {
             }
         };
         self.position = (fraction(x, width), fraction(y, height));
-        if self.direct_input.is_some()
-            && !self.holding
-            && !self.has_mouse_barrier(false)
-        {
+        if self.transport.has_direct() && !self.holding && !self.has_mouse_barrier(false) {
             let now = Instant::now();
             let interval = self.motion_interval();
             let due = self.unbatched
@@ -111,7 +117,7 @@ impl InputQueue {
                 width: width.wrapping_sub(1),
                 height: height.wrapping_sub(1),
             };
-            if due && self.try_send_direct(&event, 0) {
+            if due && self.try_send_direct(&event) {
                 if let Some(pos) = self
                     .entries
                     .iter()
@@ -182,28 +188,16 @@ impl InputQueue {
         mut modifiers: u8,
         flags: u8,
     ) -> Result<(), InputError> {
-        use crate::input::packets::modifier::*;
+        use crate::input::event::modifier::*;
         self.check()?;
         let mut key_code = key_code;
-        if key_code & 0x7FFF == crate::input::packets::KEYPAD_ENTER {
+        if key_code & 0x7FFF == crate::input::event::KEYPAD_ENTER {
             key_code &= !0x100;
             modifiers |= EXTENDED;
         }
-        if !self.sunshine {
-            match key_code & 0xFF {
-                // GFE drops events carrying META, but the Windows key itself works without it.
-                0x5B | 0x5C => modifiers &= !META,
-                0xA0 => modifiers |= SHIFT,
-                0xA1 => modifiers &= !SHIFT,
-                0xA2 => modifiers |= CTRL,
-                0xA3 => modifiers &= !CTRL,
-                0xA4 => modifiers |= ALT,
-                0xA5 => modifiers &= !ALT,
-                _ => {}
-            }
-            modifiers &= !EXTENDED;
-        }
-        let flags = if self.sunshine { flags } else { 0 };
+        let mut flags = flags;
+        self.transport
+            .keyboard(key_code, &mut modifiers, &mut flags);
         self.offer_event(InputEvent::Keyboard {
             key_code,
             down,
@@ -243,16 +237,9 @@ impl InputQueue {
         // `ControllerIdentityVersion` would never see the left grip
         // (nightjar#125). The desktop sends its own C press only to a host
         // that takes identities (`send_state` in `gamepad.rs`).
-        let number = if self.sunshine {
-            number % u16::from(MAX_CONTROLLERS)
-        } else {
-            // GFE takes four controllers and no extended buttons; MISC stands in for Guide.
-            active_mask &= (1 << GFE_CONTROLLERS) - 1;
-            if buttons & button::MISC != 0 {
-                buttons |= button::SPECIAL;
-            }
-            number % u16::from(GFE_CONTROLLERS)
-        };
+        let number = self
+            .transport
+            .controller(number, &mut active_mask, &mut buttons);
         let left = self.speaker_slots & !active_mask;
         // The host adds a controller on a packet with its own number: one the mask only names
         // has yet to arrive, and its arrival still takes a speaker binding.
@@ -267,7 +254,7 @@ impl InputQueue {
                     self.held.clear_steam_attributes(slot);
                     self.controller_direct_state[usize::from(slot)] = None;
                     self.last_controllers[usize::from(slot)] = None;
-                    self.repeat_forget(slot);
+                    self.transport.forget(slot);
                 }
             }
             for last in self.last_controllers.iter_mut().flatten() {
@@ -314,7 +301,7 @@ impl InputQueue {
         // because the state that held it was, nor merged with its release.
         let pulled =
             self.controller_direct_state[slot].map_or(0, |(_, _, axes)| axes & TRIGGER_BITS);
-        let triggers = if self.repeat.is_some() {
+        let triggers = if self.transport.repeats() {
             trigger_bits(pulled, left_trigger, right_trigger)
         } else {
             0
@@ -325,7 +312,7 @@ impl InputQueue {
         // queued for this slot. Any individual stick or trigger returning to neutral
         // (`(prev_axes & !axes_mask) != 0`) stays on reliable ENet so a released control
         // never sticks if a UDP datagram is dropped.
-        if let Some(direct) = &self.direct_input
+        if self.transport.has_direct()
             && !self.holding
             && self.controller_batch[slot].is_none()
             && !self.has_controller_touch_barrier_for(number as u8)
@@ -340,18 +327,18 @@ impl InputQueue {
             if buttons == 0
                 && axes_mask == 0
                 && active_mask & (1 << slot) != 0
-                && self.repeat.is_some()
-                && direct.ready()
+                && self.transport.repeats()
+                && self.transport.direct_ready()
             {
-                if self.send_idle_pad(&event, slot, now) {
+                if self.transport.idle_pad(&event, slot, now) {
                     return Ok(());
                 }
-            } else if self.try_send_direct(&event, 0) {
+            } else if self.try_send_direct(&event) {
                 self.keep_controller_state(slot, active_mask, buttons, axes_mask);
                 return Ok(());
             }
         }
-        let sunshine = self.sunshine;
+        let extended = self.extended;
         let same_buttons = |queued: &InputEvent| match queued {
             InputEvent::Controller {
                 active_mask: old_active,
@@ -361,7 +348,7 @@ impl InputQueue {
                 *old_active == active_mask
                     && pulled == triggers
                     && *old as u16 == buttons as u16
-                    && (!sunshine || (*old >> 16) as u16 == (buttons >> 16) as u16)
+                    && (!extended || (*old >> 16) as u16 == (buttons >> 16) as u16)
             }
             _ => false,
         };
@@ -405,10 +392,8 @@ impl InputQueue {
         self.controller_direct_state[slot] = Some((active_mask, buttons, axes));
         let in_use = u16::from(buttons != 0 || axes != 0);
         self.controllers_in_use = (self.controllers_in_use & !(1 << slot)) | (in_use << slot);
-        if in_use == 0
-            && let Some(repeat) = &mut self.repeat
-        {
-            repeat.next_idle[slot] = Instant::now() + IDLE_REFRESH;
+        if in_use == 0 {
+            self.transport.neutral(slot);
         }
     }
 
@@ -439,7 +424,7 @@ impl InputQueue {
         mut attributes: rubylight_protocol::steam_controller::SteamAttributes,
     ) -> Result<(), InputError> {
         self.check()?;
-        if !self.sunshine {
+        if !self.extended {
             return Ok(());
         }
         attributes.controller %= MAX_CONTROLLERS;
@@ -484,7 +469,7 @@ impl InputQueue {
         if capabilities & capability::DUAL_TOUCHPAD != 0 {
             capabilities |= capability::TOUCHPAD;
         }
-        if self.sunshine {
+        if self.extended {
             self.tell_of_joining(number);
             capabilities = self.bind_speaker(number, kind, capabilities);
             self.offer_event(InputEvent::ControllerArrival {
@@ -585,7 +570,7 @@ impl InputQueue {
         }
         owners.set(number, 0);
         self.held.clear_speaker_binding(number);
-        let bound = crate::control::ps_speaker::next_owner().filter(|owner| {
+        let bound = crate::input::speaker::next_owner().filter(|owner| {
             self.offer_event(InputEvent::SpeakerBinding {
                 number,
                 owner: *owner,
@@ -632,9 +617,9 @@ impl InputQueue {
         };
         if event == touch_event::MOVE
             && !self.holding
-            && self.direct_input.is_some()
+            && self.transport.has_direct()
             && !self.has_controller_touch_barrier_for(number)
-            && self.try_send_direct(&touch, 0)
+            && self.try_send_direct(&touch)
         {
             return Ok(());
         }
@@ -683,7 +668,7 @@ impl InputQueue {
         let is_gyro_park = kind == motion_type::GYRO && xyz == [0.0; 3];
         let can_direct = !is_gyro_park
             && !self.sensors[usize::from(number)][usize::from(kind - 1)].dirty
-            && self.direct_input.is_some()
+            && self.transport.has_direct()
             && !self.holding
             && !self.has_controller_setup_for(number);
         if can_direct {
@@ -695,7 +680,7 @@ impl InputQueue {
                 y,
                 z,
             };
-            if self.try_send_direct(&motion, 0) {
+            if self.try_send_direct(&motion) {
                 return Ok(());
             }
         }
@@ -715,7 +700,7 @@ impl InputQueue {
         percentage: u8,
     ) -> Result<(), InputError> {
         self.check()?;
-        if !self.sunshine {
+        if !self.extended {
             return Err(InputError::Unsupported);
         }
         let number = number % MAX_CONTROLLERS;
@@ -820,7 +805,7 @@ impl InputQueue {
 
     pub fn send_high_res_hscroll(&mut self, amount: i16) -> Result<(), InputError> {
         self.check()?;
-        if !self.sunshine {
+        if !self.extended {
             return Err(InputError::Unsupported);
         }
         if amount == 0 {
@@ -912,7 +897,7 @@ impl InputQueue {
             },
         };
         self.offer(Entry::Event(Pending {
-            channel: event.channel(),
+            channel: event.group(),
             delivery,
             event,
         }))?;
@@ -953,7 +938,7 @@ impl InputQueue {
             contacts: frame,
         };
         self.offer(Entry::Event(Pending {
-            channel: event.channel(),
+            channel: event.group(),
             delivery,
             event,
         }))?;
@@ -989,7 +974,7 @@ impl InputQueue {
             contact_minor: 0.0,
         };
         self.offer(Entry::Event(Pending {
-            channel: event.channel(),
+            channel: event.group(),
             delivery,
             event,
         }))?;

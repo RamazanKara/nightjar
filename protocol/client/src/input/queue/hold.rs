@@ -3,10 +3,10 @@
 
 use std::time::Instant;
 
-use super::{InputKind, InputQueue, InputSink, MAX_MOTION_TYPES, Miss, Pending};
-use crate::control::negotiation::feature;
-use crate::control::wire::Delivery;
-use crate::input::packets::{
+use super::{InputEncoder, InputKind, InputTransport, MAX_MOTION_TYPES, Miss, Pending, Queue};
+use crate::input::event::Delivery;
+use crate::input::event::feature;
+use crate::input::event::{
     InputEvent, MAX_CONTROLLERS, TouchpadContact, modifier, touch_event, touchpad,
 };
 
@@ -113,7 +113,7 @@ impl Held {
     }
 }
 
-impl InputQueue {
+impl<T: InputTransport> Queue<T> {
     /// The number of packets held back since the host went silent.
     pub fn held_count(&self) -> u32 {
         self.held.dropped
@@ -184,7 +184,10 @@ impl InputQueue {
                 }
             }
             InputEvent::SteamAttributes(attributes) => {
-                if let Some(slot) = held.steam_attributes.get_mut(usize::from(attributes.controller)) {
+                if let Some(slot) = held
+                    .steam_attributes
+                    .get_mut(usize::from(attributes.controller))
+                {
                     *slot = Some(pending);
                 }
             }
@@ -307,7 +310,7 @@ impl InputQueue {
                     }
                 };
                 held.touchpad = Some(Pending {
-                    channel: cancel.channel(),
+                    channel: cancel.group(),
                     delivery: Delivery::Reliable,
                     event: cancel,
                 });
@@ -319,7 +322,7 @@ impl InputQueue {
 
     /// Sends the latest held state: identities and arrivals, then releases before presses, then controller
     /// state and lifted fingers, then touch and pen cancels.
-    pub(super) fn release_held<S: InputSink>(&mut self, out: &mut S) {
+    pub(super) fn release_held<S: InputEncoder<T>>(&mut self, out: &mut S) {
         let held = std::mem::take(&mut self.held);
         self.holding = false;
         let mut send = |pending: &Option<Pending>, out: &mut S| {
@@ -386,6 +389,7 @@ impl InputQueue {
 mod tests {
     use super::*;
     use crate::control::negotiation::HostCapabilities;
+    use crate::input::InputQueue;
 
     #[test]
     fn extended_and_standard_keys_do_not_collide_in_held_table() {

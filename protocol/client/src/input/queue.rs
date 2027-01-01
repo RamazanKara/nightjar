@@ -5,23 +5,25 @@
 
 mod hold;
 mod poll;
-mod repeat;
+pub(crate) use poll::note_sent;
 mod send;
 mod watch;
 
 use std::time::{Duration, Instant};
 
 use hold::Held;
-use repeat::Repeat;
+use watch::{Entries, InputWatch, Miss, entry_kind};
 pub use watch::{InputKind, LATE_INPUT};
-use watch::{entry_kind, Entries, InputWatch, Miss};
 
 use nightjar_policy::controller::gyro_button::{GyroButton, GyroGate};
 use nightjar_policy::controller::play::Play;
 
-use super::packets::{touch_event, InputEvent, MAX_CONTROLLERS};
-use crate::control::negotiation::HostCapabilities;
-use crate::control::wire::{Delivery, channel, ptype};
+pub(crate) use super::encoder::InputBatch;
+pub use super::encoder::{InputPacket, InputQueue};
+use super::event::{Delivery, Group, InputEvent, MAX_CONTROLLERS, touch_event};
+
+#[cfg(test)]
+use crate::control::{HostCapabilities, channel};
 
 /// Most packets waiting to be sent (`MAX_QUEUED_INPUT_PACKETS`).
 pub const MAX_QUEUED: usize = 150;
@@ -37,84 +39,51 @@ pub const FAST_MOUSE_FLOOR: Duration = Duration::from_micros(500);
 pub const TEXT_SETTLE: Duration = Duration::from_millis(10);
 const WHEEL_DELTA: i32 = 120;
 const MAX_MOTION_TYPES: usize = 2;
-/// The controller slots GFE's GameStream takes: its gamepad numbers fold past the fourth, and
-/// its mask has four bits.
-const GFE_CONTROLLERS: u8 = 4;
 
-/// An encoded input packet for [`crate::control::ControlSession::send_input`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InputPacket {
-    pub data: Vec<u8>,
-    pub channel: u8,
-    pub delivery: Delivery,
-    /// `data` is the event with its number (`ptype::INPUT_REPEAT`), not the event alone.
-    pub numbered: bool,
+/// The target of a queue poll. The output type chooses the encoder at compile time.
+pub trait InputEncoder<T> {
+    fn encode(&mut self, transport: &mut T, event: &InputEvent, delivery: Delivery);
 }
 
-/// Reusable flat buffer of encoded input packets so the control driver encodes and seals input
-/// without allocating a `Vec<u8>` per event.
-#[derive(Default)]
-pub(crate) struct InputBatch {
-    bytes: Vec<u8>,
-    spans: Vec<(std::ops::Range<usize>, u16, u8, Delivery)>,
-}
-
-impl InputBatch {
-    pub(crate) fn clear(&mut self) {
-        self.bytes.clear();
-        self.spans.clear();
+/// Scheduling information and optional immediate delivery supplied by the transport.
+/// A transport without a direct path or input repetition needs only a batch encoder.
+pub trait InputTransport {
+    fn has_direct(&self) -> bool {
+        false
     }
-
-    /// Calls `f` with each packet's message type, payload, channel and delivery.
-    pub(crate) fn for_each(&self, mut f: impl FnMut(u16, &[u8], u8, Delivery)) {
-        for &(ref range, message_type, channel, delivery) in &self.spans {
-            f(message_type, &self.bytes[range.clone()], channel, delivery);
-        }
+    fn direct_ready(&self) -> bool {
+        false
     }
-}
-
-pub(super) trait InputSink {
-    fn push_event(&mut self, event: &InputEvent, sunshine: bool, channel: u8, delivery: Delivery);
-    /// A reliable event as its `ptype::INPUT_REPEAT` payload.
-    fn push_numbered(&mut self, payload: &[u8], channel: u8);
-}
-
-impl InputSink for Vec<InputPacket> {
-    fn push_event(&mut self, event: &InputEvent, sunshine: bool, channel: u8, delivery: Delivery) {
-        self.push(InputPacket {
-            data: event.encode(sunshine),
-            channel,
-            delivery,
-            numbered: false,
-        });
+    fn repeats(&self) -> bool {
+        false
     }
-
-    fn push_numbered(&mut self, payload: &[u8], channel: u8) {
-        self.push(InputPacket {
-            data: payload.to_vec(),
-            channel,
-            delivery: Delivery::Reliable,
-            numbered: true,
-        });
+    fn pending(&self) -> bool {
+        false
     }
-}
-
-impl InputSink for InputBatch {
-    fn push_event(&mut self, event: &InputEvent, sunshine: bool, channel: u8, delivery: Delivery) {
-        let start = self.bytes.len();
-        event.append_encoded(sunshine, &mut self.bytes);
-        let end = self.bytes.len();
-        self.spans
-            .push((start..end, ptype::INPUT_DATA, channel, delivery));
+    fn needs_wake(&self) -> bool {
+        false
     }
-
-    fn push_numbered(&mut self, payload: &[u8], channel: u8) {
-        let start = self.bytes.len();
-        self.bytes.extend_from_slice(payload);
-        let end = self.bytes.len();
-        self.spans
-            .push((start..end, ptype::INPUT_REPEAT, channel, Delivery::Reliable));
+    fn carries_events(&self) -> bool {
+        false
     }
+    fn unconfirmed_position(&self) -> Option<InputEvent> {
+        None
+    }
+    fn try_direct(&mut self, _event: &InputEvent, _mouse_pending: bool) -> bool {
+        false
+    }
+    fn idle_pad(&mut self, _event: &InputEvent, _slot: usize, _now: Instant) -> bool {
+        false
+    }
+    fn neutral(&mut self, _slot: usize) {}
+    fn forget(&mut self, _slot: u8) {}
+    fn max_controllers(&self) -> u8 {
+        MAX_CONTROLLERS
+    }
+    fn controller(&self, number: u16, _mask: &mut u16, _buttons: &mut u32) -> u16 {
+        number % u16::from(MAX_CONTROLLERS)
+    }
+    fn keyboard(&self, _key: u16, _modifiers: &mut u8, _flags: &mut u8) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,14 +114,14 @@ impl std::error::Error for InputError {}
 #[derive(Clone, Debug, PartialEq)]
 struct Pending {
     event: InputEvent,
-    channel: u8,
+    channel: Group,
     delivery: Delivery,
 }
 
 impl Pending {
     fn new(event: InputEvent) -> Self {
         Self {
-            channel: event.channel(),
+            channel: event.group(),
             delivery: event.default_delivery(),
             event,
         }
@@ -207,7 +176,14 @@ fn is_release(entry: &Entry, touchpad_buttons: u8) -> bool {
         },
         Entry::Controller { state, .. } => matches!(
             &state.event,
-            InputEvent::Controller { buttons: 0, left_trigger: 0, right_trigger: 0, left_stick: (0, 0), right_stick: (0, 0), .. }
+            InputEvent::Controller {
+                buttons: 0,
+                left_trigger: 0,
+                right_trigger: 0,
+                left_stick: (0, 0),
+                right_stick: (0, 0),
+                ..
+            }
         ),
         _ => false,
     }
@@ -220,9 +196,10 @@ struct SensorState {
 }
 
 /// The input stream of one connection. Producers call the `send_*` methods from any thread
-/// (behind a lock); the control thread calls [`Self::poll`] and sends what it returns.
-pub struct InputQueue {
-    sunshine: bool,
+/// (behind a lock); the control thread calls [`Self::poll_into`] and sends what it returns.
+pub struct Queue<T> {
+    pub(crate) transport: T,
+    extended: bool,
     feature_flags: u32,
     batched_scroll: bool,
     stopped: bool,
@@ -256,19 +233,11 @@ pub struct InputQueue {
     text_ready_at: Option<Instant>,
     holding: bool,
     held: Held,
-    /// Counts relative mouse motion and controller packets as they leave, for Frame Warp.
-    frame_warp: Option<std::sync::Arc<crate::frame_warp::FrameWarp>>,
     /// Where speaker bindings go, when the ANNOUNCE asked for speaker PCM (0x5602).
-    ps_speaker: Option<std::sync::Arc<crate::control::ps_speaker::Owners>>,
+    ps_speaker: Option<std::sync::Arc<crate::input::speaker::Owners>>,
     /// The slots the host has a controller in, as the last arrival and controller packet told
     /// it: it ignores a speaker binding for one of them.
     speaker_slots: u16,
-    /// Optional direct-UDP sender (`a=x-rl-direct-input:1`) for continuous input fast path.
-    direct_input: Option<std::sync::Arc<crate::control::driver::direct_input::DirectInputSender>>,
-    /// Reusable buffer for encoding direct-UDP input payloads without heap allocation.
-    direct_scratch: Vec<u8>,
-    /// Numbers discrete events and repeats what is unconfirmed, for a host that takes it.
-    repeat: Option<Box<Repeat>>,
     /// Last `(active_mask, buttons, axes_nonzero_mask)` sent per controller slot, so pure
     /// analog updates bypass ENet while button/mask transitions and any single stick or trigger
     /// returning to neutral stay on reliable ENet.
@@ -282,13 +251,18 @@ pub struct InputQueue {
     play: Play,
 }
 
-impl InputQueue {
-    /// Queues GFE's haptics enable packet.
-    pub fn new(caps: &HostCapabilities) -> Self {
-        let mut queue = Self {
-            sunshine: caps.is_sunshine(),
-            feature_flags: caps.feature_flags,
-            batched_scroll: !caps.is_sunshine(),
+impl<T: InputTransport> Queue<T> {
+    pub fn with_transport(
+        transport: T,
+        feature_flags: u32,
+        extended: bool,
+        batched_scroll: bool,
+    ) -> Self {
+        Self {
+            transport,
+            extended,
+            feature_flags,
+            batched_scroll,
             stopped: false,
             unbatched: false,
             motion_interval_override: None,
@@ -313,33 +287,19 @@ impl InputQueue {
             text_ready_at: None,
             holding: false,
             held: Held::default(),
-            frame_warp: None,
             ps_speaker: None,
             speaker_slots: 0,
-            direct_input: None,
-            direct_scratch: Vec::with_capacity(64),
-            repeat: caps.repeats_input().then(|| Box::new(Repeat::new())),
             controller_direct_state: [None; MAX_CONTROLLERS as usize],
             last_controllers: Default::default(),
             controllers_in_use: 0,
             gyro: GyroGate::default(),
             play: Play::default(),
-        };
-        let _ = queue.offer(Entry::Event(Pending::new(InputEvent::EnableHaptics)));
-        queue
+        }
     }
 
     /// Whether somebody is playing with a controller, so nothing may open over the game by itself.
     pub fn playing(&self, now: Instant) -> bool {
         self.play.playing(now)
-    }
-
-    /// Attaches or clears the direct-UDP continuous input sender.
-    pub(crate) fn set_direct_input(
-        &mut self,
-        sender: Option<std::sync::Arc<crate::control::driver::direct_input::DirectInputSender>>,
-    ) {
-        self.direct_input = sender;
     }
 
     /// Whether `self.entries` contains a mouse event other than `RelativeMouse` (when
@@ -369,30 +329,26 @@ impl InputQueue {
     /// the queue is empty (e.g. sent directly over UDP) or when only a mouse flush timer is
     /// pending and the control thread is already armed for that deadline.
     pub(crate) fn needs_wake(&self) -> bool {
-        (!self.is_empty() && !self.mouse_timer_armed) || self.repeat_needs_wake()
+        (!self.is_empty() && !self.mouse_timer_armed) || self.transport.needs_wake()
     }
 
-    /// Attempts to send a continuous input event directly over UDP outside ENet.
-    pub(super) fn try_send_direct(&mut self, event: &InputEvent, flags: u8) -> bool {
-        if self.holding {
-            return false;
-        }
-        if self.repeat.is_some() {
-            return self.send_state(event);
-        }
-        if self.mouse_in_batch && event.channel() == channel::MOUSE {
-            return false;
-        }
-        let Some(direct) = &self.direct_input else {
-            return false;
-        };
-        event.encode_into(self.sunshine, &mut self.direct_scratch);
-        if direct.try_send(&self.direct_scratch, flags) {
-            poll::note_sent(self.frame_warp.as_deref(), event);
-            true
-        } else {
-            false
-        }
+    fn try_send_direct(&mut self, event: &InputEvent) -> bool {
+        !self.holding && self.transport.try_direct(event, self.mouse_in_batch)
+    }
+
+    pub(crate) fn has_work(&self) -> bool {
+        !self.is_empty() || self.transport.pending()
+    }
+
+    fn put<S: InputEncoder<T>>(
+        &mut self,
+        event: &InputEvent,
+        group: Group,
+        delivery: Delivery,
+        out: &mut S,
+    ) {
+        self.mouse_in_batch |= group == Group::Mouse;
+        out.encode(&mut self.transport, event, delivery);
     }
 
     /// The host's `x-ss-general.featureFlags`, for a client choosing how to send.
@@ -469,23 +425,16 @@ impl InputQueue {
         self.controller_identity
     }
 
-    /// The controller slots this host takes: four on GFE's GameStream, whose gamepad numbers
-    /// [`Self::send_controller`] folds past the fourth, and 16 on Sunshine and its forks. An app
-    /// announces and sends no more than these, so it can tell the player why a pad does nothing.
+    /// The number of controller slots supported by the host.
     pub fn max_controllers(&self) -> u8 {
-        if self.sunshine { MAX_CONTROLLERS } else { GFE_CONTROLLERS }
-    }
-
-    /// Counts what leaves from now on for Frame Warp (`crate::frame_warp`).
-    pub fn set_frame_warp(&mut self, frame_warp: Option<std::sync::Arc<crate::frame_warp::FrameWarp>>) {
-        self.frame_warp = frame_warp;
+        self.transport.max_controllers()
     }
 
     /// Binds PlayStation controllers whose arrival asks for speaker PCM, noting owners in
     /// `owners`; without it (the default) their arrival loses that capability.
     pub fn set_ps_speaker(
         &mut self,
-        owners: Option<std::sync::Arc<crate::control::ps_speaker::Owners>>,
+        owners: Option<std::sync::Arc<crate::input::speaker::Owners>>,
     ) {
         self.ps_speaker = owners;
     }
@@ -535,7 +484,8 @@ impl InputQueue {
     /// reaches the PC, and no later line says so.
     pub(crate) fn lost_line(&mut self, now: Instant) -> Option<String> {
         for entry in self.entries.iter() {
-            self.watch.missed(entry_kind(entry), Miss::ConnectionEnded, now);
+            self.watch
+                .missed(entry_kind(entry), Miss::ConnectionEnded, now);
         }
         self.watch.line(now, true)
     }
@@ -560,7 +510,8 @@ impl InputQueue {
                 && (!is_release(&entry, self.touchpad_buttons)
                     || self.entries.len() >= MAX_QUEUED + RELEASE_RESERVE)
             {
-                self.watch.missed(entry_kind(&entry), Miss::QueueFull, Instant::now());
+                self.watch
+                    .missed(entry_kind(&entry), Miss::QueueFull, Instant::now());
                 return Err(InputError::QueueFull);
             }
         }
@@ -579,12 +530,13 @@ impl InputQueue {
             return false;
         };
         if let Some((dropped, _)) = self.entries.remove(at) {
-            self.watch.missed(entry_kind(&dropped), Miss::QueueFull, Instant::now());
+            self.watch
+                .missed(entry_kind(&dropped), Miss::QueueFull, Instant::now());
         }
         true
     }
 
-    fn offer_event(&mut self, event: InputEvent) -> Result<(), InputError> {
+    pub(crate) fn offer_event(&mut self, event: InputEvent) -> Result<(), InputError> {
         self.offer(Entry::Event(Pending::new(event)))
     }
 }
@@ -606,15 +558,13 @@ fn is_mouse_entry(entry: &Entry) -> bool {
     )
 }
 
-fn entry_channel(entry: &Entry) -> u8 {
+fn entry_channel(entry: &Entry) -> Group {
     match entry {
         Entry::Event(pending) => pending.channel,
         Entry::Controller { state, .. } => state.channel,
-        Entry::RelativeMouse(_) | Entry::MoveAndClick(..) | Entry::AbsoluteMouse(_) => {
-            channel::MOUSE
-        }
-        Entry::Motion { number, .. } => channel::SENSOR_BASE + *number,
-        Entry::Text(_) => channel::KEYBOARD,
+        Entry::RelativeMouse(_) | Entry::MoveAndClick(..) | Entry::AbsoluteMouse(_) => Group::Mouse,
+        Entry::Motion { number, .. } => Group::Sensor(*number),
+        Entry::Text(_) => Group::Keyboard,
     }
 }
 
