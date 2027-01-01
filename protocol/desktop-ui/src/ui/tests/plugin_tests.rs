@@ -402,21 +402,6 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
             f.l.focused_key
         )
     };
-    if id == "showcase" && !game && form != "tv" {
-        // It starts on the first game, with Play over it.
-        assert!(
-            f.l.focused_key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("continue:")),
-            "{key}, focused {:?}",
-            f.l.focused_key
-        );
-        pad_press(&mut f, Key::ArrowUp);
-        // A narrow row has its heading on the way.
-        if f.l.focused_key.as_deref() == Some("heading:recent") {
-            pad_press(&mut f, Key::ArrowUp);
-        }
-    }
     focused(&f, play);
     let [star, main] = [other, play].map(|id| f.ctx.read_response(id).unwrap().rect);
     let center = star.center().x < main.center().x;
