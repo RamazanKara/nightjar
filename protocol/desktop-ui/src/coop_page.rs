@@ -234,7 +234,7 @@ pub fn slot_text(slot: u32, name: Option<&str>, you: bool, away: bool) -> String
 /// The join button's label for a session: back into this device's seat, or into a free slot.
 pub fn join_label(session: &CoopSession) -> &'static str {
     if session.seated() {
-        en("Return to my slot")
+        en("Resume")
     } else {
         en("Join")
     }

@@ -170,7 +170,7 @@
     <string name="stream_tile_system_keys">系统按键</string>
     <string name="stream_system_keys_to_pc">Alt+Tab 等系统按键现在发送到电脑。</string>
     <string name="stream_system_keys_here">Alt+Tab 等系统按键现在留在本设备。</string>
-    <string name="stream_controllers_only">合作串流只接受手柄：键盘和鼠标留在电脑上。</string>
+    <string name="stream_controllers_only">请使用本设备的第一个手柄。键盘和鼠标仍用于操作电脑。</string>
     <string name="frame_generation_menu_title">帧生成</string>
     <string name="frame_generation_source_device">此设备</string>
     <string name="frame_generation_source_pc">电脑</string>

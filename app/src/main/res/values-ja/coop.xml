@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Co-op に参加</string>
-    <string name="host_menu_coop_note">空いているプレイヤー枠に入る</string>
+    <string name="host_menu_coop_note">最初に参加した端末がプレイヤー1になります。</string>
     <string name="coop_title">%1$s の協力プレイ</string>
     <string name="coop_loading">%1$s に協力プレイのセッションを問い合わせています…</string>
     <string name="coop_none">実行中の協力プレイのセッションはありません。ライブラリから「&lt;ゲーム&gt; (Co-op)」を起動すると、他のデバイスがここから参加できます。</string>
@@ -25,7 +25,6 @@
         <item quantity="other">空き枠 %d</item>
     </plurals>
     <string name="coop_cannot_join">このデバイスは今このセッションに参加できません。</string>
-    <string name="coop_return">自分の枠に戻る</string>
     <string name="coop_return_note">プレイヤー %1$d</string>
     <string name="coop_refresh">再確認</string>
     <string name="coop_joining">%1$s に参加しています…</string>

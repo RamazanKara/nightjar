@@ -469,3 +469,62 @@ fn linux_sysfs_fallback_reads_loopback_route_without_network_manager() {
     assert!(net.ssid.is_none());
     assert!(!net.metered);
 }
+
+#[test]
+fn local_outputs_use_the_pinned_peer_or_a_literal_but_never_a_tunnel() {
+    // Entry, pinned peer, active tunnel on 127.0.0.1, expected route.
+    // No advertisement participates, even before a VPN name first answers.
+    for (entry, peer, tunnel, expected) in [
+        ("vpn.example", None, false, None),
+        ("localhost", None, false, None),
+        ("127.0.0.1", None, false, Some("127.0.0.1:47989")),
+        ("::1", None, false, Some("[::1]:47989")),
+        ("::ffff:127.0.0.1", None, false, Some("127.0.0.1:47989")),
+        (
+            "vpn.example",
+            Some("100.64.5.2:443"),
+            false,
+            Some("100.64.5.2:443"),
+        ),
+        (
+            "192.168.1.10",
+            Some("100.64.5.2:443"),
+            false,
+            Some("100.64.5.2:443"),
+        ),
+        (
+            "203.0.113.1",
+            Some("127.0.0.1:443"),
+            false,
+            Some("127.0.0.1:443"),
+        ),
+        ("127.78.1.1", Some("127.0.0.1:443"), false, None),
+        ("pc.example", Some("127.78.1.1:443"), false, None),
+        ("pc.example", Some("[::ffff:127.78.1.1]:443"), false, None),
+        ("pc.example", Some("127.0.0.1:443"), true, None),
+        ("127.0.0.1", Some("[::1]:443"), true, None),
+        ("fe80::2%4", None, false, Some("[fe80::2%4]:47989")),
+        (
+            "fe80::2%4",
+            Some("[fe80::2%7]:443"),
+            false,
+            Some("[fe80::2%7]:443"),
+        ),
+    ] {
+        let actual =
+            super::controller_destination(entry, peer.map(|peer| peer.parse().unwrap()), |ip| {
+                nightjar_policy::hosts::is_tunnel_address(&ip.to_string())
+                    || (tunnel && ip == std::net::Ipv4Addr::LOCALHOST)
+            });
+        assert_eq!(
+            actual,
+            expected.map(|address| address.parse().unwrap()),
+            "{entry} via {peer:?}"
+        );
+    }
+    let here = |name| super::controller_address(name, None).is_some_and(super::this_pc);
+    assert!(here("127.0.0.1"));
+    assert!(!here("computer.local"));
+    assert!(!here("0.0.0.0"));
+    assert!(!here("127.78.1.1"));
+}

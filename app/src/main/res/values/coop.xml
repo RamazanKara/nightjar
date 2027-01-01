@@ -2,7 +2,7 @@
 <!-- Join co-op: the PC menu entry and its sheet (computers/CoopSheet). -->
 <resources>
     <string name="host_menu_coop">Join co-op</string>
-    <string name="host_menu_coop_note">Take a free player slot</string>
+    <string name="host_menu_coop_note">The first device to join is Player 1.</string>
     <string name="coop_title">Co-op on %1$s</string>
     <string name="coop_loading">Asking %1$s for its co-op sessions…</string>
     <string name="coop_none">No co-op session is running. Start “&lt;game&gt; (Co-op)” from the library, and other devices can join it here.</string>
@@ -27,7 +27,6 @@
         <item quantity="other">%d free slots</item>
     </plurals>
     <string name="coop_cannot_join">This device can’t join this session now.</string>
-    <string name="coop_return">Return to your seat</string>
     <string name="coop_return_note">Player %1$d</string>
     <string name="coop_refresh">Check again</string>
     <string name="coop_joining">Joining %1$s…</string>
