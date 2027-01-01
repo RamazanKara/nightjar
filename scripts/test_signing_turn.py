@@ -92,11 +92,30 @@ class Turn(unittest.TestCase):
             self.assertTrue(queue.available(self.turn))
 
     def test_wait_rechecks_after_a_502_and_never_takes_a_busy_turn(self):
+        self.turn['message'] = f'{queue.HOST} 42 2'
         with (patch.object(queue, 'current', side_effect=[RuntimeError('HTTP 502'), self.turn, None]),
               patch.object(queue, 'available', side_effect=[False, True]),
               patch.object(queue, 'claim', return_value=True) as claim, patch.object(queue.time, 'sleep')):
             queue.wait()
             claim.assert_called_once_with(None)
+
+    def test_a_lost_patch_response_does_not_make_the_attempt_wait_for_itself(self):
+        for error in (RuntimeError('HTTP 502'), queue.subprocess.TimeoutExpired('gh', 60)):
+            with (patch.object(queue, 'current', side_effect=[None, self.turn]),
+                  patch.object(queue, 'age', return_value=queue.MINUTE),
+                  patch.object(queue, 'claim', side_effect=error) as claim,
+                  patch.object(queue.time, 'sleep') as sleep):
+                queue.wait()
+                claim.assert_called_once_with(None)
+                sleep.assert_called_once_with(20)
+
+    def test_a_forbidden_write_stops_at_once(self):
+        with (patch.object(queue, 'current', return_value=None),
+              patch.object(queue, 'claim', side_effect=RuntimeError('HTTP 403')) as claim,
+              patch.object(queue.time, 'sleep') as sleep, self.assertRaisesRegex(RuntimeError, '403')):
+            queue.wait()
+        claim.assert_called_once_with(None)
+        sleep.assert_not_called()
 
     def test_rules_and_errors_are_not_conflicts(self):
         with patch.dict(os.environ, QUEUE_TOKEN=''), patch.object(queue.subprocess, 'run') as command:

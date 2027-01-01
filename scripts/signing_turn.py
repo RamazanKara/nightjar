@@ -113,7 +113,8 @@ def wait():
     while True:  # Bounded by the queue job's timeout.
         try:
             turn = current()
-            if available(turn) and claim(turn):
+            # The ref may have advanced even though the PATCH response was lost.
+            if fresh(turn) or (available(turn) and claim(turn)):
                 print('Signing turn acquired')
                 return
             failures = 0
@@ -125,9 +126,12 @@ def wait():
         time.sleep(20)
 
 
+def fresh(turn):
+    return turn and turn['message'] == owner() and datetime.timedelta() <= age(turn) < START
+
+
 def check():
-    turn = current()
-    if not turn or turn['message'] != owner() or not datetime.timedelta() <= age(turn) < START:
+    if not fresh(current()):
         raise RuntimeError('No fresh signing turn for this attempt. Run the queue job again with its dependants')
 
 
