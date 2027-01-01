@@ -86,6 +86,7 @@ pub mod screen_rest;
 pub mod settings_catalog_gen;
 pub mod settings_search;
 pub mod siri_remote;
+pub mod shortcut_panel;
 pub mod shortcuts;
 pub mod simple_profile;
 pub mod slower_games;

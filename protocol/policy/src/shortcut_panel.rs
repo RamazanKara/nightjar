@@ -1,0 +1,255 @@
+//! Portable touch shortcuts. A layout and its choice travel with the normal settings layer.
+//! The default layer is empty so an unused panel needs no layout, timer or input state.
+
+use crate::shortcuts::{self, Shortcut};
+use crate::touch_modes::TouchMode;
+use serde::{Deserialize, Serialize};
+
+mod android;
+mod engine;
+mod gesture;
+pub use engine::{Edge, Engine, Input};
+pub use gesture::{Gesture, Tap};
+#[cfg(test)]
+mod tests;
+
+pub const MAX_LAYOUTS: usize = 32;
+pub const MAX_BUTTONS: usize = 32;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Placement {
+    #[default]
+    Off,
+    Left,
+    Right,
+    Popup,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pencil {
+    #[default]
+    RightClick,
+    Popup,
+    Shortcut(Shortcut),
+    PencilOnly,
+    Off,
+}
+
+impl Pencil {
+    /// System-disabled gestures and the beginnings and changes of a squeeze are inert.
+    pub fn action(&self, enabled: bool, ended: bool) -> Option<&Self> {
+        (enabled && ended && *self != Self::Off).then_some(self)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Panel {
+    pub placement: Placement,
+    pub layouts: Vec<Layout>,
+    pub selected: usize,
+    pub gesture: Gesture,
+    pub stay_open: bool,
+    pub double_tap: Pencil,
+    pub squeeze: Pencil,
+}
+
+impl Panel {
+    pub fn active(&self) -> Option<&Layout> {
+        self.layouts.get(self.selected)
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.placement != Placement::Off && self.active().is_some()
+    }
+
+    pub fn duplicate(&mut self, name: String) -> bool {
+        let Some(mut layout) = self.active().cloned() else {
+            return false;
+        };
+        layout.name = name;
+        self.add(layout)
+    }
+
+    pub fn add(&mut self, layout: Layout) -> bool {
+        if self.layouts.len() >= MAX_LAYOUTS
+            || !layout.valid()
+            || self.layouts.iter().any(|l| l.name == layout.name)
+        {
+            return false;
+        }
+        self.selected = self.layouts.len();
+        self.layouts.push(layout);
+        true
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layout {
+    pub name: String,
+    pub touch_mode: Option<TouchMode>,
+    pub buttons: Vec<Button>,
+    /// Android gamepad controls are carried unchanged through a keyboard layout edit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gamepad: Vec<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Binding {
+    Keys(Vec<String>),
+    Mouse(u8),
+    Scroll(i8),
+    /// A snapshot avoids silently redirecting a binding if a saved ID is later reused.
+    Saved(Shortcut),
+    Group {
+        close_after_press: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Press {
+    Tap,
+    Repeat,
+    #[default]
+    Hold,
+    Toggle,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Button {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub binding: Binding,
+    pub press: Press,
+    pub group: String,
+    pub opacity: u8,
+    /// Top left and size, as fractions of the usable Android control surface.
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+// Constructors, edits and the portable JSON reader admit only finite coordinates.
+impl Eq for Button {}
+
+fn label(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.encode_utf16().count() <= shortcuts::MAX_NAME
+        && !s.chars().any(char::is_control)
+}
+
+impl Button {
+    pub fn new(index: usize, name: impl Into<String>, chord: &str, press: Press) -> Self {
+        Self {
+            id: format!("key{index}"),
+            name: name.into(),
+            icon: String::new(),
+            binding: Binding::Keys(chord.split('+').map(|s| s.trim().to_owned()).collect()),
+            press,
+            group: String::new(),
+            opacity: 90,
+            x: 0.02 + (index % 2) as f32 * 0.105,
+            y: 0.02 + (index / 2) as f32 * 0.06,
+            width: 0.10,
+            height: 0.055,
+        }
+    }
+
+    fn valid(&self) -> bool {
+        shortcuts::valid_id(&self.id)
+            && label(&self.name)
+            && self.icon.len() <= 32
+            && !self.icon.chars().any(char::is_control)
+            && self.opacity <= 100
+            && self.x >= 0.
+            && self.y >= 0.
+            && (0.04..=0.8).contains(&self.width)
+            && (0.04..=0.8).contains(&self.height)
+            && self.x + self.width <= 1.00001
+            && self.y + self.height <= 1.00001
+            && match &self.binding {
+                Binding::Keys(keys) => shortcuts::normalize_keys(keys).is_ok(),
+                Binding::Mouse(button) => (1..=5).contains(button),
+                Binding::Scroll(n) => matches!(n, -1 | 1),
+                Binding::Group { .. } => self.group.is_empty(),
+                Binding::Saved(s) => {
+                    label(&s.name)
+                        && shortcuts::valid_id(&s.id)
+                        && if s.steps.is_empty() {
+                            shortcuts::normalize_keys(&s.keys).is_ok()
+                        } else {
+                            shortcuts::timed::validate(&mut s.steps.clone()).is_ok()
+                        }
+                }
+            }
+    }
+}
+
+impl Layout {
+    pub fn valid(&self) -> bool {
+        let mut ids = std::collections::HashSet::new();
+        label(&self.name)
+            && self.buttons.len() + self.gamepad.len() <= MAX_BUTTONS
+            && self.buttons.iter().all(|b| {
+                b.valid()
+                    && ids.insert(b.id.as_str())
+                    && (b.group.is_empty()
+                        || self.buttons.iter().any(|parent| {
+                            parent.id == b.group && matches!(parent.binding, Binding::Group { .. })
+                        }))
+            })
+            && self.gamepad.iter().all(|v| {
+                v["id"]
+                    .as_str()
+                    .is_some_and(|id| shortcuts::valid_id(id) && ids.insert(id))
+            })
+    }
+
+    /// The caller translates the example names and labels when adding them to a profile.
+    pub fn examples(t: impl Fn(&'static str) -> &'static str) -> Vec<Self> {
+        use Press::{Hold, Repeat, Tap, Toggle};
+        let make = |name: &str, touch_mode, entries: &[(&'static str, &str, Press)]| Self {
+            name: name.into(),
+            touch_mode,
+            buttons: entries
+                .iter()
+                .enumerate()
+                .map(|(i, &(label, chord, press))| Button::new(i, t(label), chord, press))
+                .collect(),
+            gamepad: vec![],
+        };
+        vec![
+            make(
+                "Photoshop",
+                Some(TouchMode::Off),
+                &[
+                    ("Undo", "CTRL+Z", Tap),
+                    ("Redo", "CTRL+SHIFT+Z", Tap),
+                    ("Brush −", "LEFT_BRACKET", Repeat),
+                    ("Brush +", "RIGHT_BRACKET", Repeat),
+                    ("Brush", "B", Tap),
+                    ("Eraser", "E", Tap),
+                    ("Pan", "SPACE", Hold),
+                    ("Pick color", "ALT", Hold),
+                    ("Straight line", "SHIFT", Toggle),
+                ],
+            ),
+            make(
+                t("General"),
+                None,
+                &[
+                    ("Copy", "CTRL+C", Tap),
+                    ("Paste", "CTRL+V", Tap),
+                    ("Undo", "CTRL+Z", Tap),
+                    ("Escape", "ESC", Tap),
+                ],
+            ),
+        ]
+    }
+}
