@@ -151,8 +151,13 @@ impl Words {
             let rect = rect.translate(at.to_vec2() + vec2(shift, 0.0));
             match said {
                 Said::Title(galley) => {
-                    ui.painter().galley(rect.min, galley, *ON_SURFACE);
+                    let (at, galley) = in_rows(ui, rect, galley, center);
+                    ui.painter().galley(at, galley, *ON_SURFACE);
                     title = rect;
+                }
+                Said::Line(line, galley) if center && line.dot.is_none() => {
+                    let (at, galley) = in_rows(ui, rect, galley, center);
+                    ui.painter().galley(at, galley, line.ink);
                 }
                 Said::Line(line, galley) => paint_line(ui.painter(), rect.min, &line, galley),
                 Said::Chip(galley) => {
@@ -168,6 +173,21 @@ impl Words {
         }
         title
     }
+}
+
+/// `galley` and where it goes in `rect`: in the middle of a page each of its rows is.
+fn in_rows(
+    ui: &Ui,
+    rect: Rect,
+    galley: Arc<egui::Galley>,
+    center: bool,
+) -> (Pos2, Arc<egui::Galley>) {
+    if !center || galley.rows.len() < 2 {
+        return (rect.min, galley);
+    }
+    let mut job = (*galley.job).clone();
+    job.halign = Align::Center;
+    (rect.center_top(), ui.painter().layout_job(job))
 }
 
 /// `words` in the title's face: as large as leaves them two lines, else as small as the look allows, and then cut after

@@ -1,6 +1,7 @@
 //! What Home's stage says of the game at hand, and the two buttons under it.
 
 use super::*;
+use crate::ui::launch_scene::front::Before;
 use crate::ui::pcs::PcAction;
 use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, icon_row, played_words};
 
@@ -383,6 +384,9 @@ impl Launcher {
         };
         let limit =
             shelves::low_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
+        let facts = lines.iter().filter(|l| l.rows == 1).cloned().collect();
+        let room = ui.available_rect_before_wrap();
+        let rest = std::cell::Cell::new(0);
         let placed = Stage {
             id: Id::unique("home-stage"),
             game: Id::unique(("stage", hero.host, hero.app)),
@@ -402,11 +406,27 @@ impl Launcher {
                 dock,
                 details,
                 fit: &|ui, offer| {
-                    self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
-                        .1
+                    let fit = self
+                        .home_buttons(ui, host, game, &state, problem.is_some(), offer)
+                        .1;
+                    rest.set(fit.rest.len());
+                    fit
                 },
             },
         );
+        let scrolled = if dock { 0.0 } else { self.page_scrolled };
+        self.before_start = placed.round.map(|_| Before {
+            host: hero.host,
+            app: hero.app,
+            page: false,
+            room: room.translate(vec2(0.0, scrolled)),
+            window: ui.ctx().content_rect().size(),
+            over: 0.0,
+            cover: self.home_view().size.scale(),
+            dock,
+            facts,
+            rest: rest.get(),
+        });
 
         self.stage_actions(
             ui,

@@ -4,6 +4,7 @@ use super::*;
 use crate::config::Theme;
 
 mod placing;
+mod starting;
 mod trial_pages;
 mod walking;
 

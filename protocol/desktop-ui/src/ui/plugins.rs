@@ -24,7 +24,7 @@ pub(super) struct Plugins {
     pending: Option<p::Notice>,
     key: Option<Key>,
     pub(super) look: Option<Box<p::Look>>,
-    prepared: Option<paint::Prepared>,
+    pub(super) prepared: Option<paint::Prepared>,
     pub(super) background: Option<TextureHandle>,
     author: Option<Author>,
     view: Option<crate::config::PluginView>,

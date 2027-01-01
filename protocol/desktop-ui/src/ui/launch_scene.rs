@@ -10,6 +10,7 @@ use super::*;
 use crate::conn_test;
 use crate::input_source::InputSource;
 
+pub(super) mod front;
 mod words;
 pub(super) use words::{Lead, Line, Placed, Under, Words, column as words_column};
 
@@ -281,7 +282,12 @@ impl Launcher {
         // game of the request, irrespective of changes to the library under the scene.
         if let Some(launch) = &view.connecting {
             let picture = self.launch_picture(ui, view, launch);
-            if Self::connecting_words(ui, launch, picture, self.reconnecting) || escape {
+            let look = self.plugins.look.as_deref();
+            let cancelled = match look.filter(|look| front::keeps_stage(Some(look))) {
+                Some(look) => self.starting(ui, look, launch, picture),
+                None => Self::connecting_words(ui, launch, picture, self.reconnecting),
+            };
+            if cancelled || escape {
                 commands.push(Command::CancelConnect);
             }
             return;
@@ -319,7 +325,12 @@ impl Launcher {
             };
             let picture = self.launch_picture(ui, view, launch);
             let first = std::mem::take(&mut self.focus_dialog);
-            let action = page.draw(ui, picture, first);
+            let look = self.plugins.look.clone();
+            let look = look
+                .as_deref()
+                .filter(|look| front::keeps_stage(Some(look)));
+            let kept = look.map(|look| (look, front::Before::of(&ctx, self.before_start.as_ref())));
+            let action = page.draw(ui, picture, first, kept.as_ref());
             // A simultaneous Enter or pointer release must not retry a page dismissed with B.
             let action = if escape { Some(Remedy::Back) } else { action };
             chosen = action.map(|action| (action, launch.host_id, launch.app_id));
@@ -344,6 +355,101 @@ impl Launcher {
             Remedy::Test => commands.push(Command::TestConnection),
             Remedy::Back => {}
         }
+    }
+
+    /// A start under way as [`front`] shows it. Whether it was cancelled on the screen.
+    fn starting(
+        &self,
+        ui: &mut Ui,
+        look: &nightjar_policy::plugin::Look,
+        launch: &ConnectingView,
+        picture: Picture,
+    ) -> bool {
+        let ctx = ui.ctx().clone();
+        front::drop_ok(&ctx);
+        let again = self.reconnecting;
+        let step = if again && launch.stage == en("Starting the app on the PC") {
+            tr("Reconnecting…")
+        } else {
+            tr(&launch.stage)
+        };
+        let word = if again {
+            tr("Connection interrupted")
+        } else if launch.app.is_empty() {
+            tr("Connecting")
+        } else {
+            tr("Starting game")
+        };
+        let notice = launch.notice.as_deref().filter(|s| !s.is_empty());
+        let hint = launch
+            .hint
+            .as_deref()
+            .filter(|s| !s.is_empty() && !again)
+            .map(|words| trf("In the game: {}", &[&tr(words)]));
+        let quiet = *ON_SURFACE_VARIANT;
+        let line = |words, ink, rows| front::Under { words, ink, rows };
+        let lines = [
+            Some(line(step, quiet, 1)),
+            notice.map(|words| line(words, *WARN, 3)),
+            hint.as_deref().map(|words| line(words, quiet, 2)),
+        ];
+        let cancel = Id::unique("launch-cancel");
+        let swap = self.settings.swap_face_buttons;
+        let mut pieces = self.input_source.back(swap);
+        if self.tv && pieces.is_empty() {
+            pieces = InputSource::Remote.back(swap);
+        }
+        let said = [
+            launch.title(),
+            if launch.app.is_empty() {
+                ""
+            } else {
+                &launch.host
+            },
+            if again { word } else { "" },
+            step,
+            notice.unwrap_or(""),
+            hint.as_deref().unwrap_or(""),
+        ]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+        ui.interact(
+            ctx.content_rect(),
+            Id::unique("launch-words"),
+            Sense::hover(),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+        let begun = words::begun(&launch.stage) as f32 / words::STEPS as f32;
+        let pressed = front::Start {
+            look,
+            before: self.before_start.as_ref(),
+            host: launch.host_id,
+            app: launch.app_id as u32,
+            picture,
+            status: stage::Line::new(launch.host.as_str(), Color32::WHITE).dot(if again {
+                *WARN
+            } else {
+                *OK
+            }),
+            title: launch.title(),
+            word,
+            lines: lines.into_iter().flatten().collect(),
+            ring: front::Ring::Turning((!again).then_some(begun)),
+            keys: &[front::KeyHint {
+                id: cancel,
+                pieces: &pieces,
+                does: if again {
+                    tr("Stop reconnecting")
+                } else {
+                    tr("Cancel")
+                },
+            }],
+        }
+        .show(ui);
+        ctx.memory_mut(|m| m.request_focus(cancel));
+        pressed.is_some()
     }
 
     /// The art of what starts, as its page and Home show it. Only what is here already: nothing is asked
@@ -518,7 +624,13 @@ struct FailurePage<'a> {
 impl FailurePage<'_> {
     /// Keep a failure and the available remedies together. A long reply from the PC or
     /// translated diagnostic can scroll without pushing the focused action off the screen.
-    fn draw(&self, ui: &mut Ui, picture: Picture, first: bool) -> Option<Remedy> {
+    fn draw(
+        &self,
+        ui: &mut Ui,
+        picture: Picture,
+        first: bool,
+        kept: Option<&(&nightjar_policy::plugin::Look, front::Before)>,
+    ) -> Option<Remedy> {
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
         let (left, right) = frame::margins(&ctx);
@@ -537,8 +649,9 @@ impl FailurePage<'_> {
                     let page = room
                         .with_min_x(screen.left() + left)
                         .with_max_x(screen.right() - right);
-                    ui.scope_builder(UiBuilder::new().max_rect(page), |ui| {
-                        self.show(ui, picture, first)
+                    ui.scope_builder(UiBuilder::new().max_rect(page), |ui| match kept {
+                        Some((look, before)) => self.show_kept(ui, picture, first, look, before),
+                        None => self.show(ui, picture, first),
                     })
                     .inner
                 })
@@ -547,31 +660,18 @@ impl FailurePage<'_> {
         .inner
     }
 
-    fn show(&self, ui: &mut Ui, picture: Picture, first: bool) -> Option<Remedy> {
-        let ctx = ui.ctx().clone();
-        let page = ui.max_rect();
-        let what = [self.launch.app.as_str(), self.launch.host.as_str()]
+    /// The game and its PC.
+    fn what(&self) -> String {
+        [self.launch.app.as_str(), self.launch.host.as_str()]
             .into_iter()
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
-            .join(" · ");
-        let (lead, detail) = error_details::split(self.advice);
-        let stage = Stage {
-            id: Id::unique("launch-stage"),
-            game: Id::unique(("stage", self.launch.host_id, self.launch.app_id as u32)),
-            picture,
-            status: (!what.is_empty()).then(|| stage::Line::new(what, *ON_SURFACE).dot(*ERROR)),
-            title: failure_title(self.failure),
-            // A line for each sentence of the text, so none ends in a word on a row of its own.
-            lines: lead
-                .lines()
-                .map(|said| stage::Line::new(said, *ON_SURFACE_VARIANT).rows(usize::MAX))
-                .collect(),
-            // No bar here: the way back stands in its place.
-            over: 0.0,
-        };
-        let placed = stage.show(ui);
-        let (label, icon, id) = match self.primary {
+            .join(" · ")
+    }
+
+    /// The main button's word, icon and id.
+    fn answer(&self) -> (&'static str, Option<Icon>, &'static str) {
+        match self.primary {
             Remedy::Retry if matches!(self.failure, Failure::Start | Failure::NoHdr) => {
                 (tr("Try again"), Some(Icon::Refresh), "launch-retry")
             }
@@ -588,10 +688,11 @@ impl FailurePage<'_> {
             Remedy::Sdr => (tr("Play in SDR"), None, "launch-sdr"),
             Remedy::Back => (tr("Back"), None, "launch-back"),
             Remedy::Test => (tr("Test the network"), Some(Icon::Network), "launch-test"),
-        };
-        let face = Face::new(icon, label, Tone::Primary, Size::PLAY);
-        let rect = stage_button(ui, placed.actions, &face);
-        let main = button_in(ui, rect, Id::unique(id), face, true);
+        }
+    }
+
+    /// The main button has the focus from the start, and again where what had it is gone.
+    fn focus_main(&self, ui: &Ui, main: &Response, rect: Rect, first: bool) {
         // The PC state can change while the failure card is up (unpaired, app exited, wake from
         // sleep), swapping out the primary button id; recover focus to the new primary control.
         let focused = ui.memory(|m| m.focused());
@@ -623,8 +724,161 @@ impl FailurePage<'_> {
         // there what happened and why.
         ui.ctx().accesskit_node_builder(main.id, |node| {
             let title = failure_title(self.failure);
+            let (lead, _) = error_details::split(self.advice);
             node.set_description(format!("{title}. {lead}"));
         });
+    }
+
+    /// What Details opens: the whole report, then what else can be done.
+    fn more(&self, ui: &mut Ui, detail: &str) -> Option<Remedy> {
+        for words in self
+            .ended
+            .into_iter()
+            .chain([detail])
+            .filter(|s| !s.is_empty())
+        {
+            ui.add(egui::Label::new(RichText::new(words).color(ON_SURFACE_VARIANT)).wrap());
+        }
+        if self.primary == Remedy::Retry {
+            return self.details(ui);
+        }
+        None
+    }
+
+    fn way_back(&self, ui: &mut Ui, page: Rect) -> Option<Remedy> {
+        let ctx = ui.ctx().clone();
+        // The way back stands where every page has it, and comes last for the keys.
+        let top = page.top() + frame::bar_band(&ctx).min;
+        let back = if Form::of(&ctx) == Form::Phone {
+            Face::new(Some(Icon::Back), "", Tone::Quiet, Size::CONTROL)
+        } else {
+            Face::new(Some(Icon::Back), tr("Back"), Tone::Plain, Size::CONTROL)
+        };
+        let back = back.said(tr("Back"));
+        // Its icon lines up with the words, not its fill.
+        let out = if Form::of(&ctx) == Form::Phone {
+            0.0
+        } else {
+            Size::CONTROL.pad - 3.0
+        };
+        let size = vec2(back.width(ui), Size::CONTROL.height);
+        let rect = Rect::from_min_size(pos2(page.left() - out, top), size);
+        let back = button_in(ui, rect, Id::unique("launch-back"), back, true);
+        back.clicked().then_some(Remedy::Back)
+    }
+
+    /// The page on the stage the start was pressed on: the way on is round and in Play's place, the rest under its word.
+    fn show_kept(
+        &self,
+        ui: &mut Ui,
+        picture: Picture,
+        first: bool,
+        look: &nightjar_policy::plugin::Look,
+        before: &front::Before,
+    ) -> Option<Remedy> {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let ctx = ui.ctx().clone();
+        let page = ui.max_rect();
+        let (lead, detail) = error_details::split(self.advice);
+        let what = self.what();
+        let quiet = Color32::from_gray(230);
+        let stage = Stage {
+            id: before.stage_id(),
+            game: Id::unique(("stage", self.launch.host_id, self.launch.app_id as u32)),
+            picture,
+            status: (!what.is_empty()).then(|| stage::Line::new(what, quiet).dot(*ERROR)),
+            title: failure_title(self.failure),
+            lines: lead
+                .lines()
+                .map(|said| stage::Line::new(said, quiet).rows(usize::MAX))
+                .collect(),
+            over: before.over,
+        };
+        let down = page.top() - ctx.content_rect().top();
+        let room = before.room.translate(vec2(0.0, down));
+        let mut inside = ui.new_child(UiBuilder::new().max_rect(room));
+        let placed = before.place(&mut inside, look, stage, room);
+
+        let (rect, _) = placed.buttons(&stage::Fit::default());
+        let (label, icon, id) = self.answer();
+        let icon = icon.unwrap_or(match self.primary {
+            Remedy::Pair => Icon::Link,
+            Remedy::Sdr => Icon::Play,
+            _ => Icon::Back,
+        });
+        let size = Size {
+            height: rect.height(),
+            ..Size::PLAY
+        };
+        let face = Face::new(Some(icon), "", Tone::Primary, size).said(label);
+        let main = button_in(ui, rect, Id::unique(id), face, true);
+        let end = front::word(ui, &placed, label);
+        self.focus_main(ui, &main, rect.with_max_y(end), first);
+        let mut pressed = main.clicked().then_some(self.primary);
+
+        let gap = crate::theme::plugin_metrics::gap(space::M);
+        ui.advance_cursor_after_rect(Rect::from_x_y_ranges(page.x_range(), page.top()..=end));
+        if self.failure == Failure::NoHdr && self.primary == Remedy::Retry {
+            ui.add_space(gap);
+            let face = Face::new(None, tr("Play in SDR"), Tone::Quiet, Size::STAGE);
+            let (row, _) = ui.allocate_exact_size(
+                vec2(ui.available_width(), Size::STAGE.height),
+                Sense::hover(),
+            );
+            let width = face.width(ui).min(row.width());
+            let rect = Rect::from_center_size(row.center(), vec2(width, row.height()));
+            if button_in(ui, rect, Id::unique("launch-sdr"), face, true).clicked() {
+                pressed = Some(Remedy::Sdr);
+            }
+        }
+        if self.primary == Remedy::Retry || !detail.is_empty() || self.ended.is_some() {
+            ui.add_space(gap);
+            let id = Id::unique("launch-details");
+            let open = ui
+                .vertical_centered(|ui| error_details::expanded(ui, id, first))
+                .inner;
+            if open {
+                ui.add_space(gap);
+                let width = t::LAYOUT_SETTINGS_MAX_WIDTH.min(page.width());
+                let top = pos2(page.center().x - width / 2.0, ui.cursor().top());
+                let room = Rect::from_min_size(top, vec2(width, 0.0));
+                let more = UiBuilder::new().max_rect(room);
+                let more = ui.scope_builder(more, |ui| self.more(ui, detail));
+                pressed = more.inner.or(pressed);
+            }
+        }
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XXL) + frame::foot(&ctx));
+        if self.primary == Remedy::Back {
+            return pressed;
+        }
+        self.way_back(ui, page).or(pressed)
+    }
+
+    fn show(&self, ui: &mut Ui, picture: Picture, first: bool) -> Option<Remedy> {
+        let ctx = ui.ctx().clone();
+        let page = ui.max_rect();
+        let what = self.what();
+        let (lead, detail) = error_details::split(self.advice);
+        let stage = Stage {
+            id: Id::unique("launch-stage"),
+            game: Id::unique(("stage", self.launch.host_id, self.launch.app_id as u32)),
+            picture,
+            status: (!what.is_empty()).then(|| stage::Line::new(what, *ON_SURFACE).dot(*ERROR)),
+            title: failure_title(self.failure),
+            // A line for each sentence of the text, so none ends in a word on a row of its own.
+            lines: lead
+                .lines()
+                .map(|said| stage::Line::new(said, *ON_SURFACE_VARIANT).rows(usize::MAX))
+                .collect(),
+            // No bar here: the way back stands in its place.
+            over: 0.0,
+        };
+        let placed = stage.show(ui);
+        let (label, icon, id) = self.answer();
+        let face = Face::new(icon, label, Tone::Primary, Size::PLAY);
+        let rect = stage_button(ui, placed.actions, &face);
+        let main = button_in(ui, rect, Id::unique(id), face, true);
+        self.focus_main(ui, &main, rect, first);
         let mut pressed = main.clicked().then_some(self.primary);
         // The last button on the first one's row.
         let mut last = rect;
@@ -667,43 +921,14 @@ impl FailurePage<'_> {
                 error_details::expanded(ui, id, first)
             };
             if open {
-                for words in self
-                    .ended
-                    .into_iter()
-                    .chain([detail])
-                    .filter(|s| !s.is_empty())
-                {
-                    ui.add(egui::Label::new(RichText::new(words).color(ON_SURFACE_VARIANT)).wrap());
-                }
-                if self.primary == Remedy::Retry {
-                    pressed = self.details(ui).or(pressed);
-                }
+                pressed = self.more(ui, detail).or(pressed);
             }
         }
         ui.add_space(crate::theme::plugin_metrics::gap(space::XXL) + frame::foot(&ctx));
         if self.primary == Remedy::Back {
             return pressed;
         }
-        // The way back stands where every page has it, and comes last for the keys.
-        let top = page.top() + frame::bar_band(&ctx).min;
-        let back = if Form::of(&ctx) == Form::Phone {
-            Face::new(Some(Icon::Back), "", Tone::Quiet, Size::CONTROL)
-        } else {
-            Face::new(Some(Icon::Back), tr("Back"), Tone::Plain, Size::CONTROL)
-        };
-        let back = back.said(tr("Back"));
-        // Its icon lines up with the words, not its fill.
-        let out = if Form::of(&ctx) == Form::Phone {
-            0.0
-        } else {
-            Size::CONTROL.pad - 3.0
-        };
-        let size = vec2(back.width(ui), Size::CONTROL.height);
-        let rect = Rect::from_min_size(pos2(page.left() - out, top), size);
-        if button_in(ui, rect, Id::unique("launch-back"), back, true).clicked() {
-            pressed = Some(Remedy::Back);
-        }
-        pressed
+        self.way_back(ui, page).or(pressed)
     }
 
     /// Where the settings are that this start used, and the network test.

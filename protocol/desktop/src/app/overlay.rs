@@ -499,6 +499,7 @@ pub(crate) fn switch_overlay_target(
     gui.release_renderer();
     gui.renderer_changed();
     overlay.curtain_art = None;
+    overlay.curtain_wide = None;
     *gui_overlay = target;
     true
 }
@@ -603,6 +604,9 @@ pub(crate) struct StreamOverlay {
     pub(crate) menu_gate: nightjar_policy::controller::menu_combo::Gate,
     /// The game's cover from the launcher's PC, while the launch curtain is down.
     pub(crate) curtain_art: Option<nightjar_desktop_ui::hosts::Art>,
+    /// Its wide art, and the launcher's stage where the start kept it.
+    pub(crate) curtain_wide: Option<nightjar_desktop_ui::hosts::Art>,
+    pub(crate) curtain_kept: Option<ui::KeptStart>,
     /// Whether the previous overlay pass had the Control Center open, so closing it flushes
     /// egui's platform cursor reset once instead of leaving `PointingHand` stuck.
     pub(crate) menu_was_visible: bool,
@@ -2018,6 +2022,8 @@ pub(crate) fn draw_overlay(
                 host_id: s.host_id,
                 app_id: s.app().id,
                 art: overlay.curtain_art.as_ref(),
+                kept: overlay.curtain_kept.as_ref(),
+                wide: overlay.curtain_wide.as_ref(),
                 view,
                 go_hint: &go_hint,
                 cancel_hint: &cancel_hint,

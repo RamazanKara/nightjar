@@ -232,6 +232,12 @@ pub(crate) fn button_in(
     finish_button(ui, rect, response, face, enabled)
 }
 
+/// [`button_in`] as a picture of it: nothing presses it, and the focus passes it by.
+pub(crate) fn still_button(ui: &Ui, rect: Rect, id: Id, face: Face<'_>) {
+    let response = ui.interact(rect, id, Sense::empty());
+    paint_button(ui, rect, &response, face, true);
+}
+
 /// A button drawn the launcher's way, with an optional icon before the words. The words are shown as
 /// given (translate them first).
 pub(crate) fn button(
