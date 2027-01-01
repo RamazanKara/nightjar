@@ -2,6 +2,8 @@ package com.limelight.binding.input.driver;
 
 import android.hardware.usb.UsbDevice;
 
+import com.limelight.utils.ProblemReport;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,6 +50,15 @@ final class EightBitDoReceiver {
     /** An 8BitDo pad or receiver in Xbox mode. */
     static boolean isXboxMode(UsbDevice device) {
         return device.getVendorId() == VENDOR && Xbox360Controller.canClaimDevice(device);
+    }
+
+    /** The composite Xbox mode that left the Shield after 1.07 s. The product ID alone is shared. */
+    static boolean hasShortWindow(UsbDevice device) {
+        return device.getProductId() == 0x310b && isXboxMode(device) && AbstractXboxController.hasSeparateHid(device);
+    }
+
+    static void record(UsbDevice device, String step) {
+        if (hasShortWindow(device)) ProblemReport.recordUsbStep("2dc8:310b " + step);
     }
 
     void detached(UsbDevice device, long nowMs) {

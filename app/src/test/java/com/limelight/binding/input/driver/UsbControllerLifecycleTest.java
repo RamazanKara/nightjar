@@ -210,7 +210,11 @@ public class UsbControllerLifecycleTest {
     }
 
     private void attach(UsbDevice pad) {
-        usbManager().addOrUpdateUsbDevice(pad, true);
+        attach(pad, true);
+    }
+
+    private void attach(UsbDevice pad, boolean granted) {
+        usbManager().addOrUpdateUsbDevice(pad, granted);
         app.sendBroadcast(new Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, pad));
         shadowOf(Looper.getMainLooper()).idle();
     }
@@ -354,6 +358,126 @@ public class UsbControllerLifecycleTest {
         assertFalse(UsbPads.Connection.outputs.isEmpty());
         controller.stop();
         UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
+    }
+
+    private final List<String> prompts = new ArrayList<>();
+
+    private void startWithDock() {
+        // Android 11 gives Nightjar the permission used by ContextCompat for its own receiver.
+        shadowOf(app).grantPermissions(app.getPackageName() + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+        allowSwitchPro();
+        UsbDevice dock = UsbPads.device("/dev/bus/usb/001/028", 0x2dc8, 0x3109, UsbPads.usbInterface(0, 3, 0, 0));
+        UsbDriverService.UsbDriverBinder binder = bind(dock);
+        binder.setStateListener(new UsbDriverService.UsbDriverStateListener() {
+            public void onUsbPermissionPromptStarting() { prompts.add("asked"); }
+            public void onUsbPermissionPromptCompleted() { prompts.add("closed"); }
+        });
+        binder.start();
+        detach(dock);
+    }
+
+    private void permissionAnswer(UsbDevice device, boolean granted) {
+        app.sendBroadcast(new Intent("com.limelight.USB_PERMISSION").setPackage(app.getPackageName())
+                .putExtra(UsbManager.EXTRA_DEVICE, device).putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, granted));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test
+    @Config(sdk = 30, shadows = UsbPads.DeviceIdShadow.class)
+    public void undockingNeedsItsOwnXboxGrantAndReadsBothTriggersInTheShortWindow() throws Exception {
+        startWithDock();
+        var main = shadowOf(Looper.getMainLooper());
+        main.idleFor(1977, TimeUnit.MILLISECONDS);
+        UsbDevice asSwitch = UsbPads.switchPro("/dev/bus/usb/001/029");
+        attach(asSwitch);
+        UsbPads.await(() -> UsbPads.Connection.claims.get() == 1);
+        main.idleFor(4166, TimeUnit.MILLISECONDS);
+        detach(asSwitch);
+        UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
+        main.idleFor(830, TimeUnit.MILLISECONDS);
+        UsbDevice receiver = xboxReceiver();
+        listInput(receiver, 21, InputDevice.SOURCE_KEYBOARD);
+        attach(receiver, false);
+        main.idleFor(100, TimeUnit.MILLISECONDS);
+        assertEquals(java.util.List.of("asked"), prompts);
+        main.idleFor(500, TimeUnit.MILLISECONDS);
+        assertEquals("No Xbox claim without access", 1, UsbPads.Connection.claims.get());
+        assertTrue("No Switch handshake or Xbox writes", UsbPads.Connection.outputs.isEmpty());
+
+        byte[] report = new byte[20];
+        report[1] = 20;
+        report[4] = 96;
+        report[5] = (byte) 160;
+        CountDownLatch firstRead = new CountDownLatch(1);
+        UsbPads.Connection.answer = command -> {
+            firstRead.countDown();
+            return report;
+        };
+        usbManager().addOrUpdateUsbDevice(receiver, true);
+        permissionAnswer(receiver, true);
+        assertEquals(java.util.List.of("asked", "closed"), prompts);
+        UsbPads.await(() -> !UsbPads.Connection.outputs.isEmpty());
+        assertTrue(isLightsCommand(UsbPads.Connection.outputs.get(0)));
+        // USB workers run in real time even when the main looper's clock is paused.
+        assertTrue("The reader must not sleep another second", firstRead.await(472, TimeUnit.MILLISECONDS));
+        UsbPads.await(() -> listener.has("state"));
+        List<AbstractController> controllers = ReflectionHelpers.getField(service.get(), "controllers");
+        assertEquals(1, controllers.size());
+        assertEquals(96 / 255f, controllers.get(0).leftTrigger, .001f);
+        assertEquals(160 / 255f, controllers.get(0).rightTrigger, .001f);
+        String trace = ReflectionHelpers.callStaticMethod(com.limelight.utils.ProblemReport.class, "usbDriverSection");
+        assertTrue(trace, trace.matches("(?s).*2dc8:310b permission requested.*2dc8:310b permission granted.*"
+                + "2dc8:310b opened.*2dc8:310b claimed Xbox interface.*2dc8:310b first write.*2dc8:310b first input read.*"));
+        assertFalse(trace.contains("/dev/"));
+    }
+
+    @Test
+    @Config(sdk = 30, shadows = UsbPads.DeviceIdShadow.class)
+    public void attachChooserCanGrantWhileThePermissionCallbackIsStillPending() throws Exception {
+        startWithDock();
+        UsbDevice receiver = xboxReceiver();
+        UsbPads.Connection.sendIdleReports();
+        attach(receiver, false);
+        var main = shadowOf(Looper.getMainLooper());
+        main.idleFor(700, TimeUnit.MILLISECONDS);
+        assertEquals(java.util.List.of("asked"), prompts);
+        usbManager().addOrUpdateUsbDevice(receiver, true);
+        main.idleFor(50, TimeUnit.MILLISECONDS);
+        UsbPads.await(() -> listener.has("state"));
+        permissionAnswer(receiver, true);
+        assertEquals(java.util.List.of("asked", "closed"), prompts);
+        assertEquals(1, UsbPads.Connection.claims.get());
+    }
+
+    @Test
+    @Config(sdk = 30, shadows = UsbPads.DeviceIdShadow.class)
+    public void noGrantBeforeDetachOrAnExplicitRefusalNeverOpensTheReceiver() throws Exception {
+        startWithDock();
+        var main = shadowOf(Looper.getMainLooper());
+        UsbDevice receiver = xboxReceiver();
+        attach(receiver, false);
+        main.idleFor(1072, TimeUnit.MILLISECONDS);
+        detach(receiver);
+        permissionAnswer(receiver, true);
+        assertEquals(java.util.List.of("asked", "closed"), prompts);
+        main.idleFor(3376, TimeUnit.MILLISECONDS);
+        UsbDevice asSwitch = UsbPads.switchPro("/dev/bus/usb/001/031");
+        attach(asSwitch);
+        UsbPads.await(() -> UsbPads.Connection.claims.get() == 1);
+        main.idleFor(1015, TimeUnit.MILLISECONDS);
+        detach(asSwitch);
+        UsbPads.await(() -> UsbPads.Connection.closes.get() == 1);
+        main.idleFor(840, TimeUnit.MILLISECONDS);
+        attach(receiver, false);
+        main.idleFor(300, TimeUnit.MILLISECONDS);
+        permissionAnswer(receiver, false);
+        main.idleFor(775, TimeUnit.MILLISECONDS);
+        assertEquals(java.util.List.of("asked", "closed", "asked", "closed"), prompts);
+        assertEquals("Only the Switch interface was taken", 1, UsbPads.Connection.claims.get());
+        assertTrue(UsbPads.Connection.outputs.isEmpty());
+        String trace = ReflectionHelpers.callStaticMethod(com.limelight.utils.ProblemReport.class, "usbDriverSection");
+        assertTrue(trace, trace.contains("2dc8:310b detached with permission request pending"));
+        assertTrue(trace, trace.contains("2dc8:310b permission refused"));
     }
 
     @Test

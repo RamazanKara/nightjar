@@ -52,7 +52,7 @@ public abstract class AbstractXboxController extends AbstractController {
         readTimeoutMs = QUICK_READ_TIMEOUT_MS;
     }
 
-    private Thread createInputThread() {
+    private Thread createInputThread(boolean waitForAndroid) {
         return new Thread() {
             public void run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
@@ -62,7 +62,7 @@ public abstract class AbstractXboxController extends AbstractController {
                     // to go away before we reclaim its spot. If the old device is still
                     // around when we call notifyDeviceAdded(), we won't be able to claim
                     // the controller number used by the original InputDevice.
-                    Thread.sleep(1000);
+                    if (waitForAndroid) Thread.sleep(1000);
                 } catch (InterruptedException e) {
                     return;
                 }
@@ -75,6 +75,7 @@ public abstract class AbstractXboxController extends AbstractController {
                 byte[] buffer = new byte[Math.max(64, inEndpt.getMaxPacketSize())];
                 ByteBuffer report = ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN);
 
+                EightBitDoReceiver.record(device, "first input read");
                 while (!isInterrupted() && !stopped) {
                     int res;
 
@@ -145,17 +146,23 @@ public abstract class AbstractXboxController extends AbstractController {
         if (stopped) {
             return false;
         }
+        // There is no Android player slot to reclaim for a keyboard-only receiver. Start polling
+        // it in its short Xbox window, while keeping the handoff delay for an existing gamepad.
+        boolean waitForAndroid = !EightBitDoReceiver.hasShortWindow(device)
+                || UsbDriverService.isRecognizedInputDevice(device);
         int count = interfacesToClaim(device);
         for (int i = 0; i < count; i++) {
             UsbInterface iface = device.getInterface(i);
 
             if (!connection.claimInterface(iface, true)) {
+                EightBitDoReceiver.record(device, "claim failed");
                 LimeLog.warning("Failed to claim interfaces");
                 return false;
             }
             claimedInterfaceCount++;
         }
 
+        EightBitDoReceiver.record(device, "claimed Xbox interface");
         // Find the endpoints
         UsbInterface iface = device.getInterface(0);
         for (int i = 0; i < iface.getEndpointCount(); i++) {
@@ -188,7 +195,7 @@ public abstract class AbstractXboxController extends AbstractController {
         }
 
         // Start listening for controller input
-        inputThread = createInputThread();
+        inputThread = createInputThread(waitForAndroid);
         inputThread.start();
 
         return true;
