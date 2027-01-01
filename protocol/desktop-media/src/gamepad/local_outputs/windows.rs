@@ -4,12 +4,7 @@
 use super::host_serial;
 use crate::usb_arbitration::windows_instance_id_from_device_path;
 use windows::{
-    Win32::{
-        Devices::DeviceAndDriverInstallation::*,
-        Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE},
-        Storage::FileSystem::*,
-        System::IO::DeviceIoControl,
-    },
+    Win32::Devices::DeviceAndDriverInstallation::*,
     core::{GUID, PCWSTR},
 };
 
@@ -19,11 +14,10 @@ const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
 const HID: GUID = GUID::from_u128(0x4d1e55b2_f16f_11cf_88cb_001111000030);
 
 pub(super) fn host_path(path: &str) -> bool {
-    if let Some(player) = super::super::trigger_motors::player_in(path) {
-        return player < 4
-            && (marked(player)
-                || interfaces(&XUSB).any(|p| owned(&p) && light(&p) == Some(player)));
-    }
+    super::windows_path(path, marked, device_path)
+}
+
+fn device_path(path: &str) -> bool {
     if let Some(id) = game_input::device_id(path) {
         return interfaces(&XUSB)
             .chain(interfaces(&HID))
@@ -36,25 +30,23 @@ pub(super) fn host_path(path: &str) -> bool {
 /// without a working player light. A service's event may deny us access.
 fn marked(player: u32) -> bool {
     use windows::Win32::{
-        Foundation::{CloseHandle, ERROR_ACCESS_DENIED},
-        System::Threading::{OpenEventW, SYNCHRONIZATION_ACCESS_RIGHTS},
+        Foundation::CloseHandle,
+        System::Threading::{OpenEventW, SYNCHRONIZATION_SYNCHRONIZE},
     };
     let name: Vec<_> = format!(r"Global\Rubylight.Coop.XInput.{player}")
         .encode_utf16()
         .chain([0])
         .collect();
-    // SAFETY: terminated name. Only check for existence and release immediately.
+    // Windows can deny a zero-access open even to the creator. Request
+    // only the right to wait, and never infer identity from a denial.
+    // SAFETY: terminated name. Release the handle immediately.
     unsafe {
-        match OpenEventW(
-            SYNCHRONIZATION_ACCESS_RIGHTS(0),
-            false,
-            PCWSTR(name.as_ptr()),
-        ) {
+        match OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(name.as_ptr())) {
             Ok(event) => {
                 let _ = CloseHandle(event);
                 true
             }
-            Err(error) => error.code() == windows::core::HRESULT::from_win32(ERROR_ACCESS_DENIED.0),
+            Err(_) => false,
         }
     }
 }
@@ -140,46 +132,6 @@ fn owned(path: &str) -> bool {
         }
     }
     false
-}
-
-/// SDL reports only XInput#n. Ask each *identified output* for its current
-/// XUSB player light, never assuming that driver slot n is player n.
-fn light(path: &str) -> Option<u32> {
-    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    let name: Vec<_> = path.encode_utf16().chain([0]).collect();
-    let mut led = [0u8; 3];
-    let mut bytes = 0;
-    let request = [1u8, 1, 0]; // XUSB 1.1, the sole pad on this interface
-    // SAFETY: terminated interface name, owned synchronous handle, and both
-    // buffers live for the GET_LED_STATE request (driver xinput/wire.rs).
-    unsafe {
-        let handle = CreateFileW(
-            PCWSTR(name.as_ptr()),
-            GENERIC_READ.0 | GENERIC_WRITE.0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL,
-            None,
-        )
-        .ok()?;
-        let handle = OwnedHandle::from_raw_handle(handle.0);
-        DeviceIoControl(
-            HANDLE(handle.as_raw_handle()),
-            0x8000_e008,
-            Some(request.as_ptr().cast()),
-            3,
-            Some(led.as_mut_ptr().cast()),
-            3,
-            Some(&mut bytes),
-            None,
-        )
-        .ok()?;
-    }
-    match (bytes, led[2]) {
-        (3, n @ 6..=9) => Some((n - 6).into()),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

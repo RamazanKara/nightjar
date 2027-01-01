@@ -105,6 +105,21 @@ fn host_serial(serial: &str) -> bool {
         .is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_hexdigit())
 }
 
+/// SDL's XInput path has no PnP identity. The driver assigns the light
+/// from its own reservation, independently of Windows' player numbers.
+/// Only the host's explicit mark can tell us this is one of its pads.
+#[cfg(any(windows, test))]
+fn windows_path(
+    path: &str,
+    marked: impl FnOnce(u32) -> bool,
+    device: impl FnOnce(&str) -> bool,
+) -> bool {
+    match super::trigger_motors::player_in(path) {
+        Some(n) => n < 4 && marked(n),
+        None => device(path),
+    }
+}
+
 pub(crate) fn host_path(path: &str) -> bool {
     #[cfg(windows)]
     return windows::host_path(path);
@@ -165,6 +180,29 @@ fn linux_device(sys: &std::path::Path, load: impl Fn(std::path::PathBuf) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_outputs_never_use_the_driver_light_as_an_xinput_number() {
+        // Two Rubylight pads have lights 0 and 1, wherever Windows put
+        // them. Try every ordering with either one or two real pads.
+        for count in [3u32, 4] {
+            for first in 0..count {
+                for second in (0..count).filter(|n| *n != first) {
+                    for player in 0..count {
+                        let path = format!("XInput#{player}");
+                        let ours = [first, second];
+                        assert_eq!(
+                            windows_path(&path, |n| ours.contains(&n), |_| player < 2),
+                            ours.contains(&player),
+                            "virtual slots {ours:?}, {path}"
+                        );
+                        assert!(!windows_path(&path, |_| false, |_| true));
+                    }
+                }
+            }
+        }
+        assert!(windows_path("HID", |_| false, |p| p == "HID"));
+    }
 
     #[test]
     fn local_outputs_have_specific_physical_paths_and_usb_serials() {
