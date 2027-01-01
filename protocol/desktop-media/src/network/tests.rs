@@ -469,3 +469,11 @@ fn linux_sysfs_fallback_reads_loopback_route_without_network_manager() {
     assert!(net.ssid.is_none());
     assert!(!net.metered);
 }
+
+#[test]
+fn local_outputs_are_never_sent_to_a_loopback_or_unknown_destination() {
+    for name in ["localhost", "127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        assert!(!super::another_pc(name, Some("192.0.2.1")));
+    }
+    assert!(!super::another_pc("computer.local", None));
+}

@@ -110,6 +110,7 @@ impl HidBackend for SdlHidBackend {
                 SDL_hid_free_enumeration(head);
             }
         }
+        found.retain(|d| !crate::gamepad::local_outputs::host_path(&d.path));
         found
     }
 

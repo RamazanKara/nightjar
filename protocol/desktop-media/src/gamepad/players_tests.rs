@@ -90,6 +90,12 @@ impl Couch {
     }
 
     fn sit(&mut self, vendor: u16, product: u16) -> (SDL_JoystickID, &'static Told) {
+        let pad = self.attach(vendor, product);
+        self.pads.added(pad.0).unwrap();
+        pad
+    }
+
+    fn attach(&mut self, vendor: u16, product: u16) -> (SDL_JoystickID, &'static Told) {
         let told: &'static Told = Box::leak(Box::default());
         // SAFETY: a zeroed description is valid; `told` lives as long as the process.
         let id = unsafe {
@@ -111,7 +117,6 @@ impl Couch {
         };
         assert!(id.0 != 0, "{}", crate::sdl::error());
         self.here.push(id);
-        self.pads.added(id).unwrap();
         (id, told)
     }
 
@@ -539,4 +544,68 @@ fn reconnect_leaves_a_sleeping_players_place_open() {
     assert_eq!(couch.pads.active_mask(), 2);
     let (back, _) = couch.sit(DUALSENSE.0, DUALSENSE.1);
     assert_eq!(couch.numbers(), [(back.0, 0), (a.0, 1)]);
+}
+
+#[test]
+fn local_outputs_never_take_the_physical_controllers_place() {
+    let mut couch = Couch::new(true);
+    let settings = Settings {
+        multi_controller: true,
+        controllers: true,
+        ..Default::default()
+    };
+    couch.pads.configure(&settings);
+    // Two co-op players' outputs and an identical model on the desk. The second
+    // output arrives during play. Stand in only for the OS identity lookup.
+    let (first, one) = couch.attach(XBOX.0, XBOX.1);
+    couch.pads.local_outputs.push(first);
+    couch.pads.added(first).unwrap();
+    let (desk, real) = couch.sit(XBOX.0, XBOX.1);
+    assert_eq!(couch.pads.launch_mask(&settings), 1);
+    assert_eq!(couch.pads.pads[0].id.0, desk.0);
+    let list = couch
+        .pads
+        .launch_controllers(&settings, &Default::default());
+    assert_eq!(list.split(',').count(), 1);
+    assert!(list.starts_with("0:"));
+    couch.start();
+    let (second, two) = couch.attach(XBOX.0, XBOX.1);
+    couch.pads.local_outputs.push(second);
+    couch.pads.added(second).unwrap();
+    couch.press(first, A, true);
+    couch.press(second, A, true);
+    assert!(couch.sent().is_empty());
+    couch.press(desk, A, true);
+    assert_eq!(
+        couch.sent(),
+        [Sent::State {
+            number: 0,
+            mask: 1,
+            buttons: button::A as u16
+        }]
+    );
+    couch.pads.rumble(0, 0x1111, 0x2222);
+    assert_ne!(real.rumble.load(SeqCst), 0);
+    assert_eq!((one.rumble.load(SeqCst), two.rumble.load(SeqCst)), (0, 0));
+}
+
+#[test]
+fn local_outputs_can_play_on_a_different_pc_and_never_drive_the_local_menu() {
+    let mut couch = Couch::new(true);
+    let (id, _) = couch.attach(XBOX.0, XBOX.1);
+    couch.pads.local_outputs.push(id);
+    couch.pads.added(id).unwrap();
+    // SAFETY: SDL events may be zero initialized.
+    let mut event: SDL_Event = unsafe { std::mem::zeroed() };
+    event.gbutton.r#type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    event.gbutton.which = id;
+    assert!(couch.pads.suppresses_output_event(&event));
+    couch.pads.relay_host_controllers(true);
+    assert!(!couch.pads.suppresses_output_event(&event));
+    assert_eq!(couch.pads.connected_count(), 1);
+    couch.pads.back_in_launcher();
+    assert_eq!(couch.pads.connected_count(), 0);
+    assert!(couch.pads.suppresses_output_event(&event));
+    couch.pads.removed(id);
+    assert!(couch.pads.local_outputs.is_empty());
 }

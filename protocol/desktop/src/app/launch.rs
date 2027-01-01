@@ -342,6 +342,12 @@ impl App {
         plan.lut_assets_dir = self.store.color_luts_dir();
         plan.display_id = self.launcher.current_display_id.clone();
         plan.display_name = self.launcher.current_display_name.clone();
+        if self.split.is_none() {
+            self.pads
+                .relay_host_controllers(nightjar_desktop_media::network::another_pc(
+                    &plan.record.address, plan.info.local_ip.as_deref(),
+                ));
+        }
         let pads = split::connecting_pads(self.split.as_ref(), &self.pads);
         let mask = pads.launch_mask(&plan.settings);
         if mask != plan.gamepad_mask {
@@ -1784,6 +1790,12 @@ impl App {
             self.launcher.tearing_supported,
             packed_modes != 0,
         );
+        if self.split.is_none() {
+            self.pads
+                .relay_host_controllers(nightjar_desktop_media::network::another_pc(
+                    host.connect_address(), info.local_ip.as_deref(),
+                ));
+        }
         let pads = split::connecting_pads(self.split.as_ref(), &self.pads);
         // Once for the stream: its start, automatic bitrate and the Control Center keep to it.
         let bitrate_limit_kbps = self.launcher.profiles.bitrate_limit(
