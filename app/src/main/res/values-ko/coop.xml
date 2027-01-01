@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">협동 플레이 참가</string>
-    <string name="host_menu_coop_note">빈 플레이어 자리 차지하기</string>
+    <string name="host_menu_coop_note">처음 참가한 기기가 플레이어 1이 됩니다.</string>
     <string name="coop_title">%1$s의 협동 플레이</string>
     <string name="coop_loading">%1$s에 Co-op 세션을 묻는 중…</string>
     <string name="coop_none">실행 중인 협동 플레이 세션이 없습니다. 라이브러리에서 “&lt;게임&gt; (Co-op)”을 시작하면 다른 기기가 여기서 참가할 수 있습니다.</string>

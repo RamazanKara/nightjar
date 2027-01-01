@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Dołącz do co-op</string>
-    <string name="host_menu_coop_note">Zajmij wolne miejsce gracza</string>
+    <string name="host_menu_coop_note">Urządzenie, które dołączy jako pierwsze, to gracz 1.</string>
     <string name="coop_title">Co-op na %1$s</string>
     <string name="coop_loading">Sprawdzanie sesji co-op na %1$s…</string>
     <string name="coop_none">Żadna sesja co-op nie trwa. Uruchom „&lt;gra&gt; (Co-op)” z biblioteki, a inne urządzenia będą mogły tu dołączyć.</string>

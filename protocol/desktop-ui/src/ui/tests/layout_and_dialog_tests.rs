@@ -735,6 +735,10 @@ fn the_details_page_lists_co_op_sessions_only_where_the_pc_offers_them_and_joins
         f.drawn
     );
     assert!(shows(&f, "Portal 2 (Co-op)") && shows(&f, "Up to 2 players"));
+    assert!(shows(
+        &f,
+        "The first device to join is Player 1. Use the first controller on this device. Keyboard and mouse stay on the PC."
+    ));
     commands.extend(click_text(&mut f, "Join"));
     commands.extend(listed(&mut f));
     let launches: Vec<_> = commands

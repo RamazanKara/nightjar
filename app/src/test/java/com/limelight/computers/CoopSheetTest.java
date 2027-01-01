@@ -173,6 +173,7 @@ public class CoopSheetTest {
         assertTrue(text, text.contains("Running|"));
         assertTrue(text, text.contains("Player 1|Laptop|"));
         assertTrue(text, text.contains("Player 2|Retroid|"));
+        assertTrue(text, text.contains("Use the first controller on this device."));
         assertTrue(text, text.contains("Player 3|Free|"));
         MaterialButton join = row(sheet, R.string.coop_join);
         assertEquals("Join\n1 free slot", join.getText().toString());

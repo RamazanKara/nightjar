@@ -131,6 +131,7 @@ final class CoopSheet {
 
     private void render(NativeCoop coop) {
         sheet.clearActions();
+        sheet.addNote(sheet.addGroup(), activity.getString(R.string.stream_controllers_only), false);
         if (coop.sessions.isEmpty()) {
             sheet.addNote(sheet.addGroup(), activity.getString(R.string.coop_none), false);
         }

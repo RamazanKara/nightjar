@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Присоединиться к кооперативу</string>
-    <string name="host_menu_coop_note">Занять свободное место игрока</string>
+    <string name="host_menu_coop_note">Первое подключившееся устройство становится игроком 1.</string>
     <string name="coop_title">Кооператив на %1$s</string>
     <string name="coop_loading">Запрос кооперативных сеансов у %1$s…</string>
     <string name="coop_none">Кооперативных сеансов нет. Запустите «&lt;игра&gt; (Co-op)» из библиотеки, и другие устройства смогут присоединиться здесь.</string>

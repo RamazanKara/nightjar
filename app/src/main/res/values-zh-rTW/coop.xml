@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">加入合作遊戲</string>
-    <string name="host_menu_coop_note">使用一個空的玩家位置</string>
+    <string name="host_menu_coop_note">最先加入的裝置是玩家 1。</string>
     <string name="coop_title">%1$s 上的合作遊戲</string>
     <string name="coop_loading">正在向 %1$s 查詢合作遊戲工作階段…</string>
     <string name="coop_none">沒有進行中的合作遊戲工作階段。從遊戲庫啟動「&lt;遊戲&gt; (Co-op)」，其他裝置就能在這裡加入。</string>

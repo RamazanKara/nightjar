@@ -129,7 +129,7 @@ public class HostMenuCoopTest {
             ActionSheet menu = HostMenu.build(screen, pc("pc"), PcGridAdapter.RowState.READY, null, chosen::add);
             menu.show();
             MaterialButton entry = row(menu.findViewById(android.R.id.content), label);
-            assertEquals("Join co-op\nTake a free player slot", entry.getText().toString());
+            assertEquals("Join co-op\nThe first device to join is Player 1.", entry.getText().toString());
             entry.performClick();
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertEquals(List.of(HostMenu.COOP), chosen);

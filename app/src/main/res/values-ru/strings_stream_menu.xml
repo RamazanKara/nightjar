@@ -170,7 +170,7 @@
     <string name="stream_tile_system_keys">Системные клавиши</string>
     <string name="stream_system_keys_to_pc">Системные клавиши, такие как Alt+Tab, теперь идут на ПК.</string>
     <string name="stream_system_keys_here">Системные клавиши, такие как Alt+Tab, теперь остаются на этом устройстве.</string>
-    <string name="stream_controllers_only">Кооперативные трансляции принимают только контроллеры: клавиатура и мышь остаются на ПК.</string>
+    <string name="stream_controllers_only">Используйте первый геймпад этого устройства. Клавиатура и мышь остаются на ПК.</string>
     <string name="frame_generation_menu_title">Генерация кадров</string>
     <string name="frame_generation_source_device">Это устройство</string>
     <string name="frame_generation_source_pc">ПК</string>

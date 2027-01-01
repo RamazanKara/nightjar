@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Rejoindre la coop</string>
-    <string name="host_menu_coop_note">Prendre une place de joueur libre</string>
+    <string name="host_menu_coop_note">Le premier appareil à rejoindre la partie est le joueur 1.</string>
     <string name="coop_title">Co-op sur %1$s</string>
     <string name="coop_loading">Recherche des sessions coop sur %1$s…</string>
     <string name="coop_none">Aucune session co-op n’est en cours. Lancez « &lt;jeu&gt; (Co-op) » depuis la bibliothèque, et d’autres appareils pourront la rejoindre ici.</string>

@@ -12,7 +12,7 @@ pub(super) fn no_input_hint(role: AppRole, controllers_only: bool) -> Option<&'s
         ));
     }
     controllers_only.then(|| {
-        tr("Co-op streams take controllers only: keyboard and mouse stay on the PC.")
+        tr("Use the first controller on this device. Keyboard and mouse stay on the PC.")
     })
 }
 
