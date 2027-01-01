@@ -1,0 +1,18 @@
+name: Wish list
+
+# Keeps nightjar's pinned list of all wishes up to date. Everything about it is in Rubylight's
+# .github/workflows/wish-list.yml, which this calls.
+
+on:
+  schedule:
+    - cron: '42 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  list:
+    permissions:
+      issues: write
+      discussions: read
+    uses: RamazanKara/Rubylight/.github/workflows/wish-list.yml@main

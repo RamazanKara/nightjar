@@ -1,0 +1,16 @@
+name: Wishes
+
+# Sends a wish filed as an issue to the ideas players vote on, and closes it. Everything about it is in
+# Rubylight's .github/workflows/wishes.yml, which this calls.
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions: {}
+
+jobs:
+  wishes:
+    permissions:
+      issues: write
+    uses: RamazanKara/Rubylight/.github/workflows/wishes.yml@main

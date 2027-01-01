@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        This form is for things that don't work. Want something new? [Wish for it, or vote for it](https://github.com/RamazanKara/Rubylight/discussions/categories/ideas).
+
         Nightjar ships fixes almost daily. Before reporting, update to the
         [latest release](https://github.com/RamazanKara/nightjar/releases/latest) and check the
         [troubleshooting guide](https://github.com/RamazanKara/nightjar/blob/main/docs/TROUBLESHOOTING.md).

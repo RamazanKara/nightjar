@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Wish for a feature, or vote for one
+    url: https://github.com/RamazanKara/Rubylight/discussions/categories/ideas
+    about: Ideas for Rubylight and Nightjar are collected in one place, and players vote on them.
   - name: Latest release
     url: https://github.com/RamazanKara/nightjar/releases/latest
     about: Update first. Most reports are already fixed in a newer version.
