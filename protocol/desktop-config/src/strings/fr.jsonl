@@ -3077,6 +3077,7 @@
 ["Full desktop presentation is not available on this host.", "Ce PC ne peut pas afficher le bureau complet."]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "Choisissez de déconnecter ou d’autoriser de nouveau les spectateurs avant de partager le bureau complet."]
 ["Work is ending on the PC. Try again in a moment.", "Le poste de travail est en train de s’arrêter sur le PC. Réessayez dans un instant."]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "Windows a d’abord besoin de son mot de passe. Quelqu’un au PC doit ouvrir Travail dans la console Rubylight et l’y saisir."]
 ["Work is ending on the PC.", "Le poste de travail est en train de s’arrêter sur le PC."]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "Le débit est donc plus bas ici. « {} » dans les paramètres permet de le changer."]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "Cette sortie ne lit que la stéréo : le son surround est donc réduit à deux canaux."]

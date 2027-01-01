@@ -1156,6 +1156,7 @@
     <string name="ws_refused_viewers_changed">分享整個桌面之前，觀看者已變更。</string>
     <string name="ws_refused_confirm_viewers">分享整個桌面前，請確認誰可以觀看。</string>
     <string name="ws_refused_ending">電腦正在登出「工作」。</string>
+    <string name="ws_refused_password_needed">Windows 需要先輸入密碼。需要有人在電腦上開啟 Rubylight 主控台中的「工作」，並在那裡輸入。</string>
     <string name="category_controller_shortcuts">控制器快速操作</string>
     <string name="title_controller_shortcuts_help">用控制器開啟控制中心</string>
     <string name="summary_controller_shortcuts_help">預設方式：同時按下並放開 Start+Select+LB+RB，或按住 Guide（Home/PS）一秒。可用下方項目變更。在 PlayStation 控制器上，Start 是 Options，Select 是 Create（PS4 上為 Share）。</string>

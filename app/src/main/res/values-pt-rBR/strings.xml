@@ -1158,6 +1158,7 @@
     <string name="ws_refused_viewers_changed">Os espectadores mudaram antes do compartilhamento da área de trabalho inteira.</string>
     <string name="ws_refused_confirm_viewers">Confirme quem pode ver a área de trabalho inteira antes de compartilhá-la.</string>
     <string name="ws_refused_ending">A sessão do Trabalho está sendo encerrada no PC.</string>
+    <string name="ws_refused_password_needed">O Windows precisa primeiro da senha. Alguém no PC precisa abrir o Trabalho no console do Rubylight e digitá-la lá.</string>
     <string name="category_controller_shortcuts">Atalhos do controle</string>
     <string name="title_controller_shortcuts_help">Central de controle pelo controle</string>
     <string name="summary_controller_shortcuts_help">Por padrão: pressione e solte juntos Start+Select+LB+RB, ou segure Guide (Home/PS) por um segundo. As linhas abaixo mudam isso. Em um controle PlayStation, Start é Options e Select é Create (Share no PS4).</string>

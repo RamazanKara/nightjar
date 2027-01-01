@@ -1156,6 +1156,7 @@
     <string name="ws_refused_viewers_changed">Người xem đã thay đổi trước khi bạn chia sẻ toàn bộ màn hình nền.</string>
     <string name="ws_refused_confirm_viewers">Hãy xác nhận ai có thể xem toàn bộ màn hình nền trước khi chia sẻ.</string>
     <string name="ws_refused_ending">PC đang đăng xuất khỏi Làm việc.</string>
+    <string name="ws_refused_password_needed">Windows cần mật khẩu trước. Người ở trước PC phải mở Làm việc trong bảng điều khiển Rubylight và nhập mật khẩu tại đó.</string>
     <string name="category_controller_shortcuts">Phím tắt trên tay cầm</string>
     <string name="title_controller_shortcuts_help">Trung tâm điều khiển từ tay cầm</string>
     <string name="summary_controller_shortcuts_help">Mặc định: nhấn cùng lúc rồi thả Start+Select+LB+RB, hoặc giữ Guide (Home/PS) một giây. Các dòng bên dưới thay đổi điều này. Trên tay cầm PlayStation, Start là Options và Select là Create (Share trên PS4).</string>

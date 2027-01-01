@@ -1158,6 +1158,7 @@
     <string name="ws_refused_viewers_changed">Die Zuschauer haben sich vor der Freigabe des gesamten Desktops geändert.</string>
     <string name="ws_refused_confirm_viewers">Bestätige vor der Freigabe, wer deinen gesamten Desktop sehen darf.</string>
     <string name="ws_refused_ending">„Arbeit“ wird auf dem PC abgemeldet.</string>
+    <string name="ws_refused_password_needed">Windows braucht zuerst sein Passwort. Jemand am PC muss in der Rubylight-Konsole „Arbeit“ öffnen und es dort eingeben.</string>
     <string name="category_controller_shortcuts">Controller-Kurzbefehle</string>
     <string name="title_controller_shortcuts_help">Kontrollzentrum vom Controller aus</string>
     <string name="summary_controller_shortcuts_help">Standardmäßig: Start+Select+LB+RB gleichzeitig drücken und loslassen, oder Guide (Home/PS) eine Sekunde halten. Die Zeilen darunter ändern das. Auf einem PlayStation-Controller heißt Start Options und Select Create (Share bei PS4).</string>

@@ -2,6 +2,10 @@
 //! one in its user's language. The words stay in the reply: older clients and
 //! codes a client doesn't know show those. A code is never renamed or reused.
 
+/// Windows had no sign-in to pass on to Work. Its own window asks for the password, after a press
+/// on the PC's Work page.
+pub const PASSWORD_NEEDED: &str = "Windows needs its password before Work can start. Somebody at the PC has to open Work in the Rubylight console and enter it there.";
+
 /// Every refusal the PC sends a device, as `(code, the PC's sentence)`.
 pub const SENTENCES: &[(&str, &str)] = &[
     (
@@ -57,6 +61,7 @@ pub const SENTENCES: &[(&str, &str)] = &[
         "Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.",
     ),
     ("ending", "Work is ending on the PC. Try again in a moment."),
+    ("password_needed", PASSWORD_NEEDED),
 ];
 
 // Older hosts and saved replies use these sentences with the same stable codes.
