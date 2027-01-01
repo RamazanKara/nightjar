@@ -161,13 +161,18 @@ pub(crate) fn cap(ui: &Ui, right: egui::Pos2, name: &str) -> f32 {
     width
 }
 
-/// A tile `width` wide: the icon at the start, the name and its state beside it.
-pub fn card(ui: &mut Ui, id: Id, width: f32, card: &Card<'_>) -> Response {
-    let height = if super::control_center::is_close(ui.ctx()) {
+/// The height of every tile.
+pub(crate) fn height(ctx: &egui::Context) -> f32 {
+    if super::control_center::is_close(ctx) {
         CLOSE_CARD_H
     } else {
         CARD_H
-    };
+    }
+}
+
+/// A tile `width` wide: the icon at the start, the name and its state beside it.
+pub fn card(ui: &mut Ui, id: Id, width: f32, card: &Card<'_>) -> Response {
+    let height = height(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let mut response = ui
         .interact(rect, id, Sense::click())

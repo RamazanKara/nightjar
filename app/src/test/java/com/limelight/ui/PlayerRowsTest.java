@@ -6,6 +6,7 @@ import static com.limelight.ui.ControlCenterTest.open;
 import static com.limelight.ui.ControlCenterTest.quietDevice;
 import static com.limelight.ui.ControlCenterTest.settle;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -51,14 +52,13 @@ public class PlayerRowsTest {
             List<Row> rows = new ArrayList<>();
             if (order.size() < 2) return rows;
             for (int i = 0; i < order.size(); i++) {
-                rows.add(new Row(order.get(i), i, NAMES[order.get(i) - 1], i == 0 ? 1 : i - 1));
+                rows.add(new Row(order.get(i), i, NAMES[order.get(i) - 1], i == 0 ? -1 : 0));
             }
             return rows;
         }
 
         @Override public void change(int id) {
-            int from = order.indexOf(id), to = from == 0 ? 1 : from - 1;
-            java.util.Collections.swap(order, from, to);
+            java.util.Collections.swap(order, order.indexOf(id), 0);
             asked.add("change " + id);
         }
 
@@ -85,18 +85,23 @@ public class PlayerRowsTest {
         return null;
     }
 
-    @Test public void aPressChangesPlacesAndTheLineSaysSoBefore() throws Exception {
+    @Test public void aPressMakesPlayerOneAndTheLineSaysSoBefore() throws Exception {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Couch couch = new Couch(1, 2, 3);
             StreamMenu menu = show(controller.get(), couch);
-            MaterialButton second = line(menu, "Player 2: Xbox Wireless Controller");
-            assertTrue(second.getText().toString(), second.getText().toString().contains("Make Player 1"));
-            assertTrue(line(menu, "Player 1: DualSense").getText().toString().contains("Swap with Player 2"));
-            second.performClick();
+            MaterialButton first = line(menu, "Player 1:"), third = line(menu, "Player 3: Pro Controller");
+            assertEquals("Player 3: Pro Controller\nMake Player 1", third.getText().toString());
+            assertEquals("only named", "Player 1: DualSense", first.getText().toString());
+            assertFalse(first.isFocusable() || first.isClickable());
+            assertEquals("all as high as each other", third.getHeight(), first.getHeight());
+            third.requestFocusFromTouch();
+            third.performClick();
             settle();
-            assertEquals(Arrays.asList("change 2", "hello 2"), couch.asked);
-            assertTrue(line(menu, "Player 1: Xbox Wireless Controller") != null);
-            assertTrue(line(menu, "Player 2: DualSense Wireless Controller") != null);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+            assertEquals("the one that was Player 1 stays still", Arrays.asList("change 3", "hello 3"), couch.asked);
+            assertEquals("Player 1: Pro Controller", first.getText().toString());
+            assertEquals("Player 3: DualSense\nMake Player 1", third.getText().toString());
+            assertTrue("the focus stays where it is", third.isFocused());
             menu.sheet().dismiss();
         }
     }
@@ -105,7 +110,7 @@ public class PlayerRowsTest {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Couch couch = new Couch(1, 2, 3);
             StreamMenu menu = show(controller.get(), couch);
-            for (String title : new String[] {"Player 1:", "Player 2:", "Player 3:"}) {
+            for (String title : new String[] {"Player 2:", "Player 3:"}) {
                 line(menu, title).requestFocusFromTouch();
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
             }

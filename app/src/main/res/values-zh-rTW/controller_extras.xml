@@ -76,4 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android 無法讓此控制器震動。遊玩時 Nightjar 會嘗試讓它震動。</string>
     <string name="wired_xbox_rumble_note_off">Android 無法讓此控制器震動。遊玩時 Nightjar 或許可以。</string>
     <string name="wired_xbox_rumble_note_always">Android 無法讓此控制器震動。若要由 Nightjar 處理，請在設定中開啟「%1$s」，然後重新連接控制器。</string>
+    <string name="title_controller_players">誰是玩家 1</string>
+    <string name="controller_players_help">在 Nightjar 關閉前有效。新的玩家 1 會短暫震動。</string>
+    <string name="controller_player_line">玩家 %1$d：%2$s</string>
+    <string name="controller_player_first">設為玩家 %1$d</string>
 </resources>

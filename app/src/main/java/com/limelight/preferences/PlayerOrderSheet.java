@@ -36,12 +36,22 @@ final class PlayerOrderSheet {
         // Two sentences, whole on every width.
         sheet.subtitle().setSingleLine(false);
         new PlayerRows(activity, new ConnectedPlayers(activity), new PlayerRows.Look() {
+            private boolean claimed;
+
             @Override public MaterialButton add(CharSequence title, CharSequence action) {
-                return sheet.addAction(R.drawable.ic_gamepad, title, action);
+                MaterialButton line = action == null ? sheet.addAction(R.drawable.ic_gamepad, title)
+                        : sheet.addAction(R.drawable.ic_gamepad, title, action);
+                // Player 1's line takes no focus.
+                if (action != null && !claimed) {
+                    sheet.setFirstAction(line);
+                    claimed = true;
+                }
+                return line;
             }
 
             @Override public void write(MaterialButton line, CharSequence title, CharSequence action) {
-                sheet.setActionText(line, title, action);
+                if (action == null) line.setText(title);
+                else sheet.setActionText(line, title, action);
             }
         });
         sheet.setOnDismissListener(closed -> changed.run());

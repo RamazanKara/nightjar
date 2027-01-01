@@ -75,7 +75,7 @@ Buttons can also send the **touchpad click**, **Share / Capture** and **paddles 
 
 ### Who is Player 1
 
-With two or more controllers connected and **Controllers** on **Separate players**, Nightjar lists them in the players' order: in the Control Center under **More → Controller**, and before a stream in **Settings → Controller** (on Android under **Who is Player 1**). Every line says what a press does, **Make Player 1** or **Swap with Player 2**: the controller changes places with the one above it. To see which controller a line stands for, rest on it or choose it, and that controller rumbles briefly, as strong as **Vibration** allows. A controller without rumble, or with **Vibration** off, stays still.
+With two or more controllers connected and **Controllers** on **Separate players**, Nightjar lists them in the players' order: in the Control Center under **More → Controller**, and before a stream in **Settings → Controller** (on Android under **Who is Player 1**). Press a line to **Make Player 1** of its controller: it changes places with the one that was. The line of Player 1 only says who it is. To see which controller a line stands for, rest on it or choose it, and that controller rumbles briefly, as strong as **Vibration** allows. A controller without rumble, or with **Vibration** off, stays still.
 
 During a stream, Nightjar first lets go of everything both controllers hold, then the PC knows them by their new numbers. Each stays the kind of controller it was, and the game's rumble, lights and motion requests go to whoever has the number now. A game may say for a moment that a controller was disconnected when the two are of different kinds.
 

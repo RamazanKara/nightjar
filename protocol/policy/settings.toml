@@ -2837,7 +2837,7 @@ category = "category_controller_main"
 tier = "main"
 kind = "action"
 scope = "global"
-advice = "Shown from two connected controllers on, with Separate players: choose who is Player 1. Two controllers change places, and the one you select rumbles briefly. The order lasts until Nightjar closes. See [who is Player 1](controls.md#who-is-player-1)."
+advice = "Shown from two connected controllers on, with Separate players: choose who is Player 1. It changes places with the one that was, and rumbles briefly. The order lasts until Nightjar closes. See [who is Player 1](controls.md#who-is-player-1)."
 
 [[android_setting]]
 key = "controller_button_mapping"

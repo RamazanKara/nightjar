@@ -48,11 +48,10 @@ public final class ConnectedPlayers implements PlayerSource {
         int first = onscreenFirst ? 1 : 0;
         int count = Math.min(pads.size(), ControllerHandler.MAX_GAMEPADS - first);
         if (count < 2) return Collections.emptyList();
-        int taken = ((1 << count) - 1) << first;
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             InputDevice pad = pads.get(i);
-            rows.add(new Row(pad.getId(), first + i, pad.getName(), NightjarInputJni.playersChange(taken, first + i, first)));
+            rows.add(new Row(pad.getId(), first + i, pad.getName(), NightjarInputJni.playersChange(first + i, first)));
         }
         return rows;
     }
@@ -64,7 +63,7 @@ public final class ConnectedPlayers implements PlayerSource {
         int[] numbers = new int[rows.size()];
         Row chosen = null;
         for (Row row : rows) if (row.id == id) chosen = row;
-        if (chosen == null) return;
+        if (chosen == null || chosen.to < 0) return;
         for (Row row : rows) {
             InputDevice pad = InputDevice.getDevice(row.id);
             if (pad == null) return;

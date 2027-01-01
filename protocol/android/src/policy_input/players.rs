@@ -5,9 +5,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JIntArray, JObjectArray, JString};
-use jni::sys::{jboolean, jint, jintArray};
+use jni::sys::{jboolean, jint, jintArray, jstring};
 use nightjar_policy::controller::player_order::{
-    DWELL_MS, HELLO_MS, HELLO_STRENGTH, PlayerOrder, Who, change,
+    DWELL_MS, HELLO_MS, HELLO_STRENGTH, PlayerOrder, Who, change, short_name,
 };
 
 use crate::policy::jbool;
@@ -108,14 +108,24 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersA
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersChange(
     _: JNIEnv,
     _: JClass,
-    taken: jint,
     mine: jint,
     first: jint,
 ) -> jint {
     let number = |value: jint| u8::try_from(value).ok();
     (number(mine).zip(number(first)))
-        .and_then(|(mine, first)| change(taken as u16, mine, first))
+        .and_then(|(mine, first)| change(mine, first))
         .map_or(-1, i32::from)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersName(
+    mut env: JNIEnv,
+    _: JClass,
+    name: JString,
+) -> jstring {
+    let name = text(&mut env, &name);
+    env.new_string(short_name(&name))
+        .map_or(std::ptr::null_mut(), |short| short.into_raw())
 }
 
 #[unsafe(no_mangle)]

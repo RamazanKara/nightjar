@@ -51,7 +51,7 @@ fn page(
         index: 0,
         key: "pad".into(),
         name: match brand {
-            crate::pads_view::PadBrand::PlayStation => "DualSense",
+            crate::pads_view::PadBrand::PlayStation => "DualSense Wireless Controller",
             _ => "Xbox Controller",
         }
         .into(),
@@ -214,7 +214,7 @@ fn player_pages() {
             f.pads.pads.push(pad);
         }
         f.settle();
-        let second = crate::ui::players::row_id(&f.pads.player_rows()[1]);
+        let second = crate::ui::players::line_id(1);
         f.ctx.memory_mut(|m| m.request_focus(second));
         for _ in 0..4 {
             f.settle();

@@ -101,27 +101,39 @@ fn best(seats: &[(Who, u8)], who: &Who, free: impl Fn(u8) -> bool) -> Option<usi
     find(&|seat| seat == who).or_else(|| find(&|seat| seat.may_be(who)))
 }
 
-/// The number a controller gets when its line is pressed: that of the one above it, who gets its own
-/// in exchange. The first line changes with the second. None when there is nobody to change with.
+/// The number a controller gets when its line is pressed: Player 1's, who gets its own in exchange.
+/// None for Player 1, whose line only says who it is.
 ///
-/// `taken` has a bit for each number in use. `first` is the lowest a controller can have: 1 while
-/// the on-screen controls are a player of their own. One that is alone below `first` players who
-/// left moves up to them, so no gap has to stay.
-pub fn change(taken: u16, mine: u8, first: u8) -> Option<u8> {
-    let used = |number: &u8| taken & (1 << number) != 0;
-    let last = MAX_GAMEPADS as u8;
-    if mine >= last {
-        return None;
+/// `first` is the lowest number a controller can have: 1 while the on-screen controls are a player
+/// of their own. When that player left, the one who is pressed moves up alone.
+pub fn change(mine: u8, first: u8) -> Option<u8> {
+    (first < mine && usize::from(mine) < MAX_GAMEPADS).then_some(first)
+}
+
+/// What a list calls a controller: its name without what only tells it from its cable, so that it
+/// fits on a line. "DualSense Wireless Controller" is a DualSense.
+pub fn short_name(name: &str) -> &str {
+    let name = name.trim();
+    let own = ([
+        "Sony Interactive Entertainment ",
+        "Sony Computer Entertainment ",
+    ]
+    .iter())
+    .find_map(|maker| name.strip_prefix(maker))
+    .unwrap_or(name);
+    let known = ["dualsense", "dualshock"]
+        .iter()
+        .any(|known| (own.get(..known.len())).is_some_and(|at| at.eq_ignore_ascii_case(known)));
+    if !known {
+        return name;
     }
-    (first..mine)
-        .rev()
-        .find(used)
-        .or_else(|| (first < mine).then_some(first))
-        .or_else(|| (mine + 1..last).find(used))
+    let own = own.strip_suffix(" Controller").unwrap_or(own);
+    own.strip_suffix(" Wireless").unwrap_or(own)
 }
 
 /// When a controller says hello: once, after its line has had the focus for [`DWELL_MS`], and at
-/// once when it is pressed. `K` tells the controllers apart, not the lines.
+/// once when it is pressed. `K` is the line: a press leaves the focus where it is, with the
+/// controller that was Player 1, which stays still then.
 #[derive(Clone, Debug)]
 pub struct Hello<K> {
     focused: Option<(K, u64, bool)>,
@@ -134,8 +146,8 @@ impl<K> Default for Hello<K> {
 }
 
 impl<K: Copy + PartialEq> Hello<K> {
-    /// Call while the list shows, with the controller whose line has the focus. Which one rumbles
-    /// now, if any.
+    /// Call while the list shows, with the line that has the focus. Whose controller rumbles now, if
+    /// any.
     pub fn focus(&mut self, on: Option<K>, now_ms: u64) -> Option<K> {
         let Some(key) = on else {
             self.focused = None;
@@ -195,7 +207,7 @@ mod tests {
 
         fn press(&mut self, name: &str) {
             let mine = self.number(name);
-            let Some(to) = change(self.taken(), mine, 0) else {
+            let Some(to) = change(mine, 0) else {
                 return;
             };
             for (_, number) in &mut self.here {
@@ -234,35 +246,40 @@ mod tests {
     }
 
     #[test]
-    fn two_change_places_whichever_line_is_pressed() {
-        let mut couch = Couch::new(&["a", "b"]);
-        couch.press("b");
-        assert_eq!(couch.names(), ["b", "a"]);
-        couch.press("b");
-        assert_eq!(couch.names(), ["a", "b"]);
+    fn one_press_makes_anyone_player_1_and_nobody_shares_a_number() {
+        let mut couch = Couch::new(&["a", "b", "c", "d", "e", "f"]);
+        couch.press("f");
+        assert_eq!(couch.names(), ["f", "b", "c", "d", "e", "a"]);
+        assert_eq!(couch.taken(), 0b11_1111);
+        couch.press("f");
+        assert_eq!(couch.names()[0], "f", "Player 1's line does nothing");
+        couch.press("a");
+        assert_eq!(couch.names(), ["a", "b", "c", "d", "e", "f"]);
     }
 
     #[test]
-    fn with_more_than_four_one_climbs_to_the_top_and_nobody_shares_a_number() {
-        let mut couch = Couch::new(&["a", "b", "c", "d", "e", "f"]);
-        for _ in 0..5 {
-            couch.press("f");
+    fn every_order_can_be_reached() {
+        let mut seen = std::collections::BTreeSet::new();
+        for presses in 0..3usize.pow(4) {
+            let mut couch = Couch::new(&["a", "b", "c"]);
+            for turn in 0..4 {
+                couch.press(["a", "b", "c"][presses / 3usize.pow(turn) % 3]);
+            }
+            seen.insert(couch.names().concat());
         }
-        assert_eq!(couch.names(), ["f", "a", "b", "c", "d", "e"]);
-        assert_eq!(couch.taken(), 0b11_1111);
+        assert_eq!(seen.len(), 6, "{seen:?}");
     }
 
     #[test]
     fn one_that_drops_out_gets_its_number_back() {
         let mut couch = Couch::new(&["a", "b", "c"]);
         couch.press("c");
-        couch.press("c");
-        assert_eq!(couch.names(), ["c", "a", "b"]);
+        assert_eq!(couch.names(), ["c", "b", "a"]);
         couch.drop_out("c");
         couch.drop_out("b");
         couch.back("b");
         couch.back("c");
-        assert_eq!(couch.names(), ["c", "a", "b"]);
+        assert_eq!(couch.names(), ["c", "b", "a"]);
     }
 
     #[test]
@@ -309,18 +326,33 @@ mod tests {
     }
 
     #[test]
-    fn who_is_alone_moves_up_to_a_player_who_left() {
-        assert_eq!(change(0b010, 1, 0), Some(0));
-        assert_eq!(change(0b001, 0, 0), None);
-        assert_eq!(change(0b000, 20, 0), None);
+    fn a_press_is_for_player_1_or_the_first_after_the_on_screen_controls() {
+        assert_eq!(change(0, 0), None);
+        assert_eq!([1, 2, 15].map(|mine| change(mine, 0)), [Some(0); 3]);
+        assert_eq!(change(20, 0), None);
+        // The controllers are players 2 and 3.
+        assert_eq!([0, 1, 2].map(|mine| change(mine, 1)), [None, None, Some(1)]);
     }
 
     #[test]
-    fn on_screen_controls_of_their_own_stay_player_1() {
-        // The controllers are players 2 and 3.
-        assert_eq!(change(0b111, 2, 1), Some(1));
-        assert_eq!(change(0b111, 1, 1), Some(2));
-        assert_eq!(change(0b011, 1, 1), None);
+    fn a_name_is_short_in_every_list() {
+        for (name, short) in [
+            ("DualSense Wireless Controller", "DualSense"),
+            ("DualSense Edge Wireless Controller", "DualSense Edge"),
+            (
+                "Sony Interactive Entertainment DualSense Wireless Controller",
+                "DualSense",
+            ),
+            ("DUALSHOCK 4 Wireless Controller", "DUALSHOCK 4"),
+            ("DualSense", "DualSense"),
+            // Nothing would be left that says what it is.
+            ("Xbox Wireless Controller", "Xbox Wireless Controller"),
+            ("Wireless Controller", "Wireless Controller"),
+            ("Pro Controller", "Pro Controller"),
+            ("Контроллер", "Контроллер"),
+        ] {
+            assert_eq!(short_name(name), short);
+        }
     }
 
     #[test]

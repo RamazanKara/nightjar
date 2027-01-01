@@ -44,7 +44,7 @@ impl Pads {
     /// [`Self::exchange`] before one, and [`Self::settle`].
     pub fn places_to_change(&mut self, sdl: &Sdl, id: u32) -> Option<[u8; 2]> {
         let row = self.player_rows().into_iter().find(|row| row.id == id)?;
-        let both = [row.player, row.to];
+        let both = [row.player, row.to?];
         for pad in self.pads.values_mut().filter(|p| both.contains(&p.index)) {
             if pad.motors.running.take().is_some() {
                 pad.controller.rumble(sdl, 0, 0);

@@ -102,6 +102,7 @@ impl std::fmt::Debug for PadEntry {
 /// A controller in a list: its name with the player games know it as, "Player 1: Xbox Controller",
 /// or the name alone while none is sent (`player` None). `player` counts from 0.
 pub fn player_line(player: Option<u8>, name: &str) -> String {
+    let name = player_order::short_name(name);
     player.map_or_else(
         || name.to_owned(),
         |n| crate::strings::trf("Player {}: {}", &[&(n + 1), &name]),
@@ -116,8 +117,8 @@ pub struct PlayerRow {
     /// From 0.
     pub player: u8,
     pub name: String,
-    /// The number a press gives it ([`player_order::change`]).
-    pub to: u8,
+    /// The number a press gives it ([`player_order::change`]); None for Player 1.
+    pub to: Option<u8>,
 }
 
 impl PlayerRow {
@@ -126,14 +127,10 @@ impl PlayerRow {
         player_line(Some(self.player), &self.name)
     }
 
-    /// What a press does: "Make Player 1", "Swap with Player 2".
-    pub fn action(&self) -> String {
-        let to = self.to + 1;
-        if self.to == 0 {
-            crate::strings::trf("Make Player {}", &[&to])
-        } else {
-            crate::strings::trf("Swap with Player {}", &[&to])
-        }
+    /// What a press does: "Make Player 1". None for Player 1, whose line only says who it is.
+    pub fn action(&self) -> Option<String> {
+        self.to
+            .map(|to| crate::strings::trf("Make Player {}", &[&(to + 1)]))
     }
 }
 
@@ -149,14 +146,11 @@ pub fn player_rows(controllers: impl IntoIterator<Item = (u32, u8, String)>) -> 
         return Vec::new();
     }
     all.into_iter()
-        .filter_map(|(id, player, name)| {
-            let to = player_order::change(taken, player, 0)?;
-            Some(PlayerRow {
-                id,
-                player,
-                name,
-                to,
-            })
+        .map(|(id, player, name)| PlayerRow {
+            id,
+            player,
+            name,
+            to: player_order::change(player, 0),
         })
         .collect()
 }
@@ -182,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_line_says_what_a_press_does() {
-        let list = |players: &[u8]| -> Vec<(String, String)> {
+        let list = |players: &[u8]| -> Vec<(String, Option<String>)> {
             player_rows(
                 (1..)
                     .zip(players)
@@ -192,21 +186,21 @@ mod tests {
             .map(|row| (row.title(), row.action()))
             .collect()
         };
-        let line = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        let line = |title: &str, press: bool| {
+            let action = press.then(|| "Make Player 1".to_owned());
+            (title.to_owned(), action)
+        };
         assert_eq!(
             list(&[2, 0, 1]),
             [
-                line("Player 1: Pad 2", "Swap with Player 2"),
-                line("Player 2: Pad 3", "Make Player 1"),
-                line("Player 3: Pad 1", "Swap with Player 2"),
+                line("Player 1: Pad 2", false),
+                line("Player 2: Pad 3", true),
+                line("Player 3: Pad 1", true),
             ]
         );
         assert_eq!(
             list(&[1, 2]),
-            [
-                line("Player 2: Pad 1", "Make Player 1"),
-                line("Player 3: Pad 2", "Swap with Player 2"),
-            ],
+            [line("Player 2: Pad 1", true), line("Player 3: Pad 2", true),],
             "Player 1 left"
         );
         assert!(list(&[0]).is_empty(), "nobody to change with");

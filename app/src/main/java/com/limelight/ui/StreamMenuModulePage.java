@@ -452,7 +452,7 @@ final class StreamMenuModulePage {
                 }
 
                 @Override public void write(MaterialButton line, CharSequence title, CharSequence action) {
-                    ControlCenterCards.write((TileGrid.Tile) line, title, action);
+                    ControlCenterPage.writeWideTile((TileGrid.Tile) line, title, action);
                 }
             });
             players = list.count() == 0 ? null : list;

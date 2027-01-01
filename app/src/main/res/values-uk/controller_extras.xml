@@ -76,4 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android не може ввімкнути вібрацію цього контролера. Під час гри це пробує зробити Nightjar.</string>
     <string name="wired_xbox_rumble_note_off">Android не може ввімкнути вібрацію цього контролера. Можливо, під час гри це вдасться Nightjar.</string>
     <string name="wired_xbox_rumble_note_always">Android не може ввімкнути вібрацію цього контролера. Щоб це робив Nightjar, увімкніть у налаштуваннях «%1$s» і під’єднайте контролер знову.</string>
+    <string name="title_controller_players">Хто гравець 1</string>
+    <string name="controller_players_help">Діє, доки Nightjar не буде закрито. Контролер нового гравця 1 коротко вібрує.</string>
+    <string name="controller_player_line">Гравець %1$d: %2$s</string>
+    <string name="controller_player_first">Зробити гравцем %1$d</string>
 </resources>

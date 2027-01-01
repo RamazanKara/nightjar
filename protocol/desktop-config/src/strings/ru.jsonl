@@ -3906,3 +3906,5 @@
 ["Browser access · {0} h {1} min left", "Доступ из браузера · осталось {0} ч {1} мин"]
 ["Browser access · {} d left", "Доступ из браузера · осталось {} д"]
 ["Browser access · {0} d {1} h left", "Доступ из браузера · осталось {0} д {1} ч"]
+["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Действует, пока Nightjar не будет закрыт. Контроллер нового игрока 1 коротко вибрирует."]
+["Make Player {}", "Сделать игроком {}"]

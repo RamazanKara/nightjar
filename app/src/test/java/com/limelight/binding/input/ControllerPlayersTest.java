@@ -95,7 +95,7 @@ public class ControllerPlayersTest {
         addInputDevice(activity.get(), 2, true, JOYPAD);
         addInputDevice(activity.get(), 4, true, JOYPAD);
         stream();
-        assertEquals(Arrays.asList("0 Controller 2 to 1", "1 Controller 4 to 0"), lines());
+        assertEquals(Arrays.asList("0 Controller 2 to -1", "1 Controller 4 to 0"), lines());
         pad(2).inputMap = ControllerPacket.A_FLAG;
         handler.sendControllerInputPacket(pad(2));
         pad(4).inputMap = ControllerPacket.B_FLAG;
@@ -111,7 +111,7 @@ public class ControllerPlayersTest {
         assertTrue(connection.events.contains("arrival 0"));
         for (String event : connection.events) assertFalse(event, event.endsWith(" " + ControllerPacket.A_FLAG));
         assertEquals("both stay there", 3, connection.activeMask);
-        assertEquals(Arrays.asList("0 Controller 4 to 1", "1 Controller 2 to 0"), lines());
+        assertEquals(Arrays.asList("0 Controller 4 to -1", "1 Controller 2 to 0"), lines());
 
         connection.events.clear();
         pad(4).inputMap = ControllerPacket.B_FLAG;
@@ -125,14 +125,14 @@ public class ControllerPlayersTest {
         addInputDevice(activity.get(), 6, true, JOYPAD);
         stream();
         handler.players().change(6);
-        handler.players().change(6);
         assertEquals(0, pad(6).controllerNumber);
+        assertEquals("Player 1 takes its place", 2, pad(2).controllerNumber);
         ControllerHandler.InputDeviceContext first = pad(6);
         handler.onInputDeviceRemoved(6);
         handler.onInputDeviceRemoved(2);
         // The one that had it last comes first, and doesn't take the other's.
         handler.onInputDeviceAdded(2);
-        assertEquals(1, pad(2).controllerNumber);
+        assertEquals(2, pad(2).controllerNumber);
         handler.onInputDeviceAdded(6);
         assertNotSame(first, pad(6));
         assertEquals(0, pad(6).controllerNumber);
@@ -146,7 +146,7 @@ public class ControllerPlayersTest {
         handler.destroy();
         connection.events.clear();
         stream();
-        assertEquals(Arrays.asList("0 Controller 4 to 1", "1 Controller 2 to 0"), lines());
+        assertEquals(Arrays.asList("0 Controller 4 to -1", "1 Controller 2 to 0"), lines());
         // Alone it is Player 1, whatever number it had.
         handler.destroy();
         java.util.function.IntPredicate everyone = ControllerHandler.padsOfThisProcess;
@@ -200,7 +200,7 @@ public class ControllerPlayersTest {
         addInputDevice(activity.get(), 4, true, JOYPAD);
         prefs = onscreenOwnPlayerPrefs(activity.get());
         stream();
-        assertEquals(Arrays.asList("1 Controller 2 to 2", "2 Controller 4 to 1"), lines());
+        assertEquals(Arrays.asList("1 Controller 2 to -1", "2 Controller 4 to 1"), lines());
         handler.players().change(4);
         assertEquals(1, pad(4).controllerNumber);
         assertEquals(0, handler.defaultContext.controllerNumber);

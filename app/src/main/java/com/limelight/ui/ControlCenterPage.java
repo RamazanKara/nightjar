@@ -242,12 +242,19 @@ final class ControlCenterPage {
         return ControlCenterCards.updateTile(context, content, label, detail, windowHeightDp());
     }
 
-    /** A tile over the page with what a press does under its name. */
+    /** A tile over the page with what a press does under its name, or without one ({@code detail} null) only the name. */
     TileGrid.Tile addWideTile(int icon, CharSequence label, CharSequence detail) {
         TileGrid.Tile tile = addPassingTile(label, detail);
         tile.setIconResource(icon);
-        claim(tile);
+        writeWideTile(tile, label, detail);
+        if (detail != null) claim(tile);
         return tile;
+    }
+
+    /** Without a press it has no tile under it. */
+    static void writeWideTile(TileGrid.Tile tile, CharSequence label, CharSequence detail) {
+        ControlCenterCards.write(tile, label, detail);
+        ControlCenterCards.setFlat(tile, detail == null);
     }
 
     /** The PC's update, one press away. */

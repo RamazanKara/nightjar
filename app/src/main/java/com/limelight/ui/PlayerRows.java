@@ -1,6 +1,6 @@
 /**
  * The connected controllers as players, in the Control Center during a stream and in Settings before one: a press makes a
- * controller change places as its second line says, and the one that is selected for a moment vibrates briefly.
+ * controller Player 1, whose own line only says who it is, and the one that is selected for a moment vibrates briefly.
  */
 package com.limelight.ui;
 
@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class PlayerRows {
-    /** What a page makes of a line: a tile or a row, with its two texts. */
+    /** What a page makes of a line: a tile or a row, with its two texts. Player 1's has no {@code action} (null). */
     public interface Look {
         MaterialButton add(CharSequence title, CharSequence action);
 
@@ -27,10 +27,8 @@ public final class PlayerRows {
     private final Look look;
     private final List<MaterialButton> lines = new ArrayList<>();
     private List<PlayerSource.Row> rows = new ArrayList<>();
-    // The controller that says hello once its line has had the focus long enough, or has done so.
+    // The controller that says hello once its line has had the focus long enough.
     private Runnable due;
-    private int greeted;
-    private boolean anyGreeted;
 
     public PlayerRows(Context context, PlayerSource source, Look look) {
         this.context = context;
@@ -42,6 +40,7 @@ public final class PlayerRows {
             int place = lines.size();
             lines.add(line);
             line.setOnClickListener(pressed -> press(place));
+            takePress(line, row);
             android.view.View.OnFocusChangeListener before = line.getOnFocusChangeListener();
             line.setOnFocusChangeListener((view, focused) -> {
                 if (before != null) before.onFocusChange(view, focused);
@@ -52,12 +51,18 @@ public final class PlayerRows {
 
     /** "Player 2: Xbox Controller". */
     public static String title(Context context, PlayerSource.Row row) {
-        return context.getString(R.string.controller_player_line, row.player + 1, row.name);
+        return context.getString(R.string.controller_player_line, row.player + 1, NightjarInputJni.playersName(row.name));
     }
 
-    /** What a press does: "Make Player 1", "Swap with Player 2". */
+    /** What a press does: "Make Player 1"; null for Player 1. */
     static String action(Context context, PlayerSource.Row row) {
-        return context.getString(row.to == 0 ? R.string.controller_player_first : R.string.controller_player_swap, row.to + 1);
+        return row.to < 0 ? null : context.getString(R.string.controller_player_first, row.to + 1);
+    }
+
+    // The focus passes Player 1's line by.
+    private static void takePress(MaterialButton line, PlayerSource.Row row) {
+        line.setFocusable(row.to >= 0);
+        line.setClickable(row.to >= 0);
     }
 
     public int count() {
@@ -73,37 +78,41 @@ public final class PlayerRows {
         List<PlayerSource.Row> now = source.rows();
         if (now.size() != lines.size()) return false;
         rows = now;
-        for (int i = 0; i < now.size(); i++) look.write(lines.get(i), title(context, now.get(i)), action(context, now.get(i)));
+        for (int i = 0; i < now.size(); i++) {
+            look.write(lines.get(i), title(context, now.get(i)), action(context, now.get(i)));
+            takePress(lines.get(i), now.get(i));
+        }
         return true;
     }
 
     private void press(int place) {
-        if (place >= rows.size()) return;
+        if (place >= rows.size() || rows.get(place).to < 0) return;
         int id = rows.get(place).id;
+        MaterialButton line = lines.get(place);
+        boolean focused = line.isFocused();
+        // The line has the one that was Player 1 now, and that one stays still.
+        forget(line);
         source.change(id);
-        // First, so that the focus moving along with it does not make it say hello again.
-        greeted = id;
-        anyGreeted = true;
         source.hello(id);
-        if (!refresh()) return;
-        for (int i = 0; i < rows.size(); i++) {
-            if (rows.get(i).id == id && !lines.get(i).isInTouchMode()) lines.get(i).requestFocus();
+        // The first line can be pressed while Player 1 is away, and takes no focus from then on.
+        if (refresh() && focused && !line.isFocusable()) {
+            MaterialButton next = lines.get(1);
+            next.requestFocus();
+            forget(next);
         }
     }
 
-    private void focus(MaterialButton line, int place, boolean focused) {
+    private void forget(MaterialButton line) {
         if (due != null) line.removeCallbacks(due);
         due = null;
+    }
+
+    private void focus(MaterialButton line, int place, boolean focused) {
+        forget(line);
         if (!focused || place >= rows.size()) return;
-        int id = rows.get(place).id;
-        if (anyGreeted && greeted == id) return;
-        anyGreeted = false;
         due = () -> {
             due = null;
-            if (!line.isFocused() || place >= rows.size() || rows.get(place).id != id) return;
-            greeted = id;
-            anyGreeted = true;
-            source.hello(id);
+            if (line.isFocused() && place < rows.size()) source.hello(rows.get(place).id);
         };
         line.postDelayed(due, NightjarInputJni.playersHello()[0]);
     }

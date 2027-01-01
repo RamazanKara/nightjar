@@ -18,37 +18,40 @@ pub enum PlayerAction {
     Change(u32),
 }
 
-/// The list in the Control Center. Each line says under the controller's name what a press does.
+/// The list in the Control Center. Each line says under the controller's name what a press does;
+/// Player 1's only says who it is.
 pub fn list(ui: &mut Ui, rows: &[PlayerRow]) -> Vec<PlayerAction> {
     let mut watch = Watch::default();
-    for row in rows {
+    for (place, row) in rows.iter().enumerate() {
         let (title, action) = (row.title(), row.action());
-        let id = row_id(row);
-        let response = menu_style::explained_as(ui, id, Icon::Controller, &title, &action);
-        watch.row(row, &response);
+        let id = line_id(place);
+        let response = menu_style::list_line(ui, id, Icon::Controller, &title, action.as_deref());
+        watch.line(place, row, &response);
     }
     watch.end(ui.ctx())
 }
 
-/// A line is its controller's, not its place's: the focus goes along when the two change.
-pub(super) fn row_id(row: &PlayerRow) -> Id {
-    Id::unique(("player", row.id))
+/// A line is its place's, not its controller's: the focus stays when the two change, as Player 1's
+/// line takes none.
+pub(super) fn line_id(place: usize) -> Id {
+    Id::unique(("player", place))
 }
 
 /// Follows the focus over the lines of one list, for as long as it is drawn.
 #[derive(Default)]
 pub(super) struct Watch {
-    focused: Option<u32>,
-    pressed: Option<u32>,
+    /// A line and its controller.
+    focused: Option<(usize, u32)>,
+    pressed: Option<(usize, u32)>,
 }
 
 impl Watch {
-    pub(super) fn row(&mut self, row: &PlayerRow, response: &Response) {
+    pub(super) fn line(&mut self, place: usize, row: &PlayerRow, response: &Response) {
         if response.has_focus() {
-            self.focused = Some(row.id);
+            self.focused = Some((place, row.id));
         }
         if response.clicked() {
-            self.pressed = Some(row.id);
+            self.pressed = Some((place, row.id));
         }
     }
 
@@ -59,19 +62,26 @@ impl Watch {
             ctx.cumulative_pass_nr(),
         );
         let (mut hello, last) = ctx
-            .data(|d| d.get_temp::<(Hello<u32>, u64)>(id))
+            .data(|d| d.get_temp::<(Hello<usize>, u64)>(id))
             .unwrap_or_default();
         // The list was closed in between, so its focus is a new one.
         if last + 1 < pass {
             hello = Hello::default();
         }
         let mut actions = Vec::new();
-        if let Some(pressed) = self.pressed {
-            hello.pressed(pressed, now);
-            actions.push(PlayerAction::Change(pressed));
-            actions.push(PlayerAction::Hello(pressed));
-        } else if let Some(due) = hello.focus(self.focused, now) {
-            actions.push(PlayerAction::Hello(due));
+        if let Some((place, id)) = self.pressed {
+            // The first line can be pressed while Player 1 is away, and takes no focus from then on.
+            let stays = place.max(1);
+            if stays != place {
+                ctx.memory_mut(|m| m.request_focus(line_id(stays)));
+            }
+            hello.pressed(stays, now);
+            actions.push(PlayerAction::Change(id));
+            actions.push(PlayerAction::Hello(id));
+        } else {
+            let due = hello.focus(self.focused.map(|(place, _)| place), now);
+            let controller = due.and(self.focused).map(|(_, id)| id);
+            actions.extend(controller.map(PlayerAction::Hello));
         }
         if let Some(ms) = hello.due_in(now) {
             ctx.request_repaint_after(std::time::Duration::from_millis(ms + 1));

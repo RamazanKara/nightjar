@@ -49,39 +49,78 @@ impl Page {
         asked
     }
 
-    fn focus(&self, id: u32) {
-        let row = rows(&[1, 2, 3]).into_iter().find(|row| row.id == id);
-        self.ctx
-            .memory_mut(|m| m.request_focus(row_id(&row.unwrap())));
+    fn focus(&self, place: usize) {
+        self.ctx.memory_mut(|m| m.request_focus(line_id(place)));
     }
 }
 
 #[test]
-fn a_press_changes_places_and_the_focus_stays_with_the_controller() {
+fn a_press_makes_player_1_and_the_focus_stays_where_it_is() {
     let mut page = Page::new();
     page.at(0.0, &[1, 2, 3], false);
-    page.focus(3);
+    page.focus(2);
     page.at(0.1, &[1, 2, 3], false);
     assert_eq!(
         page.at(0.2, &[1, 2, 3], true),
         [PlayerAction::Change(3), PlayerAction::Hello(3)]
     );
-    // It is Player 2 now. The focus went along, and staying there says nothing more.
-    assert_eq!(page.at(5.0, &[1, 3, 2], false), []);
+    // The line has the one that was Player 1 now. It didn't get the focus, so it stays still.
+    assert_eq!(page.at(5.0, &[3, 2, 1], false), []);
     assert_eq!(
-        page.at(5.1, &[1, 3, 2], true),
-        [PlayerAction::Change(3), PlayerAction::Hello(3)]
+        page.at(5.1, &[3, 2, 1], true),
+        [PlayerAction::Change(1), PlayerAction::Hello(1)]
     );
+}
+
+#[test]
+fn player_1_is_only_named() {
+    let mut page = Page::new();
+    page.at(0.0, &[1, 2], false);
+    page.focus(0);
+    page.at(0.1, &[1, 2], false);
+    assert_eq!(page.at(2.0, &[1, 2], true), [], "no focus and no press");
 }
 
 #[test]
 fn a_controller_rumbles_once_the_focus_rests_on_it() {
     let mut page = Page::new();
-    page.at(0.0, &[1, 2, 3], false);
-    for (at, id) in [(0.1, 1), (0.2, 2), (0.3, 3)] {
-        page.focus(id);
-        assert_eq!(page.at(at, &[1, 2, 3], false), [], "only running past");
+    page.at(0.0, &[1, 2, 3, 4], false);
+    for (at, place) in [(0.1, 1), (0.2, 2), (0.3, 3)] {
+        page.focus(place);
+        assert_eq!(page.at(at, &[1, 2, 3, 4], false), [], "only running past");
     }
-    assert_eq!(page.at(0.9, &[1, 2, 3], false), [PlayerAction::Hello(3)]);
-    assert_eq!(page.at(2.0, &[1, 2, 3], false), []);
+    assert_eq!(page.at(0.9, &[1, 2, 3, 4], false), [PlayerAction::Hello(4)]);
+    assert_eq!(page.at(2.0, &[1, 2, 3, 4], false), []);
+}
+
+#[test]
+fn every_tile_of_the_page_is_as_high_as_the_lines() {
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    let mut heights = Vec::new();
+    for _ in 0..2 {
+        heights.clear();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            let wide = ui.available_width();
+            let card = crate::ui::control_center_cards::Card {
+                icon: Some(Icon::Controller),
+                label: "PC keyboard",
+                state: None,
+                on: None,
+                cap: None,
+            };
+            let id = Id::unique("keyboard");
+            let card = crate::ui::control_center_cards::card(ui, id, wide, &card);
+            heights.push(card.rect.height());
+            for (place, row) in rows(&[1, 2]).iter().enumerate() {
+                let (title, action) = (row.title(), row.action());
+                let id = line_id(place);
+                let line =
+                    menu_style::list_line(ui, id, Icon::Controller, &title, action.as_deref());
+                heights.push(line.rect.height());
+            }
+        });
+        output.textures_delta.clear();
+    }
+    assert!(heights.iter().all(|h| *h == heights[0]), "{heights:?}");
 }

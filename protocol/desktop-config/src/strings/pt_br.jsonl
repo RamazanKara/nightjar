@@ -3906,3 +3906,5 @@
 ["Browser access · {0} h {1} min left", "Acesso pelo navegador · restam {0} h {1} min"]
 ["Browser access · {} d left", "Acesso pelo navegador · restam {} d"]
 ["Browser access · {0} d {1} h left", "Acesso pelo navegador · restam {0} d {1} h"]
+["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Vale até o Nightjar ser fechado. O novo jogador 1 vibra por um instante."]
+["Make Player {}", "Tornar jogador {}"]

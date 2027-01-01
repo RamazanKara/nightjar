@@ -14,10 +14,9 @@
     <!-- Controller test page -->
     <!-- Who is Player 1: the list of connected controllers in Settings and the Control Center. %1$d is a player's number from 1, %2$s a controller's name. -->
     <string name="title_controller_players">Who is Player 1</string>
-    <string name="controller_players_help">Two controllers change places until Nightjar closes. The selected one rumbles briefly.</string>
+    <string name="controller_players_help">Stays until Nightjar closes. The new Player 1 rumbles briefly.</string>
     <string name="controller_player_line">Player %1$d: %2$s</string>
     <string name="controller_player_first">Make Player %1$d</string>
-    <string name="controller_player_swap">Swap with Player %1$d</string>
     <string name="controller_test_title">Controller test</string>
     <string name="controller_test_summary">Test live button presses, stick movement, triggers, rumble, lights, and motion sensors.</string>
     <string name="controller_test_open">Test controller</string>

@@ -133,25 +133,29 @@ fn player_rows(
     // As wide as the widest, so the buttons line up.
     let size = Size::CONTROL;
     let width = (players.iter())
-        .map(|player| Face::new(None, &player.action(), Tone::Quiet, size).width(ui))
+        .filter_map(|player| player.action())
+        .map(|action| Face::new(None, &action, Tone::Quiet, size).width(ui))
         .fold(0.0, f32::max);
     for (at, player) in players.iter().enumerate() {
         rows.action("controller_players");
         // Said once, above the list, where every row shows its explanation; else at the row in focus.
-        let help = if at == 0 || ui.available_width() > row::WIDE_FROM + 2.0 * space::L {
-            en(
-                "Two controllers change places until Nightjar closes. The selected one rumbles briefly.",
-            )
+        let wide = ui.available_width() > row::WIDE_FROM + 2.0 * space::L;
+        let help = if at == 0 || wide {
+            en("Stays until Nightjar closes. The new Player 1 rumbles briefly.")
         } else {
             ""
         };
         let button = setting_row(ui, s, rows, &[], &player.title(), help, |ui, _| {
-            let id = players::row_id(player);
+            let Some(action) = player.action() else {
+                // Player 1 is only named, in a line as high as the others where the buttons stand beside them.
+                let high = if wide { size.height } else { 0.0 };
+                return ui.allocate_response(vec2(0.0, high), egui::Sense::hover());
+            };
             button_at_least(
                 ui,
-                Some(id),
+                Some(players::line_id(at)),
                 None,
-                &player.action(),
+                &action,
                 None,
                 Tone::Quiet,
                 size,
@@ -159,7 +163,7 @@ fn player_rows(
             )
         });
         if let Some(button) = button {
-            watch.row(player, &button);
+            watch.line(at, player, &button);
         }
     }
     commands.extend(watch.end(ui.ctx()).into_iter().map(Command::Player));

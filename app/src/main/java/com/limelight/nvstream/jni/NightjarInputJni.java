@@ -207,8 +207,11 @@ public final class NightjarInputJni {
     /** The connected controllers from Player 1 on, as places in the arrays. */
     public static native int[] playersArrange(String[] models, String[] units);
 
-    /** The number a press on the line of {@code mine} gives it, -1 for none; {@code first} is the lowest there is. */
-    public static native int playersChange(int taken, int mine, int first);
+    /** The number a press on the line of {@code mine} gives it, -1 for Player 1; {@code first} is the lowest there is. */
+    public static native int playersChange(int mine, int first);
+
+    /** What a list calls a controller: "DualSense Wireless Controller" is a DualSense. */
+    public static native String playersName(String name);
 
     /** How a controller says hello: after how long a focus in ms, how strong, and for how long in ms. */
     public static native int[] playersHello();

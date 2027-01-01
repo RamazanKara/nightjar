@@ -134,12 +134,6 @@ final class ControllerPlayers implements PlayerSource {
         return out;
     }
 
-    private static int mask(Iterable<Short> numbers) {
-        int mask = 0;
-        for (short number : numbers) mask |= 1 << number;
-        return mask;
-    }
-
     private static int id(ControllerHandler.GenericControllerContext pad) {
         return pad instanceof ControllerHandler.UsbDeviceContext ? ~pad.id : pad.id;
     }
@@ -163,11 +157,10 @@ final class ControllerPlayers implements PlayerSource {
     public List<Row> rows() {
         TreeMap<Short, ControllerHandler.GenericControllerContext> holders = holders();
         if (holders.size() < 2) return Collections.emptyList();
-        int taken = mask(holders.keySet());
         List<Row> rows = new ArrayList<>();
         for (Map.Entry<Short, ControllerHandler.GenericControllerContext> entry : holders.entrySet()) {
-            int to = NightjarInputJni.playersChange(taken, entry.getKey(), handler.deviceFallbackSlot);
-            if (to >= 0) rows.add(new Row(id(entry.getValue()), entry.getKey(), name(entry.getValue()), to));
+            int to = NightjarInputJni.playersChange(entry.getKey(), handler.deviceFallbackSlot);
+            rows.add(new Row(id(entry.getValue()), entry.getKey(), name(entry.getValue()), to));
         }
         return rows;
     }
@@ -227,7 +220,7 @@ final class ControllerPlayers implements PlayerSource {
             ControllerHandler.GenericControllerContext chosen = find(holders.values(), id);
             if (chosen == null) return;
             short from = chosen.controllerNumber;
-            short to = (short) NightjarInputJni.playersChange(mask(holders.keySet()), from, handler.deviceFallbackSlot);
+            short to = (short) NightjarInputJni.playersChange(from, handler.deviceFallbackSlot);
             if (to < 0) return;
             LimeLog.info("Controllers " + from + " and " + to + " change places");
 

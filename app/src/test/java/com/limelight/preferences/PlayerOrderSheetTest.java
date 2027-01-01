@@ -64,11 +64,11 @@ public class PlayerOrderSheetTest {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
             ActionSheet sheet = show(activity, "First", "Second", "Third");
-            assertTrue(line(sheet, "Player 3: Third").getText().toString().contains("Swap with Player 2"));
+            assertTrue(line(sheet, "Player 3: Third").getText().toString().contains("Make Player 1"));
+            assertEquals("Player 1: First", line(sheet, "Player 1: First").getText().toString());
             line(sheet, "Player 3: Third").performClick();
-            line(sheet, "Player 2: Third").performClick();
-            assertEquals(Arrays.asList("0 Third", "1 First", "2 Second"), players(activity));
-            assertEquals("Player 1: Third\nPlayer 2: First\nPlayer 3: Second", PlayerOrderSheet.summary(activity).toString());
+            assertEquals(Arrays.asList("0 Third", "1 Second", "2 First"), players(activity));
+            assertEquals("Player 1: Third\nPlayer 2: Second\nPlayer 3: First", PlayerOrderSheet.summary(activity).toString());
             sheet.dismiss();
         }
     }

@@ -70,7 +70,7 @@ impl Gamepads {
         self.sc26.say_hello(id, strength, lasts);
     }
 
-    /// The player pressed the line of controller `id`: it changes places with the one above it
+    /// The player pressed the line of controller `id`: it changes places with Player 1
     /// ([`player_order::change`]). During a stream the PC has both let go first, and then knows them
     /// by their new numbers. False when nothing changed.
     pub fn change_player(&mut self, id: u32, input: Option<&InputHandle>) -> bool {
@@ -87,10 +87,10 @@ impl Gamepads {
         input: Option<&InputHandle>,
         with_queue: impl FnOnce(&mut dyn FnMut(&mut InputQueue)),
     ) -> bool {
-        let Some(row) = self.player_rows().into_iter().find(|row| row.id == id) else {
+        let row = self.player_rows().into_iter().find(|row| row.id == id);
+        let Some(both) = row.and_then(|row| Some([row.player, row.to?])) else {
             return false;
         };
-        let both = [row.player, row.to];
         // A short pulse or a held trigger effect must not stay on the one that changes.
         for number in both {
             self.sc26.rumble(Some(number.into()), 0, 0);

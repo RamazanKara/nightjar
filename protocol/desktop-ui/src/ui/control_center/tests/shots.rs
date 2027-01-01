@@ -160,7 +160,11 @@ fn control_center_screenshots() {
     }
     // Opened from the round button over the stream.
     for (at, place) in [("desktop", DESK), ("handheld", DECK), ("compact", COMPACT)] {
-        for (side, norm) in [("right", (1.0, 0.18)), ("left", (0.0, 0.5)), ("low", (1.0, 1.0))] {
+        for (side, norm) in [
+            ("right", (1.0, 0.18)),
+            ("left", (0.0, 0.5)),
+            ("low", (1.0, 1.0)),
+        ] {
             for view in ["row", "tune", "more", "picture", "question", "trouble"] {
                 let name = format!("button-{at}-{side}-{view}");
                 shoot(&dir, &name, place, Night, true, |demo, ctx| {
@@ -277,7 +281,7 @@ fn player_screenshots() {
             demo.on(ctx, Module::Controller);
             demo.settle(ctx);
             if place.input != InputSource::None {
-                let second = crate::ui::players::row_id(&demo.players[1]);
+                let second = crate::ui::players::line_id(1);
                 ctx.memory_mut(|m| m.request_focus(second));
             }
         });

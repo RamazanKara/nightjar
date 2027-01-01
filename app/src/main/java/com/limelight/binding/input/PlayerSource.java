@@ -11,7 +11,7 @@ public interface PlayerSource {
         /** From 0. */
         public final int player;
         public final String name;
-        /** The number a press gives it, from 0; the controller there takes its own. */
+        /** The number a press gives it, from 0, and the controller there takes its own; -1 for Player 1, who is only named. */
         public final int to;
 
         public Row(int id, int player, String name, int to) {

@@ -322,8 +322,8 @@ fn one_that_drops_out_gets_its_number_back_and_before_a_stream_the_order_closes_
     let (third, _) = couch.sit(0x057e, 0x2009);
     // Before a stream: no PC to tell.
     assert!(couch.pads.change_player(third.0, None));
-    assert!(couch.pads.change_player(third.0, None));
-    assert_eq!(couch.numbers(), [(third.0, 0), (xbox.0, 1), (sense.0, 2)]);
+    assert!(!couch.pads.change_player(third.0, None), "Player 1 already");
+    assert_eq!(couch.numbers(), [(third.0, 0), (sense.0, 1), (xbox.0, 2)]);
     couch.start();
 
     let drop_out = |couch: &mut Couch, id: SDL_JoystickID| {
@@ -337,19 +337,19 @@ fn one_that_drops_out_gets_its_number_back_and_before_a_stream_the_order_closes_
     drop_out(&mut couch, xbox);
     assert_eq!(
         couch.pads.active_mask(),
-        0b100,
+        0b010,
         "the one left keeps its number"
     );
     let (xbox, _) = couch.sit(XBOX.0, XBOX.1);
     let (third, _) = couch.sit(0x057e, 0x2009);
-    assert_eq!(couch.numbers(), [(third.0, 0), (xbox.0, 1), (sense.0, 2)]);
+    assert_eq!(couch.numbers(), [(third.0, 0), (sense.0, 1), (xbox.0, 2)]);
 
     // Player 1 is off as the next stream starts: the order closes up, and opens again for it.
     drop_out(&mut couch, third);
     couch.pads.reset();
-    assert_eq!(couch.numbers(), [(xbox.0, 0), (sense.0, 1)]);
+    assert_eq!(couch.numbers(), [(sense.0, 0), (xbox.0, 1)]);
     let (third, _) = couch.sit(0x057e, 0x2009);
-    assert_eq!(couch.numbers(), [(third.0, 0), (xbox.0, 1), (sense.0, 2)]);
+    assert_eq!(couch.numbers(), [(third.0, 0), (sense.0, 1), (xbox.0, 2)]);
 }
 
 #[test]

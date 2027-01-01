@@ -76,4 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android 无法让此手柄振动。游玩时 Nightjar 会尝试让它振动。</string>
     <string name="wired_xbox_rumble_note_off">Android 无法让此手柄振动。游玩时 Nightjar 也许可以。</string>
     <string name="wired_xbox_rumble_note_always">Android 无法让此手柄振动。若要由 Nightjar 实现，请在设置中开启“%1$s”，然后重新连接手柄。</string>
+    <string name="title_controller_players">谁是玩家 1</string>
+    <string name="controller_players_help">在 Nightjar 关闭前有效。新的玩家 1 会短暂振动。</string>
+    <string name="controller_player_line">玩家 %1$d：%2$s</string>
+    <string name="controller_player_first">设为玩家 %1$d</string>
 </resources>
