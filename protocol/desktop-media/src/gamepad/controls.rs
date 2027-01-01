@@ -51,7 +51,19 @@ impl Gamepads {
         for pad in &mut self.pads {
             pad.let_go(forced_ctype, mask, queue);
         }
-        self.sc26.release(mask, queue);
+        self.sc26.release(mask, self.guide_buttons(), queue);
+    }
+
+    /// The buttons that open the Control Center when held.
+    fn guide_buttons(&self) -> u32 {
+        let guide = 1 << SDL_GAMEPAD_BUTTON_GUIDE.0;
+        match self.guide_hold {
+            None => 0,
+            Some(_) if self.back_as_guide && !self.back_opens_menu => {
+                guide | 1 << SDL_GAMEPAD_BUTTON_BACK.0
+            }
+            Some(_) => guide,
+        }
     }
 
     /// The same for the one controller the PC knows as `number`.
@@ -62,7 +74,8 @@ impl Gamepads {
         for pad in self.pads.iter_mut().filter(holds) {
             pad.let_go(forced_ctype, mask, queue);
         }
-        self.sc26.release_number(number, mask, queue);
+        let guide = self.guide_buttons();
+        self.sc26.release_number(number, mask, guide, queue);
     }
 
     /// Cancels pending local controller chords (Hold-Guide, Back-waiting, Start-hold controller
@@ -406,6 +419,11 @@ impl Gamepads {
     /// What the user chose for the controller's buttons in the stream menu.
     pub fn menu_buttons(&self) -> &nightjar_policy::stream_menu::Buttons {
         &self.menu_buttons
+    }
+
+    /// How long Guide is held for the Control Center, if it is.
+    pub fn guide_hold(&self) -> Option<std::time::Duration> {
+        self.guide_hold
     }
 
     /// The chosen "Buttons to show/hide the Control Center".

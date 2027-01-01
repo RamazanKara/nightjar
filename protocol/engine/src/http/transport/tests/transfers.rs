@@ -96,6 +96,41 @@ fn an_upload_refused_by_its_head_sends_no_body_and_returns_the_refusal() {
 }
 
 #[test]
+fn an_empty_file_waits_for_no_continue_and_its_answer_counts() {
+    // As hyper does: with nothing to read, the answer follows the head at once.
+    let (port, server) = host(|mut socket| {
+        let head = read_head_only(&mut socket);
+        socket
+            .write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\n{}")
+            .unwrap();
+        (head, read_rest(&mut socket).len())
+    });
+    let response = upload(
+        &transfer(&Host::parse("127.0.0.1").unwrap(), port, "files?name=a"),
+        &Cancel::default(),
+        Upload {
+            reader: &mut &b""[..],
+            length: 0,
+            content_type: "application/octet-stream",
+            method: "POST",
+        },
+        &mut |_, _| {},
+        &Cancel::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        (response.status, response.body.as_slice()),
+        (201, &b"{}"[..])
+    );
+    let (head, rest) = server.join().unwrap();
+    assert!(
+        head.contains("\r\nContent-Length: 0\r\n") && !head.contains("Expect"),
+        "{head}"
+    );
+    assert_eq!(rest, 0);
+}
+
+#[test]
 fn a_host_that_never_says_continue_gets_the_body_after_the_wait() {
     let host_name = Host::parse("127.0.0.1").unwrap();
     let sent = file(300 * 1024);

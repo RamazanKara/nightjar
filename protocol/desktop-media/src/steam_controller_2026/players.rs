@@ -67,10 +67,16 @@ impl Sc26Manager {
         }
     }
 
-    pub(crate) fn release_number(&mut self, number: u8, mask: u16, queue: &mut InputQueue) {
+    pub(crate) fn release_number(
+        &mut self,
+        number: u8,
+        mask: u16,
+        guide: u32,
+        queue: &mut InputQueue,
+    ) {
         for c in &mut self.controllers {
             if c.linked && c.sent_as == number {
-                c.let_go(mask, queue);
+                c.let_go(mask, guide, queue);
             }
         }
     }

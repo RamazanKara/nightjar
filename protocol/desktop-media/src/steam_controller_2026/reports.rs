@@ -578,21 +578,30 @@ impl Sc26Manager {
 
     /// Releases held buttons, cancels trackpad contacts and ends a turn of the gyro on stream pause
     /// or focus loss.
-    pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
+    /// `guide`: the buttons that open the Control Center when held, 0 where none does.
+    pub fn release(&mut self, active_mask: u16, guide: u32, queue: &mut InputQueue) {
         for c in &mut self.controllers {
-            c.let_go(active_mask, queue);
+            c.let_go(active_mask, guide, queue);
         }
     }
 }
 
 impl super::Sc26Controller {
     /// Nothing is held any more, for the PC either.
-    pub(super) fn let_go(&mut self, active_mask: u16, queue: &mut InputQueue) {
+    pub(super) fn let_go(&mut self, active_mask: u16, guide: u32, queue: &mut InputQueue) {
         self.chord.sent = Report::default();
         self.chord.radial_tap = None;
         self.chord.raw_buttons = 0;
         self.chord.back_waiting = false;
-        self.chord.guide = Guide::Up;
+        // Its next report still says that Guide is held, as after it closed the Control Center: the PC
+        // gets it again once it was let go.
+        let guide = self.prev_local_buttons & guide;
+        self.chord.guide = if guide == 0 {
+            Guide::Up
+        } else {
+            self.chord.guide_bit = guide;
+            Guide::Opened
+        };
         // From the buttons really held: a fired combo's stay hidden after the menu too.
         self.chord.pause_shortcuts();
         self.chord.prev_live_buttons = self.prev_local_buttons;

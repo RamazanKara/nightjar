@@ -87,6 +87,7 @@ fn shoot(
     (demo.size, demo.ppp) = (vec2(place.size.0, place.size.1), place.size.2);
     (demo.form, demo.input) = (place.form, place.input);
     demo.vitals.battery = (place.form == FormFactor::Phone || place.input == PAD).then_some(76);
+    demo.vitals.pad_battery = (place.form == FormFactor::Phone).then_some(64);
     demo.video = Some((video.id(), Color32::WHITE));
     set(&mut demo, &ctx);
     if demo.lang == Some(Lang::Ja) {

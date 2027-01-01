@@ -168,6 +168,7 @@ impl Demo {
             vitals: Vitals {
                 health: Health::Good,
                 battery: None,
+                pad_battery: None,
                 can_ease: false,
             },
             muted: false,
