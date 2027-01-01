@@ -367,6 +367,19 @@ final class ControllerContextLifecycle {
         }
     }
 
+    /** The pads on two numbers change places, with what each tells of its battery. {@code b} may have none. */
+    void exchangeNumbers(java.util.List<ControllerHandler.GenericControllerContext> onA, short a,
+                         java.util.List<ControllerHandler.GenericControllerContext> onB, short b) {
+        synchronized (batteryOwners) {
+            for (ControllerHandler.GenericControllerContext pad : onA) pad.controllerNumber = b;
+            for (ControllerHandler.GenericControllerContext pad : onB) pad.controllerNumber = a;
+            long owner = batteryOwners[a];
+            batteryOwners[a] = batteryOwners[b];
+            batteryOwners[b] = owner;
+            published[a] = published[b] = null;
+        }
+    }
+
     private boolean ownsBatterySlot(ControllerHandler.GenericControllerContext context) {
         return context.batteryOrder != 0 && context.batteryOrder == batteryOwners[context.controllerNumber];
     }
@@ -574,15 +587,22 @@ final class ControllerContextLifecycle {
     @TargetApi(Build.VERSION_CODES.S)
     void runLedStateUpdate(ControllerHandler.InputDeviceContext context) {
         LightsManager.LightsSession session;
+        int color;
         synchronized (context) {
             if (context.destroyed || handler.stopped) {
                 return;
             }
             session = context.lightsSession;
+            color = context.ledArgbValue;
+            if (color == 0) context.lightsSession = null;
         }
         // Binder calls like the battery read, so outside the lock destroy() takes.
         try {
-            LightState lightState = new LightState.Builder().setColor(context.ledArgbValue).build();
+            if (color == 0) {
+                if (session != null) session.close();
+                return;
+            }
+            LightState lightState = new LightState.Builder().setColor(color).build();
 
             // Set the RGB value for each RGB-controllable LED on the device
             boolean hasRgbLight = false;
@@ -662,10 +682,8 @@ final class ControllerContextLifecycle {
         handler.backgroundThreadHandler.removeCallbacks(context.deviceBatteryUpdateRunnable);
     }
 
-    void sendInputDeviceArrival(ControllerHandler.InputDeviceContext context) {
-        if (context.inputDevice == null) {
-            return;
-        }
+    /** The host's type and sensors can change when the device gyro moves to the new Player 1. */
+    int[] describeInputDevice(ControllerHandler.InputDeviceContext context) {
         byte type;
         switch (context.inputDevice.getVendorId()) {
             case 0x045e: // Microsoft
@@ -750,6 +768,12 @@ final class ControllerContextLifecycle {
                 handler.effectiveConnectAs(context.buttonMap), context.buttonMap.targetButtonFlags(),
                 handler.slots.carriesTouchpadButton(context), handler.steamControlsSession, handler.onscreenOwnPlayerSession,
                 context.controllerNumber, arrivalOut);
+        return arrivalOut;
+    }
+
+    void sendInputDeviceArrival(ControllerHandler.InputDeviceContext context) {
+        if (context.inputDevice == null) return;
+        int[] arrivalOut = describeInputDevice(context);
         context.reportedType = (byte) arrivalOut[0];
         context.reportedCapabilities = (short) arrivalOut[1];
         context.supportedButtonFlags = arrivalOut[2];
@@ -769,7 +793,7 @@ final class ControllerContextLifecycle {
         if ((arrivalFlags & 2) != 0) {
             context.needsClickpadEmulation = (arrivalFlags & 4) != 0;
         }
-        capabilities = context.reportedCapabilities;
+        short capabilities = context.reportedCapabilities;
         // A built-in device sharing player 1 with an external pad stays quiet, so the host
         // keeps the external pad's type, touchpad and motion.
         if (!context.external && handler.slots.sharesSlotWithExternalPad(context)) return;

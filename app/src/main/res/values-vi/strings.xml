@@ -1063,7 +1063,7 @@
     <string name="ws_err_transfer_resume_failed">Không thể tiếp tục truyền tệp.</string>
     <string name="ws_browser_invite">Mời trình duyệt</string>
     <string name="ws_browser_time">Truy cập qua trình duyệt · còn %1$d phút</string>
-    <string name="ws_browser_hint">Mở trang này trên thiết bị đáng tin cậy. Mã dùng một lần cho phép thiết bị xem phiên của bạn trong tối đa một giờ. Cần chấp thuận trên PC để điều khiển.</string>
+    <string name="ws_browser_hint">Mở trang này trên thiết bị đáng tin cậy. Mã dùng một lần cho phép thiết bị xem phiên của bạn trong khoảng thời gian bạn chọn. Hãy nhập mã trong vòng một giờ. Cần chấp thuận trên PC để điều khiển.</string>
     <string name="ws_browser_create">Tạo mã</string>
     <string name="ws_browser_copy">Sao chép mã</string>
     <string name="ws_browser_show">Hiện mã</string>
@@ -1219,4 +1219,15 @@
     <string name="stream_video_safe_after_crash">Lần trước video đã dừng nên stream này dùng hình ảnh đơn giản hơn. Stream sau sẽ dùng lại cài đặt của bạn.</string>
     <string name="wake_relay_no_path">Không mở được đường trực tiếp tới thiết bị chuyển tiếp đánh thức (%1$s) từ mạng này. Hãy bật IPv6 ở nhà nếu nhà mạng có hỗ trợ, hoặc thử lại từ mạng khác.</string>
     <string name="wake_relay_host_hard_to_reach">Các thiết bị dùng dữ liệu di động có thể không tới được thiết bị chuyển tiếp này qua router của bạn. Bật IPv6 trong router có thể giúp ích.</string>
+    <string name="ws_browser_lapsed">Nếu không ai nhập mã kịp thời, hãy ngừng truy cập qua trình duyệt và tạo mã mới.</string>
+    <string name="ws_browser_length">Thời lượng truy cập</string>
+    <string name="ws_browser_1_hour">1 giờ</string>
+    <string name="ws_browser_4_hours">4 giờ</string>
+    <string name="ws_browser_8_hours">8 giờ</string>
+    <string name="ws_browser_1_day">1 ngày</string>
+    <string name="ws_browser_7_days">7 ngày</string>
+    <string name="ws_browser_time_hours">Truy cập qua trình duyệt · còn %1$d giờ</string>
+    <string name="ws_browser_time_hours_minutes">Truy cập qua trình duyệt · còn %1$d giờ %2$d phút</string>
+    <string name="ws_browser_time_days">Truy cập qua trình duyệt · còn %1$d ngày</string>
+    <string name="ws_browser_time_days_hours">Truy cập qua trình duyệt · còn %1$d ngày %2$d giờ</string>
 </resources>

@@ -123,7 +123,12 @@ final class GameMenuActions {
         // The Control Center is over, whoever drove it: this side's own player answers.
         if (terminal && splitSide() != null) splitSide().split.panelClosed();
         int generation = game.foregroundGeneration;
+        var pads = streamMenuSheet != null && streamMenuSheet.sheet() == dialog ? game.controllerHandler : null;
+        // USB assignments may run on a worker. Refresh after the whole change, including the two arrivals.
+        Runnable playersChanged = () -> game.bitrateHandler.post(this::refreshStreamMenu);
+        if (pads != null) pads.addSlotTopologyListener(playersChanged);
         dialog.setOnDismissListener(ignored -> {
+            if (pads != null) pads.removeSlotTopologyListener(playersChanged);
             if (onDismiss != null) {
                 onDismiss.run();
             }
@@ -553,6 +558,13 @@ final class GameMenuActions {
         options.mouseConnected = game.touchInput.hasExternalMouse();
         options.controllerMouseAvailable = game.controllerHandler != null && game.controllerHandler.hasControllers();
         options.controllerMouseOn = game.controllerHandler != null && game.controllerHandler.isMouseEmulationActive();
+        if (game.controllerHandler != null && com.limelight.nvstream.jni.NightjarInputJni.playersAllowed(
+                game.conn.canSendControllerInput() && game.prefConfig.sendControllers
+                        && game.app.getRole() != com.limelight.nvstream.http.NvApp.Role.REMOTE_MONITOR
+                        && !game.app.isMicOnly() && !game.app.isSpeakersOnly(),
+                game.prefConfig.multiController, game.streamRecovery.joinedRunning(), game.controllersOnly())) {
+            options.players = game.controllerHandler.players();
+        }
         options.cursorVisible = game.cursorVisible;
         options.coverAvailable = game.coverControls != null && game.coverControls.offered();
         options.coverEnabled = options.coverAvailable && game.coverControls.enabled();
@@ -561,7 +573,7 @@ final class GameMenuActions {
         boolean isTv = (game.getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
-        options.systemKeys = !isTv && game.keyboardInput.hasHardwareKeyboard() ? game.sendsSystemKeys() : null;
+        options.systemKeys = !isTv && !game.controllersOnly() && game.keyboardInput.hasHardwareKeyboard() ? game.sendsSystemKeys() : null;
         if (!isTv && options.onscreenControls && game.onscreenControlsShown()
                 && game.onscreenControls.lowerPad() == null
                 && com.limelight.binding.input.pad.PadNamedPresets.hasAny(game)) {

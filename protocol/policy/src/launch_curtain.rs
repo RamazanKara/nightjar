@@ -7,7 +7,9 @@
 
 use std::time::{Duration, Instant};
 
-use rubylight_protocol::launch_curtain::{CurtainState, Phase, PromptKind};
+use rubylight_protocol::launch_curtain::{
+    CurtainState, Download, DownloadState, Phase, PromptKind,
+};
 
 pub use crate::quick_suspend::Words;
 
@@ -29,6 +31,10 @@ pub const FOCUSING: Words = w("focusing", "Focusing game");
 /// The action card's line, by what wants the player; `{}` is the launcher's name.
 pub const UPDATING: Words = w("updating", "{} is updating");
 pub const UPDATING_ANY: Words = w("updating_any", "A launcher is updating");
+pub const STEAM_UPDATING: Words = w("steam_updating", "Steam is updating this game first");
+pub const STEAM_WAITING: Words = w("steam_waiting", "Steam update queued");
+pub const STEAM_PAUSED: Words = w("steam_paused", "Steam update paused");
+pub const DOWNLOADED: Words = w("downloaded", "{} of {} done");
 pub const SIGN_IN: Words = w("sign_in", "{} wants you to sign in");
 pub const SIGN_IN_ANY: Words = w("sign_in_any", "A launcher wants you to sign in");
 pub const WAITING: Words = w("waiting", "{} is waiting for you");
@@ -51,13 +57,17 @@ pub const STILL_STARTING: Words = w(
 pub const FAILED: Words = w("failed", "The game didn’t start on the PC.");
 
 /// Every line, for the clients' tests.
-pub const ALL: [Words; 15] = [
+pub const ALL: [Words; 19] = [
     PREPARING,
     STARTING,
     OPENING,
     FOCUSING,
     UPDATING,
     UPDATING_ANY,
+    STEAM_UPDATING,
+    STEAM_WAITING,
+    STEAM_PAUSED,
+    DOWNLOADED,
     SIGN_IN,
     SIGN_IN_ANY,
     WAITING,
@@ -116,6 +126,71 @@ pub struct Attention {
     pub launcher: Option<&'static str>,
     /// The waiting window's title, or empty.
     pub title: String,
+    /// Only present when Steam reports a total.
+    pub progress: Option<Progress>,
+}
+
+impl Attention {
+    pub fn is_download(&self) -> bool {
+        [STEAM_UPDATING, STEAM_WAITING, STEAM_PAUSED].contains(&self.words)
+    }
+}
+
+/// Localize the decimal separator before inserting either amount into a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    /// Empty unless Steam saved a nonzero checkpoint on pause.
+    pub done: String,
+    pub total: String,
+}
+
+fn size(bytes: u64) -> (String, &'static str) {
+    let mut value = bytes as f64;
+    let mut unit = "B";
+    for next in ["KB", "MB", "GB", "TB"] {
+        if value < 1024.0 {
+            break;
+        }
+        value /= 1024.0;
+        unit = next;
+    }
+    let amount = if unit == "B" {
+        bytes.to_string()
+    } else {
+        format!("{value:.1}")
+    };
+    (amount, unit)
+}
+
+fn download(sample: Download) -> Attention {
+    let words = match sample.state {
+        DownloadState::Updating => STEAM_UPDATING,
+        DownloadState::Waiting => STEAM_WAITING,
+        DownloadState::Paused => STEAM_PAUSED,
+    };
+    let progress = (sample.total > 0).then(|| {
+        let (total, unit) = size(sample.total);
+        let done = if sample.state == DownloadState::Paused && sample.done > 0 {
+            let (amount, smaller) = size(sample.done);
+            if smaller == unit {
+                amount
+            } else {
+                format!("{amount} {smaller}")
+            }
+        } else {
+            String::new()
+        };
+        Progress {
+            done,
+            total: format!("{total} {unit}"),
+        }
+    });
+    Attention {
+        words,
+        launcher: None,
+        title: String::new(),
+        progress,
+    }
 }
 
 /// What the curtain shows while it is down.
@@ -242,9 +317,17 @@ impl Curtain {
         let state = self.state.as_ref();
         View {
             stage: state.and_then(|state| stage(state.phase)),
-            attention: state
-                .filter(|state| state.phase == Phase::AttentionNeeded)
-                .map(attention),
+            attention: state.and_then(|state| {
+                if let Some(sample) = state.download
+                    && (state.phase == Phase::StartingApp
+                        || (state.phase == Phase::AttentionNeeded
+                            && state.prompt == PromptKind::Update
+                            && state.launcher == "steam"))
+                {
+                    return Some(download(sample));
+                }
+                (state.phase == Phase::AttentionNeeded).then(|| attention(state))
+            }),
             dismissible: self.picture.is_some(),
         }
     }
@@ -286,6 +369,7 @@ fn attention(state: &CurtainState) -> Attention {
         },
         launcher: launcher.filter(|_| named_line),
         title: state.title.clone(),
+        progress: None,
     }
 }
 

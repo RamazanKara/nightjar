@@ -402,6 +402,9 @@ pub fn control(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32) {
 }
 
 pub fn on_play() -> Color32 {
+    if crate::theme::plugin::art_page() {
+        return *crate::theme::NIGHT;
+    }
     *crate::theme::ON_MOON
 }
 
@@ -412,7 +415,12 @@ pub fn play(out: &mut Vec<Shape>, ctx: &Context, rect: Rect, r: f32) {
     } else {
         r.min(crate::theme::plugin_metrics::control(t::RADIUS_CONTROL))
     };
-    solid(out, ctx, rect, r, *crate::theme::MOON);
+    let fill = if crate::theme::plugin::art_page() {
+        *crate::theme::ON_SURFACE
+    } else {
+        *crate::theme::MOON
+    };
+    solid(out, ctx, rect, r, fill);
     if high_contrast() {
         hc_rim(out, ctx, rect, r, 1.5);
     }

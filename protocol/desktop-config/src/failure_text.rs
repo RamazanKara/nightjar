@@ -19,6 +19,10 @@ use nightjar_policy::recovery::transport_termination;
 
 use crate::strings::{en, tr, trf};
 
+pub const ACCESS_ENDED_TITLE: &str = en("Access ended");
+pub const ACCESS_ENDED: &str =
+    en("Your access to this PC has ended. Its owner can allow it again.");
+
 /// Something with another certificate at the PC's address: the PC set up again, or a stranger. It
 /// never says to pair with whatever answers there.
 pub const ANOTHER_PC_ANSWERS: &str = en(
@@ -218,6 +222,9 @@ pub fn launch_refusal(code: i32, message: &str) -> (LaunchFailureKind, String) {
     let kind = classify_launch_failure(false, code, message);
     // A guest's refusal is a person's answer: no error number, and no settings of a PC that may
     // be a friend's.
+    if message == rubylight_protocol::access::ENDED_REASON {
+        return (kind, tr(ACCESS_ENDED).to_owned());
+    }
     if let Some(text) = guest_text(message) {
         return (kind, text.to_owned());
     }

@@ -14,6 +14,9 @@ inputs:
   pyrowave:
     description: Whether to provide the PyroWave SDK. Only the package needs it, no compiler does.
     default: 'true'
+  cache-binaries:
+    description: Only disposable checks may use compiled libraries from another run
+    default: 'true'
   cache-msys2:
     description: Whether to cache the ARM64 runner's MSYS2 packages (300 MB)
     default: 'true'
@@ -89,6 +92,7 @@ runs:
       shell: pwsh
       run: '"MSYS_ROOT=${{ steps.msys.outputs.msys2-location }}" >> $env:GITHUB_ENV'
     - name: Decode-only FFmpeg cache
+      if: inputs.cache-binaries == 'true'
       id: ffmpeg-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -114,13 +118,6 @@ runs:
         "$msys/usr/bin/env.exe" MSYSTEM="$MSYSTEM_NAME" CHERE_INVOKING=1 FFMPEG_SHA256="$FFMPEG_SHA256" "$msys/usr/bin/bash.exe" -l -c \
           'cd "$(cygpath -u "$1")" && bash "$3protocol/desktop-media/ffmpeg-decode-only.sh" "$PWD/ffmpeg-$2" "$PWD/ffprefix"' \
           _ "$(cygpath -w "$PWD")" "$FFMPEG_VERSION" "$FOLDER"
-    # Saved here, not at the end of the job, so a later failure keeps it.
-    - name: Save the FFmpeg
-      if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ffprefix
-        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
     # A cached prefix from before the hash reached the script would ship a source note without it.
     - name: Check the FFmpeg source note
       shell: bash
@@ -128,8 +125,18 @@ runs:
         FFMPEG_SHA256: ${{ steps.pins.outputs.ffmpeg-sha256 }}
       run: |
         grep -qx "SHA-256: $FFMPEG_SHA256" ffprefix/licenses-ffmpeg/SOURCE.txt || { echo "::error::ffprefix/licenses-ffmpeg/SOURCE.txt has no SHA-256 $FFMPEG_SHA256"; exit 1; }
+        for file in bin/avcodec-63.dll bin/avutil-61.dll bin/libopus-0.dll include/libavcodec/avcodec.h licenses-dav1d/COPYING; do
+          test -s "ffprefix/$file"
+        done
+        test -s ffprefix/bin/libdav1d-*.dll
+    - name: Save the FFmpeg
+      if: github.ref == 'refs/heads/main' && inputs.cache-binaries == 'true' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ffprefix
+        key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
     - name: PyroWave SDK cache
-      if: inputs.pyrowave == 'true'
+      if: inputs.cache-binaries == 'true' && inputs.pyrowave == 'true'
       id: sdk-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -160,8 +167,15 @@ runs:
         -Out "$env:GITHUB_WORKSPACE\pyrowave-sdk"
         -HostRepo "$env:GITHUB_WORKSPACE\rubylight-host"
         -Msys $env:MSYS_ROOT
+    - name: Check the complete PyroWave SDK
+      if: inputs.pyrowave == 'true'
+      shell: bash
+      run: |
+        test -s pyrowave-sdk/libpyrowave-shared-1.dll
+        test -s pyrowave-sdk/build-info.txt
+        test -s pyrowave-sdk/licenses/LICENSE
     - name: Save the PyroWave SDK
-      if: inputs.pyrowave == 'true' && steps.sdk-cache.outputs.cache-hit != 'true'
+      if: github.ref == 'refs/heads/main' && inputs.cache-binaries == 'true' && inputs.pyrowave == 'true' && steps.sdk-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

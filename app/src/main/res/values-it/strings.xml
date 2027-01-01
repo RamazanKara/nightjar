@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">Impossibile riprendere il trasferimento del file.</string>
     <string name="ws_browser_invite">Invita un browser</string>
     <string name="ws_browser_time">Accesso da browser · ancora %1$d min</string>
-    <string name="ws_browser_hint">Apri questa pagina su un dispositivo fidato. Un codice monouso consente di vedere la tua sessione per un massimo di un’ora. Il controllo richiede l’approvazione sul PC.</string>
+    <string name="ws_browser_hint">Apri questa pagina su un dispositivo fidato. Un codice monouso consente di vedere la tua sessione per il tempo che scegli. Inserisci il codice entro un’ora. Il controllo richiede l’approvazione sul PC.</string>
     <string name="ws_browser_create">Crea codice</string>
     <string name="ws_browser_copy">Copia codice</string>
     <string name="ws_browser_show">Mostra codice</string>
@@ -1221,4 +1221,15 @@
     <string name="stream_video_safe_after_crash">L’ultima volta il video si è interrotto, quindi questo stream usa un’immagine più semplice. Il prossimo userà di nuovo le tue impostazioni.</string>
     <string name="wake_relay_no_path">Da questa rete non si apre un percorso diretto verso il tuo relay di riattivazione (%1$s). Attiva IPv6 a casa se il tuo provider lo offre, oppure riprova da un’altra rete.</string>
     <string name="wake_relay_host_hard_to_reach">I dispositivi con dati mobili potrebbero non raggiungere questo relay attraverso il tuo router. Attivare IPv6 nel router può aiutare.</string>
+    <string name="ws_browser_lapsed">Se nessuno ha inserito il codice in tempo, termina l’accesso da browser e creane uno nuovo.</string>
+    <string name="ws_browser_length">Durata dell’accesso</string>
+    <string name="ws_browser_1_hour">1 ora</string>
+    <string name="ws_browser_4_hours">4 ore</string>
+    <string name="ws_browser_8_hours">8 ore</string>
+    <string name="ws_browser_1_day">1 giorno</string>
+    <string name="ws_browser_7_days">7 giorni</string>
+    <string name="ws_browser_time_hours">Accesso da browser · ancora %1$d h</string>
+    <string name="ws_browser_time_hours_minutes">Accesso da browser · ancora %1$d h %2$d min</string>
+    <string name="ws_browser_time_days">Accesso da browser · ancora %1$d g</string>
+    <string name="ws_browser_time_days_hours">Accesso da browser · ancora %1$d g %2$d h</string>
 </resources>

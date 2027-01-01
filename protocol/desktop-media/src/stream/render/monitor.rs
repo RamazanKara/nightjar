@@ -283,7 +283,7 @@ impl Streaming {
             (display.width, display.height) != (self.plan.display.width, self.plan.display.height);
         self.display_changed(renderer);
         // The cursor: iOS shows none on a monitor (`cursor_ask`).
-        self.set_capture(window, self.captured);
+        self.reapply_capture(window);
         self.needs_redraw = true;
     }
 

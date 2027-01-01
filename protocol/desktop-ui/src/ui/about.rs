@@ -86,7 +86,7 @@ pub(super) const CREDITS: [Credit; 9] = [
 
 /// The components the desktop client ships, each under its own licence (the packages carry their
 /// notices: `package-windows.ps1` and the others).
-pub(super) const COMPONENTS: [(&str, &str); 9] = [
+pub(super) const COMPONENTS: [(&str, &str); 10] = [
     ("SDL", "zlib"),
     ("FFmpeg", "LGPL-2.1-or-later"),
     ("dav1d", "BSD-2-Clause"),
@@ -97,6 +97,7 @@ pub(super) const COMPONENTS: [(&str, &str); 9] = [
     ("Qualcomm SGSR 1", "BSD-3-Clause"),
     ("sonora", "BSD-3-Clause"),
     ("Figtree", "OFL-1.1"),
+    ("Material Design product sounds by Google", "CC BY 4.0"),
 ];
 
 /// A credit's second line: its authors and licence.

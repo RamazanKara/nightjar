@@ -1670,6 +1670,7 @@ impl App {
                 self.trigger_nav.remove_pad(pad.0);
                 self.nav_repeat.remove_pad(pad.0);
                 self.overlay.menu_gate = Default::default();
+                self.overlay.menu_hold = Default::default();
             }
             return false;
         }
@@ -1704,6 +1705,8 @@ impl App {
         if let Some((s, _)) = self.streaming.as_ref() {
             s.direct_motion.set_primary(true);
             s.direct_motion.set_pads(ids(&self.pads));
+            // The other side may have set it as it started or ended.
+            crate::sdl::alt_f4_to_host(s.facts.keeps_alt_f4());
         }
         if let Some(other) = split.other() {
             other.direct_motion.set_primary(false);
@@ -1748,11 +1751,12 @@ impl App {
             return;
         };
         self.split_finish_wheel();
+        self.overlay.menu_hold = Default::default();
         let split = self.split.as_mut().expect("swapping two sides");
         let Some(current) = self.streaming.replace(other) else {
             return;
         };
-        let captured = current.0.is_captured();
+        let in_game = current.0.is_in_game();
         split.other = Some(current);
         std::mem::swap(&mut self.pads, &mut split.other_pads);
         split.current = split.current.other();
@@ -1768,7 +1772,7 @@ impl App {
         // The keyboard and mouse stay in the game where they were in one.
         if let Some((s, _)) = self.streaming.as_mut() {
             self.pads.set_split_parked(false, &s.settings);
-            if captured {
+            if in_game {
                 s.set_capture(window, true);
             }
             s.needs_redraw = true;
@@ -2319,7 +2323,7 @@ impl App {
         } else {
             // The capture went to the side that ends as it took the window (`split_swap`).
             split.keeps_capture =
-                current.is_captured() && split.assignments.keyboard_mouse() != side;
+                current.is_in_game() && split.assignments.keyboard_mouse() != side;
             split.starting = Some(side);
         }
         false

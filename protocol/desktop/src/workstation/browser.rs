@@ -4,12 +4,13 @@ use super::{
     AttachmentIdentity, Hosts, Launcher, WorkApiRequest, WorkAttachmentTag, WorkCoordinator,
     WorkRole, WorkSessionPhase,
 };
-use nightjar_core::http::native_api::workstation::{
-    Browser, BrowserGrant, BrowserOperation, BrowserRequest,
-};
+use nightjar_core::http::native_api::workstation::{Browser, BrowserOperation, BrowserRequest};
 use nightjar_desktop_config::strings::en;
-use nightjar_desktop_ui::ui::work::{BrowserAction, browser::Invite};
-use nightjar_policy::workstation::browser::VISIT_SECONDS;
+use nightjar_desktop_ui::ui::work::{
+    BrowserAction,
+    browser::{Invite, Issued},
+};
+use nightjar_policy::workstation::browser::CODE_SECONDS;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -25,7 +26,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct Invites {
     owner: Option<WorkAttachmentTag>,
-    issued: Option<(Arc<BrowserGrant>, Instant)>,
+    issued: Option<Issued>,
     pending: Option<Pending>,
     notice: Option<&'static str>,
 }
@@ -40,7 +41,7 @@ impl Invites {
         } else if self
             .issued
             .as_ref()
-            .is_some_and(|(_, expiry)| *expiry <= now)
+            .is_some_and(|issued| issued.until <= now)
         {
             self.issued = None;
             self.pending = None;
@@ -71,19 +72,25 @@ impl Invites {
             return false;
         }
         match (pending.action, reply.issued) {
-            (BrowserAction::Issue, Some(grant)) => {
+            (BrowserAction::Issue { seconds }, Some(grant)) => {
                 // The host stamps expiry with its own wall clock, which can
                 // disagree with ours. Count only our monotonic time since the
                 // request was sent; a slow reply never earns a fresh window.
                 if grant.expires_unix_ms == 0 {
                     return false;
                 }
-                let limit = pending.started + Duration::from_secs(u64::from(VISIT_SECONDS));
+                // The length is the one that was asked for, not a later choice.
+                let after = |seconds: u32| pending.started + Duration::from_secs(seconds.into());
+                let limit = after(seconds);
                 let now = Instant::now();
                 if now >= limit {
                     return false;
                 }
-                self.issued = Some((Arc::new(grant), limit));
+                self.issued = Some(Issued {
+                    grant: Arc::new(grant),
+                    code_until: after(CODE_SECONDS).min(limit),
+                    until: limit,
+                });
                 self.notice = None;
             }
             (BrowserAction::Revoke, None) => {
@@ -142,20 +149,18 @@ impl WorkCoordinator {
             return;
         }
         let operation = match (action, self.browser.issued.as_ref()) {
-            (BrowserAction::Issue, None) => BrowserOperation::Issue {
-                seconds: VISIT_SECONDS,
+            (BrowserAction::Issue { seconds }, None) => BrowserOperation::Issue { seconds },
+            (BrowserAction::Revoke, Some(issued)) => BrowserOperation::Revoke {
+                token: issued.grant.token.clone(),
             },
-            (BrowserAction::Revoke, Some((grant, _))) => BrowserOperation::Revoke {
-                token: grant.token.clone(),
-            },
-            (BrowserAction::Copy, Some((grant, _))) => {
+            (BrowserAction::Copy, Some(issued)) if issued.code_until > now => {
                 let Some(rt) = self.runtime.as_mut() else {
                     return;
                 };
                 self.browser.notice = Some(
                     if rt
                         .media_clipboard_mut()
-                        .copy_browser_code(self.clipboard_backend.as_mut(), &grant.token)
+                        .copy_browser_code(self.clipboard_backend.as_mut(), &issued.grant.token)
                         .is_ok()
                     {
                         en("Code copied.")
@@ -216,6 +221,8 @@ impl WorkCoordinator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nightjar_core::http::native_api::workstation::BrowserGrant;
+    use nightjar_policy::workstation::browser::VISIT_SECONDS;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn response() -> Browser {
@@ -236,6 +243,10 @@ mod tests {
     }
 
     fn pending() -> Invites {
+        pending_for(VISIT_SECONDS)
+    }
+
+    fn pending_for(seconds: u32) -> Invites {
         Invites {
             owner: Some(WorkAttachmentTag {
                 host_id: 1,
@@ -244,7 +255,7 @@ mod tests {
             }),
             pending: Some(Pending {
                 id: 3,
-                action: BrowserAction::Issue,
+                action: BrowserAction::Issue { seconds },
                 started: Instant::now(),
             }),
             ..Invites::default()
@@ -292,6 +303,21 @@ mod tests {
     }
 
     #[test]
+    fn a_long_visit_outlasts_its_code_and_ends_when_its_own_request_said() {
+        let mut state = pending_for(604_800);
+        let started = state.pending.as_ref().unwrap().started;
+        assert!(state.finish(1, 3, Some(response())));
+        let issued = state.issued.clone().unwrap();
+        assert_eq!(issued.code_until, started + Duration::from_secs(3600));
+        assert_eq!(issued.until, started + Duration::from_secs(604_800));
+        state.sync(state.owner, issued.until - Duration::from_secs(1));
+        assert_eq!(state.issued, Some(issued.clone()));
+        state.sync(state.owner, issued.until);
+        assert!(state.issued.is_none());
+        assert_eq!(state.notice, Some(ENDED));
+    }
+
+    #[test]
     fn browser_invite_expiry_ignores_host_and_client_wall_clock_skew() {
         // The host's wall clock is two hours behind ours. Its expiry looks
         // past here, yet the code is valid and must stay visible.
@@ -300,9 +326,8 @@ mod tests {
         let mut state = pending();
         let started = state.pending.as_ref().unwrap().started;
         assert!(state.finish(1, 3, Some(behind)));
-        let (_, expiry) = state.issued.clone().unwrap();
         assert_eq!(
-            expiry,
+            state.issued.unwrap().until,
             started + Duration::from_secs(u64::from(VISIT_SECONDS))
         );
         // A host clock far ahead cannot extend the window either.
@@ -312,7 +337,7 @@ mod tests {
         let started = state.pending.as_ref().unwrap().started;
         assert!(state.finish(1, 3, Some(ahead)));
         assert_eq!(
-            state.issued.unwrap().1,
+            state.issued.unwrap().until,
             started + Duration::from_secs(u64::from(VISIT_SECONDS))
         );
         // A zero expiry is malformed.

@@ -1063,7 +1063,7 @@
     <string name="ws_err_transfer_resume_failed">파일 전송을 재개하지 못했습니다.</string>
     <string name="ws_browser_invite">브라우저 초대</string>
     <string name="ws_browser_time">브라우저 액세스 · %1$d분 남음</string>
-    <string name="ws_browser_hint">신뢰할 수 있는 기기에서 이 페이지를 여세요. 일회용 코드로 최대 한 시간 동안 세션을 볼 수 있습니다. 제어하려면 PC에서 승인해야 합니다.</string>
+    <string name="ws_browser_hint">신뢰할 수 있는 기기에서 이 페이지를 여세요. 일회용 코드로 선택한 시간 동안 세션을 볼 수 있습니다. 코드는 한 시간 안에 입력하세요. 제어하려면 PC에서 승인해야 합니다.</string>
     <string name="ws_browser_create">코드 만들기</string>
     <string name="ws_browser_copy">코드 복사</string>
     <string name="ws_browser_show">코드 표시</string>
@@ -1219,4 +1219,15 @@
     <string name="stream_video_safe_after_crash">지난번에 동영상이 멈춰 이번 스트림은 더 단순한 화면을 사용합니다. 다음 스트림에서는 원래 설정을 다시 사용합니다.</string>
     <string name="wake_relay_no_path">이 네트워크에서는 깨우기 릴레이(%1$s)로 가는 직접 경로가 열리지 않습니다. 통신사가 지원하면 집에서 IPv6를 켜거나 다른 네트워크에서 다시 시도하세요.</string>
     <string name="wake_relay_host_hard_to_reach">모바일 데이터를 쓰는 기기는 공유기를 거쳐 이 릴레이에 연결하지 못할 수 있습니다. 공유기에서 IPv6를 켜면 도움이 될 수 있습니다.</string>
+    <string name="ws_browser_lapsed">제시간에 코드를 입력한 사람이 없다면 브라우저 액세스를 종료하고 새 코드를 만드세요.</string>
+    <string name="ws_browser_length">액세스 시간</string>
+    <string name="ws_browser_1_hour">1시간</string>
+    <string name="ws_browser_4_hours">4시간</string>
+    <string name="ws_browser_8_hours">8시간</string>
+    <string name="ws_browser_1_day">1일</string>
+    <string name="ws_browser_7_days">7일</string>
+    <string name="ws_browser_time_hours">브라우저 액세스 · %1$d시간 남음</string>
+    <string name="ws_browser_time_hours_minutes">브라우저 액세스 · %1$d시간 %2$d분 남음</string>
+    <string name="ws_browser_time_days">브라우저 액세스 · %1$d일 남음</string>
+    <string name="ws_browser_time_days_hours">브라우저 액세스 · %1$d일 %2$d시간 남음</string>
 </resources>

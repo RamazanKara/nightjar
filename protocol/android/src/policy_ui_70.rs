@@ -12,7 +12,7 @@ mod control_center;
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
+use jni::sys::{JNI_FALSE, jboolean, jfloat, jfloatArray, jint, jintArray, jlong, jstring};
 use nightjar_policy::glass_probe::{self, Device, Tier};
 use nightjar_policy::input_glyphs::{self, Glyph, Hint, Source, Style};
 use nightjar_policy::resolution_scale;
@@ -347,11 +347,45 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_workB
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_workBrowserChoices(
+    env: JNIEnv,
+    _: JClass,
+    code_expiry: jboolean,
+) -> jintArray {
+    let choices = nightjar_policy::workstation::browser::visit_choices(code_expiry != JNI_FALSE);
+    let choices: Vec<_> = choices.iter().map(|seconds| *seconds as jint).collect();
+    crate::bridge::new_int_array(&env, &choices)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_workBrowserSeconds(
     _: JNIEnv,
     _: JClass,
+    saved: jint,
+    code_expiry: jboolean,
 ) -> jint {
-    nightjar_policy::workstation::browser::VISIT_SECONDS as jint
+    let saved = saved.try_into().unwrap_or(0);
+    nightjar_policy::workstation::browser::visit_seconds(saved, code_expiry != JNI_FALSE) as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_workBrowserCodeSeconds(
+    _: JNIEnv,
+    _: JClass,
+) -> jint {
+    nightjar_policy::workstation::browser::CODE_SECONDS as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarUiPolicyJni_workBrowserTimeLeft(
+    env: JNIEnv,
+    _: JClass,
+    remaining_ms: jlong,
+) -> jintArray {
+    let remaining = std::time::Duration::from_millis(remaining_ms.try_into().unwrap_or(0));
+    let left = nightjar_policy::workstation::browser::TimeLeft::of(remaining);
+    let parts = [left.days, left.hours, left.minutes];
+    crate::bridge::new_int_array(&env, &parts.map(|part| part as jint))
 }
 
 #[cfg(test)]

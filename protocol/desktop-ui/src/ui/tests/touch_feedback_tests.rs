@@ -38,7 +38,7 @@ fn felt(items: &[Feedback]) -> Option<Haptic> {
     haptics.find(|haptic| *haptic != Haptic::Tick)
 }
 
-fn click(f: &mut Frames, at: Pos2) -> Vec<Feedback> {
+fn click(f: &mut Frames, at: Pos2) -> feedback_hook::Batch {
     f.click_at(at, egui::PointerButton::Primary);
     feedback_hook::drain(&f.ctx)
 }
@@ -50,6 +50,11 @@ fn a_tapped_game_and_the_way_back_are_felt() {
     let items = click(&mut f, game);
     assert!(matches!(f.l.screen, Screen::Game { .. }));
     assert_eq!(felt(&items), Some(Haptic::Press), "{items:?}");
+    assert_eq!(
+        items.iter().filter(|item| item.sound.is_some()).count(),
+        1,
+        "{items:?}"
+    );
     f.l.back_pressed = true;
     f.settle();
     let items = feedback_hook::drain(&f.ctx);
@@ -116,6 +121,11 @@ fn a_controllers_press_on_a_game_reports_no_more_than_before() {
     let items = click(&mut f, game);
     assert!(matches!(f.l.screen, Screen::Game { .. }));
     assert_eq!(felt(&items), None, "{items:?}");
+    assert_eq!(
+        items.iter().filter(|item| item.sound.is_some()).count(),
+        1,
+        "{items:?}"
+    );
 }
 
 #[test]

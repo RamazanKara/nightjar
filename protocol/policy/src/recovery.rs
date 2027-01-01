@@ -330,7 +330,7 @@ pub fn transient_startup(stage: Option<&str>, port_flags: i32, error: i32) -> bo
 }
 
 /// The PC's words, with status 503, for a start refused because the stream before it has not
-/// finished closing (`butterpollo_stream::nvhttp::STILL_CLOSING`). They change on both sides together:
+/// finished closing (`butterpollo_stream::launch::STILL_CLOSING`). They change on both sides together:
 /// the host's reconnect tests compare them.
 pub const HOST_STILL_CLOSING: &str =
     "The previous stream is still closing. Try again in a few seconds.";

@@ -12,8 +12,9 @@ use nightjar_core::http::native_api::error::ErrorCode;
 use nightjar_core::http::native_api::radeon::{Radeon, SettingsWrite};
 use nightjar_core::http::native_api::session::{ActionId, GameTarget, Owner, Session, State};
 use nightjar_core::http::{
-    ClientIdentity, Coop, CoopJoined, Error, FileError, FileList, FolderEntries, HostCapabilities,
-    HostClient, NativeCapabilities, RemoteCheck, SharedFolder, TransferCancel, Uploaded,
+    ClientIdentity, Coop, CoopJoined, Error, Feature, FileError, FileList, FolderEntries,
+    HostCapabilities, HostClient, NativeCapabilities, RemoteCheck, SharedFolder, TransferCancel,
+    Uploaded,
 };
 use nightjar_desktop_config::hosts_types::Waker;
 use nightjar_desktop_config::strings::tr;
@@ -240,15 +241,30 @@ impl session_page::Api for HostClientPage {
     }
 }
 
-impl FileHost for HostClientPage {
+/// Creating a client can read the system hostname from disk. Defer it to the access worker.
+struct FilesClient<F>(std::sync::LazyLock<Result<HostClientPage, String>, F>);
+
+impl<F: FnOnce() -> Result<HostClientPage, String>> FilesClient<F> {
+    fn client(&self) -> Result<&HostClientPage, Error> {
+        self.0
+            .as_ref()
+            .map_err(|why| Error::InvalidArgument(why.clone()))
+    }
+}
+
+impl<F> FileHost for FilesClient<F>
+where
+    F: FnOnce() -> Result<HostClientPage, String> + Send + Sync + 'static,
+{
     fn capabilities(&self) -> Result<NativeCapabilities, Error> {
-        let caps = self.0.native_capabilities_with_files()?;
-        crate::config::verify_server_id(&self.1, &caps.capabilities.host.unique_id)?;
+        let client = self.client()?;
+        let caps = client.0.native_capabilities_with_files()?;
+        crate::config::verify_server_id(&client.1, &caps.capabilities.host.unique_id)?;
         Ok(caps)
     }
 
     fn list(&self) -> Result<FileList, FileError> {
-        self.0.list_files()
+        self.client()?.0.list_files()
     }
 
     fn upload(
@@ -259,7 +275,9 @@ impl FileHost for HostClientPage {
         progress: &mut dyn FnMut(u64, u64),
         stop: &TransferCancel,
     ) -> Result<Uploaded, FileError> {
-        self.0.upload_file(name, file, length, progress, stop)
+        self.client()?
+            .0
+            .upload_file(name, file, length, progress, stop)
     }
 
     fn download(
@@ -270,7 +288,9 @@ impl FileHost for HostClientPage {
         progress: &mut dyn FnMut(u64, u64),
         stop: &TransferCancel,
     ) -> Result<u64, FileError> {
-        self.0.download_to_path(name, listed, dest, progress, stop)
+        self.client()?
+            .0
+            .download_to_path(name, listed, dest, progress, stop)
     }
 }
 
@@ -378,6 +398,38 @@ pub fn start_coop(
     }
 }
 
+/// The Files page of `host`, made unless it is there already. Err, in the words to show, while
+/// files of another PC are on their way, or when the PC cannot be asked.
+fn files_page<'a>(
+    launcher: &'a mut ui::Launcher,
+    identity: Option<&Arc<ClientIdentity>>,
+    host: &Host,
+    waker: Waker,
+) -> Result<&'a mut ui::files::Page, String> {
+    let files = &mut launcher.files;
+    if files.page.as_ref().is_none_or(|p| p.host != host.id) {
+        if files.transferring() {
+            return Err(tr("Files are still transferring with another PC. Wait for them, or cancel them on that PC’s Files page, then try again.").to_owned());
+        }
+        let identity = identity.cloned().ok_or_else(|| {
+            tr("Nightjar has no client identity yet. Restart Nightjar and try again.").to_owned()
+        })?;
+        let record = host.record.clone();
+        let address = host.connect_address().to_owned();
+        let client = FilesClient(std::sync::LazyLock::new(move || {
+            HostClientPage::new(&identity, &record, &address)
+        }));
+        files.page = Some(ui::files::Page::new(
+            host.id,
+            Arc::new(client),
+            host.info.as_ref(),
+            ui::files::downloads_folder,
+            waker,
+        ));
+    }
+    files.page.as_mut().ok_or_else(String::new)
+}
+
 /// Command::OpenFiles: opens the Files page for `host` unless another host is still transferring.
 pub fn open_files(
     launcher: &mut ui::Launcher,
@@ -385,39 +437,30 @@ pub fn open_files(
     host: &Host,
     waker: Waker,
 ) {
-    if launcher
-        .files
-        .page
+    match files_page(launcher, identity, host, waker).map(drop) {
+        Ok(()) => launcher.open(ui::Screen::Files(host.id)),
+        Err(why) => launcher.message(tr("Files could not open"), why),
+    }
+}
+
+/// Sends files dropped onto the stream of `host`, which the notices call `pc`.
+pub fn send_dropped(
+    launcher: &mut ui::Launcher,
+    identity: Option<&Arc<ClientIdentity>>,
+    host: &Host,
+    waker: Waker,
+    paths: Vec<PathBuf>,
+    pc: &str,
+) -> Result<(), String> {
+    if host
+        .info
         .as_ref()
-        .is_some_and(|p| p.host == host.id)
+        .is_some_and(|i| !i.capabilities.has(Feature::NativeApi))
     {
-        launcher.open(ui::Screen::Files(host.id));
-        return;
+        return Err(tr("This PC’s streaming app has no file transfer.").to_owned());
     }
-    if launcher.files.transferring() {
-        launcher.message(
-            tr("Files could not open"),
-            tr("Files are still transferring with another PC. Wait for them, or cancel them on that PC’s Files page, then try again."),
-        );
-        return;
-    }
-    match page_client(identity, host) {
-        Ok(client) => {
-            let base = host
-                .info
-                .as_ref()
-                .map_or(HostCapabilities::UNKNOWN, |i| i.capabilities.clone());
-            launcher.files.page = Some(ui::files::Page::new(
-                host.id,
-                Arc::new(client),
-                base,
-                ui::files::downloads_folder(),
-                waker,
-            ));
-            launcher.open(ui::Screen::Files(host.id));
-        }
-        Err(e) => launcher.message(tr("Files could not open"), e),
-    }
+    files_page(launcher, identity, host, waker)?.send_dropped(paths, pc);
+    Ok(())
 }
 
 /// The Control Center hands a confirmed exit to the Session page on the next frame.
@@ -865,6 +908,24 @@ mod tests {
             assert!(Instant::now() < deadline, "timed out waiting for {label}");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn drop_client_is_created_on_the_access_worker() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let client = FilesClient(std::sync::LazyLock::new(move || {
+            tx.send(std::thread::current().id()).unwrap();
+            Err("test".into())
+        }));
+        let _page = ui::files::Page::new(
+            1,
+            Arc::new(client),
+            None,
+            || panic!("Downloads"),
+            Arc::new(|| {}),
+        );
+        let worker = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_ne!(worker, std::thread::current().id());
     }
 
     #[test]

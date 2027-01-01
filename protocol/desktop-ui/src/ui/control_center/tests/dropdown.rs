@@ -71,6 +71,7 @@ fn what_a_stream_in_trouble_adds_stands_under_the_menu() {
             demo.vitals = Vitals {
                 health: Health::Poor,
                 battery: Some(9),
+                pad_battery: Some(100),
                 can_ease: true,
             };
             demo.notice = Some("The controller’s battery is low.");

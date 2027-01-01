@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">Impossible de reprendre le transfert de fichier.</string>
     <string name="ws_browser_invite">Inviter un navigateur</string>
     <string name="ws_browser_time">Accès par navigateur · reste %1$d min</string>
-    <string name="ws_browser_hint">Ouvrez cette page sur un appareil de confiance. Un code à usage unique lui permet de voir votre session pendant une heure maximum. Il faut autoriser le contrôle sur le PC.</string>
+    <string name="ws_browser_hint">Ouvrez cette page sur un appareil de confiance. Un code à usage unique lui permet de voir votre session pendant la durée choisie. Saisissez le code dans l’heure. Il faut autoriser le contrôle sur le PC.</string>
     <string name="ws_browser_create">Créer un code</string>
     <string name="ws_browser_copy">Copier le code</string>
     <string name="ws_browser_show">Afficher le code</string>
@@ -1221,4 +1221,15 @@
     <string name="stream_video_safe_after_crash">La vidéo s’est arrêtée la dernière fois : ce stream utilise une image plus simple. Le prochain reprendra vos réglages.</string>
     <string name="wake_relay_no_path">Aucun chemin direct vers votre relais de réveil (%1$s) ne s’ouvre depuis ce réseau. Activez l’IPv6 chez vous si votre fournisseur le propose, ou réessayez depuis un autre réseau.</string>
     <string name="wake_relay_host_hard_to_reach">Les appareils en données mobiles risquent de ne pas pouvoir joindre ce relais à travers votre routeur. Activer l’IPv6 dans le routeur peut aider.</string>
+    <string name="ws_browser_lapsed">Si personne n’a saisi le code à temps, mettez fin à l’accès par navigateur et créez-en un nouveau.</string>
+    <string name="ws_browser_length">Durée de l’accès</string>
+    <string name="ws_browser_1_hour">1 heure</string>
+    <string name="ws_browser_4_hours">4 heures</string>
+    <string name="ws_browser_8_hours">8 heures</string>
+    <string name="ws_browser_1_day">1 jour</string>
+    <string name="ws_browser_7_days">7 jours</string>
+    <string name="ws_browser_time_hours">Accès par navigateur · reste %1$d h</string>
+    <string name="ws_browser_time_hours_minutes">Accès par navigateur · reste %1$d h %2$d min</string>
+    <string name="ws_browser_time_days">Accès par navigateur · reste %1$d j</string>
+    <string name="ws_browser_time_days_hours">Accès par navigateur · reste %1$d j %2$d h</string>
 </resources>

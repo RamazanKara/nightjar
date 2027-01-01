@@ -15,6 +15,7 @@ use nightjar_core::connect::launch::{
     LaunchOutcome, LaunchTarget, execute_launch_or_resume, is_retryable_http_error,
     name_new_player, resume_moved_to,
 };
+use nightjar_core::connect::request::LaunchVerb;
 use nightjar_core::control::{ClientMessage, ConnectionStatus, ControlEvent};
 use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::http::{Error as HttpError, HostClient, LaunchRequest, StreamMove};
@@ -23,7 +24,7 @@ use nightjar_core::route::{
 };
 use nightjar_core::sdp::*;
 use nightjar_core::session::{
-    HostInfo, Interrupt, Listener, Location, Session, SessionConfig, Stage,
+    Interrupt, Listener, Location, Session, SessionConfig, Stage,
 };
 use nightjar_desktop_config::failure_text;
 use nightjar_desktop_config::strings::{en, tr, trf};
@@ -242,6 +243,8 @@ pub struct Running {
     pub controller_game: (i32, String),
     /// What this session shows and sends: a remote monitor and an input-only one leave parts out.
     pub role: AppRole,
+    /// The host assigned this co-op player a single place.
+    pub controllers_only: bool,
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -372,13 +375,6 @@ fn webos_link_hints(
     );
     let link_mbps = network.wired_link_mbps() as i32;
     (link_mbps, client_wireless)
-}
-
-/// Opt into GF(2^16) Leopard-RS video FEC on webOS 5+ (NDL v2) when the host offers it, so large
-/// 4K/120 Hz keyframes stay in a single erasure-coding block instead of splitting across multiple
-/// GF(2^8) blocks. Legacy NDL v1 (webOS 4) stays capped at 1080p60 and keeps GF(2^8).
-fn webos_fec_gf16(legacy: bool) -> bool {
-    !legacy
 }
 
 enum ConnectError {
@@ -659,6 +655,17 @@ impl Listener for EventListener {
             ControlEvent::HdrMode { enabled, metadata } => {
                 logf!("host HDR mode: {enabled}");
                 self.media.set_hdr(enabled, metadata);
+            }
+            ControlEvent::AccessNotice(notice) => {
+                let event = match notice {
+                    rubylight_protocol::access::Notice::Ending(_) => Event::Toast(
+                        tr("Save your game. Access to this PC ends in 5 minutes or less.").into(),
+                    ),
+                    rubylight_protocol::access::Notice::Ended => Event::AccessEnded {
+                        session_id: self.session_id,
+                    },
+                };
+                send_event(&self.events, event);
             }
             ControlEvent::GuestsChanged => {
                 send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
@@ -1356,7 +1363,7 @@ fn connect(
                         .map_err(guarded_refusal)?
                         .map(|launched| LaunchOutcome::Started {
                             launched,
-                            used_verb: "launch".into(),
+                            used_verb: LaunchVerb::Launch,
                         })
                         .ok_or_else(|| ConnectError::from(pause::unavailable()));
                 }
@@ -1392,7 +1399,6 @@ fn connect(
     let formats = offer.formats;
     let (pyrowave_link_mbps, client_wireless) =
         webos_link_hints(&network, info.capabilities.supports_client_wireless_hint());
-    let fec_gf16 = webos_fec_gf16(legacy_ndl);
     let mut iv = [0u8; 16];
     iv[..4].copy_from_slice(&ri_key_id.to_be_bytes());
     let stream = StreamConfig {
@@ -1430,7 +1436,9 @@ fn connect(
         // while keeping 5 ms packets (unlike CAPABILITY_SLOW_OPUS_DECODER, which forces 10 ms).
         standard_surround_opus: webos_standard_surround_opus(audio),
         video_fec: settings.error_correction.into(),
-        fec_gf16,
+        // The ordinary code: on a 32-bit chip the one in GF(2^16) has no fast path, and a picture
+        // of 100 KiB with four lost packets took 8 ms to repair instead of up to 2.5.
+        fec_gf16: false,
         ..Default::default()
     };
     let keeps_why = info.capabilities.keeps_failure_reason();
@@ -1458,17 +1466,10 @@ fn connect(
         )),
         ..Default::default()
     };
-    let host = HostInfo {
-        address: launched
-            .stream_address
-            .unwrap_or_else(|| request.address.clone()),
-        app_version: info
-            .app_version
-            .clone()
-            .unwrap_or_else(|| "7.1.431.-1".into()),
-        rtsp_session_url: launched.rtsp_session_url.clone(),
-        server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
-    };
+    let address = launched
+        .stream_address
+        .unwrap_or_else(|| request.address.clone());
+    let host = launched.ticket.host_info(address, &info, scm);
     let shared = MediaShared::new(audio, hdr);
     if !legacy_ndl && settings.phase_lock && role == AppRole::Stream {
         shared.configure_phase_lock(crate::phase::PhaseConfig {
@@ -1486,7 +1487,7 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}",
         width,
         height,
         fps,
@@ -1543,6 +1544,8 @@ fn connect(
             retry: transient_start(e.stage, e.code),
         }
     })?;
+    let replaces = info.capabilities.has(Feature::ControllerPreparation);
+    session.input(|q| q.set_replaces_controllers(replaces));
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
     if info.capabilities.receives_display_caps_in_stream()
@@ -1575,6 +1578,7 @@ fn connect(
         .played(info.current_game, info.current_game_uuid.as_deref());
     Ok(Running {
         session_id,
+        controllers_only: launched.controllers_only,
         game_target: launched.game_target,
         targeted_quit: launched.targeted_quit,
         desktop: launched.desktop,
@@ -2418,7 +2422,5 @@ mod tests {
         assert_eq!(webos_link_hints(&wifi, false), (0, false));
 
         assert_eq!(webos_link_hints(&Network::default(), true), (0, false));
-        assert!(webos_fec_gf16(false));
-        assert!(!webos_fec_gf16(true));
     }
 }

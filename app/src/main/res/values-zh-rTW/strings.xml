@@ -1063,7 +1063,7 @@
     <string name="ws_err_transfer_resume_failed">無法繼續檔案傳輸。</string>
     <string name="ws_browser_invite">邀請瀏覽器</string>
     <string name="ws_browser_time">瀏覽器存取 · 剩餘 %1$d 分鐘</string>
-    <string name="ws_browser_hint">請在信任的裝置上開啟此頁面。使用一次性代碼即可在該裝置上檢視你的工作階段，最長一小時。若要控制，需要在電腦上核准。</string>
+    <string name="ws_browser_hint">請在信任的裝置上開啟此頁面。使用一次性代碼即可在你選擇的時間內檢視你的工作階段。請在一小時內輸入代碼。若要控制，需要在電腦上核准。</string>
     <string name="ws_browser_create">建立代碼</string>
     <string name="ws_browser_copy">複製代碼</string>
     <string name="ws_browser_show">顯示代碼</string>
@@ -1219,4 +1219,15 @@
     <string name="stream_video_safe_after_crash">上次影片停止了，因此本次串流使用較簡單的畫面。下次串流將恢復使用你的設定。</string>
     <string name="wake_relay_no_path">從這個網路無法開啟通往喚醒中繼裝置（%1$s）的直接路徑。如果電信業者提供 IPv6，請在家中開啟，或換一個網路再試一次。</string>
     <string name="wake_relay_host_hard_to_reach">使用行動數據的裝置可能無法穿過你的路由器連線到這個中繼裝置。在路由器中開啟 IPv6 可能會有幫助。</string>
+    <string name="ws_browser_lapsed">如果沒有人及時輸入代碼，請結束瀏覽器存取並建立新代碼。</string>
+    <string name="ws_browser_length">存取時間長度</string>
+    <string name="ws_browser_1_hour">1 小時</string>
+    <string name="ws_browser_4_hours">4 小時</string>
+    <string name="ws_browser_8_hours">8 小時</string>
+    <string name="ws_browser_1_day">1 天</string>
+    <string name="ws_browser_7_days">7 天</string>
+    <string name="ws_browser_time_hours">瀏覽器存取 · 剩餘 %1$d 小時</string>
+    <string name="ws_browser_time_hours_minutes">瀏覽器存取 · 剩餘 %1$d 小時 %2$d 分鐘</string>
+    <string name="ws_browser_time_days">瀏覽器存取 · 剩餘 %1$d 天</string>
+    <string name="ws_browser_time_days_hours">瀏覽器存取 · 剩餘 %1$d 天 %2$d 小時</string>
 </resources>

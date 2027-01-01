@@ -207,6 +207,7 @@ final class NvConnectionLaunch {
         if (e.isOtherAccount()) return new LaunchFailure(R.string.startup_other_account, context.getString(R.string.startup_other_account));
         String reason = e.getErrorMessage() == null ? "" : e.getErrorMessage().trim();
         // A guest's refusal is a person's answer: no error number, and no settings of a PC that may be a friend's.
+        if (com.limelight.nvstream.http.ComputerDetails.ACCESS_ENDED.equals(reason)) return new LaunchFailure(R.string.device_access_ended, context.getString(R.string.device_access_ended));
         int guestText = NativeGuests.noticeText(reason);
         if (guestText != 0) return new LaunchFailure(guestText, context.getString(guestText));
         int kind = NightjarSessionJni.classifyLaunchFailure(false, e.getErrorCode(), reason);

@@ -13,6 +13,7 @@ import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.ShellBar;
+import com.limelight.ui.ShellTopBar;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -79,8 +80,11 @@ public final class PcPicker {
         refresh(activity);
     }
 
-    /** Names {@code card} and says whether it answers; gone while there is no PC to name. */
-    static void show(View picker, HomeModel.HostCard card, View.OnClickListener open) {
+    /**
+     * Names {@code card} and says whether it answers; gone while there is no PC to name. {@code choice}: {@code open} shows several
+     * PCs to choose from.
+     */
+    static void show(View picker, HomeModel.HostCard card, boolean choice, View.OnClickListener open) {
         if (picker == null) return;
         if (card == null) {
             place(picker, View.GONE);
@@ -98,6 +102,7 @@ public final class PcPicker {
         picker.findViewById(R.id.home_pc_dot).setBackground(dot);
         picker.setContentDescription(card.name + ", " + picker.getContext().getString(card.online ? R.string.pc_status_online : R.string.pc_offline));
         picker.setOnClickListener(open);
+        ShellTopBar.markChoice(picker, choice);
         place(picker, View.VISIBLE);
     }
 
@@ -112,6 +117,14 @@ public final class PcPicker {
         return picker != null && picker.getTag(R.id.home_pc) instanceof State ? (State) picker.getTag(R.id.home_pc) : null;
     }
 
+    /** Whether the page has another PC to choose than this one. */
+    private static boolean hasOther(GameDetailActivity game, String uuid) {
+        for (HostSheet.Row row : ShellPc.rows()) if (!row.card.uuid.equals(uuid)) return true;
+        if (game == null) return false;
+        for (ComputerDetails pc : game.pickerHosts()) if (!uuid.equals(pc.uuid) && HostFeed.asPaired(pc) != null) return true;
+        return false;
+    }
+
     public static void refresh(Activity activity) {
         State state = stateOf(activity);
         if (state == null) return;
@@ -119,10 +132,10 @@ public final class PcPicker {
         ShellPc pc = ShellPc.shown(activity);
         HomeModel.HostCard card = state.own != null ? state.own : pc == null ? null
                 : new HomeModel.HostCard(pc.uuid, pc.name, pc.online ? HomeModel.HostLine.GAMES : HomeModel.HostLine.OFFLINE, 0, pc.online);
-        show(picker, card, v -> {
+        GameDetailActivity game = activity instanceof GameDetailActivity ? (GameDetailActivity) activity : null;
+        show(picker, card, card != null && hasOther(game, card.uuid), v -> {
             List<HostSheet.Row> rows = new ArrayList<>();
             for (HostSheet.Row row : ShellPc.rows()) rows.add(row.current(row.card.uuid.equals(card.uuid)));
-            GameDetailActivity game = activity instanceof GameDetailActivity ? (GameDetailActivity) activity : null;
             if (game != null) {
                 rows.removeIf(row -> row.card.uuid.equals(card.uuid));
                 rows.add(0, HostSheet.rowOf(activity, card, null, null, true));

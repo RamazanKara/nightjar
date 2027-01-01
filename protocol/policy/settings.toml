@@ -127,6 +127,36 @@ reason = "Folded into siri_remote_use (Mouse)"
 
 [[retired]]
 platform = "desktop"
+key = "mcp_computer_use_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_troubleshooting_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_require_session_approval"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_human_takeover_cooldown_ms"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_max_actions_per_sec"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
 key = "mcp_spectator_virtual_display"
 replacement = ""
 reason = "Spectator virtual display is a host setting, not client-side"
@@ -2831,6 +2861,15 @@ picker = { array = "@array/controllers_names", default_index = 2 }
 advice = "Separate players by default: each controller is its own player and the PC sees controllers as they connect. Single player makes every controller player 1 and keeps one controller present on the PC, for games that need one before any connects. Off sends no controller to the PC. Stored as `checkbox_send_controllers` and `checkbox_multi_controller`; an older store with the multiple controllers switch off reads as Single player."
 
 [[android_setting]]
+key = "controller_players"
+search = ["player 1", "player order", "swap controllers", "which controller", "player two"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shown from two connected controllers on, with Separate players: choose who is Player 1. It changes places with the one that was, and rumbles briefly. The order lasts until Nightjar closes. See [who is Player 1](controls.md#who-is-player-1)."
+
+[[android_setting]]
 key = "controller_button_mapping"
 search = ["remap", "rebind", "back buttons", "paddles", "swap buttons"]
 category = "category_controller_main"
@@ -3235,7 +3274,7 @@ kind = "list"
 xml_default = "1000"
 scope = "global"
 desktop_key = "guide_hold_ms"
-advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
+advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. On desktop, iPhone, iPad and Apple TV holding it again closes it. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
 
 [[android_setting]]
 key = "back_button"
@@ -4478,7 +4517,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "beta_releases"
-advice = "Turn on to be offered new versions sooner, about every day. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
+advice = "Turn on to be offered new versions sooner. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
 
 [[android_setting]]
 key = "checkbox_small_icon_mode"
@@ -6058,6 +6097,13 @@ scope = "ui_state"
 override_allowed = false
 
 [[desktop_setting]]
+key = "work_browser_seconds"
+rust_type = "u32"
+default_expr = "3600"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
 key = "control_center_opened"
 rust_type = "bool"
 default_expr = "false"
@@ -6440,37 +6486,9 @@ override_allowed = true
 android_key = "list_work_shortcut_mode"
 
 [[desktop_setting]]
-key = "mcp_computer_use_enabled"
-search = ["ai agent", "claude"]
+key = "mcp_allow_requests"
+search = ["ai agent", "claude", "mcp", "troubleshooting", "computer use", "find stream problems"]
 rust_type = "bool"
 default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_troubleshooting_enabled"
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_require_session_approval"
-rust_type = "bool"
-default_expr = "true"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_human_takeover_cooldown_ms"
-rust_type = "u32"
-default_expr = "5_000"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_max_actions_per_sec"
-rust_type = "u32"
-default_expr = "10"
 scope = "global"
 override_allowed = false

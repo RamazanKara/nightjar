@@ -45,7 +45,7 @@ mod plugin_tests;
 mod polish_and_override_tests;
 mod queue_and_navigation_tests;
 mod responsive_and_a11y_tests;
-mod scene_shots;
+pub(super) mod scene_shots;
 mod settings_keys_and_fit_tests;
 mod split_screen_tests;
 mod stage_shots;

@@ -15,6 +15,7 @@ extern crate std;
 #[cfg(test)]
 mod fuzz;
 
+pub mod access;
 pub mod audio_ext;
 pub mod capture_latency;
 pub mod clipboard_sync;

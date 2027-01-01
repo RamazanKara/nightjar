@@ -331,6 +331,8 @@ pub struct HostDiagnostics {
 #[derive(Clone, Debug)]
 pub struct Facts {
     pub role: AppRole,
+    /// The PC takes only controllers from this stream: mouse and keyboard stay this device's.
+    pub controllers_only: bool,
     pub width: i32,
     pub height: i32,
     pub fps: i32,
@@ -439,6 +441,13 @@ pub struct Facts {
     pub wifi_keepawake_active: bool,
     #[cfg_attr(not(windows), allow(dead_code))]
     pub wlan_streaming: bool,
+}
+
+impl Facts {
+    /// Whether Alt+F4 is the game's: not where the keyboard stays this device's.
+    pub fn keeps_alt_f4(&self) -> bool {
+        !self.controllers_only
+    }
 }
 
 /// Why a stream ended.

@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use nightjar_policy::controller::player_order;
+
 use crate::gamepad_types::{Mapping, PadSettings, Report};
 
 /// Controller glyph family reported by SDL (`SDL_GetGamepadType`).
@@ -69,12 +71,21 @@ pub type RawPadReader = Arc<dyn Fn() -> (u32, [i16; 6]) + Send + Sync>;
 /// One connected controller as the launcher UI sees it.
 #[derive(Clone)]
 pub struct PadEntry {
+    /// Which controller it is, whatever its number: the same while it is connected.
+    pub id: u32,
     pub index: u8,
     pub key: String,
     pub name: String,
     pub brand: PadBrand,
     /// Raw live `(buttons, axes)` reader for the Controllers → Controller test preview.
     pub read_raw: Option<RawPadReader>,
+}
+
+impl PadsView {
+    /// The list of players before a stream ([`player_rows`]).
+    pub fn player_rows(&self) -> Vec<PlayerRow> {
+        player_rows((self.pads.iter()).map(|pad| (pad.id, pad.index, pad.name.clone())))
+    }
 }
 
 impl std::fmt::Debug for PadEntry {
@@ -91,10 +102,57 @@ impl std::fmt::Debug for PadEntry {
 /// A controller in a list: its name with the player games know it as, "Player 1: Xbox Controller",
 /// or the name alone while none is sent (`player` None). `player` counts from 0.
 pub fn player_line(player: Option<u8>, name: &str) -> String {
+    let name = player_order::short_name(name);
     player.map_or_else(
         || name.to_owned(),
         |n| crate::strings::trf("Player {}: {}", &[&(n + 1), &name]),
     )
+}
+
+/// A controller in the list of players, where a press changes its number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRow {
+    /// [`PadEntry::id`].
+    pub id: u32,
+    /// From 0.
+    pub player: u8,
+    pub name: String,
+    /// The number a press gives it ([`player_order::change`]); None for Player 1.
+    pub to: Option<u8>,
+}
+
+impl PlayerRow {
+    /// "Player 2: Xbox Controller".
+    pub fn title(&self) -> String {
+        player_line(Some(self.player), &self.name)
+    }
+
+    /// What a press does: "Make Player 1". None for Player 1, whose line only says who it is.
+    pub fn action(&self) -> Option<String> {
+        self.to
+            .map(|to| crate::strings::trf("Make Player {}", &[&(to + 1)]))
+    }
+}
+
+/// The list of `controllers` (id, number from 0, name), Player 1 on top. Empty with fewer than two:
+/// then there is nobody to change with.
+pub fn player_rows(controllers: impl IntoIterator<Item = (u32, u8, String)>) -> Vec<PlayerRow> {
+    let mut all: Vec<_> = controllers.into_iter().collect();
+    all.sort_by_key(|&(_, player, _)| player);
+    let taken = all.iter().fold(0u16, |mask, &(_, player, _)| {
+        mask | 1u16.checked_shl(player.into()).unwrap_or(0)
+    });
+    if all.len() < 2 || taken.count_ones() as usize != all.len() {
+        return Vec::new();
+    }
+    all.into_iter()
+        .map(|(id, player, name)| PlayerRow {
+            id,
+            player,
+            name,
+            to: player_order::change(player, 0),
+        })
+        .collect()
 }
 
 impl PadEntry {
@@ -108,13 +166,48 @@ impl PadEntry {
 #[derive(Clone, Debug, Default)]
 pub struct PadsView {
     pub pads: Vec<PadEntry>,
+    /// During play, the exact list the stream menu allows, including an empty one.
+    pub stream_players: Option<Vec<PlayerRow>>,
     pub mappings: BTreeMap<String, Mapping>,
     pub swap_face_buttons: bool,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::PadBrand;
+    use super::{PadBrand, player_rows};
+
+    #[test]
+    fn a_line_says_what_a_press_does() {
+        let list = |players: &[u8]| -> Vec<(String, Option<String>)> {
+            player_rows(
+                (1..)
+                    .zip(players)
+                    .map(|(id, &n)| (id, n, format!("Pad {id}"))),
+            )
+            .iter()
+            .map(|row| (row.title(), row.action()))
+            .collect()
+        };
+        let line = |title: &str, press: bool| {
+            let action = press.then(|| "Make Player 1".to_owned());
+            (title.to_owned(), action)
+        };
+        assert_eq!(
+            list(&[2, 0, 1]),
+            [
+                line("Player 1: Pad 2", false),
+                line("Player 2: Pad 3", true),
+                line("Player 3: Pad 1", true),
+            ]
+        );
+        assert_eq!(
+            list(&[1, 2]),
+            [line("Player 2: Pad 1", true), line("Player 3: Pad 2", true),],
+            "Player 1 left"
+        );
+        assert!(list(&[0]).is_empty(), "nobody to change with");
+        assert!(list(&[]).is_empty());
+    }
 
     #[test]
     fn a_light_goes_back_to_what_the_controller_shows_by_itself() {

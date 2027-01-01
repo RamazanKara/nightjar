@@ -181,6 +181,7 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "setup_card_host",
     "setup_card_seen",
     "moonlight_offer_seen",
+    "work_browser_seconds",
     "control_center_opened",
     "menu_hint_shown",
     "input_monitoring_help_hidden",
@@ -230,11 +231,7 @@ pub const DESKTOP_SETTING_KEYS: &[&str] = &[
     "gamepad_motion_fallback",
     "mic_allow_bluetooth",
     "work_shortcut_mode",
-    "mcp_computer_use_enabled",
-    "mcp_troubleshooting_enabled",
-    "mcp_require_session_approval",
-    "mcp_human_takeover_cooldown_ms",
-    "mcp_max_actions_per_sec",
+    "mcp_allow_requests",
 ];
 
 /// Desktop `Settings` keys permitted in per-PC, per-game, or named profile overrides.
@@ -394,6 +391,7 @@ pub const DESKTOP_OVERRIDE_KEYS: &[&str] = &[
 /// Generated default values for [`Settings`].
 pub(super) fn default_settings() -> Settings {
     Settings {
+        assistant_safety: Default::default(),
         settings_version: 8,
         width: 0,
         height: 0,
@@ -558,6 +556,7 @@ pub(super) fn default_settings() -> Settings {
         setup_card_host: None,
         setup_card_seen: false,
         moonlight_offer_seen: false,
+        work_browser_seconds: 3600,
         control_center_opened: false,
         menu_hint_shown: false,
         input_monitoring_help_hidden: false,
@@ -607,10 +606,6 @@ pub(super) fn default_settings() -> Settings {
         gamepad_motion_fallback: false,
         mic_allow_bluetooth: false,
         work_shortcut_mode: super::WorkShortcutMode::Smart,
-        mcp_computer_use_enabled: false,
-        mcp_troubleshooting_enabled: false,
-        mcp_require_session_approval: true,
-        mcp_human_takeover_cooldown_ms: 5_000,
-        mcp_max_actions_per_sec: 10,
+        mcp_allow_requests: false,
     }
 }

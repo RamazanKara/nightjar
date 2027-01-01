@@ -85,8 +85,14 @@ public class DiskAssetLoader {
      * cropped middle needs; a fixed size would squeeze it into a poster first.
      */
     static int[] targetSize(int width, int height) {
-        if (width <= 0 || height <= 0) return new int[] {STANDARD_ASSET_WIDTH, STANDARD_ASSET_HEIGHT};
-        float scale = Math.min(1f, Math.max((float) STANDARD_ASSET_WIDTH / width, (float) STANDARD_ASSET_HEIGHT / height));
+        return targetSize(width, height, false);
+    }
+
+    static int[] targetSize(int width, int height, boolean small) {
+        int boxWidth = small ? STANDARD_ASSET_WIDTH / 2 : STANDARD_ASSET_WIDTH;
+        int boxHeight = small ? STANDARD_ASSET_HEIGHT / 2 : STANDARD_ASSET_HEIGHT;
+        if (width <= 0 || height <= 0) return new int[] {boxWidth, boxHeight};
+        float scale = Math.min(1f, Math.max((float) boxWidth / width, (float) boxHeight / height));
         return new int[] {Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))};
     }
 
@@ -144,24 +150,29 @@ public class DiskAssetLoader {
         if (PlaceholderArt.matches(file)) {
             return null;
         }
-        return decode(file, sampleSize, tuple);
+        return decode(file, tuple.small ? 2 : sampleSize, tuple, tuple.small);
     }
 
     /** Any cover file at the size of a PC's own cover, or null when nothing decodes it. */
     public ScaledBitmap decodeCover(File file) {
-        ScaledBitmap art = decode(file, 1, "looked-up cover");
+        return decodeCover(file, false);
+    }
+
+    public ScaledBitmap decodeCover(File file, boolean small) {
+        ScaledBitmap art = decode(file, small ? 2 : 1, "looked-up cover", small);
         if (art != null) return art;
         // What ImageDecoder refuses the older decoder may still read.
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
         BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = calculateInSampleSize(bounds, STANDARD_ASSET_WIDTH, STANDARD_ASSET_HEIGHT);
+        options.inSampleSize = calculateInSampleSize(bounds, small ? STANDARD_ASSET_WIDTH / 2 : STANDARD_ASSET_WIDTH,
+                small ? STANDARD_ASSET_HEIGHT / 2 : STANDARD_ASSET_HEIGHT);
         Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
         return bitmap == null ? null : new ScaledBitmap(bounds.outWidth, bounds.outHeight, bitmap);
     }
 
-    private ScaledBitmap decode(File file, int sampleSize, Object tuple) {
+    private ScaledBitmap decode(File file, int sampleSize, Object tuple, boolean small) {
         Bitmap bmp;
 
         // For OSes prior to P, we have to use the ugly BitmapFactory API
@@ -207,7 +218,7 @@ public class DiskAssetLoader {
                         scaledBitmap.originalWidth = imageInfo.getSize().getWidth();
                         scaledBitmap.originalHeight = imageInfo.getSize().getHeight();
 
-                        int[] target = targetSize(scaledBitmap.originalWidth, scaledBitmap.originalHeight);
+                        int[] target = targetSize(scaledBitmap.originalWidth, scaledBitmap.originalHeight, small);
                         imageDecoder.setTargetSize(target[0], target[1]);
                         int[] kept = keptRegion(target[0], target[1]);
                         if (kept[2] - kept[0] < target[0] || kept[3] - kept[1] < target[1]) {

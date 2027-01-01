@@ -79,7 +79,18 @@ fn render_hud_frame(
     for _ in 0..2 {
         let output = ctx.run_ui(input.clone(), |ui| {
             crate::ui::demo::paint_still(ctx, ui.painter(), texture);
-            let _ = stream_hud::agent_banner(ctx, hud, feed_open);
+            let _ = stream_hud::supervised_banner(
+                ctx,
+                hud,
+                feed_open,
+                12.0,
+                None,
+                Some(&stream_hud::StreamConsent {
+                    request: 1,
+                    reason: "Fill in the test form.".into(),
+                    minutes_left: 46,
+                }),
+            );
         });
         delta.append(output.textures_delta);
         shapes = output.shapes;
@@ -98,11 +109,16 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
     ] {
         let look = crate::theme::Look::of(theme, false, false);
         crate::theme::own_look(look);
-        crate::strings::set(Lang::En);
+        let language = if std::env::var_os("NIGHTJAR_SHOTS_DE").is_some() {
+            Lang::De
+        } else {
+            Lang::En
+        };
+        crate::strings::set(language);
 
         let ctx = Context::default();
         crate::theme::set_theme_look(&ctx, look, true);
-        crate::theme::fonts_for(&ctx, Lang::En);
+        crate::theme::fonts_for(&ctx, language);
 
         let mut guard = AgentGuard::new(AgentGuardConfig {
             enabled: true,
@@ -158,6 +174,12 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
 
         let _ = guard.note_human_input(4_500);
         assert_eq!(guard.state(4_500), AgentState::HumanPaused);
+        // The last click racing with a human takeover must fail and be named.
+        assert!(
+            guard
+                .authorize_action(4_500, "mouse_action", "Click")
+                .is_err()
+        );
         let paused_hud = guard.hud_snapshot(4_500);
         assert!(paused_hud.paused);
         assert!(paused_hud.cooldown_remaining_ms > 0);

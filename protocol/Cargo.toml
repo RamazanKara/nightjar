@@ -1,7 +1,7 @@
 [workspace]
-members = ["core", "wire", "native-api", "client", "ffi", "cli", "android", "desktop", "desktop-config", "desktop-media", "desktop-ui", "desktop-usb", "policy", "traverse", "webos"]
+members = ["assistant", "core", "wire", "native-api", "engine", "gamestream", "client", "ffi", "cli", "android", "desktop", "desktop-config", "desktop-media", "desktop-ui", "desktop-usb", "policy", "traverse", "webos"]
 # The desktop client needs SDL3 and FFmpeg; plain `cargo test` here stays the engine's.
-default-members = ["core", "wire", "native-api", "client", "ffi", "cli", "android", "desktop-config", "desktop-ui", "policy", "traverse"]
+default-members = ["core", "wire", "native-api", "engine", "gamestream", "client", "ffi", "cli", "android", "desktop-config", "desktop-ui", "policy", "traverse"]
 exclude = ["vendor/sdl3-src", "vendor/rav1d", "vendor/egui_glow"]
 resolver = "3"
 
@@ -23,7 +23,7 @@ rust-version = "1.94"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# Set in protocol/.cargo/config.toml for aarch64 and checked in client/src/crypto.rs.
+# Set in protocol/.cargo/config.toml for aarch64 and checked in gamestream/src/crypto.rs.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(aes_armv8)', 'cfg(polyval_armv8)'] }
 
 [workspace.lints.clippy]
@@ -82,7 +82,7 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.regex-syntax]
 opt-level = 2
-# GF(2^16) video FEC (nightjar-core fec_gf16) decodes multi-megabyte frames in tests.
+# GF(2^16) video FEC (nightjar-gamestream fec_gf16) decodes multi-megabyte frames in tests.
 [profile.dev.package.reed-solomon-simd]
 opt-level = 3
 # SPAKE2 curve25519 scalar multiplies in wire proptests.

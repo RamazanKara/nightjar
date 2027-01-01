@@ -85,6 +85,10 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         final boolean names;
         /** Menu stars a game at once (a phone's grid) instead of opening its options. */
         boolean menuStars;
+        /** The covers have no words at all: the page names the game the player is at, and a mark says which cover that is. */
+        boolean bare;
+        /** That game's key. */
+        String named;
 
         Env(Context context, CoverLoaders covers, Function<String, ComputerDetails> hosts, ConsoleHomeAdapter.Listener listener) {
             this.context = context;
@@ -420,14 +424,19 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             } else if (env.covers != null) {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
                 ComputerDetails pc = env.hosts.apply(card.hostUuid);
-                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
-                if (banner) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
+                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText,
+                        env.bare ? itemView.getLayoutParams().width : 0);
+                // A small square shows the cover whole, with the name that is printed on it.
+                if (banner && !env.bare) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
                         image, imageText, itemView.getLayoutParams().width, frame.getLayoutParams().height);
             }
             String where = whereOf(context, card);
             title.setText(fitted(card.title));
             // A TV's posters carry their own titles. A square or wide crop of the banner does not.
-            title.setVisibility((env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
+            title.setVisibility(!env.bare && (env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
+            if (nameOver && imageText instanceof com.limelight.ui.NoArtTile) {
+                ((com.limelight.ui.NoArtTile) imageText).setCaptioned(!env.bare);
+            }
             boolean away = OfflineLook.allAway(card.hostUuids, env.hosts);
             // The cached running flag cannot be verified while offline.
             CharSequence state = away ? null : stateOf(context, card);
@@ -435,7 +444,10 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             badge.setText(line);
             // Under a look's cover the name has the free line.
             boolean keep = keepLine && (!plugin || largeType(context));
-            badge.setVisibility(nameOver || !env.names || line == null && !keep ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
+            badge.setVisibility(env.bare || nameOver || !env.names || line == null && !keep ? View.GONE : line == null ? View.INVISIBLE : View.VISIBLE);
+            if (itemView instanceof com.limelight.ui.CoverCard) {
+                ((com.limelight.ui.CoverCard) itemView).setMarks(env.bare && card.key.equals(env.named), env.bare && state != null && card.badge == HomeModel.Badge.RUNNING);
+            }
             badge.setActivated(state != null && card.badge == HomeModel.Badge.RUNNING);
             badge.setCompoundDrawablesRelativeWithIntrinsicBounds(away ? R.drawable.dot_off : state == null ? 0
                     : card.badge == HomeModel.Badge.RUNNING ? R.drawable.dot_ok : R.drawable.dot_warn, 0, 0, 0);

@@ -3,12 +3,12 @@
 //! alone decide what a client offers.
 
 mod availability;
-mod parse;
 mod types;
+mod versions;
 
-pub use parse::parse_rubylight_version;
-pub(crate) use parse::video_packet_offer;
 pub use types::*;
+pub use versions::parse_rubylight_version;
+pub(crate) use versions::video_packet_offer;
 
 use super::native_types::NativeCapabilities;
 
@@ -97,10 +97,6 @@ impl Evidence {
 }
 
 impl HostCapabilities {
-    pub fn from_server_info_xml(xml: &str) -> Result<Self, super::Error> {
-        Ok(Self::from_evidence(Evidence::parse_xml(xml)?))
-    }
-
     /// A host never reached from this device: nothing is known, so nothing is ruled out.
     pub const UNKNOWN: HostCapabilities = HostCapabilities { evidence: None };
 
@@ -249,6 +245,13 @@ impl HostCapabilities {
             })
     }
 
+    /// Only version 2 and later understand the optional Steam progress request.
+    pub fn curtain_progress(&self) -> bool {
+        self.evidence
+            .as_ref()
+            .is_some_and(|e| e.launch_curtain_version >= 2)
+    }
+
     pub fn native_api_version(&self) -> i32 {
         self.evidence.as_ref().map_or(-1, |e| e.native_api_version)
     }
@@ -313,21 +316,6 @@ impl HostCapabilities {
 
     pub fn offers_enhancement(&self, bit: u8) -> bool {
         (self.nvidia_enhancements() & bit) != 0
-    }
-
-    pub fn enhancement_parameters(&self, rtx_hdr: Option<bool>, rtx_video: Option<bool>) -> String {
-        let mut out = String::new();
-        for (k, v) in rubylight_protocol::nvidia_enhance::launch_parameters(
-            self.nvidia_enhancements(),
-            rtx_hdr,
-            rtx_video,
-        ) {
-            out.push('&');
-            out.push_str(k);
-            out.push('=');
-            out.push_str(v);
-        }
-        out
     }
 
     pub fn family(&self) -> Family {
@@ -441,6 +429,13 @@ impl HostCapabilities {
     /// declines to offer clipboard sync on `DESCRIBE`.
     pub fn supports_clipboard_sync_query(&self) -> bool {
         self.is_legacy_rubylight_evidence()
+    }
+
+    /// Only ask for a paired-device notice this engine understands.
+    pub fn takes_access_notice_query(&self) -> bool {
+        self.evidence().is_some_and(|e| {
+            e.access_notice_version == i32::from(rubylight_protocol::access::SERVERINFO_VERSION)
+        })
     }
 
     /// Whether to ask the host to say when it restarts for a Windows session switch

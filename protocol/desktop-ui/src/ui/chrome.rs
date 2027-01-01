@@ -468,15 +468,25 @@ impl Launcher {
             end = rect.left();
             rect
         });
+        // The Search path ends 8 pt to the right of centre inside a 48 pt touch target.
+        if crate::theme::plugin::art_page() && quit.is_none() {
+            end += bar.height() / 2.0 - 8.0;
+        }
         let search = square(end, bar);
         let split = splits_screen(self, view);
         let split_w = if split { GAP + bar.height() } else { 0.0 };
         let room = search.left() - GAP - bar.left() - split_w;
         let width = self.picker_width(ui, view).min(room);
-        let picker = Rect::from_min_size(bar.min, vec2(width, bar.height()));
+        let mut picker = Rect::from_min_size(bar.min, vec2(width, bar.height()));
+        let mut split_end = picker.right() + split_w;
+        if crate::theme::plugin::art_page() {
+            // Its dot starts with the page, not its field, which nobody sees. Without fields the two icons belong together.
+            picker = picker.translate(vec2(-tools::BARE_PAD, 0.0));
+            split_end = search.left() - GAP;
+        }
         self.pc_picker(ui, picker, view);
         if split {
-            self.split_button(ui, square(picker.right() + split_w, bar));
+            self.split_button(ui, square(split_end, bar));
         }
         self.search_button(ui, search, false);
         if let Some(rect) = quit {
@@ -570,8 +580,13 @@ impl Launcher {
                 0.0
             },
         };
-        let field = !low && pcs && ui.ctx().content_rect().width() >= FIELD_FROM;
-        let fit = fit(&parts, bar.width(), field);
+        // Over artwork nothing in the bar has a field, and the mark alone says whose app it is.
+        let art = crate::theme::plugin::art_page();
+        let field = !art && !low && pcs && ui.ctx().content_rect().width() >= FIELD_FROM;
+        let mut fit = fit(&parts, bar.width(), field);
+        if art {
+            (fit.name, fit.icons) = (false, !fit.words);
+        }
         let mut x = bar.left();
         let at = Rect::from_center_size(pos2(x + mark / 2.0, bar.center().y), Vec2::splat(mark));
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
@@ -605,7 +620,7 @@ impl Launcher {
                 slot
             })
             .collect();
-        if let Some(slot) = current.map(|n| slots[n]) {
+        if let Some(slot) = current.map(|n| slots[n]).filter(|_| !art) {
             let key = Id::unique(("bar-mark", fit.words, fit.icons, places.len()));
             paint_mark(
                 ui,
@@ -638,7 +653,11 @@ impl Launcher {
                     let word = tr(place.name()).to_owned();
                     let word = ui.painter().layout_no_wrap(word, dest_font(on), ink);
                     let at = pos2(left, slot.center().y - word.size().y / 2.0);
+                    let size = word.size();
                     ui.painter().galley(at, word, ink);
+                    if art && on {
+                        underline(ui, at, size, ink);
+                    }
                 }
             });
             // They stand closer to each other than a ring around one reaches.
@@ -673,8 +692,13 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let mut end = bar.right();
+        let bare = crate::theme::plugin::art_page();
+        let show_split = splits_screen(self, view);
         if help || quit {
             end += ICON_OVERHANG;
+        } else if bare && show_split {
+            // Split has a slightly wider path than Search.
+            end += bar.height() / 2.0 - 9.0;
         }
         let mut tool = |shown: bool| {
             shown.then(|| {
@@ -688,12 +712,16 @@ impl Launcher {
         if quit.is_some() || help.is_some() {
             end -= GAP / 2.0;
         }
-        let split = splits_screen(self, view).then(|| {
+        let split = show_split.then(|| {
             let rect = square(end, bar);
             end = rect.left() - GAP;
             rect
         });
         if pcs {
+            if bare && quit.is_none() && help.is_none() && split.is_none() {
+                // Its name ends with the page, not its field, which nobody sees.
+                end += tools::BARE_PAD;
+            }
             let picker =
                 Rect::from_min_max(pos2(end - fit.picker, bar.top()), pos2(end, bar.bottom()));
             end = picker.left() - GAP;
@@ -834,6 +862,12 @@ impl Launcher {
         self.library_query.clear();
         self.focus_screen = true;
     }
+}
+
+/// What marks the chosen word where it stands right on artwork: a line under it, `size` being the word's at `at`.
+pub(super) fn underline(ui: &Ui, at: Pos2, size: Vec2, ink: Color32) {
+    let line = Rect::from_min_size(at + vec2(0.0, size.y + 2.0), vec2(size.x, 2.0));
+    ui.painter().rect_filled(line, 1.0, ink);
 }
 
 /// A square button of the bar ending at `end`.

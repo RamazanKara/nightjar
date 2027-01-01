@@ -21,12 +21,15 @@
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer, `usb` leaves the PC one step away from
 //! USB devices. On the first page `settled` is a search that found no PC in its time, `offline` a device without a
 //! network and `cellular` one on mobile data only. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! `half` puts a horizontal fold at the middle of a touch screen and reserves room for the navigation rail.
 //! `profiles` brings three profiles of the player's own, the first of them in use.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
 //! `monitors=<n>` is how many monitors the PC offers a stream to start on.
+//! `games=<n>` is how many games the PC has, the one on the stage among them, `stars=<n>` how many of them are favourites, and
+//! `wide=<file>` is another picture for the game on the stage.
 //! `away` reaches the first PC over the internet and the second through Tailscale.
-//! `plugin=<id>` gives the launcher the look of one of the bundled plugins.
+//! `plugin=<id>` gives the launcher the look of one of the bundled plugins, `plugin=<id>/<palette>` in one of its colours.
 //! `pad=xbox`, `pad=playstation` or `pad=nintendo` connects a controller, and the step `play` holds some of its buttons.
 //! `film` keeps every frame from the first step on, motion included, as `<name>-0000.png` and on, 20 to the second
 //! or as many as `film=30` says; `wait <frames>` lets time pass in it, and `play <frames>` has the controller in use.
@@ -74,6 +77,9 @@ struct Scene {
     plugin: Option<String>,
     /// How many monitors the PC offers; None from a PC that offers no choice.
     monitors: Option<usize>,
+    games: Option<usize>,
+    stars: usize,
+    wide: Option<String>,
     /// The frames a second of a film.
     rate: f64,
     steps: Vec<Do>,
@@ -134,6 +140,9 @@ fn scene(line: &str) -> Result<Scene, String> {
         pad: None,
         plugin: None,
         monitors: None,
+        games: None,
+        stars: 0,
+        wide: None,
         rate: 20.0,
         steps: Vec::new(),
     };
@@ -166,6 +175,7 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "work",
                 "tv",
                 "touch",
+                "half",
                 "moonlight",
                 "usb",
                 "usbready",
@@ -184,11 +194,15 @@ fn scene(line: &str) -> Result<Scene, String> {
                 scene.rate = number(rate)?.max(1.0).into();
                 scene.has.push("film".into());
             }
+            Some(("games", count)) => scene.games = Some(number(count)? as usize),
+            Some(("stars", count)) => scene.stars = number(count)? as usize,
+            Some(("wide", file)) => scene.wide = Some(file.into()),
             Some(("monitors", count)) => {
                 scene.monitors = Some((number(count)? as usize).min(MONITORS.len()));
             }
             Some(("plugin", id)) => {
-                if nightjar_policy::plugin::bundled(id).is_err() {
+                let look = id.split('/').next().unwrap_or(id);
+                if nightjar_policy::plugin::bundled(look).is_err() {
                     return Err(format!("{line:?}: no plugin is called {id:?}"));
                 }
                 scene.plugin = Some(id.into());
@@ -228,7 +242,7 @@ fn scene(line: &str) -> Result<Scene, String> {
 }
 
 /// The languages Figtree has no letters for need one of the system's fonts.
-fn load_cjk_font(ctx: &egui::Context) {
+pub(in crate::ui) fn load_cjk_font(ctx: &egui::Context) {
     let named = std::env::var_os("NIGHTJAR_SHOTS_JA_FONT").map(std::path::PathBuf::from);
     let known = [
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
@@ -390,6 +404,7 @@ fn dressed(scene: &Scene) -> Frames {
         f.ctx.enable_accesskit();
     }
     f.pads.pads.extend(scene.pad.map(|brand| PadEntry {
+        id: 1,
         index: 0,
         key: "scene".into(),
         name: "Controller".into(),
@@ -449,9 +464,16 @@ fn dressed(scene: &Scene) -> Frames {
             ..SafeAreaInsets::ZERO
         },
         touch_device: has("touch"),
+        duo: has("half").then(|| crate::ui::safe_area::Duo {
+            fold: Some(egui::Rect::from_min_size(
+                egui::pos2(0., scene.size.y / 2. - 10.),
+                egui::vec2(scene.size.x, 20.),
+            )),
+            ..Default::default()
+        }),
         ..Default::default()
     };
-    set_mobile_context(&f.ctx, mobile);
+    set_mobile_context(&f.ctx, mobile.with_rail_room(f.size, false));
     if matches!(
         scene.language,
         Language::Japanese
@@ -462,8 +484,10 @@ fn dressed(scene: &Scene) -> Frames {
         load_cjk_font(&f.ctx);
     }
     if let Some(id) = &scene.plugin {
+        let (id, palette) = id.split_once('/').unwrap_or((id, ""));
         let choice = nightjar_policy::plugin::Choice {
-            id: id.clone(),
+            id: id.into(),
+            palette: palette.into(),
             ..Default::default()
         };
         f.l.select_plugin(&f.ctx, nightjar_policy::plugin::Event::Use { choice });
@@ -492,6 +516,62 @@ fn dressed(scene: &Scene) -> Frames {
     } else {
         running
     };
+    if let Some(file) = &scene.wide {
+        let art = decoded(&std::fs::read(file).expect("the scene's picture"));
+        let soft = crate::ambient::PreparedCover::from_wide(&art);
+        let art = f
+            .ctx
+            .load_texture("scene-wide", art, egui::TextureOptions::LINEAR);
+        crate::ambient::register_prepared(&f.ctx, art.id(), soft);
+        Arc::make_mut(&mut pc.hero_art).insert(staged, Art::Ready(art));
+    }
+    if let (Some(count), Some(library)) = (scene.games, pc.native.library.as_mut()) {
+        let library = Arc::make_mut(library);
+        let (first, rest): (Vec<_>, Vec<_>) = library
+            .games
+            .drain(..)
+            .partition(|game| game.app_id as i32 == staged);
+        let mut own: Vec<_> = first.into_iter().chain(rest).collect();
+        // The PC's own desktop comes after its games.
+        own.sort_by_key(|game| game.title == "Desktop");
+        for n in 0..count {
+            let mut game = own[n % own.len()].clone();
+            let was = game.app_id as i32;
+            if n >= own.len() {
+                let copy = n / own.len();
+                game.app_id += 1000 * copy as u32;
+                game.install_id.push_str(&format!("-{copy}"));
+                game.game_id = None;
+                game.title.push_str(&format!(" {}", copy + 1));
+                let app = game.app_id as i32;
+                if let Some(art) = pc.art.get(&was).cloned() {
+                    Arc::make_mut(&mut pc.art).insert(app, art);
+                }
+                if let Some(art) = pc.hero_art.get(&was).cloned() {
+                    Arc::make_mut(&mut pc.hero_art).insert(app, art);
+                }
+            }
+            library.games.push(game);
+        }
+        library.revision.push_str("-count");
+        let has = |app: u32| library.games.iter().any(|game| game.app_id == app);
+        f.l.recents.retain(|recent| has(recent.app_id));
+    }
+    if scene.stars > 0
+        && let Some(library) = pc.native.library.as_ref()
+    {
+        let starred = library.games.iter().filter(|g| g.title != "Desktop");
+        f.l.favourites = starred
+            .step_by(3)
+            .take(scene.stars)
+            .map(|game| crate::config::Favourite {
+                host: pc.record.unique_id.clone(),
+                install_id: game.install_id.clone(),
+                app_id: game.app_id,
+                title: game.title.clone(),
+            })
+            .collect();
+    }
     if scene.art != "wide" {
         Arc::make_mut(&mut pc.hero_art).insert(staged, Art::Missing);
     }

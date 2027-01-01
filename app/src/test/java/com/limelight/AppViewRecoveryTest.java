@@ -341,6 +341,23 @@ public class AppViewRecoveryTest {
         }
     }
 
+    @Test public void renewedAccessClearsTheBannerWithAnUnchangedLibrary() {
+        try (var controller = library()) {
+            Library screen = controller.get();
+            Feed feed = new Feed(screen);
+            feed.answer(AppViewLifecycleTest.LIBRARY);
+            feed.pc.pairState = PairingManager.PairState.NOT_PAIRED;
+            feed.pc.hostLastFailure = ComputerDetails.ACCESS_ENDED;
+            feed.answer(AppViewLifecycleTest.LIBRARY);
+            assertEquals(R.string.device_access_ended, screen.libraryStatus);
+            feed.pc.pairState = PairingManager.PairState.PAIRED;
+            feed.pc.hostLastFailure = null;
+            feed.answer(AppViewLifecycleTest.LIBRARY);
+            assertEquals(0, screen.libraryStatus);
+            assertFalse(screen.isFinishing());
+        }
+    }
+
     @Test public void restoredPermissionAndLateRepliesRespectTheCurrentScreenAndSearch() {
         try (var controller = library()) {
             Library screen = controller.get();

@@ -818,7 +818,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         return feed.hosts().size() > 1;
     }
 
-    List<ComputerDetails> pickerHosts() { return feed.hosts(); }
+    List<ComputerDetails> pickerHosts() { return feed == null ? Collections.emptyList() : feed.hosts(); }
 
     void choosePc(HomeModel.HostCard picked) {
         GamePcChoice.open(this, picked, model, repository, feed.hosts(), worker);

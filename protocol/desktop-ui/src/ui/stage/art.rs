@@ -84,7 +84,7 @@ fn wash_alpha(tile: bool) -> f32 {
 }
 
 /// The part of art of size `art` that fills `size` without stretching it, held at `focus`.
-fn fill_uv(art: Vec2, size: Vec2, focus: Vec2) -> Rect {
+pub(super) fn fill_uv(art: Vec2, size: Vec2, focus: Vec2) -> Rect {
     let part = cover_uv(art, size).size();
     let free = Vec2::splat(1.0) - part;
     Rect::from_min_size((free * focus).to_pos2(), part)
@@ -120,7 +120,7 @@ fn join(mesh: &mut Mesh, pairs: usize) {
 
 /// The canvas laid over `rect`, its alpha through `stops`: (points from the rectangle's start, alpha), from
 /// the top down or from the start side.
-fn veil(
+pub(super) fn veil(
     rect: Rect,
     down: bool,
     stops: impl IntoIterator<Item = (f32, f32)>,
@@ -171,7 +171,7 @@ impl Picture {
     }
 
     /// Draws the picture over `rect` at `alpha`, `upright` on a screen that is not wide.
-    fn paint(&self, ui: &Ui, rect: Rect, upright: bool, alpha: f32, wide: Rect) {
+    pub(super) fn paint(&self, ui: &Ui, rect: Rect, upright: bool, alpha: f32, wide: Rect) {
         let painter = ui.painter();
         let soft = |texture: &TextureHandle| {
             let part = fill_uv(texture.size_vec2(), rect.size(), Vec2::splat(0.5));

@@ -30,7 +30,7 @@ import com.limelight.R;
  */
 public final class ShellFrame extends GlassHost {
     private static final int TOP_NONE = 0, TOP_PICKER = 1;
-    private static final int PHONE_TOP_LEAST_DP = 8;
+    static final int PHONE_TOP_LEAST_DP = 8;
     /** The canvas behind the bars ends in a fade this long. */
     private static final int FADE_DP = 16;
     private final boolean overStage, splits;
@@ -79,6 +79,8 @@ public final class ShellFrame extends GlassHost {
             phoneTop = inflater.inflate(R.layout.view_shell_phone_top, this, false);
             View other = phoneTop.findViewById(phoneTopKind == TOP_PICKER ? R.id.shell_back : R.id.home_pc);
             ((ViewGroup) other.getParent()).removeView(other);
+            if (bare()) ShellTopBar.bare(phoneTop.findViewById(R.id.home_search), phoneTop.findViewById(R.id.home_split),
+                    phoneTop.findViewById(R.id.home_pc), phoneTop.findViewById(R.id.shell_back));
             addView(phoneTop);
         }
         shade = new Shade(getContext(), canvas, metrics.px(FADE_DP));
@@ -88,9 +90,16 @@ public final class ShellFrame extends GlassHost {
         // A phone's bar grows with large type, so the pill and the word under it stay whole.
         barHeight = phone ? Math.max(bar.getLayoutParams().height, ShellItem.stackedHeight(getContext())) : bar.getLayoutParams().height;
         ((LayoutParams) bar.getLayoutParams()).gravity = phone ? Gravity.BOTTOM : Gravity.TOP;
+        // On artwork the destinations need no edge: the page is dark where they start.
+        if (phone && bare()) bar.setBackgroundColor(canvas);
         addView(bar);
         if (overStage) PluginBackdrop.apply(this, bar, findViewById(R.id.detail_stage) != null, canvas);
         if (!phone && !overStage) bar.setBackgroundColor(canvas);
+    }
+
+    private boolean bare() {
+        PluginContext look = PluginContext.of(getContext());
+        return look != null && look.artPage;
     }
 
     private static Context full(Context context) {
@@ -178,7 +187,12 @@ public final class ShellFrame extends GlassHost {
             int from = left, to = right;
             if (fold != null && !splits && rtl) to = getWidth() - fold.left;
             else if (fold != null && !splits) from = fold.right;
-            row.setMargins(from + metrics.marginPx(), Math.max(top, metrics.px(PHONE_TOP_LEAST_DP)), to + metrics.marginPx(), 0);
+            // Without their fields the PC's dot and the sign of Search stand on the page's margins.
+            boolean picker = phoneTop.findViewById(R.id.home_pc) != null;
+            int before = !bare() ? 0 : metrics.px(picker ? ShellTopBar.PICKER_PAD_DP : ShellTopBar.ICON_PAD_DP);
+            int after = !bare() ? 0 : metrics.px(ShellTopBar.ICON_PAD_DP);
+            row.setMargins(from + metrics.marginPx() - (rtl ? after : before), Math.max(top, metrics.px(PHONE_TOP_LEAST_DP)),
+                    to + metrics.marginPx() - (rtl ? before : after), 0);
             phoneTop.setLayoutParams(row);
             View first = ((ViewGroup) phoneTop).getChildAt(0);
             int beyond = fold == null || !splits ? 0 : (rtl ? fold.right - left : getWidth() - right - fold.left)

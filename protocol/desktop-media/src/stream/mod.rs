@@ -267,7 +267,7 @@ use nightjar_core::http::{ClientIdentity, ServerInfo};
 use nightjar_core::input::packets::{modifier, mouse_button};
 use nightjar_core::sdp::*;
 use nightjar_core::session::{
-    self, HostInfo, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session,
+    self, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session,
     SessionConfig, Stage,
 };
 use nightjar_policy::health::TrialOffer;
@@ -633,6 +633,7 @@ pub struct Streaming {
     /// What the sound settled on is in the PC's record, but not on disk yet.
     pub sound_unsaved: bool,
     pub toast: Option<(String, Instant)>,
+    pub toast_is_drop: bool,
     /// The route toward the PC is gone: the lost-network notice stays until one returns.
     pub network_lost: bool,
     /// The network moved under this stream (a roam, or a route its connection cannot follow): a
@@ -645,6 +646,8 @@ pub struct Streaming {
     pub plan: LaunchPlan,
     /// The notice that Controllers is Off while a controller is connected, said once a stream.
     controllers_off: crate::app_types::ControllersOffNotice,
+    /// A key already said that this stream takes only controllers.
+    controllers_only_told: bool,
     microphone: Option<microphone::Microphone>,
     /// USB forwarding, while the setting is on and the PC forwards this device's.
     pub usb: Option<crate::usb::Panel>,
@@ -681,6 +684,8 @@ pub struct Streaming {
     pub host_audio: menu_extras::HostAudio,
     /// The output this device plays on now, for Spatial sound.
     spatial_sound: spatial_sound::Live,
+    /// The launcher shows the final notice once the stream window goes away.
+    pub access_ended: bool,
     /// Join requests and guests of this device's game, on a PC that offers them.
     pub guests: guests::Guests,
     /// The number in Steam's store of the game that runs, None while none does. No answer at all
@@ -778,6 +783,8 @@ pub struct Streaming {
     taps_kept: bool,
     touchpad: touchpad::Touchpad,
     captured: bool,
+    /// As `captured`, but also where the PC takes only controllers ([`controls::in_game`]).
+    in_game: bool,
     /// Whether the window was full screen at the last pass (`follow_fullscreen`).
     fullscreen: bool,
     /// Where the system keys go since the hotkey or Control Center row was used; None follows
@@ -1285,6 +1292,12 @@ impl Streaming {
         self.captured
     }
 
+    /// Whether the player is in this stream's game: as [`Self::is_captured`], but also in a co-op
+    /// stream, which leaves mouse and keyboard alone.
+    pub fn is_in_game(&self) -> bool {
+        self.in_game
+    }
+
     /// Pre-overlay capture state preserved while any capture-releasing overlay is active.
     pub fn pre_overlay_capture(&self) -> Option<bool> {
         self.overlay_capture.pre_overlay_capture()
@@ -1297,7 +1310,7 @@ impl Streaming {
         self.virtual_keyboard_visible = visible;
         if let Some(target) =
             self.overlay_capture
-                .set_virtual_keyboard(visible, self.captured, self.curtain_down())
+                .set_virtual_keyboard(visible, self.in_game, self.curtain_down())
         {
             self.set_capture(window, target);
         }
@@ -1310,7 +1323,7 @@ impl Streaming {
         self.radial_wheel_visible = visible;
         if let Some(target) =
             self.overlay_capture
-                .set_radial_wheel(visible, self.captured, self.curtain_down())
+                .set_radial_wheel(visible, self.in_game, self.curtain_down())
         {
             self.set_capture(window, target);
         } else if changed && visible {
@@ -1324,7 +1337,7 @@ impl Streaming {
     pub fn set_question_open(&mut self, window: *mut SDL_Window, open: bool) {
         let target = self
             .overlay_capture
-            .set_question(open, self.captured, self.curtain_down());
+            .set_question(open, self.in_game, self.curtain_down());
         if let Some(target) = target {
             self.raise_all_keys();
             self.set_capture(window, target);
@@ -1354,11 +1367,11 @@ impl Streaming {
         );
         if let Some(target) = self.overlay_capture.set_agent_banner(
             release_capture,
-            self.captured,
+            self.in_game,
             self.curtain_down(),
         ) {
             self.set_capture(window, target);
-        } else if release_capture && hard_hold_approval && self.captured {
+        } else if release_capture && hard_hold_approval && self.in_game {
             self.set_capture(window, false);
         }
     }
@@ -1461,6 +1474,7 @@ impl Streaming {
     }
 
     pub fn show_toast(&mut self, text: impl Into<String>) {
+        self.toast_is_drop = false;
         self.toast = Some((text.into(), Instant::now()));
         self.needs_redraw = true;
     }

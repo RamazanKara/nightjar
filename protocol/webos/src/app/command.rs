@@ -376,6 +376,15 @@ impl<'a> App<'a> {
                 }
             }
             Command::Pair(host) => {
+                if self
+                    .model
+                    .get(host)
+                    .and_then(|pc| pc.info.as_ref())
+                    .is_some_and(|info| info.access_ended())
+                {
+                    self.launcher.access_ended();
+                    return;
+                }
                 if let Some(uuid) = self.uuid_of(host) {
                     let pin = self.show_pin(host);
                     self.hosts.pair(&uuid, PairSecret::Pin(pin));
@@ -598,6 +607,7 @@ impl<'a> App<'a> {
                     self.launcher.pad_rumble_support.insert(key, false);
                 }
             }
+            Command::Player(action) => self.player_action(action),
             Command::HostSettings(host) => {
                 if let Some(h) = self.model.get(host) {
                     self.launcher.open_host_settings(host, h);

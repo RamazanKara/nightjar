@@ -324,7 +324,7 @@ final class HomeChrome {
 
     /** The list runs from edge to edge; its padding and its rows keep the safe area. */
     private void placeList() {
-        boolean television = fixedStage != null;
+        boolean television = fixedStage != null, oneRow = page.oneRow();
         int margin = metrics.marginPx(), width = PluginPlace.windowWidth(activity);
         int centring = metrics.centring(width - pageLeft - pageRight);
         int side = centring + (shelves ? 0 : margin - activity.getResources().getDimensionPixelSize(R.dimen.cover_inset));
@@ -332,11 +332,16 @@ final class HomeChrome {
         int from = pageLeft == left ? left : 0, to = pageRight == right ? right : 0;
         int room = PluginPlace.roomHeight(frame, pageTop);
         overLine = HomeHints.overLine(metrics);
+        // The one row under an artwork page ends over a TV's hints, and its stage is made for what is left.
+        if (television && oneRow) room -= HomeHints.foot(metrics, hints);
+        if (television && fixedStage.plugin != null && fixedStage.plugin.foot) fixedStage.setRoom(room, 0);
         // Nothing covers the top of a list that has the stage over it or beside it.
         page.placeStage(left, frame.windowTop(), right, television || split() ? 0 : top, room, from + side, to + side);
         // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
         int foot = docked ? 0 : bottom + (television ? HomeHints.foot(metrics, hints) + underRing + overHints : metrics.phone() ? metrics.px(UNDER_LAST_DP) : HomeHints.room(metrics));
-        list.setPadding(from + side, television || page.hasStageRow() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
+        // That row brings the air under it itself, and ends the page.
+        if (oneRow && !television) foot = bottom;
+        list.setPadding(from + side, television || page.hasStageRow() || oneRow && split() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
         page.placeLibrary(width - pageLeft - pageRight - 2 * (centring + margin), room, fold == null ? PluginPlace.Part.WHOLE : PluginPlace.Part.GAMES);
         if (television) placeUnderStage();
     }

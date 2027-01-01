@@ -896,6 +896,13 @@ impl Listener for Events {
                 ];
                 b.post(m.dvr_clip, &args);
             }
+            ControlEvent::AccessNotice(notice) => {
+                let seconds = match notice {
+                    rubylight_protocol::access::Notice::Ending(left) => left as i32,
+                    rubylight_protocol::access::Notice::Ended => 0,
+                };
+                b.post(m.access_notice, &[bridge::int(seconds)])
+            }
             ControlEvent::GuestsChanged => b.post(m.guests_changed, &[]),
             // Android doesn't ask for it: no Steam runs there.
             ControlEvent::RunningGame(_) => {}

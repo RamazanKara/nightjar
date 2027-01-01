@@ -197,6 +197,8 @@ final class GameRecovery {
     // What isJoinRunningStream found for this start, for a restart of the same start.
     private boolean joinedRunning;
 
+    boolean joinedRunning() { return joinedRunning; }
+
     /** The user left while a press waited for the PC: the Reconnect prompt on the way back stands in for it, and like it never starts a game. */
     void leftDuringPress() {
         game.recoveryCancelledOnPause = true;

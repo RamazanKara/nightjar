@@ -501,10 +501,14 @@ public class CachedAppAssetLoader {
     }
 
     public boolean populateImageView(NvApp app, ImageView imgView, TextView textView) {
+        return populateImageView(app, imgView, textView, false);
+    }
+
+    public boolean populateImageView(NvApp app, ImageView imgView, TextView textView, boolean small) {
         if (shutdown || foregroundExecutor.isShutdown()) {
             return false;
         }
-        LoaderTuple tuple = tuple(app);
+        LoaderTuple tuple = new LoaderTuple(computer, app, diskLoader.artKey(computer.uuid, app), small);
         imgView.setTag(R.id.cover_bound_tuple, tuple);
 
         // Names can change while the same artwork is still loading. Bind the label even
@@ -559,7 +563,14 @@ public class CachedAppAssetLoader {
             this(computer, app, app.getAssetCacheKey());
         }
 
+        final boolean small;
+
         LoaderTuple(ComputerDetails computer, NvApp app, String cacheKey) {
+            this(computer, app, cacheKey, false);
+        }
+
+        LoaderTuple(ComputerDetails computer, NvApp app, String cacheKey, boolean small) {
+            this.small = small;
             this.computer = computer;
             this.app = app;
             this.cacheKey = cacheKey;
@@ -572,7 +583,7 @@ public class CachedAppAssetLoader {
             }
 
             LoaderTuple other = (LoaderTuple) o;
-            return computer.uuid.equals(other.computer.uuid) && cacheKey.equals(other.cacheKey);
+            return small == other.small && computer.uuid.equals(other.computer.uuid) && cacheKey.equals(other.cacheKey);
         }
 
         @Override

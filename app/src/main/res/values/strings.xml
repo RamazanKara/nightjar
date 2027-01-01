@@ -1136,7 +1136,7 @@
     <string name="ws_err_transfer_resume_failed">Could not resume the file transfer.</string>
     <string name="ws_browser_invite">Invite browser</string>
     <string name="ws_browser_time">Browser access · %1$d min left</string>
-    <string name="ws_browser_hint">Open this page on a trusted device. A one-use code lets it view your session for up to an hour. Control needs approval on the PC.</string>
+    <string name="ws_browser_hint">Open this page on a trusted device. A one-use code lets it view your session for the time you choose. Enter the code within an hour. Control needs approval on the PC.</string>
     <string name="ws_browser_create">Create code</string>
     <string name="ws_browser_copy">Copy code</string>
     <string name="ws_browser_show">Show code</string>
@@ -1284,4 +1284,15 @@
     <string name="stream_video_safe_after_crash">Video stopped last time, so this stream uses a simpler picture. The next one uses your settings again.</string>
     <string name="wake_relay_no_path">No direct path to your wake relay (%1$s) opens from this network. Turn on IPv6 at home if your provider offers it, or try again from another network.</string>
     <string name="wake_relay_host_hard_to_reach">Devices on mobile data may not reach this relay through your router. Turning on IPv6 in the router can help.</string>
+    <string name="ws_browser_lapsed">If nobody entered the code in time, end browser access and create a new one.</string>
+    <string name="ws_browser_length">Length of visit</string>
+    <string name="ws_browser_1_hour">1 hour</string>
+    <string name="ws_browser_4_hours">4 hours</string>
+    <string name="ws_browser_8_hours">8 hours</string>
+    <string name="ws_browser_1_day">1 day</string>
+    <string name="ws_browser_7_days">7 days</string>
+    <string name="ws_browser_time_hours">Browser access · %1$d h left</string>
+    <string name="ws_browser_time_hours_minutes">Browser access · %1$d h %2$d min left</string>
+    <string name="ws_browser_time_days">Browser access · %1$d d left</string>
+    <string name="ws_browser_time_days_hours">Browser access · %1$d d %2$d h left</string>
 </resources>

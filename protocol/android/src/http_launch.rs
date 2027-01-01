@@ -7,8 +7,9 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong, jstring};
 use nightjar_core::http::{
-    AppRole, DisplayLuminance, Error, HostDisplay, LaunchRequest, LaunchUnanswered,
-    asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed, is_terminate_completed,
+    AppRole, DisplayLuminance, Error, HostCapabilities, HostDisplay, LaunchRequest,
+    LaunchUnanswered, LaunchVerb, asks_to_confirm_replace, asks_to_confirm_terminate,
+    is_role_completed, is_terminate_completed,
 };
 use nightjar_core::sdp::AudioConfiguration;
 use rubylight_protocol::fec_report::FecChoice;
@@ -199,6 +200,36 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_buildLaun
     new_jstring(&env, &reply)
 }
 
+/// What the launch asks for that Java acts on later, from the code its query is written with.
+fn launch_asks(request_json: &str, caps: &HostCapabilities) -> String {
+    match serde_json::from_str::<Value>(request_json)
+        .map_err(|e| Error::InvalidArgument(e.to_string()))
+        .and_then(|v| parse_launch_request(&v))
+    {
+        Ok(req) => {
+            let asks = req.asks(caps);
+            ok_json(json!({
+                "clipboard_sync": asks.clipboard_sync,
+                "launch_curtain": asks.launch_curtain,
+                "screen_change": asks.other_screen.is_some(),
+            }))
+        }
+        Err(e) => error_json(&e),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchAsks(
+    mut env: JNIEnv,
+    _: JClass,
+    request_json: JString,
+    caps_json: JString,
+) -> jstring {
+    let raw = native_api::string(&mut env, &request_json).unwrap_or_default();
+    let caps = caps_from_arg(&mut env, &caps_json);
+    new_jstring(&env, &launch_asks(&raw, &caps))
+}
+
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp(
@@ -215,7 +246,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
         let Some(client) = CLIENTS.get(handle) else {
             return invalid_client();
         };
-        let verb = native_api::string(&mut env, &verb).unwrap_or_else(|| "launch".into());
+        let verb = LaunchVerb::from_name(&native_api::string(&mut env, &verb).unwrap_or_default());
         let raw_req = native_api::string(&mut env, &request_json).unwrap_or_default();
         let caps = caps_from_arg(&mut env, &caps_json);
         let req = match serde_json::from_str::<Value>(&raw_req)
@@ -227,13 +258,14 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
         };
         let timeout =
             Duration::from_millis(u64::try_from(read_timeout_ms.max(1)).unwrap_or(120_000));
-        match client.launch_with_capabilities(&verb, &req, &caps, nvidia != JNI_FALSE, timeout) {
+        match client.launch_with_capabilities(verb, &req, &caps, nvidia != JNI_FALSE, timeout) {
             Ok(Some(launched)) => ok_json(json!({
                 "ok": true,
-                "session_url": launched.rtsp_session_url,
+                "session_url": launched.ticket.rtsp_session_url(),
                 "stream_address": launched.stream_address,
                 "targeted_quit": launched.targeted_quit,
                 "game_is_desktop": launched.desktop,
+                "controllers_only": launched.controllers_only,
                 // Only a foreground game can also match the PC's current app for End session.
                 "game_quit_app_id": launched.game_target.as_ref().filter(|t| !t.separate).map(|t| t.app_id),
                 "game_quit_target": launched.game_target.map(|target| target.to_string()),
@@ -380,6 +412,67 @@ mod tests {
         assert!(!req.confirm_replace);
         let invalid = json!({"ri_key_hex": key, "pause_and_play": true});
         assert!(parse_launch_request(&invalid).is_err());
+    }
+
+    /// Java reads three names; each follows its own wish, its own offer and the query's words.
+    #[test]
+    fn java_hears_what_the_launch_asked_for() {
+        let host = |offers: &str| {
+            let xml = include_str!(
+                "../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml"
+            );
+            let xml = xml.replace("</root>", &format!("{offers}</root>"));
+            HostCapabilities::from_server_info_xml(&xml).unwrap()
+        };
+        let curtain = "<LaunchCurtainVersion>1</LaunchCurtainVersion>";
+        let screens = "<ScreenChangeVersion>1</ScreenChangeVersion>";
+        let other = HostCapabilities::from_server_info_xml(include_str!(
+            "../../../app/src/test/resources/protocol/sunshine-serverinfo.xml"
+        ))
+        .unwrap();
+        // (host, what it takes): clipboard sync, the curtain, the other screen.
+        let hosts = [
+            (host(""), [true, false, false]),
+            (host(curtain), [true, true, false]),
+            (host(screens), [true, false, true]),
+            (host(&format!("{curtain}{screens}")), [true, true, true]),
+            (other, [false; 3]),
+            (HostCapabilities::UNKNOWN, [false; 3]),
+        ];
+        for (caps, takes) in &hosts {
+            for wants in 0..8 {
+                let wants = [wants & 1 != 0, wants & 2 != 0, wants & 4 != 0];
+                let mut request = json!({
+                    "ri_key_hex": "00112233445566778899AABBCCDDEEFF", "role": "STREAM",
+                    "width": 1972, "height": 1248,
+                    "clipboard_sync": wants[0], "launch_curtain": wants[1],
+                });
+                if wants[2] {
+                    request["other_screen"] = json!("2448x1848");
+                }
+                let read = |text: &str| -> Value { serde_json::from_str(text).unwrap() };
+                let asks = read(&launch_asks(&request.to_string(), caps))["ok"].clone();
+                let expected = json!({
+                    "clipboard_sync": wants[0] && takes[0],
+                    "launch_curtain": wants[1] && takes[1],
+                    "screen_change": wants[2] && takes[2],
+                });
+                assert_eq!(asks, expected, "{takes:?} {wants:?}");
+                let query = parse_launch_request(&request).unwrap().query(caps, false);
+                for (name, words) in [
+                    ("clipboard_sync", "&rlClipboardSync=1"),
+                    ("launch_curtain", "&rlLaunchCurtain=1"),
+                    ("screen_change", "&rlScreenChange=1&"),
+                ] {
+                    assert_eq!(asks[name], query.contains(words), "{name} {query}");
+                }
+            }
+        }
+        // A request without its key is refused here as it is by the query.
+        for broken in ["{}", "no json"] {
+            let refused: Value = serde_json::from_str(&launch_asks(broken, &hosts[0].0)).unwrap();
+            assert!(refused.get("ok").is_none() && refused.get("error").is_some());
+        }
     }
 
     #[test]

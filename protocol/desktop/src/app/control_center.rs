@@ -520,12 +520,13 @@ pub(crate) fn show(
     }
     let dock = dock_now(s, overlay, pads, shortcuts.data.len());
     let was_party_audio = overlay.menu.page == Page::PartyAudio;
-    let vitals = center::Vitals::new(
+    let mut vitals = center::Vitals::new(
         s.overlay.compact.health,
         &s.pc_problems(pads).problems,
         s.battery_percent(),
         tuning::can_ease(s),
     );
+    vitals.pad_battery = pads.battery_percent();
     let (heading, line, telemetry_dot) = if overlay.menu.page == Page::Grid {
         let (game, mode_line) = s.menu_header();
         let (telemetry, dot) = telemetry_header(s, &mode_line, vitals.health);

@@ -156,6 +156,16 @@ public final class StreamMessages {
         alert(context.getString(text), duration);
     }
 
+    /** A terminal message stays until the player has read it, even with alerts off. */
+    public static android.app.Dialog accessEndedDialog(Activity activity) {
+        return new NavigationDialogBuilder(activity)
+                .setTitle(R.string.device_access_title)
+                .setMessage(R.string.device_access_ended)
+                .setCancelable(false)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> activity.finish())
+                .create();
+    }
+
     public void alertForce(int text, int duration) {
         alertForce(context.getString(text), duration);
     }

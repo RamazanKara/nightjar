@@ -343,6 +343,9 @@ def merge_bundles(
             if (frameworks / "librltsnet.dylib").exists() or (frameworks / "libzt.dylib").exists():
                 verifier = Path(__file__).resolve().parents[1] / "traverse/macos_networks.py"
                 run_cmd([sys.executable, str(verifier), str(staged), "universal", "--refresh"])
+            assistant = staged / "Contents" / "Helpers" / "rubylight-mcp"
+            run_cmd(codesign_command(sign_identity, assistant,
+                                     identifier="io.github.ramazankara.nightjar.assistant"))
             # The USB helper is code of its own beside Nightjar, signed before the bundle as
             # package-macos.py signs it: its installed copy runs as root on this signature.
             helper = staged / "Contents" / "MacOS" / USB_HELPER

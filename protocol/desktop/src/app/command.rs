@@ -317,6 +317,10 @@ impl App {
                 let Some(pc) = self.hosts.get(host) else {
                     return;
                 };
+                if pc.info.as_ref().is_some_and(|info| info.access_ended()) {
+                    self.launcher.access_ended();
+                    return;
+                }
                 if pc.paired() && !self.hosts.renewed(host) {
                     // A start was refused as not paired before the next poll could notice: the PC is
                     // asked again, and its answer opens the pairing (`pair_added_step`).
@@ -890,6 +894,39 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                 let ok = self.pads.test_rumble_pad(pad_key.as_deref(), feel);
                 if !ok && let Some(key) = pad_key {
                     self.launcher.pad_rumble_support.insert(key, false);
+                }
+            }
+            Command::ConnectAssistant(editor) => {
+                if self.launcher.settings.mcp_allow_requests
+                    && !editor
+                        .install_link()
+                        .is_some_and(|link| sdl::open_url(&link).is_ok())
+                {
+                    self.launcher.toast(tr(
+                        "Could not open the assistant. Check that it is installed and try again.",
+                    ));
+                }
+            }
+            Command::Player(action) => {
+                let allowed = self.streaming.as_ref().map_or_else(
+                    || {
+                        self.launcher.settings.controllers
+                            && self.launcher.settings.multi_controller
+                    },
+                    |(stream, _)| stream.can_change_players(),
+                );
+                if !allowed {
+                    return;
+                }
+                match action {
+                    ui::players::PlayerAction::Hello(id) => self.pads.say_hello(id),
+                    ui::players::PlayerAction::Change(id) => {
+                        let input = self
+                            .streaming
+                            .as_ref()
+                            .map(|(s, _)| s.session.input_handle());
+                        self.pads.change_player(id, input.as_ref());
+                    }
                 }
             }
             Command::OpenSource => {

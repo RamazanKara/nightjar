@@ -14,7 +14,7 @@ constexpr int kShader = FRAME_GEN_SEARCH_SHADER, kChip = FRAME_GEN_SEARCH_QUALCO
 constexpr int kAutomatic = FRAME_GEN_METHOD_AUTOMATIC, kOwn = FRAME_GEN_METHOD_OWN, kByChip = FRAME_GEN_METHOD_CHIP;
 constexpr int64_t kRefresh120 = 8'333'333;
 
-// As the contract answers (client/protocol/client/src/frame_gen.rs), which has its own tests
+// As the contract answers (client/protocol/engine/src/frame_gen.rs), which has its own tests
 int32_t wants(int32_t method, int32_t search) {
     return method == kAutomatic || (method == kOwn) == (search == kShader) ? 1 : 0;
 }

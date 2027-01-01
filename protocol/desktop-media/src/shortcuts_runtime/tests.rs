@@ -1,5 +1,6 @@
 //! Unit tests for SDL3 keyboard and gamepad shortcut dispatch.
 
+use nightjar_core::input::packets::InputWire;
 use super::*;
 use std::collections::HashSet;
 use nightjar_core::input::{InputError, InputQueue, packets::modifier};

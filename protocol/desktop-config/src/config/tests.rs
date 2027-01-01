@@ -274,10 +274,12 @@ fn one_unreadable_value_costs_neither_the_pcs_nor_the_other_settings() {
     let kept = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
 
     // A codec a newer version wrote, as after a downgrade.
-    let settings = r#"{"fps":90,"codec":"a newer version's codec"}"#;
+    let settings =
+        r#"{"fps":90,"codec":"a newer version's codec","work_browser_seconds":"a week"}"#;
     std::fs::write(dir.join("settings.json"), settings).unwrap();
     let loaded = store.settings();
     assert_eq!((loaded.fps, loaded.codec), (90, Settings::default().codec));
+    assert_eq!(loaded.work_browser_seconds, 3600);
     assert_eq!(
         kept("settings.json.bad").as_deref(),
         Some(settings),

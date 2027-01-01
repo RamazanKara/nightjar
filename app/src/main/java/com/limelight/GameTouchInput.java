@@ -121,7 +121,7 @@ final class GameTouchInput {
     void syncCursorVisibility() {
         boolean keyboardVisible = game.keyboardInput != null && (game.keyboardInput.isKeyboardOverlayVisible()
                 || game.keyboardInput.isPcKeyboardVisible());
-        boolean showSystem = !game.grabbedInput || game.cursorVisible || keyboardVisible;
+        boolean showSystem = !game.grabbedInput || game.cursorVisible || keyboardVisible || game.controllersOnly();
         if (game.trackpadPointer != null) {
             // Only hide the drawn local cursor for Android's system pointer when a physical mouse
             // is active; touch-only streams never have an Android system cursor (and Desktop Controls'
@@ -488,16 +488,25 @@ final class GameTouchInput {
         if (dialog != null) game.menuActions.showStreamDialog(dialog);
     }
 
+    /** The Capture shortcut. In a co-op stream there is nothing to capture, and the controllers play on. */
+    void toggleInputGrab() {
+        if (game.controllersOnly()) {
+            game.messages.alert(R.string.stream_controllers_only, Toast.LENGTH_SHORT);
+            return;
+        }
+        setInputGrabState(!game.grabbedInput);
+    }
+
     void setInputGrabState(boolean grab) {
         if (game.inputCaptureProvider == null) {
             return;
         }
         grab = grab && !game.background.held() && game.conn != null && game.conn.canSendInput();
         // Grab/ungrab the mouse cursor
-        if (grab) {
+        if (grab && !game.controllersOnly()) {
             game.inputCaptureProvider.enableCapture();
         }
-        else {
+        else if (!grab) {
             if (game.coverControls != null) game.coverControls.release();
             if (game.gameTouchControls != null) game.gameTouchControls.releaseInput();
             cancelTouchInput();

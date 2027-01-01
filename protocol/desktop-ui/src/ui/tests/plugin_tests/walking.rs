@@ -112,6 +112,10 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
+                if look == "showcase" {
+                    assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
+                    continue;
+                }
                 let up = go(&mut f, Key::ArrowUp, 2, game);
                 // From a shorter row it is the game over its last one, as in Nightjar's own look.
                 let last = n + 1 == cards.len();
@@ -227,8 +231,10 @@ fn plugin_showcase_turns_to_the_game_with_the_focus() {
 #[test]
 fn plugin_showcase_turns_to_the_game_under_the_pointer() {
     let mut f = keys("desktop", [1920., 1080.], "showcase", "en", false);
-    let names: Vec<_> = first_shelf(&mut f).into_iter().map(|game| game.1).collect();
-    focus(&mut f, "hero-play");
+    let games = first_shelf(&mut f);
+    // Down now returns to the last game. Start the pointer walk at the first one.
+    focus(&mut f, &games[0].0);
+    let names: Vec<_> = games.into_iter().map(|game| game.1).collect();
     let first = first_game(&mut f);
     let second = in_row(&mut f, first, 2).expect("two games").center();
     let third = second + (second - first.center());
@@ -407,4 +413,214 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
         );
         assert_ne!(focused, Some(Id::unique("game-star")), "{size:?}");
     }
+}
+
+#[test]
+fn showcase_one_step_keeps_the_row_and_uses_loaded_pictures() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    // Demo textures arrive directly. A real cache hit also records the version the PC supplied.
+    let pc = &mut f.hosts.list[0];
+    pc.art_versions = Arc::new(
+        pc.art
+            .keys()
+            .map(|&app| (app, pc.cover_version(app).to_owned()))
+            .collect(),
+    );
+    let first = first_game(&mut f);
+    rest(&mut f);
+    let title = shown(&f);
+    assert_eq!(f.drawn.iter().filter(|s| **s == title).count(), 1);
+    let mut commands = f.press(Key::ArrowRight);
+    commands.extend(f.settle());
+    commands.extend(f.settle());
+    let second = first_game(&mut f);
+    assert_ne!(shown(&f), title);
+    assert_eq!(first.y_range(), second.y_range());
+    assert!(second.left() > first.right());
+    assert!(commands.iter().all(|c| !matches!(
+        c,
+        Command::RequestArt { .. } | Command::RequestHeroArt { .. }
+    )));
+    assert_eq!(f.drawn.iter().filter(|s| **s == shown(&f)).count(), 1);
+}
+
+#[test]
+fn showcase_switch_and_icons_fit_a_narrow_screen() {
+    for size in [[320., 676.], [288., 570.], [375., 416.]] {
+        let f = keys("phone", size, "showcase", "de", false);
+        let mut edge = 0.0;
+        for key in [
+            "home-all",
+            "home-favourites",
+            "home-everything",
+            "home-view",
+        ] {
+            let at = part(&f, key).unwrap();
+            assert!(
+                at.left() >= edge - 0.5 && at.right() <= size[0] + 0.5,
+                "{size:?} {key} {at:?} after {edge}"
+            );
+            assert!(at.width() >= 48.0 && at.height() >= 48.0);
+            edge = at.right();
+        }
+    }
+}
+
+#[test]
+fn showcase_half_open_arrows_follow_the_columns() {
+    use crate::ui::safe_area::{Duo, MobileContext, set_mobile_context};
+    let mut f = keys("tablet", [750., 1000.], "showcase", "en", false);
+    let fold = Rect::from_min_size(pos2(0., 460.), vec2(750., 35.));
+    set_mobile_context(
+        &f.ctx,
+        MobileContext {
+            touch_device: true,
+            duo: Some(Duo {
+                fold: Some(fold),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    rest(&mut f);
+    let first = first_game(&mut f);
+    assert!(first.top() >= fold.bottom());
+    pad_press(&mut f, Key::ArrowRight);
+    let next = first_game(&mut f);
+    assert!(
+        next.left() > first.right() && next.top() == first.top(),
+        "{first:?} to {next:?}"
+    );
+    pad_press(&mut f, Key::ArrowDown);
+    let below = first_game(&mut f);
+    assert!(below.left() == next.left() && below.top() > next.bottom());
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(first_game(&mut f), next);
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(at(&f), "home-all");
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(at(&f), "hero-play");
+}
+
+#[test]
+fn showcase_keeps_a_hidden_session_in_reach_even_when_it_is_alone() {
+    for alone in [false, true] {
+        let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+        let id = f.hosts.list[0].id;
+        let app = demo::FIRST_APP + 3;
+        if alone {
+            f.hosts.list.truncate(1);
+            let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+            library.games.retain(|g| g.app_id == app);
+            library.revision.push_str("-only");
+        }
+        f.l.hidden_games = crate::console::hide_keys(&f.l.library_sources(&f.hosts), id, app);
+        rest(&mut f);
+        let key = format!("continue:{id}:{app}");
+        assert_eq!(
+            f.drawn.iter().filter(|s| **s == shown(&f)).count(),
+            1,
+            "the hidden game keeps its cover"
+        );
+        focus(&mut f, "hero-play");
+        pad_press(&mut f, Key::ArrowDown);
+        assert_eq!(at(&f), key);
+        if !alone {
+            pad_press(&mut f, Key::ArrowRight);
+            assert_ne!(at(&f), key);
+            pad_press(&mut f, Key::ArrowLeft);
+            assert_eq!(at(&f), key);
+        }
+        pad_press(&mut f, Key::ArrowUp);
+        assert_eq!(at(&f), "hero-play");
+    }
+}
+
+#[test]
+fn showcase_view_replaces_the_favourites_strip() {
+    for layout in [HomeLayout::Grid, HomeLayout::List, HomeLayout::Rows] {
+        let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+        focus(&mut f, "home-favourites");
+        pad_press(&mut f, Key::Enter);
+        rest(&mut f);
+        let mut view = f.l.home_view();
+        view.layout = layout;
+        if layout == HomeLayout::Rows {
+            view.group = HomeGroup::Installation;
+        }
+        f.l.change_view(view, &mut Vec::new());
+        rest(&mut f);
+        assert!(part(&f, "home-favourites").is_none(), "{layout:?}");
+        let card = first_game(&mut f);
+        assert!(!at(&f).starts_with("favourite:"), "{}", at(&f));
+        if layout == HomeLayout::Rows {
+            assert!(
+                f.placed.iter().any(|(text, rect, _)| {
+                    !text.is_empty()
+                        && card.contains(rect.center())
+                        && rect.center().y > card.bottom() - 48.
+                }),
+                "missing caption {card:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn showcase_announces_the_game_before_the_actions_and_distinguishes_the_library() {
+    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+    f.ctx.enable_accesskit();
+    rest(&mut f);
+    let update = f.access.as_ref().unwrap();
+    let nodes: std::collections::HashMap<_, _> =
+        update.nodes.iter().map(|(id, node)| (*id, node)).collect();
+    let mut order = Vec::new();
+    let mut stack = vec![update.tree.as_ref().unwrap().root];
+    while let Some(id) = stack.pop() {
+        order.push(id);
+        stack.extend(nodes[&id].children().iter().rev().copied());
+    }
+    let id = |key: &str| Id::unique(key).accesskit_id();
+    let at = |key| order.iter().position(|node| *node == id(key)).unwrap();
+    assert!(at("hero-cover") < at("hero-play") && at("hero-play") < at("home-all"));
+    assert!(
+        nodes[&id("hero-cover")]
+            .label()
+            .unwrap()
+            .contains("Running on")
+    );
+    assert_eq!(nodes[&id("home-all")].label(), Some("All games"));
+    assert_eq!(nodes[&id("home-everything")].label(), Some("Open library"));
+}
+
+#[test]
+fn showcase_reuses_the_projection_when_walking_two_thousand_games() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    let pc = &mut f.hosts.list[0];
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    let mut game = library.games[0].clone();
+    game.running = false;
+    game.game_id = None;
+    for n in 0..2000 {
+        game.app_id = 5000 + n;
+        game.install_id = format!("sample-{n}");
+        game.title = format!("Sample {n}");
+        library.games.push(game.clone());
+    }
+    library.revision.push_str("-large");
+    rest(&mut f);
+    let original = f.l.strip_projection();
+    assert!(original.0 >= 2000);
+    first_game(&mut f);
+    for _ in 0..5 {
+        let before = at(&f);
+        pad_press(&mut f, Key::ArrowRight);
+        assert_ne!(before, at(&f));
+        assert_eq!(f.l.strip_projection(), original);
+    }
+    let mut view = f.l.home_view();
+    view.order = HomeOrder::Ascending;
+    f.l.change_view(view, &mut Vec::new());
+    rest(&mut f);
+    assert_ne!(f.l.strip_projection(), original);
 }

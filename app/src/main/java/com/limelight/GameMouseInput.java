@@ -317,6 +317,7 @@ final class GameMouseInput {
 
         // Ignore mouse input if we're not capturing from our input source
         if (!game.inputCaptureProvider.isCapturingActive()) {
+            if ((changedButtons & buttonState) != 0) game.controllersOnlyUsed();
             cancelNativePen();
             if (lastButtonState != 0) {
                 releaseMouseButtons();

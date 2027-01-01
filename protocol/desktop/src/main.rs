@@ -243,7 +243,7 @@ struct App {
     /// Optional OS system tray icon when Minimize to system tray is enabled.
     tray: tray::SystemTray,
     /// Launcher tactile UI soundscape & gamepad menu micro-rumble (strictly suspended during streams).
-    ui_feedback: ui_feedback::UiFeedbackPlayer,
+    ui_feedback: ui_feedback::LauncherFeedback,
     /// True once an explicit quit (`SDL_EVENT_QUIT` or tray Quit) was requested, bypassing hide-to-tray.
     quit_requested: bool,
     /// Under gamescope, hidden while a controller is in use outside streams.
@@ -350,9 +350,10 @@ struct App {
     /// CLI flags controlling MCP bridge auto-start and opt-in override without mutating settings.
     mcp_bridge_cli: cli::McpBridgeCli,
     /// Last synced MCP settings tuple for zero-allocation hot-path change detection.
-    mcp_settings_sig: (bool, bool, u32, u32, bool),
+    mcp_settings_sig: (bool, u32, u32),
     /// When `launcher.assist` was last read from the bridge.
     assist_viewed: Option<Instant>,
+    assist_title: Option<&'static str>,
     /// Events queued by iOS's `SDL_AppEvent` callback for the next `SDL_AppIterate` pass.
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pending_ios_events: Vec<queued_event::QueuedEvent>,
@@ -1439,15 +1440,16 @@ fn init_app_inner(
     let store_dir = store.dir().to_path_buf();
     let store_read_only = store.is_read_only();
     let mcp_settings_sig = (
-        settings.mcp_computer_use_enabled,
-        settings.mcp_require_session_approval,
-        settings.mcp_human_takeover_cooldown_ms,
-        settings.mcp_max_actions_per_sec,
-        settings.mcp_troubleshooting_enabled,
+        settings.mcp_allow_requests,
+        settings.assistant_safety.cooldown_ms,
+        settings.assistant_safety.rate,
     );
     let mut mcp_bridge = None;
     (_, launcher.mcp_bridge_status) =
         mcp_bridge::follow(&mut mcp_bridge, &settings, &mcp_bridge_cli, &waker);
+    if let (Some(bridge), Some(pin)) = (&mcp_bridge, &mut launcher.pin) {
+        bridge.watch_pin(pin);
+    }
     if let ui::McpBridgeStatus::Failed(error) = &launcher.mcp_bridge_status
         && mcp_bridge_cli.asks_for_bridge()
     {
@@ -1546,7 +1548,7 @@ fn init_app_inner(
         nav_repeat: nav_repeat::NavRepeat::default(),
         cli_disable_ui_gamepad,
         tray: tray::SystemTray::new(waker.clone()),
-        ui_feedback: ui_feedback::UiFeedbackPlayer::new(),
+        ui_feedback: ui_feedback::LauncherFeedback::default(),
         quit_requested: false,
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: None,
@@ -1611,6 +1613,7 @@ fn init_app_inner(
         mcp_bridge_cli,
         mcp_settings_sig,
         assist_viewed: None,
+        assist_title: None,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pending_ios_events: Vec::new(),
         #[cfg(target_os = "ios")]
@@ -1643,7 +1646,6 @@ impl App {
         self.sync_wake_relay();
         self.sync_tray();
         self.sync_mcp_bridge();
-        self.sync_assist();
         self.handle_tray_events();
         if self.store.failed_late() {
             self.save_failed();
@@ -1662,9 +1664,11 @@ impl App {
             self.stream_frame();
         } else {
             self.poll_mcp_bridge_idle();
+            self.sync_assist();
             self.launcher_frame();
         }
         self.open_play_step();
+        self.sync_assist_title();
     }
 }
 

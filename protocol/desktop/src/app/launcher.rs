@@ -2229,6 +2229,7 @@ impl App {
             || self.latency_bench.timing()
             || cfg!(feature = "demo-library");
         let gui_input_pending = self.gui.input_pending();
+        ui_feedback::window_visibility(&mut self.ui_feedback, shown_now);
         if !shown_now {
             if sdl_event || sc26_event || state_changed || busy_or_animating || gui_input_pending {
                 self.window_changed = true;
@@ -2393,6 +2394,9 @@ impl App {
         self.usb_ask(&hosts_view);
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
+        if self.streaming.is_none() && !self.stream_comes() {
+            self.pads.back_in_launcher();
+        }
         let launcher = &mut self.launcher;
         if self.open_play.run.is_none()
             && connecting.is_none()
@@ -2404,7 +2408,14 @@ impl App {
         {
             launcher.returned_to_launcher();
         }
-        let pads_view = self.pads.view();
+        let mut pads_view = self.pads.view();
+        if let Some((stream, _)) = &self.streaming {
+            pads_view.stream_players = Some(if stream.can_change_players() {
+                self.pads.player_rows()
+            } else {
+                Vec::new()
+            });
+        }
         let rumble_map = self.pads.rumble_support_map();
         if launcher.pad_rumble_support != rumble_map {
             launcher.pad_rumble_support = rumble_map;
@@ -2471,6 +2482,10 @@ impl App {
         let sounds_enabled =
             self.launcher.settings.ui_sounds && !launching_stream && !work_audio_suppresses;
         let feedback_batch = ui::feedback_hook::drain(&self.gui.ctx);
+        #[cfg(target_os = "ios")]
+        let sounds_enabled = sounds_enabled
+            && (!feedback_batch.iter().any(|item| item.sound.is_some())
+                || !ios_bridge::secondary_audio_silenced());
         let pad_rumble_ok = !self.launcher.settings.rumble_feel.is_off()
             && matches!(
                 self.launcher.input_source,

@@ -431,6 +431,8 @@ public final class NativeWorkstation {
         public final boolean windowEnd;
         /** The PC's owner wants Work in the size of the controlling device's screen. */
         public final boolean matchScreen;
+        /** An unused browser code lapses after an hour, however long the visit may last. */
+        public final boolean browserCodeExpiry;
 
         public Capabilities(Json.Obj raw) {
             this.securityKey = raw != null && raw.optBoolean("security_key", false);
@@ -444,6 +446,7 @@ public final class NativeWorkstation {
             this.desktopPresentation = raw != null && raw.optBoolean("desktop_presentation", false);
             this.windowEnd = raw != null && raw.optBoolean("window_end", false);
             this.matchScreen = raw != null && raw.optBoolean("match_screen", false);
+            this.browserCodeExpiry = raw != null && raw.optBoolean("browser_code_expiry", false);
         }
 
         public static Capabilities fromJson(Json.Obj json) {
@@ -453,7 +456,8 @@ public final class NativeWorkstation {
 
         public boolean isEmpty() {
             return !securityKey && !wheelInput && !penInput && !clipboardImage && !filesDownload && !fileCancel
-                    && !multiApp && !microphone && !desktopPresentation && !windowEnd;
+                    && !multiApp && !microphone && !desktopPresentation && !windowEnd
+                    && !browserCodeExpiry;
         }
     }
 

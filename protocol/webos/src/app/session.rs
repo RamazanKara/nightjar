@@ -379,6 +379,10 @@ impl<'a> App<'a> {
 
     /// Ends the stream; `quit` also closes the game. `message` explains why, if it wasn't asked.
     pub(super) fn end_stream(&mut self, quit: bool, message: Option<String>) {
+        self.finish_stream(quit, message, false);
+    }
+
+    fn finish_stream(&mut self, quit: bool, message: Option<String>, reconnecting: bool) {
         if self.running.is_none() {
             return;
         }
@@ -404,7 +408,7 @@ impl<'a> App<'a> {
         self.overlay.sample = None;
         self.overlay.poor = false;
         self.pads.stream_ended(self.sdl);
-        self.restore_pads();
+        self.restore_pad_settings(reconnecting);
         let uuid = running.uuid.clone();
         let app_name = running.app_name.clone();
         let mode = settings_line((
@@ -479,7 +483,7 @@ impl<'a> App<'a> {
         if let Some(running) = &self.running {
             running.rooted.reconnects();
         }
-        self.end_stream(false, None);
+        self.finish_stream(false, None, true);
     }
 
     pub(super) fn reconnect(&mut self) {

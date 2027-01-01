@@ -1069,7 +1069,7 @@
     <string name="ws_err_transfer_resume_failed">Nie udało się wznowić transferu pliku.</string>
     <string name="ws_browser_invite">Zaproś przeglądarkę</string>
     <string name="ws_browser_time">Dostęp z przeglądarki · pozostało %1$d min</string>
-    <string name="ws_browser_hint">Otwórz tę stronę na zaufanym urządzeniu. Jednorazowy kod umożliwia podgląd sesji przez maksymalnie godzinę. Sterowanie wymaga zgody na komputerze.</string>
+    <string name="ws_browser_hint">Otwórz tę stronę na zaufanym urządzeniu. Jednorazowy kod umożliwia podgląd sesji przez wybrany czas. Wpisz kod w ciągu godziny. Sterowanie wymaga zgody na komputerze.</string>
     <string name="ws_browser_create">Utwórz kod</string>
     <string name="ws_browser_copy">Kopiuj kod</string>
     <string name="ws_browser_show">Pokaż kod</string>
@@ -1225,4 +1225,15 @@
     <string name="stream_video_safe_after_crash">Ostatnio obraz się zatrzymał, więc ten strumień używa prostszego obrazu. Następny znów użyje Twoich ustawień.</string>
     <string name="wake_relay_no_path">Z tej sieci nie otwiera się bezpośrednia ścieżka do przekaźnika wybudzania (%1$s). Włącz w domu IPv6, jeśli dostawca je oferuje, albo spróbuj ponownie z innej sieci.</string>
     <string name="wake_relay_host_hard_to_reach">Urządzenia korzystające z danych komórkowych mogą nie połączyć się z tym przekaźnikiem przez Twój router. Może pomóc włączenie IPv6 w routerze.</string>
+    <string name="ws_browser_lapsed">Jeśli nikt nie wpisał kodu na czas, zakończ dostęp z przeglądarki i utwórz nowy kod.</string>
+    <string name="ws_browser_length">Czas dostępu</string>
+    <string name="ws_browser_1_hour">1 godzina</string>
+    <string name="ws_browser_4_hours">4 godziny</string>
+    <string name="ws_browser_8_hours">8 godzin</string>
+    <string name="ws_browser_1_day">1 dzień</string>
+    <string name="ws_browser_7_days">7 dni</string>
+    <string name="ws_browser_time_hours">Dostęp z przeglądarki · pozostało %1$d godz.</string>
+    <string name="ws_browser_time_hours_minutes">Dostęp z przeglądarki · pozostało %1$d godz. %2$d min</string>
+    <string name="ws_browser_time_days">Dostęp z przeglądarki · pozostało %1$d d</string>
+    <string name="ws_browser_time_days_hours">Dostęp z przeglądarki · pozostało %1$d d %2$d godz.</string>
 </resources>

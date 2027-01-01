@@ -1,4 +1,4 @@
-import contextlib, datetime, io, pathlib, runpy, subprocess, sys, unittest
+import base64, contextlib, datetime, io, pathlib, runpy, subprocess, sys, unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -70,6 +70,42 @@ class Logins(unittest.TestCase):
         # Every other run is refused whenever it was started.
         self.assertIn('login of 5', self.ask({1: (5, login(5, 'failure'))}, {}, signing_logins.refusal))
         self.assertIsNone(self.ask({1: (5, login(5))}, {}, lambda: signing_logins.refusal(77), 4))
+
+    def test_active_login_waits_for_a_definite_result_even_for_clearance(self):
+        for run in (None, 77):
+            with self.assertRaisesRegex(RuntimeError, 'in progress'):
+                self.ask({}, {9: (None, login(5, None) | {'active': True})}, lambda: signing_logins.refusal(run), 6)
+        self.assertIn('no result', self.ask({}, {9: (6, login(5, None))}, signing_logins.refusal))
+
+    def test_both_guards_are_required_and_the_cli_checks_its_turn(self):
+        import signing_turn
+        with patch.object(signing_logins, 'api') as api:
+            guards = ['signing_turn.py wait', 'signing_logins.py --turn']
+            for text in ['', *guards, ' '.join(guards)]:
+                api.return_value = [base64.b64encode(text.encode()).decode()]
+                self.assertEqual(signing_logins.coordinated(HERE, 'x', 'abc'), text == ' '.join(guards))
+        script = signing_logins.__file__
+        with (patch.object(sys, 'argv', [script, '--turn']), patch.object(signing_turn, 'check') as check,
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', ''))):
+            runpy.run_path(script, run_name='__main__')
+            check.assert_called_once_with()
+
+    def test_legacy_cli_sees_an_old_rerun_on_the_second_page(self):
+        import json
+        script = signing_logins.__file__
+        now = datetime.datetime.now(datetime.timezone.utc)
+        def run(command, **_):
+            if 'page=1' in command:
+                rows = [dict(status='completed', created=now.isoformat())] * 100
+            elif 'page=2' in command:
+                rows = [dict(status='in_progress', head_sha='old', created=(now - datetime.timedelta(days=26)).isoformat())]
+            else:
+                self.assertIn('?ref=old', command[4])
+                rows = ['']
+            return subprocess.CompletedProcess(command, 0, '\n'.join(map(json.dumps, rows)), '')
+        with (patch.object(sys, 'argv', [script, '--legacy-host']), patch.object(subprocess, 'run', run),
+              self.assertRaisesRegex(SystemExit, 'without the shared queue')):
+            runpy.run_path(script, run_name='__main__')
 
     def test_a_failure_counts_after_any_number_of_newer_runs(self):
         newer = {n: (100 + n / 1000,) for n in range(10, 260)}

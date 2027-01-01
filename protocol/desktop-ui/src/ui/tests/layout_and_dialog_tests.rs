@@ -1011,8 +1011,11 @@ fn settings_over_the_newest_pc_page_keeps_that_pcs_check_and_files() {
     f.l.files.page = Some(files::Page::new(
         second,
         files::tests::fake(true, true),
-        files::tests::native_answer().capabilities,
-        Ok(downloads.0.clone()),
+        Some(&files::tests::native_answer()),
+        {
+            let dir = downloads.0.clone();
+            move || Ok(dir)
+        },
         Arc::new(|| {}),
     ));
     f.l.trail.push((Screen::HostDetails(first), None));
@@ -2036,4 +2039,34 @@ fn a_double_click_on_delete_only_asks() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert_eq!(*clips.deleted.lock().unwrap(), ["clip-001"], "deleted once");
+}
+
+#[test]
+fn access_notice_screenshots_and_dialog_actions() {
+    crate::theme::own_palette();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut l = launcher(false, false);
+    l.go(Screen::Hosts);
+    let mut hosts =
+        Hosts::without_discovery(vec![record("Living room", true, false)], Arc::new(|| {}));
+    hosts.list[0].reach = Reach::Online;
+    let mut f = Frames::over(ctx, l, hosts);
+    let output = std::env::var_os("NIGHTJAR_SHOTS");
+    f.shots = output.is_some();
+    f.l.access_ended();
+    f.settle();
+    assert!(matches!(f.l.dialog, Dialog::Message { .. }));
+    assert!(f.drawn.iter().any(|text| text == "Access ended"));
+    assert!(f.drawn.iter().any(|text| text == "OK"));
+    assert!(
+        !f.drawn
+            .iter()
+            .any(|text| text == "Retry" || text == "Reconnect")
+    );
+    if let Some(dir) = output {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        f.shoot(&dir, "desktop-ended");
+    }
 }

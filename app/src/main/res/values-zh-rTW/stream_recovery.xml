@@ -15,4 +15,7 @@
     </plurals>
     <string name="stream_recovery_stopped">自動重新連線已停止。你的遊戲並未結束；請檢查連線後再試一次。</string>
     <string name="stream_recovery_unreachable">無法連線到電腦。</string>
+    <string name="device_access_title">存取已結束</string>
+    <string name="device_access_ending">請儲存遊戲。你對這部電腦的存取權將在 5 分鐘內到期。</string>
+    <string name="device_access_ended">你對這部電腦的存取權已到期。電腦擁有者可以重新授權。</string>
 </resources>

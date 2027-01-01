@@ -97,6 +97,10 @@ pub(super) fn curtain_words(words: nightjar_policy::launch_curtain::Words) -> &'
         "focusing" => tr("Focusing game"),
         "updating" => tr("{} is updating"),
         "updating_any" => tr("A launcher is updating"),
+        "steam_updating" => tr("Steam is updating this game first"),
+        "steam_waiting" => tr("Steam update queued"),
+        "steam_paused" => tr("Steam update paused"),
+        "downloaded" => tr("{} of {} done"),
         "sign_in" => tr("{} wants you to sign in"),
         "sign_in_any" => tr("A launcher wants you to sign in"),
         "waiting" => tr("{} is waiting for you"),
@@ -134,6 +138,12 @@ impl ConnectingView {
 }
 
 impl Launcher {
+    /// The owner can renew this pairing. Retrying the stream cannot renew it.
+    pub fn access_ended(&mut self) {
+        use nightjar_desktop_config::failure_text::{ACCESS_ENDED, ACCESS_ENDED_TITLE};
+        self.message(tr(ACCESS_ENDED_TITLE), tr(ACCESS_ENDED));
+    }
+
     /// A start failed before its first frame: the scene stays, with the card.
     pub fn start_failed(
         &mut self,
@@ -152,6 +162,10 @@ impl Launcher {
         settings: Option<String>,
         failure: Failure,
     ) {
+        if body == tr(nightjar_desktop_config::failure_text::ACCESS_ENDED) {
+            self.access_ended();
+            return;
+        }
         self.ask(Dialog::ConnectFailed {
             launch,
             failure,
@@ -280,7 +294,7 @@ impl Launcher {
         // A start under way takes precedence over a previous failure. Keep the PC and
         // game of the request, irrespective of changes to the library under the scene.
         if let Some(launch) = &view.connecting {
-            let picture = self.launch_picture(ui, view, launch);
+            let picture = self.launch_picture(ui, view, launch, commands);
             if Self::connecting_words(ui, launch, picture, self.reconnecting) || escape {
                 commands.push(Command::CancelConnect);
             }
@@ -317,7 +331,7 @@ impl Launcher {
                 settings: settings.as_deref(),
                 test,
             };
-            let picture = self.launch_picture(ui, view, launch);
+            let picture = self.launch_picture(ui, view, launch, commands);
             let first = std::mem::take(&mut self.focus_dialog);
             let action = page.draw(ui, picture, first);
             // A simultaneous Enter or pointer release must not retry a page dismissed with B.
@@ -346,9 +360,16 @@ impl Launcher {
         }
     }
 
-    /// The art of what starts, as its page and Home show it. Only what is here already: nothing is asked
-    /// of the PC for it while the stream starts.
-    fn launch_picture(&self, ui: &Ui, view: &View<'_>, launch: &ConnectingView) -> Picture {
+    /// The art of what starts, as its page and Home show it. Art given up for room is loaded again
+    /// here, from the disk: no other page asks for it while the scene is up. Nothing else is asked
+    /// of the PC while the stream starts.
+    fn launch_picture(
+        &self,
+        ui: &Ui,
+        view: &View<'_>,
+        launch: &ConnectingView,
+        commands: &mut Vec<Command>,
+    ) -> Picture {
         let Some(host) = view.hosts.get(launch.host_id) else {
             return Picture::Plain;
         };
@@ -356,8 +377,16 @@ impl Launcher {
         let game = host
             .library()
             .and_then(|l| l.games.iter().find(|g| g.app_id == app));
-        let asked = &mut Vec::new();
-        self.stage_picture(ui, view, host, app, launch.title(), game, asked)
+        let mut asked = Vec::new();
+        let picture = self.stage_picture(ui, view, host, app, launch.title(), game, &mut asked);
+        commands.extend(asked.into_iter().filter(|command| match command {
+            Command::RequestArt { app, .. } => host.art_dropped(*app),
+            Command::RequestHeroArt { app, .. } => {
+                matches!(host.hero_art.get(app), Some(Art::Dropped))
+            }
+            _ => false,
+        }));
+        picture
     }
 
     /// The settings this start used, where they can be changed: the game's own, else its PC's, else

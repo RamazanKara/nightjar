@@ -1,4 +1,4 @@
-//! Facet interface sounds and subtle SDL3 gamepad micro-rumble.
+//! Nightjar interface sounds and subtle SDL3 gamepad micro-rumble.
 //!
 //! Plays the seven cues of the chosen sound set (`nightjar_policy::ui_feedback_contract`) through one
 //! lazily-opened SDL3 playback device with six bound streams, which SDL3 mixes together. Focus
@@ -11,6 +11,13 @@
 //! destroyed immediately and all sounds and menu haptics stay strictly silent so the audio device
 //! and gamepad motors belong exclusively to the running game.
 
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+mod worker;
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+pub(crate) use worker::LauncherFeedback;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+pub(crate) type LauncherFeedback = UiFeedbackPlayer;
+
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -21,7 +28,7 @@ use sdl3_sys::everything::*;
 const SAMPLE_RATE_HZ: i32 = 48_000;
 /// Six voices may overlap; a seventh sound fades out and reuses the oldest one.
 const VOICES: usize = 6;
-/// The files are 48 kHz mono 16-bit PCM written by `client/design/sounds/design.py`: 44-byte header.
+/// The files are 48 kHz mono 16-bit PCM in `client/design/sounds`: 44-byte header.
 const WAV_HEADER_LEN: usize = 44;
 /// One turn of focus: playback speed and level change in dB, played in order.
 const FOCUS_TURNS: [(f32, f32); 4] = [(1.0, 0.0), (0.985, -1.0), (1.012, -0.4), (0.993, -1.4)];
@@ -62,57 +69,47 @@ pub(crate) fn work_audio_suppresses_interface_sounds(
 
 /// Select the pre-rendered cue on the launcher thread. The callback keeps this exact
 /// slice until its voice fades out, even when the player changes sets in the meantime.
-fn clip(set: nightjar_policy::plugin::Sounds, sound: Sound) -> &'static [u8] {
+fn clip(set: nightjar_policy::plugin::Sounds, sound: Sound, turn: usize) -> &'static [u8] {
     use nightjar_policy::plugin::Sounds;
+    macro_rules! wav {
+        ($name:expr) => {
+            include_bytes!(concat!("../../../design/sounds/", $name, ".wav")) as &[u8]
+        };
+    }
+    const FOCUS: [&[u8]; 4] = [
+        wav!("calm_focus_1"),
+        wav!("calm_focus_2"),
+        wav!("calm_focus_3"),
+        wav!("calm_focus_4"),
+    ];
     macro_rules! bank {
-        ($name:literal) => {
+        ($prefix:literal, $tick:expr) => {
             match sound {
-                Sound::Tick => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_focus.wav"))
-                        as &[u8]
-                }
-                Sound::Select => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_confirm.wav"))
-                }
-                Sound::Back => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_back.wav"))
-                }
-                Sound::Toggle => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_toggle.wav"))
-                }
-                Sound::Snap => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_snap.wav"))
-                }
-                Sound::Reject => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_reject.wav"))
-                }
-                Sound::Launch => {
-                    include_bytes!(concat!("../../../design/sounds/", $name, "_launch.wav"))
-                }
+                Sound::Tick => $tick,
+                Sound::Select => wav!(concat!($prefix, "confirm")),
+                Sound::Back => wav!(concat!($prefix, "back")),
+                Sound::Toggle => wav!(concat!($prefix, "toggle")),
+                Sound::Snap => wav!(concat!($prefix, "snap")),
+                Sound::Reject => wav!(concat!($prefix, "reject")),
+                Sound::Launch => wav!(concat!($prefix, "launch")),
             }
         };
     }
     match set {
-        Sounds::Glass => bank!("glass"),
-        Sounds::Arcade => bank!("arcade"),
-        Sounds::Wood => bank!("wood"),
-        Sounds::Facet => wav(sound),
+        Sounds::Calm => bank!("calm_", FOCUS[turn % FOCUS.len()]),
+        Sounds::Glass => bank!("glass_", wav!("glass_focus")),
+        Sounds::Arcade => bank!("arcade_", wav!("arcade_focus")),
+        Sounds::Wood => bank!("wood_", wav!("wood_focus")),
+        Sounds::Facet => bank!("", wav!("focus")),
     }
 }
 
+#[cfg(test)]
 fn wav(sound: Sound) -> &'static [u8] {
-    match sound {
-        Sound::Tick => include_bytes!("../../../design/sounds/focus.wav"),
-        Sound::Select => include_bytes!("../../../design/sounds/confirm.wav"),
-        Sound::Back => include_bytes!("../../../design/sounds/back.wav"),
-        Sound::Toggle => include_bytes!("../../../design/sounds/toggle.wav"),
-        Sound::Snap => include_bytes!("../../../design/sounds/snap.wav"),
-        Sound::Reject => include_bytes!("../../../design/sounds/reject.wav"),
-        Sound::Launch => include_bytes!("../../../design/sounds/launch.wav"),
-    }
+    clip(Default::default(), sound, 0)
 }
 
-/// The PCM payload of a sound, after the standard RIFF header written by `design.py`.
+/// The PCM payload after the standard RIFF header.
 #[cfg(test)]
 fn pcm(sound: Sound) -> &'static [u8] {
     wav(sound).get(WAV_HEADER_LEN..).unwrap_or(&[])
@@ -159,9 +156,9 @@ struct VoiceState {
 }
 
 impl VoiceState {
-    /// Queues `sound` as this voice's current sound. If another sound is still playing here, it
+    /// Queues `data` as this voice's current sound. If another sound is still playing here, it
     /// becomes a fade-out starting at its current position instead of being cut.
-    fn start(&mut self, sound: Sound, gain: f32, speed: f32, started: u64) {
+    fn start(&mut self, data: &'static [u8], gain: f32, speed: f32, started: u64) {
         if let Some(old) = self.current.take() {
             let remaining = (old.samples.len() / 2).saturating_sub(old.next_frame);
             if remaining > 0 {
@@ -176,9 +173,7 @@ impl VoiceState {
             }
         }
         self.current = Some(Playback {
-            samples: clip(crate::theme::sound_set(), sound)
-                .get(WAV_HEADER_LEN..)
-                .unwrap_or(&[]),
+            samples: data.get(WAV_HEADER_LEN..).unwrap_or(&[]),
             next_frame: 0,
             started,
             gain,
@@ -269,7 +264,14 @@ unsafe extern "C" fn voice_get_callback(
     }
 }
 
-/// Plays the committed Facet WAV files over up to six SDL3 streams on one lazily-opened device.
+/// Hidden and minimized windows skip rendering, so close audio before that early return.
+pub(crate) fn window_visibility(player: &mut LauncherFeedback, shown: bool) {
+    if !shown {
+        player.suspend_for_stream();
+    }
+}
+
+/// Plays the committed interface WAV files over up to six SDL3 streams on one lazily-opened device.
 pub(crate) struct UiFeedbackPlayer {
     device: SDL_AudioDeviceID,
     voices: Vec<Voice>,
@@ -313,7 +315,7 @@ impl UiFeedbackPlayer {
         let audio_ready = unsafe { SDL_WasInit(SDL_INIT_AUDIO) != 0 };
         for voice in self.voices.drain(..) {
             if !voice.stream.is_null() && audio_ready {
-                // SAFETY: owned bound stream, destroyed before `SDL_CloseAudioDevice` on the main
+                // SAFETY: owned bound stream, destroyed before `SDL_CloseAudioDevice` on the owning
                 // thread; the stream callback's state Arc outlives the stream.
                 unsafe {
                     let _ = SDL_ClearAudioStream(voice.stream);
@@ -332,12 +334,14 @@ impl UiFeedbackPlayer {
 
     /// Clears any transient audio-open retry cooldown after a stream ends or the app returns
     /// to the foreground so launcher feedback can reopen immediately on the next UI action.
+    #[cfg(any(test, target_os = "ios", target_os = "tvos"))]
     pub(crate) fn resume_after_stream(&mut self) {
         self.audio_retry_after = None;
     }
 
     /// Plays a frame's drained feedback batch. Strictly no-op and releases audio when
     /// `stream_active`; also releases the audio stream immediately when `!sounds_enabled`.
+    #[cfg(any(test, target_os = "ios", target_os = "tvos"))]
     pub(crate) fn play_batch(
         &mut self,
         items: &[Feedback],
@@ -364,7 +368,7 @@ impl UiFeedbackPlayer {
         let best_haptic = items.iter().filter_map(|f| f.haptic).max();
 
         if let Some(sound) = best_sound {
-            self.play_sound(sound);
+            self.play_sound(sound, crate::theme::sound_set());
         }
         if gamepad_rumble_allowed && let Some(haptic) = best_haptic {
             pulse_connected_gamepads(haptic);
@@ -389,7 +393,7 @@ impl UiFeedbackPlayer {
         if self.should_skip_open(now) {
             return false;
         }
-        // SAFETY: lazily initializing SDL audio on the main thread; macOS/iOS defer audio init
+        // SAFETY: lazily initializing SDL audio on the owning thread; macOS/iOS defer audio init
         // until needed so launching never grabs audio sessions prematurely.
         unsafe {
             if SDL_WasInit(SDL_INIT_AUDIO) == 0 && !SDL_InitSubSystem(SDL_INIT_AUDIO) {
@@ -417,7 +421,10 @@ impl UiFeedbackPlayer {
         };
         let mut voices = Vec::with_capacity(VOICES);
         for _ in 0..VOICES {
-            let state = Arc::new(Mutex::new(VoiceState::default()));
+            let state = Arc::new(Mutex::new(VoiceState {
+                current: None,
+                fades: Vec::with_capacity(2),
+            }));
             // SAFETY: `source_spec` is valid; destination format is set when bound to `device`.
             let stream = unsafe { SDL_CreateAudioStream(&source_spec, std::ptr::null()) };
             if stream.is_null() {
@@ -482,7 +489,7 @@ impl UiFeedbackPlayer {
             .unwrap_or(0)
     }
 
-    fn play_sound(&mut self, sound: Sound) {
+    fn play_sound(&mut self, sound: Sound, bank: nightjar_policy::plugin::Sounds) {
         if !self.open_device() {
             return;
         }
@@ -503,14 +510,15 @@ impl UiFeedbackPlayer {
         let state = Arc::clone(&voice.state);
         // Hold the stream lock across the voice update and SDL's gain/ratio change, matching the
         // audio thread's stream-then-voice lock order so a callback sees a whole transition.
-        // SAFETY: `stream` is live and owned by this player on the main thread.
+        // SAFETY: `stream` is live and owned by this player on its audio thread.
         let locked = unsafe { SDL_LockAudioStream(stream) };
         if !locked {
             return;
         }
         {
             let mut voice_state = state.lock().unwrap_or_else(|e| e.into_inner());
-            voice_state.start(sound, gain, speed, started);
+            let data = clip(bank, sound, self.focus_turn);
+            voice_state.start(data, gain, speed, started);
         }
         // SAFETY: stream lock is held on this thread; SDL's stream mutex is recursive.
         unsafe {
@@ -595,10 +603,10 @@ mod tests {
         use nightjar_policy::plugin::Sounds;
         for sound in ALL_SOUNDS {
             let original = wav(sound);
-            assert_eq!(clip(Sounds::Facet, sound), original);
+            assert_eq!(clip(Sounds::Calm, sound, 0), original);
             let mut seen = vec![original];
-            for bank in [Sounds::Glass, Sounds::Wood, Sounds::Arcade] {
-                let data = clip(bank, sound);
+            for bank in [Sounds::Facet, Sounds::Glass, Sounds::Wood, Sounds::Arcade] {
+                let data = clip(bank, sound, 0);
                 assert!(data.len() > WAV_HEADER_LEN + 1000);
                 assert_eq!(&data[8..40], &original[8..40]);
                 assert!(!seen.contains(&data));
@@ -607,9 +615,59 @@ mod tests {
         }
     }
 
+    #[test]
+    fn android_and_sdl_embed_the_same_immediate_cues() {
+        let android = include_str!("../../../app/src/main/java/com/limelight/ui/UiSoundscape.java");
+        let table = android
+            .split_once("int[] CALM = {")
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        let names = table
+            .split(',')
+            .map(|s| s.trim().strip_prefix("R.raw.").unwrap());
+        let cues = ALL_SOUNDS
+            .into_iter()
+            .map(|sound| (sound, 0))
+            .chain((1..4).map(|turn| (Sound::Tick, turn)));
+        let mut count = 0;
+        for (name, (sound, turn)) in names.zip(cues) {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../design/sounds")
+                .join(format!("{name}.wav"));
+            let data = clip(Default::default(), sound, turn);
+            assert_eq!(std::fs::read(path).unwrap(), data, "{name}");
+            assert_eq!(&data[8..40], &wav(Sound::Tick)[8..40], "{name}");
+            let samples = data[WAV_HEADER_LEN..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| i16::from_le_bytes(*pair).unsigned_abs());
+            let peak = samples.clone().max().unwrap();
+            assert!(
+                peak > 1000 && samples.take(144).any(|s| s >= peak / 16),
+                "{name} must reach −24 dB relative to peak within 3 ms"
+            );
+            assert!(data.ends_with(&[0, 0]), "{name} must fade to silence");
+            count += 1;
+        }
+        assert_eq!(count, 10);
+    }
+
+    #[test]
+    fn calm_focus_cycles_four_distinct_recordings() {
+        let turns = [0, 1, 2, 3, 4].map(|turn| clip(Default::default(), Sound::Tick, turn));
+        for i in 0..4 {
+            assert!(!turns[..i].contains(&turns[i]));
+        }
+        assert_eq!(turns[0], turns[4]);
+    }
+
     /// Serializes a test on SDL's dummy audio driver behind `TEST_LOCK`; the guard quits the
     /// subsystem and resets the driver hint after the test.
-    fn with_dummy_audio<T>(test: impl FnOnce() -> T) -> T {
+    pub(super) fn with_dummy_audio<T>(test: impl FnOnce() -> T) -> T {
         let _lock = crate::sdl::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -644,7 +702,7 @@ mod tests {
         test()
     }
 
-    fn batch(sound: Sound) -> [Feedback; 1] {
+    pub(super) fn batch(sound: Sound) -> [Feedback; 1] {
         [Feedback {
             haptic: None,
             sound: Some(sound),
@@ -658,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn every_sound_embeds_a_valid_48k_mono_16_bit_facet_wav_and_is_distinct() {
+    fn every_sound_embeds_a_valid_48k_mono_16_bit_calm_wav_and_is_distinct() {
         let mut shapes = Vec::new();
         for sound in ALL_SOUNDS {
             let wav = wav(sound);
@@ -698,7 +756,7 @@ mod tests {
     #[test]
     fn a_voice_plays_the_file_at_its_own_level() {
         let mut voice = VoiceState::default();
-        voice.start(Sound::Tick, 1.0, 1.0, 0);
+        voice.start(wav(Sound::Tick), 1.0, 1.0, 0);
         let expected = sound_frames(Sound::Tick);
         let mut out = vec![0i16; expected.len()];
         assert_eq!(voice.render(&mut out), expected.len());
@@ -717,12 +775,12 @@ mod tests {
         let new_pcm = sound_frames(new);
         let played = 100usize;
         let mut voice = VoiceState::default();
-        voice.start(old, 1.0, 1.0, 0);
+        voice.start(wav(old), 1.0, 1.0, 0);
         let mut intro = vec![0i16; played];
         assert_eq!(voice.render(&mut intro), played);
         assert_eq!(intro, old_pcm[..played]);
 
-        voice.start(new, 1.0, 1.0, 1);
+        voice.start(wav(new), 1.0, 1.0, 1);
         assert_eq!(voice.fades.len(), 1);
         assert_eq!(voice.fades[0].total, FADE_FRAMES);
         let mut out = vec![0i16; played + 1000];
@@ -893,6 +951,18 @@ mod tests {
                             .is_some_and(|current| current.started == turn as u64)
                     })
                     .expect("focus got a voice");
+                let expected = clip(Default::default(), Sound::Tick, turn);
+                assert_eq!(
+                    voice
+                        .state
+                        .lock()
+                        .unwrap()
+                        .current
+                        .as_ref()
+                        .unwrap()
+                        .samples,
+                    &expected[WAV_HEADER_LEN..]
+                );
                 let (speed, gain_db) = FOCUS_TURNS[turn % FOCUS_TURNS.len()];
                 let expected_gain = 10f32.powf(gain_db / 20.0);
                 // SAFETY: `voice.stream` is live and bound; getters lock the stream.

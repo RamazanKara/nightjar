@@ -2,9 +2,11 @@
 package com.limelight.workstation;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
+import android.preference.PreferenceManager;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,17 +20,26 @@ import androidx.core.view.ViewCompat;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.jni.NightjarUiPolicyJni;
+import com.limelight.ui.ChoiceButton;
 import com.limelight.utils.BrowserInviteClipboard;
 
 import java.util.Objects;
 
 /** The address never contains the code. Revealed text exists only in this visible panel. */
 final class WorkBrowserInviteView extends LinearLayout {
+    /** How long a visit may last, as last chosen on this device. */
+    static final String LENGTH_PREF = "work_browser_seconds";
+    /** The words for {@link NightjarUiPolicyJni#workBrowserChoices}. */
+    private static final int[] LENGTHS = {R.string.ws_browser_1_hour, R.string.ws_browser_4_hours,
+            R.string.ws_browser_8_hours, R.string.ws_browser_1_day, R.string.ws_browser_7_days};
     private final WorkHostState state;
     private final MaterialButton toggle;
     private final LinearLayout details;
     private final TextView address;
     private final TextView pendingView;
+    private final LinearLayout length;
+    private final MaterialButton[] lengths = new MaterialButton[LENGTHS.length];
+    private final TextView lapsed;
     private final MaterialButton issue;
     private final MaterialButton copy;
     private final MaterialButton reveal;
@@ -63,6 +74,25 @@ final class WorkBrowserInviteView extends LinearLayout {
         pendingView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         pendingView.setVisibility(GONE);
         WorkStyle.add(details, pendingView, R.dimen.nj_space_s);
+        length = WorkStyle.column(context);
+        length.addView(WorkStyle.text(context, context.getString(R.string.ws_browser_length)));
+        int[] choices = NightjarUiPolicyJni.workBrowserChoices(true);
+        for (int i = 0; i < LENGTHS.length; i++) {
+            int seconds = choices[i];
+            lengths[i] = WorkStyle.segment(context, context.getString(LENGTHS[i]));
+            lengths[i].setTag(seconds);
+            ((ChoiceButton) lengths[i]).announceChecked(lengths[i]::isSelected);
+            lengths[i].setOnClickListener(v -> {
+                // The only choice of an older PC leaves the remembered one alone.
+                if (seconds == chosenSeconds()) return;
+                PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(LENGTH_PREF, seconds).apply();
+                render();
+            });
+        }
+        WorkStyle.add(length, WorkStyle.buttons(context, lengths), R.dimen.nj_space_s);
+        WorkStyle.add(details, length, R.dimen.nj_space_m);
+        lapsed = WorkStyle.supporting(context, context.getString(R.string.ws_browser_lapsed));
+        WorkStyle.add(details, lapsed, R.dimen.nj_space_m);
         issue = action(R.string.ws_browser_create);
         copy = action(R.string.ws_browser_copy);
         reveal = action(R.string.ws_browser_show);
@@ -88,12 +118,12 @@ final class WorkBrowserInviteView extends LinearLayout {
             render();
         });
         issue.setOnClickListener(v -> {
-            if (canAct()) state.issueBrowserGrant(NightjarUiPolicyJni.workBrowserSeconds());
+            if (canAct()) state.issueBrowserGrant(chosenSeconds());
         });
         copy.setOnClickListener(v -> {
             WorkHostState.IssuedBrowserGrant grant = state.issuedBrowserGrant();
             WorkHostState.AttachmentIdentity identity = state.currentAttachmentIdentity();
-            if (canAct() && grant != null && identity != null) {
+            if (canAct() && grant != null && grant.codeRemainingMs() > 0 && identity != null) {
                 boolean copied = BrowserInviteClipboard.copy(context, grant.token);
                 if (copied) state.notifyLocalBrowserCodeCopied(identity);
                 Toast.makeText(context, copied ? R.string.ws_browser_copied
@@ -102,7 +132,7 @@ final class WorkBrowserInviteView extends LinearLayout {
         });
         reveal.setOnClickListener(v -> {
             WorkHostState.IssuedBrowserGrant grant = state.issuedBrowserGrant();
-            if (code.getVisibility() == VISIBLE || !canAct() || grant == null) {
+            if (code.getVisibility() == VISIBLE || !canAct() || grant == null || grant.codeRemainingMs() == 0) {
                 hideCode();
             } else {
                 code.setText(grant.token);
@@ -116,7 +146,7 @@ final class WorkBrowserInviteView extends LinearLayout {
                                 code.getLeft(), ((View) reveal.getParent()).getTop() + reveal.getTop(), code.getRight(), code.getBottom() + WorkStyle.dp(context, 12)), true);
                     }
                 });
-                postDelayed(mask, Math.min(30_000L, grant.remainingMs()));
+                postDelayed(mask, Math.min(30_000L, grant.codeRemainingMs()));
             }
         });
         revoke.setOnClickListener(v -> {
@@ -130,6 +160,30 @@ final class WorkBrowserInviteView extends LinearLayout {
 
     private MaterialButton action(int label) {
         return WorkStyle.button(getContext(), getContext().getString(label), false);
+    }
+
+    private int chosenSeconds() {
+        int saved = 0;
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
+        try {
+            saved = prefs.getInt(LENGTH_PREF, 0);
+        } catch (ClassCastException damaged) {
+            // The default below.
+        }
+        return NightjarUiPolicyJni.workBrowserSeconds(saved, state.browserCodesExpire());
+    }
+
+    private String timeLeft(long remainingMs) {
+        int[] left = NightjarUiPolicyJni.workBrowserTimeLeft(remainingMs);
+        int days = left[0], hours = left[1], minutes = left[2];
+        Context context = getContext();
+        if (days > 0) {
+            return hours == 0 ? context.getString(R.string.ws_browser_time_days, days)
+                    : context.getString(R.string.ws_browser_time_days_hours, days, hours);
+        }
+        if (hours == 0) return context.getString(R.string.ws_browser_time, minutes);
+        return minutes == 0 ? context.getString(R.string.ws_browser_time_hours, hours)
+                : context.getString(R.string.ws_browser_time_hours_minutes, hours, minutes);
     }
 
     private boolean canAct() {
@@ -150,7 +204,8 @@ final class WorkBrowserInviteView extends LinearLayout {
         address.setText(url);
         WorkHostState.IssuedBrowserGrant grant = state.issuedBrowserGrant();
         boolean pending = state.browserRequestPending();
-        if (!expanded || grant == null || pending) hideCode();
+        long codeRemaining = grant == null ? 0 : grant.codeRemainingMs();
+        if (!expanded || codeRemaining == 0 || pending) hideCode();
         if (current == null) {
             ViewCompat.setStateDescription(toggle, null);
             pendingView.setVisibility(GONE);
@@ -163,13 +218,24 @@ final class WorkBrowserInviteView extends LinearLayout {
             toggle.setText(R.string.ws_browser_invite);
         } else {
             long remaining = Math.max(1, grant.remainingMs());
-            toggle.setText(getContext().getString(R.string.ws_browser_time, (remaining + 59_999) / 60_000));
-            if (isAttachedToWindow()) postDelayed(tick, Math.min(60_000L, remaining));
+            toggle.setText(timeLeft(remaining));
+            long next = Math.min(60_000L, codeRemaining > 0 ? codeRemaining : remaining);
+            if (isAttachedToWindow()) postDelayed(tick, next);
         }
+        length.setVisibility(grant == null ? VISIBLE : GONE);
+        int chosen = chosenSeconds();
+        int offered = NightjarUiPolicyJni.workBrowserChoices(state.browserCodesExpire()).length;
+        for (int i = 0; i < lengths.length; i++) {
+            MaterialButton choice = lengths[i];
+            choice.setVisibility(i < offered ? VISIBLE : GONE);
+            choice.setSelected(choice.getTag().equals(chosen));
+            choice.setEnabled(!pending);
+        }
+        lapsed.setVisibility(grant != null && codeRemaining == 0 ? VISIBLE : GONE);
         issue.setVisibility(grant == null ? VISIBLE : GONE);
         issue.setEnabled(!pending);
-        copy.setVisibility(grant == null ? GONE : VISIBLE);
-        reveal.setVisibility(grant == null ? GONE : VISIBLE);
+        copy.setVisibility(codeRemaining == 0 ? GONE : VISIBLE);
+        reveal.setVisibility(codeRemaining == 0 ? GONE : VISIBLE);
         revoke.setVisibility(grant == null ? GONE : VISIBLE);
         copy.setEnabled(!pending);
         reveal.setEnabled(!pending);

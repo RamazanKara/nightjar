@@ -91,6 +91,18 @@ const CASES: [(&str, Look, Color32); 4] = [
 
 #[test]
 #[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn access_notice_screenshots() {
+    let size = vec2(1280.0, 720.0);
+    shoot("desktop-warning", size, Look::Night, GRAY, |ctx| {
+        toast(
+            ctx,
+            "Save your game. Access to this PC ends in 5 minutes or less.",
+        );
+    });
+}
+
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
 fn hud_overlay_screenshots() {
     let line = "DEMO · 120 fps · 4 ms · HEVC";
     let lines: Vec<(String, String)> = [

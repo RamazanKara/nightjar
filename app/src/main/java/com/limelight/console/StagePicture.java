@@ -86,7 +86,7 @@ final class StagePicture {
         com.limelight.ui.ArtFit.show(stage.coverImage(), cover.art);
         stage.coverText().setVisibility(android.view.View.GONE);
         stage.showCover(stage.plugin != null || cover.sharp);
-        if (stage.plugin != null && !stage.plugin.center) {
+        if (stage.plugin != null && !stage.plugin.ground()) {
             if (stage.plugin.wide && cover.wide != null) showWide(cover.wide);
             return;
         }
@@ -123,7 +123,7 @@ final class StagePicture {
         Subject game = now;
         CoverLoaders loaders = covers.get();
         if (game == null) return;
-        boolean fetchWide = artwork && (stage.plugin == null || stage.plugin.center || stage.plugin.wide);
+        boolean fetchWide = artwork && (stage.plugin == null || stage.plugin.ground() || stage.plugin.wide);
         ComputerDetails pc = hosts.apply(game.hostUuid);
         NvApp app = CoverLoaders.appOf(game.title, game.appId, game.source);
         ComputerDetails host = game.appId == 0 || loaders == null ? null : loaders.coverHost(pc, app, game.source);
@@ -145,7 +145,7 @@ final class StagePicture {
         Bitmap current = wide != null ? wide : cover;
         stage.launchArt = current == null ? null : new GameLaunchArt(game, current);
         stage.showCover(stage.plugin != null || wide == null && !wideMayCome);
-        if (stage.plugin != null && !stage.plugin.center) {
+        if (stage.plugin != null && !stage.plugin.ground()) {
             if (wide != null) showWide(wide);
             return;
         }

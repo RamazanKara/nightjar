@@ -3,11 +3,14 @@
 //! the contract's rate `Limiter` and its hard gate, so nothing answers while a stream is on screen.
 //!
 //! Emitted [`Feedback`] items are queued per frame and drained by the desktop host (`ui_feedback.rs`)
-//! to play synthesized UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble,
+//! to play UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble,
 //! or a touch of the iPhone's own motor while a finger works the launcher, outside streams.
 
 use egui::{Context, Id};
 use nightjar_policy::ui_feedback_contract::{Event, Feedback, Gate, Haptic, Limiter};
+
+/// One frame of feedback fits inline, including when drained on every arrow key.
+pub type Batch = smallvec::SmallVec<[Feedback; 16]>;
 
 #[derive(Clone, Debug)]
 struct Hook {
@@ -15,7 +18,7 @@ struct Hook {
     stream_active: bool,
     sounds_enabled: bool,
     last: Option<(Event, Feedback)>,
-    pending: Vec<Feedback>,
+    pending: Batch,
 }
 
 impl Default for Hook {
@@ -25,7 +28,7 @@ impl Default for Hook {
             stream_active: false,
             sounds_enabled: true,
             last: None,
-            pending: Vec::new(),
+            pending: Batch::new(),
         }
     }
 }
@@ -65,18 +68,18 @@ pub fn set_sounds_enabled(ctx: &Context, enabled: bool) {
 /// Reports `event` and returns what it answers with: [`Feedback::NONE`] while a stream is on
 /// screen, or when the same event was felt too recently.
 pub fn report(ctx: &Context, event: Event) -> Feedback {
-    queue(ctx, event, true)
+    queue(ctx, event, true, true)
 }
 
 /// Reports what a finger did that has no sound of its own: a phone answers it with a touch, and
 /// nothing else changes. Nothing with a controller, a mouse or keys.
 pub fn report_touch(ctx: &Context, event: Event) {
     if super::safe_area::mobile_context(ctx).finger {
-        queue(ctx, event, false);
+        queue(ctx, event, false, true);
     }
 }
 
-/// Reports the control a finger pressed in this pass, unless that already reported more than a focus
+/// Reports the control pressed in this pass, unless that already reported more than a focus
 /// move. Every control tells screen readers of its press, so this knows of a cover, a tab and a
 /// menu's row alike. A text field answers with its keyboard. Call it once all is drawn.
 pub fn report_taps(ctx: &Context) {
@@ -99,22 +102,29 @@ pub fn report_taps(ctx: &Context) {
         })
     });
     if let Some(event) = pressed {
-        report_touch(ctx, event);
+        // Cards and tabs may only announce their click to accessibility. Give
+        // those the same sound as a button, preserving finger-only haptics.
+        queue(
+            ctx,
+            event,
+            true,
+            super::safe_area::mobile_context(ctx).finger,
+        );
     }
 }
 
-fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
+fn queue(ctx: &Context, event: Event, heard: bool, haptics: bool) -> Feedback {
     let now_ms = (ctx.input(|i| i.time).max(0.0) * 1000.0) as u64;
     with(ctx, |hook| {
         let gate = Gate {
             stream_active: hook.stream_active,
-            haptics: true,
+            haptics,
             sounds: heard && hook.sounds_enabled,
         };
         let feedback = hook.limiter.feedback(event, gate, now_ms);
         if !feedback.is_none() {
             hook.last = Some((event, feedback));
-            if hook.pending.len() < 16 {
+            if hook.pending.len() < hook.pending.inline_size() {
                 hook.pending.push(feedback);
             }
         }
@@ -123,11 +133,11 @@ fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
 }
 
 /// Drains every feedback item emitted since the last call. Always empty while a stream is active.
-pub fn drain(ctx: &Context) -> Vec<Feedback> {
+pub fn drain(ctx: &Context) -> Batch {
     with(ctx, |hook| {
         if hook.stream_active {
             hook.pending.clear();
-            Vec::new()
+            Batch::new()
         } else {
             std::mem::take(&mut hook.pending)
         }
@@ -163,7 +173,7 @@ mod tests {
         assert_eq!(back.haptic, Some(Haptic::Click));
         assert_eq!(back.sound, Some(Sound::Back));
         assert_eq!(last(&ctx).map(|(event, _)| event), Some(Event::Back));
-        assert_eq!(drain(&ctx), vec![confirm, back]);
+        assert_eq!(drain(&ctx).as_slice(), &[confirm, back]);
         assert!(drain(&ctx).is_empty(), "drain clears pending queue");
 
         set_sounds_enabled(&ctx, false);
@@ -173,6 +183,17 @@ mod tests {
             toggle.sound, None,
             "sounds off when user disables ui_sounds"
         );
+    }
+
+    #[test]
+    fn a_burst_of_feedback_stays_bounded_and_inline() {
+        let ctx = Context::default();
+        for _ in 0..50 {
+            report(&ctx, Event::Confirm);
+        }
+        let batch = drain(&ctx);
+        assert_eq!(batch.len(), 16);
+        assert!(!batch.spilled());
     }
 
     #[test]

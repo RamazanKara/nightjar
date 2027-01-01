@@ -46,6 +46,13 @@ pub(super) fn synthetic_finger(touch: SDL_TouchID, native_pen: bool) -> bool {
         || (native_pen && touch == SDL_PEN_TOUCHID)
 }
 
+/// Whether the stream has the fingers on its picture: with the mouse and keyboard. An iPhone's or
+/// iPad's are also the on-screen controller and the taps, so there they stay in a co-op stream,
+/// which captures nothing; its PC leaves out what isn't a controller.
+pub(super) fn fingers_go_out(own_touch: bool, captured: bool, in_game: bool) -> bool {
+    captured || (own_touch && in_game)
+}
+
 /// The event filter and the main loop must agree on keys reserved for Nightjar.
 pub(super) fn remote_key(apple_tv: bool, which: SDL_KeyboardID) -> bool {
     apple_tv && which == SDL_KeyboardID(0)
@@ -554,6 +561,7 @@ impl Streaming {
                             if self.captured {
                                 self.set_capture(window, false);
                                 self.captured = true; // recapture on focus
+                                self.in_game = true;
                             }
                         },
                     );
@@ -582,7 +590,7 @@ impl Streaming {
                     let m = event.motion;
                     self.direct_motion.track_unfiltered_motion(m);
                     if (self.facts.touch || cfg!(target_os = "ios"))
-                        && self.captured
+                        && self.fingers_go_out()
                         && matches!(m.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID)
                     {
                         return;
@@ -668,7 +676,7 @@ impl Streaming {
                         return;
                     }
                     if (self.facts.touch || cfg!(target_os = "ios"))
-                        && self.captured
+                        && self.fingers_go_out()
                         && matches!(b.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID)
                     {
                         return;
@@ -683,10 +691,8 @@ impl Streaming {
                             && !self.virtual_keyboard_visible
                             && !self.radial_wheel_visible
                         {
-                            if self.facts.role == AppRole::RemoteMonitor {
-                                self.show_toast(tr(
-                                    "Remote Monitor is view-only. Use Desktop for mouse and keyboard.",
-                                ));
+                            if let Some(why) = self.no_input_hint() {
+                                self.show_toast(why);
                                 return;
                             }
                             // The first click only takes the pointer; the launch curtain's buttons
@@ -790,7 +796,7 @@ impl Streaming {
                 | SDL_EVENT_FINGER_UP
                 | SDL_EVENT_FINGER_CANCELED => {
                     // A tap opens the Control Center also where nothing goes to the PC.
-                    let goes_out = self.captured || self.touches_beside_keyboard();
+                    let goes_out = self.fingers_go_out() || self.touches_beside_keyboard();
                     if !self.focused || self.audio_only() || !(goes_out || finger_taps::OFFERED) {
                         return;
                     }
@@ -1371,12 +1377,19 @@ impl Streaming {
         self.send_absolute_position(self.pointer_map(window, renderer).reference(x, y));
     }
 
+    /// [`fingers_go_out`] for this device and now.
+    fn fingers_go_out(&self) -> bool {
+        let own_touch = cfg!(any(target_os = "ios", target_os = "tvos"));
+        fingers_go_out(own_touch, self.captured, self.in_game)
+    }
+
     /// Whether a finger beside the PC keyboard goes to the PC: the keyboard holds the mouse and the
     /// controller, but there is room for a finger next to it.
     fn touches_beside_keyboard(&self) -> bool {
         finger_taps::OFFERED
             && self.virtual_keyboard_visible
             && !self.menu_visible
+            && self.takes_input()
             && self.overlay_capture.pre_overlay_capture() == Some(true)
     }
 
@@ -1553,6 +1566,10 @@ impl Streaming {
                     self.exit = Some(Exit::User);
                     return;
                 }
+                Some(Action::Capture) if self.facts.controllers_only => {
+                    self.controllers_only_key(k.scancode);
+                    return;
+                }
                 Some(Action::Capture) => {
                     let on = !self.captured && !self.agent_approval_holds_cursor;
                     self.raise_all_keys_with_pad_mask(pads.active_mask());
@@ -1591,7 +1608,7 @@ impl Streaming {
                     // Where it cannot, as it always has.
                     self.absolute = !self.absolute;
                     self.pointer_starts_at_pc();
-                    let on = self.captured;
+                    let on = self.in_game;
                     self.set_capture(window, false);
                     self.set_capture(window, on);
                     self.show_toast(if self.absolute {
@@ -1682,6 +1699,7 @@ impl Streaming {
             if self.curtain_press(launch_curtain::key_press(k.scancode), pads) {
                 return;
             }
+            self.controllers_only_key(k.scancode);
         }
         let Some(KeyInput {
             code,
@@ -1728,6 +1746,19 @@ impl Streaming {
         self.session.input(|q| {
             let _ = q.send_keyboard(0x8000 | code, k.down, modifiers, flags);
         });
+    }
+
+    /// A key in a stream that takes only controllers, once a stream: a modifier may be the
+    /// device's own Alt+Tab, so it says nothing yet.
+    fn controllers_only_key(&mut self, scancode: SDL_Scancode) {
+        if self.facts.controllers_only
+            && !self.controllers_only_told
+            && !(SDL_SCANCODE_LCTRL..=SDL_SCANCODE_RGUI).contains(&scancode)
+            && let Some(why) = self.no_input_hint()
+        {
+            self.controllers_only_told = true;
+            self.show_toast(why);
+        }
     }
 
     /// Text from SDL text input: only what a touch keyboard typed goes to the PC, as UTF-8.

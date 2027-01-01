@@ -171,6 +171,10 @@ final class HomeStage {
         if (state != null) {
             view.setStatus(state, away ? R.attr.glassOffline : running ? R.attr.glassOk : R.attr.glassWarn);
             view.setFacts(facts(card, known, true), 0);
+        } else if (view.plugin != null && view.plugin.foot) {
+            // One quiet line: where it comes from, what it still needs, and how long it was played.
+            String played = playtime(context, card.playtimeMinutes());
+            view.setStatus(join(card.storeName(), missing, played == null ? null : context.getString(R.string.console_played_time, played)), 0);
         } else {
             view.setStatus(join(card.storeName(), missing != null ? missing : ShelfAdapter.CardHolder.whereOf(context, card)), 0);
             view.setFacts(facts(card, known, false), 0);

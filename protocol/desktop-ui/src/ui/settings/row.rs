@@ -113,7 +113,7 @@ pub(super) struct RowText<'a> {
 
 /// A row this wide or wider keeps its hint to hover and focus; a narrower one is a touch screen's
 /// or a small window's, where nothing hovers.
-const WIDE_FROM: f32 = 520.0;
+pub(super) const WIDE_FROM: f32 = 520.0;
 /// The least a drop-down takes; it is as wide as its value from there.
 const COMBO_MIN: f32 = 96.0;
 /// The least a name keeps beside its control before the control goes under it.
@@ -210,7 +210,8 @@ pub(super) fn settings_row(
         let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
         // A narrow row's hint always shows, as nothing hovers there. A scoped one says where its value
         // comes from instead.
-        let shows = !text.guide && (open || !(wide || scoped || text.quiet));
+        let shows =
+            !text.guide && !text.hint.is_empty() && (open || !(wide || scoped || text.quiet));
         let t = spring::animate(
             ui.ctx(),
             Id::unique(("settings-hint", label, scoped)),

@@ -143,6 +143,9 @@ fn verify_identity(server_id: &str, info: &ServerInfo) -> Result<(), String> {
     if server_id.is_empty() || info.unique_id != server_id {
         return Err(tr("A different PC answered at this address.").into());
     }
+    if info.access_ended() {
+        return Err(tr(failure_text::ACCESS_ENDED).into());
+    }
     if !info.paired {
         return Err(tr(NOT_PAIRED).into());
     }

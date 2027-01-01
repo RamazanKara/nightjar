@@ -101,7 +101,7 @@ final class HostCapsule {
         HomeModel.HostCard shown = named(model);
         final HomeModel.HostCard only = model.hosts.size() == 1 ? shown : null;
         PcPicker.own(capsule);
-        PcPicker.show(capsule, shown, v -> {
+        PcPicker.show(capsule, shown, only == null, v -> {
             if (only != null) showOptions(only);
             else showSheet();
         });

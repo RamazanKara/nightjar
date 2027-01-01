@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">Dosya aktarımı sürdürülemedi.</string>
     <string name="ws_browser_invite">Tarayıcı davet et</string>
     <string name="ws_browser_time">Tarayıcı erişimi · %1$d dk. kaldı</string>
-    <string name="ws_browser_hint">Bu sayfayı güvendiğiniz bir cihazda açın. Tek kullanımlık kodla oturumunuz bir saate kadar izlenebilir. Denetim için bilgisayarda onay gerekir.</string>
+    <string name="ws_browser_hint">Bu sayfayı güvendiğiniz bir cihazda açın. Tek kullanımlık kodla oturumunuz seçtiğiniz süre boyunca izlenebilir. Kodu bir saat içinde girin. Denetim için bilgisayarda onay gerekir.</string>
     <string name="ws_browser_create">Kod oluştur</string>
     <string name="ws_browser_copy">Kodu kopyala</string>
     <string name="ws_browser_show">Kodu göster</string>
@@ -1221,4 +1221,15 @@
     <string name="stream_video_safe_after_crash">Geçen sefer görüntü durduğu için bu yayın daha basit bir görüntü kullanıyor. Sonraki yayın yine sizin ayarlarınızı kullanacak.</string>
     <string name="wake_relay_no_path">Bu ağdan uyandırma rölenize (%1$s) doğrudan bir yol açılmıyor. Sağlayıcınız sunuyorsa evde IPv6’yı açın veya başka bir ağdan yeniden deneyin.</string>
     <string name="wake_relay_host_hard_to_reach">Mobil veri kullanan cihazlar yönlendiriciniz üzerinden bu röleye ulaşamayabilir. Yönlendiricide IPv6’yı açmak yardımcı olabilir.</string>
+    <string name="ws_browser_lapsed">Kodu zamanında kimse girmediyse tarayıcı erişimini sonlandırıp yeni bir kod oluşturun.</string>
+    <string name="ws_browser_length">Erişim süresi</string>
+    <string name="ws_browser_1_hour">1 saat</string>
+    <string name="ws_browser_4_hours">4 saat</string>
+    <string name="ws_browser_8_hours">8 saat</string>
+    <string name="ws_browser_1_day">1 gün</string>
+    <string name="ws_browser_7_days">7 gün</string>
+    <string name="ws_browser_time_hours">Tarayıcı erişimi · %1$d sa. kaldı</string>
+    <string name="ws_browser_time_hours_minutes">Tarayıcı erişimi · %1$d sa. %2$d dk. kaldı</string>
+    <string name="ws_browser_time_days">Tarayıcı erişimi · %1$d gün kaldı</string>
+    <string name="ws_browser_time_days_hours">Tarayıcı erişimi · %1$d gün %2$d sa. kaldı</string>
 </resources>

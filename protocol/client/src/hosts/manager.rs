@@ -14,7 +14,7 @@ use nightjar_policy::hosts::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::http::{ClientIdentity, ServerInfo};
+use crate::http::{ClientIdentity, HostStatus};
 use crate::stun::{
     MOONLIGHT_STUN_PORT, MOONLIGHT_STUN_SERVER, STUN_TIMEOUT, find_external_ipv4_cancellable,
 };
@@ -47,7 +47,7 @@ pub struct HostSnapshot {
     pub internet_path: Option<String>,
     pub needs_vpn_stun: bool,
     #[serde(skip)]
-    pub server_info: Option<ServerInfo>,
+    pub server_info: Option<HostStatus>,
 }
 
 impl HostSnapshot {

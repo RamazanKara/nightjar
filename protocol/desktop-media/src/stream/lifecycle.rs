@@ -36,7 +36,7 @@ impl Streaming {
         locked: bool,
     ) -> Self {
         let min_interval = display.refresh_interval_us().unwrap_or(0);
-        crate::sdl::alt_f4_to_host(true);
+        crate::sdl::alt_f4_to_host(facts.keeps_alt_f4());
         crate::sdl::keep_screen_awake(true);
         let slower_games =
             render::slower_games(connecting.pacing, connecting.settings.frame_pacing);
@@ -490,6 +490,7 @@ impl Streaming {
             exit: mic_refused.then(|| Exit::Ended(Some(trf(MSG_MIC_NOT_ACCEPTED, &[&facts_host])))),
             render_device_lost: false,
             toast: None,
+            toast_is_drop: false,
             network_lost: false,
             network_moved: false,
             retry_now: false,
@@ -518,6 +519,7 @@ impl Streaming {
             lateness: late_input::Lateness::default(),
             host_audio: Default::default(),
             spatial_sound,
+            access_ended: false,
             guests: guests::Guests::new(guests_changed),
             running_game,
             quick_suspend,
@@ -560,6 +562,7 @@ impl Streaming {
             microphone_busy: None,
             plan: connecting.plan,
             controllers_off: Default::default(),
+            controllers_only_told: false,
             export_statistics: false,
             export_problem_report: false,
             settings_after: None,
@@ -584,6 +587,7 @@ impl Streaming {
             taps_kept: finger_taps::system_keeps_taps(),
             touchpad: touchpad::Touchpad::default(),
             captured: false,
+            in_game: false,
             fullscreen: false,
             system_keys_toggled,
             lone_modifier: None,

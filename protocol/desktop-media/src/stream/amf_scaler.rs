@@ -4,10 +4,16 @@
 //! Ported from Moonlight V+ (qiin2333/moonlight-qt, `amfsession.cpp`): the same component, the
 //! same properties and the same submit, query and flush per picture.
 
+#[path = "../../../windows/amf_runtime.rs"]
+mod amf_runtime;
+
 use std::ffi::c_void;
+use std::os::windows::ffi::OsStringExt;
 use std::ptr;
 
+use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
 use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::core::{GUID, Interface};
 
 const OK: i32 = 0;
@@ -173,7 +179,7 @@ pub struct HqScaler {
     parameters: Parameters,
     /// The input texture's description, asked once for each texture of the decoder's pool.
     input_desc: super::direct::KeptDesc,
-    _library: libloading::Library,
+    _library: Library,
 }
 
 // SAFETY: AMF objects are used only from the thread that owns the scaler; moving it between
@@ -195,9 +201,21 @@ impl HqScaler {
         }
         // SAFETY: caller guarantees `device` is a live D3D11 device; AMF library/interfaces are used on this thread.
         unsafe {
-            let library = libloading::Library::new("amfrt64.dll")
-                .or_else(|_| libloading::Library::new("amfrtlt64.dll"))
+            // An absolute path also excludes a same-named DLL already loaded from elsewhere.
+            let mut directory = [0u16; 32768];
+            let len = GetSystemDirectoryW(Some(&mut directory)) as usize;
+            if len == 0 || len >= directory.len() {
+                return Err("cannot locate the Windows system directory".into());
+            }
+            let directory =
+                std::path::PathBuf::from(std::ffi::OsString::from_wide(&directory[..len]));
+            let system = |name: &str| {
+                Library::load_with_flags(directory.join(name), LOAD_LIBRARY_SEARCH_SYSTEM32)
+            };
+            let library = system("amfrt64.dll")
+                .or_else(|_| system("amfrtlt64.dll"))
                 .map_err(|e| format!("the AMF runtime (amfrt64.dll) is not installed: {e}"))?;
+            let (library, _) = amf_runtime::inspect(library, |line| eprintln!("nightjar: {line}"));
             let init = library
                 .get::<unsafe extern "C" fn(u64, *mut *mut c_void) -> i32>(b"AMFInit\0")
                 .map_err(|e| format!("the AMF runtime has no AMFInit: {e}"))?;
