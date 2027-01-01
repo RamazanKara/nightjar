@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Gdzie gra dźwięk</string>
+    <string name="summary_sound_destination">Wybierz, czy dźwięk gry gra na tym urządzeniu, na tym urządzeniu i komputerze, czy tylko na komputerze. Dotyczy następnego strumienia.</string>
+    <string name="sound_destination_this_device">To urządzenie</string>
+    <string name="sound_destination_both">Oba</string>
+    <string name="sound_destination_pc">Komputer</string>
+    <string name="sound_destination_muted">Wyciszony</string>
+    <string name="sound_destination_pc_required">Wymagany dźwięk na PC</string>
+    <string name="sound_destination_next_stream">Następny strumień</string>
+</resources>

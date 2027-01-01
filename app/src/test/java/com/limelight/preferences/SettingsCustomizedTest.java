@@ -95,7 +95,7 @@ public class SettingsCustomizedTest {
             assertEquals("each once, in the settings' order", Arrays.asList("search_result_controllers", "search_result_" + HOST_AUDIO,
                     "search_result_list_open_on_start"), keys(screen));
             Preference audio = page(screen).findPreference("search_result_" + HOST_AUDIO);
-            assertTrue("a switch says its value", audio.getSummary().toString().startsWith(app.getString(R.string.stream_enabled)));
+            assertEquals("sound choice says its value", app.getString(R.string.sound_destination_both), String.valueOf(audio.getSummary()));
 
             audio.getOnPreferenceClickListener().onPreferenceClick(audio);
             SettingsStructureTest.settle(screen);
@@ -235,7 +235,7 @@ public class SettingsCustomizedTest {
                     "audio_output_device", "checkbox_enable_audiofx", "checkbox_mute_on_focus_loss"};
             for (String key : playback) {
                 assertTrue(key, rows.findPreference(key).isEnabled());
-                assertTrue(key, rows.findPreference(key).getSummary().toString().contains(app.getString(R.string.title_checkbox_mute_audio)));
+                assertTrue(key, rows.findPreference(key).getSummary().toString().contains(app.getString(R.string.sound_destination_muted)));
             }
             for (String key : new String[] {HOST_AUDIO, "checkbox_enable_mic", "list_mic_input_device"}) {
                 assertTrue(key, rows.findPreference(key).isEnabled());
@@ -243,7 +243,7 @@ public class SettingsCustomizedTest {
             prefs.edit().putBoolean("checkbox_mute_audio", false).commit();
             for (String key : playback) {
                 assertTrue(key, rows.findPreference(key).isEnabled());
-                assertFalse(key, String.valueOf(rows.findPreference(key).getSummary()).contains(app.getString(R.string.title_checkbox_mute_audio)));
+                assertFalse(key, String.valueOf(rows.findPreference(key).getSummary()).contains(app.getString(R.string.sound_destination_muted)));
             }
             assertEquals("120", prefs.getString("list_sound_buffer", null));
         }
@@ -284,7 +284,7 @@ public class SettingsCustomizedTest {
         String motion = PreferenceConfiguration.GAMEPAD_MOTION_SENSORS_PREF_STRING;
         try (ActivityController<PcViewLifecycleTest.Library> library =
                      Robolectric.buildActivity(PcViewLifecycleTest.Library.class).setup()) {
-            assertTrue("PC library filled XML defaults", prefs.contains(HOST_AUDIO));
+            assertTrue("PC library filled XML defaults", prefs.contains("checkbox_spatial_sound"));
             assertFalse(prefs.contains(motion));
         }
         assertMotionNotCustomized(motion);

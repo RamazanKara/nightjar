@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "若要使用遊戲配置，請啟用 Steam 輸入，透過 Steam 啟動 Nightjar 並連接控制器。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar 無法切換 Steam 控制器配置。請確認 Steam 正在執行，且沒有其他串流正在使用該配置。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "若要使用遊戲的 Steam 配置，請啟用控制器，且一次只玩一個串流遊戲。"]
+["Where the sound plays", "聲音播放位置"]
+["Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.", "選擇遊戲聲音在此裝置、此裝置與電腦同時播放，或僅在電腦播放。將於下次串流時生效。"]
+["Next stream", "下次串流"]
+["PC audio required", "必須保留電腦聲音"]

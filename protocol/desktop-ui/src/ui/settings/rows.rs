@@ -219,6 +219,10 @@ pub(in crate::ui) fn value_text_for(
             s.roaming_metered,
         )))
         .to_owned(),
+        "play_audio_on_host" | "mute_audio" => tr(sound_destination_name(
+            SoundDestination::from_saved(s.play_audio_on_host, s.mute_audio),
+        ))
+        .to_owned(),
         "prefer_yuv444" => sharp_color_name(sharp_color(s)).to_owned(),
         "vrr" | "vrr_tear_free" => vrr_choice_name(vrr_choice(s)).to_owned(),
         "align_video_top" => video_position_name(s.align_video_top).to_owned(),
@@ -591,7 +595,6 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("mic_noise_suppression", "checkbox_mic_noise_suppression"),
     ("mic_auto_gain", "checkbox_mic_auto_gain"),
     ("mic_gain", "seekbar_mic_gain"),
-    ("mute_audio", "checkbox_mute_audio"),
     ("mute_on_focus_loss", "checkbox_mute_on_focus_loss"),
     ("audio_passthrough", "list_audio_passthrough_format"),
     // Streaming

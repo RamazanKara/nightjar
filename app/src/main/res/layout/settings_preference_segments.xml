@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A grouped row with a label, optional note, and a full-width segmented choice track. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:descendantFocusability="afterDescendants"
+    android:paddingStart="@dimen/settings_row_inset"
+    android:paddingEnd="@dimen/settings_row_inset"
+    android:paddingTop="@dimen/settings_line_padding"
+    android:paddingBottom="@dimen/settings_line_padding">
+    <TextView
+        android:id="@android:id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Nightjar.RowName"
+        android:textColor="@color/text_on_surface" />
+    <TextView
+        android:id="@android:id/summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/settings_line_gap"
+        android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
+        android:textColor="@color/text_on_surface_variant"
+        android:visibility="gone" />
+    <LinearLayout
+        android:id="@+id/segments_track"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/nj_space_s"
+        android:orientation="horizontal"
+        android:background="@drawable/work_track"
+        android:padding="2dp" />
+</LinearLayout>

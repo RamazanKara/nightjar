@@ -98,6 +98,81 @@ impl Roaming {
     }
 }
 
+/// "Where the sound plays": whether game sound plays on this device, on both this device and the
+/// PC, or only on the PC. Saved as "Keep PC audio playing" (desktop `play_audio_on_host`, Android
+/// `checkbox_host_audio`) and "Mute audio" (`mute_audio`, `checkbox_mute_audio`), so earlier
+/// versions and every saved layer (a PC's, a game's, a profile's) keep reading both switches.
+/// Saved silence (`(false, true)`) is preserved as [`Self::Muted`] until the player chooses one of
+/// the three destinations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundDestination {
+    /// Sound plays on this device only: `(false, false)`.
+    ThisDevice,
+    /// Sound plays on both this device and the PC: `(true, false)`.
+    Both,
+    /// Sound plays on the PC only (muted on this device): `(true, true)`.
+    Pc,
+    /// Earlier versions' saved silence (`(false, true)`), kept until changed.
+    Muted,
+}
+
+impl SoundDestination {
+    /// The three choices offered in the row, in display order.
+    pub const ALL: [Self; 3] = [Self::ThisDevice, Self::Both, Self::Pc];
+    /// The two choices offered on a TV without local mute (`webOS`).
+    pub const TV: [Self; 2] = [Self::ThisDevice, Self::Both];
+
+    /// Reads the saved pair `(play_audio_on_host, mute_audio)`.
+    pub fn from_saved(play_on_pc: bool, mute_device: bool) -> Self {
+        match (play_on_pc, mute_device) {
+            (false, false) => Self::ThisDevice,
+            (true, false) => Self::Both,
+            (true, true) => Self::Pc,
+            (false, true) => Self::Muted,
+        }
+    }
+
+    /// The two switches to save: `(play_audio_on_host, mute_audio)`.
+    pub fn to_saved(self) -> (bool, bool) {
+        match self {
+            Self::ThisDevice => (false, false),
+            Self::Both => (true, false),
+            Self::Pc => (true, true),
+            Self::Muted => (false, true),
+        }
+    }
+
+    /// Index in [`Self::ALL`], or `None` for preserved [`Self::Muted`].
+    pub fn segment_index(self) -> Option<usize> {
+        match self {
+            Self::ThisDevice => Some(0),
+            Self::Both => Some(1),
+            Self::Pc => Some(2),
+            Self::Muted => None,
+        }
+    }
+
+    /// Where sound actually plays when the PC forces PC audio (`play_audio_on_pc = true`).
+    pub fn with_host_requirement(self, host_forces_pc_audio: bool) -> Self {
+        if !host_forces_pc_audio {
+            return self;
+        }
+        match self {
+            Self::ThisDevice | Self::Both => Self::Both,
+            Self::Pc | Self::Muted => Self::Pc,
+        }
+    }
+
+    /// Resolves the saved pair after layering a profile's optional overrides over the main
+    /// settings, matching desktop and Android override semantics (`Some` wins, `None` inherits).
+    pub fn from_layers(
+        main: (bool, bool),
+        profile: (Option<bool>, Option<bool>),
+    ) -> Self {
+        Self::from_saved(profile.0.unwrap_or(main.0), profile.1.unwrap_or(main.1))
+    }
+}
+
 /// "Lower bitrate", the one adaptive bitrate setting: whether this stream's bitrate drops while
 /// the connection struggles, and from what. Saved as `lower_bitrate` (`pc`, `sooner`, `keep`) on
 /// both apps. Earlier versions saved it as three switches: "Lower bitrate when the network is busy"
@@ -328,5 +403,85 @@ mod tests {
             let (a, b) = choice.to_saved();
             assert_eq!(Roaming::from_saved(a, b), choice);
         }
+    }
+
+    #[test]
+    fn sound_destination_reads_all_four_saved_pairs_and_round_trips() {
+        assert_eq!(
+            SoundDestination::from_saved(false, false),
+            SoundDestination::ThisDevice
+        );
+        assert_eq!(
+            SoundDestination::from_saved(true, false),
+            SoundDestination::Both
+        );
+        assert_eq!(
+            SoundDestination::from_saved(true, true),
+            SoundDestination::Pc
+        );
+        assert_eq!(
+            SoundDestination::from_saved(false, true),
+            SoundDestination::Muted
+        );
+        for choice in [
+            SoundDestination::ThisDevice,
+            SoundDestination::Both,
+            SoundDestination::Pc,
+            SoundDestination::Muted,
+        ] {
+            let (pc, muted) = choice.to_saved();
+            assert_eq!(SoundDestination::from_saved(pc, muted), choice);
+        }
+        assert_eq!(SoundDestination::ThisDevice.segment_index(), Some(0));
+        assert_eq!(SoundDestination::Both.segment_index(), Some(1));
+        assert_eq!(SoundDestination::Pc.segment_index(), Some(2));
+        assert_eq!(SoundDestination::Muted.segment_index(), None);
+    }
+
+    #[test]
+    fn sound_destination_applies_profile_over_main_and_host_requirement() {
+        // Profile overrides only the field(s) it sets; main supplies the rest.
+        assert_eq!(
+            SoundDestination::from_layers((false, false), (Some(true), None)),
+            SoundDestination::Both
+        );
+        assert_eq!(
+            SoundDestination::from_layers((false, false), (None, Some(true))),
+            SoundDestination::Muted
+        );
+        assert_eq!(
+            SoundDestination::from_layers((true, true), (Some(false), None)),
+            SoundDestination::Muted
+        );
+        assert_eq!(
+            SoundDestination::from_layers((true, false), (Some(true), Some(true))),
+            SoundDestination::Pc
+        );
+        assert_eq!(
+            SoundDestination::from_layers((true, true), (None, None)),
+            SoundDestination::Pc
+        );
+
+        // When the PC forces PC audio, every choice includes the PC.
+        assert_eq!(
+            SoundDestination::ThisDevice.with_host_requirement(true),
+            SoundDestination::Both
+        );
+        assert_eq!(
+            SoundDestination::Both.with_host_requirement(true),
+            SoundDestination::Both
+        );
+        assert_eq!(
+            SoundDestination::Pc.with_host_requirement(true),
+            SoundDestination::Pc
+        );
+        assert_eq!(
+            SoundDestination::Muted.with_host_requirement(true),
+            SoundDestination::Pc
+        );
+        assert_eq!(
+            SoundDestination::ThisDevice.with_host_requirement(false),
+            SoundDestination::ThisDevice
+        );
     }
 }

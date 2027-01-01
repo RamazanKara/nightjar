@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Để dùng bố cục của trò chơi, hãy bật Steam Input, mở Nightjar qua Steam và kết nối tay cầm."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar không đổi được bố cục tay cầm Steam. Hãy kiểm tra xem Steam có đang chạy và có phiên phát nào khác đang dùng bố cục này không."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Để dùng bố cục Steam của trò chơi, hãy bật Tay cầm và chỉ chơi trong một phiên phát mỗi lần."]
+["Where the sound plays", "Nơi phát âm thanh"]
+["Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.", "Chọn phát âm thanh trò chơi trên thiết bị này, trên cả thiết bị này và PC, hoặc chỉ trên PC. Áp dụng cho luồng phát tiếp theo."]
+["Next stream", "Luồng phát tiếp theo"]
+["PC audio required", "Bắt buộc phát trên PC"]

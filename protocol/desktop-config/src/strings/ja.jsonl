@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "ゲームのレイアウトを使うには、Steam 入力を有効にして Steam から Nightjar を起動し、コントローラーを接続してください。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam のコントローラーレイアウトを切り替えられませんでした。Steam が起動していて、他の配信がレイアウトを使用していないことを確認してください。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "ゲームの Steam レイアウトを使うには、コントローラーを有効にし、同時に複数の配信を開かないでください。"]
+["Where the sound plays", "音声の再生先"]
+["Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.", "ゲームの音声をこのデバイス、このデバイスと PC の両方、または PC のみで再生するかを選びます。次のストリームから適用されます。"]
+["Next stream", "次のストリーム"]
+["PC audio required", "PC の音声再生が必須"]

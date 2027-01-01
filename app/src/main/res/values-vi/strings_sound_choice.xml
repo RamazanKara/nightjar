@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Nơi phát âm thanh</string>
+    <string name="summary_sound_destination">Chọn phát âm thanh trò chơi trên thiết bị này, trên cả thiết bị này và PC, hoặc chỉ trên PC. Áp dụng cho luồng phát tiếp theo.</string>
+    <string name="sound_destination_this_device">Thiết bị này</string>
+    <string name="sound_destination_both">Cả hai</string>
+    <string name="sound_destination_pc">PC</string>
+    <string name="sound_destination_muted">Đã tắt tiếng</string>
+    <string name="sound_destination_pc_required">Bắt buộc phát trên PC</string>
+    <string name="sound_destination_next_stream">Luồng phát tiếp theo</string>
+</resources>

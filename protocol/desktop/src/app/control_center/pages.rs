@@ -197,6 +197,10 @@ pub(super) struct Host<'a> {
     pub(super) split_action: &'a mut Option<ui::split_screen::CardAction>,
     /// What is plugged in here (`app::usb_plugged`).
     pub(super) usb: &'a crate::app::usb_plugged::OverStream,
+    /// Saved main sound destination for the next stream.
+    pub(super) saved_sound_destination: Option<nightjar_policy::choices::SoundDestination>,
+    /// Queued change to the main sound destination for the next stream.
+    pub(super) next_sound_destination: &'a mut Option<nightjar_policy::choices::SoundDestination>,
     /// The page to show from the next frame on.
     pub(super) next: Option<stream_menu::Page>,
     /// The module to turn to.
@@ -646,6 +650,15 @@ impl Host<'_> {
                     if volume > 0.0 && self.s.stream_muted() {
                         self.s.set_stream_muted(false);
                     }
+                }
+                let current = self.next_sound_destination.or(self.saved_sound_destination).unwrap_or_else(|| {
+                    nightjar_policy::choices::SoundDestination::from_saved(
+                        self.s.settings.play_audio_on_host,
+                        self.s.settings.mute_audio,
+                    )
+                });
+                if let Some(next) = draw_sound_destination(ui, current) {
+                    *self.next_sound_destination = Some(next);
                 }
             }
             Module::Clips => {
@@ -1644,6 +1657,32 @@ fn draw_stream_volume(ui: &mut egui::Ui, volume: &mut f32, muted: bool) -> bool 
     pct != before
 }
 
+/// Control Center's "Next stream" sound destination card (`This device` / `Both` / `The PC`).
+/// Changing it updates the saved switches for the next stream without affecting this one.
+fn draw_sound_destination(
+    ui: &mut egui::Ui,
+    current: nightjar_policy::choices::SoundDestination,
+) -> Option<nightjar_policy::choices::SoundDestination> {
+    use nightjar_policy::choices::SoundDestination;
+    let mut picked = None;
+    ui.add_space(cards::GAP);
+    menu_style::caption(ui, tr(strings::en("Next stream")));
+    cards::stacked(ui, tr(strings::en("Where the sound plays")), |ui, width| {
+        if current == SoundDestination::Muted {
+            menu_style::note(ui, tr(strings::en("Muted")));
+        }
+        let (choice, _) = ui::sound_destination_segments(
+            ui,
+            egui::Id::unique("control-center-sound-destination"),
+            current,
+            false,
+            width,
+        );
+        picked = choice.filter(|next| *next != current);
+    });
+    picked
+}
+
 /// The PC's monitors, the streamed one on the selected fill. The caller ensures
 /// `Feature::MonitorSwitch` and at least two eligible ones. Answers the one picked.
 fn draw_monitors(
@@ -1897,6 +1936,10 @@ mod control_center_80_shots {
                                 }
                                 Module::Audio => {
                                     let _ = draw_stream_volume(ui, &mut volume, false);
+                                    let _ = draw_sound_destination(
+                                        ui,
+                                        nightjar_policy::choices::SoundDestination::Both,
+                                    );
                                 }
                                 _ => {}
                             }

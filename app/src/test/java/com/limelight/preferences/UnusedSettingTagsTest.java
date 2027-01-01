@@ -170,7 +170,7 @@ public class UnusedSettingTagsTest {
         String key = PreferenceConfiguration.SOUND_BUFFER_PREF_STRING;
         assertNull(reason(key));
         prefs.edit().putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, true).commit();
-        assertEquals("Not used with Mute audio", reason(key));
+        assertEquals("Not used with Muted", reason(key));
         prefs.edit().putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false)
                 .putString(PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING, "ac3").commit();
         // Even a Dolby output cannot pass through an explicit AC3 request with 7.1 speakers.

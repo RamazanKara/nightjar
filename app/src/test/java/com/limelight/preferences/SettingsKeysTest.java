@@ -87,7 +87,7 @@ public class SettingsKeysTest {
             "checkbox_virtual_display",
             "checkbox_content_rate_frame_rate",
             "checkbox_back_opens_menu", "checkbox_back_as_guide",
-            "checkbox_system_keys_fullscreen_only", "checkbox_roaming_metered",
+            "checkbox_system_keys_fullscreen_only", "checkbox_roaming_metered", "checkbox_mute_audio",
             MouseModeChoice.PREF,
             com.limelight.console.HomeSettings.PREF_KEY));
     // Stored settings that are read outside PreferenceConfiguration.

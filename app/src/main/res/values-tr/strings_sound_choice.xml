@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_sound_destination">Sesin çalacağı yer</string>
+    <string name="summary_sound_destination">Oyun sesinin bu cihazda, hem bu cihazda hem bilgisayarda ya da yalnızca bilgisayarda çalacağını seçin. Bir sonraki yayında geçerlidir.</string>
+    <string name="sound_destination_this_device">Bu cihaz</string>
+    <string name="sound_destination_both">Her ikisi</string>
+    <string name="sound_destination_pc">Bilgisayar</string>
+    <string name="sound_destination_muted">Sessizde</string>
+    <string name="sound_destination_pc_required">Bilgisayar sesi gerekli</string>
+    <string name="sound_destination_next_stream">Sonraki yayın</string>
+</resources>

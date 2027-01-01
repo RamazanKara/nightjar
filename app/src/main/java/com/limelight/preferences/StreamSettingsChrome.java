@@ -378,7 +378,7 @@ final class StreamSettingsChrome {
     static void stylePreferences(PreferenceGroup group) {
         for (int i = 0; i < group.getPreferenceCount(); i++) {
             Preference preference = group.getPreference(i);
-            if (preference instanceof PresetPreference) continue;
+            if (preference instanceof PresetPreference || preference instanceof SegmentedChoicePreference) continue;
             if (preference instanceof PreferenceCategory) {
                 preference.setLayoutResource(headingLayout(preference.getTitle(), false));
             } else if (preference instanceof SeekBarPreference && !(preference instanceof BitrateSeekBarPreference)) {

@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Щоб використовувати розкладку гри, увімкніть Steam Input, запустіть Nightjar через Steam і під’єднайте контролер."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar не вдалося змінити розкладку контролера Steam. Перевірте, чи запущено Steam і чи не використовує розкладку інша трансляція."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Щоб використовувати розкладку Steam для гри, увімкніть контролери й грайте лише в одній трансляції одночасно."]
+["Where the sound plays", "Де лунає звук"]
+["Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.", "Виберіть, де лунає звук гри: на цьому пристрої, на цьому пристрої та ПК чи лише на ПК. Застосується до наступної трансляції."]
+["Next stream", "Наступна трансляція"]
+["PC audio required", "Потрібен звук на ПК"]

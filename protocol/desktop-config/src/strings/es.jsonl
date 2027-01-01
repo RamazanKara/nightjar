@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Para usar el diseño del juego, inicia Nightjar desde Steam con Steam Input activado y conecta un mando."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar no pudo cambiar el diseño de mando de Steam. Comprueba que Steam esté abierto y que ninguna otra transmisión esté usando el diseño."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Para usar el diseño de Steam del juego, activa Mandos y juega en una sola transmisión a la vez."]
+["Where the sound plays", "Dónde suena el audio"]
+["Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Applies to the next stream.", "Elige si el audio del juego suena en este dispositivo, en este dispositivo y el PC, o solo en el PC. Se aplica a la próxima transmisión."]
+["Next stream", "Próxima transmisión"]
+["PC audio required", "Audio en el PC obligatorio"]

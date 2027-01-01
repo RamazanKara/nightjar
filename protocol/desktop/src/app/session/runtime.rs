@@ -672,6 +672,16 @@ pub(super) fn save_stream_settings(
         discrete_changed = true;
     }
     let opacity = streaming.take_overlay_opacity_change();
+    // Where the sound plays for the next stream (Control Center -> Audio): saved to the main
+    // settings without altering the running stream.
+    if let Some(next) = overlay.next_sound_destination.take() {
+        (settings.play_audio_on_host, settings.mute_audio) = next.to_saved();
+        discrete_changed = true;
+    }
+    overlay.saved_sound_destination = Some(nightjar_policy::choices::SoundDestination::from_saved(
+        settings.play_audio_on_host,
+        settings.mute_audio,
+    ));
     // Keep my bitrate turned on or off in the stream menu: Lower bitrate's choice in the main
     // settings, stored as Settings stores Never or The PC decides.
     if let Some(keep) = streaming.take_keep_change() {

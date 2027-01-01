@@ -3898,11 +3898,11 @@ key = "checkbox_host_audio"
 search = ["no sound on pc", "mute pc", "pc speakers", "sound on both"]
 category = "category_audio_main"
 tier = "main"
-kind = "bool"
-xml_default = "false"
+kind = "action"
 scope = "layer"
 desktop_key = "play_audio_on_host"
-advice = "Enable to hear audio on the PC as well as Android."
+picker = { array = "@array/sound_destination_names", default_index = 0 }
+advice = "This device by default. Choose whether game sound plays on this device, on both this device and the PC, or only on the PC. Stored as the switches `checkbox_host_audio` and `checkbox_mute_audio`; saved silence shows Muted until changed. Temporary mute stays in the Control Center. Applies from the next stream."
 
 [[android_setting]]
 key = "checkbox_enable_mic"
@@ -4020,16 +4020,6 @@ xml_default = "auto"
 scope = "global"
 desktop_key = "audio_output_device"
 advice = "Choose which output plays stream audio on this device. Automatic follows Android while avoiding USB game-controller audio interfaces (such as DualSense or DS5Dongle) when TV/HDMI or speakers are available; pick TV / HDMI, Device speaker, Bluetooth, or USB audio to force one output."
-
-[[android_setting]]
-key = "checkbox_mute_audio"
-category = "category_audio_settings"
-tier = "more"
-kind = "bool"
-xml_default = "false"
-scope = "layer"
-desktop_key = "mute_audio"
-advice = "Enable to stream without sound on this device, for example while the PC plays it (see Keep PC audio playing) or the device sits in a quiet place. Audio passthrough is not asked for. Applies to the next stream."
 
 [[android_setting]]
 key = "checkbox_mute_on_focus_loss"
@@ -4981,7 +4971,6 @@ rust_type = "bool"
 default_expr = "false"
 scope = "layer"
 override_allowed = true
-android_key = "checkbox_mute_audio"
 
 [[desktop_setting]]
 key = "mute_on_focus_loss"

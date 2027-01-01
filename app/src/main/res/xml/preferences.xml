@@ -914,11 +914,10 @@
             android:title="@string/title_checkbox_spatial_sound"
             android:dialogMessage="@string/summary_checkbox_spatial_sound"
             android:defaultValue="false" />
-        <com.limelight.preferences.MaterialSwitchPreference
+        <com.limelight.preferences.SegmentedChoicePreference
             android:key="checkbox_host_audio"
-            android:title="@string/title_checkbox_host_audio"
-            android:dialogMessage="@string/hint_host_audio"
-            android:defaultValue="false" />
+            android:title="@string/title_sound_destination"
+            android:dialogMessage="@string/summary_sound_destination" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_enable_mic"
             android:title="@string/title_checkbox_enable_mic"
@@ -992,11 +991,6 @@
             android:entries="@array/sound_buffer_names"
             android:entryValues="@array/sound_buffer_values"
             android:defaultValue="auto" />
-        <com.limelight.preferences.MaterialSwitchPreference
-            android:key="checkbox_mute_audio"
-            android:title="@string/title_checkbox_mute_audio"
-            android:dialogMessage="@string/summary_checkbox_mute_audio"
-            android:defaultValue="false" />
         <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_mute_on_focus_loss"
             android:title="@string/title_checkbox_mute_on_focus_loss"
