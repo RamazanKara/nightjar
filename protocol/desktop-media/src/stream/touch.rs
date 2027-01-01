@@ -83,6 +83,13 @@ pub struct Touch {
     pub(super) taps: nightjar_policy::finger_taps::FingerTaps,
 }
 
+#[derive(Clone, Copy)]
+struct PendingPen {
+    action: u8,
+    timestamp: u64,
+    position: (f32, f32),
+}
+
 struct Pen {
     id: SDL_PenID,
     position: (f32, f32),
@@ -95,9 +102,13 @@ struct Pen {
     cached_tilt: (u16, u8),
     /// Barrel roll, degrees 0-359 clockwise, or `ROLL_UNKNOWN`.
     roll: u16,
+    in_proximity: bool,
     sent: bool,
     down: bool,
     pending_up: bool,
+    /// Pending batchable pen sample (`HOVER` or `MOVE`), flushed once all axis events of the
+    /// sample have been applied so the PC gets one complete packet per sample.
+    pending: Option<PendingPen>,
 }
 
 /// SDL's x and y tilt as Moonlight's tilt direction (degrees clockwise, the host's inverse of
@@ -106,12 +117,61 @@ fn tilt(tilt: [Option<f32>; 2]) -> (u16, u8) {
     let [Some(x), Some(y)] = tilt else {
         return (u16::MAX, u8::MAX);
     };
-    let (x, y) = (x.to_radians().tan(), y.to_radians().tan());
+    let tan_deg = |deg: f32| {
+        let rad = f64::from(deg.clamp(-90.0, 90.0)).to_radians();
+        let cos = rad.cos().max(0.0);
+        if cos == 0.0 {
+            rad.sin().signum() * f64::INFINITY
+        } else {
+            rad.sin() / cos
+        }
+    };
+    let (x, y) = (tan_deg(x), tan_deg(y));
     let rotation = (-x).atan2(y).to_degrees().rem_euclid(360.0).round() as u16 % 360;
     (
         rotation,
         x.hypot(y).atan().to_degrees().round().clamp(0.0, 90.0) as u8,
     )
+}
+
+/// Turns a pen event 180 degrees around the picture's centre (`(wf/2, hf/2)`), matching an
+/// upside-down iOS display: position, tilt axes and barrel roll all rotate with the picture.
+pub(super) fn flip_pen_event(event: &SDL_Event, wf: f32, hf: f32) -> SDL_Event {
+    let mut flipped = *event;
+    // SAFETY: union member selected by SDL event type.
+    unsafe {
+        match SDL_EventType(event.r#type) {
+            SDL_EVENT_PEN_MOTION => {
+                flipped.pmotion.x = wf - flipped.pmotion.x;
+                flipped.pmotion.y = hf - flipped.pmotion.y;
+            }
+            SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
+                flipped.ptouch.x = wf - flipped.ptouch.x;
+                flipped.ptouch.y = hf - flipped.ptouch.y;
+            }
+            SDL_EVENT_PEN_BUTTON_DOWN | SDL_EVENT_PEN_BUTTON_UP => {
+                flipped.pbutton.x = wf - flipped.pbutton.x;
+                flipped.pbutton.y = hf - flipped.pbutton.y;
+            }
+            SDL_EVENT_PEN_AXIS => {
+                flipped.paxis.x = wf - flipped.paxis.x;
+                flipped.paxis.y = hf - flipped.paxis.y;
+                if flipped.paxis.value.is_finite() {
+                    match flipped.paxis.axis {
+                        SDL_PEN_AXIS_XTILT | SDL_PEN_AXIS_YTILT => {
+                            flipped.paxis.value = -flipped.paxis.value;
+                        }
+                        SDL_PEN_AXIS_ROTATION => {
+                            flipped.paxis.value = (flipped.paxis.value + 180.0).rem_euclid(360.0);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    flipped
 }
 
 pub(super) fn position(x: f32, y: f32, rect: SDL_FRect, clamp: bool) -> Option<(f32, f32)> {
@@ -136,9 +196,11 @@ impl Pen {
             tilt: [None, None],
             cached_tilt: (u16::MAX, u8::MAX),
             roll: ROLL_UNKNOWN,
+            in_proximity: true,
             sent: false,
             down: false,
             pending_up: false,
+            pending: None,
         }
     }
 
@@ -171,13 +233,16 @@ impl Pen {
             )
             .is_ok();
         if ok {
-            self.sent = true;
-            if matches!(
-                event,
-                touch_event::UP | touch_event::CANCEL | touch_event::HOVER_LEAVE
-            ) {
+            if event == touch_event::HOVER_LEAVE {
+                self.sent = false;
                 self.down = false;
                 self.pending_up = false;
+            } else {
+                self.sent = true;
+                if matches!(event, touch_event::UP | touch_event::CANCEL) {
+                    self.down = false;
+                    self.pending_up = false;
+                }
             }
         }
         ok
@@ -188,6 +253,41 @@ impl Touch {
     /// What the next finger events' contact measures, in window points; `None` while not known.
     pub fn set_contact(&mut self, across: Option<f32>) {
         self.contact = across.filter(|a| a.is_finite() && *a > 0.0);
+    }
+
+    /// Whether a pen stroke is currently touching down on the stream picture.
+    pub fn pen_down(&self) -> bool {
+        self.pen.as_ref().is_some_and(|p| p.down)
+    }
+
+    /// Whether a coalesced pen hover/move sample is waiting to be sent.
+    pub fn has_pending_pen(&self) -> bool {
+        self.pen.as_ref().is_some_and(|p| p.pending.is_some())
+    }
+
+    /// Sends any pending coalesced pen sample once all axis events for the current drain pass
+    /// have been folded in.
+    pub fn flush_pen(&mut self, queue: &mut InputQueue) {
+        self.flush_pending_ends(queue);
+        if let Some(pen) = self.pen.as_mut()
+            && let Some(pending) = pen.pending.take()
+        {
+            let _ = pen.send(pending.action, queue);
+        }
+    }
+
+    /// Ends a hovering pen on the PC (for example when the Pencil moves over the shortcut panel),
+    /// without disturbing an active stroke that started on the canvas.
+    pub fn leave_hover(&mut self, queue: &mut InputQueue) {
+        self.flush_pending_ends(queue);
+        if let Some(pen) = self.pen.as_mut()
+            && !pen.down
+        {
+            pen.pending = None;
+            if pen.sent {
+                let _ = pen.send(touch_event::HOVER_LEAVE, queue);
+            }
+        }
     }
 
     fn flush_pending_cancel_all(&mut self, queue: &mut InputQueue) {
@@ -248,12 +348,15 @@ impl Touch {
 
     pub fn release(&mut self, queue: &mut InputQueue) {
         self.release_fingers(queue);
-        if let Some(mut pen) = self.pen.take()
-            && (pen.sent || pen.down)
-        {
-            pen.state = SDL_PenInputFlags(0);
-            let _ = pen.send(touch_event::CANCEL, queue);
-            let _ = pen.send(touch_event::HOVER_LEAVE, queue);
+        if let Some(mut pen) = self.pen.take() {
+            pen.pending = None;
+            if pen.sent || pen.down {
+                pen.state = SDL_PenInputFlags(0);
+                if pen.down || pen.pending_up {
+                    let _ = pen.send(touch_event::CANCEL, queue);
+                }
+                let _ = pen.send(touch_event::HOVER_LEAVE, queue);
+            }
         }
     }
 
@@ -341,13 +444,12 @@ impl Touch {
                 return;
             }
             if kind == SDL_EVENT_PEN_PROXIMITY_OUT {
-                if self
-                    .pen
-                    .as_ref()
-                    .is_some_and(|p| p.id == event.pproximity.which)
-                    && let Some(mut pen) = self.pen.take()
+                if let Some(pen) = self.pen.as_mut()
+                    && pen.id == event.pproximity.which
                 {
+                    pen.pending = None;
                     pen.state = SDL_PenInputFlags(0);
+                    pen.in_proximity = false;
                     if pen.sent || pen.down {
                         if pen.down || pen.pending_up {
                             let _ = pen.send(touch_event::CANCEL, queue);
@@ -357,53 +459,87 @@ impl Touch {
                 }
                 return;
             }
-            let (id, state, x, y) = match kind {
+            let (id, state, x, y, timestamp) = match kind {
                 SDL_EVENT_PEN_MOTION => {
                     let e = event.pmotion;
-                    (e.which, e.pen_state, e.x, e.y)
+                    (e.which, e.pen_state, e.x, e.y, e.timestamp)
                 }
                 SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
                     let e = event.ptouch;
-                    (e.which, e.pen_state, e.x, e.y)
+                    (e.which, e.pen_state, e.x, e.y, e.timestamp)
                 }
                 SDL_EVENT_PEN_BUTTON_DOWN | SDL_EVENT_PEN_BUTTON_UP => {
                     let e = event.pbutton;
-                    (e.which, e.pen_state, e.x, e.y)
+                    (e.which, e.pen_state, e.x, e.y, e.timestamp)
                 }
                 SDL_EVENT_PEN_AXIS => {
                     let e = event.paxis;
-                    (e.which, e.pen_state, e.x, e.y)
+                    (e.which, e.pen_state, e.x, e.y, e.timestamp)
                 }
                 _ => return,
             };
+            if self
+                .pen
+                .as_ref()
+                .is_some_and(|p| p.id != id && !p.in_proximity && !p.sent && !p.down)
+            {
+                self.pen = None;
+            }
             let pen = self.pen.get_or_insert_with(|| Pen::new(id));
             // The wire carries one pen; a second tablet must not release the first pen's stroke.
             if pen.id != id {
                 return;
             }
-            if kind == SDL_EVENT_PEN_AXIS && event.paxis.value.is_finite() {
+            pen.in_proximity = true;
+            // Flush any pending sample before applying an event from a newer sample or a
+            // discrete transition (press, release, button). Pre-press axes at the same spot
+            // and timestamp fold straight into DOWN without emitting a redundant HOVER first.
+            if let Some(pending) = pen.pending {
+                let next_pos = position(x * density, y * density, rect, pen.down);
+                let same_sample_axis = kind == SDL_EVENT_PEN_AXIS && timestamp == pending.timestamp;
+                let same_press_hover = kind == SDL_EVENT_PEN_DOWN
+                    && pending.action == touch_event::HOVER
+                    && timestamp == pending.timestamp
+                    && next_pos == Some(pending.position);
+                if same_press_hover {
+                    pen.pending = None;
+                } else if !same_sample_axis {
+                    pen.pending = None;
+                    let _ = pen.send(pending.action, queue);
+                }
+            }
+            if kind == SDL_EVENT_PEN_AXIS {
                 let value = event.paxis.value;
                 match event.paxis.axis {
-                    SDL_PEN_AXIS_PRESSURE => pen.pressure = value.clamp(0.0, 1.0),
-                    SDL_PEN_AXIS_DISTANCE => pen.distance = value.clamp(0.0, 1.0),
+                    SDL_PEN_AXIS_PRESSURE if value.is_finite() => {
+                        pen.pressure = value.clamp(0.0, 1.0)
+                    }
+                    SDL_PEN_AXIS_DISTANCE if value.is_finite() => {
+                        pen.distance = value.clamp(0.0, 1.0)
+                    }
                     SDL_PEN_AXIS_XTILT => {
-                        pen.tilt[0] = Some(value.clamp(-90.0, 90.0));
+                        pen.tilt[0] = value.is_finite().then(|| value.clamp(-90.0, 90.0));
                         pen.cached_tilt = tilt(pen.tilt);
                     }
                     SDL_PEN_AXIS_YTILT => {
-                        pen.tilt[1] = Some(value.clamp(-90.0, 90.0));
+                        pen.tilt[1] = value.is_finite().then(|| value.clamp(-90.0, 90.0));
                         pen.cached_tilt = tilt(pen.tilt);
                     }
                     // SDL's rotation is the barrel roll, -180 to 180 clockwise from up.
                     SDL_PEN_AXIS_ROTATION => {
-                        pen.roll = value.rem_euclid(360.0).round() as u16 % 360
+                        pen.roll = if value.is_finite() {
+                            value.rem_euclid(360.0).round() as u16 % 360
+                        } else {
+                            ROLL_UNKNOWN
+                        };
                     }
                     _ => return,
                 }
             }
             let Some(position) = position(x * density, y * density, rect, pen.down) else {
-                if pen.sent && pen.send(touch_event::HOVER_LEAVE, queue) {
-                    pen.sent = false;
+                pen.pending = None;
+                if pen.sent {
+                    let _ = pen.send(touch_event::HOVER_LEAVE, queue);
                 }
                 return;
             };
@@ -424,12 +560,19 @@ impl Touch {
                     return;
                 }
                 SDL_EVENT_PEN_UP => return,
-                SDL_EVENT_PEN_BUTTON_DOWN | SDL_EVENT_PEN_BUTTON_UP => touch_event::BUTTON_ONLY,
+                SDL_EVENT_PEN_BUTTON_DOWN | SDL_EVENT_PEN_BUTTON_UP => {
+                    let _ = pen.send(touch_event::BUTTON_ONLY, queue);
+                    return;
+                }
                 _ if pen.down => touch_event::MOVE,
                 _ if state & SDL_PEN_INPUT_DOWN != SDL_PenInputFlags(0) => return,
                 _ => touch_event::HOVER,
             };
-            let _ = pen.send(action, queue);
+            pen.pending = Some(PendingPen {
+                action,
+                timestamp,
+                position,
+            });
         }
     }
 }
@@ -656,6 +799,7 @@ mod tests {
                     &mut q,
                 );
             }
+            touch.flush_pen(&mut q);
             let mut packets = Vec::new();
             q.drain(std::time::Instant::now(), false, &mut packets);
             packets.pop().unwrap().data
@@ -912,5 +1056,504 @@ mod tests {
             .filter(|p| p.data.get(8) == Some(&touch_event::CANCEL_ALL))
             .count();
         assert_eq!(cancel_count, 1, "retried release must emit CANCEL_ALL once");
+    }
+
+    /// Host-side inverse of Moonlight's `(rotation, tilt)` used by both Windows and Linux hosts.
+    fn host_tilt_axes(rotation: u16, angle: u8) -> (i32, i32) {
+        let r = f64::from(rotation).to_radians();
+        let t = f64::from(angle.min(90)).to_radians();
+        let up = t.cos().max(0.0);
+        let along = |side: f64| (side * t.sin()).atan2(up).to_degrees().round() as i32;
+        (along((-r).sin()), along((-r).cos()))
+    }
+
+    fn decode_pen_wire(data: &[u8]) -> (u8, f32, f32, f32, u16, u8, u16) {
+        let (pen, roll) = if let Some(rolled) = rubylight_protocol::pen::PenBarrelRoll::decode(data)
+        {
+            (*rolled.pen(), rolled.roll())
+        } else {
+            assert_eq!(data.len(), rubylight_protocol::pen::PEN_BYTES);
+            let mut pen = [0u8; rubylight_protocol::pen::PEN_BYTES];
+            pen.copy_from_slice(data);
+            (pen, ROLL_UNKNOWN)
+        };
+        let event = pen[8];
+        let x = f32::from_le_bytes(pen[12..16].try_into().unwrap());
+        let y = f32::from_le_bytes(pen[16..20].try_into().unwrap());
+        let pressure = f32::from_le_bytes(pen[20..24].try_into().unwrap());
+        let rotation = u16::from_le_bytes([pen[24], pen[25]]);
+        let tilt = pen[26];
+        (event, x, y, pressure, rotation, tilt, roll)
+    }
+
+    #[test]
+    fn pencil_tilt_round_trips_upright_flat_eight_directions_and_right_hand_hold() {
+        // Upright: (0, 0) -> tilt 0 -> host (0, 0).
+        let (rot, angle) = tilt([Some(0.0), Some(0.0)]);
+        assert_eq!(angle, 0);
+        assert_eq!(host_tilt_axes(rot, angle), (0, 0));
+
+        // Flat (90 deg lean) in all 8 compass directions: f32 tan(90 deg) used to flip sign!
+        let flat_cases = [
+            (90.0_f32, 0.0_f32, 270u16, (90, 0)),
+            (90.0, 90.0, 315, (90, 90)),
+            (0.0, 90.0, 0, (0, 90)),
+            (-90.0, 90.0, 45, (-90, 90)),
+            (-90.0, 0.0, 90, (-90, 0)),
+            (-90.0, -90.0, 135, (-90, -90)),
+            (0.0, -90.0, 180, (0, -90)),
+            (90.0, -90.0, 225, (90, -90)),
+        ];
+        for (xt, yt, want_rot, want_host) in flat_cases {
+            let (rot, angle) = tilt([Some(xt), Some(yt)]);
+            assert_eq!((rot, angle), (want_rot, 90), "flat ({xt}, {yt})");
+            assert_eq!(host_tilt_axes(rot, angle), want_host, "host flat ({xt}, {yt})");
+        }
+
+        // 45 deg lean in all 8 directions (diagonals are atan(cos 45) = 35.264 deg).
+        let d = 35.2644_f32;
+        let mid_cases = [
+            (45.0, 0.0, 270u16, (45, 0)),
+            (d, d, 315, (35, 35)),
+            (0.0, 45.0, 0, (0, 45)),
+            (-d, d, 45, (-35, 35)),
+            (-45.0, 0.0, 90, (-45, 0)),
+            (-d, -d, 135, (-35, -35)),
+            (0.0, -45.0, 180, (0, -45)),
+            (d, -d, 225, (35, -35)),
+        ];
+        for (xt, yt, want_rot, want_host) in mid_cases {
+            let (rot, angle) = tilt([Some(xt), Some(yt)]);
+            assert_eq!((rot, angle), (want_rot, 45), "mid ({xt}, {yt})");
+            let (hx, hy) = host_tilt_axes(rot, angle);
+            assert!(
+                (hx - want_host.0).abs() <= 1 && (hy - want_host.1).abs() <= 1,
+                "host mid ({xt}, {yt}): got ({hx}, {hy}) want {want_host:?}"
+            );
+        }
+
+        // Typical right-hand hold (azimuth +35 deg bottom-right, altitude 55 deg = 35 deg lean).
+        let (rot, angle) = tilt([Some(29.839), Some(21.883)]);
+        assert_eq!((rot, angle), (305, 35));
+        let (hx, hy) = host_tilt_axes(rot, angle);
+        assert!((hx - 30).abs() <= 1 && (hy - 22).abs() <= 1, "({hx}, {hy})");
+    }
+
+    #[test]
+    fn pen_hover_begin_move_down_lift_leave_and_reentry() {
+        let mut touch = Touch::default();
+        let mut q = InputQueue::new(&HostCapabilities {
+            feature_flags: 1,
+            ..Default::default()
+        });
+        q.set_pen_barrel_roll(true);
+        // Letterboxed 16:9 picture inside 200x200 surface: rect is (0, 44..156) roughly.
+        let area = (200, 200);
+        let rect = letterbox((160, 90), area);
+        let drain_events = |q: &mut InputQueue| -> Vec<u8> {
+            let mut out = Vec::new();
+            q.drain(std::time::Instant::now(), false, &mut out);
+            out.iter().map(|p| decode_pen_wire(&p.data).0).collect()
+        };
+
+        let motion = |ts: u64, x: f32, y: f32, state: SDL_PenInputFlags| SDL_Event {
+            pmotion: SDL_PenMotionEvent {
+                r#type: SDL_EVENT_PEN_MOTION,
+                timestamp: ts,
+                which: SDL_PenID(1),
+                pen_state: state,
+                x,
+                y,
+                ..Default::default()
+            },
+        };
+        let axis = |ts: u64, x: f32, y: f32, state: SDL_PenInputFlags, axis: SDL_PenAxis, value: f32| SDL_Event {
+            paxis: SDL_PenAxisEvent {
+                r#type: SDL_EVENT_PEN_AXIS,
+                timestamp: ts,
+                which: SDL_PenID(1),
+                pen_state: state,
+                x,
+                y,
+                axis,
+                value,
+                ..Default::default()
+            },
+        };
+
+        // 1. Hover begins & moves inside picture.
+        touch.handle(&motion(10, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.handle(&axis(10, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY, SDL_PEN_AXIS_DISTANCE, 0.5), rect, area, 1.0, &mut q);
+        touch.handle(&axis(10, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY, SDL_PEN_AXIS_XTILT, 20.0), rect, area, 1.0, &mut q);
+        touch.handle(&axis(10, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY, SDL_PEN_AXIS_YTILT, 10.0), rect, area, 1.0, &mut q);
+        touch.handle(&axis(10, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY, SDL_PEN_AXIS_ROTATION, -45.0), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER]);
+
+        // 2. Tip touches down: pre-press axes at ts=20 fold straight into DOWN (no HOVER_LEAVE!).
+        touch.handle(&motion(20, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.handle(&axis(20, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY, SDL_PEN_AXIS_PRESSURE, 0.6), rect, area, 1.0, &mut q);
+        touch.handle(
+            &SDL_Event {
+                ptouch: SDL_PenTouchEvent {
+                    r#type: SDL_EVENT_PEN_DOWN,
+                    timestamp: 20,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_IN_PROXIMITY | SDL_PEN_INPUT_DOWN,
+                    x: 100.0,
+                    y: 100.0,
+                    down: true,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        // Active stroke ignores leave_hover (e.g. dragging across the shortcut panel).
+        touch.leave_hover(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::DOWN]);
+
+        // 3. Lift tip -> UP, then hover returns cleanly.
+        touch.handle(
+            &SDL_Event {
+                ptouch: SDL_PenTouchEvent {
+                    r#type: SDL_EVENT_PEN_UP,
+                    timestamp: 30,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_IN_PROXIMITY,
+                    x: 100.0,
+                    y: 100.0,
+                    down: false,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.handle(&motion(40, 105.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::UP, touch_event::HOVER]);
+
+        // 4. Moving into the letterbox black bar ends hover with HOVER_LEAVE; moving back resumes.
+        touch.handle(&motion(50, 100.0, 2.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER_LEAVE]);
+        touch.handle(&motion(60, 100.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER]);
+
+        // 5. Hovering over shortcut panel (`leave_hover`) sends HOVER_LEAVE without CANCEL.
+        touch.leave_hover(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER_LEAVE]);
+
+        // 6. Resume hover, then PROXIMITY_OUT sends HOVER_LEAVE (no CANCEL) and keeps SDL-cached roll.
+        touch.handle(&motion(70, 110.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        let mut out = Vec::new();
+        q.drain(std::time::Instant::now(), false, &mut out);
+        assert_eq!(decode_pen_wire(&out[0].data).6, 315); // -45 deg CW -> 315 deg CW kept!
+
+        touch.handle(
+            &SDL_Event {
+                pproximity: SDL_PenProximityEvent {
+                    r#type: SDL_EVENT_PEN_PROXIMITY_OUT,
+                    timestamp: 80,
+                    which: SDL_PenID(1),
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER_LEAVE]);
+
+        // Re-entry without new ROTATION axis (SDL deduplicated unchanged axes) still carries roll=315.
+        touch.handle(&motion(90, 112.0, 100.0, SDL_PEN_INPUT_IN_PROXIMITY), rect, area, 1.0, &mut q);
+        touch.flush_pen(&mut q);
+        out.clear();
+        q.drain(std::time::Instant::now(), false, &mut out);
+        assert_eq!(decode_pen_wire(&out[0].data).0, touch_event::HOVER);
+        assert_eq!(decode_pen_wire(&out[0].data).6, 315);
+
+        // 7. Control Center / focus loss (`release`) while hovering sends only HOVER_LEAVE.
+        touch.release(&mut q);
+        assert_eq!(drain_events(&mut q), vec![touch_event::HOVER_LEAVE]);
+    }
+
+    #[test]
+    fn pen_roll_known_unknown_negative_and_clear() {
+        let mut touch = Touch::default();
+        let mut q = InputQueue::new(&HostCapabilities {
+            feature_flags: 1,
+            ..Default::default()
+        });
+        q.set_pen_barrel_roll(true);
+        let area = (100, 100);
+        let rect = letterbox(area, area);
+
+        let send_axis = |touch: &mut Touch, q: &mut InputQueue, ts: u64, axis: SDL_PenAxis, value: f32| {
+            touch.handle(
+                &SDL_Event {
+                    paxis: SDL_PenAxisEvent {
+                        r#type: SDL_EVENT_PEN_AXIS,
+                        timestamp: ts,
+                        which: SDL_PenID(1),
+                        x: 50.0,
+                        y: 50.0,
+                        axis,
+                        value,
+                        ..Default::default()
+                    },
+                },
+                rect,
+                area,
+                1.0,
+                q,
+            );
+            touch.flush_pen(q);
+            let mut out = Vec::new();
+            q.drain(std::time::Instant::now(), false, &mut out);
+            decode_pen_wire(&out.pop().unwrap().data)
+        };
+
+        // Without any ROTATION axis (Pencil 2 / USB-C / iPadOS < 17.5): stays ROLL_UNKNOWN.
+        let p = send_axis(&mut touch, &mut q, 1, SDL_PEN_AXIS_DISTANCE, 0.4);
+        assert_eq!(p.6, ROLL_UNKNOWN);
+
+        // Negative SDL rotation (-90 deg) -> 270 deg clockwise.
+        assert_eq!(send_axis(&mut touch, &mut q, 2, SDL_PEN_AXIS_ROTATION, -90.0).6, 270);
+        // Positive SDL rotation (45 deg) -> 45 deg clockwise.
+        assert_eq!(send_axis(&mut touch, &mut q, 3, SDL_PEN_AXIS_ROTATION, 45.0).6, 45);
+        // Boundary wrap (359.6 deg) -> 0 deg clockwise (never 360).
+        assert_eq!(send_axis(&mut touch, &mut q, 4, SDL_PEN_AXIS_ROTATION, 359.6).6, 0);
+        // Non-finite clears roll back to ROLL_UNKNOWN.
+        assert_eq!(send_axis(&mut touch, &mut q, 5, SDL_PEN_AXIS_ROTATION, f32::NAN).6, ROLL_UNKNOWN);
+
+        // Tilt set then cleared by NaN (hover before iPadOS 16.4 after a touch).
+        let _ = send_axis(&mut touch, &mut q, 6, SDL_PEN_AXIS_XTILT, 30.0);
+        let tilted = send_axis(&mut touch, &mut q, 7, SDL_PEN_AXIS_YTILT, 0.0);
+        assert_eq!((tilted.4, tilted.5), (270, 30));
+        let cleared = send_axis(&mut touch, &mut q, 8, SDL_PEN_AXIS_XTILT, f32::NAN);
+        assert_eq!((cleared.4, cleared.5), (u16::MAX, u8::MAX));
+    }
+
+    #[test]
+    fn one_complete_packet_per_pencil_sample_and_order_preserved() {
+        let mut touch = Touch::default();
+        let mut q = InputQueue::new(&HostCapabilities {
+            feature_flags: 1,
+            ..Default::default()
+        });
+        q.set_pen_barrel_roll(true);
+        let area = (100, 100);
+        let rect = letterbox(area, area);
+
+        // Push all 6 SDL events for one hover sample (motion + 5 axes) at ts = 100.
+        touch.handle(
+            &SDL_Event {
+                pmotion: SDL_PenMotionEvent {
+                    r#type: SDL_EVENT_PEN_MOTION,
+                    timestamp: 100,
+                    which: SDL_PenID(1),
+                    x: 40.0,
+                    y: 60.0,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        for (axis, value) in [
+            (SDL_PEN_AXIS_PRESSURE, 0.0),
+            (SDL_PEN_AXIS_XTILT, 30.0),
+            (SDL_PEN_AXIS_YTILT, 0.0),
+            (SDL_PEN_AXIS_ROTATION, -30.0),
+            (SDL_PEN_AXIS_DISTANCE, 0.75),
+        ] {
+            touch.handle(
+                &SDL_Event {
+                    paxis: SDL_PenAxisEvent {
+                        r#type: SDL_EVENT_PEN_AXIS,
+                        timestamp: 100,
+                        which: SDL_PenID(1),
+                        x: 40.0,
+                        y: 60.0,
+                        axis,
+                        value,
+                        ..Default::default()
+                    },
+                },
+                rect,
+                area,
+                1.0,
+                &mut q,
+            );
+        }
+
+        // Before flush_pen, nothing was pushed into InputQueue (no half-updated early wakeups!).
+        let mut packets = Vec::new();
+        q.drain(std::time::Instant::now(), false, &mut packets);
+        assert!(packets.is_empty(), "half-updated packet must not leave before flush_pen");
+
+        // flush_pen emits exactly ONE complete HOVER packet with position + all 5 axes.
+        touch.flush_pen(&mut q);
+        q.drain(std::time::Instant::now(), false, &mut packets);
+        assert_eq!(packets.len(), 1);
+        let (ev, x, y, dist, rot, angle, roll) = decode_pen_wire(&packets[0].data);
+        assert_eq!(ev, touch_event::HOVER);
+        assert!((x - 0.4).abs() < 1e-5 && (y - 0.6).abs() < 1e-5);
+        assert!((dist - 0.75).abs() < 1e-5);
+        assert_eq!((rot, angle, roll), (270, 30, 330));
+
+        // Press -> move -> button -> release order is strictly preserved with complete packets.
+        packets.clear();
+        // Press at ts = 200 with pre-press pressure/position.
+        touch.handle(
+            &SDL_Event {
+                pmotion: SDL_PenMotionEvent {
+                    r#type: SDL_EVENT_PEN_MOTION,
+                    timestamp: 200,
+                    which: SDL_PenID(1),
+                    x: 50.0,
+                    y: 50.0,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.handle(
+            &SDL_Event {
+                paxis: SDL_PenAxisEvent {
+                    r#type: SDL_EVENT_PEN_AXIS,
+                    timestamp: 200,
+                    which: SDL_PenID(1),
+                    x: 50.0,
+                    y: 50.0,
+                    axis: SDL_PEN_AXIS_PRESSURE,
+                    value: 0.5,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.handle(
+            &SDL_Event {
+                ptouch: SDL_PenTouchEvent {
+                    r#type: SDL_EVENT_PEN_DOWN,
+                    timestamp: 200,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_DOWN,
+                    x: 50.0,
+                    y: 50.0,
+                    down: true,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        // Move at ts = 300, then UP at ts = 400 (MOVE must flush before UP).
+        touch.handle(
+            &SDL_Event {
+                pmotion: SDL_PenMotionEvent {
+                    r#type: SDL_EVENT_PEN_MOTION,
+                    timestamp: 300,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_DOWN,
+                    x: 70.0,
+                    y: 50.0,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.handle(
+            &SDL_Event {
+                paxis: SDL_PenAxisEvent {
+                    r#type: SDL_EVENT_PEN_AXIS,
+                    timestamp: 300,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_DOWN,
+                    x: 70.0,
+                    y: 50.0,
+                    axis: SDL_PEN_AXIS_PRESSURE,
+                    value: 0.9,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.handle(
+            &SDL_Event {
+                ptouch: SDL_PenTouchEvent {
+                    r#type: SDL_EVENT_PEN_UP,
+                    timestamp: 400,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PenInputFlags(0),
+                    x: 70.0,
+                    y: 50.0,
+                    down: false,
+                    ..Default::default()
+                },
+            },
+            rect,
+            area,
+            1.0,
+            &mut q,
+        );
+        touch.flush_pen(&mut q);
+        q.drain(std::time::Instant::now(), false, &mut packets);
+        let events: Vec<u8> = packets.iter().map(|p| decode_pen_wire(&p.data).0).collect();
+        assert_eq!(events, vec![touch_event::DOWN, touch_event::MOVE, touch_event::UP]);
+        assert!((decode_pen_wire(&packets[0].data).3 - 0.5).abs() < 1e-5);
+        assert!((decode_pen_wire(&packets[1].data).1 - 0.7).abs() < 1e-5);
+        assert!((decode_pen_wire(&packets[1].data).3 - 0.9).abs() < 1e-5);
+    }
+
+    #[test]
+    fn flipped_pen_event_rotates_position_tilt_and_roll_180_degrees() {
+        let axis = |kind: SDL_PenAxis, value: f32| SDL_Event {
+            paxis: SDL_PenAxisEvent {
+                r#type: SDL_EVENT_PEN_AXIS,
+                x: 25.0,
+                y: 10.0,
+                axis: kind,
+                value,
+                ..Default::default()
+            },
+        };
+        // SAFETY: axis events constructed above.
+        unsafe {
+            let fx = flip_pen_event(&axis(SDL_PEN_AXIS_XTILT, 30.0), 100.0, 80.0).paxis;
+            assert_eq!((fx.x, fx.y, fx.value), (75.0, 70.0, -30.0));
+            let fy = flip_pen_event(&axis(SDL_PEN_AXIS_YTILT, -15.0), 100.0, 80.0).paxis;
+            assert_eq!((fy.x, fy.y, fy.value), (75.0, 70.0, 15.0));
+            let fr = flip_pen_event(&axis(SDL_PEN_AXIS_ROTATION, 45.0), 100.0, 80.0).paxis;
+            assert_eq!(fr.value, 225.0);
+            let fnan = flip_pen_event(&axis(SDL_PEN_AXIS_XTILT, f32::NAN), 100.0, 80.0).paxis;
+            assert!(fnan.value.is_nan());
+        }
     }
 }

@@ -1026,30 +1026,57 @@ impl Streaming {
                         use nightjar_policy::shortcut_panel::Contact;
                         let now = self.started.elapsed().as_millis() as u64;
                         panel.state.pen(down, now);
+                        let pen_pos = |px: f32, py: f32| {
+                            let (mut width, mut height) = (0, 0);
+                            SDL_GetWindowSize(window, &mut width, &mut height);
+                            let scale = SDL_GetWindowDisplayScale(window);
+                            let ratio = if scale > 0. {
+                                SDL_GetWindowPixelDensity(window).max(0.01) / scale
+                            } else {
+                                1.
+                            } / self.mobile.ui_zoom_factor.max(0.1);
+                            (
+                                [px * ratio, py * ratio],
+                                [width.max(1) as f32 * ratio, height.max(1) as f32 * ratio],
+                            )
+                        };
                         let (phase, pos, size) = match kind {
                             SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
-                                let (mut width, mut height) = (0, 0);
-                                SDL_GetWindowSize(window, &mut width, &mut height);
-                                let scale = SDL_GetWindowDisplayScale(window);
-                                let ratio = if scale > 0. {
-                                    SDL_GetWindowPixelDensity(window).max(0.01) / scale
-                                } else {
-                                    1.
-                                } / self.mobile.ui_zoom_factor.max(0.1);
+                                let (pos, size) = pen_pos(event.ptouch.x, event.ptouch.y);
                                 (
                                     if kind == SDL_EVENT_PEN_DOWN {
                                         Contact::Down
                                     } else {
                                         Contact::Up
                                     },
-                                    [event.ptouch.x * ratio, event.ptouch.y * ratio],
-                                    [width.max(1) as f32 * ratio, height.max(1) as f32 * ratio],
+                                    pos,
+                                    size,
                                 )
+                            }
+                            SDL_EVENT_PEN_MOTION => {
+                                let (pos, size) = pen_pos(event.pmotion.x, event.pmotion.y);
+                                (Contact::Move, pos, size)
+                            }
+                            SDL_EVENT_PEN_AXIS => {
+                                let (pos, size) = pen_pos(event.paxis.x, event.paxis.y);
+                                (Contact::Move, pos, size)
                             }
                             SDL_EVENT_PEN_PROXIMITY_OUT => (Contact::Cancel, [0.; 2], [1.; 2]),
                             _ => (Contact::Move, [0.; 2], [1.; 2]),
                         };
                         if self.panel_pen(phase, pos, size, now, window, renderer) {
+                            self.session.input(|q| self.touch.leave_hover(q));
+                            return;
+                        }
+                        if !self.touch.pen_down()
+                            && matches!(kind, SDL_EVENT_PEN_MOTION | SDL_EVENT_PEN_AXIS)
+                            && self
+                                .mobile
+                                .shortcuts
+                                .as_mut()
+                                .is_some_and(|p| p.wants_pen_down(pos))
+                        {
+                            self.session.input(|q| self.touch.leave_hover(q));
                             return;
                         }
                     }
@@ -1084,7 +1111,7 @@ impl Streaming {
                     let mut surface = (0, 0);
                     SDL_GetCurrentRenderOutputSize(renderer, &mut surface.0, &mut surface.1);
                     let (rect, area) = self.mobile.picture_on_surface((rect, area), surface);
-                    let mut flipped;
+                    let flipped;
                     let event = if self.flips_picture()
                         && cfg!(target_os = "ios")
                         && kind != SDL_EVENT_PEN_PROXIMITY_OUT
@@ -1095,26 +1122,7 @@ impl Streaming {
                             (2.0 * rect.x + rect.w) * win_w.max(1) as f32 / area.0.max(1) as f32;
                         let hf =
                             (2.0 * rect.y + rect.h) * win_h.max(1) as f32 / area.1.max(1) as f32;
-                        flipped = *event;
-                        match kind {
-                            SDL_EVENT_PEN_MOTION => {
-                                flipped.pmotion.x = wf - flipped.pmotion.x;
-                                flipped.pmotion.y = hf - flipped.pmotion.y;
-                            }
-                            SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
-                                flipped.ptouch.x = wf - flipped.ptouch.x;
-                                flipped.ptouch.y = hf - flipped.ptouch.y;
-                            }
-                            SDL_EVENT_PEN_BUTTON_DOWN | SDL_EVENT_PEN_BUTTON_UP => {
-                                flipped.pbutton.x = wf - flipped.pbutton.x;
-                                flipped.pbutton.y = hf - flipped.pbutton.y;
-                            }
-                            SDL_EVENT_PEN_AXIS => {
-                                flipped.paxis.x = wf - flipped.paxis.x;
-                                flipped.paxis.y = hf - flipped.paxis.y;
-                            }
-                            _ => {}
-                        }
+                        flipped = super::touch::flip_pen_event(event, wf, hf);
                         &flipped
                     } else {
                         event
@@ -1268,6 +1276,14 @@ impl Streaming {
                     }
                 }
             }
+        }
+    }
+
+    /// Flushes any coalesced pen sample once the current SDL event drain pass has folded in
+    /// all of the sample's motion and axis events.
+    pub fn flush_pen(&mut self) {
+        if self.touch.has_pending_pen() {
+            self.session.input(|q| self.touch.flush_pen(q));
         }
     }
 
