@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::{audio, error, net, roam, video, AudioRenderer, Listener, VideoDecoder};
+use super::{audio, error, net, roam, video_recv as video, AudioRenderer, Listener, VideoDecoder};
 use crate::connect::jumbo_memory::JumboPath;
 use crate::control::driver::{self, ControlHandle};
 use crate::hang::HangWatch;

@@ -5,12 +5,12 @@ use std::sync::atomic::Ordering;
 use super::super::{DecodeStatus, VideoDecoder, now_us};
 use super::queue::StagedChunks;
 use super::refresh::KeyFrameRequests;
-use super::{VideoShared, lock};
-use crate::video::{Frame, FrameType, VideoReceiver, VideoSignal, VideoSink};
+use super::{DecoderFeedback, VideoPipeline, lock};
+use crate::video::{Frame, FrameType, VideoSignal, VideoSink};
 
 /// A slow direct submission stops the socket reader too. Only report transitions
 /// to the control thread, so reading packets normally never takes its lock.
-pub(super) struct Progress {
+pub(crate) struct Progress {
     period_us: u64,
     overrun_us: u64,
     stamped: bool,
@@ -18,7 +18,7 @@ pub(super) struct Progress {
 }
 
 impl Progress {
-    pub(super) fn new(fps: i32) -> Self {
+    pub(crate) fn new(fps: i32) -> Self {
         let fps = if fps > 0 { fps as u64 } else { 60 };
         Self {
             period_us: 1_000_000 / fps,
@@ -28,7 +28,7 @@ impl Progress {
         }
     }
 
-    pub(super) fn received(&mut self, queued_us: Option<u64>) -> Option<bool> {
+    pub(crate) fn received(&mut self, queued_us: Option<u64>) -> Option<bool> {
         self.stamped = queued_us.is_some();
         if self.stamped {
             self.overrun_us = 0;
@@ -54,19 +54,19 @@ impl Progress {
 /// The decoder when it runs on the receive thread (`CAPABILITY_DIRECT_SUBMIT`): the frames the
 /// receiver completed, submitted once its lock is released, and the feedback that waits for
 /// the next lock.
-pub(super) struct Direct {
-    pub(super) decoder: Box<dyn VideoDecoder>,
-    pub(super) progress: Option<Progress>,
-    pub(super) ready: Vec<Frame>,
+pub(crate) struct Direct {
+    pub(crate) decoder: Box<dyn VideoDecoder>,
+    pub(crate) progress: Option<Progress>,
+    pub(crate) ready: Vec<Frame>,
     decoded_key_frame: bool,
     need_refresh: bool,
-    pub(super) rfi_cleared: bool,
+    pub(crate) rfi_cleared: bool,
     refresh: KeyFrameRequests,
-    pub(super) done: Vec<Frame>,
+    pub(crate) done: Vec<Frame>,
 }
 
 impl Direct {
-    pub(super) fn new(decoder: Box<dyn VideoDecoder>, refresh: KeyFrameRequests) -> Self {
+    pub(crate) fn new(decoder: Box<dyn VideoDecoder>, refresh: KeyFrameRequests) -> Self {
         Self {
             decoder,
             progress: None,
@@ -81,9 +81,9 @@ impl Direct {
 
     /// The receive thread owns both ends here. No batch can overtake
     /// an IDR assembled while the decoder was opening.
-    pub(super) fn submit_opening(
+    pub(crate) fn submit_opening(
         &mut self,
-        shared: &VideoShared,
+        shared: &VideoPipeline<impl DecoderFeedback>,
         staged: &mut StagedChunks,
         signals: &mut Vec<VideoSignal>,
     ) {
@@ -123,13 +123,13 @@ impl Direct {
         if refresh && !self.need_refresh {
             self.need_refresh = self.refresh.request(true, now_us);
         }
-        self.settle(&mut lock(&shared.receiver), shared, signals);
+        self.settle(&mut *lock(&shared.receiver), shared, signals);
     }
 
     /// Submits the ready frames; runs without the receiver's lock, since the decoder may wait
     /// for an input buffer. Emits `FrameReceived { frame, ltr: true }` only after
-    /// [`VideoShared::reanchor_admit`] admits the frame and `decoder.submit` returns `Ok`.
-    pub(super) fn submit(&mut self, shared: &VideoShared, signals: &mut Vec<VideoSignal>) {
+    /// [`VideoPipeline::reanchor_admit`] admits the frame and `decoder.submit` returns `Ok`.
+    pub(crate) fn submit(&mut self, shared: &VideoPipeline<impl DecoderFeedback>, signals: &mut Vec<VideoSignal>) {
         let mut ready = self.ready.drain(..);
         while let Some(frame) = ready.next() {
             // A second failed IDR can be inside the request pacing window. Its
@@ -181,9 +181,9 @@ impl Direct {
 
     /// Sends a held key frame request once its window has passed, for the receive thread
     /// between datagrams: without further frames nothing else would. Returns whether it did.
-    pub(super) fn send_held(
+    pub(crate) fn send_held(
         &mut self,
-        shared: &VideoShared,
+        shared: &VideoPipeline<impl DecoderFeedback>,
         signals: &mut Vec<VideoSignal>,
     ) -> bool {
         if !self.refresh.request(false, now_us) {
@@ -203,17 +203,17 @@ impl Direct {
 
     /// Whether the last submission produced feedback that must be applied to the receiver before
     /// the batch finishes (a decoded key frame, a refresh request, or a newly IDR-only decoder).
-    pub(super) fn needs_settle(&self) -> bool {
+    pub(crate) fn needs_settle(&self) -> bool {
         self.decoded_key_frame
             || self.need_refresh
             || (!self.rfi_cleared && !self.decoder.recovers_with_rfi())
     }
 
     /// Hands the submissions' feedback and frames back to the receiver.
-    pub(super) fn settle(
+    pub(crate) fn settle<R: DecoderFeedback>(
         &mut self,
-        receiver: &mut VideoReceiver,
-        shared: &VideoShared,
+        receiver: &mut R,
+        shared: &VideoPipeline<R>,
         signals: &mut Vec<VideoSignal>,
     ) {
         if self.done.is_empty() {
@@ -243,24 +243,24 @@ impl Direct {
     }
 }
 
-pub(super) struct Sink<'a> {
-    pub(super) shared: &'a VideoShared,
-    pub(super) direct: Option<&'a mut Direct>,
+pub(crate) struct Sink<'a, R> {
+    pub(crate) shared: &'a VideoPipeline<R>,
+    pub(crate) direct: Option<&'a mut Direct>,
     /// Where the receive thread's early chunks wait for their frame or the end of the receive
-    /// call ([`super::receive_batch`]). Without, each chunk is queued at once.
-    pub(super) staged: Option<&'a mut StagedChunks>,
-    pub(super) signals: &'a mut Vec<VideoSignal>,
+    /// call. Without, each chunk is queued at once.
+    pub(crate) staged: Option<&'a mut StagedChunks>,
+    pub(crate) signals: &'a mut Vec<VideoSignal>,
     /// Set to `Some((frame_number, is_idr, after_invalidation))` if this `receive` call already
     /// delivered a recovery anchor to the decoder queue.
-    pub(super) recovery_anchor: Option<(u32, bool, bool)>,
+    pub(crate) recovery_anchor: Option<(u32, bool, bool)>,
     /// Whether an LTR frame completed at packet reassembly during this receive call so batch
     /// section boundaries remain intact without pushing a duplicate `FrameReceived` signal.
-    pub(super) frame_completed: bool,
+    pub(crate) frame_completed: bool,
 }
 
-impl VideoSink for Sink<'_> {
+impl<R: DecoderFeedback> VideoSink for Sink<'_, R> {
     #[cfg(any(windows, target_os = "linux"))]
-    fn incoming_frame(&mut self, frame: u32, rtp_timestamp: u32) {
+    fn incoming_frame(&mut self, frame: u32, timestamp_90khz: u32) {
         // The receive thread alone writes this. Keep the first block's timestamp even if
         // another block of this frame or a late packet from the other FEC path follows.
         let current = self.shared.incoming_video_timestamp();
@@ -270,7 +270,7 @@ impl VideoSink for Sink<'_> {
         }) {
             return;
         }
-        let pair = (u64::from(frame) << 32) | u64::from(rtp_timestamp);
+        let pair = (u64::from(frame) << 32) | u64::from(timestamp_90khz);
         self.shared.incoming_video.store(pair, Ordering::Relaxed);
         if current.is_none() {
             self.shared

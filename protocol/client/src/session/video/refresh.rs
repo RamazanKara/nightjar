@@ -20,7 +20,7 @@ use crate::video::VideoSignal;
 /// core's, which the differential tests compare it with.
 ///
 /// [`VideoReceiver::request_decoder_refresh`]: crate::video::VideoReceiver::request_decoder_refresh
-pub(super) struct KeyFrameRequests {
+pub(crate) struct KeyFrameRequests {
     pub(super) window_us: u64,
     /// When the request not yet answered by a decoded key frame went out.
     sent_us: Option<u64>,
@@ -44,7 +44,7 @@ impl KeyFrameRequests {
     /// requests a second instead of one per frame, and a request answered in time is never
     /// repeated. An unknown frame rate counts as 60 fps.
     /// A platform can raise this window to match its control stream's minimum interval.
-    pub(super) fn with_min_window(fps: i32, min_window: Duration) -> Self {
+    pub(crate) fn with_min_window(fps: i32, min_window: Duration) -> Self {
         let fps = if fps > 0 { fps as u64 } else { 60 };
         let base_us = 100_000 + 4 * 1_000_000 / fps;
         let min_us = u64::try_from(min_window.as_micros()).unwrap_or(u64::MAX);

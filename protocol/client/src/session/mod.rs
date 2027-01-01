@@ -26,6 +26,7 @@ mod start;
 mod trace;
 mod usb;
 mod video;
+mod video_recv;
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -688,7 +689,7 @@ impl Session {
             .parts
             .video
             .as_ref()
-            .and_then(video::VideoStream::ping_handle)
+            .and_then(video_recv::VideoStream::ping_handle)
         {
             handle.set_keepawake(interval);
         }

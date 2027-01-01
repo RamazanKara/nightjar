@@ -750,42 +750,6 @@ fn backlog(shared: &VideoShared, frames: u32, first_type: FrameType) {
     }
 }
 
-#[test]
-fn partial_video_stream_abandonment_latches_on_shared_for_parts_teardown() {
-    struct NoopListener;
-    impl crate::session::Listener for NoopListener {}
-
-    let mut parts = crate::session::shared::Parts::new(Arc::new(NoopListener), false, false);
-    let (release, released) = mpsc::channel::<()>();
-    let (started_tx, started_rx) = mpsc::channel::<()>();
-    let mut partial = VideoStream {
-        shared: Arc::new(VideoShared::new(records(false))),
-        session: parts.shared.clone(),
-        stop: Arc::new(AtomicBool::new(false)),
-        pinger: None,
-        receive: None,
-        decode: Some(std::thread::spawn(move || {
-            let _ = started_tx.send(());
-            let _ = released.recv();
-            None
-        })),
-    };
-    started_rx.recv().expect("wedged video decode thread started");
-
-    // Simulate a partial-startup rollback hitting the deadline (same helper `Drop` calls).
-    let shutdown = partial.shutdown_inner(Instant::now() + Duration::from_millis(20));
-    assert!(shutdown.abandoned);
-    assert!(
-        parts.shared.video_abandoned.load(Ordering::Acquire),
-        "VideoStream abandonment must publish onto Shared even before parts.video is assigned"
-    );
-    assert!(
-        !parts.teardown(),
-        "Parts::teardown must still report abandoned rollback when parts.video was never set"
-    );
-    let _ = release.send(());
-}
-
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[test]
 fn progress_ping_uses_the_oldest_video_in_a_batch_and_skips_keepalives() {

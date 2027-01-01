@@ -14,7 +14,7 @@ use rubylight_traverse::tunnel::{self, local_end};
 use super::shared::{Microphone, Parts, io_code, rtsp_error_code};
 use super::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
-    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio, error, net, roam, video,
+    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio, error, net, roam, video_recv as video,
 };
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};

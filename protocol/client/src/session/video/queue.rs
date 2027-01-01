@@ -10,7 +10,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::Instant;
 
 use super::lock;
-use crate::video::{Frame, VideoReceiver};
+use crate::video::Frame;
 
 /// `decodeUnitQueue`'s bound, the most frames [`FrameQueue`] holds and its default.
 pub const DECODE_UNIT_QUEUE_BOUND: usize = 15;
@@ -369,7 +369,7 @@ impl FrameQueue {
         }
     }
 
-    pub(super) fn opening(&self) {
+    pub(crate) fn opening(&self) {
         lock(&self.state).opening = Some(0);
     }
 
@@ -795,7 +795,7 @@ const RETURNED_FRAMES: usize = DECODE_UNIT_QUEUE_BOUND + 1;
 /// decoder hands each over under this list's own lock, so it never waits for the receiver's
 /// lock (FEC recovery, frame assembly); the receive thread recycles them at the start of its
 /// next lock section, before any frame of that section needs storage.
-pub(super) struct FrameReturns {
+pub(crate) struct FrameReturns {
     /// Allocated once, at [`RETURNED_FRAMES`]; a frame past it is freed instead.
     pub(super) frames: Mutex<Vec<Frame>>,
     /// Set after a frame is handed over, so a lock section with nothing to take skips the lock.
@@ -827,7 +827,7 @@ impl FrameReturns {
     }
 
     /// Recycles the returned frames into the receiver, under its lock.
-    pub(super) fn take_into(&self, receiver: &mut VideoReceiver) {
+    pub(crate) fn take_into(&self, receiver: &mut impl super::DecoderFeedback) {
         if !self.pending.load(Ordering::Acquire) || !self.pending.swap(false, Ordering::Acquire) {
             return;
         }
