@@ -240,16 +240,19 @@ struct CoverJob {
     client: Result<HostClient, String>,
 }
 
+mod pictures;
+
 impl CoverJob {
     /// The name of its file in its PC's folder.
     fn file_name(&self) -> String {
-        let prefix = picture_prefix(self.app_id, self.wide);
+        let prefix = self.prefix();
         let mark = if self.no_game && !self.wide {
             NO_GAME_MARK
         } else {
             ""
         };
-        format!("{prefix}{}{mark}.png", safe_name(&self.version))
+        let extension = if self.card { "jpg" } else { "png" };
+        format!("{prefix}{}{mark}.{extension}", safe_name(&self.version))
     }
 }
 
@@ -1028,88 +1031,12 @@ fn start_cover_worker(events: Sender<Event>) -> Sender<CoverJob> {
     let _ = std::thread::Builder::new()
         .name("covers".into())
         .spawn(move || {
-            let mut cache_bytes = prune_cover_disk_cache(&root, COVER_DISK_BUDGET);
+            let mut disk = pictures::Disk::open(root);
+            let mut pictures = pictures::Pictures::default();
             let mut waiting = CoverQueue::default();
             while let Some(job) = next_cover(&rx, &mut waiting) {
-                let dir = root.join(safe_name(&job.uuid));
-                let _ = std::fs::create_dir_all(&dir);
-                let prefix = picture_prefix(job.app_id, job.wide);
-                let file = dir.join(job.file_name());
-                // A stage on a TV is 1920 wide and shows wide art over four fifths of that.
-                let most = if job.wide { (1280, 720) } else { (360, 480) };
-                enum CoverOutcome {
-                    Ready(image::RgbaImage),
-                    Missing,
-                    Transient,
-                }
-                let mut wrote_cache = false;
-                let cover = match std::fs::read(&file) {
-                    Ok(cached) if cached == NO_COVER => CoverOutcome::Missing,
-                    Ok(cached) => match image::load_from_memory(&cached) {
-                        Ok(img) => CoverOutcome::Ready(img.to_rgba8()),
-                        Err(_) => {
-                            let _ = std::fs::remove_file(&file);
-                            CoverOutcome::Transient
-                        }
-                    },
-                    Err(_) => match job.client.as_ref().map(|c| {
-                        if job.wide {
-                            c.hero_art(job.app_id)
-                        } else {
-                            c.box_art(job.app_id)
-                        }
-                    }) {
-                        Ok(Ok(bytes)) if nightjar_core::http::is_placeholder_box_art(&bytes) => {
-                            if std::fs::write(&file, NO_COVER).is_ok() {
-                                let freed = remove_stale_cover_versions(&dir, &prefix, &file);
-                                cache_bytes = cache_bytes.saturating_sub(freed);
-                                wrote_cache = true;
-                            }
-                            CoverOutcome::Missing
-                        }
-                        Ok(Ok(bytes)) => match thumbnail(&bytes, most) {
-                            Some(thumb) => {
-                                let part = file.with_extension("part");
-                                match thumb.save_with_format(&part, image::ImageFormat::Png) {
-                                    Ok(()) => {
-                                        let added = std::fs::metadata(&part).map_or(0, |m| m.len());
-                                        if std::fs::rename(&part, &file).is_ok() {
-                                            let freed =
-                                                remove_stale_cover_versions(&dir, &prefix, &file);
-                                            cache_bytes = cache_bytes
-                                                .saturating_sub(freed)
-                                                .saturating_add(added);
-                                            wrote_cache = true;
-                                        } else {
-                                            let _ = std::fs::remove_file(&part);
-                                        }
-                                    }
-                                    Err(e) => {
-                                        let _ = std::fs::remove_file(&part);
-                                        logf!("cover {} not cached: {e}", job.app_id);
-                                    }
-                                }
-                                CoverOutcome::Ready(thumb)
-                            }
-                            None => CoverOutcome::Missing,
-                        },
-                        // PCs answer 404 for an app without a picture.
-                        Ok(Err(e)) if e.to_string().starts_with("not found") => {
-                            CoverOutcome::Missing
-                        }
-                        Ok(Err(e)) => {
-                            logf!("cover {}: {e}", job.app_id);
-                            CoverOutcome::Transient
-                        }
-                        Err(e) => {
-                            logf!("cover {}: {e}", job.app_id);
-                            CoverOutcome::Transient
-                        }
-                    },
-                };
-                if wrote_cache && cache_bytes > COVER_DISK_HIGH_WATER {
-                    cache_bytes = prune_cover_disk_cache(&root, COVER_DISK_BUDGET);
-                }
+                use pictures::Picture as CoverOutcome;
+                let cover = pictures.load(&mut disk, &job);
                 let colour = |cover: &image::RgbaImage| {
                     let size = [cover.width() as usize, cover.height() as usize];
                     egui::ColorImage::from_rgba_unmultiplied(size, cover.as_raw())
@@ -1126,7 +1053,7 @@ fn start_cover_worker(events: Sender<Event>) -> Sender<CoverJob> {
                         app_id: job.app_id,
                         version: job.version,
                         image: match outcome {
-                            CoverOutcome::Ready(art) => Some(colour(&card_sized(&art))),
+                            CoverOutcome::Ready(art) => Some(colour(&art)),
                             _ => None,
                         },
                     },
@@ -1202,7 +1129,7 @@ fn remove_stale_cover_versions(dir: &Path, prefix: &str, keep: &Path) -> u64 {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if name.starts_with(prefix) && name.ends_with(".png") {
+        if name.starts_with(prefix) && (name.ends_with(".png") || name.ends_with(".jpg")) {
             let size = entry.metadata().map_or(0, |m| m.len());
             if std::fs::remove_file(&path).is_ok() {
                 freed = freed.saturating_add(size);
@@ -1993,6 +1920,23 @@ mod tests {
         assert_eq!(pc.entry.shared.address, "127.0.0.1");
         assert!(adding.lock().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wide_card_and_stage_do_not_overwrite_each_other() {
+        let mut job = CoverJob {
+            frame: 1,
+            uuid: "pc".into(),
+            app_id: 7,
+            version: "one".into(),
+            wide: true,
+            card: true,
+            no_game: false,
+            client: Err("offline".into()),
+        };
+        let card = job.file_name();
+        job.card = false;
+        assert_ne!(card, job.file_name());
     }
 
     #[test]
