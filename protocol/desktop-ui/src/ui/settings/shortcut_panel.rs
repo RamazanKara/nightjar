@@ -25,6 +25,7 @@ enum Page {
 pub struct Editor {
     pub panel: Panel,
     applied: Panel,
+    pending_save: bool,
     root: Page,
     deleting: Option<usize>,
     page: Page,
@@ -42,6 +43,12 @@ pub(super) fn draw(
     saved: &[Shortcut],
     commands: &mut Vec<Command>,
 ) {
+    let screen = rows.screen;
+    // The main page already writes edits owned by its active profile on release.
+    let profile_saves = rows
+        .profile
+        .as_ref()
+        .is_some_and(|p| p.sets_quick("shortcut_panel"));
     setting_row(
         ui,
         settings,
@@ -83,7 +90,14 @@ pub(super) fn draw(
                 let close = editor.show(ui.ctx(), saved, Some(commands));
                 if let Some(panel) = editor.changed() {
                     s.shortcut_panel = Some(Box::new(panel));
+                    editor.pending_save = !profile_saves;
                     r.mark_changed();
+                }
+                // A completed edit must survive termination while this page is still open.
+                // Keep the preview live throughout a slider drag, writing only at release.
+                if editor.pending_save && (close || !ui.input(|i| i.pointer.any_down())) {
+                    editor.pending_save = false;
+                    commands.extend(screen.save_command());
                 }
                 if close {
                     ui.ctx().data_mut(|d| d.remove::<Arc<Mutex<Editor>>>(id));
@@ -135,6 +149,7 @@ impl Editor {
         let mut editor = Self {
             editing: panel.selected,
             applied: panel.clone(),
+            pending_save: false,
             root: Page::Layouts,
             deleting: None,
             panel,
