@@ -111,12 +111,13 @@ pub(super) fn in_row(f: &mut Frames, first: Rect, n: usize) -> Option<Rect> {
     Some(at)
 }
 
-#[test]
-fn plugin_pages_stand_between_the_same_two_edges() {
+/// Returns how many rows of covers ended at the page's other edge. Every size is in one of the four tests:
+/// together they took one test 150 s on an Intel Mac, with a limit of 180 s.
+fn pages_stand_between_the_same_two_edges(sizes: &[(&str, [f32; 2])], game: bool) -> usize {
     let mut whole_rows = 0;
-    for (form, size) in SIZES {
+    for &(form, size) in sizes {
         for (look, _) in BUNDLED {
-            for (language, game) in [("en", false), ("de", false), ("en", true), ("de", true)] {
+            for language in ["en", "de"] {
                 let mut f = page(form, size, look, language, game);
                 let what = format!("{look} {form} {size:?} {language} game={game}");
                 let (left, right) = edges(&f);
@@ -193,10 +194,29 @@ fn plugin_pages_stand_between_the_same_two_edges() {
             }
         }
     }
-    assert!(
-        whole_rows >= 30,
-        "{whole_rows} rows had a cover in every column"
-    );
+    whole_rows
+}
+
+#[test]
+fn plugin_start_pages_stand_between_the_same_two_edges_on_small_screens() {
+    let rows = pages_stand_between_the_same_two_edges(&SIZES[..7], false);
+    assert!(rows >= 15, "{rows} rows had a cover in every column");
+}
+
+#[test]
+fn plugin_start_pages_stand_between_the_same_two_edges_on_wide_screens() {
+    let rows = pages_stand_between_the_same_two_edges(&SIZES[7..], false);
+    assert!(rows >= 15, "{rows} rows had a cover in every column");
+}
+
+#[test]
+fn plugin_game_pages_stand_between_the_same_two_edges_on_small_screens() {
+    pages_stand_between_the_same_two_edges(&SIZES[..7], true);
+}
+
+#[test]
+fn plugin_game_pages_stand_between_the_same_two_edges_on_wide_screens() {
+    pages_stand_between_the_same_two_edges(&SIZES[7..], true);
 }
 
 #[test]
