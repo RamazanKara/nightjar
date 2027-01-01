@@ -76,6 +76,10 @@ impl AgentGuardConfig {
     }
 
     fn normalized(mut self) -> Self {
+        #[cfg(not(any(test, feature = "test-control-fixtures")))]
+        {
+            self = self.supervised();
+        }
         self.max_actions_per_sec = self
             .max_actions_per_sec
             .clamp(MIN_MAX_ACTIONS_PER_SEC, MAX_MAX_ACTIONS_PER_SEC);
@@ -371,17 +375,8 @@ impl AgentGuard {
             AgentState::AwaitingApproval => Ok(AgentState::AwaitingApproval),
             AgentState::Idle | AgentState::Disabled => {
                 self.reason = super::assist::shown(reason.unwrap_or_default(), 200);
-                if self.config.require_session_approval {
-                    self.state = AgentState::AwaitingApproval;
-                    self.awaiting_since_ms = now_ms;
-                    self.push_audit(
-                        now_ms,
-                        "agent_control",
-                        format!("awaiting approval: {summary}"),
-                        AgentActionOutcome::Allowed,
-                    );
-                    Ok(AgentState::AwaitingApproval)
-                } else {
+                #[cfg(any(test, feature = "test-control-fixtures"))]
+                if !self.config.require_session_approval {
                     self.begin_control(now_ms);
                     self.settling_until_ms = None;
                     self.last_activity_ms = now_ms;
@@ -391,8 +386,17 @@ impl AgentGuard {
                         format!("activated: {summary}"),
                         AgentActionOutcome::Allowed,
                     );
-                    Ok(AgentState::Active)
+                    return Ok(AgentState::Active);
                 }
+                self.state = AgentState::AwaitingApproval;
+                self.awaiting_since_ms = now_ms;
+                self.push_audit(
+                    now_ms,
+                    "agent_control",
+                    format!("awaiting approval: {summary}"),
+                    AgentActionOutcome::Allowed,
+                );
+                Ok(AgentState::AwaitingApproval)
             }
             AgentState::HumanPaused | AgentState::Killed => unreachable!("handled above"),
         }

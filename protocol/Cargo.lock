@@ -1745,6 +1745,7 @@ dependencies = [
  "nightjar-desktop-ui",
  "nightjar-policy",
  "objc2-app-kit",
+ "rubylight-native-api",
  "rubylight-protocol",
  "rubylight-traverse",
  "rustls",

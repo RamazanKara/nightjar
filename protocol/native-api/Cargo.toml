@@ -9,6 +9,10 @@ license.workspace = true
 repository = "https://github.com/RamazanKara/Rubylight"
 description = "Wire types of the Rubylight native API v1 (host and Nightjar)"
 
+[features]
+# Only test harnesses that simulate an already approved session use this.
+test-control-fixtures = []
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 
