@@ -8,10 +8,12 @@
 mod amf_runtime;
 
 use std::ffi::c_void;
+use std::os::windows::ffi::OsStringExt;
 use std::ptr;
 
 use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
 use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::core::{GUID, Interface};
 
 const OK: i32 = 0;
@@ -199,8 +201,17 @@ impl HqScaler {
         }
         // SAFETY: caller guarantees `device` is a live D3D11 device; AMF library/interfaces are used on this thread.
         unsafe {
-            // AMD's driver puts them there. A file of that name beside the program stays out.
-            let system = |name| Library::load_with_flags(name, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            // An absolute path also excludes a same-named DLL already loaded from elsewhere.
+            let mut directory = [0u16; 32768];
+            let len = GetSystemDirectoryW(Some(&mut directory)) as usize;
+            if len == 0 || len >= directory.len() {
+                return Err("cannot locate the Windows system directory".into());
+            }
+            let directory =
+                std::path::PathBuf::from(std::ffi::OsString::from_wide(&directory[..len]));
+            let system = |name: &str| {
+                Library::load_with_flags(directory.join(name), LOAD_LIBRARY_SEARCH_SYSTEM32)
+            };
             let library = system("amfrt64.dll")
                 .or_else(|_| system("amfrtlt64.dll"))
                 .map_err(|e| format!("the AMF runtime (amfrt64.dll) is not installed: {e}"))?;
