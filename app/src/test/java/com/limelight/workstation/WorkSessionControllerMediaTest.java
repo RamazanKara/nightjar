@@ -780,6 +780,49 @@ public class WorkSessionControllerMediaTest {
         event.recycle();
     }
 
+    @Test public void onlyATapOnThePictureTakesBackManuallyReleasedInput() {
+        try (var screen = Robolectric.buildActivity(WorkSurfaceHostTest.TestScreen.class).setup()) {
+            Fixture fixture = createController();
+            attach(fixture);
+            WorkSurfaceHost host = new WorkSurfaceHost(screen.get());
+            screen.get().setContentView(host);
+            fixture.controller.bindPrimarySurfaceHost(host);
+            lay(host, 1000, 1000);
+            fixture.decoder.setSurface(7, surface());
+            fixture.decoder.decode(frame(true, 1, "idr"));
+            assertFalse(host.isBlanked());
+            fixture.controller.state().releaseLocalInput();
+            bridge.inputBegins.clear();
+            fixture.controller.onFocusGained();
+            host.requestFocus();
+            finger(host, MotionEvent.ACTION_DOWN, 500, 10); // Letterbox.
+            finger(host, MotionEvent.ACTION_UP, 500, 10);
+            finger(host, MotionEvent.ACTION_DOWN, 500, 500);
+            finger(host, MotionEvent.ACTION_MOVE, 700, 500);
+            finger(host, MotionEvent.ACTION_UP, 700, 500);
+            assertTrue(fixture.controller.state().isInputReleased());
+            assertTrue(bridge.inputBegins.isEmpty());
+
+            finger(host, MotionEvent.ACTION_DOWN, 500, 500);
+            finger(host, MotionEvent.ACTION_UP, 500, 500);
+            assertFalse(fixture.controller.state().isInputReleased());
+            assertFalse(fixture.controller.inputRouter().isInputReleased());
+            assertNull(fixture.controller.state().lastMessage());
+            assertEquals(List.of("7:1"), bridge.inputBegins);
+            assertTrue("The tap to resume must not click the PC", bridge.pointers.isEmpty());
+            finger(host, MotionEvent.ACTION_DOWN, 500, 500);
+            finger(host, MotionEvent.ACTION_UP, 500, 500);
+            assertEquals(2, bridge.pointers.size());
+
+            finger(host, MotionEvent.ACTION_DOWN, 500, 500);
+            fixture.controller.releaseLocalInput();
+            finger(host, MotionEvent.ACTION_UP, 500, 500);
+            assertTrue("A finger already down before release cannot take control back",
+                    fixture.controller.state().isInputReleased());
+            fixture.controller.release();
+        }
+    }
+
     /** Touches the corners, the edges and the middle of the picture, then beside it. */
     private void touchEverywhere(WorkSurfaceHost host, int width, int height) {
         String what = width + "x" + height + " in " + host.getWidth() + "x" + host.getHeight();

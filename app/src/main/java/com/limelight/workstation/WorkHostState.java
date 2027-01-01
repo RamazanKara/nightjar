@@ -2141,6 +2141,7 @@ public final class WorkHostState {
 
     public void takeLocalInput() {
         inputReleased = false;
+        if (Objects.equals(lastMessage, text("ws_msg_input_released", "Local input released."))) lastMessage = null;
         notifyChanged();
     }
 

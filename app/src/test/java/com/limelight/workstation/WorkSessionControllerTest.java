@@ -1666,19 +1666,42 @@ public class WorkSessionControllerTest {
         controller.release();
     }
 
-    @Test public void releasingInputKeepsAQueuedDesktopSwitchFromNegotiating() {
+    @Test public void releasingInputBeforeTheChannelIsFreeStillSwitchesThePicture() {
+        switchWithInputReleased(true);
+    }
+
+    @Test public void releasingInputAfterTheChannelIsFreeStillSwitchesThePicture() {
+        switchWithInputReleased(false);
+    }
+
+    private void switchWithInputReleased(boolean releaseWhileBusy) {
         StandardVideo standard = new StandardVideo();
         WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
         startInApps(controller, standard);
         standard.negotiationInFlight = true;
         switchToDesktop(controller);
         assertTrue(controller.state().isPresentationTransitionPending());
-        controller.releaseLocalInput();
-        standard.negotiationInFlight = false;
-        controller.pollLive();
+        if (releaseWhileBusy) controller.state().releaseLocalInput(); // Toolbar and assistant actions.
         assertTrue(standard.videoBegins.isEmpty());
-        controller.takeInput();
+        standard.negotiationInFlight = false;
+        standard.transportEvents.add(new String[]{"bound", "playback"});
         controller.pollLive();
+        assertEquals(List.of(false), standard.videoBegins);
+        if (!releaseWhileBusy) {
+            int modifiers = KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_SHIFT_ON;
+            assertTrue(controller.inputRouter().handleKeyEvent(new KeyEvent(1, 2, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_R, 0, modifiers), true));
+        }
+        standard.surfaces = List.of(new WorkSessionBridge.Surface(7, 1,
+                WorkSessionBridge.SurfaceKind.APPLICATION, 1, 0, 1280, 720, true, true));
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollLive();
+        assertFalse(controller.state().isPresentationTransitionPending());
+        assertEquals(WorkHostState.PresentationKind.FULL_DESKTOP, controller.state().presentationKind());
+        assertEquals("desktop", controller.state().currentAttachmentIdentity().scope);
+        assertTrue(controller.state().isInputReleased());
+        assertTrue(controller.inputRouter().isInputReleased());
+        assertTrue(standard.inputBegins.isEmpty());
         assertEquals(List.of(false), standard.videoBegins);
         controller.release();
     }

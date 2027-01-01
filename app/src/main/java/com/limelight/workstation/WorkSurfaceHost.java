@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.text.TextUtils;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
@@ -51,6 +52,8 @@ public final class WorkSurfaceHost extends StreamView {
     @Nullable private WorkInputRouter inputRouter;
     @Nullable private Listener listener;
     @Nullable private Runnable userInteractionListener;
+    @Nullable private GestureDetector resumeTap;
+    private boolean releasedOnDown;
     @Nullable private Surface currentSurface;
     private long surfaceId;
     private long surfaceIncarnation;
@@ -196,9 +199,19 @@ public final class WorkSurfaceHost extends StreamView {
         applyRouterViewport();
     }
 
-    /** Registers a callback invoked on explicit user tap or focus gain on this surface. */
-    public void setUserInteractionListener(@Nullable Runnable listener) {
-        this.userInteractionListener = listener;
+    /** Focus can retry refused input. A deliberate release needs a tap on the picture. */
+    public void setUserInteractionListener(@Nullable Runnable listener, @Nullable Runnable resumeInput) {
+        userInteractionListener = listener;
+        resumeTap = resumeInput == null ? null : new GestureDetector(getContext(),
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onSingleTapUp(MotionEvent tap) {
+                        if (!blanked && inputRouter != null
+                                && inputRouter.mapPoint(tap.getX(), tap.getY(), new float[2])) {
+                            resumeInput.run();
+                        }
+                        return true;
+                    }
+                });
     }
 
     /** Selects the Work surface id and client dimensions mapped by the input router. */
@@ -455,6 +468,8 @@ public final class WorkSurfaceHost extends StreamView {
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // A keyboard shortcut can release input while a finger is already down.
+            releasedOnDown = !blanked && inputRouter != null && inputRouter.isInputReleased();
             requestFocus();
             if (userInteractionListener != null) {
                 userInteractionListener.run();
@@ -462,7 +477,13 @@ public final class WorkSurfaceHost extends StreamView {
         }
         WorkInputRouter router = inputRouter;
         if (router == null || event == null) return super.dispatchTouchEvent(event);
-        if (localGesture(event)) return true;
+        boolean local = localGesture(event);
+        if (releasedOnDown && resumeTap != null) {
+            // Keep pinch and pan local, and never send the tap that restored control to the PC.
+            resumeTap.onTouchEvent(event);
+            return true;
+        }
+        if (local) return true;
         int toolType = actionToolType(event);
         boolean handled;
         if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {

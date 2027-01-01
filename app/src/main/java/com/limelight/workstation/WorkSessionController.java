@@ -865,14 +865,17 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (boundPrimarySurface != null) {
             boundPrimarySurface.setListener(null);
             boundPrimarySurface.setInputRouter(null);
-            boundPrimarySurface.setUserInteractionListener(null);
+            boundPrimarySurface.setUserInteractionListener(null, null);
             boundPrimarySurface.setBlanked(true);
             videoDecoder.removeSurface(0L);
         }
         boundPrimarySurface = surfaceHost;
         if (surfaceHost == null) return;
         surfaceHost.setInputRouter(inputRouter);
-        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction);
+        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction, () -> {
+            if (!released && !paused && manualInputReleased && bridge.isConnected()
+                    && state.hasLiveControlAttachment()) takeInput();
+        });
         surfaceHost.setBlanked(true);
         // Even a steady frame must uncover this new host. setListener also reports any live surface.
         presented = null;
@@ -1728,8 +1731,6 @@ public final class WorkSessionController implements WorkHostState.Listener {
         manualInputReleased = false;
         releasedByFocusLoss = false;
         focusRegainedWhilePaused = false;
-        if (state.isInputReleased()) state.takeLocalInput();
-        else inputRouter.takeInput();
         videoHostStopped = false;
         inputRequested = false;
         if (bridge.isConnected() && bridge.isInputHeldBack()) bridge.chooseWindow();
@@ -1747,7 +1748,13 @@ public final class WorkSessionController implements WorkHostState.Listener {
         lastGrantedMicrophone = false;
         microphoneHostStopped = false;
         stopMicrophoneCapture();
-        if (bridge.isConnected() && !paused) syncLiveMediaGrants();
+        if (state.isInputReleased()) {
+            // The state change restores the router and negotiates the granted channels once.
+            state.takeLocalInput();
+        } else {
+            inputRouter.takeInput();
+            if (bridge.isConnected() && !paused) syncLiveMediaGrants();
+        }
     }
 
     /** True while the Activity is paused (for example while an external SAF picker is open). */
@@ -3255,7 +3262,8 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
 
         // 1. Video negotiation (RWBN kind 5/6) — serialized, sets flag only on success.
-        if (attached && !inputReleased && pendingSwitch != null) {
+        // The PC has already changed views. Releasing input must not strand its video request.
+        if (attached && pendingSwitch != null) {
             if (pendingSwitch.request == 0 && !tryPresentationVideo(pendingSwitch)) {
                 failPendingPresentationOnInterruption();
             }
