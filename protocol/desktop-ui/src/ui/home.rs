@@ -661,6 +661,7 @@ impl Launcher {
         let before = self.focused_key.clone();
         let id = Id::unique(("shelf", heading.key));
         let (name, leads) = (heading.key, self.leads());
+        let under_stage = leads && self.walk.staged;
         self.walk_heading(ui, name, heading.view, leads);
         let named = !heading.name.is_empty();
         let (strip, ordinary) = match &items {
@@ -781,7 +782,7 @@ impl Launcher {
                 self.follow.swiped = (whole < items.len()).then(|| items.key(whole).to_owned());
                 ui.ctx().request_repaint();
             }
-            self.follow_shelf(ui, before.as_deref(), row.with_min_y(top));
+            self.follow_shelf(ui, before.as_deref(), row.with_min_y(top), under_stage);
         }
         // The focus moves to the next favourite (else the one before), not back to the top.
         if let Some(n) = unstarred {

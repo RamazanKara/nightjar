@@ -401,6 +401,21 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
             f.l.focused_key
         )
     };
+    if id == "showcase" && !game && form != "tv" {
+        // It starts on the first game, with Play over it.
+        assert!(
+            f.l.focused_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("continue:")),
+            "{key}, focused {:?}",
+            f.l.focused_key
+        );
+        pad_press(&mut f, Key::ArrowUp);
+        // A narrow row has its heading on the way.
+        if f.l.focused_key.as_deref() == Some("heading:recent") {
+            pad_press(&mut f, Key::ArrowUp);
+        }
+    }
     focused(&f, play);
     let [star, main] = [other, play].map(|id| f.ctx.read_response(id).unwrap().rect);
     let center = star.center().x < main.center().x;
@@ -422,15 +437,32 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
-        // Artwork pages reserve Up for the bar. Left still opens the title.
-        let hidden = f.l.plugins.look.as_ref().is_some_and(|p| {
-            p.parts.art_is_page() || p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden
-        });
-        pad_press(&mut f, if hidden { Key::ArrowLeft } else { Key::ArrowUp });
-        focused(&f, other);
-        pad_press(&mut f, Key::ArrowDown);
-        if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
-            pad_press(&mut f, Key::ArrowLeft);
+        // Showcase reserves Up for the TV bar, and nothing is past Favourite.
+        let hidden =
+            f.l.plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+        if hidden {
+            for _ in 0..2 {
+                pad_press(&mut f, Key::ArrowLeft);
+                focused(&f, Id::unique("hero-star"));
+            }
+            pad_press(&mut f, Key::ArrowRight);
+        } else {
+            pad_press(
+                &mut f,
+                if f.l.art_is_page() {
+                    Key::ArrowLeft
+                } else {
+                    Key::ArrowUp
+                },
+            );
+            focused(&f, other);
+            pad_press(&mut f, Key::ArrowDown);
+            if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
+                pad_press(&mut f, Key::ArrowLeft);
+            }
         }
         focused(&f, play);
         pad_press(&mut f, Key::ArrowRight);

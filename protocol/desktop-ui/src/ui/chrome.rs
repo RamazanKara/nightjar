@@ -412,6 +412,7 @@ impl Launcher {
                         .accesskit_node_builder(page.unique_id(), |_| ())
                         .is_none()
                     && !ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| p.y <= edge));
+                self.walk.bar = !unseen;
                 if unseen {
                     self.waiting_mark(&ctx, logo);
                     if self.restore_key.is_none() && !ctx.input(|i| i.key_pressed(Key::ArrowUp)) {

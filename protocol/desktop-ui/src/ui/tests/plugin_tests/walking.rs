@@ -117,7 +117,7 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
-                if look == "showcase" {
+                if f.l.art_is_page() {
                     assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
                     continue;
                 }
@@ -1174,4 +1174,142 @@ fn showcase_quit_on_iphone() {
 #[test]
 fn showcase_quit_on_tablet() {
     walk_showcase_quit("tablet", [1024., 768.]);
+}
+
+/// Left of the first button is nothing on a TV with Showcase: its game's name is no stop on the way.
+#[test]
+fn plugin_left_of_favourite_stays_there_on_a_tv() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    focus(&mut f, "hero-star");
+    for _ in 0..2 {
+        pad_press(&mut f, Key::ArrowLeft);
+        rest(&mut f);
+        assert_eq!(at(&f), "hero-star");
+    }
+    pad_press(&mut f, Key::ArrowRight);
+    assert_eq!(at(&f), "hero-play");
+}
+
+/// Without facts a game's name stands right over Play, and Play where it is with them.
+#[test]
+fn plugin_a_name_without_facts_is_close_to_play() {
+    for (form, size) in [("tv", [960., 540.]), ("phone", [412., 915.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        let name = part(&f, "hero-cover").unwrap();
+        f.hosts.facts = Default::default();
+        let pc = &mut f.hosts.list[0];
+        pc.info.as_mut().unwrap().current_game = 0;
+        for game in &mut Arc::make_mut(pc.native.library.as_mut().unwrap()).games {
+            game.running = false;
+        }
+        rest(&mut f);
+        assert_eq!(part(&f, "hero-play").unwrap(), play, "{form}");
+        let lower = part(&f, "hero-cover").unwrap();
+        assert!(
+            lower.center().y > name.center().y + 20.,
+            "{form}: {lower:?}"
+        );
+        assert!(lower.bottom() < play.top(), "{form}: {lower:?}");
+    }
+}
+
+/// On a TV the first row stands whole under Showcase's stage, over the hints: Down and Up move nothing.
+#[test]
+fn plugin_showcase_keeps_its_stage_when_the_focus_goes_to_the_first_row() {
+    for (form, size) in [("tv", [960., 540.]), ("desktop", [1280., 800.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        focus(&mut f, "hero-play");
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        for key in [Key::ArrowDown, Key::ArrowRight, Key::ArrowRight] {
+            pad_press(&mut f, key);
+            rest(&mut f);
+            assert!(at(&f).contains(':'), "{form}: {}", at(&f));
+            assert_eq!(f.l.page_scrolled, 0., "{form}: at {}", at(&f));
+            assert_eq!(part(&f, "hero-play"), Some(play), "{form}");
+        }
+        let id = f.ctx.memory(|m| m.focused()).unwrap();
+        let card = f.ctx.read_response(id).unwrap().rect;
+        let foot = f.size.y - crate::ui::frame::planned_foot(&f.ctx);
+        assert!(card.bottom() <= foot, "{form}: {card:?} over {foot}");
+    }
+}
+
+/// A TV and a finger start on Play, a keyboard on the first game.
+#[test]
+fn plugin_showcase_starts_on_play_or_on_the_first_game() {
+    for (form, size, game) in [
+        ("tv", [960., 540.], false),
+        ("desktop", [1280., 800.], true),
+        ("desktop", [1920., 1080.], true),
+        // The first row does not stand whole there.
+        ("desktop", [852., 393.], false),
+    ] {
+        let f = keys(form, size, "showcase", "en", false);
+        assert_eq!(at(&f).contains(':'), game, "{form} {size:?}: {}", at(&f));
+        assert_eq!(f.l.page_scrolled, 0., "{form} {size:?}");
+    }
+}
+
+/// Favourite and Options stand on both sides of Play, and the one with the focus says its name under it.
+#[test]
+fn plugin_showcase_has_favourite_and_options_beside_play_with_their_names() {
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("phone", [402., 874.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        let ids = ["hero-star", "hero-play", "hero-options"];
+        let [star, play, options] = ids.map(|id| part(&f, id).unwrap());
+        assert!(star.right() < play.left() && play.right() < options.left());
+        for (id, says) in ids
+            .into_iter()
+            .zip(["Add to favourites", "Resume", "Options"])
+        {
+            focus(&mut f, id);
+            f.settle();
+            let button = part(&f, id).unwrap();
+            let under = f.placed.iter().any(|(text, at, _)| {
+                text == says
+                    && at.top() >= play.bottom()
+                    && at.top() < play.bottom() + 30.
+                    && (at.center().x - button.center().x).abs() < 1.
+            });
+            assert!(under, "{form}: no {says} under {id}, {:?}", f.drawn);
+        }
+        focus(&mut f, "hero-star");
+        let sent = f.press(Key::Enter);
+        assert!(
+            sent.iter()
+                .any(|c| matches!(c, Command::ToggleFavourite(_))),
+            "{form}: Favourite does nothing"
+        );
+    }
+}
+
+/// About four wide cards stand beside each other in a window, however wide it is.
+#[test]
+fn plugin_showcase_has_four_cards_in_a_window() {
+    for size in [[1280., 800.], [1920., 1080.], [2560., 1440.]] {
+        let f = page("desktop", size, "showcase", "en", false);
+        assert_eq!(f.l.look_cells(&f.ctx).unwrap().columns, 4, "{size:?}");
+    }
+}
+
+/// The focus a page gives a controller to start from is not the finger's: Play keeps its word, whatever button has it.
+#[test]
+fn plugin_under_a_finger_only_play_has_its_word() {
+    let mut f = keys("phone", [440., 956.], "showcase", "en", false);
+    let mut context = crate::ui::safe_area::mobile_context(&f.ctx);
+    (context.touch_device, context.finger) = (true, true);
+    crate::ui::safe_area::set_mobile_context(&f.ctx, context);
+    f.l.restore_key = Some("hero-options".into());
+    rest(&mut f);
+    assert_eq!(at(&f), "hero-options");
+    let says = |word: &str| f.drawn.iter().any(|text| text == word);
+    assert!(!says("Options"));
+    assert!(says("Play") || says("Resume"));
 }

@@ -458,7 +458,7 @@ pub fn feel(ctx: &Context, response: &egui::Response, focus_scale: f32, hover_sc
         t::REDUCED_FOCUS_SCALE
     } else if pressed {
         t::PRESS_SCALE
-    } else if focused {
+    } else if focused && crate::ui::safe_area::shows_focus(ctx) {
         crate::theme::plugin::active().map_or(focus_scale, |p| p.grow)
     } else if hovered {
         hover_scale

@@ -6,10 +6,16 @@ use crate::ui::chrome::Place;
 
 /// The actual action rows. The title, the strip and the covers can be laid out before
 /// the buttons, in which case egui has their last completed layout.
-pub(in crate::ui) struct HeroActions([Option<bool>; 4]);
+pub(in crate::ui) struct HeroActions([Option<bool>; 5]);
 
 impl HeroActions {
-    const KEYS: [&'static str; 4] = ["hero-play", "hero-profile", "hero-retry", "hero-options"];
+    const KEYS: [&'static str; 5] = [
+        "hero-play",
+        "hero-profile",
+        "hero-retry",
+        "hero-options",
+        "hero-star",
+    ];
 
     pub(in crate::ui) fn read(ctx: &egui::Context) -> Self {
         let rects = Self::KEYS.map(|key| ctx.read_response(Id::unique(key)).map(|r| r.rect));
@@ -64,6 +70,8 @@ pub(in crate::ui) struct Walk {
     pub(in crate::ui) sent: Option<String>,
     /// When Up was pressed last, in the time of the context.
     up: Option<f64>,
+    /// A TV's hidden bar was drawn over the page.
+    pub(in crate::ui) bar: bool,
 }
 
 /// Presses of Up closer than this are one swipe or a held button.
