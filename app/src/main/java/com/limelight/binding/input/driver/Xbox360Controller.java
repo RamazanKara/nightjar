@@ -141,7 +141,7 @@ public class Xbox360Controller extends AbstractXboxController {
         byte[] commandBuffer = {0x01, 0x03, command};
 
         EightBitDoReceiver.record(device, "first write (Xbox lights)");
-        int timeout = EightBitDoReceiver.hasShortWindow(device) ? 100 : 3000;
+        int timeout = EightBitDoReceiver.isComposite310b(device) ? 100 : 3000;
         int res = connection.bulkTransfer(outEndpt, commandBuffer, commandBuffer.length, timeout);
         ProblemReport.recordUsbStep("Xbox 360: lights command " + (res == commandBuffer.length ? "taken" : "failed"));
         if (res != commandBuffer.length) {

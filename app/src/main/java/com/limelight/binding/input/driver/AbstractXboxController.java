@@ -148,7 +148,7 @@ public abstract class AbstractXboxController extends AbstractController {
         }
         // There is no Android player slot to reclaim for a keyboard-only receiver. Start polling
         // it in its short Xbox window, while keeping the handoff delay for an existing gamepad.
-        boolean waitForAndroid = !EightBitDoReceiver.hasShortWindow(device)
+        boolean waitForAndroid = !EightBitDoReceiver.isComposite310b(device)
                 || UsbDriverService.isRecognizedInputDevice(device);
         int count = interfacesToClaim(device);
         for (int i = 0; i < count; i++) {

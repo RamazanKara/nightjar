@@ -248,9 +248,12 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         long left = deadline - android.os.SystemClock.uptimeMillis();
         // The attach broadcast precedes Android's automatic grant. Give it one tick. Without a grant
         // the non-forcing probe below cannot run, and waiting its full second leaves ~70 ms to answer.
-        boolean askEarly = left <= 1000 - RECEIVER_POLL_MS && EightBitDoReceiver.hasShortWindow(device)
+        boolean wait = waitForGamepad(device, prefConfig);
+        // Android can remove the InputDevice before the USB detach broadcast.
+        if (!wait) receivers.stopWaiting(device);
+        boolean askEarly = left <= 1000 - RECEIVER_POLL_MS && EightBitDoReceiver.shouldAskEarly(device)
                 && !usbManager.hasPermission(device);
-        if (!askEarly && left > 0 && waitForGamepad(device, prefConfig)
+        if (!askEarly && left > 0 && wait
                 && !(left <= 1000 - EightBitDoReceiver.ANDROID_FIRST_MS && isLeftToUs(device))) {
             handler.postDelayed(() -> checkReceiver(device, deadline), Math.min(left, RECEIVER_POLL_MS));
         } else {
@@ -725,7 +728,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                     EightBitDoReceiver.record(device, "permission requested");
                     usbManager.requestPermission(device, PendingIntent.getBroadcast(UsbDriverService.this,
                             device.getDeviceId(), i, intentFlags));
-                    if (EightBitDoReceiver.hasShortWindow(device)) {
+                    if (EightBitDoReceiver.isComposite310b(device)) {
                         checkReceiverGrant(device, android.os.SystemClock.uptimeMillis() + 1000);
                     }
                 } catch (SecurityException e) {
@@ -803,7 +806,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 takenForRumble.add(controller);
             }
             claimAndStart(controller, device);
-        } else if (EightBitDoReceiver.hasShortWindow(device)) {
+        } else if (EightBitDoReceiver.isComposite310b(device)) {
             EightBitDoReceiver.record(device, isRecognizedInputDevice(device)
                     ? "Android gamepad present" : "USB driver disabled or reserved for forwarding");
         }
