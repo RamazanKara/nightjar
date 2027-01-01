@@ -3,6 +3,16 @@
 use crate::strings::tr;
 use nightjar_policy::shortcuts;
 
+/// The short English label is shared with the instruction. Other languages
+/// use a menu choice here, for example German “Halten” instead of “Halte”.
+pub(in crate::ui) fn hold_label() -> &'static str {
+    if crate::strings::current() == crate::strings::Lang::En {
+        tr("Hold")
+    } else {
+        tr("Hold down")
+    }
+}
+
 fn name(key: &str) -> String {
     let Some(code) = shortcuts::key_code(key) else {
         return key.to_owned();
@@ -89,7 +99,7 @@ mod tests {
     use crate::strings::{Lang, with_lang};
     #[test]
     fn every_displayed_key_can_be_edited_and_round_trips() {
-        for lang in [Lang::En, Lang::De, Lang::Ru] {
+        for lang in Lang::all() {
             with_lang(lang, || {
                 for key in (0..=0xde).filter_map(shortcuts::try_key_name) {
                     let caption = name(&key);

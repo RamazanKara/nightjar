@@ -94,7 +94,7 @@ fn subtitle(b: &Button) -> String {
         Binding::Mouse(n) => format!("{} {n}", tr("Mouse")),
     };
     if b.press == Press::Hold {
-        format!("{} · {key}", tr("Hold down"))
+        format!("{} · {key}", keys::hold_label())
     } else {
         key
     }

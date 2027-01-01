@@ -191,7 +191,7 @@ impl Editor {
             let safe = crate::ui::safe_area::safe_area(ctx).inset_rect(ctx.content_rect());
             let keyboard = crate::ui::safe_area::keyboard_inset_bottom(ctx);
             dialog_width(ui, (safe.width() - 52.).clamp(170., 526.));
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
                 if page != Page::Layouts && quiet_button(ui, "Back").clicked() {
                     self.page = if matches!(page, Page::Button(_)) {
                         Page::Layout
@@ -199,7 +199,10 @@ impl Editor {
                         Page::Layouts
                     };
                 }
-                ui.label(egui::RichText::new(tr(title)).font(semibold(text::TITLE)));
+                ui.add(
+                    egui::Label::new(egui::RichText::new(tr(title)).font(semibold(text::TITLE)))
+                        .wrap(),
+                );
             });
             ui.add_space(8.);
             let height = (safe.height() - keyboard - 184.).max(80.);
@@ -610,7 +613,7 @@ impl Editor {
                 options([
                     (Press::Tap, en("Tap")),
                     (Press::Repeat, en("Repeat")),
-                    (Press::Hold, en("Hold down")),
+                    (Press::Hold, keys::hold_label()),
                     (Press::Toggle, en("Toggle")),
                 ]),
             );
