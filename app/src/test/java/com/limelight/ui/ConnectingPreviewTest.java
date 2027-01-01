@@ -124,6 +124,11 @@ public class ConnectingPreviewTest {
         stages("phone-de-large");
     }
 
+    @Test @Config(qualifiers = "w851dp-h393dp-land-night-xhdpi")
+    public void phoneSteamLandscape() throws IOException {
+        stages("phone-landscape");
+    }
+
     @Test @Config(qualifiers = "de-w851dp-h393dp-land-night-xhdpi")
     public void phoneLandscape() throws IOException {
         RuntimeEnvironment.setFontScale(2f);
