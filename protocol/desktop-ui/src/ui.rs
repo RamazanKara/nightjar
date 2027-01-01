@@ -1270,7 +1270,7 @@ impl Launcher {
                 commands.push(Command::Assist(AssistClick::End));
             }
             if review {
-                self.open_settings_section("AI assistant");
+                self.open_settings_section(en("AI assistant"));
             }
         }
         feedback_hook::report_taps(&ctx);
