@@ -115,13 +115,17 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
 
 fn note(ui: &mut Ui, text: &str) {
     ui.add_space(8.);
+    let ink = match look() {
+        Look::Night | Look::Oled => *OUTLINE,
+        Look::Day | Look::HighContrast => *ON_SURFACE_VARIANT,
+    };
     Frame::new()
         .inner_margin(egui::Margin::symmetric(5, 0))
         .show(ui, |ui| {
             ui.label(
                 RichText::new(tr(text))
                     .font(regular(text::LABEL))
-                    .color(*ON_SURFACE_VARIANT),
+                    .color(ink),
             );
         });
 }

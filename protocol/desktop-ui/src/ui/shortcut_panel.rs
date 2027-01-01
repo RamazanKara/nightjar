@@ -238,19 +238,27 @@ fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, joined: b
         label(&p, r, &sub, 12. * scale, small, true, false);
         return;
     }
+    // Center the name and its shortcut together, including on a tall key without a glyph.
+    let name_size = text_size * scale;
+    let key_size = if short { 11. } else { 12. } * scale;
+    let name_height = p
+        .layout_no_wrap(b.name.clone(), semibold(name_size), ink)
+        .size()
+        .y;
+    let key_height = p
+        .layout_no_wrap(sub.clone(), regular(key_size), small)
+        .size()
+        .y;
+    let block = (name_height + key_height + 2. * scale).min(r.height());
+    let top = r.center().y - block / 2.;
+    let bottom = top + block;
     let mut line = r;
-    line.min.y = line.max.y - (if short { 14. } else { 17. } * scale).min(r.height() * 0.46);
+    line.min.y = bottom - key_height.min(block * 0.46);
+    line.max.y = bottom;
+    r.min.y = top;
     r.max.y = line.min.y;
-    label(&p, r, &b.name, text_size * scale, ink, false, false);
-    label(
-        &p,
-        line,
-        &sub,
-        if short { 11. } else { 12. } * scale,
-        small,
-        true,
-        false,
-    );
+    label(&p, r, &b.name, name_size, ink, false, false);
+    label(&p, line, &sub, key_size, small, true, false);
 }
 
 /// A compact key face over a sample dark surface, in either app theme.
@@ -351,10 +359,17 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                 } else {
                     &layout.name
                 };
-                let mut title = r.shrink2(vec2(3., 1.));
-                title.max.x -= 16.;
-                label(&p, title, name, 16. * scale, INK, false, false);
-                glyph(&p, Icon::Down, pos2(r.right() - 10., at.y), 16., INK);
+                let font_size = 16. * scale;
+                let width = p
+                    .layout_no_wrap(name.into(), semibold(font_size), INK)
+                    .size()
+                    .x;
+                let pair =
+                    Rect::from_center_size(at, vec2((width + 23.).min(r.width() - 4.), r.height()));
+                let mut title = pair;
+                title.max.x -= 22.;
+                label(&p, title, name, font_size, INK, false, false);
+                glyph(&p, Icon::Down, pos2(pair.right() - 8., at.y), 16., INK);
             }
             Target::Close => glyph(
                 &p,
