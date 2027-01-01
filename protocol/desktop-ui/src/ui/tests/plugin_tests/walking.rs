@@ -117,7 +117,12 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
-                if f.l.art_is_page() {
+                if f.l
+                    .plugins
+                    .look
+                    .as_ref()
+                    .is_some_and(|p| p.parts.art_is_page())
+                {
                     assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
                     continue;
                 }

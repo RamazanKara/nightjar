@@ -450,14 +450,12 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
             }
             pad_press(&mut f, Key::ArrowRight);
         } else {
-            pad_press(
-                &mut f,
-                if f.l.art_is_page() {
-                    Key::ArrowLeft
-                } else {
-                    Key::ArrowUp
-                },
-            );
+            let foot =
+                f.l.plugins
+                    .look
+                    .as_ref()
+                    .is_some_and(|p| p.parts.art_is_page());
+            pad_press(&mut f, if foot { Key::ArrowLeft } else { Key::ArrowUp });
             focused(&f, other);
             pad_press(&mut f, Key::ArrowDown);
             if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
