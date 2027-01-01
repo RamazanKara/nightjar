@@ -34,6 +34,6 @@
     <string name="home_view_order_descending">Décroissant</string>
     <string name="home_view_sort_host_order">Ordre de l’hôte</string>
     <string name="home_games">Jeux</string>
-    <string name="home_work">Travail</string>
+    <string name="home_work">Deuxième bureau</string>
     <string name="home_workspaces">Espaces de travail</string>
 </resources>

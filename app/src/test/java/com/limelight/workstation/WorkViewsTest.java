@@ -517,7 +517,7 @@ public class WorkViewsTest {
                 }
                 assertTrue("Switching tabs never contacts the host", transport.calls.isEmpty());
 
-                assertTrue(texts(views.overviewView()).contains("Work · Active and ready"));
+                assertTrue(texts(views.overviewView()).contains("Second desktop · Active and ready"));
                 assertTrue(texts(views.overviewView()).contains("Device in control · Laptop"));
                 assertTrue(texts(views.overviewView()).contains("Viewers: Tablet"));
                 assertTrue(texts(views.overviewView()).stream()
@@ -981,7 +981,7 @@ public class WorkViewsTest {
                             texts.stream().anyMatch(text -> text.equals(mode.label)));
                 }
                 assertTrue(texts.stream().anyMatch(text -> text.contains("Compatibility badge")));
-                assertTrue(texts.stream().anyMatch(text -> text.startsWith("Work · Video rate")));
+                assertTrue(texts.stream().anyMatch(text -> text.startsWith("Second desktop · Video rate")));
                 assertTrue(texts.stream().anyMatch(text -> text.contains("60.000 fps")));
                 assertTrue(texts.stream().anyMatch(text -> text.contains("45.0 Mbps")));
                 assertTrue(texts.stream().anyMatch(text -> text.contains("120 ms")));
@@ -1000,7 +1000,7 @@ public class WorkViewsTest {
                 click(views.performancePage(), "Apply custom limits");
                 assertEquals(25, state.customCpuLimitPercent());
 
-                click(views.performancePage(), "Work priority");
+                click(views.performancePage(), "Second desktop priority");
                 assertEquals(WorkHostState.ResourceProfile.WORKSTATION_PRIORITY, state.resourceProfile());
                 assertNull(findButton(views.performancePage(), "Apply custom limits"));
                 assertTrue(transport.calls.isEmpty());
@@ -1050,7 +1050,7 @@ public class WorkViewsTest {
             assertEquals("Hand off control", toolbar.continueButton().getText().toString());
             toolbar.continueButton().performClick();
             AlertDialog handoffCancel = latestDialog();
-            assertTrue(dialogMessage(handoffCancel).contains("Work keeps running"));
+            assertTrue(dialogMessage(handoffCancel).contains("The second desktop keeps running"));
             handoffCancel.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
             idle();
             assertTrue("Cancel never hands off control", transport.calls.isEmpty());
@@ -1318,7 +1318,7 @@ public class WorkViewsTest {
             assertEquals(1, confirmed.get());
 
             AlertDialog handoff = WorkLifecycleDialogs.confirmHandoff(activity, confirmed::incrementAndGet);
-            assertTrue(dialogMessage(handoff).contains("Work keeps running"));
+            assertTrue(dialogMessage(handoff).contains("The second desktop keeps running"));
             handoff.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
             idle();
             assertEquals(2, confirmed.get());
@@ -1500,7 +1500,7 @@ public class WorkViewsTest {
                 assertTrue("Cancelling a retired/suspended transfer stays available",
                         button(views.filesPage(), "Cancel").isEnabled());
                 assertTrue(texts(views.filesPage()).stream()
-                        .anyMatch(t -> t.contains("Work control")));
+                        .anyMatch(t -> t.contains("second desktop control")));
 
                 clipUpload.performClick();
                 accept.performClick();
@@ -1575,7 +1575,7 @@ public class WorkViewsTest {
                 int stagedAfter = workDir.list() == null ? 0 : workDir.list().length;
                 assertEquals("Denied picker result must not create staging", stagedBefore, stagedAfter);
                 assertTrue(texts(views.filesPage()).stream()
-                        .anyMatch(t -> t.contains("Work control")));
+                        .anyMatch(t -> t.contains("second desktop control")));
 
                 // Restoring the fresh controller allows a new explicit picker launch.
                 session.applyStatusJson(Json.parseObject(both));
@@ -1731,7 +1731,7 @@ public class WorkViewsTest {
                         callsBeforeUpload, transport.calls.size());
                 assertTrue(bridge.fileBegins.isEmpty());
                 assertTrue(texts(views.filesPage()).stream()
-                        .anyMatch(t -> t.contains("Work control")));
+                        .anyMatch(t -> t.contains("second desktop control")));
 
                 assertTrue(session.state().shares().isEmpty());
                 assertTrue(session.state().directoryEntries().isEmpty());

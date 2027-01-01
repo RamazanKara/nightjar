@@ -4,14 +4,16 @@
 
 Home collects your games across PCs. The PC list shows connection status and the apps each host offers. A host with a native library and session API, such as [Rubylight](https://github.com/RamazanKara/Rubylight) 3.0 or later, also provides store shelves, game details and in-stream PC settings. Other hosts, including Sunshine, Apollo and Vibepollo, keep their classic app grid. These instructions cover Android and desktop unless noted.
 
-## Games and Work
+<a id="games-and-work"></a>
 
-On a computer or Android device, **Work** opens a private Windows desktop for approved programs. If the paired PC offers Work, Nightjar shows **Games** and **Work** together. It remembers your last view for that PC. Switching views never starts a stream.
+## Games and Second desktop
 
-- **Set up Work on the PC.** Pairing lets the devices connect. Even a device with **Everything** or **Host control** needs a separate grant for Work. On Windows Pro, Education or Enterprise, open **Work → Set up** in the Rubylight console, run the checks, add approved applications and choose **Enable & verify Work**.
-- **Choose access.** Under **Work → Device access**, select **Edit access** for this device. Choose **View**, **Control**, **Full access** or **Custom**, then **Save access**. Internet access always needs a separate choice under **Custom**. In Nightjar, open **Work → Devices** to check what the PC allows.
-- **Use Work.** Open approved apps, adjust the display or transfer files within the permissions the PC granted. Switching to **Full desktop** while others are watching needs approval for those viewers.
-- **Release control.** On desktop, press `Ctrl+Alt+Shift+R` to release input locally. Changing windows stops clipboard sync. Text you copied from Work stays on the clipboard through a focus change and is cleared when you leave Work.
+On a computer or Android device, **Second desktop** opens a private Windows desktop for approved programs. If the paired PC offers Second desktop, Nightjar shows **Games** and **Second desktop** together. It remembers your last view for that PC. Switching views never starts a stream.
+
+- **Set up Second desktop on the PC.** Pairing lets the devices connect. Even a device with **Everything** or **Host control** needs a separate grant for the second desktop. On Windows Pro, Education or Enterprise, open **Second desktop → Set up** in the Rubylight console, run the checks, add approved applications and choose **Enable & verify second desktop**.
+- **Choose access.** Under **Second desktop → Device access**, select **Edit access** for this device. Choose **View**, **Control**, **Full access** or **Custom**, then **Save access**. Internet access always needs a separate choice under **Custom**. In Nightjar, open **Second desktop → Devices** to check what the PC allows.
+- **Use Second desktop.** Open approved apps, adjust the display or transfer files within the permissions the PC granted. Switching to **Full desktop** while others are watching needs approval for those viewers.
+- **Release control.** On desktop, press `Ctrl+Alt+Shift+R` to release input locally. Changing windows stops clipboard sync. Text you copied from the second desktop stays on the clipboard through a focus change and is cleared when you leave the second desktop.
 - **Ordinary Desktop stream:** For the Windows desktop already in use at the PC, choose **Desktop** under **Games**.
 
 ## Home
@@ -29,7 +31,7 @@ If nothing is running, Home offers a recently played game or one from the librar
 
 To go straight to your game library on a Windows PC, open the menu for **Playnite (Fullscreen)** and select **Open when Nightjar starts**. You can choose a game or Steam Big Picture the same way. On startup, press **Back** during the three-second countdown to cancel. Nightjar can wake the PC, resumes the same game if it is already running and leaves another game alone.
 
-**Settings → App → Startup screen** defaults to **Home**. Choose **Show my PCs** to start with the PC list. **Continue my last game** and **A chosen game** start a game after a three-second countdown. These explicit choices take priority over the last Games or Work view. Switching views on its own never starts a stream. See the [settings reference](settings.md#app).
+**Settings → App → Startup screen** defaults to **Home**. Choose **Show my PCs** to start with the PC list. **Continue my last game** and **A chosen game** start a game after a three-second countdown. These explicit choices take priority over the last Games or the second desktop view. Switching views on its own never starts a stream. See the [settings reference](settings.md#app).
 
 ### Showcase
 
@@ -296,7 +298,7 @@ The PC must allow this device to view streams and launch apps. Turn on audio str
 
 ### PC and game menus on Windows and Linux
 
-The bar on top of every page lists **Games**, **PCs** and **Settings**, with **Work** beside Games when a PC offers it. At its end are the search (**Ctrl+K**), the PC button, **Help** and the button that closes Nightjar. Back from PCs or Settings returns to Home, or to PCs when Home is off. **Start** on a controller, or **Settings** in the bar, opens Settings over a library, game or PC page, and Back returns to that page. **Games** and **PCs** leave the page; while a file transfer runs there they ask first, as leaving cancels it. Settings opens on **Quick settings** for smoothness, picture, sound and controls. **Expert** holds the video codec and decoder choices. The other sections are in the list on the left, some of them under **More settings**; a narrow window shows the list first and each section as a page of its own; see the [settings reference](settings.md#nightjar-for-windows-and-linux).
+The bar on top of every page lists **Games**, **PCs** and **Settings**, with **Second desktop** beside Games when a PC offers it. At its end are the search (**Ctrl+K**), the PC button, **Help** and the button that closes Nightjar. Back from PCs or Settings returns to Home, or to PCs when Home is off. **Start** on a controller, or **Settings** in the bar, opens Settings over a library, game or PC page, and Back returns to that page. **Games** and **PCs** leave the page; while a file transfer runs there they ask first, as leaving cancels it. Settings opens on **Quick settings** for smoothness, picture, sound and controls. **Expert** holds the video codec and decoder choices. The other sections are in the list on the left, some of them under **More settings**; a narrow window shows the list first and each section as a page of its own; see the [settings reference](settings.md#nightjar-for-windows-and-linux).
 
 With two or more paired PCs, the PC button at the top opens a list of them; with one it opens that PC's options. **B** on Home offers to close Nightjar, with **Cancel** selected, and to shut down, restart or put to sleep the computer Nightjar runs on, whichever it supports (no Sleep on a Modern Standby PC), each after a confirmation.
 

@@ -616,7 +616,7 @@ fn confirm_modal(
     let question = match confirm {
         Confirm::Update { .. } => tr("Replace the saved layout for this device?"),
         Confirm::Autosave { .. } => {
-            tr("Save changes to this workspace on your device until you leave Work?")
+            tr("Save changes to this workspace on your device until you leave the second desktop?")
         }
         Confirm::Restore { .. } => tr("Restore the layout and reopen missing apps?"),
         Confirm::Delete { .. } => tr("Delete this workspace on all devices?"),

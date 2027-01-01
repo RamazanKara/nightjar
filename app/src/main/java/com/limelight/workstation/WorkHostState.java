@@ -417,8 +417,12 @@ public final class WorkHostState {
     // Exact English wire messages from older PCs that omit the refusal code.
     private static final String NO_WINDOW_AT_START =
             "Work didn't start, because its program opened no window that can be shown. Try again.";
+    private static final String NO_WINDOW_AT_START_NEW =
+            "The second desktop didn't start, because its program opened no window that can be shown. Try again.";
     private static final String NO_WINDOW_RIGHT_NOW =
             "Work is still running on the PC, but none of its windows can be shown right now. Try again in a moment.";
+    private static final String NO_WINDOW_RIGHT_NOW_NEW =
+            "The second desktop is still running on the PC, but none of its windows can be shown right now. Try again in a moment.";
     private static final int MAX_DISPLAY_NAME_LENGTH = 256;
 
     /** One viewer visit with the identifier needed for an exact removal. */
@@ -758,7 +762,7 @@ public final class WorkHostState {
     public enum ResourceProfile {
         BALANCED("Balanced"),
         PROTECT_LOCAL_GAMING("Protect local gaming"),
-        WORKSTATION_PRIORITY("Work priority"),
+        WORKSTATION_PRIORITY("Second desktop priority"),
         CUSTOM("Custom");
 
         public final String label;
@@ -1721,7 +1725,7 @@ public final class WorkHostState {
     private boolean canEnterFullDesktop() {
         if (!capabilities.desktopPresentation) {
             failLocal("presentation", text("ws_err_full_desktop_not_advertised",
-                    "This PC can’t show the full desktop. Check Work in Rubylight on the PC."));
+                    "This PC can’t show the full desktop. Check Second desktop in Rubylight on the PC."));
             return false;
         }
         if (!grants.control || "viewer".equals(role)) {
@@ -1731,7 +1735,7 @@ public final class WorkHostState {
         }
         if (!hasAttachment() || currentIdentity == null) {
             failLocal("presentation", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return false;
         }
         return true;
@@ -1837,7 +1841,7 @@ public final class WorkHostState {
             if (!canEnterFullDesktop()) return;
         } else if (!hasAttachment() || currentIdentity == null) {
             failLocal("presentation", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (fullDesktopTransitionInFlight || pendingPresentation != null) {
@@ -2168,7 +2172,7 @@ public final class WorkHostState {
                             && !finalReply.refused.message.isEmpty()
                             ? said(finalReply.refused)
                             : text("ws_err_presentation_rollback_failed",
-                                    "The PC couldn’t switch back to apps. Reconnect to Work.");
+                                    "The PC couldn’t switch back to apps. Reconnect to the second desktop.");
                     failLocal("presentation", failureMessage + " " + rollbackDetail);
                 }
             });
@@ -2191,11 +2195,11 @@ public final class WorkHostState {
             if (handoff) discardRetainedResumeState();
             lastError = null;
             lastMessage = handoff ? text("ws_msg_handed_off", "Control handed off.")
-                    : text("ws_msg_disconnected", "Work is still running on the PC.");
+                    : text("ws_msg_disconnected", "The second desktop is still running on the PC.");
         } else if (isEnding()) {
             // The PC hangs up first and then signs Work out.
             endUnanswered = 0;
-            lastMessage = text("ws_msg_ending", "Signing out of Work…");
+            lastMessage = text("ws_msg_ending", "Signing out of the second desktop…");
         } else {
             sayConnectionLost();
         }
@@ -2205,7 +2209,7 @@ public final class WorkHostState {
 
     private void sayConnectionLost() {
         lastMessage = text("ws_msg_connection_lost_resume",
-                "Resume to reconnect to Work.");
+                "Resume to reconnect to the second desktop.");
     }
 
     public void releaseLocalInput() {
@@ -2294,12 +2298,12 @@ public final class WorkHostState {
         }
         if (!hasAttachment()) {
             failLocal("file offer", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return false;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("file offer", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return false;
         }
         if (hasActiveFileTransfer()) {
@@ -2331,7 +2335,7 @@ public final class WorkHostState {
             }
             if (fileTransferHandler == null) {
                 failLocal("file offer", text("ws_err_transport_not_attached",
-                        "Work file transport is not attached."));
+                        "Second desktop file transport is not attached."));
                 return false;
             }
             if (!fileTransferHandler.startClipboardFileDownload(accepted, targetUri)) {
@@ -2373,13 +2377,13 @@ public final class WorkHostState {
         }
         if (!hasAttachment()) {
             deleteQuietly(stagingPath);
-            failLocal("upload", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("upload", text("ws_err_connect_first", "Connect to the second desktop first."));
             return false;
         }
         if (!hasLiveControlAttachment()) {
             deleteQuietly(stagingPath);
             failLocal("upload", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return false;
         }
         if (!grants.canClipboardWrite()) {
@@ -2437,12 +2441,12 @@ public final class WorkHostState {
         }
         if (!hasAttachment()) {
             failLocal("file transfer", text("ws_err_resume_needs_session",
-                    "Connect to Work to resume your download."));
+                    "Connect to the second desktop to resume your download."));
             return false;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("file transfer", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return false;
         }
         if (!canResumeTransfer(matched)) {
@@ -2660,7 +2664,7 @@ public final class WorkHostState {
         if (!hasLiveControlAttachment()) {
             throw new NativeApiException(NativeApiException.Kind.UNAVAILABLE,
                     text("ws_err_control_unavailable",
-                            "This PC can’t offer Work control right now."));
+                            "This PC can’t offer second desktop control right now."));
         }
         if (clipboard) {
             if (upload) {
@@ -2701,12 +2705,12 @@ public final class WorkHostState {
         final long gen = generation != 0 ? generation : 1;
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
-            failLocal("files", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("files", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("files", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         if (!grants.canFilesRead() && !grants.canFilesWrite()) {
@@ -2720,7 +2724,7 @@ public final class WorkHostState {
             if (!hasLiveControlAttachment()) {
                 throw new NativeApiException(NativeApiException.Kind.UNAVAILABLE,
                         text("ws_err_control_unavailable",
-                                "This PC can’t offer Work control right now."));
+                                "This PC can’t offer second desktop control right now."));
             }
             if (!grants.canFilesRead() && !grants.canFilesWrite()) {
                 throw new NativeApiException(NativeApiException.Kind.UNAVAILABLE,
@@ -2739,12 +2743,12 @@ public final class WorkHostState {
     public void openShare(@NonNull NativeWorkstation.ShareSummary share) {
         if (share == null) return;
         if (!hasAttachment()) {
-            failLocal("files", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("files", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("files", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         if (!grants.canFilesRead()) {
@@ -2819,12 +2823,12 @@ public final class WorkHostState {
         final long gen = generation != 0 ? generation : 1;
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
-            failLocal("files", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("files", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("files", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         if (!grants.canFilesRead()) {
@@ -2893,12 +2897,12 @@ public final class WorkHostState {
         final long gen = generation != 0 ? generation : 1;
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
-            failLocal("download", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("download", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
             failLocal("download", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         if (hasActiveFileTransfer()) {
@@ -2919,7 +2923,7 @@ public final class WorkHostState {
         }
         if (fileTransferHandler == null) {
             failLocal("download", text("ws_err_transport_not_attached",
-                    "Work file transport is not attached."));
+                    "Second desktop file transport is not attached."));
             return;
         }
         fileOperationInFlight = true;
@@ -2945,7 +2949,7 @@ public final class WorkHostState {
             }
             if (!hasLiveControlAttachment()) {
                 failLocal("download", text("ws_err_control_unavailable",
-                        "This PC can’t offer Work control right now."));
+                        "This PC can’t offer second desktop control right now."));
                 return;
             }
             if (!capabilities.filesDownload || !grants.canFilesRead()) {
@@ -2979,13 +2983,13 @@ public final class WorkHostState {
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
             deleteQuietly(stagingPath);
-            failLocal("upload", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("upload", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
             deleteQuietly(stagingPath);
             failLocal("upload", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         if (hasActiveFileTransfer()) {
@@ -3003,7 +3007,7 @@ public final class WorkHostState {
         if (fileTransferHandler == null) {
             deleteQuietly(stagingPath);
             failLocal("upload", text("ws_err_transport_not_attached",
-                    "Work file transport is not attached."));
+                    "Second desktop file transport is not attached."));
             return;
         }
         fileOperationInFlight = true;
@@ -3032,7 +3036,7 @@ public final class WorkHostState {
                     if (!hasLiveControlAttachment()) {
                         deleteQuietly(stagingPath);
                         failLocal("upload", text("ws_err_control_unavailable",
-                                "This PC can’t offer Work control right now."));
+                                "This PC can’t offer second desktop control right now."));
                         return;
                     }
                     if (!grants.canFilesWrite()) {
@@ -3270,7 +3274,7 @@ public final class WorkHostState {
     void releaseControl(@Nullable AttachmentIdentity confirmed) {
         if (!matchesAttachment(confirmed) || !canReleaseControl()) {
             failLocal("handoff", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         handoff();
@@ -3280,7 +3284,7 @@ public final class WorkHostState {
     public void handoff() {
         if ((hasAttachment() && !canReleaseControl()) || (hasStatus && !grants.control)) {
             failLocal("handoff", text("ws_err_control_unavailable",
-                    "This PC can’t offer Work control right now."));
+                    "This PC can’t offer second desktop control right now."));
             return;
         }
         final String attachment = attachmentToken;
@@ -3306,7 +3310,7 @@ public final class WorkHostState {
     public void disconnect() {
         final String attachment = attachmentToken;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("disconnect", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("disconnect", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         latestAttachRequest = 0;
@@ -3322,7 +3326,7 @@ public final class WorkHostState {
     public void restart(boolean confirmRestart) {
         final String attachment = attachmentToken;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("restart", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("restart", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3336,7 +3340,7 @@ public final class WorkHostState {
     public void end(boolean confirmEnd) {
         final String attachment = attachmentToken;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("end", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("end", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         latestAttachRequest = 0;
@@ -3344,7 +3348,7 @@ public final class WorkHostState {
         final long gen = generation != 0 ? generation : 1;
         leave("end");
         lastError = null;
-        lastMessage = text("ws_msg_ending", "Signing out of Work…");
+        lastMessage = text("ws_msg_ending", "Signing out of the second desktop…");
         notifyChanged();
         run("end", () -> client.workstationSession(NativeWorkstation.SessionRequest.end(
                 attachment, gen, request, generation, revision, confirmEnd)),
@@ -3361,7 +3365,7 @@ public final class WorkHostState {
         if (owner == null || attachment == null || attachment.isEmpty()
                 || !matchesAttachment(owner)) {
             failLocal("viewers", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (pendingViewerRequest != 0) return;
@@ -3402,7 +3406,7 @@ public final class WorkHostState {
         if (owner == null || attachment == null || attachment.isEmpty()
                 || !matchesAttachment(owner)) {
             failLocal("invite viewer", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
@@ -3456,7 +3460,7 @@ public final class WorkHostState {
         if (owner == null || attachment == null || attachment.isEmpty()
                 || !matchesAttachment(owner)) {
             failLocal("remove viewer", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (!hasLiveControlAttachment()) {
@@ -3563,7 +3567,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("displays", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("displays", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3581,7 +3585,7 @@ public final class WorkHostState {
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
             failLocal("apply displays", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (next == null || next.isEmpty()) {
@@ -3714,7 +3718,7 @@ public final class WorkHostState {
         final AttachmentIdentity bound = currentIdentity;
         if (attachment == null || attachment.isEmpty() || bound == null) {
             failLocal("match display", text("ws_err_connect_first",
-                    "Connect to Work first."));
+                    "Connect to the second desktop first."));
             return;
         }
         if (!chosen) {
@@ -3767,7 +3771,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("apps", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("apps", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3829,7 +3833,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("launch app", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("launch app", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3848,7 +3852,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("close window", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("close window", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3866,7 +3870,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("transfer app", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("transfer app", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3886,7 +3890,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("manage", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("manage", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3903,7 +3907,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("peripherals", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("peripherals", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3924,7 +3928,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("terminal", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("terminal", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3933,7 +3937,7 @@ public final class WorkHostState {
                 json -> {
                     parseManage(json);
                     lastMessage = text("ws_msg_terminal_opened",
-                            "Opened a terminal in Work.");
+                            "Opened a terminal on the second desktop.");
                     notifyChanged();
                 });
     }
@@ -3942,7 +3946,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("terminate process", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("terminate process", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -3969,7 +3973,7 @@ public final class WorkHostState {
         final String attachment = attachmentToken;
         final long gen = generation != 0 ? generation : 1;
         if (attachment == null || attachment.isEmpty()) {
-            failLocal("peripheral", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("peripheral", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         final long request = nextRequestId();
@@ -4013,7 +4017,7 @@ public final class WorkHostState {
         final AttachmentIdentity owner = currentAttachmentIdentity();
         final String attachment = attachmentToken;
         if (owner == null || attachment == null) {
-            failLocal("browser grant", text("ws_err_connect_first", "Connect to Work first."));
+            failLocal("browser grant", text("ws_err_connect_first", "Connect to the second desktop first."));
             return;
         }
         if (browserRequestPending()) return;
@@ -4183,8 +4187,12 @@ public final class WorkHostState {
         if (code.isEmpty() && "Full desktop presentation is not available on this host.".equals(refused.message)) {
             code = "desktop_unavailable";
         }
-        if (code.isEmpty() && NO_WINDOW_AT_START.equals(refused.message)) code = "no_window_start";
-        if (code.isEmpty() && NO_WINDOW_RIGHT_NOW.equals(refused.message)) code = "no_window";
+        if (code.isEmpty() && (NO_WINDOW_AT_START.equals(refused.message) || NO_WINDOW_AT_START_NEW.equals(refused.message))) {
+            code = "no_window_start";
+        }
+        if (code.isEmpty() && (NO_WINDOW_RIGHT_NOW.equals(refused.message) || NO_WINDOW_RIGHT_NOW_NEW.equals(refused.message))) {
+            code = "no_window";
+        }
         return code.isEmpty() ? refused.message : text("ws_refused_" + code, refused.message);
     }
 
@@ -4198,7 +4206,7 @@ public final class WorkHostState {
         if (!("status".equals(action) && isLossOpen()
                 && error.getKind() == NativeApiException.Kind.NETWORK)) {
             lastError = error.getMessage() == null
-                    ? text("ws_err_action_failed", "Work couldn’t complete that request.")
+                    ? text("ws_err_action_failed", "The second desktop couldn’t complete that request.")
                     : error.getMessage();
             lastMessage = null;
         } else if (isEnding() && ++endUnanswered >= END_UNANSWERED_MOST) {
@@ -4337,7 +4345,7 @@ public final class WorkHostState {
             if ("disconnect".equals(action)) {
                 phase = "detached";
                 lastMessage = text("ws_msg_disconnected",
-                        "Work is still running on the PC.");
+                        "The second desktop is still running on the PC.");
             } else if ("handoff".equals(action)) {
                 if (callerRelease) {
                     phase = "detached";
@@ -4347,15 +4355,15 @@ public final class WorkHostState {
                 lastMessage = text("ws_msg_handed_off", "Control handed off.");
             } else if ("end".equals(action)) {
                 phase = "ended";
-                lastMessage = text("ws_msg_ended", "Signed out of Work.");
+                lastMessage = text("ws_msg_ended", "Signed out of the second desktop.");
             } else if ("restart".equals(action)) {
-                lastMessage = text("ws_msg_restarting", "Restarting Work apps…");
+                lastMessage = text("ws_msg_restarting", "Restarting second desktop apps…");
             } else if ("resume".equals(action)) {
-                lastMessage = text("ws_msg_resumed", "Resumed Work.");
+                lastMessage = text("ws_msg_resumed", "Resumed the second desktop.");
             } else if ("watch".equals(action)) {
-                lastMessage = text("ws_msg_watching", "Viewing Work.");
+                lastMessage = text("ws_msg_watching", "Viewing the second desktop.");
             } else {
-                lastMessage = text("ws_msg_started", "Started Work.");
+                lastMessage = text("ws_msg_started", "Started the second desktop.");
             }
         } else if (reply.isRefused()) {
             if ("end".equals(action)) ending = false;
@@ -4471,12 +4479,12 @@ public final class WorkHostState {
         // The PC answers an End at once; its status says when the sign-out is over.
         if (pcEnding) {
             ending = true;
-            lastMessage = text("ws_msg_ending", "Signing out of Work…");
+            lastMessage = text("ws_msg_ending", "Signing out of the second desktop…");
             return;
         }
         boolean ended = "ended".equals(phase);
         if (ended && (ending || offeredToResume)) {
-            lastMessage = text("ws_msg_ended", "Signed out of Work.");
+            lastMessage = text("ws_msg_ended", "Signed out of the second desktop.");
         } else if (!ending || isLossOpen() || hasAttachment() && "active".equals(phase)) {
             return;
         } else if ("detached".equals(phase)) {

@@ -228,7 +228,7 @@ fn show_app(
 fn show_processes(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkIntent>) {
     rows::heading(ui, tr("Task Manager"), &[]);
     if work.processes.is_empty() {
-        rows::note_row(ui, tr("No apps are running in Work."));
+        rows::note_row(ui, tr("No apps are running on the second desktop."));
         return;
     }
     for process in &work.processes {
@@ -247,9 +247,9 @@ fn show_process(
     let name = if !process.label.is_empty() {
         process.label.clone()
     } else if is_app {
-        trf("Work app (PID {})", &[&pid])
+        trf("Second desktop app (PID {})", &[&pid])
     } else {
-        trf("Work process (PID {})", &[&pid])
+        trf("Second desktop process (PID {})", &[&pid])
     };
     let kind = if is_app { tr("App") } else { tr("Worker") };
     let mut facts = vec![kind.to_owned(), format!("PID {pid}")];
@@ -291,13 +291,13 @@ fn show_terminal(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkIntent
     }
     let note = work.terminal.note.as_deref().filter(|s| !s.is_empty());
     lines.push(Line::facts(note.map_or_else(
-        || tr("Runs inside Work with its own Windows account."),
+        || tr("Runs on the second desktop with its own Windows account."),
         tr,
     )));
     let words = if work.terminal.running {
-        tr("Focus Work terminal")
+        tr("Focus second desktop terminal")
     } else {
-        tr("Open Work terminal")
+        tr("Open second desktop terminal")
     };
     let open = [Act::new(Id::unique(OPEN_TERMINAL_ID), words).icon(Icon::Terminal)];
     if rows::row(ui, "", &lines, &open).is_some() {
