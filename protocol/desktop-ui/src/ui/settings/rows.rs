@@ -375,8 +375,6 @@ pub(in crate::ui) fn value_text_for(
         "audio_haptics_intensity" => format!("{}%", s.audio_haptics_intensity),
         "ui_sounds" => if s.ui_sounds { tr("On") } else { tr("Off") }.to_owned(),
         "work_shortcut_mode" => tr(s.work_shortcut_mode.label()).to_owned(),
-        "mcp_human_takeover_cooldown_ms" => trf("{} ms", &[&s.mcp_human_takeover_cooldown_ms]),
-        "mcp_max_actions_per_sec" => format!("{}", s.mcp_max_actions_per_sec),
         // The rest are switches.
         _ => match s.bool_field(key) {
             Some(true) => tr("On").to_owned(),
@@ -1723,13 +1721,13 @@ mod tests {
                 customized: None,
             };
             // Three non-main rows: default, then customized (pinned), then default.
-            assert!(!main_row("mcp_computer_use_enabled"));
+            assert!(!main_row("mcp_allow_requests"));
             assert!(!main_row("mcp_require_session_approval"));
             assert!(!main_row("mcp_human_takeover_cooldown_ms"));
 
             assert!(rows.shows(
                 ui,
-                "mcp_computer_use_enabled",
+                "mcp_allow_requests",
                 "Enable MCP computer use",
                 "",
                 false,

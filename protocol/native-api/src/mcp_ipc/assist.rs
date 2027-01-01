@@ -40,11 +40,17 @@ const MAX_REASON_CHARS: usize = 200;
 /// The secret that ties calls to the access the owner allowed.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct AssistToken(String);
+pub struct AssistToken(String, #[serde(skip)] Option<u64>);
 
 impl AssistToken {
     pub fn new(hex: impl Into<String>) -> Self {
-        Self(hex.into())
+        Self(hex.into(), None)
+    }
+
+    /// Only the receiving bridge can attach its connection identity. It is never on the wire.
+    pub fn on_connection(mut self, connection: Option<u64>) -> Self {
+        self.1 = connection;
+        self
     }
 
     fn well_formed(&self) -> bool {
@@ -53,7 +59,8 @@ impl AssistToken {
 
     /// Compares without stopping at the first difference.
     fn matches(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len()
+        self.1 == other.1
+            && self.0.len() == other.0.len()
             && self
                 .0
                 .bytes()
@@ -309,6 +316,18 @@ impl AssistGuard {
         }
     }
 
+    /// Drop exactly this pipe's consent. A probe cannot end somebody else's session.
+    pub fn disconnect(&mut self, connection: u64) {
+        self.pending
+            .take_if(|p| p.asked.token.1 == Some(connection));
+        self.grant.take_if(|g| g.asked.token.1 == Some(connection));
+    }
+
+    pub fn in_use(&mut self, now_ms: u64) -> bool {
+        self.expire(now_ms);
+        self.pending.is_some() || self.grant.is_some()
+    }
+
     fn expire(&mut self, now_ms: u64) {
         if self.pending.as_ref().is_some_and(|p| now_ms >= p.until_ms) {
             self.pending = None;
@@ -358,7 +377,15 @@ impl AssistGuard {
         }
         self.requests += 1;
         self.pending = Some(Pending {
-            id: format!("ask-{}", self.requests),
+            id: match token.1 {
+                Some(connection) => {
+                    // A stale click must not match the first request after a listener restart.
+                    use std::hash::{BuildHasher, RandomState};
+                    let generation = RandomState::new().hash_one((connection, self.requests));
+                    format!("ask-{generation:016x}-{}", self.requests)
+                }
+                None => format!("ask-{}", self.requests),
+            },
             asked: Asked {
                 token: token.clone(),
                 client: shown(client, MAX_CLIENT_CHARS),

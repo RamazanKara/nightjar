@@ -157,11 +157,9 @@ impl App {
     pub(crate) fn sync_mcp_bridge(&mut self) {
         let s = &self.launcher.settings;
         let sig = (
-            s.mcp_computer_use_enabled,
-            s.mcp_require_session_approval,
-            s.mcp_human_takeover_cooldown_ms,
-            s.mcp_max_actions_per_sec,
-            s.mcp_troubleshooting_enabled,
+            s.mcp_allow_requests,
+            s.assistant_safety.cooldown_ms,
+            s.assistant_safety.rate,
         );
         if sig == self.mcp_settings_sig {
             return;
@@ -226,6 +224,18 @@ impl App {
         let Some(bridge) = self.mcp_bridge.as_ref() else {
             return;
         };
+        if matches!(
+            click,
+            ui::AssistClick::Allow(_)
+                | ui::AssistClick::Right(_, _, true)
+                | ui::AssistClick::Apply(_)
+                | ui::AssistClick::Undo(_)
+        ) && bridge.decisions_blocked()
+        {
+            self.launcher
+                .toast(tr("Pause control and wait ten seconds before deciding."));
+            return;
+        }
         let store = &self.store;
         let mut saved = None;
         let done = bridge

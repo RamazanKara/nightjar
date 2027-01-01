@@ -127,6 +127,36 @@ reason = "Folded into siri_remote_use (Mouse)"
 
 [[retired]]
 platform = "desktop"
+key = "mcp_computer_use_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_troubleshooting_enabled"
+replacement = "mcp_allow_requests"
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_require_session_approval"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_human_takeover_cooldown_ms"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
+key = "mcp_max_actions_per_sec"
+replacement = ""
+reason = "Replaced by per-session assistant consent and local safety limits"
+
+[[retired]]
+platform = "desktop"
 key = "mcp_spectator_virtual_display"
 replacement = ""
 reason = "Spectator virtual display is a host setting, not client-side"
@@ -6447,37 +6477,9 @@ override_allowed = true
 android_key = "list_work_shortcut_mode"
 
 [[desktop_setting]]
-key = "mcp_computer_use_enabled"
-search = ["ai agent", "claude"]
+key = "mcp_allow_requests"
+search = ["ai agent", "claude", "mcp", "troubleshooting", "computer use", "find stream problems"]
 rust_type = "bool"
 default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_troubleshooting_enabled"
-rust_type = "bool"
-default_expr = "false"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_require_session_approval"
-rust_type = "bool"
-default_expr = "true"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_human_takeover_cooldown_ms"
-rust_type = "u32"
-default_expr = "5_000"
-scope = "global"
-override_allowed = false
-
-[[desktop_setting]]
-key = "mcp_max_actions_per_sec"
-rust_type = "u32"
-default_expr = "10"
 scope = "global"
 override_allowed = false

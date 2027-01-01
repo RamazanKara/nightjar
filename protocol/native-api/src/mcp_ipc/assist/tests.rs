@@ -233,3 +233,27 @@ fn each_right_is_turned_on_alone_and_ends_with_the_access() {
     assert_eq!(guard.suggests_since(GRANT_MS), None);
     assert!(!guard.set_right("ask-1", AssistRight::Log, true, GRANT_MS));
 }
+
+#[test]
+fn consent_belongs_to_one_connection_even_if_the_same_token_is_reused() {
+    let a = token('a').on_connection(Some(9));
+    let b = token('a').on_connection(Some(10));
+    assert_eq!(
+        serde_json::to_string(&a).unwrap(),
+        serde_json::to_string(&b).unwrap()
+    );
+    let mut guard = AssistGuard::new(true);
+    guard.request(&a, "name", "reason", 0).unwrap();
+    let stale = guard.snapshot(0).pending.unwrap().id;
+    guard.disconnect(9);
+    guard.request(&b, "name", "reason", 1).unwrap();
+    assert!(!guard.allow(&stale, 1));
+    let current = guard.snapshot(1).pending.unwrap().id;
+    assert!(guard.allow(&current, 2));
+    guard.disconnect(9);
+    assert!(guard.authorize(&a, &AssistCall::Live, 3).is_err());
+    guard.authorize(&b, &AssistCall::Live, 4).unwrap();
+    guard.disconnect(10);
+    assert!(!guard.in_use(5));
+    assert!(guard.authorize(&b, &AssistCall::Live, 5).is_err());
+}

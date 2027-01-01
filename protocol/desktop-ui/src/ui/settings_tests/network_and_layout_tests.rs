@@ -1030,9 +1030,6 @@ fn down_reaches_each_inactive_parent_link_in_order() {
         align_video_top: true,
         virtual_display_scale: 125,
         hdr_format: nightjar_policy::video_codec::hdr::HdrFormatChoice::Hdr10,
-        mcp_require_session_approval: false,
-        mcp_human_takeover_cooldown_ms: 8500,
-        mcp_max_actions_per_sec: 7,
         ..Settings::default()
     };
     for (tv, host) in [(false, false), (false, true), (true, false), (true, true)] {

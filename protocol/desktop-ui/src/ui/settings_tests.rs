@@ -433,8 +433,7 @@ fn per_section_more_fold_is_remembered_and_customized_folded_rows_stay_visible()
     // Customized MCP rows in Advanced stay surfaced above the fold while uncustomized MCP rows
     // remain behind "More Expert settings" when Advanced has structural main rows (#422).
     let mut adv = fresh_settings(1280.0);
-    adv.l.settings.mcp_computer_use_enabled = true;
-    adv.l.settings.mcp_require_session_approval = false;
+    adv.l.settings.mcp_allow_requests = true;
     adv.l.settings_view.section = "Expert";
     adv.settle();
     assert!(
@@ -1344,7 +1343,7 @@ fn the_shared_questions_are_answered_among_the_first_three() {
 #[test]
 fn a_search_draws_each_row_once_best_first() {
     let mut f = settings_with(Settings {
-        mcp_computer_use_enabled: true,
+        mcp_allow_requests: true,
         ..Settings::default()
     });
     f.l.settings_view.query = "judder".into();
@@ -1379,7 +1378,7 @@ fn a_search_draws_each_row_once_best_first() {
 #[test]
 fn the_troubleshooting_card_says_which_program_it_needs() {
     let mut f = settings_with(Settings {
-        mcp_troubleshooting_enabled: true,
+        mcp_allow_requests: true,
         ..Settings::default()
     });
     f.l.settings_view.query = "find stream problems".into();
@@ -2940,7 +2939,7 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
 fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
     let mut f = settings_with(Settings::default());
     let dead = [
-        ("mcp", "mcp_computer_use_enabled"),
+        ("mcp", "mcp_allow_requests"),
         ("fractional", "fractional_vsync"),
         ("work shortcut", "work_shortcut_mode"),
         ("radial wheel", "gamepad_radial_wheel"),
@@ -3493,7 +3492,7 @@ fn mcp_computer_use_brings_its_settings_and_its_warning() {
         "Local AI agents can view frames and send input while enabled. Press Ctrl+Alt+Esc to stop immediately."
     ));
 
-    f.l.settings.mcp_computer_use_enabled = true;
+    f.l.settings.mcp_allow_requests = true;
     f.settle();
     for label in own {
         assert!(shows(&f, label), "{label}: {:?}", f.drawn);
@@ -3520,7 +3519,7 @@ fn an_assistant_gets_access_and_changes_a_setting_only_by_a_click() {
     assert!(shows(&f, "Let an AI assistant find stream problems"));
     assert!(!shows(&f, "No assistant has access now."));
 
-    f.l.settings.mcp_troubleshooting_enabled = true;
+    f.l.settings.mcp_allow_requests = true;
     let mut access = AssistSnapshot {
         enabled: true,
         pending: None,

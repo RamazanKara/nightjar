@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 use super::{
     AgentActionEntry, AgentActionOutcome, AgentHudSnapshot, AgentState, DEFAULT_PANIC_HOTKEY,
@@ -66,6 +67,14 @@ impl Default for AgentGuardConfig {
 }
 
 impl AgentGuardConfig {
+    /// Every live listener applies these floors, including command-line starts and reloads.
+    pub fn supervised(mut self) -> Self {
+        self.require_session_approval = true;
+        self.max_actions_per_sec = self.max_actions_per_sec.clamp(1, 10);
+        self.human_takeover_cooldown_ms = self.human_takeover_cooldown_ms.max(5000);
+        self
+    }
+
     fn normalized(mut self) -> Self {
         self.max_actions_per_sec = self
             .max_actions_per_sec
@@ -103,6 +112,12 @@ pub struct AgentGuard {
     latest_ms: u64,
     /// When the pending request was made.
     awaiting_since_ms: u64,
+    /// The bridge clock is injectable. The independent Instant bounds real time even if
+    /// the wall clock changes, including while a capture or text operation is running.
+    grant_until_ms: u64,
+    deadline: Option<Instant>,
+    reason: String,
+    decision_block_until: u64,
     /// The human said no: the agent can't ask again before this time.
     denied_until_ms: Option<u64>,
     /// Set by an approval and cleared by the agent's first action.
@@ -131,6 +146,10 @@ impl AgentGuard {
             last_activity_ms: 0,
             latest_ms: 0,
             awaiting_since_ms: 0,
+            grant_until_ms: 0,
+            deadline: None,
+            reason: String::new(),
+            decision_block_until: 0,
             denied_until_ms: None,
             settling_until_ms: None,
             held_keys: BTreeMap::new(),
@@ -181,7 +200,10 @@ impl AgentGuard {
         self.config = config;
 
         if !now_enabled {
-            self.state = AgentState::Disabled;
+            self.ending_control(self.latest_ms);
+            if self.state != AgentState::Killed {
+                self.state = AgentState::Disabled;
+            }
             self.resume_after_ms = None;
             self.denied_until_ms = None;
             self.action_timestamps_ms.clear();
@@ -194,6 +216,7 @@ impl AgentGuard {
             self.resume_after_ms = None;
         }
         if approval_added && self.state == AgentState::Active {
+            self.ending_control(self.latest_ms);
             self.state = AgentState::Idle;
             self.action_timestamps_ms.clear();
             self.preempt_epoch = self.preempt_epoch.saturating_add(1);
@@ -233,10 +256,51 @@ impl AgentGuard {
         if self.state == AgentState::HumanPaused && now_ms >= self.resume_after_ms.unwrap_or(0) {
             return AgentState::Idle;
         }
-        if self.request_expired(now_ms) {
+        if self.request_expired(now_ms) || self.control_expired(now_ms) {
             return AgentState::Idle;
         }
         self.state
+    }
+
+    fn begin_control(&mut self, now_ms: u64) {
+        self.state = AgentState::Active;
+        self.grant_until_ms = now_ms.saturating_add(super::assist::GRANT_MS);
+        self.deadline = Some(Instant::now() + Duration::from_millis(super::assist::GRANT_MS));
+    }
+
+    pub fn control_expired(&self, now_ms: u64) -> bool {
+        self.state == AgentState::Active && self.remaining_ms(now_ms) == 0
+    }
+
+    pub fn remaining_ms(&self, now_ms: u64) -> u64 {
+        if self.state != AgentState::Active {
+            return 0;
+        }
+        let real = self.deadline.map_or(0, |deadline| {
+            deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u64
+        });
+        self.grant_until_ms.saturating_sub(now_ms).min(real)
+    }
+
+    pub fn control_deadline(&self) -> Option<Instant> {
+        self.deadline.filter(|_| self.state == AgentState::Active)
+    }
+
+    /// An agent can press a button, release control, then have the release land on Allow.
+    pub fn decisions_blocked(&self, now_ms: u64) -> bool {
+        self.state == AgentState::Active || now_ms < self.decision_block_until
+    }
+
+    fn ending_control(&mut self, now_ms: u64) {
+        if self.state == AgentState::Active {
+            self.decision_block_until = now_ms.saturating_add(10_000);
+        }
+    }
+
+    pub fn control_reason(&self) -> &str {
+        &self.reason
     }
 
     /// Requests an agent control lease.
@@ -299,9 +363,14 @@ impl AgentGuard {
         }
 
         match self.state {
+            AgentState::Active if self.control_expired(now_ms) => Err(McpIpcError::new(
+                McpErrorCode::Preempted,
+                "control expired; wait for release and ask again",
+            )),
             AgentState::Active => Ok(AgentState::Active),
             AgentState::AwaitingApproval => Ok(AgentState::AwaitingApproval),
             AgentState::Idle | AgentState::Disabled => {
+                self.reason = super::assist::shown(reason.unwrap_or_default(), 200);
                 if self.config.require_session_approval {
                     self.state = AgentState::AwaitingApproval;
                     self.awaiting_since_ms = now_ms;
@@ -313,7 +382,7 @@ impl AgentGuard {
                     );
                     Ok(AgentState::AwaitingApproval)
                 } else {
-                    self.state = AgentState::Active;
+                    self.begin_control(now_ms);
                     self.settling_until_ms = None;
                     self.last_activity_ms = now_ms;
                     self.push_audit(
@@ -365,7 +434,7 @@ impl AgentGuard {
 
         match self.state {
             AgentState::AwaitingApproval => {
-                self.state = AgentState::Active;
+                self.begin_control(now_ms);
                 self.settling_until_ms = Some(now_ms.saturating_add(APPROVAL_SETTLE_MS));
                 self.last_activity_ms = now_ms;
                 self.push_audit(
@@ -376,6 +445,10 @@ impl AgentGuard {
                 );
                 Ok(AgentState::Active)
             }
+            AgentState::Active if self.control_expired(now_ms) => Err(McpIpcError::new(
+                McpErrorCode::Preempted,
+                "control expired; wait for release and ask again",
+            )),
             AgentState::Active => Ok(AgentState::Active),
             AgentState::Idle | AgentState::Disabled => Err(McpIpcError::new(
                 McpErrorCode::Invalid,
@@ -401,6 +474,7 @@ impl AgentGuard {
     /// Ends a pending or active agent session without the human having said no, for example
     /// because their input can't be watched any more. Returns any held inputs to release.
     pub fn revoke_session(&mut self, now_ms: u64) -> HeldRelease {
+        self.ending_control(now_ms);
         self.follow_clock(now_ms);
         if self.config.enabled && self.state != AgentState::Killed {
             self.state = AgentState::Idle;
@@ -421,6 +495,7 @@ impl AgentGuard {
     ///
     /// Does not clear an active human-takeover cooldown or kill switch.
     pub fn release_control(&mut self, now_ms: u64) -> HeldRelease {
+        self.ending_control(now_ms);
         self.follow_clock(now_ms);
         self.expire_cooldown_if_elapsed(now_ms);
         if self.config.enabled
@@ -430,7 +505,7 @@ impl AgentGuard {
             self.state = AgentState::Idle;
             self.resume_after_ms = None;
         }
-        self.action_timestamps_ms.clear();
+        self.preempt_epoch = self.preempt_epoch.saturating_add(1);
         self.push_audit(
             now_ms,
             "agent_control",
@@ -459,6 +534,7 @@ impl AgentGuard {
     /// and does not block [`AgentState::AwaitingApproval`] when no inputs are held
     /// so the human can click Approve.
     pub fn note_human_input(&mut self, now_ms: u64) -> Option<HeldRelease> {
+        self.ending_control(now_ms);
         self.follow_clock(now_ms);
         let has_held = !self.held_keys.is_empty() || !self.held_buttons.is_empty();
 
@@ -501,6 +577,7 @@ impl AgentGuard {
     /// Enters [`AgentState::Killed`], increments `preempt_epoch`, clears rate-limit
     /// state, logs an audit entry, and returns all held keys/buttons to release.
     pub fn trigger_panic_kill_switch(&mut self, now_ms: u64) -> HeldRelease {
+        self.ending_control(now_ms);
         self.state = AgentState::Killed;
         self.resume_after_ms = None;
         self.action_timestamps_ms.clear();
@@ -599,7 +676,7 @@ impl AgentGuard {
             ));
         }
 
-        if self.state != AgentState::Active {
+        if self.state != AgentState::Active || self.control_expired(now_ms) {
             self.push_audit(now_ms, tool, audit_summary, AgentActionOutcome::Denied);
             return Err(McpIpcError::new(
                 McpErrorCode::AwaitingApproval,
@@ -691,6 +768,9 @@ impl AgentGuard {
     pub fn sweep_watchdog(&mut self, now_ms: u64) -> HeldRelease {
         self.follow_clock(now_ms);
         self.expire_request_if_unanswered(now_ms);
+        if self.control_expired(now_ms) {
+            return self.revoke_session(now_ms);
+        }
         if self.held_keys.is_empty() && self.held_buttons.is_empty() {
             return HeldRelease::default();
         }
@@ -717,6 +797,7 @@ impl AgentGuard {
     /// Preserves [`AgentState::Killed`], [`AgentState::Disabled`], and any
     /// still-active human-takeover cooldown.
     pub fn on_client_disconnect(&mut self, now_ms: u64) -> HeldRelease {
+        self.ending_control(now_ms);
         self.follow_clock(now_ms);
         self.expire_cooldown_if_elapsed(now_ms);
         let held = self.release_all_held();
@@ -794,14 +875,18 @@ impl AgentGuard {
             return;
         }
         self.latest_ms = now_ms;
-        let times = [&mut self.last_activity_ms, &mut self.awaiting_since_ms]
-            .into_iter()
-            .chain(self.resume_after_ms.as_mut())
-            .chain(self.denied_until_ms.as_mut())
-            .chain(self.settling_until_ms.as_mut())
-            .chain(self.held_keys.values_mut())
-            .chain(self.held_buttons.values_mut())
-            .chain(self.action_timestamps_ms.iter_mut());
+        let times = [
+            &mut self.last_activity_ms,
+            &mut self.awaiting_since_ms,
+            &mut self.grant_until_ms,
+        ]
+        .into_iter()
+        .chain(self.resume_after_ms.as_mut())
+        .chain(self.denied_until_ms.as_mut())
+        .chain(self.settling_until_ms.as_mut())
+        .chain(self.held_keys.values_mut())
+        .chain(self.held_buttons.values_mut())
+        .chain(self.action_timestamps_ms.iter_mut());
         for time in times {
             *time = time.saturating_sub(back);
         }
@@ -934,6 +1019,64 @@ mod tests {
             require_session_approval: require_approval,
             ..AgentGuardConfig::default()
         }
+    }
+
+    #[test]
+    fn supervised_listener_never_grants_on_request_and_protects_the_last_click() {
+        let config = AgentGuardConfig {
+            enabled: true,
+            require_session_approval: false,
+            max_actions_per_sec: 60,
+            human_takeover_cooldown_ms: 100,
+            ..Default::default()
+        }
+        .supervised();
+        assert_eq!(config.max_actions_per_sec, 10);
+        assert_eq!(config.human_takeover_cooldown_ms, 5000);
+        let mut guard = AgentGuard::new(config);
+        assert_eq!(
+            guard.request_control(0, None).unwrap(),
+            AgentState::AwaitingApproval
+        );
+        for action in ["screen_capture", "mouse_action", "keyboard_type"] {
+            assert!(guard.authorize_action(0, action, "").is_err());
+        }
+        guard.approve_session(1).unwrap();
+        assert!(guard.decisions_blocked(1));
+        guard.release_control(10);
+        assert!(guard.decisions_blocked(10009));
+        assert!(!guard.decisions_blocked(10010));
+    }
+
+    #[test]
+    fn control_expires_even_when_busy_and_sweep_releases_every_input() {
+        let mut guard = AgentGuard::new(enabled_config(true));
+        guard.request_control(0, Some("test")).unwrap();
+        guard.approve_session(1).unwrap();
+        let end = 1 + super::super::assist::GRANT_MS;
+        guard.request_control(end - 2, None).unwrap();
+        guard.approve_session(end - 2).unwrap();
+        guard
+            .authorize_action(end - 1, "mouse_action", "down")
+            .unwrap();
+        guard.note_key_down("Shift".into(), end - 1);
+        guard.note_button_down(MouseButton::Left, end - 1);
+        let epoch = guard.preempt_epoch();
+        assert_eq!(guard.state(end), AgentState::Idle);
+        assert!(
+            guard
+                .authorize_action(end, "screen_capture", "frame")
+                .is_err()
+        );
+        assert!(guard.request_control(end, None).is_err());
+        let release = guard.sweep_watchdog(end);
+        assert_eq!(release.keys, ["Shift"]);
+        assert_eq!(release.buttons, [MouseButton::Left]);
+        assert!(guard.preempt_epoch() > epoch);
+        assert_eq!(
+            guard.request_control(end, None).unwrap(),
+            AgentState::AwaitingApproval
+        );
     }
 
     #[test]

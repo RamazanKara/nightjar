@@ -1159,11 +1159,7 @@ fn row_counts_at_defaults() {
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
 /// "Screen during a stream" show on all of them, and so does "Ask about USB devices". Windows and Linux come to the same number.
-const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    140
-} else {
-    142
-};
+const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") { 140 } else { 142 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
 /// is open or while a search runs; its rows keep their values and search finds them.
@@ -1557,9 +1553,6 @@ fn quick_smoothness_guide_follows_the_details_disclosure_on_phones() {
 #[test]
 fn inactive_computer_use_limits_remain_read_only_and_survive_reenabling() {
     let saved = Settings {
-        mcp_require_session_approval: false,
-        mcp_human_takeover_cooldown_ms: 8500,
-        mcp_max_actions_per_sec: 17,
         ..Settings::default()
     };
     let mut f = settings_with(saved.clone());
@@ -1575,16 +1568,16 @@ fn inactive_computer_use_limits_remain_read_only_and_survive_reenabling() {
         assert_eq!(f.l.settings, saved);
     }
     open_folds(&mut f);
-    f.l.settings.mcp_computer_use_enabled = true;
+    f.l.settings.mcp_allow_requests = true;
     f.settle();
     assert!(!shows(&f, "Turn on Computer Use."));
-    f.l.settings.mcp_computer_use_enabled = false;
+    f.l.settings.mcp_allow_requests = false;
     f.settle();
     assert_eq!(f.l.settings, saved);
     click_value(&mut f, "Require session approval", "Reset");
-    assert!(f.l.settings.mcp_require_session_approval);
-    assert!(!f.l.settings.mcp_computer_use_enabled);
-    assert_eq!(f.l.settings.mcp_max_actions_per_sec, 17);
+    assert!(f.l.settings.mcp_guard_config().require_session_approval);
+    assert!(!f.l.settings.mcp_allow_requests);
+    assert_eq!(f.l.settings.mcp_guard_config().max_actions_per_sec, 10);
 }
 
 #[test]
@@ -1703,7 +1696,6 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         hdr_white_nits: 110,
         hdr_desktop_brightness: true,
         usb_auto_forwarding: false,
-        mcp_max_actions_per_sec: 7,
         ..Settings::default()
     });
     for (ios, tv, apple_tv) in [

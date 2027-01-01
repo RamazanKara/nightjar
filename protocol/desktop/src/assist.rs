@@ -113,6 +113,16 @@ impl Assist {
         lock(&self.proposals).keep_since(since);
     }
 
+    pub(crate) fn disconnect(&self, connection: u64) {
+        lock(&self.guard).disconnect(connection);
+        self.close_stale(self.now());
+        self.changed.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn in_use(&self) -> bool {
+        lock(&self.guard).in_use(self.now())
+    }
+
     /// One call of an assistant, on a bridge thread: a JSON object as text.
     pub(crate) fn handle(
         &self,

@@ -145,111 +145,22 @@ pub(super) fn draw_advanced_sections(
             );
         }
     }
-    // Desktop-only MCP computer-use safety controls, disabled by default and never overridable
-    // per PC, game, or profile.
     if local_tools {
-        rows.group(en("AI troubleshooting"));
-        setting_row(
+        rows.group(en("AI assistant"));
+        let shown = setting_row(
             ui,
             s,
             rows,
-            &["mcp_troubleshooting_enabled"],
-            en("Let an AI assistant find stream problems"),
-            en(
-                "An assistant on this device may ask to read stream measurements, settings, and the log, with the names and addresses Nightjar knows removed. You allow each access for one hour, and settings change only when you apply a suggestion. Off by default.",
-            ),
-            |ui, s| toggle(ui, &mut s.mcp_troubleshooting_enabled),
-        );
-        let drew_assist_toggle = rows
-            .drawn
-            .iter()
-            .any(|(key, _)| *key == "mcp_troubleshooting_enabled");
-        if s.mcp_troubleshooting_enabled && drew_assist_toggle {
-            super::assist_card::draw(ui, ctx.assist, ctx.mcp_bridge_status, commands);
-        }
-        rows.group(en("MCP Computer Use"));
-        if s.mcp_computer_use_enabled {
-            rows.note(
-                tr("Local AI agents can view frames and send input while enabled. Press Ctrl+Alt+Esc to stop immediately.").to_owned(),
-                *WARN,
-            );
-        }
-        let drew_mcp_toggle = setting_row(
-            ui,
-            s,
-            rows,
-            &["mcp_computer_use_enabled"],
-            en("Enable MCP computer use"),
-            en(
-                "Allow a local MCP client to capture stream frames and send input to this session. Off by default; turn on only while actively supervising an agent.",
-            ),
-            |ui, s| toggle(ui, &mut s.mcp_computer_use_enabled),
+            &["mcp_allow_requests"],
+            en("Allow requests"),
+            en("You decide each time an assistant asks to check a stream or use the PC."),
+            |ui, s| toggle(ui, &mut s.mcp_allow_requests),
         )
         .is_some();
-        let mcp_on = s.mcp_computer_use_enabled;
-        if mcp_on && drew_mcp_toggle {
+        if s.mcp_allow_requests && shown {
+            super::assist_card::draw(ui, ctx.assist, ctx.mcp_bridge_status, commands);
             draw_mcp_setup_card(ui, ctx.mcp_bridge_status, &mut ctx.toast, commands);
         }
-        rows.requires(
-            mcp_on,
-            "mcp_computer_use_enabled",
-            en("Enable MCP computer use"),
-            || tr("Turn on Computer Use.").to_owned(),
-        );
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["mcp_require_session_approval"],
-            en("Require session approval"),
-            en(
-                "Ask for explicit approval before an MCP agent can send input to a session. Leave on unless running in a dedicated isolated sandbox.",
-            ),
-            |ui, s| toggle(ui, &mut s.mcp_require_session_approval),
-        );
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["mcp_human_takeover_cooldown_ms"],
-            en("Human takeover cooldown"),
-            en(
-                "Pause agent input after you move the mouse or press a key (500 to 60000 ms). Higher values give you more time before control can resume.",
-            ),
-            |ui, s| {
-                slider(
-                    ui,
-                    &mut s.mcp_human_takeover_cooldown_ms,
-                    500..=60_000,
-                    500.0,
-                    |v| format!("{v} ms"),
-                    |rail| rail,
-                    |field| field.suffix(" ms"),
-                )
-            },
-        );
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["mcp_max_actions_per_sec"],
-            en("Max agent actions per second"),
-            en(
-                "Cap how many mouse or keyboard actions an MCP agent can send each second (1 to 60). Lower values make runaway scripts easier to interrupt.",
-            ),
-            |ui, s| {
-                slider(
-                    ui,
-                    &mut s.mcp_max_actions_per_sec,
-                    1..=60,
-                    1.0,
-                    |v| format!("{v}/s"),
-                    |rail| rail,
-                    |field| field.suffix("/s"),
-                )
-            },
-        );
-        rows.always();
     }
     // Only list a provider the player asked for or already uses. Keep even the last
     // cleared field until it loses focus, so removing an account is saved too.

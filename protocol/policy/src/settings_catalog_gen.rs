@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 242;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 219;
+pub const DESKTOP_SETTING_COUNT: usize = 215;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -143,6 +143,11 @@ pub const ANDROID_RETIRED_KEYS: &[RetiredKey] = &[
 pub const DESKTOP_RETIRED_KEYS: &[RetiredKey] = &[
     RetiredKey { key: "disable_rumble", replacement: "rumble_feel" },
     RetiredKey { key: "siri_remote_pointer", replacement: "siri_remote_use" },
+    RetiredKey { key: "mcp_computer_use_enabled", replacement: "mcp_allow_requests" },
+    RetiredKey { key: "mcp_troubleshooting_enabled", replacement: "mcp_allow_requests" },
+    RetiredKey { key: "mcp_require_session_approval", replacement: "" },
+    RetiredKey { key: "mcp_human_takeover_cooldown_ms", replacement: "" },
+    RetiredKey { key: "mcp_max_actions_per_sec", replacement: "" },
     RetiredKey { key: "mcp_spectator_virtual_display", replacement: "" },
     RetiredKey { key: "cursor_shapes", replacement: "" },
     RetiredKey { key: "adaptive_bitrate", replacement: "lower_bitrate" },
@@ -1385,7 +1390,10 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("hdr_white_nits", &["hdr too dark", "paper white"]),
     ("gamepad_motion_fallback", &["phone gyro", "tilt", "motion aim", "gyroscope"]),
     ("work_shortcut_mode", &["alt tab", "ctrl c"]),
-    ("mcp_computer_use_enabled", &["ai agent", "claude"]),
+    (
+        "mcp_allow_requests",
+        &["ai agent", "claude", "mcp", "troubleshooting", "computer use", "find stream problems"],
+    ),
     ("sign_in", &["start with windows", "autostart", "startup", "run at boot"]),
 ];
 
