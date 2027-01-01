@@ -300,9 +300,16 @@ impl AgentGuard {
         self.decision_block_until = self.decision_block_until.max(until);
     }
 
+    /// Preserve the original deadline if control already ended. If turning the
+    /// listener off ends active control, the full delay starts now.
+    pub fn hold_on_shutdown(&mut self, now_ms: u64) -> u64 {
+        self.ending_control(now_ms);
+        self.decision_block_until
+    }
+
     fn ending_control(&mut self, now_ms: u64) {
         if self.state == AgentState::Active {
-            self.decision_block_until = now_ms.saturating_add(10_000);
+            self.hold_decisions_until(now_ms.saturating_add(10_000));
         }
     }
 
@@ -1076,6 +1083,22 @@ mod tests {
         guard.release_control(10);
         assert!(guard.decisions_blocked(10009));
         assert!(!guard.decisions_blocked(10010));
+    }
+
+    #[test]
+    fn turning_requests_off_and_on_cannot_shorten_or_restart_the_decision_delay() {
+        let config = enabled_config(true);
+        let mut first = AgentGuard::new(config.clone());
+        first.request_control(1, None).unwrap();
+        first.approve_session(2).unwrap();
+        let until = first.hold_on_shutdown(60_000);
+        first.update_config(AgentGuardConfig::default());
+        assert!(first.decisions_blocked(69_999));
+        let mut next = AgentGuard::new(config);
+        next.hold_decisions_until(until);
+        assert!(next.decisions_blocked(69_999));
+        assert_eq!(next.hold_on_shutdown(69_999), 70_000);
+        assert!(!next.decisions_blocked(70_000));
     }
 
     #[test]

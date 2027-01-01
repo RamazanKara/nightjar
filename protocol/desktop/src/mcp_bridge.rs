@@ -1657,11 +1657,20 @@ pub(crate) fn follow(
     cli: &McpBridgeCli,
     waker: &Waker,
 ) -> (HeldRelease, McpBridgeStatus) {
+    // The local listener may be recreated while the last click is still held.
+    static DECISIONS_HELD_UNTIL: AtomicU64 = AtomicU64::new(0);
     let mut config = settings.mcp_guard_config();
     config.enabled |= cli.allow_control;
     let troubleshooting = settings.mcp_allow_requests;
     if !(config.enabled || troubleshooting || cli.asks_for_bridge()) {
-        let held = bridge.take().map(McpBridge::close).unwrap_or_default();
+        let held = bridge
+            .take()
+            .map(|old| {
+                let until = old.shared.lock_guard().hold_on_shutdown(now_ms());
+                DECISIONS_HELD_UNTIL.fetch_max(until, Ordering::AcqRel);
+                old.close()
+            })
+            .unwrap_or_default();
         return (held, McpBridgeStatus::Stopped);
     }
     if let Some(bridge) = bridge.as_ref() {
@@ -1675,6 +1684,10 @@ pub(crate) fn follow(
         waker.clone(),
     ) {
         Ok(started) => {
+            started
+                .shared
+                .lock_guard()
+                .hold_decisions_until(DECISIONS_HELD_UNTIL.load(Ordering::Acquire));
             started.assist().set_enabled(troubleshooting);
             *bridge = Some(started);
             McpBridgeStatus::Ready
