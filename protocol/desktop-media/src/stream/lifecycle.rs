@@ -910,7 +910,9 @@ impl Streaming {
                 mic.note_audio_devices_changed();
             }
         }
-        self.tick_shortcuts(now_ms);
+        // SAFETY: `window` is the live stream window on the main thread.
+        let renderer = unsafe { SDL_GetRenderer(window) };
+        self.tick_shortcuts(now_ms, window, renderer);
         let (mut win_w, mut win_h) = (0, 0);
         // SAFETY: `window` is the live stream window on the main thread.
         unsafe { SDL_GetWindowSize(window, &mut win_w, &mut win_h) };

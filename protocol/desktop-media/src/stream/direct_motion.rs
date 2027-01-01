@@ -2524,6 +2524,11 @@ impl DirectMotion {
     pub fn is_sent_button_down(&self, button: u8) -> bool {
         lock(&self.shared.sent_down).buttons.contains(&button)
     }
+    /// Runs `f` with the filter's currently held keys and mouse buttons without cloning.
+    pub fn with_sent_down<R>(&self, f: impl FnOnce(&HashSet<u16>, &HashSet<u8>) -> R) -> R {
+        let d = lock(&self.shared.sent_down);
+        f(&d.keys, &d.buttons)
+    }
     /// Whether the filter sent a press that is still down, its event perhaps not handled yet.
     pub fn any_sent_button_down(&self) -> bool {
         !lock(&self.shared.sent_down).buttons.is_empty()

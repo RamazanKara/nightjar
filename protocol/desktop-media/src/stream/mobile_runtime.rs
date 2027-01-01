@@ -590,6 +590,68 @@ impl MobileRuntime {
         }
     }
 
+    pub fn touch_config_for_source(
+        &self,
+        settings: &Settings,
+        host_supports_multi_touch: bool,
+        is_pen: bool,
+    ) -> TouchConfig {
+        use nightjar_policy::touch_modes::TouchMode;
+        let mut cfg = self.touch_config(settings, host_supports_multi_touch);
+        if is_pen
+            && !host_supports_multi_touch
+            && cfg.mode == TouchMode::Off
+            && self.shortcuts.is_some()
+        {
+            cfg.mode = if self.on_monitor {
+                nightjar_policy::monitor_output::touch_mode(TouchMode::Direct)
+            } else {
+                TouchMode::Direct
+            };
+        }
+        cfg
+    }
+
+    pub fn finger_tap_actions(
+        &self,
+        settings: &Settings,
+    ) -> nightjar_policy::finger_taps::TapActions {
+        let mut actions = super::finger_taps::actions(settings);
+        if self.shortcuts.as_ref().is_some_and(|p| {
+            p.state.panel.enabled()
+                && p.state.panel.gesture == nightjar_policy::shortcut_panel::Gesture::Three
+        }) {
+            actions.three = FingerTapAction::None;
+        }
+        actions
+    }
+
+    /// Dispatches one Apple Pencil squeeze or double-tap event. Returns `(redraw, reset_fingers)`.
+    pub fn dispatch_pencil_event(
+        &mut self,
+        allowed: bool,
+        squeeze: bool,
+        hover: Option<[f32; 2]>,
+        now: u64,
+    ) -> (bool, bool) {
+        if !allowed {
+            return (false, false);
+        }
+        let mut reset = false;
+        let click = self.shortcuts.as_mut().is_none_or(|panel| {
+            panel.active = true;
+            let mode = panel.state.touch;
+            let popup = panel.state.popup;
+            let click = panel.state.pencil(squeeze, hover, now);
+            reset |= mode != panel.state.touch || popup != panel.state.popup;
+            click
+        });
+        if click {
+            self.pending_gestures.push(FingerTapAction::RightClick);
+        }
+        (reset, reset)
+    }
+
     /// A scroll that runs on ends with any other input, and when the stream is no longer in front.
     pub(super) fn heed_other_input(&mut self, presses: u64, focused: bool) {
         if std::mem::replace(&mut self.presses, presses) != presses || !focused {
@@ -667,7 +729,13 @@ impl MobileRuntime {
                         TouchMouseButton::Right => mouse_button::RIGHT,
                         TouchMouseButton::Middle => mouse_button::MIDDLE,
                     };
-                    let _ = q.send_mouse_button(code, pressed);
+                    if !self
+                        .shortcuts
+                        .as_ref()
+                        .is_some_and(|p| p.holds_button(code))
+                    {
+                        let _ = q.send_mouse_button(code, pressed);
+                    }
                 }
                 TouchAction::Scroll { dx, dy } => {
                     let _ = q.send_wheel_turn(f64::from(dx), f64::from(dy));
@@ -1052,8 +1120,8 @@ impl MobileRuntime {
 
 #[cfg(test)]
 mod tests {
-    use nightjar_core::input::packets::InputWire;
     use super::*;
+    use nightjar_core::input::packets::InputWire;
 
     /// The Control Center opens while the phone itself steers: one zero ends the turn.
     #[test]
