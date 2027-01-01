@@ -1422,8 +1422,14 @@ impl Hosts {
     pub fn renderer_changed(&mut self) {
         for host in &mut self.list {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Ready(_)));
-            Arc::make_mut(&mut host.hero_art).retain(|_, art| !matches!(art, Art::Ready(_)));
-            Arc::make_mut(&mut host.card_art.art).retain(|_, art| !matches!(art, Art::Ready(_)));
+            // The files can still be read offline. Absence means we already tried without success.
+            for pictures in [&mut host.hero_art, &mut host.card_art.art] {
+                for art in Arc::make_mut(pictures).values_mut() {
+                    if matches!(art, Art::Ready(_)) {
+                        *art = Art::Dropped;
+                    }
+                }
+            }
             Arc::make_mut(&mut host.art_sized).clear();
         }
         self.art_used.clear();

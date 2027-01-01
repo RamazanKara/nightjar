@@ -1586,3 +1586,25 @@ fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_co
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn wide_card_survives_a_renderer_reset_on_disk_until_unpaired() {
+    let ctx = egui::Context::default();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
+    let pc = &mut hosts.list[0];
+    let id = pc.id;
+    pc.card_art.begin(7, "v1", true);
+    let texture = ctx.load_texture(
+        "card",
+        egui::ColorImage::filled([16, 9], egui::Color32::WHITE),
+        Default::default(),
+    );
+    pc.card_art.land(7, Some(texture), None);
+    hosts.renderer_changed();
+    assert!(matches!(
+        hosts.list[0].card_art.art.get(&7),
+        Some(Art::Dropped)
+    ));
+    hosts.forget_pairing(id);
+    assert!(!hosts.list[0].card_art.awaits(7, "v1"));
+}
