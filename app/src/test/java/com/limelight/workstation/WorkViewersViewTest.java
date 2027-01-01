@@ -349,7 +349,8 @@ public class WorkViewersViewTest {
                 String shown = allTextAndDescriptions(overview);
                 assertFalse(shown.contains("key-alpha"));
                 assertFalse(shown.contains("key-beta"));
-                assertFalse(shown.contains("visit"));
+                // The length of a browser's visit is a setting there; a viewer's number is not.
+                assertFalse(shown, shown.replace("Length of visit", "").contains("visit"));
 
                 click(invites.get(1));
                 Json.Obj invite = transport.lastOperation();
