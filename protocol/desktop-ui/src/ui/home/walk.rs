@@ -62,9 +62,23 @@ pub(in crate::ui) struct Walk {
     /// What the focus was sent to in the last frame, by its key: it has the focus, but was not drawn with it yet. It must be in
     /// the next frame too, however far off, and the next arrow counts from there.
     pub(in crate::ui) sent: Option<String>,
+    /// When Up was pressed last, in the time of the context.
+    up: Option<f64>,
 }
 
+/// Presses of Up closer than this are one swipe or a held button.
+const ONE_SWIPE: f64 = 0.25;
+
 impl Walk {
+    /// Whether Up is pressed in this frame as part of the swipe or the hold before it.
+    pub(in crate::ui) fn up_goes_on(&mut self, ctx: &egui::Context) -> bool {
+        let (up, now) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.time));
+        up && self
+            .up
+            .replace(now)
+            .is_some_and(|last| now - last < ONE_SWIPE)
+    }
+
     /// The key of what has the focus, also in the frame after it was sent there.
     pub(in crate::ui) fn at<'a>(&'a self, focused: &'a Option<String>) -> Option<&'a str> {
         self.sent.as_deref().or(focused.as_deref())
