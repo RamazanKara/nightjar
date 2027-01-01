@@ -991,6 +991,9 @@ impl Launcher {
             poster(ui, key, id, item.title, art, badge, caption, width)
         };
         if ui.is_rect_visible(response.rect) {
+            if pc.is_some() {
+                crate::hosts_model::card_shown(ui.ctx(), width);
+            }
             if wide.is_none() {
                 let own = cover.is_some_and(|c| c.own);
                 request_listed_cover(ui, view, host, app, own, commands);

@@ -36,29 +36,51 @@ pub const COVER_POINTS: [f32; 2] = [420.0, 630.0];
 /// Notes that the cover `texture` is on screen (or needed off it) in this frame, so it is not one
 /// given up for room.
 #[derive(Clone, Default)]
-struct CoversUsed(std::collections::HashSet<egui::TextureId>);
+struct CoversUsed {
+    textures: std::collections::HashSet<egui::TextureId>,
+    card_width: f32,
+}
+
+/// The widest card actually visible in this frame, in points before display scaling.
+pub(crate) fn card_shown(ctx: &egui::Context, width: f32) {
+    ctx.data_mut(|d| {
+        let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
+        covers.card_width = covers.card_width.max(width);
+    });
+}
 
 pub fn cover_used(ctx: &egui::Context, texture: &egui::TextureHandle) {
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL)
-            .0
+            .textures
             .insert(texture.id())
     });
 }
 
-/// Stamp visible textures and reuse the set's allocation for the next launcher frame.
-pub fn stamp_covers(ctx: &egui::Context, used: &mut HashMap<egui::TextureId, u64>, frame: u64) {
+/// Stamp visible textures and return the widest visible card in points.
+pub fn stamp_covers(
+    ctx: &egui::Context,
+    used: &mut HashMap<egui::TextureId, u64>,
+    frame: u64,
+) -> f32 {
     ctx.data_mut(|d| {
         let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
-        for id in covers.0.drain() {
+        for id in covers.textures.drain() {
             used.insert(id, frame);
         }
-    });
+        std::mem::take(&mut covers.card_width)
+    })
 }
 
 /// The covers noted as in use since they were last taken, for a test of the pages that note them.
 pub fn covers_noted(ctx: &egui::Context) -> std::collections::HashSet<egui::TextureId> {
-    ctx.data_mut(|d| std::mem::take(&mut d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL).0))
+    ctx.data_mut(|d| {
+        std::mem::take(
+            &mut d
+                .get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL)
+                .textures,
+        )
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

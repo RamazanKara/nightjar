@@ -1588,6 +1588,34 @@ fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_co
 }
 
 #[test]
+fn a_wide_card_tracks_the_display_scale_on_a_large_window() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("wide-card");
+    let mut hosts = Hosts::without_discovery(vec![], Arc::new(|| {}));
+    for scale in [1., 2.] {
+        ctx.set_zoom_factor(scale);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(3840., 2160.),
+                )),
+                ..Default::default()
+            },
+            |_| hosts.covers_shown(&ctx, &store),
+        );
+        output.textures_delta.clear();
+        assert!(
+            hosts.card_width <= (384. * scale) as usize,
+            "{}",
+            hosts.card_width
+        );
+    }
+    drop(store);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn wide_card_survives_a_renderer_reset_on_disk_until_unpaired() {
     let ctx = egui::Context::default();
     let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));

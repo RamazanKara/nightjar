@@ -35,11 +35,9 @@ const HERO_ART_BUDGET: usize = 96 << 20;
 /// The least and the most pixels a wide picture is kept wide, whatever the window: a full HD screen's and a 4K one's.
 pub(super) const HERO_WIDTHS: (usize, usize) = (1920, 3840);
 
-/// How much of the window's longer side a wide card may take, and at least how many points: a phone's are larger against it.
-const CARD_SHARE: f32 = 0.3;
-const CARD_POINTS: f32 = 264.0;
-/// The most pixels the wide art in a card is kept wide.
-pub(super) const CARD_MOST: usize = 1280;
+/// Keep a little detail for focus magnification, up to 720 pixels on a dense screen.
+pub(super) const CARD_MOST: usize = 720;
+const CARD_DETAIL: f32 = 1.12;
 
 /// What wide art is asked for: a stage's picture, or the small copy in a card, at most so many pixels wide.
 #[derive(Clone, Copy)]
@@ -295,7 +293,7 @@ impl Hosts {
     /// the cover textures hold more than their budget, the ones longest off screen are given up.
     pub fn covers_shown(&mut self, ctx: &egui::Context, store: &Store) {
         self.art_frame += 1;
-        stamp_covers(ctx, &mut self.art_used, self.art_frame);
+        let points = stamp_covers(ctx, &mut self.art_used, self.art_frame);
         let scale = ctx.pixels_per_point();
         let grew = scale > self.art_scale;
         self.art_scale = scale;
@@ -313,7 +311,8 @@ impl Hosts {
         if grew {
             self.sharpen_wide(store, Wide::Stage(width));
         }
-        let card = (window * CARD_SHARE).max(CARD_POINTS * scale).ceil() as usize;
+        let points = if points > 0. { points } else { 288. };
+        let card = (points * scale * CARD_DETAIL).ceil() as usize;
         let card = card.min(CARD_MOST);
         let grew = card * 10 >= self.card_width * 11 || card == CARD_MOST && card > self.card_width;
         if grew || card < self.card_width {
