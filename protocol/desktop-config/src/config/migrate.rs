@@ -37,7 +37,7 @@ fn migrate_assistant(values: &mut serde_json::Map<String, serde_json::Value>) {
     let control = control.and_then(|v| v.as_bool()).unwrap_or(false);
     let diagnostics = diagnostics.and_then(|v| v.as_bool()).unwrap_or(false);
     let bypass = approval.and_then(|v| v.as_bool()) == Some(false);
-    let safety = super::AssistantSafety {
+    let mut safety = super::AssistantSafety {
         cooldown_ms: cooldown
             .and_then(|v| v.as_u64())
             .unwrap_or(5000)
@@ -45,6 +45,13 @@ fn migrate_assistant(values: &mut serde_json::Map<String, serde_json::Value>) {
         rate: rate.and_then(|v| v.as_u64()).unwrap_or(10).clamp(1, 10) as u32,
         notice: u8::from(control != diagnostics) + 2 * u8::from(bypass),
     };
+    if let Some(saved) = values.get("assistant_safety")
+        && let Ok(old) = serde_json::from_value::<super::AssistantSafety>(saved.clone())
+    {
+        safety.cooldown_ms = safety.cooldown_ms.max(old.cooldown_ms);
+        safety.rate = safety.rate.min(old.rate);
+        safety.notice |= old.notice;
+    }
     values.insert("mcp_allow_requests".into(), (control && diagnostics).into());
     if !safety.is_default() {
         values.insert("assistant_safety".into(), serde_json::json!(safety));
@@ -490,6 +497,17 @@ pub(super) fn normalize_values(values: &mut impl Values) {
 #[cfg(test)]
 mod assistant_tests {
     use super::*;
+    #[test]
+    fn assistant_mixed_settings_keep_the_stricter_limits() {
+        let mut saved = serde_json::json!({"assistant_safety":{"cooldown_ms":25000,"rate":2,"notice":2},"mcp_troubleshooting_enabled":true});
+        super::migrate_assistant(saved.as_object_mut().unwrap());
+        assert_eq!(
+            saved["assistant_safety"],
+            serde_json::json!({"cooldown_ms":25000,"rate":2,"notice":3})
+        );
+        assert_eq!(saved["mcp_allow_requests"], false);
+    }
+
     #[test]
     fn assistant_migration_requires_both_choices_and_preserves_stricter_limits_once() {
         for control in [false, true] {
