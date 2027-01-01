@@ -232,9 +232,11 @@ public class UiSoundscapeTest {
         AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
         Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Arrays.asList(click, media));
         advanceAndPlay(1000);
+        assertFalse("media must suppress even a delayed voice", pool.awaitPlays(11, 150));
         assertEquals(10, pool.plays().size());
         Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Collections.singletonList(click));
         advanceAndPlay(1000);
+        assertTrue("allow the sound thread to fade a full voice pool", pool.awaitPlays(11, 3000));
         assertEquals(11, pool.plays().size());
     }
 
@@ -247,11 +249,13 @@ public class UiSoundscapeTest {
         Shadows.shadowOf(audio).setIsMusicActive(true);
         tenFocusMoves(pool);
         advanceAndPlay(1000);
+        assertFalse("media must suppress even a delayed voice", pool.awaitPlays(11, 150));
         assertEquals(10, pool.plays().size());
         Shadows.shadowOf(audio).setIsMusicActive(false);
         advanceAndPlay(900);
         assertEquals(10, pool.plays().size());
         advanceAndPlay(100);
+        assertTrue("allow the sound thread to fade a full voice pool", pool.awaitPlays(11, 3000));
         assertEquals(11, pool.plays().size());
     }
 
