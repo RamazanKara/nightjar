@@ -180,7 +180,7 @@ public class NetworkReturnRecoveryTest {
     @Test public void thePeerTimeoutIsTheEnginesConnectionTimeout() throws Exception {
         java.util.regex.Matcher engine = java.util.regex.Pattern.compile(
                 "pub const CONTROL_PEER_TIMEOUT: Duration = Duration::from_secs\\((\\d+)\\);")
-                .matcher(rust("client/src/gamestream/control/driver.rs"));
+                .matcher(rust("gamestream/src/control/driver.rs"));
         assertTrue("CONTROL_PEER_TIMEOUT in driver.rs", engine.find());
         int engineMs = Integer.parseInt(engine.group(1)) * 1000;
         java.util.regex.Matcher policy = java.util.regex.Pattern.compile(

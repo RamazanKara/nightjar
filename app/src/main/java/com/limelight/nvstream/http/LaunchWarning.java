@@ -1,5 +1,5 @@
 /**
- * What a host's launch warning shows. The shared Rust parser (client/protocol/client/src/http/
+ * What a host's launch warning shows. The shared Rust parser (client/protocol/gamestream/src/
  * launch_warning.rs) has already checked the reply and cleaned the code and message.
  */
 package com.limelight.nvstream.http;
