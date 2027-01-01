@@ -312,7 +312,7 @@ fn receive_bench() {
 }
 
 /// The calling thread's CPU time.
-mod cpu {
+pub(crate) mod cpu {
     use std::time::Duration;
 
     #[cfg(not(windows))]

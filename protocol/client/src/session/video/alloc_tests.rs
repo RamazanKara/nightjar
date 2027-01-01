@@ -477,3 +477,86 @@ fn gf16_alternating_frame_sizes_allocate_nothing_in_steady_state() {
         "allocations in {MEASURED} rounds of {ROUND} frames"
     );
 }
+
+/// Measure the receiver and direct decoder together, excluding packet generation and socket
+/// waits (covered by receive_bench). The last data packet completes a frame before its parity.
+/// Run in release with --ignored --nocapture --test-threads=1.
+#[cfg(any(target_os = "linux", target_os = "android", windows))]
+#[test]
+#[ignore = "receive CPU per packet and last data packet to direct decoder"]
+fn video_pipeline_bench() {
+    use net::receive_bench::cpu::thread_time;
+
+    const FRAMES: usize = 4096;
+    static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+    thread_local! {
+        static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
+        static LATENCY: Cell<u64> = const { Cell::new(0) };
+    }
+    struct Timed;
+    impl VideoDecoder for Timed {
+        fn setup(&mut self, _: &VideoSetup) -> Result<(), i32> {
+            Ok(())
+        }
+        fn submit(&mut self, _: &Frame) -> DecodeStatus {
+            let elapsed = LAST.take().unwrap().elapsed();
+            LATENCY.set(elapsed.as_nanos() as u64);
+            DecodeStatus::Ok
+        }
+    }
+
+    let mut host = Host::new();
+    let key = host.frame(&h264_idr(), 2);
+    let p = h264_p(4000);
+    let frames: Vec<_> = (0..FRAMES).map(|_| host.frame(&p, 1)).collect();
+    assert_eq!(frames[0].len(), 5);
+    for _ in 0..7 {
+        let shared = VideoShared::new(VideoReceiver::new(config(0x1)));
+        let mut decoder = Direct::new(Box::new(Timed), KeyFrameRequests::new(60));
+        let mut signals = Vec::new();
+        let mut staged = StagedChunks::default();
+        let mut submit = |frame: &[Vec<u8>]| {
+            receive_batch(
+                &shared,
+                Some(&mut decoder),
+                &mut signals,
+                frame.len(),
+                |i| {
+                    if i + 2 == frame.len() {
+                        LAST.set(Some(Instant::now()));
+                    }
+                    &frame[i]
+                },
+                &mut None,
+                &mut staged,
+                |s| s.clear(),
+            );
+            let ns = LATENCY.take();
+            assert_ne!(ns, 0);
+            ns
+        };
+        submit(&key);
+        let (warmup, measured) = frames.split_at(128);
+        for frame in warmup {
+            submit(frame);
+        }
+        let mut latency = Vec::with_capacity(measured.len());
+        ALLOCATIONS.store(0, Ordering::Relaxed);
+        count_into(Some(&ALLOCATIONS));
+        let cpu = thread_time();
+        for frame in measured {
+            latency.push(submit(frame));
+        }
+        let elapsed = thread_time() - cpu;
+        count_into(None);
+        latency.sort_unstable();
+        let allocations = ALLOCATIONS.load(Ordering::Relaxed);
+        eprintln!(
+            "VideoPipeline CPU {:.1} ns/packet, last packet to submit p50 {} p99 {} ns, {allocations} allocations",
+            elapsed.as_nanos() as f64 / (measured.len() * 5) as f64,
+            latency[latency.len() / 2],
+            latency[latency.len() * 99 / 100],
+        );
+        assert_eq!(allocations, 0);
+    }
+}

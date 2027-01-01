@@ -950,7 +950,7 @@ impl Drop for Pinger {
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
-mod receive_bench;
+pub(crate) mod receive_bench;
 
 #[cfg(test)]
 mod tests;
