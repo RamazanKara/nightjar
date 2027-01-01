@@ -19,6 +19,8 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.refresh_reposi
 
 on:
   push:
+    # Only the checked mirror pushes main. Prepare disposable packages after its tests.
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -35,8 +37,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: release-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'prepare-main' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 defaults:
   run:
@@ -56,6 +58,8 @@ jobs:
       contents: read
       actions: read
     outputs:
+      prepare: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+      prepared: ${{ steps.beta.outputs.prepared }}
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
       promote_run: ${{ steps.promote.outputs.run_id }}
@@ -65,11 +69,13 @@ jobs:
         with:
           # By its commit: the tag of a beta may be gone, and the step below says so.
           ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
           sparse-checkout: |
             app/build.gradle
             RELEASE_NOTES.md
             scripts/extract_release_notes.py
+            scripts/beta_packages.py
             scripts/beta_ready.py
             scripts/signing_logins.py
           sparse-checkout-cone-mode: false
@@ -98,6 +104,12 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+      - id: beta
+        if: github.ref_type == 'tag' && contains(github.ref_name, '-beta.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/beta_packages.py pin "$VERSION"
       # Without a section, the release body falls back to the short Play changelog. A stable tag
       # fails here; a dry run only warns, because it may run before the notes are written.
       - name: Check the stable release notes
@@ -373,7 +385,7 @@ jobs:
     # Both architectures build natively, each with the same steps and start checks. The packaging
     # tools' hashes are the ones GitHub lists for each architecture's assets.
     needs: preflight
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' && (needs.preflight.outputs.prepare == 'false' || contains(needs.preflight.outputs.version, '-beta.'))
     strategy:
       fail-fast: false
       matrix:
@@ -676,6 +688,7 @@ jobs:
             dist/*.rpm
             dist/*.AppImage
             dist/*.flatpak
+          retention-days: ${{ needs.preflight.outputs.prepare == 'true' && 5 || 0 }}
           if-no-files-found: error
 
   desktop-windows:
@@ -689,7 +702,7 @@ jobs:
     # x86_64 with the runner's MSYS2 (UCRT64, gcc) and Rust's GNU toolchain, ARM64 (Snapdragon X
     # and other Windows on Arm PCs) with MSYS2's CLANGARM64 (clang, libc++) and Rust's gnullvm.
     needs: preflight
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' && (needs.preflight.outputs.prepare == 'false' || contains(needs.preflight.outputs.version, '-beta.'))
     strategy:
       fail-fast: false
       matrix:
@@ -771,6 +784,7 @@ jobs:
           path: |
             dist/*.zip
             dist/*-setup.exe
+          retention-days: ${{ needs.preflight.outputs.prepare == 'true' && 5 || 0 }}
           if-no-files-found: error
 
   # Signs both Windows builds with the maintainer's Certum code signing certificate when the
@@ -782,7 +796,10 @@ jobs:
   # release publishes what this job hands it, and a failed signing publishes nothing.
   turn:
     needs: [preflight, desktop-windows]
-    if: needs.preflight.outputs.promote_run == '' && vars.CERTUM_SIGNING == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: >-
+      ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.prepare == 'false' &&
+      (needs.desktop-windows.result == 'success' || (needs.desktop-windows.result == 'skipped' && needs.preflight.outputs.prepared != '')) &&
+      needs.preflight.outputs.promote_run == '' && vars.CERTUM_SIGNING == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 59
     permissions:
@@ -797,9 +814,13 @@ jobs:
           QUEUE_TOKEN: ${{ github.token }}
         run: python3 scripts/signing_turn.py wait
   sign-windows:
+    permissions:
+      contents: read
+      actions: read
     needs: [preflight, desktop-windows, turn]
     if: >-
-      !cancelled() && needs.preflight.result == 'success' && needs.desktop-windows.result == 'success' &&
+      !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.prepare == 'false' &&
+      (needs.desktop-windows.result == 'success' || (needs.desktop-windows.result == 'skipped' && needs.preflight.outputs.prepared != '')) &&
       needs.preflight.outputs.promote_run == '' && (needs.turn.result == 'success' || needs.turn.result == 'skipped')
     # One login at a time, whatever the run is for. All of them wait in line (queue): by default a newer
     # one would cancel the one that waits, and a beta must never push out a release's dry run.
@@ -826,10 +847,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.preflight.outputs.prepared == ''
         with:
           pattern: desktop-windows-*
           path: unsigned
           merge-multiple: true
+      - name: Verify the prepared Windows packages
+        if: needs.preflight.outputs.prepared != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED: ${{ needs.preflight.outputs.prepared }}
+        run: python scripts/beta_packages.py desktop-windows- unsigned
       - name: Test Windows signing policy offline
         run: ./scripts/test-windows-release-payload.ps1 -From unsigned -Version $env:VERSION
       - name: Inno Setup
@@ -904,11 +932,12 @@ jobs:
     # The signed APKs and bundle, built beside the desktop jobs instead of after them (the
     # release took 37 minutes with this job waiting 25 of them).
     needs: preflight
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && (needs.preflight.outputs.prepare == 'false' || contains(needs.preflight.outputs.version, '-beta.'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
     env:
       RUBYLIGHT_NETWORK_SDKS: '1'
       # The SHA-256 of the Nightjar release certificate (public). Updates only
@@ -919,6 +948,7 @@ jobs:
       RUSTUP_TOOLCHAIN: '1.98.1-x86_64-unknown-linux-gnu'
     steps:
       - name: Check the signing secrets
+        if: needs.preflight.outputs.prepare == 'false'
         env:
           NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
           NIGHTJAR_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
@@ -954,6 +984,7 @@ jobs:
           java-version: '21'
           cache: gradle
       - name: Cargo registry cache
+        if: needs.preflight.outputs.prepared == ''
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -962,12 +993,15 @@ jobs:
           key: cargo-registry-linux-${{ hashFiles('protocol/Cargo.lock') }}
           restore-keys: cargo-registry-linux-
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
+        if: needs.preflight.outputs.prepared == ''
       - name: Rust toolchain
+        if: needs.preflight.outputs.prepared == ''
         run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
       # Rebuilt from source as CI does, so a release never links archives committed before a
       # change to protocol/ffi (5.2.0's first run failed on rp_present_settings_adaptive).
       # Every fresh Android release build runs protocol tests (promoted releases skip this job).
       - name: Test and rebuild the shipped Rust protocol
+        if: needs.preflight.outputs.prepared == ''
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
@@ -983,13 +1017,13 @@ jobs:
           fi
           bash protocol/build-android.sh
       - name: Install Go for the private network SDKs
-        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        if: needs.preflight.outputs.prepared == '' && env.RUBYLIGHT_NETWORK_SDKS == '1'
         uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
           go-version: '1.27.5'
           cache: false
       - name: Stage private network SDKs for every Android ABI
-        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        if: needs.preflight.outputs.prepared == '' && env.RUBYLIGHT_NETWORK_SDKS == '1'
         run: |
           ndk=$(sed -n 's/^ *ndkVersion "\([^"]*\)"/\1/p' app/build.gradle)
           test -n "$ndk"
@@ -999,16 +1033,57 @@ jobs:
           python3 protocol/traverse/build_android.py "$RUNNER_TEMP/network-sdk"
           echo "ORG_GRADLE_PROJECT_overlaySdk=$RUNNER_TEMP/network-sdk" >> "$GITHUB_ENV"
       - name: Collect matching SDK sources for desktop and Android
+        if: needs.preflight.outputs.prepared == ''
         run: |
           python3 protocol/traverse/network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
           python3 protocol/traverse/test_network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
       - name: Decode the keystore
+        if: needs.preflight.outputs.prepare == 'false'
         env:
           NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
         run: |
           umask 077
           printf '%s' "$NIGHTJAR_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nightjar-release.keystore"
+      - name: Create a disposable validation identity for main
+        if: needs.preflight.outputs.prepare == 'true'
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/nightjar-release.keystore" -storetype PKCS12 \
+            -alias validation -keyalg RSA -keysize 3072 -validity 2 \
+            -dname 'CN=Nightjar CI validation' -storepass validation -keypass validation
+          digest=$(keytool -exportcert -alias validation -keystore "$RUNNER_TEMP/nightjar-release.keystore" -storepass validation | sha256sum | cut -d' ' -f1)
+          echo "EXPECTED_CERT_SHA256=$digest" >> "$GITHUB_ENV"
+      - name: Verify the prepared Android files
+        if: needs.preflight.outputs.prepared != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED: ${{ needs.preflight.outputs.prepared }}
+        run: python3 scripts/beta_packages.py android-candidate android
+      - name: Sign the prepared APK and Play bundle
+        if: needs.preflight.outputs.prepared != ''
+        env:
+          BP_KEYSTORE: ${{ runner.temp }}/nightjar-release.keystore
+          BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
+          BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
+          BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+          mkdir -p "$(dirname "$apk")" "$(dirname "$aab")"
+          cmp "android/nightjar-$VERSION.apk" android/nightjar.apk
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" sign --ks "$BP_KEYSTORE" --ks-key-alias "$BP_KEY_ALIAS" --ks-pass env:BP_KEYSTORE_PASSWORD \
+            --key-pass env:BP_KEY_PASSWORD --out "$apk" android/nightjar.apk
+          cp "android/nightjar-$VERSION.aab" "$aab"
+          zip -qd "$aab" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+          jarsigner -keystore "$BP_KEYSTORE" -storepass:env BP_KEYSTORE_PASSWORD -keypass:env BP_KEY_PASSWORD "$aab" "$BP_KEY_ALIAS"
+          jarsigner -verify "$aab"
+          python3 scripts/beta_packages.py compare android/nightjar.apk "$apk"
+          python3 scripts/beta_packages.py compare "android/nightjar-$VERSION.aab" "$aab"
+          cp "$apk" "android/nightjar-$VERSION.apk"
+          cp "$apk" android/nightjar.apk
+          cp "$aab" "android/nightjar-$VERSION.aab"
       - name: Build the signed release
+        if: needs.preflight.outputs.prepared == '' && needs.preflight.outputs.prepare == 'false'
         # app/build.gradle reads these four (BP_*) variables and fails the
         # release build when any is missing; it never falls back to the debug key.
         env:
@@ -1016,7 +1091,7 @@ jobs:
           BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
           BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
           BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
-        run: |
+        run: &build-android |
           set -euo pipefail
           bash scripts/ci-gradle.sh --no-daemon --max-workers=4 :app:assembleRelease
           # The APK's R8 map, before the bundle's build below replaces it.
@@ -1026,6 +1101,14 @@ jobs:
           # REQUEST_INSTALL_PACKAGES for self-updates: no in-app updater and no install
           # permission (verifyReleaseInstallPermission checks the merged manifest).
           bash scripts/ci-gradle.sh --no-daemon --max-workers=4 -PgithubUpdates=false :app:bundleRelease
+      - name: Build the Android candidate with the disposable key
+        if: needs.preflight.outputs.prepare == 'true'
+        env:
+          BP_KEYSTORE: ${{ runner.temp }}/nightjar-release.keystore
+          BP_KEYSTORE_PASSWORD: validation
+          BP_KEY_ALIAS: validation
+          BP_KEY_PASSWORD: validation
+        run: *build-android
       - name: Verify the signature and the app IDs
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
@@ -1069,6 +1152,7 @@ jobs:
       - name: Remove the keystore
         run: rm -f "$RUNNER_TEMP/nightjar-release.keystore"
       - name: Collect the release files
+        if: needs.preflight.outputs.prepared == ''
         run: |
           mkdir android
           mv "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz" android/
@@ -1096,7 +1180,7 @@ jobs:
       # pushed without expiring overnight.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-release
+          name: ${{ needs.preflight.outputs.prepare == 'true' && 'android-candidate' || 'android-release' }}
           path: android/
           retention-days: 5
           if-no-files-found: error
@@ -1113,7 +1197,7 @@ jobs:
     # scripts/package-webos.py; and Nightjar Root, the app for rooted TVs, from the same sources as
     # com.butterpollo.nightjar.root_<version>_arm-rooted.ipk.
     needs: preflight
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' && (needs.preflight.outputs.prepare == 'false' || contains(needs.preflight.outputs.version, '-beta.'))
     runs-on: ubuntu-latest
     timeout-minutes: 45 # each of the two apps has a whole-program link of its own
     permissions:
@@ -1158,6 +1242,7 @@ jobs:
           path: |
             protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk
             protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk
+          retention-days: ${{ needs.preflight.outputs.prepare == 'true' && 5 || 0 }}
           if-no-files-found: error
 
   decky:
@@ -1165,7 +1250,7 @@ jobs:
     # Plugin from URL" and DeckyHub install (decky/DECKYHUB.md). Optional: a failure here leaves a
     # warning and the release goes out without it.
     needs: preflight
-    if: needs.preflight.outputs.promote_run == ''
+    if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' && (needs.preflight.outputs.prepare == 'false' || contains(needs.preflight.outputs.version, '-beta.'))
     continue-on-error: true
     outputs:
       package_id: ${{ steps.upload.outputs.artifact-id }}
@@ -1199,6 +1284,7 @@ jobs:
         with:
           name: decky-release
           path: dist/nightjar-decky.zip
+          retention-days: ${{ needs.preflight.outputs.prepare == 'true' && 5 || 0 }}
           if-no-files-found: error
 
   release:
@@ -1206,7 +1292,10 @@ jobs:
     # Runs either after all build/sign jobs succeed (normal/dry-run/beta/fallback) OR when
     # preflight selected a verified main dry_run build to promote (all build/sign jobs skipped).
     if: >-
-      ${{ !cancelled() && needs.preflight.result == 'success' && (
+      ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.prepare == 'false' && (
+        (needs.preflight.outputs.prepared != '' && needs.desktop-linux.result == 'skipped' &&
+          needs.desktop-windows.result == 'skipped' && needs.webos.result == 'skipped' &&
+          needs.sign-windows.result == 'success' && needs.android.result == 'success') ||
         (needs.preflight.outputs.promote_run != '' &&
           needs.desktop-linux.result == 'skipped' &&
           needs.desktop-windows.result == 'skipped' &&
@@ -1246,6 +1335,7 @@ jobs:
             RELEASE_NOTES.md
             app/build.gradle
             fastlane/metadata/android/en-US/changelogs
+            scripts/beta_packages.py
             scripts/beta_ready.py
             scripts/signing_logins.py
             scripts/extract_release_notes.py
@@ -1258,8 +1348,17 @@ jobs:
             protocol/traverse
             packaging
           sparse-checkout-cone-mode: false
+      - name: Verify prepared Linux, webOS and optional Decky packages
+        if: needs.preflight.outputs.prepared != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED: ${{ needs.preflight.outputs.prepared }}
+        run: |
+          python3 scripts/beta_packages.py desktop-linux- desktop
+          python3 scripts/beta_packages.py webos-release webos
+          python3 scripts/beta_packages.py decky-release decky-plugin
       - name: Fetch the desktop packages
-        if: needs.preflight.outputs.promote_run == ''
+        if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-*
@@ -1285,7 +1384,7 @@ jobs:
           name: android-release
           path: android
       - name: Fetch the webOS package
-        if: needs.preflight.outputs.promote_run == ''
+        if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: webos-release
@@ -1926,18 +2025,26 @@ jobs:
           echo "SKIPPED_FEEDS=$skipped" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Fetch the webOS package
-        if: ${{ !inputs.refresh_repositories && needs.preflight.outputs.promote_run == '' }}
+        if: ${{ !inputs.refresh_repositories && needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: webos-release
           path: webos
       - name: Fetch the Linux desktop packages
-        if: ${{ !inputs.refresh_repositories && needs.preflight.outputs.promote_run == '' }}
+        if: ${{ !inputs.refresh_repositories && needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-linux-*
           path: linux
           merge-multiple: true
+      - name: Verify prepared feed inputs
+        if: needs.preflight.outputs.prepared != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED: ${{ needs.preflight.outputs.prepared }}
+        run: |
+          python3 scripts/beta_packages.py desktop-linux- linux
+          python3 scripts/beta_packages.py webos-release webos
       - name: Fetch and verify promoted packages
         if: needs.preflight.outputs.promote_run != ''
         env:
