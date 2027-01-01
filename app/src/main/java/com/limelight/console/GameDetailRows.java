@@ -131,12 +131,18 @@ final class GameDetailRows {
         return stable;
     }
 
+    /** The id for override and remap keys: empty when the PC's app list has this game without a UUID. */
+    String settingsStableId(GameDetailModel m) {
+        String stable = profileStableId(m);
+        return !TextUtils.isEmpty(stable) && stable.equalsIgnoreCase(activity.listedWithoutUuidFor) ? "" : stable;
+    }
+
     void render(GameDetailModel m, ComputerDetails computer, boolean configurable, boolean hidden) {
         game = m;
         show(settings, configurable);
         settings.setOnClickListener(view -> openSettings.accept(null));
         StreamProfileSummary summary = StreamProfileSummary.of(activity, computer, m.source != null ? m.source.appUuid : null,
-                profileStableId(m), m.appId, m.title);
+                settingsStableId(m), m.appId, m.title);
         String values = join(summary.layersOrMain(activity), summary.values);
         line(settings, values);
         settings.setContentDescription(join(text(R.string.game_settings_action), values));

@@ -543,4 +543,47 @@ public class StreamProfilesTest {
             }
         }
     }
+
+    @Test public void gameProfileIgnoresUuidCaseAndMovesOldSpelling() {
+        String desk = StreamProfiles.create(app, "Desk", values("v2;bitrate=10000"));
+        String couch = StreamProfiles.create(app, "Couch", values("v2;bitrate=30000"));
+        PreferenceConfiguration main = new PreferenceConfiguration();
+        SharedPreferences prefs = app.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE);
+
+        AppStreamSettings.chooseProfile(app, "pc", "T-PORTAL", 11, "Portal", couch);
+        assertEquals(couch, AppStreamSettings.profile(app, "pc", "", "t-portal", 11));
+        assertEquals(couch, AppStreamSettings.profile(app, "pc", "T-PORTAL", null, 11));
+        assertEquals(couch, StreamLayers.resolve(
+                PreferenceReader.layerInput(app, main, "pc", "", "t-portal", 11, "Portal", null)).profileId);
+        assertTrue(prefs.contains("profile/pc/uuid:t-portal"));
+        assertFalse(prefs.contains("profile/pc/uuid:T-PORTAL"));
+
+        // An already-saved choice under an older upper/mixed-case key is still read.
+        prefs.edit().clear()
+                .putString("profile/pc/uuid:T-PORTAL", couch + "\nT-PORTAL\nCouch")
+                .putString("profile/pc/id:11:Portal", couch + "\nT-PORTAL\nCouch")
+                .commit();
+        assertEquals(couch, AppStreamSettings.profile(app, "pc", "", "t-portal", 11));
+        assertEquals(couch, AppStreamSettings.profile(app, "pc", "T-PORTAL", null, 11));
+        assertEquals(couch, StreamLayers.resolve(
+                PreferenceReader.layerInput(app, main, "pc", "", "t-portal", 11, "Portal", null)).profileId);
+
+        // Next write moves it to lowercase and removes the old spelling.
+        AppStreamSettings.chooseProfile(app, "pc", "t-portal", 11, "Portal", desk);
+        assertFalse(prefs.contains("profile/pc/uuid:T-PORTAL"));
+        assertTrue(prefs.contains("profile/pc/uuid:t-portal"));
+        assertEquals(desk, AppStreamSettings.profile(app, "pc", "", "t-portal", 11));
+        assertEquals(desk, AppStreamSettings.profile(app, "pc", "T-PORTAL", null, 11));
+
+        // Clearing by number+title removes an old-case UUID entry too.
+        prefs.edit().clear()
+                .putString("profile/pc/uuid:T-PORTAL", couch + "\nT-PORTAL\nCouch")
+                .putString("profile/pc/id:11:Portal", couch + "\nT-PORTAL\nCouch")
+                .commit();
+        AppStreamSettings.chooseProfile(app, "pc", "", 11, "Portal", null);
+        assertFalse(prefs.contains("profile/pc/uuid:T-PORTAL"));
+        assertFalse(prefs.contains("profile/pc/id:11:Portal"));
+        assertNull(AppStreamSettings.profile(app, "pc", "T-PORTAL", null, 11));
+        assertNull(AppStreamSettings.profile(app, "pc", "", "t-portal", 11));
+    }
 }
