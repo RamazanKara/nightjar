@@ -53,12 +53,17 @@ fn own() -> Option<u32> {
 /// The app's side: what is in front goes to the worker, and its words for the player come back.
 #[derive(Default)]
 pub(crate) struct SteamLayout {
-    worker: Option<(Sender<Now>, Receiver<&'static str>)>,
-    told: Option<(Now, bool)>,
+    worker: Option<(Sender<Now>, Receiver<Outcome>)>,
+    told: Option<(Now, bool, bool)>,
+    launched: Option<bool>,
+    shown: Vec<(&'static str, Option<u32>)>,
     /// Give the controller and the first running-game message time to arrive.
     pending: Option<(Instant, &'static str)>,
 }
 
+const START_STEAM: &str = en(
+    "To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.",
+);
 const UNAVAILABLE: &str = en(
     "Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.",
 );
@@ -73,9 +78,7 @@ fn missing(now: Now, single: bool, launched: bool) -> Option<&'static str> {
             "To use the game's Steam layout, turn on Controllers and play one stream at a time.",
         ))
     } else if !launched || !now.steam_pad {
-        Some(en(
-            "To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.",
-        ))
+        Some(START_STEAM)
     } else if now.game.is_none() {
         Some(en(
             "Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.",
@@ -86,21 +89,56 @@ fn missing(now: Now, single: bool, launched: bool) -> Option<&'static str> {
 }
 
 impl SteamLayout {
+    pub(crate) fn begin_stream(&mut self) {
+        self.told = None;
+        self.pending = None;
+        self.shown
+            .retain(|&(why, _)| why == START_STEAM && self.launched == Some(false));
+        if let Some((_, replies)) = &self.worker {
+            replies.try_iter().for_each(drop);
+        }
+    }
+
+    fn once(&mut self, why: &'static str, game: Option<u32>) -> Option<&'static str> {
+        let key = (why, game.filter(|_| why == UNAVAILABLE));
+        if self.shown.contains(&key) {
+            return None;
+        }
+        self.shown.push(key);
+        eprintln!("nightjar: Steam layout: {why}");
+        Some(tr(why))
+    }
+
     /// Follows the state of this pass. Returns what the player should read.
-    fn follow(&mut self, now: Now, single: bool, dir: &Path) -> Option<&'static str> {
-        if self.told.replace((now, single)) != Some((now, single)) {
-            let launched = crate::gamepad::launched_in_steam();
+    fn follow(
+        &mut self,
+        now: Now,
+        single: bool,
+        no_game: bool,
+        dir: &Path,
+        at: Instant,
+    ) -> Option<&'static str> {
+        let state = (now, single, no_game);
+        if self.told.replace(state) != Some(state) {
+            let launched = *self
+                .launched
+                .get_or_insert_with(crate::gamepad::launched_in_steam);
             self.pending = missing(now, single, launched)
-                .map(|why| (Instant::now() + Duration::from_secs(5), why));
+                .filter(|_| !no_game)
+                .map(|why| (at + Duration::from_secs(5), why));
             if now.on && (now.place == Place::Stream || single) {
                 eprintln!(
-                    "nightjar: Steam layout: focus={:?}, app ID={:?}, Steam Input pad={}, launched by Steam={launched}, single stream with controllers={single}",
+                    "nightjar: Steam layout: focus={:?}, app ID={:?}, PC reported no game={no_game}, Steam Input pad={}, launched by Steam={launched}, single stream with controllers={single}",
                     now.place, now.game, now.steam_pad
                 );
-                if now.place == Place::Stream && self.pending.is_none() && self.worker.is_none() {
+                if now.place == Place::Stream
+                    && now.game.is_some()
+                    && self.pending.is_none()
+                    && self.worker.is_none()
+                {
                     self.worker = start(dir);
                     if self.worker.is_none() {
-                        return Some(tr(UNAVAILABLE));
+                        return self.once(UNAVAILABLE, now.game);
                     }
                 }
             }
@@ -109,19 +147,28 @@ impl SteamLayout {
             {
                 self.worker = None;
                 eprintln!("nightjar: Steam layout: worker stopped");
-                return Some(tr(UNAVAILABLE));
+                if now.on && now.place == Place::Stream && now.game.is_some() {
+                    return self.once(UNAVAILABLE, now.game);
+                }
             }
         }
-        if self.pending.is_some_and(|(at, _)| Instant::now() >= at) {
+        if self.pending.is_some_and(|(due, _)| at >= due) {
             let (_, why) = self.pending.take()?;
-            eprintln!("nightjar: Steam layout: {why}");
-            return Some(tr(why));
+            return self.once(why, now.game);
         }
-        self.worker.as_ref()?.1.try_recv().ok()
+        if !now.on || now.place != Place::Stream {
+            return None;
+        }
+        let outcome = self.worker.as_ref()?.1.try_recv().ok()?;
+        let (Outcome::Unavailable(app) | Outcome::NoButtons(app) | Outcome::Unknown(app)) = outcome;
+        if now.game != Some(app) {
+            return None;
+        }
+        self.once(notice(outcome), now.game)
     }
 }
 
-fn start(dir: &Path) -> Option<(Sender<Now>, Receiver<&'static str>)> {
+fn start(dir: &Path) -> Option<(Sender<Now>, Receiver<Outcome>)> {
     let (tell, messages) = channel();
     let (say, notices) = channel();
     let record = dir.join(RECORD);
@@ -273,6 +320,9 @@ impl App {
     /// Tells Steam whose layout to use, on every pass.
     pub(crate) fn follow_steam_layout(&mut self) {
         let streaming = self.streaming.as_ref().map(|(streaming, _)| streaming);
+        let game = streaming.and_then(crate::stream::Streaming::steam_game);
+        let single = self.split.is_none()
+            && streaming.is_some_and(crate::stream::Streaming::sends_controllers);
         let now = Now {
             // Between two streams nobody turned it off.
             on: streaming.is_none_or(|s| s.settings.steam_game_layout),
@@ -286,14 +336,16 @@ impl App {
                 Place::Nightjar
             },
             // Two games at once have no layout in common.
-            game: streaming
-                .filter(|_| self.split.is_none())
-                .and_then(crate::stream::Streaming::steam_game),
+            game: game.flatten().filter(|_| single),
             steam_pad: self.pads.has_steam_virtual(),
         };
-        let single = self.split.is_none()
-            && streaming.is_some_and(crate::stream::Streaming::sends_controllers);
-        let notice = self.steam_layout.follow(now, single, self.store.dir());
+        let notice = self.steam_layout.follow(
+            now,
+            single,
+            game == Some(None),
+            self.store.dir(),
+            Instant::now(),
+        );
         if let Some((notice, (streaming, _))) = notice.zip(self.streaming.as_mut()) {
             streaming.add_toast(notice);
         }
@@ -392,7 +444,7 @@ impl Worker {
         }
     }
 
-    fn run(mut self, messages: &Receiver<Now>, say: &Sender<&'static str>) {
+    fn run(mut self, messages: &Receiver<Now>, say: &Sender<Outcome>) {
         loop {
             let message = if self.layout.waits() {
                 messages.recv_timeout(TICK)
@@ -409,7 +461,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             for outcome in self.pass(Instant::now()) {
-                let _ = say.send(tr(notice(outcome)));
+                let _ = say.send(outcome);
             }
         }
     }

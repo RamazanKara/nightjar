@@ -305,12 +305,9 @@ impl Streaming {
         )
     }
 
-    /// The streamed game's number in Steam's store, where its controllers reach the PC: as the PC
-    /// says, or else that of the library entry the stream was started from.
-    pub fn steam_game(&self) -> Option<u32> {
-        if !self.sends_controllers() {
-            return None;
-        }
+    /// The PC's answer, or the library ID until it answers. None means neither is known,
+    /// Some(None) means the PC explicitly reported no Steam game.
+    pub fn steam_game(&self) -> Option<Option<u32>> {
         self.running_game
     }
 

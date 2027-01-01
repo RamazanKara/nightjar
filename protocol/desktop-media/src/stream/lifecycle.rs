@@ -529,7 +529,7 @@ impl Streaming {
             spatial_sound,
             access_ended: false,
             guests: guests::Guests::new(guests_changed),
-            running_game,
+            running_game: running_game.map(Some),
             quick_suspend,
             curtain,
             pending_command: None,
