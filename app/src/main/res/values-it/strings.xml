@@ -759,7 +759,7 @@
     <string name="ws_leave_full_screen">Per uscire dallo schermo intero, %1$s.</string>
     <string name="ws_leave_full_screen_touch">Per uscire dallo schermo intero, %1$s. Tocca con tre dita per aprire la tastiera.</string>
     <string name="ws_leave_full_screen_pad">Premi B o Indietro per uscire dallo schermo intero.</string>
-    <string name="ws_presentation_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione il secondo desktop in Rubylight sul PC.</string>
+    <string name="ws_presentation_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione Secondo desktop in Rubylight sul PC.</string>
     <string name="ws_presentation_hint">Passa tra le finestre delle app approvate e il desktop completo.</string>
     <string name="ws_microphone_unavailable">Questo PC può riprodurre audio ma non può usare il microfono nel secondo desktop.</string>
     <string name="ws_microphone_permission">Consenti l’accesso al microfono su questo dispositivo per poterne inviare l’audio.</string>
@@ -792,7 +792,7 @@
     <string name="ws_err_files_write_denied">«Scrittura file» è disattivato per questo dispositivo sul PC.</string>
     <string name="ws_err_full_desktop_controller_only">Solo il dispositivo che ha il controllo può mostrare l’intero desktop.</string>
     <string name="ws_err_full_desktop_in_progress">Attendi la fine del cambio di vista.</string>
-    <string name="ws_err_full_desktop_not_advertised">Questo PC non può mostrare il desktop completo. Controlla la sezione il secondo desktop in Rubylight sul PC.</string>
+    <string name="ws_err_full_desktop_not_advertised">Questo PC non può mostrare il desktop completo. Controlla la sezione Secondo desktop in Rubylight sul PC.</string>
     <string name="ws_still_showing_apps">%1$s Le app restano visibili.</string>
     <string name="ws_err_full_desktop_refused">Impossibile cambiare vista. Riprova.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Rimuovi gli spettatori prima di condividere l’intero desktop.</string>
@@ -806,7 +806,7 @@
     <string name="ws_err_transport_not_attached">Il canale di trasferimento file del secondo desktop non è collegato.</string>
     <string name="ws_err_upload_reservation_missing">L\'host non ha riservato una destinazione di caricamento.</string>
     <string name="ws_msg_accepted_offer">%1$s accettato</string>
-    <string name="ws_msg_connection_lost_resume">Riprende il secondo desktop per ricollegarti.</string>
+    <string name="ws_msg_connection_lost_resume">Riprendi il secondo desktop per ricollegarti.</string>
     <string name="ws_msg_pc_locked">Il PC è stato bloccato.</string>
     <string name="ws_msg_disconnected">Secondo desktop rimane attivo sul PC.</string>
     <string name="ws_msg_display_applied">Layout dello schermo applicato.</string>
@@ -1160,7 +1160,7 @@
     <string name="ws_refused_approval_cooldown">La richiesta è stata rifiutata sul PC. Attendi 60 secondi prima di riprovare.</string>
     <string name="ws_refused_no_window_start">Secondo desktop non si è avviato perché l’app non ha aperto alcuna finestra.</string>
     <string name="ws_refused_no_window">Secondo desktop rimane attivo senza finestre da mostrare.</string>
-    <string name="ws_refused_desktop_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione il secondo desktop in Rubylight sul PC.</string>
+    <string name="ws_refused_desktop_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione Secondo desktop in Rubylight sul PC.</string>
     <string name="ws_refused_viewers_changed">Gli spettatori sono cambiati prima della condivisione dell’intero desktop.</string>
     <string name="ws_refused_confirm_viewers">Conferma chi può vedere l’intero desktop prima di condividerlo.</string>
     <string name="ws_refused_ending">Il PC sta chiudendo la sessione del secondo desktop.</string>
