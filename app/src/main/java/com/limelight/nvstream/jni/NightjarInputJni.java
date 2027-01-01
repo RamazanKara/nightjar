@@ -221,7 +221,7 @@ public final class NightjarInputJni {
     public static native int[] playersHello();
 
     /** For tests: as if the app had just started. */
-    public static native void playersForget();
+    public static native void playersResetForTests();
 
     public static native short activeControllerMask(
             long handle, boolean sendControllers, boolean multiController,
