@@ -27,6 +27,15 @@ pub fn audio_config_for_sink(audio_device: Option<&str>) -> &'static str {
 pub fn build_command(desktop_bin: &Path, options: &Options) -> Command {
     let mut cmd = Command::new(desktop_bin);
     cmd.arg("--kms");
+    if let Some(host) = options.host.as_deref() {
+        cmd.arg("--host").arg(host);
+    }
+    if let Some(app) = options.app.as_deref() {
+        cmd.arg("--app").arg(app);
+    }
+    if options.quit_on_exit {
+        cmd.arg("--quit-on-exit");
+    }
     if let Some(sink) = options.audio_device.as_deref() {
         cmd.arg("--audio-config").arg(audio_config_for_sink(Some(sink)));
         cmd.env("SDL_AUDIO_DRIVER", "alsa");
@@ -100,6 +109,9 @@ mod tests {
             audio_device: Some("surround51:CARD=HDMI,DEV=0".to_owned()),
             language: Some("de-DE".to_owned()),
             extra_lib_dir: Some(extra.clone()),
+            host: Some("PC-1".to_owned()),
+            app: Some("APP-9".to_owned()),
+            quit_on_exit: true,
             ..Options::default()
         };
         let cmd = build_command(&bin, &opts);
@@ -107,7 +119,19 @@ mod tests {
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(args, vec!["--kms", "--audio-config", "5.1-surround"]);
+        assert_eq!(
+            args,
+            vec![
+                "--kms",
+                "--host",
+                "PC-1",
+                "--app",
+                "APP-9",
+                "--quit-on-exit",
+                "--audio-config",
+                "5.1-surround"
+            ]
+        );
 
         let envs: std::collections::HashMap<_, _> = cmd
             .get_envs()

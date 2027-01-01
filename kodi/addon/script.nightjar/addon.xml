@@ -3,13 +3,15 @@
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
-  <extension point="xbmc.python.script" library="default.py">
+  <extension point="xbmc.python.pluginsource" library="default.py">
     <provides>executable</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
     <platform>linux</platform>
-    <summary lang="en_GB">Stream your PC's games and desktop with low latency</summary>
-    <description lang="en_GB">Launches Nightjar after Kodi releases the display on CoreELEC and LibreELEC boxes, then restores display settings and restarts Kodi on exit.</description>
+    <summary lang="en_GB">Play your PC games on your TV</summary>
+    <summary lang="de_DE">Spiele deine PC-Spiele auf deinem Fernseher</summary>
+    <description lang="en_GB">Finds your PC on your home network, shows your games with covers, and brings Kodi right back where you left off when you finish.</description>
+    <description lang="de_DE">Findet deinen PC im Heimnetz, zeigt deine Spiele mit Covern und bringt Kodi nach dem Spielen genau an dieselbe Stelle zurück.</description>
     <license>GPL-3.0-only</license>
     <source>https://github.com/RamazanKara/Rubylight</source>
     <assets>

@@ -1,0 +1,108 @@
+# Kodi Media Center language file
+# Addon Name: Nightjar
+# Addon id: script.nightjar
+# Addon Provider: RamazanKara
+msgid ""
+msgstr ""
+"Project-Id-Version: script.nightjar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: de_DE\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30001"
+msgid "Nightjar"
+msgstr "Nightjar"
+
+msgctxt "#30002"
+msgid "Ready to connect"
+msgstr "Bereit zum Verbinden"
+
+msgctxt "#30003"
+msgid "Ready"
+msgstr "Bereit"
+
+msgctxt "#30004"
+msgid "Playing now"
+msgstr "Läuft gerade"
+
+msgctxt "#30005"
+msgid "Asleep"
+msgstr "Im Energiesparmodus"
+
+msgctxt "#30006"
+msgid "Enter this PIN on your PC"
+msgstr "Gib diese PIN auf deinem PC ein"
+
+msgctxt "#30007"
+msgid "Open Nightjar on your PC and enter the PIN {0}."
+msgstr "Öffne Nightjar auf deinem PC und gib die PIN {0} ein."
+
+msgctxt "#30008"
+msgid "Connected to {0}."
+msgstr "Mit {0} verbunden."
+
+msgctxt "#30009"
+msgid "Could not connect to {0}. Please try again."
+msgstr "Verbindung zu {0} fehlgeschlagen. Bitte versuche es erneut."
+
+msgctxt "#30010"
+msgid "The PIN did not match. Please try again."
+msgstr "Die PIN hat nicht gestimmt. Bitte versuche es erneut."
+
+msgctxt "#30011"
+msgid "No PCs found yet"
+msgstr "Noch kein PC gefunden"
+
+msgctxt "#30012"
+msgid "Make sure your PC is turned on and on the same home network."
+msgstr "Stelle sicher, dass dein PC eingeschaltet und im selben Heimnetz ist."
+
+msgctxt "#30013"
+msgid "Wake PC"
+msgstr "PC aufwecken"
+
+msgctxt "#30014"
+msgid "Sending wake signal to {0}."
+msgstr "Wecksignal wird an {0} gesendet."
+
+msgctxt "#30015"
+msgid "Preparing Nightjar"
+msgstr "Nightjar wird vorbereitet"
+
+msgctxt "#30016"
+msgid "Could not prepare Nightjar right now. Please try again later."
+msgstr "Nightjar konnte gerade nicht vorbereitet werden. Bitte versuche es später erneut."
+
+msgctxt "#30017"
+msgid "Check this box"
+msgstr "Gerät prüfen"
+
+msgctxt "#30018"
+msgid "This box is not supported yet."
+msgstr "Dieses Gerät wird noch nicht unterstützt."
+
+msgctxt "#30019"
+msgid "Games on {0}"
+msgstr "Spiele auf {0}"
+
+msgctxt "#30020"
+msgid "No games found on this PC yet."
+msgstr "Auf diesem PC wurden noch keine Spiele gefunden."
+
+msgctxt "#30021"
+msgid "Search again"
+msgstr "Erneut suchen"
+
+msgctxt "#30022"
+msgid "Could not load the game list right now."
+msgstr "Die Spieleliste konnte gerade nicht geladen werden."
+
+msgctxt "#30023"
+msgid "Back to PCs"
+msgstr "Zurück zu den PCs"
+
+msgctxt "#30024"
+msgid "Nightjar check"
+msgstr "Nightjar-Prüfung"

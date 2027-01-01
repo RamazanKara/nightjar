@@ -1,20 +1,22 @@
 #!/bin/sh
 # Builds the Kodi add-on zip around a compiled nightjar-kodi binary.
 #
-#   client/kodi/bundle.sh <nightjar-kodi> <version> <out-dir> [--bundle-libs]
+#   client/kodi/bundle.sh <nightjar-kodi> <version> <out-dir> [--bundle-libs] [--companion-dir DIR]
 #
 # Writes:
 #   <out-dir>/script.nightjar/
 #   <out-dir>/script.nightjar-<version>.zip
 #   <out-dir>/script.nightjar-<version>.zip.sha256
 #
-# Pass --bundle-libs when packaging an ARM64 CoreELEC 21 build (which has a 64-bit kernel
-# and 32-bit userspace) so ld-linux-aarch64.so.1 and its .so closure + licences are bundled.
-# Omit --bundle-libs for native x86_64/CoreELEC 22/LibreELEC verification builds.
+# Companion shared libraries (loaded only by Nightjar via LD_LIBRARY_PATH, never by Kodi):
+#   lib/aarch64/: libopus.so.0, libva.so.2, libva-drm.so.2 (absent from stock LibreELEC 12 RPi5)
+#   lib/x86_64/:  libopus.so.0 only (keeps LibreELEC Generic's own libva matching its drivers)
+#
+# Pass --bundle-libs when packaging an ARM64 CoreELEC 21 build (64-bit kernel, 32-bit userspace).
 set -eu
 
 if [ $# -lt 3 ]; then
-    echo "usage: bundle.sh <nightjar-kodi> <version> <out-dir> [--bundle-libs]" >&2
+    echo "usage: bundle.sh <nightjar-kodi> <version> <out-dir> [--bundle-libs] [--companion-dir DIR]" >&2
     exit 2
 fi
 
@@ -24,9 +26,11 @@ out=$3
 shift 3
 
 bundle_libs=0
+companion_dir=${HOME}/.cache/more-devices/kodi/companion-libs
 while [ $# -gt 0 ]; do
     case "$1" in
         --bundle-libs) bundle_libs=1; shift ;;
+        --companion-dir) companion_dir=$2; shift 2 ;;
         *) echo "bundle.sh: unknown option '$1'" >&2; exit 2 ;;
     esac
 done
@@ -39,9 +43,14 @@ rm -rf "$addon"
 mkdir -p "$addon/bin"
 cp "$here/addon/script.nightjar/default.py" "$addon/default.py"
 cp "$here/addon/script.nightjar/probe.py" "$addon/probe.py"
+cp "$here/addon/script.nightjar/discovery.py" "$addon/discovery.py"
 cp "$here/addon/script.nightjar/fetch_desktop.py" "$addon/fetch_desktop.py"
 cp "$here/addon/script.nightjar/desktop_release.json" "$addon/desktop_release.json"
 cp "$here/TESTER.txt" "$addon/TESTER.txt"
+cp -r "$here/addon/script.nightjar/resources" "$addon/resources"
+if [ -d "$here/addon/script.nightjar/licenses" ]; then
+    cp -r "$here/addon/script.nightjar/licenses" "$addon/licenses"
+fi
 install -m 755 "$here/addon/script.nightjar/session.sh" "$addon/session.sh"
 sed "s/@VERSION@/$version/g" "$here/addon/script.nightjar/addon.xml" >"$addon/addon.xml"
 cp "$repo/client/protocol/webos/package/icon.png" "$addon/icon.png"
@@ -53,6 +62,19 @@ else
     install -m 755 "$bin" "$addon/bin/nightjar-kodi"
 fi
 chmod 755 "$addon/bin/nightjar-kodi"
+
+# Bundle LibreELEC companion libraries strictly inside lib/<arch>/ (by SONAME) so Kodi never loads them.
+if [ -d "$companion_dir/aarch64" ]; then
+    mkdir -p "$addon/lib/aarch64"
+    for soname in libopus.so.0 libva.so.2 libva-drm.so.2; do
+        [ -e "$companion_dir/aarch64/$soname" ] && install -m 755 "$(readlink -f "$companion_dir/aarch64/$soname")" "$addon/lib/aarch64/$soname"
+    done
+fi
+if [ -d "$companion_dir/x86_64" ]; then
+    mkdir -p "$addon/lib/x86_64"
+    # Keep LibreELEC Generic's own libva/libva-drm matching its Intel/AMD video drivers.
+    [ -e "$companion_dir/x86_64/libopus.so.0" ] && install -m 755 "$(readlink -f "$companion_dir/x86_64/libopus.so.0")" "$addon/lib/x86_64/libopus.so.0"
+fi
 
 if [ "$bundle_libs" -eq 1 ]; then
     libs=${LIBS:-/usr/lib/aarch64-linux-gnu}
