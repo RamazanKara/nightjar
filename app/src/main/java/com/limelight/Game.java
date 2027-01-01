@@ -192,6 +192,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     com.limelight.binding.audio.AudioHapticsEngine audioHapticsEngine;
     com.limelight.binding.input.haptics.UsbWaveformCompanion usbWaveformCompanion;
     com.limelight.binding.input.haptics.UsbRumbleCompanion usbRumbleCompanion;
+    com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion btHidRumbleCompanion;
     KeyboardTranslator keyboardTranslator;
     KeyboardOverlay keyboardOverlay;
     PcKeyboardOverlay pcKeyboard;
@@ -852,11 +853,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 && grantResults != null
                 && grantResults.length > 0
                 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-                && steamControllerBleManager != null
                 && !usbDriverReleased
                 && !isFinishing()
                 && !isDestroyed()) {
-            steamControllerBleManager.start();
+            if (steamControllerBleManager != null) {
+                steamControllerBleManager.start();
+            }
+            if (btHidRumbleCompanion != null) {
+                btHidRumbleCompanion.start();
+            }
         }
     }
 

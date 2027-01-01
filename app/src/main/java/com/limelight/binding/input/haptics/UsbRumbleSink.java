@@ -10,5 +10,9 @@ package com.limelight.binding.input.haptics;
 public interface UsbRumbleSink {
     void rumble(short lowFreqMotor, short highFreqMotor);
 
+    /** Optional RGB lightbar update so Bluetooth HID companions preserve game-selected LED colors. */
+    default void setLed(byte r, byte g, byte b) {
+    }
+
     void stop();
 }
