@@ -365,7 +365,7 @@ fn without_a_choice_and_with_one_player_everything_stays_as_it_is() {
     let (second, _) = couch.sit(XBOX.0, XBOX.1);
     couch.pads.removed(only);
     assert_eq!(couch.pads.pads[0].index, 1, "nobody moves up by itself");
-    assert_eq!(couch.pads.pads[0].id, second);
+    assert_eq!(couch.pads.pads[0].id.0, second.0);
     couch.sit(XBOX.0, XBOX.1);
 
     couch.pads.configure(&Settings {

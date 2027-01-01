@@ -4,7 +4,7 @@
 use nightjar_core::input::InputQueue;
 use nightjar_core::input::packets::motion_type;
 use nightjar_core::session::InputHandle;
-use nightjar_policy::controller::player_order::{self, HELLO_MS, HELLO_STRENGTH, Who};
+use nightjar_policy::controller::player_order::{HELLO_MS, HELLO_STRENGTH, Who};
 use nightjar_policy::rumble::shape;
 use sdl3_sys::everything::*;
 
@@ -71,7 +71,7 @@ impl Gamepads {
     }
 
     /// The player pressed the line of controller `id`: it changes places with Player 1
-    /// ([`player_order::change`]). During a stream the PC has both let go first, and then knows them
+    /// ([`nightjar_policy::controller::player_order::change`]). During a stream the PC has both let go first, and then knows them
     /// by their new numbers. False when nothing changed.
     pub fn change_player(&mut self, id: u32, input: Option<&InputHandle>) -> bool {
         self.change_player_with(id, input, |f| {
