@@ -3521,6 +3521,7 @@ fn an_assistant_gets_access_and_changes_a_setting_only_by_a_click() {
 
     f.l.settings.mcp_allow_requests = true;
     let mut access = AssistSnapshot {
+        connected: true,
         enabled: true,
         pending: None,
         grant: None,
@@ -3560,6 +3561,7 @@ fn an_assistant_gets_access_and_changes_a_setting_only_by_a_click() {
         times,
     };
     f.l.assist.access = Some(AssistSnapshot {
+        connected: true,
         enabled: true,
         pending: None,
         grant: Some(AssistGrant {

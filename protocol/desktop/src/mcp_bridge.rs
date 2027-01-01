@@ -307,6 +307,7 @@ impl BridgeShared {
         ];
         if self.assist.enabled() {
             capabilities.push("troubleshoot".to_owned());
+            capabilities.push("supervised_assistant".to_owned());
         }
         if self.allow_dev {
             capabilities.extend([

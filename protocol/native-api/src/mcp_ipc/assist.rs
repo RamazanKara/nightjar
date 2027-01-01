@@ -248,6 +248,7 @@ pub struct AssistGrant {
 /// What the owner sees.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AssistSnapshot {
+    pub connected: bool,
     pub enabled: bool,
     pub pending: Option<AssistPending>,
     pub grant: Option<AssistGrant>,
@@ -285,6 +286,7 @@ struct Noted {
 /// The owner's consent: off, or on and then allowed for one token at a time.
 #[derive(Default)]
 pub struct AssistGuard {
+    connected: std::collections::BTreeSet<u64>,
     enabled: bool,
     pending: Option<Pending>,
     grant: Option<Grant>,
@@ -311,6 +313,7 @@ impl AssistGuard {
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
+            self.connected.clear();
             self.pending = None;
             self.grant = None;
         }
@@ -318,6 +321,7 @@ impl AssistGuard {
 
     /// Drop exactly this pipe's consent. A probe cannot end somebody else's session.
     pub fn disconnect(&mut self, connection: u64) {
+        self.connected.remove(&connection);
         self.pending
             .take_if(|p| p.asked.token.1 == Some(connection));
         self.grant.take_if(|g| g.asked.token.1 == Some(connection));
@@ -405,6 +409,11 @@ impl AssistGuard {
 
     /// Where `token` stands.
     pub fn status(&mut self, token: &AssistToken, now_ms: u64) -> AssistStatus {
+        if self.enabled
+            && let Some(connection) = token.1
+        {
+            self.connected.insert(connection);
+        }
         self.expire(now_ms);
         let left = |until: u64| Some(until.saturating_sub(now_ms).div_ceil(1000));
         let mut rights = None;
@@ -589,6 +598,7 @@ impl AssistGuard {
         self.expire(now_ms);
         let left = |until: u64| until.saturating_sub(now_ms).div_ceil(1000);
         AssistSnapshot {
+            connected: !self.connected.is_empty(),
             enabled: self.enabled,
             pending: self.pending.as_ref().map(|pending| AssistPending {
                 id: pending.id.clone(),
