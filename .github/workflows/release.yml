@@ -503,7 +503,9 @@ jobs:
         if: steps.downloads.outputs.cache-hit == 'true'
         shell: bash
         run: |
-          python -c "from pathlib import Path; print('GOPROXY=' + Path('.network-downloads').resolve().as_uri() + ',https://proxy.golang.org,direct')" >> "$GITHUB_ENV"
+          python=python3
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          "$python" -c "from pathlib import Path; print('GOPROXY=' + Path('.network-downloads').resolve().as_uri() + ',https://proxy.golang.org,direct')" >> "$GITHUB_ENV"
       - name: Check native network SDK tools
         run: |
           gcc --version
