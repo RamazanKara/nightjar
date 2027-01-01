@@ -33,7 +33,7 @@ impl Shortcuts {
         self.state.cancel();
         self.pen_captured = false;
         self.active = false;
-        self.grid = Grid::default();
+        self.grid.refresh(&self.state);
     }
 
     /// The physical device and the panel can acquire the same key in
@@ -142,6 +142,13 @@ impl Streaming {
         if phase == Contact::Down {
             panel.grid.refresh(&panel.state);
         }
+        // Do not queue new button presses for replay after a network cut.
+        // Leave the normal touch path alone when this is not a panel contact.
+        if self.session.input_contact_lost() {
+            return panel.grid.hit(pos) != nightjar_policy::shortcut_panel::Target::Outside
+                || panel.state.popup.is_some()
+                || panel.state.touch == TouchMode::Off;
+        }
         let radius = crate::ios_bridge::finger_radius(id).unwrap_or_default();
         let captured = panel
             .state
@@ -204,7 +211,10 @@ impl Streaming {
     }
 
     pub(super) fn tick_shortcuts(&mut self, now: u64) {
-        let allowed = self.captured && self.focused && !self.menu_visible;
+        let allowed = self.captured
+            && self.focused
+            && !self.menu_visible
+            && (self.mobile.shortcuts.is_none() || !self.session.input_contact_lost());
         if !allowed && self.mobile.shortcuts.as_ref().is_some_and(|p| p.active) {
             self.reset_shortcuts();
         }

@@ -362,6 +362,67 @@ fn input_is_held_while_the_host_is_silent_during_a_grace_period() {
     assert_eq!(running.join().unwrap(), Outcome::Stopped);
 }
 
+/// A held drawing key must not reappear after the transport loses contact.
+#[test]
+fn shortcut_panel_releases_a_held_key_when_the_host_returns() {
+    use nightjar_policy::shortcut_panel::{Button, Edge, Engine, Input as Held, Press};
+    let mut host = TestHost::new();
+    let config = DriverConfig {
+        network_grace: Duration::from_secs(20),
+        ..config(&host)
+    };
+    let connecting =
+        thread::spawn(move || connect(config, caps(), &KEY, SessionOptions::default()).unwrap());
+    while !connecting.is_finished() {
+        host.pump();
+        thread::sleep(Duration::from_millis(1));
+    }
+    let (client, handle) = connecting.join().unwrap();
+    let running = thread::spawn(move || client.run(|_| {}));
+    host.until("start", |h| h.has(0x0200));
+
+    let mut engine = Engine::default();
+    let flush = |engine: &mut Engine| {
+        handle.with_input(|q| {
+            engine.flush(|edge| {
+                let Edge::Change(Held::Key(key), down) = edge else {
+                    panic!("unexpected edge {edge:?}")
+                };
+                q.send_keyboard(0x8000 | key, down, 0, 0).is_ok()
+            })
+        });
+    };
+    let space = |host: &TestHost| -> Vec<bool> {
+        host.received
+            .iter()
+            .filter(|m| m.1 == 0x0206)
+            .filter_map(|m| match decode(&m.2).unwrap() {
+                Input::Keyboard { key, down, .. } if key & 0xff == 0x20 => Some(down),
+                _ => None,
+            })
+            .collect()
+    };
+    engine.down(1, &Button::new(0, "Pan", "SPACE", Press::Hold), 10);
+    flush(&mut engine);
+    host.until("Space down", |host| space(host) == [true]);
+    // Freeze the host after it has accepted the down. The client continues ticking.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !handle.contact_lost() {
+        assert!(Instant::now() < deadline, "no loss of contact");
+        thread::sleep(Duration::from_millis(20));
+    }
+    engine.reset();
+    flush(&mut engine);
+    host.until("Space up after the cut", |host| space(host).len() >= 2);
+    engine.up(1);
+    engine.tick(10000);
+    flush(&mut engine);
+    handle.stop();
+    host.until("disconnect", |h| h.disconnected);
+    assert_eq!(running.join().unwrap(), Outcome::Stopped);
+    assert_eq!(space(&host), [true, false]);
+}
+
 /// nightjar#346: a connection that is lost takes the last count of missed input with it, unless it
 /// is told before the control thread ends.
 #[test]
