@@ -2934,15 +2934,21 @@ mod tests {
                 Some(&split),
                 2,
                 &profiles,
-                pc.app_profile("game", 7),
+                pc.app_profile("game", 7, "Game"),
                 Kind::Other
             )
             .is_none()
         );
         assert_eq!(
-            launch_profile(None, 2, &profiles, pc.app_profile("game", 7), Kind::Other)
-                .unwrap()
-                .id,
+            launch_profile(
+                None,
+                2,
+                &profiles,
+                pc.app_profile("game", 7, "Game"),
+                Kind::Other
+            )
+            .unwrap()
+            .id,
             11
         );
         assert_eq!(
