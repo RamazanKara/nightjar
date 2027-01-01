@@ -697,7 +697,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             if (!ctx.assignedControllerNumber || ctx.inputDevice == null) {
                 continue;
             }
-            if (PadRumbleRoute.androidVibrates(ctx.inputDevice)) {
+            if (ctx.vibratorManager != null || ctx.vibrator != null
+                    || sceManager.isRecognizedDevice(ctx.inputDevice)
+                    || PadRumbleRoute.androidVibrates(ctx.inputDevice)) {
                 continue;
             }
             if (!PadRumbleRoute.isBluetoothFallbackCandidate(activityContext, ctx.inputDevice)) {

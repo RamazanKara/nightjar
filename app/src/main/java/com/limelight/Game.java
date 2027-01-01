@@ -857,17 +857,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if ((requestCode == REQUEST_BLUETOOTH_CONNECT || requestCode == REQUEST_BLUETOOTH_RUMBLE)
-                && grantResults != null
-                && grantResults.length > 0) {
+        if (requestCode == REQUEST_BLUETOOTH_CONNECT || requestCode == REQUEST_BLUETOOTH_RUMBLE) {
+            boolean wasInFlight = btRumblePermissionInFlight;
             boolean dialogShown = btRumbleLeftForeground;
             if (requestCode == REQUEST_BLUETOOTH_RUMBLE) {
                 btRumblePermissionInFlight = false;
                 btRumbleLeftForeground = false;
             }
+            if (grantResults == null || grantResults.length == 0) {
+                return;
+            }
             if (grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 com.limelight.binding.input.BluetoothRumblePermission.refused(this);
-                if (requestCode == REQUEST_BLUETOOTH_RUMBLE && !dialogShown) {
+                if (requestCode == REQUEST_BLUETOOTH_RUMBLE && wasInFlight && !dialogShown) {
                     com.limelight.binding.input.BluetoothRumblePermission.deniedWithoutPrompt(this);
                     com.limelight.ui.StreamMessages messages =
                             com.limelight.ui.StreamMessages.activeFor(this);

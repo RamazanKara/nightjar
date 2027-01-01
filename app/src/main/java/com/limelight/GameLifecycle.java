@@ -967,10 +967,11 @@ final class GameLifecycle {
         }
         if (game.controllerHandler != null
                 && !game.usbDriverReleased
-                && game.controllerHandler.rumbleNeedsBluetoothPermission()
                 && com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasPermission(game)) {
-            com.limelight.binding.input.BluetoothRumblePermission.granted(game);
-            game.controllerHandler.bluetoothPermissionGranted();
+            if (game.controllerHandler.rumbleNeedsBluetoothPermission()) {
+                com.limelight.binding.input.BluetoothRumblePermission.granted(game);
+                game.controllerHandler.bluetoothPermissionGranted();
+            }
             if (game.btHidRumbleCompanion != null) {
                 game.btHidRumbleCompanion.start();
             }

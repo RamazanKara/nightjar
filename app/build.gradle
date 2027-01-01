@@ -1555,9 +1555,27 @@ abstract class VerifyInstallPermission extends DefaultTask {
                         'KeyboardAccessibilityService must require android.permission.BIND_ACCESSIBILITY_SERVICE.')
             }
         }
+        // Store builds omit Bluetooth HID rumble fallback, so legacy BLUETOOTH must stay capped at API 30.
+        def btPerms = permissions.findAll {
+            it.'@android:name'.text() == 'android.permission.BLUETOOTH'
+        }
+        if (btPerms.size() != 1) {
+            throw new GradleException(
+                    "Expected exactly one android.permission.BLUETOOTH declaration (found ${btPerms.size()}).")
+        }
+        def btMaxSdk = btPerms[0].'@android:maxSdkVersion'.text()
+        if (storeRelease.get() && btMaxSdk != '30') {
+            throw new GradleException(
+                    "The store build (-PgithubUpdates=false) must cap android.permission.BLUETOOTH at maxSdkVersion=30 (found '${btMaxSdk}').")
+        }
+        if (!storeRelease.get() && btMaxSdk) {
+            throw new GradleException(
+                    "The GitHub build needs android.permission.BLUETOOTH without maxSdkVersion for Android 14 BT MAC matching (found '${btMaxSdk}').")
+        }
         stampFile.get().asFile.text = "REQUEST_INSTALL_PACKAGES ${present ? 'declared' : 'absent'}\n" +
                 "WAKE_RELAY_SERVICE ${entries.service ? 'declared' : 'absent'}\n" +
-                "KEYBOARD_ACCESSIBILITY_SERVICE ${kbServices.isEmpty() ? 'absent' : 'declared'}\n"
+                "KEYBOARD_ACCESSIBILITY_SERVICE ${kbServices.isEmpty() ? 'absent' : 'declared'}\n" +
+                "BLUETOOTH_MAX_SDK ${btMaxSdk ?: 'none'}\n"
     }
 }
 

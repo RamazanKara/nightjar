@@ -236,7 +236,7 @@ public final class ControllerStudioCardView extends FrameLayout {
     @Nullable private InputDevice explicitRumbleDevice;
     private boolean usbSelected;
     @Nullable private Runnable usbRumble;
-    public static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
+    public static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C28;
     private boolean hardwareRumbleActive;
     private boolean btPermissionAsked;
     private boolean btLeftForeground;
@@ -754,17 +754,20 @@ public final class ControllerStudioCardView extends FrameLayout {
         if (requestCode != REQUEST_BLUETOOTH_RUMBLE) {
             return;
         }
+        boolean wasAsked = btPermissionAsked;
         boolean dialogShown = btLeftForeground;
         btPermissionAsked = false;
         btLeftForeground = false;
-        boolean granted = grantResults != null
-                && grantResults.length > 0
-                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (grantResults == null || grantResults.length == 0) {
+            refreshRumbleButtonState();
+            return;
+        }
+        boolean granted = grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         if (granted || BluetoothHidRumbleCompanion.hasPermission(getContext())) {
             BluetoothRumblePermission.granted(getContext());
         } else {
             BluetoothRumblePermission.refused(getContext());
-            if (!dialogShown) {
+            if (wasAsked && !dialogShown) {
                 BluetoothRumblePermission.deniedWithoutPrompt(getContext());
                 android.widget.Toast.makeText(getContext(),
                         getContext().getString(R.string.bluetooth_rumble_settings_note,

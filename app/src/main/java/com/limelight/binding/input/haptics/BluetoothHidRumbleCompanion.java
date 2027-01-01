@@ -150,7 +150,16 @@ public final class BluetoothHidRumbleCompanion {
         }
 
         private void bindProxy(BluetoothProfile proxy, Listener listener) {
-            Map<SendForm, Method> discovered = discoverHidMethods(proxy.getClass());
+            if (proxy == null) {
+                return;
+            }
+            Map<SendForm, Method> discovered;
+            try {
+                discovered = discoverHidMethods(proxy.getClass());
+            } catch (Throwable t) {
+                LimeLog.warning("BtHidRumble: failed to inspect BluetoothHidHost proxy: " + t);
+                return;
+            }
             boolean alreadyClosed;
             synchronized (lock) {
                 alreadyClosed = closed;
@@ -672,7 +681,7 @@ public final class BluetoothHidRumbleCompanion {
             BluetoothDevice exact = null;
             if (candidateMac != null) {
                 for (BluetoothDevice d : connectedHid) {
-                    String a = d.getAddress();
+                    String a = d != null ? d.getAddress() : null;
                     if (a != null && a.equalsIgnoreCase(candidateMac)
                             && !usedAddresses.contains(a.toUpperCase(Locale.US))) {
                         exact = d;
@@ -704,11 +713,11 @@ public final class BluetoothHidRumbleCompanion {
             }
             List<BluetoothDevice> matchingDevices = new ArrayList<>();
             for (BluetoothDevice d : connectedHid) {
-                String a = d.getAddress();
+                String a = d != null ? d.getAddress() : null;
                 if (a == null || usedAddresses.contains(a.toUpperCase(Locale.US))) {
                     continue;
                 }
-                if (normName.equalsIgnoreCase(BluetoothHidRumbleReports.normalizePadName(d.getName()))) {
+                if (normName.equalsIgnoreCase(BluetoothHidRumbleReports.normalizePadName(safeDeviceName(d)))) {
                     matchingDevices.add(d);
                 }
             }
@@ -737,11 +746,11 @@ public final class BluetoothHidRumbleCompanion {
             }
             List<BluetoothDevice> familyDevices = new ArrayList<>();
             for (BluetoothDevice d : connectedHid) {
-                String a = d.getAddress();
+                String a = d != null ? d.getAddress() : null;
                 if (a == null || usedAddresses.contains(a.toUpperCase(Locale.US))) {
                     continue;
                 }
-                if (BluetoothHidRumbleReports.nameMatchesProtocolFamily(d.getName(), proto)) {
+                if (BluetoothHidRumbleReports.nameMatchesProtocolFamily(safeDeviceName(d), proto)) {
                     familyDevices.add(d);
                 }
             }
@@ -759,7 +768,7 @@ public final class BluetoothHidRumbleCompanion {
         if (afterFamily.size() == 1) {
             List<BluetoothDevice> unmatchedDevices = new ArrayList<>();
             for (BluetoothDevice d : connectedHid) {
-                String a = d.getAddress();
+                String a = d != null ? d.getAddress() : null;
                 if (a != null && !usedAddresses.contains(a.toUpperCase(Locale.US))
                         && isPossibleGamepadDevice(d)) {
                     unmatchedDevices.add(d);
@@ -770,6 +779,18 @@ public final class BluetoothHidRumbleCompanion {
             }
         }
         return assigned;
+    }
+
+    @SuppressLint("MissingPermission")
+    private static String safeDeviceName(BluetoothDevice device) {
+        if (device == null) {
+            return null;
+        }
+        try {
+            return device.getName();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** Rejects Bluetooth devices whose CoD explicitly marks them as non-gamepad peripherals (TV remote, keyboard, mouse). */
@@ -824,18 +845,23 @@ public final class BluetoothHidRumbleCompanion {
         }
 
         for (Class<?> start : classes) {
-            for (Class<?> c = start; c != null; c = c.getSuperclass()) {
+            for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
                 List<?> declared = BluetoothHidMethodLookup.getDeclaredMethods(c);
                 for (Object item : declared) {
                     if (!(item instanceof Method)) {
                         continue;
                     }
                     Method m = (Method) item;
-                    SendForm form = classifyMethod(m);
+                    SendForm form;
+                    try {
+                        form = classifyMethod(m);
+                    } catch (Throwable ignored) {
+                        continue;
+                    }
                     if (form != null && !found.containsKey(form)) {
                         try {
                             m.setAccessible(true);
-                        } catch (RuntimeException ignored) {
+                        } catch (Throwable ignored) {
                         }
                         found.put(form, m);
                     }
@@ -1074,6 +1100,11 @@ public final class BluetoothHidRumbleCompanion {
                 b = ledB;
                 seq = outputSeq++;
                 lastSendUptimeMs = SystemClock.uptimeMillis();
+                // Mark non-zero before releasing motorLock so a concurrent stop (pauseRumble or
+                // stream teardown) arriving while transport.send() is in flight never drops its zero.
+                if (low != 0 || high != 0 || lt != 0 || rt != 0) {
+                    hasSentNonZero = true;
+                }
             }
             byte[] report = BluetoothHidRumbleReports.buildReport(
                     protocol, low, high, lt, rt, seq, r, g, b);

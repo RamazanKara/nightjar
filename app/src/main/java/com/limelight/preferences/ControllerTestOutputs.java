@@ -276,12 +276,15 @@ final class ControllerTestOutputs {
         if (destroyed || requestCode != REQUEST_NEARBY_DEVICES) {
             return;
         }
+        boolean wasAsked = askedForNearbyDevices;
         boolean dialogShown = leftForegroundForNearbyDevices;
         askedForNearbyDevices = false;
         leftForegroundForNearbyDevices = false;
-        boolean granted = grantResults != null
-                && grantResults.length > 0
-                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (grantResults == null || grantResults.length == 0) {
+            buildActions();
+            return;
+        }
+        boolean granted = grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         InputDevice dev = deviceSupplier.get();
         if (granted || BluetoothHidRumbleCompanion.hasPermission(context)) {
             BluetoothRumblePermission.granted(context);
@@ -290,7 +293,7 @@ final class ControllerTestOutputs {
             }
         } else {
             BluetoothRumblePermission.refused(context);
-            if (!dialogShown) {
+            if (wasAsked && !dialogShown) {
                 BluetoothRumblePermission.deniedWithoutPrompt(context);
             }
         }

@@ -240,4 +240,26 @@ public class ControllerTestBluetoothRumbleTest {
         assertNull(buttonWithText(R.string.bluetooth_rumble_yes));
         assertTrue(report(), report().contains("route=vm-multi"));
     }
+
+    @Test
+    public void normalDenialAfterRealDialogDoesNotTriggerSilentDenialPath() {
+        open(0x045E, 0x0B13, "Xbox Wireless Controller", 0);
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        assertNotNull(shadowOf(screen.get()).getLastRequestedPermission());
+        // Real Android permission dialog takes window focus before returning DENIED.
+        screen.get().onWindowFocusChanged(false);
+        screen.get().onRequestPermissionsResult(
+                REQUEST_NEARBY_DEVICES,
+                new String[] {Manifest.permission.BLUETOOTH_CONNECT},
+                new int[] {PackageManager.PERMISSION_DENIED});
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertFalse("real dialog refusal must not mark deniedWithoutPrompt",
+                BluetoothRumblePermission.wasDeniedWithoutPrompt(app));
+        assertNotNull("button stays Allow vibration, not Open app settings",
+                buttonWithText(R.string.bluetooth_rumble_yes));
+        assertNull(buttonWithText(R.string.bluetooth_rumble_open_settings));
+    }
 }

@@ -219,4 +219,17 @@ public class BluetoothHidRumbleCompanionTest {
                         Collections.singletonList(xbox), Collections.singletonList(thirdPartyPad));
         assertEquals(thirdPartyPad, padMatched.get(xbox));
     }
+
+    @Test
+    public void matchCandidatesToleratesNullEntriesAndMissingNameWithoutCrashing() {
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        BluetoothDevice unnamed = adapter.getRemoteDevice("AA:BB:CC:DD:EE:09");
+        ControllerHandler.BtHidSlotCandidate xbox = new ControllerHandler.BtHidSlotCandidate(
+                (short) 0, 5, 0x045E, 0x0B13, "Xbox Wireless Controller", "hash", "InputDevice{}", null);
+
+        Map<ControllerHandler.BtHidSlotCandidate, BluetoothDevice> matched =
+                BluetoothHidRumbleCompanion.matchCandidates(
+                        Collections.singletonList(xbox), Arrays.asList(null, unnamed));
+        assertEquals(unnamed, matched.get(xbox));
+    }
 }

@@ -151,6 +151,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void lateServiceBindAnnouncesAndDisconnectWithdrawsCapabilitiesAndUpdatesReport() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         BluetoothDevice bt = btDevice("00:11:22:33:44:55", "Xbox Wireless Controller");
@@ -181,6 +184,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void lateDeviceListingInHidHostStillAttaches() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         joinPad(0x045E, 0x0B20, "Xbox Wireless Controller");
         transport = new FakeBtHidTransport(true);
@@ -194,6 +200,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void xboxAllFourMotorsPlayAndStop() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
@@ -214,6 +223,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void ds4PreservesLedColorAndNeverAdvertisesTriggerRumble() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x054C, 0x09CC, "Wireless Controller");
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:77", "Wireless Controller"));
@@ -232,6 +244,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void newestLevelWinsWhileSendingHangs() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x2DC8, 0x202F, "8BitDo Ultimate 3");
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:88", "8BitDo Ultimate 3"));
@@ -256,6 +271,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void stopIsSentOnStreamEndPauseBackgroundAndControllerRemoval() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         // 1) Stream end (companion.stop() sends zero BEFORE transport closes!)
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
@@ -294,7 +312,63 @@ public class StreamBluetoothRumbleTest {
     }
 
     @Test
+    public void stopArrivingWhileFirstNonZeroSendIsInFlightStillSendsZero() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        permission(true);
+        ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
+        companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
+        companion.start();
+        awaitWithClock("attached", () -> (wire.caps() & MOTORS) == MOTORS);
+
+        // Case 1: pauseRumble(true) / backgrounding arrives while the very first non-zero send is blocked in flight.
+        transport.hold(true);
+        handler.handleRumble(pad.controllerNumber, (short) 0x8000, (short) 0);
+        await("first non-zero send in flight", transport::sending);
+
+        handler.rumble.pauseRumble(true);
+        transport.hold(false);
+        awaitWithClock("zero report sent after in-flight non-zero on pause", () -> XBOX_STOP.equals(transport.lastHex()));
+
+        // Case 2: companion.stop() (stream end) arrives while a fresh non-zero send after zero is blocked in flight.
+        handler.rumble.pauseRumble(false);
+        awaitWithClock("resumed", () -> "030F00003200FF00FF".equals(transport.lastHex()));
+        handler.handleRumble(pad.controllerNumber, (short) 0, (short) 0);
+        awaitWithClock("cleared to zero", () -> XBOX_STOP.equals(transport.lastHex()));
+
+        // Advance past the 20 ms Xbox pacing interval before holding so the fresh non-zero send posts immediately.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(25L));
+        transport.hold(true);
+        handler.handleRumble(pad.controllerNumber, (short) 0xA000, (short) 0);
+        await("fresh non-zero send in flight", transport::sending);
+
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(30);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            transport.hold(false);
+        });
+        releaser.start();
+        companion.stop();
+        try {
+            releaser.join(1000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        assertTrue(transport.isClosed());
+        assertEquals("zero report must be sent before closing transport", XBOX_STOP, transport.lastHex());
+        companion = null;
+    }
+
+    @Test
     public void nothingSentToControllerThatNeverVibrated() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
@@ -309,6 +383,9 @@ public class StreamBluetoothRumbleTest {
 
     @Test
     public void threeSendFailuresDetachAndWithdrawCapabilities() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
         permission(true);
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
@@ -403,5 +480,25 @@ public class StreamBluetoothRumbleTest {
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         assertFalse(pad.btNeedsPermission);
         assertFalse(handler.rumbleNeedsBluetoothPermission());
+    }
+
+    @Test
+    public void storeBuildNeverAttachesOrAsksForBluetoothFallback() {
+        if (BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        permission(true);
+        ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        assertFalse(pad.btNeedsPermission);
+        assertFalse(handler.rumbleNeedsBluetoothPermission());
+        transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
+        companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
+        companion.start();
+        android.os.Looper looper = FakeBtHidTransport.workerLooper(companion);
+        if (looper != null) {
+            shadowOf(looper).idleFor(100L, TimeUnit.MILLISECONDS);
+        }
+        assertEquals(0, wire.caps() & (MOTORS | TRIGGERS));
+        assertFalse(handler.companionRumbleSinks.containsKey(pad.controllerNumber));
     }
 }
