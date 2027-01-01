@@ -759,7 +759,7 @@
     <string name="ws_leave_full_screen">Para sair da tela cheia, %1$s.</string>
     <string name="ws_leave_full_screen_touch">Para sair da tela cheia, %1$s. Toque com três dedos para abrir o teclado.</string>
     <string name="ws_leave_full_screen_pad">Pressione B ou Voltar para sair da tela cheia.</string>
-    <string name="ws_presentation_unavailable">Este PC não pode mostrar a área de trabalho completa. Confira a seçãa segunda área de trabalho no Rubylight do PC.</string>
+    <string name="ws_presentation_unavailable">Este PC não pode mostrar a área de trabalho completa. Confira a seção Segunda área de trabalho no Rubylight do PC.</string>
     <string name="ws_presentation_hint">Alterne entre janelas de aplicativos aprovadas e a área de trabalho completa.</string>
     <string name="ws_microphone_unavailable">Este PC pode reproduzir som, mas não consegue usar seu microfone na segunda área de trabalho.</string>
     <string name="ws_microphone_permission">Permita o acesso ao microfone neste dispositivo para que o som possa ser enviado.</string>
@@ -792,7 +792,7 @@
     <string name="ws_err_files_write_denied">“Gravar arquivos” está desativado para este dispositivo no PC.</string>
     <string name="ws_err_full_desktop_controller_only">Só o dispositivo no controle pode mostrar a área de trabalho inteira.</string>
     <string name="ws_err_full_desktop_in_progress">Aguarde a conclusão da troca de visualização.</string>
-    <string name="ws_err_full_desktop_not_advertised">Este PC não pode mostrar a área de trabalho completa. Confira a seçãa segunda área de trabalho no Rubylight do PC.</string>
+    <string name="ws_err_full_desktop_not_advertised">Este PC não pode mostrar a área de trabalho completa. Confira a seção Segunda área de trabalho no Rubylight do PC.</string>
     <string name="ws_still_showing_apps">%1$s Os apps continuam visíveis.</string>
     <string name="ws_err_full_desktop_refused">Não foi possível mudar a visualização. Tente novamente.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Remova os espectadores antes de compartilhar a área de trabalho inteira.</string>
@@ -1160,7 +1160,7 @@
     <string name="ws_refused_approval_cooldown">A solicitação foi recusada no PC. Aguarde 60 segundos antes de tentar novamente.</string>
     <string name="ws_refused_no_window_start">A segunda área de trabalho não iniciou porque o app não abriu uma janela.</string>
     <string name="ws_refused_no_window">A segunda área de trabalho continua em execução sem janelas para mostrar.</string>
-    <string name="ws_refused_desktop_unavailable">Este PC não pode mostrar a área de trabalho completa. Confira a seçãa segunda área de trabalho no Rubylight do PC.</string>
+    <string name="ws_refused_desktop_unavailable">Este PC não pode mostrar a área de trabalho completa. Confira a seção Segunda área de trabalho no Rubylight do PC.</string>
     <string name="ws_refused_viewers_changed">Os espectadores mudaram antes do compartilhamento da área de trabalho inteira.</string>
     <string name="ws_refused_confirm_viewers">Confirme quem pode ver a área de trabalho inteira antes de compartilhá-la.</string>
     <string name="ws_refused_ending">A sessão da segunda área de trabalho está sendo encerrada no PC.</string>
