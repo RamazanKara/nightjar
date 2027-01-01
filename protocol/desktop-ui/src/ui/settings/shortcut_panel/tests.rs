@@ -211,6 +211,7 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
     let primitives = ctx.tessellate(shapes, scale);
     let mut canvas = Canvas::new(w, h);
     canvas.update_textures(&textures);
+    textures.clear();
     canvas.paint(&primitives, scale);
     if !settings {
         let r = grid.bounds;
