@@ -614,7 +614,7 @@ impl Launcher {
         }
         let mut said = (play_rect, main.label);
         let mut name = |r: &Response, words: &'static str| {
-            if placed.names_sides() && (r.has_focus() || r.hovered()) {
+            if placed.names_sides() && safe_area::is_at(r) {
                 said = (r.rect, words);
             }
         };

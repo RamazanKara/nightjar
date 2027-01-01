@@ -505,7 +505,7 @@ impl Launcher {
         let named = placed.names_sides();
         let mut said = (play_rect, main.label.to_owned());
         let mut name = |r: Response, words: &str, hint: bool| {
-            if named && (r.has_focus() || r.hovered()) {
+            if named && safe_area::is_at(&r) {
                 said = (r.rect, words.to_owned());
             }
             if hint && !named {

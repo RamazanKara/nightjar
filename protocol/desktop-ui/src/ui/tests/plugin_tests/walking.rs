@@ -531,3 +531,18 @@ fn plugin_showcase_has_four_cards_in_a_window() {
         assert_eq!(f.l.look_cells(&f.ctx).unwrap().columns, 4, "{size:?}");
     }
 }
+
+/// The focus a page gives a controller to start from is not the finger's: Play keeps its word, whatever button has it.
+#[test]
+fn plugin_under_a_finger_only_play_has_its_word() {
+    let mut f = keys("phone", [440., 956.], "showcase", "en", false);
+    let mut context = crate::ui::safe_area::mobile_context(&f.ctx);
+    (context.touch_device, context.finger) = (true, true);
+    crate::ui::safe_area::set_mobile_context(&f.ctx, context);
+    f.l.restore_key = Some("hero-options".into());
+    rest(&mut f);
+    assert_eq!(at(&f), "hero-options");
+    let says = |word: &str| f.drawn.iter().any(|text| text == word);
+    assert!(!says("Options"));
+    assert!(says("Play") || says("Resume"));
+}
