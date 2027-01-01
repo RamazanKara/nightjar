@@ -877,6 +877,10 @@ final class GameLifecycle {
             game.usbRumbleCompanion.stop();
             game.usbRumbleCompanion = null;
         }
+        if (game.btHidRumbleCompanion != null) {
+            game.btHidRumbleCompanion.stop();
+            game.btHidRumbleCompanion = null;
+        }
         if (game.controllerHandler != null) {
             game.controllerHandler.destroy();
         }

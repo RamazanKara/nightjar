@@ -591,6 +591,59 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
     }
 
+    /** Snapshot of an assigned external InputDevice lacking Android kernel vibrators. */
+    public static final class BtHidSlotCandidate {
+        public final short controllerNumber;
+        public final int vendorId;
+        public final int productId;
+        public final String name;
+        public final String descriptor;
+        public final String deviceDetails;
+
+        public BtHidSlotCandidate(short controllerNumber, int vendorId, int productId,
+                           String name, String descriptor, String deviceDetails) {
+            this.controllerNumber = controllerNumber;
+            this.vendorId = vendorId;
+            this.productId = productId;
+            this.name = name;
+            this.descriptor = descriptor;
+            this.deviceDetails = deviceDetails;
+        }
+    }
+
+    /** Collects assigned external InputDevices with zero Android vibrators for Bluetooth HID rumble fallback. */
+    public synchronized void collectVibrationlessBtHidSlots(java.util.List<BtHidSlotCandidate> out) {
+        if (out == null || stopped) {
+            return;
+        }
+        for (InputDeviceContext ctx : inputDeviceContexts.values()) {
+            if (!ctx.assignedControllerNumber || !ctx.external || ctx.inputDevice == null) {
+                continue;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ctx.vibratorManager != null) {
+                int[] ids = ctx.vibratorManager.getVibratorIds();
+                if (ids != null && ids.length > 0) {
+                    continue;
+                }
+            }
+            if (ctx.vibrator != null && ctx.vibrator.hasVibrator()) {
+                continue;
+            }
+            String details = "";
+            try {
+                details = ctx.inputDevice.toString();
+            } catch (RuntimeException ignored) {
+            }
+            out.add(new BtHidSlotCandidate(
+                    ctx.controllerNumber,
+                    ctx.vendorId,
+                    ctx.productId,
+                    ctx.inputDevice.getName(),
+                    ctx.inputDevice.getDescriptor(),
+                    details));
+        }
+    }
+
     /**
      * Finds the unique assigned Android InputDevice slot matching a USB vendor/product ID.
      * Returns -1 if zero or multiple distinct slots match, preventing mis-association.
@@ -718,7 +771,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     boolean checksGyroLiveness(short controllerNumber, SensorManager controllerSensors) { return motion.checksGyroLiveness(controllerNumber, controllerSensors); }
     void fallBackToDeviceSensors(InputDeviceContext context) { motion.fallBackToDeviceSensors(context); }
     public void handleSetMotionEventState(final short controllerNumber, final byte motionType, short reportRateHz) { motion.handleSetMotionEventState(controllerNumber, motionType, reportRateHz); }
-    public synchronized void handleSetControllerLED(short controllerNumber, byte r, byte g, byte b) { usb.handleSetControllerLED(controllerNumber, r, g, b); }
+    public synchronized void handleSetControllerLED(short controllerNumber, byte r, byte g, byte b) {
+        usb.handleSetControllerLED(controllerNumber, r, g, b);
+        UsbRumbleSink companion = companionRumbleSinks.get(controllerNumber);
+        if (companion != null) {
+            companion.setLed(r, g, b);
+        }
+    }
     public boolean handleButtonUp(KeyEvent event) { return buttons.handleButtonUp(event); }
     public boolean handleButtonDown(KeyEvent event) { return buttons.handleButtonDown(event); }
 

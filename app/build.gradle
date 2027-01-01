@@ -633,6 +633,9 @@ android {
         // Store builds strip KeyboardAccessibilityService: Google Play restricts AccessibilityService
         // declarations, so hardware keyboard interception via AccessibilityService is GitHub-only.
         buildConfigField "boolean", "KEYBOARD_ACCESSIBILITY", storeBuild ? 'false' : 'true'
+        // Store builds omit HiddenApiBypass and direct BluetoothHidHost output: Google Play
+        // restricts non-SDK bypass libraries, so this fallback is GitHub-only.
+        buildConfigField "boolean", "BLUETOOTH_HID_RUMBLE", storeBuild ? 'false' : 'true'
 
         externalNativeBuild {
             ndkBuild {
@@ -860,6 +863,7 @@ android {
     sourceSets {
         // Reuse the committed Rust static TLS fixtures instead of generating RSA-2048 keys per JVM fork.
         test.resources.srcDir rootProject.file('protocol/client/tests/fixtures/tls')
+        main.java.srcDir(storeBuild ? 'src/store/java' : 'src/github/java')
         // Play forbids self-updates, so a store release also drops the updater's install permission.
         if (storeBuild) {
             release.manifest.srcFile 'src/store/AndroidManifest.xml'
@@ -1593,6 +1597,9 @@ dependencies {
     implementation 'org.jcodec:jcodec:0.2.5'
     implementation 'org.jmdns:jmdns:3.6.3'
     implementation 'com.github.cgutman:ShieldControllerExtensions:1.0.1'
+    if (!storeBuild) {
+        implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.2'
+    }
     // Scan QR code in Add PC (Experimental). ZXing core decodes; CameraX 1.4.2 stays (the 1.5 line needs minSdk 23,
     // which minSdk 25 meets, but moving it is a separate change).
     implementation 'com.google.zxing:core:3.5.4'
