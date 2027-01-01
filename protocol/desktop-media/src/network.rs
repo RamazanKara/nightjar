@@ -365,36 +365,39 @@ pub enum LinkEvent {
     Changed { metered: bool, after_loss: bool },
 }
 
-/// A hostname on a VPN can reach another PC that advertises the same LAN
-/// address as this one. Use the actual peer before considering LocalIP.
-/// A loopback LocalIP only describes the host to itself.
-pub fn controller_address(
-    address: &str,
-    connected: Option<IpAddr>,
-    advertised: Option<&str>,
-) -> Option<IpAddr> {
-    use nightjar_policy::hosts::{is_tunnel_address, literal_ip};
-    if is_tunnel_address(address) {
-        return None;
-    }
-    if address.eq_ignore_ascii_case("localhost") {
-        return Some(Ipv4Addr::LOCALHOST.into());
-    }
-    literal_ip(address)
-        .or(connected)
-        .map(|ip| ip.to_canonical())
-        .or_else(|| {
-            advertised
-                .and_then(literal_ip)
-                .map(|ip| ip.to_canonical())
-                .filter(|ip| !ip.is_loopback())
-        })
+/// Use the pinned connection, or just a literal entry before its first reply.
+/// The host's advertised LocalIP can belong to a different LAN entirely.
+pub fn controller_address(address: &str, peer: Option<SocketAddr>) -> Option<SocketAddr> {
+    controller_destination(address, peer, nightjar_core::internet::is_tunnel)
 }
 
-pub fn this_pc(ip: IpAddr) -> bool {
+fn controller_destination(
+    address: &str,
+    peer: Option<SocketAddr>,
+    is_tunnel: impl Fn(IpAddr) -> bool,
+) -> Option<SocketAddr> {
+    let entry = nightjar_core::wol::resolve_endpoint_literal(address, 47989);
+    let tunnel = |addr: SocketAddr| {
+        let ip = addr.ip().to_canonical();
+        ip.is_loopback() && is_tunnel(ip)
+    };
+    if entry.is_some_and(tunnel) || peer.is_some_and(tunnel) {
+        return None;
+    }
+    // Preserve the interface of a link-local IPv6 destination all the way
+    // through the launcher's route cache and UDP route lookup.
+    let addr = peer.or(entry)?;
+    Some(match addr.ip().to_canonical() {
+        IpAddr::V4(ip) => (ip, addr.port()).into(),
+        IpAddr::V6(_) => addr,
+    })
+}
+
+pub fn this_pc(addr: SocketAddr) -> bool {
+    let ip = addr.ip();
     ip.is_loopback()
         || (!ip.is_unspecified()
-            && local_toward((ip, 47989).into()).is_some_and(|local| local.to_canonical() == ip))
+            && local_toward(addr).is_some_and(|local| local.to_canonical() == ip))
 }
 
 /// The local address the system routes traffic for `remote` from. Connecting a UDP socket

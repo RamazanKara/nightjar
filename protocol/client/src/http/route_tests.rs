@@ -130,7 +130,7 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
         panic!("definite native reply was not cached")
     });
     let info = client.server_info_https().unwrap();
-    assert_eq!(info.connected_ip, Some(address.ip()));
+    assert_eq!(info.connected_peer.unwrap().ip(), address.ip());
     let launch = client
         .launch_with_capabilities(
             LaunchVerb::Launch,

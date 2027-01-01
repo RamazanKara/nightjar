@@ -57,7 +57,7 @@ pub struct HostStatus {
     pub external_port: u16,
     pub mac_address: Option<String>,
     /// Peer of the pinned HTTPS reply, independent of the host's advertised LocalIP.
-    pub connected_ip: Option<std::net::IpAddr>,
+    pub connected_peer: Option<std::net::SocketAddr>,
     pub local_ip: Option<String>,
     pub external_ip: Option<String>,
     pub paired: bool,

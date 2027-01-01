@@ -610,7 +610,7 @@ fn local_outputs_can_play_on_a_different_pc_and_never_drive_the_local_menu() {
     assert_eq!(couch.pads.connected_count(), 1);
     couch
         .pads
-        .launcher_host(Some(std::net::Ipv4Addr::LOCALHOST.into()));
+        .launcher_host(Some((std::net::Ipv4Addr::LOCALHOST, 47984).into()));
     assert_eq!(couch.pads.connected_count(), 0);
     assert!(couch.pads.suppresses_output_event(&event));
     couch.pads.removed(id);
@@ -634,17 +634,16 @@ fn local_outputs_are_rechecked_before_launch_and_can_feed_the_remote_split() {
     assert!(!other.consume_output_event(&event, Some(&couch.pads), |_| panic!("remote pad")));
     couch.pads.filter_host_controllers(true);
     assert_eq!(couch.pads.connected_count(), 0);
-    let destination =
-        |peer| crate::network::controller_address("computer.local", peer, Some("127.0.0.1"));
+    let destination = |peer| crate::network::controller_address("computer.local", peer);
     couch.pads.launcher_host(destination(None));
     assert_eq!(couch.pads.connected_count(), 1);
-    // Only the actual peer changed, the hostname and LocalIP stayed the same.
-    couch
-        .pads
-        .launcher_host(destination(Some(std::net::Ipv4Addr::LOCALHOST.into())));
+    // The pinned peer changed while the hostname stayed the same.
+    couch.pads.launcher_host(destination(Some(
+        (std::net::Ipv4Addr::LOCALHOST, 47984).into(),
+    )));
     assert_eq!(couch.pads.connected_count(), 0);
     couch
         .pads
-        .launcher_host(destination(Some("192.0.2.1".parse().unwrap())));
+        .launcher_host(destination(Some("192.0.2.1:47984".parse().unwrap())));
     assert_eq!(couch.pads.connected_count(), 1);
 }

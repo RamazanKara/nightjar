@@ -124,7 +124,7 @@ pub struct Gamepads {
     /// Devices made by the host here. Never feed an output back into its own stream.
     local_outputs: Vec<SDL_JoystickID>,
     filter_outputs: bool,
-    launcher_target: Option<(std::net::IpAddr, bool)>,
+    launcher_target: Option<(std::net::SocketAddr, bool)>,
     #[cfg(windows)]
     output_checks: local_outputs::Checks,
     pub swap_face_buttons: bool,

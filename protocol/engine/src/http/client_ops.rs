@@ -104,7 +104,7 @@ impl<P> Client<P> {
     fn pinned_status_reply(
         &self,
         connect: Duration,
-    ) -> Result<(String, Option<std::net::IpAddr>), Error> {
+    ) -> Result<(String, Option<std::net::SocketAddr>), Error> {
         let (body, peer) = self.request(
             Scheme::Https,
             "serverinfo",
@@ -115,16 +115,16 @@ impl<P> Client<P> {
         )?;
         let raw = String::from_utf8(body)
             .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
-        Ok((raw, peer.map(|addr| addr.ip())))
+        Ok((raw, peer))
     }
 
     fn parse_pinned_status(
         &self,
         raw: &str,
-        peer: Option<std::net::IpAddr>,
+        peer: Option<std::net::SocketAddr>,
     ) -> Result<ServerInfo, Error> {
         let mut info = ServerInfo::parse(raw, self.http_port)?;
-        info.connected_ip = peer;
+        info.connected_peer = peer;
         Ok(info)
     }
 

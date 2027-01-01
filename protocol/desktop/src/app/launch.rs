@@ -344,8 +344,7 @@ impl App {
         plan.display_name = self.launcher.current_display_name.clone();
         let local = nightjar_desktop_media::network::controller_address(
             &plan.record.address,
-            plan.info.connected_ip,
-            plan.info.local_ip.as_deref(),
+            plan.info.connected_peer,
         )
         .is_some_and(nightjar_desktop_media::network::this_pc);
         let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);
@@ -1783,8 +1782,7 @@ impl App {
         );
         let local = nightjar_desktop_media::network::controller_address(
             host.connect_address(),
-            info.connected_ip,
-            info.local_ip.as_deref(),
+            info.connected_peer,
         )
         .is_some_and(nightjar_desktop_media::network::this_pc);
         let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);

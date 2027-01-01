@@ -120,7 +120,7 @@ impl Gamepads {
     }
 
     /// Avoid looking up a route on every frame of the same host's menu.
-    pub fn launcher_host(&mut self, host: Option<std::net::IpAddr>) {
+    pub fn launcher_host(&mut self, host: Option<std::net::SocketAddr>) {
         if self.launcher_target.map(|(ip, _)| ip) != host {
             self.launcher_target = host.map(|ip| (ip, crate::network::this_pc(ip)));
         }
