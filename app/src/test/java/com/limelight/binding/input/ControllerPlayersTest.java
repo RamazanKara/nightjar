@@ -160,6 +160,7 @@ public class ControllerPlayersTest {
     }
 
     @Test public void whatThePcAnswersReachesWhoeverHasTheNumberNow() {
+        prefs.gamepadMotionSensors = true;
         Felt one = new Felt(101), two = new Felt(102);
         stream();
         handler.deviceAdded(one);
