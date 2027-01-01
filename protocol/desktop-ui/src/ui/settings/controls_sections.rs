@@ -1513,7 +1513,7 @@ pub(super) fn draw_controls_sections(
                 rows,
                 &["beta_releases"],
                 "Beta releases",
-                "Get new versions sooner, about every day. They can have bugs.",
+                "Get new versions sooner. They can have bugs.",
                 |ui, s| toggle(ui, &mut s.beta_releases),
             );
         }
