@@ -6,6 +6,7 @@
 use super::message::strtol;
 use super::RtspError;
 use crate::sdp::*;
+pub use crate::stream_settings::{OpusConfig, MAX_CHANNELS};
 use rubylight_protocol::{
     audio_ext, fec_gf16, fec_report, hdr, pen, session_cipher, wifi_keepawake,
 };
@@ -412,19 +413,6 @@ impl DescribeInfo {
         }
     }
 }
-
-/// One Opus multistream layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OpusConfig {
-    pub sample_rate: u32,
-    pub channel_count: u8,
-    pub streams: u8,
-    pub coupled_streams: u8,
-    pub mapping: [u8; MAX_CHANNELS],
-}
-
-/// The most channels a layout has: 7.1.4.
-pub const MAX_CHANNELS: usize = 12;
 
 /// The normal layout and, when the host offers one, the high-quality surround layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -162,6 +162,54 @@ fn full_handshake_with_a_sunshine_family_host() {
     assert!(outcome.sdp.contains("m=video 48098  \r\n"));
 }
 
+/// The apps read the started stream from this, so no value may get lost or swapped on the way.
+#[test]
+fn the_apps_read_every_negotiated_value_without_rtsp() {
+    let mut outcome = handshake_with(params(None), DESCRIBE.into());
+    outcome.config.width = 2560;
+    outcome.negotiated_video_format = VIDEO_FORMAT_AV1_MAIN10;
+    outcome.encryption_enabled = 13;
+    outcome.host_control_messages = vec![0x5530, 0x554B];
+    outcome.microphone = MicrophoneState::Unavailable;
+    outcome.audio_codec = 4;
+    outcome.audio_pcm_format = Some(rubylight_protocol::audio_ext::PcmFormat::MAX);
+    outcome.host_packed444_modes = 9;
+    outcome.wifi_keepawake_ms = 7;
+    let flags = |o: &NegotiatedStream| {
+        [
+            o.host_roaming,
+            o.host_direct_input,
+            o.host_pen_barrel_roll,
+            o.audio_unchunked,
+            o.capture_timing,
+            o.fec_gf16,
+        ]
+    };
+    for set in 0..6 {
+        let on = |i| i == set;
+        outcome.host_roaming = on(0);
+        outcome.host_direct_input = on(1);
+        outcome.host_pen_barrel_roll = on(2);
+        outcome.audio_unchunked = on(3);
+        outcome.capture_timing = on(4);
+        outcome.fec_gf16 = on(5);
+        assert_eq!(
+            flags(&NegotiatedStream::from(&outcome)),
+            std::array::from_fn(on)
+        );
+    }
+    let stream = NegotiatedStream::from(&outcome);
+    assert_eq!(stream.config, outcome.config);
+    assert_eq!(stream.negotiated_video_format, VIDEO_FORMAT_AV1_MAIN10);
+    assert_eq!(stream.encryption_enabled, 13);
+    assert_eq!(stream.host_control_messages, [0x5530, 0x554B]);
+    assert_eq!(stream.microphone, MicrophoneState::Unavailable);
+    assert_eq!(stream.audio_codec, 4);
+    assert_eq!(stream.audio_pcm_format, outcome.audio_pcm_format);
+    assert_eq!(stream.host_packed444_modes, 9);
+    assert_eq!(stream.wifi_keepawake_ms, 7);
+}
+
 #[test]
 fn a_jumbo_stream_announces_no_more_than_its_describe_offered() {
     // 1400 rounds to 1392; encrypted video takes 32 more. A jumbo request without an offer

@@ -34,6 +34,7 @@ pub mod rtsp;
 pub mod sdp;
 pub mod session;
 pub mod sharp_color;
+pub mod stream_settings;
 pub mod stun;
 pub use nightjar_policy::tile;
 pub mod timing_record;

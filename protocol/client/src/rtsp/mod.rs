@@ -15,15 +15,18 @@ mod message;
 mod transport;
 
 pub use describe::{
-    parse_control_messages, parse_opus_configs, sdp_attribute_u32, DescribeInfo, OpusConfig,
-    OpusConfigs, MAX_CONTROL_MESSAGES, PYROWAVE_BITSTREAM,
+    parse_control_messages, parse_opus_configs, sdp_attribute_u32, DescribeInfo, OpusConfigs,
+    MAX_CONTROL_MESSAGES, PYROWAVE_BITSTREAM,
 };
 pub use handshake::Handshake;
 pub use message::{parse_response, RtspRequest, RtspResponse};
 pub(crate) use transport::Connections;
 pub use transport::{transact, transact_together};
 
+pub use crate::stream_settings::{MicrophoneState, OpusConfig};
+
 use crate::sdp::{self, StreamConfig};
+use crate::stream_settings::NegotiatedStream;
 use std::net::IpAddr;
 
 pub const DEFAULT_RTSP_PORT: u16 = 48010;
@@ -154,17 +157,6 @@ pub struct HandshakeParams {
     pub config: StreamConfig,
 }
 
-/// The microphone after negotiation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MicrophoneState {
-    /// Not requested.
-    Off,
-    NotOffered,
-    /// Offered without encryption, or the host refused its SETUP or PLAY.
-    Unavailable,
-    On,
-}
-
 /// The negotiated stream: what the session layer needs to open its sockets and decoders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RtspOutcome {
@@ -283,6 +275,28 @@ impl RtspOutcome {
                 "this device and PC share no 10-bit full chroma mode"
             },
         )
+    }
+}
+
+impl From<&RtspOutcome> for NegotiatedStream {
+    fn from(outcome: &RtspOutcome) -> Self {
+        Self {
+            config: outcome.config.clone(),
+            negotiated_video_format: outcome.negotiated_video_format,
+            encryption_enabled: outcome.encryption_enabled,
+            host_control_messages: outcome.host_control_messages.clone(),
+            host_roaming: outcome.host_roaming,
+            host_direct_input: outcome.host_direct_input,
+            host_pen_barrel_roll: outcome.host_pen_barrel_roll,
+            microphone: outcome.microphone,
+            audio_codec: outcome.audio_codec,
+            audio_unchunked: outcome.audio_unchunked,
+            audio_pcm_format: outcome.audio_pcm_format,
+            host_packed444_modes: outcome.host_packed444_modes,
+            capture_timing: outcome.capture_timing,
+            fec_gf16: outcome.fec_gf16,
+            wifi_keepawake_ms: outcome.wifi_keepawake_ms,
+        }
     }
 }
 
