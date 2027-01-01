@@ -50,7 +50,7 @@ def detect_backend(exists=os.path.exists, listdir=os.listdir):
     return None
 
 
-def build_command(root, data_dir, audio, language, backend, exists=os.path.exists):
+def build_command(root, data_dir, audio, language, backend, desktop_bin=None, exists=os.path.exists):
     """Construct the ``systemd-run`` argv used to launch ``nightjar-kodi``."""
     session = f"/bin/sh {root}/session.sh"
     loader = f"{root}/bin/ld-linux-aarch64.so.1"
@@ -59,6 +59,12 @@ def build_command(root, data_dir, audio, language, backend, exists=os.path.exist
         exec_argv = [loader, "--library-path", f"{root}/lib", binary]
     else:
         exec_argv = [binary]
+    extra = []
+    if desktop_bin:
+        extra += ["--desktop-bin", desktop_bin]
+    addon_lib = f"{root}/lib"
+    if exists(addon_lib):
+        extra += ["--extra-lib-dir", addon_lib]
     return [
         "systemd-run",
         "--unit=nightjar-kodi",
@@ -78,7 +84,18 @@ def build_command(root, data_dir, audio, language, backend, exists=os.path.exist
         language,
         "--backend",
         backend,
+        *extra,
     ]
+
+
+def _resolve_libreelec_desktop(root, data_dir):
+    """Locate or fetch the checksum-pinned Nightjar Linux desktop binary for LibreELEC."""
+    manifest_path = os.path.join(root, "desktop_release.json")
+    if not os.path.exists(manifest_path):
+        return None
+    import fetch_desktop  # local sibling module inside the add-on directory
+
+    return fetch_desktop.ensure_desktop_binary(manifest_path, data_dir)
 
 
 def run_probe():
@@ -94,6 +111,25 @@ def run_probe():
     else:
         cmd = [binary]
     cmd += ["--probe", "--data-dir", data_dir, "--report", report_path]
+    manifest_path = os.path.join(root, "desktop_release.json")
+    if os.path.exists(manifest_path):
+        try:
+            import fetch_desktop
+
+            manifest = fetch_desktop.load_manifest(manifest_path)
+            arch_key = fetch_desktop.normalize_arch()
+            asset = manifest["assets"].get(arch_key) if arch_key else None
+            if asset:
+                desktop_bin = os.path.join(
+                    data_dir, "desktop", manifest["version"], asset["top_dir"], "nightjar"
+                )
+                if os.path.exists(desktop_bin):
+                    cmd += ["--desktop-bin", desktop_bin]
+        except Exception:
+            pass
+    addon_lib = os.path.join(root, "lib")
+    if os.path.exists(addon_lib):
+        cmd += ["--extra-lib-dir", addon_lib]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         text = proc.stdout.strip() if proc.returncode == 0 else (proc.stderr.strip() or f"exit {proc.returncode}")
@@ -114,12 +150,24 @@ def main():
         return
     root = addon.getAddonInfo("path").rstrip("/")
     data_dir = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    desktop_bin = None
+    if backend == "libreelec":
+        try:
+            desktop_bin = _resolve_libreelec_desktop(root, data_dir)
+        except Exception as exc:
+            # Fail safely back to Kodi without stopping kodi.service or freezing the box.
+            xbmcgui.Dialog().ok(
+                addon.getAddonInfo("name"),
+                f"Could not prepare Nightjar for LibreELEC: {exc}",
+            )
+            return
     command = build_command(
         root=root,
         data_dir=data_dir,
         audio=audio_device(),
         language=xbmc.getLanguage(xbmc.ISO_639_1, region=True),
         backend=backend,
+        desktop_bin=desktop_bin,
     )
     subprocess.run(command, check=True)
     # Any exit method other than RestartApp can trigger HDMI-CEC standby on the TV.

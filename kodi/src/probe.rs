@@ -38,11 +38,24 @@ pub struct ProbeReport {
     pub hlg_capable: bool,
     pub hdr10_plus_capable: bool,
     pub display_mode: String,
+    pub desktop_binary_found: bool,
+    pub missing_libs: Vec<String>,
 }
 
 impl ProbeReport {
     /// Collect a read-only probe report using optional path prefixes for host tests.
     pub fn collect(sysfs_root: &Path, dev_root: &Path) -> Self {
+        Self::collect_with_desktop(sysfs_root, dev_root, None, None)
+    }
+
+    /// Collect a read-only probe report and optionally check a LibreELEC desktop binary's
+    /// ELF64 `DT_NEEDED` closure against bundled, extra, and system library directories.
+    pub fn collect_with_desktop(
+        sysfs_root: &Path,
+        dev_root: &Path,
+        desktop_bin: Option<&Path>,
+        extra_lib_dir: Option<&Path>,
+    ) -> Self {
         let sys = |abs: &str| join_root(sysfs_root, abs);
         let dev = |abs: &str| join_root(dev_root, abs);
 
@@ -83,6 +96,14 @@ impl ProbeReport {
             &std::fs::read_to_string(sys("/sys/class/display/mode")).unwrap_or_default(),
         );
 
+        let (desktop_binary_found, missing_libs) = match desktop_bin {
+            Some(bin) if bin.is_file() => {
+                (true, find_missing_libs(bin, extra_lib_dir, sysfs_root))
+            }
+            Some(_) => (false, Vec::new()),
+            None => (false, Vec::new()),
+        };
+
         Self {
             arch: std::env::consts::ARCH,
             os_id,
@@ -104,6 +125,8 @@ impl ProbeReport {
             hlg_capable: hdr.hlg,
             hdr10_plus_capable: hdr.hdr10_plus,
             display_mode,
+            desktop_binary_found,
+            missing_libs,
         }
     }
 
@@ -114,6 +137,13 @@ impl ProbeReport {
             (false, true) => self.os_id.clone(),
             (false, false) => format!("{} {}", self.os_id, self.os_version),
         };
+        let missing_line = if !self.desktop_binary_found {
+            "not checked".to_owned()
+        } else if self.missing_libs.is_empty() {
+            "none".to_owned()
+        } else {
+            self.missing_libs.join(", ")
+        };
         format!(
             "Nightjar Kodi Probe (no personal data)\n\
              Arch: {}  OS: {}  Kernel: {}\n\
@@ -122,6 +152,7 @@ impl ProbeReport {
              DRM cards: {}  Input nodes: {}  ALSA PCM nodes: {}\n\
              Amlogic caps: H.264={}  HEVC={}  AV1={}\n\
              HDMI HDR: HDR10={}  HLG={}  HDR10+={}  Mode={}\n\
+             Missing libs: {}\n\
              Next step: share the saved nightjar-kodi-probe.json file.\n",
             self.arch,
             os_line,
@@ -150,13 +181,20 @@ impl ProbeReport {
             } else {
                 &self.display_mode
             },
+            missing_line,
         )
     }
 
     /// Render the sanitized JSON report without personal identifiers.
     pub fn to_json(&self) -> String {
+        let missing_json = self
+            .missing_libs
+            .iter()
+            .map(|lib| format!("\"{}\"", json_escape(lib)))
+            .collect::<Vec<_>>()
+            .join(", ");
         format!(
-            "{{\n  \"schema\": 1,\n  \"arch\": \"{}\",\n  \"os_id\": \"{}\",\n  \"os_version\": \"{}\",\n  \"kernel\": \"{}\",\n  \"backend\": \"{}\",\n  \"amlogic\": {{\n    \"amvideo\": {},\n    \"amstream_vframe\": {},\n    \"amstream_hevc_frame\": {},\n    \"video10\": {},\n    \"fb0\": {},\n    \"h264\": \"{}\",\n    \"hevc\": \"{}\",\n    \"av1\": \"{}\"\n  }},\n  \"drm_cards\": {},\n  \"input_event_nodes\": {},\n  \"alsa_pcm_nodes\": {},\n  \"hdmi_hdr\": {{\n    \"hdr10\": {},\n    \"hlg\": {},\n    \"hdr10_plus\": {},\n    \"display_mode\": \"{}\"\n  }}\n}}\n",
+            "{{\n  \"schema\": 1,\n  \"arch\": \"{}\",\n  \"os_id\": \"{}\",\n  \"os_version\": \"{}\",\n  \"kernel\": \"{}\",\n  \"backend\": \"{}\",\n  \"amlogic\": {{\n    \"amvideo\": {},\n    \"amstream_vframe\": {},\n    \"amstream_hevc_frame\": {},\n    \"video10\": {},\n    \"fb0\": {},\n    \"h264\": \"{}\",\n    \"hevc\": \"{}\",\n    \"av1\": \"{}\"\n  }},\n  \"drm_cards\": {},\n  \"input_event_nodes\": {},\n  \"alsa_pcm_nodes\": {},\n  \"hdmi_hdr\": {{\n    \"hdr10\": {},\n    \"hlg\": {},\n    \"hdr10_plus\": {},\n    \"display_mode\": \"{}\"\n  }},\n  \"desktop_binary_found\": {},\n  \"missing_libs\": [{}]\n}}\n",
             json_escape(self.arch),
             json_escape(&self.os_id),
             json_escape(&self.os_version),
@@ -177,6 +215,8 @@ impl ProbeReport {
             self.hlg_capable,
             self.hdr10_plus_capable,
             json_escape(&self.display_mode),
+            self.desktop_binary_found,
+            missing_json,
         )
     }
 }
@@ -187,7 +227,18 @@ pub fn run_and_write(
     dev_root: &Path,
     report_path: &Path,
 ) -> io::Result<String> {
-    let report = ProbeReport::collect(sysfs_root, dev_root);
+    run_and_write_with_desktop(sysfs_root, dev_root, None, None, report_path)
+}
+
+/// Variant that also checks a LibreELEC desktop binary's `DT_NEEDED` library closure.
+pub fn run_and_write_with_desktop(
+    sysfs_root: &Path,
+    dev_root: &Path,
+    desktop_bin: Option<&Path>,
+    extra_lib_dir: Option<&Path>,
+    report_path: &Path,
+) -> io::Result<String> {
+    let report = ProbeReport::collect_with_desktop(sysfs_root, dev_root, desktop_bin, extra_lib_dir);
     if let Some(parent) = report_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -195,6 +246,151 @@ pub fn run_and_write(
     }
     std::fs::write(report_path, report.to_json())?;
     Ok(report.to_summary())
+}
+
+/// Read `DT_NEEDED` sonames from a little-endian ELF64 binary without external tools
+/// (LibreELEC ships neither `readelf` nor `ldd`).
+pub fn elf64_needed(bytes: &[u8]) -> Vec<String> {
+    const PT_LOAD: u32 = 1;
+    const PT_DYNAMIC: u32 = 2;
+    const DT_NULL: u64 = 0;
+    const DT_NEEDED: u64 = 1;
+    const DT_STRTAB: u64 = 5;
+
+    let u16_le = |off: usize| Some(u16::from_le_bytes(bytes.get(off..off + 2)?.try_into().ok()?));
+    let u32_le = |off: usize| Some(u32::from_le_bytes(bytes.get(off..off + 4)?.try_into().ok()?));
+    let u64_le = |off: usize| Some(u64::from_le_bytes(bytes.get(off..off + 8)?.try_into().ok()?));
+
+    if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" || bytes[4] != 2 || bytes[5] != 1 {
+        return Vec::new();
+    }
+    let (Some(e_phoff), Some(e_phentsize), Some(e_phnum)) =
+        (u64_le(32), u16_le(54), u16_le(56))
+    else {
+        return Vec::new();
+    };
+    let phoff = e_phoff as usize;
+    let phentsize = e_phentsize as usize;
+    if phentsize < 56 {
+        return Vec::new();
+    }
+
+    let mut loads: Vec<(u64, u64, u64)> = Vec::new(); // (vaddr, filesz, offset)
+    let mut dynamic: Option<(usize, usize)> = None;
+    for i in 0..usize::from(e_phnum) {
+        let base = phoff.saturating_add(i.saturating_mul(phentsize));
+        let Some(p_type) = u32_le(base) else { break };
+        let (Some(p_offset), Some(p_vaddr), Some(p_filesz)) =
+            (u64_le(base + 8), u64_le(base + 16), u64_le(base + 32))
+        else {
+            break;
+        };
+        if p_type == PT_LOAD {
+            loads.push((p_vaddr, p_filesz, p_offset));
+        } else if p_type == PT_DYNAMIC {
+            dynamic = Some((p_offset as usize, p_filesz as usize));
+        }
+    }
+
+    let Some((dyn_off, dyn_sz)) = dynamic else {
+        return Vec::new();
+    };
+    let mut needed_offsets = Vec::new();
+    let mut strtab_vaddr = None;
+    let mut pos = dyn_off;
+    let end = dyn_off.saturating_add(dyn_sz).min(bytes.len());
+    while pos + 16 <= end {
+        let (Some(tag), Some(val)) = (u64_le(pos), u64_le(pos + 8)) else {
+            break;
+        };
+        match tag {
+            DT_NULL => break,
+            DT_NEEDED => needed_offsets.push(val as usize),
+            DT_STRTAB => strtab_vaddr = Some(val),
+            _ => {}
+        }
+        pos += 16;
+    }
+
+    let Some(strtab_va) = strtab_vaddr else {
+        return Vec::new();
+    };
+    let strtab_off = loads.iter().find_map(|&(va, filesz, off)| {
+        if strtab_va >= va && strtab_va < va.saturating_add(filesz) {
+            Some((off + (strtab_va - va)) as usize)
+        } else {
+            None
+        }
+    });
+    let Some(strtab_off) = strtab_off else {
+        return Vec::new();
+    };
+
+    needed_offsets
+        .into_iter()
+        .filter_map(|rel| {
+            let start = strtab_off.checked_add(rel)?;
+            let slice = bytes.get(start..)?;
+            let nul = slice.iter().position(|&b| b == 0)?;
+            std::str::from_utf8(&slice[..nul]).ok().map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Inspect `desktop_bin` and any bundled non-symlink `.so*` beside it in `lib/`, returning
+/// sorted bare sonames missing from bundled, extra, and system library directories.
+pub fn find_missing_libs(
+    desktop_bin: &Path,
+    extra_lib_dir: Option<&Path>,
+    sysfs_root: &Path,
+) -> Vec<String> {
+    let mut search_dirs: Vec<PathBuf> = Vec::new();
+    if let Some(extra) = extra_lib_dir {
+        search_dirs.push(extra.to_owned());
+    }
+    let bundled_dir = desktop_bin.parent().map(|p| p.join("lib"));
+    if let Some(dir) = bundled_dir.as_ref() {
+        search_dirs.push(dir.clone());
+    }
+    for sys_dir in [
+        "/usr/lib",
+        "/lib",
+        "/usr/lib64",
+        "/lib64",
+        "/usr/lib/aarch64-linux-gnu",
+        "/usr/lib/x86_64-linux-gnu",
+    ] {
+        search_dirs.push(join_root(sysfs_root, sys_dir));
+    }
+
+    let mut targets = vec![desktop_bin.to_owned()];
+    if let Some(dir) = bundled_dir
+        && let Ok(entries) = std::fs::read_dir(dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Ok(meta) = std::fs::symlink_metadata(&path)
+                && meta.file_type().is_file()
+                && entry.file_name().to_string_lossy().contains(".so")
+            {
+                targets.push(path);
+            }
+        }
+    }
+
+    let mut missing = std::collections::BTreeSet::new();
+    for target in targets {
+        let Ok(bytes) = std::fs::read(&target) else {
+            continue;
+        };
+        for soname in elf64_needed(&bytes) {
+            let found = search_dirs.iter().any(|dir| dir.join(&soname).exists());
+            if !found {
+                missing.insert(soname);
+            }
+        }
+    }
+    missing.into_iter().collect()
 }
 
 fn join_root(root: &Path, abs: &str) -> PathBuf {
@@ -347,5 +543,55 @@ mod tests {
     fn kernel_release_strips_custom_suffixes() {
         assert_eq!(parse_kernel_release("6.12.25-v8-16k+"), "6.12");
         assert_eq!(parse_kernel_release("weird"), "");
+    }
+
+    #[test]
+    fn elf64_needed_reads_synthetic_sonames_and_reports_missing() {
+        // Minimal little-endian ELF64 with one PT_LOAD, one PT_DYNAMIC, and two DT_NEEDED entries.
+        let mut buf = vec![0u8; 512];
+        buf[0..4].copy_from_slice(b"\x7fELF");
+        buf[4] = 2; // ELFCLASS64
+        buf[5] = 1; // ELFDATA2LSB
+        buf[32..40].copy_from_slice(&64u64.to_le_bytes()); // e_phoff
+        buf[54..56].copy_from_slice(&56u16.to_le_bytes()); // e_phentsize
+        buf[56..58].copy_from_slice(&2u16.to_le_bytes()); // e_phnum
+
+        // Phdr 0: PT_LOAD covering [0..512] at vaddr 0x1000
+        let p0 = 64;
+        buf[p0..p0 + 4].copy_from_slice(&1u32.to_le_bytes());
+        buf[p0 + 8..p0 + 16].copy_from_slice(&0u64.to_le_bytes());
+        buf[p0 + 16..p0 + 24].copy_from_slice(&0x1000u64.to_le_bytes());
+        buf[p0 + 32..p0 + 40].copy_from_slice(&512u64.to_le_bytes());
+
+        // Phdr 1: PT_DYNAMIC at offset 256, size 64
+        let p1 = 64 + 56;
+        buf[p1..p1 + 4].copy_from_slice(&2u32.to_le_bytes());
+        buf[p1 + 8..p1 + 16].copy_from_slice(&256u64.to_le_bytes());
+        buf[p1 + 16..p1 + 24].copy_from_slice(&0x1100u64.to_le_bytes());
+        buf[p1 + 32..p1 + 40].copy_from_slice(&64u64.to_le_bytes());
+
+        // Dynamic entries: DT_STRTAB = 0x1180 (offset 384), DT_NEEDED = 1 & 14, DT_NULL
+        let d = 256;
+        buf[d..d + 8].copy_from_slice(&5u64.to_le_bytes());
+        buf[d + 8..d + 16].copy_from_slice(&0x1180u64.to_le_bytes());
+        buf[d + 16..d + 24].copy_from_slice(&1u64.to_le_bytes());
+        buf[d + 24..d + 32].copy_from_slice(&1u64.to_le_bytes());
+        buf[d + 32..d + 40].copy_from_slice(&1u64.to_le_bytes());
+        buf[d + 40..d + 48].copy_from_slice(&14u64.to_le_bytes());
+        buf[d + 48..d + 56].copy_from_slice(&0u64.to_le_bytes());
+
+        let strtab = b"\0libopus.so.0\0libc.so.6\0";
+        buf[384..384 + strtab.len()].copy_from_slice(strtab);
+
+        assert_eq!(elf64_needed(&buf), vec!["libopus.so.0", "libc.so.6"]);
+
+        let dir = std::env::temp_dir().join(format!("nightjar-elf-probe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("usr/lib")).unwrap();
+        let bin = dir.join("nightjar");
+        std::fs::write(&bin, &buf).unwrap();
+        std::fs::write(dir.join("usr/lib/libc.so.6"), b"").unwrap();
+        assert_eq!(find_missing_libs(&bin, None, &dir), vec!["libopus.so.0"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

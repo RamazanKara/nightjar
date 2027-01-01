@@ -6,5 +6,6 @@ pub mod amhdr;
 pub mod backend;
 pub mod keys;
 pub mod kodi_mock;
+pub mod libreelec;
 pub mod options;
 pub mod probe;

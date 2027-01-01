@@ -82,6 +82,8 @@ def verify_zip(zip_path):
             "script.nightjar/addon.xml",
             "script.nightjar/default.py",
             "script.nightjar/probe.py",
+            "script.nightjar/fetch_desktop.py",
+            "script.nightjar/desktop_release.json",
             "script.nightjar/session.sh",
             "script.nightjar/TESTER.txt",
             "script.nightjar/bin/nightjar-kodi",
@@ -121,6 +123,7 @@ def test_default_py_and_binary(unpack_dir):
     captured = {}
     real_run = subprocess.run
     mod.detect_backend = lambda **_kw: "libreelec"
+    mod._resolve_libreelec_desktop = lambda _root, _data: "/fake/desktop/nightjar"
     mod.subprocess.run = lambda cmd, check=False: captured.update({"cmd": cmd, "check": check})
     try:
         mod.main()
@@ -132,6 +135,7 @@ def test_default_py_and_binary(unpack_dir):
     assert cmd[0] == "systemd-run"
     assert "--unit=nightjar-kodi" in cmd
     assert "--property=Conflicts=eventlircd.service" in cmd
+    assert "--desktop-bin" in cmd and "/fake/desktop/nightjar" in cmd
 
     # 3. Execute the exact unpacked binary referenced in systemd-run argv with --no-display --kodi-mock.
     bin_idx = cmd.index(bin_path)
@@ -189,6 +193,54 @@ def test_default_py_and_binary(unpack_dir):
     assert os.environ.get("USER", "__never__") not in report_raw or len(os.environ.get("USER", "")) < 2
     assert os.path.expanduser("~") not in report_raw
     assert addon_dir not in report_raw
+    assert "missing_libs" in report and "desktop_binary_found" in report
+
+    # 6. Verify fetch_desktop.py checksum pinning, mismatch rejection, and path-traversal guard.
+    fetch_path = os.path.join(addon_dir, "fetch_desktop.py")
+    spec = importlib.util.spec_from_file_location("nightjar_fetch_desktop", fetch_path)
+    fetch_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fetch_mod)
+    manifest = fetch_mod.load_manifest(os.path.join(addon_dir, "desktop_release.json"))
+    assert manifest["version"] == "8.3.1"
+    assert "libopus.so.0" in manifest["assets"]["aarch64"]["libreelec_12_missing_libs"]
+    assert "libva.so.2" in manifest["assets"]["aarch64"]["libreelec_12_missing_libs"]
+    assert "libva-drm.so.2" in manifest["assets"]["aarch64"]["libreelec_12_missing_libs"]
+    assert manifest["assets"]["x86_64"]["libreelec_12_missing_libs"] == ["libopus.so.0"]
+
+    import tarfile, io
+    with tempfile.TemporaryDirectory() as tmp:
+        good_tar = os.path.join(tmp, "good.tar.gz")
+        with tarfile.open(good_tar, "w:gz") as tf:
+            payload = b"#!/bin/sh\necho ok\n"
+            info = tarfile.TarInfo("pkg/nightjar")
+            info.size = len(payload)
+            info.mode = 0o755
+            tf.addfile(info, io.BytesIO(payload))
+        good_asset = {
+            "sha256": fetch_mod.sha256_file(good_tar),
+            "top_dir": "pkg",
+        }
+        out_bin = fetch_mod.verify_and_extract(good_tar, good_asset, os.path.join(tmp, "out"))
+        assert os.path.isfile(out_bin)
+
+        bad_asset = {"sha256": "0" * 64, "top_dir": "pkg"}
+        try:
+            fetch_mod.verify_and_extract(good_tar, bad_asset, os.path.join(tmp, "bad"))
+            raise AssertionError("mismatch should have raised")
+        except ValueError:
+            pass
+
+        evil_tar = os.path.join(tmp, "evil.tar.gz")
+        with tarfile.open(evil_tar, "w:gz") as tf:
+            info = tarfile.TarInfo("../escape")
+            info.size = 1
+            tf.addfile(info, io.BytesIO(b"x"))
+        evil_asset = {"sha256": fetch_mod.sha256_file(evil_tar), "top_dir": "pkg"}
+        try:
+            fetch_mod.verify_and_extract(evil_tar, evil_asset, os.path.join(tmp, "evil"))
+            raise AssertionError("path traversal should have raised")
+        except ValueError:
+            pass
 
 
 def _run_fake_systemd_lifecycle(session_sh, tmp, start_cmd):

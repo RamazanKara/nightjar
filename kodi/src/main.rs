@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use nightjar_kodi::backend::{self, Backend, Probes};
 use nightjar_kodi::kodi_mock;
+use nightjar_kodi::libreelec;
 use nightjar_kodi::options::Options;
 use nightjar_kodi::probe;
 
@@ -25,7 +26,13 @@ fn main() -> ExitCode {
             .report_path
             .clone()
             .unwrap_or_else(|| options.data_dir.join(probe::DEFAULT_REPORT_FILE));
-        return match probe::run_and_write(&options.sysfs_root, &options.dev_root, &report_path) {
+        return match probe::run_and_write_with_desktop(
+            &options.sysfs_root,
+            &options.dev_root,
+            options.desktop_bin.as_deref(),
+            options.extra_lib_dir.as_deref(),
+            &report_path,
+        ) {
             Ok(summary) => {
                 print!("{summary}");
                 ExitCode::SUCCESS
@@ -87,15 +94,7 @@ fn main() -> ExitCode {
 }
 
 fn run_libreelec_desktop(desktop_bin: &std::path::Path, options: &Options) -> std::io::Result<()> {
-    let status = std::process::Command::new(desktop_bin)
-        .arg("--kms")
-        .args(
-            options
-                .language
-                .as_ref()
-                .map(|lang| format!("--language={lang}")),
-        )
-        .status()?;
+    let status = libreelec::build_command(desktop_bin, options).status()?;
     if status.success() {
         Ok(())
     } else {

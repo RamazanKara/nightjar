@@ -1,0 +1,26 @@
+{
+  "version": "8.3.1",
+  "base_url": "https://github.com/RamazanKara/nightjar/releases/download/v8.3.1",
+  "assets": {
+    "aarch64": {
+      "filename": "nightjar-desktop-8.3.1-linux-aarch64.tar.gz",
+      "sha256": "74e0b4f9df7ce00719196a8615c113abcbbfcf0adf2f74590251390a47c7b85b",
+      "size": 48739602,
+      "top_dir": "nightjar-desktop-8.3.1-linux-aarch64",
+      "libreelec_12_missing_libs": [
+        "libopus.so.0",
+        "libva.so.2",
+        "libva-drm.so.2"
+      ]
+    },
+    "x86_64": {
+      "filename": "nightjar-desktop-8.3.1-linux-x86_64.tar.gz",
+      "sha256": "6076ef8e4819b27035c3f333d59b3be5f7ecb9a88d20c608ebf30d38bd7f9256",
+      "size": 52949488,
+      "top_dir": "nightjar-desktop-8.3.1-linux-x86_64",
+      "libreelec_12_missing_libs": [
+        "libopus.so.0"
+      ]
+    }
+  }
+}
