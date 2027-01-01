@@ -419,7 +419,7 @@ impl Launcher {
             host: hero.host,
             app: hero.app,
             page: false,
-            room: room.translate(vec2(0.0, scrolled)),
+            room: Before::room(ui.ctx(), room, &placed, scrolled),
             window: ui.ctx().content_rect().size(),
             over: 0.0,
             cover: self.home_view().size.scale(),

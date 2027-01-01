@@ -240,7 +240,7 @@ impl Launcher {
             host: host_id,
             app: app_id,
             page: true,
-            room: room.translate(vec2(0.0, self.page_scrolled)),
+            room: Before::room(ui.ctx(), room, &placed, self.page_scrolled),
             window: ui.ctx().content_rect().size(),
             over: self.over_stage(ui.ctx()),
             cover: 1.0,

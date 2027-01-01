@@ -31,7 +31,7 @@ pub(in crate::ui) struct Before {
     pub app: u32,
     /// A game's own page, not Home.
     pub page: bool,
-    /// The room it was given, as if its page had not scrolled.
+    /// [`Before::room`].
     pub room: Rect,
     pub window: Vec2,
     pub over: f32,
@@ -49,6 +49,18 @@ impl Before {
         let window = ctx.content_rect().size();
         let last = last.filter(|last| last.window == window);
         last.cloned().unwrap_or_else(|| Self::home(ctx))
+    }
+
+    /// The room a stage was given, as a start takes it: where it is while the name and Play show whole, else as if its page had
+    /// not `scrolled`.
+    pub fn room(ctx: &egui::Context, room: Rect, placed: &Placed, scrolled: f32) -> Rect {
+        let shown = frame::page_rect(ctx).y_range();
+        let parts = placed.title.union(placed.actions).y_range();
+        if shown.contains(parts.min) && shown.contains(parts.max) {
+            room
+        } else {
+            room.translate(vec2(0.0, scrolled))
+        }
     }
 
     /// The id its art is kept under, so that it does not fade in again.
