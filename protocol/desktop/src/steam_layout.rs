@@ -54,23 +54,70 @@ fn own() -> Option<u32> {
 #[derive(Default)]
 pub(crate) struct SteamLayout {
     worker: Option<(Sender<Now>, Receiver<&'static str>)>,
-    told: Option<Now>,
+    told: Option<(Now, bool)>,
+    /// Give the controller and the first running-game message time to arrive.
+    pending: Option<(Instant, &'static str)>,
+}
+
+const UNAVAILABLE: &str = en(
+    "Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.",
+);
+
+/// The first answer and controller can arrive after the stream opens.
+fn missing(now: Now, single: bool, launched: bool) -> Option<&'static str> {
+    if !now.on || now.place != Place::Stream {
+        return None;
+    }
+    if !single {
+        Some(en(
+            "To use the game's Steam layout, turn on Controllers and play one stream at a time.",
+        ))
+    } else if !launched || !now.steam_pad {
+        Some(en(
+            "To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.",
+        ))
+    } else if now.game.is_none() {
+        Some(en(
+            "Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.",
+        ))
+    } else {
+        None
+    }
 }
 
 impl SteamLayout {
     /// Follows the state of this pass. Returns what the player should read.
-    pub(crate) fn follow(&mut self, now: Now, dir: &Path) -> Option<&'static str> {
-        if self.worker.is_none() {
-            if !now.on || now.game.is_none() || !crate::gamepad::launched_in_steam() {
-                return None;
+    fn follow(&mut self, now: Now, single: bool, dir: &Path) -> Option<&'static str> {
+        if self.told.replace((now, single)) != Some((now, single)) {
+            let launched = crate::gamepad::launched_in_steam();
+            self.pending = missing(now, single, launched)
+                .map(|why| (Instant::now() + Duration::from_secs(5), why));
+            if now.on && (now.place == Place::Stream || single) {
+                eprintln!(
+                    "nightjar: Steam layout: focus={:?}, app ID={:?}, Steam Input pad={}, launched by Steam={launched}, single stream with controllers={single}",
+                    now.place, now.game, now.steam_pad
+                );
+                if now.place == Place::Stream && self.pending.is_none() && self.worker.is_none() {
+                    self.worker = start(dir);
+                    if self.worker.is_none() {
+                        return Some(tr(UNAVAILABLE));
+                    }
+                }
             }
-            self.worker = start(dir);
+            if let Some((tell, _)) = &self.worker
+                && tell.send(now).is_err()
+            {
+                self.worker = None;
+                eprintln!("nightjar: Steam layout: worker stopped");
+                return Some(tr(UNAVAILABLE));
+            }
         }
-        let (tell, notices) = self.worker.as_ref()?;
-        if self.told.replace(now) != Some(now) {
-            let _ = tell.send(now);
+        if self.pending.is_some_and(|(at, _)| Instant::now() >= at) {
+            let (_, why) = self.pending.take()?;
+            eprintln!("nightjar: Steam layout: {why}");
+            return Some(tr(why));
         }
-        notices.try_recv().ok()
+        self.worker.as_ref()?.1.try_recv().ok()
     }
 }
 
@@ -82,9 +129,15 @@ fn start(dir: &Path) -> Option<(Sender<Now>, Receiver<&'static str>)> {
         .name("steam-layout".into())
         .spawn(move || {
             let guards = Box::new(start_guard);
-            Worker::new(Steam::here(), record, own(), guards).run(&messages, &say);
+            let own = own();
+            #[cfg(target_os = "linux")]
+            eprintln!(
+                "nightjar: Steam layout: Linux steam.pipe, Flatpak={}, Gamescope={}, shortcut ID={own:?}",
+                Path::new("/.flatpak-info").exists(), gamescope()
+            );
+            Worker::new(Steam::here(), record, own, guards).run(&messages, &say);
         })
-        .inspect_err(|e| eprintln!("nightjar: Steam's layouts stay as they are: {e}"))
+        .inspect_err(|e| eprintln!("nightjar: Steam layout: worker did not start: {e}"))
         .ok()?;
     Some((tell, notices))
 }
@@ -238,9 +291,11 @@ impl App {
                 .and_then(crate::stream::Streaming::steam_game),
             steam_pad: self.pads.has_steam_virtual(),
         };
-        let notice = self.steam_layout.follow(now, self.store.dir());
+        let single = self.split.is_none()
+            && streaming.is_some_and(crate::stream::Streaming::sends_controllers);
+        let notice = self.steam_layout.follow(now, single, self.store.dir());
         if let Some((notice, (streaming, _))) = notice.zip(self.streaming.as_mut()) {
-            streaming.show_toast(notice.to_owned());
+            streaming.add_toast(notice);
         }
     }
 }
@@ -294,7 +349,10 @@ impl Kept {
             eprintln!("nightjar: Steam chooses the controller layout again after Nightjar's end");
         }
         for app in left {
-            steam.name(app);
+            if !steam.name(app) && app == 0 {
+                // Leave the note for the next start.
+                return;
+            }
         }
         if self.record.held.take().is_some() {
             self.save();
@@ -316,6 +374,7 @@ struct Worker {
     kept: Option<Kept>,
     /// From a stream's first game until the end of the stream.
     guard: Option<PipeWriter>,
+    waiting_for_lock: bool,
 }
 
 impl Worker {
@@ -329,6 +388,7 @@ impl Worker {
             now: Now::default(),
             kept: None,
             guard: None,
+            waiting_for_lock: false,
         }
     }
 
@@ -367,9 +427,17 @@ impl Worker {
 
     fn pass(&mut self, at: Instant) -> Vec<Outcome> {
         // First what Steam wrote: a number that another program named since stays.
+        let foreign = self.layout.foreign();
         let mut outcomes = self.read_log();
         if let Some(app) = self.wanted().filter(|app| self.layout.held() != Some(*app)) {
             outcomes.extend(self.prepare(app));
+        }
+        if !foreign
+            && self.layout.foreign()
+            && let Some(app) = self.wanted()
+        {
+            eprintln!("nightjar: Steam layout: another program controls Steam Input");
+            outcomes.push(Outcome::Unavailable(app));
         }
         let mut now = self.now;
         // Another window of Nightjar has Steam's ear.
@@ -378,11 +446,17 @@ impl Worker {
         self.name(&links);
         let (links, outcome) = self.layout.overdue(at);
         self.name(&links);
-        outcomes.extend(outcome);
+        if let Some(outcome) = outcome {
+            eprintln!(
+                "nightjar: Steam layout: no matching layout in controller_ui.txt ({outcome:?})"
+            );
+            outcomes.push(outcome);
+        }
         self.note_held();
         if self.layout.held().is_none() {
             if self.wanted().is_none() {
                 self.kept = None;
+                self.waiting_for_lock = false;
             }
             if self.now.game.is_none() || !self.now.on {
                 self.guard = None;
@@ -398,15 +472,27 @@ impl Worker {
         }
         for line in self.steam.new_lines() {
             match read_line(&line) {
-                Some(Line::Forced(app)) => self.layout.forced(app),
+                Some(Line::Forced(app)) => {
+                    eprintln!("nightjar: Steam layout: Steam forced app ID={app}");
+                    self.layout.forced(app);
+                }
                 Some(Line::Loaded { app, file }) if self.layout.held() == Some(app) => {
                     let sends = self.steam.sends_input(file);
+                    eprintln!(
+                        "nightjar: Steam layout: Steam loaded app ID={app}, sends input={sends:?}"
+                    );
                     let (links, outcome) = self.layout.loaded(app, sends);
                     if let Some(sends) = sends {
                         self.remember(app, file, sends);
                     }
                     self.name(&links);
                     outcomes.extend(outcome);
+                }
+                Some(Line::Loaded { app, .. }) if self.layout.held().is_some() => {
+                    eprintln!("nightjar: Steam layout: Steam loaded a different app ID={app}");
+                }
+                Some(Line::Chosen) if self.layout.held().is_some() => {
+                    eprintln!("nightjar: Steam layout: Steam chose its own layout");
                 }
                 _ => {}
             }
@@ -418,7 +504,18 @@ impl Worker {
     /// and a second Nightjar. Without that one nobody might give Steam its choice back.
     fn prepare(&mut self, app: u32) -> Option<Outcome> {
         if self.kept.is_none() {
-            let mut kept = Kept::take(&self.path)?;
+            let Some(mut kept) = Kept::take(&self.path) else {
+                if std::mem::replace(&mut self.waiting_for_lock, true) {
+                    return None;
+                }
+                eprintln!("nightjar: Steam layout: record busy or inaccessible, waiting");
+                return Some(Outcome::Unavailable(app));
+            };
+            self.waiting_for_lock = false;
+            eprintln!(
+                "nightjar: Steam layout: controller_ui.txt readable={}",
+                self.steam.log().is_some()
+            );
             let forced = self.steam.forced_now();
             if let Some(other) = forced.filter(|app| kept.record.held != Some(*app)) {
                 self.layout.forced(other);
@@ -428,24 +525,34 @@ impl Worker {
             self.steam.skip_log();
             self.kept = Some(kept);
         }
-        if self.layout.refuses(app) {
+        if self.layout.foreign() || self.layout.refuses(app) {
             return None;
         }
         let record = &self.kept.as_ref()?.record;
         if record.refuses(app, |file| self.steam.state(file)) {
             self.layout.refuse(app);
-        } else if self
+            eprintln!(
+                "nightjar: Steam layout: cached layout for app ID={app} has no gamepad buttons"
+            );
+            return Some(Outcome::NoButtons(app));
+        }
+        if self
             .guard
             .as_mut()
             .is_none_or(|pipe| pipe.write_all(b".").is_err())
         {
             // There was none yet, or somebody ended it.
             match (self.start_guard)(&self.path) {
-                Ok(guard) => self.guard = Some(guard),
+                Ok(guard) => {
+                    eprintln!("nightjar: Steam layout: started recovery process");
+                    self.guard = Some(guard);
+                }
                 Err(e) => {
-                    eprintln!("nightjar: nobody could give Steam's layout back, so it stays: {e}");
+                    eprintln!(
+                        "nightjar: Steam layout: could not start the process to restore the layout: {e}"
+                    );
                     self.layout.refuse(app);
-                    return Some(Outcome::Unknown(app));
+                    return Some(Outcome::Unavailable(app));
                 }
             }
         }
@@ -461,7 +568,11 @@ impl Worker {
             self.note_held();
         }
         for app in links {
-            self.steam.name(*app);
+            if !self.steam.name(*app) && *app == 0 {
+                // The reset failed. Release the lock before waking the guard so it can retry.
+                self.kept = None;
+                self.guard = None;
+            }
         }
         // On Windows a link takes a second.
         self.layout.asked(Instant::now());
@@ -494,6 +605,7 @@ impl Worker {
 
 fn notice(outcome: Outcome) -> &'static str {
     match outcome {
+        Outcome::Unavailable(_) => UNAVAILABLE,
         Outcome::NoButtons(_) => en(
             "This game's Steam layout has no gamepad buttons, so Nightjar's layout stays on. Choose a gamepad layout for the game in Steam to use it here.",
         ),
@@ -510,7 +622,6 @@ struct Steam {
     /// Where the unread part of its log begins, and a line it has not finished.
     read_to: u64,
     rest: Vec<u8>,
-    failed: bool,
 }
 
 impl Steam {
@@ -524,15 +635,19 @@ impl Steam {
             link,
             read_to: 0,
             rest: Vec::new(),
-            failed: false,
         }
     }
 
-    fn name(&mut self, app: u32) {
-        if let Err(e) = (self.link)(app)
-            && !std::mem::replace(&mut self.failed, true)
-        {
-            eprintln!("nightjar: Steam was not told whose controller layout to use: {e}");
+    fn name(&mut self, app: u32) -> bool {
+        match (self.link)(app) {
+            Ok(()) => {
+                eprintln!("nightjar: Steam layout: sent forceinputappid/{app}");
+                true
+            }
+            Err(e) => {
+                eprintln!("nightjar: Steam layout: failed to send forceinputappid/{app}: {e}");
+                false
+            }
         }
     }
 
@@ -594,6 +709,7 @@ impl Steam {
     /// that it loaded it: in a Flatpak those are the layouts in the player's own Steam folder.
     fn sends_input(&self, name: &str) -> Option<bool> {
         let Some(file) = self.file(name).and_then(|path| File::open(path).ok()) else {
+            eprintln!("nightjar: Steam layout: layout file inaccessible, relying on Steam's log");
             return Some(true);
         };
         let mut text = Vec::new();
@@ -748,13 +864,21 @@ fn follow_link(app: u32) -> io::Result<()> {
 #[cfg(any(windows, target_os = "macos"))]
 fn wait_a_little(mut child: std::process::Child) -> io::Result<()> {
     let until = Instant::now() + Duration::from_secs(3);
-    while child.try_wait()?.is_none() {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!(
+                    "Steam link handler exited with {status}"
+                )))
+            };
+        }
         if Instant::now() >= until {
             return Err(io::ErrorKind::TimedOut.into());
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    Ok(())
 }
 
 /// The iPhone, iPad and Apple TV have no Steam that could start Nightjar.

@@ -345,7 +345,15 @@ impl Streaming {
             connecting.plan.display_name.clone(),
         );
         let guests_changed = facts.guests_changed;
-        let running_game = facts.running_game.then_some(None);
+        // Negotiation alone says nothing about which game runs. The first report, even
+        // "no game", supersedes the launch's ID.
+        let running_game = nightjar_policy::steam_layout::library_game(&connecting.plan.app.uuid);
+        if settings.steam_game_layout {
+            eprintln!(
+                "nightjar: Steam layout: PC offers 0x555D={}, library app ID={running_game:?}",
+                facts.running_game
+            );
+        }
         let mut streaming = Self {
             remote_pointer,
             remote_keys,

@@ -168,7 +168,7 @@ fn steam_is_told_the_game_and_has_its_choice_back_when_the_stream_leaves_the_fro
     );
     // Another window of Nightjar leaves Steam alone meanwhile.
     let mut second = desk.worker();
-    live(&mut second, playing());
+    assert_eq!(live(&mut second, playing()), [Outcome::Unavailable(PORTAL)]);
     assert!(desk.told().is_empty());
 
     let behind = Now {
@@ -222,7 +222,7 @@ fn steam_is_told_of_no_game_when_nobody_could_give_its_choice_back() {
     let desk = Desk::new(Some(BUTTONS));
     let mut worker = desk.worker();
     worker.start_guard = Box::new(|_| Err(io::ErrorKind::NotFound.into()));
-    assert_eq!(live(&mut worker, playing()), [Outcome::Unknown(PORTAL)]);
+    assert_eq!(live(&mut worker, playing()), [Outcome::Unavailable(PORTAL)]);
     assert!(desk.told().is_empty());
 }
 
@@ -261,8 +261,9 @@ fn a_layout_without_buttons_goes_back_and_is_remembered_until_it_changes() {
     assert_eq!(desk.told(), [PORTAL, OWN, 0]);
     drop(worker);
     desk.guards();
-    // The next start doesn't try, and says nothing again.
+    // The next start explains the cached refusal once, without trying again.
     let mut worker = desk.worker();
+    assert_eq!(live(&mut worker, playing()), [Outcome::NoButtons(PORTAL)]);
     assert!(live(&mut worker, playing()).is_empty());
     assert!(desk.told().is_empty());
     // Another layout for it, which has buttons.
@@ -305,7 +306,7 @@ fn an_app_another_program_named_is_left_alone() {
     let desk = Desk::new(Some(BUTTONS));
     desk.log(&format!("\n{FORCED}440\n"));
     let mut worker = desk.worker();
-    assert!(live(&mut worker, playing()).is_empty());
+    assert_eq!(live(&mut worker, playing()), [Outcome::Unavailable(PORTAL)]);
     drop(worker);
     desk.guards();
     assert!(desk.told().is_empty());
@@ -373,4 +374,55 @@ fn the_link_goes_only_to_a_steam_that_runs() {
     let mut read = String::new();
     steam.read_to_string(&mut read).unwrap();
     assert_eq!(read, "'steam' 'steam://forceinputappid/620'\n");
+}
+
+#[test]
+fn a_failed_reset_leaves_the_record_for_the_guard() {
+    let desk = Desk::new(Some(BUTTONS));
+    let mut worker = desk.worker();
+    live(&mut worker, playing());
+    worker.steam.link = Box::new(|_| Err(io::ErrorKind::BrokenPipe.into()));
+    live(
+        &mut worker,
+        Now {
+            on: false,
+            ..playing()
+        },
+    );
+    drop(worker);
+    desk.guards();
+    assert_eq!(desk.told(), [PORTAL, 769, 0]);
+    assert_eq!(desk.saved().held, None);
+}
+
+#[test]
+fn a_missing_game_or_pad_is_explained_once_after_startup_and_never_while_off() {
+    let dir = Folder::new("steam-layout-notice");
+    let mut follow = SteamLayout::default();
+    let no_game = Now {
+        game: None,
+        ..playing()
+    };
+    let no_pad = Now {
+        steam_pad: false,
+        ..playing()
+    };
+    let off = Now {
+        on: false,
+        ..no_pad
+    };
+    assert!(missing(playing(), true, true).is_none());
+    assert!(missing(playing(), true, false).is_some());
+    assert!(missing(no_game, true, true).is_some());
+    assert_ne!(missing(no_game, true, true), missing(no_pad, true, true));
+    assert_ne!(missing(no_game, false, true), missing(no_game, true, true));
+    assert!(follow.follow(no_game, true, &dir).is_none());
+    follow.pending.as_mut().unwrap().0 = Instant::now();
+    assert!(follow.follow(no_game, true, &dir).is_some());
+    assert!(follow.follow(no_game, true, &dir).is_none());
+    assert!(follow.follow(no_pad, true, &dir).is_none());
+    follow.pending.as_mut().unwrap().0 = Instant::now();
+    assert!(follow.follow(off, true, &dir).is_none());
+    assert!(follow.pending.is_none());
+    assert!(follow.worker.is_none());
 }

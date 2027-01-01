@@ -626,7 +626,10 @@ impl Streaming {
                 rubylight_protocol::access::Notice::Ended => self.access_ended = true,
             },
             ControlEvent::GuestsChanged => self.guests.reader.changed(),
-            ControlEvent::RunningGame(app) => self.running_game = Some(app),
+            ControlEvent::RunningGame(app) => {
+                eprintln!("nightjar: Steam layout: PC reported app ID={app:?}");
+                self.running_game = app;
+            }
             ControlEvent::LaunchCurtain(state) => self.curtain_heard(state),
             ControlEvent::PartyAudio(state) => self.party_audio_wire_sync(state),
             ControlEvent::ClockSync { reply, received } => {

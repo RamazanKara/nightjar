@@ -312,7 +312,6 @@ impl Streaming {
             return None;
         }
         self.running_game
-            .unwrap_or_else(|| nightjar_policy::steam_layout::library_game(&self.plan.app.uuid))
     }
 
     /// The notice that Controllers is Off while `connected` controllers are on this device: once a
