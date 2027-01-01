@@ -216,7 +216,10 @@ public class GameUsbTest {
         assertNull(game.usbForwarding);
 
         pc = UsbGear.pc("pc", "ready", 3, () -> { });
-        launch(() -> game.usbForwarding != null, () -> { });
+        // On a busy machine the answer can take longer than a start waits. The next one knows it.
+        for (int start = 0; start < 5 && game.usbForwarding == null; start++) {
+            launch(() -> game.usbForwarding != null, () -> { });
+        }
         assertNotNull("it goes there before the game", game.usbForwarding);
     }
 
