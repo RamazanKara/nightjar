@@ -158,6 +158,7 @@ struct Connection {
 struct Inner {
     puncher: Puncher,
     reliable: Reliable,
+    dispatching: bool,
     peer: Option<SocketAddr>,
     last_sent: Millis,
     connections: HashMap<StreamId, Connection>,
@@ -269,6 +270,8 @@ struct Shared {
     /// How often the path thread went round.
     #[cfg(test)]
     rounds: AtomicU64,
+    #[cfg(test)]
+    dispatch_during_open: AtomicBool,
     stopped: AtomicBool,
     queued: Arc<AtomicUsize>,
     /// The device's media sockets, and where its client last sent from on each. Taken on close so
@@ -402,6 +405,7 @@ impl Tunnel {
             inner: Mutex::new(Inner {
                 puncher: Puncher::new(candidates, now),
                 reliable: Reliable::new(role == Role::Client),
+                dispatching: false,
                 peer: None,
                 last_sent: now,
                 connections: HashMap::new(),
@@ -420,6 +424,8 @@ impl Tunnel {
             epoch: AtomicU64::new(0),
             #[cfg(test)]
             rounds: AtomicU64::new(0),
+            #[cfg(test)]
+            dispatch_during_open: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             queued: Arc::new(AtomicUsize::new(0)),
             media,
@@ -767,21 +773,28 @@ impl Tunnel {
 
     /// Hands the reliable layer's events to the connections.
     fn dispatch(&self) {
+        // The receive and path threads both drain this queue. Keep one dispatcher
+        // until it sees the queue empty under the same lock, or Data can overtake
+        // Opened while the writer is still being registered.
+        let mut inner = self.shared.inner.lock().unwrap();
+        if inner.dispatching {
+            return;
+        }
+        inner.dispatching = true;
         loop {
-            if self.shared.inner.lock().unwrap().reliable.is_dead() {
+            if inner.reliable.is_dead() {
+                inner.dispatching = false;
+                drop(inner);
                 self.close(PEER_TIMEOUT);
                 return;
             }
             if self.shared.queued.load(Ordering::Acquire) >= MAX_RECEIVE_QUEUE {
                 break;
             }
-            let event = {
-                let mut inner = self.shared.inner.lock().unwrap();
-                match inner.reliable.poll_event() {
-                    Some(event) => event,
-                    None => break,
-                }
+            let Some(event) = inner.reliable.poll_event() else {
+                break;
             };
+            drop(inner);
             match event {
                 Event::Opened { stream, target } => self.opened(stream, target),
                 Event::Data { stream, data } => {
@@ -811,7 +824,10 @@ impl Tunnel {
                     self.close(PEER_TIMEOUT);
                 }
             }
+            inner = self.shared.inner.lock().unwrap();
         }
+        inner.dispatching = false;
+        drop(inner);
         self.shared.capacity.notify_all();
     }
 
@@ -824,6 +840,14 @@ impl Tunnel {
 
     /// The host side: a stream opened, so connect to the host's port it names.
     fn opened(&self, stream: StreamId, target: u8) {
+        #[cfg(test)]
+        if self
+            .shared
+            .dispatch_during_open
+            .swap(false, Ordering::Relaxed)
+        {
+            self.dispatch();
+        }
         let Bridge::Host {
             service,
             source,

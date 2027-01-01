@@ -640,6 +640,55 @@ fn atomic_addr_concurrent_v6_v4_transitions_never_return_phantom_none() {
 }
 
 #[test]
+fn the_first_request_cannot_overtake_the_opening_of_its_stream() {
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = service.local_addr().unwrap();
+    let node = Node::bind("127.0.0.1:0".parse().unwrap(), Vec::new()).unwrap();
+    let host = Tunnel::start(
+        node.clone(),
+        Role::Host,
+        Keys::new([7; 32]).path(&[1; 16], &[2; 16]),
+        [2; 16],
+        Vec::new(),
+        Bridge::Host {
+            service: address.ip(),
+            source: address.ip(),
+            ports: Ports {
+                rtsp: address.port(),
+                ..Ports::default()
+            },
+            device: "dispatch".into(),
+        },
+    )
+    .unwrap();
+
+    // Run the receiver's dispatch while the path thread has taken Opened but has
+    // yet to register the writer. Both segments have already reached Reliable.
+    let mut device = Reliable::new(true);
+    let stream = device.open(TARGET_RTSP);
+    device.write(stream, b"OPTIONS");
+    {
+        let mut inner = host.shared.inner.lock().unwrap();
+        host.shared
+            .dispatch_during_open
+            .store(true, Ordering::Relaxed);
+        while let Some(segment) = device.poll_transmit(0) {
+            inner.reliable.handle(&segment, 0);
+        }
+    }
+    host.dispatch();
+
+    let (mut tcp, _) = service.accept().unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let mut request = [0; 7];
+    let result = tcp.read_exact(&mut request);
+    host.close("test done");
+    node.stop();
+    result.unwrap();
+    assert_eq!(&request, b"OPTIONS");
+}
+
+#[test]
 fn opened_enforces_connection_cap_and_rejects_duplicate_stream_ids() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
