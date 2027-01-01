@@ -57,6 +57,7 @@ pub(crate) mod wake_relay_worker;
 
 use chosen::AutomaticArt;
 pub use covers::*;
+#[cfg(test)]
 pub(crate) use native::workstation_describe;
 use events::move_to;
 pub use host::{Host, NativeRead};
