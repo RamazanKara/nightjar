@@ -135,11 +135,12 @@ fn tap_repeat_has_no_catchup_burst_and_mouse_toggle_can_be_cancelled() {
         e.down(id, &b, id);
         e.up(id);
     }
-    e.reset();
     assert_eq!(
         edges(&mut e),
-        [true, false, true, false].map(|d| Change(Mouse(3), d))
+        [true, false, true].map(|d| Change(Mouse(3), d))
     );
+    e.reset();
+    assert_eq!(edges(&mut e), [Change(Mouse(3), false)]);
     b.binding = Binding::Scroll(-1);
     b.press = Press::Hold;
     e.down(1, &b, 1);
@@ -161,12 +162,10 @@ fn saved_macro_does_not_continue_after_teardown() {
     let mut e = Engine::default();
     e.down(1, &b, 1);
     e.up(1);
+    assert_eq!(edges(&mut e), [Change(Key(65), true)]);
     e.reset();
     e.tick(100);
-    assert_eq!(
-        edges(&mut e),
-        [Change(Key(65), true), Change(Key(65), false)]
-    );
+    assert_eq!(edges(&mut e), [Change(Key(65), false)]);
 }
 
 #[test]
@@ -195,13 +194,235 @@ fn exact_fast_taps_only_even_with_touch_off() {
 }
 
 #[test]
-fn system_preference_and_squeeze_end_gate_every_pencil_action() {
-    assert_eq!(Panel::default().double_tap, Pencil::RightClick);
-    assert_eq!(Panel::default().squeeze, Pencil::RightClick);
-    for a in [Pencil::Popup, Pencil::PencilOnly, Pencil::RightClick] {
-        assert_eq!(a.action(true, true), Some(&a));
-        assert_eq!(a.action(false, true), None);
-        assert_eq!(a.action(true, false), None);
+fn both_pencil_gestures_dispatch_their_own_action_and_default_to_right_click() {
+    for squeeze in [true, false] {
+        let mut c = Controller::new(Panel::default(), TouchMode::Direct);
+        assert!(c.pencil(squeeze, None, 0));
+        c.panel = session().panel;
+        for action in [
+            Pencil::Off,
+            Pencil::PencilOnly,
+            Pencil::Popup,
+            Pencil::Shortcut(
+                serde_json::from_str(r#"{"id":"one","name":"One","keys":["A"]}"#).unwrap(),
+            ),
+        ] {
+            if squeeze {
+                c.panel.squeeze = action.clone()
+            } else {
+                c.panel.double_tap = action.clone()
+            }
+            assert!(!c.pencil(squeeze, Some([0.1, 0.3]), 5));
+            match action {
+                Pencil::Off => {
+                    assert_eq!(c.touch, TouchMode::Direct);
+                    assert!(c.popup.is_none());
+                }
+                Pencil::PencilOnly => {
+                    assert_eq!(c.touch, TouchMode::Off);
+                    c.pencil(squeeze, None, 6);
+                    assert_eq!(c.touch, TouchMode::Direct);
+                }
+                Pencil::Popup => assert_eq!(c.popup, Some([0.1, 0.3])),
+                Pencil::Shortcut(_) => {
+                    assert_eq!(edges(&mut c.engine), [Change(Key(65), true)]);
+                    c.tick(500, [800., 600.]);
+                    assert_eq!(edges(&mut c.engine), [Change(Key(65), false)]);
+                }
+                Pencil::RightClick => unreachable!(),
+            }
+        }
     }
-    assert_eq!(Pencil::Off.action(true, true), None);
+}
+
+#[test]
+fn cancel_during_backpressure_releases_only_the_accepted_prefix() {
+    let mut e = Engine::default();
+    e.down(1, &sample().buttons[1], 0);
+    e.flush(|edge| edge == Change(Key(162), true));
+    e.reset();
+    e.flush(|_| false);
+    e.reset();
+    assert_eq!(edges(&mut e), [Change(Key(162), false)]);
+    e.reset();
+    assert!(edges(&mut e).is_empty());
+}
+
+fn session() -> Controller {
+    Controller::new(
+        Panel {
+            layouts: Layout::examples(|s| s),
+            placement: Placement::Left,
+            gesture: Gesture::Two,
+            squeeze: Pencil::Popup,
+            ..Panel::default()
+        },
+        TouchMode::Direct,
+    )
+}
+
+fn contact(c: &mut Controller, id: u64, phase: Contact, target: Target, now: u64) -> bool {
+    c.finger(id, phase, target, ([200., 300.], [800., 600.]), 10., now)
+}
+
+#[test]
+fn pencil_only_takes_exact_taps_without_forwarding_palms_or_contact_tails() {
+    use Contact::*;
+    use Target::*;
+    let mut c = session();
+    assert_eq!(c.touch, TouchMode::Off);
+    for (i, p) in [(1, Down), (2, Down), (1, Up), (2, Up)] {
+        assert!(contact(&mut c, i, p, Outside, i * 10));
+    }
+    assert_eq!(c.popup, Some([0.25, 0.5]));
+    c.cancel();
+    c.pen(Some(true), 25);
+    for (i, p) in [(1, Down), (2, Down), (1, Up), (2, Up)] {
+        assert!(contact(&mut c, i, p, Outside, 30 + i * 10));
+    }
+    assert!(c.popup.is_none());
+    assert!(contact(&mut c, 5, Down, Button(6), 80));
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), true)]);
+    assert!(contact(&mut c, 6, Down, PencilOnly, 100));
+    assert_eq!(c.touch, TouchMode::Direct);
+    assert!(contact(&mut c, 6, Up, Outside, 105));
+    assert!(contact(&mut c, 5, Up, Outside, 120));
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), false)]);
+    assert!(!contact(&mut c, 7, Down, Outside, 125));
+}
+
+#[test]
+fn every_exit_releases_latched_keys_and_held_chords() {
+    use Contact::*;
+    use Target::*;
+    for exit in [Close, Layouts, Layout(1), Outside, Padding] {
+        let mut c = session();
+        for (i, p, target) in [
+            (1, Down, Button(8)),
+            (1, Up, Button(8)),
+            (2, Down, Button(7)),
+        ] {
+            assert!(contact(&mut c, i, p, target, i * 10));
+        }
+        assert_eq!(
+            edges(&mut c.engine),
+            [Change(Key(160), true), Change(Key(164), true)]
+        );
+        match exit {
+            Outside => c.cancel(),
+            Padding => {
+                contact(&mut c, 2, Cancel, Outside, 60);
+            }
+            _ => {
+                contact(&mut c, 3, Down, exit, 60);
+            }
+        }
+        assert_eq!(
+            edges(&mut c.engine),
+            [Change(Key(164), false), Change(Key(160), false)]
+        );
+        if exit == Layout(1) {
+            assert_eq!(c.touch, TouchMode::Direct);
+        }
+        c.tick(500, [800., 600.]);
+        assert!(edges(&mut c.engine).is_empty());
+    }
+}
+
+#[test]
+fn pencil_popup_closes_on_lift_and_group_can_stay_open() {
+    use Contact::*;
+    use Target::*;
+    let mut c = session();
+    c.pencil(true, Some([0.1, 0.2]), 0);
+    assert_eq!(c.popup, Some([0.1, 0.2]));
+    assert!(contact(&mut c, 1, Down, Button(6), 20));
+    assert!(c.popup.is_some());
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), true)]);
+    assert!(contact(&mut c, 1, Up, Outside, 150));
+    assert!(c.popup.is_none());
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), false)]);
+    c.panel.layouts[0].buttons[0].binding = Binding::Group {
+        close_after_press: false,
+    };
+    c.panel.layouts[0].buttons[1].group = "key0".into();
+    for (i, p) in [(0, Down), (0, Up), (1, Down), (1, Up)] {
+        contact(&mut c, i, p, Button(i as usize), 200 + i);
+    }
+    assert_eq!(c.group, Some(0));
+    contact(&mut c, 8, Down, Close, 220);
+    assert_eq!(c.group, None);
+}
+
+#[test]
+fn hit_grid_respects_notch_home_indicator_and_hover_at_all_corners() {
+    use crate::panel_follow::Rect;
+    let mut c = session();
+    let mut grid = Grid::default();
+    for (width, height, side, top, bottom) in [
+        (1194., 834., 0., 24., 20.),
+        (852., 393., 59., 0., 21.),
+        (393., 852., 0., 59., 34.),
+        (568., 320., 0., 0., 0.),
+    ] {
+        let safe = Rect {
+            x: side,
+            y: top,
+            w: width - 2. * side,
+            h: height - top - bottom,
+        };
+        for popup in [
+            None,
+            Some([0., 0.]),
+            Some([0., 1.]),
+            Some([1., 0.]),
+            Some([1., 1.]),
+        ] {
+            c.popup = popup;
+            grid.arrange(&c, [width, height], safe);
+            assert!(!grid.targets.is_empty());
+            for &(r, t) in &grid.targets {
+                assert!(
+                    r.x >= side
+                        && r.y >= top
+                        && r.x + r.w <= width - side + 0.001
+                        && r.y + r.h <= height - bottom + 0.001,
+                    "{r:?} outside {safe:?}"
+                );
+                assert!(r.w >= 48. && r.h >= 48.);
+                assert_eq!(grid.hit([r.x + r.w / 2., r.y + r.h / 2.]), t);
+            }
+            assert_eq!(grid.hit([0., 0.]), Target::Outside);
+        }
+    }
+}
+
+#[test]
+fn conflicting_android_views_cannot_change_a_key_and_the_export_has_both_views() {
+    let l = sample();
+    let mut file: serde_json::Value = serde_json::from_str(&l.encode().unwrap()).unwrap();
+    assert_eq!(file["buttons"][0]["keys"], "CTRL + Z");
+    assert_eq!(
+        file["custom_buttons"][0]["keys"],
+        serde_json::json!([162, 90])
+    );
+    file["custom_buttons"][0]["keys"] = serde_json::json!([162, 88]);
+    assert!(Layout::parse(&file.to_string(), "Game").is_none());
+}
+
+#[test]
+fn shared_panel_file_round_trips_the_group_wheel_and_keyboard_views() {
+    let source =
+        include_str!("../../../../app/src/test/resources/touch-layouts/v1-shortcut-panel.json");
+    let l = Layout::parse(source, "").unwrap();
+    assert_eq!(l.buttons.len(), 3);
+    assert_eq!(
+        l.buttons[0].binding,
+        Binding::Group {
+            close_after_press: false
+        }
+    );
+    assert_eq!(l.buttons[1].group, "tools");
+    assert_eq!(l.buttons[2].binding, Binding::Scroll(1));
+    assert_eq!(Layout::parse(&l.encode().unwrap(), ""), Some(l));
 }

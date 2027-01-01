@@ -6,10 +6,14 @@ use crate::touch_modes::TouchMode;
 use serde::{Deserialize, Serialize};
 
 mod android;
+mod controller;
+pub use controller::{Contact, Controller, Target};
 mod engine;
 mod gesture;
+mod grid;
 pub use engine::{Edge, Engine, Input};
 pub use gesture::{Gesture, Tap};
+pub use grid::Grid;
 #[cfg(test)]
 mod tests;
 
@@ -37,13 +41,6 @@ pub enum Pencil {
     Off,
 }
 
-impl Pencil {
-    /// System-disabled gestures and the beginnings and changes of a squeeze are inert.
-    pub fn action(&self, enabled: bool, ended: bool) -> Option<&Self> {
-        (enabled && ended && *self != Self::Off).then_some(self)
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Panel {
@@ -63,6 +60,12 @@ impl Panel {
 
     pub fn enabled(&self) -> bool {
         self.placement != Placement::Off && self.active().is_some()
+    }
+
+    pub fn needs_runtime(&self) -> bool {
+        self.enabled()
+            || self.squeeze != Pencil::RightClick
+            || self.double_tap != Pencil::RightClick
     }
 
     pub fn duplicate(&mut self, name: String) -> bool {
@@ -144,6 +147,15 @@ fn label(s: &str) -> bool {
         && !s.chars().any(char::is_control)
 }
 
+fn geometry(x: f32, y: f32, width: f32, height: f32) -> bool {
+    x >= 0.
+        && y >= 0.
+        && (0.04..=0.8).contains(&width)
+        && (0.04..=0.8).contains(&height)
+        && x + width <= 1.00001
+        && y + height <= 1.00001
+}
+
 impl Button {
     pub fn new(index: usize, name: impl Into<String>, chord: &str, press: Press) -> Self {
         Self {
@@ -167,12 +179,7 @@ impl Button {
             && self.icon.len() <= 32
             && !self.icon.chars().any(char::is_control)
             && self.opacity <= 100
-            && self.x >= 0.
-            && self.y >= 0.
-            && (0.04..=0.8).contains(&self.width)
-            && (0.04..=0.8).contains(&self.height)
-            && self.x + self.width <= 1.00001
-            && self.y + self.height <= 1.00001
+            && geometry(self.x, self.y, self.width, self.height)
             && match &self.binding {
                 Binding::Keys(keys) => shortcuts::normalize_keys(keys).is_ok(),
                 Binding::Mouse(button) => (1..=5).contains(button),

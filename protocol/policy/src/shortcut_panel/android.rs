@@ -43,6 +43,9 @@ fn behavior(v: &Value, press: Option<Press>) -> Option<Press> {
 
 fn portable(v: Value, version: u8, layout: &mut Layout) -> Option<()> {
     let p: Portable = serde_json::from_value(v.clone()).ok()?;
+    if !super::label(&p.name) || !super::geometry(p.x, p.y, p.width, p.height) {
+        return None;
+    }
     let kind = v["type"].as_str()?;
     let binding = match kind {
         "keyboard" => {
@@ -51,7 +54,16 @@ fn portable(v: Value, version: u8, layout: &mut Layout) -> Option<()> {
                 .split('+')
                 .map(|s| s.trim().to_owned())
                 .collect::<Vec<_>>();
-            Binding::Keys(shortcuts::normalize_keys(&keys).ok()?)
+            let keys = shortcuts::normalize_keys(&keys).ok()?;
+            if let Some(saved) = v.get("saved") {
+                let shortcut: shortcuts::Shortcut = serde_json::from_value(saved.clone()).ok()?;
+                if !shortcut.steps.is_empty() || shortcut.keys != keys {
+                    return None;
+                }
+                Binding::Saved(shortcut)
+            } else {
+                Binding::Keys(keys)
+            }
         }
         "mouse" => Binding::Mouse(serde_json::from_value(v["button"].clone()).ok()?),
         "gamepad" | "trigger" | "wasd" | "stick" | "dpad" if version == 2 => {
@@ -211,8 +223,30 @@ impl Layout {
         for v in doc.buttons.unwrap_or_default() {
             portable(v, doc.version, &mut layout)?;
         }
+        let portable_count = layout.buttons.len();
+        let mut custom_ids = std::collections::HashSet::new();
         for v in doc.custom_buttons.unwrap_or_default() {
-            layout.buttons.push(custom(v)?);
+            let item = custom(v)?;
+            if !custom_ids.insert(item.id.clone()) {
+                return None;
+            }
+            // A file can contain both Android views. Never let a conflicting second
+            // representation redirect an imported key, mouse button or group.
+            if let Some(other) = layout.buttons[..portable_count]
+                .iter()
+                .find(|b| b.id == item.id)
+            {
+                let binding = match &other.binding {
+                    Binding::Saved(s) => Binding::Keys(s.keys.clone()),
+                    binding => binding.clone(),
+                };
+                if item.binding != binding || item.group != other.group || item.press != other.press
+                {
+                    return None;
+                }
+            } else {
+                layout.buttons.push(item);
+            }
         }
         for v in doc.macros.unwrap_or_default() {
             let button: Button = serde_json::from_value(v).ok()?;
@@ -245,39 +279,56 @@ impl Layout {
         for b in &self.buttons {
             let mut item = json!({"id":b.id,"toggle":b.press==Press::Toggle,"opacity":b.opacity,
                 "press":b.press,"group":b.group,"icon":b.icon});
+            let mut pad = item.clone();
+            pad["label"] = json!(b.name);
+            pad["shape"] = json!("rect");
+            pad["cx"] = json!(b.x + b.width / 2.);
+            pad["cy"] = json!(b.y + b.height / 2.);
+            pad["width_scale"] = json!((b.width / 0.1).max(0.5));
+            pad["height_scale"] = json!(b.height / 0.055);
             match &b.binding {
-                Binding::Keys(keys) | Binding::Saved(crate::shortcuts::Shortcut { keys, .. })
-                    if !matches!(&b.binding,Binding::Saved(s) if !s.steps.is_empty()) =>
-                {
+                Binding::Saved(s) if !s.steps.is_empty() => {
+                    macros.push(b);
+                    continue;
+                }
+                Binding::Keys(keys) | Binding::Saved(shortcuts::Shortcut { keys, .. }) => {
+                    let keys = shortcuts::normalize_keys(keys).ok()?;
                     item["type"] = json!("keyboard");
-                    item["keys"] = json!(shortcuts::normalize_keys(keys).ok()?.join(" + "));
+                    item["keys"] = json!(keys.join(" + "));
+                    if let Binding::Saved(s) = &b.binding {
+                        item["saved"] = json!(s);
+                    }
+                    // PadCustomButton has a four-key limit. Its reader would silently truncate.
+                    if keys.len() <= 4 {
+                        pad["binding_kind"] =
+                            json!(if keys.len() == 1 { "key" } else { "key_chord" });
+                        pad["keys"] = json!(
+                            keys.iter()
+                                .map(|name| shortcuts::key_code(name))
+                                .collect::<Option<Vec<_>>>()?
+                        );
+                        custom.push(pad);
+                    }
                 }
                 Binding::Mouse(n) => {
                     item["type"] = json!("mouse");
                     item["button"] = json!(n);
+                    pad["binding_kind"] = json!("mouse_button");
+                    pad["mouse_button"] = json!(n);
+                    custom.push(pad);
                 }
-                Binding::Saved(_) => {
-                    macros.push(b);
+                Binding::Group { close_after_press } => {
+                    pad["binding_kind"] = json!("group");
+                    pad["close_after_press"] = json!(close_after_press);
+                    custom.push(pad);
                     continue;
                 }
-                Binding::Group { .. } | Binding::Scroll(_) => {
-                    if let Binding::Group { close_after_press } = b.binding {
-                        item["binding_kind"] = json!("group");
-                        item["close_after_press"] = json!(close_after_press);
-                    } else if let Binding::Scroll(n) = b.binding {
-                        item["binding_kind"] = json!("mouse_scroll");
-                        item["scroll_direction"] = json!(n);
-                    }
-                    item["label"] = json!(b.name);
-                    item["shape"] = json!("rect");
-                    item["cx"] = json!(b.x + b.width / 2.);
-                    item["cy"] = json!(b.y + b.height / 2.);
-                    item["width_scale"] = json!(b.width / 0.1);
-                    item["height_scale"] = json!(b.height / 0.055);
-                    custom.push(item);
+                Binding::Scroll(n) => {
+                    pad["binding_kind"] = json!("mouse_scroll");
+                    pad["scroll_direction"] = json!(n);
+                    custom.push(pad);
                     continue;
                 }
-                Binding::Keys(_) => return None,
             }
             item["name"] = json!(b.name);
             item["x"] = json!(b.x);
@@ -288,7 +339,7 @@ impl Layout {
         }
         buttons.extend(self.gamepad.iter().cloned());
         let data = json!({"version":if self.gamepad.is_empty(){1}else{2},"name":self.name,
-            "touch_mode":self.touch_mode,"buttons":buttons,"custom_buttons":custom,
+            "touch_mode":self.touch_mode,"buttons":buttons,"touch_zones":[],"custom_buttons":custom,
             "macros":macros,"order":self.buttons.iter().map(|b|&b.id).collect::<Vec<_>>()});
         let text = serde_json::to_string(&data).ok()?;
         (text.len() <= MAX_BYTES).then_some(text)

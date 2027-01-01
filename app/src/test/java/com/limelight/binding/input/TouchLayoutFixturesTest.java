@@ -1,6 +1,9 @@
 package com.limelight.binding.input;
 
 import android.app.Application;
+import com.limelight.binding.input.pad.PadCustomButton;
+import com.limelight.binding.input.pad.PadCustomButtonCodec;
+import com.limelight.binding.input.pad.PadLayout;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -22,6 +25,22 @@ public class TouchLayoutFixturesTest {
             for (int count; (count = input.read(buffer)) != -1; ) bytes.write(buffer, 0, count);
             return new String(bytes.toByteArray(), StandardCharsets.UTF_8).replace("\r\n", "\n").trim();
         }
+    }
+
+    @Test public void shortcutPanelOpensInBothAndroidReaders() throws IOException {
+        String text = fixture("v1-shortcut-panel.json");
+        TouchLayout portable = TouchLayout.parse(text);
+        assertEquals(1, portable.buttons.size());
+        assertEquals("CTRL + Z", KeyboardShortcuts.format(portable.buttons.get(0).keys()));
+        PadLayout pad = new PadLayout();
+        assertTrue(PadCustomButtonCodec.applyJson(pad, text));
+        assertEquals(3, pad.customButtons().size());
+        assertEquals(PadCustomButton.BindingKind.GROUP, pad.customButton("tools").bindingKind);
+        assertFalse(pad.customButton("tools").closeAfterPress);
+        assertEquals("tools", pad.customButton("undo").groupId);
+        assertArrayEquals(new int[] {162, 90}, pad.customButton("undo").keys());
+        assertEquals(PadCustomButton.BindingKind.MOUSE_SCROLL, pad.customButton("zoom").bindingKind);
+        assertEquals(1, pad.customButton("zoom").scrollDirection);
     }
 
     @Test public void versionOneLayoutsRoundTripUnchanged() throws IOException {

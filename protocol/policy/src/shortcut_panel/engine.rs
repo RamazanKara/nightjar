@@ -132,11 +132,15 @@ impl Output {
 pub struct Engine {
     active: Vec<Active>,
     output: Output,
+    /// Edges accepted by the transport. Cancel can discard unsent presses and
+    /// repeated scrolls without losing releases for a partially delivered chord.
+    delivered: Vec<Input>,
 }
 
 impl Engine {
     pub fn down(&mut self, contact: u64, button: &Button, now: u64) {
         if matches!(button.binding, Binding::Group { .. })
+            || self.output.pending.len() >= 128
             || !button.valid()
             || self.active.iter().any(|a| a.contact == Some(contact))
         {
@@ -165,8 +169,9 @@ impl Engine {
             sequence: None,
         };
         a.start(now, &mut self.output);
-        if a.press == Press::Repeat
-            || matches!(a.binding, Binding::Scroll(_)) && a.press != Press::Tap
+        if a.sequence.is_none()
+            && (a.press == Press::Repeat
+                || matches!(a.binding, Binding::Scroll(_)) && a.press != Press::Tap)
         {
             a.again = Some(now.saturating_add(380));
         }
@@ -193,6 +198,10 @@ impl Engine {
     }
 
     pub fn tick(&mut self, now: u64) {
+        // Do not fill the queue with stale repeats while the transport is backed up.
+        if self.output.pending.len() >= 128 {
+            return;
+        }
         for a in &mut self.active {
             a.advance(now, &mut self.output);
         }
@@ -200,9 +209,26 @@ impl Engine {
     }
 
     pub fn reset(&mut self) {
-        while let Some(mut a) = self.active.pop() {
-            self.output.up(&mut a.held);
-        }
+        self.active.clear();
+        self.output.owners.clear();
+        self.output.pending.clear();
+        self.output
+            .pending
+            .extend(self.delivered.iter().rev().map(|&i| Edge::Change(i, false)));
+    }
+
+    pub fn has_pending(&self) -> bool {
+        !self.output.pending.is_empty()
+    }
+
+    pub fn playing_macro(&self) -> bool {
+        self.active
+            .iter()
+            .any(|a| a.sequence.is_some() && a.press == Press::Tap)
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.active.len()
     }
 
     pub fn pressed(&self, id: &str) -> bool {
@@ -214,6 +240,11 @@ impl Engine {
         while let Some(&edge) = self.output.pending.front() {
             if !send(edge) {
                 break;
+            }
+            match edge {
+                Edge::Change(input, true) => self.delivered.push(input),
+                Edge::Change(input, false) => self.delivered.retain(|i| *i != input),
+                Edge::Scroll(_) => {}
             }
             self.output.pending.pop_front();
         }
