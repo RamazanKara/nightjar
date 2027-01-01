@@ -269,6 +269,9 @@ fn nightjars_own_number_is_the_entrys() {
 
 #[test]
 fn a_library_entry_from_steam_carries_the_games_number() {
+    assert_eq!(library_game("steam-870780"), Some(870780));
+    assert_eq!(library_game("STEAM-3000000000"), None);
+    assert_eq!(library_game("steam-0"), None);
     assert_eq!(
         library_game("53544541-4D00-5000-8000-00000000026c"),
         Some(PORTAL)

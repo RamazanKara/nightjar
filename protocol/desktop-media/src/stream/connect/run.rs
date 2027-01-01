@@ -215,6 +215,14 @@ pub(crate) fn connect(
         &settings.emulated_controller,
         plan.info.capabilities.has(Feature::GamepadOverride),
     );
+    let in_steam = crate::gamepad::launched_in_steam();
+    let running_game = settings.steam_game_layout && in_steam && role == AppRole::Stream;
+    if settings.steam_game_layout || in_steam {
+        eprintln!(
+            "nightjar: Steam layout: enabled={}, launched by Steam={in_steam}, role={role:?}, asked PC for running game={running_game}",
+            settings.steam_game_layout
+        );
+    }
     let mut request = LaunchRequest {
         app_id: plan.app.id,
         app_uuid: plan.app.uuid.clone(),
@@ -261,7 +269,7 @@ pub(crate) fn connect(
         launch_curtain: plan.audio_only.is_none() && !crate::second_screen::this_process(),
         party_audio: role == AppRole::Stream && plan.info.capabilities.party_audio_control(),
         motion_cover: settings.motion_cover,
-        running_game: settings.steam_game_layout && crate::gamepad::launched_in_steam(),
+        running_game,
         headphone_surround: spatial_sound.plan.headphone_surround,
         ..Default::default()
     };
