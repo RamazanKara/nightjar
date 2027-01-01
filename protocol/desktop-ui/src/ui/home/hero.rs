@@ -523,8 +523,7 @@ impl Launcher {
                 .look
                 .as_ref()
                 .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
-            let to_bar = at_play && self.art_is_page();
-            let key = if at_play && hidden {
+            let key = if at_play && (hidden || self.art_is_page()) {
                 Key::ArrowLeft
             } else if at_play {
                 Key::ArrowUp
@@ -534,13 +533,7 @@ impl Launcher {
             if (at_play || at_title) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
             {
                 ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-                self.restore_key = Some(if to_bar {
-                    self.over_play(ui.ctx())
-                } else if at_play {
-                    "hero-cover".into()
-                } else {
-                    "hero-play".into()
-                });
+                self.restore_key = Some(if at_play { "hero-cover" } else { "hero-play" }.into());
             }
         }
         if !main.enabled && self.restore_key.as_deref() == Some("hero-play") {

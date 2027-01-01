@@ -112,6 +112,10 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
+                if look == "showcase" {
+                    assert_eq!(down, [card.clone()], "{what}: no second shelf");
+                    continue;
+                }
                 let up = go(&mut f, Key::ArrowUp, 2, game);
                 // From a shorter row it is the game over its last one, as in Nightjar's own look.
                 let last = n + 1 == cards.len();
@@ -227,8 +231,10 @@ fn plugin_showcase_turns_to_the_game_with_the_focus() {
 #[test]
 fn plugin_showcase_turns_to_the_game_under_the_pointer() {
     let mut f = keys("desktop", [1920., 1080.], "showcase", "en", false);
-    let names: Vec<_> = first_shelf(&mut f).into_iter().map(|game| game.1).collect();
-    focus(&mut f, "hero-play");
+    let games = first_shelf(&mut f);
+    // Down now returns to the last game. Start the pointer walk at the first one.
+    focus(&mut f, &games[0].0);
+    let names: Vec<_> = games.into_iter().map(|game| game.1).collect();
     let first = first_game(&mut f);
     let second = in_row(&mut f, first, 2).expect("two games").center();
     let third = second + (second - first.center());
@@ -407,4 +413,91 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
         );
         assert_ne!(focused, Some(Id::unique("game-star")), "{size:?}");
     }
+}
+
+#[test]
+fn showcase_one_step_keeps_the_row_and_uses_loaded_pictures() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    // Demo textures arrive directly. A real cache hit also records the version the PC supplied.
+    let pc = &mut f.hosts.list[0];
+    pc.art_versions = Arc::new(
+        pc.art
+            .keys()
+            .map(|&app| (app, pc.cover_version(app).to_owned()))
+            .collect(),
+    );
+    let first = first_game(&mut f);
+    rest(&mut f);
+    let title = shown(&f);
+    assert_eq!(f.drawn.iter().filter(|s| **s == title).count(), 1);
+    let mut commands = f.press(Key::ArrowRight);
+    commands.extend(f.settle());
+    commands.extend(f.settle());
+    let second = first_game(&mut f);
+    assert_ne!(shown(&f), title);
+    assert_eq!(first.y_range(), second.y_range());
+    assert!(second.left() > first.right());
+    assert!(commands.iter().all(|c| !matches!(
+        c,
+        Command::RequestArt { .. } | Command::RequestHeroArt { .. }
+    )));
+    assert_eq!(f.drawn.iter().filter(|s| **s == shown(&f)).count(), 1);
+}
+
+#[test]
+fn showcase_switch_and_icons_fit_a_narrow_screen() {
+    for size in [[320., 676.], [288., 570.], [375., 416.]] {
+        let f = keys("phone", size, "showcase", "de", false);
+        let mut edge = 0.0;
+        for key in [
+            "home-all",
+            "home-favourites",
+            "home-everything",
+            "home-view",
+        ] {
+            let at = part(&f, key).unwrap();
+            assert!(
+                at.left() >= edge - 0.5 && at.right() <= size[0] + 0.5,
+                "{size:?} {key} {at:?} after {edge}"
+            );
+            assert!(at.width() >= 48.0 && at.height() >= 48.0);
+            edge = at.right();
+        }
+    }
+}
+
+#[test]
+fn showcase_half_open_arrows_follow_the_columns() {
+    use crate::ui::safe_area::{Duo, MobileContext, set_mobile_context};
+    let mut f = keys("tablet", [750., 1000.], "showcase", "en", false);
+    let fold = Rect::from_min_size(pos2(0., 460.), vec2(750., 35.));
+    set_mobile_context(
+        &f.ctx,
+        MobileContext {
+            touch_device: true,
+            duo: Some(Duo {
+                fold: Some(fold),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    rest(&mut f);
+    let first = first_game(&mut f);
+    assert!(first.top() >= fold.bottom());
+    pad_press(&mut f, Key::ArrowRight);
+    let next = first_game(&mut f);
+    assert!(
+        next.left() > first.right() && next.top() == first.top(),
+        "{first:?} to {next:?}"
+    );
+    pad_press(&mut f, Key::ArrowDown);
+    let below = first_game(&mut f);
+    assert!(below.left() == next.left() && below.top() > next.bottom());
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(first_game(&mut f), next);
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(at(&f), "home-all");
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(at(&f), "hero-play");
 }

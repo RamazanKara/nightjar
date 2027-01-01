@@ -21,6 +21,7 @@
 //! `work` lets it offer Work, `moonlight` finds Moonlight on this computer, `usb` leaves the PC one step away from
 //! USB devices. On the first page `settled` is a search that found no PC in its time, `offline` a device without a
 //! network and `cellular` one on mobile data only. `tv`, `touch` and `safe=<top>,<bottom>` are the device's.
+//! `half` puts a horizontal fold at the middle of a touch screen and reserves room for the navigation rail.
 //! `profiles` brings three profiles of the player's own, the first of them in use.
 //! `covers=` says what "Choose picture" finds (`list`, `none`, `nokey`, `offline`, `refused`), or that the game has a
 //! picture somebody chose already (`chosen`) or Nightjar's own tile (`own`).
@@ -174,6 +175,7 @@ fn scene(line: &str) -> Result<Scene, String> {
                 "work",
                 "tv",
                 "touch",
+                "half",
                 "moonlight",
                 "usb",
                 "usbready",
@@ -461,9 +463,16 @@ fn dressed(scene: &Scene) -> Frames {
             ..SafeAreaInsets::ZERO
         },
         touch_device: has("touch"),
+        duo: has("half").then(|| crate::ui::safe_area::Duo {
+            fold: Some(egui::Rect::from_min_size(
+                egui::pos2(0., scene.size.y / 2. - 10.),
+                egui::vec2(scene.size.x, 20.),
+            )),
+            ..Default::default()
+        }),
         ..Default::default()
     };
-    set_mobile_context(&f.ctx, mobile);
+    set_mobile_context(&f.ctx, mobile.with_rail_room(f.size, false));
     if matches!(
         scene.language,
         Language::Japanese
@@ -528,10 +537,11 @@ fn dressed(scene: &Scene) -> Frames {
             let mut game = own[n % own.len()].clone();
             let was = game.app_id as i32;
             if n >= own.len() {
-                game.app_id += 1000;
-                game.install_id.push_str("-again");
+                let copy = n / own.len();
+                game.app_id += 1000 * copy as u32;
+                game.install_id.push_str(&format!("-{copy}"));
                 game.game_id = None;
-                game.title.push_str(" II");
+                game.title.push_str(&format!(" {}", copy + 1));
                 let app = game.app_id as i32;
                 if let Some(art) = pc.art.get(&was).cloned() {
                     Arc::make_mut(&mut pc.art).insert(app, art);
@@ -546,7 +556,9 @@ fn dressed(scene: &Scene) -> Frames {
         let has = |app: u32| library.games.iter().any(|game| game.app_id == app);
         f.l.recents.retain(|recent| has(recent.app_id));
     }
-    if let Some(library) = pc.native.library.as_ref() {
+    if scene.stars > 0
+        && let Some(library) = pc.native.library.as_ref()
+    {
         let starred = library.games.iter().filter(|g| g.title != "Desktop");
         f.l.favourites = starred
             .step_by(3)

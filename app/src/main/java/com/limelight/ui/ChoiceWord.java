@@ -1,3 +1,4 @@
+/** A selectable label on the game switch. */
 package com.limelight.ui;
 
 import android.content.Context;

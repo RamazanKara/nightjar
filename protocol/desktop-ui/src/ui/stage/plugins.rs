@@ -83,13 +83,7 @@ pub(in crate::ui) fn cells(ctx: &egui::Context, look: &Recipe, cover: f32) -> Ce
 /// The one row of games under Home's stage, where its artwork is the page (`art_is_page`).
 pub(in crate::ui) fn strip(ctx: &egui::Context, look: &Recipe, cover: f32) -> Strip {
     let room = room(ctx, 0.0, cover, false, parted(ctx, Part::Games));
-    let page = Page {
-        library: Library::Rows,
-        ..look.parts.home.clone()
-    };
-    places(&page, look.spacing, &room)
-        .strip
-        .expect("a look whose artwork is the page")
+    nightjar_policy::plugin::strip(look.parts.home.covers, &room)
 }
 
 /// Whether Home's stage stands over a phone's destinations.

@@ -203,7 +203,9 @@ final class HomeFocusManager {
             int gap = 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
             PluginPlace.Strip strip = PluginPlace.of(look, false, content, room, HomeHints.overLine(PageMetrics.of(activity)),
                     host.view().coverScale(activity), part).strip;
-            host.shelves().setStrip(strip, (content + gap) / (strip.cover + gap) * strip.lines);
+            int columns = (content + gap) / (strip.cover + gap);
+            int spare = content + gap - columns * (strip.cover + gap);
+            host.shelves().setStrip(strip, columns * strip.lines, spare < columns ? spare : 0);
             return;
         }
         if (host.shelves() == null) {
@@ -483,7 +485,8 @@ final class HomeFocusManager {
     /** Down comes to the game the page names. */
     private boolean focusNamed() {
         ConsoleHomeAdapter shelves = host.shelves();
-        ConsoleHomeAdapter.Cursor at = shelves.namedCard();
+        // The stage may still be waiting for a quick run of key presses to end.
+        ConsoleHomeAdapter.Cursor at = shelves.namedCard(host.ambience() == null ? null : host.ambience().current());
         if (at == null) return false;
         View card = shelves.cardView(host.list(), at);
         if (card != null) return card.requestFocus(View.FOCUS_DOWN);

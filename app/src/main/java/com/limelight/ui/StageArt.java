@@ -320,6 +320,7 @@ public final class StageArt extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(settleWords);
         if (fade != null) fade.cancel();
         fade = null;
         before = null;

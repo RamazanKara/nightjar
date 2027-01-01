@@ -89,7 +89,8 @@ fn a_whole_row_of_games_stands_under_every_stage_that_has_the_height_for_it() {
         if room.game || room.part != Part::Whole || room.height < 560.0 || room.text > 1.3 {
             return;
         }
-        assert!(p.most + p.cells.row <= room.height + 0.5, "{at}: {p:?}");
+        let row = p.strip.map_or(p.cells.row, |s| s.line + s.height);
+        assert!(p.most + row <= room.height + 0.5, "{at}: {p:?}");
     });
 }
 
@@ -195,16 +196,32 @@ fn a_picture_takes_less_than_half_of_a_low_page() {
 fn a_tvs_first_row_stands_whole_under_a_stage_in_the_middle() {
     for look in looks(Form::Tv) {
         let page = &look.parts.home;
-        if page.stage != Stage::Center {
-            continue;
-        }
         let room = Room {
             width: 864.0,
             height: 476.0,
             tv: true,
             ..Room::default()
         };
-        let p = place(page, look.spacing, &room);
+        if page.stage != Stage::Foot {
+            continue;
+        }
+        let p = place(
+            page,
+            look.spacing,
+            &Room {
+                height: room.height - 48.0,
+                ..room
+            },
+        );
+        let strip = p.strip.unwrap();
+        assert_eq!(strip.line, 0.0);
+        assert_eq!(p.fill + strip.height, room.height - 48.0);
+        let center = Page {
+            covers: Covers::Wide,
+            stage: Stage::Center,
+            ..page.clone()
+        };
+        let p = place(&center, look.spacing, &room);
         assert!(
             p.fill + p.cells.row <= room.height - 48.0,
             "{}: {p:?}",
@@ -427,7 +444,14 @@ fn a_wide_picture_stands_beside_the_words_where_it_would_be_a_strip_over_them() 
 fn a_picture_is_never_a_strip() {
     each(|what, _, _, _, place| {
         let [width, height] = place.picture;
-        if place.order != Order::Center {
+        if place.order == Order::Foot {
+            assert_eq!(place.picture, [0.0; 2], "{what}: artwork fills the page");
+            let strip = place.strip.unwrap();
+            assert!(
+                (strip.cover * 1.5 - strip.high).abs() < 1.0,
+                "{what}: {strip:?}"
+            );
+        } else if place.order != Order::Center {
             assert!(width >= 40.0 && height >= 40.0, "{what}: {width}x{height}");
         }
     });
@@ -435,10 +459,12 @@ fn a_picture_is_never_a_strip() {
 
 #[test]
 fn in_a_low_half_large_letters_get_the_room_of_a_smaller_play() {
-    let looks = looks(Form::Phone);
-    let showcase = looks
-        .iter()
-        .find(|look| look.parts.home.stage == Stage::Center);
+    // A player's existing center recipe still gets the original round button.
+    let center = Page {
+        covers: Covers::Wide,
+        stage: Stage::Center,
+        ..Page::default()
+    };
     let play = |text| {
         let room = Room {
             width: 752.0,
@@ -447,7 +473,7 @@ fn in_a_low_half_large_letters_get_the_room_of_a_smaller_play() {
             part: Part::Stage,
             ..Room::default()
         };
-        place(&showcase.unwrap().parts.home, 1.0, &room).play
+        place(&center, 1.0, &room).play
     };
     assert_eq!([1.0, 1.3, 2.0].map(play), [80.0, 80.0, 60.0]);
 }
@@ -555,6 +581,37 @@ fn every_room_has_an_answer() {
                     assert!(!stands || p.fill <= high, "{at}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn foot_keeps_the_switch_with_the_games_and_handles_small_cover_sizes() {
+    let page = Page {
+        stage: Stage::Foot,
+        ..Page::default()
+    };
+    for cover in [0.25, 0.8, 1.0, 1.25] {
+        for &(_, width, height) in HALVES {
+            let room = Room {
+                width,
+                height,
+                cover,
+                part: Part::Games,
+                ..Room::default()
+            };
+            let strip = place(&page, 1.0, &room).strip.unwrap();
+            assert!(strip.line + strip.height <= height);
+            assert!(strip.lines >= 1 && strip.cover >= 48.0);
+            let stage = place(
+                &page,
+                1.0,
+                &Room {
+                    part: Part::Stage,
+                    ..room
+                },
+            );
+            assert_eq!(stage.fill, height);
         }
     }
 }

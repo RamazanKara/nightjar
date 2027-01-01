@@ -1,3 +1,4 @@
+/** The controls for a single row of games. */
 package com.limelight.console;
 
 import android.content.Context;
@@ -6,6 +7,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.limelight.R;
 import com.limelight.ui.GlassIconButton;
@@ -33,7 +35,8 @@ public final class HomeStrip extends LinearLayout {
         void view(View button);
     }
 
-    private View all, starred, everything, view;
+    private TextView all, starred;
+    private View everything, view;
 
     public HomeStrip(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -60,6 +63,20 @@ public final class HomeStrip extends LinearLayout {
         view = findViewById(R.id.console_view);
         // Two signs beside each other leave no room for a ring between them.
         for (View sign : new View[] {everything, view}) ((GlassIconButton) sign).setRingInside();
+    }
+
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        // Reserve both icons before measuring long translations at a large text size.
+        if (all.getVisibility() == VISIBLE && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+            int side = getResources().getDimensionPixelSize(R.dimen.touch_target);
+            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight()
+                    - side * (everything.getVisibility() == VISIBLE ? 2 : 1);
+            int limit = Math.max(side, room / 2);
+            if (all.getMaxWidth() != limit) all.setMaxWidth(limit);
+            if (starred.getMaxWidth() != limit) starred.setMaxWidth(limit);
+        }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     /** On a line of its own: its first word and its last sign stand on the page's margins. */

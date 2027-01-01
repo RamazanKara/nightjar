@@ -88,7 +88,12 @@ impl Launcher {
 
     /// The arrow pressed while something on the page has the focus.
     fn arrow(&self, ui: &Ui) -> Option<Key> {
-        let keys = [Key::ArrowUp, Key::ArrowLeft, Key::ArrowRight];
+        let keys = [
+            Key::ArrowUp,
+            Key::ArrowLeft,
+            Key::ArrowRight,
+            Key::ArrowDown,
+        ];
         let key = ui.input(|i| {
             keys.into_iter()
                 .find(|key| i.modifiers.is_none() && i.key_pressed(*key))
@@ -107,7 +112,13 @@ impl Launcher {
 
     /// From a game: beside it its neighbour, over the first row Play. What stands on the way there, the row's heading or its View
     /// button, comes first. `key` tells a game's focus key.
-    pub(super) fn walk_games(&mut self, ui: &Ui, line: &Line<'_>, key: impl Fn(usize) -> String) {
+    pub(super) fn walk_games(
+        &mut self,
+        ui: &Ui,
+        line: &Line<'_>,
+        lines: usize,
+        key: impl Fn(usize) -> String,
+    ) {
         let Some(arrow) = self.arrow(ui) else {
             return;
         };
@@ -118,6 +129,13 @@ impl Launcher {
         };
         let shelf = line.columns >= line.count;
         let next = match arrow {
+            // A shelf on the lower half of a fold fills each column from top to bottom.
+            Key::ArrowDown if lines > 1 => {
+                (at + 1 < line.count && !(at + 1).is_multiple_of(lines)).then(|| key(at + 1))
+            }
+            Key::ArrowUp if !at.is_multiple_of(lines) => Some(key(at - 1)),
+            Key::ArrowLeft if lines > 1 => at.checked_sub(lines).map(key),
+            Key::ArrowRight if lines > 1 => (at + lines < line.count).then(|| key(at + lines)),
             Key::ArrowLeft if at.is_multiple_of(line.columns) => None,
             Key::ArrowLeft if shelf => Some(key(at - 1)),
             Key::ArrowRight if at + 1 == line.count || (at + 1).is_multiple_of(line.columns) => {

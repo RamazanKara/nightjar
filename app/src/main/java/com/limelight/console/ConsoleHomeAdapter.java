@@ -327,14 +327,14 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     }
 
     /** The places of that row, and how many covers are in sight at once. */
-    void setStrip(PluginPlace.Strip strip, int fits) {
-        boolean anew = this.strip == null || this.strip.cover != strip.cover || this.strip.high != strip.high || this.strip.lines != strip.lines
+    void setStrip(PluginPlace.Strip strip, int fits, int extra) {
+        boolean anew = env.widerCards != extra || this.strip == null || this.strip.cover != strip.cover || this.strip.high != strip.high || this.strip.lines != strip.lines
                 || this.strip.line != strip.line || this.strip.height != strip.height;
         this.strip = strip;
         this.fits = fits;
         env.cardWidthPx = strip.cover + 2 * env.context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
         env.coverHeightPx = strip.high;
-        env.widerCards = 0;
+        env.widerCards = extra;
         if (anew) notifyDataSetChanged();
         bindStageStrip();
     }
@@ -410,8 +410,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     }
 
     /** The card of the game the page names, else the row's first. */
-    Cursor namedCard() {
-        Cursor at = env.named == null ? null : positionOfKey(env.named);
+    Cursor namedCard(String pending) {
+        String key = pending == null ? env.named : pending;
+        Cursor at = key == null ? null : positionOfKey(key);
         return at != null ? at : firstCard();
     }
 
@@ -419,6 +420,10 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private List<HomeModel.GameCard> oneRowOf(HomeModel model) {
         if (onFavourites()) return model.favourites;
         List<HomeModel.GameCard> running = new ArrayList<>(), rest = new ArrayList<>();
+        // A hidden game can still have a session that the player needs to resume.
+        for (HomeModel.GameCard card : model.continuePlaying) {
+            if (card.badge != HomeModel.Badge.NONE && !holds(model.library, card)) running.add(card);
+        }
         for (HomeModel.GameCard card : model.library) {
             if (!card.notAdded()) (card.badge == HomeModel.Badge.RUNNING ? running : rest).add(card);
         }
@@ -802,7 +807,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     @Override
     public long getItemId(int position) {
-        String key = shelves.get(position).key;
+        // The switch keeps focus while the games under it change.
+        Shelf shelf = shelves.get(position);
+        String key = shelf.type == STRIP ? "shelf:strip" : shelf.key;
         Long id = ids.get(key);
         if (id == null) {
             id = (long) ids.size() + 1;

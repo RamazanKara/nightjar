@@ -112,7 +112,8 @@ final class PluginPlace {
         try {
             JSONObject room = new JSONObject().put("width", width / unit).put("height", height / unit).put("hints", hints / unit)
                     .put("text", look.getResources().getConfiguration().fontScale).put("cover", cover)
-                    .put("gap", 2 * look.getResources().getDimension(R.dimen.cover_inset) / unit)
+                    .put("gap", 2 * (look.artPage && !game ? look.getResources().getDimensionPixelSize(R.dimen.cover_inset)
+                            : look.getResources().getDimension(R.dimen.cover_inset)) / unit)
                     .put("aside", game ? Math.max(GamePage.aside(look, m, width), m.px(GameAbout.BETWEEN_TILES)) / unit : 0)
                     .put("tv", m.form == GlassForm.TELEVISION).put("game", game).put("part", part.name().toLowerCase(java.util.Locale.ROOT));
             JSONObject answer = new JSONObject(NightjarPolicyJni.plugin(new JSONObject().put("op", "place").put("page", page)

@@ -348,7 +348,9 @@ fn columns_near(page: &Page, room: &Room, cells: &Cells, width: f32) -> Option<f
 pub const SWITCH: f32 = 48.0;
 
 /// One row of small covers, and what the page needs over it. They are as high in every shape: tall ones are narrower, and more fit.
-fn strip(covers: Covers, room: &Room, gap: f32) -> Strip {
+pub fn strip(covers: Covers, room: &Room) -> Strip {
+    let room = room.sane();
+    let gap = room.gap;
     let tall = if covers == Covers::Poster { 1.5 } else { 1.0 };
     let (narrow, text) = (room.narrow(), room.text.max(1.0));
     let beside = room.width >= 640.0 + 300.0 * (text - 1.0) && room.part == Part::Whole;
@@ -358,7 +360,7 @@ fn strip(covers: Covers, room: &Room, gap: f32) -> Strip {
     } else {
         16.0_f32.max(room.hints)
     };
-    let near = room.cover
+    let near = (room.cover
         * if room.tv {
             96.0
         } else if room.low() {
@@ -367,12 +369,13 @@ fn strip(covers: Covers, room: &Room, gap: f32) -> Strip {
             104.0
         } else {
             (room.height * 0.145).clamp(112.0, 168.0)
-        };
+        })
+    .max(48.0 * tall);
     if room.part == Part::Games {
         // Half a screen of games: as many rows as it holds, as large as fills it.
         let free = room.height - SWITCH - air + gap;
         let lines = (free / (near + gap)).floor().clamp(1.0, 6.0);
-        let high = (free / lines - gap).clamp(64.0, near * 1.4).floor();
+        let high = (free / lines - gap).clamp(48.0 * tall, near * 1.4).floor();
         return Strip {
             cover: (high / tall).floor(),
             high,
@@ -387,14 +390,16 @@ fn strip(covers: Covers, room: &Room, gap: f32) -> Strip {
         + 76.0
         + if beside { 0.0 } else { SWITCH }
         + if facts { 0.0 } else { 24.0 * text };
-    let most = (room.height - words - if room.low() { 24.0 } else { 120.0 }).max(64.0);
+    let most = (room.height - words - if room.low() { 24.0 } else { 120.0 }).max(48.0 * tall);
     let near = near.min(most);
     // A row that ends in the middle of a cover says that it goes on. With the width for it the last whole one ends where the page does.
     let fits = (room.width + gap) / (near / tall + gap);
     let shown = if narrow {
         fits.floor().max(2.0) + 0.4
     } else {
-        fits.round().max(2.0)
+        fits.round()
+            .max(((room.width + gap) / (most / tall + gap)).ceil())
+            .max(2.0)
     };
     // Not rounded: over a dozen covers it would leave the last one short of the page's edge.
     let cover = ((room.width + gap) / shown - gap).min(most / tall);
@@ -404,14 +409,14 @@ fn strip(covers: Covers, room: &Room, gap: f32) -> Strip {
         high,
         lines: 1,
         height: high + air,
-        line: if beside || room.alone() { 0.0 } else { SWITCH },
+        line: if beside { 0.0 } else { SWITCH },
         facts,
     }
 }
 
 /// A stage at the foot of its artwork: everything that is pressed is in the lower part of the page.
 fn foot(page: &Page, room: &Room, cells: Cells) -> Place {
-    let strip = strip(page.covers, room, room.gap);
+    let strip = strip(page.covers, room);
     let (narrow, low) = (room.narrow(), room.low());
     let under = if room.alone() {
         0.0

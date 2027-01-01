@@ -48,16 +48,6 @@ impl Stage<'_> {
             round: false,
         };
         let buttons = (ask.fit)(ui, offer).size();
-        let play = end - place.foot - buttons.y;
-        let actions = Rect::from_min_size(pos2(body.left(), play), vec2(offer.width, buttons.y));
-        let choice = Rect::from_min_size(
-            pos2(
-                body.right() - ask.choice,
-                end - place.foot - Size::STAGE.height,
-            ),
-            vec2(ask.choice, Size::STAGE.height),
-        );
-
         let quiet = |line: &Line| Line {
             ink: *ON_SURFACE_VARIANT,
             ..line.clone()
@@ -68,7 +58,7 @@ impl Stage<'_> {
         let left = offer.width - buttons.x - gap;
         let facts_beside = strip.facts && left >= FACTS_LEAST;
         let width = inner.min(WORDS_MOST);
-        let highest = (place.most - place.top - place.foot - buttons.y - place.after).max(1.0);
+        let highest = place.most - place.top - place.foot - buttons.y - place.after;
         let words = |sizes: [f32; 2], rows: usize| {
             let mut words = Words::default();
             let name = title(ui, self.title, sizes, width, rows, *ON_SURFACE);
@@ -89,6 +79,22 @@ impl Stage<'_> {
         if said.size.y > highest {
             said = words([place.title[1]; 2], 1);
         }
+        // A very short split window can scroll the row. Its title must still clear the bar.
+        let end = if room.part == Part::Whole {
+            end + (said.size.y - highest).max(0.0)
+        } else {
+            end
+        };
+        let play = end - place.foot - buttons.y;
+        let actions = Rect::from_min_size(pos2(body.left(), play), vec2(offer.width, buttons.y));
+        let choice = Rect::from_min_size(
+            pos2(
+                body.right() - ask.choice,
+                end - place.foot - Size::STAGE.height,
+            ),
+            vec2(ask.choice, Size::STAGE.height),
+        );
+
         let words_at = pos2(body.left(), play - place.after - said.size.y);
 
         let page_end = match room.part {

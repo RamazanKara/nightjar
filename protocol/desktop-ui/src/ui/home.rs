@@ -446,6 +446,30 @@ impl Launcher {
         let loading = library_loading(self, view);
         // Keep the original PC for each recent, even if another PC has the same game.
         let entry_for = |host: u64, app: u32| library.shown_entry_for(host, app);
+        let mut starred: Vec<CoverItem<'_>> = slices
+            .starred
+            .iter()
+            .map(|item| {
+                let key = favourite_key(item);
+                let entry = entry_for(item.host, item.app_id);
+                CoverItem {
+                    host: item.host,
+                    app: item.app_id,
+                    title: &item.title,
+                    entry,
+                    this_copy: true,
+                    badge: entry.map_or(Badge::None, badge_of),
+                    game: entry.map_or_else(|| key.clone(), |e| e.key.clone()),
+                    key,
+                    star: Some(&item.favourite),
+                }
+            })
+            .collect();
+        self.walk.over = self.over_row(&ctx, data);
+        if self.art_is_page() {
+            self.art_page_rows(ui, view, sources, data, rows, &starred, first, commands);
+            return;
+        }
         let mut recent: Vec<CoverItem<'_>> = slices
             .playing
             .iter()
@@ -478,30 +502,6 @@ impl Launcher {
                 }
             })
             .collect();
-        let mut starred: Vec<CoverItem<'_>> = slices
-            .starred
-            .iter()
-            .map(|item| {
-                let key = favourite_key(item);
-                let entry = entry_for(item.host, item.app_id);
-                CoverItem {
-                    host: item.host,
-                    app: item.app_id,
-                    title: &item.title,
-                    entry,
-                    this_copy: true,
-                    badge: entry.map_or(Badge::None, badge_of),
-                    game: entry.map_or_else(|| key.clone(), |e| e.key.clone()),
-                    key,
-                    star: Some(&item.favourite),
-                }
-            })
-            .collect();
-        self.walk.over = self.over_row(&ctx, data);
-        if self.art_is_page() {
-            self.art_page_rows(ui, view, sources, data, rows, &starred, first, commands);
-            return;
-        }
         if combine && !recipe.contains(&Row::Favourites) {
             for item in starred.drain(..) {
                 if !recent.iter().any(|r| r.game == item.game) {
@@ -684,7 +684,11 @@ impl Launcher {
                 items.len()
             },
         };
-        self.walk_games(ui, &line, |n| items[n].key.clone());
+        let lines = match strip {
+            Some(strip) if !named => usize::from(strip.lines.max(1)),
+            _ => 1,
+        };
+        self.walk_games(ui, &line, lines, |n| items[n].key.clone());
         let top = ui.cursor().top() - if named { shelves::HEAD_H } else { 0.0 };
         let (width, caption) = match strip.filter(|_| !list) {
             Some(strip) => (strip.cover, Caption::NONE),
@@ -696,10 +700,6 @@ impl Launcher {
         };
         let high = caption.cover(width);
         let size = vec2(width, high + caption.height());
-        let lines = match strip {
-            Some(strip) if !named => usize::from(strip.lines.max(1)),
-            _ => 1,
-        };
         let wants_first = std::mem::take(first);
         let mut pinned = Vec::new();
         for key in [&self.restore_key, &self.walk.sent, &self.focused_key]
@@ -853,7 +853,7 @@ impl Launcher {
             count,
             columns: grid.columns,
         };
-        self.walk_games(ui, &line, |n| {
+        self.walk_games(ui, &line, 1, |n| {
             format!("{}:game:{}", row.key, entries[row.game_indices[n]].key)
         });
         let caption = |line: usize| {

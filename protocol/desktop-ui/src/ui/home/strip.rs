@@ -80,7 +80,7 @@ impl Launcher {
         let keys = self.choices(ui.ctx(), data);
         let width = |key: &&str| {
             Self::choice_word(key).map_or(SIDE, |word| {
-                chrome::measure(ui, word, font()) + 2.0 * WORD_PAD
+                (chrome::measure(ui, word, font()) + 2.0 * WORD_PAD).max(SIDE)
             })
         };
         (keys.iter().map(width).sum::<f32>() - ICON_OVERHANG).max(0.0)
@@ -103,7 +103,14 @@ impl Launcher {
                 continue;
             };
             let on = (key == FAVOURITES) == starred;
-            let width = chrome::measure(ui, word, font()) + 2.0 * WORD_PAD;
+            let room = if key == ALL {
+                (icon - x - SIDE).max((icon - x) / 2.0)
+            } else {
+                icon - x
+            };
+            let width = (chrome::measure(ui, word, font()) + 2.0 * WORD_PAD)
+                .max(SIDE)
+                .min(room);
             let rect = Rect::from_min_size(pos2(x, mid - SIDE / 2.0), vec2(width, SIDE));
             x += width;
             if self.choice_button(ui, rect, key, word, on) && !on {
@@ -137,7 +144,13 @@ impl Launcher {
         } else {
             *ON_SURFACE_VARIANT
         };
-        let word = ui.painter().layout_no_wrap(word.to_owned(), font(), ink);
+        let mut face = font();
+        let available = rect.width() - 8.0;
+        let width = chrome::measure(ui, word, face.clone());
+        if width > available {
+            face.size *= available.max(1.0) / width;
+        }
+        let word = ui.painter().layout_no_wrap(word.to_owned(), face, ink);
         let at = rect.center() - word.size() / 2.0;
         let size = word.size();
         ui.painter().galley(at, word, ink);
@@ -219,6 +232,18 @@ impl Launcher {
             "hero-play" | "hero-retry" | "hero-options"
         ) {
             match arrow {
+                Key::ArrowRight if focused == "hero-play" => {
+                    let retry = ui.ctx().read_response(Id::unique("hero-retry"));
+                    Some(
+                        if retry.is_some() {
+                            "hero-retry"
+                        } else {
+                            "hero-options"
+                        }
+                        .into(),
+                    )
+                }
+                Key::ArrowRight if focused == "hero-retry" => Some("hero-options".into()),
                 Key::ArrowRight if focused == "hero-options" => {
                     (!own_line).then(|| keys[0].to_owned())
                 }
@@ -290,14 +315,11 @@ impl Launcher {
         } else if self.one_row()
             && let Some(row) = rows.first()
         {
-            let (running, rest): (Vec<_>, Vec<_>) = row
-                .game_indices
-                .iter()
-                .map(|&at| &entries[at])
-                .partition(|entry| entry.running());
-            all = running
-                .into_iter()
-                .chain(rest)
+            let entries = row.game_indices.iter().map(|&at| &entries[at]);
+            all = entries
+                .clone()
+                .filter(|e| e.running())
+                .chain(entries.filter(|e| !e.running()))
                 .map(|entry| CoverItem::of(entry, format!("{}:game:{}", row.key, entry.key)))
                 .collect();
             (row.key.as_str(), all.as_slice())

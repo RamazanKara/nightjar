@@ -164,7 +164,8 @@ public class PluginHomeTest extends PluginHomeCase {
                     walk(home, android.view.KeyEvent.KEYCODE_DPAD_UP, 3, at, () -> root(home).findFocus() == play, play, stage);
                     walk(home, android.view.KeyEvent.KEYCODE_DPAD_UP, 2, at, () -> !isIn(list(home), root(home).findFocus()), null, stage);
                     walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, at, () -> root(home).findFocus() == play, play, stage);
-                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 1, at, () -> root(home).findFocus() != play, null, stage);
+                    walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, at,
+                            () -> root(home).findFocus() != play && !(root(home).findFocus().getParent() instanceof HomeStrip), null, stage);
                     // A grid has no row of its own to come back to: the game under Play is as near.
                     boolean grid = "pebble".equals(look);
                     if (!grid) assertEquals(at, name, root(home).findFocus().getContentDescription());
@@ -231,13 +232,14 @@ public class PluginHomeTest extends PluginHomeCase {
             }
             for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
             lay(home);
-            View nearest = null;
+            View whole = null;
             for (int i = 0; i < shelf.getChildCount(); i++) {
                 View card = shelf.getChildAt(i);
-                if (nearest == null || Math.abs(card.getLeft()) < Math.abs(nearest.getLeft())) nearest = card;
+                if (card.getLeft() < shelf.getPaddingLeft() || card.getRight() > shelf.getWidth() - shelf.getPaddingRight()) continue;
+                if (whole == null || card.getLeft() < whole.getLeft()) whole = card;
             }
-            assertNotNull(nearest);
-            assertEquals(named(nearest), title(home));
+            assertNotNull(whole);
+            assertEquals(named(whole), title(home));
             assertFalse(first.equals(title(home)));
         }
     }
@@ -365,7 +367,7 @@ public class PluginHomeTest extends PluginHomeCase {
                 String at = look + " half open " + half;
                 View from = stage(home).findViewById(R.id.hero_play);
                 assertTrue(at, from.requestFocus());
-                for (int i = 0; i < 2 && isIn(stage(home), root(home).findFocus()); i++) press(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+                for (int i = 0; i < 2 && (isIn(stage(home), root(home).findFocus()) || root(home).findFocus().getParent() instanceof HomeStrip); i++) press(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
                 View now = root(home).findFocus();
                 assertNotNull(at + " on a game, not on " + home.getResources().getResourceName(now.getId() == View.NO_ID ? android.R.id.content : now.getId()),
                         now.findViewById(R.id.console_cover_frame));
@@ -573,22 +575,111 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    /** With three buttons beside it Play still stands in the middle: on a narrow phone they have a row under it. */
-    @Test public void aRoundPlayStaysInTheMiddleOfANarrowPhone() throws Exception {
-        for (String size : new String[] {"w320dp-h676dp-port", "w411dp-h960dp-port", "w832dp-h750dp-land"}) {
+    /** Play and the first poster share a margin. The game has one title, and its card keeps its spoken name. */
+    @Test public void showcaseKeepsAWayBackToAHiddenRunningGame() throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            rig.seedTower();
+            HomeModel before = rig.towerModel();
+            rig.repository.setHidden(before.copiesOf(before.library.get(0)), true);
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.session("streaming", "other_device",
+                    "{\"install_id\":\"t-portal\",\"app_id\":11,\"title\":\"Portal\"}", "[]")));
+            HomeModel hidden = rig.towerModel();
+            assertEquals(1, hidden.library.size());
+            shelves.submit(hidden);
+            lay(home);
+            assertEquals("Portal", named(firstCard(home)));
+            assertEquals("Portal", title(home));
+        } finally {
+            rig.close();
+        }
+    }
+
+    @Test public void oneStepInShowcaseKeepsTheSameCovers() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            View first = firstCard(home);
+            assertTrue(first.requestFocus());
+            lay(home);
+            RecyclerView row = (RecyclerView) first.getParent();
+            View second = row.getLayoutManager().findViewByPosition(1);
+            assertNotNull(second);
+            RecyclerView.AdapterDataObserver observer = new RecyclerView.AdapterDataObserver() {
+                @Override public void onChanged() { throw new AssertionError("Reloaded the row"); }
+                @Override public void onItemRangeChanged(int at, int count) { throw new AssertionError("Rebound covers"); }
+            };
+            row.getAdapter().registerAdapterDataObserver(observer);
+            press(home, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(240));
+            lay(home);
+            row.getAdapter().unregisterAdapterDataObserver(observer);
+            assertEquals(first, row.getLayoutManager().findViewByPosition(0));
+            assertEquals(second, root(home).findFocus());
+            assertEquals(named(second), title(home));
+        }
+    }
+
+    @Test public void showcaseKeepsPlayAndThePostersWithinReach() throws Exception {
+        for (String size : FLAT) {
             try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
                 HomeShellTest.Home home = controller.get();
-                GameStage stage = (GameStage) stage(home);
-                for (int id : new int[] {R.id.detail_favourite, R.id.detail_options}) stage.addAction(id, R.drawable.ic_star, "One", "One");
-                stage.requestLayout();
-                lay(home);
-                Rect play = bounds(home, stage.play());
-                assertTrue(size + ": " + play, Math.abs(play.centerX() - root(home).getWidth() / 2) <= 1);
-                for (int id : new int[] {R.id.detail_favourite, R.id.detail_options}) {
-                    Rect button = bounds(home, stage.findViewById(id));
-                    assertTrue(size + ": " + button, button.left >= 0 && button.right <= root(home).getWidth() && !Rect.intersects(button, play));
-                }
+                Rect play = bounds(home, stage(home).findViewById(R.id.hero_play));
+                View card = firstCard(home);
+                Rect poster = bounds(home, card.findViewById(R.id.console_cover_frame));
+                assertEquals(size, play.left, poster.left, 1);
+                assertEquals(size, poster.width() * 1.5, poster.height(), 2);
+                assertFalse(card.findViewById(R.id.console_title).isShown());
+                assertEquals(title(home), named(card));
+                assertTrue(size, poster.top >= play.bottom);
+                if (size.startsWith("w411")) assertTrue(play.top > root(home).getHeight() / 2);
             }
+        }
+    }
+
+    @Test public void showcaseSwitchesRowsAndKeepsTheGridAndViewButtonsInReach() throws Exception {
+        RuntimeEnvironment.setFontScale(1.3f);
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w320dp-h676dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            rig.seedTower();
+            rig.repository.setFavourite("tower", "Tower", 12, "Zelda", true);
+            shelves.submit(rig.towerModel());
+            lay(home);
+            HomeStrip strip = shelves.shownStrip();
+            View all = strip.findViewById(R.id.home_all), stars = strip.findViewById(R.id.home_favourites);
+            assertTrue(all.isSelected());
+            assertEquals(View.GONE, strip.findViewById(R.id.home_everything).getVisibility());
+            assertTrue(stars.requestFocus());
+            stars.performClick();
+            lay(home);
+            assertEquals(stars, root(home).findFocus());
+            assertTrue(stars.isSelected());
+            assertEquals("Zelda", title(home));
+            assertEquals("Zelda", named(firstCard(home)));
+            assertEquals(1, shown(home, all(list(home), R.id.console_cover_frame)).size());
+            all.performClick();
+            lay(home);
+            assertTrue(all.isSelected());
+            assertEquals(2, shown(home, all(list(home), R.id.console_cover_frame)).size());
+            strip.findViewById(R.id.home_everything).setVisibility(View.VISIBLE);
+            ((TextView) all).setText("Alle Spiele");
+            ((TextView) stars).setText("Favoriten");
+            lay(home);
+            int side = home.getResources().getDimensionPixelSize(R.dimen.touch_target);
+            int end = 0;
+            for (View button : new View[]{all, stars, strip.findViewById(R.id.home_everything), strip.findViewById(R.id.console_view)}) {
+                Rect rect = bounds(home, button);
+                assertTrue(rect.toString(), rect.left >= end && rect.width() >= side && rect.right <= root(home).getWidth());
+                end = rect.right;
+            }
+        } finally {
+            HomeStrip.choose(false);
+            RuntimeEnvironment.setFontScale(1);
+            rig.close();
         }
     }
 

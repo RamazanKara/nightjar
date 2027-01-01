@@ -112,6 +112,23 @@ pub(super) fn in_row(f: &mut Frames, first: Rect, n: usize) -> Option<Rect> {
 }
 
 #[test]
+fn showcase_words_clear_the_bar_in_a_short_split_window() {
+    for size in [[640., 300.], [411., 430.], [852., 393.]] {
+        let mut f = page("phone", size, "showcase", "de", false);
+        rename(&mut f, "The Long Road Beyond the Northern Mountains");
+        f.settle();
+        let title = home::placed(&f.ctx).unwrap().title;
+        let play = part(&f, "hero-play").unwrap();
+        assert!(
+            title.top() >= frame::bar_end(&f.ctx) - 0.5,
+            "{size:?} {title:?}"
+        );
+        assert!(title.bottom() <= play.top());
+        assert!(play.bottom() <= f.size.y - frame::planned_foot(&f.ctx));
+    }
+}
+
+#[test]
 fn plugin_pages_stand_between_the_same_two_edges() {
     let mut whole_rows = 0;
     for (form, size) in SIZES {
@@ -179,7 +196,25 @@ fn plugin_pages_stand_between_the_same_two_edges() {
                     "{what}: {first:?} from {left}"
                 );
                 // Whole columns: the last cover of the row ends at the other edge, in a shelf as in a grid.
-                if recipe.library != Library::List
+                if recipe.stage == Kind::Foot {
+                    assert!(
+                        (first.height() - 1.5 * first.width()).abs() <= 1.0,
+                        "{what}: {first:?}"
+                    );
+                    assert!((play.left() - first.left()).abs() <= 1.0);
+                    let gap = covers::cover_gap(frame::Form::of(&f.ctx));
+                    let count = (right - left + gap) / (first.width() + gap);
+                    if right - left >= 560.0 {
+                        assert!((count - count.round()).abs() < 0.01, "{what}: {count}");
+                        if let Some(last) = in_row(&mut f, first, count.round() as usize) {
+                            assert!(
+                                (right - last.right()).abs() <= 1.,
+                                "{what}: {last:?} to {right}"
+                            );
+                            whole_rows += 1;
+                        }
+                    }
+                } else if recipe.library != Library::List
                     && cells.shelf == cells.width
                     && let Some(last) = in_row(&mut f, first, usize::from(cells.columns))
                 {
@@ -217,7 +252,10 @@ fn plugin_first_row_stands_whole_under_the_stage() {
             } else {
                 f.size.y - frame::planned_foot(&f.ctx)
             };
-            let row = f.l.look_cells(&f.ctx).unwrap().row;
+            let row = home::placed(&f.ctx).unwrap().strip.map_or_else(
+                || f.l.look_cells(&f.ctx).unwrap().row,
+                |(s, _)| s.line + s.height,
+            );
             assert!(
                 start + row <= foot + 1.0,
                 "{what}: a row of {row} between {start} and {foot}"

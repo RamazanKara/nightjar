@@ -188,5 +188,5 @@ public class CoverCard extends LinearLayout {
         // The disc is dark in every look, so by day too the dot has the night's light green.
         mark.setColor(getResources().getColor(R.color.nj_color_ok, getContext().getTheme()));
         canvas.drawCircle(x, y, DOT_DP / 2f * density, mark);
-        }
+    }
 }
