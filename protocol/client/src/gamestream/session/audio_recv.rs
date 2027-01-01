@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::audio::AudioReceiver;
 use crate::session::audio::{AudioPipeline, AudioShared, AudioStream};
 use crate::session::net::{self, NextSocket};
-use crate::session::trace::{PacketTrace, Stream};
+use super::trace::{PacketTrace, Stream};
 use crate::session::{AudioRenderer, Shared, now_us};
 
 pub(crate) fn start(
@@ -101,7 +101,7 @@ fn receive_thread(
                     break;
                 }
                 session.log(&format!("Audio receive failed: {e}"));
-                session.terminate(super::shared::lost_code(&e));
+                session.terminate(crate::session::shared::lost_code(&e));
                 break;
             }
         };

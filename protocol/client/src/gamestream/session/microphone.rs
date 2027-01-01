@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use crate::input::microphone;
 
-pub(super) struct Microphone {
+pub(crate) struct Microphone {
     pub(super) socket: UdpSocket,
     pub(super) target: SocketAddr,
     pub(super) cipher: aes::Aes128,

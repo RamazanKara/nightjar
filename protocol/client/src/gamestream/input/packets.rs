@@ -7,6 +7,8 @@ pub use crate::input::event::*;
 
 pub use rubylight_wire::input::magic;
 
+const _: () = assert!(touchpad::MAX_FRAME_CONTACTS == rubylight_wire::input::MAX_CONTACTS);
+
 /// moonlight-common-c's `normalizedFloatToUint16`.
 fn unit_u16(value: f32) -> u16 {
     (value.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16

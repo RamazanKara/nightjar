@@ -1,6 +1,6 @@
 //! A single scheduled shortcut on the stream's existing input queue and pump timer.
 
-use super::{InputError, InputQueue, packets::modifier};
+use super::{InputError, InputQueue, event::modifier};
 use nightjar_policy::shortcuts::{HOLD_MS, MacroStep, Shortcut, key_code, timed::Runner};
 use std::time::{Duration, Instant};
 

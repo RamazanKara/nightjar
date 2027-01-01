@@ -1,4 +1,4 @@
-//! Producer `send_*` methods on [`InputQueue`]: mouse, keyboard, text, controllers,
+//! Producer `send_*` methods on [`Queue`]: mouse, keyboard, text, controllers,
 //! scrolling, touch, pen and laptop touchpad input.
 
 use std::time::Instant;
@@ -7,7 +7,6 @@ use nightjar_policy::controller::gyro_button::GyroSample;
 use rubylight_protocol::pen;
 
 use super::{InputTransport, Queue};
-use rubylight_protocol::input_repeat::trigger_pulled;
 use super::{Entry, InputError, MAX_MOTION_TYPES, Pending, WHEEL_DELTA, is_mouse_entry};
 use crate::input::event::Delivery;
 use crate::input::event::feature;
@@ -15,21 +14,9 @@ use crate::input::event::{
     InputEvent, MAX_CONTROLLERS, TouchpadContact, capability, motion_type, touch_event, touchpad,
 };
 
-/// The bits [`InputQueue::send_controller`] adds to a controller's axes for pulled triggers,
+/// The bits [`Queue::send_controller`] adds to a controller's axes for pulled triggers,
 /// above its four for axes away from neutral.
-pub(super) const TRIGGER_BITS: u8 = 0x30;
-
-/// Those bits for the triggers' values now, after `before`.
-pub(super) fn trigger_bits(before: u8, left: u8, right: u8) -> u8 {
-    let bit = |value, bit: u8| {
-        if trigger_pulled(value, before & bit != 0) {
-            bit
-        } else {
-            0
-        }
-    };
-    bit(left, 0x10) | bit(right, 0x20)
-}
+const TRIGGER_BITS: u8 = 0x30;
 
 impl<T: InputTransport> Queue<T> {
     pub fn send_mouse_move(&mut self, dx: i16, dy: i16) -> Result<(), InputError> {
@@ -302,7 +289,7 @@ impl<T: InputTransport> Queue<T> {
         let pulled =
             self.controller_direct_state[slot].map_or(0, |(_, _, axes)| axes & TRIGGER_BITS);
         let triggers = if self.transport.repeats() {
-            trigger_bits(pulled, left_trigger, right_trigger)
+            self.transport.trigger_bits(pulled, left_trigger, right_trigger)
         } else {
             0
         };

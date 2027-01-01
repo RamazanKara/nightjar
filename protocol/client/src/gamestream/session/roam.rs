@@ -22,9 +22,10 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::roaming::SESSION_TAG_BYTES;
 
-use super::net::{self, NextSocket, StopSignal};
+use crate::session::net::{self, NextSocket, StopSignal};
 use super::ping::PingHandle;
-use super::{Microphone, Shared};
+use super::Microphone;
+use crate::session::Shared;
 use crate::control::driver::ControlHandle;
 use crate::crypto::Key;
 use crate::priority::Qos;
@@ -66,7 +67,7 @@ use crate::session::{NetworkChange, NetworkHint, RoamingConfig};
 
 impl NetworkChange {
     /// Without roaming: the stream's sockets on `local`, the route toward the host now.
-    pub(super) fn standing(local: SocketAddr, route: io::Result<SocketAddr>) -> Self {
+    pub(crate) fn standing(local: SocketAddr, route: io::Result<SocketAddr>) -> Self {
         match route {
             Ok(route) if !stays_on(local, route) => Self::CannotContinue,
             _ => Self::CarriesOn,
@@ -222,7 +223,7 @@ pub(super) struct Start {
 }
 
 /// The session's roaming side, shared by the session and the route poll thread.
-pub(super) struct Roamer {
+pub(crate) struct Roamer {
     shared: Arc<Shared>,
     control: ControlHandle,
     /// The host, to look up the route toward.
@@ -298,7 +299,7 @@ impl Roamer {
         }
     }
 
-    /// [`super::Session::network_changed`].
+    /// [`crate::session::Session::network_changed`].
     pub fn network_changed(&self, hint: NetworkHint) -> NetworkChange {
         let mut state = lock(&self.state);
         if hint.metered && !self.config.metered {
@@ -398,7 +399,7 @@ impl Roamer {
         self.control.network_changed(true);
     }
 
-    /// [`super::Session::roam_to`].
+    /// [`crate::session::Session::roam_to`].
     pub fn roam_to(&self, local: Option<IpAddr>) -> io::Result<()> {
         let mut state = lock(&self.state);
         let local = local.map_or(state.local, |ip| SocketAddr::new(ip, 0));
@@ -411,7 +412,7 @@ impl Roamer {
         Ok(())
     }
 
-    /// [`super::Session::roam_control_only`].
+    /// [`crate::session::Session::roam_control_only`].
     pub fn roam_control_only(&self, local: IpAddr) -> io::Result<()> {
         let _state = lock(&self.state);
         self.control.move_to(local)?;
@@ -443,7 +444,7 @@ impl Roamer {
                     "Roaming: the media cannot follow the control stream to {}: {error}",
                     control.ip()
                 ));
-                self.shared.terminate(super::lost_code(&error));
+                self.shared.terminate(crate::session::shared::lost_code(&error));
             }
         }
     }
@@ -475,7 +476,7 @@ impl Roamer {
                      session",
                     local.ip()
                 ));
-                self.shared.terminate(super::lost_code(&error));
+                self.shared.terminate(crate::session::shared::lost_code(&error));
             }
         }
         Err(error)
@@ -577,7 +578,7 @@ enum MoveFailed {
 }
 
 #[cfg(test)]
-pub(super) fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
+pub(crate) fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
     let now = Instant::now();
     let mut state = State::new("127.0.0.1:2000".parse().unwrap());
     state.moved("127.0.0.1:3000".parse().unwrap(), shared);

@@ -11,7 +11,7 @@
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) to probe for drained Dolby bursts.
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
-pub mod passthrough;
+use crate::audio::{AudioOutput, AudioStats, passthrough};
 mod queue;
 
 use aes::cipher::block_padding::Pkcs7;
@@ -45,8 +45,6 @@ pub struct AudioConfig {
     pub encryption: Option<AudioEncryption>,
 }
 
-mod output;
-pub use output::{AudioOutput, AudioStats};
 
 /// How an encrypted audio stream's packets are opened: legacy Moonlight AES-128-CBC or
 /// authenticated AEAD (`x-rl-audio.aead:1`) with sliding replay protection.

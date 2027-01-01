@@ -65,7 +65,7 @@ pub struct PacketWrite {
     generation: u64,
 }
 
-pub(super) struct Trial {
+pub(crate) struct Trial {
     generation: u64,
     file: GuardedJsonFile,
     key: Key,
@@ -82,7 +82,7 @@ pub(super) struct Trial {
 }
 
 impl Trial {
-    pub(super) fn start(path: PacketPath, size: &mut i32) -> Option<Self> {
+    pub(crate) fn start(path: PacketPath, size: &mut i32) -> Option<Self> {
         if path.host.is_empty() || *size != 1392 || path.network.is_empty() {
             return None;
         }
@@ -122,7 +122,7 @@ impl Trial {
         })
     }
 
-    pub(super) fn note_rate(&mut self, notice: LinkNotice) {
+    pub(crate) fn note_rate(&mut self, notice: LinkNotice) {
         self.limit = notice.limited().then_some(notice);
     }
 
@@ -229,7 +229,7 @@ impl Trial {
 }
 
 impl super::shared::Shared {
-    pub(super) fn packet_route_changed(&self) {
+    pub(crate) fn packet_route_changed(&self) {
         if let Some(t) = self.packet_trial.lock().unwrap().as_mut() {
             if t.moved.swap(true, Ordering::AcqRel) {
                 return;

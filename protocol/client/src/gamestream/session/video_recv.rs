@@ -14,16 +14,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::net::{self, NextSocket, REBIND_WAIT};
+use crate::session::net::{self, NextSocket, REBIND_WAIT};
 use super::ping::{PingHandle, Pinger};
-use super::shared::{JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome};
+use crate::session::shared::{JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome};
 use super::trace::{PacketTrace, Stream};
-use super::{Shared, VideoDecoder, error, now_us};
+use crate::session::{Shared, VideoDecoder, error, now_us};
 use crate::control::driver::ControlHandle;
 use crate::video::{FrameType, ReceiveDatagram, VideoReceiver, VideoSignal, VideoStats};
 
 /// No video packet, or no complete key frame after the first packet, for this long ends the
-/// stream (`FIRST_FRAME_TIMEOUT_SEC`). [`super::SessionConfig::first_video_wait`] may give the
+/// stream (`FIRST_FRAME_TIMEOUT_SEC`). [`crate::session::SessionConfig::first_video_wait`] may give the
 /// first packet longer.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -95,17 +95,17 @@ pub struct VideoStart {
     pub direct_submit: bool,
     /// The stack may coalesce received video datagrams ([`SessionConfig::receive_coalescing`]).
     ///
-    /// [`SessionConfig::receive_coalescing`]: super::SessionConfig::receive_coalescing
+    /// [`SessionConfig::receive_coalescing`]: crate::session::SessionConfig::receive_coalescing
     pub receive_coalescing: bool,
     /// Where a roam's rebind leaves the receive thread's next socket.
     pub next_socket: Arc<NextSocket>,
     /// The stream's frame rate, which paces a failing decoder's key frame requests.
     pub fps: i32,
-    /// Minimum interval between decoder-driven key frame requests ([`super::SessionConfig::idr_request_interval`]).
+    /// Minimum interval between decoder-driven key frame requests ([`crate::session::SessionConfig::idr_request_interval`]).
     pub idr_request_interval: Duration,
     /// Optional interval for padded `RLKA` returns on the video UDP socket.
     pub uplink_keepawake: Option<Duration>,
-    /// How long to wait for the first packet ([`super::SessionConfig::first_video_wait`]).
+    /// How long to wait for the first packet ([`crate::session::SessionConfig::first_video_wait`]).
     pub first_video_wait: Duration,
 }
 
@@ -264,14 +264,14 @@ impl VideoStream {
 
     /// Stops and joins the threads under the caller's teardown deadline, returning the
     /// decoder for `stop` and `cleanup` and whether any video thread had to be abandoned.
-    pub(super) fn stop_until(mut self, deadline: Instant) -> VideoShutdown {
+    pub(crate) fn stop_until(mut self, deadline: Instant) -> VideoShutdown {
         self.shutdown_inner(deadline)
     }
 }
 
-pub(super) struct VideoShutdown {
-    pub(super) decoder: Option<Box<dyn VideoDecoder>>,
-    pub(super) abandoned: bool,
+pub(crate) struct VideoShutdown {
+    pub(crate) decoder: Option<Box<dyn VideoDecoder>>,
+    pub(crate) abandoned: bool,
 }
 
 impl Drop for VideoStream {
@@ -441,7 +441,7 @@ fn receive_thread(
                     break;
                 }
                 session.log(&format!("Video receive failed: {e}"));
-                session.terminate(super::shared::lost_code(&e));
+                session.terminate(crate::session::shared::lost_code(&e));
                 break;
             }
         };

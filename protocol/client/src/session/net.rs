@@ -82,7 +82,7 @@ impl std::error::Error for NoAnswer {}
 /// a network that drops packets, such as mobile data, can lose every attempt of one round. A name
 /// that cannot be looked up fails at once, except where the host `may_open_later` the only port
 /// tested.
-pub(super) fn resolve_in_two_rounds(
+pub(crate) fn resolve_in_two_rounds(
     may_open_later: bool,
     mut resolve: impl FnMut() -> io::Result<SocketAddr>,
     pause: impl FnOnce() -> io::Result<()>,

@@ -287,5 +287,4 @@ impl Moonlight {
 }
 
 #[cfg(test)]
-#[path = "repeat/tests.rs"]
 mod tests;

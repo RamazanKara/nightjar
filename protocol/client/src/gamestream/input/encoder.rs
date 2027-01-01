@@ -10,6 +10,7 @@ use crate::control::wire::{Delivery, ptype};
 use crate::input::event::{InputEvent, MAX_CONTROLLERS, button};
 use crate::input::queue::{InputEncoder, InputTransport, Queue, note_sent};
 use rubylight_protocol::direct_input::FLAG_ADDITIVE;
+use rubylight_protocol::input_repeat::trigger_pulled;
 
 pub type InputQueue = Queue<Moonlight>;
 
@@ -204,6 +205,18 @@ impl InputTransport for Moonlight {
     fn repeats(&self) -> bool {
         self.repeat.is_some()
     }
+    /// Those bits for the triggers' values now, after `before`.
+    fn trigger_bits(&self, before: u8, left: u8, right: u8) -> u8 {
+        let bit = |value, bit: u8| {
+            if trigger_pulled(value, before & bit != 0) {
+                bit
+            } else {
+                0
+            }
+        };
+        bit(left, 0x10) | bit(right, 0x20)
+    }
+
     fn pending(&self) -> bool {
         self.repeat_pending()
     }

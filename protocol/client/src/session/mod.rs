@@ -15,21 +15,15 @@
 //! session never decodes, renders or plays anything itself. It is platform-neutral: the
 //! Android JNI bridge and the desktop clients use the same API.
 
-mod audio;
-mod audio_recv;
+pub(crate) mod audio;
 mod gauges;
-mod net;
-mod ping;
-mod packet_trial;
+pub(crate) mod net;
+pub(crate) mod packet_trial;
 pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
-mod roam;
 pub(crate) mod roam_types;
-mod shared;
-mod start;
-mod trace;
+pub(crate) mod shared;
 mod usb;
-mod video;
-mod video_recv;
+pub(crate) mod video;
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -46,7 +40,10 @@ pub use roam_types::{NetworkChange, NetworkHint, RoamingConfig};
 pub(crate) use shared::Shared;
 pub use video::{ChunkBatch, DECODE_UNIT_QUEUE_BOUND, VideoChunk};
 
-use shared::{lost_code, HostWatch, Parts};
+use shared::{HostWatch, Parts};
+#[cfg(test)]
+use crate::gamestream::session::audio_recv;
+use crate::gamestream::session::{microphone::Microphone, ping, roam, start, video_recv};
 use start::start;
 
 use crate::audio::AudioStats;
@@ -56,8 +53,6 @@ use crate::control::ControlHandle;
 use crate::control::{
     ClientMessage, ConnectionStatus, ControlEvent, HdrMetadata, SendError,
 };
-mod microphone;
-use microphone::Microphone;
 use crate::input::InputQueue;
 use crate::rtsp::RtspOutcome;
 use crate::stream_settings::{AudioConfiguration, OpusConfig, StreamConfig};

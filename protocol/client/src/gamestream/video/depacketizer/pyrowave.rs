@@ -6,7 +6,7 @@ use super::{
     Depacketizer, PYRO_PACKET_CONTIGUOUS, PYRO_PACKET_FRAME_END, PYRO_PACKET_FRAME_START,
     PYRO_PACKET_RECORD_START,
 };
-use crate::video::{
+use crate::gamestream::video::{
     BufferType, FLAG_EOF, FLAG_SOF, FrameBuffer, FrameType, Io, NV_VIDEO_PACKET_SIZE, Packet,
     VideoSink, le32,
 };

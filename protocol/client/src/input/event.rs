@@ -40,7 +40,7 @@ pub mod touchpad {
     /// `LI_TOUCHPAD_BUTTON_PRIMARY`: the touchpad's click is down.
     pub const BUTTON_PRIMARY: u8 = 0x01;
     /// Contacts in one frame packet.
-    pub const MAX_FRAME_CONTACTS: usize = rubylight_wire::input::MAX_CONTACTS;
+    pub const MAX_FRAME_CONTACTS: usize = 5;
     /// `LI_ROT_UNKNOWN`.
     pub const ROTATION_UNKNOWN: u16 = 0xFFFF;
 }

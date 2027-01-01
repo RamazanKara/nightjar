@@ -57,6 +57,9 @@ pub trait InputTransport {
     fn repeats(&self) -> bool {
         false
     }
+    fn trigger_bits(&self, _before: u8, _left: u8, _right: u8) -> u8 {
+        0
+    }
     fn pending(&self) -> bool {
         false
     }

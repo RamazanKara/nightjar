@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 use aes::cipher::KeyInit;
 use rubylight_traverse::tunnel::{self, local_end};
 
-use super::shared::{Parts, io_code};
-use super::{Microphone, ping};
-use super::{
+use crate::session::shared::{Parts, io_code};
+use super::{Microphone, audio_recv, ping, roam, video_recv as video};
+use crate::session::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
-    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio_recv, error, net, roam, video_recv as video,
+    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, error, net,
 };
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};
@@ -32,7 +32,7 @@ use crate::video::{VideoConfig, VideoReceiver};
 const AUDIO_RECV_BUFFER: usize = 256 * 1024;
 
 /// The local/remote decision and the packet size cap for `Auto`.
-pub(super) fn decide_location(location: Location, remote: IpAddr, stream: &mut StreamConfig) {
+pub(crate) fn decide_location(location: Location, remote: IpAddr, stream: &mut StreamConfig) {
     stream.location = match location {
         Location::Local => StreamLocation::Local,
         Location::Remote => StreamLocation::Remote,
@@ -58,7 +58,7 @@ pub(super) fn decide_location(location: Location, remote: IpAddr, stream: &mut S
 /// Whether the session sends microphone audio to the host's `mic_port` (0: none offered).
 /// `Err` says why not: a remote monitor is view-only and sends nothing from this client, and
 /// without negotiated encryption the voice would go out in the clear.
-pub(super) fn microphone_wanted(
+pub(crate) fn microphone_wanted(
     mic_port: u16,
     encryption_enabled: u32,
     remote_monitor: bool,
@@ -77,14 +77,14 @@ pub(super) fn microphone_wanted(
 /// Sends an immediate audio ping once RTSP PLAY has succeeded so hosts that activate the
 /// session on PLAY register the audio UDP peer right away instead of waiting out the 500 ms
 /// ping interval when the pre-PLAY ping (sent for GFE 3.22) was dropped.
-pub(super) fn ping_audio_after_play(audio_pinger: Option<&ping::Pinger>) {
+pub(crate) fn ping_audio_after_play(audio_pinger: Option<&ping::Pinger>) {
     if let Some(pinger) = audio_pinger {
         pinger.handle().ping_now();
     }
 }
 
 /// The microphone's socket; a failure costs only the microphone, and the listener hears why.
-pub(super) fn open_microphone_socket(
+pub(crate) fn open_microphone_socket(
     local: SocketAddr,
     location: StreamLocation,
     network_priority: bool,
@@ -101,7 +101,7 @@ pub(super) fn open_microphone_socket(
     }
 }
 
-pub(super) fn start(
+pub(crate) fn start(
     parts: &mut Parts,
     host: &HostInfo,
     mut config: SessionConfig,
@@ -186,7 +186,7 @@ pub(super) fn start(
         && let Some(path) = config.packet_path.take()
     {
         *parts.shared.packet_trial.lock().unwrap() =
-            super::packet_trial::Trial::start(path, &mut config.stream.packet_size);
+            crate::session::packet_trial::Trial::start(path, &mut config.stream.packet_size);
     }
     if !config.input_only && config.stream.recv_buf_kib == 0 {
         let asked = crate::video::recv_buffer_size(
@@ -850,7 +850,7 @@ pub(super) fn start(
     Ok(())
 }
 
-pub(super) fn rtsp_error_code(error: &RtspError) -> i32 {
+pub(crate) fn rtsp_error_code(error: &RtspError) -> i32 {
     match error {
         RtspError::Status { code, .. } => *code,
         RtspError::Io(e) => e.raw_os_error().unwrap_or(error::FAILED),

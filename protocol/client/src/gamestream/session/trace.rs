@@ -4,7 +4,7 @@
 //! Each receive thread keeps one record per datagram in memory and, when it ends, hands them to a
 //! writer thread: `<prefix>-video.csv` and `<prefix>-audio.csv` with
 //! `at_us,waited_us,len,seq,rtp_ts`, where `at_us` is when the receive returned (session clock,
-//! [`super::now_us`]) and `waited_us` how long the thread sat in it since the packet before,
+//! [`crate::session::now_us`]) and `waited_us` how long the thread sat in it since the packet before,
 //! across its poll timeouts. `seq` and `rtp_ts` are 0 for encrypted video, whose datagrams start
 //! with the IV instead of the RTP header. A gap in `at_us` that the thread spent waiting, followed by
 //! packets that waited nothing, is packets that were not there yet (or a thread that was not
@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::now_us;
+use crate::session::now_us;
 
 /// Records kept per stream; later packets are counted, not kept (a 60 s stream at 50 Mbps is
 /// about 300 000 video packets).

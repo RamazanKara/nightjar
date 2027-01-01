@@ -10,8 +10,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use crate::control::negotiation::feature;
-use crate::input::packets::{mouse_button, touch_event, touchpad, TouchpadContact};
+use crate::input::event::{feature, mouse_button, touch_event, touchpad, TouchpadContact};
 use crate::input::{InputError, InputQueue};
 
 const MAX_CONTACTS: usize = touchpad::MAX_FRAME_CONTACTS;

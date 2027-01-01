@@ -13,9 +13,7 @@
 //! key frame signal for paced recovery. On 2026-12-30, identify frames skipped before startup
 //! and leave out picture numbers that cannot belong to the stream.
 
-pub mod crop;
-mod frames;
-pub use frames::*;
+use crate::video::frames::*;
 mod decrypt;
 mod depacketizer;
 mod numbers;
