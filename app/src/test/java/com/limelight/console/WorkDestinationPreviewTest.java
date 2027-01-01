@@ -307,7 +307,7 @@ public class WorkDestinationPreviewTest extends HomeShellCase {
                 + "\"caller\":{\"role\":\"control\",\"wan\":false,\"control\":true,\"terminal\":true,"
                 + "\"clipboard_read\":true,\"clipboard_write\":true,\"files_read\":true,\"files_write\":true,"
                 + "\"notifications\":true,\"approval_required\":false,\"peripherals\":[\"playback\"]},"
-                + "\"capabilities\":{\"files_download\":true,\"desktop_presentation\":true,"
+                + "\"capabilities\":{\"files_download\":true,\"desktop_presentation\":true,\"browser_code_expiry\":true,"
                 + "\"clipboard_image\":true,\"multi_app\":true},\"displays\":1,\"apps\":2}"));
         transport.reply("studio", "workstation.session", NativeApiFixtures.ok(
                 "{\"result\":\"ticket\",\"request_id\":1,\"ticket\":{"
@@ -363,9 +363,18 @@ public class WorkDestinationPreviewTest extends HomeShellCase {
             assertEquals("", ((TextView) code).getText().toString());
             assertTrue(WorkDestinationTest.panelButton(work, R.string.ws_browser_create).isEnabled());
             capture(screen, name + "-expired");
+            assertTrue(WorkDestinationTest.panelButton(work, R.string.ws_browser_7_days).performClick());
+            transport.reply("studio", "workstation.browser", NativeApiFixtures.ok(
+                    "{\"generation\":2,\"revision\":8,\"request_id\":3,\"grants\":[],"
+                            + "\"issued\":{\"token\":\"week\",\"expires_unix_ms\":1}}"));
+            assertTrue(WorkDestinationTest.panelButton(work, R.string.ws_browser_create).performClick());
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofHours(2));
+            work.workSubViews().overviewView().render();
+            ScreenShots.fit(screen, size.widthPixels, size.heightPixels);
+            capture(screen, name + "-lapsed");
             assertTrue(toggle.performClick());
             transport.reply("studio", "workstation.viewers", NativeApiFixtures.ok(
-                    "{\"revision\":9,\"generation\":2,\"request_id\":3,"
+                    "{\"revision\":9,\"generation\":2,\"request_id\":4,"
                             + "\"viewers\":[{\"visit\":9,\"role\":\"viewer\",\"device\":\"Tablet\",\"since_unix_ms\":1}],"
                             + "\"invitees\":[{\"device\":\"preview-one\",\"name\":\"Studio laptop\"},"
                             + "{\"device\":\"preview-two\",\"name\":\"Alex’s office desktop\",\"invited\":true}]}"));
@@ -440,6 +449,12 @@ public class WorkDestinationPreviewTest extends HomeShellCase {
     public void phoneWorkInviteGerman() throws Exception {
         RuntimeEnvironment.setFontScale(1.3f);
         browserInvite("phone-work-invite-de");
+    }
+
+    /** An opened Fold. */
+    @Test @Config(qualifiers = "w768dp-h855dp-port-night-xhdpi")
+    public void foldWorkInvite() throws Exception {
+        browserInvite("fold-work-invite");
     }
 
     @Test @Config(qualifiers = "ja-" + HANDHELD + "-night-xhdpi")

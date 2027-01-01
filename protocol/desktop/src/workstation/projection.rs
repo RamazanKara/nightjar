@@ -333,6 +333,7 @@ pub fn map_capabilities(caps: WorkstationCapabilities) -> WorkUiCapabilities {
         multi_app: caps.multi_app,
         microphone: caps.microphone,
         desktop_presentation: caps.desktop_presentation,
+        browser_code_expiry: caps.browser_code_expiry,
         // 8.0 hosts expose single-panel Decision 1A display controls and do not
         // yet back multi-display topology, host quality/resource sliders, saved
         // layouts, OS drive mounts, or desktop app shortcuts.

@@ -513,6 +513,8 @@ pub struct WorkUiCapabilities {
     pub multi_app: bool,
     pub microphone: bool,
     pub desktop_presentation: bool,
+    /// An unused browser code lapses after an hour, so longer visits are offered.
+    pub browser_code_expiry: bool,
     /// True only when the host supports multi-panel virtual display layouts (Decision 1A is single-panel).
     pub multi_display: bool,
     /// True only when the host exposes authenticated quality-mode mutation endpoints.
@@ -823,7 +825,10 @@ pub struct ConnectionDiagnostic {
 /// Browser intents carry no secrets. The coordinator resolves the code on the issuing visit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrowserAction {
-    Issue,
+    /// A new code for a visit of this length.
+    Issue {
+        seconds: u32,
+    },
     Copy,
     Revoke,
 }

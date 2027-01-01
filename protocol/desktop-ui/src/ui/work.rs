@@ -47,6 +47,8 @@ pub struct WorkUiState {
     pub app_search: String,
     viewers: overview::ViewerPicker,
     browser: browser::Panel,
+    /// How long the next browser visit may last, as the settings remember it.
+    pub(crate) browser_seconds: u32,
     pub dialog: WorkDialogState,
     active_host: Option<u64>,
     /// Live attachment identity synchronized by `WorkCoordinator` (B2).

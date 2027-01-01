@@ -337,6 +337,7 @@ fn more_settings_is_remembered_but_a_link_or_search_unfold_is_not() {
         setup_card_seen: true,
         control_center_opened: true,
         menu_hint_shown: true,
+        work_browser_seconds: 86_400,
         input_monitoring_help_hidden: true,
         fps: 120,
         ..Settings::default()
@@ -360,6 +361,7 @@ fn more_settings_is_remembered_but_a_link_or_search_unfold_is_not() {
     );
     assert!(reset.control_center_opened && reset.menu_hint_shown);
     assert!(reset.input_monitoring_help_hidden);
+    assert_eq!(reset.work_browser_seconds, 86_400);
 }
 
 #[test]

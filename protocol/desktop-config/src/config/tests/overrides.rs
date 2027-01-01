@@ -676,6 +676,7 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
     assert!(!old.control_center_opened && !old.menu_hint_shown && !old.balanced_pacing_notice);
     assert!(!old.moonlight_offer_seen);
     assert!(!old.input_monitoring_help_hidden);
+    assert_eq!(old.work_browser_seconds, 3600);
     let set = Settings {
         settings_more_open: true,
         setup_card_host: Some(42),
@@ -683,6 +684,7 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
         moonlight_offer_seen: true,
         control_center_opened: true,
         menu_hint_shown: true,
+        work_browser_seconds: 604_800,
         input_monitoring_help_hidden: true,
         ..Default::default()
     };
@@ -722,6 +724,7 @@ fn ui_state_beside_the_settings_reads_back_and_defaults_closed() {
     assert!(applied.control_center_opened && applied.menu_hint_shown);
     assert!(applied.moonlight_offer_seen);
     assert!(applied.input_monitoring_help_hidden);
+    assert_eq!(applied.work_browser_seconds, 604_800);
     assert!(!crate::config::DESKTOP_OVERRIDE_KEYS.contains(&"input_monitoring_help_hidden"));
 }
 

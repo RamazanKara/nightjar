@@ -392,7 +392,9 @@ public class WorkViewsTest {
                 String expiring = "{\"generation\":2,\"revision\":10,\"request_id\":4,\"grants\":[],"
                         + "\"issued\":{\"token\":\"short-invitation\",\"expires_unix_ms\":1}}";
                 transport.reply("pc", "workstation.browser", NativeApiFixtures.ok(expiring));
+                assertTrue(button(overview, "1 hour").isSelected());
                 click(overview, "Create code");
+                assertFalse(button(overview, "1 hour").isShown());
                 click(overview, "Show code");
                 assertTrue(texts(overview).contains("short-invitation"));
                 shadowOf(Looper.getMainLooper()).idleFor(3, java.util.concurrent.TimeUnit.SECONDS);
@@ -407,6 +409,91 @@ public class WorkViewsTest {
                 assertFalse(button(overview, "Invite browser").isShown());
             } finally {
                 bridge.detach();
+                views.dispose();
+            }
+        }
+    }
+
+    @Test
+    public void theChosenLengthIsRememberedSentAndCountedForThatVisitOnly() {
+        try (ActivityController<TestScreen> controller =
+                     Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            TestScreen activity = controller.get();
+            android.content.SharedPreferences prefs =
+                    android.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+            prefs.edit().putString(WorkBrowserInviteView.LENGTH_PREF, "damaged").commit();
+            WorkHostState state = connectedState();
+            state.applyStatusJson(Json.parseObject(STATUS_JSON.replace("\"displays\":2",
+                    "\"capabilities\":{\"browser_code_expiry\":true},\"displays\":2")));
+            WorkSubViews views = new WorkSubViews(activity, state);
+            try {
+                activity.setContentView(views);
+                View overview = views.overviewView();
+                click(overview, "Invite browser");
+                assertTrue("A damaged choice means an hour", button(overview, "1 hour").isSelected());
+                android.view.accessibility.AccessibilityNodeInfo read =
+                        button(overview, "1 hour").createAccessibilityNodeInfo();
+                assertTrue(read.isCheckable() && read.isChecked());
+                for (String length : List.of("4 hours", "8 hours", "1 day", "7 days")) {
+                    click(overview, length);
+                    assertTrue(button(overview, length).isSelected());
+                    assertFalse(button(overview, "1 hour").isSelected());
+                }
+                assertEquals(604_800, prefs.getInt(WorkBrowserInviteView.LENGTH_PREF, 0));
+                transport.reply("pc", "workstation.browser", NativeApiFixtures.ok(
+                        "{\"generation\":2,\"revision\":8,\"request_id\":2,\"grants\":[],"
+                                + "\"issued\":{\"token\":\"week-invitation\",\"expires_unix_ms\":1}}"));
+                click(overview, "Create code");
+                assertEquals(604_800, body(0).getObject("operation").getInt("seconds"));
+                assertTrue(button(overview, "Browser access · 7 d left").isShown());
+
+                // The next visit's length changes nothing about this one.
+                prefs.edit().putInt(WorkBrowserInviteView.LENGTH_PREF, 7200).commit();
+                click(overview, "Show code");
+                shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.HOURS);
+                assertTrue(button(overview, "Browser access · 6 d 23 h left").isShown());
+                assertFalse(texts(overview).contains("week-invitation"));
+                assertFalse(button(overview, "Show code").isShown());
+                assertFalse(button(overview, "Copy code").isShown());
+                assertTrue(findTextStartingWith(overview, "If nobody entered").isShown());
+
+                transport.reply("pc", "workstation.browser", NativeApiFixtures.ok(
+                        "{\"generation\":2,\"revision\":9,\"request_id\":3,\"grants\":[]}"));
+                click(overview, "End browser access");
+                assertNull(state.issuedBrowserGrant());
+                assertNull(state.lastError());
+                assertTrue("An unknown choice means an hour", button(overview, "1 hour").isSelected());
+            } finally {
+                views.dispose();
+            }
+        }
+    }
+
+    @Test
+    public void aPcWhoseUnusedCodesStayGoodGetsAnHourAndTheChoiceStays() {
+        try (ActivityController<TestScreen> controller =
+                     Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            TestScreen activity = controller.get();
+            android.content.SharedPreferences prefs =
+                    android.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+            prefs.edit().putInt(WorkBrowserInviteView.LENGTH_PREF, 604_800).commit();
+            WorkSubViews views = new WorkSubViews(activity, connectedState());
+            try {
+                activity.setContentView(views);
+                View overview = views.overviewView();
+                click(overview, "Invite browser");
+                assertTrue(button(overview, "1 hour").isSelected());
+                for (String length : List.of("4 hours", "8 hours", "1 day", "7 days")) {
+                    assertFalse(button(overview, length).isShown());
+                }
+                click(overview, "1 hour");
+                transport.reply("pc", "workstation.browser", NativeApiFixtures.ok(
+                        "{\"generation\":2,\"revision\":8,\"request_id\":2,\"grants\":[],"
+                                + "\"issued\":{\"token\":\"invitation\",\"expires_unix_ms\":1}}"));
+                click(overview, "Create code");
+                assertEquals(3600, body(0).getObject("operation").getInt("seconds"));
+                assertEquals(604_800, prefs.getInt(WorkBrowserInviteView.LENGTH_PREF, 0));
+            } finally {
                 views.dispose();
             }
         }

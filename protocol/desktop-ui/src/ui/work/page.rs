@@ -20,10 +20,16 @@ impl Launcher {
         if let Some(work) = pc.native.work.as_ref() {
             self.work_check = None;
             self.focus_screen = false;
+            let seconds = self.settings.work_browser_seconds;
+            self.work_ui.browser_seconds = seconds;
             let intents = self
                 .work_ui
                 .show_bound(ui, pc, work, &mut self.workspace_panel, self.tv);
             self.work_intents.extend(intents);
+            if self.work_ui.browser_seconds != seconds {
+                self.settings.work_browser_seconds = self.work_ui.browser_seconds;
+                commands.push(Command::SaveSettings);
+            }
             let details = self.work_ui.take_details();
             self.after_details(ui, pc, details);
             return;
