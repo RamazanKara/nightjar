@@ -313,6 +313,24 @@ const ACTION_OVER_ROW: f32 = 8.0;
 /// Something that is done at once: a tile across the page with its icon and its name, and `detail`, what
 /// comes of it, under the name. All of it takes the press, and it grows with its words.
 fn tile_row(ui: &mut Ui, glyph: Icon, label: &str, detail: Option<&str>, ink: Color32) -> Response {
+    tile_row_as(ui, None, glyph, label, detail, ink)
+}
+
+/// What sets a line of a list of tiles apart from a [`tile_row`]. It is as high as the tiles of the grid.
+struct Listed {
+    id: egui::Id,
+    /// Without a press it only says something, and the focus passes it by.
+    press: bool,
+}
+
+fn tile_row_as(
+    ui: &mut Ui,
+    line: Option<Listed>,
+    glyph: Icon,
+    label: &str,
+    detail: Option<&str>,
+    ink: Color32,
+) -> Response {
     ui.add_space((TILE_GAP - ui.spacing().item_spacing.y).max(0.0));
     let width = ui.available_width();
     let left = cards::PAD_X + cards::ICON + cards::ICON_GAP;
@@ -326,10 +344,28 @@ fn tile_row(ui: &mut Ui, glyph: Icon, label: &str, detail: Option<&str>, ink: Co
             .layout(detail.to_owned(), regular(text::LABEL), quiet, room)
     });
     let detail_h = detail.as_ref().map_or(0.0, |g| g.size().y + 2.0);
-    let height = (name.size().y + detail_h + 2.0 * ROW_AIR).max(row_height(ui) + ACTION_OVER_ROW);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    cards::surface(ui, rect, false, &response);
+    let least = match line {
+        Some(_) => cards::height(ui.ctx()),
+        None => row_height(ui) + ACTION_OVER_ROW,
+    };
+    let height = (name.size().y + detail_h + 2.0 * ROW_AIR).max(least);
+    let press = line.as_ref().is_none_or(|line| line.press);
+    let (rect, mut response) = match line {
+        Some(Listed { id, press }) => {
+            let (_, rect) = ui.allocate_space(vec2(width, height));
+            let sense = if press {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            (rect, ui.interact(rect, id, sense))
+        }
+        None => ui.allocate_exact_size(vec2(width, height), Sense::click()),
+    };
+    if press {
+        response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        cards::surface(ui, rect, false, &response);
+    }
     let icon = Rect::from_center_size(
         Pos2::new(
             rect.left() + cards::PAD_X + cards::ICON / 2.0,
@@ -380,6 +416,28 @@ pub fn explained(ui: &mut Ui, glyph: Icon, label: &str, detail: &str, ends: bool
     let response = tile_row(ui, glyph, label, Some(detail), ink);
     say_button(ui, &response, label);
     name_for_readers(ui, &response, label, detail);
+    response
+}
+
+/// A line of a list, known by `id`, as high as the grid's tiles. `action` is what a press does; without
+/// one the line only says `label`.
+pub fn list_line(
+    ui: &mut Ui,
+    id: egui::Id,
+    glyph: Icon,
+    label: &str,
+    action: Option<&str>,
+) -> Response {
+    let press = action.is_some();
+    let line = Some(Listed { id, press });
+    let response = tile_row_as(ui, line, glyph, label, action, *ON_SURFACE);
+    match action {
+        Some(action) => {
+            say_button(ui, &response, label);
+            name_for_readers(ui, &response, label, action);
+        }
+        None => response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label)),
+    }
     response
 }
 

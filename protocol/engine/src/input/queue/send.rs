@@ -227,6 +227,7 @@ impl<T: InputTransport> Queue<T> {
         let number = self
             .transport
             .controller(number, &mut active_mask, &mut buttons);
+        self.known_models &= active_mask;
         let left = self.speaker_slots & !active_mask;
         // The host adds a controller on a packet with its own number: one the mask only names
         // has yet to arrive, and its arrival still takes a speaker binding.
@@ -397,11 +398,25 @@ impl<T: InputTransport> Queue<T> {
         if !self.controller_identity {
             return Ok(());
         }
+        let number = number % MAX_CONTROLLERS;
+        let bit = 1 << number;
+        // An unknown model has no identity to announce, unless it replaces a known
+        // controller in a live slot. Then the old identity must go before arrival.
+        let known = (vendor, product) != (0, 0);
+        if !known && self.known_models & bit == 0 {
+            return Ok(());
+        }
         self.offer_event(InputEvent::ControllerIdentity {
-            number: number % MAX_CONTROLLERS,
+            number,
             vendor,
             product,
-        })
+        })?;
+        if known {
+            self.known_models |= bit;
+        } else {
+            self.known_models &= !bit;
+        }
+        Ok(())
     }
 
     /// Sends a physical Steam Controller (2026)'s firmware attributes (`0x5500_0008`) on a Sunshine

@@ -48,6 +48,8 @@ pub struct SlotAllocator {
     pub onscreen_own_player_session: bool,
     pub touchpad_button_session: bool,
     pub steam_controls_session: bool,
+    /// The number the next controller had before ([`Self::prefer_slot`]).
+    preferred: Option<u8>,
 }
 
 impl SlotAllocator {
@@ -64,11 +66,35 @@ impl SlotAllocator {
             onscreen_own_player_session,
             touchpad_button_session,
             steam_controls_session,
+            preferred: None,
         }
     }
 
+    /// The next controller that needs a number of its own gets this one if it is free
+    /// ([`super::player_order::PlayerOrder::seat`]); None for the lowest free one.
+    pub fn prefer_slot(&mut self, slot: Option<u8>) {
+        self.preferred = slot;
+    }
+
+    /// The controllers on two numbers change places; `b` may have nobody, whom `a` then leaves free.
+    pub fn exchange_slots(&mut self, a: u8, b: u8) {
+        let valid = |slot: u8| usize::from(slot) < MAX_GAMEPADS;
+        if !valid(a) || !valid(b) || a == b {
+            return;
+        }
+        let bit = |slot: u8| (self.current_controllers >> slot) & 1;
+        let (has_a, has_b) = (bit(a), bit(b));
+        self.current_controllers &= !(1 << a | 1 << b);
+        self.current_controllers |= has_b << a | has_a << b;
+        self.slots_with_input[usize::from(a)] &= has_b != 0;
+        self.slots_with_input[usize::from(b)] &= has_a != 0;
+    }
+
     pub fn reserve_next_slot(&mut self, min_slot: usize) -> Option<u8> {
-        for i in min_slot..MAX_GAMEPADS {
+        let slots = min_slot..MAX_GAMEPADS;
+        let preferred = self.preferred.take().map(usize::from);
+        let preferred = preferred.filter(|slot| slots.contains(slot));
+        for i in preferred.into_iter().chain(slots) {
             let bit = 1u16 << i;
             if (self.current_controllers & bit) == 0 {
                 self.current_controllers |= bit;
@@ -318,6 +344,40 @@ mod tests {
             SlotAssignment::Reserved(3)
         );
         assert_eq!(alloc.current_controllers, 0b1111);
+    }
+
+    #[test]
+    fn one_that_comes_back_gets_its_number_while_it_is_free() {
+        let mut alloc = SlotAllocator::new(0, false, false, false);
+        alloc.prefer_slot(Some(1));
+        assert_eq!(
+            alloc.assign_usb_device_slot(true),
+            SlotAssignment::Reserved(1)
+        );
+        // Only the next one, and only a free number.
+        assert_eq!(
+            alloc.assign_usb_device_slot(true),
+            SlotAssignment::Reserved(0)
+        );
+        alloc.prefer_slot(Some(1));
+        assert_eq!(
+            alloc.assign_usb_device_slot(true),
+            SlotAssignment::Reserved(2)
+        );
+    }
+
+    #[test]
+    fn two_change_places_and_one_alone_leaves_its_number_free() {
+        let mut alloc = SlotAllocator::new(0, false, false, false);
+        alloc.assign_usb_device_slot(true);
+        alloc.assign_usb_device_slot(true);
+        alloc.mark_slot_has_input(1);
+        alloc.exchange_slots(0, 1);
+        assert_eq!(alloc.current_controllers, 0b11);
+        assert!(alloc.slot_has_input(1) && !alloc.slot_has_input(0));
+        alloc.exchange_slots(1, 3);
+        assert_eq!(alloc.current_controllers, 0b1001);
+        assert!(!alloc.slot_has_input(1));
     }
 
     #[test]

@@ -342,6 +342,8 @@ final class StreamSettingsSearchAndSummaries {
                 }
             } else if (StreamSettings.CONTROLLERS_KEY.equals(pref.getKey())) {
                 value = fragment.getResources().getStringArray(R.array.controllers_names)[ControllersChoice.read(prefs)];
+            } else if (PlayerOrderSheet.KEY.equals(pref.getKey())) {
+                value = PlayerOrderSheet.summary(activity);
             } else if (StreamSettings.MOUSE_MODE_KEY.equals(pref.getKey())) {
                 value = fragment.getResources().getStringArray(R.array.mouse_mode_names)[MouseModeChoice.read(activity, prefs)];
             } else if (com.limelight.console.OpenPlay.SETTING.equals(pref.getKey())) {

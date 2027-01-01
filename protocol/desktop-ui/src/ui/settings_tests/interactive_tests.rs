@@ -30,6 +30,7 @@ pub(super) fn opened(
     let raw = Raw::default();
     let read = Arc::clone(&raw);
     f.pads.pads.push(PadEntry {
+        id: 1,
         index: 0,
         key: "pad".into(),
         name: "Pad".into(),
@@ -1043,4 +1044,58 @@ fn no_language_loses_a_word_on_a_phone() {
 #[test]
 fn no_language_loses_a_word_on_a_tv() {
     no_word_is_cut(TV);
+}
+
+#[test]
+fn player_buttons_name_the_controller_and_focus_never_moves_the_list() {
+    let (mut f, _) = controller(PadBrand::Xbox);
+    for id in 2..=3 {
+        let mut next = f.pads.pads[0].clone();
+        (next.id, next.index, next.name) = (id, id as u8 - 1, format!("Controller {id}"));
+        f.pads.pads.push(next);
+    }
+    let line = crate::ui::players::line_id;
+    f.settle();
+    let before = rect(&f, line(2));
+    for at in [1, 2] {
+        f.ctx.memory_mut(|m| m.request_focus(line(at)));
+        for _ in 0..4 {
+            f.settle();
+        }
+        let nodes = &f.access.as_ref().unwrap().nodes;
+        let button = &nodes
+            .iter()
+            .find(|(id, _)| *id == line(at).accesskit_id())
+            .unwrap()
+            .1;
+        assert_eq!(
+            button.label(),
+            Some(format!("Player {}: Controller {}", at + 1, at + 1).as_str())
+        );
+        assert_eq!(button.description(), Some("Make Player 1"));
+        assert_eq!(rect(&f, line(2)), before);
+        assert!(nodes.iter().any(|(_, n)| {
+            n.value()
+                .or(n.label())
+                .is_some_and(|s| s.contains("rumbles briefly"))
+        }));
+    }
+}
+
+#[test]
+fn guest_players_are_hidden_and_a_live_order_overrides_global_settings() {
+    let (mut f, _) = controller(PadBrand::Xbox);
+    let mut pad = f.pads.pads[0].clone();
+    (pad.id, pad.index) = (2, 1);
+    f.pads.pads.push(pad);
+    let second = crate::ui::players::line_id(1);
+    f.settle();
+    assert!(f.ctx.read_response(second).is_some());
+    f.pads.stream_players = Some(Vec::new());
+    f.settle();
+    assert!(f.ctx.read_response(second).is_none());
+    f.l.settings.multi_controller = false;
+    f.pads.stream_players = Some(f.pads.player_rows());
+    f.settle();
+    assert!(f.ctx.read_response(second).is_some());
 }

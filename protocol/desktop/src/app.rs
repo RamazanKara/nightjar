@@ -11,6 +11,7 @@ pub(crate) mod backup;
 mod command;
 mod control;
 mod control_center;
+mod dropped_files;
 mod launch;
 mod launch_probe;
 mod launcher;

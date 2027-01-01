@@ -580,29 +580,28 @@ impl Sc26Manager {
     /// or focus loss.
     pub fn release(&mut self, active_mask: u16, queue: &mut InputQueue) {
         for c in &mut self.controllers {
-            c.chord.sent = Report::default();
-            c.chord.radial_tap = None;
-            c.chord.raw_buttons = 0;
-            c.chord.back_waiting = false;
-            c.chord.guide = Guide::Up;
-            // From the buttons really held: a fired combo's stay hidden after the menu too.
-            c.chord.pause_shortcuts();
-            c.chord.prev_live_buttons = c.prev_local_buttons;
-            if c.linked && !c.refused && c.announced {
-                c.cancel_contacts(queue);
-                let _ = queue.send_controller(
-                    u16::from(c.sent_as),
-                    active_mask,
-                    0,
-                    0,
-                    0,
-                    (0, 0),
-                    (0, 0),
-                );
-                if c.gyro_rate_hz != 0 {
-                    let _ =
-                        queue.send_controller_motion(c.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
-                }
+            c.let_go(active_mask, queue);
+        }
+    }
+}
+
+impl super::Sc26Controller {
+    /// Nothing is held any more, for the PC either.
+    pub(super) fn let_go(&mut self, active_mask: u16, queue: &mut InputQueue) {
+        self.chord.sent = Report::default();
+        self.chord.radial_tap = None;
+        self.chord.raw_buttons = 0;
+        self.chord.back_waiting = false;
+        self.chord.guide = Guide::Up;
+        // From the buttons really held: a fired combo's stay hidden after the menu too.
+        self.chord.pause_shortcuts();
+        self.chord.prev_live_buttons = self.prev_local_buttons;
+        if self.linked && !self.refused && self.announced {
+            self.cancel_contacts(queue);
+            let slot = self.sent_as;
+            let _ = queue.send_controller(slot.into(), active_mask, 0, 0, 0, (0, 0), (0, 0));
+            if self.gyro_rate_hz != 0 {
+                let _ = queue.send_controller_motion(slot, motion_type::GYRO, 0.0, 0.0, 0.0);
             }
         }
     }

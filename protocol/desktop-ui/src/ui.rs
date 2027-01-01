@@ -49,6 +49,7 @@ pub mod pc_keyboard;
 pub(crate) mod pcs;
 pub mod viewport_scale;
 pub use pcs::{DvrClipSource, DvrClips};
+pub mod players;
 mod plugins;
 pub use plugins::hold_settings_key;
 mod popover;
@@ -849,6 +850,10 @@ impl Launcher {
                 _ => None,
             });
         self.files.poll(files);
+        // Files dropped onto a stream that has ended since.
+        if let Some(said) = self.files.take_said() {
+            self.toast(said);
+        }
         // The PIN screen and the PIN lock page cover the launcher while they are up. The polls
         // above run under them, so a check, transfer or join in flight still ends or is cancelled.
         if let Some(pin) = &mut self.pin {

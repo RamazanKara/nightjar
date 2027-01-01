@@ -18,6 +18,7 @@ fn studio(size: egui::Vec2, brand: PadBrand) -> (Frames, Raw) {
     let raw = Raw::default();
     let read = Arc::clone(&raw);
     f.pads.pads.push(PadEntry {
+        id: 1,
         index: 0,
         key: "pad".into(),
         name: "Pad".into(),

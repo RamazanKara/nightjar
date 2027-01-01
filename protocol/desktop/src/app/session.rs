@@ -1020,6 +1020,9 @@ impl App {
         self.cancel_sc26_stream_pointer_buttons();
         streaming.clear_pending_warps();
         let client_commands = streaming.plan.client_commands.clone();
+        if reconnect.is_some() {
+            self.pads.keep_players_for_reconnect();
+        }
         let (stop, teardown) = streaming.finish(self.window, &mut self.pads);
         if reconnect.is_none() {
             client_commands.end();
@@ -1507,6 +1510,7 @@ impl App {
         let pad_active = handheld::overlay::has_controllers()
             || super::controllers_allowed_for(streaming, self.window);
         self.poll_mcp_bridge_streaming();
+        self.follow_dropped();
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
@@ -2505,6 +2509,9 @@ impl App {
         }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
+            return;
+        }
+        if self.take_dropped(event) {
             return;
         }
         self.follow_steam_overlay();

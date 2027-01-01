@@ -37,6 +37,36 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_slotStat
     let _ = SLOT_SLAB.remove(handle);
 }
 
+/// `slot` below 0 for none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_preferSlot(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    slot: jint,
+) {
+    let _ = SLOT_SLAB.with(handle, |s| s.prefer_slot(u8::try_from(slot).ok()));
+}
+
+/// Returns the numbers in use afterwards, a bit each.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_exchangeSlots(
+    _: JNIEnv,
+    _: JClass,
+    handle: jlong,
+    a: jshort,
+    b: jshort,
+) -> jshort {
+    SLOT_SLAB
+        .with(handle, |s| {
+            if let (Ok(a), Ok(b)) = (u8::try_from(a), u8::try_from(b)) {
+                s.exchange_slots(a, b);
+            }
+            s.current_controllers
+        })
+        .unwrap_or(0) as jshort
+}
+
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_activeControllerMask(
