@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from libzt.build import strip_android
 
@@ -31,8 +32,13 @@ def prepare_go(tsnet, env, offline=False):
     if version != "go1.27.5":
         raise SystemExit("Install Go 1.27.5 for the pinned network SDK build")
     if not offline:
-        for action in ("download", "verify"):
-            subprocess.run(["go", "mod", action], check=True, env=env, cwd=tsnet)
+        # The module server can be away for a moment. What is there already is kept.
+        for pause in (5, 20, None):
+            done = subprocess.run(["go", "mod", "download"], check=pause is None, env=env, cwd=tsnet)
+            if done.returncode == 0:
+                break
+            time.sleep(pause)
+        subprocess.run(["go", "mod", "verify"], check=True, env=env, cwd=tsnet)
 
 
 def build_tsnet(library, env, *, tags=TAGS, ldflags=None, android=False):

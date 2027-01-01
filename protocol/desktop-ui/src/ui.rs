@@ -109,8 +109,9 @@ pub use library::{
 };
 use nightjar_policy::http::PcPower;
 pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
+pub(crate) use widgets::{name_field, slider_field};
 use widgets::*;
-pub use widgets::{Combo, Tone};
+pub use widgets::{Combo, Tone, field_name};
 pub(crate) use widgets::{
     DIALOG_MARGIN, Face, Size, ToTop, button_in, clicked_for, column, focus_ring,
     focus_ring_around, glass_behind, group_row, lift_shapes, name_for_readers, page_scroll_from,

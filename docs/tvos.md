@@ -12,7 +12,7 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 
 When a text field on the PC gets the focus, also one in a web page, the Apple TV keyboard opens, and a nearby iPhone offers its own. It stays closed while the Siri Remote is the mouse or you play with a controller. **Done** sends Enter. **Back** only closes the keyboard.
 
-The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. It is off by default and never sends passwords.
+The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it.
 
 Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC.
 
@@ -30,13 +30,14 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | --- | --- |
 | Clickpad’s edges | Arrow keys |
 | Swipes | Shift and an arrow key |
-| A finger sliding sideways | F15 (left) and F16 (right), one for each hundredth of the clickpad’s width |
+| A finger sliding sideways | F17 (left) and F18 (right), one for each hundredth of the clickpad’s width |
 | **Select** | Enter |
 | **Select**, held half a second | Opens the Control Center |
 | **Back** | Esc |
 | **Back**, held | Nothing: tvOS goes to its Home Screen |
 | **Play/Pause** | Space |
 | **Play/Pause**, held half a second | F5 |
+| **Play/Pause**, three times quickly | Two Spaces, then the remote is the mouse |
 
 **Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, and a finger that moves for more than a quarter of a second slides; one movement is never both. A thumb that only rests on the clickpad does neither, however long it rests before it moves.
 
@@ -44,15 +45,15 @@ The PC’s resting mouse pointer is not drawn in this mode until a mouse or a co
 
 ### Siri Remote as a mouse
 
-To use it for one stream only, press **Play/Pause** (hold **Select** in TV remote mode), choose **More**, and turn **Remote as mouse** on or off under **Controller**. This does not change the saved setting. An automatic reconnect keeps your choice; a stream you start yourself uses the saved setting.
+To use it for one stream only, press **Play/Pause** (hold **Select** in TV remote mode), choose **More**, and turn **Remote as mouse** on or off under **Controller**. In TV remote mode, press **Play/Pause** three times quickly to switch to the mouse, and three times again to switch back. Each press has to follow the last within 0.4 seconds, with no other button in between; a long press does not count. While the Apple TV keyboard is open, tvOS takes the button for itself: close it with **Back** first. This does not change the saved setting. An automatic reconnect keeps your choice; a stream you start yourself uses the saved setting.
 
-Use the remote for quick actions like returning to a game from the desktop or dismissing a pop-up. While **Remote as mouse** is on, focusing a text field on the PC does not automatically open the full-screen Apple TV keyboard. You can still open the keyboard manually or type on a paired keyboard.
+Use the remote for quick actions like returning to a game from the desktop or dismissing a pop-up. While **Remote as mouse** is on, focusing a text field on the PC does not automatically open the full-screen Apple TV keyboard. You can still open the keyboard manually or type on a paired keyboard. In a stream with TV remote mode, a click into a text field opens it as you let go, and **Done** opens it for the next field the page goes to within three seconds, never again for the same one. A drag opens nothing, nor does a click while you play with a controller. For a click on the field that already has the focus, the PC has to tell where the field and the pointer are; otherwise open the keyboard from the Control Center. The keyboard may start empty then: the text in the field stays on the PC, and what you type goes in at its cursor.
 
 - Slide on the clickpad to move the pointer.
 - Press the clickpad to click the left button. Hold it and slide to drag.
-- **Back** and **Play/Pause** work as before and stay on Apple TV.
+- **Back** and **Play/Pause** work as before and stay on Apple TV. In a stream with TV remote mode, the Control Center opens a moment after a short press of **Play/Pause**, as two more presses switch back; a long press does nothing there.
 
-Nightjar adds no controller to the PC for this. Controller mouse mode pauses the remote pointer. With a Bluetooth keyboard connected, you can also press **Control+Option+Shift+Tab** to open the Control Center. There is no right click or scrolling. The switch is not offered for the Apple TV Remote in an iPhone’s Control Center or for other TV remotes.
+Nightjar adds no controller to the PC for this. Controller mouse mode pauses the remote pointer. With a Bluetooth keyboard connected, you can also press **Control+Option+Shift+Tab** to open the Control Center. There is no right click or scrolling. The switch is offered while a physical Siri Remote is connected.
 
 Settings lists each section separately. Apple TV leaves out Work, touch controls, microphone and clipboard sharing, USB forwarding, file pickers, battery options and mobile data options. When a link needs a browser, Nightjar shows the address so you can open it on another device.
 

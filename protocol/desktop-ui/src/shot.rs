@@ -181,6 +181,24 @@ impl Canvas {
     }
 }
 
+/// The picture behind a stream's menus when `NIGHTJAR_SHOTS_BEHIND` names a file. Drawn once over black and once
+/// over white, a menu shows how much of it is see-through, and a picture of it fits over any game.
+pub fn behind(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let file = std::env::var_os("NIGHTJAR_SHOTS_BEHIND")?;
+    let bytes = std::fs::read(file).expect("the picture behind the menus");
+    let picture = image::load_from_memory(&bytes)
+        .expect("a PNG or a JPEG")
+        .to_rgba8();
+    let size = [picture.width() as usize, picture.height() as usize];
+    let picture = egui::ColorImage::from_rgba_unmultiplied(size, &picture);
+    Some(ctx.load_texture("behind", picture, egui::TextureOptions::LINEAR))
+}
+
+/// The pixels a point has in the pictures of single parts: `NIGHTJAR_SHOTS_SCALE`, or one.
+pub fn scale() -> f32 {
+    std::env::var("NIGHTJAR_SHOTS_SCALE").map_or(1.0, |scale| scale.parse().expect("a number"))
+}
+
 /// The canvas as glass's stage. Content lands on the page itself, which is also what the scene's
 /// copy to the screen ends in; the chain reads it from there.
 struct Page<'a> {

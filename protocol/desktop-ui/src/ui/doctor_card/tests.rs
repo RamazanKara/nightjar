@@ -749,14 +749,16 @@ fn shoot(
     let technical = with_lang(lang, || localized_technical(host.is_some()));
     let mut card = view(d, host);
     card.technical = &technical;
-    let (width, height) = (300.0, 900.0);
+    let (width, height, scale) = (300.0, 900.0, crate::shot::scale());
     let mut textures = egui::TexturesDelta::default();
     let mut shapes = Vec::new();
     for _ in 0..4 {
-        let input = egui::RawInput {
+        let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, height))),
             ..Default::default()
         };
+        let window = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        window.native_pixels_per_point = Some(scale);
         let mut output = with_lang(lang, || {
             ctx.run_ui(input, |ui| {
                 egui::Frame::new()
@@ -771,10 +773,10 @@ fn shoot(
         textures.append(std::mem::take(&mut output.textures_delta));
         shapes = output.shapes;
     }
-    let primitives = ctx.tessellate(shapes, 1.0);
-    let mut canvas = crate::shot::Canvas::new(width as usize, height as usize);
+    let primitives = ctx.tessellate(shapes, scale);
+    let mut canvas = crate::shot::Canvas::new((width * scale) as usize, (height * scale) as usize);
     canvas.update_textures(&textures);
-    canvas.paint(&primitives, 1.0);
+    canvas.paint(&primitives, scale);
     canvas.save(&dir.join(format!("{name}.png")));
     textures.clear();
 }

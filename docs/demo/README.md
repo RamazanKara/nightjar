@@ -223,7 +223,7 @@ still screen shows 1.
 
 ## Pictures
 
-The app's pictures in the README, in the guides and on Google Play come from the apps' own tests, without a device or a PC.
+The app's pictures in the guides and on Google Play come from the apps' own tests, without a device or a PC.
 `DesignShotsTest` and `OverlayShotsTest` on Android (`NIGHTJAR_PREVIEW_OUTPUT`) and `scene_screenshots` on the desktop
 (`NIGHTJAR_SHOTS`, in `protocol/desktop-ui/src/ui/tests`) read the scenes they draw from `scenes.txt` in their output folder.
 `pictures.py` turns the plain ones into the files for the guides, the trailer and Google Play:
@@ -238,62 +238,49 @@ Keep `docs/assets/shots/desktop-home.png`, `desktop-settings.png` and `stream.pn
 Linux store entry of Nightjar up to 8.0.1 loads them from `main`. `docs/assets/banner.png` is the Decky plugin's picture there.
 
 Put Android's settings scenes last in `scenes.txt`: a Home drawn right after one still shows a small library.
-A scene marked `film` in `scenes.txt` is saved frame by frame at 20 fps; the film of the desktop (`nightjar-tour.mp4`) is made of these.
+A scene marked `film` in `scenes.txt` is saved frame by frame at 20 fps, or as many as `film=30` says; the film of the desktop
+(`nightjar-tour.mp4`) is made of these.
 `pwsh scripts/demo/readme-preview.ps1` shows the README as GitHub draws it, at 1440 and 393 px.
 
-### The README's tour
+### The README's pictures
 
-The pictures of the tour in the [README](../../README.md) are composed by hand from the app's own screens. `pictures.py` neither
-builds them nor writes over them. Most screens in them come from `scene_screenshots` with these scenes; `day` instead of
-`night` gives the `-light` pictures:
+Every picture and film in the [README](../../README.md) is made from the app's own screens, and one command makes all of them again:
 
-```text
-showcase-computer 1024x576@3 night input=keyboard | go stream-menu
-showcase-phone 412x915@3 night touch safe=44,24 input=none | go stream-menu
-desktop-center 1180x664@2 night input=keyboard | go stream-menu
-desktop-center-small 680x383@3 night input=keyboard | go stream-menu
-center-picture 1180x664@2 night input=keyboard | go stream-menu-quality
-center-picture-small 600x338@3 night input=keyboard | go stream-menu-quality
-desktop-controls 1024x1500@2 night pad=playstation input=pad | setting deadzone 5; setting stick_outer_deadzone 4; setting trigger_deadzone 6; go settings; press Controller; play
-desktop-controls-small 390x1500@3 night touch pad=playstation | setting deadzone 5; setting stick_outer_deadzone 4; setting trigger_deadzone 6; go settings; press Controller; play
-settings-shortcuts 480x1300@3 night pad=playstation input=pad | setting deadzone 5; setting stick_outer_deadzone 4; setting trigger_deadzone 6; go settings; press Controller; press Shortcuts, Radial wheel
-desktop-settings 1024x1300@2 night input=keyboard | go settings; press Stream smoothness: Show details; press Quick settings
-desktop-settings-small 390x1500@3 night touch | go settings; press Quick settings; press Stream smoothness: Show details
-settings-presets 480x1300@3 night input=keyboard | go settings; press More settings; press Video; press Wi-Fi / Away
-every-screen-computer 1180x738@2 night | go home
-every-screen-phone 412x892@3 night touch safe=44,24 | go home
-every-screen-tv 960x540@2 night tv input=remote | go home
-every-screen-handheld 960x600@2 night input=pad | go home
-every-screen-tablet 1133x744@2 night touch safe=24,20 | go home
-desktop-game 600x830@3 night input=keyboard | open Racing Game
-desktop-pcs 600x760@3 night input=keyboard | go pcs
+```sh
+python scripts/demo/readme_pictures.py               # all of them
+python scripts/demo/readme_pictures.py play looks    # only these; --list names them
 ```
 
-| Picture | Where the rest comes from |
-| --- | --- |
-| `phone-center` | `control_center_screenshots`: `phone-en-row`, `phone-en-tune` and `phone-en-more`, with `PHONE` at 412x915 and three pixels a point, and the bitrate already changed so that **Undo** shows. This test draws a phone in touch use, without a controller's buttons |
-| `phone-center-side`, `split-screen` | `control_center_screenshots`: `phone-side-en-row` and `sides-tv`. The puzzle game on the right side is a drawing |
-| `desktop-radial-wheel` | `radial_wheel_screenshots`: `radial-wheel-night-selected` |
-| `desktop-pc-keyboard` | `pc_keyboard_visual_check_screenshots` (`NIGHTJAR_PC_KB_SHOT_DIR`): `pc-keyboard-check-dark-gamepad` |
-| `desktop-work`, `desktop-work-light` | `work_screenshots`: `state-active` and `day-active` |
-| `desktop-mcp-active` | `mcp_takeover_screenshots`: `desktop-mcp-active-dark` |
-| `latency`, `picture` | Drawn for the README. The figures for Real VRR are the [measured ones](../measurements.md#real-vrr) |
+`readme_screens.py` first draws the screens it needs and keeps them in `out/demo/readme`, a folder for each group. A second run only
+puts the pictures together. After a change in the app, delete the groups that show it.
 
-- **The game behind a menu** is the website's own racing game (`www/scene/race.mjs` in the Rubylight repository). To get a menu
-  alone, draw it once over a black and once over a white picture: the difference is its transparency. Scenes show
-  `app/src/debug/assets/demo/wide/2.jpg` behind the menu, `control_center_screenshots` shows `art/3.jpg`, brightened to levels
-  150 to 255. A picture with simulated figures over a game gets a DEMO mark.
-- **Text has to be readable on the page.** GitHub shows a picture about 830 px wide on a computer and 361 px on a phone.
-  `-small` is the version for pages up to 600 px, with less in it and larger. Prefer a cut or a smaller window to shrinking,
-  and save two to three pixels for each of the page's, as WebP without metadata: at quality 86 to 94, or lossless for a flat
-  page of settings.
-- **Order of the sources.** When a `<picture>` has both a small and a light version, the sources for wide pages come first, the
-  light one at the top. For a reader with a fixed theme, GitHub switches a source with `prefers-color-scheme` on or off as a
-  whole and drops the width beside it, so a light phone picture at the top would show on computers too.
-- **Other pages that show them.** Rubylight's README also shows `showcase.webp`. The Linux store entry
-  (`protocol/desktop/packaging/linux/io.github.ramazankara.nightjar.metainfo.xml`) loads `desktop-home`, `desktop-center`,
-  `desktop-pcs` and `desktop-settings` from the tag `v8.1.0`. The last three are cuts for the README since then, so look at them
-  before you raise the tag.
+| Group | What draws it | What it needs |
+| --- | --- | --- |
+| `plain`, `pages`, `over` | `scene_screenshots`, with the scenes at the top of the script: whole pages, settings in use, and the Control Center | Rust |
+| `sides`, `wheel`, `parts`, `work`, `agent` | The desktop UI's other tests of this kind: `control_center_screenshots`, and those of `radial_wheel`, `hud_overlay`, `doctor_card`, `work` and `mcp_takeover` | Rust |
+| `touch` | `OverlayShotsTest` and `DesignShotsTest` | JDK 21 and the Android SDK |
+| `folds` | The debug app's demo on a foldable, as `DemoLauncherActivity` opens it | A running emulator with the debug APK, and its serial in `README_EMULATOR`. `-gpu swiftshader_indirect` is enough |
+| `game` | `readme_game.mjs` films the website's own racing game from `www/` of the Rubylight repository | `npm ci` in `www/`, `playwright-core`, and Chrome. `PLAYWRIGHT` and `CHROME` name other places |
+
+`assets/pair-code.webp` is cut from Rubylight's own picture of its **Devices** page. Its code leads nowhere.
+
+- **One grid.** A picture for a computer fills 1676 px, twice GitHub's column of 838. Devices in a row get one height and equal gaps,
+  which `lineup` works out from their shapes. `-small` is the version for phones, with less in it and larger.
+- **Two kinds of narrow pages.** GitHub's column is 294 to 502 px wide up to a window of 600 px, and only 406 to 598 px between 768
+  and 960, where the sidebar stands beside it. Pictures with small text use `-small` in both.
+- **Films are WebP**, 3 to 6 seconds long, without an end. The first frame says enough as a still, and who switched motion off gets
+  exactly that frame (`-still`). Pages of settings are saved exactly: with a lossy film a pale grey stays behind. A film whose whole
+  picture moves has each frame for itself.
+- **Order of the sources.** For a reader with a fixed theme, GitHub switches a source with `prefers-color-scheme` on or off as a whole
+  and drops whatever stands beside it, its width too. So the stills for less motion come first and have no light version, then the wide
+  light picture, then the small light one, then the small dark one.
+- **See-through menus.** What lies over a game is drawn over black and over white. The difference is its transparency.
+- **Simulated figures.** The README says under its first film that its readings are simulated. Keep that line.
+
+Other pages show some of the plain pictures: Rubylight's README `showcase.webp` and `nightjar-tour.mp4`, the trailer `control-center.webp`.
+The Linux store entry (`protocol/desktop/packaging/linux/io.github.ramazankara.nightjar.metainfo.xml`) loads `desktop-home`,
+`desktop-center`, `desktop-pcs` and `desktop-settings` from the tag `v8.1.0`. Newer versions don't have `desktop-center` and `desktop-pcs`,
+so choose others before you raise the tag.
 
 ## Regenerate bundled assets
 

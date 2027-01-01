@@ -35,6 +35,10 @@ struct TextField {
     held: Option<std::time::Instant>,
     /// The hold became More: its release is not Go too.
     long: bool,
+    /// The screen reader's tree is made for the keyboard's sake only.
+    tree: bool,
+    /// What had the focus last frame.
+    last: Option<egui::Id>,
 }
 
 /// How long the remote's select is held to be More.
@@ -1378,21 +1382,51 @@ impl Gui {
                 self.text_field.open = false;
             }
             self.text_field.focused = output.ime.is_some();
+            // The keyboard shows what the field has, which egui tells in the screen reader's tree
+            // only: it is made while a field has the focus, from the next frame on.
+            let ready = output.accesskit_update.is_some();
+            if self.text_field.focused && !ready {
+                self.ctx.enable_accesskit();
+                self.ctx.request_repaint();
+                self.text_field.tree = true;
+            } else if !self.text_field.focused && std::mem::take(&mut self.text_field.tree) {
+                self.ctx.disable_accesskit();
+            }
             if !self.text_field.focused {
                 self.text_field.open = false;
             }
             if !self.text_field.open {
                 self.text_field.arming = false;
             }
-            self.text_field.shown = self.text_field.open;
+            // SAFETY: a live window.
+            let active = unsafe { SDL_TextInputActive(window) };
+            let focused = self.ctx.memory(|memory| memory.focused());
+            if ime::goes_on(&mut self.text_field.last, focused, active) {
+                // Straight to the next field (Tab on a paired keyboard): it has its own kind,
+                // name and text.
+                // SAFETY: a live window.
+                unsafe { SDL_StopTextInput(window) };
+                self.text_field.open = false;
+            }
+            self.text_field.shown = self.text_field.open && ready;
+            // Not before the field is known, with a paired keyboard too: a password starts hidden.
             output
                 .ime
-                .filter(|_| self.text_field.open || self.text_field.keyboard)
+                .filter(|_| (self.text_field.open || self.text_field.keyboard) && ready)
         } else {
             output.ime
         };
+        let field = cfg!(target_os = "tvos")
+            .then(|| ime::field(&self.ctx, output))
+            .flatten();
+        let field = field.as_ref();
         // SAFETY: a live window.
-        unsafe { ime::sync_platform_text_input(window, &mut self.ime_area, ime, factor) };
+        let started = unsafe {
+            ime::sync_platform_text_input(window, &mut self.ime_area, ime, factor, field)
+        };
+        if started && let Some(field) = field {
+            ime::cursor_to_end(&self.ctx, &field.text);
+        }
         for command in &output.commands {
             if let egui::OutputCommand::CopyText(text) = command
                 && let Ok(text) = CString::new(text.as_str())

@@ -387,7 +387,11 @@ impl Streaming {
         let unused = self.settings.mute_on_focus_loss
             && !focused
             && !cfg!(any(target_os = "ios", target_os = "tvos"));
-        output_unused(&self.shared.output_unused_us, unused, nightjar_core::session::now_us());
+        output_unused(
+            &self.shared.output_unused_us,
+            unused,
+            nightjar_core::session::now_us(),
+        );
     }
 
     /// The computer was locked or unlocked: the microphone and the sound are muted meanwhile, and
@@ -1434,16 +1438,30 @@ impl Streaming {
         // while input is captured. A paired keyboard still sends Pause and arrows to the PC.
         if remote_key(cfg!(target_os = "tvos"), k.which) {
             let typing = text_field::is_tv_typing(k.raw, self.text_field.active());
-            if !typing && self.remote_press(k) {
+            if !typing && (self.remote_pointer_press(k, window) || self.remote_press(k)) {
                 return;
             }
             if k.down && !k.repeat && k.scancode == SDL_SCANCODE_PAUSE {
                 self.toggle_menu(window, pads);
             } else if typing {
                 // What tvOS's keyboard types also comes as this keyboard's keys.
-                match text_field::typed(k.scancode, k.down, k.raw) {
-                    text_field::Typed::Key(key) if self.captured && self.focused => {
-                        self.send_pc_keys(&[(key, true, 0, 0), (key, false, 0, 0)]);
+                let active = self.text_field.active();
+                match text_field::typed(k.scancode, k.down, k.raw, active) {
+                    text_field::Typed::Key(key)
+                        if self.captured
+                            && self.focused
+                            && self.text_field.takes_key(key, Instant::now()) =>
+                    {
+                        self.send_typed(text_field::Out::Key(key));
+                        if k.scancode == SDL_SCANCODE_RETURN
+                            && self.remote_keys.on()
+                            && self.remote_pointer_on()
+                        {
+                            self.text_field.done();
+                        }
+                    }
+                    text_field::Typed::Clear if self.captured && self.focused => {
+                        self.text_field.clear_password();
                     }
                     text_field::Typed::Close => self.text_field.put_away(),
                     _ => {}
@@ -1720,11 +1738,40 @@ impl Streaming {
         if !self.captured || !self.focused {
             return;
         }
-        self.session.input(|q| {
-            if let Err(error) = q.send_text(text) {
-                eprintln!("nightjar: text field: could not send text: {error}");
+        self.send_typed(text_field::Out::Text(text.to_owned()));
+    }
+
+    /// Sends what the system's keyboard typed, behind a password that is still being cleared.
+    fn send_typed(&mut self, out: text_field::Out) {
+        if let Some(out) = self.text_field.behind_clearing(out) {
+            self.send_out(out);
+        }
+    }
+
+    fn send_out(&mut self, out: text_field::Out) {
+        match out {
+            text_field::Out::Key(key) => {
+                self.send_keys_now(&[(key, true, 0, 0), (key, false, 0, 0)]);
             }
-        });
+            text_field::Out::Keys(events) => self.send_keys_now(&events),
+            text_field::Out::Text(text) => self.session.input(|q| {
+                if let Err(error) = q.send_text(&text) {
+                    eprintln!("nightjar: text field: could not send text: {error}");
+                }
+            }),
+        }
+    }
+
+    /// Apple TV: the next portion of a password that is being cleared, once per pass.
+    pub(super) fn clear_password_on(&mut self) {
+        if !self.text_field.is_sending() {
+            return;
+        }
+        let waiting = self.session.input(|q| q.len());
+        let takes = self.captured && self.focused && !self.menu_visible;
+        for out in self.text_field.portion(waiting, takes, Instant::now()) {
+            self.send_out(out);
+        }
     }
 }
 

@@ -9,10 +9,14 @@
 //! touch keyboard's characters) goes as UTF-8. On iOS, the field rectangle lets a tap
 //! confirm focus and keeps the field visible above the keyboard.
 
+mod chosen;
+mod clearing;
 #[cfg(any(target_os = "ios", test))]
 mod ios;
 #[cfg(any(target_os = "ios", test))]
 pub(crate) use ios::KeyboardPan;
+
+pub(super) use clearing::Out;
 
 use std::ffi::CStr;
 use std::time::{Duration, Instant};
@@ -65,6 +69,16 @@ pub fn props(notice: &TextInputNotice) -> Props {
     }
 }
 
+/// What a field is for, over Apple TV's keyboard, which covers the page. The host tells the kind
+/// of a field only: one for a name is plain text.
+fn title(props: Props) -> Option<&'static str> {
+    match props.kind {
+        SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN => Some(crate::strings::tr("Password")),
+        SDL_TEXTINPUT_TYPE_TEXT_EMAIL => Some(crate::strings::tr("Email")),
+        _ => None,
+    }
+}
+
 /// What `tvos-remote-keys.patch` puts in the raw code of the Siri Remote's buttons. What tvOS's
 /// keyboard types comes from the same keyboard, with none.
 pub(super) const REMOTE_BUTTON: u16 = 2;
@@ -80,20 +94,25 @@ pub fn is_tv_typing(raw: u16, active: bool) -> bool {
 pub enum Typed {
     /// This Windows key goes to the PC, down and up.
     Key(u16),
+    /// Delete in a password field that shows nothing: all of the password on the PC goes.
+    Clear,
     /// The keyboard closes.
     Close,
     Nothing,
 }
 
 /// tvOS's keyboard sends its characters as text; only Delete and Done are keys. The remote's own
-/// buttons are the keyboard's then.
-pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
+/// buttons are the keyboard's then. Once it is no longer `active`, only Done still counts: another
+/// field may have the focus.
+pub fn typed(key: SDL_Scancode, down: bool, raw: u16, active: bool) -> Typed {
     const BACKSPACE: u16 = 0x08;
     const ENTER: u16 = 0x0D;
     match key {
         _ if !down => Typed::Nothing,
         SDL_SCANCODE_ESCAPE => Typed::Close,
-        SDL_SCANCODE_BACKSPACE if raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
+        SDL_SCANCODE_BACKSPACE if active && raw != REMOTE_BUTTON => Typed::Key(BACKSPACE),
+        // `tvos-keyboard-text.patch` sends it for an empty password field only.
+        SDL_SCANCODE_DELETE if active && raw != REMOTE_BUTTON => Typed::Clear,
         SDL_SCANCODE_RETURN if raw != REMOTE_BUTTON => Typed::Key(ENTER),
         _ => Typed::Nothing,
     }
@@ -103,9 +122,13 @@ pub fn typed(key: SDL_Scancode, down: bool, raw: u16) -> Typed {
 const TV_TEXT: u16 = 512;
 
 /// What tvOS's keyboard shows as already typed: the text before the PC's cursor, as Delete takes
-/// from there. Nothing for selected text, which the first letter replaces.
+/// from there. Nothing for selected text, which the first letter replaces, and never a password,
+/// whatever the host sends.
 fn typed_before(notice: &TextInputNotice) -> String {
     use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    if notice.sensitive || notice.input_type == InputType::Password {
+        return String::new();
+    }
     let (start, end) = (notice.selection_start, notice.selection_end);
     if start == SELECTION_UNKNOWN || end == SELECTION_UNKNOWN {
         return notice.text.clone();
@@ -161,8 +184,26 @@ pub struct TextField {
     at_desk: bool,
     /// The field no keyboard opened for by itself: its element id, 0 when unknown.
     refused: Option<u32>,
+    /// Apple TV: what the player chose with the remote as the mouse, until its keyboard opens.
+    chosen: Option<chosen::Chosen>,
+    /// The field that has the focus on the PC, also where no keyboard opened.
+    host: Option<chosen::HostField>,
     /// Apple TV: the keyboard was seen up since it was started.
     seen: bool,
+    /// Apple TV: the field the keyboard was started for, as [`Self::element`].
+    opened_for: u32,
+    /// Apple TV: when the last keyboard began to leave the screen.
+    leaving: Option<Instant>,
+    /// Apple TV: the player left the keyboard with the focus in another field already.
+    next: bool,
+    /// Apple TV: a password is being cleared on the PC.
+    clearing: Option<clearing::Clearing>,
+    /// Apple TV: what goes to the PC in portions because of that, in order.
+    out: std::collections::VecDeque<Out>,
+    /// Apple TV: when the keyboard closed in the field it was for. Its Done may still arrive.
+    closed: Option<Instant>,
+    /// When the system's keyboard last typed or deleted something, until its Done.
+    typed: Option<Instant>,
     /// iPhone Duo: when the host lowered the field the keyboard is still up for.
     lowered: Option<(Props, Instant)>,
     #[cfg(any(target_os = "ios", test))]
@@ -206,6 +247,16 @@ impl Closing {
     }
 }
 
+/// How long tvOS's keyboard takes to leave the screen. Asked for another one before that, tvOS gives
+/// the field the focus and shows nothing, and the remote types on a keyboard that is not there.
+const TV_LEAVES: Duration = Duration::from_millis(1000);
+
+/// How long after the keyboard closed its Done may still arrive. Back sends none.
+const DONE_ARRIVES: Duration = Duration::from_millis(500);
+
+/// How long after something was typed the PC's focus moves because of it.
+const MOVES_ON: Duration = Duration::from_millis(1000);
+
 /// How long after it was asked to open iPhone Duo's keyboard should be up, and how often to ask again.
 const UP: (Duration, u8) = (Duration::from_millis(900), 2);
 
@@ -220,7 +271,8 @@ const REFOCUS: Duration = Duration::from_millis(1200);
 
 impl TextField {
     /// The Siri Remote is a mouse for the whole enabled session, including while
-    /// an overlay pauses capture. A manual keyboard can still follow field changes.
+    /// an overlay pauses capture. A manual keyboard can still follow field changes, and one opens
+    /// for a field the remote just clicked ([`chosen`]).
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice_from_host(
         &mut self,
@@ -228,9 +280,16 @@ impl TextField {
         playing: bool,
         remote_pointer: bool,
     ) {
+        self.clearing_follows(notice);
+        let chosen = self.is_chosen(notice);
         if remote_pointer && self.focused.is_none() && notice.kind != NoticeKind::Lower {
-            self.refused = Some(notice.element);
-            return;
+            if !chosen {
+                self.refused = Some(notice.element);
+                // A keyboard opened by hand later is for this field.
+                self.element = notice.element;
+                return;
+            }
+            self.accept();
         }
         self.notice(notice, playing);
     }
@@ -238,12 +297,17 @@ impl TextField {
     /// `playing`: a controller is in use for the game, see [`Self::keeps_closed`].
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice(&mut self, notice: &TextInputNotice, playing: bool) {
+        self.clearing_follows(notice);
         let other = notice.element != 0 && notice.element != self.element;
         if self.away && notice.kind == NoticeKind::Update && !other {
             return;
         }
         self.away = false;
         self.element = notice.element;
+        // The boxes of a code: typing in one moves on to the next, which the keyboard is for then.
+        if other && self.started.is_some() && self.typed.is_some_and(|at| at.elapsed() < MOVES_ON) {
+            self.opened_for = self.element;
+        }
         if self.keeps_closed(notice, playing) {
             return;
         }
@@ -273,6 +337,14 @@ impl TextField {
     pub fn used(&mut self, by_hand: bool, key: bool) {
         if !(key && self.started.is_some()) {
             self.at_desk = !by_hand;
+            if key && !by_hand {
+                self.forget_chosen();
+                // Apple TV: the next field's keyboard would cover what is typed.
+                if self.next_waits() {
+                    self.focused = None;
+                    self.refused = Some(self.element);
+                }
+            }
         }
     }
 
@@ -367,7 +439,19 @@ impl TextField {
             let wanted = self
                 .wanted(menu_visible, SDL_HasScreenKeyboardSupport())
                 .or_else(|| self.held(menu_visible));
-            if wanted == self.started {
+            if wanted == self.started && !self.next {
+                return;
+            }
+            if cfg!(target_os = "tvos") && self.leaves_first(Instant::now()) {
+                if !SDL_StopTextInput(window) {
+                    eprintln!(
+                        "nightjar: text field: could not stop text input: {}",
+                        sdl_error()
+                    );
+                }
+                return;
+            }
+            if cfg!(target_os = "tvos") && self.leaving.is_some_and(|at| at.elapsed() < TV_LEAVES) {
                 return;
             }
             if self.closing.as_mut().is_some_and(|closing| {
@@ -418,11 +502,14 @@ impl TextField {
                 // A stale egui caret would make UIKit shift the entire view a second time.
                 SDL_SetTextInputArea(window, std::ptr::null(), 0);
             }
-            if cfg!(target_os = "tvos")
-                && let Ok(text) = std::ffi::CString::new(self.text.as_str())
-            {
-                // `tvos-keyboard-text.patch` reads it.
-                SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+            if cfg!(target_os = "tvos") {
+                // `tvos-keyboard-text.patch` reads both.
+                if let Ok(text) = std::ffi::CString::new(self.text.as_str()) {
+                    SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
+                }
+                if let Some(Ok(title)) = title(props).map(std::ffi::CString::new) {
+                    SDL_SetStringProperty(id, c"nightjar.textinput.title".as_ptr(), title.as_ptr());
+                }
             }
             let started = SDL_StartTextInputWithProperties(window, id);
             SDL_DestroyProperties(id);
@@ -430,6 +517,9 @@ impl TextField {
                 self.started = Some(props);
                 self.key_typed = false;
                 self.seen = false;
+                self.closed = None;
+                self.typed = None;
+                self.opened_for = self.element;
                 if crate::ios_bridge::known_foldable() {
                     let tries = self.opened.map_or(0, |(_, tries)| tries);
                     self.opened = Some((Instant::now(), tries));
@@ -448,14 +538,43 @@ impl TextField {
         self.started.is_some()
     }
 
+    /// Apple TV: whether a field has the focus and its keyboard opens as soon as the last is gone.
+    pub(super) fn next_waits(&self) -> bool {
+        self.focused.is_some()
+            && self.started.is_none()
+            && self.leaving.is_some_and(|at| at.elapsed() < TV_LEAVES)
+    }
+
+    /// Apple TV: whether a keyboard has to close now, before anything else. The next one waits
+    /// [`TV_LEAVES`] from here.
+    fn leaves_first(&mut self, now: Instant) -> bool {
+        self.next = false;
+        let up = self.started.take().is_some();
+        if up {
+            self.leaving = Some(now);
+        }
+        up
+    }
+
     /// tvOS closes its keyboard at Back and Done without a word to SDL: once it was up and SDL's
-    /// field is no longer `editing`, the player is done with it.
+    /// field is no longer `editing`, the player is done with it. Not with the next field, where the
+    /// PC told of that one first.
     #[cfg_attr(not(target_os = "tvos"), allow(dead_code))]
     pub fn left(&mut self, editing: bool) {
         if editing {
             self.seen = true;
         } else if std::mem::take(&mut self.seen) {
-            self.put_away();
+            if self.focused.is_some() && self.element != self.opened_for {
+                self.next = true;
+            } else {
+                // Its Done may have arrived already.
+                let (clearing, chosen) = (self.clearing.take(), self.chosen.take());
+                let out = std::mem::take(&mut self.out);
+                self.put_away();
+                self.chosen = chosen;
+                self.closed = Some(Instant::now());
+                (self.clearing, self.out) = (clearing, out);
+            }
         }
     }
 
@@ -506,6 +625,10 @@ impl TextField {
         self.dismiss_ios();
         self.closing = None;
         self.opened = None;
+        self.next = false;
+        self.drop_clearing();
+        self.closed = None;
+        self.forget_chosen();
         self.away = true;
     }
 
@@ -525,8 +648,32 @@ impl TextField {
     /// and only text no key typed already.
     pub fn text<'a>(&mut self, text: &'a str) -> Option<&'a str> {
         let echo = std::mem::take(&mut self.key_typed);
-        (self.started.is_some() && !echo && !text.is_empty() && !text.chars().any(char::is_control))
-            .then_some(text)
+        let goes = self.started.is_some()
+            && !echo
+            && !text.is_empty()
+            && !text.chars().any(char::is_control);
+        if goes {
+            self.typed = Some(Instant::now());
+            // What is typed is in this field now, so Delete and Done are for it too.
+            self.opened_for = self.element;
+        }
+        goes.then_some(text)
+    }
+
+    /// Whether `key` of tvOS's keyboard goes to the PC: only in the field that keyboard was for.
+    /// Done also just after the keyboard closed.
+    pub fn takes_key(&mut self, key: u16, now: Instant) -> bool {
+        let here =
+            self.started.is_some() && self.focused.is_some() && self.element == self.opened_for;
+        if key != clearing::ENTER {
+            if here {
+                self.typed = Some(now);
+            }
+            return here;
+        }
+        self.typed = None;
+        let closed = self.closed.take();
+        here || closed.is_some_and(|at| now.duration_since(at) < DONE_ARRIVES)
     }
 }
 
@@ -859,6 +1006,15 @@ mod tests {
         field.notice(&notice(NoticeKind::Lower, InputType::Search), false);
         assert!(field.text.is_empty());
 
+        let mut secret = raise.clone();
+        secret.sensitive = true;
+        field.notice(&secret, false);
+        assert!(field.text.is_empty(), "sensitive");
+        secret.sensitive = false;
+        secret.input_type = InputType::Password;
+        field.notice(&secret, false);
+        assert!(field.text.is_empty(), "a password");
+
         let asked = request(true, true, &HostCapabilities::UNKNOWN);
         assert!(asked.surrounding_text && asked.max_text > 0 && asked.element_ids);
         let asked = request(true, false, &HostCapabilities::UNKNOWN);
@@ -870,6 +1026,7 @@ mod tests {
         for (key, down, raw, does) in [
             (SDL_SCANCODE_BACKSPACE, true, 0, Typed::Key(0x08)),
             (SDL_SCANCODE_BACKSPACE, false, 0, Typed::Nothing),
+            (SDL_SCANCODE_DELETE, true, 0, Typed::Clear),
             (SDL_SCANCODE_RETURN, true, 0, Typed::Key(0x0D)),
             (SDL_SCANCODE_RETURN, true, REMOTE_BUTTON, Typed::Nothing),
             (SDL_SCANCODE_LEFT, true, REMOTE_BUTTON, Typed::Nothing),
@@ -877,7 +1034,7 @@ mod tests {
             (SDL_SCANCODE_ESCAPE, true, REMOTE_BUTTON, Typed::Close),
             (SDL_SCANCODE_ESCAPE, false, REMOTE_BUTTON, Typed::Nothing),
         ] {
-            assert_eq!(typed(key, down, raw), does, "{} {down} {raw}", key.0);
+            assert_eq!(typed(key, down, raw, true), does, "{} {down} {raw}", key.0);
         }
     }
 
@@ -887,7 +1044,10 @@ mod tests {
         assert!(is_tv_typing(REMOTE_BUTTON, true));
         assert!(!is_tv_typing(REMOTE_BUTTON, false));
         assert!(!is_tv_typing(crate::stream::remote_keys::SWIPE, false));
-        assert_eq!(typed(SDL_SCANCODE_RETURN, true, 0), Typed::Key(0x0D));
+        let after = |key| typed(key, true, 0, false);
+        assert_eq!(after(SDL_SCANCODE_RETURN), Typed::Key(0x0D));
+        assert_eq!(after(SDL_SCANCODE_BACKSPACE), Typed::Nothing);
+        assert_eq!(after(SDL_SCANCODE_DELETE), Typed::Nothing);
     }
 
     #[test]
@@ -942,7 +1102,7 @@ mod tests {
         };
         let mut field = TextField::default();
         field.notice(&in_element(NoticeKind::Raise, InputType::Text, 5), false);
-        field.started = field.focused;
+        (field.started, field.opened_for) = (field.focused, field.element);
         field.left(true);
         field.left(false);
         field.notice(&in_element(NoticeKind::Update, InputType::Text, 5), false);
@@ -952,6 +1112,118 @@ mod tests {
             false,
         );
         assert!(field.is_focused(), "the next one");
+    }
+
+    #[test]
+    fn a_password_and_an_address_are_named_over_the_keyboard() {
+        let title = |kind| title(props(&notice(NoticeKind::Raise, kind)));
+        assert_eq!(title(InputType::Password), Some("Password"));
+        assert_eq!(title(InputType::Email), Some("Email"));
+        assert_eq!(title(InputType::Text), None);
+    }
+
+    /// The same with the PC faster than tvOS: its keyboard still counts as up as the password has
+    /// the focus.
+    #[test]
+    fn a_keyboard_left_after_the_next_field_had_the_focus_opens_again() {
+        let in_element = |kind, element| TextInputNotice {
+            element,
+            ..notice(kind, InputType::Text)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, 5), false);
+        (field.started, field.opened_for) = (field.focused, 5);
+        field.left(true);
+        field.notice(&in_element(NoticeKind::Update, 7), false);
+        field.left(false);
+        assert!(
+            field.is_focused() && field.next,
+            "the next field is not left"
+        );
+        let now = Instant::now();
+        assert!(!field.next_waits());
+        assert!(field.leaves_first(now), "the last keyboard goes first");
+        assert!(field.next_waits(), "no Enter for the page now");
+        assert!(!field.leaves_first(now + TV_LEAVES), "once");
+        assert_eq!((field.leaving, field.started), (Some(now), None));
+        // Left in the field it was opened for, it stays closed.
+        (field.started, field.opened_for) = (field.focused, 7);
+        field.left(true);
+        field.left(false);
+        assert!(!field.is_focused() && !field.next);
+    }
+
+    /// The keyboard is up in field 5.
+    fn up() -> (TextField, impl Fn(NoticeKind, u32) -> TextInputNotice) {
+        let in_element = |kind, element| TextInputNotice {
+            element,
+            ..notice(kind, InputType::Text)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, 5), false);
+        (field.started, field.opened_for) = (field.focused, 5);
+        field.left(true);
+        (field, in_element)
+    }
+
+    #[test]
+    fn delete_and_done_stay_in_the_field_the_keyboard_was_for() {
+        const BACKSPACE: u16 = 0x08;
+        const ENTER: u16 = 0x0D;
+        let now = Instant::now();
+        let (mut field, _) = up();
+        assert!(field.takes_key(BACKSPACE, now) && field.takes_key(ENTER, now));
+        for (kind, element) in [(NoticeKind::Lower, 5), (NoticeKind::Update, 7)] {
+            for key in [BACKSPACE, ENTER] {
+                let (mut field, in_element) = up();
+                field.notice(&in_element(kind, element), false);
+                assert!(!field.takes_key(key, now), "{kind:?} {key:#x}, still up");
+                let (mut field, in_element) = up();
+                field.left(false);
+                field.notice(&in_element(kind, element), false);
+                assert!(!field.takes_key(key, now), "{kind:?} {key:#x}, closed");
+            }
+        }
+        // tvOS closes the keyboard before its Done arrives.
+        let (mut field, in_element) = up();
+        field.left(false);
+        field.notice(&in_element(NoticeKind::Update, 5), false);
+        assert!(!field.takes_key(BACKSPACE, Instant::now()));
+        assert!(field.takes_key(ENTER, Instant::now()));
+        assert!(!field.takes_key(ENTER, Instant::now()), "once");
+        let (mut field, _) = up();
+        field.left(false);
+        assert!(!field.takes_key(ENTER, Instant::now() + DONE_ARRIVES));
+    }
+
+    /// A code with a box for each digit: the page moves the focus while the keyboard stays up.
+    #[test]
+    fn delete_and_done_follow_what_is_typed() {
+        const ENTER: u16 = 0x0D;
+        let (mut field, in_element) = up();
+        assert!(field.text("1").is_some());
+        field.notice(&in_element(NoticeKind::Update, 6), false);
+        assert!(field.takes_key(0x08, Instant::now()), "moved by typing");
+        assert!(field.takes_key(ENTER, Instant::now()));
+        // Done moves on too: the next field is not the one it was for.
+        field.notice(&in_element(NoticeKind::Update, 7), false);
+        assert!(!field.takes_key(ENTER, Instant::now()));
+        assert!(field.text("2").is_some());
+        assert!(field.takes_key(ENTER, Instant::now()), "typed there");
+    }
+
+    #[test]
+    fn a_paired_keyboard_keeps_the_next_fields_keyboard_closed() {
+        for by_hand in [false, true] {
+            let (mut field, in_element) = up();
+            field.notice(&in_element(NoticeKind::Update, 7), false);
+            field.left(false);
+            assert!(field.leaves_first(Instant::now()) && field.next_waits());
+            field.used(by_hand, true);
+            assert_eq!(field.wanted(false, true).is_some(), by_hand);
+            field.notice(&in_element(NoticeKind::Update, 7), false);
+            assert_eq!(field.is_focused(), by_hand, "nor later");
+        }
     }
 
     #[test]

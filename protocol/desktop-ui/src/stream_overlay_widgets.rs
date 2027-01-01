@@ -329,6 +329,7 @@ fn scrubbed(
     let response = draw(ui, &mut at, steps);
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(tr("Bitrate")));
+    crate::ui::name_field(ui, response.id, en("Bitrate"));
     if focus_first && enabled {
         response.request_focus();
     }
@@ -624,6 +625,31 @@ mod tests {
         );
         assert_eq!(position(5_500), 9.5, "between steps");
         assert_eq!(kbps(9.5), 5_500, "a typed value off the steps is kept");
+    }
+
+    #[test]
+    fn the_typed_number_is_called_bitrate() {
+        let ctx = egui::Context::default();
+        let mut value = 20_000;
+        // Tab to the slider, then to its number, which is edited from the next frame on.
+        for tab in [false, true, true, false, false] {
+            let mut input = egui::RawInput::default();
+            if tab {
+                input.events.push(egui::Event::Key {
+                    key: egui::Key::Tab,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut output = ctx.run_ui(input, |ui| {
+                bitrate_slider_bar(ui, &mut value, true);
+            });
+            output.textures_delta.clear();
+        }
+        assert!(ctx.text_edit_focused(), "the number is edited");
+        assert_eq!(crate::ui::field_name(&ctx).as_deref(), Some("Bitrate"));
     }
 
     #[test]

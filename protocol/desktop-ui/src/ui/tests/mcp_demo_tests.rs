@@ -89,12 +89,13 @@ fn render_hud_frame(
 }
 
 fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
-    const WIDTH: usize = 1280;
-    const HEIGHT: usize = 720;
-    const SCALE: f32 = 1.5;
-    let size = Vec2::new(WIDTH as f32, HEIGHT as f32);
-
-    for (theme_name, theme) in [("dark", Theme::Dark), ("light", Theme::Light)] {
+    // A whole window, and one so narrow that the badge's buttons stand below its words.
+    let (whole, narrow) = (Vec2::new(1280.0, 720.0), Vec2::new(412.0, 398.0));
+    for (window, size, scale, theme_name, theme) in [
+        ("desktop", whole, 1.5, "dark", Theme::Dark),
+        ("desktop", whole, 1.5, "light", Theme::Light),
+        ("narrow", narrow, 2.0, "dark", Theme::Dark),
+    ] {
         let look = crate::theme::Look::of(theme, false, false);
         crate::theme::own_look(look);
         crate::strings::set(Lang::En);
@@ -134,7 +135,7 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
             .expect("wait_for_visual_change allowed");
 
         let texture = crate::ui::demo::video_still(&ctx);
-        let mut canvas = Canvas::new(WIDTH * 3 / 2, HEIGHT * 3 / 2);
+        let mut canvas = Canvas::new((size.x * scale) as usize, (size.y * scale) as usize);
 
         let mut feed_open = true;
         let active_hud = guard.hud_snapshot(4_000);
@@ -146,13 +147,13 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
             &active_hud,
             &mut feed_open,
             4.0,
-            SCALE,
+            scale,
         );
         canvas.update_textures(&delta);
         delta.clear();
-        canvas.paint(&primitives, SCALE);
+        canvas.paint(&primitives, scale);
         if let Some(dir) = out_root {
-            canvas.save(&dir.join(format!("desktop-mcp-active-{theme_name}.png")));
+            canvas.save(&dir.join(format!("{window}-mcp-active-{theme_name}.png")));
         }
 
         let _ = guard.note_human_input(4_500);
@@ -167,13 +168,13 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
             &paused_hud,
             &mut feed_open,
             4.5,
-            SCALE,
+            scale,
         );
         canvas.update_textures(&delta);
         delta.clear();
-        canvas.paint(&primitives, SCALE);
+        canvas.paint(&primitives, scale);
         if let Some(dir) = out_root {
-            canvas.save(&dir.join(format!("desktop-mcp-paused-{theme_name}.png")));
+            canvas.save(&dir.join(format!("{window}-mcp-paused-{theme_name}.png")));
         }
     }
 }

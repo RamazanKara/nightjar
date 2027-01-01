@@ -398,6 +398,7 @@ fn slider_along<N: egui::emath::Numeric>(
             ui.spacing_mut().interact_size.x = boxed;
         }
         let typed = step_value(ui, value, range, step, field);
+        crate::ui::slider_field(ui, slid.id, typed.id);
         let along = rail_position(value.to_f64(), low, high, ratios);
         let thumb = paint_rail(ui, &slid, along);
         let stepped_at = slid.id.with("stepped-at");

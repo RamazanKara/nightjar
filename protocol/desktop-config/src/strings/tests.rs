@@ -553,6 +553,7 @@ const SAME_IN_ENGLISH: &[&str] = &[
     "Direct",
     "{} minutes",
     "Passphrase",
+    "Password",
     "Home",
     "Upscaling",
     "Folder",

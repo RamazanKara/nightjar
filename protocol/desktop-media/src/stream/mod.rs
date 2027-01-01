@@ -1204,6 +1204,7 @@ impl Streaming {
                 crate::ios_bridge::text_field_editing(crate::ios_bridge::uikit_window(window));
             self.text_field.left(editing);
         }
+        self.clear_password_on();
         self.text_field.apply(window, self.menu_visible);
         #[cfg(target_os = "ios")]
         {
@@ -1221,6 +1222,9 @@ impl Streaming {
     /// What the player used last, see [`text_field::TextField::used`].
     pub fn note_hand(&mut self, by_hand: bool, key: bool) {
         self.text_field.used(by_hand, key);
+        if key && !by_hand {
+            self.remote_keys.start_over();
+        }
     }
 
     /// Whether the host currently reports a focused text field that the user has not dismissed.
