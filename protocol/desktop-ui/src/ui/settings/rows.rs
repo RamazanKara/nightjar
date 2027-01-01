@@ -375,8 +375,6 @@ pub(in crate::ui) fn value_text_for(
         "audio_haptics_intensity" => format!("{}%", s.audio_haptics_intensity),
         "ui_sounds" => if s.ui_sounds { tr("On") } else { tr("Off") }.to_owned(),
         "work_shortcut_mode" => tr(s.work_shortcut_mode.label()).to_owned(),
-        "mcp_human_takeover_cooldown_ms" => trf("{} ms", &[&s.mcp_human_takeover_cooldown_ms]),
-        "mcp_max_actions_per_sec" => format!("{}", s.mcp_max_actions_per_sec),
         // The rest are switches.
         _ => match s.bool_field(key) {
             Some(true) => tr("On").to_owned(),
@@ -388,7 +386,7 @@ pub(in crate::ui) fn value_text_for(
 
 /// The main rows of each section, as `client/app/src/main/res/values/settings_tiers.xml` lists them
 /// by Android preference key, in Android section order. A test keeps the two equal.
-pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
+pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT - 1] = [
     (
         "essentials",
         &[
@@ -655,7 +653,8 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
 /// Main rows Android has no match for: the desktop's window (and the Mac's Restart now under it
 /// after a change to or from Own Space), the graphics card and renderer beside Android's own
 /// Advanced main rows, and the two of Nightjar Root, which is there for them.
-pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
+pub(in crate::ui) const DESKTOP_MAIN: [&str; 8] = [
+    "mcp_allow_requests",
     "siri_remote_use",
     "window_mode",
     "restart_nightjar",
@@ -1726,39 +1725,18 @@ mod tests {
                 customized: None,
             };
             // Three non-main rows: default, then customized (pinned), then default.
-            assert!(!main_row("mcp_computer_use_enabled"));
-            assert!(!main_row("mcp_require_session_approval"));
-            assert!(!main_row("mcp_human_takeover_cooldown_ms"));
+            assert!(!main_row("first_non_main"));
+            assert!(!main_row("pinned_non_main"));
+            assert!(!main_row("last_non_main"));
 
-            assert!(rows.shows(
-                ui,
-                "mcp_computer_use_enabled",
-                "Enable MCP computer use",
-                "",
-                false,
-                false,
-            ));
-            assert!(rows.shows(
-                ui,
-                "mcp_require_session_approval",
-                "Require session approval",
-                "",
-                false,
-                true,
-            ));
+            assert!(rows.shows(ui, "first_non_main", "First choice", "", false, false,));
+            assert!(rows.shows(ui, "pinned_non_main", "Pinned choice", "", false, true,));
             assert_eq!(
                 rows.mains, 0,
                 "pinned row must not masquerade as a main row"
             );
             assert!(
-                rows.shows(
-                    ui,
-                    "mcp_human_takeover_cooldown_ms",
-                    "Human takeover cooldown",
-                    "",
-                    false,
-                    false,
-                ),
+                rows.shows(ui, "last_non_main", "Last choice", "", false, false,),
                 "later default row must stay visible when no structural main rows exist"
             );
             assert!(rows.fold_at.is_none(), "no fold button should be created");

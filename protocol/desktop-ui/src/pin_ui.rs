@@ -104,6 +104,7 @@ enum Done {
 pub struct PinLock {
     pub store: Arc<dyn PinStoreBackend>,
     gate: PinGate,
+    on_raise: Option<Box<dyn Fn() + Send + Sync>>,
     pad: Option<Pad>,
     /// The settings page is open (after its PIN was given, while the window stayed in view).
     page: bool,
@@ -262,6 +263,7 @@ impl PinLock {
         let mut lock = Self {
             store,
             gate,
+            on_raise: None,
             pad: None,
             page: false,
             focus_page: false,
@@ -272,10 +274,26 @@ impl PinLock {
         lock
     }
 
+    /// Notify the bridge before a PIN screen can hide its access notice, even
+    /// when a lock is already up at startup or the listener was restarted.
+    pub fn on_raise(&mut self, notify: impl Fn() + Send + Sync + 'static) {
+        self.on_raise = Some(Box::new(notify));
+        if self.up() {
+            self.raising();
+        }
+    }
+
+    fn raising(&self) {
+        if let Some(notify) = &self.on_raise {
+            notify();
+        }
+    }
+
     fn lock_app_if_needed(&mut self) {
         if self.gate.needs_pin_for_app(self.store.as_ref())
             && !matches!(self.pad.as_ref().map(|p| &p.purpose), Some(Purpose::App))
         {
+            self.raising();
             self.page = false;
             self.pad = Some(Pad::new(Purpose::App, self.store.as_ref()));
         }
@@ -352,6 +370,7 @@ impl PinLock {
     /// screen asks already, and unlocking the app lets the start go on.
     pub fn ask_for_stream(&mut self, key: &str, pc: &str) {
         if !self.app_locked() {
+            self.raising();
             self.pad = Some(Pad::new(
                 Purpose::Stream {
                     key: key.to_owned(),
@@ -364,6 +383,7 @@ impl PinLock {
 
     /// The settings row: the page, after the PIN when one is set.
     pub fn open_settings(&mut self) {
+        self.raising();
         self.notice = None;
         if self.store.has_pin() {
             self.pad = Some(Pad::new(Purpose::Verify(After::Open), self.store.as_ref()));

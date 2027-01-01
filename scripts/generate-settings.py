@@ -360,6 +360,7 @@ def render_desktop_defaults_rs(cat):
         "/// Generated default values for [`Settings`].",
         "pub(super) fn default_settings() -> Settings {",
         "    Settings {",
+        "        assistant_safety: Default::default(),",
     ])
     for s in desktop:
         lines.append(f"        {s['key']}: {s['default_expr']},")

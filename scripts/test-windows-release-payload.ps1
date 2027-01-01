@@ -33,7 +33,7 @@ try {
             TimeStamperCertificate = 'timestamp'
         }
         $targets = @(Get-UnsignedBinaries $root $arch)
-        $count = if ($arch -eq 'arm64') { 8 } else { 10 }
+        $count = if ($arch -eq 'arm64') { 9 } else { 11 }
         $enabled = $env:RUBYLIGHT_NETWORK_SDKS -eq '1' -or ($arch -eq 'x86_64' -and $env:RUBYLIGHT_NETWORK_X64 -eq '1')
         if ($enabled) {
             foreach ($name in 'rltsnet.dll', 'libzt-shared.dll') {
@@ -59,7 +59,7 @@ try {
             }
         }
         if ($targets.Count -ne $count -or $signedName -in $targets -or
-            'nightjar.exe' -notin $targets -or 'avcodec-63.dll' -notin $targets -or 'avutil-61.dll' -notin $targets) {
+            'nightjar.exe' -notin $targets -or 'assistant/rubylight-mcp.exe' -notin $targets -or 'avcodec-63.dll' -notin $targets -or 'avutil-61.dll' -notin $targets) {
             throw "Unexpected signing targets for $arch - $targets"
         }
         Assert-Signed $signedName 'ours'

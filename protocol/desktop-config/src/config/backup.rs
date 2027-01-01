@@ -66,7 +66,11 @@ struct Sections {
 
 /// What lets an AI assistant in, and lets it act without asking. Each is this device's to say, so a
 /// backup never says it: a restore leaves all three as they are here, on a new device off and asking.
-const ASSISTANT_KEYS: [&str; 3] = [
+const ASSISTANT_KEYS: [&str; 7] = [
+    "mcp_allow_requests",
+    "assistant_safety",
+    "mcp_max_actions_per_sec",
+    "mcp_human_takeover_cooldown_ms",
     "mcp_troubleshooting_enabled",
     "mcp_computer_use_enabled",
     "mcp_require_session_approval",
@@ -79,6 +83,15 @@ fn without_assistants(value: &mut Value) -> bool {
         Value::Object(fields) => {
             let mut open = false;
             for key in ASSISTANT_KEYS {
+                if matches!(
+                    key,
+                    "assistant_safety"
+                        | "mcp_max_actions_per_sec"
+                        | "mcp_human_takeover_cooldown_ms"
+                ) {
+                    fields.remove(key);
+                    continue;
+                }
                 let safe = key == "mcp_require_session_approval";
                 open |= fields
                     .remove(key)
@@ -281,7 +294,7 @@ impl Contents {
     /// The backup's device let AI assistants in, and this one with the settings `here` does not and
     /// will not: the player is told.
     pub fn assistants(&self, here: &Settings) -> bool {
-        self.assistants && !here.mcp_troubleshooting_enabled && !here.mcp_computer_use_enabled
+        self.assistants && !here.mcp_allow_requests
     }
 
     /// The PCs a restore brings, without entries that can't be read.
@@ -759,7 +772,7 @@ mod tests {
     /// The question before a restore speaks of settings, not of other programs using the PCs.
     #[test]
     fn a_restore_leaves_computer_use_as_it_is_on_this_device() {
-        let [reads, enabled, asks] = ASSISTANT_KEYS;
+        let [_, _, _, _, reads, enabled, asks] = ASSISTANT_KEYS;
         let old = Folder::new("computer-use-from");
         for (here, theirs) in [
             (r#"{"fps":60}"#.to_owned(), (true, false)),
@@ -833,7 +846,7 @@ mod tests {
         let old = Folder::new("assistants-old");
         old.put(
             "settings.json",
-            r#"{"fps":90,"mcp_troubleshooting_enabled":true,"mcp_computer_use_enabled":true,"mcp_require_session_approval":false,"mcp_max_actions_per_sec":5}"#,
+            r#"{"fps":90,"mcp_allow_requests":true,"assistant_safety":{"rate":7},"mcp_troubleshooting_enabled":true,"mcp_computer_use_enabled":true,"mcp_require_session_approval":false,"mcp_max_actions_per_sec":5}"#,
         );
         old.put(
             HOSTS,
@@ -844,14 +857,11 @@ mod tests {
         let mut here = Settings::default();
         assert!(contents.assistants(&here), "the player is told");
         // What this device allowed itself stays, so nothing comes back off.
-        here.mcp_computer_use_enabled = true;
+        here.mcp_allow_requests = true;
         assert!(!contents.assistants(&here));
         contents.stage(&new.0, false).unwrap();
         apply_pending(&new.0).unwrap();
-        assert_eq!(
-            new.json("settings.json"),
-            serde_json::json!({"fps": 90, "mcp_max_actions_per_sec": 5})
-        );
+        assert_eq!(new.json("settings.json"), serde_json::json!({"fps": 90}));
         assert_eq!(
             new.json(HOSTS)[0]["settings"],
             serde_json::json!({"fps": 120})
@@ -863,8 +873,8 @@ mod tests {
         );
         let settings: crate::config::Settings =
             serde_json::from_value(new.json("settings.json")).unwrap();
-        assert!(!settings.mcp_troubleshooting_enabled && !settings.mcp_computer_use_enabled);
-        assert!(settings.mcp_require_session_approval);
+        assert!(!settings.mcp_allow_requests);
+        assert!(settings.mcp_guard_config().require_session_approval);
 
         // Switches that were off already are no news.
         old.put(HOSTS, "[]");

@@ -245,3 +245,58 @@ fn the_log_ends_with_the_newest_lines_or_only_the_problems() {
     assert_eq!(log_lines(&text, 2, false), (own[1..].to_vec(), 1));
     assert_eq!(log_lines(&text, 9, true), (vec![own[1].clone()], 1));
 }
+
+#[test]
+fn the_assist_title_tracks_access_instead_of_window_focus() {
+    let assist = allowed();
+    let view = assist.view(None).unwrap();
+    assert_eq!(
+        title(&view, false, false),
+        Some("Nightjar · AI reads measurements")
+    );
+    assert_eq!(title(&view, false, true), None);
+    assist.target_changed();
+    let ended = assist.view(None).unwrap();
+    assert_eq!(title(&ended, false, false), None);
+    assert_eq!(
+        title(&ended, true, false),
+        Some("Nightjar · AI controls the stream")
+    );
+}
+
+#[test]
+fn pin_lock_closes_a_read_in_flight_without_waiting_for_a_view_tick() {
+    let bridge =
+        crate::mcp_bridge::McpBridge::new_for_test(Default::default(), std::sync::Arc::new(|| {}));
+    let assist = bridge.assist();
+    assist.set_enabled(true);
+    let pin = RefCell::new(crate::pin_ui::PinLock::open(
+        &std::env::temp_dir().join(format!("nightjar-assist-empty-{}", std::process::id())),
+    ));
+    bridge.watch_pin(&mut pin.borrow_mut());
+    assist.handle(&token(1), request(), &app).unwrap();
+    let id = pending(assist).unwrap();
+    assist
+        .click(&AssistClick::Allow(id), &Settings::default(), |_| Ok(()))
+        .unwrap();
+    assert!(assist.view(None).unwrap().access.unwrap().grant.is_some());
+    let raise = |call| {
+        pin.borrow_mut().ask_for_stream("key", "Test PC");
+        assert!(pin.borrow().up());
+        app(call)
+    };
+    assert!(assist.handle(&token(1), AssistCall::Live, &raise).is_err());
+    assert!(assist.handle(&token(1), request(), &app).is_err());
+    pin.borrow_mut().drop_stream_question();
+    assist.set_enabled(true);
+    assert!(assist.handle(&token(1), AssistCall::Live, &app).is_err());
+    assert!(
+        assist
+            .view(Some(Instant::now()))
+            .unwrap()
+            .access
+            .unwrap()
+            .grant
+            .is_none()
+    );
+}

@@ -66,22 +66,24 @@ fn rail_entries(f: &Frames) -> Vec<&str> {
     entries.into_iter().map(|e| e.0).collect()
 }
 
-const RAIL_SIMPLE: [&str; 6] = [
+const RAIL_SIMPLE: [&str; 7] = [
     "Quick settings",
     "Controller",
     "Mouse & keyboard",
     "Audio",
     "App",
+    "AI assistant",
     "More settings",
 ];
 /// The list unfolded at the defaults: Debug is listed only on request
 /// (`debug_is_listed_on_request_or_while_a_debug_setting_is_changed`).
-const RAIL_ALL: [&str; 11] = [
+const RAIL_ALL: [&str; 12] = [
     "Quick settings",
     "Controller",
     "Mouse & keyboard",
     "Audio",
     "App",
+    "AI assistant",
     "More settings",
     "Profiles",
     "Video",
@@ -430,33 +432,14 @@ fn per_section_more_fold_is_remembered_and_customized_folded_rows_stay_visible()
         "uncustomized folded rows remain behind More Video settings"
     );
 
-    // Customized MCP rows in Advanced stay surfaced above the fold while uncustomized MCP rows
-    // remain behind "More Expert settings" when Advanced has structural main rows (#422).
+    // The global assistant choice stays on its own page, even when customized.
     let mut adv = fresh_settings(1280.0);
-    adv.l.settings.mcp_computer_use_enabled = true;
-    adv.l.settings.mcp_require_session_approval = false;
-    adv.l.settings_view.section = "Expert";
-    adv.settle();
-    assert!(
-        shows(&adv, "Enable MCP computer use") && shows(&adv, "Require session approval"),
-        "customized rows in Advanced stay surfaced: {:?}",
-        adv.drawn
-    );
-    if let Some(more_adv) = fold_words(&adv) {
-        assert!(more_adv.starts_with("More Expert settings"), "{more_adv}");
-        click_text(&mut adv, &more_adv);
-        assert!(
-            shows(&adv, "Human takeover cooldown") && shows(&adv, "Max agent actions per second"),
-            "expanding More Expert settings reveals the remaining default rows: {:?}",
-            adv.drawn
-        );
-    } else {
-        assert!(
-            shows(&adv, "Human takeover cooldown") && shows(&adv, "Max agent actions per second"),
-            "when Advanced has no structural main rows, later defaults remain visible: {:?}",
-            adv.drawn
-        );
-    }
+    adv.l.settings.mcp_allow_requests = true;
+    in_section(&mut adv, "Expert");
+    assert!(!shows(&adv, "Allow requests"));
+    in_section(&mut adv, "AI assistant");
+    assert!(shows(&adv, "Allow requests"));
+    assert!(fold_words(&adv).is_none());
 }
 
 /// Nothing is out of reach behind the fold: a section opened from elsewhere shows with its entry,
@@ -1344,7 +1327,7 @@ fn the_shared_questions_are_answered_among_the_first_three() {
 #[test]
 fn a_search_draws_each_row_once_best_first() {
     let mut f = settings_with(Settings {
-        mcp_computer_use_enabled: true,
+        mcp_allow_requests: true,
         ..Settings::default()
     });
     f.l.settings_view.query = "judder".into();
@@ -1362,7 +1345,11 @@ fn a_search_draws_each_row_once_best_first() {
         // Custom resolution and Bitrate share their setting with the row above them.
         let twice = ids.len() - once.len() - buttons;
         assert!(twice <= 2, "{query}: {ids:?}");
-        let cards = f.drawn.iter().filter(|t| *t == "Copy MCP config").count();
+        let cards = f
+            .drawn
+            .iter()
+            .filter(|t| *t == "Connect an assistant")
+            .count();
         assert!(cards <= 1, "{query}: {cards} cards");
         assert_eq!(
             f.l.settings_view.found.iter().sum::<usize>(),
@@ -1375,24 +1362,81 @@ fn a_search_draws_each_row_once_best_first() {
     assert_eq!(f.l.settings_view.drawn[0].0, "fps");
 }
 
-/// Nightjar does not ship `rubylight-mcp`, so its card has no command for it to copy.
+/// A missing local helper must not produce a command using another installation.
 #[test]
 fn the_troubleshooting_card_says_which_program_it_needs() {
     let mut f = settings_with(Settings {
-        mcp_troubleshooting_enabled: true,
+        mcp_allow_requests: true,
         ..Settings::default()
     });
+    f.l.mcp_bridge_status = McpBridgeStatus::Ready;
     f.l.settings_view.query = "find stream problems".into();
     f.settle();
-    assert!(
-        shows(
-            &f,
-            "The assistant needs the program rubylight-mcp. It comes with Rubylight’s installer, not with Nightjar."
-        ),
-        "{:?}",
-        f.drawn
-    );
-    assert!(!f.drawn.iter().any(|text| text == "Copy MCP config"));
+    assert!(shows(&f, "Allow requests"), "{:?}", f.drawn);
+    assert!(shows(&f, "Connect an assistant"));
+    assert!(shows(
+        &f,
+        "Nightjar could not find its assistant helper. Repair the installation and try again."
+    ));
+    assert!(!shows(&f, "Codex"));
+}
+
+#[test]
+#[ignore = "renders the desktop assistant page with local test data"]
+fn assistant_settings_screenshots() {
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut f = Frames::new(record("PC", true, false), Reach::Online);
+    let german = std::env::var_os("NIGHTJAR_SHOTS_DE").is_some();
+    if german {
+        crate::strings::set(crate::strings::Lang::De);
+        f.l.settings.language = crate::config::Language::German;
+    }
+    f.native_ppp = 1.5;
+    f.size = vec2(1280.0, 800.0);
+    f.l.settings.mcp_allow_requests = true;
+    f.l.mcp_bridge_status = McpBridgeStatus::Ready;
+    f.ctx.data_mut(|d| {
+        d.insert_temp(
+            Id::unique("local Nightjar assistant helper"),
+            Some(rubylight_native_api::mcp_ipc::setup::Setup {
+                cursor: String::new(),
+                vscode: String::new(),
+                claude_code: String::new(),
+                codex: String::new(),
+                other: String::new(),
+            }),
+        )
+    });
+    f.l.open_settings_section("AI assistant");
+    f.settle();
+    f.shoot(&dir, "real-nightjar");
+    f.l.assist.access = Some(rubylight_native_api::mcp_ipc::assist::AssistSnapshot {
+        enabled: true,
+        connected: true,
+        grant: None,
+        activity: Vec::new(),
+        pending: Some(rubylight_native_api::mcp_ipc::assist::AssistPending {
+            id: "demo".into(),
+            client: if german {
+                "Mein Assistent"
+            } else {
+                "My assistant"
+            }
+            .into(),
+            reason: if german {
+                "Finde heraus, warum der Stream ruckelt."
+            } else {
+                "Find out why the stream stutters."
+            }
+            .into(),
+            remaining_seconds: 260,
+        }),
+    });
+    f.settle();
+    f.shoot(&dir, "real-nightjar-request");
 }
 
 #[test]
@@ -1757,8 +1801,8 @@ fn profiles_sit_above_the_sections_and_open_their_page() {
     let mut f = settings_with(Settings::default());
     // Above the sections of detail, under More settings.
     assert_eq!(
-        rail_entries(&f)[5..8],
-        ["More settings", "Profiles", "Video"],
+        rail_entries(&f)[5..9],
+        ["AI assistant", "More settings", "Profiles", "Video"],
         "{:?}",
         f.drawn
     );
@@ -2940,7 +2984,7 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
 fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
     let mut f = settings_with(Settings::default());
     let dead = [
-        ("mcp", "mcp_computer_use_enabled"),
+        ("mcp", "mcp_allow_requests"),
         ("fractional", "fractional_vsync"),
         ("work shortcut", "work_shortcut_mode"),
         ("radial wheel", "gamepad_radial_wheel"),
@@ -3472,37 +3516,27 @@ fn settings_scope_screenshots() {
 }
 
 #[test]
-fn mcp_computer_use_brings_its_settings_and_its_warning() {
+fn mcp_computer_use_always_requires_a_separate_approval() {
     let mut f = settings_with(Settings::default());
-    open_folds(&mut f);
-    in_section(&mut f, "Expert");
-    assert!(shows(&f, "MCP Computer Use"), "{:?}", f.drawn);
-    assert!(shows(&f, "Enable MCP computer use"), "{:?}", f.drawn);
-    let own = [
+    in_section(&mut f, "AI assistant");
+    assert!(shows(&f, "Allow requests"), "{:?}", f.drawn);
+    assert!(!shows(&f, "Try asking"));
+    f.l.settings.mcp_allow_requests = true;
+    f.l.mcp_bridge_status = McpBridgeStatus::Ready;
+    f.settle();
+    for retired in [
+        "Enable MCP computer use",
         "Require session approval",
         "Human takeover cooldown",
         "Max agent actions per second",
-    ];
-    for label in own {
-        assert!(!shows(&f, label), "{label} does nothing yet: {:?}", f.drawn);
+        "Use spectator virtual display",
+        "Copy MCP config",
+    ] {
+        assert!(!shows(&f, retired), "{retired}: {:?}", f.drawn);
     }
-    // The agent sees and controls the stream's own window: there is no second display to offer.
-    assert!(!shows(&f, "Use spectator virtual display"), "{:?}", f.drawn);
-    assert!(!shows(
-        &f,
-        "Local AI agents can view frames and send input while enabled. Press Ctrl+Alt+Esc to stop immediately."
-    ));
-
-    f.l.settings.mcp_computer_use_enabled = true;
-    f.settle();
-    for label in own {
-        assert!(shows(&f, label), "{label}: {:?}", f.drawn);
-    }
-    assert!(shows(
-        &f,
-        "Local AI agents can view frames and send input while enabled. Press Ctrl+Alt+Esc to stop immediately."
-    ));
-    assert!(!shows(&f, "Not used without Enable MCP computer use"));
+    assert!(shows(&f, "Connect an assistant"));
+    assert!(shows(&f, "Try asking"));
+    assert!(f.l.settings.mcp_guard_config().require_session_approval);
 }
 
 /// An assistant's access is the player's to give: the card appears with the switch, shows who asks
@@ -3516,12 +3550,13 @@ fn an_assistant_gets_access_and_changes_a_setting_only_by_a_click() {
 
     let mut f = settings_with(Settings::default());
     open_folds(&mut f);
-    in_section(&mut f, "Expert");
-    assert!(shows(&f, "Let an AI assistant find stream problems"));
+    in_section(&mut f, "AI assistant");
+    assert!(shows(&f, "Allow requests"));
     assert!(!shows(&f, "No assistant has access now."));
 
-    f.l.settings.mcp_troubleshooting_enabled = true;
+    f.l.settings.mcp_allow_requests = true;
     let mut access = AssistSnapshot {
+        connected: false,
         enabled: true,
         pending: None,
         grant: None,
@@ -3561,6 +3596,7 @@ fn an_assistant_gets_access_and_changes_a_setting_only_by_a_click() {
         times,
     };
     f.l.assist.access = Some(AssistSnapshot {
+        connected: true,
         enabled: true,
         pending: None,
         grant: Some(AssistGrant {
