@@ -245,7 +245,7 @@ mod tests {
     /// The curtain over a white frame for a few frames at 1280×800, as the stream's overlay draws
     /// it; `click` names a button to press and release on the way.
     fn draw(view: &View, click: Option<&str>) -> Drawn {
-        draw_with_hints(view, click, &[], &[])
+        draw_with_hints(view, click, &[], &[], Lang::En)
     }
 
     fn draw_with_hints(
@@ -253,6 +253,7 @@ mod tests {
         click: Option<&str>,
         go_hint: &[crate::glyphs::Piece],
         cancel_hint: &[crate::glyphs::Piece],
+        lang: Lang,
     ) -> Drawn {
         theme::own_look(Look::Night);
         let ctx = egui::Context::default();
@@ -290,7 +291,7 @@ mod tests {
                 time: Some(f64::from(frame) / 60.0),
                 ..Default::default()
             };
-            let output = with_lang(Lang::En, || {
+            let output = with_lang(lang, || {
                 ctx.run_ui(input, |ui| {
                     ui.painter().rect_filled(screen, 0, Color32::WHITE);
                     pressed = pressed.or(show(ui, &scene));
@@ -469,7 +470,7 @@ mod tests {
         };
         let go = [Piece::Face("A")];
         let back = [Piece::Face("B")];
-        let drawn = draw_with_hints(&view, None, &go, &back);
+        let drawn = draw_with_hints(&view, None, &go, &back, Lang::En);
         assert!(has(&drawn, "Show PC screen") && has(&drawn, "Cancel"));
         assert!(has(&drawn, "A") && has(&drawn, "B"), "{:?}", drawn.texts);
     }
@@ -496,11 +497,11 @@ mod tests {
 
     #[test]
     fn steam_shows_downloaded_bytes_instead_of_prompt_instructions() {
-        let drawn = with_lang(Lang::En, || draw(&steam_view(), None));
+        let drawn = draw(&steam_view(), None);
         assert!(has(&drawn, "Steam is updating this game"));
         assert!(has(&drawn, "3.2 of 8.1 GB"));
         assert!(!has(&drawn, HINT.en));
-        let german = with_lang(Lang::De, || draw(&steam_view(), None));
+        let german = draw_with_hints(&steam_view(), None, &[], &[], Lang::De);
         assert!(has(&german, "3,2 von 8,1 GB"));
     }
 
