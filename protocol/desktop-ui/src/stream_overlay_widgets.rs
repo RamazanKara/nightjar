@@ -329,7 +329,7 @@ fn scrubbed(
     let response = draw(ui, &mut at, steps);
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_label(tr("Bitrate")));
-    crate::ui::name_field(ui, response.id, "Bitrate");
+    crate::ui::name_field(ui, response.id, en("Bitrate"));
     if focus_first && enabled {
         response.request_focus();
     }
