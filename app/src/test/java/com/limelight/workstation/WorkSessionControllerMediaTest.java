@@ -1955,7 +1955,7 @@ public class WorkSessionControllerMediaTest {
             fixture.controller.state().refreshStatus();
             boolean kept = kind.equals("network");
             assertEquals(kind, kept, fixture.controller.isKept());
-            assertEquals(kind, kept ? null : "no answer", fixture.controller.state().lastError());
+            assertEquals(kind, kept ? null : "Cannot reach the PC.", fixture.controller.state().lastError());
             assertEquals(kind, kept ? "Resume to reconnect to the second desktop." : null,
                     fixture.controller.state().lastMessage());
             fixture.controller.release();
