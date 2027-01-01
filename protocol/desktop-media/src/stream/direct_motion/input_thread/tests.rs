@@ -134,6 +134,7 @@ impl Loop {
                 system_keys: false,
                 right_alt_as_meta: false,
                 swap_macos_modifiers: false,
+                command_as_ctrl: false,
             }),
             ..Default::default()
         };

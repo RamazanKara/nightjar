@@ -2957,6 +2957,7 @@ fn a_tv_leaves_out_the_settings_only_the_desktop_uses() {
         "scroll_speed",
         "clipboard_sync",
         "right_alt_as_meta",
+        "macos_command_key",
         "swap_macos_modifiers",
         "shift_wheel_vertical",
         "raw_mouse",

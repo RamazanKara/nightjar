@@ -448,6 +448,7 @@ fn ctrl_alt_backspace_goes_to_the_pc_and_only_ctrl_alt_shift_stays_local() {
             system_keys,
             right_alt_as_meta,
             false,
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -461,6 +462,7 @@ fn ctrl_alt_backspace_goes_to_the_pc_and_only_ctrl_alt_shift_stays_local() {
                 ctrl_alt,
                 system_keys,
                 right_alt_as_meta,
+                false,
                 false
             )
             .is_some()
@@ -471,6 +473,7 @@ fn ctrl_alt_backspace_goes_to_the_pc_and_only_ctrl_alt_shift_stays_local() {
                 ctrl_alt,
                 system_keys,
                 right_alt_as_meta,
+                false,
                 false
             )
             .is_some()

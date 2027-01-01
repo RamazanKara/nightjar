@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "게임 레이아웃을 사용하려면 Steam Input을 켜고 Steam에서 Nightjar를 시작한 다음 컨트롤러를 연결하세요."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam 컨트롤러 레이아웃을 바꾸지 못했습니다. Steam이 실행 중이고 다른 스트리밍에서 레이아웃을 사용하고 있지 않은지 확인하세요."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "게임의 Steam 레이아웃을 사용하려면 컨트롤러를 켜고 한 번에 하나의 스트림에서만 플레이하세요."]
+["Command key", "Command 키"]
+["As today", "기존과 동일"]
+["Works as Ctrl", "Ctrl로 작동"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "스트리밍 중 Command 키가 전송할 동작을 선택합니다. ‘Ctrl로 작동’을 선택하면 복사, 붙여넣기, 실행 취소를 Mac처럼 쓸 수 있습니다. 캡처 밖에서는 로컬 단축키가 이 Mac에 유지됩니다."]

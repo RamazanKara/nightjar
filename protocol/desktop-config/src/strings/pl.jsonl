@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Aby użyć układu gry, uruchom Nightjar przez Steam z włączonym Steam Input i podłącz kontroler."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar nie mógł zmienić układu kontrolera Steam. Sprawdź, czy Steam działa i czy inna transmisja nie korzysta z układu."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Aby użyć układu Steam dla gry, włącz kontrolery i graj tylko na jednej transmisji naraz."]
+["Command key", "Klawisz Command"]
+["As today", "Jak dotychczas"]
+["Works as Ctrl", "Działa jak Ctrl"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "Wybierz, co klawisz Command wysyła podczas strumieniowania. Opcja „Działa jak Ctrl” sprawia, że kopiowanie, wklejanie i cofanie działają jak na Macu; poza przechwytywaniem lokalne skróty zostają na tym Macu."]

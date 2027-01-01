@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Oyunun düzenini kullanmak için Steam Girdisi açıkken Nightjar'ı Steam üzerinden başlat ve bir kumanda bağla."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar, Steam kumanda düzenini değiştiremedi. Steam'in çalıştığından ve başka bir yayının bu düzeni kullanmadığından emin ol."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Oyunun Steam düzenini kullanmak için Kumandalar'ı aç ve aynı anda yalnızca bir yayında oyna."]
+["Command key", "Command tuşu"]
+["As today", "Şu anki gibi"]
+["Works as Ctrl", "Ctrl gibi çalışır"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "Yayın sırasında Command tuşunun ne göndereceğini seçin. “Ctrl gibi çalışır” seçeneğiyle kopyalama, yapıştırma ve geri alma Mac’teki gibi çalışır; yakalama dışında yerel kısayollar bu Mac’te kalır."]

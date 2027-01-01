@@ -103,7 +103,7 @@ fn the_section_key_table_is_what_the_page_draws() {
             target_os = "ios",
             target_os = "tvos"
         )),
-        "shift_wheel_vertical" | "raw_mouse" => cfg!(target_os = "macos"),
+        "macos_command_key" | "shift_wheel_vertical" | "raw_mouse" => cfg!(target_os = "macos"),
         "siri_remote_use" => cfg!(target_os = "tvos"),
         "webos_root_tune" => false,
         "webos_game_mode" => false,

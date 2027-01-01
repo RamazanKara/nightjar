@@ -300,6 +300,7 @@ settings_fields!(
     plain mobile_bitrate_kbps,
     plain hdr_white_nits,
     plain work_shortcut_mode,
+    plain macos_command_key,
     ;
     bool hdr,
     bool hdr_screen_switch,

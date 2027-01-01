@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Щоб використовувати розкладку гри, увімкніть Steam Input, запустіть Nightjar через Steam і під’єднайте контролер."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar не вдалося змінити розкладку контролера Steam. Перевірте, чи запущено Steam і чи не використовує розкладку інша трансляція."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Щоб використовувати розкладку Steam для гри, увімкніть контролери й грайте лише в одній трансляції одночасно."]
+["Command key", "Клавіша Command"]
+["As today", "Як зараз"]
+["Works as Ctrl", "Працює як Ctrl"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "Виберіть, що клавіша Command надсилає під час трансляції. У режимі «Працює як Ctrl» копіювання, вставлення й скасування працюють як на Mac; поза захопленням локальні сполучення залишаються на цьому Mac."]

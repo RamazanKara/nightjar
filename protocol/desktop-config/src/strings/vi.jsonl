@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Để dùng bố cục của trò chơi, hãy bật Steam Input, mở Nightjar qua Steam và kết nối tay cầm."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar không đổi được bố cục tay cầm Steam. Hãy kiểm tra xem Steam có đang chạy và có phiên phát nào khác đang dùng bố cục này không."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Để dùng bố cục Steam của trò chơi, hãy bật Tay cầm và chỉ chơi trong một phiên phát mỗi lần."]
+["Command key", "Phím Command"]
+["As today", "Như hiện tại"]
+["Works as Ctrl", "Hoạt động như Ctrl"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "Chọn phím Command gửi gì trong khi truyền phát. Với “Hoạt động như Ctrl”, sao chép, dán và hoàn tác hoạt động như trên Mac; ngoài chế độ bắt phím, phím tắt cục bộ vẫn ở lại trên Mac này."]

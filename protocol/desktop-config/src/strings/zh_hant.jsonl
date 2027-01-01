@@ -3953,3 +3953,7 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "若要使用遊戲配置，請啟用 Steam 輸入，透過 Steam 啟動 Nightjar 並連接控制器。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar 無法切換 Steam 控制器配置。請確認 Steam 正在執行，且沒有其他串流正在使用該配置。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "若要使用遊戲的 Steam 配置，請啟用控制器，且一次只玩一個串流遊戲。"]
+["Command key", "Command 鍵"]
+["As today", "保持原樣"]
+["Works as Ctrl", "作為 Ctrl 使用"]
+["Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.", "選擇串流時 Command 鍵傳送的內容。選擇「作為 Ctrl 使用」後，複製、貼上和復原的操作習慣與 Mac 一致；未擷取輸入時，本機快捷鍵仍保留在這台 Mac 上。"]

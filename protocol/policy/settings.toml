@@ -5233,6 +5233,14 @@ override_allowed = true
 android_key = "checkbox_right_alt_as_meta"
 
 [[desktop_setting]]
+key = "macos_command_key"
+search = ["command ctrl", "cmd ctrl", "copy paste"]
+rust_type = "MacCommandKey"
+default_expr = "super::MacCommandKey::Default"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "swap_macos_modifiers"
 search = ["cmd key", "command key"]
 rust_type = "bool"

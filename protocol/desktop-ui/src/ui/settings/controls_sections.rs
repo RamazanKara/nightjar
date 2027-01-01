@@ -375,9 +375,12 @@ pub(super) fn draw_controls_sections(
         target_os = "ios",
         target_os = "tvos"
     )) {
-        rows.applies(!s.swap_macos_modifiers, || {
-            trf("Not used with {}", &[&tr("Swap Command and Option keys")])
-        });
+        rows.applies(
+            !s.swap_macos_modifiers
+                || (cfg!(target_os = "macos")
+                    && s.macos_command_key == crate::config::MacCommandKey::Ctrl),
+            || trf("Not used with {}", &[&tr("Swap Command and Option keys")]),
+        );
     }
     setting_row(
         ui,
@@ -463,11 +466,37 @@ pub(super) fn draw_controls_sections(
             |ui, s| toggle(ui, &mut s.pc_keyboard_navigation_keys),
         );
     }
+    if cfg!(target_os = "macos") {
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["macos_command_key"],
+            en("Command key"),
+            en(
+                "Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.",
+            ),
+            |ui, s| {
+                widgets::choice(
+                    ui,
+                    "macos-command-key",
+                    &mut s.macos_command_key,
+                    crate::config::MacCommandKey::ALL,
+                    |v| tr(v.label()),
+                )
+            },
+        );
+    }
     if cfg!(any(
         target_os = "macos",
         target_os = "ios",
         target_os = "tvos"
     )) {
+        if cfg!(target_os = "macos") {
+            rows.applies(s.macos_command_key != crate::config::MacCommandKey::Ctrl, || {
+                trf("Not used with {}", &[&tr("Command key")])
+            });
+        }
         setting_row(
             ui,
             s,

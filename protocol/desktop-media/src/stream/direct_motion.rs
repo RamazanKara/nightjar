@@ -385,6 +385,7 @@ pub struct KeyRules {
     pub system_keys: bool,
     pub right_alt_as_meta: bool,
     pub swap_macos_modifiers: bool,
+    pub command_as_ctrl: bool,
 }
 
 /// What maps a click.
@@ -1033,6 +1034,7 @@ fn direct_key(
         keys.system_keys,
         keys.right_alt_as_meta,
         keys.swap_macos_modifiers,
+        keys.command_as_ctrl,
     )
     // With the system keys kept here, the main loop sends an Alt or Win up: it knows whether the
     // window still has the keyboard (`system_keys::masks_release`).

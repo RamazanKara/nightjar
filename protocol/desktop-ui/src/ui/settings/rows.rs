@@ -375,6 +375,7 @@ pub(in crate::ui) fn value_text_for(
         "audio_haptics_intensity" => format!("{}%", s.audio_haptics_intensity),
         "ui_sounds" => if s.ui_sounds { tr("On") } else { tr("Off") }.to_owned(),
         "work_shortcut_mode" => tr(s.work_shortcut_mode.label()).to_owned(),
+        "macos_command_key" => tr(s.macos_command_key.label()).to_owned(),
         // The rest are switches.
         _ => match s.bool_field(key) {
             Some(true) => tr("On").to_owned(),
