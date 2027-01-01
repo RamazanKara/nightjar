@@ -549,7 +549,7 @@ impl Streaming {
         self.raise_all_keys();
         self.system_keys_toggled = Some(to_pc);
         if self.focused {
-            self.set_capture(window, self.captured);
+            self.reapply_capture(window);
         }
         self.show_toast(if to_pc {
             tr("System keys such as Alt+Tab now go to the PC.")
@@ -590,7 +590,7 @@ impl Streaming {
             // A key held across the change would stay down on the PC.
             self.raise_all_keys();
             if self.focused {
-                self.set_capture(window, self.captured);
+                self.reapply_capture(window);
             }
         }
     }
@@ -769,6 +769,12 @@ impl Streaming {
     /// UIKit said so. One kept would make every later tap a second finger's.
     pub fn forget_fingers(&mut self, pads: &Gamepads) {
         self.raise_all_keys_with_pad_mask(pads.active_mask());
+    }
+
+    /// Sets the capture again as it is, after something it depends on changed. A co-op stream holds no
+    /// mouse, but its player stays in the game.
+    pub(super) fn reapply_capture(&mut self, window: *mut SDL_Window) {
+        self.set_capture(window, self.in_game);
     }
 
     /// Mouse capture: relative motion with a hidden, confined pointer.

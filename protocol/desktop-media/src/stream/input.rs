@@ -1608,7 +1608,7 @@ impl Streaming {
                     // Where it cannot, as it always has.
                     self.absolute = !self.absolute;
                     self.pointer_starts_at_pc();
-                    let on = self.captured;
+                    let on = self.in_game;
                     self.set_capture(window, false);
                     self.set_capture(window, on);
                     self.show_toast(if self.absolute {

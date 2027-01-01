@@ -808,7 +808,7 @@ impl Streaming {
             // Released: the capture starts in that mode.
             self.absolute = mode == Mode::Absolute;
             self.pointer_starts_at_pc();
-            self.set_capture(window, self.captured);
+            self.reapply_capture(window);
         }
         Some(mode)
     }
