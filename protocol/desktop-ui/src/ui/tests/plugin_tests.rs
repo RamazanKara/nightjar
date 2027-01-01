@@ -436,21 +436,25 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
-        // Showcase reserves Up for the TV bar. The title is past Favourite then.
+        // Showcase reserves Up for the TV bar, and nothing is past Favourite.
         let hidden =
             f.l.plugins
                 .look
                 .as_ref()
                 .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
         if hidden {
-            pad_press(&mut f, Key::ArrowLeft);
-            focused(&f, Id::unique("hero-star"));
-        }
-        pad_press(&mut f, if hidden { Key::ArrowLeft } else { Key::ArrowUp });
-        focused(&f, other);
-        pad_press(&mut f, Key::ArrowDown);
-        if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
-            pad_press(&mut f, Key::ArrowLeft);
+            for _ in 0..2 {
+                pad_press(&mut f, Key::ArrowLeft);
+                focused(&f, Id::unique("hero-star"));
+            }
+            pad_press(&mut f, Key::ArrowRight);
+        } else {
+            pad_press(&mut f, Key::ArrowUp);
+            focused(&f, other);
+            pad_press(&mut f, Key::ArrowDown);
+            if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
+                pad_press(&mut f, Key::ArrowLeft);
+            }
         }
         focused(&f, play);
         pad_press(&mut f, Key::ArrowRight);

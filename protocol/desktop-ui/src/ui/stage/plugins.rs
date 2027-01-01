@@ -131,6 +131,14 @@ impl Words {
         self.parts.push((rect, said));
     }
 
+    /// Moves what is there `by` down.
+    fn lower(&mut self, by: f32) {
+        for (rect, _) in &mut self.parts {
+            *rect = rect.translate(vec2(0.0, by));
+        }
+        self.size.y += by;
+    }
+
     /// Each of `text`'s facts on a fill of its own, as many beside each other as `width` holds.
     fn chips(&mut self, ui: &Ui, text: &str, width: f32) {
         let mut at = pos2(0.0, self.size.y + 10.0);
@@ -432,8 +440,9 @@ impl Stage<'_> {
             && page.facts != Facts::None
             && given < 3
         {
-            // A game without facts leaves their line empty, so what stands under it keeps its place while the stage turns.
-            words.size.y += gap + t::TYPE_BODY_LINE;
+            // A game without facts leaves a line empty, so what stands under the words keeps its place while the stage turns. It
+            // is over them: the name stays close to Play.
+            words.lower(gap + t::TYPE_BODY_LINE);
         }
         let summary = setting.ask.details.and_then(|d| d.summary.as_deref());
         if let Some(summary) = summary.filter(|_| page.about) {

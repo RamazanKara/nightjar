@@ -440,6 +440,17 @@ impl Launcher {
         Some(placed)
     }
 
+    /// Whether the focus passes the title by. Over a round Play under a hidden bar Up goes to the bar, and Options lead to the
+    /// game's page.
+    fn passes_title(&self, placed: &Placed) -> bool {
+        let hidden = self
+            .plugins
+            .look
+            .as_ref()
+            .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+        hidden && placed.round.is_some()
+    }
+
     /// The title and the sharp cover open the game's page; a right-click opens its menu.
     fn stage_title(&mut self, ui: &mut Ui, hero: &Hero, status: Option<&Line>, placed: &Placed) {
         let mut room = placed.title.expand2(vec2(8.0, 2.0));
@@ -448,8 +459,10 @@ impl Launcher {
             room =
                 Rect::from_center_size(room.center(), vec2(room.width(), room.height().max(48.0)));
         }
+        let passed = self.passes_title(placed);
+        let sense = if passed { Sense::CLICK } else { Sense::click() };
         let title = ui
-            .interact(room, Id::unique("hero-cover"), Sense::click())
+            .interact(room, Id::unique("hero-cover"), sense)
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         title.widget_info(|| {
             let said = status.map_or_else(
@@ -466,7 +479,9 @@ impl Launcher {
             &title,
             crate::theme::plugin_metrics::control_u8(radius::CONTROL),
         );
-        self.focus_item(&title, "hero-cover", false);
+        if !passed {
+            self.focus_item(&title, "hero-cover", false);
+        }
         let mut press = title;
         if let Some(cover) = placed.cover {
             let cover = ui
@@ -481,7 +496,8 @@ impl Launcher {
             });
         }
         if let Some(anchor) = menu_request(ui, &press, None) {
-            self.open_menu(hero.menu(), anchor, "hero-cover".into());
+            let back = if passed { "hero-play" } else { "hero-cover" };
+            self.open_menu(hero.menu(), anchor, back.into());
         }
     }
 
@@ -549,7 +565,10 @@ impl Launcher {
             if (at_first || at_title) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
             {
                 ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-                self.restore_key = Some(if at_first { "hero-cover" } else { "hero-play" }.into());
+                if !(at_first && self.passes_title(placed)) {
+                    self.restore_key =
+                        Some(if at_first { "hero-cover" } else { "hero-play" }.into());
+                }
             }
         }
         if !main.enabled && self.restore_key.as_deref() == Some("hero-play") {

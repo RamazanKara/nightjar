@@ -409,6 +409,45 @@ fn plugin_left_from_a_round_play_never_loses_the_focus() {
     }
 }
 
+/// Left of the first button is nothing on a TV with Showcase: its game's name is no stop on the way.
+#[test]
+fn plugin_left_of_favourite_stays_there_on_a_tv() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    focus(&mut f, "hero-star");
+    for _ in 0..2 {
+        pad_press(&mut f, Key::ArrowLeft);
+        rest(&mut f);
+        assert_eq!(at(&f), "hero-star");
+    }
+    pad_press(&mut f, Key::ArrowRight);
+    assert_eq!(at(&f), "hero-play");
+}
+
+/// Without facts a game's name stands right over Play, and Play where it is with them.
+#[test]
+fn plugin_a_name_without_facts_is_close_to_play() {
+    for (form, size) in [("tv", [960., 540.]), ("phone", [412., 915.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        let name = part(&f, "hero-cover").unwrap();
+        f.hosts.facts = Default::default();
+        let pc = &mut f.hosts.list[0];
+        pc.info.as_mut().unwrap().current_game = 0;
+        for game in &mut Arc::make_mut(pc.native.library.as_mut().unwrap()).games {
+            game.running = false;
+        }
+        rest(&mut f);
+        assert_eq!(part(&f, "hero-play").unwrap(), play, "{form}");
+        let lower = part(&f, "hero-cover").unwrap();
+        assert!(
+            lower.center().y > name.center().y + 20.,
+            "{form}: {lower:?}"
+        );
+        assert!(lower.bottom() < play.top(), "{form}: {lower:?}");
+    }
+}
+
 /// On a TV the first row stands whole under Showcase's stage, over the hints: Down and Up move nothing.
 #[test]
 fn plugin_showcase_keeps_its_stage_when_the_focus_goes_to_the_first_row() {
