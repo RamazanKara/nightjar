@@ -56,6 +56,7 @@ if [[ "$cmake_sys" == iOS ]]; then
     "$here"/../vendor/sdl3-src/patches/metal-highlight-shoulder.patch
     "$here"/../vendor/sdl3-src/patches/metal-sharp-downscale.patch
     "$here"/../vendor/sdl3-src/patches/ios-display-rest.patch
+    "$here"/../vendor/sdl3-src/patches/ios-pencil-hover-roll.patch
     "$here"/../vendor/sdl3-src/patches/metal-texture-pointer.patch
   )
 else

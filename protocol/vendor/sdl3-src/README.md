@@ -64,6 +64,13 @@ either (libsdl-org/SDL issue 10876; pull request 14157 adds no Vulkan path).
   `SDL.ios.main_callbacks.display_link`. SDL asks for two thirds of the screen's maximum at least,
   so a ProMotion screen stayed at 80 to 120 Hz on a still home screen. The view controller's second
   link, which calls nothing when the app uses SDL's main callbacks, is no longer made then.
+- `patches/ios-pencil-hover-roll.patch` (UIKit, iOS only; dated 2027-01-01, by Nightjar) repairs
+  Apple Pencil tilt (`atan2(cos h * cos a, sin h)` and `atan2(cos h * sin a, sin h)`), converts
+  counter-clockwise `rollAngle` radians to clockwise SDL degrees `[-180, 180)` only once a non-zero
+  roll is seen on iPadOS 17.5+ (keeping non-roll Pencils unknown), leaves tilt unknown on hover
+  before iPadOS 16.4, gives hover samples a monotonic timestamp, and ends proximity cleanly on
+  hover end/cancel and touch release using deferred `SDL_SendPenProximity(..., false, false)` so a
+  touch-down or resuming hover in the same event turn cancels it without a spurious `PROXIMITY_OUT`.
 - `patches/ios-dualsense-triggers.patch` (Apple's GameController driver, iOS and tvOS only) keeps
   the framework's controller in the joystick property `SDL.joystick.ios.gc_controller` while it is
   connected. SDL sends no controller effects there, so Nightjar sets a DualSense's trigger effects

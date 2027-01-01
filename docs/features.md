@@ -124,7 +124,7 @@ This page lists every feature with a link to its guide. Features available on on
 - **PC keyboard.** A full on-screen keyboard with Esc, F1 to F12, arrows and sticky modifiers, usable by touch, mouse, controller or TV remote. Hide the key groups you do not need for larger keys. [PC keyboard](controls.md#pc-keyboard)
 - **Keyboard follows text fields.** The device keyboard opens when a text field on the PC takes focus, keeps the field visible and closes afterwards; Nightjar also reports the keyboard layout to the PC. Needs a host that reports text fields (Rubylight 3.0). [Keyboard follows text fields](controls.md#keyboard-follows-text-fields)
 - **System keys.** Alt+Tab, the Windows key and similar go to the PC (on a Mac, Command+Tab, Command+Space and Command+Q; global shortcuts stay with the Mac where a macOS version or environment does not permit overriding them), or only while the stream is in full screen. [Keyboard options](controls.md#keyboard-options)
-- **Mouse, keyboard, pen and native touch.** Saved key chords and three- and four-finger shortcuts.
+- **Mouse, keyboard, pen and native touch.** Saved key chords and three- and four-finger shortcuts. Native stylus pressure, tilt, hover and barrel roll (including Apple Pencil hover on supported iPads and Apple Pencil Pro barrel roll on iPadOS 17.5+ to Windows and Linux hosts that report `PenBarrelRollVersion`). [Nightjar on iOS and iPadOS](ios.md#what-it-does)
 
 ## Sharing
 
