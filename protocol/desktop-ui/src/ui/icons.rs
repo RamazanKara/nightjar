@@ -71,6 +71,17 @@ pub enum Icon {
     Picture,
     Wheel,
     Stick,
+    Undo,
+    Redo,
+    Brush,
+    Eraser,
+    Hand,
+    Dropper,
+    Minus,
+    Fold,
+    Unfold,
+    StraightLine,
+    Grip,
     FlashDrive,
 }
 
@@ -292,6 +303,36 @@ const fn drawing(icon: Icon) -> Drawing {
         Icon::Stick => lines(
             "M5 20h14M7 20v-2.4A1.6 1.6 0 0 1 8.6 16h6.8a1.6 1.6 0 0 1 1.6 1.6V20M12 16v-5M9.8 11V6a2.2 2.2 0 0 1 \
              4.4 0v5ZM14.2 6.8h1.8",
+        ),
+        Icon::Undo => lines("M9 4.5 3.5 10 9 15.5M4 10h10.5a6.1 6.1 0 0 1 6.1 6.1v2.5"),
+        Icon::Redo => lines("m15 4.5 5.5 5.5-5.5 5.5M20 10H9.5a6.1 6.1 0 0 0-6.1 6.1v2.5"),
+        Icon::Brush => lines(
+            "M9 13c1-3.5 7.7-9.2 10.1-10.2 1.5-.6 2.8.6 2.1 2.1C20 7.4 14.4 14 11 15M9 13c-2.6-.4-4.1 1-4.7 3.5-.4 1.8-1.3 2.7-2 3.3 4.5 1.1 9.6.1 8.7-4.8Z",
+        ),
+        Icon::Eraser => lines(
+            "m3.3 13.4 9.9-10a1.7 1.7 0 0 1 2.4 0l5 5a1.7 1.7 0 0 1 0 2.4L11 20.4H8l-4.7-4.6a1.7 1.7 0 0 1 0-2.4ZM7.9 9l7.2 7.3M10.8 20.4H21",
+        ),
+        // A separate stroke per finger avoids a 180° turn inside the outline.
+        Icon::Hand => lines(
+            "M7.1 12V5.8a1.7 1.7 0 0 1 3.4 0v5.3 M10.5 5.8V3.6a1.7 1.7 0 0 1 3.4 0v7.5 M13.9 5.1a1.7 1.7 0 0 1 3.4 0v7 M17.3 7.9a1.6 1.6 0 0 1 3.2 0v6.2c0 5.1-3.3 7.4-7.2 7.4-3 0-4.4-.8-6.2-3l-4.2-5.3c-1.5-2 .6-4 2.4-2.7l1.8 1.5",
+        ),
+        Icon::Dropper => {
+            lines("m9 8 7 7M11 9.9l-7 7V20l-1 1 1-1h3l7-7m-2.5-3 6-6a2.2 2.2 0 0 1 3.1 3.1l-6 6")
+        }
+        Icon::Minus => lines("M5 12h14"),
+        Icon::Fold => lines("M5 4v16M18 5l-7 7 7 7"),
+        Icon::Unfold => lines("M19 4v16M6 5l7 7-7 7"),
+        Icon::StraightLine => with_dots("M6 18 18 6", &[(5., 19., 2.), (19., 5., 2.)]),
+        Icon::Grip => with_dots(
+            "",
+            &[
+                (9., 6., 1.3),
+                (15., 6., 1.3),
+                (9., 12., 1.3),
+                (15., 12., 1.3),
+                (9., 18., 1.3),
+                (15., 18., 1.3),
+            ],
         ),
         Icon::FlashDrive => lines(
             "M8.9 9h6.2a1.9 1.9 0 0 1 1.9 1.9v7.2a1.9 1.9 0 0 1-1.9 1.9H8.9A1.9 1.9 0 0 1 7 18.1v-7.2A1.9 1.9 0 0 1 \
@@ -679,6 +720,17 @@ mod tests {
         Icon::Picture,
         Icon::Wheel,
         Icon::Stick,
+        Icon::Undo,
+        Icon::Redo,
+        Icon::Brush,
+        Icon::Eraser,
+        Icon::Hand,
+        Icon::Dropper,
+        Icon::Minus,
+        Icon::Fold,
+        Icon::Unfold,
+        Icon::StraightLine,
+        Icon::Grip,
         Icon::FlashDrive,
     ];
 
@@ -696,6 +748,29 @@ mod tests {
                     rect.expand(1.0).contains_rect(bounds),
                     "{icon:?} at {size} spills out of its square: {bounds:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn pan_fingers_stay_inside_the_key_after_tessellation() {
+        let ctx = egui::Context::default();
+        for size in [18., 21.] {
+            let rect = Rect::from_min_size(Pos2::new(100., 100.), Vec2::splat(size));
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                paint(ui.painter(), Icon::Hand, rect, Color32::WHITE);
+            });
+            out.textures_delta.clear();
+            let meshes = ctx.tessellate(out.shapes, 1.);
+            assert!(!meshes.is_empty());
+            for primitive in meshes {
+                if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                    assert!(
+                        mesh.vertices
+                            .iter()
+                            .all(|v| rect.expand(1.).contains(v.pos))
+                    );
+                }
             }
         }
     }

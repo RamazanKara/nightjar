@@ -236,7 +236,7 @@ impl Touch {
         }
     }
 
-    pub fn release(&mut self, queue: &mut InputQueue) {
+    pub(super) fn release_fingers(&mut self, queue: &mut InputQueue) {
         self.taps.forget();
         self.flush_pending_ends(queue);
         if !self.pending_cancel_all && (!self.contacts.is_empty() || !self.pending_ends.is_empty())
@@ -244,6 +244,10 @@ impl Touch {
             self.pending_cancel_all = true;
             self.flush_pending_cancel_all(queue);
         }
+    }
+
+    pub fn release(&mut self, queue: &mut InputQueue) {
+        self.release_fingers(queue);
         if let Some(mut pen) = self.pen.take()
             && (pen.sent || pen.down)
         {

@@ -271,6 +271,21 @@ pub(super) fn scroll_factor(scroll_speed: u32) -> f64 {
     f64::from(scroll_speed.clamp(1, 300)) / 100.0
 }
 
+pub(super) fn panel_direct_rules(
+    mut rules: direct_motion::Rules,
+    shortcuts: Option<&shortcut_panel::Shortcuts>,
+) -> direct_motion::Rules {
+    if let Some(panel) = shortcuts {
+        if panel.blocks_direct_keys() {
+            rules.keys = None;
+        }
+        if panel.blocks_direct_clicks() {
+            rules.clicks = None;
+        }
+    }
+    rules
+}
+
 impl Streaming {
     /// Whether Apple Command↔Alt and Option↔Win modifier swapping is active for this stream.
     pub(super) fn swap_macos_modifiers(&self) -> bool {
@@ -295,7 +310,7 @@ impl Streaming {
             && !held
             && !self.audio_only()
             && !self.agent_approval_holds_cursor;
-        direct_motion::Rules {
+        let rules = direct_motion::Rules {
             keys: ours.then_some(direct_motion::KeyRules {
                 system_keys: self.system_keys(),
                 right_alt_as_meta: self.settings.right_alt_as_meta,
@@ -334,7 +349,8 @@ impl Streaming {
                     auto.policy.locked().is_none()
                         && (self.absolute || auto.camera != mouse_mode::CameraDrag::Idle)
                 }),
-        }
+        };
+        panel_direct_rules(rules, self.mobile.shortcuts.as_deref())
     }
 
     /// Desktop pointer mode: the map the input filter sends the pointer's positions with during a
@@ -759,7 +775,12 @@ impl Streaming {
                     if cfg!(target_os = "tvos") && button == mouse_button::LEFT {
                         self.physical_left_in_mouse_down = b.down;
                         self.direct_motion.physical_click(button, b.down);
-                    } else {
+                    } else if !self
+                        .mobile
+                        .shortcuts
+                        .as_ref()
+                        .is_some_and(|p| p.holds_button(button))
+                    {
                         self.session.input(|q| {
                             let _ = q.send_mouse_button(button, b.down);
                         });
@@ -814,8 +835,6 @@ impl Streaming {
                     if synthetic_finger(f.touchID, self.facts.touch) {
                         return;
                     }
-                    let mut fallback = None;
-                    let mut flipped_touch = None;
                     // Ignore indirect touch devices (e.g. macOS Force Touch trackpads); only direct
                     // touchscreens may drive on-screen controls or screen-touch input.
                     if SDL_GetTouchDeviceType(f.touchID) != SDL_TOUCH_DEVICE_DIRECT {
@@ -839,6 +858,7 @@ impl Streaming {
                             return;
                         }
                     }
+                    let now_ms = self.started.elapsed().as_millis() as u64;
                     if cfg!(any(target_os = "ios", target_os = "tvos")) {
                         let mut win_size = (0, 0);
                         SDL_GetWindowSize(window, &mut win_size.0, &mut win_size.1);
@@ -859,6 +879,51 @@ impl Streaming {
                         let px = f.x * logical_w;
                         let py = f.y * logical_h;
 
+                        let mut panel_held = false;
+                        let mut panel_flush = Vec::new();
+                        let mut event_now = now_ms;
+                        if self.mobile.shortcuts.is_some() && self.captured && !self.menu_visible {
+                            use nightjar_policy::shortcut_panel::Contact;
+                            let phase = match kind {
+                                SDL_EVENT_FINGER_DOWN => Contact::Down,
+                                SDL_EVENT_FINGER_UP => Contact::Up,
+                                SDL_EVENT_FINGER_CANCELED => Contact::Cancel,
+                                _ => Contact::Move,
+                            };
+                            // A busy frame can deliver staggered contacts together. Use
+                            // the original interval for the simultaneous tap check.
+                            let age_ms = if f.timestamp == 0 {
+                                0
+                            } else {
+                                SDL_GetTicksNS().saturating_sub(f.timestamp) / 1_000_000
+                            };
+                            event_now = now_ms.saturating_sub(age_ms);
+                            match self.panel_finger_event(
+                                *event,
+                                f.fingerID.0,
+                                f.touchID == SDL_PEN_TOUCHID,
+                                phase,
+                                [px, py],
+                                [logical_w, logical_h],
+                                event_now,
+                                goes_out,
+                            ) {
+                                shortcut_panel::FingerOutcome::Consumed { reset, flush } => {
+                                    if reset {
+                                        self.reset_panel_fingers();
+                                    } else {
+                                        self.flush_deferred_fingers(flush, window, renderer);
+                                    }
+                                    return;
+                                }
+                                shortcut_panel::FingerOutcome::Hold => {
+                                    panel_held = true;
+                                }
+                                shortcut_panel::FingerOutcome::Pass { flush } => {
+                                    panel_flush = flush;
+                                }
+                            }
+                        }
                         // 1. Virtual on-screen touch gamepad consumes touches over active pad controls.
                         let osc_active = self.onscreen_pad_shown(pads);
                         if self.mobile.osc_was_active && !osc_active {
@@ -911,6 +976,11 @@ impl Streaming {
                                 ),
                             };
                             if consumed {
+                                if let Some(panel) = &mut self.mobile.shortcuts {
+                                    let extra = panel.consume_osc_finger(panel_held);
+                                    panel_flush.extend(extra);
+                                }
+                                self.flush_deferred_fingers(panel_flush, window, renderer);
                                 if kind == SDL_EVENT_FINGER_DOWN {
                                     self.mobile.touch_sm.stop_scroll();
                                 }
@@ -931,173 +1001,14 @@ impl Streaming {
                                 return;
                             }
                         }
-
-                        // 2. Mobile 6-mode touch engine (Trackpad, Touchpad, Direct, LocalCursor, MultiTouch, Off).
-                        let touch_cfg = self.mobile.touch_config(&self.settings, self.facts.touch);
-                        if self.mobile.last_video_rect.is_none() {
-                            let mut area = (0, 0);
-                            SDL_GetCurrentRenderOutputSize(renderer, &mut area.0, &mut area.1);
-                            let rect = self.mobile.video_rect(
-                                self.picture_size(area),
-                                area,
-                                density_val.clamp(1.0, 4.0),
-                                self.mobile.safe_insets_for(window),
-                                &self.settings,
-                            );
-                            fallback = Some((rect, area));
-                        }
-                        let vp = self.mobile.video_viewport(fallback, (win_w, win_h));
-                        // A direct contact belongs to the picture or to the black surround for
-                        // its lifetime, even if it later crosses the edge. Trackpads use both.
-                        let fid = f.fingerID.0;
-                        if kind == SDL_EVENT_FINGER_DOWN {
-                            self.mobile.outside_picture.retain(|&id| id != fid);
-                            if self.mobile.above_pad.is_some()
-                                && matches!(
-                                    touch_cfg.mode,
-                                    nightjar_policy::touch_modes::TouchMode::Direct
-                                        | nightjar_policy::touch_modes::TouchMode::MultiTouch
-                                )
-                                && (f.x < vp.x
-                                    || f.y < vp.y
-                                    || f.x >= vp.x + vp.w
-                                    || f.y >= vp.y + vp.h
-                                    || self
-                                        .mobile
-                                        .controls_pane
-                                        .is_some_and(|p| f.y * win_h >= p.top))
-                            {
-                                self.mobile.touch_beside_picture(fid);
-                                return;
-                            }
-                        } else if self.mobile.outside_picture.contains(&fid) {
-                            if kind != SDL_EVENT_FINGER_MOTION {
-                                self.mobile.outside_picture.retain(|&id| id != fid);
-                            }
+                        if panel_held {
                             return;
                         }
-                        if self.flips_picture() {
-                            flipped_touch = Some(self.mobile.flipped_touch(vp, f.x, f.y));
-                        }
-                        let (fx, fy) = flipped_touch.unwrap_or((f.x, f.y));
-                        #[cfg(target_os = "ios")]
-                        if kind == SDL_EVENT_FINGER_DOWN
-                            && self.facts.text_input
-                            && self.settings.keyboard_follows_text_fields
-                        {
-                            self.text_field.finger_down((fx, fy), vp, touch_cfg.mode);
-                        }
-                        let now_ms = self.started.elapsed().as_millis() as u64;
-                        let mut actions = std::mem::take(&mut self.mobile.touch_actions_scratch);
-                        actions.clear();
-                        match kind {
-                            SDL_EVENT_FINGER_DOWN => self.mobile.touch_sm.finger_down(
-                                f.fingerID.0,
-                                fx,
-                                fy,
-                                now_ms,
-                                &touch_cfg,
-                                vp,
-                                &mut actions,
-                            ),
-                            SDL_EVENT_FINGER_MOTION => self.mobile.touch_sm.finger_move(
-                                f.fingerID.0,
-                                fx,
-                                fy,
-                                now_ms,
-                                &touch_cfg,
-                                vp,
-                                &mut actions,
-                            ),
-                            _ => {
-                                let _single_tap = self.mobile.touch_sm.finger_up(
-                                    f.fingerID.0,
-                                    fx,
-                                    fy,
-                                    now_ms,
-                                    kind == SDL_EVENT_FINGER_CANCELED,
-                                    &touch_cfg,
-                                    &mut actions,
-                                );
-                                #[cfg(target_os = "ios")]
-                                self.text_field.finger_up(_single_tap);
-                            }
-                        }
-                        if !actions.is_empty() {
-                            #[cfg(target_os = "ios")]
-                            {
-                                self.mobile.map_direct_touch(
-                                    &touch_cfg,
-                                    vp,
-                                    (fx, fy),
-                                    &mut actions,
-                                );
-                            }
-                            let ref_w = (self.facts.width.clamp(1, i32::from(i16::MAX))) as i16;
-                            let ref_h = (self.facts.height.clamp(1, i32::from(i16::MAX))) as i16;
-                            let mobile = &mut self.mobile;
-                            self.session
-                                .input(|q| mobile.apply_touch_actions(&actions, (ref_w, ref_h), q));
-                            self.needs_redraw = true;
-                        }
-                        actions.clear();
-                        self.mobile.touch_actions_scratch = actions;
-                        if !nightjar_policy::touch_modes::TouchStateMachine::forwards_native_multi_touch(&touch_cfg) {
-                            return;
-                        }
-                    }
-                    let followed;
-                    let event = if finger_taps::OFFERED && !self.curtain_down() {
-                        let mut size = (0, 0);
-                        SDL_GetWindowSize(window, &mut size.0, &mut size.1);
-                        let tap;
-                        (followed, tap) = self.touch.follow_taps(
-                            event,
-                            (size.0 as f32, size.1 as f32),
-                            finger_taps::actions(&self.settings),
-                        );
-                        if let Some(tap) = tap {
-                            self.finger_tapped(tap, goes_out);
-                        }
-                        &followed
-                    } else {
-                        event
-                    };
-                    if !goes_out || !self.facts.touch {
+                        self.flush_deferred_fingers(panel_flush, window, renderer);
+                        self.forward_mobile_finger(event, event_now, goes_out, window, renderer);
                         return;
                     }
-                    if kind == SDL_EVENT_FINGER_DOWN {
-                        self.direct_motion.note_human_input();
-                    }
-                    let density = SDL_GetWindowPixelDensity(window).max(0.01);
-                    let (rect, area) =
-                        self.mobile.last_video_rect.or(fallback).unwrap_or_else(|| {
-                            let mut area = (0, 0);
-                            SDL_GetCurrentRenderOutputSize(renderer, &mut area.0, &mut area.1);
-                            let picture = self.picture_size(area);
-                            let rect = viewport(
-                                picture,
-                                area,
-                                self.settings.video_scaling,
-                                self.settings.align_video_top,
-                            );
-                            (rect, area)
-                        });
-                    // iPhone Duo: Windows gets the finger's real size (elsewhere none is known).
-                    let contact = crate::ios_bridge::known_foldable()
-                        .then(|| crate::ios_bridge::finger_radius(f.fingerID.0))
-                        .flatten();
-                    self.touch.set_contact(contact.map(|radius| radius * 2.0));
-                    if let Some((x, y)) = flipped_touch {
-                        let mut flipped = *event;
-                        flipped.tfinger.x = x;
-                        flipped.tfinger.y = y;
-                        self.session
-                            .input(|q| self.touch.handle(&flipped, rect, area, density, q));
-                    } else {
-                        self.session
-                            .input(|q| self.touch.handle(event, rect, area, density, q));
-                    }
+                    self.forward_mobile_finger(event, now_ms, goes_out, window, renderer);
                 }
                 SDL_EVENT_PEN_MOTION
                 | SDL_EVENT_PEN_DOWN
@@ -1106,6 +1017,42 @@ impl Streaming {
                 | SDL_EVENT_PEN_BUTTON_DOWN
                 | SDL_EVENT_PEN_BUTTON_UP
                 | SDL_EVENT_PEN_PROXIMITY_OUT => {
+                    if let Some(panel) = &mut self.mobile.shortcuts {
+                        let down = match kind {
+                            SDL_EVENT_PEN_DOWN => Some(true),
+                            SDL_EVENT_PEN_UP | SDL_EVENT_PEN_PROXIMITY_OUT => Some(false),
+                            _ => None,
+                        };
+                        use nightjar_policy::shortcut_panel::Contact;
+                        let now = self.started.elapsed().as_millis() as u64;
+                        panel.state.pen(down, now);
+                        let (phase, pos, size) = match kind {
+                            SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
+                                let (mut width, mut height) = (0, 0);
+                                SDL_GetWindowSize(window, &mut width, &mut height);
+                                let scale = SDL_GetWindowDisplayScale(window);
+                                let ratio = if scale > 0. {
+                                    SDL_GetWindowPixelDensity(window).max(0.01) / scale
+                                } else {
+                                    1.
+                                } / self.mobile.ui_zoom_factor.max(0.1);
+                                (
+                                    if kind == SDL_EVENT_PEN_DOWN {
+                                        Contact::Down
+                                    } else {
+                                        Contact::Up
+                                    },
+                                    [event.ptouch.x * ratio, event.ptouch.y * ratio],
+                                    [width.max(1) as f32 * ratio, height.max(1) as f32 * ratio],
+                                )
+                            }
+                            SDL_EVENT_PEN_PROXIMITY_OUT => (Contact::Cancel, [0.; 2], [1.; 2]),
+                            _ => (Contact::Move, [0.; 2], [1.; 2]),
+                        };
+                        if self.panel_pen(phase, pos, size, now, window, renderer) {
+                            return;
+                        }
+                    }
                     if !self.facts.touch || !self.captured || !self.focused {
                         return;
                     }
@@ -1418,6 +1365,200 @@ impl Streaming {
         }
     }
 
+    /// Forwards a direct touch event past the shortcut panel and on-screen gamepad to the mobile
+    /// 6-mode touch engine and (when native multi-touch is active) `Touch::handle`.
+    pub(super) fn forward_mobile_finger(
+        &mut self,
+        event: &SDL_Event,
+        now_ms: u64,
+        goes_out: bool,
+        window: *mut SDL_Window,
+        renderer: *mut SDL_Renderer,
+    ) {
+        // SAFETY: caller passes only `SDL_EVENT_FINGER_*` and live SDL handles.
+        unsafe {
+            let kind = SDL_EventType(event.r#type);
+            let f = event.tfinger;
+            let mut fallback = None;
+            let mut flipped_touch = None;
+            if cfg!(any(target_os = "ios", target_os = "tvos")) {
+                let mut win_size = (0, 0);
+                SDL_GetWindowSize(window, &mut win_size.0, &mut win_size.1);
+                let (win_w, win_h) = (win_size.0.max(1) as f32, win_size.1.max(1) as f32);
+                let density_raw = SDL_GetWindowPixelDensity(window);
+                let density_val = if density_raw > 0.0 { density_raw } else { 1.0 };
+
+                // 2. Mobile 6-mode touch engine (Trackpad, Touchpad, Direct, LocalCursor, MultiTouch, Off).
+                let touch_cfg = self.mobile.touch_config_for_source(
+                    &self.settings,
+                    self.facts.touch,
+                    f.touchID == SDL_PEN_TOUCHID,
+                );
+                if self.mobile.last_video_rect.is_none() && !renderer.is_null() {
+                    let mut area = (0, 0);
+                    SDL_GetCurrentRenderOutputSize(renderer, &mut area.0, &mut area.1);
+                    let rect = self.mobile.video_rect(
+                        self.picture_size(area),
+                        area,
+                        density_val.clamp(1.0, 4.0),
+                        self.mobile.safe_insets_for(window),
+                        &self.settings,
+                    );
+                    fallback = Some((rect, area));
+                }
+                let vp = self.mobile.video_viewport(fallback, (win_w, win_h));
+                // A direct contact belongs to the picture or to the black surround for
+                // its lifetime, even if it later crosses the edge. Trackpads use both.
+                let fid = f.fingerID.0;
+                if kind == SDL_EVENT_FINGER_DOWN {
+                    self.mobile.outside_picture.retain(|&id| id != fid);
+                    if self.mobile.above_pad.is_some()
+                        && matches!(
+                            touch_cfg.mode,
+                            nightjar_policy::touch_modes::TouchMode::Direct
+                                | nightjar_policy::touch_modes::TouchMode::MultiTouch
+                        )
+                        && (f.x < vp.x
+                            || f.y < vp.y
+                            || f.x >= vp.x + vp.w
+                            || f.y >= vp.y + vp.h
+                            || self
+                                .mobile
+                                .controls_pane
+                                .is_some_and(|p| f.y * win_h >= p.top))
+                    {
+                        self.mobile.touch_beside_picture(fid);
+                        return;
+                    }
+                } else if self.mobile.outside_picture.contains(&fid) {
+                    if kind != SDL_EVENT_FINGER_MOTION {
+                        self.mobile.outside_picture.retain(|&id| id != fid);
+                    }
+                    return;
+                }
+                if self.flips_picture() {
+                    flipped_touch = Some(self.mobile.flipped_touch(vp, f.x, f.y));
+                }
+                let (fx, fy) = flipped_touch.unwrap_or((f.x, f.y));
+                #[cfg(target_os = "ios")]
+                if kind == SDL_EVENT_FINGER_DOWN
+                    && self.facts.text_input
+                    && self.settings.keyboard_follows_text_fields
+                {
+                    self.text_field.finger_down((fx, fy), vp, touch_cfg.mode);
+                }
+                let mut actions = std::mem::take(&mut self.mobile.touch_actions_scratch);
+                actions.clear();
+                match kind {
+                    SDL_EVENT_FINGER_DOWN => self.mobile.touch_sm.finger_down(
+                        f.fingerID.0,
+                        fx,
+                        fy,
+                        now_ms,
+                        &touch_cfg,
+                        vp,
+                        &mut actions,
+                    ),
+                    SDL_EVENT_FINGER_MOTION => self.mobile.touch_sm.finger_move(
+                        f.fingerID.0,
+                        fx,
+                        fy,
+                        now_ms,
+                        &touch_cfg,
+                        vp,
+                        &mut actions,
+                    ),
+                    _ => {
+                        let _single_tap = self.mobile.touch_sm.finger_up(
+                            f.fingerID.0,
+                            fx,
+                            fy,
+                            now_ms,
+                            kind == SDL_EVENT_FINGER_CANCELED,
+                            &touch_cfg,
+                            &mut actions,
+                        );
+                        #[cfg(target_os = "ios")]
+                        self.text_field.finger_up(_single_tap);
+                    }
+                }
+                if !actions.is_empty() {
+                    #[cfg(target_os = "ios")]
+                    {
+                        self.mobile
+                            .map_direct_touch(&touch_cfg, vp, (fx, fy), &mut actions);
+                    }
+                    let ref_w = (self.facts.width.clamp(1, i32::from(i16::MAX))) as i16;
+                    let ref_h = (self.facts.height.clamp(1, i32::from(i16::MAX))) as i16;
+                    let mobile = &mut self.mobile;
+                    self.session
+                        .input(|q| mobile.apply_touch_actions(&actions, (ref_w, ref_h), q));
+                    self.needs_redraw = true;
+                }
+                actions.clear();
+                self.mobile.touch_actions_scratch = actions;
+                if !nightjar_policy::touch_modes::TouchStateMachine::forwards_native_multi_touch(
+                    &touch_cfg,
+                ) {
+                    return;
+                }
+            }
+            let followed;
+            let event = if finger_taps::OFFERED && !self.curtain_down() {
+                let mut size = (0, 0);
+                SDL_GetWindowSize(window, &mut size.0, &mut size.1);
+                let tap;
+                (followed, tap) = self.touch.follow_taps(
+                    event,
+                    (size.0 as f32, size.1 as f32),
+                    self.mobile.finger_tap_actions(&self.settings),
+                );
+                if let Some(tap) = tap {
+                    self.finger_tapped(tap, goes_out);
+                }
+                &followed
+            } else {
+                event
+            };
+            if !goes_out || !self.facts.touch {
+                return;
+            }
+            if kind == SDL_EVENT_FINGER_DOWN {
+                self.direct_motion.note_human_input();
+            }
+            let density = SDL_GetWindowPixelDensity(window).max(0.01);
+            let (rect, area) = self.mobile.last_video_rect.or(fallback).unwrap_or_else(|| {
+                let mut area = (0, 0);
+                if !renderer.is_null() {
+                    SDL_GetCurrentRenderOutputSize(renderer, &mut area.0, &mut area.1);
+                }
+                let picture = self.picture_size(area);
+                let rect = viewport(
+                    picture,
+                    area,
+                    self.settings.video_scaling,
+                    self.settings.align_video_top,
+                );
+                (rect, area)
+            });
+            // iPhone Duo: Windows gets the finger's real size (elsewhere none is known).
+            let contact = crate::ios_bridge::known_foldable()
+                .then(|| crate::ios_bridge::finger_radius(f.fingerID.0))
+                .flatten();
+            self.touch.set_contact(contact.map(|radius| radius * 2.0));
+            if let Some((x, y)) = flipped_touch {
+                let mut flipped = *event;
+                flipped.tfinger.x = x;
+                flipped.tfinger.y = y;
+                self.session
+                    .input(|q| self.touch.handle(&flipped, rect, area, density, q));
+            } else {
+                self.session
+                    .input(|q| self.touch.handle(event, rect, area, density, q));
+            }
+        }
+    }
+
     /// The right click of a finger tap or an Apple Pencil: where the fingers were, when a touch
     /// screen says so and the PC's pointer follows positions.
     pub fn right_click(&mut self, window: *mut SDL_Window, renderer: *mut SDL_Renderer) {
@@ -1425,6 +1566,14 @@ impl Streaming {
             && self.absolute
         {
             self.absolute_position(x, y, window, renderer);
+        }
+        if self
+            .mobile
+            .shortcuts
+            .as_ref()
+            .is_some_and(|p| p.holds_button(mouse_button::RIGHT))
+        {
+            return;
         }
         self.session.input(|q| {
             for down in [true, false] {
@@ -1753,6 +1902,14 @@ impl Streaming {
             self.keys_down.remove(&code);
             self.direct_motion.clear_sent_key(code);
         }
+        let modifiers = if let Some(panel) = &self.mobile.shortcuts {
+            if panel.holds_key(code) {
+                return;
+            }
+            modifiers | panel.modifiers()
+        } else {
+            modifiers
+        };
         self.session.input(|q| {
             let _ = q.send_keyboard(0x8000 | code, k.down, modifiers, flags);
         });

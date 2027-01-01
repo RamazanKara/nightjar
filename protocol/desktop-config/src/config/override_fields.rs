@@ -285,6 +285,7 @@ settings_fields!(
     plain theme,
     plain reduce_motion,
     plain language,
+    plain shortcut_panel,
     plain touch_mode,
     plain three_finger_tap,
     plain four_finger_tap,

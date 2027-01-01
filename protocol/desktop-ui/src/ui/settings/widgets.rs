@@ -805,7 +805,9 @@ pub(in crate::ui) fn setting_row(
                         let hint = node.description().unwrap_or(tr(description));
                         node.set_description(format!("{context}. {hint}"));
                     });
-                    let changed = before.is_some_and(|b| settings.keys_digest(keys) != b);
+                    // A shortcut layout returns from Files on a later frame without a pointer event.
+                    let changed = before.is_some_and(|b| settings.keys_digest(keys) != b)
+                        || (id == "shortcut_panel" && value.changed());
                     if changed {
                         overrides.capture(settings, picked_keys(scope_keys, settings));
                     }

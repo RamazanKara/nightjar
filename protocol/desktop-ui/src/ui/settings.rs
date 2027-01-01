@@ -20,6 +20,7 @@ use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
 
 mod essentials;
 mod shortcut_pages;
+pub(super) mod shortcut_panel;
 use essentials::QUICK_SETTINGS;
 pub(super) use preset_cards::own_key;
 pub(super) use shortcut_pages::{RowAct, more_button};
@@ -201,6 +202,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // Mouse & keyboard: pointer, touchpad and keyboard rows.
     &[
         &["touch_mode"],
+        &["shortcut_panel"],
         &["three_finger_tap"],
         &["four_finger_tap"],
         &["pinch_to_zoom"],

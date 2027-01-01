@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 mod buttons;
 mod rows;
+pub(in crate::ui) mod settings_page;
 mod words;
 pub use buttons::Tone;
 pub(crate) use buttons::{

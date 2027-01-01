@@ -1954,10 +1954,27 @@ __attribute__((constructor)) static void nj_ios_follow_search(void) {
 }
 
 // ---------------------------------------------------------------------------
-// Apple Pencil Double-Tap Interaction
+// Apple Pencil interactions. UIKit and the SDL event pump both run on the main thread.
+// Keep each gesture and its own hover location together, even across a slow frame.
 // ---------------------------------------------------------------------------
 
-static _Atomic uint32_t g_pencil_taps = 0;
+typedef struct {
+    uint32_t kind;
+    float x, y;
+} NJPencilEvent;
+static NJPencilEvent g_pencil_events[8];
+static size_t g_pencil_count;
+
+static void nj_pencil_push(uint32_t kind, UIPencilPreferredAction action, UIView *view, CGPoint at) {
+    if (action == UIPencilPreferredActionIgnore || g_pencil_count >= 8) return;
+    if (@available(iOS 17.5, *)) {
+        if (action == UIPencilPreferredActionRunSystemShortcut) return;
+    }
+    CGSize size = view.bounds.size;
+    float x = size.width > 0 ? at.x / size.width : -1;
+    float y = size.height > 0 ? at.y / size.height : -1;
+    g_pencil_events[g_pencil_count++] = (NJPencilEvent){kind, x, y};
+}
 
 @interface NJPencilHandler : NSObject <UIPencilInteractionDelegate>
 @end
@@ -1966,8 +1983,18 @@ static _Atomic uint32_t g_pencil_taps = 0;
 #pragma clang diagnostic ignored "-Wdeprecated-implementations"
 @implementation NJPencilHandler
 - (void)pencilInteractionDidTap:(UIPencilInteraction *)interaction {
-    (void)interaction;
-    atomic_fetch_add(&g_pencil_taps, 1);
+    nj_pencil_push(1, UIPencilInteraction.preferredTapAction, interaction.view, CGPointMake(-1,-1));
+}
+- (void)pencilInteraction:(UIPencilInteraction *)interaction didReceiveTap:(UIPencilInteractionTap *)tap
+    API_AVAILABLE(ios(17.5)) {
+    CGPoint at = tap.hoverPose ? tap.hoverPose.location : CGPointMake(-1,-1);
+    nj_pencil_push(1, UIPencilInteraction.preferredTapAction, interaction.view, at);
+}
+- (void)pencilInteraction:(UIPencilInteraction *)interaction didReceiveSqueeze:(UIPencilInteractionSqueeze *)squeeze
+    API_AVAILABLE(ios(17.5)) {
+    if (squeeze.phase != UIPencilInteractionPhaseEnded) return;
+    CGPoint at = squeeze.hoverPose ? squeeze.hoverPose.location : CGPointMake(-1,-1);
+    nj_pencil_push(2, UIPencilInteraction.preferredSqueezeAction, interaction.view, at);
 }
 @end
 #pragma clang diagnostic pop
@@ -1979,7 +2006,7 @@ static __weak UIView *g_pencil_view = nil;
 void nj_ios_install_pencil_interaction(void *ui_window) {
     @autoreleasepool {
         // Taps made in the launcher since the last stream are not this PC's.
-        atomic_store(&g_pencil_taps, 0);
+        g_pencil_count = 0;
         UIWindow *win = nj_ios_active_window(ui_window);
         UIView *view = win.rootViewController.view;
         if (!view) {
@@ -2004,8 +2031,26 @@ void nj_ios_install_pencil_interaction(void *ui_window) {
     }
 }
 
-uint32_t nj_ios_take_pencil_taps(void) {
-    return atomic_exchange(&g_pencil_taps, 0);
+// SDL installs a Pencil-only hover recognizer on the UIKit view. Its pen
+// device outlives individual hovers, so proximity-in alone cannot gate taps.
+bool nj_ios_pencil_hovering(void) {
+    for (UIGestureRecognizer *gesture in g_pencil_view.gestureRecognizers) {
+        if ([gesture isKindOfClass:UIHoverGestureRecognizer.class]
+            && [gesture.allowedTouchTypes containsObject:@(UITouchTypePencil)]
+            && (gesture.state == UIGestureRecognizerStateBegan
+                || gesture.state == UIGestureRecognizerStateChanged)) return true;
+    }
+    return false;
+}
+
+uint32_t nj_ios_take_pencil_event(float *x, float *y) {
+    if (!g_pencil_count) return 0;
+    NJPencilEvent event = g_pencil_events[0];
+    --g_pencil_count;
+    memmove(g_pencil_events, g_pencil_events + 1, g_pencil_count * sizeof(event));
+    *x = event.x;
+    *y = event.y;
+    return event.kind;
 }
 
 #else
@@ -2029,9 +2074,6 @@ void nj_ios_install_pencil_interaction(void *ui_window) {
     (void)ui_window;
 }
 
-uint32_t nj_ios_take_pencil_taps(void) {
-    return 0;
-}
 #endif // !TARGET_OS_TV
 
 // ---------------------------------------------------------------------------

@@ -85,6 +85,7 @@ pub(super) const IOS_ONLY_KEYS: &[&str] = &[
     "device_haptics_fallback",
     "gamepad_motion_fallback",
     "touch_mode",
+    "shortcut_panel",
     "three_finger_tap",
     "four_finger_tap",
     "pinch_to_zoom",

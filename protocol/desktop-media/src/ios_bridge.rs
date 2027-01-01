@@ -163,7 +163,10 @@ mod ffi {
         pub fn nj_ios_keyboard_height() -> f32;
         pub fn nj_ios_share_file(ui_window: *mut c_void, path: *const c_char) -> bool;
         pub fn nj_ios_install_pencil_interaction(ui_window: *mut c_void);
-        pub fn nj_ios_take_pencil_taps() -> u32;
+        #[cfg(target_os = "ios")]
+        pub fn nj_ios_pencil_hovering() -> bool;
+        #[cfg(target_os = "ios")]
+        pub fn nj_ios_take_pencil_event(x: *mut f32, y: *mut f32) -> u32;
         pub fn nj_ios_search_show(games: *const c_char);
         pub fn nj_ios_search_take_press(buf: *mut c_char, cap: usize) -> usize;
         #[cfg(target_os = "ios")]
@@ -298,6 +301,13 @@ pub fn known_foldable() -> bool {
     }
 }
 
+static TRACK_SHORTCUT_CONTACTS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub fn track_shortcut_contacts(on: bool) {
+    TRACK_SHORTCUT_CONTACTS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Radii in points of the last fingers on the glass, by SDL finger id, the oldest first.
 static FINGERS: std::sync::Mutex<Vec<(u64, f32)>> = std::sync::Mutex::new(Vec::new());
 
@@ -332,7 +342,7 @@ pub unsafe extern "C" fn watch_events(_: *mut c_void, event: *mut sdl3_sys::ever
     // SAFETY: SDL supplies the live event and the watch runs on the thread pushing it.
     if let Some(id) = unsafe { delivered_finger(event) }
         && unsafe { sdl3_sys::everything::SDL_IsMainThread() }
-        && known_foldable()
+        && (known_foldable() || TRACK_SHORTCUT_CONTACTS.load(std::sync::atomic::Ordering::Relaxed))
     {
         // SAFETY: UIKit is still delivering this direct touch.
         unsafe { note_finger(id) };
@@ -1221,7 +1231,7 @@ fn keep_apart(copy: std::path::PathBuf) -> std::path::PathBuf {
     copy
 }
 
-/// Attaches a `UIPencilInteraction` observer to the root view and drains double-tap counts.
+/// Attaches a `UIPencilInteraction` observer to the root view and clears earlier Pencil actions.
 pub fn install_pencil_interaction(ui_window: *mut c_void) {
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     // SAFETY: Main-thread UIKit interaction registration.
@@ -1234,17 +1244,28 @@ pub fn install_pencil_interaction(ui_window: *mut c_void) {
     }
 }
 
-/// Returns and clears the number of Apple Pencil double-taps received since the last call.
-pub fn take_pencil_taps() -> u32 {
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
-    {
-        // SAFETY: Lock-free atomic exchange.
-        unsafe { ffi::nj_ios_take_pencil_taps() }
+pub(crate) fn pencil_hovering() -> bool {
+    #[cfg(target_os = "ios")]
+    // SAFETY: only called from the main-thread stream event pump.
+    unsafe {
+        ffi::nj_ios_pencil_hovering()
     }
-    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(target_os = "ios"))]
+    false
+}
+
+/// The oldest double tap or completed squeeze, with hover in normalized view coordinates.
+pub(crate) fn take_pencil_event() -> Option<(bool, Option<[f32; 2]>)> {
+    #[cfg(target_os = "ios")]
     {
-        0
+        let (mut x, mut y) = (0., 0.);
+        // SAFETY: the main-thread event pump owns both outputs through this call.
+        let kind = unsafe { ffi::nj_ios_take_pencil_event(&mut x, &mut y) };
+        let hover = ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some([x, y]);
+        (kind != 0).then_some((kind == 2, hover))
     }
+    #[cfg(not(target_os = "ios"))]
+    None
 }
 
 /// Whether this device has a search of its own that shows the app's games: iPhone and iPad.
