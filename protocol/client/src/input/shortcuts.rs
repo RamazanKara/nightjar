@@ -1,6 +1,10 @@
 //! A single scheduled shortcut on the stream's existing input queue and pump timer.
 
-use super::{InputError, InputQueue, event::modifier};
+use super::{
+    InputError,
+    event::modifier,
+    queue::{InputTransport, Queue},
+};
 use nightjar_policy::shortcuts::{HOLD_MS, MacroStep, Shortcut, key_code, timed::Runner};
 use std::time::{Duration, Instant};
 
@@ -25,10 +29,10 @@ pub struct Held {
 
 /// Presses a chord's keys, modifiers first, leaving out keys the user holds; [`release`] lets go of
 /// them once it has been held for [`HOLD_MS`](nightjar_policy::shortcuts::HOLD_MS).
-pub fn press<'a>(
+pub fn press<'a, T: InputTransport>(
     keys: &[String],
     held: impl IntoIterator<Item = &'a u16>,
-    queue: &mut InputQueue,
+    queue: &mut Queue<T>,
 ) -> Result<Held, InputError> {
     let mut keys: Vec<_> = keys
         .iter()
@@ -65,7 +69,10 @@ pub fn press<'a>(
 }
 
 /// Lets go of a held chord's keys in reverse. A key not taken stays in `chord` for another try.
-pub fn release(chord: &mut Held, queue: &mut InputQueue) -> Result<(), InputError> {
+pub fn release<T: InputTransport>(
+    chord: &mut Held,
+    queue: &mut Queue<T>,
+) -> Result<(), InputError> {
     while let Some((&key, rest)) = chord.keys.split_last() {
         let modifiers = rest
             .iter()
@@ -113,7 +120,7 @@ impl Playback {
         self.held.is_none() && self.runner.deadline().is_none()
     }
 
-    fn release(&mut self, queue: &mut InputQueue) -> Result<(), InputError> {
+    fn release<T: InputTransport>(&mut self, queue: &mut Queue<T>) -> Result<(), InputError> {
         if let Some(held) = self.held.as_mut() {
             release(held, queue)?;
             self.held = None;
@@ -121,12 +128,12 @@ impl Playback {
         Ok(())
     }
 
-    pub fn advance<'a>(
+    pub fn advance<'a, T: InputTransport>(
         &mut self,
         now: Instant,
         cancel: bool,
         physical: impl IntoIterator<Item = &'a u16> + Copy,
-        queue: &mut InputQueue,
+        queue: &mut Queue<T>,
     ) -> Result<(), InputError> {
         let elapsed = now.saturating_duration_since(self.start).as_millis() as u64;
         if cancel || self.runner.deadline().is_none() {
@@ -155,6 +162,7 @@ impl Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::InputQueue;
     use crate::input::InputEvent;
     use nightjar_policy::shortcuts::Shortcuts;
     use std::collections::HashSet;

@@ -846,7 +846,17 @@ fn keypad_enter_goes_out_as_an_extended_enter_both_ways() {
 #[test]
 fn another_encoder_gets_batched_events_and_ordered_releases() {
     struct Local;
-    impl InputTransport for Local {}
+    impl InputTransport for Local {
+        fn has_direct(&self) -> bool {
+            false
+        }
+        fn repeats(&self) -> bool {
+            false
+        }
+        fn try_direct(&mut self, _: &InputEvent, _: bool) -> bool {
+            false
+        }
+    }
 
     #[derive(Default)]
     struct Events(Vec<InputEvent>);

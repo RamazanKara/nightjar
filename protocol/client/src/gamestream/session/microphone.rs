@@ -1,4 +1,7 @@
 //! Moonlight microphone packet framing and transmission.
+//!
+//! Ported from Nightjar's `android_connection.c` patch to moonlight-common-c (GPL-3.0, Cameron
+//! Gutman and contributors).
 
 use std::io;
 use std::net::{SocketAddr, UdpSocket};

@@ -234,7 +234,7 @@ public class HostCapabilitiesTest {
         assertFalse(HostCapabilities.fromJson(olderJson).has(NATIVE_API));
     }
 
-    /** The cases the Rust parser reads too (http/serverinfo.rs), so both gate Sleep PC alike. */
+    /** The cases the Rust parser reads too (gamestream/serverinfo.rs), so both gate Sleep PC alike. */
     @Test
     public void powerActionFieldsDecideSleepLikeTheRustParser() throws IOException, JSONException {
         Path cases = Paths.get("../protocol/client/tests/fixtures/power/sleep-serverinfo.txt");

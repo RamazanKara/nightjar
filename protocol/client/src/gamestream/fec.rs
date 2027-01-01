@@ -1,4 +1,6 @@
 //! Moonlight audio parity coefficients and video FEC negotiation.
+//!
+//! The audio matrix is ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 
 use crate::fec::FecScheme;
 

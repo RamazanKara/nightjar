@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use crate::input::event::{feature, mouse_button, touch_event, touchpad, TouchpadContact};
-use crate::input::{InputError, InputQueue};
+use crate::input::InputError;
+use crate::input::queue::{InputTransport, Queue};
 
 const MAX_CONTACTS: usize = touchpad::MAX_FRAME_CONTACTS;
 /// The system's promoted pointer moves, clicks and scrolls are dropped this long after a frame,
@@ -312,7 +313,7 @@ impl Transport {
     }
 
     /// Queues what the tracker sends; the first error other than a stopped stream.
-    pub fn send(self, outs: Vec<Out>, queue: &mut InputQueue) -> Result<(), InputError> {
+    pub fn send<T: InputTransport>(self, outs: Vec<Out>, queue: &mut Queue<T>) -> Result<(), InputError> {
         let mut first = Ok(());
         for out in outs {
             let sent = match out {
@@ -357,6 +358,7 @@ pub fn unit(value: f32, min: f32, max: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::InputQueue;
 
     fn contact(id: u32, x: f32, touching: bool) -> RawContact {
         RawContact { pointer_id: id, x, y: 0.5, pressure: 0.0, touching }

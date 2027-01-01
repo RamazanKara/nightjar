@@ -1,4 +1,7 @@
 //! Controller speaker ownership across disconnects and device changes.
+//!
+//! The owner of a binding follows Nonary's controller speaker rules (Nonary/moonlight-common-c and
+//! Nonary/vibeshine, GPL-3.0-or-later), in Rubylight's own implementation; see `NOTICE`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -27,7 +30,7 @@ pub fn next_owner() -> Option<u64> {
 }
 
 /// Each slot's bound owner, 0 for none: the input queue writes it when it sends a binding and
-/// [`Receiver`] reads it.
+/// the control stream reads it.
 #[derive(Debug, Default)]
 pub struct Owners([AtomicU64; 16]);
 

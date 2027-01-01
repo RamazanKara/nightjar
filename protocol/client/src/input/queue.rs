@@ -46,17 +46,16 @@ pub trait InputEncoder<T> {
 }
 
 /// Scheduling information and optional immediate delivery supplied by the transport.
-/// A transport without a direct path or input repetition needs only a batch encoder.
+/// A transport without a direct path or input repetition says so; the other methods then keep
+/// their defaults.
 pub trait InputTransport {
-    fn has_direct(&self) -> bool {
-        false
-    }
+    /// Whether continuous input can leave at once on a path of its own ([`Self::try_direct`]).
+    fn has_direct(&self) -> bool;
     fn direct_ready(&self) -> bool {
         false
     }
-    fn repeats(&self) -> bool {
-        false
-    }
+    /// Whether what the host hasn't confirmed is sent again.
+    fn repeats(&self) -> bool;
     fn trigger_bits(&self, _before: u8, _left: u8, _right: u8) -> u8 {
         0
     }
@@ -72,9 +71,8 @@ pub trait InputTransport {
     fn unconfirmed_position(&self) -> Option<InputEvent> {
         None
     }
-    fn try_direct(&mut self, _event: &InputEvent, _mouse_pending: bool) -> bool {
-        false
-    }
+    /// Sends the event on the direct path; `false` leaves it to the batch.
+    fn try_direct(&mut self, event: &InputEvent, mouse_pending: bool) -> bool;
     fn idle_pad(&mut self, _event: &InputEvent, _slot: usize, _now: Instant) -> bool {
         false
     }

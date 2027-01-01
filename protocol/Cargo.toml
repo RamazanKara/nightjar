@@ -23,7 +23,7 @@ rust-version = "1.94"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# Set in protocol/.cargo/config.toml for aarch64 and checked in client/src/crypto.rs.
+# Set in protocol/.cargo/config.toml for aarch64 and checked in client/src/gamestream/crypto.rs.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(aes_armv8)', 'cfg(polyval_armv8)'] }
 
 [workspace.lints.clippy]
