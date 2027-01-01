@@ -950,9 +950,13 @@ impl McpIpcClient {
                         .iter()
                         .any(|name| name == "supervised_assistant")
                     && info
+                        .capabilities
+                        .iter()
+                        .any(|name| name == "approval_required")
+                    && info
                         .effective_guard_config
                         .as_ref()
-                        .is_some_and(|cfg| cfg.require_session_approval)
+                        .is_none_or(|cfg| cfg.require_session_approval)
             })
         {
             return Err("Update the selected app and turn on Allow requests.".into());

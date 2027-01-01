@@ -7,8 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::clock::Clock;
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
 
 use super::{
     AgentActionEntry, AgentActionOutcome, AgentHudSnapshot, AgentState, DEFAULT_PANIC_HOTKEY,
@@ -116,10 +116,10 @@ pub struct AgentGuard {
     latest_ms: u64,
     /// When the pending request was made.
     awaiting_since_ms: u64,
-    /// The bridge clock is injectable. The independent Instant bounds real time even if
+    /// The bridge clock is injectable. The independent boot clock bounds real time even if
     /// the wall clock changes, including while a capture or text operation is running.
     grant_until_ms: u64,
-    deadline: Option<Instant>,
+    deadline: Option<Clock>,
     reason: String,
     decision_block_until: u64,
     /// The human said no: the agent can't ask again before this time.
@@ -269,7 +269,7 @@ impl AgentGuard {
     fn begin_control(&mut self, now_ms: u64) {
         self.state = AgentState::Active;
         self.grant_until_ms = now_ms.saturating_add(super::assist::GRANT_MS);
-        self.deadline = Some(Instant::now() + Duration::from_millis(super::assist::GRANT_MS));
+        self.deadline = Some(Clock::start());
     }
 
     pub fn control_expired(&self, now_ms: u64) -> bool {
@@ -280,21 +280,24 @@ impl AgentGuard {
         if self.state != AgentState::Active {
             return 0;
         }
-        let real = self.deadline.map_or(0, |deadline| {
-            deadline
-                .saturating_duration_since(Instant::now())
-                .as_millis() as u64
+        let real = self.deadline.map_or(0, |start| {
+            super::assist::GRANT_MS.saturating_sub(start.elapsed_ms())
         });
         self.grant_until_ms.saturating_sub(now_ms).min(real)
     }
 
-    pub fn control_deadline(&self) -> Option<Instant> {
+    pub fn control_deadline(&self) -> Option<Clock> {
         self.deadline.filter(|_| self.state == AgentState::Active)
     }
 
     /// An agent can press a button, release control, then have the release land on Allow.
     pub fn decisions_blocked(&self, now_ms: u64) -> bool {
         self.state == AgentState::Active || now_ms < self.decision_block_until
+    }
+
+    /// Recreating the local IPC listener must not shorten the post-control block.
+    pub fn hold_decisions_until(&mut self, until: u64) {
+        self.decision_block_until = self.decision_block_until.max(until);
     }
 
     fn ending_control(&mut self, now_ms: u64) {
@@ -320,7 +323,7 @@ impl AgentGuard {
         self.follow_clock(now_ms);
         self.expire_cooldown_if_elapsed(now_ms);
         self.expire_request_if_unanswered(now_ms);
-        let summary = reason.unwrap_or("request_control");
+        let summary = super::assist::shown(reason.unwrap_or("request_control"), 200);
 
         if !self.config.enabled {
             self.push_audit(now_ms, "agent_control", summary, AgentActionOutcome::Denied);
@@ -374,7 +377,7 @@ impl AgentGuard {
             AgentState::Active => Ok(AgentState::Active),
             AgentState::AwaitingApproval => Ok(AgentState::AwaitingApproval),
             AgentState::Idle | AgentState::Disabled => {
-                self.reason = super::assist::shown(reason.unwrap_or_default(), 200);
+                self.reason = reason.map_or_else(String::new, |_| summary.clone());
                 #[cfg(any(test, feature = "test-control-fixtures"))]
                 if !self.config.require_session_approval {
                     self.begin_control(now_ms);
@@ -1023,6 +1026,29 @@ mod tests {
             require_session_approval: require_approval,
             ..AgentGuardConfig::default()
         }
+    }
+
+    #[test]
+    fn requests_never_copy_untrusted_control_characters_or_long_text_to_the_audit() {
+        let mut guard = AgentGuard::new(AgentGuardConfig {
+            enabled: true,
+            ..AgentGuardConfig::default()
+        });
+        let reason = format!(
+            "one\n\u{061c}\u{202e}two\u{ad}\u{e0001} {}",
+            "x".repeat(4096)
+        );
+        guard.request_control(1000, Some(&reason)).unwrap();
+        let entry = guard.audit_tail(1).pop().unwrap();
+        assert_eq!(
+            entry.summary,
+            format!(
+                "awaiting approval: {}",
+                super::super::assist::shown(&reason, 200)
+            )
+        );
+        assert!(entry.summary.contains("one two "));
+        assert!(entry.summary.chars().count() <= 219);
     }
 
     #[test]

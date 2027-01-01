@@ -3185,8 +3185,10 @@ name = "rubylight-native-api"
 version = "1.1.0"
 dependencies = [
  "base64",
+ "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

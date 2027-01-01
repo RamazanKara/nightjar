@@ -9,6 +9,7 @@
 //! `rubylight-native-api`); it never pulls in `rmcp` or transport crates.
 
 pub mod assist;
+pub mod clock;
 pub mod guard;
 #[cfg(feature = "assistant-setup")]
 pub mod setup;
@@ -307,6 +308,29 @@ pub struct BridgeInfo {
     pub effective_guard_config: Option<AgentGuardConfig>,
     #[serde(default)]
     pub endpoint: String,
+}
+
+impl BridgeInfo {
+    /// The helper needs evidence of mandatory supervision, not the owner's
+    /// settings. Only an isolated run needs an endpoint for its manifest check.
+    pub fn for_control_owner(mut self, owns_control: bool) -> Self {
+        if self
+            .effective_guard_config
+            .as_ref()
+            .is_some_and(|cfg| cfg.require_session_approval)
+        {
+            self.capabilities.push("approval_required".to_owned());
+        }
+        if !owns_control {
+            self.session_id = None;
+            self.effective_guard_config = None;
+            self.build_sha = None;
+            if self.run_id.is_none() {
+                self.endpoint.clear();
+            }
+        }
+        self
+    }
 }
 
 /// Bounded screen-capture request descriptor shared by server and bridges.
@@ -764,6 +788,35 @@ pub struct SessionStatusResult {
     pub held_keys: usize,
     pub held_buttons: usize,
     pub audit_count: usize,
+}
+
+impl SessionStatusResult {
+    /// A connected assistant gets only request state until it owns control.
+    /// Keep the shape readable by earlier helpers without disclosing any screen.
+    pub fn before_control(target: McpTarget, agent_state: AgentState) -> Self {
+        Self {
+            target,
+            streaming: false,
+            mode: String::new(),
+            active_app: None,
+            geometry: DisplayGeometry {
+                stream_width: 0,
+                stream_height: 0,
+                logical_width: 0,
+                logical_height: 0,
+                dpi_scale: 1.0,
+                display_id: None,
+                spectator_isolated: false,
+            },
+            agent_state,
+            human_override_active: agent_state == AgentState::HumanPaused,
+            cooldown_remaining_ms: 0,
+            takeover_hotkey: String::new(),
+            held_keys: 0,
+            held_buttons: 0,
+            audit_count: 0,
+        }
+    }
 }
 
 /// Result payload for [`McpOp::ScreenCapture`].

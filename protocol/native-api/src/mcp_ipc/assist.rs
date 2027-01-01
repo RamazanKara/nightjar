@@ -314,9 +314,14 @@ impl AssistGuard {
         self.enabled = enabled;
         if !enabled {
             self.connected.clear();
-            self.pending = None;
-            self.grant = None;
+            self.target_changed();
         }
+    }
+
+    /// Keep a connected helper connected, but drop the old question and all rights.
+    pub fn target_changed(&mut self) {
+        self.pending = None;
+        self.grant = None;
     }
 
     /// Drop exactly this pipe's consent. A probe cannot end somebody else's session.
@@ -631,7 +636,7 @@ impl AssistGuard {
 fn off() -> McpIpcError {
     McpIpcError::new(
         McpErrorCode::Disabled,
-        "AI troubleshooting is off; the owner turns it on in Settings, Advanced",
+        "The owner can turn on Allow requests in Settings, AI assistant.",
     )
 }
 
@@ -644,7 +649,7 @@ pub fn shown(text: &str, max: usize) -> String {
             .chars()
             .filter(|c| {
                 !c.is_control()
-                    && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+                    && !matches!(*c, '\u{00ad}' | '\u{061c}' | '\u{e0000}'..='\u{e007f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
             })
             .collect();
         if word.is_empty() {

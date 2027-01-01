@@ -53,13 +53,8 @@ pub(crate) type Ask<'a> = dyn Fn(AssistCall) -> Result<Need, McpIpcError> + 'a;
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 fn clock() -> Clock {
-    let (awake, all) = (Instant::now(), crate::pin_clock::uptime_ms());
-    Box::new(move || {
-        let awake = u64::try_from(awake.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let all = crate::pin_clock::uptime_ms().saturating_sub(all);
-        // Without a boot clock at least the time awake counts.
-        awake.max(u64::try_from(all).unwrap_or(0))
-    })
+    let clock = nightjar_core::http::native_api::mcp_ipc::clock::Clock::start();
+    Box::new(move || clock.elapsed_ms())
 }
 
 pub(crate) struct Assist {
@@ -111,6 +106,12 @@ impl Assist {
     fn close_stale(&self, now: u64) {
         let since = lock(&self.guard).suggests_since(now);
         lock(&self.proposals).keep_since(since);
+    }
+
+    pub(crate) fn target_changed(&self) {
+        lock(&self.guard).target_changed();
+        self.close_stale(self.now());
+        self.changed.store(true, Ordering::Release);
     }
 
     pub(crate) fn disconnect(&self, connection: u64) {
