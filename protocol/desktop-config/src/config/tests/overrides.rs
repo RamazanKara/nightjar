@@ -1288,3 +1288,95 @@ fn right_drag_camera_is_opt_in_for_existing_files_and_overrides() {
     layer.clear(&["right_drag_camera"]);
     assert_eq!(layer.apply(&old), old);
 }
+
+#[test]
+fn game_profile_is_local_to_a_pc_and_yields_to_one_start() {
+    use crate::network_types::Kind;
+    let mut pc: HostRecord =
+        serde_json::from_str(r#"{"app_settings":{"uuid:a":{"fps":90}},"settings":{"fps":60}}"#)
+            .unwrap();
+    let mut profiles = Profiles {
+        entries: vec![
+            Profile::new(1, "Desk", Overrides::default()),
+            Profile::new(
+                2,
+                "Couch",
+                serde_json::from_str(r#"{"fps":30,"hdr":true}"#).unwrap(),
+            ),
+        ],
+        automatic: true,
+        wifi: Some(1),
+        ..Default::default()
+    };
+    let choose = |pc: &HostRecord, profiles: &Profiles, once| {
+        profiles
+            .for_game(pc.app_profile("a", 7, "Game"), once, Kind::Wifi)
+            .map(|p| p.id)
+    };
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    pc.save_app_profile("a", 7, "Game", Some(&profiles.entries[1]));
+    let mut pc: HostRecord = serde_json::from_str(&serde_json::to_string(&pc).unwrap()).unwrap();
+    assert_eq!(pc.app_profile("a", 8, "Game").map(|p| p.id), Some(2));
+    assert_eq!(pc.app_profile("", 7, "Game").map(|p| p.id), Some(2));
+    assert_eq!(pc.app_profile("b", 7, "Game"), None);
+    assert_eq!(HostRecord::default().app_profile("a", 7, "Game"), None);
+    assert_eq!(choose(&pc, &profiles, Some(1)), Some(1));
+    profiles.entries[1].name = "Living room".into();
+    assert_eq!(
+        choose(&pc, &profiles, None),
+        Some(1),
+        "different profile after sync"
+    );
+    pc.rename_app_profile(2, "Couch", "Living room");
+    let chosen = profiles
+        .for_game(pc.app_profile("a", 7, "Game"), None, Kind::Wifi)
+        .unwrap();
+    assert_eq!(chosen.name, "Living room");
+    let base = pc.settings(&chosen.apply(&Settings::default()));
+    assert_eq!(base.fps, 60);
+    assert_eq!(pc.app_settings("a", 7).unwrap().apply(&base).fps, 90);
+    profiles.entries.pop();
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    profiles
+        .entries
+        .push(Profile::new(3, "Living room", Overrides::default()));
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    pc.save_app_profile("a", 7, "Game", None);
+    assert!(!serde_json::to_string(&pc).unwrap().contains("app_profiles"));
+}
+
+#[test]
+fn game_profile_reset_forgets_the_previous_number() {
+    let mut pc = HostRecord::default();
+    let p = Profile::new(2, "Desk", Overrides::default());
+    pc.save_app_profile("stable", 7, "Game", Some(&p));
+    pc.save_app_profile("other", 8, "Game", Some(&p));
+    pc.save_app_profile("stable", 9, "Game", None);
+    assert_eq!(pc.app_profile("", 7, "Game"), None);
+    assert_eq!(pc.app_profile("other", 8, "Game").map(|p| p.id), Some(2));
+}
+
+#[test]
+fn game_profile_numeric_ownership() {
+    let mut pc = HostRecord::default();
+    let cases = include_str!("../../../../../app/src/test/resources/game-profile-cases.txt");
+    for line in cases.lines() {
+        let fields = line.split_whitespace().collect::<Vec<_>>();
+        let [action, uuid, id, title, name] = fields[..] else {
+            panic!("{line}")
+        };
+        let uuid = if uuid == "-" { "" } else { uuid };
+        let id = id.parse().unwrap();
+        if action == "save" {
+            let profile = (name != "-").then(|| Profile::new(1, name, Overrides::default()));
+            pc.save_app_profile(uuid, id, title, profile.as_ref());
+        } else {
+            assert_eq!(
+                pc.app_profile(uuid, id, title)
+                    .map_or("-", |p| p.name.as_str()),
+                name,
+                "{line}"
+            );
+        }
+    }
+}

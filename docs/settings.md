@@ -462,8 +462,10 @@ When a stream starts, each value comes from the first of these layers that sets 
 
 1. **This game**: the game's own values on this PC (game menu → **Stream settings for this game**).
 2. **This PC**: the PC's own values (**PC settings…**, see [per-PC stream profiles](#per-pc-stream-profiles)).
-3. **The profile**: the external display choice first, then the choice for this screen, then the network choice, then the profile in use.
+3. **The stream profile** chosen for this start.
 4. **The main settings**: everything under **Settings**.
+
+On Android and desktop, **Automatic** checks the external display first, then this screen, the network and finally the active profile. With two or more profiles, Showcase lets you choose one beside **Play** for this game on this PC and device. An explicit choice for one start takes priority without changing the saved choice. For a game on several PCs, choose the profile on each PC’s game page. If the PC only reports a game number, the saved game title must match too. Renaming a profile on this device keeps the choice. Backup and sync leave it on this device. If a profile disappears or its ID returns with a different name, the game uses **Automatic**.
 
 On mobile data, **Bitrate on mobile data** then caps the bitrate, whatever layer set it. A layer that sets nothing leaves every value to the layers below. Profiles, PC and game values apply when a stream starts. Connecting or disconnecting a display leaves the live stream alone. A reconnect keeps the original network and profile, including an explicit choice of the main settings. Changing **Video output** keeps the network but selects a profile for the new screen.
 

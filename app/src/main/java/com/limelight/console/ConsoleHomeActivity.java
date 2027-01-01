@@ -708,6 +708,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         super.onResume();
         shown = true;
         CoverGlide.arriveHome(this);
+        if (findViewById(R.id.hero_profile) != null) focus.refreshStage();
         // Settings may have been changed since: the card speaks for Auto only.
         showSetupCard();
         tipCard.resume();

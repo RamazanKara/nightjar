@@ -127,4 +127,5 @@
     <string name="profiles_external">外部ディスプレイ用プロファイル（HDMI）</string>
     <string name="profiles_external_summary">接続中に開始するストリーミングにはこのプロファイルを使用します。接続を解除すると元のプロファイルに戻ります。</string>
     <string name="profiles_row_uses">プロファイル%1$sでは代わりに%2$sを使います。変更は「プロファイル」で行えます。</string>
+    <string name="profiles_manage">プロファイルを管理</string>
 </resources>

@@ -375,6 +375,57 @@ impl Launcher {
                     None => close = true,
                 }
             }
+            Dialog::GameProfile { host, app } => {
+                let target = view.hosts.get(*host).and_then(|pc| {
+                    if let crate::hosts::Apps::Loaded(apps) = &pc.apps {
+                        let listed = apps.iter().find(|candidate| {
+                            if app.uuid.is_empty() {
+                                candidate.id == app.id && candidate.name == app.name
+                            } else {
+                                candidate.uuid == app.uuid
+                            }
+                        })?;
+                        if app.id != listed.id || app.name != listed.name || app.uuid != listed.uuid
+                        {
+                            app.clone_from(listed);
+                        }
+                    }
+                    Some(pc)
+                });
+                if let Some(pc) = target.filter(|_| self.profiles.entries.len() > 1) {
+                    let current = pc.record.app_profile(&app.uuid, app.id, &app.name);
+                    let current = self.profiles.game_choice(current).map(|p| p.id);
+                    let mut rows = vec![(tr("Automatic").to_owned(), None, current.is_none())];
+                    rows.extend(
+                        self.profiles
+                            .entries
+                            .iter()
+                            .map(|p| (p.name.clone(), None, Some(p.id) == current)),
+                    );
+                    rows.push((tr("Manage profiles").to_owned(), None, false));
+                    let outcome =
+                        choice_sheet(ctx, self.menu_anchor, None, &rows, focus_first, None);
+                    focused = true;
+                    close = outcome != MenuOutcome::Open;
+                    if let MenuOutcome::Chosen(n) = outcome {
+                        if n + 1 == rows.len() {
+                            self.open(Screen::Profiles);
+                        } else {
+                            let profile = n.checked_sub(1).map(|i| self.profiles.entries[i].id);
+                            // Automatic also clears an older numeric choice hidden by a new UUID.
+                            if profile.is_none() || profile != current {
+                                commands.push(Command::SetGameProfile {
+                                    host: *host,
+                                    app: app.clone(),
+                                    profile,
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    close = true;
+                }
+            }
             Dialog::MonitorMenu { host, game, play } => {
                 let (id, game, play) = (*host, *game, *play);
                 // None once the PC is gone, or down to one monitor.

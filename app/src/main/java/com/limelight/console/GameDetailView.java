@@ -566,7 +566,7 @@ final class GameDetailView {
         if (m.source != null && !TextUtils.isEmpty(m.source.appUuid)) {
             HostStreamSettings.showGame(activity, m.hostUuid, m.hostName, m.source.appUuid, m.appId, m.title, focusKey);
         } else {
-            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, activity.listedUuid, m.appId, m.title, focusKey);
+            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, rows.profileStableId(m), m.appId, m.title, focusKey);
         }
     }
 
@@ -605,7 +605,11 @@ final class GameDetailView {
     /** Opens the profile chooser; a choice is the active profile, and the values above follow it. */
     private void chooseProfile() {
         if (profileSheet != null && profileSheet.isShowing()) return;
-        ActionSheet picker = StreamProfilePicker.chooser(activity, activity::rerender);
+        showProfileSheet(StreamProfilePicker.chooser(activity, activity::rerender));
+    }
+
+    private void showProfileSheet(ActionSheet picker) {
+        if (profileSheet != null && profileSheet.isShowing()) return;
         if (picker != null) {
             profileSheet = picker;
             picker.setOnDismissListener(d -> {
@@ -616,6 +620,7 @@ final class GameDetailView {
     }
 
     void destroy() {
+        if (rows != null) rows.picker.clear();
         if (picture != null) picture.destroy();
         if (profileSheet != null) {
             if (profileSheet.isShowing()) profileSheet.dismiss();

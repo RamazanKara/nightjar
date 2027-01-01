@@ -4,6 +4,47 @@
 use super::*;
 use crate::ui::chrome::Place;
 
+/// The actual action rows. The title, the strip and the covers can be laid out before
+/// the buttons, in which case egui has their last completed layout.
+pub(in crate::ui) struct HeroActions([Option<bool>; 4]);
+
+impl HeroActions {
+    const KEYS: [&'static str; 4] = ["hero-play", "hero-profile", "hero-retry", "hero-options"];
+
+    pub(in crate::ui) fn read(ctx: &egui::Context) -> Self {
+        let rects = Self::KEYS.map(|key| ctx.read_response(Id::unique(key)).map(|r| r.rect));
+        Self(rects.map(|r| r.zip(rects[0]).map(|(r, play)| r.top() >= play.bottom())))
+    }
+
+    pub(in crate::ui) fn focused(ctx: &egui::Context) -> Option<&'static str> {
+        let id = ctx.memory(|m| m.focused())?;
+        Self::KEYS.into_iter().find(|key| Id::unique(*key) == id)
+    }
+
+    pub(in crate::ui) fn below(&self, key: &str) -> Option<bool> {
+        self.0[Self::KEYS.iter().position(|k| *k == key)?]
+    }
+
+    pub(super) fn entry(&self) -> &'static str {
+        if self.below("hero-profile") == Some(true) {
+            "hero-profile"
+        } else {
+            "hero-play"
+        }
+    }
+
+    pub(super) fn beside(&self, key: &str, right: bool) -> Option<String> {
+        let at = Self::KEYS.iter().position(|k| *k == key)?;
+        let same = |i: &usize| self.0[*i] == self.0[at];
+        let index = if right {
+            (at + 1..Self::KEYS.len()).find(same)
+        } else {
+            (0..at).rev().find(same)
+        }?;
+        Some(Self::KEYS[index].into())
+    }
+}
+
 /// What Home keeps for the moves between its stage and its games.
 #[derive(Debug, Default)]
 pub(in crate::ui) struct Walk {
@@ -164,7 +205,7 @@ impl Launcher {
                                 && (ui.cursor().top() - button.rect.bottom()).abs() < 1.0
                         })
                     });
-                Some(over.unwrap_or_else(|| "hero-play".to_owned()))
+                Some(over.unwrap_or_else(|| HeroActions::read(ui.ctx()).entry().to_owned()))
             }
             _ => return,
         };
@@ -183,7 +224,9 @@ impl Launcher {
             return;
         }
         let next = match arrow {
-            Key::ArrowUp if leads && self.walk.staged => Some("hero-play".to_owned()),
+            Key::ArrowUp if leads && self.walk.staged => {
+                Some(HeroActions::read(ui.ctx()).entry().to_owned())
+            }
             Key::ArrowRight if at_name && view => Some("home-view".to_owned()),
             Key::ArrowLeft if at_view => Some(format!("heading:{heading}")),
             Key::ArrowLeft | Key::ArrowRight => None,

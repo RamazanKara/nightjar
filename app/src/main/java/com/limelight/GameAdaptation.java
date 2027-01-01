@@ -549,7 +549,7 @@ final class GameAdaptation {
         StreamLayers.Result started = game.prefConfig.layers;
         return PreferenceConfiguration.readPreferences(game, pc, HostCapabilityCache.load(game, pc),
                 AppStreamSettings.profileUuid(game.app), AppStreamSettings.profileStableId(game.app),
-                AppStreamSettings.profileId(game.app), started == null ? null : started.network,
+                AppStreamSettings.profileId(game.app), game.app.getAppName(), started == null ? null : started.network,
                 started == null ? null : started.screen, started == null ? null : started.startProfile());
     }
 

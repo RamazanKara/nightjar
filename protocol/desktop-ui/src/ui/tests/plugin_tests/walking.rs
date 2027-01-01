@@ -624,3 +624,305 @@ fn showcase_reuses_the_projection_when_walking_two_thousand_games() {
     rest(&mut f);
     assert_ne!(f.l.strip_projection(), original);
 }
+
+#[test]
+fn showcase_game_profile_starts_at_play_and_returns_there() {
+    use crate::config::{Overrides, Profile};
+    for (form, size) in [
+        ("phone", [393., 852.]),
+        ("tablet", [750., 832.]),
+        ("desktop", [1280., 800.]),
+        ("tv", [960., 540.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        f.l.profiles.entries = vec![Profile::new(1, "Couch", Overrides::default())];
+        f.settle();
+        assert!(part(&f, "hero-profile").is_none());
+        let before = part(&f, "hero-play").unwrap();
+        f.l.profiles.entries.push(Profile::new(
+            2,
+            "Living room, 120 fps",
+            Overrides::default(),
+        ));
+        f.settle();
+        let play = part(&f, "hero-play").unwrap();
+        let button = part(&f, "hero-profile").unwrap();
+        let options = part(&f, "hero-options").unwrap();
+        assert_eq!(play.y_range(), button.y_range());
+        assert_eq!(before.left(), play.left());
+        assert!(
+            play.right() < button.left() && button.right() < options.left(),
+            "{form} {play:?} {button:?} {options:?}"
+        );
+        focus(&mut f, "hero-play");
+        pad_press(&mut f, Key::ArrowRight);
+        assert_eq!(at(&f), "hero-profile");
+        pad_press(&mut f, Key::Enter);
+        assert!(matches!(f.l.dialog, Dialog::GameProfile { .. }));
+        assert!(f.drawn.iter().any(|s| s == "Living room, 120 fps"));
+        assert!(f.drawn.iter().any(|s| s == "Manage profiles"));
+        let commands = f.press(Key::Escape);
+        assert!(
+            !commands
+                .iter()
+                .any(|c| matches!(c, Command::SetGameProfile { .. }))
+        );
+        assert_eq!(at(&f), "hero-play");
+        f.click_at(button.center(), egui::PointerButton::Primary);
+        f.settle();
+        f.press(Key::ArrowDown);
+        let commands = f.press(Key::Enter);
+        assert!(
+            commands.iter().any(|c| matches!(
+                c,
+                Command::SetGameProfile {
+                    profile: Some(1),
+                    ..
+                }
+            )),
+            "{form}"
+        );
+        assert_eq!(at(&f), "hero-play");
+    }
+}
+
+#[test]
+fn showcase_game_profile_gets_a_row_at_large_zoom() {
+    use crate::config::{Overrides, Profile};
+    let mut f = keys("phone", [360. / 1.3, 780. / 1.3], "showcase", "en", false);
+    f.l.auto_zoom = Some(130);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "Couch", Overrides::default()),
+        Profile::new(2, "Desk", Overrides::default()),
+    ];
+    rest(&mut f);
+    let play = part(&f, "hero-play").unwrap();
+    let button = part(&f, "hero-profile").unwrap();
+    let options = part(&f, "hero-options").unwrap();
+    assert!(f.drawn.iter().any(|s| s == "Automatic"));
+    assert!(button.top() > play.bottom());
+    assert_eq!(button.height(), play.height());
+    assert_eq!(button.left(), play.left());
+    assert_eq!(button.right(), options.right());
+    focus(&mut f, "hero-play");
+    pad_press(&mut f, Key::ArrowRight);
+    assert_eq!(at(&f), "hero-options");
+    pad_press(&mut f, Key::ArrowLeft);
+    assert_eq!(at(&f), "hero-play");
+    pad_press(&mut f, Key::ArrowDown);
+    assert_eq!(at(&f), "hero-profile");
+    pad_press(&mut f, Key::ArrowLeft);
+    assert_eq!(at(&f), "hero-profile");
+    pad_press(&mut f, Key::ArrowUp);
+    assert_eq!(at(&f), "hero-play");
+    pad_press(&mut f, Key::ArrowDown);
+    pad_press(&mut f, Key::Enter);
+    pad_press(&mut f, Key::ArrowDown);
+    let commands = f.press(Key::Enter);
+    let Some(Command::SetGameProfile {
+        host,
+        app,
+        profile: Some(1),
+    }) = commands
+        .iter()
+        .find(|c| matches!(c, Command::SetGameProfile { .. }))
+    else {
+        panic!("no profile choice");
+    };
+    f.hosts.get_mut(*host).unwrap().record.save_app_profile(
+        &app.uuid,
+        app.id,
+        &app.name,
+        Some(&f.l.profiles.entries[0]),
+    );
+    rest(&mut f);
+    assert!(f.drawn.iter().any(|s| s == "Couch"));
+    assert_eq!(part(&f, "hero-profile"), Some(button));
+}
+
+#[test]
+fn showcase_game_profile_focus_round_trip() {
+    use crate::config::{Language, Overrides, Profile};
+    for (form, width, height) in [
+        ("phone", 393., 852.),
+        ("desktop", 1280., 800.),
+        ("tv", 1920., 1080.),
+        ("desktop", 3840., 2160.),
+        ("tv", 3840., 2160.),
+    ] {
+        let window = egui::vec2(width, height);
+        let highest = crate::ui::viewport_scale::fitted(400, || Some(window));
+        for zoom in [100, 200, highest] {
+            for language in [Language::English, Language::German, Language::Russian] {
+                let scale = zoom as f32 / 100.;
+                let mut f = keys(
+                    form,
+                    [width / scale, height / scale],
+                    "showcase",
+                    "en",
+                    false,
+                );
+                f.window = Some(window);
+                f.l.settings.ui_zoom = zoom;
+                f.l.settings.language = language;
+                f.l.profiles.entries = vec![
+                    Profile::new(1, "Desk", Overrides::default()),
+                    Profile::new(2, "Couch", Overrides::default()),
+                ];
+                rest(&mut f);
+                assert_eq!(f.ctx.zoom_factor(), scale, "{form} {zoom}");
+                let play = part(&f, "hero-play").unwrap();
+                let button = part(&f, "hero-profile").unwrap();
+                let below = button.top() > play.bottom();
+                let case = format!("{form} {language:?} {zoom} {play:?} {button:?}");
+                focus(&mut f, "hero-play");
+                pad_press(
+                    &mut f,
+                    if below {
+                        Key::ArrowDown
+                    } else {
+                        Key::ArrowRight
+                    },
+                );
+                assert_eq!(at(&f), "hero-profile", "{case}");
+                pad_press(&mut f, Key::ArrowDown);
+                let strip = at(&f).starts_with("home-");
+                if strip {
+                    pad_press(&mut f, Key::ArrowDown);
+                }
+                assert!(at(&f).contains(":game:"), "{case} {}", at(&f));
+                pad_press(&mut f, Key::ArrowUp);
+                if strip {
+                    pad_press(&mut f, Key::ArrowUp);
+                }
+                if below {
+                    assert_eq!(at(&f), "hero-profile", "{case}");
+                    pad_press(&mut f, Key::ArrowUp);
+                }
+                assert_eq!(at(&f), "hero-play", "{case}");
+                // The page can scroll as a whole to bring the covers into view.
+                let offset = part(&f, "hero-play").unwrap().min - play.min;
+                assert_eq!(
+                    part(&f, "hero-profile"),
+                    Some(button.translate(offset)),
+                    "{case}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
+    use crate::config::{Overrides, Profile};
+    for (lose_pc, empty) in [(false, false), (true, false), (true, true)] {
+        let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+        f.l.profiles.entries = vec![
+            Profile::new(1, "A", Overrides::default()),
+            Profile::new(2, "B", Overrides::default()),
+            Profile::new(3, "C", Overrides::default()),
+        ];
+        rest(&mut f);
+        focus(&mut f, "hero-profile");
+        pad_press(&mut f, Key::Enter);
+        for _ in 0..4 {
+            pad_press(&mut f, Key::ArrowDown);
+        }
+        f.l.profiles.entries.pop();
+        rest(&mut f);
+        assert!(f.ctx.memory(|m| m.focused().is_some()));
+        pad_press(&mut f, Key::Enter);
+        assert_eq!(f.l.screen, Screen::Profiles);
+        f.press(Key::Escape);
+        rest(&mut f);
+        focus(&mut f, "hero-profile");
+        pad_press(&mut f, Key::Enter);
+        if lose_pc {
+            let Dialog::GameProfile { host, .. } = f.l.dialog else {
+                panic!("no menu")
+            };
+            let i = f.hosts.list.iter().position(|h| h.id == host).unwrap();
+            let removed = f.hosts.list.remove(i);
+            if !empty {
+                // A second PC still offers the game, so Home still has a Play button.
+                f.hosts.list[0].native.library = removed.native.library;
+                f.hosts.list[0].apps = removed.apps;
+            }
+        } else {
+            f.l.profiles.entries.pop();
+        }
+        rest(&mut f);
+        assert!(matches!(f.l.dialog, Dialog::None));
+        if empty {
+            assert!(part(&f, "hero-play").is_none());
+            assert_eq!(at(&f), "empty-library-refresh");
+        } else {
+            assert_eq!(at(&f), "hero-play");
+        }
+    }
+}
+
+#[test]
+fn showcase_game_profile_tracks_refresh_and_removal() {
+    use crate::{config::Profile, hosts::Apps};
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "A", Default::default()),
+        Profile::new(2, "B", Default::default()),
+    ];
+    rest(&mut f);
+    focus(&mut f, "hero-profile");
+    pad_press(&mut f, Key::Enter);
+    let Dialog::GameProfile { host, ref app, .. } = f.l.dialog else {
+        panic!("no menu")
+    };
+    let uuid = app.uuid.clone();
+    let Apps::Loaded(apps) = &mut f.hosts.get_mut(host).unwrap().apps else {
+        panic!()
+    };
+    let app = Arc::make_mut(apps)
+        .iter_mut()
+        .find(|a| a.uuid == uuid)
+        .unwrap();
+    app.name = "Renamed".into();
+    rest(&mut f);
+    assert!(matches!(&f.l.dialog, Dialog::GameProfile { app, .. } if app.name == "Renamed"));
+    let Apps::Loaded(apps) = &mut f.hosts.get_mut(host).unwrap().apps else {
+        panic!()
+    };
+    Arc::make_mut(apps).retain(|a| a.uuid != uuid);
+    rest(&mut f);
+    assert!(matches!(f.l.dialog, Dialog::None));
+    // The cover remains, but its launch target is missing. Home offers Retry instead of Play.
+    assert_eq!(at(&f), "hero-retry");
+}
+
+#[test]
+fn showcase_game_profile_second_pc_has_its_own_row() {
+    use crate::config::Profile;
+    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "A", Default::default()),
+        Profile::new(2, "B", Default::default()),
+    ];
+    f.hosts.list[1].native.library = f.hosts.list[0].native.library.clone();
+    f.hosts.list[1].apps = f.hosts.list[0].apps.clone();
+    let second = f.hosts.list[1].id;
+    f.l.go(Screen::Game {
+        host: second,
+        app: demo::FIRST_APP + 3,
+    });
+    rest(&mut f);
+    focus(&mut f, "stream");
+    pad_press(&mut f, Key::Enter);
+    rest(&mut f);
+    focus(&mut f, "game-profile");
+    pad_press(&mut f, Key::Enter);
+    assert!(matches!(f.l.dialog, Dialog::GameProfile { host, .. } if host == second));
+    f.press(Key::ArrowDown);
+    let commands = f.press(Key::Enter);
+    assert!(commands.iter().any(
+        |c| matches!(c, Command::SetGameProfile { host, profile: Some(1), .. } if *host == second)
+    ));
+    assert_eq!(f.l.profiles.active, None);
+}
