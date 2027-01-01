@@ -145,27 +145,19 @@ fn player_rows(
         } else {
             ""
         };
-        let button = setting_row(
-            ui,
-            s,
-            rows,
-            &[],
-            &player.title(),
-            help,
-            |ui, _| {
-                let id = players::row_id(player);
-                button_at_least(
-                    ui,
-                    Some(id),
-                    None,
-                    &player.action(),
-                    None,
-                    Tone::Quiet,
-                    size,
-                    width,
-                )
-            },
-        );
+        let button = setting_row(ui, s, rows, &[], &player.title(), help, |ui, _| {
+            let id = players::row_id(player);
+            button_at_least(
+                ui,
+                Some(id),
+                None,
+                &player.action(),
+                None,
+                Tone::Quiet,
+                size,
+                width,
+            )
+        });
         if let Some(button) = button {
             watch.row(player, &button);
         }
