@@ -138,7 +138,7 @@ public class PluginFactsTest {
             button.setSingleLine();
             row.addView(button);
         }
-        row.setUnder(true, false, metrics.px(8));
+        row.setUnder(true, false, metrics.px(8), null);
         int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         View quit = row.getChildAt(3);
         quit.measure(free, free);

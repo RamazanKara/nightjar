@@ -205,7 +205,7 @@ final class WorkViewersView extends LinearLayout {
         for (int i = 0; i < viewers.size(); i++) {
             final WorkHostState.Member viewer = viewers.get(i);
             if (viewer.visit == 0L) continue;
-            final String displayName = displayName(context, viewer.device);
+            final String displayName = memberLabel(context, viewer);
             MaterialButton remove = WorkStyle.button(context,
                     context.getString(R.string.ws_viewers_remove), false);
             remove.setId(View.generateViewId());
@@ -252,6 +252,12 @@ final class WorkViewersView extends LinearLayout {
     }
 
     @NonNull
+    static String memberLabel(Context context, WorkHostState.Member member) {
+        String name = displayName(context, member.device);
+        return member.away ? name + " · " + context.getString(R.string.pcview_menu_header_offline) : name;
+    }
+
+    @NonNull
     private static String displayName(@NonNull Context context, @Nullable String name) {
         String value = name == null ? "" : name;
         return value.trim().isEmpty()
@@ -265,7 +271,7 @@ final class WorkViewersView extends LinearLayout {
         for (WorkHostState.Member viewer : viewers) {
             if (viewer.visit == 0L) continue;
             out.append(viewer.visit).append('|').append(viewer.device.length())
-                    .append(':').append(viewer.device).append('\n');
+                    .append(':').append(viewer.device).append('|').append(viewer.away).append('\n');
         }
         return out.toString();
     }

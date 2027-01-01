@@ -83,6 +83,7 @@ pub(super) static HOSTS: Kind = Kind {
             named: &[
                 ("settings", SETTINGS_RULE),
                 ("app_settings", Rule::Each(&SETTINGS_RULE)),
+                ("app_profiles", Rule::Emptied(&Rule::Each(&Rule::Whole))),
                 // As in controllers.json, a scope's remap of a controller is one choice.
                 ("controller_maps", Rule::Emptied(&Rule::Each(&SCOPE_MAPS))),
                 ("quit_on_leave", NAMES),

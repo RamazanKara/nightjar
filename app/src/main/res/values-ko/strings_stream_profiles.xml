@@ -127,4 +127,5 @@
     <string name="profiles_external">외부 디스플레이 프로필(HDMI)</string>
     <string name="profiles_external_summary">연결 중에 시작하는 스트림에 이 프로필을 사용합니다. 연결을 해제하면 이전 프로필로 돌아갑니다.</string>
     <string name="profiles_row_uses">프로필 %1$s은(는) 대신 %2$s을(를) 사용합니다. 프로필에서 바꿀 수 있습니다.</string>
+    <string name="profiles_manage">프로필 관리</string>
 </resources>

@@ -241,6 +241,25 @@ impl App {
                     self.save_hosts();
                 }
             }
+            Command::RenameGameProfile { id, old, name } => {
+                for h in &mut self.hosts.list {
+                    h.record.rename_app_profile(id, &old, &name);
+                }
+                self.save_hosts();
+            }
+            Command::SetGameProfile { host, app, profile } => {
+                if let Some(h) = self.hosts.get_mut(host) {
+                    let chosen = self
+                        .launcher
+                        .profiles
+                        .entries
+                        .iter()
+                        .find(|p| Some(p.id) == profile);
+                    h.record
+                        .save_app_profile(&app.uuid, app.id, &app.name, chosen);
+                    self.save_hosts();
+                }
+            }
             Command::SetQuitOnLeave {
                 host,
                 uuid,

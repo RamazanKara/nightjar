@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">Ten udostępniony folder jest tylko do odczytu.</string>
     <string name="ws_presentation_apps">Aplikacje</string>
     <string name="ws_presentation_full_desktop">Pełny pulpit</string>
-    <string name="ws_presentation_unavailable">Ten komputer nie oferuje widoku pełnego pulpitu.</string>
+    <string name="ws_full_screen">Pełny ekran</string>
+    <string name="ws_leave_full_screen">Aby wyjść z trybu pełnoekranowego, %1$s.</string>
+    <string name="ws_leave_full_screen_touch">Aby wyjść z trybu pełnoekranowego, %1$s. Dotknij ekranu trzema palcami, aby otworzyć klawiaturę.</string>
+    <string name="ws_leave_full_screen_pad">Naciśnij B lub Wstecz, aby wyjść z trybu pełnoekranowego.</string>
+    <string name="ws_presentation_unavailable">Ten komputer nie może pokazać całego pulpitu. Sprawdź ustawienia w sekcji „Praca” w Rubylight na komputerze.</string>
     <string name="ws_presentation_hint">Przełączaj między zatwierdzonymi oknami aplikacji a pełnym pulpitem.</string>
     <string name="ws_microphone_unavailable">Ten komputer odtwarza dźwięk, ale nie może używać mikrofonu w trybie „Praca”.</string>
     <string name="ws_microphone_permission">Zezwól na tym urządzeniu na dostęp do mikrofonu, aby można było wysyłać dźwięk.</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">Opcja „Odczyt plików” jest wyłączona dla tego urządzenia na komputerze.</string>
     <string name="ws_err_files_write_denied">Opcja „Zapis plików” jest wyłączona dla tego urządzenia na komputerze.</string>
     <string name="ws_err_full_desktop_controller_only">Tylko urządzenie sterujące może wyświetlić cały pulpit.</string>
-    <string name="ws_err_full_desktop_in_progress">Przełączanie na pełny pulpit jest już w toku.</string>
-    <string name="ws_err_full_desktop_not_advertised">Ten komputer nie oferuje widoku pełnego pulpitu.</string>
-    <string name="ws_err_full_desktop_refused">Prezentacja hosta nie mogła przełączyć się na pełny pulpit.</string>
+    <string name="ws_err_full_desktop_in_progress">Poczekaj na zakończenie zmiany widoku.</string>
+    <string name="ws_err_full_desktop_not_advertised">Ten komputer nie może pokazać całego pulpitu. Sprawdź ustawienia w sekcji „Praca” w Rubylight na komputerze.</string>
+    <string name="ws_still_showing_apps">%1$s Nadal widać aplikacje.</string>
+    <string name="ws_err_full_desktop_refused">Nie udało się zmienić widoku. Spróbuj ponownie.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Usuń widzów, zanim udostępnisz cały pulpit.</string>
     <string name="ws_err_offer_consent_required">Przed zaakceptowaniem oferty pliku wymagana jest zgoda.</string>
     <string name="ws_err_offer_unavailable">Ta oferta pliku nie jest już dostępna.</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">Ponowne uruchamianie aplikacji w sekcji „Praca”…</string>
     <string name="ws_msg_resumed">Wznowiono tryb „Praca”.</string>
     <string name="ws_msg_started">Uruchomiono tryb „Praca”.</string>
-    <string name="ws_msg_switched_apps">Przełączono na widok aplikacji.</string>
-    <string name="ws_msg_switched_desktop">Przełączono na widok pełnego pulpitu.</string>
+    <string name="ws_msg_switched_apps">Widać aplikacje.</string>
+    <string name="ws_msg_switched_desktop">Widać cały pulpit.</string>
     <string name="ws_msg_switched_desktop_disconnected">Usunięto widzów i włączono widok całego pulpitu.</string>
     <string name="ws_msg_transfer_resumed">Wznowiono przesyłanie.</string>
     <string name="ws_msg_transfer_resuming">Wznawianie przesyłania…</string>
@@ -1015,8 +1020,8 @@
     <string name="ws_perf_telemetry_empty">Nie ma jeszcze pomiarów dla tego strumienia w trybie „Praca”.</string>
     <string name="ws_perf_telemetry_row">Praca · Liczba klatek: %1$s · Szybkość transmisji: %2$.1f Mbps · Wiek próbki: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">Lista widzów zmieniła się przed potwierdzeniem uprawnień.</string>
-    <string name="ws_msg_switching_desktop">Przełączanie na pełny pulpit…</string>
-    <string name="ws_msg_switching_apps">Przełączanie na widok aplikacji…</string>
+    <string name="ws_msg_switching_desktop">Przełączanie na cały pulpit…</string>
+    <string name="ws_msg_switching_apps">Przełączanie na aplikacje…</string>
     <string name="ws_err_clipboard_read_denied">Opcja „Odczyt schowka” jest wyłączona dla tego urządzenia na komputerze.</string>
     <string name="ws_err_clipboard_write_denied">Opcja „Zapis do schowka” jest wyłączona dla tego urządzenia na komputerze.</string>
     <string name="ws_err_notifications_denied">Opcja „Przekazywanie powiadomień” jest wyłączona dla tego urządzenia na komputerze.</string>
@@ -1049,7 +1054,7 @@
     <string name="ws_orientation_landscape_flipped">Pozioma (odwrócona)</string>
     <string name="ws_orientation_portrait_flipped">Pionowa (odwrócona)</string>
     <string name="ws_orientation_unknown">Nieznana orientacja</string>
-    <string name="ws_err_presentation_rollback_failed">Nie udało się przywrócić widoku aplikacji na komputerze po błędzie przełączenia wideo.</string>
+    <string name="ws_err_presentation_rollback_failed">Komputer nie mógł wrócić do widoku aplikacji. Połącz się ponownie z sekcją „Praca”.</string>
     <string name="ws_err_attach_transport_failed">Nie udało się połączyć z sesją trybu „Praca”.</string>
     <string name="ws_err_control_unavailable">Ten komputer nie pozwala teraz sterować trybem „Praca”.</string>
     <string name="ws_err_download_needs_session">Połącz się z trybem „Praca”, aby pobrać pliki.</string>
@@ -1158,7 +1163,7 @@
     <string name="ws_refused_presentation_controller_only">Tylko urządzenie sterujące może zmienić udostępnianą zawartość.</string>
     <string name="ws_refused_no_window_start">Tryb „Praca” nie uruchomił się, bo aplikacja nie otworzyła okna.</string>
     <string name="ws_refused_no_window">Tryb „Praca” nadal działa, ale nie ma okien do wyświetlenia.</string>
-    <string name="ws_refused_desktop_unavailable">Ten komputer nie może pokazać całego pulpitu.</string>
+    <string name="ws_refused_desktop_unavailable">Ten komputer nie może pokazać całego pulpitu. Sprawdź ustawienia w sekcji „Praca” w Rubylight na komputerze.</string>
     <string name="ws_refused_viewers_changed">Lista widzów zmieniła się przed udostępnieniem całego pulpitu.</string>
     <string name="ws_refused_confirm_viewers">Przed udostępnieniem całego pulpitu potwierdź, kto może go oglądać.</string>
     <string name="ws_refused_ending">Trwa wylogowywanie z trybu „Praca” na komputerze.</string>

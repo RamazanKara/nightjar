@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">Dieser freigegebene Ordner ist schreibgeschützt.</string>
     <string name="ws_presentation_apps">Apps</string>
     <string name="ws_presentation_full_desktop">Vollständiger Desktop</string>
-    <string name="ws_presentation_unavailable">Dieser Host bietet die Darstellung „Vollständiger Desktop“ nicht an.</string>
+    <string name="ws_full_screen">Vollbild</string>
+    <string name="ws_leave_full_screen">Um das Vollbild zu verlassen, %1$s.</string>
+    <string name="ws_leave_full_screen_touch">Um das Vollbild zu verlassen, %1$s. Tippe mit drei Fingern für die Tastatur.</string>
+    <string name="ws_leave_full_screen_pad">Drücke B oder Zurück, um das Vollbild zu verlassen.</string>
+    <string name="ws_presentation_unavailable">Dieser PC kann den vollständigen Desktop nicht anzeigen. Prüfe „Arbeit“ in Rubylight auf dem PC.</string>
     <string name="ws_presentation_hint">Wechsle zwischen freigegebenen App-Fenstern und dem vollständigen Desktop.</string>
     <string name="ws_microphone_unavailable">Dieser PC kann Ton wiedergeben, aber dein Mikrofon in „Arbeit“ nicht nutzen.</string>
     <string name="ws_microphone_permission">Erlaube den Mikrofonzugriff auf diesem Gerät, damit sein Ton gesendet werden kann.</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">„Dateien lesen“ ist auf dem PC für dieses Gerät aus.</string>
     <string name="ws_err_files_write_denied">„Dateien schreiben“ ist auf dem PC für dieses Gerät aus.</string>
     <string name="ws_err_full_desktop_controller_only">Nur das steuernde Gerät kann den gesamten Desktop zeigen.</string>
-    <string name="ws_err_full_desktop_in_progress">Der Wechsel zum vollständigen Desktop läuft bereits.</string>
-    <string name="ws_err_full_desktop_not_advertised">Dieser Host bietet die Darstellung „Vollständiger Desktop“ nicht an.</string>
-    <string name="ws_err_full_desktop_refused">Der Host konnte nicht zum vollständigen Desktop wechseln.</string>
+    <string name="ws_err_full_desktop_in_progress">Warte, bis der Wechsel abgeschlossen ist.</string>
+    <string name="ws_err_full_desktop_not_advertised">Dieser PC kann den vollständigen Desktop nicht anzeigen. Prüfe „Arbeit“ in Rubylight auf dem PC.</string>
+    <string name="ws_still_showing_apps">%1$s Du siehst weiterhin die Apps.</string>
+    <string name="ws_err_full_desktop_refused">Die Ansicht konnte nicht gewechselt werden. Versuche es erneut.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Entferne die Zuschauer, bevor du den gesamten Desktop teilst.</string>
     <string name="ws_err_offer_consent_required">Vor dem Annehmen eines Dateiangebots ist eine Zustimmung erforderlich.</string>
     <string name="ws_err_offer_unavailable">Dieses Dateiangebot ist nicht mehr verfügbar.</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">Apps in „Arbeit“ werden neu gestartet…</string>
     <string name="ws_msg_resumed">„Arbeit“ fortgesetzt.</string>
     <string name="ws_msg_started">„Arbeit“ gestartet.</string>
-    <string name="ws_msg_switched_apps">Zur App-Darstellung gewechselt.</string>
-    <string name="ws_msg_switched_desktop">Zum vollständigen Desktop gewechselt.</string>
+    <string name="ws_msg_switched_apps">Die Apps werden angezeigt.</string>
+    <string name="ws_msg_switched_desktop">Der vollständige Desktop wird angezeigt.</string>
     <string name="ws_msg_switched_desktop_disconnected">Zuschauer entfernt und zum gesamten Desktop gewechselt.</string>
     <string name="ws_msg_transfer_resumed">Übertragung fortgesetzt.</string>
     <string name="ws_msg_transfer_resuming">Übertragung wird fortgesetzt…</string>
@@ -1012,7 +1017,7 @@
     <string name="ws_perf_telemetry_row">Arbeit · Videorate: %1$s · Bitrate: %2$.1f Mbps · Alter der Messung: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">Die Zuschauer haben sich geändert, bevor du den Zugriff bestätigt hast.</string>
     <string name="ws_msg_switching_desktop">Wechsel zum vollständigen Desktop…</string>
-    <string name="ws_msg_switching_apps">Wechsel zur App-Darstellung…</string>
+    <string name="ws_msg_switching_apps">Wechsel zu den Apps…</string>
     <string name="ws_err_clipboard_read_denied">„Zwischenablage lesen“ ist auf dem PC für dieses Gerät aus.</string>
     <string name="ws_err_clipboard_write_denied">„In Zwischenablage schreiben“ ist auf dem PC für dieses Gerät aus.</string>
     <string name="ws_err_notifications_denied">„Benachrichtigungen weiterleiten“ ist auf dem PC für dieses Gerät aus.</string>
@@ -1045,7 +1050,7 @@
     <string name="ws_orientation_landscape_flipped">Querformat (gedreht)</string>
     <string name="ws_orientation_portrait_flipped">Hochformat (gedreht)</string>
     <string name="ws_orientation_unknown">Unbekannte Ausrichtung</string>
-    <string name="ws_err_presentation_rollback_failed">Host konnte nach fehlgeschlagenem Videowechsel nicht zu den Apps zurückkehren.</string>
+    <string name="ws_err_presentation_rollback_failed">Der PC konnte nicht zu den Apps zurückwechseln. Verbinde dich erneut mit „Arbeit“.</string>
     <string name="ws_err_attach_transport_failed">Die Verbindung zur Sitzung von „Arbeit“ ist fehlgeschlagen.</string>
     <string name="ws_err_control_unavailable">Dieser PC lässt die Steuerung von „Arbeit“ gerade nicht zu.</string>
     <string name="ws_err_download_needs_session">Verbinde dich mit „Arbeit“, um Dateien herunterzuladen.</string>
@@ -1154,7 +1159,7 @@
     <string name="ws_refused_presentation_controller_only">Nur das steuernde Gerät kann die Freigabe ändern.</string>
     <string name="ws_refused_no_window_start">„Arbeit“ konnte nicht starten, weil die App kein Fenster geöffnet hat.</string>
     <string name="ws_refused_no_window">„Arbeit“ läuft weiter, hat aber keine sichtbaren Fenster.</string>
-    <string name="ws_refused_desktop_unavailable">Dieser PC kann nicht den ganzen Desktop zeigen.</string>
+    <string name="ws_refused_desktop_unavailable">Dieser PC kann den vollständigen Desktop nicht anzeigen. Prüfe „Arbeit“ in Rubylight auf dem PC.</string>
     <string name="ws_refused_viewers_changed">Die Zuschauer haben sich vor der Freigabe des gesamten Desktops geändert.</string>
     <string name="ws_refused_confirm_viewers">Bestätige vor der Freigabe, wer deinen gesamten Desktop sehen darf.</string>
     <string name="ws_refused_ending">„Arbeit“ wird auf dem PC abgemeldet.</string>

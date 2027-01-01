@@ -1215,6 +1215,9 @@ impl Hosts {
                     kept.app_settings.entry(key).or_insert(settings);
                 }
                 kept.merge_controller_maps(dropped.controller_maps);
+                for (key, profile) in dropped.app_profiles {
+                    kept.app_profiles.entry(key).or_insert(profile);
+                }
                 kept.quit_on_leave.extend(dropped.quit_on_leave);
                 for a in std::iter::once(dropped.address).chain(dropped.other_addresses) {
                     if a != kept.address && !kept.other_addresses.contains(&a) {

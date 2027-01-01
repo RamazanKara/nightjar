@@ -227,8 +227,8 @@ public class HostStreamSettings extends NightjarActivity {
         computer.alias = HostNames.get(this, hostUuid);
         computer.caps = caps;
         PreferenceConfiguration.migratePcProfilesToOverrides(this);
-        StreamLayers.Input input = PreferenceConfiguration.layerInput(this, PreferenceConfiguration.readPreferences(this),
-                hostUuid, appUuid, appId);
+        StreamLayers.Input input = PreferenceReader.layerInput(this, PreferenceConfiguration.readPreferences(this),
+                hostUuid, appUuid, appStableId, appId, appName, null);
         input.mobileLimitKbps = 0;
         if (mode == Mode.PROFILE) {
             input.profiles = StreamProfiles.Snapshot.EMPTY;

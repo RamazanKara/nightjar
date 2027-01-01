@@ -849,7 +849,7 @@ impl Launcher {
         let outcome = choice_sheet(
             ui.ctx(),
             Anchor::Below(anchor),
-            anchor.width(),
+            Some(anchor.width()),
             &lines,
             opened,
             search,

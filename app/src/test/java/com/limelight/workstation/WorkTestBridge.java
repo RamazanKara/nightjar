@@ -11,7 +11,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** Records every native-transport call without touching TLS or hardware. */
-class WorkTestBridge implements WorkSessionBridge {
+public class WorkTestBridge implements WorkSessionBridge {
     boolean attachResult = true;
     boolean connected;
     int attachCount;
@@ -53,6 +53,7 @@ class WorkTestBridge implements WorkSessionBridge {
     final List<String[]> transportEvents = new ArrayList<>();
     boolean videoLive;
     boolean inputLive;
+    boolean beginInputResult = true;
     boolean videoWorkspace;
     boolean negotiationInFlight;
     boolean lastKeyframeFlag;
@@ -376,8 +377,22 @@ class WorkTestBridge implements WorkSessionBridge {
         return true;
     }
 
+    private long videoRequest;
+    private long videoAnswer;
+
+    @Override public ChannelResult beginPresentationVideo(boolean workspace, long request) {
+        if (!beginVideo(workspace)) return ChannelResult.FAILED;
+        videoRequest = request;
+        return ChannelResult.STARTED;
+    }
+
+    @Override public long lastPresentationRequest() {
+        return videoAnswer;
+    }
+
     @Override
     public boolean beginVideo(boolean workspace) {
+        videoRequest = 0;
         calls.add("beginVideo");
         videoBegins.add(workspace);
         return controlChannel("{\"op\":\"begin_video\",\"workspace\":" + workspace + "}");
@@ -408,12 +423,17 @@ class WorkTestBridge implements WorkSessionBridge {
     public boolean beginInput(long surfaceId, long incarnation) {
         calls.add("beginInput");
         inputBegins.add(surfaceId + ":" + incarnation);
-        return true;
+        return beginInputResult;
     }
 
     @Override
     public boolean isVideoLive() {
         return videoLive;
+    }
+
+    @Override
+    public boolean usesWorkspaceVideo() {
+        return true;
     }
 
     @Override
@@ -507,6 +527,11 @@ class WorkTestBridge implements WorkSessionBridge {
         if (transportEvents.isEmpty()) return null;
         String[] next = transportEvents.remove(0);
         lastTransportService = next.length > 1 ? next[1] : null;
+        videoAnswer = 0;
+        if ("video".equals(lastTransportService)) {
+            videoAnswer = videoRequest;
+            videoRequest = 0;
+        }
         return next[0];
     }
 
@@ -522,6 +547,7 @@ class WorkTestBridge implements WorkSessionBridge {
 
     @Override
     public void releaseInput() {
+        inputLive = false;
         releaseInputCount++;
         calls.add("releaseInput");
         if (releaseInputResetsClipboard) {

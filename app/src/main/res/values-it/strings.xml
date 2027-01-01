@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">Questa cartella condivisa è di sola lettura.</string>
     <string name="ws_presentation_apps">App</string>
     <string name="ws_presentation_full_desktop">Desktop completo</string>
-    <string name="ws_presentation_unavailable">Questo host non annuncia la presentazione a desktop completo.</string>
+    <string name="ws_full_screen">Schermo intero</string>
+    <string name="ws_leave_full_screen">Per uscire dallo schermo intero, %1$s.</string>
+    <string name="ws_leave_full_screen_touch">Per uscire dallo schermo intero, %1$s. Tocca con tre dita per aprire la tastiera.</string>
+    <string name="ws_leave_full_screen_pad">Premi B o Indietro per uscire dallo schermo intero.</string>
+    <string name="ws_presentation_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione Lavoro in Rubylight sul PC.</string>
     <string name="ws_presentation_hint">Passa tra le finestre delle app approvate e il desktop completo.</string>
     <string name="ws_microphone_unavailable">Questo PC può riprodurre audio ma non può usare il microfono in Lavoro.</string>
     <string name="ws_microphone_permission">Consenti l’accesso al microfono su questo dispositivo per poterne inviare l’audio.</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">«Lettura file» è disattivato per questo dispositivo sul PC.</string>
     <string name="ws_err_files_write_denied">«Scrittura file» è disattivato per questo dispositivo sul PC.</string>
     <string name="ws_err_full_desktop_controller_only">Solo il dispositivo che ha il controllo può mostrare l’intero desktop.</string>
-    <string name="ws_err_full_desktop_in_progress">Il passaggio al desktop completo è già in corso.</string>
-    <string name="ws_err_full_desktop_not_advertised">Questo host non supporta la presentazione del desktop completo.</string>
-    <string name="ws_err_full_desktop_refused">La presentazione dell\'host non è riuscita a passare al desktop completo.</string>
+    <string name="ws_err_full_desktop_in_progress">Attendi la fine del cambio di vista.</string>
+    <string name="ws_err_full_desktop_not_advertised">Questo PC non può mostrare il desktop completo. Controlla la sezione Lavoro in Rubylight sul PC.</string>
+    <string name="ws_still_showing_apps">%1$s Le app restano visibili.</string>
+    <string name="ws_err_full_desktop_refused">Impossibile cambiare vista. Riprova.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Rimuovi gli spettatori prima di condividere l’intero desktop.</string>
     <string name="ws_err_offer_consent_required">È necessario il consenso prima di accettare un\'offerta di file.</string>
     <string name="ws_err_offer_unavailable">Questa offerta di file non è più disponibile.</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">Riavvio delle app di Lavoro…</string>
     <string name="ws_msg_resumed">Lavoro ripreso.</string>
     <string name="ws_msg_started">Lavoro avviato.</string>
-    <string name="ws_msg_switched_apps">Passato alla vista App.</string>
-    <string name="ws_msg_switched_desktop">Passato alla vista desktop completo.</string>
+    <string name="ws_msg_switched_apps">Sono visibili le app.</string>
+    <string name="ws_msg_switched_desktop">È visibile il desktop completo.</string>
     <string name="ws_msg_switched_desktop_disconnected">Spettatori rimossi e desktop intero visualizzato.</string>
     <string name="ws_msg_transfer_resumed">Trasferimento ripreso.</string>
     <string name="ws_msg_transfer_resuming">Ripresa del trasferimento…</string>
@@ -1011,8 +1016,8 @@
     <string name="ws_perf_telemetry_empty">Non ci sono ancora misurazioni per questo flusso di Lavoro.</string>
     <string name="ws_perf_telemetry_row">Lavoro · Frequenza video: %1$s · Bitrate: %2$.1f Mbps · Età campione: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">Gli spettatori sono cambiati prima della conferma di chi può guardare.</string>
-    <string name="ws_msg_switching_desktop">Passaggio alla vista desktop completo…</string>
-    <string name="ws_msg_switching_apps">Passaggio alla vista App…</string>
+    <string name="ws_msg_switching_desktop">Passaggio al desktop completo…</string>
+    <string name="ws_msg_switching_apps">Passaggio alle app…</string>
     <string name="ws_err_clipboard_read_denied">«Lettura appunti» è disattivato per questo dispositivo sul PC.</string>
     <string name="ws_err_clipboard_write_denied">«Scrittura appunti» è disattivato per questo dispositivo sul PC.</string>
     <string name="ws_err_notifications_denied">«Inoltro notifiche» è disattivato per questo dispositivo sul PC.</string>
@@ -1045,7 +1050,7 @@
     <string name="ws_orientation_landscape_flipped">Orizzontale (capovolto)</string>
     <string name="ws_orientation_portrait_flipped">Verticale (capovolto)</string>
     <string name="ws_orientation_unknown">Orientamento sconosciuto</string>
-    <string name="ws_err_presentation_rollback_failed">Impossibile riportare l\'host alle applicazioni dopo il cambio video non riuscito.</string>
+    <string name="ws_err_presentation_rollback_failed">Il PC non è riuscito a tornare alle app. Riconnettiti a Lavoro.</string>
     <string name="ws_err_attach_transport_failed">Impossibile collegare il canale della sessione di Lavoro.</string>
     <string name="ws_err_control_unavailable">Al momento questo PC non permette di controllare Lavoro.</string>
     <string name="ws_err_download_needs_session">Collegati a Lavoro per scaricare file.</string>
@@ -1154,7 +1159,7 @@
     <string name="ws_refused_presentation_controller_only">Solo il dispositivo che ha il controllo può cambiare cosa condividere.</string>
     <string name="ws_refused_no_window_start">Lavoro non si è avviato perché l’app non ha aperto alcuna finestra.</string>
     <string name="ws_refused_no_window">Lavoro rimane attivo senza finestre da mostrare.</string>
-    <string name="ws_refused_desktop_unavailable">Questo PC non può mostrare il desktop completo.</string>
+    <string name="ws_refused_desktop_unavailable">Questo PC non può mostrare il desktop completo. Controlla la sezione Lavoro in Rubylight sul PC.</string>
     <string name="ws_refused_viewers_changed">Gli spettatori sono cambiati prima della condivisione dell’intero desktop.</string>
     <string name="ws_refused_confirm_viewers">Conferma chi può vedere l’intero desktop prima di condividerlo.</string>
     <string name="ws_refused_ending">Il PC sta chiudendo la sessione di Lavoro.</string>

@@ -791,7 +791,17 @@ impl Launcher {
                                     if let Some(profile) =
                                         self.profiles.entries.iter_mut().find(|p| p.id == id)
                                     {
-                                        profile.name = name.trim().to_owned();
+                                        let old = std::mem::replace(
+                                            &mut profile.name,
+                                            name.trim().to_owned(),
+                                        );
+                                        if old != profile.name {
+                                            commands.push(Command::RenameGameProfile {
+                                                id,
+                                                old,
+                                                name: profile.name.clone(),
+                                            });
+                                        }
                                     }
                                     id
                                 })

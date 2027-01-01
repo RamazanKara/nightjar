@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">Ця спільна папка доступна лише для читання.</string>
     <string name="ws_presentation_apps">Застосунки</string>
     <string name="ws_presentation_full_desktop">Увесь робочий стіл</string>
-    <string name="ws_presentation_unavailable">Цей хост не підтримує повноекранний робочий стіл.</string>
+    <string name="ws_full_screen">На весь екран</string>
+    <string name="ws_leave_full_screen">Щоб вийти з повноекранного режиму, %1$s.</string>
+    <string name="ws_leave_full_screen_touch">Щоб вийти з повноекранного режиму, %1$s. Торкніться екрана трьома пальцями, щоб відкрити клавіатуру.</string>
+    <string name="ws_leave_full_screen_pad">Натисніть B або «Назад», щоб вийти з повноекранного режиму.</string>
+    <string name="ws_presentation_unavailable">На цьому ПК не можна показати весь робочий стіл. Перевірте розділ «Робота» в Rubylight на ПК.</string>
     <string name="ws_presentation_hint">Перемикання між дозволеними вікнами застосунків і всім робочим столом.</string>
     <string name="ws_microphone_unavailable">Цей ПК відтворює звук, але не може використовувати мікрофон у режимі «Робота».</string>
     <string name="ws_microphone_permission">Дозвольте на цьому пристрої доступ до мікрофона, щоб передавати звук.</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">Дозвіл «Читання файлів» для цього пристрою на ПК вимкнено.</string>
     <string name="ws_err_files_write_denied">Дозвіл «Запис файлів» для цього пристрою на ПК вимкнено.</string>
     <string name="ws_err_full_desktop_controller_only">Лише пристрій, що керує сеансом, може показати весь робочий стіл.</string>
-    <string name="ws_err_full_desktop_in_progress">Перехід на повний робочий стіл уже виконується.</string>
-    <string name="ws_err_full_desktop_not_advertised">Цей хост не підтримує показ повного робочого столу.</string>
-    <string name="ws_err_full_desktop_refused">Хост не зміг перемкнутися на повний робочий стіл.</string>
+    <string name="ws_err_full_desktop_in_progress">Зачекайте, доки завершиться перемикання.</string>
+    <string name="ws_err_full_desktop_not_advertised">На цьому ПК не можна показати весь робочий стіл. Перевірте розділ «Робота» в Rubylight на ПК.</string>
+    <string name="ws_still_showing_apps">%1$s Програми залишаються на екрані.</string>
+    <string name="ws_err_full_desktop_refused">Не вдалося змінити вигляд. Спробуйте ще раз.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Вилучіть глядачів, перш ніж показати весь робочий стіл.</string>
     <string name="ws_err_offer_consent_required">Перед прийняттям пропозиції файлу потрібна згода.</string>
     <string name="ws_err_offer_unavailable">Ця пропозиція файлу більше недоступна.</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">Перезапуск програм у режимі «Робота»…</string>
     <string name="ws_msg_resumed">Режим «Робота» відновлено.</string>
     <string name="ws_msg_started">Режим «Робота» запущено.</string>
-    <string name="ws_msg_switched_apps">Увімкнено режим застосунків.</string>
-    <string name="ws_msg_switched_desktop">Перемкнуто на повний робочий стіл.</string>
+    <string name="ws_msg_switched_apps">Видно програми.</string>
+    <string name="ws_msg_switched_desktop">Видно весь робочий стіл.</string>
     <string name="ws_msg_switched_desktop_disconnected">Глядачів вилучено, тепер видно весь робочий стіл.</string>
     <string name="ws_msg_transfer_resumed">Передачу відновлено.</string>
     <string name="ws_msg_transfer_resuming">Відновлення передачі…</string>
@@ -1015,8 +1020,8 @@
     <string name="ws_perf_telemetry_empty">Для цієї трансляції в режимі «Робота» ще немає вимірювань.</string>
     <string name="ws_perf_telemetry_row">Робота · Частота відео: %1$s · Бітрейт: %2$.1f Mbps · Вік вибірки: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">Глядачі змінилися до підтвердження доступу до перегляду.</string>
-    <string name="ws_msg_switching_desktop">Перемикання на повний робочий стіл…</string>
-    <string name="ws_msg_switching_apps">Перехід у режим застосунків…</string>
+    <string name="ws_msg_switching_desktop">Перемикання на весь робочий стіл…</string>
+    <string name="ws_msg_switching_apps">Перемикання на програми…</string>
     <string name="ws_err_clipboard_read_denied">Дозвіл «Читання буфера обміну» для цього пристрою на ПК вимкнено.</string>
     <string name="ws_err_clipboard_write_denied">Дозвіл «Запис у буфер обміну» для цього пристрою на ПК вимкнено.</string>
     <string name="ws_err_notifications_denied">Дозвіл «Сповіщення» для цього пристрою на ПК вимкнено.</string>
@@ -1049,7 +1054,7 @@
     <string name="ws_orientation_landscape_flipped">Альбомна (перевернута)</string>
     <string name="ws_orientation_portrait_flipped">Книжкова (перевернута)</string>
     <string name="ws_orientation_unknown">Невідома орієнтація</string>
-    <string name="ws_err_presentation_rollback_failed">Не вдалося повернути хост до програм після збою перемикання відео.</string>
+    <string name="ws_err_presentation_rollback_failed">ПК не зміг повернутися до показу програм. Підключіться до режиму «Робота» ще раз.</string>
     <string name="ws_err_attach_transport_failed">Не вдалося підключитися до сеансу режиму «Робота».</string>
     <string name="ws_err_control_unavailable">Зараз цей ПК не дає змоги керувати режимом «Робота».</string>
     <string name="ws_err_download_needs_session">Підключіться до режиму «Робота», щоб завантажити файли.</string>
@@ -1158,7 +1163,7 @@
     <string name="ws_refused_presentation_controller_only">Лише пристрій, що керує сеансом, може змінювати вміст трансляції.</string>
     <string name="ws_refused_no_window_start">Режим «Робота» не запустився, бо програма не відкрила вікно.</string>
     <string name="ws_refused_no_window">Режим «Робота» працює далі, але немає вікон для показу.</string>
-    <string name="ws_refused_desktop_unavailable">Цей ПК не може показувати весь робочий стіл.</string>
+    <string name="ws_refused_desktop_unavailable">На цьому ПК не можна показати весь робочий стіл. Перевірте розділ «Робота» в Rubylight на ПК.</string>
     <string name="ws_refused_viewers_changed">Склад глядачів змінився до початку показу всього робочого столу.</string>
     <string name="ws_refused_confirm_viewers">Перед показом усього робочого столу підтвердьте, хто може його бачити.</string>
     <string name="ws_refused_ending">На ПК завершується сеанс «Робота».</string>

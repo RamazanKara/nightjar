@@ -133,4 +133,5 @@
     <string name="profiles_external">Профіль зовнішнього екрана (HDMI)</string>
     <string name="profiles_external_summary">Поки екран під’єднано, нові трансляції використовують цей профіль. Від’єднайте екран, щоб повернутися до попереднього профілю.</string>
     <string name="profiles_row_uses">Профіль %1$s натомість використовує %2$s. Змінити це можна в розділі «Профілі».</string>
+    <string name="profiles_manage">Керувати профілями</string>
 </resources>

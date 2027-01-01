@@ -333,6 +333,27 @@ impl Profiles {
         self.entries.iter().find(|p| p.id == selected)
     }
 
+    /// A one-start selection wins. A deleted game choice silently resumes the usual rules.
+    pub fn for_game(
+        &self,
+        game: Option<&super::GameProfile>,
+        once: Option<u64>,
+        network: crate::network_types::Kind,
+    ) -> Option<&Profile> {
+        if let Some(id) = once {
+            return self.entries.iter().find(|p| p.id == id);
+        }
+        self.game_choice(game).or_else(|| self.profile(network))
+    }
+
+    /// The button is absent with fewer than two profiles. Never apply an invisible choice.
+    pub fn game_choice(&self, game: Option<&super::GameProfile>) -> Option<&Profile> {
+        let choice = game.filter(|_| self.entries.len() > 1)?;
+        self.entries
+            .iter()
+            .find(|p| p.id == choice.id && p.name == choice.name)
+    }
+
     pub fn profile_mut(&mut self, network: crate::network_types::Kind) -> Option<&mut Profile> {
         let selected = self.selected(network)?;
         self.entries.iter_mut().find(|p| p.id == selected)

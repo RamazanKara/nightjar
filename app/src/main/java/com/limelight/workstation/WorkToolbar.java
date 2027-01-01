@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
+import com.limelight.ui.ActionSheet;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.GlassButton;
 
@@ -69,6 +70,8 @@ public final class WorkToolbar extends LinearLayout {
     private boolean autoHidden;
     /** The page has Disconnect, Hand off and End in its head: the bar leaves them to it. */
     private boolean actionsInHead;
+    @Nullable private MaterialButton[] pageButtons;
+    @Nullable private View pageMenu;
     private boolean agentFeedExpanded;
     private int lastAgentVisualState = -1;
     private boolean lastHighContrast;
@@ -97,10 +100,10 @@ public final class WorkToolbar extends LinearLayout {
         releaseButton = WorkStyle.button(context,
                 context.getString(R.string.ws_toolbar_release_input), false);
         releaseButton.setId(View.generateViewId());
-        releaseButton.setContentDescription(
-                context.getString(R.string.ws_toolbar_release_input_desc));
         releaseButton.setOnClickListener(v -> {
-            state.releaseLocalInput();
+            WorkSessionController controller = WorkSessionController.forState(state);
+            if (controller != null) controller.toggleLocalInput();
+            else state.releaseLocalInput();
             render();
         });
         compactRow.addView(releaseButton);
@@ -152,8 +155,8 @@ public final class WorkToolbar extends LinearLayout {
         feedToggleParams.setMarginStart(WorkStyle.dp(context, 8));
         compactRow.addView(agentFeedToggleButton, feedToggleParams);
 
-        toggleButton = WorkStyle.link(context,
-                context.getString(R.string.ws_toolbar_hide_controls));
+        toggleButton = WorkStyle.button(context,
+                context.getString(R.string.ws_toolbar_hide_controls), false);
         toggleButton.setId(View.generateViewId());
         toggleButton.setOnClickListener(v -> {
             if (autoHidden) showControls(); else hideControls();
@@ -295,8 +298,74 @@ public final class WorkToolbar extends LinearLayout {
 
     /** For a page that has the session's actions in its head ({@link WorkOverviewView#releaseActions}). */
     public void setActionsInHead() {
-        actionsInHead = true;
+        if (!actionsInHead) {
+            actionsInHead = true;
+            // Leave the live sharing, microphone and supervision indicators in their own strip.
+            removeView(controlsScroll);
+            controlsScroll.removeView(controlsRow);
+            controlsRow.removeAllViews();
+            compactRow.removeView(releaseButton);
+            compactRow.removeView(toggleButton);
+            pageButtons = new MaterialButton[]{switcherButton, releaseButton, restartButton, toggleButton};
+            for (MaterialButton button : pageButtons) {
+                LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                params.setMarginEnd(getResources().getDimensionPixelSize(R.dimen.nj_space_s));
+                controlsRow.addView(button, params);
+            }
+            controlsRow.addView(new View(getContext()), new LayoutParams(0, 0, 1));
+            addView(controlsRow, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            lastAgentVisualState = -1;
+        }
         render();
+    }
+
+    /** The page's PC menu stays at the end of the row even when the heading doesn't fit. */
+    public void setPageMenu(@Nullable View menu) {
+        if (pageMenu == menu) return;
+        if (pageMenu != null) controlsRow.removeView(pageMenu);
+        pageMenu = menu;
+        if (menu != null) controlsRow.addView(menu);
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (pageButtons != null && pageMenu != null && pageMenu.getVisibility() == VISIBLE) {
+            int free = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int gap = getResources().getDimensionPixelSize(R.dimen.nj_space_s);
+            pageMenu.measure(0, 0);
+            free -= pageMenu.getMeasuredWidth();
+            for (MaterialButton button : pageButtons) {
+                boolean hidden = autoHidden && (button == switcherButton || button == restartButton);
+                if (hidden || button == restartButton && state.isEnding()) {
+                    button.setVisibility(GONE);
+                    continue;
+                }
+                button.measure(0, 0);
+                free -= button.getMeasuredWidth() + gap;
+                button.setVisibility(free >= 0 ? VISIBLE : GONE);
+            }
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    /** Hidden actions use the same handlers and confirmations as their buttons. */
+    public void addOverflow(ActionSheet sheet) {
+        WorkHostState.AttachmentIdentity owner = state.currentAttachmentIdentity();
+        if (pageButtons == null || owner == null) return;
+        boolean wasHidden = autoHidden;
+        for (MaterialButton button : pageButtons) {
+            if (button.getVisibility() == VISIBLE || button == restartButton && state.isEnding()) continue;
+            int icon = button == switcherButton ? R.drawable.ic_app
+                    : button == releaseButton ? R.drawable.ic_mouse_pointer
+                    : button == restartButton ? R.drawable.ic_refresh
+                    : autoHidden ? R.drawable.ic_visibility : R.drawable.ic_visibility_off;
+            sheet.addAction(icon, button.getText()).setOnClickListener(v -> {
+                sheet.dismiss();
+                if (!isAttachedToWindow() || !state.matchesAttachment(owner) || !button.isEnabled()) return;
+                if (button == restartButton && state.isEnding()) return;
+                if (button == toggleButton && wasHidden != autoHidden) return;
+                button.performClick();
+            });
+        }
     }
 
     /** Whether the bar has anything to do or to say: nothing of it works before this device is in the session. */
@@ -329,6 +398,8 @@ public final class WorkToolbar extends LinearLayout {
         audienceIndicator.setVisibility(!state.isSharing() && state.audienceCount() > 0 ? View.VISIBLE : View.GONE);
         releaseButton.setText(context.getString(state.isInputReleased()
                 ? R.string.ws_toolbar_input_released : R.string.ws_toolbar_release_input));
+        releaseButton.setContentDescription(context.getString(state.isInputReleased()
+                ? R.string.ws_toolbar_agent_take_over : R.string.ws_toolbar_release_input_desc));
         boolean canContinue = state.hasAttachment() ? state.canReleaseControl() : state.grants().control;
         boolean ending = state.isEnding();
         continueButton.setVisibility(canContinue && !actionsInHead && !ending ? View.VISIBLE : View.GONE);
@@ -349,6 +420,11 @@ public final class WorkToolbar extends LinearLayout {
         toggleButton.setText(context.getString(autoHidden
                 ? R.string.ws_toolbar_show_controls : R.string.ws_toolbar_hide_controls));
         renderAgentHud(context);
+        if (actionsInHead) {
+            boolean indicators = state.isSharing() || recording || state.audienceCount() > 0
+                    || isAgentBorderActive();
+            ((View) compactRow.getParent()).setVisibility(indicators ? VISIBLE : GONE);
+        }
     }
 
     private void renderAgentHud(Context context) {
@@ -363,7 +439,10 @@ public final class WorkToolbar extends LinearLayout {
         if (visualState != lastAgentVisualState || highContrast != lastHighContrast) {
             lastAgentVisualState = visualState;
             lastHighContrast = highContrast;
-            setBackground(surface(context, showAgent, paused));
+            boolean plain = actionsInHead && !showAgent;
+            int edge = plain ? 0 : getResources().getDimensionPixelSize(R.dimen.nj_space_m);
+            setPadding(edge, edge, edge, edge);
+            setBackground(plain ? null : surface(context, showAgent, paused));
             if (showAgent) {
                 int fill = WorkStyle.agentFill(context, paused);
                 int rim = WorkStyle.agentRim(context, paused);
@@ -496,20 +575,23 @@ public final class WorkToolbar extends LinearLayout {
     /** Shows the secondary action row and schedules auto-hide after the idle delay. */
     public void showControls() {
         autoHidden = false;
-        controlsScroll.setVisibility(View.VISIBLE);
+        if (actionsInHead) requestLayout();
+        else controlsScroll.setVisibility(View.VISIBLE);
         toggleButton.setText(getContext().getString(R.string.ws_toolbar_hide_controls));
         scheduleAutoHide();
     }
 
     /** Hides the secondary action row while keeping input release and indicators reachable. */
     public void hideControls() {
-        if (controlsRow.hasFocus() && !isInTouchMode()) {
+        boolean inside = actionsInHead ? switcherButton.hasFocus() || restartButton.hasFocus() : controlsRow.hasFocus();
+        if (inside && !isInTouchMode()) {
             // A controller user is still inside the actions; keep them visible.
             scheduleAutoHide();
             return;
         }
         autoHidden = true;
-        controlsScroll.setVisibility(View.GONE);
+        if (actionsInHead) requestLayout();
+        else controlsScroll.setVisibility(View.GONE);
         toggleButton.setText(getContext().getString(R.string.ws_toolbar_show_controls));
     }
 
