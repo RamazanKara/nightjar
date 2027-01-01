@@ -197,3 +197,86 @@ fn plugin_a_favourite_has_its_star_in_all_games() {
         assert_eq!(f.l.focused_key, Some(key));
     }
 }
+
+#[test]
+fn showcase_row_keeps_one_card_per_game_across_profiles_and_pcs() {
+    use crate::config::{Profile, Recent};
+    let mut f = showcase(&[5, 1, 7, 2], &[1, 3]);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "Desk", Default::default()),
+        Profile::new(2, "TV", Default::default()),
+    ];
+    let desk = &f.hosts.list[0];
+    let mut den = Host::new(desk.id + 1, record("Den", true, true));
+    den.reach = Reach::Online;
+    den.info = desk.info.clone();
+    den.native.library = desk.native.library.clone();
+    f.hosts.list.push(den);
+    f.l.recents.push(Recent {
+        host: "Den".into(),
+        install_id: "install-1".into(),
+        app_id: 1001,
+        title: "Game 01".into(),
+        at: 5,
+    });
+    let pc = &mut f.hosts.list[0];
+    let games = &mut Arc::make_mut(pc.native.library.as_mut().unwrap()).games;
+    let mut copy = games[1].clone();
+    copy.app_id = 1012;
+    copy.install_id = "another-install".into();
+    games.push(copy);
+    f.l.favourites.push(crate::config::Favourite {
+        install_id: "another-install".into(),
+        app_id: 1012,
+        ..star(1)
+    });
+    f.settle();
+    let expected = vec![5, 1, 7, 3, 2];
+    assert_eq!(order(&f), expected);
+    focus(&mut f, 5);
+    for key in [Key::ArrowRight, Key::ArrowRight, Key::ArrowLeft] {
+        pad_press(&mut f, key);
+        f.settle();
+        assert_eq!(order(&f), expected);
+    }
+    assert_eq!(at(&f), 1);
+}
+
+#[test]
+fn showcase_row_keeps_a_running_favourites_star_clear_at_large_zoom() {
+    let mut f = showcase(&[5, 1, 7, 2], &[2]);
+    f.window = Some(egui::vec2(1920., 1080.));
+    f.size = f.window.unwrap() / 1.3;
+    f.l.settings.ui_zoom = 130;
+    let pc = &mut f.hosts.list[0];
+    pc.info.as_mut().unwrap().current_game = 1002;
+    Arc::make_mut(pc.native.library.as_mut().unwrap()).games[2].running = true;
+    f.settle();
+    f.settle();
+    assert_eq!(order(&f), [2, 5, 1, 7]);
+    f.l.restore_key = Some(f.l.walk.yours[0].0.clone());
+    f.settle();
+    assert_eq!(at(&f), 2);
+    let id = f.ctx.memory(|m| m.focused()).unwrap();
+    let card = f.ctx.read_response(id).unwrap().rect;
+    let mark = |radius| {
+        f.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Circle(c) if c.radius == radius && card.contains(c.center) => {
+                Some(Rect::from_center_size(c.center, Vec2::splat(2. * radius)))
+            }
+            _ => None,
+        })
+    };
+    let star = mark(12.).expect("favourite star");
+    let dot = mark(3.5).expect("running dot");
+    let name = f
+        .placed
+        .iter()
+        .find(|(text, rect, _)| text == "Game 02" && card.contains(rect.center()))
+        .unwrap()
+        .1;
+    assert!(
+        !star.intersects(dot) && !star.intersects(name),
+        "{star:?} {dot:?} {name:?}"
+    );
+}
