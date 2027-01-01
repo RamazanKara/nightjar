@@ -490,6 +490,7 @@ impl Streaming {
             exit: mic_refused.then(|| Exit::Ended(Some(trf(MSG_MIC_NOT_ACCEPTED, &[&facts_host])))),
             render_device_lost: false,
             toast: None,
+            toast_is_drop: false,
             network_lost: false,
             network_moved: false,
             retry_now: false,

@@ -571,6 +571,39 @@ pub fn toast_in(ctx: &Context, area: Rect, side: usize, text_: &str) -> Rect {
     toast_placed(ctx, Some((area, side)), text_)
 }
 
+/// A drop result can replace its start in a single frame. Measure the new text before
+/// positioning it so a change of width never spills onto the other PC or over its statistics.
+pub fn drop_notice(ctx: &Context, area: Rect, side: usize, stats: Rect, message: &str) -> Rect {
+    let painter = ctx
+        .layer_painter(egui::LayerId::new(
+            Order::Foreground,
+            Id::unique(("drop", side)),
+        ))
+        .with_clip_rect(area);
+    let width = (area.width() - 64.0).clamp(1.0, 688.0);
+    let ink = inks().0;
+    let mut job =
+        egui::text::LayoutJob::simple(message.to_owned(), semibold(text::LABEL), ink, width);
+    job.wrap.max_rows = 2;
+    let mut galley = painter.layout_job(job);
+    if galley.elided {
+        let mut job = (*galley.job).clone();
+        job.sections[0].format.font_id = semibold(text::CAPTION);
+        galley = painter.layout_job(job);
+    }
+    let pad = egui::vec2(16.0, 12.0);
+    let size = galley.size() + 2.0 * pad;
+    let mut rect =
+        Align2::CENTER_BOTTOM.anchor_size(area.center_bottom() - egui::vec2(0.0, 40.0), size);
+    if rect.intersects(stats.expand(8.0)) {
+        let y = (stats.top() - 12.0 - size.y).max(area.top());
+        rect = rect.translate(egui::vec2(0.0, y - rect.top()));
+    }
+    painter.add(surface(rect, TOAST_RADIUS));
+    painter.galley(rect.min + pad, galley, ink);
+    rect
+}
+
 /// A toast with a one-click button labelled `action`; true when the button was clicked.
 pub fn toast_with_action(ctx: &Context, text_: &str, action: &str) -> bool {
     let mut clicked = false;
