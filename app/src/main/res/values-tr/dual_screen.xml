@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">İkinci ekrana gönderilen video çözünürlüğü.</string>
     <string name="resolution_screen2_native">İkinci ekranın kendi boyutu</string>
     <string name="dual_screen_unavailable">İkinci ekran açılamadı.</string>
+    <string name="title_checkbox_darken_second_screen">Kullanılmayan ikinci ekranı karart</string>
+    <string name="summary_checkbox_darken_second_screen">Tek ekranda yayın yaparken kullanılmayan yerleşik ekranı siyah yapar (OLED ekran koyu kalır). Geri getirmek için siyah ekrana dokunun. Ekran çıkarıldığında, uygulama arka plana alındığında veya yayın bittiğinde de hemen kapanır. Çift ekran modunda kullanılmaz.</string>
+    <string name="dark_second_screen_restore">Bu ekranı tekrar göstermek için dokunun</string>
 </resources>

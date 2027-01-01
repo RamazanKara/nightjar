@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">An den Zweitbildschirm gesendete Videoauflösung.</string>
     <string name="resolution_screen2_native">Eigene Größe des zweiten Bildschirms</string>
     <string name="dual_screen_unavailable">Der zweite Bildschirm konnte nicht geöffnet werden.</string>
+    <string name="title_checkbox_darken_second_screen">Ungenutzten Zweitbildschirm abdunkeln</string>
+    <string name="summary_checkbox_darken_second_screen">Schaltet den ungenutzten eingebauten Bildschirm beim Streamen auf einem Bildschirm schwarz (ein OLED bleibt dann dunkel). Tippe auf den schwarzen Bildschirm, um ihn zurückzuholen. Er wird auch sofort wieder hell, wenn der Bildschirm entfernt wird, die App in den Hintergrund geht oder der Stream endet. Wird im Dual-Screen-Modus nicht verwendet.</string>
+    <string name="dark_second_screen_restore">Tippen, um diesen Bildschirm wieder anzuzeigen</string>
 </resources>

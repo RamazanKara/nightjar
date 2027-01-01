@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">두 번째 화면으로 전송하는 영상 해상도입니다.</string>
     <string name="resolution_screen2_native">두 번째 화면의 원래 크기</string>
     <string name="dual_screen_unavailable">두 번째 화면을 열 수 없습니다.</string>
+    <string name="title_checkbox_darken_second_screen">사용하지 않는 두 번째 화면 어둡게</string>
+    <string name="summary_checkbox_darken_second_screen">한 화면으로 스트림하는 동안 사용하지 않는 내장 화면을 검게 표시합니다(OLED는 어둡게 유지됩니다). 검은 화면을 탭하면 다시 나타납니다. 화면이 제거되거나 앱이 백그라운드로 이동하거나 스트림이 끝나도 즉시 사라집니다. 듀얼 스크린 모드에서는 사용하지 않습니다.</string>
+    <string name="dark_second_screen_restore">탭하여 이 화면 다시 표시</string>
 </resources>

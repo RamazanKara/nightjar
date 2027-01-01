@@ -505,6 +505,7 @@ final class PreferenceReader {
         // Anything but the chosen value pauses: nobody's private call reaches the PC by accident.
         config.keepPlayingDuringCalls = "keep".equals(prefs.getString(DURING_CALLS_PREF_STRING, "pause"));
         config.dualScreen = prefs.getBoolean(DUAL_SCREEN_PREF_STRING, false);
+        config.darkenSecondScreen = prefs.getBoolean(DARKEN_SECOND_SCREEN_PREF_STRING, false);
         config.secondScreenResolution = prefs.getString(SECOND_SCREEN_RESOLUTION_PREF_STRING, SECOND_SCREEN_NATIVE);
         config.reduceRefreshRate = prefs.getBoolean(REDUCE_REFRESH_RATE_PREF_STRING, DEFAULT_REDUCE_REFRESH_RATE);
         config.fullRange = prefs.getBoolean(FULL_RANGE_PREF_STRING, DEFAULT_FULL_RANGE);

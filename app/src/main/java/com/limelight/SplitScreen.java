@@ -254,6 +254,7 @@ final class SplitScreen {
         if (microphone != null) config.micInputDevice = microphone;
         config.splitScreen = true;
         config.dualScreen = false;
+        config.darkenSecondScreen = false;
         config.onscreenController = false;
         config.usbDriver = false;
         config.usbDualSense = false;

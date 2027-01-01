@@ -188,6 +188,7 @@ final class DualScreen {
             return;
         }
         game.dualScreenStarted = true;
+        game.darkSecondScreen.dismiss();
         game.dualScreenFirst = UUID.randomUUID().toString();
         link(game);
         Intent intent = new Intent(game.getIntent()).setClass(game, GameSecondary.class)
@@ -302,6 +303,7 @@ final class DualScreen {
             config.followScreen(display);
         }
         config.dualScreen = false;
+        config.darkenSecondScreen = false;
         config.muteAudio = true;
         config.enableMic = false;
         config.onscreenController = false;

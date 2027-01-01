@@ -6,6 +6,9 @@
     <string name="summary_resolution_screen2">Video resolution sent to the second screen.</string>
     <string name="resolution_screen2_native">Second screen’s own size</string>
     <string name="dual_screen_unavailable">The second screen could not be opened.</string>
+    <string name="title_checkbox_darken_second_screen">Darken unused second screen</string>
+    <string name="summary_checkbox_darken_second_screen">Turn the unused built-in screen black while streaming on one screen (an OLED stays dark). Tap the black screen to bring it back. It also clears at once when that screen is removed, the app moves to the background, or the stream ends. Not used during Dual screen mode.</string>
+    <string name="dark_second_screen_restore">Tap to show this screen again</string>
 
     <string-array name="resolution_screen2_names">
         <item>@string/resolution_screen2_native</item>

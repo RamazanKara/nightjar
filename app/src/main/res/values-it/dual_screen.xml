@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">Risoluzione video inviata al secondo schermo.</string>
     <string name="resolution_screen2_native">Dimensione propria del secondo schermo</string>
     <string name="dual_screen_unavailable">Impossibile aprire il secondo schermo.</string>
+    <string name="title_checkbox_darken_second_screen">Scurisci il secondo schermo inutilizzato</string>
+    <string name="summary_checkbox_darken_second_screen">Rende nero lo schermo integrato inutilizzato mentre trasmetti su un solo schermo (un OLED resta scuro). Tocca lo schermo nero per riportarlo visibile. Si chiude subito anche se lo schermo viene rimosso, l’app va in background o lo stream termina. Non usato in modalità doppio schermo.</string>
+    <string name="dark_second_screen_restore">Tocca per mostrare di nuovo questo schermo</string>
 </resources>
