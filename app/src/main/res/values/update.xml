@@ -36,5 +36,5 @@
     <string name="update_error_install">The update couldn’t be installed: %1$s</string>
     <string name="update_error_install_blocked">Android didn’t open the install screen. Try the update again.</string>
     <string name="title_beta_releases">Beta releases</string>
-    <string name="summary_beta_releases">Get new versions sooner, about every day. They can have bugs.</string>
+    <string name="summary_beta_releases">Get new versions sooner. They can have bugs.</string>
 </resources>
