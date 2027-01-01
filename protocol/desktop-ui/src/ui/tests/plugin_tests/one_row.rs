@@ -170,3 +170,30 @@ fn plugin_the_menu_takes_a_star_off_in_your_games() {
         assert_eq!(at(&f), then, "{:?}", f.l.walk.yours);
     }
 }
+
+/// All games under the row have the stars, too, and Delete takes one off there.
+#[test]
+fn plugin_a_favourite_has_its_star_in_all_games() {
+    let mut f = showcase(&[5], &[1]);
+    f.ctx.enable_accesskit();
+    for (n, starred) in [(1, true), (5, false)] {
+        let app = 1000 + n;
+        let mut cards = f.l.walk.yours.iter();
+        let (_, game) = cards.find(|(key, _)| number(key) == n).unwrap();
+        let key = format!("row:library:game:{game}");
+        f.l.restore_key = Some(key.clone());
+        f.settle();
+        f.settle();
+        assert_eq!(f.l.focused_key, Some(key.clone()));
+        let words = format!("Game {n:02}{}", if starred { ", Favourite" } else { "" });
+        assert!(
+            read_out(&f).iter().any(|(text, _)| *text == words),
+            "{words}: {:?}",
+            read_out(&f)
+        );
+        let sent = f.press(Key::Delete);
+        let off = |c: &Command| matches!(c, Command::ToggleFavourite(s) if s.app_id == app);
+        assert_eq!(sent.iter().any(off), starred, "{n}");
+        assert_eq!(f.l.focused_key, Some(key));
+    }
+}
