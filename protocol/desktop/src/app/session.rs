@@ -844,6 +844,10 @@ impl App {
         let Some((mut streaming, _timer)) = self.streaming.take() else {
             return;
         };
+        if let Some(bridge) = self.mcp_bridge.as_mut() {
+            let held = bridge.on_stream_end();
+            streaming.release_agent_held(&held);
+        }
         self.overlay.clear_editor_keypad();
         // A second Mac process can send a page link during play without an SDL event.
         // Leave the return page alone, just as for links delivered by Launch Services.
@@ -1010,10 +1014,6 @@ impl App {
         let mut released_pc_mods = Vec::new();
         self.overlay.pc_keyboard.close(&mut released_pc_mods);
         Self::send_pc_keyboard_events(&mut streaming, &released_pc_mods);
-        if let Some(bridge) = self.mcp_bridge.as_mut() {
-            let held = bridge.on_stream_end();
-            streaming.release_agent_held(&held);
-        }
         self.overlay.agent_hud = None;
         self.overlay.measurement_grant = None;
         self.overlay.agent_banner_rect = None;
@@ -2301,6 +2301,15 @@ impl App {
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
+        // The PC can announce the end of access before transport teardown.
+        // Revoke and drain as idle before dispatching any queued stream work.
+        if streaming.access_ended {
+            let held = bridge.on_stream_end();
+            streaming.release_agent_held(&held);
+            self.overlay.pending_agent_action = None;
+            self.poll_mcp_bridge_idle();
+            return;
+        }
         // The listener may also have been started during this stream.
         let _ = bridge.set_stream_active(true);
         let window = self.window;

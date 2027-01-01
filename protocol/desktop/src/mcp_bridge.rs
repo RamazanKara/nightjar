@@ -2915,7 +2915,14 @@ mod tests {
         bridge.approve_session().unwrap();
         assert!(ask(AgentControlAction::AuditTail).ok);
         let epoch = connection.lock_guard().preempt_epoch();
+        let in_flight = bridge.action_check(epoch);
         bridge.on_stream_end();
+        assert_eq!(in_flight().unwrap_err().0, McpErrorCode::Preempted);
+        assert!(!ask(AgentControlAction::AuditTail).ok);
+        assert_eq!(
+            ask(AgentControlAction::RequestControl).error.unwrap().code,
+            McpErrorCode::NoSession
+        );
         bridge.set_stream_active(true);
         assert!(bridge.check_action_epoch(epoch).is_err());
         assert!(bridge.approve_shown_session().is_err());
