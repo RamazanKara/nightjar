@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.InputDevice;
@@ -41,6 +42,31 @@ public final class WorkSurfaceHost extends FrameLayout {
     }
 
     private final SurfaceView surfaceView;
+    private int requestedRate;
+    private int surfaceRate;
+
+    static int desktopRate(boolean desktop, int target) {
+        return desktop && target > 60 && target <= 240 ? target : 0;
+    }
+
+    void requestDesktopRate(boolean desktop, int target) {
+        requestedRate = desktopRate(desktop, target);
+        voteForRefreshRate();
+    }
+
+    private void voteForRefreshRate() {
+        Surface surface = currentSurface();
+        int rate = blanked ? 0 : requestedRate;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surfaceRate == rate
+                || surface == null || !surface.isValid()) return;
+        try {
+            // The two-argument API only permits a seamless refresh change.
+            surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            surfaceRate = rate;
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            // The display keeps its current mode.
+        }
+    }
     private final View blankCover;
     private final TextView blankMessage;
     private final TextView typingNote;
@@ -98,6 +124,7 @@ public final class WorkSurfaceHost extends FrameLayout {
                 if (surface == null) return;
                 currentSurface = surface;
                 surfaceAvailable = true;
+                voteForRefreshRate();
                 if (listener != null) listener.onSurfaceAvailable(surface);
             }
 
@@ -110,6 +137,7 @@ public final class WorkSurfaceHost extends FrameLayout {
             @Override
             public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
                 currentSurface = null;
+                surfaceRate = 0;
                 surfaceAvailable = false;
                 if (listener != null) listener.onSurfaceDestroyed();
                 setBlanked(true);
@@ -238,6 +266,7 @@ public final class WorkSurfaceHost extends FrameLayout {
     public void setBlanked(boolean blanked) {
         removeCallbacks(coverLate);
         this.blanked = blanked;
+        voteForRefreshRate();
         blankCover.setVisibility(blanked ? VISIBLE : GONE);
         setKeepScreenOn(!blanked);
     }

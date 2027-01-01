@@ -3283,6 +3283,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     : null);
             boolean types = attached && state.grants().control && !state.isInputReleased();
             boundPrimarySurface.setTypingNote(inputNotice(types));
+            WorkHostState.VideoLimits limits = state.pcVideoLimits();
+            boundPrimarySurface.requestDesktopRate(attached && inputRouter.usesDesktopTouch(),
+                    limits == null ? 0 : limits.fps);
         }
         WorkWindowSwitcher switcher = host.windowSwitcher();
         if (switcher != null) {

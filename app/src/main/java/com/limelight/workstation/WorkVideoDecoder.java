@@ -3,6 +3,10 @@ package com.limelight.workstation;
 
 import android.media.MediaCodec;
 import android.media.MediaFormat;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Surface;
 
 import androidx.annotation.NonNull;
@@ -659,6 +663,7 @@ public final class WorkVideoDecoder {
 
     private static final class MediaCodecSink implements CodecSink {
         @Nullable private MediaCodec codec;
+        private WorkVideoRates rates;
         private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
         // An input buffer configure or hasInputRoom got from the codec for the next access unit, or negative.
         private int roomIndex = -1;
@@ -689,6 +694,19 @@ public final class WorkVideoDecoder {
             } catch (RuntimeException failure) {
                 roomIndex = -1; // queueAccessUnit meets the same error and reports it.
             }
+            WorkVideoRates counters = new WorkVideoRates(SystemClock.elapsedRealtime());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    // Count the renderer's feedback separately from releaseOutputBuffer.
+                    // Late callbacks can reach only the counters of their original codec.
+                    created.setOnFrameRenderedListener((source, ptsUs, atNs) ->
+                            counters.rendered.incrementAndGet(), new Handler(Looper.getMainLooper()));
+                    counters.observeRendering = true;
+                } catch (RuntimeException unavailable) {
+                    // A device can decode without reporting presentation.
+                }
+            }
+            rates = counters;
             codec = created;
         }
 
@@ -728,6 +746,7 @@ public final class WorkVideoDecoder {
                 input.put(data, offset, length);
                 int flags = keyFrame ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 active.queueInputBuffer(inputIndex, 0, length, presentationTimeUs, flags);
+                rates.queued++;
             } catch (RuntimeException failed) {
                 failure = failed;
                 return false;
@@ -739,12 +758,15 @@ public final class WorkVideoDecoder {
         public boolean drainOutput(@NonNull LongConsumer onRenderedPtsUs) {
             MediaCodec active = codec;
             if (active == null) return true;
+            String report = rates.sample(SystemClock.elapsedRealtime());
+            if (report != null) LimeLog.info(report);
             int newestIndex = -1;
             long newestPtsUs = 0L;
             try {
                 for (int i = 0; i < 16; i++) {
                     int outputIndex = active.dequeueOutputBuffer(bufferInfo, 0);
                     if (outputIndex >= 0) {
+                        rates.decoded++;
                         if (newestIndex >= 0) active.releaseOutputBuffer(newestIndex, false);
                         newestIndex = outputIndex;
                         newestPtsUs = bufferInfo.presentationTimeUs;
@@ -761,6 +783,7 @@ public final class WorkVideoDecoder {
                 // picture's own time is only a counter: each would get a refresh of its own, and what a hiccup
                 // left waiting would stay behind for as long as the picture moves.
                 active.releaseOutputBuffer(newestIndex, System.nanoTime());
+                rates.submitted++;
             } catch (RuntimeException failed) {
                 failure = failed;
                 return false;
