@@ -236,7 +236,7 @@ brew install --cask ramazankara/tap/nightjar
 flatpak install --user --from https://ramazankara.github.io/nightjar/flatpak/nightjar.flatpakref
 ```
 
-A new version comes out every week. Want the newest features first and don’t mind a rough edge? Turn on **Settings → App → Beta releases** for one every day. Copies from Google Play, Flatpak and other stores stay with full versions.
+A new version comes out every week. Want the newest features first and don’t mind a rough edge? Turn on **Settings → App → Beta releases**. Copies from Google Play, Flatpak and other stores stay with full versions.
 
 <details>
 <summary>Checksums, signing, updates &amp; Obtainium</summary>
