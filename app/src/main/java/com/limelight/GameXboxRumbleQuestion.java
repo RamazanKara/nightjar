@@ -70,8 +70,7 @@ final class GameXboxRumbleQuestion implements WiredXboxRumble.Asker {
 
     private void askNext() {
         if (waiting.isEmpty() || game.usbDriverBinder == null || game.isFinishing()) return;
-        if (!game.connected || !game.foreground || game.streamMenu != null || game.isInPictureInPictureMode()
-                || game.streamConnection.launchCurtain.isDown() || !game.conn.canSendControllerInput()) {
+        if (!nothingOver(game)) {
             askIn(AGAIN_MS);
             return;
         }
@@ -82,31 +81,44 @@ final class GameXboxRumbleQuestion implements WiredXboxRumble.Asker {
             return;
         }
         shown.add(model(device));
-        NewPresses presses = new NewPresses();
-        AlertDialog question = new NavigationDialogBuilder(game)
-                .startOnCancel()
-                .setTitle(R.string.wired_xbox_rumble_title)
-                .setMessage(game.getString(R.string.wired_xbox_rumble_question, game.getString(R.string.controller_test_title)))
-                .setCancelable(false)
-                .setOnKeyListener(presses)
-                .setNegativeButton(R.string.wired_xbox_rumble_no, (dialog, which) -> {
-                    if (presses.moved || !((AlertDialog) dialog).getButton(which).isFocused()) {
-                        WiredXboxRumble.remember(game, device, false);
-                    }
-                })
-                .setPositiveButton(R.string.wired_xbox_rumble_yes, (dialog, which) -> {
+        show(game, R.string.wired_xbox_rumble_title,
+                game.getString(R.string.wired_xbox_rumble_question, game.getString(R.string.controller_test_title)),
+                R.string.wired_xbox_rumble_no, () -> WiredXboxRumble.remember(game, device, false),
+                R.string.wired_xbox_rumble_yes, () -> {
                     WiredXboxRumble.remember(game, device, true);
                     // Once the stream is in front again: Android's own question about USB access may follow.
                     game.streamMenuAction = () -> {
                         if (game.usbDriverBinder != null) game.usbDriverBinder.rumbleAnswered();
                     };
-                }).create();
+                }, () -> askIn(AGAIN_MS));
+    }
+
+    /** Whether the stream is in front and plays, with nothing of Nightjar's over it. */
+    static boolean nothingOver(Game game) {
+        return game.connected && game.foreground && game.streamMenu == null && !game.isInPictureInPictureMode()
+                && !game.streamConnection.launchCurtain.isDown() && game.conn.canSendControllerInput();
+    }
+
+    /** Puts a question over the stream that a press meant for the game doesn't answer. {@code closed} runs after any end. */
+    static void show(Game game, int title, String message, int noText, Runnable onNo, int yesText, Runnable onYes,
+                     Runnable closed) {
+        NewPresses presses = new NewPresses();
+        AlertDialog question = new NavigationDialogBuilder(game)
+                .startOnCancel()
+                .setTitle(title)
+                .setMessage(message)
+                .setCancelable(false)
+                .setOnKeyListener(presses)
+                .setNegativeButton(noText, (dialog, which) -> {
+                    if (presses.moved || !((AlertDialog) dialog).getButton(which).isFocused()) onNo.run();
+                })
+                .setPositiveButton(yesText, (dialog, which) -> onYes.run()).create();
         Button yes = question.getButton(DialogInterface.BUTTON_POSITIVE), no = question.getButton(DialogInterface.BUTTON_NEGATIVE);
         yes.setEnabled(false);
         no.setEnabled(false);
         yes.setOnFocusChangeListener((view, focused) -> presses.moved |= focused);
         question.setCanceledOnTouchOutside(false);
-        game.menuActions.showStreamDialog(question, () -> askIn(AGAIN_MS));
+        game.menuActions.showStreamDialog(question, closed);
         game.bitrateHandler.postDelayed(() -> {
             presses.count = true;
             question.setCancelable(true);
