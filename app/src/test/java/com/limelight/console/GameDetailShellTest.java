@@ -85,6 +85,13 @@ public class GameDetailShellTest {
     }
 
     @Test
+    public void gameProfileWithoutAPcClosesBeforeRowsAreBound() {
+        try (ActivityController<Detail> page = Robolectric.buildActivity(Detail.class).create()) {
+            assertTrue(page.get().isFinishing());
+        }
+    }
+
+    @Test
     public void aPhonesGamePageHasTheFrameTheWayBackAndItsRowsInOneGroup() {
         ActivityController<Detail> controller = detail();
         try {
@@ -180,8 +187,18 @@ public class GameDetailShellTest {
             found.get(0).performClick();
             assertEquals(couch, com.limelight.preferences.AppStreamSettings.profile(context, "tower", model.source.appUuid,
                     model.source.stableId(), 11));
+            page.listedUuid = "different";
+            page.render(model, towerRunning());
+            assertTrue(page.findViewById(R.id.detail_profile).getContentDescription().toString().contains("Couch"));
             assertNull(com.limelight.preferences.AppStreamSettings.profile(context, "loft", model.source.appUuid,
                     model.source.stableId(), 11));
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            row.performClick();
+            sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(sheet.isShowing());
+            GameDetailView views = org.robolectric.util.ReflectionHelpers.getField(page, "views");
+            views.pcRemoved();
+            assertFalse(sheet.isShowing());
         } finally {
             com.limelight.ui.PluginSession.choose(context, "own", "", "");
         }

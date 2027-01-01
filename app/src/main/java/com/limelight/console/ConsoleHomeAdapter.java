@@ -481,6 +481,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             heroKey = hero.shown(key).key;
             heroLead = hero.games.get(0).key;
             if (hasStageRow()) shelves.add(front());
+        } else if (stage != null && stage != apart) {
+            // An empty library removes the row. There will be no rebind to close its picker.
+            stage.clear();
         }
         showApart(false);
         bindStageStrip();

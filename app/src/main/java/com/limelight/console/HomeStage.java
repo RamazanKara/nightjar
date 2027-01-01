@@ -9,7 +9,6 @@ import android.view.View;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
-import com.limelight.ui.ActionSheet;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.InputSource;
 
@@ -42,7 +41,7 @@ final class HomeStage {
     private final StagePicture picture;
     private final MaterialButton more;
     private final MaterialButton profile;
-    private ActionSheet choices;
+    private final GameProfilePicker picker;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<String>> genres = new HashMap<>();
     private final Map<String, String> summaries = new HashMap<>();
@@ -60,6 +59,7 @@ final class HomeStage {
         this.hosts = hosts;
         picture = new StagePicture(view, covers, hosts);
         picture.setArtwork(AppTheme.isHomeArtworkEnabled(context));
+        picker = new GameProfilePicker(context);
         profile = view.plugin != null && view.plugin.foot
                 ? view.addAction(R.id.hero_profile, R.drawable.ic_glass_down, null, null) : null;
         if (profile != null) {
@@ -114,26 +114,18 @@ final class HomeStage {
     }
 
     private void bindProfile(HomeModel.GameCard card) {
-        GameProfilePicker picker = card.notAdded() || HomeHero.needsPc(card) ? null :
-                GameProfilePicker.forGame(context, card.hostUuid, card.source, null, card.appId);
-        profile.setVisibility(picker != null ? View.VISIBLE : View.GONE);
-        if (picker == null) {
+        boolean visible = !card.notAdded() && !HomeHero.needsPc(card)
+                && picker.bind(card.hostUuid, card.source, card.source == null ? null : card.source.stableId(), card.appId, card.title);
+        profile.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) {
+            picker.clear();
             view.play().setNextFocusRightId(View.NO_ID);
             return;
         }
         view.setActionWord(profile, picker.name, picker.description());
-        profile.setOnClickListener(v -> {
-            if (choices != null) return;
-            ActionSheet sheet = picker.sheet(() -> {
-                if (game == card) bindProfile(card);
-            });
-            choices = sheet;
-            sheet.setOnDismissListener(d -> {
-                choices = null;
-                if (!destroyed && !view.isInTouchMode()) view.play().requestFocus();
-            });
-            sheet.show();
-        });
+        profile.setOnClickListener(v -> picker.show(() -> bindProfile(game), () -> {
+            if (!destroyed && view.isShown() && !view.isInTouchMode()) view.play().requestFocus();
+        }));
     }
 
     void show(HomeModel.HostCard card, boolean animate) {
@@ -141,6 +133,7 @@ final class HomeStage {
             profile.setVisibility(View.GONE);
             view.play().setNextFocusRightId(View.NO_ID);
         }
+        picker.clear();
         game = null;
         host = card;
         updateVisibility();
@@ -166,6 +159,7 @@ final class HomeStage {
 
     /** Nothing to show: a TV's stage leaves the page to what says why. */
     void clear() {
+        picker.clear();
         game = null;
         host = null;
         picture.clear(false);
@@ -299,7 +293,7 @@ final class HomeStage {
 
     void destroy() {
         destroyed = true;
-        if (choices != null) choices.dismiss();
+        picker.clear();
         picture.destroy();
         main.removeCallbacksAndMessages(null);
         if (factsReader != null) factsReader.shutdownNow();

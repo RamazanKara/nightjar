@@ -215,7 +215,11 @@ impl HostRecord {
         let scopes: BTreeSet<&str> = settings
             .map(|(key, _)| key.as_str())
             .chain(maps.map(|(key, _)| key.as_str()))
-            .chain(self.app_profiles.keys().map(String::as_str))
+            .chain(self.app_profiles.keys().map(|key| {
+                key.strip_prefix("id:")
+                    .and_then(|s| s.split_once(':'))
+                    .map_or(key.as_str(), |(id, _)| &key[..3 + id.len()])
+            }))
             .collect();
         let count = |prefix: &str| scopes.iter().filter(|key| key.starts_with(prefix)).count();
         (
@@ -302,34 +306,58 @@ impl HostRecord {
         self.app_settings.get(&app_key(uuid, id))
     }
 
-    pub fn app_profile(&self, uuid: &str, id: i32) -> Option<&GameProfile> {
-        self.app_profiles.get(&app_key(uuid, id))
+    /// The UUID survives a rename. A numeric shortcut must also name the game,
+    /// since the PC can reassign its number. Bare numbers from earlier builds are ambiguous.
+    pub fn app_profile(&self, uuid: &str, id: i32, title: &str) -> Option<&GameProfile> {
+        let key = if !uuid.is_empty() {
+            app_key(uuid, id)
+        } else if id > 0 && !title.is_empty() {
+            format!("id:{id}:{title}")
+        } else {
+            return None;
+        };
+        self.app_profiles.get(&key)
     }
 
-    pub fn save_app_profile(&mut self, uuid: &str, id: i32, profile: Option<&Profile>) {
-        let owner = self
-            .app_profile(uuid, id)
-            .map_or(uuid, |p| &p.uuid)
-            .to_owned();
+    pub fn save_app_profile(
+        &mut self,
+        uuid: &str,
+        id: i32,
+        title: &str,
+        profile: Option<&Profile>,
+    ) {
+        let owner = if uuid.is_empty() {
+            self.app_profile("", id, title)
+                .map_or("", |p| p.uuid.as_str())
+        } else {
+            uuid
+        }
+        .to_owned();
         if !owner.is_empty() {
             self.app_profiles.retain(|_, p| p.uuid != owner);
         }
-        for key in app_keys(&owner, id) {
-            if let Some(p) = profile {
-                self.app_profiles.insert(
-                    key,
-                    GameProfile {
-                        id: p.id,
-                        name: p.name.clone(),
-                        uuid: owner.clone(),
-                    },
-                );
-            } else if self
+        let number = (id > 0 && !title.is_empty()).then(|| format!("id:{id}:{title}"));
+        // Clear a number-only choice too when the game has since acquired a UUID.
+        if let Some(key) = &number
+            && self
                 .app_profiles
-                .get(&key)
+                .get(key)
                 .is_some_and(|p| p.uuid.is_empty())
-            {
-                self.app_profiles.remove(&key);
+        {
+            self.app_profiles.remove(key);
+        }
+        if let Some(p) = profile {
+            let choice = GameProfile {
+                id: p.id,
+                name: p.name.clone(),
+                uuid: owner,
+            };
+            if !choice.uuid.is_empty() {
+                self.app_profiles
+                    .insert(app_key(&choice.uuid, id), choice.clone());
+            }
+            if let Some(key) = number {
+                self.app_profiles.insert(key, choice);
             }
         }
     }

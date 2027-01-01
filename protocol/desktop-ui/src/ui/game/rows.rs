@@ -263,7 +263,7 @@ impl Launcher {
         host: &Host,
         app: Option<&nightjar_policy::http::App>,
     ) -> Option<&crate::config::Profile> {
-        let own = app.and_then(|a| host.record.app_profile(&a.uuid, a.id));
+        let own = app.and_then(|a| host.record.app_profile(&a.uuid, a.id, &a.name));
         self.profiles
             .for_game(own, None, self.network.kind(&self.profiles.home_wifi))
     }
@@ -383,6 +383,17 @@ impl Launcher {
             enabled: classic.is_some(),
             act: classic.map_or(RowAct::Nothing, |app| RowAct::ControllerEditor(app.clone())),
         });
+        if let Some((app, name)) = self.game_profile(host, state) {
+            rows.push(GameRow {
+                key: "game-profile".into(),
+                label: tr("Profiles").to_owned(),
+                sub: Some((name.to_owned(), *ON_SURFACE_VARIANT)),
+                brief: None,
+                said: None,
+                enabled: true,
+                act: RowAct::GameProfile(app.clone()),
+            });
+        }
         if !self.profiles.entries.is_empty() {
             let automatic = self.profiles.automatic_choice(kind);
             let decided = automatic.is_some();
@@ -510,7 +521,7 @@ impl Launcher {
                     response.request_focus();
                     self.focused_key = Some(row.key.clone());
                 }
-                self.press_row(ui.ctx(), row, host, commands);
+                self.press_row(ui.ctx(), response.rect, row, host, commands);
             }
             if matches!(row.act, RowAct::Profile { decided: false }) {
                 self.pick_profile(&response, commands);
@@ -630,6 +641,7 @@ impl Launcher {
     fn press_row(
         &mut self,
         ctx: &egui::Context,
+        rect: Rect,
         row: &GameRow,
         host: &Host,
         commands: &mut Vec<Command>,
@@ -654,6 +666,14 @@ impl Launcher {
                 ctx.data_mut(|d| d.insert_temp(*panel, !*open));
                 ctx.request_repaint();
             }
+            RowAct::GameProfile(app) => self.open_menu(
+                Dialog::GameProfile {
+                    host: host.id,
+                    app: app.clone(),
+                },
+                Anchor::Below(rect),
+                row.key.clone(),
+            ),
             RowAct::Settings(app) => commands.push(Command::AppSettings {
                 host: host.id,
                 app: app.clone(),

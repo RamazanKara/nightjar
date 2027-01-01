@@ -5,6 +5,8 @@ import android.util.AttributeSet;
 import android.view.View;
 import android.widget.LinearLayout;
 
+import com.limelight.R;
+
 /**
  * The stage's actions: one row, or two where the main one needs the width for its words ("Wake up the PC and play" on a phone, large
  * type). Then the quiet ones share the row under it. {@link GameStage} decides which.
@@ -124,6 +126,17 @@ public final class StageActions extends LinearLayout {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        placeActions(changed, l, t, r, b);
+        View profile = findViewById(R.id.hero_profile);
+        if (profile == null || profile.getVisibility() != VISIBLE) return;
+        View play = getChildAt(0), more = findViewById(R.id.hero_more);
+        boolean lower = profile.getTop() >= play.getBottom();
+        play.setNextFocusRightId(!lower ? profile.getId()
+                : more != null && more.getTop() < play.getBottom() ? more.getId() : NO_ID);
+        profile.setNextFocusUpId(lower ? play.getId() : NO_ID);
+    }
+
+    private void placeActions(boolean changed, int l, int t, int r, int b) {
         if (circle != 0) {
             placeCenter(r - l);
             return;

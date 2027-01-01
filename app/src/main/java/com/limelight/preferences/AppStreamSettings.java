@@ -59,15 +59,20 @@ public final class AppStreamSettings {
     }
 
     public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId) {
-        return profile(context, pcUuid, appUuid, stableId, appId, StreamProfiles.saved(context));
+        return profile(context, pcUuid, appUuid, stableId, appId, null, StreamProfiles.saved(context));
     }
 
-    /** The host may reuse an old number. Once either UUID is known only that key can decide. */
+    /** The PC can reassign a number. Only a shortcut with the same game title can use it. */
+    private static String numbered(String pc, int id, String title) {
+        return id > 0 && !android.text.TextUtils.isEmpty(title) ? pc + "/id:" + id + ":" + title : null;
+    }
+
     public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId,
-                                 StreamProfiles.Snapshot profiles) {
+                                 String title, StreamProfiles.Snapshot profiles) {
         if (pcUuid == null) return null;
         String uuid = android.text.TextUtils.isEmpty(appUuid) ? stableId : appUuid;
-        String key = lookupKey(PROFILE + pcUuid, uuid, appId);
+        String pc = PROFILE + pcUuid;
+        String key = android.text.TextUtils.isEmpty(uuid) ? numbered(pc, appId, title) : lookupKey(pc, uuid, 0);
         String[] parts = key == null ? null : choice(prefs(context).getString(key, null));
         return parts != null && parts[2].equals(profiles.names.get(parts[0])) ? parts[0] : null;
     }
@@ -80,26 +85,30 @@ public final class AppStreamSettings {
         return parts.length == 3 ? parts : null;
     }
 
-    public static void chooseProfile(Context context, String pcUuid, String uuid, int id, String profile) {
+    public static void chooseProfile(Context context, String pcUuid, String uuid, int id, String title, String profile) {
         String name = profile == null ? null : StreamProfiles.saved(context).names.get(profile);
         SharedPreferences store = prefs(context);
         SharedPreferences.Editor editor = store.edit();
         String pc = PROFILE + pcUuid;
+        String number = numbered(pc, id, title);
+        String[] previous = number == null ? null : choice(store.getString(number, null));
         String owner = uuid == null ? "" : uuid;
-        if (owner.isEmpty() && id > 0) {
-            String[] old = choice(store.getString(lookupKey(pc, "", id), null));
-            if (old != null) owner = old[1];
+        if (owner.isEmpty() && previous != null) owner = previous[1];
+        // Remove all the owner's earlier numbers, plus a matching number-only choice
+        // made before the game had a UUID.
+        if (!owner.isEmpty()) {
+            for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
+                if (!entry.getKey().startsWith(pc + "/id:")) continue;
+                String[] old = choice(entry.getValue());
+                if (old != null && owner.equals(old[1])) editor.remove(entry.getKey());
+            }
+            editor.remove(lookupKey(pc, owner, 0));
         }
-        // Remove earlier numbers too, without touching another game's reused ID.
-        for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
-            if (!entry.getKey().startsWith(pc + "/id:")) continue;
-            String[] old = choice(entry.getValue());
-            if (old != null && !owner.isEmpty() && owner.equals(old[1])) editor.remove(entry.getKey());
-        }
-        for (String key : keys(pc, owner, id)) {
-            String[] old = choice(store.getString(key, null));
-            if (name != null) editor.putString(key, profile + "\n" + owner + "\n" + name);
-            else if (old == null || old[1].isEmpty() || owner.equals(old[1])) editor.remove(key);
+        if (previous != null && previous[1].isEmpty()) editor.remove(number);
+        if (name != null) {
+            String saved = profile + "\n" + owner + "\n" + name;
+            if (!owner.isEmpty()) editor.putString(lookupKey(pc, owner, 0), saved);
+            if (number != null) editor.putString(number, saved);
         }
         editor.apply();
     }

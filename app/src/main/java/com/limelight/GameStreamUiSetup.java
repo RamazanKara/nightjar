@@ -97,7 +97,7 @@ final class GameStreamUiSetup {
         PreferenceConfiguration config = PreferenceConfiguration.readPreferences(
                 game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID), cachedCaps,
                 AppStreamSettings.profileUuid(game.app), AppStreamSettings.profileStableId(game.app),
-                AppStreamSettings.profileId(game.app), startNetwork,
+                AppStreamSettings.profileId(game.app), game.app.getAppName(), startNetwork,
                 startNetwork == null ? null : StreamScreen.from(game.getIntent()),
                 startNetwork == null ? null : game.getIntent().getStringExtra(Game.EXTRA_STREAM_PROFILE));
         game.getIntent().putExtra(Game.EXTRA_STREAM_NETWORK, config.layers.network.name());

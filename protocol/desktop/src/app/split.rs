@@ -341,14 +341,14 @@ fn side_settings(
     main: &config::Settings,
     profiles: &config::Profiles,
     pc: &config::HostRecord,
-    app: Option<(&str, i32)>,
+    app: Option<(&str, i32, &str)>,
     own: Option<u64>,
     network: crate::network::Kind,
 ) -> config::Settings {
-    let game = app.and_then(|(uuid, id)| pc.app_profile(uuid, id));
+    let game = app.and_then(|(uuid, id, title)| pc.app_profile(uuid, id, title));
     let base = profiles.for_game(game, own, network).map(|p| p.apply(main));
     let settings = pc.settings(base.as_ref().unwrap_or(main));
-    match app.and_then(|(uuid, id)| pc.app_settings(uuid, id)) {
+    match app.and_then(|(uuid, id, _)| pc.app_settings(uuid, id)) {
         Some(overrides) => overrides.apply(&settings),
         None => settings,
     }
@@ -982,7 +982,7 @@ impl App {
             &self.launcher.settings,
             profiles,
             &host.record,
-            app.map(|a| (a.uuid.as_str(), a.id)),
+            app.map(|a| (a.uuid.as_str(), a.id, a.name.as_str())),
             setup.profile,
             self.launcher.network.kind(&profiles.home_wifi),
         ))
@@ -2837,16 +2837,23 @@ mod tests {
             ..Default::default()
         };
         let mut pc = config::HostRecord::default();
-        pc.save_app_profile("game", 7, Some(&profiles.entries[1]));
+        pc.save_app_profile("game", 7, "Game", Some(&profiles.entries[1]));
         let choose = |side: Option<&SplitScreen>| {
-            launch_profile(side, 2, &profiles, pc.app_profile("game", 7), Kind::Other).map(|p| p.id)
+            launch_profile(
+                side,
+                2,
+                &profiles,
+                pc.app_profile("game", 7, "Game"),
+                Kind::Other,
+            )
+            .map(|p| p.id)
         };
         let preview = |split: &SplitScreen| {
             side_settings(
                 &alone(),
                 &profiles,
                 &pc,
-                Some(("game", 7)),
+                Some(("game", 7, "Game")),
                 split.side(Side::Second).profile,
                 Kind::Other,
             )
@@ -2891,12 +2898,12 @@ mod tests {
         split.starting = Some(Side::Second);
         split.setup.sides[1].profile = Some(22);
         let mut pc = config::HostRecord::default();
-        pc.save_app_profile("game", 7, Some(&profiles.entries[0]));
+        pc.save_app_profile("game", 7, "Game", Some(&profiles.entries[0]));
         let selected = launch_profile(
             Some(&split),
             2,
             &profiles,
-            pc.app_profile("game", 7),
+            pc.app_profile("game", 7, "Game"),
             Kind::Other,
         )
         .unwrap();

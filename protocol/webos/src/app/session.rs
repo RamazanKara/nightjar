@@ -566,8 +566,13 @@ impl<'a> App<'a> {
         if backoff.video_tried() || !backoff.allows_attempt(now) {
             return false;
         }
-        let mut active =
-            super::command::start_settings(&self.launcher, &host.record, &game.uuid, game.id);
+        let mut active = super::command::start_settings(
+            &self.launcher,
+            &host.record,
+            &game.uuid,
+            game.id,
+            &game.name,
+        );
         if !active.auto_reconnect || active.codec.is_pyrowave() || active.dual_screen {
             return false;
         }

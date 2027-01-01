@@ -1178,7 +1178,7 @@ impl App {
             self.split.as_ref(),
             host_id,
             &self.launcher.profiles,
-            host.record.app_profile(&app.uuid, app.id),
+            host.record.app_profile(&app.uuid, app.id, &app.name),
             self.launcher
                 .network
                 .kind(&self.launcher.profiles.home_wifi),
@@ -1944,7 +1944,10 @@ pub(crate) fn join_running_target(
     if running_uuid.is_none()
         && let Some(uuid) = cli_app.filter(|candidate| {
             host.record.app_settings(candidate, app_id).is_some()
-                || host.record.app_profile(candidate, app_id).is_some()
+                || host
+                    .record
+                    .app_profile(candidate, app_id, &app.name)
+                    .is_some()
                 || host.record.game_maps(candidate, app_id).is_some()
         })
     {

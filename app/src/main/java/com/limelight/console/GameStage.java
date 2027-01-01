@@ -383,8 +383,6 @@ public final class GameStage extends ViewGroup {
                 profileBelow = profile;
                 cap = room;
             }
-            play.setNextFocusRightId(profileBelow == null ? profile.getId() : R.id.hero_more);
-            profile.setNextFocusUpId(under || profileBelow != null ? play.getId() : NO_ID);
             if (profile.getMaxWidth() != cap) profile.setMaxWidth(cap);
             float size = profileTextSize;
             if (automatic.contentEquals(name)) size *= Math.min(1f, Math.max(.7f, (cap - inset) / label));

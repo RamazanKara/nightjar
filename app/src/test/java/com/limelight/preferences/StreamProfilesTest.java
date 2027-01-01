@@ -46,10 +46,12 @@ public class StreamProfilesTest {
         PreferenceConfiguration main = new PreferenceConfiguration();
         AppStreamSettings.save(app, "pc", "game", 7, values("v2;bitrate=20000"));
         assertEquals(desk, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "game", 7)).profileId);
-        AppStreamSettings.chooseProfile(app, "pc", "game", 7, couch);
+        AppStreamSettings.chooseProfile(app, "pc", "game", 7, "Game", couch);
         assertNull(AppStreamSettings.profile(app, "other", "game", null, 7));
         assertNull(AppStreamSettings.profile(app, "pc", "other", null, 7));
         assertEquals(couch, AppStreamSettings.profile(app, "pc", "", "game", 9));
+        assertEquals(couch, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "", null, 7, "Game", null)).profileId);
+        assertEquals(desk, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "", null, 7, "Other", null)).profileId);
         StreamProfiles.rename(app, couch, "Living room");
         StreamLayers.Input in = PreferenceReader.layerInput(app, main, "pc", "game", 7);
         in.pcValues = "v2;refresh=6000;bitrate=5000";
@@ -507,22 +509,38 @@ public class StreamProfilesTest {
         StreamProfiles.setActive(app, active);
         SharedPreferences old = app.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE);
         old.edit().putString("pc/uuid:stable", "v2;refresh=6000").apply();
-        AppStreamSettings.chooseProfile(app, "pc", "stable", 7, chosen);
+        AppStreamSettings.chooseProfile(app, "pc", "stable", 7, "Game", chosen);
         PreferenceConfiguration next = new PreferenceConfiguration();
         next.layers = StreamLayers.resolve(PreferenceReader.layerInput(app, next, "pc", "stable", 9));
         StartBitrate.keep(app, next, "pc", new com.limelight.nvstream.http.NvApp("Game", 9, false), 22000);
         assertEquals(Integer.valueOf(22000), values(StreamProfiles.load(app).rawValues(chosen)).bitrate);
         assertEquals(Integer.valueOf(10000), values(StreamProfiles.load(app).rawValues(active)).bitrate);
-        AppStreamSettings.chooseProfile(app, "pc", "stable", 9, null);
+        AppStreamSettings.chooseProfile(app, "pc", "stable", 9, "Game", null);
         assertNull(AppStreamSettings.profile(app, "pc", "", null, 7));
         assertEquals("v2;refresh=6000", AppStreamSettings.raw(app, "pc", "stable", 9));
     }
 
     @Test public void gameProfileRejectsAReusedIdOnSync() {
         String id = StreamProfiles.create(app, "Couch", new HostStreamProfile());
-        AppStreamSettings.chooseProfile(app, "pc", "game", 7, id);
+        AppStreamSettings.chooseProfile(app, "pc", "game", 7, "Game", id);
         app.getSharedPreferences(StreamProfiles.PREFERENCES, Context.MODE_PRIVATE)
                 .edit().putString(StreamProfiles.NAME + id, "Other").apply();
         assertNull(AppStreamSettings.profile(app, "pc", "game", null, 7));
+    }
+
+    @Test public void gameProfileNumericOwnership() throws Exception {
+        java.util.Map<String, String> ids = new java.util.HashMap<>();
+        for (String name : new String[]{"Desk", "Couch"}) ids.put(name, StreamProfiles.create(app, name, new HostStreamProfile()));
+        try (java.util.Scanner cases = new java.util.Scanner(getClass().getResourceAsStream("/game-profile-cases.txt"), "UTF-8")) {
+            while (cases.hasNextLine()) {
+                String line = cases.nextLine();
+                String[] row = line.split(" ");
+                String uuid = "-".equals(row[1]) ? "" : row[1];
+                int id = Integer.parseInt(row[2]);
+                String choice = ids.get(row[4]);
+                if ("save".equals(row[0])) AppStreamSettings.chooseProfile(app, "pc", uuid, id, row[3], choice);
+                else assertEquals(line, choice, AppStreamSettings.profile(app, "pc", uuid, null, id, row[3], StreamProfiles.saved(app)));
+            }
+        }
     }
 }

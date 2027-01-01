@@ -662,7 +662,7 @@ impl Launcher {
         let own = host.record.game_maps(&app.uuid, app.id);
         self.open_maps(own, host.record.pc_maps());
         let profile = self.profiles.for_game(
-            host.record.app_profile(&app.uuid, app.id),
+            host.record.app_profile(&app.uuid, app.id, &app.name),
             None,
             self.network.kind(&self.profiles.home_wifi),
         );

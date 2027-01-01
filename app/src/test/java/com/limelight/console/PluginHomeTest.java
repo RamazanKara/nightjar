@@ -1115,4 +1115,57 @@ public class PluginHomeTest extends PluginHomeCase {
             assertEquals("Room", button.getText().toString());
         }
     }
+
+    @Test public void showcaseGameProfileFollowsRefreshAndClosesWhenRemoved() throws Exception {
+        StreamProfiles.create(context, "A", new HostStreamProfile());
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            HomeStage hero = ReflectionHelpers.getField(shelves, "stage");
+            HomeModel.GameCard old = hero.game();
+            TextView button = stage(home).findViewById(R.id.hero_profile);
+            button.performClick();
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            HomeModel.GameCard fresh = new HomeModel.GameCard(old.key, "Renamed", old.hostUuid, old.hostName, old.appId,
+                    old.badge, old.source, old.hostCount, old.favourite);
+            hero.show(fresh, true, false);
+            assertTrue(sheet.isShowing());
+            words(sheet.getWindow().getDecorView(), "Desk").performClick();
+            lay(home);
+            assertEquals("Desk", button.getText().toString());
+            button.performClick();
+            sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View play = stage(home).findViewById(R.id.hero_play);
+            View stale = words(sheet.getWindow().getDecorView(), "A");
+            shelves.submit(HomeModel.empty());
+            lay(home);
+            assertFalse(sheet.isShowing());
+            assertFalse(play.isFocused());
+            stale.performClick();
+            hero.show(fresh, true, false);
+            assertEquals("Desk", button.getText().toString());
+        }
+    }
+
+    @Test public void showcaseGameProfileAndMoreWalkTheirSharedLowerRow() throws Exception {
+        StreamProfiles.create(context, "A", new HostStreamProfile());
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+            HomeShellTest.Home home = controller.get();
+            View stage = stage(home), play = stage.findViewById(R.id.hero_play);
+            View profile = stage.findViewById(R.id.hero_profile), more = stage.findViewById(R.id.hero_more);
+            assertTrue(profile.requestFocusFromTouch());
+            // Exercise the non-phone two-row layout independently of system font metrics.
+            for (int key : new int[]{android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_DOWN}) {
+                profile.offsetTopAndBottom(play.getBottom() + 8 - profile.getTop());
+                more.offsetTopAndBottom(profile.getTop() - more.getTop());
+                press(home, key);
+                if (key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) assertTrue(more.hasFocus());
+                else if (key == android.view.KeyEvent.KEYCODE_DPAD_LEFT) assertTrue(profile.hasFocus());
+                else assertFalse(profile.hasFocus() || more.hasFocus());
+            }
+        }
+    }
 }

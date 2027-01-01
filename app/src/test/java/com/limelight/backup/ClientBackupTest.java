@@ -71,7 +71,7 @@ public class ClientBackupTest {
     @Test
     public void gameProfileDoesNotTravelWithGameSettings() throws Exception {
         String id = StreamProfiles.create(context, "Couch", new HostStreamProfile());
-        AppStreamSettings.chooseProfile(context, "pc", "game", 7, id);
+        AppStreamSettings.chooseProfile(context, "pc", "game", 7, "Game", id);
         char[] password = "test-backup".toCharArray();
         String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
         manager.restoreEncrypted(backup, password, false);

@@ -168,7 +168,7 @@ impl App {
         let profiles = &self.launcher.profiles;
         let own = game
             .as_ref()
-            .and_then(|app| host.record.app_profile(&app.uuid, app.id));
+            .and_then(|app| host.record.app_profile(&app.uuid, app.id, &app.name));
         let base = profiles
             .for_game(own, None, net.kind(&profiles.home_wifi))
             .map(|p| p.apply(&self.launcher.settings));

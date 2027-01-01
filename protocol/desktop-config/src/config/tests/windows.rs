@@ -366,7 +366,12 @@ fn the_pc_list_keeps_what_both_windows_did_to_it() {
     // Here one PC gets a name and a game setting, one is removed and one is paired.
     ours[0].alias = Some("Living room".into());
     ours[0].quit_on_leave.insert("id:1".into());
-    ours[0].save_app_profile("", 1, Some(&Profile::new(11, "Desk", Overrides::default())));
+    ours[0].save_app_profile(
+        "",
+        1,
+        "Game",
+        Some(&Profile::new(11, "Desk", Overrides::default())),
+    );
     let game = ours[0].app_settings.entry("id:1".into()).or_default();
     *game = layer(r#"{"fps":60}"#);
     ours.remove(1);
@@ -376,7 +381,12 @@ fn the_pc_list_keeps_what_both_windows_did_to_it() {
     theirs[0].address = "den.other.example".into();
     theirs[0].settings = Some(layer(r#"{"hdr":false}"#));
     theirs[0].quit_on_leave.insert("id:2".into());
-    theirs[0].save_app_profile("", 2, Some(&Profile::new(22, "Desk", Overrides::default())));
+    theirs[0].save_app_profile(
+        "",
+        2,
+        "Game",
+        Some(&Profile::new(22, "Desk", Overrides::default())),
+    );
     let game = theirs[0].app_settings.entry("id:2".into()).or_default();
     *game = layer(r#"{"fps":30}"#);
     theirs[1].address = "attic.other.example".into();
@@ -391,8 +401,14 @@ fn the_pc_list_keeps_what_both_windows_did_to_it() {
         settings: theirs[0].settings.clone(),
         quit_on_leave: BTreeSet::from(["id:1".to_owned(), "id:2".to_owned()]),
         app_profiles: BTreeMap::from([
-            ("id:1".to_owned(), ours[0].app_profiles["id:1"].clone()),
-            ("id:2".to_owned(), theirs[0].app_profiles["id:2"].clone()),
+            (
+                "id:1:Game".to_owned(),
+                ours[0].app_profiles["id:1:Game"].clone(),
+            ),
+            (
+                "id:2:Game".to_owned(),
+                theirs[0].app_profiles["id:2:Game"].clone(),
+            ),
         ]),
         app_settings: BTreeMap::from([
             ("id:1".to_owned(), layer(r#"{"fps":60}"#)),

@@ -721,8 +721,7 @@ fn showcase_game_profile_gets_a_row_at_large_zoom() {
     let commands = f.press(Key::Enter);
     let Some(Command::SetGameProfile {
         host,
-        uuid,
-        id,
+        app,
         profile: Some(1),
     }) = commands
         .iter()
@@ -731,8 +730,9 @@ fn showcase_game_profile_gets_a_row_at_large_zoom() {
         panic!("no profile choice");
     };
     f.hosts.get_mut(*host).unwrap().record.save_app_profile(
-        uuid,
-        *id,
+        &app.uuid,
+        app.id,
+        &app.name,
         Some(&f.l.profiles.entries[0]),
     );
     rest(&mut f);
@@ -860,4 +860,69 @@ fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
             assert_eq!(at(&f), "hero-play");
         }
     }
+}
+
+#[test]
+fn showcase_game_profile_tracks_refresh_and_removal() {
+    use crate::{config::Profile, hosts::Apps};
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "A", Default::default()),
+        Profile::new(2, "B", Default::default()),
+    ];
+    rest(&mut f);
+    focus(&mut f, "hero-profile");
+    pad_press(&mut f, Key::Enter);
+    let Dialog::GameProfile { host, ref app, .. } = f.l.dialog else {
+        panic!("no menu")
+    };
+    let uuid = app.uuid.clone();
+    let Apps::Loaded(apps) = &mut f.hosts.get_mut(host).unwrap().apps else {
+        panic!()
+    };
+    let app = Arc::make_mut(apps)
+        .iter_mut()
+        .find(|a| a.uuid == uuid)
+        .unwrap();
+    app.name = "Renamed".into();
+    rest(&mut f);
+    assert!(matches!(&f.l.dialog, Dialog::GameProfile { app, .. } if app.name == "Renamed"));
+    let Apps::Loaded(apps) = &mut f.hosts.get_mut(host).unwrap().apps else {
+        panic!()
+    };
+    Arc::make_mut(apps).retain(|a| a.uuid != uuid);
+    rest(&mut f);
+    assert!(matches!(f.l.dialog, Dialog::None));
+    // The cover remains, but its launch target is missing. Home offers Retry instead of Play.
+    assert_eq!(at(&f), "hero-retry");
+}
+
+#[test]
+fn showcase_game_profile_second_pc_has_its_own_row() {
+    use crate::config::Profile;
+    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "A", Default::default()),
+        Profile::new(2, "B", Default::default()),
+    ];
+    f.hosts.list[1].native.library = f.hosts.list[0].native.library.clone();
+    f.hosts.list[1].apps = f.hosts.list[0].apps.clone();
+    let second = f.hosts.list[1].id;
+    f.l.go(Screen::Game {
+        host: second,
+        app: demo::FIRST_APP + 3,
+    });
+    rest(&mut f);
+    focus(&mut f, "stream");
+    pad_press(&mut f, Key::Enter);
+    rest(&mut f);
+    focus(&mut f, "game-profile");
+    pad_press(&mut f, Key::Enter);
+    assert!(matches!(f.l.dialog, Dialog::GameProfile { host, .. } if host == second));
+    f.press(Key::ArrowDown);
+    let commands = f.press(Key::Enter);
+    assert!(commands.iter().any(
+        |c| matches!(c, Command::SetGameProfile { host, profile: Some(1), .. } if *host == second)
+    ));
+    assert_eq!(f.l.profiles.active, None);
 }

@@ -30,7 +30,7 @@ final class PreferenceReader {
 
     static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
                                          String appUuid, int appId) {
-        return layerInput(context, main, hostUuid, appUuid, null, appId, null);
+        return layerInput(context, main, hostUuid, appUuid, null, appId, null, null);
     }
 
     /**
@@ -41,7 +41,7 @@ final class PreferenceReader {
     static volatile String pinnedProfile;
 
     static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
-                                                 String appUuid, String stableId, int appId, String startProfile) {
+                                                 String appUuid, String stableId, int appId, String title, String startProfile) {
         StreamLayers.Input input = new StreamLayers.Input();
         if (startProfile != null) {
             input.profiles = StreamProfiles.saved(context).forStream(startProfile);
@@ -49,7 +49,7 @@ final class PreferenceReader {
             StreamProfiles.Snapshot profiles = StreamProfiles.load(context);
             String choice = pinnedProfile;
             if (choice == null && profiles.names.size() > 1) {
-                choice = AppStreamSettings.profile(context, hostUuid, appUuid, stableId, appId, profiles);
+                choice = AppStreamSettings.profile(context, hostUuid, appUuid, stableId, appId, title, profiles);
             }
             input.profiles = profiles.pinned(choice);
         }
@@ -69,18 +69,18 @@ final class PreferenceReader {
     static PreferenceConfiguration readLayered(Context context, String hostUuid, HostCapabilities caps,
                                                String appUuid, int appId, StreamLayers.Network network,
                                                StreamScreen screen) {
-        return readLayered(context, hostUuid, caps, appUuid, null, appId, network, screen, null);
+        return readLayered(context, hostUuid, caps, appUuid, null, appId, null, network, screen, null);
     }
 
     static PreferenceConfiguration readLayered(Context context, String hostUuid, HostCapabilities caps,
-                                               String appUuid, String stableId, int appId,
+                                               String appUuid, String stableId, int appId, String title,
                                                StreamLayers.Network network, StreamScreen screen, String startProfile) {
         PreferenceConfiguration config = readGlobal(context);
         if (hostUuid != null) config.applyLowerBitrate(AutoBitrateChoice.forPc(context, hostUuid));
         PreferenceConfiguration.FormatOption allPcsFormat = config.videoFormat;
         PreferenceMigrations.migratePcProfilesToOverrides(context);
         config.hostDisplay = hostUuid == null ? null : HostDisplayChoice.load(context, hostUuid);
-        StreamLayers.Input input = layerInput(context, config, hostUuid, appUuid, stableId, appId, startProfile);
+        StreamLayers.Input input = layerInput(context, config, hostUuid, appUuid, stableId, appId, title, startProfile);
         if (network == null) {
             StreamNetwork.fill(context, input);
         } else {

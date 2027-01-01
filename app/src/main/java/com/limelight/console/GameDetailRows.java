@@ -34,14 +34,13 @@ final class GameDetailRows {
     /** Opens the game's own settings at the row of a key, or at the top for null. */
     private final Consumer<String> openSettings;
     private final View gameProfile;
-    private final Consumer<GameProfilePicker> chooseGameProfile;
+    final GameProfilePicker picker;
     /** The game the switches are for; null while they are not offered. */
     private GameDetailModel game;
     private ComputerDetails pc;
 
-    GameDetailRows(GameDetailActivity activity, LinearLayout column, Consumer<String> openSettings, Runnable chooseProfile,
-                   Consumer<GameProfilePicker> chooseGameProfile) {
-        this.chooseGameProfile = chooseGameProfile;
+    GameDetailRows(GameDetailActivity activity, LinearLayout column, Consumer<String> openSettings, Runnable chooseProfile) {
+        picker = new GameProfilePicker(activity);
         this.activity = activity;
         this.openSettings = openSettings;
         this.column = column;
@@ -90,6 +89,7 @@ final class GameDetailRows {
 
     /** The game or its PC is not known: nothing here has a target. */
     void clear() {
+        picker.clear();
         game = null;
         showControls(false);
         show(settings, false);
@@ -123,12 +123,17 @@ final class GameDetailRows {
         row.setEnabled(shown);
     }
 
+    String profileStableId(GameDetailModel m) {
+        String stable = m.source == null ? activity.stableId : m.source.stableId();
+        return android.text.TextUtils.isEmpty(stable) ? activity.listedUuid : stable;
+    }
+
     void render(GameDetailModel m, ComputerDetails computer, boolean configurable, boolean hidden) {
         game = m;
         show(settings, configurable);
         settings.setOnClickListener(view -> openSettings.accept(null));
         StreamProfileSummary summary = StreamProfileSummary.of(activity, computer, m.source != null ? m.source.appUuid : null,
-                activity.listedUuid, m.appId);
+                profileStableId(m), m.appId, m.title);
         String values = join(summary.layersOrMain(activity), summary.values);
         line(settings, values);
         settings.setContentDescription(join(text(R.string.game_settings_action), values));
@@ -137,14 +142,13 @@ final class GameDetailRows {
         controller.setContentDescription(join(text(R.string.settings_section_controller), summary.controller));
         controller.setOnClickListener(view -> openSettings.accept(HostStreamSettings.CONTROLLER_ROW));
         if (gameProfile != null) {
-            GameProfilePicker picker = configurable
-                    ? GameProfilePicker.forGame(activity, m.hostUuid, m.source, activity.stableId, m.appId) : null;
-            show(gameProfile, picker != null);
-            if (picker != null) {
+            boolean visible = configurable && picker.bind(m.hostUuid, m.source, profileStableId(m), m.appId, m.title);
+            show(gameProfile, visible);
+            if (visible) {
                 line(gameProfile, picker.name);
                 gameProfile.setContentDescription(picker.description());
-                gameProfile.setOnClickListener(view -> chooseGameProfile.accept(picker));
-            }
+                gameProfile.setOnClickListener(view -> picker.show(activity::rerender, () -> { }));
+            } else picker.clear();
         }
         String inUse = StreamProfilePicker.inUse(activity);
         show(profile, inUse != null);

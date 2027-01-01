@@ -143,7 +143,7 @@ public final class AutoRateCheck {
         PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(app, pc.uuid, pc.caps,
                 game == null ? null : AppStreamSettings.profileUuid(game),
                 game == null ? null : AppStreamSettings.profileStableId(game),
-                game == null ? 0 : AppStreamSettings.profileId(game), null, null);
+                game == null ? 0 : AppStreamSettings.profileId(game), game == null ? null : game.getAppName(), null, null, null);
         if (prefs.pyroWaveUnavailable
                 || prefs.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE
                 || prefs.layers.network == StreamLayers.Network.MOBILE) return 0;

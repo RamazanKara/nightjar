@@ -412,7 +412,7 @@ impl Launcher {
             }
             if let Some(profile) = self
                 .profiles
-                .game_choice(game.and_then(|g| host.record.app_profile(&g.uuid, g.id)))
+                .game_choice(game.and_then(|g| host.record.app_profile(&g.uuid, g.id, &g.name)))
             {
                 commands.push(Command::ProfileSettings(profile.id));
                 return;

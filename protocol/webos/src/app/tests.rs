@@ -279,13 +279,13 @@ fn game_profile_changes_only_its_own_stream() {
     ];
     launcher.profiles.active = Some(1);
     let mut pc = HostRecord::default();
-    pc.save_app_profile("game", 7, Some(&launcher.profiles.entries[1]));
-    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 120);
-    assert_eq!(start_settings(&launcher, &pc, "other", 7).fps, 60);
+    pc.save_app_profile("game", 7, "Game", Some(&launcher.profiles.entries[1]));
+    assert_eq!(start_settings(&launcher, &pc, "game", 7, "Game").fps, 120);
+    assert_eq!(start_settings(&launcher, &pc, "other", 7, "Game").fps, 60);
     pc.settings = Some(at(90));
-    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 90);
+    assert_eq!(start_settings(&launcher, &pc, "game", 7, "Game").fps, 90);
     pc.save_app_settings("game", 7, at(30));
-    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 30);
+    assert_eq!(start_settings(&launcher, &pc, "game", 7, "Game").fps, 30);
 }
 
 /// The overlay and the hidden warnings chosen for one PC hold for its streams, not only the main
@@ -319,7 +319,7 @@ fn a_stream_shows_what_its_pc_chose() {
         ),
         ..Default::default()
     };
-    let shows = |pc: &HostRecord| StreamShows::of(&start_settings(&launcher, pc, "", 1));
+    let shows = |pc: &HostRecord| StreamShows::of(&start_settings(&launcher, pc, "", 1, "Game"));
     assert_eq!(
         shows(&plain),
         StreamShows {

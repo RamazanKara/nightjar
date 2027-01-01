@@ -85,8 +85,7 @@ pub enum Command {
     },
     SetGameProfile {
         host: u64,
-        uuid: String,
-        id: i32,
+        app: nightjar_policy::http::App,
         profile: Option<u64>,
     },
     SetQuitOnLeave {
@@ -797,8 +796,7 @@ pub enum Dialog {
     /// The stream profile beside Play on Home.
     GameProfile {
         host: u64,
-        uuid: String,
-        id: i32,
+        app: nightjar_policy::http::App,
     },
     /// A game's actions: its page, favourites, its settings, starting it.
     GameMenu {

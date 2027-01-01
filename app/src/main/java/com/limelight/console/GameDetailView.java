@@ -86,8 +86,7 @@ final class GameDetailView {
         activity.findViewById(R.id.detail_back).setOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
         picture = new StagePicture(stage, () -> activity.quiet() ? null : activity.covers, uuid -> shownComputer);
         bindStage(onEnd, onFavourite, onUpdate);
-        rows = new GameDetailRows(activity, activity.findViewById(R.id.detail_rows), focusKey -> openStreamOptions(activity.model, focusKey), this::chooseProfile,
-                game -> showProfileSheet(game.sheet(activity::rerender)));
+        rows = new GameDetailRows(activity, activity.findViewById(R.id.detail_rows), focusKey -> openStreamOptions(activity.model, focusKey), this::chooseProfile);
         about = new GameAbout(activity.findViewById(R.id.detail_about));
         bindHints(activity.findViewById(R.id.detail_hints));
         frame.setSafeAreaListener(this::place);
@@ -567,7 +566,7 @@ final class GameDetailView {
         if (m.source != null && !TextUtils.isEmpty(m.source.appUuid)) {
             HostStreamSettings.showGame(activity, m.hostUuid, m.hostName, m.source.appUuid, m.appId, m.title, focusKey);
         } else {
-            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, activity.listedUuid, m.appId, m.title, focusKey);
+            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, rows.profileStableId(m), m.appId, m.title, focusKey);
         }
     }
 
@@ -621,6 +620,7 @@ final class GameDetailView {
     }
 
     void destroy() {
+        if (rows != null) rows.picker.clear();
         if (picture != null) picture.destroy();
         if (profileSheet != null) {
             if (profileSheet.isShowing()) profileSheet.dismiss();

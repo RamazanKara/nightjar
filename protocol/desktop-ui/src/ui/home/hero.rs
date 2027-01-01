@@ -587,7 +587,7 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
-        if let Some((app, name)) = self.home_profile(host, state) {
+        if let Some((app, name)) = self.game_profile(host, state) {
             let rect = if fit.under == Some(1) {
                 rest.next_back()
             } else {
@@ -609,8 +609,7 @@ impl Launcher {
                 self.open_menu(
                     Dialog::GameProfile {
                         host: host.id,
-                        uuid: app.uuid.clone(),
-                        id: app.id,
+                        app: app.clone(),
                     },
                     Anchor::Below(rect),
                     "hero-play".into(),
@@ -647,7 +646,7 @@ impl Launcher {
     }
 
     /// The same game identity the stream starts with. Until the PC supplies it there is no safe choice to save.
-    fn home_profile<'a, 'b>(
+    pub(in crate::ui) fn game_profile<'a, 'b>(
         &'a self,
         host: &Host,
         state: &'b PlayState,
@@ -658,7 +657,7 @@ impl Launcher {
         let app = state.classic.as_ref()?;
         let choice = self
             .profiles
-            .game_choice(host.record.app_profile(&app.uuid, app.id));
+            .game_choice(host.record.app_profile(&app.uuid, app.id, &app.name));
         Some((
             app,
             choice.map_or_else(|| tr("Automatic"), |p| p.name.as_str()),
@@ -687,7 +686,7 @@ impl Launcher {
         problem: bool,
         offer: Offer,
     ) -> (MainAction, Fit) {
-        let profile = self.home_profile(host, state);
+        let profile = self.game_profile(host, state);
         let gap = if profile.is_some() && offer.wide {
             crate::ui::stage::ACTION_GAP
         } else {

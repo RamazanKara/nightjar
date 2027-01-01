@@ -493,12 +493,11 @@ impl App {
         let notices = notices.join("\n");
         let network = &self.launcher.network;
         let profiles = &self.launcher.profiles;
-        let game_profile = profiles.game_choice(
-            streaming
-                .plan
-                .record
-                .app_profile(&streaming.app().uuid, streaming.app().id),
-        );
+        let game_profile = profiles.game_choice(streaming.plan.record.app_profile(
+            &streaming.app().uuid,
+            streaming.app().id,
+            &streaming.app().name,
+        ));
         let selected = game_profile
             .map(|p| p.id)
             .or_else(|| profiles.selected(network.kind(&profiles.home_wifi)));

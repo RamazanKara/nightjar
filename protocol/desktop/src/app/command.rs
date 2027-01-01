@@ -247,12 +247,7 @@ impl App {
                 }
                 self.save_hosts();
             }
-            Command::SetGameProfile {
-                host,
-                uuid,
-                id,
-                profile,
-            } => {
+            Command::SetGameProfile { host, app, profile } => {
                 if let Some(h) = self.hosts.get_mut(host) {
                     let chosen = self
                         .launcher
@@ -260,7 +255,8 @@ impl App {
                         .entries
                         .iter()
                         .find(|p| Some(p.id) == profile);
-                    h.record.save_app_profile(&uuid, id, chosen);
+                    h.record
+                        .save_app_profile(&app.uuid, app.id, &app.name, chosen);
                     self.save_hosts();
                 }
             }
