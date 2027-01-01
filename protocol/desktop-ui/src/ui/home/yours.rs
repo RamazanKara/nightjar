@@ -47,16 +47,40 @@ fn stays(was: &[(String, String)], now: &[(String, String)], key: &str) -> Optio
 
 impl Launcher {
     /// A game that got or lost its star, or was played, has moved in the row or left it: the focus goes with it.
-    pub(super) fn keep_row_focus(&mut self, ui: &Ui, row: &[CoverItem<'_>]) {
+    pub(super) fn keep_row_focus(&mut self, ui: &Ui, row: &mut [CoverItem<'_>]) {
+        let stars = row.iter().filter(|item| item.star.is_some()).count();
+        let toggled = std::mem::replace(&mut self.walk.stars, stars) != stars;
+        let old = &self.walk.yours;
+        if old.len() == row.len() {
+            if old
+                .iter()
+                .zip(row.iter())
+                .all(|((key, game), item)| *key == item.key && *game == item.game)
+            {
+                return;
+            }
+            // A recency update from a PC must not move cards under a player walking the row.
+            // Apply the new order on leaving it. A star change or a new running game takes effect at once.
+            if !toggled && let Some(key) = self.walk.at(&self.focused_key) {
+                let rank: HashMap<_, _> = old
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (k, _))| (k.as_str(), i))
+                    .collect();
+                if rank.contains_key(key)
+                    && row.iter().all(|item| rank.contains_key(item.key.as_str()))
+                {
+                    row.sort_by_key(|item| rank[item.key.as_str()]);
+                    return;
+                }
+            }
+        }
         let now: Vec<_> = row
             .iter()
             .map(|item| (item.key.clone(), item.game.clone()))
             .collect();
         let was = std::mem::replace(&mut self.walk.yours, now);
         let now = &self.walk.yours;
-        if was == *now {
-            return;
-        }
         let moved = |key: &Option<String>| stays(&was, now, key.as_deref()?);
         let (focused, came) = (moved(&self.focused_key), moved(&self.walk.came));
         let sent = moved(&self.walk.sent);

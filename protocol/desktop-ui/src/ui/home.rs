@@ -521,7 +521,7 @@ impl Launcher {
                 console::last_played(entry, sources, &self.recents)
             };
             recent = yours::one_row(recent, std::mem::take(&mut starred), played);
-            self.keep_row_focus(ui, &recent);
+            self.keep_row_focus(ui, &mut recent);
         }
         let first_library = || {
             let row = rows.first()?;

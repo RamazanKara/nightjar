@@ -280,3 +280,17 @@ fn showcase_row_keeps_a_running_favourites_star_clear_at_large_zoom() {
         "{star:?} {dot:?} {name:?}"
     );
 }
+
+#[test]
+fn showcase_row_defers_a_recency_refresh_until_the_player_leaves() {
+    let mut f = showcase(&[5, 1, 7, 2], &[3]);
+    focus(&mut f, 1);
+    f.l.recents[3].at = 200;
+    f.l.recents.rotate_right(1);
+    f.settle();
+    assert_eq!(order(&f), [5, 1, 7, 3, 2]);
+    assert_eq!(at(&f), 1);
+    pad_press(&mut f, Key::ArrowUp);
+    f.settle();
+    assert_eq!(order(&f), [2, 5, 1, 3, 7]);
+}

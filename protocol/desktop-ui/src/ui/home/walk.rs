@@ -67,6 +67,7 @@ pub(in crate::ui) struct Walk {
     pub(super) came: Option<String>,
     /// The cards of Your games as they were drawn last, each with its game.
     pub(in crate::ui) yours: Vec<(String, String)>,
+    pub(super) stars: usize,
     /// What the focus was sent to in the last frame, by its key: it has the focus, but was not drawn with it yet. It must be in
     /// the next frame too, however far off, and the next arrow counts from there.
     pub(in crate::ui) sent: Option<String>,
