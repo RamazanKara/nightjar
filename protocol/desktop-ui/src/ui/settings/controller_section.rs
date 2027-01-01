@@ -130,20 +130,30 @@ fn player_rows(
 ) {
     use crate::ui::players;
     let mut watch = players::Watch::default();
-    for player in players {
+    // As wide as the widest, so the buttons line up.
+    let size = Size::CONTROL;
+    let width = (players.iter())
+        .map(|player| Face::new(None, &player.action(), Tone::Quiet, size).width(ui))
+        .fold(0.0, f32::max);
+    for (at, player) in players.iter().enumerate() {
         rows.action("controller_players");
+        // Said once, above the list.
+        let help = if at == 0 {
+            en(
+                "Two controllers change places until Nightjar closes. The selected one rumbles briefly.",
+            )
+        } else {
+            ""
+        };
         let button = setting_row(
             ui,
             s,
             rows,
             &[],
             &player.title(),
-            en(
-                "The two controllers change places until Nightjar closes. The selected one rumbles briefly.",
-            ),
+            help,
             |ui, _| {
                 let id = players::row_id(player);
-                let size = Size::CONTROL;
                 button_at_least(
                     ui,
                     Some(id),
@@ -152,7 +162,7 @@ fn player_rows(
                     None,
                     Tone::Quiet,
                     size,
-                    0.0,
+                    width,
                 )
             },
         );
