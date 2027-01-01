@@ -492,3 +492,27 @@ fn fold_move_switch_and_open_in_one_event_batch_refreshes_the_hit_grid() {
     assert_eq!(c.touch, TouchMode::Direct);
     assert!(!grid.targets.iter().any(|(_, t)| *t == Target::Button(8)));
 }
+
+#[test]
+fn pad_geometry_and_macro_steps_survive_an_export_without_reordering_the_grid() {
+    let mut l = sample();
+    l.buttons[0].binding = Binding::Group {
+        close_after_press: true,
+    };
+    l.buttons[1].binding = Binding::Scroll(1);
+    l.buttons[1].height = 0.087;
+    l.buttons[2].group = l.buttons[0].id.clone();
+    l.buttons[2].binding = Binding::Saved(
+        serde_json::from_str(
+            r#"{"id":"macro","name":"Steps","steps":[{"keys":["A"]},{"keys":["B"]}]}"#,
+        )
+        .unwrap(),
+    );
+    l.buttons[3].binding = Binding::Saved(
+        serde_json::from_str(r#"{"id":"one","name":"Copy","keys":["CTRL","C"]}"#).unwrap(),
+    );
+    let json = l.encode().unwrap();
+    let loaded = Layout::parse(&json, "").unwrap();
+    assert_eq!(l, loaded);
+    assert_eq!(l.positions(""), loaded.positions(""));
+}

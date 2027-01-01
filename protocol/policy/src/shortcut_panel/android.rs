@@ -143,10 +143,10 @@ struct Custom {
     #[serde(default)]
     icon: String,
     opacity: u8,
-    cx: f32,
-    cy: f32,
-    width_scale: f32,
-    height_scale: f32,
+    cx: f64,
+    cy: f64,
+    width_scale: f64,
+    height_scale: f64,
     press: Option<Press>,
 }
 
@@ -180,6 +180,8 @@ fn custom(v: Value) -> Option<Button> {
     {
         return None;
     }
+    // Keep centre/scale calculations in f64. Rounding a centre to f32
+    // before recovering the corner can reorder two buttons in the same row.
     let width = (c.width_scale * 0.1).clamp(0.04, 0.8);
     let height = (c.height_scale * 0.055).clamp(0.04, 0.8);
     Some(Button {
@@ -198,10 +200,10 @@ fn custom(v: Value) -> Option<Button> {
         },
         opacity: c.opacity,
         press: behavior(&v, c.press)?,
-        x: (c.cx - width / 2.).clamp(0., 1. - width),
-        y: (c.cy - height / 2.).clamp(0., 1. - height),
-        width,
-        height,
+        x: (c.cx - width / 2.).clamp(0., 1. - width) as f32,
+        y: (c.cy - height / 2.).clamp(0., 1. - height) as f32,
+        width: width as f32,
+        height: height as f32,
     })
 }
 
@@ -282,10 +284,10 @@ impl Layout {
             let mut pad = item.clone();
             pad["label"] = json!(b.name);
             pad["shape"] = json!("rect");
-            pad["cx"] = json!(b.x + b.width / 2.);
-            pad["cy"] = json!(b.y + b.height / 2.);
-            pad["width_scale"] = json!((b.width / 0.1).max(0.5));
-            pad["height_scale"] = json!(b.height / 0.055);
+            pad["cx"] = json!(f64::from(b.x) + f64::from(b.width) / 2.);
+            pad["cy"] = json!(f64::from(b.y) + f64::from(b.height) / 2.);
+            pad["width_scale"] = json!((f64::from(b.width) / 0.1).max(0.5));
+            pad["height_scale"] = json!(f64::from(b.height) / 0.055);
             match &b.binding {
                 Binding::Saved(s) if !s.steps.is_empty() => {
                     macros.push(b);
