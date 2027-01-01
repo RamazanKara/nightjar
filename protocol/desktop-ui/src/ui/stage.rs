@@ -18,7 +18,7 @@ pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;
 #[cfg(test)]
 pub(super) use plugins::sharp_size;
-pub(super) use plugins::{Ask, cells, docks};
+pub(super) use plugins::{Ask, cells, docks, slims};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.
 pub(super) const ACTION_GAP: f32 = 12.0;

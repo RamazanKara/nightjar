@@ -33,6 +33,8 @@ pub(in crate::ui) struct Round {
     pub below: bool,
     /// It stands at the end of a strip, after the others, and its word has no place.
     pub last: bool,
+    /// Its word has no place under it.
+    pub bare: bool,
 }
 
 /// Between Play and its word, and between that and the buttons under it.
@@ -107,6 +109,7 @@ impl Round {
             play,
             below: count > 0 && (below || play + 2.0 * side > width),
             last: false,
+            bare: false,
         }
     }
 
@@ -115,6 +118,7 @@ impl Round {
             play,
             below: false,
             last: true,
+            bare: true,
         }
     }
 
@@ -124,7 +128,7 @@ impl Round {
     }
 
     pub(super) fn height(self) -> f32 {
-        let word = self.play + WORD_GAP + WORD_LINE;
+        let word = self.play + if self.bare { 0.0 } else { WORD_GAP + WORD_LINE };
         if self.below {
             word + 16.0 + Size::STAGE.height
         } else {
@@ -164,7 +168,7 @@ impl Placed {
 
     /// Whether the buttons beside a round Play say their names under them, as Play does.
     pub(in crate::ui) fn names_sides(&self) -> bool {
-        self.round.is_some_and(|round| !round.below && !round.last)
+        self.round.is_some_and(|round| !round.below && !round.bare)
     }
 
     /// Whether the words and the buttons stand in one slim line.
@@ -174,7 +178,7 @@ impl Placed {
 
     /// `words` under `button`, in the line under a round Play.
     pub(in crate::ui) fn say(&self, ui: &Ui, button: Rect, words: &str) {
-        let Some(round) = self.round.filter(|round| !round.last) else {
+        let Some(round) = self.round.filter(|round| !round.bare) else {
             return;
         };
         let mut job = egui::text::LayoutJob::simple_singleline(

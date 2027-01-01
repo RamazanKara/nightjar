@@ -1,4 +1,5 @@
-//! Showcase's Home on a phone held sideways and in a flat window: the stage is one slim line, with the first row whole under it.
+//! Showcase's Home in a flat window, where the stage is one slim line, and on a phone held sideways, where name and Play stand in
+//! the middle as on a TV. Both have the first row whole under it.
 use super::placing::{page, part};
 use super::walking::{at, focus};
 use super::*;
@@ -97,20 +98,94 @@ fn whole(f: &mut Frames, buttons: &[&str], what: &str) {
     assert!(card.bottom() <= foot, "{what}: {card:?} over {foot}");
 }
 
+/// Name, Play and the buttons beside it in the middle, clear of the bar's two ends, with the first row whole under them.
+fn middle(f: &mut Frames, what: &str) {
+    let placed = home::placed(&f.ctx).unwrap();
+    assert!(!placed.is_strip(), "{what}");
+    let middle = f.size.x / 2.;
+    let play = part(f, "hero-play").unwrap();
+    assert!((play.center().x - middle).abs() < 1., "{what}: {play:?}");
+    let name = placed.title;
+    assert!((name.center().x - middle).abs() < 1., "{what}: {name:?}");
+    assert!(name.bottom() <= play.top(), "{what}: {name:?} {play:?}");
+    assert!(
+        name.top() >= frame::bar_band(&f.ctx).max,
+        "{what}: {name:?} in the bar"
+    );
+    let [star, options] = ["hero-star", "hero-options"].map(|id| part(f, id).unwrap());
+    assert!(star.right() < play.left() && play.right() < options.left());
+    assert_eq!(star.center().y, play.center().y, "{what}");
+    let card = card(f);
+    assert!(card.top() > play.bottom(), "{what}: {card:?} {play:?}");
+    let foot = f.size.y - crate::ui::safe_area::safe_area(&f.ctx).bottom;
+    assert!(card.bottom() <= foot - 4., "{what}: {card:?} over {foot}");
+}
+
 #[test]
-fn plugin_a_phone_held_sideways_shows_its_first_row_whole() {
+fn plugin_a_phone_held_sideways_is_as_a_tv_with_its_first_row_whole() {
     for phone in PHONES {
         let mut f = sideways(phone);
-        whole(&mut f, &BUTTONS, &format!("{phone:?}"));
-        let play = part(&f, "hero-play").unwrap();
-        assert_eq!(play.size(), Vec2::splat(52.), "{phone:?}");
+        middle(&mut f, &format!("{phone:?}"));
+        // The bar has icons alone, and the heading is no button.
+        for word in ["Nightjar", "Games", "PCs", "Settings"] {
+            assert!(!f.drawn.iter().any(|text| text == word), "{word}");
+        }
+        assert!(part(&f, "heading:recent").is_none(), "{phone:?}");
+        rename(
+            &mut f,
+            "The Lantern Keepers of the Long Northern Winter and the Lighthouse by the Old Harbour Wall",
+        );
+        middle(&mut f, &format!("{phone:?} with a long name"));
     }
 }
 
 #[test]
-fn plugin_a_long_name_ends_before_the_buttons_of_the_slim_line() {
+fn plugin_keys_walk_a_phone_held_sideways() {
     for phone in PHONES {
         let mut f = sideways(phone);
+        f.l.input_source = InputSource::Keyboard;
+        rest(&mut f);
+        focus(&mut f, "hero-play");
+        for (key, to) in [
+            (Key::ArrowLeft, "hero-star"),
+            (Key::ArrowRight, "hero-play"),
+            (Key::ArrowRight, "hero-options"),
+        ] {
+            pad_press(&mut f, key);
+            assert_eq!(at(&f), to, "{phone:?}");
+        }
+        for from in BUTTONS {
+            focus(&mut f, from);
+            pad_press(&mut f, Key::ArrowDown);
+            rest(&mut f);
+            assert!(at(&f).starts_with("continue:"), "{phone:?}: {}", at(&f));
+            assert_eq!(f.l.page_scrolled, 0., "{phone:?}");
+            pad_press(&mut f, Key::ArrowUp);
+            assert_eq!(at(&f), "hero-play", "{phone:?}");
+            focus(&mut f, from);
+            pad_press(&mut f, Key::ArrowUp);
+            if from == "hero-play" {
+                // The name is on the way to the bar, as on a phone held upright.
+                assert_eq!(at(&f), "hero-cover", "{phone:?}");
+                pad_press(&mut f, Key::ArrowUp);
+            }
+            assert!(at(&f).starts_with("top-"), "{phone:?}: {}", at(&f));
+        }
+    }
+}
+
+const FLAT: [[f32; 2]; 3] = [[853., 480.], [1000., 420.], [700., 400.]];
+
+fn flat(size: [f32; 2]) -> Frames {
+    let mut f = page("desktop", size, "showcase", "en", false);
+    rest(&mut f);
+    f
+}
+
+#[test]
+fn plugin_a_long_name_ends_before_the_buttons_of_the_slim_line() {
+    for phone in FLAT {
+        let mut f = flat(phone);
         rename(
             &mut f,
             "The Lantern Keepers of the Long Northern Winter and the Lighthouse by the Old Harbour Wall",
@@ -133,8 +208,8 @@ fn plugin_a_long_name_ends_before_the_buttons_of_the_slim_line() {
 
 #[test]
 fn plugin_keys_walk_the_slim_line() {
-    for phone in PHONES {
-        let mut f = sideways(phone);
+    for phone in FLAT {
+        let mut f = flat(phone);
         f.l.input_source = InputSource::Keyboard;
         rest(&mut f);
         focus(&mut f, "hero-play");

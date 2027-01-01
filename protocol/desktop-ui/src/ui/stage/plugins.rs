@@ -55,7 +55,7 @@ fn room(ctx: &egui::Context, page: &Page, over: f32, cover: f32, game: bool, par
         (Some(fold), Part::Games) => (fold.bottom(), foot),
         _ => (top, foot),
     };
-    Room {
+    let mut room = Room {
         width: (screen.width() - left - right).max(1.0),
         height: (end - top).max(1.0),
         text: 1.0,
@@ -65,10 +65,28 @@ fn room(ctx: &egui::Context, page: &Page, over: f32, cover: f32, game: bool, par
         hints: 0.0,
         over: taken,
         beside: true,
+        touch: Form::of(ctx) == Form::Handheld
+            && safe_area::is_touch_device(ctx)
+            && safe_area::duo(ctx).is_none(),
         tv,
         game,
         part,
+    };
+    if room.slim(page) {
+        // The line over the name may stand between the two ends of the bar.
+        room.over = SLIM_RISE;
+        room.height += SLIM_RISE;
     }
+    room
+}
+
+/// How far the words of a phone held sideways stand up into the bar.
+const SLIM_RISE: f32 = 14.0;
+
+/// Whether Home is a phone's that is held sideways: its stage in the middle stands over a whole row, and its bar has icons alone.
+pub(in crate::ui) fn slims(ctx: &egui::Context, look: &Recipe) -> bool {
+    let page = &look.parts.home;
+    room(ctx, page, 0.0, 1.0, false, Part::Whole).slim(page)
 }
 
 /// Half open like a laptop the stage has the half that stands, and the games the one that lies.
@@ -477,11 +495,17 @@ impl Stage<'_> {
             round: true,
         };
         let count = (setting.ask.fit)(ui, offer).rest.len();
-        let round = Round::new(p.play, p.below, count, inner);
+        let mut round = Round::new(p.play, p.below, count, inner);
+        round.bare = p.slim;
         let height = round.height();
         let around = p.after + height;
         let free = p.most - p.top - p.foot - around;
-        let (words, _) = self.words(ui, setting, inner, free, setting.screen - around);
+        let words = if p.slim {
+            self.slim_words(ui, p.title, inner)
+        } else {
+            self.words(ui, setting, inner, free, setting.screen - around)
+                .0
+        };
         let row = top + words.size.y + p.after;
         Parts {
             words,
@@ -493,6 +517,27 @@ impl Stage<'_> {
             picture: None,
             bottom: row + height,
         }
+    }
+
+    /// The name in one line, with one over it.
+    fn slim_words(&self, ui: &Ui, sizes: [f32; 2], width: f32) -> Words {
+        let mut words = Words::default();
+        // What went wrong comes before what the game is doing.
+        let wrong = self.lines.iter().find(|line| line.rows > 1);
+        if let Some(line) = wrong.or(self.status.as_ref()).or(self.lines.first()) {
+            let line = Line {
+                rows: 1,
+                ink: wrong.map_or(Color32::from_gray(230), |line| line.ink),
+                ..line.clone()
+            };
+            let galley = line_galley(ui, &line, width);
+            words.say(0.0, Said::Line(line, galley));
+        } else {
+            words.size.y = t::TYPE_BODY_LINE;
+        }
+        let title = title(ui, self.title, sizes, width, 1, Color32::WHITE);
+        words.say(0.0, Said::Title(title));
+        words
     }
 
     /// The name with one line over it, and the buttons at the end, in the middle of the strip's height.
@@ -510,20 +555,7 @@ impl Stage<'_> {
             width = width.min(fold.min - x);
         }
         let width = width.max(COLUMN);
-        let mut words = Words::default();
-        // What went wrong comes before what the game is doing.
-        let wrong = self.lines.iter().find(|line| line.rows > 1);
-        if let Some(line) = wrong.or(self.status.as_ref()).or(self.lines.first()) {
-            let line = Line {
-                rows: 1,
-                ink: wrong.map_or(Color32::from_gray(230), |line| line.ink),
-                ..line.clone()
-            };
-            let galley = line_galley(ui, &line, width);
-            words.say(0.0, Said::Line(line, galley));
-        }
-        let title = title(ui, self.title, p.title, width, 1, Color32::WHITE);
-        words.say(0.0, Said::Title(title));
+        let words = self.slim_words(ui, p.title, width);
         let height = p.most - p.top - p.foot;
         Parts {
             words_at: pos2(x, top + ((height - words.size.y) * 0.5).round()),
