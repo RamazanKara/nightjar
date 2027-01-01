@@ -222,12 +222,10 @@ mod tests {
 
     impl Host for WaitingHost {
         fn capabilities_with_files(&self) -> Result<NativeCapabilities, Error> {
-            let mut caps: serde_json::Value = serde_json::from_str(
-                r#"{"api_version":1,"permissions":{"list_apps":true,"launch_apps":true,"host_control":true,"view_streams":true},"features":["workstation.control.v1"]}"#,
+            Ok(serde_json::from_str(
+                r#"{"api_version":1,"host":{"name":"PC","version":"3.0.0","unique_id":"U"},"features":["workstation.control.v1"],"permissions":{"list":true,"view":true,"launch":true,"host_control":true}}"#,
             )
-            .unwrap();
-            let _ = &mut caps;
-            serde_json::from_value(caps).map_err(|e| Error::Malformed(e.to_string()))
+            .unwrap())
         }
         fn workstation_workspaces(
             &self,
