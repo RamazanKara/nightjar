@@ -241,15 +241,30 @@ impl session_page::Api for HostClientPage {
     }
 }
 
-impl FileHost for HostClientPage {
+/// Creating a client can read the system hostname from disk. Defer it to the access worker.
+struct FilesClient<F>(std::sync::LazyLock<Result<HostClientPage, String>, F>);
+
+impl<F: FnOnce() -> Result<HostClientPage, String>> FilesClient<F> {
+    fn client(&self) -> Result<&HostClientPage, Error> {
+        self.0
+            .as_ref()
+            .map_err(|why| Error::InvalidArgument(why.clone()))
+    }
+}
+
+impl<F> FileHost for FilesClient<F>
+where
+    F: FnOnce() -> Result<HostClientPage, String> + Send + Sync + 'static,
+{
     fn capabilities(&self) -> Result<NativeCapabilities, Error> {
-        let caps = self.0.native_capabilities_with_files()?;
-        crate::config::verify_server_id(&self.1, &caps.capabilities.host.unique_id)?;
+        let client = self.client()?;
+        let caps = client.0.native_capabilities_with_files()?;
+        crate::config::verify_server_id(&client.1, &caps.capabilities.host.unique_id)?;
         Ok(caps)
     }
 
     fn list(&self) -> Result<FileList, FileError> {
-        self.0.list_files()
+        self.client()?.0.list_files()
     }
 
     fn upload(
@@ -260,7 +275,9 @@ impl FileHost for HostClientPage {
         progress: &mut dyn FnMut(u64, u64),
         stop: &TransferCancel,
     ) -> Result<Uploaded, FileError> {
-        self.0.upload_file(name, file, length, progress, stop)
+        self.client()?
+            .0
+            .upload_file(name, file, length, progress, stop)
     }
 
     fn download(
@@ -271,7 +288,9 @@ impl FileHost for HostClientPage {
         progress: &mut dyn FnMut(u64, u64),
         stop: &TransferCancel,
     ) -> Result<u64, FileError> {
-        self.0.download_to_path(name, listed, dest, progress, stop)
+        self.client()?
+            .0
+            .download_to_path(name, listed, dest, progress, stop)
     }
 }
 
@@ -392,16 +411,19 @@ fn files_page<'a>(
         if files.transferring() {
             return Err(tr("Files are still transferring with another PC. Wait for them, or cancel them on that PC’s Files page, then try again.").to_owned());
         }
-        let client = page_client(identity, host)?;
-        let base = host
-            .info
-            .as_ref()
-            .map_or(HostCapabilities::UNKNOWN, |i| i.capabilities.clone());
+        let identity = identity.cloned().ok_or_else(|| {
+            tr("Nightjar has no client identity yet. Restart Nightjar and try again.").to_owned()
+        })?;
+        let record = host.record.clone();
+        let address = host.connect_address().to_owned();
+        let client = FilesClient(std::sync::LazyLock::new(move || {
+            HostClientPage::new(&identity, &record, &address)
+        }));
         files.page = Some(ui::files::Page::new(
             host.id,
             Arc::new(client),
-            base,
-            ui::files::downloads_folder(),
+            host.info.as_ref(),
+            ui::files::downloads_folder,
             waker,
         ));
     }
@@ -886,6 +908,24 @@ mod tests {
             assert!(Instant::now() < deadline, "timed out waiting for {label}");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn drop_client_is_created_on_the_access_worker() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let client = FilesClient(std::sync::LazyLock::new(move || {
+            tx.send(std::thread::current().id()).unwrap();
+            Err("test".into())
+        }));
+        let _page = ui::files::Page::new(
+            1,
+            Arc::new(client),
+            None,
+            || panic!("Downloads"),
+            Arc::new(|| {}),
+        );
+        let worker = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_ne!(worker, std::thread::current().id());
     }
 
     #[test]

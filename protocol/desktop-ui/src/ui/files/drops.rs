@@ -1,110 +1,141 @@
-//! Files dropped onto a stream: they go through the PC's Files page like files chosen there, and
-//! what becomes of each drop is said in one notice over the stream, or in the launcher once the
-//! stream has ended. The PC is asked anew with every drop, so a permission given meanwhile counts.
+//! Files dropped onto a stream use the Files page's workers. Each drop owns its result even
+//! after the player clears finished rows or retries a file on that page.
 
 use super::*;
+use crate::strings::{Lang, current};
 
-/// One drop, until its last file has an answer.
 pub(super) struct Dropped {
-    /// The PC's name, as the notices say it.
     pc: String,
     stage: Stage,
 }
 
 enum Stage {
-    /// A worker looks at the files.
     Looking,
-    /// The files are known; what the PC allows may not be yet.
     Looked(Vec<StatedUpload>),
-    /// The transfers this drop made.
-    Sending(Vec<u64>),
+    Sending(Counts),
 }
 
-/// What is said about a drop before anything is sent, and whether it is sent.
+#[derive(Default, Debug, PartialEq)]
+struct Counts {
+    open: usize,
+    arrived: usize,
+    failed: usize,
+    /// Kept only if every failure has the same explanation.
+    reason: Option<String>,
+}
+
+impl Counts {
+    fn failed(&mut self, reason: &str) {
+        if self.failed == 0 {
+            self.reason = Some(reason.to_owned());
+        } else if self.reason.as_deref() != Some(reason) {
+            self.reason = None;
+        }
+        self.failed += 1;
+    }
+
+    fn outcome(&self, pc: &str, folder: Option<&str>) -> String {
+        if self.failed == 0 {
+            return match folder {
+                Some(folder) => trf("Sent, in {}", &[&short(folder, 48)]),
+                None => trf("Sent to {}", &[&short(pc, 24)]),
+            };
+        }
+        let counts = trf(
+            "{0} {1} arrived, {2} did not",
+            &[&self.arrived, &files(self.arrived), &self.failed],
+        );
+        match &self.reason {
+            Some(why) => format!("{counts} — {}", short(why, 82)),
+            None => counts,
+        }
+    }
+}
+
+/// The noun after an integer. The Slavic forms are one, few and many.
+fn files(n: usize) -> &'static str {
+    let forms = tr("file|files");
+    let index = match current() {
+        Lang::Pl | Lang::Ru | Lang::Uk => match (n % 10, n % 100) {
+            (1, _) if n == 1 => 0,
+            (1, x) if current() != Lang::Pl && x != 11 => 0,
+            (2..=4, x) if !(12..=14).contains(&x) => 1,
+            _ => 2,
+        },
+        Lang::Fr | Lang::PtBr => usize::from(n > 1),
+        _ => usize::from(n != 1),
+    };
+    forms.split('|').nth(index).unwrap_or(forms)
+}
+
+/// Preserve the extension or the last folder, and keep embedded line breaks out of the HUD.
+fn short(text: &str, limit: usize) -> String {
+    let text = text.replace(char::is_control, " ");
+    let len = text.chars().count();
+    if len <= limit {
+        return text;
+    }
+    let head = (limit - 1) / 2;
+    let tail = len - (limit - 1 - head);
+    text.chars()
+        .take(head)
+        .chain(['…'])
+        .chain(text.chars().skip(tail))
+        .collect()
+}
+
 #[derive(Debug, PartialEq)]
-pub(super) struct Verdict {
-    pub(super) send: bool,
-    pub(super) notice: String,
+struct Verdict {
+    counts: Counts,
+    notice: String,
 }
 
-/// Decides about the files `entries` dropped onto the stream of `pc`. None while the PC has not
-/// answered yet.
-pub(super) fn verdict(pc: &str, access: &Access, entries: &[StatedUpload]) -> Option<Verdict> {
+/// Wait for a fresh permission answer before queueing anything.
+fn verdict(pc: &str, access: &Access, entries: &[StatedUpload]) -> Option<Verdict> {
     let refused = match access {
         Access::Checking => return None,
-        Access::Failed(e) => Some(trf("Could not ask the PC: {}", &[e])),
+        Access::Failed(e) => Some(trf("Could not ask the PC: {}", &[&short(e, 64)])),
         Access::Known { upload, download } => {
             cannot_send(*upload, *download).map(|why| tr(why).to_owned())
         }
     };
+    let mut counts = Counts::default();
     if let Some(notice) = refused {
-        return Some(Verdict {
-            send: false,
-            notice,
-        });
+        return Some(Verdict { counts, notice });
     }
-    let (mut names, mut folders, mut unread) = (Vec::new(), false, Vec::new());
+    let mut first = "";
     for entry in entries {
         match &entry.kind {
-            UploadStat::Ready { name, .. } => names.push(name),
-            UploadStat::NotFile => folders = true,
-            UploadStat::Failed(e) => unread.push((file_name(&entry.path), e)),
+            UploadStat::Ready { name, .. } => {
+                first = name;
+                counts.open += 1;
+            }
+            UploadStat::TooLong => counts.failed(tr(TOO_LONG)),
+            UploadStat::NotFile => counts.failed(tr("Only files can be sent, not folders.")),
+            UploadStat::Failed(e) => counts.failed(e),
         }
     }
-    let mut lines = Vec::new();
-    match names.as_slice() {
-        [] => {}
-        [name] => lines.push(trf("Sending {0} to {1}", &[name, &pc])),
-        more => lines.push(trf("Sending {0} files to {1}", &[&more.len(), &pc])),
-    }
-    if folders {
-        lines.push(tr("Only files can be sent, not folders.").to_owned());
-    }
-    match unread.as_slice() {
-        [] => {}
-        [(name, e)] => lines.push(trf("{} was not sent: {}", &[name, e])),
-        more => lines.push(trf("Files not sent: {0}. {1}", &[&more.len(), more[0].1])),
-    }
-    Some(Verdict {
-        send: !names.is_empty(),
-        notice: lines.join("\n"),
-    })
-}
-
-/// What is said once every file of a drop has an answer: `files` by their names here, `folder`
-/// where they are on `pc`. None when there is nothing to say: the player cancelled them.
-pub(super) fn outcome(pc: &str, files: &[(&str, &State)], folder: Option<&str>) -> Option<String> {
-    let mut lines = Vec::new();
-    if files.iter().any(|(_, s)| matches!(s, State::Done { .. })) {
-        lines.push(match folder {
-            Some(folder) => trf("Sent, in {}", &[&folder]),
-            None => trf("Sent to {}", &[&pc]),
-        });
-    }
-    let failed: Vec<(&str, Problem)> = files
-        .iter()
-        .filter_map(|(name, state)| match state {
-            State::Failed { problem, .. } => Some((*name, *problem)),
-            _ => None,
-        })
-        .collect();
-    match failed.as_slice() {
-        [] => {}
-        [(name, problem)] => lines.push(trf(
-            "{} was not sent: {}",
-            &[name, &tr(problem_text(*problem))],
-        )),
-        more => lines.push(trf(
-            "Files not sent: {0}. {1}",
-            &[&more.len(), &tr(problem_text(more[0].1))],
-        )),
-    }
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    let pc = short(pc, 24);
+    let notice = match counts.open {
+        0 if entries.len() == 1 => {
+            let why = counts.reason.as_deref().unwrap_or_default();
+            if matches!(entries[0].kind, UploadStat::NotFile) {
+                why.to_owned()
+            } else {
+                trf(
+                    "{} was not sent: {}",
+                    &[&short(&file_name(&entries[0].path), 32), &short(why, 64)],
+                )
+            }
+        }
+        0 => counts.outcome(&pc, None),
+        1 => trf("Sending {0} to {1}", &[&short(first, 36), &pc]),
+        n => trf("Sending {0} {1} to {2}", &[&n, &files(n), &pc]),
+    };
+    Some(Verdict { counts, notice })
 }
 
 impl Page {
-    /// Sends the files dropped onto the stream of this PC, named `pc`, once the PC said that this
-    /// device may.
     pub fn send_dropped(&mut self, paths: Vec<PathBuf>, pc: &str) {
         if paths.is_empty() {
             return;
@@ -112,94 +143,122 @@ impl Page {
         self.check_again();
         self.drops_made += 1;
         let drop = self.drops_made;
-        match self.spawn("files stat", move || Event::Dropped {
-            drop,
-            entries: look_at(paths),
+        let platform = self.platform;
+        match self.spawn("files stat", move || {
+            eprintln!("nightjar: {} dropped on the stream", paths.len());
+            Event::Dropped {
+                drop,
+                entries: look_at(paths, platform),
+            }
         }) {
             Ok(()) => {
-                let (pc, stage) = (pc.to_owned(), Stage::Looking);
-                self.drops.insert(drop, Dropped { pc, stage });
+                self.drops.insert(
+                    drop,
+                    Dropped {
+                        pc: pc.to_owned(),
+                        stage: Stage::Looking,
+                    },
+                );
             }
-            Err(e) => self.said.push(e),
+            Err(e) => {
+                self.said.insert(drop, e);
+            }
         }
     }
 
     pub(super) fn looked_at_drop(&mut self, drop: u64, entries: Vec<StatedUpload>) {
         if let Some(dropped) = self.drops.get_mut(&drop) {
             dropped.stage = Stage::Looked(entries);
+            self.follow_drop(drop);
         }
     }
 
-    /// Takes each drop as far as the reports so far let it.
+    /// Access and list replies can unblock more than one drop.
     pub(super) fn follow_drops(&mut self) {
-        for (drop, mut dropped) in std::mem::take(&mut self.drops) {
-            if !self.follow_drop(&mut dropped) {
-                self.drops.insert(drop, dropped);
-            }
+        for drop in self.drops.keys().copied().collect::<Vec<_>>() {
+            self.follow_drop(drop);
         }
     }
 
-    /// True once all is said about `dropped`.
-    fn follow_drop(&mut self, dropped: &mut Dropped) -> bool {
+    fn follow_drop(&mut self, drop: u64) {
+        let Some(dropped) = self.drops.get_mut(&drop) else {
+            return;
+        };
         match &mut dropped.stage {
-            Stage::Looking => false,
             Stage::Looked(entries) => {
-                let Some(verdict) = verdict(&dropped.pc, &self.access, entries) else {
-                    return false;
+                let Some(Verdict { counts, notice }) = verdict(&dropped.pc, &self.access, entries)
+                else {
+                    return;
                 };
-                self.said.push(verdict.notice);
-                if !verdict.send {
-                    return true;
+                self.said.insert(drop, notice);
+                if counts.open == 0 {
+                    self.drops.remove(&drop);
+                    return;
                 }
-                let sent = std::mem::take(entries)
-                    .into_iter()
-                    .filter_map(|entry| match entry.kind {
-                        UploadStat::Ready { name, size } => {
-                            Some(self.queue_upload(&name, size, entry.path))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                dropped.stage = Stage::Sending(sent);
+                let entries = std::mem::take(entries);
+                dropped.stage = Stage::Sending(counts);
+                for entry in entries {
+                    if let UploadStat::Ready { name, size } = entry.kind {
+                        self.queue_upload(&name, size, entry.path, Some(drop));
+                    }
+                }
                 self.pump();
-                false
             }
-            Stage::Sending(ids) => {
-                // One that "Clear finished" took off the list had its answer.
-                let files: Vec<(&str, &State)> = ids
-                    .iter()
-                    .filter_map(|id| self.transfers.get(*id))
-                    .map(|t| (t.local_name.as_str(), &t.state))
-                    .collect();
-                if !files.iter().all(|(_, state)| state.is_finished()) {
-                    return false;
-                }
+            Stage::Sending(counts) if counts.open == 0 => {
                 let folder = match &self.list {
                     Some(Ok(list)) => Some(list.folder.as_str()),
-                    // The folder's name is on its way.
-                    _ if self.listing.is_some() || self.access == Access::Checking => return false,
+                    _ if counts.failed == 0
+                        && (self.listing.is_some() || self.access == Access::Checking) =>
+                    {
+                        return;
+                    }
                     _ => None,
                 };
-                let said = outcome(&dropped.pc, &files, folder);
-                self.said.extend(said);
-                true
+                self.said.insert(drop, counts.outcome(&dropped.pc, folder));
+                self.drops.remove(&drop);
             }
+            _ => {}
+        }
+    }
+
+    /// Consume the association once, at the first terminal state (including a queued cancel).
+    pub(super) fn count_upload(&mut self, id: u64) {
+        let Some(t) = self.transfers.get(id).filter(|t| t.state.is_finished()) else {
+            return;
+        };
+        let Some(drop) = self.sources.get_mut(&id).and_then(|s| s.drop.take()) else {
+            return;
+        };
+        let Some(Dropped {
+            stage: Stage::Sending(counts),
+            ..
+        }) = self.drops.get_mut(&drop)
+        else {
+            return;
+        };
+        match &t.state {
+            State::Done { .. } => counts.arrived += 1,
+            State::Failed { problem, .. } => counts.failed(tr(problem_text(*problem))),
+            State::Cancelled => counts.failed(tr("Cancelled")),
+            _ => unreachable!(),
+        }
+        counts.open -= 1;
+        if counts.open == 0 {
+            self.follow_drop(drop);
         }
     }
 }
 
 impl Files {
-    /// Takes in what the workers reported while a stream plays and no page is drawn.
     pub fn follow(&mut self) {
         if let Some(page) = &mut self.page {
             page.poll();
         }
     }
 
-    /// What there is to say about dropped files, once.
+    /// A fast transfer replaces its own pending start notice before the next frame.
     pub fn take_said(&mut self) -> Option<String> {
-        let said = std::mem::take(&mut self.page.as_mut()?.said);
-        (!said.is_empty()).then(|| said.join("\n"))
+        self.page.as_mut()?.said.pop_first().map(|(_, text)| text)
     }
 }
 

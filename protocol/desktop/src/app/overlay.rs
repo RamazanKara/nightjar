@@ -2186,6 +2186,7 @@ pub(crate) fn draw_overlay(
             ui::transition::leave(&ctx);
         }
         // The HUD: shapes on `SURFACE_HUD_*`, no blur and no shadow, under the Control Center.
+        let mut stats_rect = egui::Rect::NOTHING;
         if visible {
             let look = overlay.stats_look(&ctx, s);
             let compact = match compact_extras {
@@ -2204,7 +2205,7 @@ pub(crate) fn draw_overlay(
                     egui::vec2(0.0, pane.top() + ui::stream_hud::LOWER_PANE_STATS),
                 )
             });
-            match hud_area {
+            stats_rect = match hud_area {
                 Some(area) => ui::stream_hud::stats_in(&ctx, (area, 0), anchor, offset, stats, look),
                 None => ui::stream_hud::stats(&ctx, anchor, offset, stats, look),
             };
@@ -2221,6 +2222,7 @@ pub(crate) fn draw_overlay(
             );
         } else if let Some(text) = &toast {
             match hud_area {
+                area if s.toast_is_drop && s.toast.is_some() => ui::stream_hud::drop_notice(&ctx, area.unwrap_or_else(|| ctx.content_rect()), 0, stats_rect, text),
                 Some(area) => ui::stream_hud::toast_in(&ctx, area, 0, text),
                 None => ui::stream_hud::toast(&ctx, text),
             };
@@ -2232,6 +2234,7 @@ pub(crate) fn draw_overlay(
         if let Some(o) = other_hud
             && let Some(area) = o.split_view().map(|v| split_half_points(&ctx, v.area))
         {
+            let mut stats_rect = egui::Rect::NOTHING;
             if o.overlay_visible {
                 let look = overlay.stats_look(&ctx, o);
                 let (anchor, offset) = overlay_anchor(o.overlay_corner, clear_of, look);
@@ -2239,10 +2242,14 @@ pub(crate) fn draw_overlay(
                 let chosen = o.compact_choice();
                 let compact = chosen.as_ref().unwrap_or(&o.overlay.compact);
                 let stats = hud_stats(o, o.overlay_mode, title, compact);
-                ui::stream_hud::stats_in(&ctx, (area, 1), anchor, offset, stats, look);
+                stats_rect = ui::stream_hud::stats_in(&ctx, (area, 1), anchor, offset, stats, look);
             }
             if let Some((text, _)) = &o.toast {
-                ui::stream_hud::toast_in(&ctx, area, 1, text);
+                if o.toast_is_drop {
+                    ui::stream_hud::drop_notice(&ctx, area, 1, stats_rect, text);
+                } else {
+                    ui::stream_hud::toast_in(&ctx, area, 1, text);
+                }
             }
         }
         if !s.menu_visible

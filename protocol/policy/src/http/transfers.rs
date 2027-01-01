@@ -270,11 +270,16 @@ impl Transfers {
     }
 
     pub fn get(&self, id: u64) -> Option<&Transfer> {
-        self.items.iter().find(|t| t.id == id)
+        self.index(id).map(|i| &self.items[i])
     }
 
     fn get_mut(&mut self, id: u64) -> Option<&mut Transfer> {
-        self.items.iter_mut().find(|t| t.id == id)
+        self.index(id).map(|i| &mut self.items[i])
+    }
+
+    fn index(&self, id: u64) -> Option<usize> {
+        // IDs increase on append and clear_finished preserves their order.
+        self.items.binary_search_by_key(&id, |t| t.id).ok()
     }
 
     /// Queues an upload of a local file named `local_name`, sent as [`upload_name`] of it.

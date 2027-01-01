@@ -243,8 +243,11 @@ pub(crate) fn page(api: Arc<Fake>, folder: &Folder) -> Page {
     Page::new(
         7,
         api,
-        native_answer().capabilities,
-        Ok(folder.0.clone()),
+        Some(&native_answer()),
+        {
+            let dir = folder.0.clone();
+            move || Ok(dir)
+        },
         Arc::new(|| {}),
     )
 }
@@ -255,8 +258,11 @@ pub(crate) fn sending(host: u64, downloads: &Folder, here: &Folder) -> Page {
     let mut p = Page::new(
         host,
         api.clone(),
-        native_answer().capabilities,
-        Ok(downloads.0.clone()),
+        Some(&native_answer()),
+        {
+            let dir = downloads.0.clone();
+            move || Ok(dir)
+        },
         Arc::new(|| {}),
     );
     until(&mut p, "the list", |p| p.list.is_some());

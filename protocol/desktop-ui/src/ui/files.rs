@@ -16,16 +16,16 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, LazyLock};
 
 use egui::{RichText, Ui};
 use nightjar_policy::http::transfers::{
     Direction, Problem, Start, State, Transfer, Transfers, local_name, partial_path, upload_name,
 };
 use nightjar_policy::http::{
-    Availability, Error, Feature, FileError, FileList, HostCapabilities, NativeCapabilities,
-    Reason, RemoteFile, TransferCancel, Uploaded,
+    Availability, Error, Feature, FileError, FileList, HostCapabilities, HostPlatform,
+    NativeCapabilities, Reason, RemoteFile, ServerInfo, TransferCancel, Uploaded,
 };
 
 use super::pages::{folder_line, item_row, progress_bar};
@@ -72,9 +72,15 @@ pub trait FileHost: Send + Sync + 'static {
     ) -> Result<u64, FileError>;
 }
 
+struct Source {
+    path: PathBuf,
+    drop: Option<u64>,
+}
+
 enum UploadStat {
     Ready { name: String, size: u64 },
     NotFile,
+    TooLong,
     Failed(String),
 }
 
@@ -125,12 +131,15 @@ pub enum Access {
     Failed(String),
 }
 
+type Downloads = Result<PathBuf, String>;
+
 /// One PC's Files page while it is open or on the way back to.
 pub struct Page {
     pub host: u64,
     api: Arc<dyn FileHost>,
     /// The PC's serverinfo capabilities, which the native answer completes.
     base: HostCapabilities,
+    platform: HostPlatform,
     pub access: Access,
     /// The folder's last read: the list, or the problem and the error as it came.
     pub list: Option<Result<FileList, (Problem, String)>>,
@@ -144,11 +153,11 @@ pub struct Page {
     /// the page was left, keeps it until it is shown.
     seen_failed: HashSet<u64>,
     /// Each upload's file on this device, for as long as it is listed.
-    sources: HashMap<u64, PathBuf>,
+    sources: HashMap<u64, Source>,
     /// Takes an upload's file once it is not needed again: an iPhone's file picker made a copy.
     discard: fn(&Path),
     /// Where downloads land, or why there is no such folder.
-    pub folder: Result<PathBuf, String>,
+    folder: LazyLock<Downloads, Box<dyn FnOnce() -> Downloads + Send>>,
     /// Chosen files that were not queued, and dialogs that failed, in the words to show.
     pub notices: Vec<String>,
     choosing: bool,
@@ -157,7 +166,7 @@ pub struct Page {
     drops: BTreeMap<u64, drops::Dropped>,
     drops_made: u64,
     /// What to say about them over the stream.
-    said: Vec<String>,
+    said: BTreeMap<u64, String>,
     sender: Sender<Event>,
     events: Receiver<Event>,
     waker: Waker,
@@ -167,7 +176,7 @@ impl Drop for Page {
     fn drop(&mut self) {
         // The workers end with `Cancelled` and report to a channel nobody reads.
         self.transfers.cancel_all();
-        self.sources.values().for_each(|path| (self.discard)(path));
+        self.sources.values().for_each(|s| (self.discard)(&s.path));
     }
 }
 
@@ -176,15 +185,16 @@ impl Page {
     pub fn new(
         host: u64,
         api: Arc<dyn FileHost>,
-        base: HostCapabilities,
-        folder: Result<PathBuf, String>,
+        info: Option<&ServerInfo>,
+        folder: impl FnOnce() -> Result<PathBuf, String> + Send + 'static,
         waker: Waker,
     ) -> Self {
         let (sender, events) = channel();
         let mut page = Self {
             host,
             api,
-            base,
+            base: info.map_or(HostCapabilities::UNKNOWN, |i| i.capabilities.clone()),
+            platform: info.map_or(HostPlatform::Unknown, |i| i.host_platform),
             access: Access::Checking,
             list: None,
             listing: None,
@@ -194,13 +204,13 @@ impl Page {
             seen_failed: HashSet::new(),
             sources: HashMap::new(),
             discard: nightjar_desktop_config::discard_picked_copy,
-            folder,
+            folder: LazyLock::new(Box::new(folder)),
             notices: Vec::new(),
             choosing: false,
             stating: 0,
             drops: BTreeMap::new(),
             drops_made: 0,
-            said: Vec::new(),
+            said: BTreeMap::new(),
             sender,
             events,
             waker,
@@ -315,7 +325,10 @@ impl Page {
             return;
         }
         let paths_err = paths.clone();
-        match self.spawn("files stat", move || Event::Stated(look_at(paths))) {
+        let platform = self.platform;
+        match self.spawn("files stat", move || {
+            Event::Stated(look_at(paths, platform))
+        }) {
             Ok(()) => self.stating += 1,
             Err(e) => {
                 for path in paths_err {
@@ -326,15 +339,14 @@ impl Page {
         }
     }
 
-    fn queue_upload(&mut self, name: &str, size: u64, path: PathBuf) -> u64 {
+    fn queue_upload(&mut self, name: &str, size: u64, path: PathBuf, drop: Option<u64>) {
         let id = self.transfers.queue_upload(name, size);
-        self.sources.insert(id, path);
-        id
+        self.sources.insert(id, Source { path, drop });
     }
 
     /// Queues a download of the PC's `file` into the downloads folder.
     pub fn download(&mut self, file: &RemoteFile) {
-        let Ok(folder) = &self.folder else { return };
+        let Ok(folder) = &*self.folder else { return };
         // A cancelled or failed download keeps its name too: trying it again writes to it.
         let taken: Vec<&str> = self
             .transfers
@@ -350,6 +362,7 @@ impl Page {
 
     pub fn cancel(&mut self, id: u64) {
         self.transfers.cancel(id);
+        self.count_upload(id);
         self.pump();
     }
 
@@ -361,10 +374,10 @@ impl Page {
     pub fn clear_finished(&mut self) {
         self.transfers.clear_finished();
         let (transfers, discard) = (&self.transfers, self.discard);
-        self.sources.retain(|id, path| {
+        self.sources.retain(|id, source| {
             let listed = transfers.get(*id).is_some();
             if !listed {
-                discard(path);
+                discard(&source.path);
             }
             listed
         });
@@ -372,27 +385,37 @@ impl Page {
 
     /// Starts what the host's limits leave room for.
     fn pump(&mut self) {
-        for start in self.transfers.start_next() {
-            let id = start.id;
-            let started = match start.direction {
-                Direction::Upload => {
-                    let source = self.sources.get(&id).cloned();
-                    self.spawn("file upload", self.uploader(start, source))
-                }
-                Direction::Download => match &self.folder {
-                    Ok(folder) => {
-                        let dest = folder.join(&start.local_name);
-                        self.spawn("file download", self.downloader(start, dest))
+        loop {
+            let mut failed = false;
+            for start in self.transfers.start_next() {
+                let id = start.id;
+                let started = match start.direction {
+                    Direction::Upload => {
+                        let source = self.sources.get(&id).map(|s| s.path.clone());
+                        self.spawn("file upload", self.uploader(start, source))
                     }
-                    Err(e) => Err(e.clone()),
-                },
-            };
-            if let Err(e) = started {
-                let error = FileError::Local(std::io::Error::other(e));
-                match self.transfers.get(id).map(|t| t.direction) {
-                    Some(Direction::Upload) => self.transfers.finish_upload(id, Err(error)),
-                    _ => self.transfers.finish_download(id, Err(error)),
+                    Direction::Download => match &*self.folder {
+                        Ok(folder) => {
+                            let dest = folder.join(&start.local_name);
+                            self.spawn("file download", self.downloader(start, dest))
+                        }
+                        Err(e) => Err(e.clone()),
+                    },
+                };
+                if let Err(e) = started {
+                    failed = true;
+                    let error = FileError::Local(std::io::Error::other(e));
+                    match self.transfers.get(id).map(|t| t.direction) {
+                        Some(Direction::Upload) => {
+                            self.transfers.finish_upload(id, Err(error));
+                            self.count_upload(id);
+                        }
+                        _ => self.transfers.finish_download(id, Err(error)),
+                    }
                 }
+            }
+            if !failed {
+                break;
             }
         }
     }
@@ -420,10 +443,14 @@ impl Page {
                         "the file to send is no longer listed",
                     ))
                 })
-                .and_then(|path| std::fs::File::open(path).map_err(FileError::Local))
+                .and_then(|path| open_upload(&path).map_err(FileError::Local))
                 .and_then(|mut file| {
                     // Re-measure the open file so growth while queued isn't truncated at queue-time length.
-                    let size = file.metadata().map_err(FileError::Local)?.len();
+                    let meta = file.metadata().map_err(FileError::Local)?;
+                    if !meta.is_file() {
+                        return Err(FileError::Local(std::io::ErrorKind::InvalidInput.into()));
+                    }
+                    let size = meta.len();
                     if size != start.size {
                         let _ = sender.send(Event::Progress {
                             id: start.id,
@@ -472,8 +499,11 @@ impl Page {
     }
 
     fn handle(&mut self, event: Event) {
+        let unblocks_drops = matches!(event, Event::Access(_) | Event::Listed { .. });
         self.take_in(event);
-        self.follow_drops();
+        if unblocks_drops {
+            self.follow_drops();
+        }
     }
 
     fn take_in(&mut self, event: Event) {
@@ -515,13 +545,16 @@ impl Page {
             }
             Event::Uploaded { id, result } => {
                 // A failed or cancelled one keeps its file for Try again.
-                if result.is_ok()
-                    && let Some(path) = self.sources.remove(&id)
-                {
-                    (self.discard)(&path);
-                }
                 self.transfers.finish_upload(id, result);
-                if self.transfers.uploaded_since(&[id]) {
+                self.count_upload(id);
+                if self
+                    .transfers
+                    .get(id)
+                    .is_some_and(|t| matches!(t.state, State::Done { .. }))
+                {
+                    if let Some(source) = self.sources.remove(&id) {
+                        (self.discard)(&source.path);
+                    }
                     self.read_folder();
                 }
                 self.pump();
@@ -545,12 +578,15 @@ impl Page {
                     let shown = entry.path.display().to_string();
                     match entry.kind {
                         UploadStat::Ready { name, size } => {
-                            self.queue_upload(&name, size, entry.path);
+                            self.queue_upload(&name, size, entry.path, None);
                         }
                         UploadStat::NotFile => {
                             self.notices
                                 .push(trf("{} was not sent: it is not a file.", &[&shown]));
                         }
+                        UploadStat::TooLong => self
+                            .notices
+                            .push(trf("{} was not sent: {}", &[&shown, &tr(TOO_LONG)])),
                         UploadStat::Failed(e) => {
                             self.notices.push(trf("{} was not sent: {}", &[&shown, &e]));
                         }
@@ -570,16 +606,48 @@ fn file_name(path: &Path) -> String {
     )
 }
 
+const TOO_LONG: &str = en("The file name is too long for the PC.");
+
+fn ready(name: String, size: u64, platform: HostPlatform) -> UploadStat {
+    // The host can publish at most 255 bytes per component on a Unix filesystem.
+    if matches!(platform, HostPlatform::Linux | HostPlatform::MacOs)
+        && upload_name(&name).len() > 255
+    {
+        UploadStat::TooLong
+    } else {
+        UploadStat::Ready { name, size }
+    }
+}
+
+/// A queued path may now name a pipe. Never wait for a writer, and check the opened handle
+/// before sending anything, including on retry.
+fn open_upload(path: &Path) -> std::io::Result<std::fs::File> {
+    if !path.metadata()?.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    // A swap after metadata must not block Linux or macOS waiting for a pipe writer.
+    #[cfg(unix)]
+    {
+        use rustix::fs::{Mode, OFlags, open};
+        Ok(open(
+            path,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+            Mode::empty(),
+        )?
+        .into())
+    }
+    // Windows has no POSIX nonblocking open.
+    #[cfg(not(unix))]
+    std::fs::File::open(path)
+}
+
 /// What each of `paths` is, read on a worker.
-fn look_at(paths: Vec<PathBuf>) -> Vec<StatedUpload> {
+fn look_at(paths: Vec<PathBuf>, platform: HostPlatform) -> Vec<StatedUpload> {
     paths
         .into_iter()
         .map(|path| {
             let kind = match std::fs::metadata(&path) {
-                Ok(meta) if meta.is_file() => UploadStat::Ready {
-                    name: file_name(&path),
-                    size: meta.len(),
-                },
+                Ok(meta) if meta.is_file() => ready(file_name(&path), meta.len(), platform),
                 Ok(_) => UploadStat::NotFile,
                 Err(e) => UploadStat::Failed(e.to_string()),
             };
@@ -903,7 +971,7 @@ impl Launcher {
                 }
             }
         }
-        if let Err(why) = &page.folder {
+        if let Err(why) = &*page.folder {
             ui.label(RichText::new(why).color(ERROR));
         }
         for notice in &page.notices {
