@@ -27,6 +27,12 @@ fn sample_channels() -> Vec<AudioInputChannel> {
         },
         AudioInputChannel {
             index: 4,
+            name: "Game Audio".to_owned(),
+            label: 0,
+            loopback: true,
+        },
+        AudioInputChannel {
+            index: 5,
             name: String::new(),
             label: 0,
             loopback: false,
@@ -40,11 +46,12 @@ fn mic_input_channel_labels_cover_named_loopback_and_nameless_inputs() {
     let channels = sample_channels();
     assert_eq!(mic_input_channel_label(&channels[0]), "1: Mic 1");
     assert_eq!(mic_input_channel_label(&channels[1]), "2: Mic 2");
+    assert_eq!(mic_input_channel_label(&channels[2]), "3: Loopback L");
     assert_eq!(
-        mic_input_channel_label(&channels[2]),
-        "3: Loopback L (loopback)"
+        mic_input_channel_label(&channels[3]),
+        "4: Game Audio (loopback)"
     );
-    assert_eq!(mic_input_channel_label(&channels[3]), "Input 4");
+    assert_eq!(mic_input_channel_label(&channels[4]), "Input 5");
 
     let left_nameless = AudioInputChannel {
         index: 1,
@@ -54,12 +61,24 @@ fn mic_input_channel_labels_cover_named_loopback_and_nameless_inputs() {
     };
     assert_eq!(mic_input_channel_label(&left_nameless), "Input 1 (left)");
 
-    crate::strings::set(crate::strings::Lang::De);
+    let left_nameless_lb = AudioInputChannel {
+        index: 1,
+        name: String::new(),
+        label: 1,
+        loopback: true,
+    };
     assert_eq!(
-        mic_input_channel_label(&channels[2]),
-        "3: Loopback L (Loopback)"
+        mic_input_channel_label(&left_nameless_lb),
+        "Input 1 (left) (loopback)"
     );
-    assert_eq!(mic_input_channel_label(&channels[3]), "Eingang 4");
+
+    crate::strings::set(crate::strings::Lang::De);
+    assert_eq!(mic_input_channel_label(&channels[2]), "3: Loopback L");
+    assert_eq!(
+        mic_input_channel_label(&channels[3]),
+        "4: Game Audio (Loopback)"
+    );
+    assert_eq!(mic_input_channel_label(&channels[4]), "Eingang 5");
     assert_eq!(mic_input_channel_label(&left_nameless), "Eingang 1 (links)");
     crate::strings::set(crate::strings::Lang::En);
 }
@@ -140,7 +159,7 @@ fn render_rows(
     crate::theme::apply(&ctx);
     crate::theme::fonts_for(&ctx, lang);
     let size = if open_combo {
-        vec2(920.0, 580.0)
+        vec2(920.0, 640.0)
     } else {
         vec2(920.0, 440.0)
     };

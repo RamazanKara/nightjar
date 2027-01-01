@@ -184,8 +184,9 @@ pub struct Settings {
     /// trackpad swipes to the PC. Never takes effect without a compatible PC.
     pub exclusive_trackpad: bool,
     pub right_alt_as_meta: bool,
-    /// macOS only: what the Command key sends during a stream (`Default`: as today; `Ctrl`: works
-    /// as Ctrl so copy, paste and undo match macOS habits).
+    /// macOS only: what the Command key sends during a stream (`Default`: Windows key when Send
+    /// system keys is on, otherwise stays with this Mac; `Ctrl`: Ctrl so copy, paste and undo match
+    /// macOS habits).
     pub macos_command_key: MacCommandKey,
     /// macOS only: swap Command (`LGUI`/`RGUI`) with Alt (`LALT`/`RALT`) so Command sends Alt and
     /// Option sends the Windows key (when Send system keys is enabled).
@@ -836,8 +837,8 @@ pub(super) mod labels {
     pub const WORK_SHORTCUT_SMART: &str = en("Smart");
     pub const WORK_SHORTCUT_LOCAL: &str = en("Local");
     pub const WORK_SHORTCUT_REMOTE: &str = en("Remote");
-    pub const AS_TODAY: &str = en("As today");
-    pub const WORKS_AS_CTRL: &str = en("Works as Ctrl");
+    pub const WINDOWS_KEY: &str = en("Windows key");
+    pub const CTRL: &str = en("Ctrl");
 }
 
 #[cfg(test)]

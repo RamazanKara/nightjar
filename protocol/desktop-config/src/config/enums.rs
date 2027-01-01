@@ -540,7 +540,8 @@ impl FramePacing {
 /// macOS only: what physical Command keys send during a stream.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MacCommandKey {
-    /// Send Command as today (Windows key, or Alt when Swap Command and Option is enabled).
+    /// Send Command as the Windows key when Send system keys is on (or as Alt when Swap Command
+    /// and Option is enabled); otherwise Command stays with this Mac.
     #[default]
     Default,
     /// Send Command as Ctrl so copy, paste and undo work as on a Mac.
@@ -552,8 +553,8 @@ impl MacCommandKey {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Default => labels::AS_TODAY,
-            Self::Ctrl => labels::WORKS_AS_CTRL,
+            Self::Default => labels::WINDOWS_KEY,
+            Self::Ctrl => labels::CTRL,
         }
     }
 }

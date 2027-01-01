@@ -10,7 +10,7 @@ pub(in crate::ui) fn mac_command_key_row(ui: &mut Ui, s: &mut Settings, rows: &m
         &["macos_command_key"],
         en("Command key"),
         en(
-            "Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.",
+            "Choose what the Command key sends during a stream. Windows key requires Send system keys; otherwise Command stays with this Mac. Pick Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.",
         ),
         |ui, s| {
             widgets::choice(
@@ -39,7 +39,11 @@ pub(in crate::ui) fn mic_input_channel_label(
     } else {
         format!("{}: {}", channel.index, channel.name.trim())
     };
-    if channel.loopback {
+    let lower_name = channel.name.to_ascii_lowercase();
+    let already_says_loopback = lower_name.contains("loopback")
+        || lower_name.contains("loop-back")
+        || lower_name.contains("loop back");
+    if channel.loopback && !already_says_loopback {
         trf("{} (loopback)", &[&base])
     } else {
         base
