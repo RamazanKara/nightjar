@@ -891,6 +891,7 @@ pub fn supervised_banner(
 fn action_words(entry: &rubylight_native_api::mcp_ipc::AgentActionEntry) -> String {
     use rubylight_native_api::mcp_ipc::AgentActionOutcome;
     let action = match entry.tool.as_str() {
+        "human_override" | "panic_kill_switch" => return tr("You took over").to_owned(),
         "keyboard_type" => tr("Typed text"),
         "keyboard_hotkey" => tr("Pressed a shortcut"),
         "screen_capture" => tr("Looked at the screen"),
@@ -2781,6 +2782,9 @@ mod tests {
             item.summary = "Click".into();
             item.outcome = AgentActionOutcome::Error;
             assert_eq!(action_words(&item), "Clicked · Didn’t work");
+            item.tool = "human_override".into();
+            item.outcome = AgentActionOutcome::Preempted;
+            assert_eq!(action_words(&item), "You took over");
             item.tool = "unknown_private_tool".into();
             item.outcome = AgentActionOutcome::Denied;
             assert_eq!(action_words(&item), "Assistant action · Didn’t work");

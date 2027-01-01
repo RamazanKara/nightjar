@@ -174,6 +174,12 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
 
         let _ = guard.note_human_input(4_500);
         assert_eq!(guard.state(4_500), AgentState::HumanPaused);
+        // The last click racing with a human takeover must fail and be named.
+        assert!(
+            guard
+                .authorize_action(4_500, "mouse_action", "Click")
+                .is_err()
+        );
         let paused_hud = guard.hud_snapshot(4_500);
         assert!(paused_hud.paused);
         assert!(paused_hud.cooldown_remaining_ms > 0);
