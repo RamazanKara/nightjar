@@ -926,3 +926,247 @@ fn showcase_game_profile_second_pc_has_its_own_row() {
     ));
     assert_eq!(f.l.profiles.active, None);
 }
+
+/// Whether Quit game stands on the page.
+fn quit_there(f: &Frames) -> bool {
+    part(f, "game-quit").is_some()
+}
+
+/// The page's game runs on its PC, or no longer does.
+pub(super) fn runs(f: &mut Frames, running: bool) {
+    let Screen::Game { app, .. } = f.l.screen else {
+        panic!("a game's page");
+    };
+    let pc = &mut f.hosts.list[0];
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    let mut now = 0;
+    for game in &mut library.games {
+        game.running = running && game.app_id == app;
+        if game.running {
+            now = app as i32;
+        }
+    }
+    pc.info.as_mut().unwrap().current_game = now;
+    f.settle();
+    f.settle();
+}
+
+fn quits(command: &Command) -> bool {
+    matches!(command, Command::QuitApp { .. } | Command::CloseGame(_))
+}
+
+/// Quit game stands beside a round Play only while the game runs, and the other looks keep it in Options.
+#[test]
+fn plugin_quit_game_stands_beside_a_round_play_while_the_game_runs() {
+    for look in LOOKS {
+        let mut f = keys("tv", [960., 540.], look, "en", true);
+        runs(&mut f, false);
+        assert!(!quit_there(&f), "{look}: nothing to quit");
+        runs(&mut f, true);
+        assert_eq!(quit_there(&f), look == "showcase", "{look}");
+    }
+}
+
+/// Right from Play leads over Options to Quit game, which asks first. Cancel goes back to it.
+#[test]
+fn plugin_quit_game_asks_first_and_cancel_goes_back_to_it() {
+    for (form, size) in [("tv", [960., 540.]), ("phone", [412., 915.])] {
+        for screens in [false, true] {
+            let what = format!("{form} screens={screens}");
+            let mut f = keys(form, size, "showcase", "en", true);
+            if screens {
+                offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
+            }
+            runs(&mut f, true);
+            focus(&mut f, "play");
+            let by = go(&mut f, Key::ArrowRight, 2, |key| key == "game-quit");
+            assert_eq!(by, ["options", "game-quit"], "{what}");
+            let mut commands = f.press(Key::Enter);
+            commands.extend(f.settle());
+            assert!(
+                !commands.iter().any(quits),
+                "{what}: nothing before the answer"
+            );
+            let asks = matches!(
+                f.l.dialog,
+                Dialog::ConfirmQuit { start: None, .. } | Dialog::ConfirmClose { .. }
+            );
+            assert!(asks, "{what}: {:?}", f.drawn);
+            f.press(Key::Escape);
+            f.settle();
+            assert!(matches!(f.l.dialog, Dialog::None), "{what}");
+            assert_eq!(at(&f), "game-quit", "{what}: after Cancel");
+            assert!(
+                f.ctx.memory(|m| m.has_focus(Id::unique("game-quit"))),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// When the game ends its button goes, and the focus on it goes to Play: after a yes, by itself, and under the question.
+#[test]
+fn plugin_quit_game_leaves_the_focus_to_play_when_the_game_ends() {
+    for way in ["yes", "itself", "question"] {
+        let mut f = keys("tv", [960., 540.], "showcase", "en", true);
+        runs(&mut f, true);
+        focus(&mut f, "game-quit");
+        if way != "itself" {
+            f.press(Key::Enter);
+            f.settle();
+        }
+        if way == "yes" {
+            let commands = click_text(&mut f, "Quit game");
+            assert!(commands.iter().any(quits));
+            f.hosts.list[0].native.acting = true;
+            f.settle();
+            assert!(!quit_there(&f), "not twice");
+            f.hosts.list[0].native.acting = false;
+        }
+        runs(&mut f, false);
+        if way == "question" {
+            f.press(Key::Escape);
+            f.settle();
+        }
+        assert!(!quit_there(&f), "{way}");
+        assert_eq!(at(&f), "play", "{way}");
+        assert!(
+            f.ctx.memory(|m| m.has_focus(Id::unique("game-play"))),
+            "{way}"
+        );
+    }
+}
+
+/// A controller and a keyboard follow the same visible neighbours, even with a monitor
+/// selector and the per-game profile row in Stream settings.
+fn walk_showcase_quit(form: &str, window: [f32; 2]) {
+    use crate::config::Profile;
+    for zoom in [100, 130] {
+        let scale = zoom as f32 / 100.;
+        for language in ["en", "de"] {
+            for monitors in [false, true] {
+                for profiles in [false, true] {
+                    let case = format!(
+                        "{form} {zoom}% {language} monitors={monitors} profiles={profiles}"
+                    );
+                    let mut f = keys(form, window.map(|v| v / scale), "showcase", language, true);
+                    f.window = Some(window.into());
+                    f.l.settings.ui_zoom = zoom;
+                    if monitors {
+                        offer_monitors(&mut f, &["Desk", "Living room TV"]);
+                    }
+                    if profiles {
+                        f.l.profiles.entries = vec![
+                            Profile::new(1, "Desk", Default::default()),
+                            Profile::new(2, "Couch", Default::default()),
+                        ];
+                    }
+                    runs(&mut f, false);
+                    assert_eq!(f.ctx.zoom_factor(), scale, "{case}");
+                    rest(&mut f);
+                    let play = part(&f, "game-play").unwrap();
+                    assert!(!quit_there(&f), "{case}");
+                    runs(&mut f, true);
+                    assert_eq!(at(&f), "play", "{case}");
+                    rest(&mut f);
+                    let now = part(&f, "game-play").unwrap();
+                    assert_eq!(play, now, "{case}");
+                    let below = part(&f, "game-star").unwrap().top() >= now.bottom();
+                    assert_eq!(part(&f, "game-monitor").is_some(), monitors, "{case}");
+                    let screen = Rect::from_min_size(Pos2::ZERO, f.size);
+                    let mut buttons = vec![now];
+                    for id in ["game-monitor", "game-star", "game-options", "game-quit"] {
+                        if id == "game-monitor" && !monitors {
+                            continue;
+                        }
+                        let rect = part(&f, id).unwrap();
+                        assert!(
+                            screen.contains_rect(rect)
+                                && buttons.iter().all(|other| !other.intersects(rect)),
+                            "{case}: {id} {rect:?} alongside {buttons:?}"
+                        );
+                        buttons.push(rect);
+                    }
+                    assert!(screen.contains_rect(now), "{case}");
+                    walk_running_game(&mut f, below, monitors, &case);
+                }
+            }
+        }
+    }
+}
+
+fn walk_running_game(f: &mut Frames, below: bool, monitors: bool, case: &str) {
+    use crate::input_source::InputSource;
+    for source in [
+        InputSource::Keyboard,
+        InputSource::Pad(crate::glyphs::Style::Xbox),
+    ] {
+        f.l.input_source = source;
+        let press = |f: &mut Frames, key| {
+            if source == InputSource::Keyboard {
+                f.press(key);
+            } else {
+                pad_press(f, key);
+            }
+        };
+        let mut step = |key, expected| {
+            press(f, key);
+            assert_eq!(at(f), expected, "{case}: {source:?} {key:?}");
+        };
+        step(Key::ArrowRight, "options");
+        step(Key::ArrowRight, "game-quit");
+        step(Key::ArrowLeft, "options");
+        if !below {
+            step(Key::ArrowLeft, "play");
+        }
+        step(Key::ArrowLeft, "favourite");
+        if monitors {
+            step(Key::ArrowLeft, "monitor");
+            step(Key::ArrowRight, "favourite");
+        }
+        if !below {
+            step(Key::ArrowRight, "play");
+        }
+        step(Key::ArrowRight, "options");
+        step(Key::ArrowRight, "game-quit");
+        press(f, Key::Enter);
+        assert!(
+            matches!(
+                f.l.dialog,
+                Dialog::ConfirmQuit { start: None, .. } | Dialog::ConfirmClose { .. }
+            ),
+            "{case}"
+        );
+        press(f, Key::Escape);
+        assert!(matches!(f.l.dialog, Dialog::None), "{case}");
+        assert_eq!(at(f), "game-quit", "{case}");
+        runs(f, false);
+        assert_eq!(at(f), "play", "{case}");
+        runs(f, true);
+    }
+}
+
+#[test]
+fn showcase_quit_on_tv() {
+    walk_showcase_quit("tv", [1920., 1080.]);
+}
+
+#[test]
+fn showcase_quit_in_a_window() {
+    walk_showcase_quit("desktop", [1280., 720.]);
+}
+
+#[test]
+fn showcase_quit_on_deck() {
+    walk_showcase_quit("deck", [1280., 800.]);
+}
+
+#[test]
+fn showcase_quit_on_iphone() {
+    walk_showcase_quit("phone", [393., 852.]);
+}
+
+#[test]
+fn showcase_quit_on_tablet() {
+    walk_showcase_quit("tablet", [1024., 768.]);
+}
