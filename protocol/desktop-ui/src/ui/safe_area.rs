@@ -330,6 +330,12 @@ pub fn shows_ring(ctx: &Context) -> bool {
     shows_focus(ctx) && (!mobile_context(ctx).clicked || ctx.text_edit_focused())
 }
 
+/// Whether a button that says its name only while the player is at it does: not for the focus a finger or a click left there.
+pub fn is_at(response: &egui::Response) -> bool {
+    let ctx = &response.ctx;
+    response.has_focus() && shows_ring(ctx) || response.hovered() && shows_focus(ctx)
+}
+
 impl Default for MobileContext {
     fn default() -> Self {
         Self {

@@ -354,7 +354,18 @@ impl Launcher {
         self.walk.led = false;
         let mut gap = 0.0;
         for row in rows {
-            self.library_row(ui, view, sources, entries, row, false, gap, first, commands);
+            self.library_row(
+                ui,
+                view,
+                sources,
+                entries,
+                row,
+                &Stars::new(),
+                false,
+                gap,
+                first,
+                commands,
+            );
             gap = shelves::shelf_gap(ui.ctx(), false);
         }
     }

@@ -4,12 +4,12 @@ use super::placing::{first_game, in_row, page, part};
 use super::*;
 
 /// What has the focus: the key the page keeps for it.
-fn at(f: &Frames) -> String {
+pub(super) fn at(f: &Frames) -> String {
     f.l.focused_key.clone().unwrap_or_default()
 }
 
 /// A page the player walks with keys.
-fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
+pub(super) fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
     let mut f = page(form, size, look, language, game);
     if f.l.input_source == crate::input_source::InputSource::None {
         f.l.input_source = crate::input_source::InputSource::Keyboard;
@@ -19,7 +19,7 @@ fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> F
     f
 }
 
-fn focus(f: &mut Frames, key: &str) {
+pub(super) fn focus(f: &mut Frames, key: &str) {
     f.l.restore_key = Some(key.to_owned());
     f.settle();
     assert_eq!(at(f), key, "the focus comes where it is sent");
@@ -40,7 +40,12 @@ fn row(f: &mut Frames, key: &str) -> Vec<String> {
 }
 
 /// Presses `key` until `there`, at most `most` times. Everything the focus came by.
-fn go(f: &mut Frames, key: Key, most: usize, there: impl Fn(&str) -> bool) -> Vec<String> {
+pub(super) fn go(
+    f: &mut Frames,
+    key: Key,
+    most: usize,
+    there: impl Fn(&str) -> bool,
+) -> Vec<String> {
     let mut by = Vec::new();
     while by.len() < most {
         pad_press(f, key);
@@ -119,7 +124,12 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 focus(&mut f, card);
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
-                if look == "panorama" {
+                if f.l
+                    .plugins
+                    .look
+                    .as_ref()
+                    .is_some_and(|p| p.parts.art_is_page())
+                {
                     assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
                     continue;
                 }
@@ -1067,13 +1077,16 @@ fn walk_showcase_quit(form: &str, window: [f32; 2]) {
     use crate::config::Profile;
     for zoom in [100, 130] {
         let scale = zoom as f32 / 100.;
-        for language in ["en", "de"] {
+        for language in ["en", "de", "ru"] {
             for monitors in [false, true] {
                 for profiles in [false, true] {
                     let case = format!(
                         "{form} {zoom}% {language} monitors={monitors} profiles={profiles}"
                     );
                     let mut f = keys(form, window.map(|v| v / scale), "showcase", language, true);
+                    if language == "ru" {
+                        f.l.settings.language = crate::config::Language::Russian;
+                    }
                     f.window = Some(window.into());
                     f.l.settings.ui_zoom = zoom;
                     if monitors {
@@ -1153,6 +1166,14 @@ fn walk_running_game(f: &mut Frames, below: bool, monitors: bool, case: &str) {
         }
         step(Key::ArrowRight, "options");
         step(Key::ArrowRight, "game-quit");
+        f.settle();
+        let quit = part(f, "game-quit").unwrap();
+        let label = f.placed.iter().any(|(word, rect, _)| {
+            word == tr("Quit game")
+                && rect.top() >= quit.bottom()
+                && rect.x_range().intersects(quit.x_range())
+        });
+        assert!(label, "{case} {source:?}: no name under {quit:?}");
         press(f, Key::Enter);
         assert!(
             matches!(
@@ -1177,7 +1198,7 @@ fn showcase_quit_on_tv() {
 
 #[test]
 fn showcase_quit_in_a_window() {
-    walk_showcase_quit("desktop", [1280., 720.]);
+    walk_showcase_quit("desktop", [1280., 800.]);
 }
 
 #[test]
@@ -1193,4 +1214,219 @@ fn showcase_quit_on_iphone() {
 #[test]
 fn showcase_quit_on_tablet() {
     walk_showcase_quit("tablet", [1024., 768.]);
+}
+
+/// Left of the first button is nothing on a TV with Showcase: its game's name is no stop on the way.
+#[test]
+fn plugin_left_of_favourite_stays_there_on_a_tv() {
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    focus(&mut f, "hero-star");
+    for _ in 0..2 {
+        pad_press(&mut f, Key::ArrowLeft);
+        rest(&mut f);
+        assert_eq!(at(&f), "hero-star");
+    }
+    pad_press(&mut f, Key::ArrowRight);
+    assert_eq!(at(&f), "hero-play");
+}
+
+/// Without facts a game's name stands right over Play, and Play where it is with them.
+#[test]
+fn plugin_a_name_without_facts_is_close_to_play() {
+    for (form, size) in [("tv", [960., 540.]), ("phone", [412., 915.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        let name = part(&f, "hero-cover").unwrap();
+        f.hosts.facts = Default::default();
+        let pc = &mut f.hosts.list[0];
+        pc.info.as_mut().unwrap().current_game = 0;
+        for game in &mut Arc::make_mut(pc.native.library.as_mut().unwrap()).games {
+            game.running = false;
+        }
+        rest(&mut f);
+        assert_eq!(part(&f, "hero-play").unwrap(), play, "{form}");
+        let lower = part(&f, "hero-cover").unwrap();
+        assert!(
+            lower.center().y > name.center().y + 20.,
+            "{form}: {lower:?}"
+        );
+        assert!(lower.bottom() < play.top(), "{form}: {lower:?}");
+    }
+}
+
+/// On a TV the first row stands whole under Showcase's stage, over the hints: Down and Up move nothing.
+#[test]
+fn plugin_showcase_keeps_its_stage_when_the_focus_goes_to_the_first_row() {
+    for (form, size) in [("tv", [960., 540.]), ("desktop", [1280., 800.])] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        focus(&mut f, "hero-play");
+        rest(&mut f);
+        let play = part(&f, "hero-play").unwrap();
+        for key in [Key::ArrowDown, Key::ArrowRight, Key::ArrowRight] {
+            pad_press(&mut f, key);
+            rest(&mut f);
+            assert!(at(&f).contains(':'), "{form}: {}", at(&f));
+            assert_eq!(f.l.page_scrolled, 0., "{form}: at {}", at(&f));
+            assert_eq!(part(&f, "hero-play"), Some(play), "{form}");
+        }
+        let id = f.ctx.memory(|m| m.focused()).unwrap();
+        let card = f.ctx.read_response(id).unwrap().rect;
+        let foot = f.size.y - crate::ui::frame::planned_foot(&f.ctx);
+        assert!(card.bottom() <= foot, "{form}: {card:?} over {foot}");
+    }
+}
+
+/// The first press starts the game on a computer as it does on a TV.
+#[test]
+fn plugin_showcase_starts_on_play() {
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("desktop", [1920., 1080.]),
+        ("desktop", [852., 393.]),
+    ] {
+        let f = keys(form, size, "showcase", "en", false);
+        assert_eq!(at(&f), "hero-play", "{form} {size:?}");
+        assert_eq!(f.l.page_scrolled, 0., "{form} {size:?}");
+    }
+}
+
+/// Favourite and Options stand on both sides of Play, and the one with the focus says its name under it.
+#[test]
+fn plugin_showcase_has_favourite_and_options_beside_play_with_their_names() {
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("phone", [402., 874.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        let ids = ["hero-star", "hero-play", "hero-options"];
+        let [star, play, options] = ids.map(|id| part(&f, id).unwrap());
+        assert!(star.right() < play.left() && play.right() < options.left());
+        for (id, says) in ids
+            .into_iter()
+            .zip(["Add to favourites", "Resume", "Options"])
+        {
+            focus(&mut f, id);
+            f.settle();
+            let button = part(&f, id).unwrap();
+            let under = f.placed.iter().any(|(text, at, _)| {
+                text == says
+                    && at.top() >= play.bottom()
+                    && at.top() < play.bottom() + 30.
+                    && (at.center().x - button.center().x).abs() < 1.
+            });
+            assert!(under, "{form}: no {says} under {id}, {:?}", f.drawn);
+        }
+        focus(&mut f, "hero-star");
+        let sent = f.press(Key::Enter);
+        assert!(
+            sent.iter()
+                .any(|c| matches!(c, Command::ToggleFavourite(_))),
+            "{form}: Favourite does nothing"
+        );
+    }
+}
+
+/// About four wide cards stand beside each other in a window, however wide it is.
+#[test]
+fn plugin_showcase_has_four_cards_in_a_window() {
+    for size in [[1280., 800.], [1920., 1080.], [2560., 1440.]] {
+        let f = page("desktop", size, "showcase", "en", false);
+        assert_eq!(f.l.look_cells(&f.ctx).unwrap().columns, 4, "{size:?}");
+    }
+}
+
+/// The focus a page gives a controller to start from is not the finger's: Play keeps its word, whatever button has it.
+#[test]
+fn plugin_under_a_finger_only_play_has_its_word() {
+    let mut f = keys("phone", [440., 956.], "showcase", "en", false);
+    let mut context = crate::ui::safe_area::mobile_context(&f.ctx);
+    (context.touch_device, context.finger) = (true, true);
+    crate::ui::safe_area::set_mobile_context(&f.ctx, context);
+    f.l.restore_key = Some("hero-options".into());
+    rest(&mut f);
+    assert_eq!(at(&f), "hero-options");
+    let says = |word: &str| f.drawn.iter().any(|text| text == word);
+    assert!(!says("Options"));
+    assert!(says("Play") || says("Resume"));
+}
+
+#[test]
+fn showcase_profile_keeps_play_and_the_other_actions_in_reach() {
+    use crate::config::{Language, Profile};
+    for (form, width, height) in [
+        ("phone", 393., 852.),
+        ("tablet", 1024., 768.),
+        ("desktop", 1280., 800.),
+        ("tv", 1920., 1080.),
+    ] {
+        for zoom in [100, 130] {
+            for language in [Language::German, Language::Russian] {
+                let scale = zoom as f32 / 100.;
+                let case = format!("{form} {language:?} {zoom}");
+                let mut f = keys(
+                    form,
+                    [width / scale, height / scale],
+                    "showcase",
+                    "en",
+                    false,
+                );
+                f.window = Some(egui::vec2(width, height));
+                f.l.settings.ui_zoom = zoom;
+                f.l.settings.language = language;
+                f.l.profiles.entries = vec![
+                    Profile::new(1, "Living room, 120 fps", Default::default()),
+                    Profile::new(2, "Desk", Default::default()),
+                ];
+                rest(&mut f);
+                assert_eq!(f.ctx.zoom_factor(), scale, "{case}");
+                let ids = ["hero-play", "hero-profile", "hero-star", "hero-options"];
+                let buttons = ids.map(|id| part(&f, id).unwrap());
+                let screen = Rect::from_min_size(Pos2::ZERO, f.size);
+                for (i, r) in buttons.iter().enumerate() {
+                    assert!(
+                        screen.contains_rect(*r) && !buttons[..i].iter().any(|b| b.intersects(*r)),
+                        "{case} {buttons:?}"
+                    );
+                }
+                let [play, profile, ..] = buttons;
+                focus(&mut f, "hero-play");
+                let below = profile.top() >= play.bottom();
+                pad_press(
+                    &mut f,
+                    if below {
+                        Key::ArrowDown
+                    } else {
+                        Key::ArrowRight
+                    },
+                );
+                assert_eq!(at(&f), "hero-profile", "{case} {buttons:?}");
+                pad_press(&mut f, Key::Enter);
+                assert!(matches!(f.l.dialog, Dialog::GameProfile { .. }), "{case}");
+                pad_press(&mut f, Key::ArrowDown);
+                let commands = f.press(Key::Enter);
+                let Some(Command::SetGameProfile {
+                    host,
+                    app,
+                    profile: Some(1),
+                }) = commands
+                    .iter()
+                    .find(|c| matches!(c, Command::SetGameProfile { .. }))
+                else {
+                    panic!("{case}: missing profile choice");
+                };
+                f.hosts.get_mut(*host).unwrap().record.save_app_profile(
+                    &app.uuid,
+                    app.id,
+                    &app.name,
+                    Some(&f.l.profiles.entries[0]),
+                );
+                rest(&mut f);
+                assert_eq!(at(&f), "hero-play", "{case}");
+                assert_eq!(buttons, ids.map(|id| part(&f, id).unwrap()), "{case}");
+            }
+        }
+    }
 }

@@ -13,7 +13,7 @@ mod movement;
 mod plugins;
 #[cfg(test)]
 pub(super) use art::words_scrim;
-use art::{Above, Fade};
+use art::{Above, FOCUS_UPRIGHT, Fade, fill_uv};
 pub(super) use art::{Picture, Sharp};
 pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;

@@ -7,6 +7,7 @@ import com.limelight.nvstream.http.NvApp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -67,13 +68,47 @@ public final class AppStreamSettings {
         return id > 0 && !android.text.TextUtils.isEmpty(title) ? pc + "/id:" + id + ":" + title : null;
     }
 
+    private static String profileOwner(String uuid) {
+        return uuid == null ? "" : uuid.toLowerCase(Locale.ROOT);
+    }
+
+    private static String profileKey(String pc, String owner) {
+        return pc + "/uuid:" + owner;
+    }
+
+    private static String profileValue(SharedPreferences store, String pc, String uuid) {
+        String owner = profileOwner(uuid);
+        String saved = store.getString(profileKey(pc, owner), null);
+        if (saved != null) return saved;
+        if (!uuid.equals(owner)) {
+            saved = store.getString(profileKey(pc, uuid), null);
+            if (saved != null) return saved;
+        }
+        String prefix = pc + "/uuid:";
+        for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
+            String key = entry.getKey();
+            if (!key.startsWith(prefix)) continue;
+            if (owner.equals(profileOwner(key.substring(prefix.length()))) && entry.getValue() instanceof String) {
+                return (String) entry.getValue();
+            }
+        }
+        return null;
+    }
+
     public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId,
                                  String title, StreamProfiles.Snapshot profiles) {
         if (pcUuid == null) return null;
         String uuid = android.text.TextUtils.isEmpty(appUuid) ? stableId : appUuid;
         String pc = PROFILE + pcUuid;
-        String key = android.text.TextUtils.isEmpty(uuid) ? numbered(pc, appId, title) : lookupKey(pc, uuid, 0);
-        String[] parts = key == null ? null : choice(prefs(context).getString(key, null));
+        SharedPreferences store = prefs(context);
+        String raw;
+        if (android.text.TextUtils.isEmpty(uuid)) {
+            String key = numbered(pc, appId, title);
+            raw = key == null ? null : store.getString(key, null);
+        } else {
+            raw = profileValue(store, pc, uuid);
+        }
+        String[] parts = choice(raw);
         return parts != null && parts[2].equals(profiles.names.get(parts[0])) ? parts[0] : null;
     }
 
@@ -92,22 +127,26 @@ public final class AppStreamSettings {
         String pc = PROFILE + pcUuid;
         String number = numbered(pc, id, title);
         String[] previous = number == null ? null : choice(store.getString(number, null));
-        String owner = uuid == null ? "" : uuid;
-        if (owner.isEmpty() && previous != null) owner = previous[1];
-        // Remove all the owner's earlier numbers, plus a matching number-only choice
-        // made before the game had a UUID.
+        String owner = profileOwner(uuid);
+        if (owner.isEmpty() && previous != null) owner = profileOwner(previous[1]);
+        // Remove all the owner's earlier numbers and older-case UUID keys, plus a matching
+        // number-only choice made before the game had a UUID.
         if (!owner.isEmpty()) {
+            String uuidPrefix = pc + "/uuid:";
             for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
-                if (!entry.getKey().startsWith(pc + "/id:")) continue;
-                String[] old = choice(entry.getValue());
-                if (old != null && owner.equals(old[1])) editor.remove(entry.getKey());
+                String key = entry.getKey();
+                if (key.startsWith(pc + "/id:")) {
+                    String[] old = choice(entry.getValue());
+                    if (old != null && owner.equals(profileOwner(old[1]))) editor.remove(key);
+                } else if (key.startsWith(uuidPrefix) && owner.equals(profileOwner(key.substring(uuidPrefix.length())))) {
+                    editor.remove(key);
+                }
             }
-            editor.remove(lookupKey(pc, owner, 0));
         }
         if (previous != null && previous[1].isEmpty()) editor.remove(number);
         if (name != null) {
             String saved = profile + "\n" + owner + "\n" + name;
-            if (!owner.isEmpty()) editor.putString(lookupKey(pc, owner, 0), saved);
+            if (!owner.isEmpty()) editor.putString(profileKey(pc, owner), saved);
             if (number != null) editor.putString(number, saved);
         }
         editor.apply();

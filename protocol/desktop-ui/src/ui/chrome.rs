@@ -104,34 +104,41 @@ pub(super) struct Parts<'a> {
     pub tools: f32,
 }
 
+/// The mark at the bar's start.
+fn mark_size(form: Form) -> f32 {
+    if form.is_low() { 26.0 } else { 30.0 }
+}
+
 /// Only a window this wide has the search as a field in its bar.
 const FIELD_FROM: f32 = 1100.0;
 
 /// The least of the picker: its dot and its chevron.
 pub(super) const PICKER_LEAST: f32 = 62.0;
 
+fn bar_width(parts: &Parts<'_>, fit: Fit, named: Option<usize>) -> f32 {
+    let places: f32 = (0..parts.words.len())
+        .map(|n| parts.pads + place_width(parts, fit, n, named))
+        .sum();
+    parts.mark
+        + if fit.name { parts.name } else { 0.0 }
+        + places
+        + parts.words.len().saturating_sub(1) as f32 * DEST_GAP
+        + GAP
+        + if fit.field { parts.field } else { BACK_SIZE }
+        + if fit.picker > 0.0 {
+            GAP + fit.picker
+        } else {
+            0.0
+        }
+        + parts.split
+        + parts.tools
+}
+
 /// What a bar `room` wide keeps. It drops what is said twice first: Search folds to its icon, the name
 /// beside the mark goes, the destinations give up their icons, then the picker cuts its PC's name. Only a
 /// window too narrow for all their words shows the destinations as icons.
 pub(super) fn fit(parts: &Parts<'_>, room: f32, field_offered: bool) -> Fit {
-    let used = |fit: Fit| {
-        let places: f32 = (0..parts.words.len())
-            .map(|n| parts.pads + place_width(parts, fit, n))
-            .sum();
-        parts.mark
-            + if fit.name { parts.name } else { 0.0 }
-            + places
-            + parts.words.len().saturating_sub(1) as f32 * DEST_GAP
-            + GAP
-            + if fit.field { parts.field } else { BACK_SIZE }
-            + if fit.picker > 0.0 {
-                GAP + fit.picker
-            } else {
-                0.0
-            }
-            + parts.split
-            + parts.tools
-    };
+    let used = |fit| bar_width(parts, fit, None);
     let cut_picker = |fit: Fit| {
         let over = (used(fit) - room).max(0.0);
         let least = PICKER_LEAST.min(fit.picker);
@@ -168,8 +175,8 @@ pub(super) fn fit(parts: &Parts<'_>, room: f32, field_offered: bool) -> Fit {
 }
 
 /// How wide a destination is between its sides: its icon, its word, or both.
-fn place_width(parts: &Parts<'_>, fit: Fit, n: usize) -> f32 {
-    let worded = fit.words || parts.current == Some(n);
+fn place_width(parts: &Parts<'_>, fit: Fit, n: usize, named: Option<usize>) -> f32 {
+    let worded = fit.words || parts.current == Some(n) || named == Some(n);
     let icon = if fit.icons { parts.icon } else { 0.0 };
     let width = match (fit.icons, worded) {
         (_, true) => icon + parts.words[n],
@@ -342,6 +349,8 @@ impl Launcher {
         let screen = ctx.content_rect();
         let form = Form::of(&ctx);
         self.search_in_bar = false;
+        // A TV's hidden bar: only its mark shows, and it is drawn unseen for the focus to find it.
+        let (mut waits, mut unseen) = (false, false);
         if form != Form::Phone && !blocked {
             self.walk_game_page(&ctx);
         }
@@ -366,7 +375,12 @@ impl Launcher {
                 Screen::Game { .. } => Some("play"),
                 _ => None,
             };
-            if !blocked
+            // One swipe out of the games ends on the stage: the bar takes a press of its own.
+            let goes_on = self.walk.up_goes_on(&ctx);
+            if !blocked && self.tv && hidden && home_action && goes_on {
+                ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp));
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            } else if !blocked
                 && (title || hidden && home_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {
@@ -384,26 +398,41 @@ impl Launcher {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.restore_key = Some(play.into());
             }
-            if self.tv
-                && hidden
-                && !ctx.memory(|m| m.has_focus(Place::Games.id()))
-                && self.restore_key.is_none()
-                && self
-                    .focused_key
-                    .as_deref()
-                    .is_none_or(|key| !key.starts_with("top-"))
-                && ctx
-                    .accesskit_node_builder(page.unique_id(), |_| ())
-                    .is_none()
-                && {
-                    let edge = frame::bar_end(&ctx);
-                    !ctx.input(|i| {
-                        i.key_pressed(Key::ArrowUp)
-                            || i.pointer.hover_pos().is_some_and(|p| p.y <= edge)
-                    })
+            waits = self.tv && hidden;
+            if waits && !blocked && !view.hosts.list.is_empty() {
+                self.walk_bar_gap(&ctx);
+            }
+            if waits {
+                let on_bar = |key: &Option<String>| {
+                    key.as_deref().is_some_and(|key| key.starts_with("top-"))
+                };
+                let edge = frame::bar_end(&ctx);
+                let focused = ctx.memory(|m| m.focused());
+                let on_control = focused.is_some_and(|id| {
+                    self.places().iter().any(|place| place.id() == id)
+                        || [
+                            Id::unique("top-pc"),
+                            Id::unique("top-search-button"),
+                            Id::unique("top-split-screen"),
+                            Id::unique(("nav", en("Help"))),
+                            Id::unique("top-power"),
+                        ]
+                        .contains(&id)
+                });
+                unseen = !on_control
+                    && !on_bar(&self.restore_key)
+                    && !on_bar(&self.focused_key)
+                    && ctx
+                        .accesskit_node_builder(page.unique_id(), |_| ())
+                        .is_none()
+                    && !ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| p.y <= edge));
+                self.walk.bar = !unseen;
+                if unseen {
+                    self.waiting_mark(&ctx, logo);
+                    if self.restore_key.is_none() && !ctx.input(|i| i.key_pressed(Key::ArrowUp)) {
+                        return;
+                    }
                 }
-            {
-                return;
             }
         }
         if !blocked
@@ -435,9 +464,48 @@ impl Launcher {
                     ui.visuals_mut().disabled_alpha = 1.0;
                     ui.disable();
                 }
+                if unseen {
+                    ui.set_opacity(0.0);
+                }
                 ui.set_min_size(bar.size());
-                self.wide_bar(ui, bar, form, view, logo, blocked, commands);
+                self.wide_bar(ui, bar, form, view, logo, waits, blocked, commands);
             });
+    }
+
+    /// Sideways between the last destination and Search. The gap is wide, and a button of the page under it may be nearer.
+    fn walk_bar_gap(&mut self, ctx: &egui::Context) {
+        let last = self.places().last().map(|place| place.focus_key());
+        let (key, next) = match self.walk.at(&self.focused_key) {
+            Some("top-search") => (Key::ArrowLeft, last),
+            at if at.is_some() && at == last.as_deref() => {
+                (Key::ArrowRight, Some("top-search".to_owned()))
+            }
+            _ => return,
+        };
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            self.restore_key = next;
+        }
+    }
+
+    /// The mark of a TV's hidden bar, where the bar has it. It goes up with the page, so it is never over a game.
+    fn waiting_mark(&self, ctx: &egui::Context, logo: egui::TextureId) {
+        let screen = ctx.content_rect();
+        let band = frame::bar_band(ctx);
+        let mark = mark_size(Form::of(ctx));
+        let at = Rect::from_center_size(
+            pos2(
+                screen.left() + frame::margins(ctx).0 + mark / 2.0,
+                screen.top() + band.center() - self.bar_slid(ctx),
+            ),
+            Vec2::splat(mark),
+        );
+        let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+        ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Middle,
+            Id::unique("bar-waiting-mark"),
+        ))
+        .image(logo, at, uv, Color32::WHITE);
     }
 
     /// How far the bar is up with the page. It keeps its place over the page's first row wherever that is, so
@@ -515,18 +583,20 @@ impl Launcher {
         form: Form,
         view: &View<'_>,
         logo: egui::TextureId,
+        waits: bool,
         blocked: bool,
         commands: &mut Vec<Command>,
     ) {
         let low = form.is_low();
         let narrow = frame::is_narrow(ui.ctx());
         let brand = |size| egui::FontId::new(size, egui::FontFamily::Name("bold".into()));
-        let (mark, name_font, name_gap, after) = if low {
-            (26.0, brand(17.0), 8.0, 16.0)
+        let mark = mark_size(form);
+        let (name_font, name_gap, after) = if low {
+            (brand(17.0), 8.0, 16.0)
         } else if narrow {
-            (30.0, brand(19.0), 10.0, 8.0)
+            (brand(19.0), 10.0, 8.0)
         } else {
-            (30.0, brand(19.0), 10.0, 24.0)
+            (brand(19.0), 10.0, 24.0)
         };
         // High contrast sets the current destination bold. All of them keep the room for it, so nothing moves.
         let dest_font = |on: bool| {
@@ -555,7 +625,11 @@ impl Launcher {
         let quiet = f32::from(u8::from(help) + u8::from(quit));
         let parts = Parts {
             mark: mark + after,
-            name: name_gap + measure(ui, "Nightjar", name_font.clone()),
+            name: if waits {
+                0.0
+            } else {
+                name_gap + measure(ui, "Nightjar", name_font.clone())
+            },
             words: &words,
             icon: DEST_ICON + icon_gap,
             pads: 2.0 * pad,
@@ -580,8 +654,29 @@ impl Launcher {
         // Over artwork nothing in the bar has a field, and the mark alone says whose app it is.
         let art = crate::theme::plugin::art_page();
         let field = !art && !low && pcs && ui.ctx().content_rect().width() >= FIELD_FROM;
-        let mut fit = fit(&parts, bar.width(), field);
-        if art {
+        // A TV's hidden bar says little: its mark alone, which stays when the bar goes, and beside the current destination's
+        // word only the one of the button with the focus.
+        let focused = |id: Id| waits && ui.memory(|m| m.has_focus(id));
+        let named = places.iter().position(|place| focused(place.id()));
+        let mut fit = if waits {
+            Fit {
+                name: false,
+                words: false,
+                icons: true,
+                field: false,
+                picker: if focused(Id::unique("top-pc")) {
+                    parts.picker
+                } else {
+                    parts.picker.min(PICKER_LEAST)
+                },
+            }
+        } else {
+            fit(&parts, bar.width(), field)
+        };
+        if waits {
+            let excess = (bar_width(&parts, fit, named) - bar.width()).max(0.0);
+            fit.picker = (fit.picker - excess).max(fit.picker.min(PICKER_LEAST));
+        } else if art {
             (fit.name, fit.icons) = (false, !fit.words);
         }
         let mut x = bar.left();
@@ -611,7 +706,7 @@ impl Launcher {
             .iter()
             .enumerate()
             .map(|(n, _)| {
-                let width = parts.pads + place_width(&parts, fit, n);
+                let width = parts.pads + place_width(&parts, fit, n, named);
                 let slot = Rect::from_min_size(pos2(x, bar.top()), vec2(width, bar.height()));
                 x += width + DEST_GAP;
                 slot
@@ -629,7 +724,7 @@ impl Launcher {
         }
         for (n, (place, slot)) in places.iter().zip(&slots).enumerate() {
             let on = current == Some(n);
-            let worded = fit.words || on;
+            let worded = fit.words || on || named == Some(n);
             let response = self.destination(ui, *place, *slot, *slot, on, blocked, |ui, feel| {
                 let lit = on || feel.hovered || feel.focused;
                 let ink = if lit {

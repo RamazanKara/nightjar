@@ -204,6 +204,53 @@ public class GameDetailShellTest {
         }
     }
 
+    /** A PC app list that writes the UUID in another case still shares one profile across Home, Game page and launch. */
+    @Test
+    @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
+    public void gameProfileMatchesHomeAndStreamWhenPcListChangesUuidCase() throws Exception {
+        com.limelight.ui.PluginSession.choose(context, "use", "panorama", "");
+        com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
+        String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
+        android.content.SharedPreferences prefs = context.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE);
+        try (ActivityController<Detail> controller = detail()) {
+            Detail page = loaded(controller);
+            GameDetailModel model = running();
+            page.listedUuid = "T-PORTAL";
+            org.robolectric.util.ReflectionHelpers.setField(page, "model", model);
+            page.render(model, towerRunning());
+            View row = page.findViewById(R.id.detail_game_profile);
+            assertEquals(View.VISIBLE, row.getVisibility());
+            row.performClick();
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            java.util.ArrayList<View> found = new java.util.ArrayList<>();
+            sheet.getWindow().getDecorView().findViewsWithText(found, "Couch", View.FIND_VIEWS_WITH_TEXT);
+            found.get(0).performClick();
+
+            GameProfilePicker homePicker = new GameProfilePicker(context);
+            assertTrue(homePicker.bind("tower", model.source, model.source.stableId(), 11, "Portal"));
+            assertEquals("Couch", homePicker.name);
+            assertEquals(couch, com.limelight.preferences.AppStreamSettings.profile(context, "tower", "", "t-portal", 11));
+            assertEquals(couch, com.limelight.preferences.AppStreamSettings.profile(context, "tower", "T-PORTAL", null, 11));
+            assertEquals(couch, com.limelight.preferences.PreferenceConfiguration.readPreferences(
+                    context, "tower", com.limelight.nvstream.http.HostCapabilities.UNKNOWN, "", "t-portal", 11,
+                    "Portal", com.limelight.preferences.StreamLayers.Network.OTHER, null, null).layers.profileId);
+            assertTrue(prefs.contains("profile/tower/uuid:t-portal"));
+            assertFalse(prefs.contains("profile/tower/uuid:T-PORTAL"));
+
+            // An old upper-case key saved earlier is still shown on both the Game page and Home.
+            prefs.edit().clear().putString("profile/tower/uuid:T-PORTAL", couch + "\nT-PORTAL\nCouch").commit();
+            page.render(model, towerRunning());
+            assertEquals("Couch", line(row));
+            assertTrue(page.findViewById(R.id.detail_profile).getContentDescription().toString().contains("Couch"));
+            assertTrue(homePicker.bind("tower", model.source, model.source.stableId(), 11, "Portal"));
+            assertEquals("Couch", homePicker.name);
+        } finally {
+            prefs.edit().clear().commit();
+            context.getSharedPreferences("StreamProfiles", Context.MODE_PRIVATE).edit().clear().commit();
+            com.limelight.ui.PluginSession.choose(context, "own", "", "");
+        }
+    }
+
     private GameDetailModel running() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
         try {

@@ -500,14 +500,27 @@ pub enum Event {
         /// What a stage draws beside it, made on the worker.
         prepared: Option<crate::ambient::PreparedCover>,
     },
+    /// The small copy of a game's wide art for a wide card; no image when there is none.
+    CardArt {
+        retry: bool,
+        id: u64,
+        app: i32,
+        version: String,
+        image: Option<egui::ColorImage>,
+        /// Its file has more to show in a larger window.
+        cut: bool,
+    },
     /// Wide hero key art was not on disk while the PC was away; clear loading without a retry penalty.
     HeroArtAway {
+        /// It was asked for as the small copy in a card.
+        card: bool,
         id: u64,
         app: i32,
         version: String,
     },
     /// Hero key art fetch failed with a transient error; retried after [`ART_RETRY_INTERVAL`].
     HeroArtFailed {
+        card: bool,
         id: u64,
         app: i32,
         version: String,
@@ -1409,7 +1422,14 @@ impl Hosts {
     pub fn renderer_changed(&mut self) {
         for host in &mut self.list {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Ready(_)));
-            Arc::make_mut(&mut host.hero_art).retain(|_, art| !matches!(art, Art::Ready(_)));
+            // The files can still be read offline. Absence means we already tried without success.
+            for pictures in [&mut host.hero_art, &mut host.card_art.art] {
+                for art in Arc::make_mut(pictures).values_mut() {
+                    if matches!(art, Art::Ready(_)) {
+                        *art = Art::Dropped;
+                    }
+                }
+            }
             Arc::make_mut(&mut host.art_sized).clear();
         }
         self.art_used.clear();

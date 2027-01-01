@@ -461,7 +461,9 @@ impl Launcher {
                             let cover = Id::unique(("saved-cover", host, app));
                             let (badge, caption) = (Badge::None, Caption::name(grid.width));
                             let width = grid.width;
-                            poster(ui, &key, cover, game.title, art, badge, caption, width)
+                            poster(
+                                ui, &key, cover, game.title, art, badge, false, caption, width,
+                            )
                         });
                         request_cover(ui, view, host, app, &response, commands);
                         self.focus_card(&response, &key, &key, false);

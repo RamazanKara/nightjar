@@ -126,7 +126,11 @@ public final class StageActions extends LinearLayout {
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        placeActions(changed, l, t, r, b);
+        if (circle == 0 && profileBelow == null && !under) {
+            super.onLayout(changed, l, t, r, b);
+        } else {
+            placeActions(r - l);
+        }
         View profile = findViewById(R.id.hero_profile);
         if (profile == null || profile.getVisibility() != VISIBLE) return;
         View play = getChildAt(0), more = findViewById(R.id.hero_more);
@@ -136,29 +140,25 @@ public final class StageActions extends LinearLayout {
         profile.setNextFocusUpId(lower ? play.getId() : NO_ID);
     }
 
-    private void placeActions(boolean changed, int l, int t, int r, int b) {
+    private void placeActions(int width) {
         if (circle != 0) {
-            placeCenter(r - l);
+            placeCenter(width);
             return;
         }
         if (profileBelow != null) {
             View main = getChildAt(0), more = getChildAt(2);
-            put(main, 0, 0, r - l);
-            put(more, r - l - more.getMeasuredWidth(), 0, r - l);
-            put(profileBelow, 0, main.getMeasuredHeight() + gap, r - l);
-            return;
-        }
-        if (!under) {
-            super.onLayout(changed, l, t, r, b);
+            put(main, 0, 0, width);
+            put(more, width - more.getMeasuredWidth(), 0, width);
+            put(profileBelow, 0, main.getMeasuredHeight() + gap, width);
             return;
         }
         View main = getChildAt(0);
-        put(main, 0, 0, r - l);
+        put(main, 0, 0, width);
         int x = 0;
         for (int i = 1; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child.getVisibility() == GONE) continue;
-            put(child, x, main.getMeasuredHeight() + gap, r - l);
+            put(child, x, main.getMeasuredHeight() + gap, width);
             x += child.getMeasuredWidth() + gap;
         }
     }
