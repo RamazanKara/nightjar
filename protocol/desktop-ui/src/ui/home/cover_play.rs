@@ -22,6 +22,8 @@ pub(in crate::ui) struct Pressed {
     pub(super) from: Option<String>,
     /// The stage's Play was whole in the window.
     pub(super) stage_seen: bool,
+    /// A tap moved the row last, not a swipe: the stage keeps the game that was tapped.
+    pub(super) tapped: bool,
 }
 
 #[derive(Debug)]
@@ -47,7 +49,8 @@ impl Launcher {
         self.screen == Screen::Home && self.stage_is_ground()
     }
 
-    pub(super) fn press_game(&mut self, ctx: &egui::Context, item: &CoverItem<'_>, image: Rect) {
+    pub(super) fn press_game(&mut self, ui: &Ui, item: &CoverItem<'_>, image: Rect) {
+        let ctx = ui.ctx();
         if let Some(play) = self.pressed.cover.as_mut().filter(|p| p.key == item.key) {
             play.again = true;
             ctx.request_repaint();
@@ -58,11 +61,18 @@ impl Launcher {
             app: item.app,
             title: item.title.to_owned(),
         };
-        let was_there = self.hero.as_ref() == Some(&game);
         self.follow.show(game);
         self.pressed.cover = None;
         ctx.request_repaint();
         let in_row = !item.key.contains(":game:");
+        let tapped = in_row && !self.uses_keys() && safe_area::is_touch_device(ctx);
+        if tapped {
+            // The game comes to the middle of the row, as far as the row goes.
+            let by = ctx.content_rect().center().x - image.center().x;
+            ui.scroll_with_delta(vec2(by, 0.0));
+            self.follow.swiped = Some(item.key.clone());
+            self.pressed.tapped = true;
+        }
         if in_row && self.pressed.stage_seen {
             if self.uses_keys() {
                 self.walk.came = Some(item.key.clone());
@@ -70,8 +80,8 @@ impl Launcher {
                 self.restore_key = Some("hero-play".to_owned());
                 return;
             }
-            // The first tap puts it on the stage. A mouse has it there already.
-            if safe_area::is_touch_device(ctx) && !was_there {
+            // One Play is enough: the stage has it. A mouse had the game there before the press.
+            if tapped {
                 return;
             }
         }

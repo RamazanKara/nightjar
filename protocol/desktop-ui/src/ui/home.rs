@@ -736,7 +736,14 @@ impl Launcher {
             // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at.
             let swiped = id.with("whole");
             let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(swiped, whole), whole));
-            if last != whole && self.stage_follows() && safe_area::is_touch_device(ui.ctx()) {
+            if ui.input(|i| i.pointer.is_decidedly_dragging()) {
+                self.pressed.tapped = false;
+            }
+            if last != whole
+                && !self.pressed.tapped
+                && self.stage_follows()
+                && safe_area::is_touch_device(ui.ctx())
+            {
                 self.follow.swiped = items.get(whole).map(|item| item.key.clone());
                 ui.ctx().request_repaint();
             }
@@ -950,7 +957,7 @@ impl Launcher {
                 .unwrap_or(image);
             self.drew_cover(ui.ctx(), &item.key, shown);
             if response.clicked() {
-                self.press_game(ui.ctx(), item, shown);
+                self.press_game(ui, item, shown);
             }
         } else if response.clicked() {
             if !list {

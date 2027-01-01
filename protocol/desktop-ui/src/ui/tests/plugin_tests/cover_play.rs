@@ -28,7 +28,7 @@ fn middle(f: &Frames, key: &str) -> Pos2 {
 }
 
 /// Home with a pointer over nothing, and the middle of a card of the row and of one in all games, in view with the row or not.
-fn pointed(form: &str, size: [f32; 2], touch: bool, all: bool) -> (Frames, Pos2) {
+fn pointed(form: &str, size: [f32; 2], touch: bool, all: bool) -> (Frames, Pos2, Id) {
     let mut f = keys(form, size, "showcase", "en", false);
     crate::ui::safe_area::set_mobile_context(
         &f.ctx,
@@ -47,11 +47,12 @@ fn pointed(form: &str, size: [f32; 2], touch: bool, all: bool) -> (Frames, Pos2)
     rest(&mut f);
     let key = at(&f);
     let place = middle(&f, &key);
+    let id = f.ctx.memory(|m| m.focused()).expect("a focus");
     f.ctx.memory_mut(|m| m.stop_text_input());
     f.l.input_source = InputSource::None;
     f.l.follow = Default::default();
     rest(&mut f);
-    (f, place)
+    (f, place, id)
 }
 
 #[test]
@@ -149,14 +150,24 @@ fn plugin_a_game_that_cannot_start_opens_its_page() {
 #[test]
 fn plugin_a_finger_puts_a_game_on_the_stage_and_plays_on_covers() {
     let size = [412., 915.];
-    let (mut f, card) = pointed("phone", size, true, false);
+    let (mut f, card, id) = pointed("phone", size, true, false);
     let before = shown(&f);
     f.click_at(card, egui::PointerButton::Primary);
     assert_eq!(f.l.screen, Screen::Home);
-    assert_ne!(shown(&f), before, "it is on the stage");
+    let tapped = shown(&f);
+    assert_ne!(tapped, before, "it is on the stage");
+    // It slides to the middle and stays on the stage. Another tap there brings no second Play and starts nothing.
+    rest(&mut f);
+    let now = f.ctx.read_response(id).expect("it is drawn").rect.center();
+    assert!((now.x - size[0] / 2.).abs() < 1., "{now:?}");
+    assert_eq!(now.y, card.y, "only the row moves");
+    let commands = f.click_at(now, egui::PointerButton::Primary);
+    rest(&mut f);
+    assert!(!starts(&f, &commands));
+    assert_eq!((shown(&f), f.l.screen), (tapped, Screen::Home));
     assert!(f.l.pressed.cover.is_none());
 
-    let (mut f, card) = pointed("phone", size, true, true);
+    let (mut f, card, _) = pointed("phone", size, true, true);
     let commands = f.click_at(card, egui::PointerButton::Primary);
     assert!(!starts(&f, &commands));
     assert!(f.l.pressed.cover.is_some());
@@ -171,9 +182,22 @@ fn plugin_a_finger_puts_a_game_on_the_stage_and_plays_on_covers() {
 }
 
 #[test]
+fn plugin_a_tapped_game_stays_on_the_stage_where_several_fit() {
+    let size = [1024., 1366.];
+    let (mut f, card, _) = pointed("tablet", size, true, false);
+    for x in [card.x, size[0] - 60., 60.] {
+        f.click_at(pos2(x, card.y), egui::PointerButton::Primary);
+        let tapped = shown(&f);
+        rest(&mut f);
+        assert_eq!(shown(&f), tapped, "at {x}");
+        assert!(f.l.pressed.cover.is_none());
+    }
+}
+
+#[test]
 fn plugin_a_mouse_gets_play_on_every_cover() {
     for all in [false, true] {
-        let (mut f, card) = pointed("desktop", [1280., 800.], false, all);
+        let (mut f, card, _) = pointed("desktop", [1280., 800.], false, all);
         f.frame(vec![egui::Event::PointerMoved(card)]);
         rest(&mut f);
         let commands = f.click_at(card, egui::PointerButton::Primary);
