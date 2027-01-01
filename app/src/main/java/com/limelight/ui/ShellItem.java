@@ -33,6 +33,14 @@ public final class ShellItem extends MaterialButton {
         setIconTint(getTextColors());
     }
 
+    /** On a wide window a look whose page is artwork has the words alone. */
+    @Override
+    public void setIcon(android.graphics.drawable.Drawable icon) {
+        PluginContext look = PluginContext.of(getContext());
+        boolean alone = look != null && look.artPage && GlassForm.of(getContext()) != GlassForm.PHONE;
+        super.setIcon(alone ? null : icon);
+    }
+
     /** A phone's bar: the word under the icon. */
     void setStacked() {
         stacked = true;

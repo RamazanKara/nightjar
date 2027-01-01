@@ -30,11 +30,20 @@ final class PluginStage {
     private final PageMetrics m;
     private final boolean detail, phone, tv, line, panel;
     final boolean center, wide;
+    /** The artwork is the page, and everything stands at its foot. */
+    final boolean foot;
     final JSONObject page;
     private final LinearLayout words;
     private final StageActions actions;
     private final TextView title, status, facts;
     private final TextView label;
+    /** What is known of the game at the foot of its artwork: one quiet line, beside Play or under the name. */
+    private final LinearLayout fact;
+    private final TextView factText;
+    private final View factDot;
+    /** The switch at the end of Play's line, once a page has one. */
+    private HomeStrip strip;
+    private int factX, factY, stripX, stripY;
     private final TextView summary;
     private final WrapRow chips;
     private CharSequence current, name = "";
@@ -63,6 +72,7 @@ final class PluginStage {
         center = "center".equals(page.optString("stage"));
         line = "line".equals(page.optString("stage"));
         panel = page.optBoolean("panel") || line;
+        foot = "foot".equals(page.optString("stage"));
         boolean poster = "cover".equals(page.optString("picture")) || line;
         wide = !center && !poster;
         pictureEdge = "end".equals(page.optString("at")) && wide && "floor".equals(plugin.background.optString("kind"))
@@ -117,12 +127,64 @@ final class PluginStage {
             stage.play().setIconPadding(0);
             stage.art().center();
         } else label = null;
+        if (plugin.artPage) ((com.limelight.ui.GlassButton) stage.play()).setLight();
+        if (foot) {
+            fact = new LinearLayout(plugin);
+            fact.setGravity(Gravity.CENTER_VERTICAL);
+            factDot = new View(plugin);
+            LinearLayout.LayoutParams dot = new LinearLayout.LayoutParams(m.px(8), m.px(8));
+            dot.setMarginEnd(m.px(8));
+            fact.addView(factDot, dot);
+            factText = new TextView(plugin);
+            factText.setTextAppearance(R.style.TextAppearance_Nightjar_Body);
+            factText.setTextColor(facts.getTextColors());
+            factText.setSingleLine(true);
+            factText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            fact.addView(factText);
+            fact.setVisibility(View.GONE);
+            stage.addView(fact);
+            ((LinearLayout.LayoutParams) title.getLayoutParams()).topMargin = 0;
+            stage.art().fillPage();
+        } else {
+            fact = null;
+            factText = null;
+            factDot = null;
+        }
         if (panel) {
             plate = new GradientDrawable();
             plate.setColor(MaterialColors.getColor(stage, R.attr.glassGroupFill));
             plate.setCornerRadius(stage.getResources().getDimension(R.dimen.nj_radius_panel));
             plate.setStroke(m.px(plugin.line), MaterialColors.getColor(stage, R.attr.glassSeparator));
         } else plate = null;
+    }
+
+    /** Whether the picture is behind the words instead of beside them. */
+    boolean ground() {
+        return center || foot;
+    }
+
+    /** The line of facts at the foot of the artwork, with a dot of this colour attribute or 0 for none. */
+    void fact(CharSequence text, int dot) {
+        boolean said = text != null && text.length() > 0;
+        fact.setVisibility(said ? View.VISIBLE : View.GONE);
+        if (!said) return;
+        if (!text.toString().contentEquals(factText.getText())) factText.setText(text);
+        factDot.setVisibility(dot == 0 ? View.GONE : View.VISIBLE);
+        if (dot == 0) return;
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(MaterialColors.getColor(stage, dot, 0));
+        factDot.setBackground(round);
+    }
+
+    /** The switch this stage has at the end of Play's line. The page shows it where it has the room. */
+    HomeStrip strip() {
+        if (strip == null) {
+            strip = HomeStrip.in(stage);
+            strip.setVisibility(View.GONE);
+            stage.addView(strip);
+        }
+        return strip;
     }
 
     void summary(String words) {
@@ -233,6 +295,7 @@ final class PluginStage {
         int start = left + stage.side(width);
         int room = Math.max(1, width - start - right - stage.side(width));
         PluginPlace p = PluginPlace.of(look, detail, room, height, hints, detail ? 1f : PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE);
+        if (foot) return foot(p, width, bar, start, room, height, alone);
         int x = start + p.pad, inner = Math.max(1, room - p.pad * 2), y = bar + p.top + p.pad;
         // What the words, the picture and Play may take of the first screen.
         int screen = height - p.top - p.foot - 2 * p.pad;
@@ -251,6 +314,60 @@ final class PluginStage {
         if (center) stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(end + (alone ? 0 : m.px(68)), EXACTLY));
         return end;
     }
+
+    /** The most a name is wide: it is a column beside the artwork, not a line across all of it. */
+    private static final int WORDS_MOST_DP = 760;
+    /** The least a line of facts needs beside Play. With less it stands under the name. */
+    private static final int FACTS_LEAST_DP = 140;
+
+    /** Everything from the foot of the artwork up: Play never moves, a long name takes some of the artwork. Gives where the games start. */
+    private int foot(PluginPlace p, int width, int bar, int x, int inner, int height, boolean alone) {
+        int end = bar + (alone ? height : p.most), free = makeMeasureSpec(0, UNSPECIFIED);
+        boolean beside = strip != null && strip.getVisibility() != View.GONE;
+        int taken = 0;
+        if (beside) {
+            strip.measure(makeMeasureSpec(inner, View.MeasureSpec.AT_MOST), makeMeasureSpec(m.px(PageMetrics.TOUCH), EXACTLY));
+            // Its last sign ends where the page does.
+            stripX = x + inner + m.px(HomeStrip.ICON_PAD_DP) - strip.getMeasuredWidth();
+            taken = x + inner - stripX + p.gap;
+        }
+        LinearLayout.LayoutParams main = (LinearLayout.LayoutParams) stage.play().getLayoutParams();
+        main.width = p.widePlay ? 0 : LinearLayout.LayoutParams.WRAP_CONTENT;
+        main.weight = p.widePlay ? 1f : 0f;
+        int offer = Math.max(1, inner - taken);
+        stage.fitActions(offer, p.widePlay);
+        int high = actions.getMeasuredHeight();
+        actionsX = wordsX = x;
+        actionsY = end - p.foot - high;
+        stripY = actionsY + (stage.play().getMeasuredHeight() - m.px(PageMetrics.TOUCH)) / 2;
+        int left = offer - actions.getMeasuredWidth() - p.gap, column = Math.min(inner, m.px(WORDS_MOST_DP));
+        boolean said = fact.getVisibility() != View.GONE;
+        boolean factBeside = p.strip != null && p.strip.facts && left >= m.px(FACTS_LEAST_DP);
+        int under = 0;
+        if (said) {
+            fact.measure(makeMeasureSpec(factBeside ? left : column, View.MeasureSpec.AT_MOST), free);
+            factX = factBeside ? x + actions.getMeasuredWidth() + p.gap : x;
+            factY = factBeside ? actionsY + (stage.play().getMeasuredHeight() - fact.getMeasuredHeight()) / 2 : actionsY - p.after - fact.getMeasuredHeight();
+            if (!factBeside) under = fact.getMeasuredHeight() + m.px(4);
+        }
+        int most = Math.max(1, end - bar - p.top - p.foot - high - p.after - under);
+        words(p, column, most, most);
+        wordsY = actionsY - p.after - under - words.getMeasuredHeight();
+        // Very large letters on a low page: the page gets longer instead of running under the bar.
+        int missing = alone ? 0 : Math.max(0, bar - wordsY);
+        wordsY += missing;
+        actionsY += missing;
+        factY += missing;
+        stripY += missing;
+        end += missing;
+        int paper = alone ? end : Math.max(end, phone ? bar + height : PluginPlace.windowHeight(look));
+        stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(paper, EXACTLY));
+        stage.art().words(wordsY, actionsY, end);
+        // A TV's list clips what leaves it: the ring of a cover needs this much of the air over it.
+        return tv ? end - m.px(OVER_COVERS_DP) : end;
+    }
+
+    static final int OVER_COVERS_DP = 12;
 
     /** Words, a round Play and its word in the middle, from {@code top}; gives where they end. */
     private int center(PluginPlace p, int top, int x, int inner, int screen) {
@@ -369,6 +486,10 @@ final class PluginStage {
         if (center) {
             stage.put(stage.art(), 0, 0, width);
             stage.put(label, wordsX, labelY, width);
+        } else if (foot) {
+            stage.put(stage.art(), 0, 0, width);
+            if (fact.getVisibility() != View.GONE) stage.put(fact, factX, factY, width);
+            if (strip != null && strip.getVisibility() != View.GONE) stage.put(strip, stripX, stripY, width);
         } else {
             stage.put(stage.cover(), pictureLeft, pictureTop, width);
             if (pictureEdge != null) {

@@ -27,8 +27,11 @@ impl Launcher {
             .show(ctx, |ui| {
                 ui.set_min_size(bar.size());
                 ui.painter().rect_filled(bar, 0.0, frame::canvas(ctx));
-                let line = Stroke::new(1.0, shade::TINT_SEPARATOR.get());
-                ui.painter().hline(bar.x_range(), bar.top() + 0.5, line);
+                let bare = crate::theme::plugin::art_page();
+                if !bare {
+                    let line = Stroke::new(1.0, shade::TINT_SEPARATOR.get());
+                    ui.painter().hline(bar.x_range(), bar.top() + 0.5, line);
+                }
                 let row = Rect::from_min_max(
                     pos2(bar.left() + safe.left + SIDE, bar.top()),
                     pos2(
@@ -48,7 +51,7 @@ impl Launcher {
                     let top = cell.center().y - height / 2.0;
                     Rect::from_min_size(pos2(cell.center().x - PILL.x / 2.0, top), PILL)
                 };
-                if let Some(n) = places.iter().position(|p| Some(*p) == place) {
+                if let Some(n) = places.iter().position(|p| Some(*p) == place && !bare) {
                     let key = Id::unique(("bottom-mark", places.len()));
                     paint_mark(
                         ui,

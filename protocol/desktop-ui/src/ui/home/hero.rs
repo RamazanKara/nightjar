@@ -20,6 +20,8 @@ pub(in crate::ui) struct Follow {
     pub shown: Option<Hero>,
     /// The first whole cover of the shelf a finger moved last, by its focus key.
     pub swiped: Option<String>,
+    /// The row under a stage at the foot of its artwork shows the favourites.
+    pub favourites: bool,
     /// The player is at a game in this frame.
     here: bool,
 }
@@ -169,10 +171,10 @@ impl Launcher {
     }
 
     fn stage_is_ground(&self) -> bool {
-        self.plugins
-            .look
-            .as_ref()
-            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+        self.plugins.look.as_ref().is_some_and(|look| {
+            look.parts.home.stage == nightjar_policy::plugin::Stage::Center
+                || look.parts.art_is_page()
+        })
     }
 
     /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
@@ -383,6 +385,7 @@ impl Launcher {
         };
         let limit =
             shelves::low_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
+        let choice = self.choice_width(ui, home);
         let placed = Stage {
             id: Id::unique("home-stage"),
             game: Id::unique(("stage", hero.host, hero.app)),
@@ -401,6 +404,9 @@ impl Launcher {
                 cover: self.home_view().size.scale(),
                 dock,
                 details,
+                choice,
+                between: self.walk.cards,
+                one_row: self.one_row(),
                 fit: &|ui, offer| {
                     self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
                         .1
@@ -418,6 +424,9 @@ impl Launcher {
             first,
             commands,
         );
+        if let Some((_, place)) = placed.strip.filter(|(strip, _)| strip.line == 0.0) {
+            self.choice(ui, place, home);
+        }
         self.stage_title(ui, hero, status.as_ref(), &placed);
         #[cfg(test)]
         ui.ctx().data_mut(|d| d.insert_temp(placed_id(), placed));
@@ -514,6 +523,7 @@ impl Launcher {
                 .look
                 .as_ref()
                 .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+            let to_bar = at_play && self.art_is_page();
             let key = if at_play && hidden {
                 Key::ArrowLeft
             } else if at_play {
@@ -524,7 +534,13 @@ impl Launcher {
             if (at_play || at_title) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
             {
                 ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-                self.restore_key = Some(if at_play { "hero-cover" } else { "hero-play" }.into());
+                self.restore_key = Some(if to_bar {
+                    self.over_play(ui.ctx())
+                } else if at_play {
+                    "hero-cover".into()
+                } else {
+                    "hero-play".into()
+                });
             }
         }
         if !main.enabled && self.restore_key.as_deref() == Some("hero-play") {
@@ -571,7 +587,12 @@ impl Launcher {
             }
         }
         let rect = rest.next().expect("the place of Options");
-        let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
+        let tone = if placed.strip.is_some() {
+            Tone::Bare
+        } else {
+            Tone::Quiet
+        };
+        let face = Face::new(Some(Icon::Dots), "", tone, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
         let options = button_in(ui, rect, Id::unique("hero-options"), face, true)

@@ -38,6 +38,11 @@ public final class PluginViews {
         return group || prefs(context, PluginSession.id()).contains(HomeView.KEY_GROUP);
     }
 
+    /** Whether the player chose an order of the games for this look. */
+    static boolean sorted(Context context) {
+        return pending != null || prefs(context, PluginSession.id()).contains(HomeView.KEY_SORT);
+    }
+
     public static void save(Context context, HomeView before, HomeView value) {
         boolean layoutChanged = before.layout != value.layout;
         boolean groupChanged = before.group != value.group;

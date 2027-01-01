@@ -222,6 +222,9 @@ impl Launcher {
                 cover: 1.0,
                 dock: false,
                 details: view.hosts.facts(&facts_key),
+                choice: 0.0,
+                between: 0.0,
+                one_row: false,
                 fit: &|ui, offer| {
                     let problem = problem.is_some();
                     self.game_buttons(ui, host, source, game, &state, problem, monitor, offer)

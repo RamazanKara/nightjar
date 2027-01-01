@@ -9,6 +9,8 @@ const PICKER_PAD: f32 = 18.0;
 const PICKER_GAP: f32 = 9.0;
 const DOT: f32 = 8.0;
 const CHEVRON: f32 = 17.0;
+/// The picker's sides where it has no field.
+pub(super) const BARE_PAD: f32 = 12.0;
 /// How much closer to its edge a chevron stands than words.
 const CHEVRON_INSET: f32 = 4.0;
 /// A PC's name is cut here however much room there is.
@@ -46,6 +48,8 @@ impl Launcher {
         } else {
             let tone = if searching {
                 Tone::Selected
+            } else if crate::theme::plugin::art_page() {
+                Tone::Bare
             } else {
                 Tone::Quiet
             };
@@ -132,6 +136,9 @@ impl Launcher {
     pub(super) fn picker_width(&self, ui: &Ui, view: &View<'_>) -> f32 {
         let name = self.capsule_host(view).map_or("", |h| h.display_name());
         let name = measure(ui, name, semibold(text::CONTROL)).min(NAME_MOST);
+        if crate::theme::plugin::art_page() {
+            return 2.0 * BARE_PAD + DOT + PICKER_GAP + name + 1.0;
+        }
         2.0 * PICKER_PAD - CHEVRON_INSET + DOT + CHEVRON + 2.0 * PICKER_GAP + name
     }
 
@@ -154,10 +161,17 @@ impl Launcher {
             egui::WidgetInfo::labeled(egui::Role::Button, enabled, said)
         });
         let mut out = Vec::new();
-        glass::control(&mut out, &ctx, shown, r);
+        let bare = crate::theme::plugin::art_page();
+        if !bare {
+            glass::control(&mut out, &ctx, shown, r);
+        }
         paint_lift(&mut out, &ctx, shown, r, feel.lift);
         // A picker cut to its dot and chevron stands them closer.
-        let pad = PICKER_PAD.min((rect.width() - DOT - PICKER_GAP - CHEVRON) / 2.0);
+        let pad = if bare {
+            BARE_PAD
+        } else {
+            PICKER_PAD.min((rect.width() - DOT - PICKER_GAP - CHEVRON) / 2.0)
+        };
         let dot = pos2(shown.left() + pad + DOT / 2.0, shown.center().y);
         pc_dot(&mut out, dot, host);
         let chevron = Rect::from_min_size(
@@ -167,9 +181,15 @@ impl Launcher {
             ),
             Vec2::splat(CHEVRON),
         );
-        out.extend(icons::shapes(Icon::Down, chevron, *ON_SURFACE));
+        if !bare {
+            out.extend(icons::shapes(Icon::Down, chevron, *ON_SURFACE));
+        }
         let left = dot.x + DOT / 2.0 + PICKER_GAP;
-        let room = chevron.left() - PICKER_GAP - left;
+        let room = if bare {
+            shown.right() - pad - left
+        } else {
+            chevron.left() - PICKER_GAP - left
+        };
         let mut whole = false;
         if room >= 24.0 {
             let mut job = egui::text::LayoutJob::simple_singleline(
@@ -225,7 +245,11 @@ impl Launcher {
     pub(super) fn split_button(&mut self, ui: &mut Ui, rect: Rect) {
         let on = self.screen == Screen::SplitScreen;
         let said = tr("Split screen");
-        let tone = if on { Tone::Selected } else { Tone::Quiet };
+        let tone = match on {
+            true => Tone::Selected,
+            false if crate::theme::plugin::art_page() => Tone::Bare,
+            false => Tone::Quiet,
+        };
         let face = Face::new(Some(Icon::Split), "", tone, Size::CONTROL).said(said);
         let id = Id::unique("top-split-screen");
         let response = button_in(ui, rect, id, face, true).on_hover_text(said);

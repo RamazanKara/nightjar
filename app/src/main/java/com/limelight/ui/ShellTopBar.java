@@ -20,6 +20,8 @@ public final class ShellTopBar extends ViewGroup {
     private final int markGap, brandEnd, endGap;
     private View mark, name, tabs, search, split, picker;
     private final boolean look;
+    /** On artwork nothing in the bar has a field, and the mark stands for the name. */
+    private final boolean bare;
     /** What Home's split screen button took: a look's other pages leave the name out where Home has no room for both, so the
      *  destinations stand in one place on every page. */
     private static int splitTook;
@@ -28,6 +30,7 @@ public final class ShellTopBar extends ViewGroup {
         super(context, attrs);
         metrics = PageMetrics.of(context);
         look = PluginContext.of(context) != null;
+        bare = look && PluginContext.of(context).artPage;
         markGap = metrics.px(metrics.large ? 10 : 8);
         brandEnd = metrics.px(metrics.large ? 20 : 12);
         endGap = metrics.px(8);
@@ -47,9 +50,27 @@ public final class ShellTopBar extends ViewGroup {
         search = findViewById(R.id.home_search);
         split = findViewById(R.id.home_split);
         picker = findViewById(R.id.home_pc);
+        if (bare) bare(search, split, picker);
         if (!metrics.large) return;
         mark.getLayoutParams().width = mark.getLayoutParams().height = metrics.px(30);
         ((android.widget.TextView) name).setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19);
+    }
+
+    /** What of a control without a field stands past its sign or its word: with it the sign ends where the page does. */
+    static final int PICKER_PAD_DP = 12, ICON_PAD_DP = 13;
+
+    /** Takes the fields of the controls that stand right on artwork, and the sign behind the PC's name. */
+    static void bare(View... controls) {
+        for (View control : controls) {
+            if (!(control instanceof GlassSurface)) continue;
+            ((GlassSurface) control).setPlain(true);
+            if (control.getId() != R.id.home_pc) continue;
+            ViewGroup line = (ViewGroup) ((ViewGroup) control).getChildAt(0);
+            int pad = Math.round(PICKER_PAD_DP * control.getResources().getDisplayMetrics().density);
+            line.setPaddingRelative(pad, 0, pad, 0);
+            line.getChildAt(line.getChildCount() - 1).setVisibility(GONE);
+            ((MarginLayoutParams) line.findViewById(R.id.home_pc_name).getLayoutParams()).setMarginEnd(0);
+        }
     }
 
     /** The page's side margin; a window wider than the page centres it. */
@@ -97,7 +118,7 @@ public final class ShellTopBar extends ViewGroup {
         int end = (find > 0 ? find + endGap : 0) + (two > 0 ? two + endGap : 0) + (pc > 0 ? endGap : 0);
         if (two > 0) splitTook = two + endGap;
         int elsewhere = look && two == 0 ? splitTook : 0;
-        boolean showName = marks + word + places + end + pc + elsewhere <= room;
+        boolean showName = !bare && marks + word + places + end + pc + elsewhere <= room;
         boolean showMark = showName || marks + places + end + Math.min(pc, metrics.px(PICKER_LEAST)) + elsewhere <= room;
         if (foldTo > 0) {
             int before = foldFrom - Math.max(getPaddingLeft(), getPaddingRight()) - side - endGap;
@@ -132,6 +153,7 @@ public final class ShellTopBar extends ViewGroup {
         else at = -((com.limelight.ui.GlassTabs) findViewById(R.id.shell_bar_items)).wordInset();
         place(tabs, at, width, side, rtl);
         int end = inner - 2 * side;
+        if (bare) end += metrics.px(picker.getVisibility() != GONE ? PICKER_PAD_DP : ICON_PAD_DP);
         if (picker.getVisibility() != GONE) {
             end -= picker.getMeasuredWidth();
             place(picker, end, width, side, rtl);

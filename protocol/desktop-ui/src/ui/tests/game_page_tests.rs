@@ -1136,7 +1136,7 @@ fn a_covers_dots_sit_clear_of_its_logotype_and_its_running_dot() {
         "in the corner: {dots:?}"
     );
     let mut shapes = Vec::new();
-    crate::ui::covers::running_dot(&mut shapes, cover);
+    crate::ui::covers::running_dot(&mut shapes, cover, true);
     let status = shapes
         .iter()
         .map(egui::Shape::visual_bounding_rect)

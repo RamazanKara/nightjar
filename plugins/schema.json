@@ -108,7 +108,7 @@
       "description": "The large game area and rows on the home screen.",
       "type": "object",
       "properties": {
-        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text, line for a compact heading or, on Home, foot for artwork as the whole page with one row of games.", "enum": ["side", "center", "beside", "line", "foot"]},
         "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
         "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
         "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
@@ -133,7 +133,7 @@
       "description": "The large game area and information below it on the game page.",
       "type": "object",
       "properties": {
-        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text, line for a compact heading or, on Home, foot for artwork as the whole page with one row of games.", "enum": ["side", "center", "beside", "line", "foot"]},
         "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
         "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
         "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
@@ -278,7 +278,7 @@
       "description": "The large game area and rows on the home screen.",
       "type": "object",
       "properties": {
-        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text, line for a compact heading or, on Home, foot for artwork as the whole page with one row of games.", "enum": ["side", "center", "beside", "line", "foot"]},
         "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
         "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
         "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},
@@ -307,7 +307,7 @@
       "description": "The large game area and information below it on the game page.",
       "type": "object",
       "properties": {
-        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text or line for a compact heading.", "enum": ["side", "center", "beside", "line"]},
+        "stage": {"description": "Use side for text over a picture, center for a large central Play button, beside for art next to text, line for a compact heading or, on Home, foot for artwork as the whole page with one row of games.", "enum": ["side", "center", "beside", "line", "foot"]},
         "picture": {"description": "Show a landscape image, portrait cover or square crop.", "enum": ["wide", "cover", "square"]},
         "at": {"description": "Put the picture at the start or end of the row in reading order.", "enum": ["start", "end"]},
         "panel": {"description": "Set to true for a separate panel behind the featured game.", "type": "boolean"},

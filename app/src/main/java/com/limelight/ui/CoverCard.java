@@ -29,6 +29,11 @@ public class CoverCard extends LinearLayout {
     private final FocusRing focusRing;
     private final RectF rect = new RectF();
     private final Path softClip = new Path();
+    /** The page names this card's game: a thin ring while the card has no focus. */
+    private boolean named;
+    /** The game runs, and no words under the cover say so. */
+    private boolean running;
+    private Paint mark;
 
     public CoverCard(Context context) {
         this(context, null);
@@ -63,6 +68,18 @@ public class CoverCard extends LinearLayout {
             }
         });
         frame.setClipToOutline(true);
+    }
+
+    public void setMarks(boolean named, boolean running) {
+        if (this.named == named && this.running == running) return;
+        this.named = named;
+        this.running = running;
+        if (mark == null) mark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        invalidate();
+    }
+
+    public void setNamed(boolean named) {
+        setMarks(named, running);
     }
 
     @Override
@@ -145,6 +162,31 @@ public class CoverCard extends LinearLayout {
         float half = rim.getStrokeWidth() / 2f;
         rect.set(l + half, t + half, r - half, b - half);
         canvas.drawRoundRect(rect, radius - half, radius - half, rim);
+        if (running) drawRunning(canvas, l, t, b);
         if (showsFocus()) focusRing.drawRing(canvas, l, t, r, b, radius);
+        else if (named) {
+            float wide = NAMED_DP * getResources().getDisplayMetrics().density;
+            mark.setStyle(Paint.Style.STROKE);
+            mark.setStrokeWidth(wide);
+            mark.setColor(MaterialColors.getColor(getContext(), R.attr.glassRing, 0));
+            rect.set(l + wide / 2f, t + wide / 2f, r - wide / 2f, b - wide / 2f);
+            canvas.drawRoundRect(rect, radius - wide / 2f, radius - wide / 2f, mark);
+        }
     }
+
+    private static final float NAMED_DP = 2f, DOT_DP = 9f, DISC_DP = 18f, DOT_IN_DP = 7f;
+
+    /** A green dot on a dark disc in the cover's start corner: at its foot, and on a tile over the name that stands there. */
+    private void drawRunning(Canvas canvas, float l, float t, float b) {
+        float density = getResources().getDisplayMetrics().density, half = DISC_DP / 2f * density, in = DOT_IN_DP * density + half;
+        View tile = findViewById(R.id.console_cover_text);
+        float x = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? frame.getRight() - in : l + in;
+        float y = tile != null && tile.getVisibility() == VISIBLE ? t + in : b - in;
+        mark.setStyle(Paint.Style.FILL);
+        mark.setColor(0xB8000000);
+        canvas.drawCircle(x, y, half, mark);
+        // The disc is dark in every look, so by day too the dot has the night's light green.
+        mark.setColor(getResources().getColor(R.color.nj_color_ok, getContext().getTheme()));
+        canvas.drawCircle(x, y, DOT_DP / 2f * density, mark);
+        }
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which games Home's one row holds and in what order, for a look whose page is a game's artwork: All games or Favourites, every game on
+     a page of its own, and View. At the end of Play's line, or on a narrow page over the covers. HomeStrip fills it. -->
+<com.limelight.console.HomeStrip xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/home_strip" android:layout_width="match_parent" android:layout_height="@dimen/touch_target"
+    android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false"
+    android:clipChildren="false" android:clipToPadding="false">
+    <com.limelight.ui.ChoiceWord android:id="@+id/home_all" style="@style/Widget.Nightjar.ChoiceWord"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/console_all_games_title" />
+    <com.limelight.ui.ChoiceWord android:id="@+id/home_favourites" style="@style/Widget.Nightjar.ChoiceWord"
+        android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/console_section_favourites" />
+    <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+    <com.limelight.ui.GlassIconButton android:id="@+id/home_everything" android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
+        android:src="@drawable/ic_glass_grid" android:padding="13dp" android:scaleType="fitCenter"
+        android:contentDescription="@string/console_all_games_title" />
+    <com.limelight.ui.GlassIconButton android:id="@+id/console_view" android:layout_width="@dimen/touch_target" android:layout_height="@dimen/touch_target"
+        android:src="@drawable/ic_tune" android:padding="13dp" android:scaleType="fitCenter"
+        android:contentDescription="@string/home_view" />
+</com.limelight.console.HomeStrip>

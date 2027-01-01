@@ -9,6 +9,10 @@ use crate::ui::chrome::Place;
 pub(in crate::ui) struct Walk {
     /// The stage stands over the first row, with nothing else between them.
     pub(super) staged: bool,
+    /// How high what stands between them is: a PC to pair, the first steps, a tip.
+    pub(super) cards: f32,
+    /// What stands right over the first row instead of Play, by its focus key.
+    pub(super) over: Option<String>,
     /// A row was drawn in this frame, so the next is not the one under the stage.
     pub(super) led: bool,
     /// The game the player left for the stage, by its focus key.
@@ -93,7 +97,7 @@ impl Launcher {
     }
 
     /// Takes the arrow: the focus goes to `next`, or stays.
-    fn walk(&mut self, ui: &Ui, arrow: Key, next: Option<String>) {
+    pub(super) fn walk(&mut self, ui: &Ui, arrow: Key, next: Option<String>) {
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, arrow));
         ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
         if next.is_some() {
@@ -122,6 +126,10 @@ impl Launcher {
             Key::ArrowRight if shelf => Some(key(at + 1)),
             Key::ArrowUp if line.leads && self.walk.staged && at < line.columns => {
                 self.walk.came = Some(key(at));
+                if let Some(over) = self.walk.over.clone() {
+                    self.walk(ui, arrow, Some(over));
+                    return;
+                }
                 let from = ui
                     .memory(|m| m.focused())
                     .and_then(|id| ui.ctx().read_response(id))

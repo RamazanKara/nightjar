@@ -15,7 +15,24 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class PluginPlace {
-    enum Order { ABOVE, UNDER, BESIDE, LINE, CENTER }
+    enum Order { ABOVE, UNDER, BESIDE, LINE, CENTER, FOOT }
+
+    /** The one row of covers under a stage at the foot of its artwork, in pixels. */
+    static final class Strip {
+        /** A cover's side, how high all rows are with the air under them, and the line of the switch over them: 0 beside Play. */
+        final int cover, height, line;
+        final int lines;
+        /** What is known of the game stands beside Play, else under its name. */
+        final boolean facts;
+
+        private Strip(JSONObject strip, PageMetrics m) throws JSONException {
+            cover = (int) Math.floor(strip.getDouble("cover") * unit(m) + .02);
+            height = px(m, strip.getDouble("height"));
+            line = px(m, strip.getDouble("line"));
+            lines = strip.getInt("lines");
+            facts = strip.getBoolean("facts");
+        }
+    }
 
     /** What the room holds: half open, the stage and the games have a half each. */
     enum Part { WHOLE, STAGE, GAMES }
@@ -34,6 +51,8 @@ final class PluginPlace {
     final int columns, shelf;
     /** Lines for the words under a cover. */
     final int names;
+    /** Only where the artwork is the page. */
+    final Strip strip;
 
     /** A page asks again with every layout, with the same few sizes. */
     private static final LruCache<String, PluginPlace> KNOWN = new LruCache<>(24);
@@ -59,6 +78,8 @@ final class PluginPlace {
         widePlay = place.getBoolean("wide_play");
         below = place.getBoolean("below");
         dock = place.getBoolean("dock");
+        JSONObject row = place.optJSONObject("strip");
+        strip = row == null ? null : new Strip(row, m);
         JSONObject cells = place.getJSONObject("cells");
         columns = cells.getInt("columns");
         names = cells.getInt("names");

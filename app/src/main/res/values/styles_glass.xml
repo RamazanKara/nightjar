@@ -31,6 +31,15 @@
     <style name="Widget.Nightjar.Glass.Link" parent="Widget.Nightjar.Glass.Control">
         <item name="glassLink">true</item>
     </style>
+    <!-- One of a few words in a row, the chosen one over a line. -->
+    <style name="Widget.Nightjar.ChoiceWord" parent="Widget.Nightjar.Glass.Link">
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
     <!-- Left and right stand beside start and end: without android:supportsRtl the ones Material's button brings would win. -->
     <style name="Widget.Nightjar.Glass.Control" parent="Widget.Material3.Button">
         <item name="android:minHeight">@dimen/touch_target</item>

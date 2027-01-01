@@ -9,6 +9,7 @@ use egui::TextureHandle;
 
 mod hero;
 mod shelves;
+mod strip;
 pub mod tip;
 pub mod tip_flow;
 mod walk;
@@ -369,6 +370,13 @@ impl Launcher {
         }
         let more_below = self.tip_card(ui, view, commands);
         let cards = cards..=ui.cursor().top();
+        let taken = cards.end() - cards.start();
+        if self.art_is_page() && (taken - self.walk.cards).abs() > 0.5 {
+            // The stage leaves them their place from its next picture on.
+            ui.ctx()
+                .request_discard("the cards under the stage changed their height");
+        }
+        self.walk.cards = taken;
         let on_card = ["pairing-banner", "setup-card-dismiss"]
             .into_iter()
             .chain(tip::KEYS)
@@ -489,6 +497,11 @@ impl Launcher {
                 }
             })
             .collect();
+        self.walk.over = self.over_row(&ctx, data);
+        if self.art_is_page() {
+            self.art_page_rows(ui, view, sources, data, rows, &starred, first, commands);
+            return;
+        }
         if combine && !recipe.contains(&Row::Favourites) {
             for item in starred.drain(..) {
                 if !recent.iter().any(|r| r.game == item.game) {
@@ -653,7 +666,11 @@ impl Launcher {
         let id = Id::unique(("shelf", heading.key));
         let (name, leads) = (heading.key, self.leads());
         self.walk_heading(ui, name, heading.view, leads);
-        self.shelf_heading(ui, heading, gap);
+        let strip = self.strip(ui.ctx());
+        let named = !heading.name.is_empty();
+        if named {
+            self.shelf_heading(ui, heading, gap);
+        }
         let list = self.plugins.look.is_some()
             && self.home_layout() == HomeLayout::List
             && items.first().is_some_and(|item| item.star.is_some());
@@ -668,10 +685,21 @@ impl Launcher {
             },
         };
         self.walk_games(ui, &line, |n| items[n].key.clone());
-        let top = ui.cursor().top() - shelves::HEAD_H;
-        let width = self.shelf_cover(ui.ctx());
-        let caption = Caption::for_row(items.iter().map(|item| item.badge), width);
-        let size = vec2(width, cover_height(width) + caption.height());
+        let top = ui.cursor().top() - if named { shelves::HEAD_H } else { 0.0 };
+        let (width, caption) = match strip.filter(|_| !list) {
+            Some(strip) => (strip.cover, Caption::NONE),
+            None => {
+                let width = self.shelf_cover(ui.ctx());
+                let caption = Caption::for_row(items.iter().map(|item| item.badge), width);
+                (width, caption)
+            }
+        };
+        let high = caption.cover(width);
+        let size = vec2(width, high + caption.height());
+        let lines = match strip {
+            Some(strip) if !named => usize::from(strip.lines.max(1)),
+            _ => 1,
+        };
         let wants_first = std::mem::take(first);
         let mut pinned = Vec::new();
         for key in [&self.restore_key, &self.walk.sent, &self.focused_key]
@@ -722,14 +750,26 @@ impl Launcher {
                 );
             });
         } else {
-            let gap = self.shelf_gap(ui, width);
-            let (row, whole) =
-                shelves::row_of_covers(ui, id, items.len(), size, gap, &pinned, |ui, n| {
+            let gap = if strip.is_some() {
+                shelves::gap()
+            } else {
+                self.shelf_gap(ui, width)
+            };
+            let (row, whole) = shelves::row_of_covers(
+                ui,
+                id,
+                items.len(),
+                size,
+                gap,
+                (high, lines),
+                &pinned,
+                |ui, n| {
                     let takes = wants_first && n == 0;
                     if self.game_cover(ui, view, &items[n], caption, width, takes, commands) {
                         unstarred = Some(n);
                     }
-                });
+                },
+            );
             // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at.
             let swiped = id.with("whole");
             let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(swiped, whole), whole));
@@ -745,7 +785,7 @@ impl Launcher {
                 console::neighbour(items.len(), n).map(|near| items[near].key.clone());
             self.focus_screen = true;
         }
-        frame::ends_in_names(ui.ctx(), !list);
+        frame::ends_in_names(ui.ctx(), !list && strip.is_none());
     }
 
     /// A part of the library: a shelf, or with the player's own layout a grid or a list of all of it.
@@ -934,7 +974,14 @@ impl Launcher {
         }
         self.focus_card(&response, &item.key, &item.game, first);
         self.follow(&response, &item.key, item.host, item.app, item.title);
-        let image = Rect::from_min_size(response.rect.min, vec2(width, cover_height(width)));
+        let image = Rect::from_min_size(response.rect.min, vec2(width, caption.cover(width)));
+        if caption.lines == 0 && !list && !response.has_focus() && self.is_named(item) {
+            let r = f32::from(crate::theme::plugin::active().map_or(0, |look| look.shape.cover));
+            let mut ring = Vec::new();
+            let ink = *ON_SURFACE;
+            glass::rim(&mut ring, ui.ctx(), image, r, 2.0, &|_| ink);
+            ui.painter().extend(ring);
+        }
         let dots = if list {
             None
         } else {

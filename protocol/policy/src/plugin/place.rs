@@ -67,6 +67,24 @@ pub enum Order {
     Line,
     /// Words, Play and its label in the middle.
     Center,
+    /// Words over Play at the foot of the artwork, which is the whole page.
+    Foot,
+}
+
+/// The one row of games under a stage at the foot of its artwork.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Strip {
+    /// A cover's side: they are square and have no names under them, for the page names the game the player is at.
+    pub cover: f32,
+    /// How many rows lie over each other: one, and in a half of a folded screen as many as it holds.
+    pub lines: u8,
+    /// What the covers take of the page, with the air under them.
+    pub height: f32,
+    /// How high the line of All games, Favourites and the order of the games is, right over the covers. At 0 they stand at the
+    /// end of Play's line.
+    pub line: f32,
+    /// What is known of the game stands beside Play. Else it is under the name.
+    pub facts: bool,
 }
 
 /// One column grid for a page: grids, shelves and results use the same columns.
@@ -114,6 +132,8 @@ pub struct Place {
     pub below: bool,
     /// Where the destinations are at the foot, Home's stage stands right over them, near the thumbs, and the games over it.
     pub dock: bool,
+    /// Only where the artwork is the page.
+    pub strip: Option<Strip>,
     pub cells: Cells,
 }
 
@@ -323,9 +343,125 @@ fn columns_near(page: &Page, room: &Room, cells: &Cells, width: f32) -> Option<f
     }
 }
 
+/// The line of All games, Favourites and the order, where the page is too narrow for it beside Play.
+pub const SWITCH: f32 = 48.0;
+
+/// One row of small covers, and what the page needs over it.
+fn strip(room: &Room, gap: f32) -> Strip {
+    let (narrow, text) = (room.narrow(), room.text.max(1.0));
+    let beside = room.width >= 640.0 + 300.0 * (text - 1.0) && room.part == Part::Whole;
+    let facts = room.part != Part::Games && room.width >= 800.0 + 300.0 * (text - 1.0);
+    let air = if room.tv {
+        10.0
+    } else {
+        16.0_f32.max(room.hints)
+    };
+    let near = room.cover
+        * if room.tv {
+            96.0
+        } else if room.low() {
+            88.0
+        } else if narrow {
+            104.0
+        } else {
+            (room.height * 0.145).clamp(112.0, 168.0)
+        };
+    if room.part == Part::Games {
+        // Half a screen of games: as many rows as it holds, as large as fills it.
+        let free = room.height - SWITCH - air + gap;
+        let lines = (free / (near + gap)).floor().clamp(1.0, 6.0);
+        let cover = (free / lines - gap).clamp(64.0, near * 1.4).floor();
+        return Strip {
+            cover,
+            lines: lines as u8,
+            height: lines * (cover + gap) - gap + air,
+            line: SWITCH,
+            facts,
+        };
+    }
+    // The name, Play and what stands between them stay on the first screen with some of the artwork over them.
+    let words = 40.0 * text
+        + 76.0
+        + if beside { 0.0 } else { SWITCH }
+        + if facts { 0.0 } else { 24.0 * text };
+    let most = (room.height - words - if room.low() { 24.0 } else { 120.0 }).max(64.0);
+    let near = near.min(most);
+    // A row that ends in the middle of a cover says that it goes on. With the width for it the last whole one ends where the page does.
+    let count = ((room.width + gap) / (near + gap)).round().max(2.0);
+    let shown = if narrow {
+        count.min(((room.width + gap) / (near + gap)).floor().max(2.0)) + 0.4
+    } else {
+        count
+    };
+    let cover = ((room.width + gap) / shown - gap).min(most).floor();
+    Strip {
+        cover,
+        lines: 1,
+        height: cover + air,
+        line: if beside || room.alone() { 0.0 } else { SWITCH },
+        facts,
+    }
+}
+
+/// A stage at the foot of its artwork: everything that is pressed is in the lower part of the page.
+fn foot(page: &Page, room: &Room, cells: Cells) -> Place {
+    let strip = strip(room, room.gap);
+    let (narrow, low) = (room.narrow(), room.low());
+    let under = if room.alone() {
+        0.0
+    } else if page.library == Library::Rows {
+        strip.line + strip.height
+    } else {
+        // The first games of a grid or a list, which goes on below.
+        strip.line + cells.row.min(room.height * 0.4)
+    };
+    let gap = if room.tv {
+        22.0
+    } else if low {
+        14.0
+    } else {
+        20.0
+    };
+    let most = (room.height - under).max(1.0);
+    Place {
+        order: Order::Foot,
+        picture: [0.0; 2],
+        grown: [0.0; 2],
+        least: 0.0,
+        most,
+        fill: most,
+        top: if low { 4.0 } else { 16.0 },
+        pad: 0.0,
+        gap,
+        after: if low { 12.0 } else { 18.0 },
+        // The covers stand a little closer to their own line than to Play.
+        foot: if room.alone() {
+            20.0
+        } else if strip.line > 0.0 {
+            8.0
+        } else {
+            gap
+        },
+        title: match () {
+            () if room.tv => [40.0, 30.0],
+            () if low || narrow => [30.0, 24.0],
+            () => [40.0, 30.0],
+        },
+        play: 52.0,
+        wide_play: narrow,
+        below: false,
+        dock: false,
+        strip: Some(strip),
+        cells,
+    }
+}
+
 pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     let room = &room.sane();
     let cells = cells(page, spacing, room);
+    if page.stage == Stage::Foot {
+        return foot(page, room, cells);
+    }
     let low = room.low();
     // A half to itself is too much for one line: there it shows the cover as the others do.
     let line = page.stage == Stage::Line && !room.alone();
@@ -532,6 +668,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         wide_play: matches!(order, Order::Above | Order::Under) && room.narrow(),
         below: center && !room.tv && most >= 360.0,
         dock: line && !room.game && !room.tv && room.part == Part::Whole && room.height >= 480.0,
+        strip: None,
         cells,
     }
 }

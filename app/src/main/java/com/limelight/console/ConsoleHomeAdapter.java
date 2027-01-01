@@ -90,6 +90,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     /** A row of cards, or the stage over them. */
     private static final int ROW = 0;
     private static final int STAGE = 1;
+    /** The one row of small covers under a stage whose artwork is the page. */
+    private static final int STRIP = 2;
     /** From the names under one shelf's covers to the next heading's target, in dp. */
     static final int BETWEEN_SHELVES_DP = 20;
 
@@ -166,12 +168,23 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private HomeStage apart;
     private int rowHeight;
     private Function<View, View> aboveFirst;
+    private final boolean artPage;
+    /** Where that row has its places, once the page knows its room, and how many covers are on the page at once. */
+    private PluginPlace.Strip strip;
+    private int fits = Integer.MAX_VALUE;
+    /** The switch at the end of Play's line; a narrow page has it in the row. */
+    private HomeStrip stageStrip;
+    private HomeModel model;
+    /** A TV's stage, which stands over the list, turns to the row's first game. */
+    private java.util.function.Consumer<ShelfAdapter.Item> onChosen;
 
     ConsoleHomeAdapter(Context context, CoverLoaders covers, Function<String, ComputerDetails> hosts, Listener listener) {
         env = new ShelfAdapter.Env(context, covers, hosts, listener);
         turns = HomeHero.follows(context);
         if (turns) env.rest = this::turn;
         this.listener = listener;
+        com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(context);
+        artPage = look != null && look.artPage;
         metrics = PageMetrics.of(context);
         env.focus = (shelf, item, card) -> {
             remembered.put(shelf, item.key);
@@ -264,6 +277,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         heroKey = game.key;
         if (hasStageRow()) shelves.set(0, front());
         if (stage != null) stage.show(game, true, true);
+        named(game.key);
     }
 
     /** The stage starts with this game again, if it is still one to continue. */
@@ -307,6 +321,111 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         setCardWidth(metrics.px(metrics.cover * scale) + 2 * inset, 1, 0);
     }
 
+    /** Whether the page's games are one row that ends it. The player can choose groups instead, which go on below. */
+    boolean oneRow() {
+        return artPage && group == HomeView.Group.NONE;
+    }
+
+    /** The places of that row, and how many covers are in sight at once. */
+    void setStrip(PluginPlace.Strip strip, int fits) {
+        boolean anew = this.strip == null || this.strip.cover != strip.cover || this.strip.lines != strip.lines
+                || this.strip.line != strip.line || this.strip.height != strip.height;
+        this.strip = strip;
+        this.fits = fits;
+        env.cardWidthPx = strip.cover + 2 * env.context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+        env.coverHeightPx = strip.cover;
+        env.widerCards = 0;
+        if (anew) notifyDataSetChanged();
+        bindStageStrip();
+    }
+
+    /** The switch of the stage, which can stand outside of the list. */
+    void setStageStrip(HomeStrip view) {
+        stageStrip = view;
+        bindStageStrip();
+    }
+
+    void setOnChosen(java.util.function.Consumer<ShelfAdapter.Item> chosen) {
+        onChosen = chosen;
+    }
+
+    private void bindStageStrip() {
+        if (stageStrip == null) return;
+        boolean here = oneRow() && strip != null && strip.line == 0 && model != null && !model.library.isEmpty();
+        if (here) bind(stageStrip);
+        stageStrip.show(here);
+    }
+
+    private boolean onFavourites() {
+        return HomeStrip.favourites() && model != null && !model.favourites.isEmpty();
+    }
+
+    private void bind(HomeStrip view) {
+        view.bind(model != null && !model.favourites.isEmpty(), onFavourites(), model != null && model.library.size() > fits, new HomeStrip.Actions() {
+            @Override public void choose(boolean favourites) {
+                if (favourites == onFavourites()) return;
+                HomeStrip.choose(favourites);
+                // The page turns to the first game of the row that comes.
+                heroKey = null;
+                scrolled.clear();
+                submit(model);
+                Cursor first = firstCard();
+                if (onChosen != null && first != null) onChosen.accept(itemAt(first));
+            }
+
+            @Override public void everything() {
+                listener.onAllGames(HomeModel.FILTER_ALL);
+            }
+
+            @Override public void view(View button) {
+                listener.onView(button);
+            }
+        });
+    }
+
+    /** The switch where the page shows it, or null. */
+    HomeStrip shownStrip() {
+        if (stageStrip != null && stageStrip.isShown()) return stageStrip;
+        for (ShelfHolder holder : attached) if (holder.strip != null && holder.strip.isShown()) return holder.strip;
+        return null;
+    }
+
+    /** The cover of the game the page names gets its mark. */
+    void named(String key) {
+        if (!artPage || java.util.Objects.equals(env.named, key)) return;
+        env.named = key;
+        for (ShelfHolder holder : attached) if (holder.strip != null) holder.mark();
+    }
+
+    /** The cover over or under {@code card} where the row has several lines, or null. */
+    View inColumn(View card, boolean up) {
+        for (ShelfHolder holder : attached) {
+            if (holder.strip == null || strip == null || strip.lines < 2) continue;
+            int at = holder.cards.getChildAdapterPosition(card), line = at % strip.lines + (up ? -1 : 1);
+            if (at < 0 || line < 0 || line >= strip.lines) return null;
+            RecyclerView.ViewHolder next = holder.cards.findViewHolderForAdapterPosition(at + (up ? -1 : 1));
+            return next == null ? null : next.itemView;
+        }
+        return null;
+    }
+
+    /** The card of the game the page names, else the row's first. */
+    Cursor namedCard() {
+        Cursor at = env.named == null ? null : positionOfKey(env.named);
+        return at != null ? at : firstCard();
+    }
+
+    /** What the row shows: the favourites, or every game, those that run first. */
+    private List<HomeModel.GameCard> oneRowOf(HomeModel model) {
+        if (onFavourites()) return model.favourites;
+        List<HomeModel.GameCard> running = new ArrayList<>(), rest = new ArrayList<>();
+        for (HomeModel.GameCard card : model.library) {
+            if (!card.notAdded()) (card.badge == HomeModel.Badge.RUNNING ? running : rest).add(card);
+        }
+        running.addAll(rest);
+        return running;
+    }
+
     /** A cover with its own space on both sides; its height follows. */
     void setCardWidth(int px, int nameLines, int widerCards) {
         if (nameLines != env.nameLines || widerCards != env.widerCards) {
@@ -345,8 +464,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     void submit(HomeModel model) {
         for (ShelfHolder holder : attached) saveScroll(holder);
+        this.model = model;
         shelves.clear();
-        hero = HomeHero.pick(model, group);
+        List<HomeModel.GameCard> row = oneRow() ? oneRowOf(model) : java.util.Collections.emptyList();
+        env.bare = !row.isEmpty();
+        hero = env.bare ? new HomeHero(row, HomeHero.Source.LIBRARY) : HomeHero.pick(model, group);
         if (hero != null) {
             String key = hero.shownAfterRefresh(heroKey, heroLead);
             if (turns) hero.turn(HomeHero.find(model, key));
@@ -355,6 +477,16 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             if (hasStageRow()) shelves.add(front());
         }
         showApart(false);
+        bindStageStrip();
+        if (env.bare) {
+            if (withStage) env.named = heroKey;
+            Shelf games = new Shelf(onFavourites() ? "shelf:favourites" : HomeModel.LIBRARY_ROW,
+                    env.context.getString(onFavourites() ? R.string.console_section_favourites : R.string.console_all_games_title), items(row));
+            games.type = STRIP;
+            shelves.add(games);
+            notifyDataSetChanged();
+            return;
+        }
         com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(env.context);
         if (plugin != null && !PluginViews.grouped(env.context)) {
             org.json.JSONArray order = plugin.home.optJSONArray("rows");
@@ -483,7 +615,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         Cursor anywhere = null;
         for (int row = 0; row < shelves.size(); row++) {
             List<ShelfAdapter.Item> items = shelves.get(row).items;
-            if (shelves.get(row).type != ROW) continue;
+            if (shelves.get(row).type == STAGE) continue;
             for (int card = 0; card < items.size(); card++) {
                 HomeModel.GameCard game = items.get(card).game;
                 if (game != null && game.badge == HomeModel.Badge.RUNNING) {
@@ -663,7 +795,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     @Override
     public int getItemViewType(int position) {
-        return shelves.get(position).type;
+        int type = shelves.get(position).type;
+        // Rows over each other have another layout than one.
+        return type == STRIP && strip != null ? STRIP + strip.lines - 1 : type;
     }
 
     @Override
@@ -685,9 +819,10 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             view.setId(R.id.home_stage);
             view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             place(view);
+            if (artPage) setStageStrip(view.plugin.strip());
             return new ShelfHolder(view, new HomeStage(view, listener, () -> env.covers, env.hosts));
         }
-        return new ShelfHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.console_shelf, parent, false));
+        return new ShelfHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.console_shelf, parent, false), type >= STRIP);
     }
 
     @Override
@@ -708,10 +843,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         if (moved) saveScroll(holder);
         holder.key = shelf.key;
         holder.itemView.setMinimumHeight(rowHeight);
+        if (holder.strip != null) holder.place();
         holder.title.setText(shelf.title);
         holder.cards.setContentDescription(shelf.title);
         holder.adapter.setItems(shelf.key, shelf.items);
-        holder.bindHead(shelf, position == 0 || shelves.get(position - 1).type == STAGE);
+        if (holder.strip == null) holder.bindHead(shelf, position == 0 || shelves.get(position - 1).type == STAGE);
         if (!moved) return;
         int[] at = scrolled.get(shelf.key);
         if (at != null && at[0] < shelf.items.size()) holder.layout.scrollToPositionWithOffset(at[0], at[1]);
@@ -752,7 +888,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         final TextView title;
         final RecyclerView cards;
         final ShelfAdapter adapter;
-        final ShelfLayoutManager layout;
+        final LinearLayoutManager layout;
+        /** The switch over the covers; null in an ordinary shelf. */
+        final HomeStrip strip;
         final TextView count;
         final View more;
         final View head;
@@ -769,10 +907,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             count = null;
             more = null;
             head = null;
+            strip = null;
             this.view = null;
         }
 
-        ShelfHolder(View row) {
+        ShelfHolder(View row, boolean oneRow) {
             super(row);
             stage = null;
             title = row.findViewById(R.id.shelf_title);
@@ -787,8 +926,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             // Moving down into a shelf announces it by its name.
             title.setLabelFor(R.id.shelf_cards);
             adapter = new ShelfAdapter(env);
-            layout = new ShelfLayoutManager(row.getContext(), LinearLayoutManager.HORIZONTAL,
-                    () -> isFastTravel() || Motion.reduced(row.getContext()));
+            layout = oneRow && ConsoleHomeAdapter.this.strip != null && ConsoleHomeAdapter.this.strip.lines > 1
+                    ? new androidx.recyclerview.widget.GridLayoutManager(row.getContext(), ConsoleHomeAdapter.this.strip.lines, LinearLayoutManager.HORIZONTAL, false)
+                    : new ShelfLayoutManager(row.getContext(), LinearLayoutManager.HORIZONTAL, () -> isFastTravel() || Motion.reduced(row.getContext()));
             layout.setRecycleChildrenOnDetach(true);
             layout.setItemPrefetchEnabled(true);
             cards.setLayoutManager(layout);
@@ -806,6 +946,36 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
             if (turns) cards.addOnScrollListener(new Swiped());
+            strip = oneRow ? HomeStrip.in((ViewGroup) row) : null;
+            if (strip == null) return;
+            strip.fill(metrics);
+            ((ViewGroup) row).addView(strip, 0);
+            line.setVisibility(View.GONE);
+            row.setPadding(0, 0, 0, 0);
+        }
+
+        /** The one row of an artwork page: the switch over it where Play's line has no room for it, and as many lines as half a screen holds. */
+        void place() {
+            PluginPlace.Strip at = ConsoleHomeAdapter.this.strip;
+            boolean own = at != null && at.line > 0;
+            strip.show(own);
+            if (own) bind(strip);
+            itemView.setPadding(0, television ? metrics.px(PluginStage.OVER_COVERS_DP) : 0, 0, 0);
+            if (at == null) return;
+            int gap = 2 * itemView.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+            int high = at.lines > 1 ? at.lines * (at.cover + gap) : ViewGroup.LayoutParams.WRAP_CONTENT;
+            if (cards.getLayoutParams().height == high) return;
+            cards.getLayoutParams().height = high;
+            cards.requestLayout();
+        }
+
+        /** The covers in sight say again which of them the page names. */
+        void mark() {
+            for (int i = 0; i < cards.getChildCount(); i++) {
+                View card = cards.getChildAt(i);
+                ShelfAdapter.Item item = adapter.itemAt(cards.getChildAdapterPosition(card));
+                if (item != null && card instanceof com.limelight.ui.CoverCard) ((com.limelight.ui.CoverCard) card).setNamed(item.key.equals(env.named));
+            }
         }
 
         /** A finger moves a shelf, not the focus: the game it brings to the shelf's start is the one the player is at. */

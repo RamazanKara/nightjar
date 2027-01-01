@@ -22,6 +22,8 @@ public final class PageMetrics {
     /** From the stage's title down to its facts, and on to its actions. */
     public final int titleTop, factsTop, actionsTop;
     private final float density;
+    /** The least a finger needs. */
+    public static final int TOUCH = 48;
 
     /** A page wider than this stands in the middle of its window. */
     private static final int MAX_PAGE = 1760;
