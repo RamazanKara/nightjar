@@ -1005,12 +1005,12 @@
     <string name="ws_profile_protect_local_gaming">Защищать локальные игры</string>
     <string name="ws_profile_workstation_priority">Приоритет режима «Работа»</string>
     <string name="ws_profile_custom">Свой</string>
-    <string name="ws_perf_custom_hint">Показаны только те параметры, которые поддерживает этот ПК.</string>
+    <string name="ws_perf_custom_hint">Настройки для этого ПК сохраняются на устройстве. Чтобы изменить ограничения трансляции, откройте на ПК раздел «Работа → Распределение ресурсов».</string>
     <string name="ws_perf_cpu_limit">Лимит CPU</string>
     <string name="ws_perf_bandwidth_limit">Лимит пропускной способности</string>
     <string name="ws_perf_framerate_limit">Лимит частоты кадров</string>
     <string name="ws_perf_gpu_limit">Лимит GPU</string>
-    <string name="ws_perf_apply_custom">Применить свои лимиты</string>
+    <string name="ws_perf_apply_custom">Сохранить ограничения на устройстве</string>
     <string name="ws_perf_telemetry_title">Телеметрия рабочей станции</string>
     <string name="ws_perf_telemetry_empty">Для этой трансляции в режиме «Работа» пока нет измерений.</string>
     <string name="ws_perf_telemetry_row">Работа · Частота видео: %1$s · Битрейт: %2$.1f Mbps · Возраст замера: %3$d мс</string>

@@ -1001,12 +1001,12 @@
     <string name="ws_profile_protect_local_gaming">Proteger el juego local</string>
     <string name="ws_profile_workstation_priority">Prioridad de Trabajo</string>
     <string name="ws_profile_custom">Personalizado</string>
-    <string name="ws_perf_custom_hint">Solo se muestran las opciones compatibles con este PC.</string>
+    <string name="ws_perf_custom_hint">Estos ajustes se guardan en este dispositivo para este PC. Para cambiar los límites de la transmisión, abre Trabajo → Preferencia de recursos en el PC.</string>
     <string name="ws_perf_cpu_limit">Límite de CPU</string>
     <string name="ws_perf_bandwidth_limit">Límite de ancho de banda</string>
     <string name="ws_perf_framerate_limit">Límite de fotogramas</string>
     <string name="ws_perf_gpu_limit">Límite de GPU</string>
-    <string name="ws_perf_apply_custom">Aplicar límites personalizados</string>
+    <string name="ws_perf_apply_custom">Guardar límites en este dispositivo</string>
     <string name="ws_perf_telemetry_title">Telemetría de esta sesión</string>
     <string name="ws_perf_telemetry_empty">Aún no hay mediciones de esta transmisión de Trabajo.</string>
     <string name="ws_perf_telemetry_row">Trabajo · Tasa de vídeo: %1$s · Tasa de bits: %2$.1f Mbps · Antigüedad: %3$d ms</string>

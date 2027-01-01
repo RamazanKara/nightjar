@@ -1001,12 +1001,12 @@
     <string name="ws_profile_protect_local_gaming">Proteggi il gioco locale</string>
     <string name="ws_profile_workstation_priority">Priorità di Lavoro</string>
     <string name="ws_profile_custom">Personalizzato</string>
-    <string name="ws_perf_custom_hint">Vengono mostrate solo le opzioni supportate da questo PC.</string>
+    <string name="ws_perf_custom_hint">Queste impostazioni vengono salvate su questo dispositivo per questo PC. Per modificare i limiti dello streaming, apri Lavoro → Uso delle risorse sul PC.</string>
     <string name="ws_perf_cpu_limit">Limite CPU</string>
     <string name="ws_perf_bandwidth_limit">Limite banda</string>
     <string name="ws_perf_framerate_limit">Limite FPS</string>
     <string name="ws_perf_gpu_limit">Limite GPU</string>
-    <string name="ws_perf_apply_custom">Applica limiti personalizzati</string>
+    <string name="ws_perf_apply_custom">Salva i limiti sul dispositivo</string>
     <string name="ws_perf_telemetry_title">Telemetria dedicata</string>
     <string name="ws_perf_telemetry_empty">Non ci sono ancora misurazioni per questo flusso di Lavoro.</string>
     <string name="ws_perf_telemetry_row">Lavoro · Frequenza video: %1$s · Bitrate: %2$.1f Mbps · Età campione: %3$d ms</string>

@@ -999,12 +999,12 @@
     <string name="ws_profile_protect_local_gaming">保护本地游戏</string>
     <string name="ws_profile_workstation_priority">“工作”优先级</string>
     <string name="ws_profile_custom">自定义</string>
-    <string name="ws_perf_custom_hint">仅显示此电脑支持的选项。</string>
+    <string name="ws_perf_custom_hint">这些设置保存在本设备上，仅用于这台电脑。要更改串流上限，请在电脑上打开“工作 → 资源偏好”。</string>
     <string name="ws_perf_cpu_limit">CPU 限制</string>
     <string name="ws_perf_bandwidth_limit">带宽限制</string>
     <string name="ws_perf_framerate_limit">帧率限制</string>
     <string name="ws_perf_gpu_limit">GPU 限制</string>
-    <string name="ws_perf_apply_custom">应用自定义限制</string>
+    <string name="ws_perf_apply_custom">将上限保存在本设备上</string>
     <string name="ws_perf_telemetry_title">工作站遥测</string>
     <string name="ws_perf_telemetry_empty">此“工作”串流暂无测量数据。</string>
     <string name="ws_perf_telemetry_row">工作 · 视频帧率：%1$s · 码率：%2$.1f Mbps · 采样时间：%3$d ms 前</string>

@@ -347,6 +347,7 @@ fn sample_work_state() -> WorkHostState {
         },
         battery_saver: false,
         resource_profile: WorkResourceProfile::Balanced,
+        video_limits: None,
         custom_caps: CustomResourceCaps {
             cpu_cap_pct: 60,
             bandwidth_mbps: 45,

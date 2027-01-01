@@ -13,7 +13,7 @@ use nightjar_core::http::native_api::{
     workstation::{
         AppState, Apps, CallerStatus, Disconnected, Displays, FilesReply, Manage, MemberSummary,
         PeripheralClass as WirePeripheral, ProcessKind, RefusalReason, Status,
-        Telemetry as WireTelemetry, Viewers, WorkDisplay, WorkOrientation, WorkPhase,
+        Telemetry as WireTelemetry, VideoProfile, Viewers, WorkDisplay, WorkOrientation, WorkPhase,
         WorkRole as WireRole, WorkstationCapabilities,
     },
 };
@@ -23,8 +23,9 @@ use nightjar_desktop_ui::ui::work::{
     AppHandoffPolicy, AppLaunchState, ConnectionDiagnostic, DisplayOrientation, PeripheralClass,
     PresentationMode, WorkAppEntry, WorkBrowseBreadcrumb, WorkBrowseEntry, WorkDeviceSettings,
     WorkDisplayEntry, WorkFileBrowserState, WorkGrants, WorkHostState, WorkMember,
-    WorkPeripheralDevice, WorkProcessEntry, WorkProcessKind, WorkReadiness, WorkRole,
-    WorkSessionPhase, WorkSharedFolder, WorkTelemetry, WorkTerminalState, WorkUiCapabilities,
+    WorkPeripheralDevice, WorkProcessEntry, WorkProcessKind, WorkReadiness, WorkResourceProfile,
+    WorkRole, WorkSessionPhase, WorkSharedFolder, WorkTelemetry, WorkTerminalState,
+    WorkUiCapabilities,
 };
 
 use super::files::format_unix_ms_label;
@@ -321,6 +322,15 @@ pub fn project_work_host_state(
             .unwrap_or_default(),
         battery_saver: previous.is_some_and(|p| p.battery_saver),
         resource_profile: previous.map(|p| p.resource_profile).unwrap_or_default(),
+        video_limits: status.capabilities.video_limits.map(|limits| {
+            let profile = match limits.profile {
+                VideoProfile::Balanced => WorkResourceProfile::Balanced,
+                VideoProfile::ProtectLocalGaming => WorkResourceProfile::ProtectLocalGaming,
+                VideoProfile::WorkstationPriority => WorkResourceProfile::WorkstationPriority,
+                VideoProfile::Custom => WorkResourceProfile::Custom,
+            };
+            (profile, limits.target_fps, limits.target_bitrate_kbps)
+        }),
         custom_caps: previous.map(|p| p.custom_caps).unwrap_or_default(),
         telemetry,
         diagnostics,
@@ -971,6 +981,27 @@ mod tests {
             disconnected: None,
             ending: false,
         }
+    }
+
+    #[test]
+    fn video_limits_are_read_only_and_follow_the_current_host_answer() {
+        let mut status = sample_status(WorkPhase::Active, true, true);
+        let extras = WorkExtras::default();
+        status.capabilities.video_limits =
+            Some(nightjar_core::http::native_api::workstation::VideoLimits {
+                profile: VideoProfile::Custom,
+                target_fps: 50,
+                target_bitrate_kbps: 18_000,
+            });
+        let shown = project_if_offered(true, Some(&status), None, &extras, "PC").unwrap();
+        assert_eq!(
+            shown.video_limits,
+            Some((WorkResourceProfile::Custom, 50, 18_000))
+        );
+        assert!(!shown.capabilities.host_resource_controls);
+        status.capabilities.video_limits = None;
+        let next = project_if_offered(true, Some(&status), Some(&shown), &extras, "PC").unwrap();
+        assert!(next.video_limits.is_none());
     }
 
     #[test]

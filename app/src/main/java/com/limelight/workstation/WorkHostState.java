@@ -2,6 +2,7 @@
 package com.limelight.workstation;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
 import android.util.DisplayMetrics;
 import android.net.Uri;
@@ -854,6 +855,69 @@ public final class WorkHostState {
     private int customBandwidthLimitKbps = 45000;
     private int customFrameRateLimitHz = 60;
     private int customGpuLimitPercent = 50;
+    @Nullable private SharedPreferences videoChoices;
+    @Nullable private VideoLimits pcVideoLimits;
+
+    /** The PC's current stream targets, kept separate from this device's saved choices. */
+    public static final class VideoLimits {
+        public final ResourceProfile profile;
+        public final int fps;
+        public final int bitrateKbps;
+
+        private VideoLimits(ResourceProfile profile, int fps, int bitrateKbps) {
+            this.profile = profile;
+            this.fps = fps;
+            this.bitrateKbps = bitrateKbps;
+        }
+
+        @Nullable static VideoLimits read(@Nullable Json.Obj caps) {
+            Json.Obj video = caps == null ? null : caps.optObject("video_limits");
+            if (video == null) return null;
+            int fps = video.optInt("target_fps", 0);
+            int kbps = video.optInt("target_bitrate_kbps", 0);
+            if (fps < 1 || fps > 1000 || kbps < 1 || kbps > 1000000) return null;
+            try {
+                ResourceProfile profile = ResourceProfile.valueOf(video.optString("profile", "")
+                        .toUpperCase(java.util.Locale.ROOT));
+                return new VideoLimits(profile, fps, kbps);
+            } catch (IllegalArgumentException unknownProfile) {
+                return null;
+            }
+        }
+    }
+
+    @Nullable public VideoLimits pcVideoLimits() { return pcVideoLimits; }
+
+    /** Pairing identity, rather than a mutable PC name or network address. */
+    void loadVideoChoices(@NonNull Context context) {
+        String pairing = hostPairingFingerprint();
+        if (pairing.isEmpty()) return;
+        SharedPreferences store = context.getSharedPreferences("work.video." + pairing, Context.MODE_PRIVATE);
+        videoChoices = store;
+        try {
+            QualityMode quality = QualityMode.valueOf(store.getString("quality", qualityMode.name()));
+            ResourceProfile profile = ResourceProfile.valueOf(store.getString("profile", resourceProfile.name()));
+            int cpu = store.getInt("cpu", customCpuLimitPercent);
+            int bandwidth = store.getInt("kbps", customBandwidthLimitKbps);
+            int fps = store.getInt("fps", customFrameRateLimitHz);
+            int gpu = store.getInt("gpu", customGpuLimitPercent);
+            qualityMode = quality;
+            resourceProfile = profile;
+            updateCustomLimits(cpu, bandwidth, fps, gpu);
+        } catch (IllegalArgumentException | ClassCastException invalid) {
+            // Keep the defaults if a saved mode is no longer available.
+        }
+    }
+
+    private void saveVideoChoices() {
+        if (videoChoices != null) {
+            videoChoices.edit().putString("quality", qualityMode.name())
+                    .putString("profile", resourceProfile.name())
+                    .putInt("cpu", customCpuLimitPercent).putInt("gpu", customGpuLimitPercent)
+                    .putInt("kbps", customBandwidthLimitKbps).putInt("fps", customFrameRateLimitHz)
+                    .apply();
+        }
+    }
 
     private List<FileOffer> fileOffers = Collections.emptyList();
     private List<MountSummary> mounts = Collections.emptyList();
@@ -1159,20 +1223,27 @@ public final class WorkHostState {
 
     public void setQualityMode(@NonNull QualityMode mode) {
         qualityMode = mode == null ? QualityMode.TEXT_FULL_CHROMA : mode;
+        saveVideoChoices();
         notifyChanged();
     }
 
     public void setResourceProfile(@NonNull ResourceProfile profile) {
         resourceProfile = profile == null ? ResourceProfile.BALANCED : profile;
+        saveVideoChoices();
         notifyChanged();
     }
 
     public void setCustomLimits(int cpuPercent, int bandwidthKbps, int frameRateHz, int gpuPercent) {
+        updateCustomLimits(cpuPercent, bandwidthKbps, frameRateHz, gpuPercent);
+        saveVideoChoices();
+        notifyChanged();
+    }
+
+    private void updateCustomLimits(int cpuPercent, int bandwidthKbps, int frameRateHz, int gpuPercent) {
         customCpuLimitPercent = clamp(cpuPercent, 5, 100);
         customBandwidthLimitKbps = Math.max(1000, bandwidthKbps);
         customFrameRateLimitHz = clamp(frameRateHz, 15, 240);
         customGpuLimitPercent = clamp(gpuPercent, 5, 100);
-        notifyChanged();
     }
 
     public void setClipboardReadEnabled(boolean on) {
@@ -4347,6 +4418,7 @@ public final class WorkHostState {
         appCount = json.optInt("apps", appCount);
         peripheralsAttached = json.optInt("peripherals_attached", peripheralsAttached);
         capabilities = NativeWorkstation.Capabilities.fromJson(json);
+        pcVideoLimits = VideoLimits.read(json.optObject("capabilities"));
         securityKeyCapability = capabilities.securityKey;
         Json.Obj rawTelemetry = json.optObject("telemetry");
         telemetry = rawTelemetry == null ? null : new Telemetry(

@@ -999,12 +999,12 @@
     <string name="ws_profile_protect_local_gaming">Bảo vệ chơi game cục bộ</string>
     <string name="ws_profile_workstation_priority">Mức ưu tiên của Làm việc</string>
     <string name="ws_profile_custom">Tùy chỉnh</string>
-    <string name="ws_perf_custom_hint">Chỉ hiển thị các tùy chọn PC này hỗ trợ.</string>
+    <string name="ws_perf_custom_hint">Lưu cài đặt cho PC này trên thiết bị này. Để thay đổi giới hạn phát trực tuyến, hãy mở Làm việc → Ưu tiên tài nguyên trên PC.</string>
     <string name="ws_perf_cpu_limit">Giới hạn CPU</string>
     <string name="ws_perf_bandwidth_limit">Giới hạn băng thông</string>
     <string name="ws_perf_framerate_limit">Giới hạn tốc độ khung hình</string>
     <string name="ws_perf_gpu_limit">Giới hạn GPU</string>
-    <string name="ws_perf_apply_custom">Áp dụng giới hạn tùy chỉnh</string>
+    <string name="ws_perf_apply_custom">Lưu giới hạn trên thiết bị này</string>
     <string name="ws_perf_telemetry_title">Đo từ xa theo phiên</string>
     <string name="ws_perf_telemetry_empty">Chưa có số liệu cho luồng Làm việc này.</string>
     <string name="ws_perf_telemetry_row">Làm việc · Tốc độ video: %1$s · Tốc độ bit: %2$.1f Mbps · Độ trễ mẫu: %3$d ms</string>

@@ -541,6 +541,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         ACTIVE_BY_STATE.put(this.state, new WeakReference<>(this));
         this.state.setLocalClipboardCopyHandler(this::noteLocalBrowserCodeCopied);
         if (this.appContext != null) {
+            this.state.loadVideoChoices(this.appContext);
             final Context textContext = this.appContext;
             this.state.setTextProvider((key, args) -> {
                 int id = textContext.getResources().getIdentifier(
@@ -958,6 +959,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (!bridge.confirmVideoPresented(window, incarnation, revision)) {
             return false;
         }
+        boolean firstPicture = presentedWindow != window || presentedIncarnation != incarnation;
         presentedWindow = window;
         presentedIncarnation = incarnation;
         presentedRevision = revision;
@@ -968,6 +970,8 @@ public final class WorkSessionController implements WorkHostState.Listener {
                     || presentedIncarnation != incarnation) {
                 return;
             }
+            // A status read before the feed starts cannot name its negotiated limits.
+            if (firstPicture && refreshStatusAfterTransitions && !state.isStatusAsked()) state.refreshStatus();
             WorkSurfaceHost primary = boundPrimarySurface;
             if (primary != null && (primary.surfaceId() == 0L || primary.surfaceId() == window
                     || !hasExternalDisplay(window))) {

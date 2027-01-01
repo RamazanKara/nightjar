@@ -1005,12 +1005,12 @@
     <string name="ws_profile_protect_local_gaming">Chroń lokalną rozgrywkę</string>
     <string name="ws_profile_workstation_priority">Priorytet trybu „Praca”</string>
     <string name="ws_profile_custom">Własny</string>
-    <string name="ws_perf_custom_hint">Widoczne są tylko opcje obsługiwane przez ten komputer.</string>
+    <string name="ws_perf_custom_hint">Ustawienia dla tego komputera są zapisywane na tym urządzeniu. Aby zmienić limity transmisji, otwórz na komputerze Praca → Podział zasobów.</string>
     <string name="ws_perf_cpu_limit">Limit CPU</string>
     <string name="ws_perf_bandwidth_limit">Limit przepustowości</string>
     <string name="ws_perf_framerate_limit">Limit klatek</string>
     <string name="ws_perf_gpu_limit">Limit GPU</string>
-    <string name="ws_perf_apply_custom">Zastosuj własne limity</string>
+    <string name="ws_perf_apply_custom">Zapisz limity na tym urządzeniu</string>
     <string name="ws_perf_telemetry_title">Telemetria sesji</string>
     <string name="ws_perf_telemetry_empty">Nie ma jeszcze pomiarów dla tego strumienia w trybie „Praca”.</string>
     <string name="ws_perf_telemetry_row">Praca · Liczba klatek: %1$s · Szybkość transmisji: %2$.1f Mbps · Wiek próbki: %3$d ms</string>

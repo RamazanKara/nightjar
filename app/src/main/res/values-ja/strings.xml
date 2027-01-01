@@ -999,12 +999,12 @@
     <string name="ws_profile_protect_local_gaming">ローカルゲームを保護</string>
     <string name="ws_profile_workstation_priority">「仕事」の優先度</string>
     <string name="ws_profile_custom">カスタム</string>
-    <string name="ws_perf_custom_hint">この PC が対応している項目だけを表示します。</string>
+    <string name="ws_perf_custom_hint">この PC 用の設定をこのデバイスに保存します。配信の上限を変更するには、PC で「仕事 → リソースの優先設定」を開いてください。</string>
     <string name="ws_perf_cpu_limit">CPU上限</string>
     <string name="ws_perf_bandwidth_limit">帯域幅上限</string>
     <string name="ws_perf_framerate_limit">フレームレート上限</string>
     <string name="ws_perf_gpu_limit">GPU上限</string>
-    <string name="ws_perf_apply_custom">カスタム制限を適用</string>
+    <string name="ws_perf_apply_custom">上限をこのデバイスに保存</string>
     <string name="ws_perf_telemetry_title">限定テレメトリ</string>
     <string name="ws_perf_telemetry_empty">この「仕事」のストリームにはまだ測定値がありません。</string>
     <string name="ws_perf_telemetry_row">仕事 · 映像レート: %1$s · ビットレート: %2$.1f Mbps · 経過: %3$d ms</string>

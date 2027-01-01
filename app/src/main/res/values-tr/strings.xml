@@ -1001,12 +1001,12 @@
     <string name="ws_profile_protect_local_gaming">Yerel oyunu koru</string>
     <string name="ws_profile_workstation_priority">İş önceliği</string>
     <string name="ws_profile_custom">Özel</string>
-    <string name="ws_perf_custom_hint">Yalnızca bu bilgisayarın desteklediği seçenekler gösterilir.</string>
+    <string name="ws_perf_custom_hint">Bu bilgisayarın ayarları bu cihazda saklanır. Yayın sınırlarını değiştirmek için bilgisayarda İş → Kaynak tercihi bölümünü aç.</string>
     <string name="ws_perf_cpu_limit">CPU sınırı</string>
     <string name="ws_perf_bandwidth_limit">Bant genişliği sınırı</string>
     <string name="ws_perf_framerate_limit">Kare hızı sınırı</string>
     <string name="ws_perf_gpu_limit">GPU sınırı</string>
-    <string name="ws_perf_apply_custom">Özel sınırları uygula</string>
+    <string name="ws_perf_apply_custom">Sınırları bu cihaza kaydet</string>
     <string name="ws_perf_telemetry_title">Bu iş istasyonunun ölçümleri</string>
     <string name="ws_perf_telemetry_empty">Bu İş yayını için henüz ölçüm yok.</string>
     <string name="ws_perf_telemetry_row">İş · Video hızı: %1$s · Bit hızı: %2$.1f Mbps · Örnek yaşı: %3$d ms</string>
