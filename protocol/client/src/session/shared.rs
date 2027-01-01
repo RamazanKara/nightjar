@@ -14,7 +14,7 @@ use crate::control::{ControlHandle, model::Outcome};
 use crate::hang::HangWatch;
 use super::{Microphone, ping};
 use crate::priority;
-use crate::rtsp::RtspOutcome;
+use crate::stream_settings::NegotiatedStream;
 
 /// An audio thread, which hands its renderer back.
 type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
@@ -435,7 +435,7 @@ pub(crate) struct Parts {
     pub(crate) remote: Option<SocketAddr>,
     /// The local address toward the host when the session started.
     pub(crate) local: Option<SocketAddr>,
-    pub(crate) outcome: Option<RtspOutcome>,
+    pub(crate) outcome: Option<NegotiatedStream>,
     pub(crate) audio_socket: Option<UdpSocket>,
     pub(crate) audio_pinger: Option<ping::Pinger>,
     /// An input-only session's video pings, with no receive side behind them.

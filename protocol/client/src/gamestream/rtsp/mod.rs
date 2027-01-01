@@ -288,11 +288,16 @@ impl From<&RtspOutcome> for NegotiatedStream {
             host_roaming: outcome.host_roaming,
             host_direct_input: outcome.host_direct_input,
             host_pen_barrel_roll: outcome.host_pen_barrel_roll,
+            host_pen_touch: outcome.sunshine_feature_flags
+                & crate::input::event::feature::PEN_TOUCH_EVENTS
+                != 0,
             microphone: outcome.microphone,
             audio_codec: outcome.audio_codec,
             audio_unchunked: outcome.audio_unchunked,
             audio_pcm_format: outcome.audio_pcm_format,
             host_packed444_modes: outcome.host_packed444_modes,
+            pyrowave_records_enabled: outcome.pyrowave_records_enabled,
+            packed_hdr10_plus: outcome.packed_hdr10_plus,
             capture_timing: outcome.capture_timing,
             fec_gf16: outcome.fec_gf16,
             wifi_keepawake_ms: outcome.wifi_keepawake_ms,

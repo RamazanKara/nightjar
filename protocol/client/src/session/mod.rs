@@ -54,8 +54,7 @@ use crate::control::{
     ClientMessage, ConnectionStatus, ControlEvent, HdrMetadata, SendError,
 };
 use crate::input::InputQueue;
-use crate::rtsp::RtspOutcome;
-use crate::stream_settings::{AudioConfiguration, OpusConfig, StreamConfig};
+use crate::stream_settings::{AudioConfiguration, NegotiatedStream, OpusConfig, StreamConfig};
 use crate::video::{Frame, VideoStats};
 
 /// Microseconds on the session's monotonic clock (`LiGetMicroseconds`). Frame receive and
@@ -387,7 +386,7 @@ pub trait Listener: Send + Sync {
     /// name why a 10-bit packed request streams 8-bit, and so the client can remember them for
     /// its next launch (which comes before DESCRIBE).
     fn host_packed444_modes(&self, _modes: u8) {}
-    /// The Dolby codecs the host would send for this stream's channels (`RtspOutcome::host_dolby`),
+    /// The Dolby codecs the host would send for this stream's channels (AC3, E-AC3),
     /// so the client can suggest passthrough only where it works.
     fn host_dolby(&self, _codecs: u8) {}
     /// The HDR format this stream's ANNOUNCE asked for (one `rubylight_protocol::hdr` bit, 0 for
@@ -643,11 +642,11 @@ impl Session {
             .expect("a started session has a control stream")
     }
 
-    /// The negotiated stream: format, ports, encryption, host control messages and more.
+    /// The negotiated stream: format, encryption, host control messages and more.
     /// Invariant, not a reachable panic: `start` stores the outcome before the session is
-    /// constructed and nothing ever clears it; the `&RtspOutcome` return has no `None`
+    /// constructed and nothing ever clears it; the `&NegotiatedStream` return has no `None`
     /// form for the apps that read it right after a successful start.
-    pub fn outcome(&self) -> &RtspOutcome {
+    pub fn outcome(&self) -> &NegotiatedStream {
         self.parts
             .outcome
             .as_ref()

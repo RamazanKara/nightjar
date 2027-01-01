@@ -312,6 +312,8 @@ pub struct NegotiatedStream {
     pub host_direct_input: bool,
     /// The stream takes pen barrel roll; send it only with `Feature::PenBarrelRoll` too.
     pub host_pen_barrel_roll: bool,
+    /// The host takes pen and touch events, not only a mouse.
+    pub host_pen_touch: bool,
     pub microphone: MicrophoneState,
     /// The `audio_ext::CODEC_*` bit the stream carries; 0 for stock Opus.
     pub audio_codec: u8,
@@ -321,6 +323,10 @@ pub struct NegotiatedStream {
     pub audio_pcm_format: Option<rubylight_protocol::audio_ext::PcmFormat>,
     /// The packed 4:4:4 modes the host offered (`packed444::mode_bit`), 0 without.
     pub host_packed444_modes: u8,
+    /// PyroWave frames carry their records' sizes, so decoding can begin before a frame is whole.
+    pub pyrowave_records_enabled: bool,
+    /// The packed 4:4:4 stream carries HDR10+.
+    pub packed_hdr10_plus: bool,
     /// Video frames carry the time their capture started.
     pub capture_timing: bool,
     /// GF(2^16) Leopard-RS video FEC is on.

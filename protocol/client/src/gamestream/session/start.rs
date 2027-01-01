@@ -11,12 +11,7 @@ use std::time::{Duration, Instant};
 use aes::cipher::KeyInit;
 use rubylight_traverse::tunnel::{self, local_end};
 
-use crate::session::shared::{Parts, io_code};
 use super::{Microphone, audio_recv, ping, roam, video_recv as video};
-use crate::session::{
-    AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
-    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, error, net,
-};
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};
 use crate::control::{ClientMessage, ControlEvent, HostCapabilities, SessionOptions};
@@ -25,6 +20,12 @@ use crate::priority::Qos;
 use crate::roaming::RoamEvent;
 use crate::rtsp::{self, Handshake, HandshakeParams, RtspError};
 use crate::sdp::{self, StreamConfig, StreamLocation};
+use crate::session::shared::{Parts, io_code};
+use crate::session::{
+    AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
+    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, error, net,
+};
+use crate::stream_settings::NegotiatedStream;
 use crate::video::{VideoConfig, VideoReceiver};
 
 /// Receive buffer asked for on the audio UDP socket (`256 KiB` covers hundreds of milliseconds of
@@ -844,7 +845,7 @@ pub(crate) fn start(
         listener.log("Roaming: off in the client's settings");
     }
     listener.stage_complete(Stage::InputStreamStart);
-    parts.outcome = Some(outcome);
+    parts.outcome = Some(NegotiatedStream::from(&outcome));
 
     listener.connection_started();
     Ok(())

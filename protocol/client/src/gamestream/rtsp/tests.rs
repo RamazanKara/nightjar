@@ -183,9 +183,12 @@ fn the_apps_read_every_negotiated_value_without_rtsp() {
             o.audio_unchunked,
             o.capture_timing,
             o.fec_gf16,
+            o.host_pen_touch,
+            o.pyrowave_records_enabled,
+            o.packed_hdr10_plus,
         ]
     };
-    for set in 0..6 {
+    for set in 0..9 {
         let on = |i| i == set;
         outcome.host_roaming = on(0);
         outcome.host_direct_input = on(1);
@@ -193,6 +196,10 @@ fn the_apps_read_every_negotiated_value_without_rtsp() {
         outcome.audio_unchunked = on(3);
         outcome.capture_timing = on(4);
         outcome.fec_gf16 = on(5);
+        // Every other feature flag set must not pass for pen and touch.
+        outcome.sunshine_feature_flags = if on(6) { 1 } else { !1 };
+        outcome.pyrowave_records_enabled = on(7);
+        outcome.packed_hdr10_plus = on(8);
         assert_eq!(
             flags(&NegotiatedStream::from(&outcome)),
             std::array::from_fn(on)

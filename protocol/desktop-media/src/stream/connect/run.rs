@@ -976,10 +976,7 @@ pub(crate) fn connect(
                 .store(true, std::sync::atomic::Ordering::Release);
             crate::usb::Offer::NONE
         },
-        touch: outcome.sunshine_feature_flags
-            & nightjar_core::control::negotiation::feature::PEN_TOUCH_EVENTS
-            != 0
-            && role != AppRole::RemoteMonitor,
+        touch: outcome.host_pen_touch && role != AppRole::RemoteMonitor,
         phase_lock: settings.phase_lock
             && outcome
                 .host_control_messages
