@@ -1143,7 +1143,7 @@
     <string name="keyboard_shortcuts_combo_none">Aus</string>
     <string name="keyboard_shortcuts_combo_help">Halte die erste Taste und drücke dann die zweite. Solange ein Kurzbefehl eine Kombination hat, erhält der PC einen kurzen Druck der ersten Taste erst beim Loslassen und einen langen eine Viertelsekunde später.</string>
     <string name="keyboard_shortcuts_combo_taken">Bereits belegt: %1$s</string>
-    <string name="ws_msg_ending">Abmeldung des zweiten Desktops…</string>
+    <string name="ws_msg_ending">Abmeldung vom zweiten Desktop…</string>
     <string name="ws_refused_not_allowed">Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.</string>
     <string name="ws_refused_confirm_restart">Ein Neustart des zweiten Desktops schließt und öffnet die Apps erneut.</string>
     <string name="ws_refused_confirm_end">Beim Abmelden vom zweiten Desktop können ungespeicherte Änderungen verloren gehen.</string>
