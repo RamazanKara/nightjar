@@ -895,7 +895,7 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
             Command::Player(action) => match action {
                 ui::players::PlayerAction::Hello(id) => self.pads.say_hello(id),
                 ui::players::PlayerAction::Change(id) => {
-                    let input = (self.streaming.as_ref()).map(|s| s.session.input_handle());
+                    let input = (self.streaming.as_ref()).map(|(s, _)| s.session.input_handle());
                     self.pads.change_player(id, input.as_ref());
                 }
             },
