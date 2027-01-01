@@ -18,6 +18,7 @@ import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativeWorkstation;
 import com.limelight.nvstream.jni.Json;
+import com.limelight.nvstream.jni.NightjarUiPolicyJni;
 
 import java.io.File;
 import java.math.BigInteger;
@@ -575,12 +576,19 @@ public final class WorkHostState {
     public static final class IssuedBrowserGrant {
         public final String token;
         public final long expiresUnixMs;
+        private final long codeDeadline;
         private final long deadline;
 
-        IssuedBrowserGrant(String token, long expiresUnixMs, long deadline) {
+        IssuedBrowserGrant(String token, long expiresUnixMs, long codeDeadline, long deadline) {
             this.token = token;
             this.expiresUnixMs = expiresUnixMs;
+            this.codeDeadline = codeDeadline;
             this.deadline = deadline;
+        }
+
+        /** At 0 the code has lapsed; a visit it opened in time goes on. */
+        long codeRemainingMs() {
+            return Math.max(0, codeDeadline - SystemClock.elapsedRealtime());
         }
 
         long remainingMs() {
@@ -1113,6 +1121,7 @@ public final class WorkHostState {
     public boolean supportsDesktopPresentation() { return capabilities.desktopPresentation; }
     public boolean supportsWindowEnd() { return capabilities.windowEnd; }
     public boolean matchesScreen() { return capabilities.matchScreen; }
+    public boolean browserCodesExpire() { return capabilities.browserCodeExpiry; }
 
     public boolean securityKeyEnabled() {
         return supportsSecurityKeys() && grants.control
@@ -3917,7 +3926,9 @@ public final class WorkHostState {
         }
 
         final long request = nextRequestId();
-        final long deadline = SystemClock.elapsedRealtime() + seconds * 1000L;
+        // Both count from this request, whatever is chosen for the next one.
+        final long sent = SystemClock.elapsedRealtime();
+        final long deadline = sent + seconds * 1000L;
         final String failure = browserErrorMessage();
         pendingBrowserRequest = request;
         lastError = null;
@@ -3963,7 +3974,8 @@ public final class WorkHostState {
                         browserAccessError();
                         return;
                     }
-                    next = new IssuedBrowserGrant(code, expires, deadline);
+                    next = new IssuedBrowserGrant(code, expires, Math.min(deadline,
+                            sent + NightjarUiPolicyJni.workBrowserCodeSeconds() * 1000L), deadline);
                 }
                 parseBrowserListing(reply);
                 issuedBrowserGrant = next;

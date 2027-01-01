@@ -464,6 +464,10 @@ pub struct Settings {
     /// The first run's offer to use Moonlight's PCs was answered: it stays away, and Add PC still
     /// has it. No setting, as `settings_more_open`.
     pub moonlight_offer_seen: bool,
+    /// How long an invited browser's visit may last, as last chosen: one of `nightjar-policy`'s
+    /// `workstation::browser::VISIT_CHOICES`, anything else means its default. No setting, as
+    /// `settings_more_open`.
+    pub work_browser_seconds: u32,
     /// The Control Center was opened once on this device: the connecting screen stops saying how.
     pub control_center_opened: bool,
     /// The first game said how to get to the Control Center and out: no other one does.

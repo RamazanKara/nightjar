@@ -3,20 +3,57 @@
 use super::rows::{self, Act, Line};
 use super::{BrowserAction, WorkAttachmentTag, WorkHostState, WorkIntent, WorkSessionPhase};
 use crate::hosts::Host;
-use crate::strings::{tr, trf};
+use crate::strings::{en, tr, trf};
 use crate::ui::{Icon, widgets::Tone};
 use egui::{Id, Ui};
+use nightjar_policy::workstation::browser::{
+    TimeLeft, VISIT_CHOICES, visit_choices, visit_seconds,
+};
 use rubylight_native_api::workstation::BrowserGrant;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// The words for [`VISIT_CHOICES`].
+const VISIT_LABELS: [&str; VISIT_CHOICES.len()] = [
+    en("1 hour"),
+    en("4 hours"),
+    en("8 hours"),
+    en("1 day"),
+    en("7 days"),
+];
+
+/// One code and the visit it opens, each with its own end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issued {
+    pub grant: Arc<BrowserGrant>,
+    /// From here on the code is used or lapsed.
+    pub code_until: Instant,
+    pub until: Instant,
+}
 
 /// `BrowserGrant` redacts its token from debug output. A projection never outlives its tag.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invite {
     pub attachment: WorkAttachmentTag,
-    pub issued: Option<(Arc<BrowserGrant>, Instant)>,
+    pub issued: Option<Issued>,
     pub pending: bool,
     pub notice: Option<&'static str>,
+}
+
+/// The panel's name while a visit may last.
+fn time_left(remaining: Duration) -> String {
+    let TimeLeft {
+        days,
+        hours,
+        minutes,
+    } = TimeLeft::of(remaining);
+    match (days, hours, minutes) {
+        (0, 0, minutes) => trf("Browser access · {} min left", &[&minutes]),
+        (0, hours, 0) => trf("Browser access · {} h left", &[&hours]),
+        (0, hours, minutes) => trf("Browser access · {0} h {1} min left", &[&hours, &minutes]),
+        (days, 0, _) => trf("Browser access · {} d left", &[&days]),
+        (days, hours, _) => trf("Browser access · {0} d {1} h left", &[&days, &hours]),
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -54,6 +91,7 @@ impl Panel {
         ui: &mut Ui,
         pc: &Host,
         work: &WorkHostState,
+        seconds: &mut u32,
         intents: &mut Vec<WorkIntent>,
     ) {
         let Some(invite) = self.invite.as_ref().filter(|i| {
@@ -69,16 +107,14 @@ impl Panel {
             return;
         };
         let now = Instant::now();
-        let grant = invite
-            .issued
-            .as_ref()
-            .filter(|(_, deadline)| *deadline > now);
-        let label = if let Some((_, deadline)) = grant {
-            let remaining = *deadline - now;
+        let grant = invite.issued.as_ref().filter(|issued| issued.until > now);
+        let label = if let Some(issued) = grant {
+            let remaining = issued.until - now;
+            let code = issued.code_until.checked_duration_since(now);
+            let next = code.filter(|d| !d.is_zero()).unwrap_or(remaining);
             ui.ctx()
-                .request_repaint_after(remaining.min(Duration::from_secs(60)));
-            let minutes = remaining.as_millis().div_ceil(60_000);
-            trf("Browser access · {} min left", &[&minutes])
+                .request_repaint_after(next.min(Duration::from_secs(60)));
+            time_left(remaining)
         } else {
             tr("Invite browser").to_owned()
         };
@@ -94,7 +130,7 @@ impl Panel {
         rows::note_row(
             ui,
             tr(
-                "Open this page on a trusted device. A one-use code lets it view your session for up to an hour. Control needs approval on the PC.",
+                "Open this page on a trusted device. A one-use code lets it view your session for the time you choose. Enter the code within an hour. Control needs approval on the PC.",
             ),
         );
         let note = self.address_notice.map(Line::facts);
@@ -116,20 +152,52 @@ impl Panel {
         }
         let enabled = !invite.pending;
         let mut lines = Vec::new();
-        let Some((grant, _)) = grant else {
+        let Some(issued) = grant else {
+            let expiry = work.capabilities.browser_code_expiry;
+            let choices = visit_choices(expiry);
+            let chosen = visit_seconds(*seconds, expiry);
+            let current = choices.iter().position(|choice| *choice == chosen);
+            let labels: Vec<_> = VISIT_LABELS[..choices.len()]
+                .iter()
+                .map(|label| tr(label).to_owned())
+                .collect();
+            let shown = current.map_or("", |n| labels[n].as_str());
+            let key = ("work-browser-length", 0);
+            let name = tr("Length of visit");
+            let picked = rows::pick_row(ui, key, name, shown, &labels, current, enabled);
+            // The only choice of an older PC leaves the remembered one alone.
+            if let Some(n) = picked.filter(|n| Some(*n) != current) {
+                *seconds = choices[n];
+            }
             lines.extend(invite.notice.map(|message| Line::facts(tr(message))));
             let issue = Act::new(Id::unique("work-browser-issue"), tr("Create code"))
                 .icon(Icon::Key)
                 .enabled(enabled);
             if rows::row(ui, "", &lines, &[issue]).is_some() {
-                intents.push(WorkIntent::Browser(BrowserAction::Issue));
+                intents.push(WorkIntent::Browser(BrowserAction::Issue {
+                    seconds: visit_seconds(*seconds, expiry),
+                }));
             }
             return;
         };
+        let end = Act::new(Id::unique("work-browser-revoke"), tr("End browser access"))
+            .tone(Tone::Danger)
+            .enabled(enabled);
+        if issued.code_until <= now {
+            self.reveal_until = None;
+            lines.push(Line::facts(tr(
+                "If nobody entered the code in time, end browser access and create a new one.",
+            )));
+            lines.extend(invite.notice.map(|message| Line::facts(tr(message))));
+            if rows::row(ui, "", &lines, &[end]).is_some() {
+                intents.push(WorkIntent::Browser(BrowserAction::Revoke));
+            }
+            return;
+        }
         let shown_until = self.reveal_until.filter(|until| *until > now);
         if let Some(until) = shown_until {
             ui.ctx().request_repaint_after(until - now);
-            lines.push(Line::code(&grant.token));
+            lines.push(Line::code(&issued.grant.token));
         }
         lines.extend(invite.notice.map(|message| Line::facts(tr(message))));
         let (eye, reveal) = if shown_until.is_some() {
@@ -142,14 +210,14 @@ impl Panel {
             Act::new(Id::unique("work-browser-reveal"), reveal)
                 .icon(eye)
                 .enabled(enabled),
-            Act::new(Id::unique("work-browser-revoke"), tr("End browser access"))
-                .tone(Tone::Danger)
-                .enabled(enabled),
+            end,
         ];
         match rows::row(ui, "", &lines, &acts) {
             Some(0) => intents.push(WorkIntent::Browser(BrowserAction::Copy)),
             Some(1) => {
-                self.reveal_until = shown_until.is_none().then(|| now + Duration::from_secs(30));
+                self.reveal_until = shown_until
+                    .is_none()
+                    .then(|| (now + Duration::from_secs(30)).min(issued.code_until));
             }
             Some(_) => {
                 self.reveal_until = None;
