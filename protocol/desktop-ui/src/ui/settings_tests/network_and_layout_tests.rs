@@ -1072,19 +1072,13 @@ fn down_reaches_each_inactive_parent_link_in_order() {
                     "radial_wheel_slots",
                 ],
                 "Display & image" => &["frame_pacing", "align_video_top", "virtual_display_scale"],
-                _ => &[
-                    "hdr_format",
-                    "mcp_require_session_approval",
-                    "mcp_human_takeover_cooldown_ms",
-                    "mcp_max_actions_per_sec",
-                ],
+                _ => &["hdr_format"],
             };
             let expected: Vec<_> = expected
                 .iter()
                 .copied()
                 .filter(|key| match *key {
                     "radial_wheel_slots" => !host,
-                    _ if key.starts_with("mcp_") => !host && !tv,
                     _ => true,
                 })
                 .collect();

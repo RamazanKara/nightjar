@@ -1114,12 +1114,8 @@ fn ios_settings_hides_desktop_rows_and_shows_mobile_rows() {
     f.l.settings_view.section = "Expert";
     f.settle();
     open_folds(&mut f);
-    assert!(!shows(&f, "Enable MCP computer use"), "{:?}", f.drawn);
-    assert!(
-        !shows(&f, "Let an AI assistant find stream problems"),
-        "{:?}",
-        f.drawn
-    );
+    assert!(!shows(&f, "Allow requests"), "{:?}", f.drawn);
+    assert!(!shows(&f, "AI assistant"), "{:?}", f.drawn);
     assert!(!shows(&f, "SteamGridDB API key"), "{:?}", f.drawn);
     f.l.game_info_keys.steamgriddb = "configured".into();
     f.settle();

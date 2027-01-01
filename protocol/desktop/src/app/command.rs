@@ -892,6 +892,17 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.pad_rumble_support.insert(key, false);
                 }
             }
+            Command::ConnectAssistant(editor) => {
+                if self.launcher.settings.mcp_allow_requests
+                    && !editor
+                        .install_link()
+                        .is_some_and(|link| sdl::open_url(&link).is_ok())
+                {
+                    self.launcher.toast(tr(
+                        "Could not open the assistant. Check that it is installed and try again.",
+                    ));
+                }
+            }
             Command::OpenSource => {
                 if let Err(e) = sdl::open_url(ui::ABOUT_SOURCE) {
                     self.launcher.message(tr("No browser could open the page. Its address is below, to open on another device."), format!("{}\n\n{e}", ui::ABOUT_SOURCE));

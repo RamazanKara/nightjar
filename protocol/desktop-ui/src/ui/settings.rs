@@ -41,21 +41,23 @@ pub(super) const SETTINGS_SECTIONS: [&str; SECTION_COUNT] = [
     en("Audio"),
     en("Streaming"),
     en("App"),
+    en("AI assistant"),
     en("Expert"),
     en("Debug"),
 ];
 /// How many sections there are; Controller is the controller editor, every controller setting in one place.
-pub(super) const SECTION_COUNT: usize = 10;
+pub(super) const SECTION_COUNT: usize = 11;
 
 /// The sections the list always shows, simple first; "More settings" unfolds Profiles and the
 /// other sections under them, as Android's overview does (`StreamSettings.RAIL_FOLDED`). A PC's,
 /// game's or profile's settings list every section they have: they are the detail already.
-pub(super) const RAIL_MAIN: [&str; 5] = [
+pub(super) const RAIL_MAIN: [&str; 6] = [
     QUICK_SETTINGS,
     en("Controller"),
     en("Mouse & keyboard"),
     en("Audio"),
     en("App"),
+    en("AI assistant"),
 ];
 
 /// Whether this section's entry sits behind "More settings" on the main settings. An Apple TV
@@ -289,6 +291,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["high_contrast"],
         &["reduce_motion"],
     ],
+    &[&["mcp_allow_requests"]],
     &[
         &["codec"],
         &["graphics_card"],
@@ -300,7 +303,6 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["display_output"],
         &["amd_low_latency_decode"],
         &["amd_stable_clocks"],
-        &["mcp_allow_requests"],
     ],
     &[&["error_correction"], &["pyrowave_decoder"], &["decoder"]],
 ];
@@ -370,7 +372,7 @@ const SIDE_ITEM_H: f32 = if cfg!(target_os = "tvos") { 72.0 } else { 48.0 };
 const TEST_PC_W: f32 = 150.0;
 
 mod advanced_sections;
-mod assist_card;
+pub(super) mod assist_card;
 mod bitrate;
 mod choices;
 mod controller_card;
@@ -844,6 +846,7 @@ impl Launcher {
             .filter(|s| {
                 !(layered && (*s == "App" || *s == QUICK_SETTINGS)) && (debug || *s != en("Debug"))
             })
+            .filter(|s| *s != "AI assistant" || !(layered || self.tv || self.ios))
             .filter(|s| !(self.tv && tv::hides_section(self.apple_tv, s)))
             .collect();
         // The main settings keep their own section: a PC's, game's or profile's settings, which share
@@ -1650,6 +1653,7 @@ impl Launcher {
                 controls_sections::draw_controls_sections(
                     ui, view, commands, s, &mut rows, &mut ctx,
                 );
+                assist_card::section(ui, commands, s, &mut rows, &mut ctx);
                 advanced_sections::draw_advanced_sections(ui, commands, s, &mut rows, &mut ctx);
                 rows.finish(ui);
             }

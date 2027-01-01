@@ -79,7 +79,18 @@ fn render_hud_frame(
     for _ in 0..2 {
         let output = ctx.run_ui(input.clone(), |ui| {
             crate::ui::demo::paint_still(ctx, ui.painter(), texture);
-            let _ = stream_hud::agent_banner(ctx, hud, feed_open);
+            let _ = stream_hud::supervised_banner(
+                ctx,
+                hud,
+                feed_open,
+                12.0,
+                None,
+                Some(&stream_hud::StreamConsent {
+                    request: 1,
+                    reason: "Fill in the test form.".into(),
+                    minutes_left: 46,
+                }),
+            );
         });
         delta.append(output.textures_delta);
         shapes = output.shapes;

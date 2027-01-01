@@ -669,14 +669,15 @@ fn settings_sections_follow_androids_order() {
     // Debug is listed on request; with it, every section shows.
     f.l.settings.show_debug_settings = true;
     f.settle();
-    // The list beside the rows names the sections as Android's does, the simple ones first and the
+    // The list beside the rows names the sections as Android's does, including the desktop-only assistant after App, the simple ones first and the
     // rest in Android's order, then the open one heads the rows.
-    let listed: [&str; 10] = [
+    let listed: [&str; 11] = [
         "Quick settings",
         "Controller",
         "Mouse & keyboard",
         "Audio",
         "App",
+        "AI assistant",
         "Video",
         "Display & image",
         "Streaming",
@@ -689,8 +690,16 @@ fn settings_sections_follow_androids_order() {
         .map(String::as_str)
         .filter(|t| SETTINGS_SECTIONS.contains(t))
         .collect();
-    assert_eq!(titles[..10], listed, "the list names the sections in order");
-    assert_eq!(titles[10..], ["Video"], "and the chosen one is open");
+    assert_eq!(
+        titles[..listed.len()],
+        listed,
+        "the list names the sections in order"
+    );
+    assert_eq!(
+        titles[listed.len()..],
+        ["Video"],
+        "and the chosen one is open"
+    );
     // A narrow window has the list on a page of its own, in the same order.
     f.size = vec2(800.0, 12000.0);
     f.settle();
@@ -702,7 +711,11 @@ fn settings_sections_follow_androids_order() {
         .map(String::as_str)
         .filter(|t| SETTINGS_SECTIONS.contains(t))
         .collect();
-    assert_eq!(titles[..10], listed, "the page lists the sections in order");
+    assert_eq!(
+        titles[..listed.len()],
+        listed,
+        "the page lists the sections in order"
+    );
 }
 
 /// Every button, switch, list and field on the main screens has a name for a screen reader.
@@ -906,7 +919,9 @@ fn settings_show_a_sections_main_rows_then_a_counted_fold() {
     for screen in [Screen::Settings, Screen::HostSettings(id)] {
         f.l.go(screen);
         for section in SETTINGS_SECTIONS {
-            if screen != Screen::Settings && (section == "App" || section == "Quick settings") {
+            if screen != Screen::Settings
+                && matches!(section, "App" | "Quick settings" | "AI assistant")
+            {
                 continue;
             }
             f.l.settings_view.section = section;

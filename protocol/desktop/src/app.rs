@@ -208,6 +208,13 @@ impl App {
             None => return,
         };
         self.assist_viewed = Some(Instant::now());
+        if view.access.as_ref().is_some_and(|access|access.grant.is_some())
+            // SAFETY: only the main thread queries the application window.
+            && (self.window.is_null()|| unsafe { SDL_GetWindowFlags(self.window)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)!=0 })
+        {
+            self.assist_click(&ui::AssistClick::End);
+            return;
+        }
         let notice = view.new_since(&self.launcher.assist);
         self.launcher.assist = view;
         let Some(notice) = notice else {
