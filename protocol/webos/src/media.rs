@@ -142,6 +142,9 @@ pub struct MediaShared {
     channels: u8,
     hdr_asked: bool,
     load_gen: AtomicU64,
+    /// Keeps `NdlVideo::cleanup` from unloading NDL during a controlled teardown until
+    /// `stop_media` has given Nightjar Root a moment to restore the active picture range.
+    defer_unload: AtomicBool,
     error: Mutex<Option<MediaFailure>>,
     error_pending: AtomicBool,
     codec: Mutex<&'static str>,
@@ -198,6 +201,7 @@ impl MediaShared {
             channels: audio.channel_count,
             hdr_asked,
             load_gen: AtomicU64::new(0),
+            defer_unload: AtomicBool::new(false),
             error: Mutex::new(None),
             error_pending: AtomicBool::new(false),
             codec: Mutex::new("?"),
@@ -684,6 +688,22 @@ impl MediaShared {
         }
     }
 
+    /// Keeps [`NdlVideo::cleanup`] from unloading NDL until the returned guard is dropped, so
+    /// Nightjar Root can restore the TV's low-latency or HDR picture mode while the decoder still
+    /// holds that range.
+    pub(crate) fn defer_unload(&self) -> UnloadDefer<'_> {
+        self.defer_unload.store(true, Ordering::Release);
+        UnloadDefer { shared: self }
+    }
+
+    /// Runs `unload` from [`NdlVideo::cleanup`], unless teardown has deferred unloading until after
+    /// Nightjar Root restores the active picture range.
+    pub(crate) fn cleanup_unload(&self, unload: impl FnOnce()) {
+        if !self.defer_unload.load(Ordering::Acquire) {
+            unload();
+        }
+    }
+
     pub fn unload(&self) {
         self.close_phase_lock();
         if self.legacy {
@@ -696,6 +716,17 @@ impl MediaShared {
         {
             ndl.unload_after_query(generation);
         }
+    }
+}
+
+/// Clears [`MediaShared::defer_unload`] when dropped so normal cleanup unloading resumes.
+pub(crate) struct UnloadDefer<'a> {
+    shared: &'a MediaShared,
+}
+
+impl Drop for UnloadDefer<'_> {
+    fn drop(&mut self) {
+        self.shared.defer_unload.store(false, Ordering::Release);
     }
 }
 
@@ -809,7 +840,7 @@ impl VideoDecoder for NdlVideo {
     }
 
     fn cleanup(&mut self) {
-        self.shared.unload();
+        self.shared.cleanup_unload(|| self.shared.unload());
     }
 }
 
@@ -3193,5 +3224,39 @@ mod tests {
             assert!(!shared.take_error().is_empty());
             assert!(shared.take_error().is_empty());
         }
+    }
+
+    #[test]
+    fn defer_unload_holds_ndl_unload_out_of_video_cleanup_until_dropped() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let ndl = fake_ndl();
+        let shared = MediaShared::new(AudioConfiguration::STEREO, false);
+        let gen1 = ndl.load(1920, 1080, ndl::VIDEO_H265, 2).expect("load 1");
+        shared.on_ndl_loaded(&ndl, gen1);
+
+        // Without defer (e.g. failed startup), `cleanup_unload` unloads immediately.
+        let unloads = UNLOAD_CALLS.load(Ordering::SeqCst);
+        shared.cleanup_unload(|| {
+            ndl.unload_after_query(gen1);
+        });
+        assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), unloads + 1);
+
+        // With defer held across `session.stop()`, `cleanup_unload` leaves NDL loaded so webOS
+        // stays in its low-latency / HDR range until teardown drops the guard and unloads.
+        let gen2 = ndl.load(1920, 1080, ndl::VIDEO_H265, 2).expect("load 2");
+        shared.on_ndl_loaded(&ndl, gen2);
+        let unloads = UNLOAD_CALLS.load(Ordering::SeqCst);
+        let defer = shared.defer_unload();
+        shared.cleanup_unload(|| {
+            ndl.unload_after_query(gen2);
+        });
+        assert_eq!(
+            UNLOAD_CALLS.load(Ordering::SeqCst),
+            unloads,
+            "deferred cleanup must keep NDL loaded"
+        );
+        drop(defer);
+        ndl.unload_after_query(gen2);
+        assert_eq!(UNLOAD_CALLS.load(Ordering::SeqCst), unloads + 1);
     }
 }

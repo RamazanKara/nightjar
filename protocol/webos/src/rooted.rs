@@ -280,6 +280,15 @@ mod worker {
                 Job::WithoutGameMode => {
                     if self.game.agreed() {
                         self.put_back();
+                        for _ in 0..LOW_LATENCY_CHECKS {
+                            if !self.game.owes()
+                                || self.jobs.finishing()
+                                || !self.jobs.pause(LOW_LATENCY_CHECK)
+                                || !self.restore()
+                            {
+                                return;
+                            }
+                        }
                     }
                 }
                 Job::Restore => {
@@ -385,7 +394,7 @@ mod worker {
             Self::with(Box::new(homebrew::Webos), folder, settings, Box::new(tell))
         }
 
-        pub(super) fn with(
+        pub(crate) fn with(
             tv: Box<dyn Tv + Send>,
             folder: &Path,
             settings: &Settings,
@@ -462,6 +471,14 @@ mod worker {
 
         pub fn discard(&self) {
             let _ = self.jobs.send(Job::Discard);
+        }
+
+        /// Waits until the worker thread has finished every queued job.
+        #[cfg(test)]
+        pub(crate) fn idle(&self) {
+            let (done, finished) = mpsc::channel();
+            self.jobs.send(Job::Finish(done)).unwrap();
+            finished.recv_timeout(Duration::from_secs(5)).expect("idle");
         }
 
         /// The app closes. Waits, at most until `until`, for what the last stream left to put back;
