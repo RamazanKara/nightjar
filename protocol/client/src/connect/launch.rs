@@ -6,10 +6,11 @@ use nightjar_policy::http::{
     App, AppControl, AppRole, Feature, HostCapabilities, HostStatus, MovedTo,
 };
 
+use super::request::{LaunchRequest, LaunchVerb, Launched};
 use super::{ConnectError, LocalLaunchFailure, http_cause_key};
 use crate::http::{
-    self, HostClient, LaunchRequest, Launched, StreamMove, asks_to_confirm_replace,
-    asks_to_confirm_terminate, is_role_completed, is_terminate_completed,
+    self, HostClient, StreamMove, asks_to_confirm_replace, asks_to_confirm_terminate,
+    is_role_completed, is_terminate_completed,
 };
 use crate::session::Interrupt;
 
@@ -67,7 +68,7 @@ pub trait LaunchTransport {
     fn has_ended_session(&self) -> bool;
     fn launch(
         &self,
-        verb: &str,
+        verb: LaunchVerb,
         app_id: i32,
         hdr: bool,
         confirm_replace: bool,
@@ -106,7 +107,7 @@ impl LaunchTransport for HostClientLaunch<'_> {
 
     fn launch(
         &self,
-        verb: &str,
+        verb: LaunchVerb,
         app_id: i32,
         hdr: bool,
         confirm_replace: bool,
@@ -115,10 +116,9 @@ impl LaunchTransport for HostClientLaunch<'_> {
         req.app_id = app_id;
         req.hdr = hdr;
         req.confirm_replace = confirm_replace;
-        if verb == "resume" {
-            self.client.resume(&req, self.info)
-        } else {
-            self.client.launch(&req, self.info)
+        match verb {
+            LaunchVerb::Resume => self.client.resume(&req, self.info),
+            LaunchVerb::Launch => self.client.launch(&req, self.info),
         }
     }
 
@@ -232,7 +232,7 @@ pub struct LaunchFlowOptions {
 pub enum LaunchOutcome {
     Started {
         launched: Launched,
-        used_verb: String,
+        used_verb: LaunchVerb,
     },
     ActionCompleted(String),
     StoppedAutomaticStart,
@@ -246,7 +246,7 @@ pub enum LaunchFlowError {
     Local(LocalLaunchFailure),
     HostStatus { code: i32, message: String },
     Http(http::Error),
-    Declined { verb: String },
+    Declined { verb: LaunchVerb },
     QuitFailed,
     SessionOwnerDenied,
     AppMinimized,
@@ -278,10 +278,10 @@ pub fn launch_confirming(
     transport: &dyn LaunchTransport,
     target: &LaunchTarget,
     opts: LaunchFlowOptions,
-    verb: &str,
+    verb: LaunchVerb,
     confirm: &dyn ConfirmReplace,
 ) -> Result<LaunchOutcome, LaunchFlowError> {
-    if opts.resume_only && verb != "resume" {
+    if opts.resume_only && verb != LaunchVerb::Resume {
         return Err(LaunchFlowError::Local(LocalLaunchFailure::RecoveryOnly));
     }
     let mut retried = false;
@@ -291,13 +291,11 @@ pub fn launch_confirming(
             Ok(Some(launched)) => {
                 return Ok(LaunchOutcome::Started {
                     launched,
-                    used_verb: verb.to_owned(),
+                    used_verb: verb,
                 });
             }
             Ok(None) => {
-                return Err(LaunchFlowError::Declined {
-                    verb: verb.to_owned(),
-                });
+                return Err(LaunchFlowError::Declined { verb });
             }
             Err(err) => {
                 if is_action_completed(target, &err) {
@@ -307,7 +305,7 @@ pub fn launch_confirming(
                     };
                     return Ok(LaunchOutcome::ActionCompleted(msg));
                 }
-                if verb == "resume"
+                if verb == LaunchVerb::Resume
                     && let http::Error::Status { code, message } = &err
                     && let Some(refusal) =
                         continue_here::resume_refusal(opts.join_running, *code, message)
@@ -366,14 +364,14 @@ pub fn execute_launch_or_resume(
 ) -> Result<LaunchOutcome, LaunchFlowError> {
     let beside_running = target.is_control_action() || target.mic_only || target.speakers_only;
     if !opts.join_running && beside_running {
-        return launch_confirming(transport, target, opts, "launch", confirm);
+        return launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm);
     }
 
     if opts.join_running || info.current_game != 0 {
         if opts.join_running
             || target.matches_running_app(info.current_game, info.current_game_uuid.as_deref())
         {
-            match launch_confirming(transport, target, opts, "resume", confirm) {
+            match launch_confirming(transport, target, opts, LaunchVerb::Resume, confirm) {
                 Ok(outcome) => return Ok(outcome),
                 Err(LaunchFlowError::Declined { .. }) => {
                     if opts.resume_only
@@ -383,7 +381,7 @@ pub fn execute_launch_or_resume(
                         return Err(LaunchFlowError::SessionEnded);
                     }
                     return Err(LaunchFlowError::Declined {
-                        verb: "resume".to_owned(),
+                        verb: LaunchVerb::Resume,
                     });
                 }
                 // A start, not a resume the player asked for: the game closed since the PC was read.
@@ -392,7 +390,7 @@ pub fn execute_launch_or_resume(
                         && !opts.join_running
                         && continue_here::nothing_to_resume(code, &message) =>
                 {
-                    return launch_confirming(transport, target, opts, "launch", confirm);
+                    return launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm);
                 }
                 Err(LaunchFlowError::HostStatus { code: 503, message }) => {
                     if opts.resume_only
@@ -414,7 +412,7 @@ pub fn execute_launch_or_resume(
         } else if target.small_stream_input_only {
             return Err(LaunchFlowError::InputOnlyOtherGame);
         } else if info.capabilities.has(Feature::HostConfirmsReplacement) {
-            return launch_confirming(transport, target, opts, "launch", confirm);
+            return launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm);
         } else if opts.never_replace && !opts.resume_only {
             return Ok(LaunchOutcome::StoppedAutomaticStart);
         } else {
@@ -422,7 +420,7 @@ pub fn execute_launch_or_resume(
         }
     }
 
-    launch_confirming(transport, target, opts, "launch", confirm)
+    launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm)
 }
 
 /// Quits the running app and launches `target` (matching `NvConnection.quitAndLaunch`).
@@ -436,7 +434,7 @@ pub fn quit_and_launch(
         return Err(LaunchFlowError::Local(LocalLaunchFailure::SessionChanged));
     }
     if target.control != AppControl::None {
-        return launch_confirming(transport, target, opts, "launch", confirm);
+        return launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm);
     }
     match transport.quit_app() {
         Ok(true) => {}
@@ -451,10 +449,10 @@ pub fn quit_and_launch(
     }
     if transport.is_stopped() {
         return Err(LaunchFlowError::Declined {
-            verb: "launch".to_owned(),
+            verb: LaunchVerb::Launch,
         });
     }
-    launch_confirming(transport, target, opts, "launch", confirm)
+    launch_confirming(transport, target, opts, LaunchVerb::Launch, confirm)
 }
 
 /// Classifies an HTTP error from launch/resume as retryable for automatic recovery.
@@ -482,6 +480,7 @@ pub fn is_retryable_http_error(error: &http::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::request::SessionTicket;
     use super::*;
     use std::cell::RefCell;
 
@@ -510,14 +509,14 @@ mod tests {
         }
         fn launch(
             &self,
-            verb: &str,
+            verb: LaunchVerb,
             _: i32,
             _: bool,
             confirm_replace: bool,
         ) -> Result<Option<Launched>, http::Error> {
             self.calls
                 .borrow_mut()
-                .push((verb.to_owned(), confirm_replace));
+                .push((verb.as_str().to_owned(), confirm_replace));
             if self.cancel_during == "launch" {
                 self.interrupt.interrupt();
             }
@@ -732,7 +731,9 @@ mod tests {
                     targeted_quit: false,
                     desktop: false,
                     stream_address: None,
-                    rtsp_session_url: Some("rtsp://127.0.0.1".into()),
+                    ticket: SessionTicket::GameStream {
+                        rtsp_session_url: Some("rtsp://127.0.0.1".into()),
+                    },
                     warning: None,
                 })),
             ]),

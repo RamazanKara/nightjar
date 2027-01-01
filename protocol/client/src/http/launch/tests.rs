@@ -1,6 +1,9 @@
 use super::super::capabilities::{Availability, Family, Reason};
 use super::super::serverinfo::{ServerInfo, tests::RUBYLIGHT};
 use super::*;
+use crate::http::DisplayLuminance;
+use crate::stream_settings::AudioConfiguration;
+use rubylight_protocol::fec_report::FecChoice;
 
 #[test]
 fn targeted_quit_is_negotiated_and_separate_streams_keep_their_own_scope() {
@@ -849,7 +852,9 @@ fn launch_replies() {
             targeted_quit: false,
             desktop: false,
             stream_address: None,
-            rtsp_session_url: Some("rtspenc://10.0.0.2:48010".into()),
+            ticket: SessionTicket::GameStream {
+                rtsp_session_url: Some("rtspenc://10.0.0.2:48010".into()),
+            },
             warning: None,
         })
     );
@@ -1132,16 +1137,26 @@ fn a_paused_launch_never_falls_through_to_an_ordinary_launch() {
         .capabilities
         .with_native(&native);
     let mut launch = request();
-    assert_eq!(launch.route("launch", &offered).unwrap(), "launch");
+    assert_eq!(
+        launch.route(LaunchVerb::Launch, &offered).unwrap(),
+        "launch"
+    );
     launch.pause_and_play = Some("6b023ddd-1064-4d6c-9224-4d6b41007e82".to_owned());
-    assert_eq!(launch.route("launch", &offered).unwrap(), "launch-paused");
-    assert!(launch.route("resume", &offered).is_err());
-    assert!(launch.route("launch", &HostCapabilities::UNKNOWN).is_err());
+    assert_eq!(
+        launch.route(LaunchVerb::Launch, &offered).unwrap(),
+        "launch-paused"
+    );
+    assert!(launch.route(LaunchVerb::Resume, &offered).is_err());
+    assert!(
+        launch
+            .route(LaunchVerb::Launch, &HostCapabilities::UNKNOWN)
+            .is_err()
+    );
     launch.confirm_replace = true;
-    assert!(launch.route("launch", &offered).is_err());
+    assert!(launch.route(LaunchVerb::Launch, &offered).is_err());
     launch.confirm_replace = false;
     launch.pause_and_play = Some("".to_owned());
-    assert!(launch.route("launch", &offered).is_err());
+    assert!(launch.route(LaunchVerb::Launch, &offered).is_err());
 }
 
 #[test]

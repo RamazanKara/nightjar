@@ -548,7 +548,7 @@ mod tests {
             );
             let launch = client
                 .launch_with_capabilities(
-                    "launch",
+                    crate::http::LaunchVerb::Launch,
                     &crate::http::LaunchRequest::default(),
                     &info.capabilities,
                     false,

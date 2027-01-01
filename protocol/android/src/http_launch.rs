@@ -7,7 +7,7 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong, jstring};
 use nightjar_core::http::{
-    AppRole, DisplayLuminance, Error, HostDisplay, LaunchRequest, LaunchUnanswered,
+    AppRole, DisplayLuminance, Error, HostDisplay, LaunchRequest, LaunchUnanswered, LaunchVerb,
     asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed, is_terminate_completed,
 };
 use nightjar_core::sdp::AudioConfiguration;
@@ -215,7 +215,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
         let Some(client) = CLIENTS.get(handle) else {
             return invalid_client();
         };
-        let verb = native_api::string(&mut env, &verb).unwrap_or_else(|| "launch".into());
+        let verb = LaunchVerb::from_name(&native_api::string(&mut env, &verb).unwrap_or_default());
         let raw_req = native_api::string(&mut env, &request_json).unwrap_or_default();
         let caps = caps_from_arg(&mut env, &caps_json);
         let req = match serde_json::from_str::<Value>(&raw_req)
@@ -227,10 +227,10 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_launchApp
         };
         let timeout =
             Duration::from_millis(u64::try_from(read_timeout_ms.max(1)).unwrap_or(120_000));
-        match client.launch_with_capabilities(&verb, &req, &caps, nvidia != JNI_FALSE, timeout) {
+        match client.launch_with_capabilities(verb, &req, &caps, nvidia != JNI_FALSE, timeout) {
             Ok(Some(launched)) => ok_json(json!({
                 "ok": true,
-                "session_url": launched.rtsp_session_url,
+                "session_url": launched.ticket.rtsp_session_url(),
                 "stream_address": launched.stream_address,
                 "targeted_quit": launched.targeted_quit,
                 "game_is_desktop": launched.desktop,

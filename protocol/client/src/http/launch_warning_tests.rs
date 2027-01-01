@@ -99,7 +99,7 @@ fn oversized_replies_and_dtds_carry_no_warning_but_still_launch() {
     let padded = reply(&format!("{tag}<pad>{}</pad>", "x".repeat(MAX_REPLY_BYTES)));
     let launched = parse_launch_reply(&padded, false).unwrap().unwrap();
     assert_eq!(launched.warning, None);
-    assert_eq!(launched.rtsp_session_url.as_deref(), Some("rtsp://h:48010"));
+    assert_eq!(launched.ticket.rtsp_session_url(), Some("rtsp://h:48010"));
     let dtd = format!(
         r#"<?xml version="1.0"?><!DOCTYPE root [<!ENTITY x "boom">]><root status_code="200"><gamesession>1</gamesession>{tag}</root>"#
     );

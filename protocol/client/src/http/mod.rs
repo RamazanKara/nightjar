@@ -74,9 +74,9 @@ pub use hub::{HubCoverResult, HubDeleteResult, HubPutResult, HubSnapshotResult};
 pub use identity::ClientIdentity;
 pub use internet_play::{InternetPlay, MAX_INTERNET_PLAY_BYTES, merge_pending_networks};
 pub use launch::{
-    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, Launched,
-    asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed, is_terminate_completed,
-    parse_launch_reply, random_ri_key,
+    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, LaunchVerb, Launched,
+    SessionTicket, asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed,
+    is_terminate_completed, parse_launch_reply, random_ri_key,
 };
 pub use launch_warning::LaunchWarning;
 pub use native::{
@@ -130,9 +130,6 @@ pub(crate) mod apps {
     pub use nightjar_policy::http::AppRole;
     #[cfg(test)]
     pub use nightjar_policy::http::parse_app_list;
-}
-pub(crate) mod luminance {
-    pub use nightjar_policy::http::DisplayLuminance;
 }
 pub(crate) mod serverinfo {
     #[cfg(test)]

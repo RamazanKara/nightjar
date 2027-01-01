@@ -1137,7 +1137,7 @@ fn pairing_keeps_a_transient_native_fallback_only_until_the_exchange_ends() {
 
 #[test]
 fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
-    use crate::http::{HostCapabilities, LaunchRequest, serverinfo, tests::https_host};
+    use crate::http::{HostCapabilities, LaunchRequest, LaunchVerb, serverinfo, tests::https_host};
     let (mut client, server) = https_host(2, |head| {
         if head.starts_with("GET /serverinfo?") {
             ("200 OK", serverinfo::tests::RUBYLIGHT.to_owned())
@@ -1171,7 +1171,7 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
     client.server_info_https().unwrap();
     let launch = client
         .launch_with_capabilities(
-            "launch",
+            LaunchVerb::Launch,
             &LaunchRequest::default(),
             &HostCapabilities::UNKNOWN,
             false,
@@ -1181,6 +1181,65 @@ fn a_system_tailnet_peer_leaves_the_entire_client_on_the_native_route() {
         .unwrap();
     assert_eq!(launch.stream_address.as_deref(), Some("127.0.0.1"));
     server.join().unwrap();
+}
+
+/// The PC's ordinary address also answers here. A start must not go there: its RTSP and media would
+/// come from another peer than the one the launch came from.
+#[test]
+fn a_start_over_the_embedded_tailnet_never_uses_the_ordinary_route() {
+    use crate::http::{HostCapabilities, HostClient, LaunchRequest, LaunchVerb};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let identity = crate::http::identity::tests::fixture();
+    let client = HostClient::new("127.0.0.1", 47989, Arc::new(identity))
+        .unwrap()
+        .with_https_port(listener.local_addr().unwrap().port());
+    client.pin_server_certificate_der(Some(
+        crate::http::identity::tests::fixture()
+            .certificate_der()
+            .to_vec(),
+    ));
+    let (port, bridge) = host(|mut socket| {
+        socket.read_exact(&mut [0]).unwrap();
+        socket.write_all(b"RLTS1").unwrap();
+    });
+    let (peer, _) = client.host.select_route_with(Duration::from_secs(2), |_| {
+        Ok((
+            tailnet_candidate(),
+            TcpStream::connect(("127.0.0.1", port))?,
+        ))
+    });
+    assert_eq!(peer, Some(tailnet_candidate()));
+    bridge.join().unwrap();
+    for verb in [LaunchVerb::Launch, LaunchVerb::Resume] {
+        // The peer is gone by now, so the first question to it fails, and nothing else is tried.
+        let pin = client.host.pin_route();
+        assert_eq!(client.host.launch_peer(47989), peer);
+        let started = client.launch_with_capabilities(
+            verb,
+            &LaunchRequest::default(),
+            &HostCapabilities::UNKNOWN,
+            false,
+            Duration::from_secs(5),
+        );
+        assert!(
+            matches!(&started, Err(Error::Io(e)) if e.kind() == ErrorKind::NotConnected),
+            "{started:?}"
+        );
+        let asked = listener.accept().map(|_| ()).map_err(|e| e.kind());
+        assert_eq!(asked, Err(ErrorKind::WouldBlock), "{verb:?}");
+        drop(pin);
+        client.host.select_route_with(Duration::from_secs(2), |_| {
+            let (port, _) = host(|mut socket| {
+                socket.read_exact(&mut [0]).unwrap();
+                socket.write_all(b"RLTS1").unwrap();
+            });
+            Ok((
+                tailnet_candidate(),
+                TcpStream::connect(("127.0.0.1", port))?,
+            ))
+        });
+    }
 }
 
 /// Slow pieces of a picture, once with its length stated and once chunked.
