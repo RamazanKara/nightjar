@@ -667,7 +667,12 @@ android {
     }
 
     lint {
-        enable 'MissingTranslation'
+        if (System.getenv('RUBYLIGHT_I18N_CUT') == '1' || project.findProperty('rubylightI18nCut') == 'true') {
+            enable 'MissingTranslation'
+            error 'MissingTranslation'
+        } else {
+            disable 'MissingTranslation'
+        }
         lintConfig file('lint.xml')
     }
 
