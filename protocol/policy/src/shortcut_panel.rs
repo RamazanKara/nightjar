@@ -16,6 +16,8 @@ pub use gesture::{Gesture, Tap};
 pub use grid::Grid;
 pub const MAX_LAYOUTS: usize = 32;
 pub const MAX_BUTTONS: usize = 32;
+/// How many controls of its own pad Android takes from one layout.
+const MAX_PAD_BUTTONS: usize = 256;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -266,7 +268,7 @@ impl Layout {
             return None;
         }
         let mut b = Button::new(count, label, "SPACE", Press::Tap);
-        b.id = (0..=MAX_BUTTONS).map(|id| format!("key{id}")).find(|id| {
+        b.id = (0..).map(|id| format!("key{id}")).find(|id| {
             self.buttons.iter().all(|other| other.id != *id)
                 && self.gamepad.iter().all(|v| v["id"].as_str() != Some(id))
                 && self
@@ -276,6 +278,21 @@ impl Layout {
                     .all(|v| v["id"].as_str() != Some(id))
         })?;
         Some(b)
+    }
+
+    /// The player chose how `id` is pressed: a newer app's way, kept since the import, goes.
+    pub fn press_chosen(&mut self, id: &str) {
+        for kept in [
+            &mut self.preserve.button_fields,
+            &mut self.preserve.custom_fields,
+        ] {
+            if let Some(fields) = kept.get_mut(id) {
+                fields.remove("press");
+                if fields.is_empty() {
+                    kept.remove(id);
+                }
+            }
+        }
     }
 
     pub fn remove_button(&mut self, index: usize) {
@@ -337,10 +354,19 @@ impl Layout {
                             parent.id == b.group && matches!(parent.binding, Binding::Group { .. })
                         }))
             })
-            && self.gamepad.iter().all(|v| {
-                v["id"]
-                    .as_str()
-                    .is_some_and(|id| shortcuts::valid_id(id) && ids.insert(id))
+            && self.buttons.len() + self.preserve.custom_buttons.len() <= MAX_PAD_BUTTONS
+            && self
+                .gamepad
+                .iter()
+                .chain(&self.preserve.custom_buttons)
+                .all(|v| {
+                    v["id"]
+                        .as_str()
+                        .is_some_and(|id| shortcuts::valid_id(id) && ids.insert(id))
+                })
+            && self.preserve.fields.keys().all(|key| {
+                matches!(key.as_str(), "touch_mode" | "touch_zones")
+                    || !android::TOP_KNOWN_KEYS.contains(&key.as_str())
             })
     }
 

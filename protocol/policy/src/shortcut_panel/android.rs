@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 const PORTABLE_KNOWN_KEYS: &[&str] = &[
-    "id", "name", "type", "keys", "saved", "button", "toggle", "press", "group", "icon",
-    "opacity", "x", "y", "width", "height",
+    "id", "name", "type", "keys", "saved", "button", "toggle", "press", "group", "icon", "opacity",
+    "x", "y", "width", "height",
 ];
 
 const CUSTOM_KNOWN_KEYS: &[&str] = &[
@@ -32,7 +32,7 @@ const CUSTOM_KNOWN_KEYS: &[&str] = &[
     "shape",
 ];
 
-const TOP_KNOWN_KEYS: &[&str] = &[
+pub(super) const TOP_KNOWN_KEYS: &[&str] = &[
     "version",
     "name",
     "touch_mode",
@@ -84,12 +84,13 @@ fn sanitize_name(raw: &str) -> String {
     }
 }
 
-fn parse_optional_press(v: &Value) -> (Option<Press>, Option<Value>) {
+/// A newer app's way of pressing is kept as its name. Anything but a name is no layout.
+fn parse_optional_press(v: &Value) -> Option<(Option<Press>, Option<Value>)> {
     match v.get("press") {
-        None | Some(Value::Null) => (None, None),
+        None | Some(Value::Null) => Some((None, None)),
         Some(raw) => match serde_json::from_value::<Press>(raw.clone()) {
-            Ok(press) => (Some(press), None),
-            Err(_) => (None, Some(raw.clone())),
+            Ok(press) => Some((Some(press), None)),
+            Err(_) => raw.is_string().then(|| (None, Some(raw.clone()))),
         },
     }
 }
@@ -162,7 +163,7 @@ fn portable(v: Value, version: u8, layout: &mut Layout) -> Option<()> {
         }
         _ => return None,
     };
-    let (press, unknown_press) = parse_optional_press(&v);
+    let (press, unknown_press) = parse_optional_press(&v)?;
     let extra = collect_extra_fields(&v, PORTABLE_KNOWN_KEYS, unknown_press, false);
     if !extra.is_empty() {
         layout.preserve.button_fields.insert(p.id.clone(), extra);
@@ -284,7 +285,7 @@ fn custom(v: Value) -> Option<CustomItem> {
         }
         _ => return None,
     };
-    let (press, unknown_press) = parse_optional_press(&v);
+    let (press, unknown_press) = parse_optional_press(&v)?;
     let extra = collect_extra_fields(&v, CUSTOM_KNOWN_KEYS, unknown_press, true);
     // Keep centre/scale calculations in f64. Rounding a centre to f32
     // before recovering the corner can reorder two buttons in the same row.
@@ -339,6 +340,7 @@ impl Layout {
             Some(val) => match serde_json::from_value::<crate::touch_modes::TouchMode>(val.clone())
             {
                 Ok(mode) => Some(mode),
+                Err(_) if !val.is_string() => return None,
                 Err(_) => {
                     preserve.fields.insert("touch_mode".to_owned(), val);
                     None
@@ -497,10 +499,9 @@ impl Layout {
                 Binding::Group { close_after_press } => {
                     pad["binding_kind"] = json!("group");
                     pad["close_after_press"] = json!(close_after_press);
-                    if let (Some(obj), Some(extra)) = (
-                        pad.as_object_mut(),
-                        self.preserve.custom_fields.get(&b.id),
-                    ) {
+                    if let (Some(obj), Some(extra)) =
+                        (pad.as_object_mut(), self.preserve.custom_fields.get(&b.id))
+                    {
                         for (k, v) in extra {
                             obj.insert(k.clone(), v.clone());
                         }
@@ -511,10 +512,9 @@ impl Layout {
                 Binding::Scroll(n) => {
                     pad["binding_kind"] = json!("mouse_scroll");
                     pad["scroll_direction"] = json!(n);
-                    if let (Some(obj), Some(extra)) = (
-                        pad.as_object_mut(),
-                        self.preserve.custom_fields.get(&b.id),
-                    ) {
+                    if let (Some(obj), Some(extra)) =
+                        (pad.as_object_mut(), self.preserve.custom_fields.get(&b.id))
+                    {
                         for (k, v) in extra {
                             obj.insert(k.clone(), v.clone());
                         }
@@ -524,10 +524,9 @@ impl Layout {
                 }
             }
             if has_custom {
-                if let (Some(obj), Some(extra)) = (
-                    pad.as_object_mut(),
-                    self.preserve.custom_fields.get(&b.id),
-                ) {
+                if let (Some(obj), Some(extra)) =
+                    (pad.as_object_mut(), self.preserve.custom_fields.get(&b.id))
+                {
                     for (k, v) in extra {
                         obj.insert(k.clone(), v.clone());
                     }
@@ -539,10 +538,9 @@ impl Layout {
             item["y"] = json!(b.y);
             item["width"] = json!(b.width);
             item["height"] = json!(b.height);
-            if let (Some(obj), Some(extra)) = (
-                item.as_object_mut(),
-                self.preserve.button_fields.get(&b.id),
-            ) {
+            if let (Some(obj), Some(extra)) =
+                (item.as_object_mut(), self.preserve.button_fields.get(&b.id))
+            {
                 for (k, v) in extra {
                     obj.insert(k.clone(), v.clone());
                 }

@@ -109,6 +109,7 @@ impl Editor {
         if let Some(group) = &new_group {
             groups.push((group.id.clone(), tr("New group").to_owned()));
         }
+        let (id, pressed) = (l.buttons[index].id.clone(), l.buttons[index].press);
         let b = &mut l.buttons[index];
         if line(ui, tr("Label"), &b.name, None, End::Value).0.clicked() {
             self.page = Page::Label(index);
@@ -180,6 +181,9 @@ impl Editor {
             };
             group.icon = "group".into();
             l.buttons.push(group);
+        }
+        if l.buttons[index].press != pressed {
+            l.press_chosen(&id);
         }
         ui.add_space(16.);
         let ordered = l.positions(&l.buttons[index].group);

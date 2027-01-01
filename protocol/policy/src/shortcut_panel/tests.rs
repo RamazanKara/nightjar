@@ -788,3 +788,61 @@ fn unknown_newer_touch_mode_and_press_round_trip() {
     assert_eq!(b["press"], "latch_future");
     assert_eq!(Layout::parse(&exported, "Other"), Some(loaded));
 }
+
+#[test]
+fn a_file_cannot_bring_two_controls_of_one_name_or_something_that_is_no_way_to_press() {
+    let file = |kept: &str, press: &str, mode: &str| {
+        format!(
+            r#"{{"version":1,"name":"A","touch_mode":{mode},
+            "buttons":[{{"id":"a","name":"A","type":"keyboard","keys":"A","toggle":false,
+            "press":{press},"x":0.1,"y":0.1,"width":0.1,"height":0.06}}],
+            "custom_buttons":[{{"id":"{kept}","label":"B","binding_kind":"gamepad_button",
+            "gamepad_button":"a","toggle":false,"cx":0.5,"cy":0.5,"width_scale":1.0,
+            "height_scale":1.0,"opacity":80}}]}}"#
+        )
+    };
+    let good = Layout::parse(&file("b", r#""later""#, r#""later""#), "F").unwrap();
+    assert!(Layout::parse(&good.encode().unwrap(), "F").is_some());
+    assert!(Layout::parse(&file("a", r#""later""#, r#""later""#), "F").is_none());
+    for bad in ["7", "{}", "[1]", "true"] {
+        assert!(
+            Layout::parse(&file("b", bad, "null"), "F").is_none(),
+            "{bad}"
+        );
+        assert!(
+            Layout::parse(&file("b", "null", bad), "F").is_none(),
+            "{bad}"
+        );
+    }
+
+    let mut settings = good.clone();
+    settings
+        .preserve
+        .fields
+        .insert("buttons".into(), serde_json::json!([]));
+    assert!(!settings.valid());
+    let mut many = good;
+    let one = many.preserve.custom_buttons[0].clone();
+    many.preserve.custom_buttons = (0..256)
+        .map(|n| {
+            let mut item = one.clone();
+            item["id"] = format!("pad{n}").into();
+            item
+        })
+        .collect();
+    assert!(!many.valid());
+    many.preserve.custom_buttons.pop();
+    assert!(many.valid());
+}
+
+#[test]
+fn choosing_how_a_button_is_pressed_replaces_what_a_newer_app_had_set() {
+    let raw = r#"{"version":1,"name":"A","buttons":[{"id":"a","name":"A","type":"keyboard",
+        "keys":"A","toggle":false,"press":"later","x":0.1,"y":0.1,"width":0.1,"height":0.06}]}"#;
+    let mut layout = Layout::parse(raw, "F").unwrap();
+    layout.buttons[0].press = Press::Tap;
+    layout.press_chosen("a");
+    let back = Layout::parse(&layout.encode().unwrap(), "F").unwrap();
+    assert_eq!(back.buttons[0].press, Press::Tap);
+    assert!(back.preserve.button_fields.is_empty());
+}

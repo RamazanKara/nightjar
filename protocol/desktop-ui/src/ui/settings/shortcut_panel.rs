@@ -26,6 +26,7 @@ enum Page {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))] // files come and go on iPad only
 enum Notice {
     ExportFailed,
     ImportFailed,
@@ -531,6 +532,7 @@ impl Editor {
         }
     }
 
+    #[cfg(any(test, target_os = "ios"))]
     fn apply_imported(&mut self, result: Result<Option<Layout>, ()>) {
         match result {
             Ok(Some(mut l)) => {

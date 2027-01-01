@@ -425,7 +425,7 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
             egui::Order::Foreground,
             egui::Id::unique("shortcut buttons"),
         );
-        let mut ui = egui::Ui::new(
+        let ui = egui::Ui::new(
             ctx.clone(),
             egui::Id::unique("shortcut buttons a11y"),
             egui::UiBuilder::new().layer_id(layer_id).max_rect(bounds),
@@ -460,9 +460,8 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                 }
                 Target::Move => {
                     let name = tr("Switch sides");
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 }
                 Target::Handle => {
                     let detail = tr("Show buttons");
@@ -482,9 +481,8 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                     } else {
                         &layout.name
                     };
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                     ui.ctx().accesskit_node_builder(response.id, |node| {
                         node.set_label(name);
                     });
@@ -495,9 +493,8 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                     } else {
                         tr("Close")
                     };
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 }
                 Target::PencilOnly => {
                     let name = tr("Only the Pencil draws");
@@ -508,9 +505,8 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                 }
                 Target::Edit => {
                     let name = tr("Edit");
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 }
                 Target::Layout(index) => {
                     let name = &state.panel.layouts[index].name;
@@ -524,9 +520,8 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
                 }
                 Target::Next => {
                     let name = tr("Next");
-                    response.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
-                    });
+                    response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 }
                 Target::Padding | Target::Outside => {}
             }

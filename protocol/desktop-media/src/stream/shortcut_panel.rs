@@ -247,11 +247,27 @@ impl Shortcuts {
             .state
             .finger(id, phase, self.grid.hit(pos), (pos, size), radius, now);
         let reset = old_mode != self.state.touch || popup != self.state.popup;
-        if reset || phase == Contact::Cancel {
+        if reset {
             self.deferred.clear();
             return FingerOutcome::Consumed {
                 reset,
                 flush: Vec::new(),
+            };
+        }
+        if phase == Contact::Cancel {
+            // The PC never saw a held-back finger. One it did see must come up there too.
+            let held_back = self.deferred.iter().any(|held| {
+                // SAFETY: only finger events are held back.
+                unsafe { held.event.tfinger.fingerID.0 == id }
+            });
+            self.deferred.clear();
+            return if captured || held_back {
+                FingerOutcome::Consumed {
+                    reset: false,
+                    flush: Vec::new(),
+                }
+            } else {
+                FingerOutcome::Pass { flush: Vec::new() }
             };
         }
         if captured {
@@ -823,6 +839,79 @@ mod fix_tests {
                 pressure: 0.5,
                 ..Default::default()
             },
+        }
+    }
+
+    #[test]
+    fn a_cancelled_finger_the_pc_already_has_is_passed_on_and_a_held_back_one_is_not() {
+        use nightjar_policy::shortcut_panel::{Gesture, Layout, Placement};
+        let size = [1000.0f32, 600.0f32];
+        let route = |shortcuts: &mut Shortcuts, kind, phase, id, pos: [f32; 2], now| {
+            let event = make_finger(kind, SDL_TouchID(7), id, pos[0] / 1000., pos[1] / 600., now);
+            shortcuts.route_finger(event, id, false, phase, pos, size, 4., now, true, false)
+        };
+        for mode in [
+            TouchMode::Direct,
+            TouchMode::Trackpad,
+            TouchMode::MultiTouch,
+        ] {
+            let mut panel = Panel {
+                placement: Placement::Left,
+                gesture: Gesture::Off,
+                layouts: Layout::examples(|s| s),
+                ..Panel::default()
+            };
+            panel.layouts[0].touch_mode = None;
+            let mut shortcuts = Shortcuts::new(panel.clone(), mode);
+            let picture = [800., 300.];
+            let down = route(
+                &mut shortcuts,
+                SDL_EVENT_FINGER_DOWN,
+                Contact::Down,
+                1,
+                picture,
+                0,
+            );
+            assert!(matches!(down, FingerOutcome::Pass { .. }));
+            let cancel = route(
+                &mut shortcuts,
+                SDL_EVENT_FINGER_CANCELED,
+                Contact::Cancel,
+                1,
+                picture,
+                300,
+            );
+            assert!(
+                matches!(cancel, FingerOutcome::Pass { .. }),
+                "{mode:?}: the PC keeps the finger down"
+            );
+
+            // Waiting for a second finger, the first one never reached the PC.
+            panel.placement = Placement::Popup;
+            panel.gesture = Gesture::Two;
+            let mut shortcuts = Shortcuts::new(panel, mode);
+            let down = route(
+                &mut shortcuts,
+                SDL_EVENT_FINGER_DOWN,
+                Contact::Down,
+                1,
+                picture,
+                0,
+            );
+            assert!(matches!(down, FingerOutcome::Hold));
+            let cancel = route(
+                &mut shortcuts,
+                SDL_EVENT_FINGER_CANCELED,
+                Contact::Cancel,
+                1,
+                picture,
+                20,
+            );
+            assert!(matches!(
+                cancel,
+                FingerOutcome::Consumed { reset: false, .. }
+            ));
+            assert!(shortcuts.deferred.is_empty());
         }
     }
 
