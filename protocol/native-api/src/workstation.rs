@@ -205,6 +205,9 @@ pub enum PeripheralClass {
 /// One attached member, projected without any workstation detail.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemberSummary {
+    /// This browser may return but has no active desktop connection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
     pub role: WorkRole,
     /// The paired device's name, as the host knows it.
     pub device: String,
@@ -284,6 +287,12 @@ pub struct WorkstationCapabilities {
     /// the code stays good until the visit's end, so a device asks for an hour at most.
     #[serde(default, skip_serializing_if = "is_false")]
     pub browser_code_expiry: bool,
+    /// This controller pressed outside the apps it may control on this visit.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub desktop_press_refused: bool,
+    /// The current controller's stream limits after negotiation and throttling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_limits: Option<VideoLimits>,
 }
 
 impl WorkstationCapabilities {
@@ -300,7 +309,26 @@ impl WorkstationCapabilities {
             && !self.window_end
             && !self.match_screen
             && !self.browser_code_expiry
+            && !self.desktop_press_refused
+            && self.video_limits.is_none()
     }
+}
+
+/// The targets on the last active feed. These are ceilings, not measured rates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoLimits {
+    pub profile: VideoProfile,
+    pub target_fps: u32,
+    pub target_bitrate_kbps: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoProfile {
+    Balanced,
+    ProtectLocalGaming,
+    WorkstationPriority,
+    Custom,
 }
 
 /// Scoped workstation telemetry: rates only, never identifiers.
@@ -655,6 +683,9 @@ impl std::fmt::Debug for ViewersOperation {
 /// One live viewer visit. `visit` identifies it for `remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewerEntry {
+    /// This browser may return but has no active desktop connection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
     pub visit: u64,
     pub role: WorkRole,
     pub device: String,
@@ -1626,7 +1657,9 @@ mod tests {
             "desktop_presentation": true,
             "window_end": true,
             "match_screen": true,
-            "browser_code_expiry": true
+            "browser_code_expiry": true,
+            "desktop_press_refused": true,
+            "video_limits": {"profile": "custom", "target_fps": 60, "target_bitrate_kbps": 28000}
         });
         let full: Status = serde_json::from_value(value.clone()).unwrap();
         assert!(!full.capabilities.security_key);
@@ -1638,6 +1671,10 @@ mod tests {
         assert!(full.capabilities.microphone);
         assert!(full.capabilities.desktop_presentation);
         assert!(full.capabilities.window_end);
+        assert!(full.capabilities.desktop_press_refused);
+        assert_eq!(full.capabilities.video_limits.unwrap().target_fps, 60);
+        assert!(upgraded.capabilities.video_limits.is_none());
+        assert!(!upgraded.capabilities.desktop_press_refused);
         assert!(full.capabilities.match_screen);
         assert!(
             full.capabilities.browser_code_expiry && !upgraded.capabilities.browser_code_expiry

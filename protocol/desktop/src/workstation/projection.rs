@@ -13,18 +13,19 @@ use nightjar_core::http::native_api::{
     workstation::{
         AppState, Apps, CallerStatus, Disconnected, Displays, FilesReply, Manage, MemberSummary,
         PeripheralClass as WirePeripheral, ProcessKind, RefusalReason, Status,
-        Telemetry as WireTelemetry, Viewers, WorkDisplay, WorkOrientation, WorkPhase,
+        Telemetry as WireTelemetry, VideoProfile, Viewers, WorkDisplay, WorkOrientation, WorkPhase,
         WorkRole as WireRole, WorkstationCapabilities,
     },
 };
-use nightjar_desktop_config::strings::en;
+use nightjar_desktop_config::strings::{en, tr};
 use nightjar_desktop_media::workstation::WORK_RELEASE_INPUT_SHORTCUT;
 use nightjar_desktop_ui::ui::work::{
     AppHandoffPolicy, AppLaunchState, ConnectionDiagnostic, DisplayOrientation, PeripheralClass,
     PresentationMode, WorkAppEntry, WorkBrowseBreadcrumb, WorkBrowseEntry, WorkDeviceSettings,
     WorkDisplayEntry, WorkFileBrowserState, WorkGrants, WorkHostState, WorkMember,
-    WorkPeripheralDevice, WorkProcessEntry, WorkProcessKind, WorkReadiness, WorkRole,
-    WorkSessionPhase, WorkSharedFolder, WorkTelemetry, WorkTerminalState, WorkUiCapabilities,
+    WorkPeripheralDevice, WorkProcessEntry, WorkProcessKind, WorkReadiness, WorkResourceProfile,
+    WorkRole, WorkSessionPhase, WorkSharedFolder, WorkTelemetry, WorkTerminalState,
+    WorkUiCapabilities,
 };
 
 use super::files::format_unix_ms_label;
@@ -129,7 +130,7 @@ pub fn project_work_host_state(
         let is_self = local_role == Some(WorkRole::Control);
         WorkMember {
             visit_id: 0,
-            device: member.device.clone(),
+            device: member_label(&member.device, member.away),
             role: map_role(member.role),
             is_self,
             since_label: format_since(member.since_unix_ms),
@@ -312,6 +313,15 @@ pub fn project_work_host_state(
             .unwrap_or_default(),
         battery_saver: previous.is_some_and(|p| p.battery_saver),
         resource_profile: previous.map(|p| p.resource_profile).unwrap_or_default(),
+        video_limits: status.capabilities.video_limits.map(|limits| {
+            let profile = match limits.profile {
+                VideoProfile::Balanced => WorkResourceProfile::Balanced,
+                VideoProfile::ProtectLocalGaming => WorkResourceProfile::ProtectLocalGaming,
+                VideoProfile::WorkstationPriority => WorkResourceProfile::WorkstationPriority,
+                VideoProfile::Custom => WorkResourceProfile::Custom,
+            };
+            (profile, limits.target_fps, limits.target_bitrate_kbps)
+        }),
         custom_caps: previous.map(|p| p.custom_caps).unwrap_or_default(),
         telemetry,
         diagnostics,
@@ -648,6 +658,14 @@ fn map_grants(caller: &CallerStatus, previous: Option<&WorkGrants>) -> WorkGrant
     }
 }
 
+fn member_label(name: &str, away: bool) -> String {
+    if away {
+        format!("{name} · {}", tr("Offline"))
+    } else {
+        name.to_owned()
+    }
+}
+
 fn project_viewers(status: &Status, detailed: Option<&Viewers>) -> Vec<WorkMember> {
     // B5: Never resurrect disconnected viewers from a stale cached `Viewers` reply once
     // authoritative `status.viewers` is empty or has advanced past `detailed.revision`.
@@ -666,7 +684,7 @@ fn project_viewers(status: &Status, detailed: Option<&Viewers>) -> Vec<WorkMembe
             .iter()
             .map(|entry| WorkMember {
                 visit_id: entry.visit,
-                device: entry.device.clone(),
+                device: member_label(&entry.device, entry.away),
                 role: map_role(entry.role),
                 is_self: false,
                 since_label: format_since(entry.since_unix_ms),
@@ -678,7 +696,7 @@ fn project_viewers(status: &Status, detailed: Option<&Viewers>) -> Vec<WorkMembe
         .iter()
         .map(|member: &MemberSummary| WorkMember {
             visit_id: 0,
-            device: member.device.clone(),
+            device: member_label(&member.device, member.away),
             role: map_role(member.role),
             is_self: false,
             since_label: format_since(member.since_unix_ms),
@@ -924,11 +942,13 @@ mod tests {
             phase,
             ready,
             controller: Some(MemberSummary {
+                away: false,
                 role: WireRole::Control,
                 device: "ThinkPad".into(),
                 since_unix_ms: 1_700_000_000_000,
             }),
             viewers: vec![MemberSummary {
+                away: false,
                 role: WireRole::Viewer,
                 device: "Retroid".into(),
                 since_unix_ms: 1_700_000_005_000,
@@ -962,6 +982,27 @@ mod tests {
             disconnected: None,
             ending: false,
         }
+    }
+
+    #[test]
+    fn video_limits_are_read_only_and_follow_the_current_host_answer() {
+        let mut status = sample_status(WorkPhase::Active, true, true);
+        let extras = WorkExtras::default();
+        status.capabilities.video_limits =
+            Some(nightjar_core::http::native_api::workstation::VideoLimits {
+                profile: VideoProfile::Custom,
+                target_fps: 50,
+                target_bitrate_kbps: 18_000,
+            });
+        let shown = project_if_offered(true, Some(&status), None, &extras, "PC").unwrap();
+        assert_eq!(
+            shown.video_limits,
+            Some((WorkResourceProfile::Custom, 50, 18_000))
+        );
+        assert!(!shown.capabilities.host_resource_controls);
+        status.capabilities.video_limits = None;
+        let next = project_if_offered(true, Some(&status), Some(&shown), &extras, "PC").unwrap();
+        assert!(next.video_limits.is_none());
     }
 
     #[test]
@@ -1014,6 +1055,19 @@ mod tests {
     }
 
     #[test]
+    fn paused_browsers_keep_their_names_and_are_marked_offline() {
+        let mut status = sample_status(WorkPhase::Active, true, true);
+        let controller = status.controller.as_mut().unwrap();
+        controller.away = true;
+        let expected = format!("{} · {}", controller.device, tr("Offline"));
+        status.viewers[0].away = true;
+        let work = project_work_host_state(None, &status, &WorkExtras::default());
+        assert_eq!(work.controller.unwrap().device, expected);
+        assert!(work.viewers[0].device.ends_with(tr("Offline")));
+        assert!(!work.viewers[0].is_self);
+    }
+
+    #[test]
     fn a_matching_device_name_never_substitutes_for_the_attached_role() {
         let status = sample_status(WorkPhase::Active, true, true);
         for role in [None, Some(WorkRole::Viewer), Some(WorkRole::Control)] {
@@ -1034,11 +1088,13 @@ mod tests {
         let mut status = sample_status(WorkPhase::Active, true, false);
         status.viewers = vec![
             MemberSummary {
+                away: false,
                 role: WireRole::Viewer,
                 device: "Retroid".into(),
                 since_unix_ms: 1_700_000_005_000,
             },
             MemberSummary {
+                away: false,
                 role: WireRole::Viewer,
                 device: "Retroid".into(),
                 since_unix_ms: 1_700_000_006_000,
@@ -1051,12 +1107,14 @@ mod tests {
             invitees: None,
             viewers: vec![
                 ViewerEntry {
+                    away: false,
                     visit: 41,
                     role: WireRole::Viewer,
                     device: "Retroid".into(),
                     since_unix_ms: 1_700_000_005_000,
                 },
                 ViewerEntry {
+                    away: false,
                     visit: 42,
                     role: WireRole::Viewer,
                     device: "Retroid".into(),
@@ -1157,6 +1215,16 @@ mod tests {
             Some("Approve this device on the PC first.")
         );
         assert!(!projected.diagnostics.healthy);
+        apply_refusal(
+            &mut projected,
+            RefusalReason::ApprovalRequired,
+            Some("approval_cooldown"),
+            "old host text",
+        );
+        assert_eq!(
+            projected.status_notice.as_deref(),
+            Some("The PC declined. Wait 60 seconds before asking again.")
+        );
         // A known code is said in Nightjar's words, an unknown one in the PC's.
         apply_refusal(
             &mut projected,

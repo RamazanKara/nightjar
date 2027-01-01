@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar намагається відновити зображення режиму «Робота».</string>
     <string name="ws_no_picture_not_shown">Цей пристрій не може показати зображення режиму «Робота».</string>
     <string name="ws_no_picture_none_came">Nightjar очікує, доки ПК почне показувати режим «Робота».</string>
+    <string name="ws_desktop_apps_only">Доступні лише дозволені застосунки. На ПК дозвольте доступ до всього робочого столу в розділі «Другий робочий стіл → Доступ пристроїв».</string>
     <string name="ws_typing_lost">Частина того, що ви набрали або натиснули, могла не дійти до ПК. Перевірте це, перш ніж продовжити.</string>
     <string name="ws_typing_tap">Те, що ви набираєте, зараз не доходить до цього вікна. Торкніться його, щоб продовжити.</string>
 </resources>

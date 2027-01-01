@@ -6,6 +6,7 @@ use nightjar_desktop_config::strings::en;
 pub fn refusal_words(code: &str) -> Option<&'static str> {
     Some(match code {
         "not_allowed" => en("This device's Work grant does not allow that action."),
+        "approval_cooldown" => en("The PC declined. Wait 60 seconds before asking again."),
         "confirm_restart" => en("Restart Work and reopen its apps?"),
         "confirm_end" => en("End Work and risk losing unsaved changes?"),
         "changed" => en("Work changed on the PC since the last refresh."),
@@ -32,6 +33,9 @@ pub fn refusal_words(code: &str) -> Option<&'static str> {
             "Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.",
         ),
         "ending" => en("Work is ending on the PC. Try again in a moment."),
+        "password_needed" => en(
+            "Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.",
+        ),
         _ => return None,
     })
 }

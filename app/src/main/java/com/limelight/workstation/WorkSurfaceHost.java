@@ -6,9 +6,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.os.Build;
 import android.text.TextUtils;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -16,7 +19,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.widget.FrameLayout;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -24,6 +27,9 @@ import androidx.annotation.Nullable;
 import androidx.core.view.ViewConfigurationCompat;
 
 import com.limelight.R;
+import com.limelight.binding.input.touch.FingerTapGesture;
+import com.limelight.ui.DesktopGestures;
+import com.limelight.ui.StreamView;
 
 /**
  * Hosts the {@link SurfaceView} that receives MediaCodec output for one Work display or
@@ -32,7 +38,7 @@ import com.limelight.R;
  * {@link WorkInputRouter}. No stream-time blur or translucent effect is used: the cover is a
  * plain opaque studio surface.
  */
-public final class WorkSurfaceHost extends FrameLayout {
+public final class WorkSurfaceHost extends StreamView {
     /** Notified when the platform surface becomes available or is destroyed. */
     public interface Listener {
         void onSurfaceAvailable(@NonNull Surface surface);
@@ -41,14 +47,40 @@ public final class WorkSurfaceHost extends FrameLayout {
     }
 
     private final SurfaceView surfaceView;
+    private int requestedRate;
+    private int surfaceRate;
+
+    static int desktopRate(boolean desktop, int target) {
+        return desktop && target > 60 && target <= 240 ? target : 0;
+    }
+
+    void requestDesktopRate(boolean desktop, int target) {
+        requestedRate = desktopRate(desktop, target);
+        voteForRefreshRate();
+    }
+
+    private void voteForRefreshRate() {
+        Surface surface = currentSurface;
+        int rate = blanked ? 0 : requestedRate;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surfaceRate == rate
+                || surface == null || !surface.isValid()) return;
+        try {
+            // The two-argument API only permits a seamless refresh change.
+            surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            surfaceRate = rate;
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            // The display keeps its current mode.
+        }
+    }
     private final View blankCover;
     private final TextView blankMessage;
     private final TextView typingNote;
     @Nullable private WorkInputRouter inputRouter;
     @Nullable private Listener listener;
     @Nullable private Runnable userInteractionListener;
+    @Nullable private GestureDetector resumeTap;
+    private boolean releasedOnDown;
     @Nullable private Surface currentSurface;
-    private boolean surfaceAvailable;
     private long surfaceId;
     private long surfaceIncarnation;
     private int surfaceWidth;
@@ -56,6 +88,11 @@ public final class WorkSurfaceHost extends FrameLayout {
     private int frameWidth;
     private int frameHeight;
     private boolean blanked = true;
+    @Nullable private Runnable shapeChanged;
+    @Nullable private DesktopGestures zoom;
+    private final FingerTapGesture fingers = new FingerTapGesture();
+    private final Rect content = new Rect();
+    private boolean localGesture;
     static final long WINDOW_CHANGE_MS = 500;
     private final Runnable coverLate = () -> {
         setBlanked(true);
@@ -89,15 +126,14 @@ public final class WorkSurfaceHost extends FrameLayout {
         };
         surfaceView.setFocusable(false);
         surfaceView.setSaveEnabled(false);
-        addView(surfaceView, new LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        initializeSurface(surfaceView);
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(@NonNull SurfaceHolder holder) {
                 Surface surface = holder.getSurface();
                 if (surface == null) return;
                 currentSurface = surface;
-                surfaceAvailable = true;
+                voteForRefreshRate();
                 if (listener != null) listener.onSurfaceAvailable(surface);
             }
 
@@ -110,7 +146,7 @@ public final class WorkSurfaceHost extends FrameLayout {
             @Override
             public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
                 currentSurface = null;
-                surfaceAvailable = false;
+                surfaceRate = 0;
                 if (listener != null) listener.onSurfaceDestroyed();
                 setBlanked(true);
             }
@@ -176,7 +212,7 @@ public final class WorkSurfaceHost extends FrameLayout {
     /** Registers the decoder surface lifecycle listener. */
     public void setListener(@Nullable Listener listener) {
         this.listener = listener;
-        if (listener != null && surfaceAvailable && currentSurface != null) {
+        if (listener != null && currentSurface != null) {
             listener.onSurfaceAvailable(currentSurface);
         }
     }
@@ -185,15 +221,26 @@ public final class WorkSurfaceHost extends FrameLayout {
     public void setInputRouter(@Nullable WorkInputRouter router) {
         this.inputRouter = router;
         if (router != null) {
+            router.setTouchSlop(ViewConfiguration.get(getContext()).getScaledTouchSlop());
             router.setNotchPixels(ViewConfigurationCompat.getScaledVerticalScrollFactor(
                     ViewConfiguration.get(getContext()), getContext()));
         }
         applyRouterViewport();
     }
 
-    /** Registers a callback invoked on explicit user tap or focus gain on this surface. */
-    public void setUserInteractionListener(@Nullable Runnable listener) {
-        this.userInteractionListener = listener;
+    /** Focus can retry refused input. A deliberate release needs a tap on the picture. */
+    public void setUserInteractionListener(@Nullable Runnable listener, @Nullable Runnable resumeInput) {
+        userInteractionListener = listener;
+        resumeTap = resumeInput == null ? null : new GestureDetector(getContext(),
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onSingleTapUp(MotionEvent tap) {
+                        if (!blanked && inputRouter != null
+                                && inputRouter.mapPoint(tap.getX(), tap.getY(), new float[2])) {
+                            resumeInput.run();
+                        }
+                        return true;
+                    }
+                });
     }
 
     /** Selects the Work surface id and client dimensions mapped by the input router. */
@@ -203,15 +250,83 @@ public final class WorkSurfaceHost extends FrameLayout {
 
     /** Selects the full 64-bit Work surface id, incarnation, and client dimensions. */
     public void setSurfaceTarget(long surfaceId, long incarnation, int width, int height) {
+        width = Math.max(0, width);
+        height = Math.max(0, height);
+        boolean changed = surfaceWidth != width || surfaceHeight != height;
+        if (!changed && this.surfaceId == surfaceId && surfaceIncarnation == incarnation) return;
         this.surfaceId = surfaceId;
         this.surfaceIncarnation = incarnation;
-        this.surfaceWidth = Math.max(0, width);
-        this.surfaceHeight = Math.max(0, height);
+        this.surfaceWidth = width;
+        this.surfaceHeight = height;
+        if (changed && shapeChanged != null) {
+            resetZoom();
+            shapeChanged.run();
+        }
         applyRouterViewport();
+    }
+
+    /** The picture may occupy only part of its encoded frame. */
+    public float aspect() {
+        return surfaceWidth > 0 && surfaceHeight > 0 ? (float) surfaceWidth / surfaceHeight : 16f / 9;
+    }
+
+    /** Only the primary picture on Home has a surrounding page and local gestures. */
+    public void setOnShapeChanged(@NonNull Runnable listener) {
+        shapeChanged = listener;
+        zoom = new DesktopGestures(getContext(), this, () -> {
+            if (inputRouter != null) inputRouter.cancelTouch();
+        }, () -> { });
+        setInputCallbacks(new InputCallbacks() {
+            @Override public boolean handleKeyDown(KeyEvent event) { return false; }
+            @Override public boolean handleKeyUp(KeyEvent event) { return false; }
+            @Override public boolean handleTextInput(CharSequence text) {
+                if (!hasFocus() || inputRouter == null || text == null) return false;
+                // Work has a HID keyboard, no text channel. Some IMEs commit even in raw key mode.
+                KeyEvent[] keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+                        .getEvents(text.toString().toCharArray());
+                if (keys == null) return false;
+                for (KeyEvent event : keys) inputRouter.handleKeyEvent(event, true);
+                return true;
+            }
+        });
+    }
+
+    /** The same three-finger tap as on the game stream. */
+    public void toggleKeyboard() {
+        if (isTextInputEnabled()) {
+            closeKeyboard();
+        } else if (inputRouter != null && !blanked && requestFocus()) {
+            resetZoom();
+            setTextInputEnabled(true);
+            InputMethodManager ime = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.showSoftInput(this, 0);
+        }
+    }
+
+    public void closeKeyboard() {
+        if (!isTextInputEnabled()) return;
+        setTextInputEnabled(false);
+        InputMethodManager ime = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (ime != null) ime.hideSoftInputFromWindow(getWindowToken(), 0);
+    }
+
+    /** A drag cannot carry on at the new coordinates when the page comes back. */
+    public void cancelTouch() {
+        if (inputRouter != null) inputRouter.cancelTouch();
+        fingers.reset();
+        localGesture = true;
+    }
+
+    public void resetZoom() {
+        if (zoom != null) {
+            zoom.cancelTouch();
+            zoom.reset();
+        }
     }
 
     /** The size of the frames, in which the PC centres the surface. 0: as the surface itself. */
     public void setFrameSize(int width, int height) {
+        if (frameWidth == width && frameHeight == height) return;
         frameWidth = Math.max(0, width);
         frameHeight = Math.max(0, height);
         updateLetterbox();
@@ -225,11 +340,6 @@ public final class WorkSurfaceHost extends FrameLayout {
         return surfaceIncarnation;
     }
 
-    @Nullable
-    public Surface currentSurface() {
-        return surfaceAvailable ? currentSurface : null;
-    }
-
     /**
      * Shows or removes the opaque black cover over the surface. The screen stays on while a
      * picture shows, as in a stream: screen timeout would pause the session under its viewer.
@@ -237,6 +347,8 @@ public final class WorkSurfaceHost extends FrameLayout {
     public void setBlanked(boolean blanked) {
         removeCallbacks(coverLate);
         this.blanked = blanked;
+        voteForRefreshRate();
+        if (blanked) closeKeyboard();
         blankCover.setVisibility(blanked ? VISIBLE : GONE);
         setKeepScreenOn(!blanked);
     }
@@ -259,10 +371,16 @@ public final class WorkSurfaceHost extends FrameLayout {
         return blanked;
     }
 
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        updateLetterbox();
+    /** Work positions the whole host itself. Only the video inside it is centered. */
+    @Override protected void applyGravity() { }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // Size the decoder surface in this layout pass, including the first after rotation.
+        if (MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY
+                && MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
+            updateLetterbox(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+        }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     /** The page around this doesn't clip it, and the bars would cut their hole into what is beside. */
@@ -285,15 +403,16 @@ public final class WorkSurfaceHost extends FrameLayout {
     }
 
     private void updateLetterbox() {
+        updateLetterbox(getWidth(), getHeight());
+    }
+
+    private void updateLetterbox(int viewWidth, int viewHeight) {
         WorkInputRouter router = inputRouter;
-        int viewWidth = getWidth();
-        int viewHeight = getHeight();
         if (viewWidth <= 0 || viewHeight <= 0) return;
         if (surfaceWidth <= 0 || surfaceHeight <= 0) {
             applySurfaceLayout(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-            if (router != null) {
-                router.setContentRect(new Rect(0, 0, viewWidth, viewHeight));
-            }
+            content.set(0, 0, viewWidth, viewHeight);
+            if (router != null) router.setContentRect(content);
             return;
         }
         float scale = Math.min((float) viewWidth / surfaceWidth,
@@ -310,8 +429,21 @@ public final class WorkSurfaceHost extends FrameLayout {
         } else {
             applySurfaceLayout(contentWidth, contentHeight);
         }
-        if (router != null) {
-            router.setLetterbox(viewWidth, viewHeight, contentWidth, contentHeight);
+        int left = (viewWidth - contentWidth) / 2;
+        int top = (viewHeight - contentHeight) / 2;
+        content.set(left, top, left + contentWidth, top + contentHeight);
+        if (zoom != null && zoom.viewport().isTransformed()) zoom.syncBounds();
+        else if (router != null) router.setContentRect(content);
+    }
+
+    @Override public void setVideoTransform(float scale, float x, float y) {
+        // The encoded frame may extend outside this host. Zoom around the host's origin.
+        super.setVideoTransform(scale, x + surfaceView.getLeft() * (scale - 1),
+                y + surfaceView.getTop() * (scale - 1));
+        if (inputRouter != null && !content.isEmpty()) {
+            inputRouter.setContentRect(scale == 1 && x == 0 && y == 0 ? content : new Rect(
+                    Math.round(content.left * scale + x), Math.round(content.top * scale + y),
+                    Math.round(content.right * scale + x), Math.round(content.bottom * scale + y)));
         }
     }
 
@@ -330,12 +462,52 @@ public final class WorkSurfaceHost extends FrameLayout {
         if (gainFocus && userInteractionListener != null) {
             userInteractionListener.run();
         }
-        if (!gainFocus && inputRouter != null) inputRouter.releaseKeys();
+        if (!gainFocus) {
+            closeKeyboard();
+            if (inputRouter != null) inputRouter.releaseKeys();
+        }
+    }
+
+    private boolean localGesture(MotionEvent event) {
+        if (zoom == null || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            localGesture = false;
+            fingers.reset();
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (event.getPointerCount() >= 3) {
+                if (!localGesture) inputRouter.cancelTouch();
+                localGesture = true;
+            }
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            if (event.getPointerCount() == 3 && !fingers.isStarted()) {
+                fingers.start(event.getEventTime(), event.getPointerId(0), event.getX(), event.getY());
+            }
+        }
+        float slop = 40 * getResources().getDisplayMetrics().density;
+        if (fingers.isStarted()) {
+            fingers.pointers(event.getPointerCount());
+            int i = event.findPointerIndex(fingers.pointerId());
+            if (i >= 0) fingers.move(event.getX(i), event.getY(i));
+            if (action == MotionEvent.ACTION_CANCEL) fingers.reset();
+            if (action == MotionEvent.ACTION_UP && fingers.finish(event.getEventTime(), slop) == 3) {
+                toggleKeyboard();
+            }
+        }
+        zoom.holdPicture(fingers.isPossible(event.getEventTime(), slop));
+        // At fit, parallel fingers scroll the desktop. Once a pinch owns
+        // the gesture or the picture is magnified, pan and zoom stay here.
+        boolean scroll = !localGesture && !releasedOnDown && inputRouter.usesDesktopTouch()
+                && !zoom.viewport().isTransformed();
+        localGesture |= scroll ? zoom.onTouch(event, false, true) : zoom.onPanAndPinch(event);
+        return localGesture;
     }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // A keyboard shortcut can release input while a finger is already down.
+            releasedOnDown = !blanked && inputRouter != null && inputRouter.isInputReleased();
             requestFocus();
             if (userInteractionListener != null) {
                 userInteractionListener.run();
@@ -343,6 +515,13 @@ public final class WorkSurfaceHost extends FrameLayout {
         }
         WorkInputRouter router = inputRouter;
         if (router == null || event == null) return super.dispatchTouchEvent(event);
+        boolean local = localGesture(event);
+        if (releasedOnDown && resumeTap != null) {
+            // Keep pinch and pan local, and never send the tap that restored control to the PC.
+            resumeTap.onTouchEvent(event);
+            return true;
+        }
+        if (local) return true;
         int toolType = actionToolType(event);
         boolean handled;
         if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {
@@ -351,6 +530,10 @@ public final class WorkSurfaceHost extends FrameLayout {
             handled = router.handlePointerMotion(event);
         } else {
             handled = router.handleTouch(event);
+            if (handled && router.usesDesktopTouch() && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
         }
         return handled || super.dispatchTouchEvent(event);
     }

@@ -168,7 +168,7 @@ fn steam_is_told_the_game_and_has_its_choice_back_when_the_stream_leaves_the_fro
     );
     // Another window of Nightjar leaves Steam alone meanwhile.
     let mut second = desk.worker();
-    live(&mut second, playing());
+    assert_eq!(live(&mut second, playing()), [Outcome::Unavailable(PORTAL)]);
     assert!(desk.told().is_empty());
 
     let behind = Now {
@@ -222,7 +222,7 @@ fn steam_is_told_of_no_game_when_nobody_could_give_its_choice_back() {
     let desk = Desk::new(Some(BUTTONS));
     let mut worker = desk.worker();
     worker.start_guard = Box::new(|_| Err(io::ErrorKind::NotFound.into()));
-    assert_eq!(live(&mut worker, playing()), [Outcome::Unknown(PORTAL)]);
+    assert_eq!(live(&mut worker, playing()), [Outcome::Unavailable(PORTAL)]);
     assert!(desk.told().is_empty());
 }
 
@@ -261,8 +261,9 @@ fn a_layout_without_buttons_goes_back_and_is_remembered_until_it_changes() {
     assert_eq!(desk.told(), [PORTAL, OWN, 0]);
     drop(worker);
     desk.guards();
-    // The next start doesn't try, and says nothing again.
+    // The next start explains the cached refusal once, without trying again.
     let mut worker = desk.worker();
+    assert_eq!(live(&mut worker, playing()), [Outcome::NoButtons(PORTAL)]);
     assert!(live(&mut worker, playing()).is_empty());
     assert!(desk.told().is_empty());
     // Another layout for it, which has buttons.
@@ -305,7 +306,7 @@ fn an_app_another_program_named_is_left_alone() {
     let desk = Desk::new(Some(BUTTONS));
     desk.log(&format!("\n{FORCED}440\n"));
     let mut worker = desk.worker();
-    assert!(live(&mut worker, playing()).is_empty());
+    assert_eq!(live(&mut worker, playing()), [Outcome::Unavailable(PORTAL)]);
     drop(worker);
     desk.guards();
     assert!(desk.told().is_empty());
@@ -373,4 +374,201 @@ fn the_link_goes_only_to_a_steam_that_runs() {
     let mut read = String::new();
     steam.read_to_string(&mut read).unwrap();
     assert_eq!(read, "'steam' 'steam://forceinputappid/620'\n");
+}
+
+#[test]
+fn a_failed_reset_leaves_the_record_for_the_guard() {
+    let desk = Desk::new(Some(BUTTONS));
+    let mut worker = desk.worker();
+    live(&mut worker, playing());
+    worker.steam.link = Box::new(|_| Err(io::ErrorKind::BrokenPipe.into()));
+    live(
+        &mut worker,
+        Now {
+            on: false,
+            ..playing()
+        },
+    );
+    drop(worker);
+    desk.guards();
+    assert_eq!(desk.told(), [PORTAL, 769, 0]);
+    assert_eq!(desk.saved().held, None);
+}
+
+fn launched(steam: bool) -> SteamLayout {
+    SteamLayout {
+        launched: Some(steam),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn returning_from_steams_menu_does_not_repeat_a_notice() {
+    let dir = Folder::new("steam-layout-menu");
+    let mut follow = launched(true);
+    let stream = Now {
+        game: None,
+        ..playing()
+    };
+    let no_pad = Now {
+        steam_pad: false,
+        ..playing()
+    };
+    assert!(missing(playing(), true, true).is_none());
+    assert!(missing(playing(), true, false).is_some());
+    assert!(missing(stream, true, true).is_some());
+    assert_ne!(missing(stream, true, true), missing(no_pad, true, true));
+    assert_ne!(missing(stream, false, true), missing(stream, true, true));
+    let menu = Now {
+        place: Place::SteamMenu,
+        ..stream
+    };
+    let mut notices = 0;
+    let start = Instant::now();
+    for visit in 0..4 {
+        let at = start + Duration::from_secs(visit * 10);
+        assert!(follow.follow(stream, true, false, &dir, at).is_none());
+        let later = at + Duration::from_secs(5);
+        notices += usize::from(follow.follow(stream, true, false, &dir, later).is_some());
+        assert!(follow.follow(menu, true, false, &dir, later).is_none());
+    }
+    assert_eq!(notices, 1);
+    assert!(follow.worker.is_none());
+}
+
+#[test]
+fn the_pcs_no_game_reply_cancels_the_notice_even_without_a_controller() {
+    let dir = Folder::new("steam-layout-no-game");
+    let mut follow = launched(true);
+    let stream = Now {
+        game: None,
+        ..playing()
+    };
+    let at = Instant::now();
+    assert!(follow.follow(stream, true, false, &dir, at).is_none());
+    assert!(follow.pending.is_some());
+    for seconds in [3, 6, 12] {
+        assert!(
+            follow
+                .follow(stream, true, true, &dir, at + Duration::from_secs(seconds))
+                .is_none()
+        );
+    }
+    let no_pad = Now {
+        steam_pad: false,
+        ..stream
+    };
+    assert!(
+        follow
+            .follow(no_pad, true, true, &dir, at + Duration::from_secs(13))
+            .is_none()
+    );
+    assert!(follow.pending.is_none());
+    assert!(follow.worker.is_none());
+}
+
+#[test]
+fn the_controller_hint_is_once_per_stream_or_once_per_run_outside_steam() {
+    let dir = Folder::new("steam-layout-hint");
+    let no_pad = Now {
+        steam_pad: false,
+        ..playing()
+    };
+    let at = Instant::now();
+    for steam in [true, false] {
+        let mut follow = launched(steam);
+        for stream in 0..2 {
+            follow.begin_stream();
+            assert!(follow.follow(no_pad, true, false, &dir, at).is_none());
+            let due = at + Duration::from_secs(5);
+            assert_eq!(
+                follow.follow(no_pad, true, false, &dir, due).is_some(),
+                steam || stream == 0
+            );
+            assert!(follow.follow(no_pad, true, false, &dir, due).is_none());
+        }
+    }
+}
+
+#[test]
+fn a_controller_arriving_after_three_seconds_or_turning_off_cancels_the_hint() {
+    let dir = Folder::new("steam-layout-pad");
+    let no_pad = Now {
+        steam_pad: false,
+        ..playing()
+    };
+    let at = Instant::now();
+    for next in [
+        playing(),
+        Now {
+            on: false,
+            ..no_pad
+        },
+    ] {
+        let mut follow = launched(true);
+        let (tell, _messages) = channel();
+        let (_say, notices) = channel();
+        follow.worker = Some((tell, notices));
+        assert!(follow.follow(no_pad, true, false, &dir, at).is_none());
+        assert!(follow.pending.is_some());
+        for seconds in [3, 6, 12] {
+            assert!(
+                follow
+                    .follow(next, true, false, &dir, at + Duration::from_secs(seconds))
+                    .is_none()
+            );
+        }
+        assert!(follow.pending.is_none());
+    }
+}
+
+#[test]
+fn retries_explain_a_failed_switch_once_per_game_and_stream() {
+    let dir = Folder::new("steam-layout-retry");
+    let mut follow = launched(true);
+    let (tell, _messages) = channel();
+    let (say, notices) = channel();
+    follow.worker = Some((tell, notices));
+    for _ in 0..2 {
+        follow.begin_stream();
+        for (app, show) in [
+            (PORTAL, true),
+            (PORTAL, false),
+            (870780, true),
+            (PORTAL, false),
+        ] {
+            let stream = Now {
+                game: Some(app),
+                ..playing()
+            };
+            say.send(Outcome::Unavailable(app)).unwrap();
+            assert_eq!(
+                follow
+                    .follow(stream, true, false, &dir, Instant::now())
+                    .is_some(),
+                show
+            );
+        }
+        for reason in [Outcome::NoButtons(PORTAL), Outcome::Unknown(PORTAL)] {
+            for show in [true, false] {
+                say.send(reason).unwrap();
+                assert_eq!(
+                    follow
+                        .follow(playing(), true, false, &dir, Instant::now())
+                        .is_some(),
+                    show
+                );
+            }
+        }
+        say.send(Outcome::Unavailable(42)).unwrap();
+        let none = Now {
+            game: None,
+            ..playing()
+        };
+        assert!(
+            follow
+                .follow(none, true, true, &dir, Instant::now())
+                .is_none()
+        );
+    }
 }

@@ -878,6 +878,8 @@ pub struct WorkHostState {
     pub lossless_compat: LosslessCompatibility,
     pub battery_saver: bool,
     pub resource_profile: WorkResourceProfile,
+    /// PC-reported profile and targets in frames per second and kbit/s.
+    pub video_limits: Option<(WorkResourceProfile, u32, u32)>,
     pub custom_caps: CustomResourceCaps,
     pub telemetry: Option<WorkTelemetry>,
     pub diagnostics: ConnectionDiagnostic,
@@ -919,6 +921,7 @@ impl Default for WorkHostState {
             lossless_compat: LosslessCompatibility::Compatible,
             battery_saver: false,
             resource_profile: WorkResourceProfile::Balanced,
+            video_limits: None,
             custom_caps: CustomResourceCaps::default(),
             telemetry: None,
             diagnostics: ConnectionDiagnostic::default(),

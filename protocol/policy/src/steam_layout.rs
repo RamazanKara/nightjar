@@ -63,6 +63,8 @@ pub struct Now {
 pub enum Outcome {
     /// Its game reads actions, not buttons: Nightjar's layout stays.
     NoButtons(u32),
+    /// Another window or program controls the layout, or Steam is out of reach.
+    Unavailable(u32),
     /// Steam did not say which layout it loaded: Nightjar's stays until the game's end.
     Unknown(u32),
 }
@@ -200,9 +202,13 @@ impl Layout {
     }
 
     fn drop_game(&mut self, outcome: Outcome) -> (Vec<u32>, Option<Outcome>) {
-        let (Outcome::NoButtons(app) | Outcome::Unknown(app)) = outcome;
+        let (Outcome::NoButtons(app) | Outcome::Unknown(app) | Outcome::Unavailable(app)) = outcome;
         self.refuse(app);
         (self.give_back(), Some(outcome))
+    }
+
+    pub fn foreign(&self) -> bool {
+        self.foreign
     }
 
     /// Steam follows the number `app` that some program named. Another one than Nightjar's means
@@ -254,6 +260,15 @@ pub fn own_app(app_id: Option<&str>, game_id: Option<&str>) -> Option<u32> {
 /// The number in Steam's store of a game in a Rubylight PC's library, by the UUID the PC makes from
 /// it. For a PC that doesn't say which game runs.
 pub fn library_game(uuid: &str) -> Option<u32> {
+    // Older entries use the decimal form Rubylight also accepts in native::steam_app_id.
+    if let Some((prefix, id)) = uuid.split_once('-')
+        && prefix.eq_ignore_ascii_case("steam")
+    {
+        return id
+            .parse()
+            .ok()
+            .filter(|app| rubylight_protocol::running_game::is_store_number(*app));
+    }
     const STEAM: &str = "53544541-4d00-5000-8000-";
     let (start, number) = uuid.split_at_checked(STEAM.len())?;
     if !start.eq_ignore_ascii_case(STEAM) || number.len() != 12 {

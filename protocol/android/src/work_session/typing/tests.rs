@@ -183,6 +183,7 @@ struct Phone {
     /// Shows no picture that comes.
     slow: bool,
     asked: bool,
+    input_released: bool,
     lists: u32,
     held_back: bool,
     note: Option<TypingNote>,
@@ -218,6 +219,7 @@ impl Phone {
             shown: None,
             slow: false,
             asked: false,
+            input_released: false,
             lists: 0,
             held_back: false,
             note: None,
@@ -254,6 +256,7 @@ impl Phone {
         let now = surface_snapshot(self.handle).unwrap();
         if let Some((window, incarnation, _)) = self.shown
             && !self.held_back
+            && !self.input_released
             && !self.asked
             && !now.input_live
             && now.surfaces.iter().any(|one| one.presented)
@@ -328,7 +331,16 @@ impl Phone {
         }
     }
 
+    // Like the Android controller, keep polling but do not ask for input just because a
+    // picture is still visible. Only coming back to Work should start a fresh request.
+    fn release_input(&mut self) {
+        release_input(self.handle).unwrap();
+        self.input_released = true;
+        self.asked = false;
+    }
+
     fn show(&mut self) {
+        self.input_released = false;
         self.slow = false;
         lock(&self.desk).busy = false;
         self.until("the input", Self::has_input);
@@ -644,7 +656,7 @@ fn a_note_goes_on_where_it_stopped_when_the_person_comes_back_to_work() {
     let mut phone = Phone::new(&[(LETTER, 1280)]);
     phone.lose_input(&[(LETTER, 1280)]);
     phone.types(A);
-    release_input(phone.handle).unwrap();
+    phone.release_input();
     let left = Instant::now();
     // The last poll can still be on its way.
     phone.tick();
@@ -661,7 +673,7 @@ fn letters_that_wait_are_gone_when_the_person_leaves() {
     let mut phone = Phone::new(&[(LETTER, 1280)]);
     phone.lose_input(&[(LETTER, 1280)]);
     phone.types(A);
-    release_input(phone.handle).unwrap();
+    phone.release_input();
     phone.show();
     phone.types(B);
     phone.until_got(&["L:b+", "L:b-"]);
@@ -670,8 +682,15 @@ fn letters_that_wait_are_gone_when_the_person_leaves() {
     // The PC's answer to a question from before is no end of an input.
     phone.lose_input(&[(LETTER, 1280)]);
     phone.wait_for_answer();
-    release_input(phone.handle).unwrap();
+    phone.release_input();
+    let before = lock(&phone.desk).answers;
     phone.get_answer();
     assert!(!phone.has_input() && !phone.held_back);
+    assert_eq!(lock(&phone.desk).answers, before + 1);
+    let list = surface_snapshot(phone.handle).unwrap().surfaces;
+    assert!(list.iter().any(|surface| surface.presented));
+    phone.show();
+    phone.types(C);
+    phone.until_got(&["L:c+", "L:c-"]);
     phone.done();
 }

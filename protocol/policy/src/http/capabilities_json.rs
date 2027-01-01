@@ -522,6 +522,7 @@ impl Evidence {
             // The Work listing is scoped to a live attachment. Never restore it from disk.
             workstation_workspaces_offered: false,
             workstation_control_offered: false,
+            workstation_desktop_input_offered: false,
             wifi_keepawake_version: opt_i32("wifiKeepAwakeVersion", -1)?,
             guest_launch_version: opt_i32("guestLaunchVersion", -1)?,
             screen_change_version: opt_i32("screenChangeVersion", -1)?,

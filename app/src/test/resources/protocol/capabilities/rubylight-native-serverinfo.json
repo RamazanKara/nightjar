@@ -83,6 +83,7 @@
     "gamepad_override": "unsupported",
     "workstation_workspaces": "unknown",
     "workstation_control": "unknown",
+    "workstation_desktop_input": "unknown",
     "pairing_guide": "unsupported",
     "wifi_keep_awake": "unsupported",
     "privacy_curtain": "unknown",

@@ -60,7 +60,7 @@ import java.util.function.Supplier;
  * or refreshing the destination only reads status; it never starts a session or a stream and
  * never falls back to GameStream.
  */
-public final class WorkSessionController implements WorkHostState.Listener {
+public final class WorkSessionController implements WorkHostState.Listener, WorkInputRouter.Listener {
     /** UI callbacks used by the controller to keep the Work destination truthful. */
     public interface Host {
         /** Binds or clears the live Work state on the destination view. */
@@ -192,17 +192,16 @@ public final class WorkSessionController implements WorkHostState.Listener {
     @Nullable private NativeWorkstation.Refused reportedRefusal;
     @Nullable private WorkSessionBridge.PresentationMode presentationMode =
             WorkSessionBridge.PresentationMode.WINDOW;
-    @Nullable private WorkHostState.AttachmentIdentity pendingPresentationIdentity;
-    @Nullable private WorkHostState.PresentationKind pendingPresentationTarget;
+    private long presentationSequence;
+    @Nullable private PresentationSwitch pendingSwitch;
     private volatile List<WorkSessionBridge.Surface> surfaces = Collections.emptyList();
     @Nullable private WorkSurfaceHost boundPrimarySurface;
-    private volatile long presentedWindow;
-    private volatile long presentedIncarnation;
-    private volatile long presentedRevision;
+    @Nullable private volatile PictureTarget presented;
     private boolean videoRequested;
     private boolean videoBound;
     private volatile boolean videoHostStopped;
     private boolean inputRequested;
+    @Nullable private WorkHostState.AttachmentIdentity pendingInputRestore;
     private boolean playbackRequested;
     private boolean clipboardRequested;
     private boolean lastClipboardRead;
@@ -427,6 +426,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
             new WorkSurfaceHost.Listener() {
                 @Override
                 public void onSurfaceAvailable(@NonNull android.view.Surface surface) {
+                    presented = null;
                     videoDecoder.setSurface(0L, surface);
                 }
 
@@ -541,6 +541,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         ACTIVE_BY_STATE.put(this.state, new WeakReference<>(this));
         this.state.setLocalClipboardCopyHandler(this::noteLocalBrowserCodeCopied);
         if (this.appContext != null) {
+            this.state.loadVideoChoices(this.appContext);
             final Context textContext = this.appContext;
             this.state.setTextProvider((key, args) -> {
                 int id = textContext.getResources().getIdentifier(
@@ -642,15 +643,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 WorkSessionController.this.cancelFileTransfer(transferId);
             }
         });
-        this.inputRouter = new WorkInputRouter(bridge, () -> {
-            if (!handlingFocusLoss) {
-                manualInputReleased = true;
-                releasedByFocusLoss = false;
-                focusRegainedWhilePaused = false;
-            }
-            if (!state.isInputReleased()) state.releaseLocalInput();
-            onLocalInputReleased();
-        });
+        this.inputRouter = new WorkInputRouter(bridge, this);
+        inputRouter.setDesktopTouch(() -> state.presentationKind() == WorkHostState.PresentationKind.FULL_DESKTOP);
+        inputRouter.onDesktopPress(this::desktopPressed);
         syncShortcutModeFromPreferences();
         this.presentation = context instanceof Activity
                 ? new WorkPresentation((Activity) context) : null;
@@ -660,6 +655,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 @Override
                 public void onSurfaceAvailable(@NonNull WorkHostState.Display display,
                                                @NonNull android.view.Surface surface) {
+                    presented = null;
                     WorkSessionController.this.videoDecoder.setSurface(display.id, surface);
                 }
 
@@ -865,86 +861,94 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (boundPrimarySurface != null) {
             boundPrimarySurface.setListener(null);
             boundPrimarySurface.setInputRouter(null);
-            boundPrimarySurface.setUserInteractionListener(null);
+            boundPrimarySurface.setUserInteractionListener(null, null);
             boundPrimarySurface.setBlanked(true);
             videoDecoder.removeSurface(0L);
         }
         boundPrimarySurface = surfaceHost;
         if (surfaceHost == null) return;
         surfaceHost.setInputRouter(inputRouter);
-        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction);
+        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction, this::requestLocalInput);
         surfaceHost.setBlanked(true);
+        // Even a steady frame must uncover this new host. setListener also reports any live surface.
+        presented = null;
         surfaceHost.setListener(primarySurfaceListener);
-        android.view.Surface live = surfaceHost.currentSurface();
-        if (live != null && live.isValid()) {
-            videoDecoder.setSurface(0L, live);
+    }
+
+    private static final class PresentationSwitch {
+        final WorkHostState.AttachmentIdentity identity;
+        final WorkHostState.PresentationKind target;
+        long request; // Zero until the transport accepts this bind.
+        boolean workspace;
+
+        PresentationSwitch(WorkHostState.AttachmentIdentity identity, WorkHostState.PresentationKind target) {
+            this.identity = identity;
+            this.target = target;
         }
+    }
+
+    private record PictureTarget(WorkHostState.AttachmentIdentity owner, long window, long incarnation,
+                                 int width, int height, int frameWidth, int frameHeight) { }
+
+    // A desktop ticket selects what the PC captures. Discovery before joining Work can
+    // offer desktop capture without a saved-workspace catalog. That uses standard video.
+    private boolean workspaceVideo(WorkHostState.PresentationKind target) {
+        return target == WorkHostState.PresentationKind.FULL_DESKTOP && bridge.usesWorkspaceVideo();
     }
 
     @NonNull
     private WorkHostState.PresentationTransitionHandler.Outcome beginPresentationTransition(
             @NonNull WorkHostState.AttachmentIdentity identity,
             @NonNull WorkHostState.PresentationKind target) {
-        if (released || paused || !state.matchesAttachment(identity)) {
+        pendingSwitch = new PresentationSwitch(identity, target);
+        if (!tryPresentationVideo(pendingSwitch)) {
+            pendingSwitch = null;
             return WorkHostState.PresentationTransitionHandler.Outcome.FAILED;
         }
-        if (target == WorkHostState.PresentationKind.FULL_DESKTOP) {
-            if (!state.supportsDesktopPresentation() || !state.grants().control) {
-                return WorkHostState.PresentationTransitionHandler.Outcome.FAILED;
-            }
-        }
-        if (!bridge.isConnected() || bridge.isNegotiationInFlight()) {
-            return WorkHostState.PresentationTransitionHandler.Outcome.FAILED;
-        }
-        boolean workspace = target == WorkHostState.PresentationKind.FULL_DESKTOP;
-        videoDecoder.clear();
-        videoRequested = false;
-        videoBound = false;
-        videoHostStopped = false;
-        if (!bridge.beginVideo(workspace)) {
-            return WorkHostState.PresentationTransitionHandler.Outcome.FAILED;
-        }
-        videoRequested = true;
-        pendingPresentationIdentity = identity;
-        pendingPresentationTarget = target;
         return WorkHostState.PresentationTransitionHandler.Outcome.PENDING;
     }
 
-    private void resolvePendingPresentationOnVideoBound() {
-        WorkHostState.AttachmentIdentity identity = pendingPresentationIdentity;
-        WorkHostState.PresentationKind target = pendingPresentationTarget;
-        if (identity == null || target == null) return;
-        pendingPresentationIdentity = null;
-        pendingPresentationTarget = null;
-        if (released || !state.matchesAttachment(identity)) return;
-        if (target == WorkHostState.PresentationKind.FULL_DESKTOP) {
-            if (bridge.isVideoWorkspace()) {
-                state.completePresentationTransition(identity, target);
-            } else {
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
-        } else {
-            if (!bridge.isVideoWorkspace()) {
-                state.completePresentationTransition(identity, target);
-            } else {
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
+    /** Give the switch the next free request slot, even while the old video still plays. */
+    private boolean tryPresentationVideo(PresentationSwitch change) {
+        if (released || paused || !bridge.isConnected() || !state.matchesAttachment(change.identity)) return false;
+        if (change.target == WorkHostState.PresentationKind.FULL_DESKTOP
+                && (!state.supportsDesktopPresentation() || !state.grants().control)) return false;
+        if (bridge.isNegotiationInFlight()) return true;
+        boolean workspace = workspaceVideo(change.target);
+        long request = ++presentationSequence;
+        WorkSessionBridge.ChannelResult result = bridge.beginPresentationVideo(workspace, request);
+        if (result == WorkSessionBridge.ChannelResult.BUSY) return true;
+        if (result != WorkSessionBridge.ChannelResult.STARTED) return false;
+        change.request = request;
+        change.workspace = workspace;
+        videoDecoder.clear();
+        videoRequested = true;
+        videoBound = false;
+        videoHostStopped = false;
+        return true;
+    }
+
+    private void resolvePendingPresentationOnVideoBound(PresentationSwitch change, boolean workspace) {
+        pendingSwitch = null;
+        if (released || !state.matchesAttachment(change.identity)) return;
+        // A kind 5 reply is valid only when we requested kind 5. A fallback from kind 6
+        // still fails closed, even if the registration changed before the UI ran.
+        if (!bridge.isVideoLive() || workspace != change.workspace) {
+            state.failPresentationTransition(change.identity,
+                    str("ws_err_full_desktop_refused", "Couldn’t switch views. Try again."));
+            return;
         }
+        state.completePresentationTransition(change.identity, change.target);
+        // Every switch advances the PC's revision, which the next switch must quote.
+        if (refreshStatusAfterTransitions) state.refreshStatus();
     }
 
     private void failPendingPresentationOnInterruption() {
-        WorkHostState.AttachmentIdentity identity = pendingPresentationIdentity;
-        WorkHostState.PresentationKind target = pendingPresentationTarget;
-        pendingPresentationIdentity = null;
-        pendingPresentationTarget = null;
-        if (identity != null && target != null) {
-            state.failPresentationTransition(identity,
-                    str("ws_err_full_desktop_refused",
-                            "Host presentation could not switch to full desktop."));
+        PresentationSwitch change = pendingSwitch;
+        pendingSwitch = null;
+        if (change != null) {
+            state.failPresentationTransition(change.identity,
+                    str("ws_err_full_desktop_refused", "Couldn’t switch views. Try again."));
         }
     }
 
@@ -956,16 +960,22 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (!bridge.confirmVideoPresented(window, incarnation, revision)) {
             return false;
         }
-        presentedWindow = window;
-        presentedIncarnation = incarnation;
-        presentedRevision = revision;
+        // Every frame still needs proof from the native session. Only a new target needs a UI pass.
+        PictureTarget last = presented;
+        boolean firstPicture = last == null || last.owner != identity || last.window != window
+                || last.incarnation != incarnation;
+        if (!firstPicture && last.width == width && last.height == height
+                && last.frameWidth == frameWidth && last.frameHeight == frameHeight) return true;
+        PictureTarget target = new PictureTarget(identity, window, incarnation, width, height,
+                frameWidth, frameHeight);
+        presented = target;
         runOnMain(() -> {
             if (released || paused || !bridge.isConnected()
-                    || !state.matchesAttachment(identity)
-                    || presentedWindow != window
-                    || presentedIncarnation != incarnation) {
+                    || !state.matchesAttachment(identity) || presented != target) {
                 return;
             }
+            // A status read before the feed starts cannot name its negotiated limits.
+            if (firstPicture && refreshStatusAfterTransitions && !state.isStatusAsked()) state.refreshStatus();
             WorkSurfaceHost primary = boundPrimarySurface;
             if (primary != null && (primary.surfaceId() == 0L || primary.surfaceId() == window
                     || !hasExternalDisplay(window))) {
@@ -989,12 +999,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
 
     /** {@code soon}: the first picture of another window is about to take the place. */
     private void blankSurface(long window, boolean soon) {
-        long inc = (window == 0L || window == presentedWindow) ? presentedIncarnation : 0L;
-        if (window == 0L || window == presentedWindow) {
-            presentedWindow = 0L;
-            presentedIncarnation = 0L;
-            presentedRevision = 0L;
-        }
+        PictureTarget last = presented;
+        boolean current = last != null && (window == 0L || window == last.window);
+        long inc = current ? last.incarnation : 0L;
+        if (current) presented = null;
         inputRequested = false;
         if (bridge.isConnected()) {
             bridge.videoSurfaceBlanked(window, inc);
@@ -1253,6 +1261,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (action == null) return;
         final boolean safetyAction = isAgentSafetyAction(action);
         if (safetyAction) {
+            pendingInputRestore = null;
             state.releaseLocalInput();
             inputRouter.releaseHeldInput();
         }
@@ -1714,13 +1723,27 @@ public final class WorkSessionController implements WorkHostState.Listener {
         inputRouter.releaseAll();
     }
 
-    /** Re-enables local input after the user explicitly takes control again. */
+    /** Opening the toolbar menu can itself cause a temporary focus loss. */
+    void toggleLocalInput() {
+        if (manualInputReleased) requestLocalInput();
+        else releaseLocalInput();
+    }
+
+    /** Tap, toolbar and shortcut all wait for the PC to grant input before changing the UI. */
+    @Override public void requestLocalInput() {
+        if (released || paused || !manualInputReleased || !bridge.isConnected()
+                || !state.isInputReleased() || !state.hasLiveControlAttachment()) return;
+        if (bridge.isInputHeldBack() && !bridge.chooseWindow()) return;
+        pendingInputRestore = state.currentAttachmentIdentity();
+        syncLiveMediaGrants();
+    }
+
+    /** Resumes the local router and the other granted services. */
     public void takeInput() {
+        pendingInputRestore = null;
         manualInputReleased = false;
         releasedByFocusLoss = false;
         focusRegainedWhilePaused = false;
-        if (state.isInputReleased()) state.takeLocalInput();
-        else inputRouter.takeInput();
         videoHostStopped = false;
         inputRequested = false;
         if (bridge.isConnected() && bridge.isInputHeldBack()) bridge.chooseWindow();
@@ -1738,7 +1761,13 @@ public final class WorkSessionController implements WorkHostState.Listener {
         lastGrantedMicrophone = false;
         microphoneHostStopped = false;
         stopMicrophoneCapture();
-        if (bridge.isConnected() && !paused) syncLiveMediaGrants();
+        if (state.isInputReleased()) {
+            // The state change restores the router and negotiates the granted channels once.
+            state.takeLocalInput();
+        } else {
+            inputRouter.takeInput();
+            if (bridge.isConnected() && !paused) syncLiveMediaGrants();
+        }
     }
 
     /** True while the Activity is paused (for example while an external SAF picker is open). */
@@ -1880,8 +1909,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
 
     private void handleTransportLoss(@NonNull List<WorkSessionBridge.FileEvent> preDrained) {
         surfaces = Collections.emptyList();
-        pendingPresentationIdentity = null;
-        pendingPresentationTarget = null;
+        pendingSwitch = null;
         manualInputReleased = false;
         releasedByFocusLoss = false;
         focusRegainedWhilePaused = false;
@@ -3070,7 +3098,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
     }
 
-    private void observePollEvent(@Nullable String event, @Nullable List<String[]> deferred) {
+    // A reply can wait on the main queue across a later switch, including one of the same kind.
+    private record PollEvent(String name, String service, long request, boolean workspace) { }
+
+    private void observePollEvent(@Nullable String event, @Nullable List<PollEvent> deferred) {
         if (event == null || "none".equals(event) || "video".equals(event)) return;
         String service = bridge.lastPollService();
         // Playback and clipboard payloads have their own drains. A WebAuthn message needs the UI.
@@ -3092,11 +3123,17 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 && !videoDecoder.isBlanked()) {
             videoDecoder.clear();
         }
-        if (deferred == null) handleSinglePollEvent(event, service);
-        else deferred.add(new String[]{event, service});
+        PollEvent poll = new PollEvent(event, service, bridge.lastPresentationRequest(),
+                bridge.isVideoWorkspace());
+        if (deferred == null) handleSinglePollEvent(poll);
+        else deferred.add(poll);
     }
 
-    private void handleSinglePollEvent(@NonNull String event, @Nullable String service) {
+    private void handleSinglePollEvent(PollEvent poll) {
+        String event = poll.name;
+        String service = poll.service;
+        PresentationSwitch change = pendingSwitch;
+        boolean answersSwitch = change != null && change.request != 0 && poll.request == change.request;
         if ("video_bound".equals(event)) {
             videoRequested = true;
             videoBound = true;
@@ -3114,27 +3151,19 @@ public final class WorkSessionController implements WorkHostState.Listener {
             microphoneBound = false;
             stopMicrophoneCapture();
             webAuthnRequested = false;
-            resolvePendingPresentationOnVideoBound();
+            if (answersSwitch) resolvePendingPresentationOnVideoBound(change, poll.workspace);
             return;
         }
         if ("video_retrying".equals(event)) {
             videoBound = false;
-            if (pendingPresentationTarget == WorkHostState.PresentationKind.FULL_DESKTOP
-                    && pendingPresentationIdentity != null) {
-                WorkHostState.AttachmentIdentity identity = pendingPresentationIdentity;
-                pendingPresentationIdentity = null;
-                pendingPresentationTarget = null;
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
+            if (answersSwitch) failPendingPresentationOnInterruption();
             return;
         }
         if ("video_waiting".equals(event)) {
             // The host has no new picture yet. The native session asks again on its own, and
             // sound, clipboard and files go on.
             inputRequested = false;
-            failPendingPresentationOnInterruption();
+            if (answersSwitch) failPendingPresentationOnInterruption();
             return;
         }
         if ("bound".equals(event) && "input".equals(service)) {
@@ -3149,18 +3178,13 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if ((isStopped || isRefused) && "video".equals(service)) {
             videoRequested = false;
             videoBound = false;
-            if (pendingPresentationIdentity != null && pendingPresentationTarget != null) {
-                WorkHostState.AttachmentIdentity identity = pendingPresentationIdentity;
-                pendingPresentationIdentity = null;
-                pendingPresentationTarget = null;
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
+            if (answersSwitch) failPendingPresentationOnInterruption();
         }
         if ((isStopped || isRefused) && "input".equals(service)) {
             // The native session let go of everything on the PC and says when to ask again. What is
-            // held down here stays: releaseInput would end the sound and the picture's proof too.
+            // held down here stays. An emergency release would also stop sound and clipboard.
+            // A stop for a request from before release can arrive while a new one waits its turn.
+            if (inputRequested) pendingInputRestore = null;
             inputRequested = false;
         }
         if ("bound".equals(event) && "microphone".equals(service)) {
@@ -3225,6 +3249,48 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 ? str("ws_typing_tap", "Your typing doesn’t reach this window right now.") : null;
     }
 
+    private boolean desktopInputOffered;
+    private boolean askedAboutPress;
+    private boolean desktopPressed;
+    private boolean noticeShown;
+    private long noticeUntil;
+
+    public void setDesktopInputOffered(boolean offered) { desktopInputOffered = offered; }
+
+    void desktopPressed() {
+        if (!desktopInputOffered || noticeShown || boundPrimarySurface == null) return;
+        desktopPressed = true;
+        if (askedAboutPress || state.desktopPressRefused()) return;
+        askedAboutPress = true;
+        WorkSurfaceHost surface = boundPrimarySurface;
+        WorkHostState.AttachmentIdentity owner = state.currentAttachmentIdentity();
+        // A press travels on the input stream. Ask for the host's decision
+        // after it has arrived and coalesce the clicks in a double click.
+        surface.postDelayed(() -> {
+            askedAboutPress = false;
+            if (released || paused || surface != boundPrimarySurface || !desktopPressed
+                    || !java.util.Objects.equals(owner, state.currentAttachmentIdentity())
+                    || !inputRouter.usesDesktopTouch() || state.isStatusAsked()) return;
+            state.refreshStatus();
+        }, 400);
+    }
+
+    @Nullable private String inputNotice(boolean types) {
+        if (!types || !inputRouter.usesDesktopTouch()) {
+            desktopPressed = false;
+            noticeUntil = 0;
+            if (!state.hasAttachment() || !inputRouter.usesDesktopTouch()) noticeShown = false;
+        } else if (desktopInputOffered && desktopPressed && state.desktopPressRefused()) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (!noticeShown) {
+                noticeShown = true;
+                noticeUntil = now + 8000;
+            }
+            if (now < noticeUntil) return str("ws_desktop_apps_only", "Only approved apps are available. Allow the whole desktop on your PC.");
+        }
+        return types ? whatWasLost(bridge.typingNote()) : null;
+    }
+
     private void syncLiveMediaGrants() {
         if (released || paused) return;
         boolean attached = bridge.isConnected() && state.hasAttachment()
@@ -3234,7 +3300,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
             boundPrimarySurface.setBlankMessage(attached ? whyBlank(bridge.noPicture(), noWindow)
                     : null);
             boolean types = attached && state.grants().control && !state.isInputReleased();
-            boundPrimarySurface.setTypingNote(types ? whatWasLost(bridge.typingNote()) : null);
+            boundPrimarySurface.setTypingNote(inputNotice(types));
+            WorkHostState.VideoLimits limits = state.pcVideoLimits();
+            boundPrimarySurface.requestDesktopRate(attached && inputRouter.usesDesktopTouch(),
+                    limits == null ? 0 : limits.fps);
         }
         WorkWindowSwitcher switcher = host.windowSwitcher();
         if (switcher != null) {
@@ -3253,27 +3322,37 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
 
         // 1. Video negotiation (RWBN kind 5/6) — serialized, sets flag only on success.
-        if (attached && !inputReleased && !videoHostStopped && !videoRequested
+        // The PC has already changed views. Releasing input must not strand its video request.
+        if (attached && pendingSwitch != null) {
+            if (pendingSwitch.request == 0 && !tryPresentationVideo(pendingSwitch)) {
+                failPendingPresentationOnInterruption();
+            }
+        } else if (attached && !inputReleased && !videoHostStopped && !videoRequested
                 && !videoBound && !bridge.isVideoLive() && !bridge.isNegotiationInFlight()) {
-            boolean workspace = state.presentationKind()
-                    == WorkHostState.PresentationKind.FULL_DESKTOP
-                    || pendingPresentationTarget
-                    == WorkHostState.PresentationKind.FULL_DESKTOP;
-            if (bridge.beginVideo(workspace)) {
+            if (bridge.beginVideo(workspaceVideo(state.presentationKind()))) {
                 videoRequested = true;
             }
         }
 
+        // Beginning input only sends the request. The live route in the snapshot confirms it.
+        if (pendingInputRestore != null) {
+            if (!attached || !inputReleased || noWindow || !state.hasLiveControlAttachment()
+                    || !state.matchesAttachment(pendingInputRestore)) {
+                pendingInputRestore = null;
+            } else if (bridge.isInputLive()) {
+                takeInput();
+                return;
+            }
+        }
         // 2. Focused presented surface input negotiation (BeginInput) — only after rendered frame.
-        if (attached && !noWindow && !inputReleased && state.grants().control
+        if (attached && !noWindow && (!inputReleased || pendingInputRestore != null) && state.grants().control
                 && !bridge.isInputHeldBack() && !inputRequested && !bridge.isInputLive()
                 && !bridge.isNegotiationInFlight()) {
             long[] target = resolvePresentedInputTarget();
             if (target != null) {
                 bridge.focusSurface(target[0], target[1]);
-                if (bridge.beginInput(target[0], target[1])) {
-                    inputRequested = true;
-                }
+                inputRequested = bridge.beginInput(target[0], target[1]);
+                if (!inputRequested && !bridge.isNegotiationInFlight()) pendingInputRestore = null;
             }
         }
 
@@ -3473,8 +3552,10 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 return new long[]{s.surfaceId, s.incarnation};
             }
         }
-        long win = presentedWindow;
-        long inc = presentedIncarnation;
+        PictureTarget last = presented;
+        if (last == null) return null;
+        long win = last.window;
+        long inc = last.incarnation;
         if (win != 0 && inc != 0) {
             if (current.isEmpty()) return new long[]{win, inc};
             for (WorkSessionBridge.Surface s : current) {
@@ -3634,7 +3715,14 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (!bridge.copyClipboardText(text)) clipboardBridge.localCopyNotSent();
     }
 
-    private void onLocalInputReleased() {
+    @Override public void onLocalInputReleased() {
+        pendingInputRestore = null;
+        if (!handlingFocusLoss) {
+            manualInputReleased = true;
+            releasedByFocusLoss = false;
+            focusRegainedWhilePaused = false;
+        }
+        if (!state.isInputReleased()) state.releaseLocalInput();
         inputRequested = false;
         playbackRequested = false;
         clipboardRequested = false;
@@ -3679,13 +3767,12 @@ public final class WorkSessionController implements WorkHostState.Listener {
     }
 
     private void stopLiveMedia() {
+        pendingInputRestore = null;
         videoRequested = false;
         videoBound = false;
         videoHostStopped = false;
         inputRequested = false;
-        presentedWindow = 0L;
-        presentedIncarnation = 0L;
-        presentedRevision = 0L;
+        presented = null;
         playbackRequested = false;
         clipboardRequested = false;
         lastClipboardRead = false;
@@ -3771,7 +3858,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
         surfaces = polled == null ? Collections.<WorkSessionBridge.Surface>emptyList()
                 : Collections.unmodifiableList(polled);
-        final java.util.ArrayList<String[]> events = new java.util.ArrayList<>();
+        final java.util.ArrayList<PollEvent> events = new java.util.ArrayList<>();
         String first = bridge.lastPollEvent();
         boolean active = first != null && !"none".equals(first);
         observePollEvent(first, events);
@@ -3809,9 +3896,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
             runOnMain(() -> {
                 if (released) return;
                 boolean lost = !bridge.isConnected();
-                for (String[] pair : events) {
-                    if ("connection_lost".equals(pair[0])) lost = true;
-                    handleSinglePollEvent(pair[0], pair[1]);
+                for (PollEvent poll : events) {
+                    if ("connection_lost".equals(poll.name)) lost = true;
+                    handleSinglePollEvent(poll);
                 }
                 if (lost) {
                     if (attachedTicket != null) {
@@ -3890,7 +3977,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (refusal != null && refusal != reportedRefusal) {
             reportedRefusal = refusal;
             host.onWorkRefusal(pendingAction == null ? "session" : pendingAction, refusal);
-            inputRouter.releaseHeldInput();
+            // Refusing a change of view leaves the current one authorized. Emergency
+            // release would also clear its video queue and stop sound and clipboard.
+            if (!state.refusedPresentation() || !state.hasAttachment()) inputRouter.releaseHeldInput();
         }
         syncAttachment();
         askAgainAfterLoss();
@@ -4347,11 +4436,6 @@ public final class WorkSessionController implements WorkHostState.Listener {
 
     private void syncInputReleased() {
         if (state.isInputReleased() && !inputRouter.isInputReleased()) {
-            if (!handlingFocusLoss) {
-                manualInputReleased = true;
-                releasedByFocusLoss = false;
-                focusRegainedWhilePaused = false;
-            }
             inputRouter.releaseAll();
         } else if (!state.isInputReleased() && inputRouter.isInputReleased()) {
             manualInputReleased = false;
@@ -4378,8 +4462,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
     private void detachSession() {
         stopPollLoop();
         attachingTicket = null;
-        pendingPresentationIdentity = null;
-        pendingPresentationTarget = null;
+        pendingSwitch = null;
         manualInputReleased = false;
         releasedByFocusLoss = false;
         focusRegainedWhilePaused = false;

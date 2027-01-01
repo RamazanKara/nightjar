@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar가 ‘업무’ 화면을 복구하고 있습니다.</string>
     <string name="ws_no_picture_not_shown">이 기기에서 ‘업무’ 화면을 표시할 수 없습니다.</string>
     <string name="ws_no_picture_none_came">Nightjar가 PC에서 ‘업무’ 화면을 표시할 때까지 기다리고 있습니다.</string>
+    <string name="ws_desktop_apps_only">승인된 앱만 사용할 수 있습니다. PC의 두 번째 데스크톱 → 기기 접근 권한에서 전체 데스크톱 제어를 허용하세요.</string>
     <string name="ws_typing_lost">입력하거나 클릭한 내용 중 일부가 PC에 전달되지 않았을 수 있습니다. 확인한 후 계속하세요.</string>
     <string name="ws_typing_tap">지금은 입력한 내용이 이 창에 전달되지 않습니다. 계속하려면 창을 탭하세요.</string>
 </resources>
