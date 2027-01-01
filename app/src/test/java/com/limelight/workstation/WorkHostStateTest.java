@@ -2138,7 +2138,9 @@ public class WorkHostStateTest {
         java.util.concurrent.ExecutorService attachWorker =
                 java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
-            NativeApiClient client = new NativeApiClient(blocking, endpoint("pc"));
+            ComputerDetails host = NativeApiFixtures.nativeHost("pc", "PC", true);
+            HostEndpoint ep = NativeApiFixtures.endpoint(host, "unique", NativeApiFixtures.crypto());
+            NativeApiClient client = new NativeApiClient(blocking, ep);
             WorkHostState state = new WorkHostState(client, worker, Runnable::run, attachWorker);
             state.start();
             assertTrue(state.isStarting());
@@ -2184,27 +2186,27 @@ public class WorkHostStateTest {
             return null;
         });
 
-        transport.fail("pc", "workstation.session",
-                new NativeApiException(NativeApiException.Kind.NETWORK, "Try again (os error 11)"));
+        transport.reply("pc", "workstation.session",
+                NativeApiFixtures.error("network", "Try again (os error 11)"));
         state.start();
         assertEquals("Der PC hat nicht rechtzeitig geantwortet.", state.lastError());
 
-        transport.fail("pc", "workstation.session",
-                new NativeApiException(NativeApiException.Kind.API,
-                        "An active Work Grant is required.", 403, "permission_required", null, 0L));
+        transport.reply("pc", "workstation.session",
+                "{\"error\":{\"kind\":\"api\",\"message\":\"An active Work Grant is required.\","
+                        + "\"http_status\":403,\"code\":\"permission_required\"}}");
         state.start();
         assertEquals("Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.",
                 state.lastError());
 
-        transport.fail("pc", "workstation.session",
-                new NativeApiException(NativeApiException.Kind.API,
-                        "An active second desktop grant is required.", 403, "permission_required", null, 0L));
+        transport.reply("pc", "workstation.session",
+                "{\"error\":{\"kind\":\"api\",\"message\":\"An active second desktop grant is required.\","
+                        + "\"http_status\":403,\"code\":\"permission_required\"}}");
         state.start();
         assertEquals("Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.",
                 state.lastError());
 
-        transport.fail("pc", "workstation.session",
-                new NativeApiException(NativeApiException.Kind.CANCELLED, "Cancelled"));
+        transport.reply("pc", "workstation.session",
+                NativeApiFixtures.error("cancelled", "Cancelled"));
         state.start();
         assertNull(state.lastError());
     }
