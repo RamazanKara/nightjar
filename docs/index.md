@@ -89,7 +89,7 @@ The [quick start](quick-start.md) walks you through adding a PC, pairing and sta
 | Page | Contents |
 | --- | --- |
 | [Troubleshooting](TROUBLESHOOTING.md) | Symptoms, causes and fixes, and how to share a problem report |
-| [AI troubleshooting](https://github.com/RamazanKara/Rubylight/blob/main/docs/ai-troubleshooting.md) | Let your AI assistant read a stream's measurements and suggest a setting, on a computer |
+| [AI assistant](https://github.com/RamazanKara/Rubylight/blob/main/docs/ai-troubleshooting.md) | Check measurements or control the current stream, with your permission |
 | [Stream health](stream-health.md) | Reading the Stream Doctor (**Why did my stream stutter?**): the cause, one-tap fixes with undo and upscaler advice |
 | [FAQ](faq.md) | Short answers to common questions |
 

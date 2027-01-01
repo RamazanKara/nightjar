@@ -154,13 +154,13 @@ fn result(answer: Result<Value, String>) -> CallToolResult {
 fn explain(error: &McpClientError) -> String {
     match error {
         McpClientError::Remote(remote) => match remote.code {
-            McpErrorCode::Disabled => "AI troubleshooting is off. Ask the user to turn on \"Let an AI assistant find stream problems\" under Settings, Advanced in the Rubylight console, or \"AI troubleshooting\" in Nightjar's settings.".to_owned(),
+            McpErrorCode::Disabled => "Ask the user to turn on Allow requests in Settings, AI assistant on this computer.".to_owned(),
             McpErrorCode::AwaitingApproval => format!("{}. Call request_access and ask the user to click Allow.", remote.message),
             _ => remote.message.clone(),
         },
         // A bridge from before this feature cannot read the request, so it cannot name it.
         McpClientError::Protocol(_) => "This Rubylight or Nightjar is too old for AI troubleshooting. Ask the user to update it.".to_owned(),
-        McpClientError::Connect(_) | McpClientError::Io(_) => "Rubylight or Nightjar could not be reached on this PC. Ask the user whether it runs, and whether \"Let an AI assistant find stream problems\" is on under Settings, Advanced.".to_owned(),
+        McpClientError::Connect(_) | McpClientError::Io(_) => "Rubylight or Nightjar could not be reached on this PC. Ask the user whether it runs, and whether Allow requests is on in Settings, AI assistant.".to_owned(),
         other => other.to_string(),
     }
 }
