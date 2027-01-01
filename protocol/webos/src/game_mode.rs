@@ -330,8 +330,11 @@ impl GameMode {
     }
 
     /// The range the TV shows now. One short question.
-    pub fn range(&self, tv: &dyn Tv) -> Option<&'static Range> {
-        range_in(run_each(tv, &[picture_mode()?]).first()?.as_ref()?)
+    pub fn range(&mut self, tv: &dyn Tv) -> Option<&'static Range> {
+        let range = range_in(run_each(tv, &[picture_mode()?]).first()?.as_ref()?)?;
+        self.shown = Some(range);
+        self.mark();
+        Some(range)
     }
 
     fn look(&mut self, tv: &dyn Tv) -> Seen {
