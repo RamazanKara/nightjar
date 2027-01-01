@@ -464,25 +464,9 @@ jobs:
             wayland-protocols libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev libpulse-dev \
             libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libdecor-0-dev \
             libvulkan-dev
-      # Dry runs on main use and save the build caches. A tag run (the release itself) still
-      # rebuilds the Cargo target, so nothing a branch run cached can end up in a published
-      # package from there. The FFmpeg and PyroWave SDK caches restore on tags too: every
-      # input to them (versions, tarball SHA-256, build scripts, patches, image, arch) is in
-      # the key, and the source-note check below still verifies the restored FFmpeg prefix.
-      # The cached FFmpeg and its dav1d, the PyroWave SDK and the target (SDL3's C objects) are
-      # built against this image's glibc and libraries: every such cache is keyed by the image and
-      # the architecture.
-      - name: Runner image
-        id: image
-        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-      - name: Decode-only FFmpeg cache
-        id: ffmpeg-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ffprefix
-          key: ffmpeg-decode-only-linux-${{ matrix.arch }}-${{ steps.image.outputs.os }}-${{ env.FFMPEG_VERSION }}-${{ env.FFMPEG_SHA256 }}-${{ hashFiles('protocol/desktop-media/ffmpeg-decode-only.sh', 'protocol/desktop-media/ffmpeg-deps-linux.sh', 'protocol/desktop-media/ffmpeg-patches/*.patch') }}
+      # A main dry run or preparation can ship. Build every compiled dependency
+      # from verified sources here, including on a release tag.
       - name: Build the decode-only FFmpeg
-        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         # Downloads retry for about 5 minutes: on 2026-11-08 ffmpeg.org and GitHub release
         # assets answered the runners with 504s long enough to fail the 4.10.0 tag run.
         run: |
@@ -496,36 +480,8 @@ jobs:
           grep -qx "SHA-256: $FFMPEG_SHA256" ffprefix/licenses-ffmpeg/SOURCE.txt || { echo "::error::ffprefix/licenses-ffmpeg/SOURCE.txt has no SHA-256 $FFMPEG_SHA256"; exit 1; }
       - name: Check V4L2 P010 against a fake decoder
         run: bash protocol/desktop-media/ffmpeg-patches/test-v4l2-p010.sh ffprefix
-      - name: PyroWave SDK cache
-        id: sdk-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            pyrowave-sdk/libpyrowave-shared.so
-            pyrowave-sdk/build-info.txt
-            pyrowave-sdk/licenses
-          key: pyrowave-sdk-linux-${{ matrix.arch }}-${{ steps.image.outputs.os }}-${{ env.RUBYLIGHT_SHA }}-${{ hashFiles('protocol/desktop-media/pyrowave-sdk.pin', 'scripts/build-pyrowave-sdk.sh', 'app/src/main/jni/pyrowave-renderer/patches/*.patch') }}
       - name: Build the PyroWave SDK
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
         run: bash scripts/build-pyrowave-sdk.sh -o "$GITHUB_WORKSPACE/pyrowave-sdk" -H "$GITHUB_WORKSPACE/rubylight-host"
-      - name: Rust version
-        id: rustc
-        run: echo "version=$(rustc -V | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
-      - name: Cargo registry cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-linux-${{ hashFiles('protocol/Cargo.lock') }}
-          restore-keys: cargo-registry-linux-
-      - name: Cargo target cache
-        if: github.ref_type != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: protocol/target
-          key: desktop-linux-${{ matrix.arch }}-${{ steps.image.outputs.os }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('protocol/Cargo.lock', 'protocol/Cargo.toml') }}
-          restore-keys: desktop-linux-${{ matrix.arch }}-${{ steps.image.outputs.os }}-${{ steps.rustc.outputs.version }}-
       # package-linux.sh checks the SDK against the pin, then runs the unpacked archive as
       # `nightjar --check-pyrowave`: the library must load (a runner has no Vulkan device). It also
       # fails when the unpacked executable loads an FFmpeg library from outside the archive.
@@ -534,6 +490,20 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
+      - &network-downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: needs.preflight.outputs.prepared == ''
+        id: downloads
+        with:
+          enableCrossOsArchive: true
+          path: .network-downloads
+          key: nightjar-go-1.27.5-${{ hashFiles('protocol/traverse/tsnet/go.mod', 'protocol/traverse/tsnet/go.sum') }}
+      - &use-downloads
+        name: Use cached Go downloads as an untrusted proxy
+        if: steps.downloads.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          python -c "from pathlib import Path; print('GOPROXY=' + Path('.network-downloads').resolve().as_uri() + ',https://proxy.golang.org,direct')" >> "$GITHUB_ENV"
       - name: Check native network SDK tools
         run: |
           gcc --version
@@ -735,35 +705,16 @@ jobs:
       - uses: ./.github/actions/windows-libraries
         with:
           arch: ${{ matrix.arch }}
-      # Dry runs on main use and save the build caches. A tag run (the release itself) still
-      # rebuilds the Cargo target, so nothing a branch run cached can end up in a published
-      # package from there. The FFmpeg and PyroWave SDK caches restore on tags too: every
-      # input to them (versions, tarball SHA-256, build scripts, patches, arch) is in the
-      # key, and windows-libraries still verifies the source note of the restored FFmpeg prefix.
-      - name: Rust version
-        id: rustc
-        run: echo "version=$(rustc -V | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
-      - name: Cargo registry cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-windows-${{ matrix.arch }}-${{ hashFiles('protocol/Cargo.lock') }}
-          restore-keys: cargo-registry-windows-${{ matrix.arch }}-
-      - name: Cargo target cache
-        if: github.ref_type != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: protocol/target
-          key: desktop-windows-${{ matrix.arch }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('protocol/Cargo.lock', 'protocol/Cargo.toml') }}
-          restore-keys: desktop-windows-${{ matrix.arch }}-${{ steps.rustc.outputs.version }}-
+          cache-binaries: 'false'
+          cache-msys2: 'false'
       - name: Install Go for the private network SDKs
         if: env.RUBYLIGHT_NETWORK_SDKS == '1'
         uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
           go-version: '1.27.5'
           cache: false
+      - *network-downloads
+      - *use-downloads
       - name: Select MinGW for cgo and native Visual Studio CMake for libzt
         if: env.RUBYLIGHT_NETWORK_SDKS == '1'
         shell: pwsh
@@ -982,16 +933,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
-      - name: Cargo registry cache
-        if: needs.preflight.outputs.prepared == ''
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-linux-${{ hashFiles('protocol/Cargo.lock') }}
-          restore-keys: cargo-registry-linux-
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
         if: needs.preflight.outputs.prepared == ''
       - name: Rust toolchain
@@ -1022,6 +963,8 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
+      - *network-downloads
+      - *use-downloads
       - name: Stage private network SDKs for every Android ABI
         if: needs.preflight.outputs.prepared == '' && env.RUBYLIGHT_NETWORK_SDKS == '1'
         run: |
@@ -1037,6 +980,22 @@ jobs:
         run: |
           python3 protocol/traverse/network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
           python3 protocol/traverse/test_network_sources.py "$RUNNER_TEMP/nightjar-network-sdk-sources.tar.gz"
+      # Save downloads only. Each platform still checks go.sum and rebuilds the SDKs.
+      - name: Validate the Go downloads
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        working-directory: protocol/traverse/tsnet
+        run: |
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
+          downloads="$(go env GOMODCACHE)/cache/download"
+          test -n "$(find "$downloads" -name '*.zip' -size +0 -print -quit)"
+          cp -r "$downloads" "$GITHUB_WORKSPACE/.network-downloads"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        with:
+          enableCrossOsArchive: true
+          path: .network-downloads
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
       - name: Decode the keystore
         if: needs.preflight.outputs.prepare == 'false'
         env:
@@ -1213,24 +1172,8 @@ jobs:
           persist-credentials: false
       - name: Rust toolchain
         run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
-      - name: Rust version
-        id: rustc
-        run: echo "version=$(rustc -V | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
-      - name: Cargo registry cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-registry-linux-${{ hashFiles('protocol/Cargo.lock') }}
-          restore-keys: cargo-registry-linux-
-      - name: Cargo target cache
-        if: github.ref_type != 'tag'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: protocol/target/armv7-unknown-linux-gnueabi
-          key: webos-${{ steps.rustc.outputs.version }}-${{ hashFiles('.github/actions/webos-package/action.yml') }}-${{ hashFiles('protocol/Cargo.lock', 'protocol/Cargo.toml', 'protocol/webos/Cargo.toml', 'protocol/build-webos.sh') }}
-          restore-keys: webos-${{ steps.rustc.outputs.version }}-${{ hashFiles('.github/actions/webos-package/action.yml') }}-
+      - *network-downloads
+      - *use-downloads
       - name: Build and package the webOS .ipk
         uses: ./.github/actions/webos-package
         with:
