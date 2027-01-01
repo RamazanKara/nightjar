@@ -757,9 +757,10 @@ mod tests {
         let ctx = egui::Context::default();
         for size in [18., 21.] {
             let rect = Rect::from_min_size(Pos2::new(100., 100.), Vec2::splat(size));
-            let out = ctx.run_ui(Default::default(), |ui| {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
                 paint(ui.painter(), Icon::Hand, rect, Color32::WHITE);
             });
+            out.textures_delta.clear();
             let meshes = ctx.tessellate(out.shapes, 1.);
             assert!(!meshes.is_empty());
             for primitive in meshes {
