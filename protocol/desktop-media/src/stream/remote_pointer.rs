@@ -334,7 +334,7 @@ impl Streaming {
                     self.apply_remote_pointer(window, renderer, back);
                 }
                 if let Some(action) = action
-                    && self.remote_pointer.steady.passes(action, now)
+                    && let Some(action) = self.remote_pointer.steady.passes(action, now)
                 {
                     self.apply_remote_pointer(window, renderer, action);
                 }

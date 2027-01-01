@@ -21,7 +21,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 **Settings › Controller › Remote use** decides what the remote does in every new stream. **TV remote mode** also works with the Apple TV Remote in an iPhone’s Control Center, **Mouse** only with a physical Siri Remote (1st or 2nd generation). A PC’s and a game’s own settings have the row too, so one app can differ from the others. The row is there with or without a controller, also with controllers off.
 
 - **Default**: the remote controls only Nightjar. **Play/Pause** opens the Control Center.
-- **Mouse**: the clickpad moves the PC’s mouse.
+- **Mouse**: the clickpad moves the PC’s mouse. A slow finger moves it less far than a quick one, to aim at small things.
 - **TV remote mode**: the remote’s buttons go to the app on the PC as keys, for apps laid out for a TV.
 
 ### TV remote mode
