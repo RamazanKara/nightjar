@@ -416,6 +416,17 @@ impl Streaming {
         self.audio_follows_focus(focused);
     }
 
+    pub(super) fn focus_returned(&mut self, window: *mut SDL_Window, timestamp: u64, moved: bool) {
+        self.focused = true;
+        self.focus_gained_at = timestamp;
+        // The player may come from the system's touch settings.
+        self.taps_kept = finger_taps::system_keeps_taps();
+        self.audio_follows_focus(true);
+        if self.captured && !self.overlay_capture.any_open() && !self.agent_approval_holds_cursor {
+            self.capture(window, true, !moved);
+        }
+    }
+
     /// Handles one SDL event while streaming.
     pub fn handle(
         &mut self,
@@ -543,6 +554,8 @@ impl Streaming {
                     #[cfg(target_os = "macos")]
                     self.direct_motion.set_mac_system_keys(window, false);
                     self.focused = false;
+                    #[cfg(target_os = "macos")]
+                    self.mac_window.focus_lost();
                     self.close_remote_pointer();
                     if system_keys::masks_release(
                         !self.system_keys(),
@@ -574,17 +587,14 @@ impl Streaming {
                     self.direct_motion.set_mac_system_keys(window, false);
                 }
                 SDL_EVENT_WINDOW_FOCUS_GAINED => {
-                    self.focused = true;
-                    self.focus_gained_at = event.window.timestamp;
-                    // The player may come from the system's touch settings.
-                    self.taps_kept = finger_taps::system_keeps_taps();
-                    self.audio_follows_focus(true);
-                    if self.captured
-                        && !self.overlay_capture.any_open()
-                        && !self.agent_approval_holds_cursor
+                    #[cfg(target_os = "macos")]
+                    if self
+                        .follow_mac_window(window, Some(event.window.timestamp))
+                        .is_some()
                     {
-                        self.set_capture(window, true);
+                        return;
                     }
+                    self.focus_returned(window, event.window.timestamp, false);
                 }
                 SDL_EVENT_MOUSE_MOTION => {
                     let m = event.motion;

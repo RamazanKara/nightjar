@@ -140,7 +140,9 @@ public class Xbox360Controller extends AbstractXboxController {
     private boolean sendLedCommand(byte command) {
         byte[] commandBuffer = {0x01, 0x03, command};
 
-        int res = connection.bulkTransfer(outEndpt, commandBuffer, commandBuffer.length, 3000);
+        EightBitDoReceiver.record(device, "first write (Xbox lights)");
+        int timeout = EightBitDoReceiver.isComposite310b(device) ? 100 : 3000;
+        int res = connection.bulkTransfer(outEndpt, commandBuffer, commandBuffer.length, timeout);
         ProblemReport.recordUsbStep("Xbox 360: lights command " + (res == commandBuffer.length ? "taken" : "failed"));
         if (res != commandBuffer.length) {
             LimeLog.warning("LED set transfer failed: "+res);

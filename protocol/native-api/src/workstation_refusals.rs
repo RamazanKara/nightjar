@@ -4,6 +4,10 @@
 
 pub const APPROVAL_COOLDOWN: &str = "The PC declined. Wait 60 seconds before asking again.";
 
+/// Windows had no sign-in to pass on to Work. Its own window asks for the password, after a press
+/// on the PC's Work page.
+pub const PASSWORD_NEEDED: &str = "Windows needs its password before Work can start. Somebody at the PC has to open Work in the Rubylight console and enter it there.";
+
 /// Every refusal the PC sends a device, as `(code, the PC's sentence)`.
 pub const SENTENCES: &[(&str, &str)] = &[
     (
@@ -60,6 +64,7 @@ pub const SENTENCES: &[(&str, &str)] = &[
         "Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.",
     ),
     ("ending", "Work is ending on the PC. Try again in a moment."),
+    ("password_needed", PASSWORD_NEEDED),
 ];
 
 // Older hosts and saved replies use these sentences with the same stable codes.

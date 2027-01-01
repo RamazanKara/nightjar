@@ -2185,6 +2185,7 @@ dependencies = [
  "nightjar-policy",
  "objc2",
  "objc2-app-kit",
+ "objc2-foundation",
  "openh264",
  "pkg-config",
  "rav1d",

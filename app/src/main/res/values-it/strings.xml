@@ -1159,6 +1159,7 @@
     <string name="ws_refused_viewers_changed">Gli spettatori sono cambiati prima della condivisione dell’intero desktop.</string>
     <string name="ws_refused_confirm_viewers">Conferma chi può vedere l’intero desktop prima di condividerlo.</string>
     <string name="ws_refused_ending">Il PC sta chiudendo la sessione di Lavoro.</string>
+    <string name="ws_refused_password_needed">Windows ha prima bisogno della sua password. Qualcuno al PC deve aprire Lavoro nella console di Rubylight e inserirla lì.</string>
     <string name="category_controller_shortcuts">Scorciatoie del controller</string>
     <string name="title_controller_shortcuts_help">Centro di controllo dal controller</string>
     <string name="summary_controller_shortcuts_help">Per impostazione predefinita: premi e rilascia insieme Start+Select+LB+RB, oppure tieni premuto Guide (Home/PS) per un secondo. Le righe qui sotto lo cambiano. Su un controller PlayStation, Start è Options e Select è Create (Share su PS4).</string>

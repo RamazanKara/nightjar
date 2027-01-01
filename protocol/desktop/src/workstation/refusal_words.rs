@@ -33,6 +33,9 @@ pub fn refusal_words(code: &str) -> Option<&'static str> {
             "Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.",
         ),
         "ending" => en("Work is ending on the PC. Try again in a moment."),
+        "password_needed" => en(
+            "Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.",
+        ),
         _ => return None,
     })
 }

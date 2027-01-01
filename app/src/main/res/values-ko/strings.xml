@@ -1157,6 +1157,7 @@
     <string name="ws_refused_viewers_changed">전체 데스크톱을 공유하기 전에 시청자가 변경되었습니다.</string>
     <string name="ws_refused_confirm_viewers">전체 데스크톱을 공유하기 전에 누가 볼 수 있는지 확인하세요.</string>
     <string name="ws_refused_ending">PC에서 ‘업무’를 로그아웃하고 있습니다.</string>
+    <string name="ws_refused_password_needed">먼저 Windows 암호가 필요합니다. PC 앞에 있는 사람이 Rubylight 콘솔에서 ‘업무’를 열고 암호를 입력해야 합니다.</string>
     <string name="category_controller_shortcuts">컨트롤러 단축키</string>
     <string name="title_controller_shortcuts_help">컨트롤러로 제어 센터 열기</string>
     <string name="summary_controller_shortcuts_help">기본값: Start+Select+LB+RB를 함께 눌렀다 떼거나 Guide(Home/PS)를 1초 동안 누르세요. 아래 항목에서 바꿀 수 있습니다. PlayStation 컨트롤러에서는 Start가 Options, Select가 Create(PS4에서는 Share)입니다.</string>

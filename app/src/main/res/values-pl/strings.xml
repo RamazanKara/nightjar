@@ -1163,6 +1163,7 @@
     <string name="ws_refused_viewers_changed">Lista widzów zmieniła się przed udostępnieniem całego pulpitu.</string>
     <string name="ws_refused_confirm_viewers">Przed udostępnieniem całego pulpitu potwierdź, kto może go oglądać.</string>
     <string name="ws_refused_ending">Trwa wylogowywanie z trybu „Praca” na komputerze.</string>
+    <string name="ws_refused_password_needed">System Windows potrzebuje najpierw hasła. Ktoś przy komputerze musi otworzyć „Praca” w konsoli Rubylight i tam je wpisać.</string>
     <string name="category_controller_shortcuts">Skróty na kontrolerze</string>
     <string name="title_controller_shortcuts_help">Centrum sterowania z kontrolera</string>
     <string name="summary_controller_shortcuts_help">Domyślnie: naciśnij razem i puść Start+Select+LB+RB lub przytrzymaj Guide (Home/PS) przez sekundę. Wiersze poniżej to zmieniają. Na kontrolerze PlayStation Start to Options, a Select to Create (Share na PS4).</string>

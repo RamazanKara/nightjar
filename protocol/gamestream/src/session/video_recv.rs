@@ -8,6 +8,8 @@
 //! while only Wi-Fi keep-awake packets arrive. On 2026-12-24, publish packet-only changes
 //! without taking the statistics lock. On 2026-12-29, report decoded key frames to cancel
 //! pending retries on sessions that pace recovery requests. On 2026-12-30, report HEVC startup waits.
+//! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
+//! On 2027-01-01, count opening video datagrams before decryption for support.
 
 use std::net::UdpSocket;
 use std::sync::Arc;
@@ -229,8 +231,13 @@ impl VideoStream {
         self.pinger.as_ref().map(Pinger::handle)
     }
 
-    fn shutdown_inner(&mut self, deadline: Instant) -> VideoShutdown {
+    /// Signal the receiver before joining either media stream.
+    pub(super) fn stop_receiving(&self) {
         self.stop.store(true, Ordering::Release);
+    }
+
+    fn shutdown_inner(&mut self, deadline: Instant) -> VideoShutdown {
+        self.stop_receiving();
         self.shared.queue.shutdown();
         let session = self.session.clone();
         let log = |line: &str| session.warn(line);
@@ -318,19 +325,39 @@ impl IdleTimer {
     }
 }
 
-/// The oldest video packet (or `count` if none) and the video byte count.
+/// The oldest video packet (or `count` if none), video bytes and video packets.
 /// A fresh tail can share a read with several pictures waiting for the decoder.
-pub fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize) {
+pub fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize, usize) {
     let mut first = count;
     let mut bytes = 0;
+    let mut packets = 0;
     for i in 0..count {
         let datagram = batch.datagram(i);
         if !rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
             first = first.min(i);
             bytes += datagram.len();
+            packets += 1;
         }
     }
-    (first, bytes)
+    (first, bytes, packets)
+}
+
+/// Count real video before decryption. A silent socket must report zero too.
+fn video_start_report(
+    total: &mut Option<usize>,
+    elapsed: Duration,
+    packets: usize,
+    socket: &UdpSocket,
+) -> Option<String> {
+    if elapsed < Duration::from_secs(5) {
+        *total.as_mut()? += packets;
+        return None;
+    }
+    let received = total.take()?;
+    let port = socket.local_addr().map_or(0, |addr| addr.port());
+    Some(format!(
+        "video datagrams in the first 5 s client_port={port} received={received}"
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -352,6 +379,7 @@ fn receive_thread(
     let mut signals = Vec::new();
     let mut direct = None;
     let waiting_since = Instant::now();
+    let mut startup_packets = Some(0);
     let mut first_data: Option<Instant> = None;
     let mut reported_wait = false;
     let (encrypted, max_datagram, hevc) = {
@@ -427,6 +455,7 @@ fn receive_thread(
             ));
         }
         let count = match received {
+            Ok(0) if stop.load(Ordering::Acquire) => break,
             Ok(count) => count,
             Err(e) => {
                 // The old socket's address went away with the network, maybe ahead of the
@@ -453,7 +482,17 @@ fn receive_thread(
             socket = next;
             continue;
         }
-        let (first, real_bytes) = video_datagrams(&batch, count);
+        let (first, real_bytes, packets) = video_datagrams(&batch, count);
+        if startup_packets.is_some()
+            && let Some(line) = video_start_report(
+                &mut startup_packets,
+                waiting_since.elapsed(),
+                packets,
+                &socket,
+            )
+        {
+            session.log(&line);
+        }
         let has_real = first < count;
         if !has_real {
             if reorder_deadline.is_some_and(|due| now_us() >= due) {
@@ -567,7 +606,12 @@ fn receive_thread(
         let session = session.clone();
         trace.finish(move |line| session.log(line));
     }
-    direct.map(|d| d.decoder)
+    // Stop can wake the poll just after attach sent the decoder. Return it
+    // even if we never submitted a picture, so its guard cannot run cleanup
+    // here on VideoRecv while the caller is still closing the sound output.
+    direct
+        .map(|d| d.decoder)
+        .or_else(|| opening.and_then(|(rx, _)| rx.try_recv().ok()?.take()))
 }
 
 /// The batch under one lock of the receiver, each datagram at once. Work a datagram raised
@@ -819,6 +863,27 @@ mod tests {
     use super::*;
     use crate::video::tests::early_chunks::records;
     use std::sync::mpsc;
+
+    #[test]
+    fn video_start_counts_only_the_first_five_seconds_even_on_a_silent_socket() {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let port = socket.local_addr().unwrap().port();
+        for packets in [0, 7] {
+            let mut total = Some(0);
+            let mut report =
+                |ms, n| video_start_report(&mut total, Duration::from_millis(ms), n, &socket);
+            assert_eq!(report(0, packets), None);
+            assert_eq!(report(4999, packets), None);
+            assert_eq!(
+                report(5000, 1),
+                Some(format!(
+                    "video datagrams in the first 5 s client_port={port} received={}",
+                    packets * 2
+                ))
+            );
+            assert_eq!(report(5001, 1), None);
+        }
+    }
 
     #[test]
     fn partial_video_stream_abandonment_latches_on_shared_for_parts_teardown() {

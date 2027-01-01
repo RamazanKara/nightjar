@@ -8,15 +8,11 @@ import org.junit.Test;
 
 public class InputRumbleThrottleTest {
     @Test
-    public void onlyTclTvsOnAndroid14AreThrottled() {
-        assertTrue(InputRumbleThrottle.throttlesTvRumble(34, true, "TCL", "TCL"));
-        assertTrue(InputRumbleThrottle.throttlesTvRumble(34, true, "tcl", ""));
-        assertTrue(InputRumbleThrottle.throttlesTvRumble(34, true, "Other", "TCL"));
-        assertFalse(InputRumbleThrottle.throttlesTvRumble(34, false, "TCL", "TCL"));
-        assertFalse(InputRumbleThrottle.throttlesTvRumble(33, true, "TCL", "TCL"));
-        assertFalse(InputRumbleThrottle.throttlesTvRumble(35, true, "TCL", "TCL"));
-        assertFalse(InputRumbleThrottle.throttlesTvRumble(34, true, "Samsung", "Samsung"));
-        assertFalse(InputRumbleThrottle.throttlesTvRumble(34, true, null, null));
+    public void onlyTvsOnAndroid14AreThrottled() {
+        assertTrue(InputRumbleThrottle.throttlesTvRumble(34, true));
+        assertFalse(InputRumbleThrottle.throttlesTvRumble(34, false));
+        assertFalse(InputRumbleThrottle.throttlesTvRumble(33, true));
+        assertFalse(InputRumbleThrottle.throttlesTvRumble(35, true));
     }
 
     @Test

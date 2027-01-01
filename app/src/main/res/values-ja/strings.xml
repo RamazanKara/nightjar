@@ -1157,6 +1157,7 @@
     <string name="ws_refused_viewers_changed">デスクトップ全体を共有する前に視聴者が変わりました。</string>
     <string name="ws_refused_confirm_viewers">デスクトップ全体を共有する前に、閲覧できる人を確認してください。</string>
     <string name="ws_refused_ending">PC で「仕事」からサインアウトしています。</string>
+    <string name="ws_refused_password_needed">先に Windows のパスワードが必要です。PC の前にいる人が Rubylight コンソールで「仕事」を開き、そこで入力してください。</string>
     <string name="category_controller_shortcuts">コントローラーのショートカット</string>
     <string name="title_controller_shortcuts_help">コントローラーでコントロールセンターを開く</string>
     <string name="summary_controller_shortcuts_help">初期設定では Start+Select+LB+RB を同時に押して離すか、Guide（Home/PS）を1秒長押しします。下の項目で変更できます。PlayStation コントローラーでは Start は Options、Select は Create（PS4 では Share）です。</string>
