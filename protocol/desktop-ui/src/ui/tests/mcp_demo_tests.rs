@@ -109,11 +109,16 @@ fn render_synthetic_mcp_screenshots(out_root: Option<&Path>) {
     ] {
         let look = crate::theme::Look::of(theme, false, false);
         crate::theme::own_look(look);
-        crate::strings::set(Lang::En);
+        let language = if std::env::var_os("NIGHTJAR_SHOTS_DE").is_some() {
+            Lang::De
+        } else {
+            Lang::En
+        };
+        crate::strings::set(language);
 
         let ctx = Context::default();
         crate::theme::set_theme_look(&ctx, look, true);
-        crate::theme::fonts_for(&ctx, Lang::En);
+        crate::theme::fonts_for(&ctx, language);
 
         let mut guard = AgentGuard::new(AgentGuardConfig {
             enabled: true,

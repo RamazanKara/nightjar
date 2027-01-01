@@ -1389,6 +1389,11 @@ fn assistant_settings_screenshots() {
     };
     std::fs::create_dir_all(&dir).unwrap();
     let mut f = Frames::new(record("PC", true, false), Reach::Online);
+    let german = std::env::var_os("NIGHTJAR_SHOTS_DE").is_some();
+    if german {
+        crate::strings::set(crate::strings::Lang::De);
+        f.l.settings.language = crate::config::Language::German;
+    }
     f.native_ppp = 1.5;
     f.size = vec2(1280.0, 800.0);
     f.l.settings.mcp_allow_requests = true;
@@ -1415,8 +1420,18 @@ fn assistant_settings_screenshots() {
         activity: Vec::new(),
         pending: Some(rubylight_native_api::mcp_ipc::assist::AssistPending {
             id: "demo".into(),
-            client: "My assistant".into(),
-            reason: "Find out why the stream stutters.".into(),
+            client: if german {
+                "Mein Assistent"
+            } else {
+                "My assistant"
+            }
+            .into(),
+            reason: if german {
+                "Finde heraus, warum der Stream ruckelt."
+            } else {
+                "Find out why the stream stutters."
+            }
+            .into(),
             remaining_seconds: 260,
         }),
     });
