@@ -1317,3 +1317,81 @@ fn plugin_under_a_finger_only_play_has_its_word() {
     assert!(!says("Options"));
     assert!(says("Play") || says("Resume"));
 }
+
+#[test]
+fn showcase_profile_keeps_play_and_the_other_actions_in_reach() {
+    use crate::config::{Language, Profile};
+    for (form, width, height) in [
+        ("phone", 393., 852.),
+        ("tablet", 1024., 768.),
+        ("desktop", 1280., 800.),
+        ("tv", 1920., 1080.),
+    ] {
+        for zoom in [100, 130] {
+            for language in [Language::German, Language::Russian] {
+                let scale = zoom as f32 / 100.;
+                let case = format!("{form} {language:?} {zoom}");
+                let mut f = keys(
+                    form,
+                    [width / scale, height / scale],
+                    "showcase",
+                    "en",
+                    false,
+                );
+                f.window = Some(egui::vec2(width, height));
+                f.l.settings.ui_zoom = zoom;
+                f.l.settings.language = language;
+                f.l.profiles.entries = vec![
+                    Profile::new(1, "Living room, 120 fps", Default::default()),
+                    Profile::new(2, "Desk", Default::default()),
+                ];
+                rest(&mut f);
+                assert_eq!(f.ctx.zoom_factor(), scale, "{case}");
+                let ids = ["hero-play", "hero-profile", "hero-star", "hero-options"];
+                let buttons = ids.map(|id| part(&f, id).unwrap());
+                let screen = Rect::from_min_size(Pos2::ZERO, f.size);
+                for (i, r) in buttons.iter().enumerate() {
+                    assert!(
+                        screen.contains_rect(*r) && !buttons[..i].iter().any(|b| b.intersects(*r)),
+                        "{case} {buttons:?}"
+                    );
+                }
+                let [play, profile, ..] = buttons;
+                focus(&mut f, "hero-play");
+                let below = profile.top() >= play.bottom();
+                pad_press(
+                    &mut f,
+                    if below {
+                        Key::ArrowDown
+                    } else {
+                        Key::ArrowRight
+                    },
+                );
+                assert_eq!(at(&f), "hero-profile", "{case} {buttons:?}");
+                pad_press(&mut f, Key::Enter);
+                assert!(matches!(f.l.dialog, Dialog::GameProfile { .. }), "{case}");
+                pad_press(&mut f, Key::ArrowDown);
+                let commands = f.press(Key::Enter);
+                let Some(Command::SetGameProfile {
+                    host,
+                    app,
+                    profile: Some(1),
+                }) = commands
+                    .iter()
+                    .find(|c| matches!(c, Command::SetGameProfile { .. }))
+                else {
+                    panic!("{case}: missing profile choice");
+                };
+                f.hosts.get_mut(*host).unwrap().record.save_app_profile(
+                    &app.uuid,
+                    app.id,
+                    &app.name,
+                    Some(&f.l.profiles.entries[0]),
+                );
+                rest(&mut f);
+                assert_eq!(at(&f), "hero-play", "{case}");
+                assert_eq!(buttons, ids.map(|id| part(&f, id).unwrap()), "{case}");
+            }
+        }
+    }
+}

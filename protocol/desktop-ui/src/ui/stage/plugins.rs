@@ -508,8 +508,8 @@ impl Stage<'_> {
             wide: false,
             round: true,
         };
-        let count = (setting.ask.fit)(ui, offer).rest.len();
-        let round = Round::new(p.play, p.below, count, inner);
+        let fit = (setting.ask.fit)(ui, offer);
+        let round = Round::new(p.play, p.below, &fit.rest, inner);
         let height = round.height();
         let around = p.after + height;
         let free = p.most - p.top - p.foot - around;

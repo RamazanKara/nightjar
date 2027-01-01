@@ -624,6 +624,7 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
+        let star_rect = round.then(|| rest.next().expect("the place of Favourite"));
         if let Some((app, name)) = self.game_profile(host, state) {
             let rect = if fit.under == Some(1) {
                 rest.next_back()
@@ -639,7 +640,9 @@ impl Launcher {
             let face = face.said(&said).on_art(placed.over_art);
             let response = button_in(ui, rect, Id::unique("hero-profile"), face, true);
             self.focus_item(&response, "hero-profile", false);
-            if fit.under.is_some() && play.has_focus() {
+            if round && rect.top() >= play_rect.bottom() {
+                Fit::down_to(&play, response.id);
+            } else if fit.under.is_some() && play.has_focus() {
                 fit.down(&play, Id::unique(HeroActions::read(ui.ctx()).entry()));
             }
             if response.clicked() {
@@ -661,8 +664,7 @@ impl Launcher {
                 said = (r.rect, words);
             }
         };
-        if round {
-            let rect = rest.next().expect("the place of Favourite");
+        if let Some(rect) = star_rect {
             let starred = console::is_starred(source, game, &self.favourites);
             let (icon, does) = if starred {
                 (Icon::StarOn, en("Remove from favourites"))
@@ -725,7 +727,7 @@ impl Launcher {
         host: &Host,
         state: &'b PlayState,
     ) -> Option<(&'b nightjar_policy::http::App, &'a str)> {
-        if self.profiles.entries.len() < 2 || !self.art_is_page() {
+        if self.profiles.entries.len() < 2 || !self.stage_is_ground() {
             return None;
         }
         let app = state.classic.as_ref()?;
@@ -787,6 +789,12 @@ impl Launcher {
         }
         if offer.round {
             rest.push(height);
+            if profile.is_some() {
+                // Leave the same room for a saved name as for Automatic. The list always shows it in full.
+                let auto = Face::new(Some(Icon::Down), tr("Automatic"), Tone::Quiet, Size::STAGE);
+                let width = auto.width(ui).max(168.);
+                rest.insert(1, width);
+            }
         } else if let Some((_, name)) = profile {
             let face = Face::new(Some(Icon::Down), name, Tone::Quiet, Size::STAGE);
             let free = offer.width - rest.iter().map(|w| w + gap).sum::<f32>() - gap;

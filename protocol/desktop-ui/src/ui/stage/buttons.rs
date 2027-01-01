@@ -63,9 +63,14 @@ pub(in crate::ui) fn icon_row(width: f32, count: usize) -> (f32, f32) {
 impl Fit {
     /// Down from Play goes to `first` of the row under it, however near the page's foot and what stands there is.
     pub(in crate::ui) fn down(&self, play: &Response, first: Id) {
+        if self.under.is_some() {
+            Self::down_to(play, first);
+        }
+    }
+
+    pub(in crate::ui) fn down_to(play: &Response, first: Id) {
         let ctx = &play.ctx;
-        if self.under.is_some()
-            && play.has_focus()
+        if play.has_focus()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))
         {
             ctx.memory_mut(|m| {
@@ -96,13 +101,18 @@ impl Fit {
 
 impl Round {
     /// Below it where a look asks for that, and where they would not fit beside it.
-    pub(super) fn new(play: f32, below: bool, count: usize, width: f32) -> Self {
-        let step = Size::STAGE.height + action_gap();
-        // The side with more of them decides: Play stands in the middle.
-        let side = count.div_ceil(2) as f32 * step + ROUND_GAP - action_gap();
+    pub(super) fn new(play: f32, below: bool, widths: &[f32], width: f32) -> Self {
+        // The wider side decides. Play stays centered, even with a named profile on its right.
+        let (left, right) = widths.split_at(widths.len() / 2);
+        let side = |buttons: &[f32]| {
+            ROUND_GAP
+                + buttons.iter().sum::<f32>()
+                + buttons.len().saturating_sub(1) as f32 * action_gap()
+        };
         Self {
             play,
-            below: count > 0 && (below || play + 2.0 * side > width),
+            below: !widths.is_empty()
+                && (below || play + 2.0 * side(left).max(side(right)) > width),
         }
     }
 
@@ -179,23 +189,37 @@ impl Placed {
             );
             let count = fit.rest.len();
             let before = count / 2;
-            let (icon, between) = icon_row(room.width(), count);
-            let place = |n: usize| {
-                let at = if round.below {
-                    let step = icon + between;
-                    let left = room.center().x - (count as f32 * step - between) * 0.5;
-                    let at = pos2(left + n as f32 * step, room.bottom() - height);
-                    return Rect::from_min_size(at, vec2(icon, height));
-                } else if n < before {
-                    let x = play.left() - ROUND_GAP + gap - (before - n) as f32 * step;
-                    pos2(x, play.center().y - height * 0.5)
-                } else {
-                    let x = play.right() + ROUND_GAP + (n - before) as f32 * step;
-                    pos2(x, play.center().y - height * 0.5)
-                };
-                Rect::from_min_size(at, Vec2::splat(height))
+            let mut widths = fit.rest.clone();
+            let mut between = gap;
+            let (mut x, y) = if round.below {
+                // Leave room for every icon, then give the profile what is left in the row.
+                let gaps = count.saturating_sub(1) as f32;
+                let wanted = widths.iter().sum::<f32>();
+                between = ((room.width() - wanted) / gaps.max(1.0)).clamp(LEAST_GAP, gap);
+                let icon = icon_row(room.width(), count).0;
+                let spare = (room.width() - gaps * between - count as f32 * icon).max(0.0);
+                for w in &mut widths {
+                    *w = w.min(icon + spare);
+                }
+                let row = widths.iter().sum::<f32>() + gaps * between;
+                (room.center().x - row * 0.5, room.bottom() - height)
+            } else {
+                let left =
+                    widths[..before].iter().sum::<f32>() + before.saturating_sub(1) as f32 * gap;
+                (
+                    play.left() - ROUND_GAP - left,
+                    play.center().y - height * 0.5,
+                )
             };
-            return (play, (0..count).map(place).collect());
+            let place = |(n, width)| {
+                if !round.below && n == before {
+                    x = play.right() + ROUND_GAP;
+                }
+                let rect = Rect::from_min_size(pos2(x, y), vec2(width, height));
+                x = rect.right() + between;
+                rect
+            };
+            return (play, widths.into_iter().enumerate().map(place).collect());
         }
         let main = Rect::from_min_size(room.min, vec2(fit.main, height));
         let gap = if fit.under.is_none() {
