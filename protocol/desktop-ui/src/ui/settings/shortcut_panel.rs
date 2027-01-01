@@ -21,6 +21,7 @@ enum Page {
 pub struct Editor {
     pub panel: Panel,
     page: Page,
+    editing: usize,
     keys: String,
     problem: Option<&'static str>,
     #[cfg(target_os = "ios")]
@@ -127,6 +128,7 @@ fn closes(ui: &mut Ui, stay: &mut bool) {
 impl Editor {
     pub fn new(panel: Panel, button: Option<usize>) -> Self {
         let mut editor = Self {
+            editing: panel.selected,
             panel,
             page: Page::Layouts,
             keys: String::new(),
@@ -141,7 +143,12 @@ impl Editor {
     }
 
     fn button(&mut self, i: usize) {
-        if let Some(b) = self.panel.active().and_then(|l| l.buttons.get(i)) {
+        if let Some(b) = self
+            .panel
+            .layouts
+            .get(self.editing)
+            .and_then(|l| l.buttons.get(i))
+        {
             self.keys = if let Binding::Keys(keys) = &b.binding {
                 keys.join(" + ")
             } else {
@@ -238,6 +245,7 @@ impl Editor {
 
     fn layouts(&mut self, ui: &mut Ui, _commands: Option<&mut Vec<Command>>) {
         let panel = &mut self.panel;
+        let was = panel.placement;
         choose(
             ui,
             "Shortcut buttons",
@@ -249,6 +257,14 @@ impl Editor {
                 (Placement::Popup, en("Pop-up")),
             ]),
         );
+        if was != panel.placement
+            && panel.placement == Placement::Popup
+            && panel.gesture == Gesture::Off
+            && panel.double_tap != Pencil::Popup
+            && panel.squeeze != Pencil::Popup
+        {
+            panel.gesture = Gesture::Three;
+        }
         if panel.placement != Placement::Off {
             choose(
                 ui,
@@ -281,6 +297,19 @@ impl Editor {
             r
         });
         section(ui, "Shortcut layouts");
+        if !panel.layouts.is_empty() {
+            choose(
+                ui,
+                "Active layout",
+                &mut panel.selected,
+                panel
+                    .layouts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| (i, l.name.clone()))
+                    .collect(),
+            );
+        }
         let mut open = None;
         for (i, l) in panel.layouts.iter().enumerate() {
             ui.push_id(i, |ui| {
@@ -303,7 +332,7 @@ impl Editor {
             });
         }
         if let Some(index) = open {
-            panel.selected = index;
+            self.editing = index;
             self.page = Page::Layout;
         }
         ui.add_space(8.);
@@ -317,6 +346,7 @@ impl Editor {
                     buttons: vec![],
                     gamepad: vec![],
                 }) {
+                    self.editing = panel.selected;
                     self.page = Page::Layout;
                 }
             }
@@ -370,7 +400,7 @@ impl Editor {
     }
 
     fn layout(&mut self, ui: &mut Ui) {
-        let i = self.panel.selected;
+        let i = self.editing;
         let Some(l) = self.panel.layouts.get_mut(i) else {
             self.page = Page::Layouts;
             return;
@@ -417,7 +447,12 @@ impl Editor {
         }
         if remove {
             self.panel.layouts.remove(i);
-            self.panel.selected = i.min(self.panel.layouts.len().saturating_sub(1));
+            let selected = self.panel.selected;
+            self.panel.selected = if selected > i {
+                selected - 1
+            } else {
+                selected.min(self.panel.layouts.len().saturating_sub(1))
+            };
             if self.panel.layouts.is_empty() {
                 self.panel.placement = Placement::Off;
             }
@@ -446,7 +481,11 @@ impl Editor {
             {
                 choices.push((Pencil::Shortcut(s.clone()), s.name.clone()));
             }
+            let was_popup = *action == Pencil::Popup;
             choose(ui, name, action, choices);
+            if !was_popup && *action == Pencil::Popup && self.panel.placement == Placement::Off {
+                self.panel.placement = Placement::Popup;
+            }
         }
         note(
             ui,
@@ -468,7 +507,7 @@ fn caption(binding: &Binding) -> String {
 
 impl Editor {
     fn edit(&mut self, ui: &mut Ui, index: usize, saved: &[Shortcut]) {
-        let Some(l) = self.panel.layouts.get_mut(self.panel.selected) else {
+        let Some(l) = self.panel.layouts.get_mut(self.editing) else {
             return;
         };
         let mut groups = vec![(String::new(), tr("None").into())];
@@ -566,7 +605,7 @@ impl Editor {
             }
             choose(
                 ui,
-                "Buttons",
+                "When pressed",
                 &mut b.press,
                 options([
                     (Press::Tap, en("Tap")),

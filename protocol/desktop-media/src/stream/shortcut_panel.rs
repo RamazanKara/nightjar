@@ -204,7 +204,7 @@ impl Streaming {
         }
         let mut reset = false;
         while let Some((squeeze, hover)) = crate::ios_bridge::take_pencil_event() {
-            if !allowed {
+            if !allowed && self.mobile.shortcuts.is_some() {
                 continue;
             }
             let click = self.mobile.shortcuts.as_mut().is_none_or(|panel| {
