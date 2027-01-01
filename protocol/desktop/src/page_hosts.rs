@@ -12,8 +12,9 @@ use nightjar_core::http::native_api::error::ErrorCode;
 use nightjar_core::http::native_api::radeon::{Radeon, SettingsWrite};
 use nightjar_core::http::native_api::session::{ActionId, GameTarget, Owner, Session, State};
 use nightjar_core::http::{
-    ClientIdentity, Coop, CoopJoined, Error, FileError, FileList, FolderEntries, HostCapabilities,
-    HostClient, NativeCapabilities, RemoteCheck, SharedFolder, TransferCancel, Uploaded,
+    ClientIdentity, Coop, CoopJoined, Error, Feature, FileError, FileList, FolderEntries,
+    HostCapabilities, HostClient, NativeCapabilities, RemoteCheck, SharedFolder, TransferCancel,
+    Uploaded,
 };
 use nightjar_desktop_config::hosts_types::Waker;
 use nightjar_desktop_config::strings::tr;
@@ -378,6 +379,35 @@ pub fn start_coop(
     }
 }
 
+/// The Files page of `host`, made unless it is there already. Err, in the words to show, while
+/// files of another PC are on their way, or when the PC cannot be asked.
+fn files_page<'a>(
+    launcher: &'a mut ui::Launcher,
+    identity: Option<&Arc<ClientIdentity>>,
+    host: &Host,
+    waker: Waker,
+) -> Result<&'a mut ui::files::Page, String> {
+    let files = &mut launcher.files;
+    if files.page.as_ref().is_none_or(|p| p.host != host.id) {
+        if files.transferring() {
+            return Err(tr("Files are still transferring with another PC. Wait for them, or cancel them on that PC’s Files page, then try again.").to_owned());
+        }
+        let client = page_client(identity, host)?;
+        let base = host
+            .info
+            .as_ref()
+            .map_or(HostCapabilities::UNKNOWN, |i| i.capabilities.clone());
+        files.page = Some(ui::files::Page::new(
+            host.id,
+            Arc::new(client),
+            base,
+            ui::files::downloads_folder(),
+            waker,
+        ));
+    }
+    files.page.as_mut().ok_or_else(String::new)
+}
+
 /// Command::OpenFiles: opens the Files page for `host` unless another host is still transferring.
 pub fn open_files(
     launcher: &mut ui::Launcher,
@@ -385,39 +415,30 @@ pub fn open_files(
     host: &Host,
     waker: Waker,
 ) {
-    if launcher
-        .files
-        .page
+    match files_page(launcher, identity, host, waker).map(drop) {
+        Ok(()) => launcher.open(ui::Screen::Files(host.id)),
+        Err(why) => launcher.message(tr("Files could not open"), why),
+    }
+}
+
+/// Sends files dropped onto the stream of `host`, which the notices call `pc`.
+pub fn send_dropped(
+    launcher: &mut ui::Launcher,
+    identity: Option<&Arc<ClientIdentity>>,
+    host: &Host,
+    waker: Waker,
+    paths: Vec<PathBuf>,
+    pc: &str,
+) -> Result<(), String> {
+    if host
+        .info
         .as_ref()
-        .is_some_and(|p| p.host == host.id)
+        .is_some_and(|i| !i.capabilities.has(Feature::NativeApi))
     {
-        launcher.open(ui::Screen::Files(host.id));
-        return;
+        return Err(tr("This PC’s streaming app has no file transfer.").to_owned());
     }
-    if launcher.files.transferring() {
-        launcher.message(
-            tr("Files could not open"),
-            tr("Files are still transferring with another PC. Wait for them, or cancel them on that PC’s Files page, then try again."),
-        );
-        return;
-    }
-    match page_client(identity, host) {
-        Ok(client) => {
-            let base = host
-                .info
-                .as_ref()
-                .map_or(HostCapabilities::UNKNOWN, |i| i.capabilities.clone());
-            launcher.files.page = Some(ui::files::Page::new(
-                host.id,
-                Arc::new(client),
-                base,
-                ui::files::downloads_folder(),
-                waker,
-            ));
-            launcher.open(ui::Screen::Files(host.id));
-        }
-        Err(e) => launcher.message(tr("Files could not open"), e),
-    }
+    files_page(launcher, identity, host, waker)?.send_dropped(paths, pc);
+    Ok(())
 }
 
 /// The Control Center hands a confirmed exit to the Session page on the next frame.

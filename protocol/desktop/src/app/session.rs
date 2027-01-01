@@ -1507,6 +1507,7 @@ impl App {
         let pad_active = handheld::overlay::has_controllers()
             || super::controllers_allowed_for(streaming, self.window);
         self.poll_mcp_bridge_streaming();
+        self.follow_dropped();
         let Some((streaming, _)) = self.streaming.as_mut() else {
             return;
         };
@@ -2505,6 +2506,9 @@ impl App {
         }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         if self.take_pairing_url(event) {
+            return;
+        }
+        if self.take_dropped(event) {
             return;
         }
         self.follow_steam_overlay();

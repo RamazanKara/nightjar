@@ -11,9 +11,9 @@
 //! says how many and opens the page again, where each can be cancelled, and the page is forgotten
 //! once they are done. One that fails meanwhile keeps the page, and the button says how many
 //! failed, until the page is opened again and shows them with Try again. A cancelled download leaves no partial file behind, an upload no file on
-//! the PC. Downloads land in the user's Downloads folder under a name no file there has yet.
+//! the PC. Files dropped onto a stream go the same way (`drops`). Downloads land in the user's Downloads folder under a name no file there has yet.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,6 +36,8 @@ use super::{
 use crate::hosts::{Host, Reach, Waker};
 use crate::strings::{en, tr, trf};
 use crate::theme::*;
+
+mod drops;
 
 /// Whether a PC's options offer Files: a paired PC that answers with the native API. What this
 /// device may do with files is known only once the page asked the PC.
@@ -104,6 +106,11 @@ enum Event {
     },
     Chosen(Result<Vec<PathBuf>, String>),
     Stated(Vec<StatedUpload>),
+    /// What the files of the drop numbered `drop` are.
+    Dropped {
+        drop: u64,
+        entries: Vec<StatedUpload>,
+    },
 }
 
 /// What the PC allows this device.
@@ -146,6 +153,11 @@ pub struct Page {
     pub notices: Vec<String>,
     choosing: bool,
     stating: usize,
+    /// The files dropped onto this PC's stream that have no answer yet, by the drop's number.
+    drops: BTreeMap<u64, drops::Dropped>,
+    drops_made: u64,
+    /// What to say about them over the stream.
+    said: Vec<String>,
     sender: Sender<Event>,
     events: Receiver<Event>,
     waker: Waker,
@@ -186,6 +198,9 @@ impl Page {
             notices: Vec::new(),
             choosing: false,
             stating: 0,
+            drops: BTreeMap::new(),
+            drops_made: 0,
+            said: Vec::new(),
             sender,
             events,
             waker,
@@ -213,6 +228,7 @@ impl Page {
             || self.listing.is_some()
             || self.choosing
             || self.stating > 0
+            || !self.drops.is_empty()
             || self.transfers.is_active()
     }
 
@@ -299,29 +315,7 @@ impl Page {
             return;
         }
         let paths_err = paths.clone();
-        match self.spawn("files stat", move || {
-            let stated = paths
-                .into_iter()
-                .map(|path| {
-                    let kind = match std::fs::metadata(&path) {
-                        Ok(meta) if meta.is_file() => {
-                            let name = path.file_name().map_or_else(
-                                || path.display().to_string(),
-                                |n| n.to_string_lossy().into_owned(),
-                            );
-                            UploadStat::Ready {
-                                name,
-                                size: meta.len(),
-                            }
-                        }
-                        Ok(_) => UploadStat::NotFile,
-                        Err(e) => UploadStat::Failed(e.to_string()),
-                    };
-                    StatedUpload { path, kind }
-                })
-                .collect();
-            Event::Stated(stated)
-        }) {
+        match self.spawn("files stat", move || Event::Stated(look_at(paths))) {
             Ok(()) => self.stating += 1,
             Err(e) => {
                 for path in paths_err {
@@ -330,6 +324,12 @@ impl Page {
                 }
             }
         }
+    }
+
+    fn queue_upload(&mut self, name: &str, size: u64, path: PathBuf) -> u64 {
+        let id = self.transfers.queue_upload(name, size);
+        self.sources.insert(id, path);
+        id
     }
 
     /// Queues a download of the PC's `file` into the downloads folder.
@@ -472,7 +472,13 @@ impl Page {
     }
 
     fn handle(&mut self, event: Event) {
+        self.take_in(event);
+        self.follow_drops();
+    }
+
+    fn take_in(&mut self, event: Event) {
         match event {
+            Event::Dropped { drop, entries } => self.looked_at_drop(drop, entries),
             Event::Access(Ok(native)) => {
                 let caps = self.base.with_native(&native);
                 let (upload, download) = (
@@ -539,8 +545,7 @@ impl Page {
                     let shown = entry.path.display().to_string();
                     match entry.kind {
                         UploadStat::Ready { name, size } => {
-                            let id = self.transfers.queue_upload(&name, size);
-                            self.sources.insert(id, entry.path);
+                            self.queue_upload(&name, size, entry.path);
                         }
                         UploadStat::NotFile => {
                             self.notices
@@ -557,6 +562,32 @@ impl Page {
     }
 }
 
+/// The name `path` ends in.
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// What each of `paths` is, read on a worker.
+fn look_at(paths: Vec<PathBuf>) -> Vec<StatedUpload> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let kind = match std::fs::metadata(&path) {
+                Ok(meta) if meta.is_file() => UploadStat::Ready {
+                    name: file_name(&path),
+                    size: meta.len(),
+                },
+                Ok(_) => UploadStat::NotFile,
+                Err(e) => UploadStat::Failed(e.to_string()),
+            };
+            StatedUpload { path, kind }
+        })
+        .collect()
+}
+
 /// What the button over the launcher says about a Files page that is not shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Away {
@@ -570,6 +601,8 @@ pub enum Away {
 #[derive(Default)]
 pub struct Files {
     pub page: Option<Page>,
+    /// The files of a drop that is still being handed over, one event each.
+    pub dropping: Vec<PathBuf>,
 }
 
 impl Files {
@@ -582,6 +615,8 @@ impl Files {
                 && p.stating == 0
                 && !p.transfers.is_active()
                 && p.unseen_failures() == 0
+                && p.drops.is_empty()
+                && p.said.is_empty()
         }) {
             self.page = None;
         }
@@ -594,9 +629,11 @@ impl Files {
         self.page.as_ref().is_some_and(Page::busy)
     }
 
-    /// Whether a transfer is queued or running.
+    /// Whether a transfer is queued or running, or dropped files wait for the PC's answer.
     pub fn transferring(&self) -> bool {
-        self.page.as_ref().is_some_and(|p| p.transfers.is_active())
+        self.page
+            .as_ref()
+            .is_some_and(|p| p.transfers.is_active() || !p.drops.is_empty())
     }
 
     /// The PC whose transfers go on, or failed, while its page is not shown (`shown`), and what
@@ -722,6 +759,19 @@ pub fn refusal_text(availability: Availability, upload: bool) -> Option<&'static
     }
 }
 
+/// Why this device cannot send, or None when it can. With neither direction offered, the PC's
+/// File transfer setting is off.
+fn cannot_send(upload: Availability, download: Availability) -> Option<&'static str> {
+    if upload.is_never() && download.is_never() {
+        Some(FILES_OFF)
+    } else {
+        refusal_text(upload, true)
+    }
+}
+
+const FILES_OFF: &str =
+    en("File transfer is off on this PC. Turn it on in the PC’s web UI, under File transfer.");
+
 /// Where a transfer stands, as its row says it.
 pub fn status(transfer: &Transfer, folder: Option<&Path>) -> String {
     let upload = transfer.direction == Direction::Upload;
@@ -841,9 +891,7 @@ impl Launcher {
             Access::Known { upload, download } => {
                 let both_off = upload.is_never() && download.is_never();
                 let reasons = if both_off {
-                    vec![en(
-                        "File transfer is off on this PC. Turn it on in the PC’s web UI, under File transfer.",
-                    )]
+                    vec![FILES_OFF]
                 } else {
                     [refusal_text(*upload, true), refusal_text(*download, false)]
                         .into_iter()
