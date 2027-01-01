@@ -317,7 +317,7 @@ fn tile_row(ui: &mut Ui, glyph: Icon, label: &str, detail: Option<&str>, ink: Co
 }
 
 /// What sets a line of a list of tiles apart from a [`tile_row`]. It is as high as the tiles of the grid.
-struct Line {
+struct Listed {
     id: egui::Id,
     /// Without a press it only says something, and the focus passes it by.
     press: bool,
@@ -325,7 +325,7 @@ struct Line {
 
 fn tile_row_as(
     ui: &mut Ui,
-    line: Option<Line>,
+    line: Option<Listed>,
     glyph: Icon,
     label: &str,
     detail: Option<&str>,
@@ -351,7 +351,7 @@ fn tile_row_as(
     let height = (name.size().y + detail_h + 2.0 * ROW_AIR).max(least);
     let press = line.as_ref().is_none_or(|line| line.press);
     let (rect, mut response) = match line {
-        Some(Line { id, press }) => {
+        Some(Listed { id, press }) => {
             let (_, rect) = ui.allocate_space(vec2(width, height));
             let sense = if press {
                 Sense::click()
@@ -429,7 +429,7 @@ pub fn list_line(
     action: Option<&str>,
 ) -> Response {
     let press = action.is_some();
-    let line = Some(Line { id, press });
+    let line = Some(Listed { id, press });
     let response = tile_row_as(ui, line, glyph, label, action, *ON_SURFACE);
     match action {
         Some(action) => {
