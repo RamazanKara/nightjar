@@ -5,6 +5,7 @@ import android.app.Application;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.SoundPool;
 import android.os.Build;
 import android.os.Bundle;
@@ -110,19 +111,22 @@ public final class UiSoundscape {
     private static boolean poolFailed;
     private static Context preloadContext;
     private static Context pendingFocus;
-    private static long nextMusicCheck;
-    private static boolean musicPlaying;
+    private static boolean pendingAndroidTickCheck;
     private static boolean returningFromBackground;
     // The sound thread keeps at most the first press during a foreground reload.
     private static Haptics.Event firstPress;
     private static Context firstContext;
     private static final Runnable PLAY_FOCUS = () -> {
         Context context;
+        boolean checkAndroid;
         synchronized (POOL_LOCK) {
+            checkAndroid = pendingAndroidTickCheck;
             context = pendingFocus;
             pendingFocus = null;
         }
-        if (context != null) playNow(context, Haptics.Event.FOCUS_TICK);
+        if (context != null && (!checkAndroid || !InterfaceSounds.androidTicks(context))) {
+            playNow(context, Haptics.Event.FOCUS_TICK);
+        }
     };
     private static boolean lifecycleInstalled;
     private static Application installedApplication;
@@ -142,6 +146,8 @@ public final class UiSoundscape {
     private static final ArrayDeque<Haptics.Event> WAITING = new ArrayDeque<>();
     private static final Map<Integer, Integer> SAMPLE_SLOTS = new HashMap<>();
     private static final Map<Integer, Integer> PENDING_LOADS = new HashMap<>();
+    private static long nextMusicCheck;
+    private static boolean musicPlaying;
     private static int focusTurn;
     private static boolean calmLoaded;
     private static long fadeToken;
@@ -359,7 +365,6 @@ public final class UiSoundscape {
         mainProcessForTest = null;
         synchronized (POOL_LOCK) {
             ACTIVE_STREAMS.clear();
-            nextMusicCheck = 0;
             returningFromBackground = false;
             STARTED_UI_ACTIVITIES.clear();
             preloadContext = null;
@@ -380,6 +385,8 @@ public final class UiSoundscape {
             releasePool();
             samples = CALM;
             focusTurn = 0;
+            nextMusicCheck = 0;
+            musicPlaying = false;
             synchronized (POOL_LOCK) {
                 poolFailed = false;
                 pendingLoadToken = 0;
@@ -411,10 +418,14 @@ public final class UiSoundscape {
 
     /** Plays the interface sound for {@code event} unless streaming, opted out, in a call or silent, or not loaded yet. */
     public static void play(Context context, Haptics.Event event) {
+        play(context, event, false);
+    }
+
+    static void play(Context context, Haptics.Event event, boolean checkAndroidTick) {
         if (context == null || event == null) return;
         ASKED.incrementAndGet();
         if (event != Haptics.Event.FOCUS_TICK) askedAt = SystemClock.uptimeMillis();
-        if (!shouldPlay(context)) return;
+        if (!canRequest(context)) return;
         if (poolFactoryForTest == null && isTestEnvironment()) return;
         synchronized (POOL_LOCK) {
             if (poolFailed) return;
@@ -423,6 +434,7 @@ public final class UiSoundscape {
                 // enqueue a row of old ticks while the audio thread is busy.
                 if ((pool == null || poolReleasing) && pendingLoadToken == 0) return;
                 if (pendingFocus != null) return;
+                pendingAndroidTickCheck = checkAndroidTick;
                 pendingFocus = context;
                 SOUND.execute(PLAY_FOCUS);
                 return;
@@ -441,16 +453,19 @@ public final class UiSoundscape {
         return askedAt != Long.MIN_VALUE && SystemClock.uptimeMillis() - askedAt < ms;
     }
 
-    /**
-     * Whether UI sounds are allowed for {@code context}: never while streaming, on a device set to silent, or
-     * during a call, else follows {@code checkbox_ui_sounds}. A device set to vibrate still plays them, at the
-     * media volume.
-     */
+    /** Local checks only. AudioManager and system sound settings are queried by SOUND. */
+    static boolean canRequest(Context context) {
+        synchronized (POOL_LOCK) {
+            if (backgrounded() || !ACTIVE_STREAMS.isEmpty()) return false;
+        }
+        return context != null && !Haptics.streamOnScreen(context) && soundsEnabled(context);
+    }
+
     static boolean shouldPlay(Context context) {
         synchronized (POOL_LOCK) {
-            if (backgrounded()) return false;
+            if (backgrounded() || !ACTIVE_STREAMS.isEmpty()) return false;
         }
-        return context != null && !isStreamSuspended() && shouldPlayAudioGates(context);
+        return shouldPlayAudioGates(context);
     }
 
     private static boolean shouldPlayAudioGates(Context context) {
@@ -466,14 +481,22 @@ public final class UiSoundscape {
     }
 
     private static boolean musicActive(AudioManager audio) {
-        synchronized (POOL_LOCK) {
-            long now = SystemClock.uptimeMillis();
-            if (now >= nextMusicCheck) {
-                musicPlaying = audio.isMusicActive();
-                nextMusicCheck = now + 1000;
+        long now = SystemClock.uptimeMillis();
+        if (now < nextMusicCheck) return musicPlaying;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // SoundPool uses USAGE_GAME, even though its volume follows STREAM_MUSIC.
+            musicPlaying = false;
+            for (AudioPlaybackConfiguration player : audio.getActivePlaybackConfigurations()) {
+                if (player.getAudioAttributes().getUsage() == AudioAttributes.USAGE_MEDIA) {
+                    musicPlaying = true;
+                    break;
+                }
             }
-            return musicPlaying;
+        } else {
+            musicPlaying = audio.isMusicActive();
         }
+        nextMusicCheck = now + 1000;
+        return musicPlaying;
     }
 
     private static boolean isMainProcess(Context context) {
@@ -808,6 +831,11 @@ public final class UiSoundscape {
         if (streamId == 0) {
             failPool(generation);
             return false;
+        }
+        // Android 7 only sees the whole media stream. Keep the last answer
+        // until our own sound has had a full second to finish.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            nextMusicCheck = SystemClock.uptimeMillis() + 1000;
         }
         if (event == Haptics.Event.FOCUS_TICK) focusTurn = (focusTurn + 1) % FOCUS_RATES.length;
         long durationMs = DURATIONS_MS[index] > 0 ? DURATIONS_MS[index] : 1000;

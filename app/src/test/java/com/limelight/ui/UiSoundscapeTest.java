@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.preference.PreferenceManager;
 
@@ -220,14 +221,52 @@ public class UiSoundscapeTest {
     }
 
     @Test
-    public void musicMutesClicksAndIsPolledAtMostOnceASecond() {
+    public void gameClicksKeepPlayingAndOnlyMediaMutesThem() {
+        SoundPoolProbe pool = load();
         AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        AudioAttributes click = UiSoundscape.attributes();
+        assertEquals(AudioAttributes.USAGE_GAME, click.getUsage());
         Shadows.shadowOf(audio).setIsMusicActive(true);
-        assertFalse(UiSoundscape.shouldPlay(app));
-        Shadows.shadowOf(audio).setIsMusicActive(false);
-        assertFalse(UiSoundscape.shouldPlay(app));
-        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1));
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Collections.singletonList(click));
+        tenFocusMoves(pool);
+        AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Arrays.asList(click, media));
+        advanceAndPlay(1000);
+        assertEquals(10, pool.plays().size());
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Collections.singletonList(click));
+        advanceAndPlay(1000);
+        assertEquals(11, pool.plays().size());
+    }
+
+    @Test
+    @Config(sdk = 25)
+    public void legacyMusicCheckWaitsForASecondWithoutOurOwnClicks() {
+        SoundPoolProbe pool = load();
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
         assertTrue(UiSoundscape.shouldPlay(app));
+        Shadows.shadowOf(audio).setIsMusicActive(true);
+        tenFocusMoves(pool);
+        advanceAndPlay(1000);
+        assertEquals(10, pool.plays().size());
+        Shadows.shadowOf(audio).setIsMusicActive(false);
+        advanceAndPlay(900);
+        assertEquals(10, pool.plays().size());
+        advanceAndPlay(100);
+        assertEquals(11, pool.plays().size());
+    }
+
+    private void tenFocusMoves(SoundPoolProbe pool) {
+        for (int i = 1; i <= 10; i++) {
+            advanceAndPlay(100);
+            assertTrue(pool.awaitPlays(i, 3000));
+            assertEquals(i, pool.plays().size());
+        }
+    }
+
+    private void advanceAndPlay(int milliseconds) {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(milliseconds));
+        UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+        UiSoundscape.flushForTest();
     }
 
     @Test
