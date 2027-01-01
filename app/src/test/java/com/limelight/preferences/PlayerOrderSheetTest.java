@@ -1,0 +1,93 @@
+package com.limelight.preferences;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.Application;
+import android.util.DisplayMetrics;
+import android.view.View;
+
+import com.google.android.material.button.MaterialButton;
+import com.limelight.R;
+import com.limelight.binding.input.ConnectedPlayers;
+import com.limelight.binding.input.ControllerPreparationTestSupport;
+import com.limelight.binding.input.PlayerSource;
+import com.limelight.nvstream.jni.NightjarInputJni;
+import com.limelight.ui.ActionSheet;
+import com.limelight.ui.ScreenShots;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Who is Player 1 before a stream: Android's controllers in the sheet of the Controller settings. */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34, application = Application.class, qualifiers = "w393dp-h852dp-port-xxhdpi")
+public class PlayerOrderSheetTest {
+    @Before @After public void nobodyChose() { NightjarInputJni.playersForget(); }
+
+    private static ActionSheet show(Activity activity, String... names) {
+        activity.setTheme(R.style.AppTheme);
+        int id = 2;
+        for (String name : names) ControllerPreparationTestSupport.addJoypad(activity, id++, name);
+        return PlayerOrderSheet.show(activity, () -> { });
+    }
+
+    private static List<String> players(Activity activity) {
+        List<String> out = new ArrayList<>();
+        for (PlayerSource.Row row : new ConnectedPlayers(activity).rows()) out.add(row.player + " " + row.name);
+        return out;
+    }
+
+    private static MaterialButton line(ActionSheet sheet, String title) {
+        ArrayList<View> found = new ArrayList<>();
+        sheet.getWindow().getDecorView().findViewsWithText(found, title, View.FIND_VIEWS_WITH_TEXT);
+        return (MaterialButton) found.get(0);
+    }
+
+    @Test public void aPressDecidesTheNextStreamsPlayers() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            ActionSheet sheet = show(activity, "First", "Second", "Third");
+            assertTrue(line(sheet, "Player 3: Third").getText().toString().contains("Swap with Player 2"));
+            line(sheet, "Player 3: Third").performClick();
+            line(sheet, "Player 2: Third").performClick();
+            assertEquals(Arrays.asList("0 Third", "1 First", "2 Second"), players(activity));
+            assertEquals("Player 1: Third\nPlayer 2: First\nPlayer 3: Second", PlayerOrderSheet.summary(activity).toString());
+            sheet.dismiss();
+        }
+    }
+
+    private void picture(String name) throws Exception {
+        File directory = ScreenShots.directory("players");
+        try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
+            Activity activity = controller.get();
+            ActionSheet sheet = show(activity, "DualSense Wireless Controller", "Xbox Wireless Controller", "Pro Controller");
+            line(sheet, "Player 2:").requestFocusFromTouch();
+            DisplayMetrics size = activity.getResources().getDisplayMetrics();
+            ScreenShots.capture(activity, sheet, size.widthPixels, size.heightPixels,
+                    new File(directory, "android-settings-" + name + ".png"));
+            sheet.dismiss();
+        }
+    }
+
+    @Test public void picturePhone() throws Exception { picture("phone"); }
+
+    @Test @Config(qualifiers = "w852dp-h393dp-land-xxhdpi") public void picturePhoneOnItsSide() throws Exception { picture("phone-side"); }
+
+    @Test @Config(qualifiers = "w786dp-h884dp-port-xhdpi") public void pictureOpenedFold() throws Exception { picture("fold-open"); }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") public void pictureTelevision() throws Exception { picture("tv"); }
+}
