@@ -1706,7 +1706,8 @@ fn stop_media_steps(
 ) {
     rooted.ending();
     let unload = UnloadGuard(Some(unload));
-    let defer = media.defer_unload();
+    // The ordinary app has nothing to put back and ends as it always did.
+    let defer = cfg!(feature = "root").then(|| media.defer_unload());
     stop_session();
     rooted.before_unload();
     drop(defer);
