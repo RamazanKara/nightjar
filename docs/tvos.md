@@ -30,7 +30,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | --- | --- |
 | Clickpad’s edges | Arrow keys |
 | Swipes | Shift and an arrow key |
-| A finger sliding sideways | F15 (left) and F16 (right), one for each hundredth of the clickpad’s width |
+| A finger sliding sideways | F17 (left) and F18 (right), one for each hundredth of the clickpad’s width |
 | **Select** | Enter |
 | **Select**, held half a second | Opens the Control Center |
 | **Back** | Esc |

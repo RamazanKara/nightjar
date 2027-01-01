@@ -25,8 +25,9 @@ const SPACE: u16 = 0x20;
 const F5: u16 = 0x74;
 const LEFT_SHIFT: u16 = 0xA0;
 /// A small step of the finger to the left and to the right: keys no keyboard has.
-const F15: u16 = 0x7E;
-const F16: u16 = 0x7F;
+/// Not F14 and F15, which a Mac takes for its screen's brightness.
+const F17: u16 = 0x80;
+const F18: u16 = 0x81;
 
 /// How far a finger goes, in widths of the clickpad, before it counts as sliding, and what makes
 /// one step then.
@@ -384,7 +385,7 @@ impl Streaming {
         if steps == 0 {
             return;
         }
-        let key = if steps < 0 { F15 } else { F16 };
+        let key = if steps < 0 { F17 } else { F18 };
         let step = tap(key, |key| self.pc_key_held(key));
         self.send_pc_keys(&step.repeat(steps.unsigned_abs() as usize));
     }
