@@ -281,3 +281,11 @@ fn paired_client(host: &MockHost) -> HostClient {
 mod host_api;
 #[path = "http_api/native_api.rs"]
 mod native_api;
+#[path = "gamestream/check.rs"]
+mod snapshot;
+#[path = "gamestream/request.rs"]
+mod request;
+#[path = "gamestream/http.rs"]
+mod gamestream_http;
+#[path = "gamestream/rtsp.rs"]
+mod gamestream_rtsp;

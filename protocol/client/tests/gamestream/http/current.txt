@@ -1,0 +1,36 @@
+--- HTTP Plain ---
+GET /serverinfo?uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+\r
+host "Test & PC" Windows PC-42 Some("7.1.431.-1") Some("3.23.0.74") Rubylight
+ports 47984 47989 paired false state SUNSHINE_SERVER_BUSY game 42 Some("u 42") codecs 769 permission Some(119480064)
+features [Permissions, OtpPairing, AppUuids, LaunchByUuid, VirtualDisplay, HostDisplayModes, DisplayScale, FractionalRefresh, HostVrr, ControllerPreparation, RemoteSessionTiles, HostConfirmsReplacement, HostTiming, WebUi, MotionCover, ClientFec, Gf16Fec, PakePairing, ChaChaCipher, AeadAudio, AckedLtr, InputRepeat]
+--- HTTPS Pinned ---
+host "Test & PC" Windows PC-42 Some("7.1.431.-1") Some("3.23.0.74") Rubylight
+ports 47984 47989 paired true state SUNSHINE_SERVER_BUSY game 42 Some("u 42") codecs 769 permission Some(119480064)
+features [Permissions, OtpPairing, Clipboard, AppUuids, LaunchByUuid, VirtualDisplay, HostDisplayModes, DisplayScale, FractionalRefresh, HostVrr, ControllerPreparation, RemoteSessionTiles, HostConfirmsReplacement, HostTiming, WebUi, MotionCover, NativeApi, ClientFec, Gf16Fec, PakePairing, ChaChaCipher, AeadAudio, AckedLtr, InputRepeat]
+apps [App { name: "Test & Game", id: 42, hdr_supported: true, uuid: "u 42", host_index: Some(0), art_version: "", desktop: false, control: None, monitor_resume: false }]
+launch Launched { game_target: Some(GameTarget { app_id: 42, generation: "01234567-89ab-4cde-8123-456789abcdef", returns: 0, separate: false }), targeted_quit: true, desktop: false, stream_address: Some("127.0.0.1"), rtsp_session_url: Some("rtspenc://127.0.0.1:48010"), warning: None }
+resume Launched { game_target: Some(GameTarget { app_id: 42, generation: "01234567-89ab-4cde-8123-456789abcdef", returns: 0, separate: false }), targeted_quit: true, desktop: false, stream_address: Some("127.0.0.1"), rtsp_session_url: Some("rtspenc://127.0.0.1:48010"), warning: None }
+GET /serverinfo?uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+\r
+GET /applist?uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+\r
+GET /launch?appid=42&appuuid=u%2042&mode=1920x1080x59.94&virtualDisplay=1&scaleFactor=125&rlDisplayScale=150&hostDisplay=extended_primary&clientVrrRequested=1&vrr=1&additionalStates=1&sops=1&rikey=000102030405060708090A0B0C0D0E0F&rikeyid=-9&localAudioPlayMode=0&surroundAudioInfo=196610&rlControllers=0:dualsense&remoteControllersBitmap=3&gcmap=3&psmap=2&gcpersist=0&rlConfirmReplace=0&rlSessionSwitch=1&rlFecPercentage=15&rlClipboardSync=1&rlRateChange=1&rlPartyAudio=1&rlMotionCover=1&rlLtrAck=1&rlInputRepeat=1&corever=1&uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+\r
+GET /resume?appid=42&appuuid=u%2042&mode=1920x1080x59.94&virtualDisplay=1&scaleFactor=125&rlDisplayScale=150&hostDisplay=extended_primary&clientVrrRequested=1&vrr=1&additionalStates=1&sops=1&rikey=000102030405060708090A0B0C0D0E0F&rikeyid=-9&localAudioPlayMode=0&surroundAudioInfo=196610&rlControllers=0:dualsense&remoteControllersBitmap=3&gcmap=3&psmap=2&gcpersist=0&rlConfirmReplace=0&rlSessionSwitch=1&rlFecPercentage=15&rlClipboardSync=1&rlRateChange=1&rlPartyAudio=1&rlMotionCover=1&rlLtrAck=1&rlInputRepeat=1&corever=1&uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
+Host: 127.0.0.1:[port]\r
+Connection: close\r
+User-Agent: Nightjar\r
+\r
