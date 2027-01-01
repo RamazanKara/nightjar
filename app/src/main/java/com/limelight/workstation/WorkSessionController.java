@@ -2143,7 +2143,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
 
     private String controlUnavailableMessage() {
         return str("ws_err_control_unavailable",
-                "This PC can’t offer Work control right now.");
+                "This PC can’t offer second desktop control right now.");
     }
 
     private String transferDeniedMessage(boolean upload, boolean clipboard) {
@@ -2343,7 +2343,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
             host.onWorkError("download", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE,
                     str("ws_err_download_needs_session",
-                            "Connect to Work to download files.")));
+                            "Connect to the second desktop to download files.")));
             return;
         }
         if (!state.canReadFiles()) {
@@ -2406,7 +2406,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
             host.onWorkError("upload", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE,
                     str("ws_err_upload_needs_session",
-                            "Connect to Work to upload files.")));
+                            "Connect to the second desktop to upload files.")));
             return;
         }
         if (!state.canWriteFiles()) {
@@ -2432,7 +2432,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                 if (released || !state.matchesAttachment(identity) || !bridge.isConnected()) {
                     runOnMain(() -> failPendingUpload(id, identity, name, size, staging,
                             str("ws_err_upload_needs_session",
-                                    "Connect to Work to upload files.")));
+                                    "Connect to the second desktop to upload files.")));
                     return;
                 }
                 if (!state.canWriteFiles()) {
@@ -2505,7 +2505,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
             host.onWorkError("file offer", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE,
                     str("ws_err_clipboard_download_needs_session",
-                            "Connect to Work to download files from the clipboard.")));
+                            "Connect to the second desktop to download files from the clipboard.")));
             return false;
         }
         if (!state.canAcceptClipboardFiles()) {
@@ -2596,7 +2596,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
             host.onWorkError("clipboard upload", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE,
                     str("ws_err_clipboard_upload_needs_session",
-                            "Connect to Work to upload files from the clipboard.")));
+                            "Connect to the second desktop to upload files from the clipboard.")));
             return false;
         }
         if (!state.canSendClipboardFiles()) {
@@ -2656,7 +2656,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                     final String failure = (released || !state.matchesAttachment(identity)
                             || !bridge.isConnected())
                             ? str("ws_err_clipboard_upload_needs_session",
-                                    "Connect to Work to upload files from the clipboard.")
+                                    "Connect to the second desktop to upload files from the clipboard.")
                             : transferDeniedMessage(true, true);
                     runOnMain(() -> failPendingClipboardUpload(id, identity, name, size, staging,
                             failure));
@@ -2685,7 +2685,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                     final String failure = (released || !state.matchesAttachment(identity)
                             || !bridge.isConnected())
                             ? str("ws_err_clipboard_upload_needs_session",
-                                    "Connect to Work to upload files from the clipboard.")
+                                    "Connect to the second desktop to upload files from the clipboard.")
                             : transferDeniedMessage(true, true);
                     runOnMain(() -> failPreparedClipboardUpload(id, identity, name, size, staging,
                             failure));
@@ -2707,7 +2707,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                     final String failure = (released || !state.matchesAttachment(identity)
                             || !bridge.isConnected())
                             ? str("ws_err_clipboard_upload_needs_session",
-                                    "Connect to Work to upload files from the clipboard.")
+                                    "Connect to the second desktop to upload files from the clipboard.")
                             : transferDeniedMessage(true, true);
                     runOnMain(() -> failPreparedClipboardUpload(id, identity, name, size, staging,
                             failure));
@@ -2863,7 +2863,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
         final WorkHostState.AttachmentIdentity current = state.currentAttachmentIdentity();
         if (!bridge.isConnected() || !state.hasAttachment() || current == null) {
             String msg = str("ws_err_resume_needs_session",
-                    "Connect to Work to resume your download.");
+                    "Connect to the second desktop to resume your download.");
             state.clearResumeNegotiation(transferId, true, msg);
             host.onWorkError("file transfer", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE, msg));
@@ -2920,7 +2920,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                 pendingDownloads.remove(transferId);
                 WorkFileStore.deleteQuietly(pendingDownload.staging);
                 String msg = str("ws_err_resume_different_session",
-                        "Resume this transfer in the Work session where you started it.");
+                        "Resume this transfer in the second desktop session where you started it.");
                 state.clearResumeNegotiation(transferId, false, msg);
                 host.onWorkError("file transfer", new NativeApiException(
                         NativeApiException.Kind.UNAVAILABLE, msg));
@@ -2937,7 +2937,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                 pendingUploads.remove(transferId);
                 WorkFileStore.deleteQuietly(pendingUpload.staging);
                 String msg = str("ws_err_resume_different_session",
-                        "Resume this transfer in the Work session where you started it.");
+                        "Resume this transfer in the second desktop session where you started it.");
                 state.clearResumeNegotiation(transferId, false, msg);
                 host.onWorkError("file transfer", new NativeApiException(
                         NativeApiException.Kind.UNAVAILABLE, msg));
@@ -2950,7 +2950,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
                     runOnMain(() -> {
                         if (!released && state.matchesAttachment(current)) {
                             String msg = str("ws_err_resume_needs_session",
-                                    "Connect to Work to resume your download.");
+                                    "Connect to the second desktop to resume your download.");
                             state.clearResumeNegotiation(transferId, true, msg);
                             host.onWorkError("file transfer", new NativeApiException(
                                     NativeApiException.Kind.UNAVAILABLE, msg));
@@ -3225,18 +3225,18 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
     @Nullable
     private String whyBlank(@Nullable String noPicture, boolean noWindow) {
         if ("refused".equals(noPicture)) {
-            return str("ws_no_picture_refused", "The PC can’t show Work right now.");
+            return str("ws_no_picture_refused", "The PC can’t show the second desktop right now.");
         }
         if ("useless_answer".equals(noPicture)) {
             return str("ws_no_picture_answer", "Nightjar can’t use the PC’s answer.");
         }
         if ("not_shown".equals(noPicture)) {
-            return str("ws_no_picture_not_shown", "This device can’t show the picture of Work.");
+            return str("ws_no_picture_not_shown", "This device can’t show the picture from the second desktop.");
         }
         if ("none_came".equals(noPicture)) {
             return str("ws_no_picture_none_came", "No picture has come from the PC yet.");
         }
-        return noWindow ? str("ws_no_window", "No window open in Work") : null;
+        return noWindow ? str("ws_no_window", "No window open on the second desktop") : null;
     }
 
     @Nullable
@@ -4374,7 +4374,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
             host.onWorkError("attach", new NativeApiException(
                     NativeApiException.Kind.UNAVAILABLE,
                     str("ws_err_attach_transport_failed",
-                            "Could not attach the Work session transport.")));
+                            "Could not attach the second desktop session transport.")));
             return;
         }
         attachedTicket = token;
@@ -4514,7 +4514,7 @@ public final class WorkSessionController implements WorkHostState.Listener, Work
         host.onWorkError(action, new NativeApiException(
                 NativeApiException.Kind.INVALID_ARGUMENT,
                 str("ws_err_control_unavailable",
-                        "This PC can’t offer Work control right now.")));
+                        "This PC can’t offer second desktop control right now.")));
         return false;
     }
 

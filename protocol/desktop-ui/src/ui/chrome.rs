@@ -44,7 +44,7 @@ impl Place {
     pub(super) const fn name(self) -> &'static str {
         match self {
             Self::Games => en("Games"),
-            Self::Work => en("Work"),
+            Self::Work => en("Second desktop"),
             Self::Pcs => en("PCs"),
             Self::Settings => en("Settings"),
         }

@@ -527,7 +527,7 @@ fn coordinator_handles_refusal_error_ticket_and_disconnect_truthfully() {
         .as_deref()
         .expect("truthful TLS dial error notice");
     assert!(notice.starts_with(
-        "Nightjar couldn’t connect securely to Work.\n\nWork TLS 1.3 connection failed"
+        "Nightjar couldn’t connect securely to the second desktop.\n\nSecond desktop TLS 1.3 connection failed"
     ));
     assert!(!notice.contains("unreachable_work_token"));
 
@@ -1904,7 +1904,7 @@ fn clipboard_file_upload_refuses_without_both_grants_or_attachment() {
             .unwrap()
             .status_notice
             .as_deref()
-            .is_some_and(|notice| notice.contains("Connect to Work"))
+            .is_some_and(|notice| notice.contains("Connect to the second desktop"))
     );
 }
 
@@ -3897,7 +3897,7 @@ fn lists_that_arrive_before_the_pcs_video_answer_do_not_cancel_the_request() {
     assert_eq!(host.join().unwrap(), [1], "one request is enough");
 }
 
-/// A PC always has a desktop, so its no is never "No window open in Work".
+/// A PC always has a desktop, so its no is never "No window open on the second desktop".
 #[test]
 fn a_pc_that_refuses_its_desktop_is_named_until_it_agrees() {
     let mut pc = Pc::new();

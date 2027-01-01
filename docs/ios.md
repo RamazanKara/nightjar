@@ -25,7 +25,7 @@ The iOS and iPadOS app runs the same interface, Rust streaming engine and Apple 
   - New installations start at 2670×1808, 80 Mbps and Multi-touch with automatic keyboard opening off. Existing settings stay in place.
   - With automatic orientation, stand the phone half open in portrait to play above the fold. Turn on On-screen controls in Control Center to use the lower half as a gamepad. In landscape the picture spans the screen and Control Center opens to the right of the fold.
   - Half-open layouts require iOS 27.1 or later and a build made with the iOS 27.1 SDK or later. Builds made with older SDKs still support switching screens on a recognized Duo.
-- **Not on iOS:** Work (private desktops and approved program windows), USB device forwarding (iOS sandboxes raw USB access), DualSense Bluetooth speaker audio, desktop window modes, and desktop auto-start.
+- **Not on iOS:** Second desktop (private desktops and approved program windows), USB device forwarding (iOS sandboxes raw USB access), DualSense Bluetooth speaker audio, desktop window modes, and desktop auto-start.
 
 ## Using the launcher on iPhone and iPad
 

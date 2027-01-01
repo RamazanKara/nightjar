@@ -3700,7 +3700,7 @@ fn work_shortcut_routing_row_appears_under_mouse_and_keyboard() {
     let mut f = settings_with(Settings::default());
     open_folds(&mut f);
     in_section(&mut f, "Mouse & keyboard");
-    assert!(shows(&f, "Work shortcut routing"), "{:?}", f.drawn);
+    assert!(shows(&f, "Second desktop shortcut routing"), "{:?}", f.drawn);
     assert!(
         setting_keys(&f).contains(&"work_shortcut_mode"),
         "{:?}",

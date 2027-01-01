@@ -101,7 +101,7 @@ pub(super) fn host_status(host: &Host) -> (String, Role, Role) {
             .as_ref()
             .is_some_and(|w| w.phase == crate::ui::work::WorkSessionPhase::Active)
     {
-        tr("Work active").to_owned()
+        tr("Second desktop active").to_owned()
     } else {
         super::pcs::pc_line_of(host).words().to_owned()
     };
@@ -309,6 +309,6 @@ mod host_status_tests {
         let mut work = crate::ui::work::WorkHostState::default();
         work.phase = crate::ui::work::WorkSessionPhase::Active;
         host.native.work = Some(work);
-        assert_eq!(host_status(&host).0, tr("Work active"));
+        assert_eq!(host_status(&host).0, tr("Second desktop active"));
     }
 }

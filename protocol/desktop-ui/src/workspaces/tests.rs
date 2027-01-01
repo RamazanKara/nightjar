@@ -596,7 +596,7 @@ fn autosave_layout_confirms_with_cancel_escape_and_action() {
     let _ = h.key(&view, Key::Escape);
 
     assert!(h.pick(&view, "one", "autosave").is_none());
-    assert!(h.has_text("Save changes to this workspace on your device until you leave Work?"));
+    assert!(h.has_text("Save changes to this workspace on your device until you leave the second desktop?"));
     assert!(h.has_text("Desk"));
     assert_eq!(
         h.ctx.memory(|memory| memory.focused()),
@@ -607,10 +607,10 @@ fn autosave_layout_confirms_with_cancel_escape_and_action() {
     assert!(h.click(&view, Id::unique(CONFIRM_CANCEL_ID)).is_none());
     assert!(h.panel.confirm.is_none());
     let _ = h.frame(Some(&view), Vec::new());
-    assert!(!h.has_text("Save changes to this workspace on your device until you leave Work?"));
+    assert!(!h.has_text("Save changes to this workspace on your device until you leave the second desktop?"));
 
     assert!(h.pick(&view, "one", "autosave").is_none());
-    assert!(h.has_text("Save changes to this workspace on your device until you leave Work?"));
+    assert!(h.has_text("Save changes to this workspace on your device until you leave the second desktop?"));
     assert!(h.key(&view, Key::Escape).is_none());
     assert!(h.panel.confirm.is_none());
 
@@ -709,7 +709,7 @@ fn stop_autosaving_is_immediate_without_can_update_and_only_in_ready() {
 
 #[test]
 fn autosave_confirmation_drops_on_stale_version_state_capability_or_active_change() {
-    let prompt = "Save changes to this workspace on your device until you leave Work?";
+    let prompt = "Save changes to this workspace on your device until you leave the second desktop?";
     let mut h = Harness::new();
     let view = ready("v1", vec![item("one", "Desk", Template::Office, 2, 1)]);
     let _ = h.frame(Some(&view), Vec::new());

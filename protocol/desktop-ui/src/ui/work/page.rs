@@ -48,7 +48,7 @@ impl Launcher {
                 // Loading or retrying has its own status in the panel.
                 let connected = matches!(state, PanelState::Ready | PanelState::Saving);
                 let status = if connected {
-                    stage::Line::new(tr("Work session connected"), *ON_SURFACE).dot(*OK)
+                    stage::Line::new(tr("Second desktop connected"), *ON_SURFACE).dot(*OK)
                 } else {
                     head::online(pc)
                 };
@@ -175,7 +175,7 @@ impl Launcher {
         ui.scope(|ui| {
             ui.set_max_width(width);
             let guidance = trf(
-                "On {}, open Work → Device access and check this device’s permissions.",
+                "On {}, open Second desktop → Device access and check this device’s permissions.",
                 &[&pc.display_name()],
             );
             let mut lines = vec![Line::facts(guidance)];
@@ -228,18 +228,18 @@ fn without_session(pc: &Host) -> (&'static str, &'static str) {
         });
     if pc.native.loading {
         (
-            tr("Checking Work availability…"),
-            tr("Waiting for this PC to report its Work capabilities and active session."),
+            tr("Checking second desktop availability…"),
+            tr("Waiting for this PC to report its second desktop capabilities and active session."),
         )
     } else if pc.work_available() && offers_control {
         (
-            tr("No active Work session"),
-            tr("Work is available on this PC and no device is connected yet."),
+            tr("No active second desktop session"),
+            tr("The second desktop is available on this PC and no device is connected yet."),
         )
     } else {
         (
-            tr("No active Work session"),
-            tr("This version of Nightjar can’t start a Work session."),
+            tr("No active second desktop session"),
+            tr("This version of Nightjar can’t start a second desktop session."),
         )
     }
 }

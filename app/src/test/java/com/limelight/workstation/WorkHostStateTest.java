@@ -216,7 +216,7 @@ public class WorkHostStateTest {
         assertNotNull(state.lastTicket());
         assertEquals("opaque-attachment", state.lastTicket().token);
         assertEquals(2, state.generation());
-        assertEquals("Started Work.", state.lastMessage());
+        assertEquals("Started the second desktop.", state.lastMessage());
         assertFalse(state.toString().contains("opaque-attachment"));
         assertFalse(state.lastTicket().toString().contains("opaque-attachment"));
     }
@@ -245,10 +245,10 @@ public class WorkHostStateTest {
         WorkHostState state = state();
         String status = "{\"revision\":2,\"generation\":2,\"phase\":\"ended\",\"ready\":false";
         state.applyStatusJson(Json.parseObject(status + ",\"ending\":true}"));
-        assertEquals("Signing out of Work…", state.lastMessage());
+        assertEquals("Signing out of the second desktop…", state.lastMessage());
         assertTrue(state.isPcEnding());
         state.applyStatusJson(Json.parseObject(status + "}"));
-        assertEquals("Signed out of Work.", state.lastMessage());
+        assertEquals("Signed out of the second desktop.", state.lastMessage());
     }
 
     @Test
@@ -326,7 +326,7 @@ public class WorkHostStateTest {
         state.refreshPeripherals();
         state.issueBrowserGrant(300);
         assertTrue(transport.calls.isEmpty());
-        assertEquals("Connect to Work first.", state.lastError());
+        assertEquals("Connect to the second desktop first.", state.lastError());
     }
 
     @Test

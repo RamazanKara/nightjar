@@ -50,7 +50,7 @@ fn home_destination_never_launches_or_leaks_a_workspace_on_revocation() {
     pc.record.last_home_work = true;
     pc.native.workspace = Some(Arc::new(Attached(Some(PanelState::Ready))));
     f.settle();
-    assert!(!shows(&f, "Work") && !shows(&f, "Workspaces"));
+    assert!(!shows(&f, "Second desktop") && !shows(&f, "Workspaces"));
     offer(&mut f.hosts.list[0], true);
     for command in f.settle() {
         assert!(!matches!(
@@ -58,22 +58,22 @@ fn home_destination_never_launches_or_leaks_a_workspace_on_revocation() {
             Command::Launch { .. } | Command::RememberHome { .. }
         ));
     }
-    assert!(shows(&f, "Work") && shows(&f, "Games") && shows(&f, "No saved workspaces"));
-    assert!(shows(&f, "Work session connected") && !shows(&f, "Check again"));
+    assert!(shows(&f, "Second desktop") && shows(&f, "Games") && shows(&f, "No saved workspaces"));
+    assert!(shows(&f, "Second desktop connected") && !shows(&f, "Check again"));
     assert!(f.ctx.read_response(Id::unique("hero-play")).is_none());
     offer(&mut f.hosts.list[0], false);
     f.frame(Vec::new());
-    assert!(!shows(&f, "Work") && !shows(&f, "Workspaces"));
-    assert!(!shows(&f, "Work session connected") && !shows(&f, "Check again"));
+    assert!(!shows(&f, "Second desktop") && !shows(&f, "Workspaces"));
+    assert!(!shows(&f, "Second desktop connected") && !shows(&f, "Check again"));
     assert!(f.ctx.read_response(Id::unique("hero-play")).is_some());
     offer(&mut f.hosts.list[0], true);
     f.hosts.list[0].reach = Reach::Offline;
     f.frame(Vec::new());
-    assert!(!shows(&f, "Work"));
+    assert!(!shows(&f, "Second desktop"));
     f.hosts.list[0].reach = Reach::Online;
     f.hosts.list[0].record.server_certificate = None;
     f.frame(Vec::new());
-    assert!(!shows(&f, "Work"));
+    assert!(!shows(&f, "Second desktop"));
     assert_eq!(f.l.screen, Screen::Home);
     assert_eq!(f.hosts.list[0].id, id);
 }
@@ -99,7 +99,7 @@ fn work_check_targets_the_selected_pc_and_never_opens_a_stream() {
     let busy = |f: &Frames| f.ctx.read_response(check).is_some_and(|r| !r.enabled());
     assert!(shows(
         &f,
-        "On Desk, open Work → Device access and check this device’s permissions."
+        "On Desk, open Second desktop → Device access and check this device’s permissions."
     ));
     assert_eq!(focused(&f), Some(check));
     let commands = f.frame(tap_key(Key::Enter).to_vec());
@@ -233,7 +233,7 @@ fn two_pcs_keep_their_own_destination_through_a_late_check_and_revocation() {
     };
     let choose = |f: &mut Frames, index: usize, work| {
         let host = f.hosts.list[index].id;
-        let key = ("nav", if work { "Work" } else { "Games" });
+        let key = ("nav", if work { "Second desktop" } else { "Games" });
         f.ctx.memory_mut(|m| m.request_focus(Id::unique(key)));
         let commands = actions(f.frame(tap_key(Key::Enter).to_vec()));
         assert!(
@@ -267,13 +267,13 @@ fn two_pcs_keep_their_own_destination_through_a_late_check_and_revocation() {
     f.hosts.list[0].checking = false;
     f.hosts.list[0].native.workspace = Some(Arc::new(Attached(Some(PanelState::Ready))));
     quiet(f.settle());
-    assert!(shows(&f, "No active Work session") && !shows(&f, "Work session connected"));
+    assert!(shows(&f, "No active second desktop session") && !shows(&f, "Second desktop connected"));
     choose(&mut f, 1, false);
     switch(&mut f, den, "Den");
-    assert!(shows(&f, "Work session connected"));
+    assert!(shows(&f, "Second desktop connected"));
     offer(&mut f.hosts.list[0], false);
     quiet(f.frame(tap_key(Key::Enter).to_vec()));
-    assert!(f.l.work_host.is_none() && !shows(&f, "Work session connected"));
+    assert!(f.l.work_host.is_none() && !shows(&f, "Second desktop connected"));
     switch(&mut f, attic, "Attic");
     assert!(f.l.work_host.is_none() && shows(&f, "Resume"));
     assert!(
@@ -363,17 +363,17 @@ fn quitting_from_the_library_requires_the_same_game_and_pc_at_confirmation() {
 fn loss_of_a_controller_view_drops_its_actions_even_if_work_is_still_offered() {
     let mut f = offered_work();
     for (state, message) in [
-        (Some(PanelState::Ready), "Work session connected"),
+        (Some(PanelState::Ready), "Second desktop connected"),
         (Some(PanelState::Retry), "Connection interrupted"),
         (Some(PanelState::Failed), "Could not sync workspaces"),
-        (None, "No active Work session"),
+        (None, "No active second desktop session"),
     ] {
         f.hosts.list[0].native.workspace = Some(Arc::new(Attached(state)));
         let commands = f.settle();
         assert!(commands.is_empty());
         assert!(shows(&f, message), "{:?}", f.drawn);
         assert_eq!(
-            shows(&f, "Work session connected"),
+            shows(&f, "Second desktop connected"),
             state == Some(PanelState::Ready)
         );
         assert_eq!(shows(&f, "Check again"), state.is_none());
@@ -542,10 +542,10 @@ fn home_destination_respects_startup_and_saves_only_explicit_pc_choices() {
     assert!(!shows(&f, "Workspaces"));
     f.l.go(Screen::Apps(id));
     f.settle();
-    assert!(shows(&f, "No active Work session"));
+    assert!(shows(&f, "No active second desktop session"));
     assert!(shows(
         &f,
-        "This version of Nightjar can’t start a Work session."
+        "This version of Nightjar can’t start a second desktop session."
     ));
     let games = f
         .ctx
@@ -562,7 +562,7 @@ fn home_destination_respects_startup_and_saves_only_explicit_pc_choices() {
     f.settle();
     assert!(!shows(&f, "Workspaces"));
     f.ctx
-        .memory_mut(|m| m.request_focus(Id::unique(("nav", "Work"))));
+        .memory_mut(|m| m.request_focus(Id::unique(("nav", "Second desktop"))));
     let commands = f.press(Key::Enter);
     assert!(
         commands
@@ -590,7 +590,7 @@ fn home_destination_does_not_follow_another_pc_when_the_selected_pc_is_removed()
     f.l.go(Screen::Apps(laptop));
     f.settle();
     assert_eq!(f.l.work_host, None);
-    assert!(shows(&f, "Work") && !shows(&f, "Workspaces"));
+    assert!(shows(&f, "Second desktop") && !shows(&f, "Workspaces"));
     f.hosts.list[1].record.last_home_work = true;
     f.settle();
     assert_eq!(f.l.work_host, Some(laptop));
@@ -647,7 +647,7 @@ fn games_and_work_fit_every_window_beside_search_and_the_pc() {
         f.settle();
         let slots = [
             Id::unique(("nav", "Games")),
-            Id::unique(("nav", "Work")),
+            Id::unique(("nav", "Second desktop")),
             Id::unique("top-search-button"),
             Id::unique("top-pc"),
         ]

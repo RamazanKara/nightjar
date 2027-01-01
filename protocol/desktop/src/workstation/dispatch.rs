@@ -44,7 +44,7 @@ impl RequestIdGenerator {
         let id = self.next;
         self.next = id
             .checked_add(1)
-            .ok_or(en("Reconnect to Work to send another request."))?;
+            .ok_or(en("Reconnect to the second desktop to send another request."))?;
         Ok(id)
     }
 }
@@ -169,7 +169,7 @@ pub enum DispatchedWorkAction {
 
 fn require_attachment<'a>(ctx: &DispatchContext<'a>) -> Result<(&'a str, u64), String> {
     let Some(token) = ctx.attachment_token.filter(|t| !t.is_empty()) else {
-        return Err(en("Connect to Work first.").to_owned());
+        return Err(en("Connect to the second desktop first.").to_owned());
     };
     let generation = ctx
         .attachment_generation
@@ -182,7 +182,7 @@ fn require_control(ctx: &DispatchContext<'_>) -> Result<(), String> {
     if ctx.work.grants.can_control() {
         Ok(())
     } else {
-        Err(en("This device can’t control Work on this PC.").to_owned())
+        Err(en("This device can’t control the second desktop on this PC.").to_owned())
     }
 }
 
@@ -237,7 +237,7 @@ pub fn translate_intent(
         WorkIntent::Watch => {
             if !ctx.work.grants.can_watch() {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This device can’t view Work on this PC.").to_owned(),
+                    en("This device can’t view the second desktop on this PC.").to_owned(),
                 );
             }
             build_session_request(
@@ -354,7 +354,7 @@ pub fn translate_intent(
                 || ctx.attachment_generation != Some(ctx.work.generation)
             {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("Connect to Work first.").to_owned(),
+                    en("Connect to the second desktop first.").to_owned(),
                 );
             }
             let operation = match intent {
@@ -626,7 +626,7 @@ pub fn translate_intent(
         WorkIntent::CreateAppShortcut { app_id } => {
             if !ctx.work.capabilities.app_shortcuts {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support desktop shortcuts for Work apps.").to_owned(),
+                    en("This PC doesn’t support desktop shortcuts for second desktop apps.").to_owned(),
                 );
             }
             DispatchedWorkAction::Local(WorkLocalAction::CreateAppShortcut { app_id })
@@ -705,7 +705,7 @@ pub fn translate_intent(
             }
             if !ctx.work.capabilities.files_download {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support downloads from Work.").to_owned(),
+                    en("This PC doesn’t support downloads from the second desktop.").to_owned(),
                 );
             }
             if let Err(msg) = require_attachment(ctx) {
@@ -841,7 +841,7 @@ pub fn translate_intent(
         WorkIntent::SetQualityMode(mode) => {
             if !ctx.work.capabilities.host_quality_controls {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support changing Work video quality.").to_owned(),
+                    en("This PC doesn’t support changing second desktop video quality.").to_owned(),
                 );
             }
             DispatchedWorkAction::Local(WorkLocalAction::SetQualityMode(mode))
@@ -849,7 +849,7 @@ pub fn translate_intent(
         WorkIntent::SetBatterySaver(enabled) => {
             if !ctx.work.capabilities.host_quality_controls {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support battery saver in Work.").to_owned(),
+                    en("This PC doesn’t support battery saver on the second desktop.").to_owned(),
                 );
             }
             DispatchedWorkAction::Local(WorkLocalAction::SetBatterySaver(enabled))
@@ -857,7 +857,7 @@ pub fn translate_intent(
         WorkIntent::SetResourceProfile(profile) => {
             if !ctx.work.capabilities.host_resource_controls {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support performance profiles in Work.").to_owned(),
+                    en("This PC doesn’t support performance profiles for the second desktop.").to_owned(),
                 );
             }
             DispatchedWorkAction::Local(WorkLocalAction::SetResourceProfile(profile))
@@ -865,7 +865,7 @@ pub fn translate_intent(
         WorkIntent::ApplyCustomResourceCaps(caps) => {
             if !ctx.work.capabilities.host_resource_controls {
                 return DispatchedWorkAction::RefusedLocally(
-                    en("This PC doesn’t support custom resource limits in Work.").to_owned(),
+                    en("This PC doesn’t support custom resource limits for the second desktop.").to_owned(),
                 );
             }
             DispatchedWorkAction::Local(WorkLocalAction::ApplyCustomResourceCaps(caps))
