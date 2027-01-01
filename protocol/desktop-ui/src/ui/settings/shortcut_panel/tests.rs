@@ -22,7 +22,7 @@ fn drawing() -> Panel {
 fn cancel_leaves_the_profile_alone_and_a_bad_key_prevents_save() {
     let source = drawing();
     let mut editor = Editor::new(source.clone(), Some(0));
-    assert_eq!(editor.keys, "CTRL + Z");
+    assert_eq!(editor.keys, keys::chord(&["CTRL".into(), "Z".into()]));
     assert!(editor.valid());
     editor.panel.layouts[0].buttons[0].binding = Binding::Keys(vec!["unknown".into()]);
     assert!(!editor.valid());
@@ -47,7 +47,12 @@ fn shortcut_panel_captures() {
                     "editor",
                     "pencil",
                 ] {
-                    if lang != Lang::En && !matches!(view, "pinned" | "editor") {
+                    if lang != Lang::En
+                        && !matches!(
+                            view,
+                            "pinned" | "editor" | "fold-left" | "layouts" | "pencil" | "popup"
+                        )
+                    {
                         continue;
                     }
                     for look in [Look::Night, Look::Day] {

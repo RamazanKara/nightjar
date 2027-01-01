@@ -2,11 +2,12 @@
 //! the normal profile, PC and game layer rules. In a stream the draft stays local.
 
 use super::*;
+use crate::ui::shortcut_panel::keys;
 use crate::ui::widgets::{dialog_width, modal, row, toggle};
 use nightjar_policy::shortcut_panel::{
     Binding, Button, Gesture, Layout, MAX_LAYOUTS, Panel, Pencil, Placement, Press,
 };
-use nightjar_policy::shortcuts::{self, Shortcut};
+use nightjar_policy::shortcuts::Shortcut;
 use nightjar_policy::touch_modes::TouchMode;
 use std::sync::{Arc, Mutex};
 
@@ -103,7 +104,8 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
         ui.add(
             egui::TextEdit::singleline(value)
                 .desired_width(ui.available_width().min(275.))
-                .char_limit(80)
+                .vertical_align(egui::Align::Center)
+                .char_limit(160)
                 .font(regular(text::BODY)),
         )
     })
@@ -150,7 +152,7 @@ impl Editor {
             .and_then(|l| l.buttons.get(i))
         {
             self.keys = if let Binding::Keys(keys) = &b.binding {
-                keys.join(" + ")
+                keys::chord(keys)
             } else {
                 String::new()
             };
@@ -496,7 +498,7 @@ impl Editor {
 
 fn caption(binding: &Binding) -> String {
     match binding {
-        Binding::Keys(keys) => crate::ui::shortcut_panel::chord(keys),
+        Binding::Keys(keys) => keys::chord(keys),
         Binding::Mouse(n) => format!("{} {n}", tr("Mouse button")),
         Binding::Saved(s) => s.name.clone(),
         Binding::Scroll(1) => tr("Scroll up").into(),
@@ -579,15 +581,10 @@ impl Editor {
         choose(ui, "Shortcuts", &mut b.binding, choices);
         if let Binding::Keys(keys) = &mut b.binding {
             if !was_keys {
-                self.keys = keys.join(" + ");
+                self.keys = keys::chord(keys);
             }
             if field(ui, "Keys", &mut self.keys).changed() {
-                let input = self
-                    .keys
-                    .split('+')
-                    .map(|s| s.trim().to_owned())
-                    .collect::<Vec<_>>();
-                *keys = shortcuts::normalize_keys(&input).unwrap_or(input);
+                *keys = keys::parse(&self.keys);
             }
             note(
                 ui,
@@ -610,7 +607,7 @@ impl Editor {
                 options([
                     (Press::Tap, en("Tap")),
                     (Press::Repeat, en("Repeat")),
-                    (Press::Hold, en("Hold")),
+                    (Press::Hold, en("Hold down")),
                     (Press::Toggle, en("Toggle")),
                 ]),
             );

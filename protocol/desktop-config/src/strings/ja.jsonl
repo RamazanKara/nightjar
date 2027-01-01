@@ -3994,3 +3994,4 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "ゲームのレイアウトを使うには、Steam 入力を有効にして Steam から Nightjar を起動し、コントローラーを接続してください。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam のコントローラーレイアウトを切り替えられませんでした。Steam が起動していて、他の配信がレイアウトを使用していないことを確認してください。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "ゲームの Steam レイアウトを使うには、コントローラーを有効にし、同時に複数の配信を開かないでください。"]
+["Hold down", "押し続ける"]

@@ -1,4 +1,5 @@
 //! Shortcut controls over the picture. The stream router shares the exact hit rectangles.
+pub(super) mod keys;
 use super::{
     design_tokens as tokens,
     icons::{self, Icon},
@@ -9,7 +10,6 @@ use egui::{Color32, Context, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2
 use nightjar_policy::{
     panel_follow,
     shortcut_panel::{Binding, Button, Controller, Grid, Placement, Press, Target},
-    shortcuts,
     touch_modes::TouchMode,
 };
 
@@ -58,7 +58,17 @@ fn label(p: &Painter, r: Rect, name: &str, size: f32, ink: Color32, quiet: bool,
         } else {
             line
         };
-        if text.size().x <= width && text.size().y <= r.height() || font.size <= 9. {
+        let fits = text.size().x <= width && text.size().y <= r.height();
+        if fits || font.size <= 9. {
+            let text = if fits {
+                text
+            } else {
+                let mut job = egui::text::LayoutJob::simple_singleline(name.into(), font, ink);
+                job.wrap.max_width = width;
+                job.wrap.max_rows = 1;
+                job.wrap.break_anywhere = true;
+                p.layout_job(job)
+            };
             let at = pos2(
                 if left {
                     r.left()
@@ -74,15 +84,9 @@ fn label(p: &Painter, r: Rect, name: &str, size: f32, ink: Color32, quiet: bool,
     }
 }
 
-pub(super) fn chord(keys: &[String]) -> String {
-    shortcuts::chord_label(keys)
-        .replace("LEFT_BRACKET", "[")
-        .replace("RIGHT_BRACKET", "]")
-}
-
 fn subtitle(b: &Button) -> String {
     let key = match &b.binding {
-        Binding::Keys(keys) => chord(keys).replace(" + ", "+"),
+        Binding::Keys(keys) => keys::chord(keys).replace(" + ", "+"),
         Binding::Saved(s) => s.name.clone(),
         Binding::Group { .. } => tr("Group").into(),
         Binding::Scroll(1) => tr("Scroll up").into(),
@@ -90,7 +94,7 @@ fn subtitle(b: &Button) -> String {
         Binding::Mouse(n) => format!("{} {n}", tr("Mouse")),
     };
     if b.press == Press::Hold {
-        format!("{} · {key}", tr("Hold"))
+        format!("{} · {key}", tr("Hold down"))
     } else {
         key
     }
