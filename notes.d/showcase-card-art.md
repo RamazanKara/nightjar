@@ -1,2 +1,2 @@
 ## desktop
-- Showcase's wide cards show a game's wide artwork, not its cover with blurred sides. A game without any keeps its cover.
+- Showcase uses wide artwork on game cards when available. Other games keep their covers. Thanks to **freender** (@freender, [#584](https://github.com/RamazanKara/Rubylight/pull/584)).

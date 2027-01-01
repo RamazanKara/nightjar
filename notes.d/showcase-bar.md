@@ -1,2 +1,2 @@
 ## desktop
-- On a TV, Showcase's hidden bar no longer flashes while you move between the games, and the Nightjar mark stays at the top of the page. The bar shows icons, with the word of the button you are on.
+- On TV, Showcase keeps the top bar hidden as you move between games. Press Up from Play to see the icons and the name of the selected button. Thanks to **freender** (@freender, [#585](https://github.com/RamazanKara/Rubylight/pull/585)).
