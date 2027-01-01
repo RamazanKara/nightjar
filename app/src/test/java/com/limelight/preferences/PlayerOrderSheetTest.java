@@ -40,7 +40,7 @@ import java.util.List;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34, application = Application.class, qualifiers = "w393dp-h852dp-port-xxhdpi")
 public class PlayerOrderSheetTest {
-    @Before @After public void nobodyChose() { NightjarInputJni.playersForget(); }
+    @Before @After public void nobodyChose() { NightjarInputJni.playersResetForTests(); }
 
     private static ActionSheet show(Activity activity, String... names) {
         activity.setTheme(R.style.AppTheme);

@@ -656,6 +656,17 @@ impl Listener for EventListener {
                 logf!("host HDR mode: {enabled}");
                 self.media.set_hdr(enabled, metadata);
             }
+            ControlEvent::AccessNotice(notice) => {
+                let event = match notice {
+                    rubylight_protocol::access::Notice::Ending(_) => Event::Toast(
+                        tr("Save your game. Access to this PC ends in 5 minutes or less.").into(),
+                    ),
+                    rubylight_protocol::access::Notice::Ended => Event::AccessEnded {
+                        session_id: self.session_id,
+                    },
+                };
+                send_event(&self.events, event);
+            }
             ControlEvent::GuestsChanged => {
                 send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
             }

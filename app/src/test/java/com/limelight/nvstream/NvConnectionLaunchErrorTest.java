@@ -65,6 +65,13 @@ public class NvConnectionLaunchErrorTest {
         }
     }
 
+    @Test public void anEndedPairingCanBeRenewedOnlyByTheOwner() throws Exception {
+        NvConnectionRecoveryTest.FakeHost.resumeFailure = new HostHttpResponseException(403, "Your access to this PC has ended.");
+        Result result = launch(Confirmation.UNEXPECTED);
+        assertEquals(R.string.device_access_ended, result.messageId);
+        assertEquals(List.of(context.getString(R.string.device_access_ended)), result.messages);
+    }
+
     @Test public void permissionErrorsKeepTheirGuidanceAndTheHostsReason() throws Exception {
         NvConnectionRecoveryTest.FakeHost.resumeFailure = new HostHttpResponseException(403, "Device disabled");
         Result result = launch(Confirmation.UNEXPECTED);

@@ -171,7 +171,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersH
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersForget(
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_playersResetForTests(
     _: JNIEnv,
     _: JClass,
 ) {

@@ -168,6 +168,11 @@ public class KishiFrameHapticsTest {
             }
 
             @Override
+            public short companionWaveformSlot(WaveformHapticsSink sink) {
+                return (short) (sink == streamSink ? 0 : -1);
+            }
+
+            @Override
             public void registerCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
                 rumbleSink = sink;
             }
@@ -271,6 +276,7 @@ public class KishiFrameHapticsTest {
             streamSink.offer(sequence, tone(sequence++, 200, 0.5, 0));
             Thread.sleep(5);
         }
+        await(() -> !playing.isEmpty());
         assertEquals(Boolean.TRUE, playing.get(0));
         // The frames of the haptics themselves: left only, though the game asks for both motors.
         int[][] frame = null;

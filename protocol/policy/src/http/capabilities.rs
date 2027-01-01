@@ -431,6 +431,13 @@ impl HostCapabilities {
         self.is_legacy_rubylight_evidence()
     }
 
+    /// Only ask for a paired-device notice this engine understands.
+    pub fn takes_access_notice_query(&self) -> bool {
+        self.evidence().is_some_and(|e| {
+            e.access_notice_version == i32::from(rubylight_protocol::access::SERVERINFO_VERSION)
+        })
+    }
+
     /// Whether to ask the host to say when it restarts for a Windows session switch
     /// (`rlSessionSwitch=1`, `rubylight_protocol::session_switch`): a Rubylight host.
     pub fn takes_session_switch_query(&self) -> bool {

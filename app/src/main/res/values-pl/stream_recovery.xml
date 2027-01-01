@@ -18,4 +18,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Automatyczne ponowne łączenie zatrzymane. Gra nie została zamknięta; sprawdź połączenie i spróbuj ponownie.</string>
     <string name="stream_recovery_unreachable">Nie udało się połączyć z komputerem.</string>
+    <string name="device_access_title">Dostęp wygasł</string>
+    <string name="device_access_ending">Zapisz grę. Dostęp do tego komputera wygaśnie w ciągu 5 minut.</string>
+    <string name="device_access_ended">Dostęp do tego komputera wygasł. Właściciel może go przyznać ponownie.</string>
 </resources>

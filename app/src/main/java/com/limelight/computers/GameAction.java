@@ -91,6 +91,7 @@ public final class GameAction {
         if (pc == null || pc.state != ComputerDetails.State.ONLINE || pc.activeAddress == null) {
             return R.string.error_pc_offline;
         }
+        if (pc.accessEnded()) return R.string.device_access_ended;
         if (pc.pairState != PairingManager.PairState.PAIRED) return R.string.scut_not_paired;
         if (!pc.hasPermission(ComputerDetails.PERMISSION_VIEW | ComputerDetails.PERMISSION_LAUNCH)) {
             return R.string.startup_permission_denied;
@@ -114,7 +115,11 @@ public final class GameAction {
 
     /** What the player can do about a missing permission stays until it is read: Android 12 and later cut a toast after two lines. */
     public static void say(Activity activity, int problem) {
-        if (problem == R.string.host_launch_permission_denied) {
+        if (problem == R.string.device_access_ended) {
+            UiHelper.showDialog(activity, new NavigationDialogBuilder(activity)
+                    .setTitle(R.string.device_access_title).setMessage(problem)
+                    .setPositiveButton(android.R.string.ok, null).create());
+        } else if (problem == R.string.host_launch_permission_denied) {
             UiHelper.showDialog(activity, new NavigationDialogBuilder(activity).setMessage(problem)
                     .setPositiveButton(android.R.string.ok, null).create());
         } else {

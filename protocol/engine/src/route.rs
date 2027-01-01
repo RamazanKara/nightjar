@@ -70,8 +70,9 @@ pub fn has_route(address: &str) -> bool {
     let bare = host_name(address);
     let to = if bare.contains('%') {
         // A link-local address with its network card, which may be gone. No name is looked up.
+        // macOS answers for an unknown card too, only without its number.
         match (bare, 9).to_socket_addrs().map(|mut all| all.next()) {
-            Ok(Some(to)) => to,
+            Ok(Some(to @ SocketAddr::V6(v6))) if v6.scope_id() != 0 => to,
             _ => return false,
         }
     } else {
