@@ -8,6 +8,7 @@ Kodi's ``RestartApp`` built-in so HDMI-CEC does not send the TV to standby.
 import json
 import os
 import subprocess
+import sys
 
 import xbmc
 import xbmcaddon
@@ -80,7 +81,31 @@ def build_command(root, data_dir, audio, language, backend, exists=os.path.exist
     ]
 
 
+def run_probe():
+    """Run the read-only hardware probe without stopping Kodi or changing settings."""
+    addon = xbmcaddon.Addon()
+    root = addon.getAddonInfo("path").rstrip("/")
+    data_dir = xbmcvfs.translatePath(addon.getAddonInfo("profile"))
+    report_path = os.path.join(data_dir, "nightjar-kodi-probe.json")
+    loader = f"{root}/bin/ld-linux-aarch64.so.1"
+    binary = f"{root}/bin/nightjar-kodi"
+    if os.path.exists(loader):
+        cmd = [loader, "--library-path", f"{root}/lib", binary]
+    else:
+        cmd = [binary]
+    cmd += ["--probe", "--data-dir", data_dir, "--report", report_path]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        text = proc.stdout.strip() if proc.returncode == 0 else (proc.stderr.strip() or f"exit {proc.returncode}")
+    except OSError as exc:
+        text = f"Nightjar probe could not start: {exc}"
+    xbmcgui.Dialog().textviewer(f"{addon.getAddonInfo('name')} Probe", text)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "probe":
+        run_probe()
+        return
     addon = xbmcaddon.Addon()
     backend = detect_backend()
     if backend is None:

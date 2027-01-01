@@ -7,3 +7,4 @@ pub mod backend;
 pub mod keys;
 pub mod kodi_mock;
 pub mod options;
+pub mod probe;

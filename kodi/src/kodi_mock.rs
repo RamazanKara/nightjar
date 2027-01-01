@@ -95,6 +95,7 @@ mod tests {
             desktop_bin: None,
             no_display: true,
             kodi_mock: true,
+            ..Options::default()
         };
         let input = io::Cursor::new("ping\nunknown\nquit\n");
         let mut out = Vec::new();

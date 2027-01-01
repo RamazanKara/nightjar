@@ -48,7 +48,10 @@ def load_default_py(path, audio_reply, language="en-GB"):
 
     class FakeDialog:
         def ok(self, heading, message):
-            calls["dialogs"].append((heading, message))
+            calls["dialogs"].append(("ok", heading, message))
+
+        def textviewer(self, heading, text):
+            calls["dialogs"].append(("textviewer", heading, text))
 
     xbmcgui.Dialog = FakeDialog
 
@@ -78,7 +81,9 @@ def verify_zip(zip_path):
         for req in [
             "script.nightjar/addon.xml",
             "script.nightjar/default.py",
+            "script.nightjar/probe.py",
             "script.nightjar/session.sh",
+            "script.nightjar/TESTER.txt",
             "script.nightjar/bin/nightjar-kodi",
             "script.nightjar/icon.png",
             "script.nightjar/LICENSE",
@@ -155,8 +160,35 @@ def test_default_py_and_binary(unpack_dir):
     assert mod2.audio_device() == "default"
     mod2.detect_backend = lambda **_kw: None
     mod2.main()
-    assert calls2["dialogs"] == [("Nightjar", "localized:24152")]
+    assert calls2["dialogs"] == [("ok", "Nightjar", "localized:24152")]
     assert calls2["builtins"] == []
+
+    # 5. Probe entry runs read-only, shows textviewer, never restarts Kodi, emits no personal data.
+    mod3, calls3 = load_default_py(
+        os.path.join(addon_dir, "default.py"),
+        audio_reply={"result": {"value": "PIPEWIRE:default"}},
+    )
+    old_argv = sys.argv
+    sys.argv = ["default.py", "probe"]
+    try:
+        mod3.main()
+    finally:
+        sys.argv = old_argv
+    assert calls3["builtins"] == [], "probe must never restart Kodi"
+    assert len(calls3["dialogs"]) == 1
+    kind, heading, text = calls3["dialogs"][0]
+    assert kind == "textviewer" and heading == "Nightjar Probe"
+    assert "no personal data" in text
+    report_path = os.path.join(addon_dir, "profile", "nightjar-kodi-probe.json")
+    assert os.path.exists(report_path)
+    report_raw = open(report_path, "r", encoding="utf-8").read()
+    report = json.loads(report_raw)
+    assert report["schema"] == 1
+    assert report["arch"]
+    assert "Nightjar" not in report_raw
+    assert os.environ.get("USER", "__never__") not in report_raw or len(os.environ.get("USER", "")) < 2
+    assert os.path.expanduser("~") not in report_raw
+    assert addon_dir not in report_raw
 
 
 def _run_fake_systemd_lifecycle(session_sh, tmp, start_cmd):

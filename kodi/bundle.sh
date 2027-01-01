@@ -38,6 +38,8 @@ addon=$out/script.nightjar
 rm -rf "$addon"
 mkdir -p "$addon/bin"
 cp "$here/addon/script.nightjar/default.py" "$addon/default.py"
+cp "$here/addon/script.nightjar/probe.py" "$addon/probe.py"
+cp "$here/TESTER.txt" "$addon/TESTER.txt"
 install -m 755 "$here/addon/script.nightjar/session.sh" "$addon/session.sh"
 sed "s/@VERSION@/$version/g" "$here/addon/script.nightjar/addon.xml" >"$addon/addon.xml"
 cp "$repo/client/protocol/webos/package/icon.png" "$addon/icon.png"

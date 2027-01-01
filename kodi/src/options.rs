@@ -36,6 +36,10 @@ pub struct Options {
     pub desktop_bin: Option<PathBuf>,
     pub no_display: bool,
     pub kodi_mock: bool,
+    pub probe: bool,
+    pub report_path: Option<PathBuf>,
+    pub sysfs_root: PathBuf,
+    pub dev_root: PathBuf,
 }
 
 impl Options {
@@ -55,6 +59,10 @@ impl Options {
                 "--desktop-bin" => options.desktop_bin = Some(PathBuf::from(value()?)),
                 "--no-display" => options.no_display = true,
                 "--kodi-mock" => options.kodi_mock = true,
+                "--probe" => options.probe = true,
+                "--report" => options.report_path = Some(PathBuf::from(value()?)),
+                "--sysfs-root" => options.sysfs_root = PathBuf::from(value()?),
+                "--dev-root" => options.dev_root = PathBuf::from(value()?),
                 _ => return Err(format!("unknown argument '{arg}'")),
             }
         }

@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use nightjar_kodi::backend::{self, Backend, Probes};
 use nightjar_kodi::kodi_mock;
 use nightjar_kodi::options::Options;
+use nightjar_kodi::probe;
 
 fn main() -> ExitCode {
     let options = match Options::parse(std::env::args().skip(1)) {
@@ -18,6 +19,23 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+
+    if options.probe {
+        let report_path = options
+            .report_path
+            .clone()
+            .unwrap_or_else(|| options.data_dir.join(probe::DEFAULT_REPORT_FILE));
+        return match probe::run_and_write(&options.sysfs_root, &options.dev_root, &report_path) {
+            Ok(summary) => {
+                print!("{summary}");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("nightjar-kodi: probe failed: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     let backend = backend::select(
         options.backend,
