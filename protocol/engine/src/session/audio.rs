@@ -6,6 +6,7 @@
 //! Modified 2026-12-27 by RamazanKara and contributors for [Rubylight](https://github.com/RamazanKara/Rubylight)
 //! to check for a drained socket after a block of live audio.
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
+//! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -502,8 +503,13 @@ impl AudioStream {
         Ok(stream)
     }
 
-    fn shutdown_inner(&mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
+    /// Signal the receiver before joining either media stream.
+    pub fn stop_receiving(&self) {
         self.stop.store(true, Ordering::Release);
+    }
+
+    fn shutdown_inner(&mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
+        self.stop_receiving();
         self.shared.queue.shutdown();
         let session = self.session.clone();
         let log = |line: &str| session.warn(line);
