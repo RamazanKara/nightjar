@@ -6,6 +6,5 @@
     <string name="sound_destination_both">兩者</string>
     <string name="sound_destination_pc">電腦</string>
     <string name="sound_destination_muted">已靜音</string>
-    <string name="sound_destination_pc_required">必須保留電腦聲音</string>
     <string name="sound_destination_next_stream">下次串流</string>
 </resources>

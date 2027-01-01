@@ -19,8 +19,6 @@ import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 
 public class SegmentedChoicePreference extends Preference {
-    private boolean hostForcesPcAudio;
-
     public SegmentedChoicePreference(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         setLayoutResource(R.layout.settings_preference_segments);
@@ -36,14 +34,6 @@ public class SegmentedChoicePreference extends Preference {
         setLayoutResource(R.layout.settings_preference_segments);
     }
 
-    /** Marks whether the host forces PC audio on, showing "PC audio required" beneath the title. */
-    public void setHostForcesPcAudio(boolean required) {
-        if (this.hostForcesPcAudio != required) {
-            this.hostForcesPcAudio = required;
-            notifyChanged();
-        }
-    }
-
     @Override
     protected void onBindView(View view) {
         super.onBindView(view);
@@ -52,7 +42,7 @@ public class SegmentedChoicePreference extends Preference {
         SharedPreferences prefs = getSharedPreferences();
         if (prefs == null) return;
         CharSequence note = pair == SwitchPairChoice.SOUND_DESTINATION
-                ? SwitchPairChoice.soundDestinationNote(getContext(), prefs, hostForcesPcAudio)
+                ? SwitchPairChoice.soundDestinationNote(getContext(), prefs)
                 : getSummary();
         TextView summary = view.findViewById(android.R.id.summary);
         if (summary != null) {
@@ -114,9 +104,9 @@ public class SegmentedChoicePreference extends Preference {
         return SwitchPairChoice.SOUND_DESTINATION.read(prefs);
     }
 
-    /** Optional note line ("Muted" / "PC audio required") for "Where the sound plays". */
-    public static String soundDestinationNote(Context context, SharedPreferences prefs, boolean hostForcesPcAudio) {
-        return SwitchPairChoice.soundDestinationNote(context, prefs, hostForcesPcAudio);
+    /** Optional note line ("Muted") for "Where the sound plays". */
+    public static String soundDestinationNote(Context context, SharedPreferences prefs) {
+        return SwitchPairChoice.soundDestinationNote(context, prefs);
     }
 
     /** Saves the selected sound destination index back into both legacy switches. */

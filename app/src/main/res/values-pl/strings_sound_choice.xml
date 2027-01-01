@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Oba</string>
     <string name="sound_destination_pc">Komputer</string>
     <string name="sound_destination_muted">Wyciszony</string>
-    <string name="sound_destination_pc_required">Wymagany dźwięk na PC</string>
     <string name="sound_destination_next_stream">Następny strumień</string>
 </resources>

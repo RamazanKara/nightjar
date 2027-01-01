@@ -6,6 +6,5 @@
     <string name="sound_destination_both">모두</string>
     <string name="sound_destination_pc">PC</string>
     <string name="sound_destination_muted">음소거됨</string>
-    <string name="sound_destination_pc_required">PC 오디오 필수</string>
     <string name="sound_destination_next_stream">다음 스트림</string>
 </resources>

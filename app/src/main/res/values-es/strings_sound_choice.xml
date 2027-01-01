@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Ambos</string>
     <string name="sound_destination_pc">El PC</string>
     <string name="sound_destination_muted">Silenciado</string>
-    <string name="sound_destination_pc_required">Audio en el PC obligatorio</string>
     <string name="sound_destination_next_stream">Próxima transmisión</string>
 </resources>

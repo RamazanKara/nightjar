@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Her ikisi</string>
     <string name="sound_destination_pc">Bilgisayar</string>
     <string name="sound_destination_muted">Sessizde</string>
-    <string name="sound_destination_pc_required">Bilgisayar sesi gerekli</string>
     <string name="sound_destination_next_stream">Sonraki yayın</string>
 </resources>

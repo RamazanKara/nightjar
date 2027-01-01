@@ -604,7 +604,7 @@ final class StreamMenuModulePage {
         if (title != null) title.setText(R.string.title_sound_destination);
         TextView summary = card.findViewById(android.R.id.summary);
         int current = com.limelight.preferences.SegmentedChoicePreference.readSoundDestination(prefs);
-        CharSequence note = com.limelight.preferences.SegmentedChoicePreference.soundDestinationNote(context, prefs, false);
+        CharSequence note = com.limelight.preferences.SegmentedChoicePreference.soundDestinationNote(context, prefs);
         if (summary != null) {
             if (note != null && note.length() > 0) {
                 summary.setText(note);

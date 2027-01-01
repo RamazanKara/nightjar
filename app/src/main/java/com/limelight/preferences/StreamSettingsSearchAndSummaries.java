@@ -342,7 +342,7 @@ final class StreamSettingsSearchAndSummaries {
                     String note = SwitchPairChoice.systemKeysNote(activity, choice);
                     if (note != null) value = value + "\n" + note;
                 } else if (pair == SwitchPairChoice.SOUND_DESTINATION) {
-                    value = SwitchPairChoice.soundDestinationNote(activity, prefs, false);
+                    value = SwitchPairChoice.soundDestinationNote(activity, prefs);
                 }
             } else if (StreamSettings.CONTROLLERS_KEY.equals(pref.getKey())) {
                 value = fragment.getResources().getStringArray(R.array.controllers_names)[ControllersChoice.read(prefs)];

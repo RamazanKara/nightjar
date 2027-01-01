@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Обидва</string>
     <string name="sound_destination_pc">ПК</string>
     <string name="sound_destination_muted">Мікрофон вимк.</string>
-    <string name="sound_destination_pc_required">Потрібен звук на ПК</string>
     <string name="sound_destination_next_stream">Наступна трансляція</string>
 </resources>

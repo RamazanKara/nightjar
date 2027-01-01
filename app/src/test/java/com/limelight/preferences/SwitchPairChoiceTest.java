@@ -62,7 +62,7 @@ public class SwitchPairChoiceTest {
     }
 
     @Test
-    public void soundDestinationReadsAllFourPairsAndPreservesMutedAndHostRequirement() {
+    public void soundDestinationReadsAllFourPairsAndPreservesMutedAndLayers() {
         android.content.Context context = RuntimeEnvironment.getApplication();
         assertEquals(SwitchPairChoice.SOUND_THIS_DEVICE, read(SwitchPairChoice.SOUND_DESTINATION, false, false));
         assertEquals(SwitchPairChoice.SOUND_BOTH, read(SwitchPairChoice.SOUND_DESTINATION, true, false));
@@ -70,20 +70,9 @@ public class SwitchPairChoiceTest {
         assertEquals(SwitchPairChoice.SOUND_MUTED, read(SwitchPairChoice.SOUND_DESTINATION, false, true));
 
         // Saved silence shows "Muted" and keeps (false, true) until the player picks a destination.
-        assertEquals("Muted", SwitchPairChoice.soundDestinationNote(context, prefs, false));
-        assertEquals("Muted · PC audio required", SwitchPairChoice.soundDestinationNote(context, prefs, true));
+        assertEquals("Muted", SwitchPairChoice.soundDestinationNote(context, prefs));
         assertTrue(prefs.getBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false));
         assertFalse(prefs.getBoolean(PreferenceConfiguration.HOST_AUDIO_PREF_STRING, true));
-
-        // PC forcing PC audio turns This device -> Both and Muted -> The PC.
-        assertEquals(SwitchPairChoice.SOUND_BOTH,
-                SwitchPairChoice.effectiveSoundDestination(SwitchPairChoice.SOUND_THIS_DEVICE, true));
-        assertEquals(SwitchPairChoice.SOUND_BOTH,
-                SwitchPairChoice.effectiveSoundDestination(SwitchPairChoice.SOUND_BOTH, true));
-        assertEquals(SwitchPairChoice.SOUND_PC,
-                SwitchPairChoice.effectiveSoundDestination(SwitchPairChoice.SOUND_PC, true));
-        assertEquals(SwitchPairChoice.SOUND_PC,
-                SwitchPairChoice.effectiveSoundDestination(SwitchPairChoice.SOUND_MUTED, true));
 
         // Profile layers over main settings without losing either switch.
         PreferenceConfiguration main = new PreferenceConfiguration();
@@ -96,8 +85,7 @@ public class SwitchPairChoiceTest {
                 SwitchPairChoice.soundDestination(main.playHostAudio, main.muteAudio));
         prefs.edit().putBoolean(PreferenceConfiguration.HOST_AUDIO_PREF_STRING, true)
                 .putBoolean(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING, false).commit();
-        assertEquals("PC audio required",
-                SwitchPairChoice.soundDestinationNote(context, prefs, true));
+        assertNull(SwitchPairChoice.soundDestinationNote(context, prefs));
     }
 
     @Test

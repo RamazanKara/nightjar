@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Cả hai</string>
     <string name="sound_destination_pc">PC</string>
     <string name="sound_destination_muted">Đã tắt tiếng</string>
-    <string name="sound_destination_pc_required">Bắt buộc phát trên PC</string>
     <string name="sound_destination_next_stream">Luồng phát tiếp theo</string>
 </resources>

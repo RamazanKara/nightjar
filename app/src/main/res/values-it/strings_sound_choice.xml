@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Entrambi</string>
     <string name="sound_destination_pc">Il PC</string>
     <string name="sound_destination_muted">Disattivato</string>
-    <string name="sound_destination_pc_required">Audio PC obbligatorio</string>
     <string name="sound_destination_next_stream">Prossimo stream</string>
 </resources>

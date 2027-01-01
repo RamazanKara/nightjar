@@ -69,13 +69,6 @@ enum SwitchPairChoice {
         return muteDevice ? SOUND_MUTED : SOUND_THIS_DEVICE;
     }
 
-    /** Where sound actually plays when the PC forces PC audio ({@code play_audio_on_pc = true}). */
-    static int effectiveSoundDestination(int choice, boolean hostForcesPcAudio) {
-        if (!hostForcesPcAudio) return choice;
-        if (choice == SOUND_THIS_DEVICE || choice == SOUND_BOTH) return SOUND_BOTH;
-        return SOUND_PC;
-    }
-
     /** Label for the saved sound destination, including "Muted" for preserved {@code (false, true)}. */
     static String soundDestinationLabel(Context context, SharedPreferences prefs) {
         int choice = SOUND_DESTINATION.read(prefs);
@@ -91,17 +84,11 @@ enum SwitchPairChoice {
         }
     }
 
-    /** Note line shown below "Where the sound plays" for preserved silence or forced PC audio. */
-    static String soundDestinationNote(Context context, SharedPreferences prefs, boolean hostForcesPcAudio) {
-        int choice = SOUND_DESTINATION.read(prefs);
-        boolean muted = choice == SOUND_MUTED;
-        if (muted && hostForcesPcAudio) {
-            return context.getString(R.string.sound_destination_muted) + " · "
-                    + context.getString(R.string.sound_destination_pc_required);
-        }
-        if (muted) return context.getString(R.string.sound_destination_muted);
-        if (hostForcesPcAudio) return context.getString(R.string.sound_destination_pc_required);
-        return null;
+    /** Note line shown below "Where the sound plays" for preserved silence. */
+    static String soundDestinationNote(Context context, SharedPreferences prefs) {
+        return SOUND_DESTINATION.read(prefs) == SOUND_MUTED
+                ? context.getString(R.string.sound_destination_muted)
+                : null;
     }
 
     /** The row's key. */

@@ -1,5 +1,5 @@
 ## en
-- **Where the sound plays.** **Settings → Audio** now replaces **Keep PC audio playing** and **Mute audio** with one choice (**This device**, **Both**, or **The PC**). Saved settings, profiles, and per-game choices stay compatible in both directions; saved silence shows **Muted** until you pick a destination. Temporary **Mute audio** and **Stream volume** stay together in **Control Center → Audio**, alongside a **Next stream** choice for where the sound plays.
+- **Where the sound plays.** Choose **This device**, **Both**, or **The PC** in **Settings → Audio** and under **Next stream** in **Control Center → Audio**, while temporary **Mute audio** and **Stream volume** stay together in the Control Center. Your saved choices stay.
 
 ## desktop
-- **Where the sound plays.** **Settings → Audio** now replaces **Keep PC audio playing** and **Mute audio** with one choice (**This device**, **Both**, or **The PC**). Saved settings, profiles, and per-game choices stay compatible in both directions; saved silence shows **Muted** until you pick a destination. Temporary **Mute audio** and **Stream volume** stay together in **Control Center → Audio**, alongside a **Next stream** choice for where the sound plays.
+- **Where the sound plays.** Choose **This device**, **Both**, or **The PC** in **Settings → Audio** and under **Next stream** in **Control Center → Audio**, while temporary **Mute audio** and **Stream volume** stay together in the Control Center. Your saved choices stay.

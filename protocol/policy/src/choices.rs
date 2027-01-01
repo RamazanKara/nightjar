@@ -152,23 +152,9 @@ impl SoundDestination {
         }
     }
 
-    /// Where sound actually plays when the PC forces PC audio (`play_audio_on_pc = true`).
-    pub fn with_host_requirement(self, host_forces_pc_audio: bool) -> Self {
-        if !host_forces_pc_audio {
-            return self;
-        }
-        match self {
-            Self::ThisDevice | Self::Both => Self::Both,
-            Self::Pc | Self::Muted => Self::Pc,
-        }
-    }
-
     /// Resolves the saved pair after layering a profile's optional overrides over the main
     /// settings, matching desktop and Android override semantics (`Some` wins, `None` inherits).
-    pub fn from_layers(
-        main: (bool, bool),
-        profile: (Option<bool>, Option<bool>),
-    ) -> Self {
+    pub fn from_layers(main: (bool, bool), profile: (Option<bool>, Option<bool>)) -> Self {
         Self::from_saved(profile.0.unwrap_or(main.0), profile.1.unwrap_or(main.1))
     }
 }
@@ -439,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn sound_destination_applies_profile_over_main_and_host_requirement() {
+    fn sound_destination_applies_profile_over_main() {
         // Profile overrides only the field(s) it sets; main supplies the rest.
         assert_eq!(
             SoundDestination::from_layers((false, false), (Some(true), None)),
@@ -460,28 +446,6 @@ mod tests {
         assert_eq!(
             SoundDestination::from_layers((true, true), (None, None)),
             SoundDestination::Pc
-        );
-
-        // When the PC forces PC audio, every choice includes the PC.
-        assert_eq!(
-            SoundDestination::ThisDevice.with_host_requirement(true),
-            SoundDestination::Both
-        );
-        assert_eq!(
-            SoundDestination::Both.with_host_requirement(true),
-            SoundDestination::Both
-        );
-        assert_eq!(
-            SoundDestination::Pc.with_host_requirement(true),
-            SoundDestination::Pc
-        );
-        assert_eq!(
-            SoundDestination::Muted.with_host_requirement(true),
-            SoundDestination::Pc
-        );
-        assert_eq!(
-            SoundDestination::ThisDevice.with_host_requirement(false),
-            SoundDestination::ThisDevice
         );
     }
 }

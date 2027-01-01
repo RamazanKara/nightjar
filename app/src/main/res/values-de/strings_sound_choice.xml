@@ -6,6 +6,5 @@
     <string name="sound_destination_both">Beide</string>
     <string name="sound_destination_pc">Der PC</string>
     <string name="sound_destination_muted">Stummgeschaltet</string>
-    <string name="sound_destination_pc_required">PC-Ton erforderlich</string>
     <string name="sound_destination_next_stream">Nächster Stream</string>
 </resources>

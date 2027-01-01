@@ -6,6 +6,5 @@
     <string name="sound_destination_both">両方</string>
     <string name="sound_destination_pc">PC</string>
     <string name="sound_destination_muted">ミュート中</string>
-    <string name="sound_destination_pc_required">PC の音声再生が必須</string>
     <string name="sound_destination_next_stream">次のストリーム</string>
 </resources>
