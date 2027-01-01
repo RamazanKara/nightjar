@@ -165,15 +165,14 @@ impl ServerHandler for AssistantServer {
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         rmcp::handler::server::common::reject_cursor(request.as_ref())?;
-        let mut result = ListToolsResult::default();
-        result.tools = self.control.list_all();
-        result.tools.extend(
+        let mut tools = self.control.list_all();
+        tools.extend(
             MEASUREMENTS
                 .iter()
                 .chain(SCREEN)
                 .filter_map(|name| self.get_tool(name)),
         );
-        Ok(result)
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn call_tool(
