@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s vẫn nằm trong danh sách tiện ích. Bạn có thể bật lại bất cứ lúc nào.</string>
     <string name="plugin_keep_name">Giữ %1$s</string>
     <string name="plugin_enabled">Đã bật %1$s. Nhấn giữ Cài đặt để quay lại.</string>
-    <string name="plugin_missing">%1$s không còn khả dụng. Nightjar đã quay về giao diện gốc.</string>
+    <string name="plugin_missing">%1$s không còn có trong Nightjar. Hãy chọn giao diện khác trong Cài đặt → Tiện ích.</string>
     <string name="plugin_crashes">Nightjar đã đóng hai lần nên đã tắt %1$s. Bạn có thể thử lại trong Tiện ích.</string>
     <string name="plugin_contrast">Độ tương phản cao đang bật nên Nightjar giữ màu gốc.</string>
     <string name="plugin_dark">%1$s luôn dùng màu tối.</string>

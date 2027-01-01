@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s reste dans vos extensions. Vous pouvez le réactiver à tout moment.</string>
     <string name="plugin_keep_name">Garder %1$s</string>
     <string name="plugin_enabled">%1$s est actif. Maintenez Paramètres pour revenir.</string>
-    <string name="plugin_missing">%1$s n’est plus disponible. Nightjar reprend son style d’origine.</string>
+    <string name="plugin_missing">%1$s ne fait plus partie de Nightjar. Choisissez un autre style dans Paramètres → Extensions.</string>
     <string name="plugin_crashes">Nightjar s’est fermé deux fois et a désactivé %1$s. Vous pouvez réessayer dans Extensions.</string>
     <string name="plugin_contrast">Le contraste élevé est actif. Nightjar garde ses propres couleurs.</string>
     <string name="plugin_dark">%1$s reste toujours sombre.</string>

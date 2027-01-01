@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s залишиться у списку плагінів. Його можна знову ввімкнути будь-коли.</string>
     <string name="plugin_keep_name">Залишити %1$s</string>
     <string name="plugin_enabled">Увімкнено оформлення %1$s. Щоб повернутися, утримуйте «Налаштування».</string>
-    <string name="plugin_missing">Оформлення %1$s більше недоступне. Nightjar знову має звичайний вигляд.</string>
+    <string name="plugin_missing">%1$s більше не входить до Nightjar. Виберіть інший вигляд у розділі «Налаштування → Плагіни».</string>
     <string name="plugin_crashes">Nightjar двічі закрився, тож ми вимкнули %1$s. Спробуйте ще раз у розділі «Плагіни».</string>
     <string name="plugin_contrast">Увімкнено високу контрастність, тож Nightjar зберігає власні кольори.</string>
     <string name="plugin_dark">%1$s завжди використовує темні кольори.</string>

@@ -468,3 +468,55 @@ fn custom_recipe_keeps_rounded_glow_grid_square_and_panel_working() {
         assert!(look.parts.game.panel);
     }
 }
+
+#[test]
+fn removed_saved_look_reports_missing_once_and_saved_showcase_keeps_working() {
+    let mut s = State {
+        saved: Choice {
+            id: "retired-look".into(),
+            palette: "violet".into(),
+            name: "Retired Look".into(),
+        },
+        guard: Guard {
+            id: "retired-look".into(),
+            failures: 1,
+            started_ms: Some(10),
+        },
+        trial: None,
+    };
+    let notice = s.apply(Event::Start, 100, false).unwrap();
+    assert_eq!(notice.reason, Reason::Missing);
+    assert_eq!(notice.name, "Retired Look");
+    assert!(s.saved.id.is_empty());
+    assert!(s.guard.id.is_empty());
+    assert!(s.apply(Event::Start, 200, false).is_none());
+
+    // Without a stored display name, the id still fills the notice.
+    s.saved.id = "retired-look".into();
+    let notice = s.apply(Event::Start, 300, false).unwrap();
+    assert_eq!(notice.reason, Reason::Missing);
+    assert_eq!(notice.name, "retired-look");
+    assert!(s.saved.id.is_empty());
+
+    // A saved Showcase choice from a beta stays valid and resolves the released Showcase.
+    s.saved = Choice {
+        id: "showcase".into(),
+        palette: "amber".into(),
+        name: "Showcase".into(),
+    };
+    assert!(s.apply(Event::Start, 400, false).is_none());
+    assert_eq!(s.active().id, "showcase");
+    assert_eq!(s.active().palette, "amber");
+    let look = resolve(
+        s.active(),
+        &Options {
+            form: Form::Tv,
+            ..Options::default()
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(look.parts.home.stage, Stage::Center);
+    assert_eq!(look.parts.home.covers, Covers::Wide);
+    assert_eq!(look.parts.home.bar, Bar::Hidden);
+}

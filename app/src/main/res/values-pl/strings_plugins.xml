@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s pozostanie we wtyczkach. Możesz włączyć ją ponownie w każdej chwili.</string>
     <string name="plugin_keep_name">Zostaw %1$s</string>
     <string name="plugin_enabled">Włączono %1$s. Przytrzymaj Ustawienia, aby wrócić.</string>
-    <string name="plugin_missing">%1$s nie jest już dostępna. Przywrócono oryginalny wygląd Nightjar.</string>
+    <string name="plugin_missing">%1$s nie jest już częścią Nightjar. Wybierz inny wygląd w Ustawienia → Wtyczki.</string>
     <string name="plugin_crashes">Nightjar zamknął się dwa razy, więc wyłączono %1$s. Spróbuj ponownie w sekcji Wtyczki.</string>
     <string name="plugin_contrast">Włączono wysoki kontrast, więc Nightjar zachowuje własne kolory.</string>
     <string name="plugin_dark">%1$s zawsze ma ciemne tło.</string>

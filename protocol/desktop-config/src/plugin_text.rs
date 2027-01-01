@@ -39,7 +39,10 @@ pub const RESET: &str = en("Go back to Nightjar's own look?");
 pub const SAVED: &str = en("{} stays in your plugins. You can turn it on again at any time.");
 pub const KEEP_NAME: &str = en("Keep {}");
 pub const ENABLED: &str = en("{} is on. Hold Settings to go back.");
-pub const MISSING: &str = en("{} is no longer available. You see Nightjar's own look.");
+pub const MISSING: &str =
+    en("{} is no longer part of Nightjar. Choose another look in Settings → Plugins.");
+pub const MISSING_LOOKS: &str =
+    en("{} is no longer part of Nightjar. Choose another look in Settings → Looks.");
 pub const CRASHES: &str =
     en("Nightjar closed twice, so {} is off. You can try it again in Plugins.");
 pub const CONTRAST: &str = en("High contrast is on, so Nightjar keeps its own colors.");

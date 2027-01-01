@@ -106,6 +106,7 @@ fn notice(n: &p::Notice) -> String {
         Reason::TooLarge => words::TOO_LARGE,
         Reason::Invalid => words::INVALID,
         Reason::Format | Reason::Needs => words::NEEDS,
+        Reason::Missing if STORE_BUILD => words::MISSING_LOOKS,
         Reason::Missing => words::MISSING,
         Reason::Crashes if STORE_BUILD => words::CRASHES_LOOKS,
         Reason::Crashes => words::CRASHES,
@@ -386,7 +387,13 @@ impl Launcher {
                 Ok(look) => look.map(Box::new),
                 Err(reason) => {
                     let name = plugins.author.as_ref().map_or_else(
-                        || plugins.state.saved.name.clone(),
+                        || {
+                            if plugins.state.saved.name.is_empty() {
+                                plugins.state.saved.id.clone()
+                            } else {
+                                plugins.state.saved.name.clone()
+                            }
+                        },
                         |a| a.path.display().to_string(),
                     );
                     plugins.pending = Some(p::Notice { reason, name });
