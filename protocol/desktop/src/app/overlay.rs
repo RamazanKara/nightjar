@@ -634,6 +634,7 @@ pub(crate) struct StreamOverlay {
     cached_compact: Option<CachedCompact>,
     /// Interactive in-stream On-Screen Controls Layout Editor state.
     pub(crate) osc_editor: ui::onscreen_pad::EditorState,
+    shortcut_editor: Option<ui::ShortcutEditor>,
     /// Translucent On-Screen PC Keyboard overlay state.
     pub(crate) pc_keyboard: ui::pc_keyboard::PcKeyboardState,
     /// The fingers that landed beside the open PC keyboard, which are the PC's until they lift.
@@ -1734,6 +1735,17 @@ pub(crate) fn draw_overlay(
     // Glass holds nothing while a stream plays, and draws no live blur over its video.
     gui.set_over_video(true);
     let mut shortcuts_changed = false;
+    // Reuse the Control Center's input ownership and suspension of PC input.
+    if !s.menu_visible {
+        overlay.shortcut_editor = None;
+        if let Some(panel) = &mut s.mobile.shortcuts
+            && let Some(index) = panel.state.edit.take()
+        {
+            overlay.shortcut_editor =
+                Some(ui::ShortcutEditor::new(panel.state.panel.clone(), index));
+            s.toggle_menu(window, pads);
+        }
+    }
     // The closed Control Center fades out over the game, which has its input back already.
     let leaving = ui::transition::leaving(&gui.ctx, s.menu_leaves());
     overlay.follow_menu(&mut s.menu_turn, s.menu_visible, leaving);
@@ -1764,6 +1776,18 @@ pub(crate) fn draw_overlay(
         }
     }
     let curtain = s.curtain_view();
+    let shortcut_visible = cfg!(target_os = "ios")
+        && s.mobile
+            .shortcuts
+            .as_ref()
+            .is_some_and(|p| p.state.visible())
+        && s.is_captured()
+        && s.is_focused()
+        && !s.menu_visible
+        && curtain.is_none()
+        && !audio_only
+        && !overlay.osc_editor.active
+        && !overlay.pc_keyboard.visible;
     let osc_visible = cfg!(target_os = "ios")
         && s.onscreen_pad_shown(pads)
         && !s.menu_visible
@@ -1804,6 +1828,7 @@ pub(crate) fn draw_overlay(
         && !s.menu_visible
         && curtain.is_none()
         && !osc_visible
+        && !shortcut_visible
         && !overlay.osc_editor.active
         && !overlay.pc_keyboard.visible
         && !audio_only
@@ -2150,7 +2175,16 @@ pub(crate) fn draw_overlay(
                 session_ui::Outcome::Leave => s.exit = Some(Exit::Ended(None)),
             }
         }
-        if s.menu_visible && overlay.session_page.is_none() && s.shortcut_sheet.is_some() {
+        if s.menu_visible && let Some(editor) = &mut overlay.shortcut_editor {
+            if let Some(save) = editor.show(&ctx, &shortcuts.data, None) {
+                if save && let Some(panel)=&mut s.mobile.shortcuts {
+                    panel.state.edited(editor.panel.clone());
+                    ios_bridge::track_shortcut_contacts(panel.state.panel.enabled());
+                }
+                overlay.shortcut_editor = None;
+                s.toggle_menu(window,pads);
+            }
+        } else if s.menu_visible && overlay.session_page.is_none() && s.shortcut_sheet.is_some() {
             let from_menu = s.shortcut_sheet == Some(stream::Sheet::FromMenu);
             let style = glyphs::Style::of_brands(pads.pads.iter().map(gamepad::Pad::brand));
             let offered = s.controller_mouse_offered(pads);
@@ -2289,6 +2323,9 @@ pub(crate) fn draw_overlay(
             }
         } else {
             overlay.agent_banner_rect = None;
+        }
+        if shortcut_visible && let Some(panel) = &mut s.mobile.shortcuts {
+            ui::shortcut_panel::draw(&ctx,&panel.state,&mut panel.grid,1.);
         }
         if osc_visible || overlay.osc_editor.active {
             let screen = ctx.content_rect();
@@ -2618,6 +2655,11 @@ fn overlay_digest(
         .above_pad
         .map(|(r, _)| (r.y.to_bits(), r.h.to_bits()))
         .hash(&mut hasher);
+    if let Some(panel) = &s.mobile.shortcuts {
+        panel.state.revision.hash(&mut hasher);
+        s.is_captured().hash(&mut hasher);
+        s.is_focused().hash(&mut hasher);
+    }
     osc_visible.hash(&mut hasher);
     if osc_visible {
         let st = s.mobile.pad_runtime.state;

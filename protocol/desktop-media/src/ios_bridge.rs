@@ -304,7 +304,7 @@ pub fn known_foldable() -> bool {
 static TRACK_SHORTCUT_CONTACTS: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-pub(crate) fn track_shortcut_contacts(on: bool) {
+pub fn track_shortcut_contacts(on: bool) {
     TRACK_SHORTCUT_CONTACTS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
