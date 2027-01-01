@@ -523,6 +523,7 @@ pub struct App<'a> {
     stream_input: input::StreamInput<crate::usb_mouse::UsbMouse>,
     /// Those that sent keys during the running stream.
     usb_keyboards: crate::usb_mouse::Keyboards,
+    pad_grab: crate::pad_grab::PadGrab,
     tx: Sender<Event>,
     rx: Receiver<Event>,
     /// Input for the next egui frame.
@@ -701,6 +702,7 @@ impl<'a> App<'a> {
             avoid_sdl_cursor_hide,
             stream_input: Default::default(),
             usb_keyboards: Default::default(),
+            pad_grab: Default::default(),
             tx,
             rx,
             input: Vec::new(),

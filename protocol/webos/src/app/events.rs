@@ -146,6 +146,7 @@ impl<'a> App<'a> {
             self.advance_shortcut(Instant::now(), false);
         }
         self.sync_stream_input_mode();
+        self.sync_pad_grab();
         self.sync_hdr_calibration();
         self.sync_screensaver();
         self.sync_host_polling();

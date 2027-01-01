@@ -51,6 +51,8 @@ mod network;
 #[cfg(target_os = "linux")]
 mod opus;
 #[cfg(target_os = "linux")]
+mod pad_grab;
+#[cfg(target_os = "linux")]
 mod pads;
 #[cfg(target_os = "linux")]
 mod pages;

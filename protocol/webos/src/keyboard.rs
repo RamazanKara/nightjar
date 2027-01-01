@@ -32,6 +32,11 @@ impl Keyboard {
         self.field.is_some()
     }
 
+    /// The TV's keyboard is open for one of Nightjar's own text fields.
+    pub fn shown(&self) -> bool {
+        self.shown
+    }
+
     pub fn arrowed(&mut self) {
         self.arrowed = true;
     }
