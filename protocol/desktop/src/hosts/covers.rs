@@ -311,15 +311,17 @@ impl Hosts {
         if grew {
             self.sharpen_wide(store, Wide::Stage(width));
         }
-        let points = if points > 0. { points } else { 288. };
-        let card = (points * scale * CARD_DETAIL).ceil() as usize;
-        let card = card.min(CARD_MOST);
-        let grew = card * 10 >= self.card_width * 11 || card == CARD_MOST && card > self.card_width;
-        if grew || card < self.card_width {
-            self.card_width = card;
-        }
-        if grew {
-            self.sharpen_wide(store, Wide::Card(card));
+        if points > 0. {
+            let card = (points * scale * CARD_DETAIL).ceil() as usize;
+            let card = card.min(CARD_MOST);
+            let grew =
+                card * 10 >= self.card_width * 11 || card == CARD_MOST && card > self.card_width;
+            if grew || card < self.card_width {
+                self.card_width = card;
+            }
+            if grew {
+                self.sharpen_wide(store, Wide::Card(card));
+            }
         }
         if std::mem::take(&mut self.art_landed) {
             self.drop_covers(COVER_BUDGET);

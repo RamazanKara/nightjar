@@ -1361,14 +1361,18 @@ fn card_art_is_small_and_counts_as_a_cover() {
     hosts.list[0].reach = Reach::Offline;
     let full = ctx.load_texture("full", egui::ColorImage::example(), Default::default());
     Arc::make_mut(&mut hosts.list[0].hero_art).insert(99, Art::Ready(full));
-    let shown = |hosts: &mut Hosts, [width, height]: [f32; 2]| {
+    let shown = |hosts: &mut Hosts, [width, height]: [f32; 2], points| {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
         let input = egui::RawInput {
             screen_rect: Some(screen),
             max_texture_side: Some(8192),
             ..Default::default()
         };
-        ctx.run_ui(input, |_| {}).textures_delta.clear();
+        ctx.run_ui(input, |_| {
+            nightjar_desktop_ui::hosts_model::card_shown(&ctx, points)
+        })
+        .textures_delta
+        .clear();
         hosts.covers_shown(&ctx, &store);
     };
     let landed = |hosts: &mut Hosts| {
@@ -1379,7 +1383,7 @@ fn card_art_is_small_and_counts_as_a_cover() {
         Some(Art::Ready(texture)) => Some(texture.size()),
         _ => None,
     };
-    shown(&mut hosts, [1000.0, 600.0]);
+    shown(&mut hosts, [1000.0, 600.0], 267.5);
     let count = (HERO_ART_CAP + 4) as i32;
     for app in 1..=count {
         let path = store.art_path("uid", app, "hero-v1");
@@ -1387,13 +1391,13 @@ fn card_art_is_small_and_counts_as_a_cover() {
         std::fs::write(&path, png_of([960, 310], [80, 120, 200])).unwrap();
         hosts.request_card_art(id, app, "v1", &store);
         landed(&mut hosts);
-        shown(&mut hosts, [1000.0, 600.0]);
+        shown(&mut hosts, [1000.0, 600.0], 267.5);
     }
     assert!((1..=count).all(|app| size(&hosts, app) == Some([300, 168])));
     let stage = |hosts: &Hosts| matches!(hosts.list[0].hero_art.get(&99), Some(Art::Ready(_)));
     assert!(stage(&hosts), "a stage's picture stays");
 
-    shown(&mut hosts, [2000.0, 1200.0]);
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
     assert_eq!(
         size(&hosts, 1),
         Some([300, 168]),
@@ -1404,8 +1408,8 @@ fn card_art_is_small_and_counts_as_a_cover() {
     }
     assert!((1..=count).all(|app| size(&hosts, app) == Some([552, 310])));
 
-    shown(&mut hosts, [2000.0, 1200.0]);
-    shown(&mut hosts, [2000.0, 1200.0]);
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
     hosts.drop_covers(0);
     assert!(
         (1..=count).all(|app| size(&hosts, app).is_none()),
@@ -1602,14 +1606,13 @@ fn a_wide_card_tracks_the_display_scale_on_a_large_window() {
                 )),
                 ..Default::default()
             },
-            |_| hosts.covers_shown(&ctx, &store),
+            |_| {
+                nightjar_desktop_ui::hosts_model::card_shown(&ctx, 250.);
+                hosts.covers_shown(&ctx, &store)
+            },
         );
         output.textures_delta.clear();
-        assert!(
-            hosts.card_width <= (384. * scale) as usize,
-            "{}",
-            hosts.card_width
-        );
+        assert_eq!(hosts.card_width, (280. * scale) as usize);
     }
     drop(store);
     let _ = std::fs::remove_dir_all(dir);

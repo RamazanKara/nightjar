@@ -42,7 +42,7 @@ struct CoversUsed {
 }
 
 /// The widest card actually visible in this frame, in points before display scaling.
-pub(crate) fn card_shown(ctx: &egui::Context, width: f32) {
+pub fn card_shown(ctx: &egui::Context, width: f32) {
     ctx.data_mut(|d| {
         let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
         covers.card_width = covers.card_width.max(width);
