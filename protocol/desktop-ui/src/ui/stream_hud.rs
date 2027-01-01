@@ -852,6 +852,7 @@ pub fn agent_banner_with_rect_scoped(
         });
         if *feed_open {
             agent_feed(ui, &hud.recent_actions, badge_ink);
+            ui.add_space(space::XS);
         }
     });
     (action, Some(rect))
@@ -913,12 +914,15 @@ fn agent_badge(
         .fade_in(false)
         .anchor(Align2::CENTER_TOP, egui::vec2(0.0, y_offset))
         .show(ctx, |ui| {
-            ui.set_max_width((screen.width() - 32.0).clamp(260.0, 760.0));
+            ui.set_max_width((screen.width() - 26.0).clamp(260.0, 760.0));
             let place = ui.painter().add(Shape::Noop);
+            // The edge is as far from the last button on every side. In a narrow window the buttons
+            // stand below the words, which then need the room the dot has on the left.
+            let right = if screen.width() < 720.0 { 14 } else { 8 };
             let frame = egui::Frame::new()
                 .inner_margin(Margin {
                     left: 14,
-                    right: 8,
+                    right,
                     top: 8,
                     bottom: 8,
                 })
@@ -937,11 +941,20 @@ fn agent_badge(
         .rect
 }
 
-/// A badge's words after a dot in the edge's colour, as high as the buttons beside them.
+/// A badge's words after a dot in the edge's colour, as high as the buttons beside them. Words that need
+/// a second line have both to themselves, and the buttons start below.
 fn agent_words(ui: &mut Ui, words: &str, dot: Color32, ink: Color32) {
     let (at, _) = ui.allocate_exact_size(egui::vec2(8.0, AGENT_BUTTON_H), egui::Sense::hover());
     ui.painter().circle_filled(at.center(), 4.0, dot);
-    ui.label(RichText::new(words).font(semibold(text::LABEL)).color(ink));
+    let room = ui.available_size_before_wrap().x;
+    let words = ui
+        .painter()
+        .layout(words.to_owned(), semibold(text::LABEL), ink, room);
+    let lines = words.rows.len();
+    ui.label(words);
+    if lines > 1 {
+        ui.end_row();
+    }
 }
 
 fn agent_approval_banner(
