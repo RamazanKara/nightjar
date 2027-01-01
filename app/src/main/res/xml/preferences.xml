@@ -1181,6 +1181,11 @@
             android:entryValues="@array/resolution_screen2_values"
             android:defaultValue="native" />
         <com.limelight.preferences.MaterialSwitchPreference
+            android:key="checkbox_darken_second_screen"
+            android:title="@string/title_checkbox_darken_second_screen"
+            android:dialogMessage="@string/summary_checkbox_darken_second_screen"
+            android:defaultValue="false" />
+        <com.limelight.preferences.MaterialSwitchPreference
             android:key="checkbox_enable_pip"
             android:title="@string/title_checkbox_enable_pip"
             android:dialogMessage="@string/summary_checkbox_enable_pip"

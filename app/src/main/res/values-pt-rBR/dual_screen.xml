@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">Resolução de vídeo enviada para a segunda tela.</string>
     <string name="resolution_screen2_native">Tamanho próprio da segunda tela</string>
     <string name="dual_screen_unavailable">Não foi possível abrir a segunda tela.</string>
+    <string name="title_checkbox_darken_second_screen">Escurecer segunda tela sem uso</string>
+    <string name="summary_checkbox_darken_second_screen">Deixa preta a tela integrada sem uso enquanto a transmissão ocorre em uma só (uma tela OLED fica escura). Toque na tela preta para trazê-la de volta. Ela também some na hora se a tela for removida, o app for para segundo plano ou a transmissão acabar. Não usado no modo de tela dupla.</string>
+    <string name="dark_second_screen_restore">Toque para mostrar esta tela novamente</string>
 </resources>

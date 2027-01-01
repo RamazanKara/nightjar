@@ -1719,3 +1719,16 @@ fn the_calibration_page_says_why_a_tv_shows_only_the_preview() {
     assert_eq!(notice(true, true), Notice::TvHdrFailed);
     assert_eq!(notice(false, false), Notice::TvWithoutHdr);
 }
+
+#[test]
+fn wide_card_retries_as_soon_as_its_pc_returns() {
+    use super::{HostReachState, UiHost, sync_reach};
+    let mut host = UiHost::new(1, Default::default());
+    sync_reach(&mut host, HostReachState::Offline, None);
+    let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    host.card_art.begin(8, "one", false);
+    host.card_art.fail(8, "one", later);
+    assert!(host.card_art.begin(8, "one", false).is_none());
+    sync_reach(&mut host, HostReachState::Online, None);
+    assert!(host.card_art.begin(8, "one", false).is_some());
+}

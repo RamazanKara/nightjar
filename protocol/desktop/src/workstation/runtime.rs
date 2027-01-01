@@ -159,17 +159,17 @@ impl WorkTlsEndpoint {
         identity: &ClientIdentity,
     ) -> Result<Self, String> {
         let invalid = |why: &str| {
-            connection_issue(en("The PC sent invalid connection details for Work."), why)
+            connection_issue(en("The PC sent invalid connection details for the second desktop."), why)
         };
         let identity_error = |why: &str| {
             connection_issue(
-                en("Nightjar couldn’t verify the PC’s identity for Work."),
+                en("Nightjar couldn’t verify the PC’s identity for the second desktop."),
                 why,
             )
         };
         if ticket.work_alpn != WORK_ALPN {
             return Err(invalid(&trf(
-                "Unsupported Work ALPN ({0}); expected {1}.",
+                "Unsupported second desktop ALPN ({0}); expected {1}.",
                 &[&ticket.work_alpn, &WORK_ALPN],
             )));
         }
@@ -195,7 +195,7 @@ impl WorkTlsEndpoint {
             WireRole::Viewer => Role::Viewer,
             WireRole::Unknown => {
                 return Err(invalid(en(
-                    "Attachment ticket carried an unknown Work role.",
+                    "Attachment ticket carried an unknown second desktop role.",
                 )));
             }
         };
@@ -209,7 +209,7 @@ impl WorkTlsEndpoint {
         }
         if record.address.trim().is_empty() {
             return Err(invalid(en(
-                "Paired PC has no address for Work TLS transport.",
+                "Paired PC has no address for second desktop TLS transport.",
             )));
         }
         let pinned_host_cert_sha256 = fingerprint(&pinned_host_cert_der);
@@ -619,9 +619,9 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         let begin = controller.begin_attach(scope).map_err(|refusal| {
             let reason = format!("{refusal:?}");
             if is_reattach {
-                trf("Work session reattach refused locally: {}", &[&reason])
+                trf("Second desktop session reattach refused locally: {}", &[&reason])
             } else {
-                trf("Work session attach refused locally: {}", &[&reason])
+                trf("Second desktop session attach refused locally: {}", &[&reason])
             }
         })?;
         let accepted = controller
@@ -637,9 +637,9 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             .map_err(|refusal| {
                 let reason = format!("{refusal:?}");
                 if is_reattach {
-                    trf("Work reattachment rejected locally: {}", &[&reason])
+                    trf("Second desktop reattachment rejected locally: {}", &[&reason])
                 } else {
-                    trf("Work attachment rejected locally: {}", &[&reason])
+                    trf("Second desktop attachment rejected locally: {}", &[&reason])
                 }
             })?;
         Ok(FrameStamp {
@@ -774,7 +774,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
     ) -> Result<(Self, bool), String> {
         let endpoint = WorkTlsEndpoint::prepare(&ticket, record, identity)?;
         if detached.retired_token(&ticket) {
-            return Err(en("Your connection to Work expired.").to_owned());
+            return Err(en("Your connection to the second desktop expired.").to_owned());
         }
         if !detached.same_pairing(host_id, record, identity) || !detached.matches_owner(&ticket) {
             for transfer in detached.transfers.values_mut() {
@@ -893,8 +893,8 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         let channels =
             connect_work_channels(&config, &self.controller, self.stamp).map_err(|err| {
                 connection_issue(
-                    en("Nightjar couldn’t connect securely to Work."),
-                    &trf("Work TLS 1.3 connection failed: {}", &[&err.to_string()]),
+                    en("Nightjar couldn’t connect securely to the second desktop."),
+                    &trf("Second desktop TLS 1.3 connection failed: {}", &[&err.to_string()]),
                 )
             })?;
         self.attach_channels(channels);
@@ -905,8 +905,8 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         self.desired.video = true;
         self.begin_video_negotiation().map_err(|err| {
             connection_issue(
-                en("Work couldn’t start video from this PC."),
-                &trf("Work video negotiation failed: {}", &[&format!("{err:?}")]),
+                en("The second desktop couldn’t start video from this PC."),
+                &trf("Second desktop video negotiation failed: {}", &[&format!("{err:?}")]),
             )
         })?;
         Ok(())
@@ -3188,7 +3188,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             drop(pending);
             remove_staging_file(&staging_path);
             drop(reservation);
-            return Err(en("Work isn’t connected.").to_owned());
+            return Err(en("The second desktop isn’t connected.").to_owned());
         };
         let pending_direct = channels
             .begin_direct_file(&mut self.controller, pending, policy_revision)
@@ -3247,7 +3247,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         let pending = PendingFile::new(self.controller.session(), self.stamp, wire_file, handle)
             .map_err(|_| en("Could not bind local upload consent.").to_owned())?;
         let Some(channels) = self.channels.as_mut() else {
-            return Err(en("Work isn’t connected.").to_owned());
+            return Err(en("The second desktop isn’t connected.").to_owned());
         };
         let pending_direct = channels
             .begin_direct_file(&mut self.controller, pending, prep.policy_revision)
@@ -3322,13 +3322,13 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             drop(pending);
             remove_staging_file(&staging_path);
             drop(reservation);
-            return Err(en("Work isn’t connected.").to_owned());
+            return Err(en("The second desktop isn’t connected.").to_owned());
         };
         let (negotiation, bytes) = pending
             .negotiate(
                 self.controller.session(),
                 channels.transport().binding().map_err(|_| {
-                    en("Nightjar couldn’t verify the secure connection to Work.").to_owned()
+                    en("Nightjar couldn’t verify the secure connection to the second desktop.").to_owned()
                 })?,
             )
             .map_err(|_| {
@@ -3416,10 +3416,10 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             let mut completed = false;
             for _ in 0..256 {
                 let Some(channels) = self.channels.as_mut() else {
-                    return Err(en("Work isn’t connected.").to_owned());
+                    return Err(en("The second desktop isn’t connected.").to_owned());
                 };
                 let Some(route) = self.routes.clipboard.as_ref() else {
-                    return Err(en("The Work clipboard is unavailable.").to_owned());
+                    return Err(en("The second desktop clipboard is unavailable.").to_owned());
                 };
                 match channels.flush_clipboard(&mut self.controller, route) {
                     Ok(true) => {
@@ -3433,7 +3433,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
                 }
             }
             if !completed {
-                return Err(en("The Work clipboard is busy.").to_owned());
+                return Err(en("The second desktop clipboard is busy.").to_owned());
             }
         }
         Ok(())
@@ -3459,33 +3459,33 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         let pending = PendingFile::new(self.controller.session(), self.stamp, wire_file, handle)
             .map_err(|_| en("Could not bind clipboard upload consent.").to_owned())?;
         if self.channels.is_none() {
-            return Err(en("Work isn’t connected.").to_owned());
+            return Err(en("The second desktop isn’t connected.").to_owned());
         }
         if self
             .channels
             .as_mut()
             .is_some_and(|channels| channels.transport().binding().is_err())
         {
-            return Err(en("Nightjar couldn’t verify the secure connection to Work.").to_owned());
+            return Err(en("Nightjar couldn’t verify the secure connection to the second desktop.").to_owned());
         }
         // Announce only after PendingFile validation and before negotiate() takes the RWBN
         // sequence, so a failed announcement leaves the same transport's next bind usable.
         self.announce_clipboard_file_offer(entry)?;
         let (negotiation, bytes) = {
             let Some(channels) = self.channels.as_mut() else {
-                return Err(en("Work isn’t connected.").to_owned());
+                return Err(en("The second desktop isn’t connected.").to_owned());
             };
             pending
                 .negotiate(
                     self.controller.session(),
                     channels.transport().binding().map_err(|_| {
-                        en("Nightjar couldn’t verify the secure connection to Work.").to_owned()
+                        en("Nightjar couldn’t verify the secure connection to the second desktop.").to_owned()
                     })?,
                 )
                 .map_err(|_| en("Clipboard upload negotiation failed.").to_owned())?
         };
         let Some(channels) = self.channels.as_mut() else {
-            return Err(en("Work isn’t connected.").to_owned());
+            return Err(en("The second desktop isn’t connected.").to_owned());
         };
         if channels.transport().send(&bytes).is_err() {
             self.transport_failed = true;
@@ -3528,7 +3528,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
 
     fn ensure_file_transfer_slot_available(&mut self) -> Result<(), String> {
         if !self.is_active() || self.endpoint.role != Role::Control {
-            return Err(en("Take control of Work to transfer files.").to_owned());
+            return Err(en("Take control of the second desktop to transfer files.").to_owned());
         }
         self.flush_pending_file_cancels();
         if self.needs_transport_reset
@@ -3546,7 +3546,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             );
         }
         if self.has_in_flight_rwbn() {
-            return Err(en("Work is still connecting.").to_owned());
+            return Err(en("The second desktop is still connecting.").to_owned());
         }
         Ok(())
     }
@@ -3576,7 +3576,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         fresh_consent: bool,
     ) -> Result<(), String> {
         if !self.is_active() || self.endpoint.role != Role::Control {
-            return Err(en("Take control of Work to resume transfers.").to_owned());
+            return Err(en("Take control of the second desktop to resume transfers.").to_owned());
         }
         let (direction, origin, is_local_pause, is_pending_pause, requires_fresh) = {
             let Some(managed) = self.file_transfers.get(&transfer_id) else {
@@ -3709,7 +3709,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
                 .map_err(|_| en("Resume negotiation was refused.").to_owned()),
             None => {
                 drop(pending);
-                Err(en("Work isn’t connected.").to_owned())
+                Err(en("The second desktop isn’t connected.").to_owned())
             }
         };
         let pending_direct = match begin_result {

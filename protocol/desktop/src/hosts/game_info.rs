@@ -231,6 +231,7 @@ impl Hosts {
             Arc::make_mut(&mut host.art).retain(|_, art| !matches!(art, Art::Missing));
             Arc::make_mut(&mut host.hero_art).retain(|_, art| !matches!(art, Art::Missing));
             Arc::make_mut(&mut host.hero_art_retry).clear();
+            host.card_art.look_again();
         }
         self.automatic = None;
     }

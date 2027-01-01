@@ -734,6 +734,17 @@ impl Launcher {
                     .color(ERROR),
                 );
             }
+            if coop.available {
+                ui.label(
+                    RichText::new(format!(
+                        "{} {}",
+                        tr("The first device to join is Player 1."),
+                        tr("Use the first controller on this device. Keyboard and mouse stay on the PC."),
+                    ))
+                    .font(regular(text::CAPTION))
+                    .color(ON_SURFACE_VARIANT),
+                );
+            }
             if coop.available && coop.sessions.is_empty() {
                 ui.label(RichText::new(tr("No co-op session is running. Start one with “<game> (Co-op)” in the library.")).color(ON_SURFACE_VARIANT));
             }
@@ -789,13 +800,6 @@ impl Launcher {
                     );
                 }
             }
-            ui.label(
-                RichText::new(tr(
-                    "Co-op streams take controllers only: keyboard and mouse stay on the PC.",
-                ))
-                .font(regular(text::CAPTION))
-                .color(ON_SURFACE_VARIANT),
-            );
         }
         self.focus_instead(
             &refresh_button,

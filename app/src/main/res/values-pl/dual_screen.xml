@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">Rozdzielczość wideo wysyłana na drugi ekran.</string>
     <string name="resolution_screen2_native">Własny rozmiar drugiego ekranu</string>
     <string name="dual_screen_unavailable">Nie udało się otworzyć drugiego ekranu.</string>
+    <string name="title_checkbox_darken_second_screen">Przyciemnij nieużywany drugi ekran</string>
+    <string name="summary_checkbox_darken_second_screen">Wyświetla czerń na nieużywanym wbudowanym ekranie podczas strumieniowania na jednym (ekran OLED pozostaje wtedy ciemny). Dotknij czarnego ekranu, aby go przywrócić. Znika też od razu po odłączeniu ekranu, przejściu aplikacji w tło lub zakończeniu strumienia. Nieużywane w trybie dwóch ekranów.</string>
+    <string name="dark_second_screen_restore">Dotknij, aby ponownie pokazać ten ekran</string>
 </resources>

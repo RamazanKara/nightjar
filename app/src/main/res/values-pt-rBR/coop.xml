@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Entrar no co-op</string>
-    <string name="host_menu_coop_note">Ocupar uma vaga de jogador livre</string>
+    <string name="host_menu_coop_note">O primeiro dispositivo a entrar é o jogador 1.</string>
     <string name="coop_title">Co-op em %1$s</string>
     <string name="coop_loading">Perguntando a %1$s pelas sessões co-op…</string>
     <string name="coop_none">Nenhuma sessão co-op em andamento. Inicie “&lt;jogo&gt; (Co-op)” pela biblioteca, e outros dispositivos poderão entrar aqui.</string>
@@ -27,7 +27,6 @@
         <item quantity="other">%d vagas livres</item>
     </plurals>
     <string name="coop_cannot_join">Este dispositivo não pode entrar nesta sessão agora.</string>
-    <string name="coop_return">Voltar ao seu lugar</string>
     <string name="coop_return_note">Jogador %1$d</string>
     <string name="coop_refresh">Verificar de novo</string>
     <string name="coop_joining">Entrando em %1$s…</string>

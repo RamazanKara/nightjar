@@ -191,7 +191,7 @@ fn memory(used: Option<u32>, total: Option<u32>) -> Option<String> {
 fn show_telemetry(ui: &mut Ui, telemetry: Option<&WorkTelemetry>) {
     rows::heading(ui, tr("Statistics"), &[]);
     let Some(tel) = telemetry else {
-        rows::note_row(ui, tr("Performance details appear while Work is running."));
+        rows::note_row(ui, tr("Performance details appear while the second desktop is running."));
         return;
     };
     let percent = |value: Option<f32>| value.map(|v| format!("{v:.1}%"));
@@ -221,7 +221,7 @@ fn show_telemetry(ui: &mut Ui, telemetry: Option<&WorkTelemetry>) {
         }
     }
     let scope = if tel.scope_label.is_empty() {
-        tr("Work session")
+        tr("Second desktop session")
     } else {
         tr(&tel.scope_label)
     };
@@ -249,9 +249,9 @@ fn show_connection(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInte
     let summary = if !diagnostics.summary.is_empty() {
         tr(&diagnostics.summary)
     } else if healthy {
-        tr("Work is reachable on the PC")
+        tr("Second desktop is reachable on the PC")
     } else {
-        tr("Work isn’t ready on the PC")
+        tr("Second desktop isn’t ready on the PC")
     };
     let lines = [Line::state(healthy, state), Line::facts(summary)];
     rows::row(ui, path, &lines, &[]);
@@ -259,8 +259,8 @@ fn show_connection(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInte
     let mut steps: Vec<&str> = diagnostics.recovery_steps.iter().map(|s| tr(s)).collect();
     if steps.is_empty() && !healthy {
         steps = vec![
-            tr("Confirm the PC has a verified Work provider and active grant for this device."),
-            tr("Check Work on the PC, then refresh."),
+            tr("Confirm the PC has a verified second desktop provider and active grant for this device."),
+            tr("Check Second desktop on the PC, then refresh."),
         ];
     }
     if !steps.is_empty() {

@@ -1705,8 +1705,8 @@ public class WorkSessionControllerMediaTest {
         String named = NativeApiFixtures.ok(STATUS_ACTIVE);
         String detached = NativeApiFixtures.ok(detachedJson);
         String ended = NativeApiFixtures.ok(detachedJson.replace("\"phase\":\"detached\"", "\"phase\":\"ended\""));
-        String over = "Signed out of Work.";
-        String lost = "Resume to reconnect to Work.";
+        String over = "Signed out of the second desktop.";
+        String lost = "Resume to reconnect to the second desktop.";
         // Whether somebody ended Work, what is said at last, and the PC's answer to each question after the loss.
         Object[][] cases = {
                 {true, over, named, named, named, ended},
@@ -1741,12 +1741,12 @@ public class WorkSessionControllerMediaTest {
             if (asked) {
                 state.end(true);
                 assertTrue("from the press on: " + name, state.isEnding());
-                assertEquals(name, "Signing out of Work…", state.lastMessage());
+                assertEquals(name, "Signing out of the second desktop…", state.lastMessage());
             }
             bridge.connected = false;
             fixture.controller.pollLive();
             for (int i = 2; i < c.length; i++) {
-                assertEquals(name + i, asked ? "Signing out of Work…" : lost, state.lastMessage());
+                assertEquals(name + i, asked ? "Signing out of the second desktop…" : lost, state.lastMessage());
                 assertEquals(name + i, asked, state.isEnding());
                 assertTrue(name + i, state.hasRetainedResumeState());
                 transport.reply("pc", "workstation.status", (String) c[i]);
@@ -1772,10 +1772,10 @@ public class WorkSessionControllerMediaTest {
         transport.reply("pc", "workstation.status",
                 NativeApiFixtures.ok(ended.replaceFirst("\\{", "{\"ending\":true,")));
         fixture.controller.refresh(true);
-        assertEquals("Signing out of Work…", state.lastMessage());
+        assertEquals("Signing out of the second desktop…", state.lastMessage());
         transport.reply("pc", "workstation.status", NativeApiFixtures.ok(ended));
         later.remove(0).run();
-        assertEquals("Signed out of Work.", state.lastMessage());
+        assertEquals("Signed out of the second desktop.", state.lastMessage());
         assertTrue(later.isEmpty());
         fixture.controller.release();
     }
@@ -1804,7 +1804,7 @@ public class WorkSessionControllerMediaTest {
         for (int i = 0; i < 5; i++) {
             assertTrue("Work still offers to resume", controller.state().isDetached());
             assertTrue(controller.isKept());
-            assertEquals("Resume to reconnect to Work.", controller.state().lastMessage());
+            assertEquals("Resume to reconnect to the second desktop.", controller.state().lastMessage());
             assertEquals(before, clipboard.clears);
             assertEquals(1, later.size());
             // Somebody taps Resume too early.
@@ -1871,8 +1871,8 @@ public class WorkSessionControllerMediaTest {
         String refused = NativeApiFixtures.ok("{\"result\":\"refused\",\"request_id\":2,"
                 + "\"reason\":\"revision_conflict\",\"message\":\"Look again.\"}");
         String released = NativeApiFixtures.ok(HANDOFF_RELEASED_JSON);
-        String lost = "Resume to reconnect to Work.";
-        String disconnected = "Work is still running on the PC.";
+        String lost = "Resume to reconnect to the second desktop.";
+        String disconnected = "The second desktop is still running on the PC.";
         String broken = "{\"error\":{\"kind\":\"malformed\",\"message\":\"not readable\"}}";
         String named = NativeApiFixtures.ok(STATUS_ACTIVE);
         // What was asked, what is said after the loss, whether Work was left, then the PC's answer and status for
@@ -1881,7 +1881,7 @@ public class WorkSessionControllerMediaTest {
                 {"disconnect", disconnected, true, released, null},
                 {"disconnect", disconnected, true, none, null},
                 {"handoff", "Control handed off.", true, released, null},
-                {"end", "Signing out of Work…", true, released, null},
+                {"end", "Signing out of the second desktop…", true, released, null},
                 {"end", lost, true, none, none},
                 {"end", lost, false, refused, named},
                 {"disconnect", disconnected, true, none, none},
@@ -1956,7 +1956,7 @@ public class WorkSessionControllerMediaTest {
             boolean kept = kind.equals("network");
             assertEquals(kind, kept, fixture.controller.isKept());
             assertEquals(kind, kept ? null : "no answer", fixture.controller.state().lastError());
-            assertEquals(kind, kept ? "Resume to reconnect to Work." : null,
+            assertEquals(kind, kept ? "Resume to reconnect to the second desktop." : null,
                     fixture.controller.state().lastMessage());
             fixture.controller.release();
         }

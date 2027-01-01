@@ -87,7 +87,7 @@ public class WorkPresentationTest {
             assertEquals(1.25f, presentation.content().getScaleY(), 0.001f);
             assertEquals(90f, presentation.content().getRotation(), 0.001f);
             String label = presentation.labelView().getText().toString();
-            assertTrue(label.contains("Work display 2"));
+            assertTrue(label.contains("Second desktop display 2"));
             assertTrue(label.contains("1080 × 1920"));
             assertTrue(label.contains("125%"));
             assertTrue(label.contains("Portrait"));

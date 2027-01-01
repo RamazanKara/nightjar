@@ -139,6 +139,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final GameLifecycle lifecycle = new GameLifecycle(this);
     final GameBackground background = new GameBackground(this);
     final GameScreenHold screenHold = new GameScreenHold(this);
+    final DarkSecondScreen darkSecondScreen = new DarkSecondScreen(this);
     private final RumbleLogFilter rumbleLogFilter = new RumbleLogFilter();
 
     static final class RumbleLogFilter {

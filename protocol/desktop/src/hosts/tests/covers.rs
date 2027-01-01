@@ -1348,6 +1348,89 @@ fn wide_art_is_as_wide_as_the_window_can_show() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Wide cards have small copies of their own, cut to the card. They count as covers, so they push no stage's picture out, and
+/// a larger window has them read again, each showing as it is until then.
+#[test]
+fn card_art_is_small_and_counts_as_a_cover() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("card-art");
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    hosts.set_identity(test_client_identity());
+    let id = hosts.list[0].id;
+    hosts.list[0].reach = Reach::Offline;
+    let full = ctx.load_texture("full", egui::ColorImage::example(), Default::default());
+    Arc::make_mut(&mut hosts.list[0].hero_art).insert(99, Art::Ready(full));
+    let shown = |hosts: &mut Hosts, [width, height]: [f32; 2], points| {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            max_texture_side: Some(8192),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |_| {
+            nightjar_desktop_ui::hosts_model::card_shown(&ctx, points)
+        })
+        .textures_delta
+        .clear();
+        hosts.covers_shown(&ctx, &store);
+    };
+    let landed = |hosts: &mut Hosts| {
+        woken.recv_timeout(Duration::from_secs(20)).expect("read");
+        hosts.drain(&ctx);
+    };
+    let size = |hosts: &Hosts, app| match hosts.list[0].card_art.art.get(&app) {
+        Some(Art::Ready(texture)) => Some(texture.size()),
+        _ => None,
+    };
+    shown(&mut hosts, [1000.0, 600.0], 267.5);
+    let count = (HERO_ART_CAP + 4) as i32;
+    for app in 1..=count {
+        let path = store.art_path("uid", app, "hero-v1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, png_of([960, 310], [80, 120, 200])).unwrap();
+        hosts.request_card_art(id, app, "v1", &store);
+        landed(&mut hosts);
+        shown(&mut hosts, [1000.0, 600.0], 267.5);
+    }
+    assert!((1..=count).all(|app| size(&hosts, app) == Some([300, 168])));
+    let stage = |hosts: &Hosts| matches!(hosts.list[0].hero_art.get(&99), Some(Art::Ready(_)));
+    assert!(stage(&hosts), "a stage's picture stays");
+
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
+    assert_eq!(
+        size(&hosts, 1),
+        Some([300, 168]),
+        "until the larger is here"
+    );
+    for _ in 1..=count {
+        landed(&mut hosts);
+    }
+    assert!((1..=count).all(|app| size(&hosts, app) == Some([552, 310])));
+
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
+    shown(&mut hosts, [2000.0, 1200.0], 500.);
+    hosts.drop_covers(0);
+    assert!(
+        (1..=count).all(|app| size(&hosts, app).is_none()),
+        "no room"
+    );
+    assert!(stage(&hosts));
+    hosts.request_card_art(id, 1, "v1", &store);
+    landed(&mut hosts);
+    assert_eq!(size(&hosts, 1), Some([552, 310]), "back from its file");
+
+    // Not on this device while its PC is away: nothing is known of it, and nothing waits.
+    hosts.request_card_art(id, 77, "v1", &store);
+    landed(&mut hosts);
+    assert!(!matches!(
+        hosts.list[0].card_art.art.get(&77),
+        Some(Art::Loading)
+    ));
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn offline_host_loads_cached_hero_art_from_disk() {
     let ctx = egui::Context::default();
@@ -1504,6 +1587,94 @@ fn stream_keeps_the_curtain_and_last_page_but_releases_other_posters_and_soft_co
     assert!(ctx.tex_manager().read().meta(other).is_none());
     assert!(ctx.tex_manager().read().meta(soft).is_none());
     assert_eq!(pc.begin_art(2, "").as_deref(), Some("v1"));
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_wide_card_tracks_the_display_scale_on_a_large_window() {
+    let ctx = egui::Context::default();
+    let (store, dir) = art_store("wide-card");
+    let mut hosts = Hosts::without_discovery(vec![], Arc::new(|| {}));
+    for scale in [1., 2.] {
+        ctx.set_zoom_factor(scale);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(3840., 2160.),
+                )),
+                ..Default::default()
+            },
+            |_| {
+                nightjar_desktop_ui::hosts_model::card_shown(&ctx, 250.);
+                hosts.covers_shown(&ctx, &store)
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(hosts.card_width, (280. * scale) as usize);
+    }
+    drop(store);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn wide_card_survives_a_renderer_reset_on_disk_until_unpaired() {
+    let ctx = egui::Context::default();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], Arc::new(|| {}));
+    let pc = &mut hosts.list[0];
+    let id = pc.id;
+    pc.card_art.begin(7, "v1", true);
+    let texture = ctx.load_texture(
+        "card",
+        egui::ColorImage::filled([16, 9], egui::Color32::WHITE),
+        Default::default(),
+    );
+    pc.card_art.land(7, Some(texture), None);
+    hosts.renderer_changed();
+    assert!(matches!(
+        hosts.list[0].card_art.art.get(&7),
+        Some(Art::Dropped)
+    ));
+    hosts.forget_pairing(id);
+    assert!(!hosts.list[0].card_art.awaits(7, "v1"));
+}
+
+#[test]
+fn wide_card_and_stage_do_not_start_concurrent_loads_of_the_same_version() {
+    let (store, dir) = art_store("wide-shared");
+    let ctx = egui::Context::default();
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    hosts.set_identity(test_client_identity());
+    let id = hosts.list[0].id;
+    for app in [1, 2] {
+        let path = store.art_path("uid", app, "hero-v1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, png_of([128, 72], [80, 120, 200])).unwrap();
+        let ask = |hosts: &mut Hosts, card| {
+            if card {
+                hosts.request_card_art(id, app, "v1", &store);
+            } else {
+                hosts.request_hero_art(id, app, "v1", &store);
+            }
+        };
+        ask(&mut hosts, app == 1);
+        ask(&mut hosts, app != 1);
+        let pc = &hosts.list[0];
+        assert_ne!(
+            pc.card_art.art.contains_key(&app),
+            pc.hero_art.contains_key(&app)
+        );
+        woken.recv_timeout(Duration::from_secs(10)).unwrap();
+        hosts.drain(&ctx);
+        ask(&mut hosts, app != 1);
+        woken.recv_timeout(Duration::from_secs(10)).unwrap();
+        hosts.drain(&ctx);
+        let pc = &hosts.list[0];
+        assert!(matches!(pc.card_art.art.get(&app), Some(Art::Ready(_))));
+        assert!(matches!(pc.hero_art.get(&app), Some(Art::Ready(_))));
+    }
     end_pass(&ctx);
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -29,7 +29,7 @@ Nightjar picks a profile when you start a stream. Ethernet uses the active profi
 
 Select a PC to open its library, pair it or wake it. Use the options button or long-press for **PC settings…**. [Home](console.md#home) gathers games from paired PCs. A running game appears first in its PC's library. See [app navigation](controls.md#app-navigation) for shortcuts.
 
-On Android or desktop, open [Work](console.md#games-and-work) on a compatible PC to use approved apps on a private desktop. Pairing alone gives no access. On the PC, set up **Work** and grant this device access under **Device access**. To stream the Windows desktop already in use, choose **Games → Desktop**.
+On Android or desktop, open [Second desktop](console.md#games-and-work) on a compatible PC to use approved apps on a private desktop. Pairing alone gives no access. On the PC, set up **Second desktop** and grant this device access under **Device access**. To stream the Windows desktop already in use, choose **Games → Desktop**.
 
 ## During a stream
 

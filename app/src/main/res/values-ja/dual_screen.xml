@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">2台目の画面に送信する映像の解像度です。</string>
     <string name="resolution_screen2_native">2 つ目の画面の本来のサイズ</string>
     <string name="dual_screen_unavailable">2 つ目の画面を開けませんでした。</string>
+    <string name="title_checkbox_darken_second_screen">使わない 2 つ目の画面を暗くする</string>
+    <string name="summary_checkbox_darken_second_screen">片方の画面でストリームしている間、使っていない内蔵画面を黒く表示します（OLED では暗いままになります）。黒い画面をタップすると元に戻ります。画面が外されたとき、アプリがバックグラウンドに移ったとき、ストリームが終了したときにもすぐに解除されます。デュアルスクリーンモード中は使用されません。</string>
+    <string name="dark_second_screen_restore">タップしてこの画面を再表示</string>
 </resources>

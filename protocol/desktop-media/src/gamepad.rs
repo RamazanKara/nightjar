@@ -26,6 +26,7 @@ mod arbitration;
 mod arrival;
 mod audio;
 mod controls;
+pub(crate) mod local_outputs;
 pub(crate) mod pad;
 mod players;
 mod protocol;
@@ -120,6 +121,12 @@ pub(crate) struct WheelCapture {
 #[derive(Default)]
 pub struct Gamepads {
     pub pads: Vec<Pad>,
+    /// Devices made by the host here. Never feed an output back into its own stream.
+    local_outputs: Vec<SDL_JoystickID>,
+    filter_outputs: bool,
+    launcher_target: Option<(std::net::SocketAddr, bool)>,
+    #[cfg(windows)]
+    output_checks: local_outputs::Checks,
     pub swap_face_buttons: bool,
     pub motion: bool,
     /// iPhone and iPad: the device's own gyro stands in for player one's ("Use device motion
@@ -818,7 +825,7 @@ impl Gamepads {
     /// Opens a newly attached gamepad and logs it. One that SDL cannot open, or one past the
     /// [`MAX_PADS`] the host takes, is logged and left out, and the caller tells the user.
     pub fn added(&mut self, id: SDL_JoystickID) -> Result<(), NotOpened> {
-        if self.pads.iter().any(|p| p.id == id) {
+        if self.pads.iter().any(|p| p.id == id) || self.skip_output(id) {
             return Ok(());
         }
         // SAFETY: read-only SDL query by joystick instance id before opening.
@@ -906,6 +913,11 @@ impl Gamepads {
                 id.0
             );
             return Err(NotOpened::Failed(error));
+        }
+        if !steam_virtual && self.skip_serial(id, handle) {
+            // SAFETY: this new reference has not been handed to a Pad.
+            unsafe { SDL_CloseGamepad(handle) };
+            return Ok(());
         }
         let sdl_name = unsafe {
             let name = SDL_GetGamepadName(handle);
@@ -1012,6 +1024,9 @@ impl Gamepads {
     ) -> Option<u8> {
         #[cfg(target_os = "macos")]
         self.apple_puck.held.retain(|held| *held != id);
+        self.local_outputs.retain(|held| *held != id);
+        #[cfg(windows)]
+        self.output_checks.forget(id);
         self.paused.retain(|(paused, _)| *paused != id);
         self.opened_at.retain(|(opened, _)| *opened != id);
         self.bt_audio_failed.retain(|failed| *failed != id);

@@ -141,6 +141,8 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
     String stableId;
     /** The UUID a start from the PC's app list knows {@link #model}'s game by, or "": a native library entry has none. */
     String listedUuid = "";
+    /** The native library install id whose entry in the PC's app list has no UUID, or "". */
+    String listedWithoutUuidFor = "";
     /** The PC's app list says that this page is of its desktop, which has no game to quit. */
     boolean listedDesktop;
     /** {@link #model}'s entry in the PC's app list, read with it off the UI thread, or null: its library has the game or no list does. */
@@ -690,6 +692,8 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         GameDetailModel next = modelOf(snapshot, computer, online, nativeHost, control);
         com.limelight.nativeapi.CachedAppListSource appList = new com.limelight.nativeapi.CachedAppListSource(getCacheDir());
         String listed = next.source == null ? "" : appList.uuidOf(computer, next.source.installId, next.appId);
+        String noUuid = next.source != null && next.source.installId != null && !next.source.installId.isEmpty()
+                && listed.isEmpty() ? next.source.installId : "";
         boolean desktop = next.source != null && appList.isDesktop(computer, next.source.installId);
         NvApp inList = next.source == null
                 ? GameShortcut.listed(this, computer, shortcutApp(next)) : null;
@@ -702,6 +706,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             model = next;
             similarHost = snapshot.host(hostUuid);
             listedUuid = listed;
+            listedWithoutUuidFor = noUuid;
             listedDesktop = desktop;
             listedApp = inList;
             com.limelight.preferences.AppStreamSettings.adoptIdOnly(this, hostUuid, listed, next.appId);

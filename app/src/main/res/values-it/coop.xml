@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Unisciti al co-op</string>
-    <string name="host_menu_coop_note">Prendi un posto giocatore libero</string>
+    <string name="host_menu_coop_note">Il primo dispositivo che entra in partita è il giocatore 1.</string>
     <string name="coop_title">Co-op su %1$s</string>
     <string name="coop_loading">Richiesta delle sessioni co-op a %1$s…</string>
     <string name="coop_none">Nessuna sessione co-op è in corso. Avvia «&lt;gioco&gt; (Co-op)» dalla libreria e gli altri dispositivi potranno unirsi qui.</string>
@@ -27,7 +27,6 @@
         <item quantity="other">%d posti liberi</item>
     </plurals>
     <string name="coop_cannot_join">Al momento questo dispositivo non può unirsi a questa sessione.</string>
-    <string name="coop_return">Torna al tuo posto</string>
     <string name="coop_return_note">Giocatore %1$d</string>
     <string name="coop_refresh">Controlla di nuovo</string>
     <string name="coop_joining">Accesso a %1$s…</string>

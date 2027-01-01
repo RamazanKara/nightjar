@@ -32,6 +32,6 @@
     <string name="home_view_order_descending">降序</string>
     <string name="home_view_sort_host_order">电脑中的顺序</string>
     <string name="home_games">游戏</string>
-    <string name="home_work">工作</string>
+    <string name="home_work">第二个桌面</string>
     <string name="home_workspaces">工作区</string>
 </resources>

@@ -566,6 +566,15 @@ impl<'a> App<'a> {
                         .load_wide_art(self.art_frame, &uuid, app, &version);
                 }
             }
+            Command::RequestCardArt { host, app, version } => {
+                let uuid = self.uuid_of(host);
+                if let (Some(uuid), Some(h)) = (uuid, self.model.get_mut(host))
+                    && let Some(version) = h.card_art.begin(app, &version, false)
+                {
+                    self.hosts
+                        .load_card_art(self.art_frame, &uuid, app, &version);
+                }
+            }
             Command::SaveSettings => {
                 self.save_settings();
                 self.rooted.settings_saved(&self.launcher.settings);

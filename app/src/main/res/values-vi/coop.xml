@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Tham gia co-op</string>
-    <string name="host_menu_coop_note">Nhận một chỗ người chơi còn trống</string>
+    <string name="host_menu_coop_note">Thiết bị tham gia đầu tiên là người chơi 1.</string>
     <string name="coop_title">Co-op trên %1$s</string>
     <string name="coop_loading">Đang hỏi %1$s về các phiên co-op…</string>
     <string name="coop_none">Không có phiên co-op nào đang chạy. Hãy khởi động “&lt;trò chơi&gt; (Co-op)” từ thư viện, rồi các thiết bị khác có thể tham gia tại đây.</string>
@@ -25,7 +25,6 @@
         <item quantity="other">%d chỗ trống</item>
     </plurals>
     <string name="coop_cannot_join">Thiết bị này hiện không thể tham gia phiên này.</string>
-    <string name="coop_return">Trở về chỗ của bạn</string>
     <string name="coop_return_note">Người chơi %1$d</string>
     <string name="coop_refresh">Kiểm tra lại</string>
     <string name="coop_joining">Đang tham gia %1$s…</string>

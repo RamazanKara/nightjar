@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Приєднатися до кооперативу</string>
-    <string name="host_menu_coop_note">Зайняти вільне місце гравця</string>
+    <string name="host_menu_coop_note">Пристрій, який приєднається першим, стане гравцем 1.</string>
     <string name="coop_title">Кооператив на %1$s</string>
     <string name="coop_loading">Запит кооперативних сеансів у %1$s…</string>
     <string name="coop_none">Зараз немає кооперативних сеансів. Запустіть «&lt;гра&gt; (Co-op)» з бібліотеки, і інші пристрої зможуть приєднатися тут.</string>
@@ -28,7 +28,6 @@
         <item quantity="other">%d вільного місця</item>
     </plurals>
     <string name="coop_cannot_join">Цей пристрій зараз не може приєднатися до цього сеансу.</string>
-    <string name="coop_return">Повернутися на своє місце</string>
     <string name="coop_return_note">Гравець %1$d</string>
     <string name="coop_refresh">Перевірити знову</string>
     <string name="coop_joining">Приєднання до %1$s…</string>

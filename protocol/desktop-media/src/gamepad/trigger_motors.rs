@@ -261,7 +261,7 @@ fn sdl_leaves_out(driver: u8, kind: SDL_GamepadType, steam_virtual: bool) -> boo
 
 /// The XInput player in the path SDL gives such a controller.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn player_in(path: &str) -> Option<u32> {
+pub(super) fn player_in(path: &str) -> Option<u32> {
     path.strip_prefix("XInput#")?.parse().ok()
 }
 

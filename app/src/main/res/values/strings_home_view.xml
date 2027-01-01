@@ -37,6 +37,6 @@
     <string name="home_view_order_ascending">Ascending</string>
     <string name="home_view_order_descending">Descending</string>
     <string name="home_games">Games</string>
-    <string name="home_work">Work</string>
+    <string name="home_work">Second desktop</string>
     <string name="home_workspaces">Workspaces</string>
 </resources>

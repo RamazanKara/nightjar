@@ -245,6 +245,10 @@ impl SplitScreen {
         (self.both_play() && self.panel == Some(self.current.other())).then_some(&self.other_pads)
     }
 
+    pub(super) fn other_controllers(&self) -> &Gamepads {
+        &self.other_pads
+    }
+
     /// Whether the other side's player holds a controller as it is.
     pub(crate) fn others_in_hand(&self) -> bool {
         self.other_pads.in_hand()
@@ -357,12 +361,12 @@ fn side_settings(
 /// The controllers a reconnect tells its PC of: `pads`, or the other side's set where that is the
 /// side that connects.
 pub(crate) fn connecting_pads<'a>(
-    split: Option<&'a SplitScreen>,
-    pads: &'a Gamepads,
-) -> &'a Gamepads {
+    split: Option<&'a mut SplitScreen>,
+    pads: &'a mut Gamepads,
+) -> &'a mut Gamepads {
     split
         .filter(|s| s.introduced && s.starting == Some(s.current.other()))
-        .map_or(pads, |s| &s.other_pads)
+        .map_or(pads, |s| &mut s.other_pads)
 }
 
 /// A gamepad event's controller, for the events that name one.
@@ -3096,8 +3100,11 @@ mod tests {
     /// those of the side that has just begun.
     #[test]
     fn a_reconnect_tells_its_pc_of_the_controllers_of_its_own_side() {
-        let pads = Gamepads::default();
-        let own = |split: &SplitScreen| std::ptr::eq(connecting_pads(Some(split), &pads), &pads);
+        let mut pads = Gamepads::default();
+        let mut own = |split: Option<&mut SplitScreen>| {
+            let addr = std::ptr::from_ref(&pads);
+            std::ptr::eq(connecting_pads(split, &mut pads), addr)
+        };
         let mut split = split(false, true);
         split.current = Side::Second;
         for (starting, presenting_side_connects) in [
@@ -3106,13 +3113,17 @@ mod tests {
             (None, true),
         ] {
             split.starting = starting;
-            assert_eq!(own(&split), presenting_side_connects, "{starting:?}");
+            assert_eq!(
+                own(Some(&mut split)),
+                presenting_side_connects,
+                "{starting:?}"
+            );
         }
-        assert!(std::ptr::eq(connecting_pads(None, &pads), &pads));
+        assert!(own(None));
         // Before both have played, every controller is in the one set.
         split.introduced = false;
         split.starting = Some(Side::First);
-        assert!(own(&split));
+        assert!(own(Some(&mut split)));
     }
 
     /// Whoever takes split screen down elsewhere forgets the other side's controllers, which then
