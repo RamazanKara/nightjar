@@ -4306,8 +4306,14 @@ public final class WorkHostState {
                         ? text("ws_err_timeout", "The PC did not answer in time.")
                         : text("native_error_unreachable", "Cannot reach the PC.");
             case TLS:
-            case UNAVAILABLE:
                 return text("native_error_unreachable", "Cannot reach the PC.");
+            case UNAVAILABLE: {
+                String msg = error.getMessage();
+                if (msg == null || msg.isEmpty() || msg.startsWith("The Rust library ")) {
+                    return text("native_error_unreachable", "Cannot reach the PC.");
+                }
+                return msg;
+            }
             case API: {
                 String known = codeForKnownMessage(error.getMessage());
                 if (!known.isEmpty()) {
