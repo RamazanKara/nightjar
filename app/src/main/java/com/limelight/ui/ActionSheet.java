@@ -104,6 +104,13 @@ public final class ActionSheet extends BottomSheetDialog {
         return sheet;
     }
 
+    /** A short menu in the middle of the page, like a game’s other actions. */
+    public static ActionSheet centered(Context context, CharSequence title) {
+        ActionSheet sheet = new ActionSheet(context, title, true);
+        sheet.frame.centered = true;
+        return sheet;
+    }
+
     private ActionSheet(Context context, CharSequence title, boolean panel) {
         super(context);
         this.panel = panel;
@@ -348,6 +355,13 @@ public final class ActionSheet extends BottomSheetDialog {
     public MenuRow addStatusRow(LinearLayout group, CharSequence label, CharSequence value) {
         MenuRow row = new MenuRow(getContext(), label, value);
         group.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    /** A link after a list of choices, with its chevron in the same column as the check. */
+    public MenuRow addPageRow(CharSequence label) {
+        MenuRow row = addStatusRow(content, label, null);
+        claimFirstAction(row);
         return row;
     }
 

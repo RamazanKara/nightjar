@@ -1288,3 +1288,53 @@ fn right_drag_camera_is_opt_in_for_existing_files_and_overrides() {
     layer.clear(&["right_drag_camera"]);
     assert_eq!(layer.apply(&old), old);
 }
+
+#[test]
+fn game_profile_is_local_to_a_pc_and_yields_to_one_start() {
+    use crate::network_types::Kind;
+    let mut pc: HostRecord =
+        serde_json::from_str(r#"{"app_settings":{"uuid:a":{"fps":90}},"settings":{"fps":60}}"#)
+            .unwrap();
+    let mut profiles = Profiles {
+        entries: vec![
+            Profile::new(1, "Desk", Overrides::default()),
+            Profile::new(
+                2,
+                "Couch",
+                serde_json::from_str(r#"{"fps":30,"hdr":true}"#).unwrap(),
+            ),
+        ],
+        automatic: true,
+        wifi: Some(1),
+        ..Default::default()
+    };
+    let choose = |pc: &HostRecord, profiles: &Profiles, once| {
+        profiles
+            .for_game(pc.app_profile("a", 7), once, Kind::Wifi)
+            .map(|p| p.id)
+    };
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    pc.save_app_profile("a", 7, Some(2));
+    let mut pc: HostRecord = serde_json::from_str(&serde_json::to_string(&pc).unwrap()).unwrap();
+    assert_eq!(pc.app_profile("a", 8), Some(2));
+    assert_eq!(pc.app_profile("", 7), Some(2));
+    assert_eq!(pc.app_profile("b", 7), None);
+    assert_eq!(HostRecord::default().app_profile("a", 7), None);
+    assert_eq!(choose(&pc, &profiles, Some(1)), Some(1));
+    profiles.entries[1].name = "Living room".into();
+    let chosen = profiles
+        .for_game(pc.app_profile("a", 7), None, Kind::Wifi)
+        .unwrap();
+    assert_eq!(chosen.name, "Living room");
+    let base = pc.settings(&chosen.apply(&Settings::default()));
+    assert_eq!(base.fps, 60);
+    assert_eq!(pc.app_settings("a", 7).unwrap().apply(&base).fps, 90);
+    profiles.entries.pop();
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    profiles
+        .entries
+        .push(Profile::new(3, "Living room", Overrides::default()));
+    assert_eq!(choose(&pc, &profiles, None), Some(1));
+    pc.save_app_profile("a", 7, None);
+    assert!(!serde_json::to_string(&pc).unwrap().contains("app_profiles"));
+}

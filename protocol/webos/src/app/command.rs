@@ -46,7 +46,11 @@ pub(super) fn start_settings(
     id: i32,
 ) -> Settings {
     let network = launcher.network.kind(&launcher.profiles.home_wifi);
-    let settings = pc.settings(&launcher.profiles.settings(&launcher.settings, network));
+    let profile = launcher
+        .profiles
+        .for_game(pc.app_profile(uuid, id), None, network);
+    let base = profile.map(|p| p.apply(&launcher.settings));
+    let settings = pc.settings(base.as_ref().unwrap_or(&launcher.settings));
     pc.app_settings(uuid, id)
         .map_or_else(|| settings.clone(), |own| own.apply(&settings))
 }
@@ -58,7 +62,9 @@ fn controllers_off(launcher: &Launcher, pc: &HostRecord, uuid: &str, id: i32) ->
     let network = launcher.network.kind(&launcher.profiles.home_wifi);
     let from = ControllersFrom::of_layers(
         !settings.controllers,
-        launcher.profiles.profile(network),
+        launcher
+            .profiles
+            .for_game(pc.app_profile(uuid, id), None, network),
         pc.settings.as_ref(),
         pc.app_settings(uuid, id),
         false,
@@ -620,6 +626,7 @@ impl<'a> App<'a> {
             }
             Command::SaveHostSettings(_)
             | Command::SaveAppSettings(_)
+            | Command::SetGameProfile { .. }
             | Command::SetQuitOnLeave { .. }
             | Command::WakeAddresses { .. } => {
                 self.apply_record_command(command);
@@ -947,6 +954,16 @@ impl<'a> App<'a> {
                     h.record.save_game_maps(&app.uuid, app.id, maps);
                 }
             }
+            Command::SetGameProfile {
+                host,
+                uuid,
+                id,
+                profile,
+            } => {
+                if let Some(h) = self.model.get_mut(host) {
+                    h.record.save_app_profile(&uuid, id, profile);
+                }
+            }
             Command::SetQuitOnLeave {
                 host,
                 uuid,
@@ -1005,11 +1022,23 @@ impl<'a> App<'a> {
         let (kbps, uuid) = (running.bitrate_kbps, running.app_uuid.clone());
         let launcher = &mut self.launcher;
         let network = launcher.network.kind(&launcher.profiles.home_wifi);
+        let game = self
+            .model
+            .get(spec.host)
+            .and_then(|h| h.record.app_profile(&uuid, spec.app));
+        let profile = launcher
+            .profiles
+            .for_game(game, None, network)
+            .map(|p| p.id);
         match keep_start_bitrate(
             kbps,
             (&uuid, spec.app),
             self.model.get_mut(spec.host).map(|h| &mut h.record),
-            launcher.profiles.profile_mut(network),
+            launcher
+                .profiles
+                .entries
+                .iter_mut()
+                .find(|p| Some(p.id) == profile),
             &mut launcher.settings,
         ) {
             StartBitrateLayer::Game | StartBitrateLayer::Pc => self.save_records(),

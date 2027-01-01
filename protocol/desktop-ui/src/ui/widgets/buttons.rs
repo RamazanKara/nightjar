@@ -115,6 +115,7 @@ const COUNT_GAP: f32 = 7.0;
 #[derive(Clone, Copy)]
 pub(crate) struct Face<'a> {
     icon: Option<Icon>,
+    trailing: bool,
     /// As given: translate them first.
     words: &'a str,
     /// A count after the words, in a quieter colour (a filter's games).
@@ -133,6 +134,7 @@ impl<'a> Face<'a> {
     pub(crate) const fn new(icon: Option<Icon>, words: &'a str, tone: Tone, size: Size) -> Self {
         Self {
             icon,
+            trailing: false,
             words,
             count: None,
             tone,
@@ -141,6 +143,12 @@ impl<'a> Face<'a> {
             working: false,
             on_art: false,
         }
+    }
+
+    pub(crate) const fn trailing(mut self) -> Self {
+        self.trailing = true;
+        self.size.pad = 6.;
+        self
     }
 
     pub(crate) const fn said(mut self, said: &'a str) -> Self {
@@ -172,6 +180,14 @@ impl<'a> Face<'a> {
         } else {
             self.size.icon()
         }
+    }
+
+    /// Keep a short default label whole in the space beside Play on a phone.
+    pub(crate) fn fit_label(&mut self, ui: &Ui, width: f32) {
+        let fixed = self.glyph() + ICON_GAP - ICON_INSET;
+        let words = self.width(ui) - 2. * self.size.pad - fixed;
+        let available = width - 2. * self.size.pad.min(10.) - fixed;
+        self.size.font *= (available / words).clamp(0.7, 1.);
     }
 
     /// The width it asks for: a square without words.
@@ -371,7 +387,14 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
             ICON_INSET
         };
         let at = Rect::from_center_size(
-            Pos2::new(x - inset + glyph / 2.0, rect.center().y),
+            Pos2::new(
+                if face.trailing {
+                    x + content - glyph / 2.
+                } else {
+                    x - inset + glyph / 2.0
+                },
+                rect.center().y,
+            ),
             Vec2::splat(glyph),
         );
         if face.working {
@@ -379,7 +402,9 @@ fn paint_button(ui: &Ui, slot: Rect, response: &Response, face: Face<'_>, enable
         } else if let Some(icon) = face.icon {
             shapes.extend(icons::shapes(icon, at, ink));
         }
-        x += icon_w;
+        if !face.trailing {
+            x += icon_w;
+        }
     }
     let mut line = |galley: Arc<egui::Galley>, ink: Color32| {
         let at = Pos2::new(x, rect.center().y - galley.size().y / 2.0);

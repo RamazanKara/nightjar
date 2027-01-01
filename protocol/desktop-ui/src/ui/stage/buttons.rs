@@ -21,7 +21,7 @@ pub(in crate::ui) struct Fit {
     pub rest: Vec<f32>,
     /// The first of them that goes in a row of its own under Play, if they take one.
     pub under: Option<usize>,
-    /// What is between those in that row.
+    /// Space between buttons in the last (or only) row.
     pub between: f32,
 }
 
@@ -83,7 +83,10 @@ impl Fit {
                 let width = (self.main + row(beside)).max(row(below) - gap - spare(below));
                 vec2(width, 2.0 * height + gap)
             }
-            None => vec2(self.main + row(&self.rest), height),
+            None => vec2(
+                self.main + self.rest.iter().map(|w| w + self.between).sum::<f32>(),
+                height,
+            ),
         }
     }
 }
@@ -174,6 +177,11 @@ impl Placed {
             return (play, (0..count).map(place).collect());
         }
         let main = Rect::from_min_size(room.min, vec2(fit.main, height));
+        let gap = if fit.under.is_none() {
+            fit.between
+        } else {
+            gap
+        };
         let mut next = pos2(main.right() + gap, room.top());
         let place = |(n, &width): (usize, &f32)| {
             if fit.under == Some(n) {

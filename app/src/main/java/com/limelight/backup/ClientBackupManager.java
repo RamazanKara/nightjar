@@ -26,6 +26,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.GamepadStickCalibration;
 import com.limelight.files.FileShareIntents;
+import com.limelight.preferences.AppStreamSettings;
 import com.limelight.ui.PluginStore;
 import com.limelight.preferences.BalancedPacingNotice;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -67,6 +68,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 /**
  * Exports, previews (with per-section diff against current state), and restores Nightjar Android
@@ -776,10 +778,11 @@ public final class ClientBackupManager {
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    /** Keys of a named store that stay on this device: whether its last automatic start came to nothing. */
-    private static Set<String> excludedKeys(String storeName) {
-        if (PluginStore.STORE.equals(storeName)) return Collections.singleton(PluginStore.GUARD);
-        return "open_play".equals(storeName) ? Collections.singleton("armed") : Collections.emptySet();
+    /** Per-device choices and launch guards stay here even when a backup is restored. */
+    private static Predicate<String> excludedKeys(String storeName) {
+        if ("AppStreamSettings".equals(storeName)) return AppStreamSettings::localChoice;
+        if (PluginStore.STORE.equals(storeName)) return PluginStore.GUARD::equals;
+        return "open_play".equals(storeName) ? "armed"::equals : key -> false;
     }
 
     /** Whether a backup's stores say nothing about this one, being older than it. */
@@ -795,7 +798,7 @@ public final class ClientBackupManager {
 
         JSONObject sections = new JSONObject();
         sections.put("defaultPreferences", encodePreferences(
-                PreferenceManager.getDefaultSharedPreferences(context), EXCLUDED_DEFAULT_KEYS));
+                PreferenceManager.getDefaultSharedPreferences(context), EXCLUDED_DEFAULT_KEYS::contains));
 
         JSONObject profileStores = new JSONObject();
         for (String storeName : PROFILE_STORES) {
@@ -810,7 +813,7 @@ public final class ClientBackupManager {
         JSONObject touchStores = new JSONObject();
         for (String storeName : TOUCH_LAYOUT_STORES) {
             JSONObject encoded = encodePreferences(
-                    context.getSharedPreferences(storeName, Context.MODE_PRIVATE), Collections.emptySet());
+                    context.getSharedPreferences(storeName, Context.MODE_PRIVATE), excludedKeys(storeName));
             if (encoded.length() > 0) {
                 touchStores.put(storeName, encoded);
             }
@@ -996,7 +999,7 @@ public final class ClientBackupManager {
         try {
             Map<String, Object> incomingDefaults = decodePreferences(sections.optJSONObject("defaultPreferences"));
             int prefCount = applyPreferenceMap(
-                    PreferenceManager.getDefaultSharedPreferences(context), incomingDefaults, EXCLUDED_DEFAULT_KEYS);
+                    PreferenceManager.getDefaultSharedPreferences(context), incomingDefaults, EXCLUDED_DEFAULT_KEYS::contains);
             // Its Low latency may be the old default, like that of any install from before 8.1.3.
             if (SemVer.isNewer("8.1.3", root.optString("appVersionName"))) BalancedPacingNotice.askAgain(context);
             PreferenceConfiguration.keepPacingOfSettings(context);
@@ -1041,8 +1044,9 @@ public final class ClientBackupManager {
         Map<String, Object> flat = new LinkedHashMap<>();
         for (String storeName : storeNames) {
             SharedPreferences prefs = context.getSharedPreferences(storeName, Context.MODE_PRIVATE);
+            Predicate<String> excluded = excludedKeys(storeName);
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-                if (excludedKeys(storeName).contains(entry.getKey())) {
+                if (excluded.test(entry.getKey())) {
                     continue;
                 }
                 flat.put(storeName + "/" + entry.getKey(), normalizePrefValue(entry.getValue()));
@@ -1121,11 +1125,11 @@ public final class ClientBackupManager {
         return new SectionDiff(incoming.size(), added, changed, unchanged, removed, changedKeys);
     }
 
-    private static JSONObject encodePreferences(SharedPreferences prefs, Set<String> excluded) throws JSONException {
+    private static JSONObject encodePreferences(SharedPreferences prefs, Predicate<String> excluded) throws JSONException {
         JSONObject out = new JSONObject();
         Map<String, ?> all = prefs.getAll();
         for (String key : new TreeSet<>(all.keySet())) {
-            if (excluded.contains(key)) {
+            if (excluded.test(key)) {
                 continue;
             }
             Object val = all.get(key);
@@ -1218,24 +1222,14 @@ public final class ClientBackupManager {
 
     @SuppressWarnings("unchecked")
     private static int applyPreferenceMap(SharedPreferences prefs, Map<String, Object> incoming,
-                                          Set<String> preservedKeys) throws IOException {
-        Map<String, Object> preserved = new HashMap<>();
-        if (!preservedKeys.isEmpty()) {
-            Map<String, ?> existing = prefs.getAll();
-            for (String key : preservedKeys) {
-                if (existing.containsKey(key)) {
-                    preserved.put(key, existing.get(key));
-                }
-            }
-        }
-
+                                          Predicate<String> preservedKeys) throws IOException {
         SharedPreferences.Editor editor = prefs.edit().clear();
-        for (Map.Entry<String, Object> entry : preserved.entrySet()) {
-            putPrefValue(editor, entry.getKey(), entry.getValue());
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (preservedKeys.test(entry.getKey())) putPrefValue(editor, entry.getKey(), entry.getValue());
         }
         int count = 0;
         for (Map.Entry<String, Object> entry : incoming.entrySet()) {
-            if (preservedKeys.contains(entry.getKey())) {
+            if (preservedKeys.test(entry.getKey())) {
                 continue;
             }
             if (putPrefValue(editor, entry.getKey(), entry.getValue())) {

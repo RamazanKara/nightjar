@@ -62,6 +62,9 @@ pub struct HostRecord {
     pub manual: bool,
     pub settings: Option<Overrides>,
     pub app_settings: BTreeMap<String, Overrides>,
+    /// Local named profile IDs for this PC's games. Never exported with the PC.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub app_profiles: BTreeMap<String, u64>,
     /// The PC's own controller remaps under `pc` and its games' under `app_settings`' keys, over
     /// the main ones ([`crate::controller_layers`]).
     /// Share a snapshot with pending launches and reconnects. Only user edits copy the tree.
@@ -189,6 +192,7 @@ impl HostRecord {
         let scopes: BTreeSet<&str> = settings
             .map(|(key, _)| key.as_str())
             .chain(maps.map(|(key, _)| key.as_str()))
+            .chain(self.app_profiles.keys().map(String::as_str))
             .collect();
         let count = |prefix: &str| scopes.iter().filter(|key| key.starts_with(prefix)).count();
         (
@@ -201,6 +205,7 @@ impl HostRecord {
     pub fn clear_own_settings(&mut self) {
         self.settings = None;
         self.app_settings.clear();
+        self.app_profiles.clear();
         self.controller_maps = Arc::default();
     }
 
@@ -272,6 +277,20 @@ impl HostRecord {
             return None;
         }
         self.app_settings.get(&app_key(uuid, id))
+    }
+
+    pub fn app_profile(&self, uuid: &str, id: i32) -> Option<u64> {
+        self.app_profiles.get(&app_key(uuid, id)).copied()
+    }
+
+    pub fn save_app_profile(&mut self, uuid: &str, id: i32, profile: Option<u64>) {
+        for key in app_keys(uuid, id) {
+            if let Some(profile) = profile {
+                self.app_profiles.insert(key, profile);
+            } else {
+                self.app_profiles.remove(&key);
+            }
+        }
     }
 
     pub fn save_app_settings(&mut self, uuid: &str, id: i32, settings: Overrides) {

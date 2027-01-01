@@ -20,6 +20,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.limelight.PcViewLifecycleTest;
 import com.limelight.R;
 import com.limelight.nativeapi.NativeApiFixtures;
+import com.limelight.preferences.HostStreamProfile;
+import com.limelight.preferences.StreamProfiles;
 import com.limelight.ui.PluginSession;
 
 import org.junit.Test;
@@ -623,6 +625,48 @@ public class PluginHomeTest extends PluginHomeCase {
             assertEquals(first, row.getLayoutManager().findViewByPosition(0));
             assertEquals(second, root(home).findFocus());
             assertEquals(named(second), title(home));
+        }
+    }
+
+    @Test public void showcaseGameProfileStaysWithTheGameAndReturnsFocusToPlay() throws Exception {
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+            assertFalse(stage(controller.get()).findViewById(R.id.hero_profile).isShown());
+        }
+        String longName = "Living room, 120 fps";
+        StreamProfiles.create(context, longName, new HostStreamProfile());
+        for (String size : new String[]{"w393dp-h852dp-port", "w750dp-h832dp-port", "w960dp-h540dp-land-television"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                HomeShellTest.Home home = controller.get();
+                androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+                View play = stage(home).findViewById(R.id.hero_play);
+                TextView profile = stage(home).findViewById(R.id.hero_profile);
+                assertTrue(profile.isShown());
+                assertTrue(play.requestFocus());
+                press(home, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+                assertTrue(size, profile.hasFocus());
+                profile.performClick();
+                android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                View menu = sheet.getWindow().getDecorView();
+                assertNotNull(words(menu, home.getString(R.string.profiles_manage)));
+                assertNotNull(words(menu, home.getString(R.string.ui_mode_auto)));
+                words(menu, longName).performClick();
+                lay(home);
+                assertTrue(size, play.isFocused());
+                assertEquals(longName, profile.getText().toString());
+                assertTrue(profile.getContentDescription().toString().contains(longName));
+                Rect a = bounds(home, play), b = bounds(home, profile);
+                assertEquals(size, a.top, b.top, 1);
+                assertEquals(size, a.bottom, b.bottom, 1);
+                assertTrue(size + a + b, a.right < b.left && b.right < bounds(home, stage(home).findViewById(R.id.hero_more)).left);
+                assertEquals(size, a.left, bounds(home, firstCard(home).findViewById(R.id.console_cover_frame)).left, 1);
+                profile.requestFocus();
+                profile.performClick();
+                org.robolectric.shadows.ShadowDialog.getLatestDialog().cancel();
+                lay(home);
+                assertTrue(play.isFocused());
+                assertEquals(longName, profile.getText().toString());
+            }
         }
     }
 

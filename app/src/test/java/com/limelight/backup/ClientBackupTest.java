@@ -18,6 +18,7 @@ import com.limelight.binding.input.pad.PadCustomButton;
 import com.limelight.binding.input.pad.PadLayout;
 import com.limelight.binding.input.pad.PadPictures;
 import com.limelight.binding.input.GamepadStickCalibration;
+import com.limelight.preferences.AppStreamSettings;
 import com.limelight.preferences.PreferenceConfiguration;
 
 import org.json.JSONException;
@@ -63,6 +64,16 @@ public class ClientBackupTest {
     @After
     public void tearDown() {
         clearAllStores();
+    }
+
+    @Test
+    public void gameProfileDoesNotTravelWithGameSettings() throws Exception {
+        AppStreamSettings.chooseProfile(context, "pc", "game", 7, "1");
+        char[] password = "test-backup".toCharArray();
+        String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
+        clearAllStores();
+        manager.restoreEncrypted(backup, password, false);
+        assertNull(AppStreamSettings.profile(context, "pc", "game", null, 7));
     }
 
     @Test

@@ -39,6 +39,39 @@ public class StreamProfilesTest {
     }
 
     @Test
+    public void gameProfileOnlyReplacesTheAutomaticChoice() {
+        String desk = StreamProfiles.create(app, "Desk", values("v2;bitrate=10000"));
+        String couch = StreamProfiles.create(app, "Couch", values("v2;bitrate=30000;refresh=12000"));
+        StreamProfiles.setActive(app, desk);
+        PreferenceConfiguration main = new PreferenceConfiguration();
+        AppStreamSettings.save(app, "pc", "game", 7, values("v2;bitrate=20000"));
+        assertEquals(desk, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "game", 7)).profileId);
+        AppStreamSettings.chooseProfile(app, "pc", "game", 7, couch);
+        assertNull(AppStreamSettings.profile(app, "other", "game", null, 7));
+        assertNull(AppStreamSettings.profile(app, "pc", "other", null, 7));
+        assertEquals(couch, AppStreamSettings.profile(app, "pc", "", "game", 9));
+        StreamProfiles.rename(app, couch, "Living room");
+        StreamLayers.Input in = PreferenceReader.layerInput(app, main, "pc", "game", 7);
+        in.pcValues = "v2;refresh=6000;bitrate=5000";
+        StreamLayers.Result result = StreamLayers.resolve(in);
+        assertEquals("Living room", result.profileName);
+        assertEquals(Integer.valueOf(6000), result.values.refreshRateX100);
+        assertEquals(Integer.valueOf(20000), result.values.bitrate);
+        try {
+            PreferenceReader.pinnedProfile = desk;
+            assertEquals(desk, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "game", 7)).profileId);
+        } finally {
+            PreferenceReader.pinnedProfile = null;
+        }
+        assertEquals(couch, StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "game", 7)).profileId);
+        StreamProfiles.delete(app, couch);
+        StreamProfiles.create(app, "Living room", new HostStreamProfile());
+        result = StreamLayers.resolve(PreferenceReader.layerInput(app, main, "pc", "game", 7));
+        assertEquals(desk, result.profileId);
+        assertTrue(result.problems.isEmpty());
+    }
+
+    @Test
     public void profilesKeepTheirOrderNamesAndValues() {
         String home = StreamProfiles.create(app, " Home 4K120 ", values("v2;res=3840x2160;refresh=12000"));
         String hotel = StreamProfiles.create(app, "Hotel", values("v2;bitrate=10000;pacing=smoothness"));

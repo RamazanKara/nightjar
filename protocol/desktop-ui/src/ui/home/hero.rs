@@ -1,4 +1,4 @@
-//! What Home's stage says of the game at hand, and the two buttons under it.
+//! What Home's stage says of the game at hand, and the buttons under it.
 
 use super::*;
 use crate::ui::pcs::PcAction;
@@ -254,9 +254,15 @@ impl Launcher {
         let Some((game, _)) = self.follow.next.take() else {
             return;
         };
-        let on_stage = ["hero-play", "hero-retry", "hero-options", "hero-cover"]
-            .iter()
-            .any(|id| ctx.memory(|m| m.has_focus(Id::unique(id))));
+        let on_stage = [
+            "hero-play",
+            "hero-profile",
+            "hero-retry",
+            "hero-options",
+            "hero-cover",
+        ]
+        .iter()
+        .any(|id| ctx.memory(|m| m.has_focus(Id::unique(id))));
         if on_stage {
             self.follow.shown = Some(game);
             ctx.request_repaint();
@@ -589,6 +595,28 @@ impl Launcher {
         {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
+        if let Some((app, name)) = self.home_profile(host, state) {
+            let rect = rest.next().expect("the place of the profile");
+            let said = format!("{}, {}", tr("Profiles"), name);
+            let mut face = Face::new(Some(Icon::Down), name, Tone::Quiet, Size::STAGE).trailing();
+            if name == tr("Automatic") {
+                face.fit_label(ui, rect.width());
+            }
+            let face = face.said(&said).on_art(placed.over_art);
+            let response = button_in(ui, rect, Id::unique("hero-profile"), face, true);
+            self.focus_item(&response, "hero-profile", false);
+            if response.clicked() {
+                self.open_menu(
+                    Dialog::GameProfile {
+                        host: host.id,
+                        uuid: app.uuid.clone(),
+                        id: app.id,
+                    },
+                    Anchor::Below(rect),
+                    "hero-play".into(),
+                );
+            }
+        }
         if problem {
             let rect = rest.next().expect("the place of Try again");
             let r = button_in(ui, rect, Id::unique("hero-retry"), retry_face, true);
@@ -616,6 +644,25 @@ impl Launcher {
         }
     }
 
+    /// The same game identity the stream starts with. Until the PC supplies it there is no safe choice to save.
+    fn home_profile<'a, 'b>(
+        &'a self,
+        host: &Host,
+        state: &'b PlayState,
+    ) -> Option<(&'b nightjar_policy::http::App, &'a str)> {
+        if self.profiles.entries.len() < 2 || !self.art_is_page() {
+            return None;
+        }
+        let app = state.classic.as_ref()?;
+        let choice = self
+            .profiles
+            .game_choice(host.record.app_profile(&app.uuid, app.id));
+        Some((
+            app,
+            choice.map_or_else(|| tr("Automatic"), |p| p.name.as_str()),
+        ))
+    }
+
     /// The word of Try again where it and Options have room in one row.
     fn retry_word(ui: &Ui, offer: Offer) -> &'static str {
         let words = tr("Try again");
@@ -638,7 +685,13 @@ impl Launcher {
         problem: bool,
         offer: Offer,
     ) -> (MainAction, Fit) {
-        let (gap, height) = (action_gap(), Size::STAGE.height);
+        let profile = self.home_profile(host, state);
+        let gap = if profile.is_some() && offer.wide {
+            crate::ui::stage::ACTION_GAP
+        } else {
+            action_gap()
+        };
+        let height = Size::STAGE.height;
         let mut rest = vec![height];
         let mut between = gap;
         if problem {
@@ -656,12 +709,28 @@ impl Launcher {
                 },
             );
         }
+        if let Some((_, name)) = profile {
+            let face = Face::new(Some(Icon::Down), name, Tone::Quiet, Size::STAGE);
+            let free = offer.width - rest.iter().map(|w| w + gap).sum::<f32>() - gap;
+            let main = self.main_action(ui, host, game, state, free);
+            // Give up the spare padding of Play before shortening a profile name.
+            let keep = if offer.wide {
+                140.
+            } else {
+                MainAction::least_width(ui, main.label)
+            };
+            rest.insert(0, face.width(ui).min((free - keep).max(height)));
+        }
         let left = offer.width - rest.iter().map(|width| width + gap).sum::<f32>();
         let main = self.main_action(ui, host, game, state, left);
         // A look measures its stage with the buttons, so they may take a second row where a word needs it.
         let under = self.plugins.look.is_some()
             && !offer.round
             && MainAction::least_width(ui, main.label) > left;
+        if under && profile.is_some() {
+            let other = rest[1..].iter().map(|w| w + between).sum::<f32>();
+            rest[0] = (offer.width - other).max(1.);
+        }
         let width = match (under, offer.wide) {
             (true, true) => offer.width,
             (true, false) => main.face().width(ui).min(offer.width),

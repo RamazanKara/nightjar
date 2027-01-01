@@ -101,12 +101,15 @@ fn without_assistants(value: &mut Value) -> bool {
     }
 }
 
-/// No executable settings cross the backup boundary, even in nested layers.
-fn without_client_commands(value: &mut Value) {
+/// Neither executable settings nor a device's game profile choices cross the backup boundary.
+fn without_local_settings(value: &mut Value) {
     super::migrate::strip_client_commands(value);
     match value {
-        Value::Object(fields) => fields.values_mut().for_each(without_client_commands),
-        Value::Array(list) => list.iter_mut().for_each(without_client_commands),
+        Value::Object(fields) => {
+            fields.remove("app_profiles");
+            fields.values_mut().for_each(without_local_settings);
+        }
+        Value::Array(list) => list.iter_mut().for_each(without_local_settings),
         _ => {}
     }
 }
@@ -216,7 +219,7 @@ pub fn collect(
     let mut files = Map::new();
     for name in FILES {
         if let Some(mut value) = read(dir, name)? {
-            without_client_commands(&mut value);
+            without_local_settings(&mut value);
             if !usable(name, &value) {
                 return Err(std::io::Error::other(format!("{name}: damaged")));
             }
@@ -252,7 +255,7 @@ impl Contents {
         // Only names this list has: a file name in a backup never says where to write.
         files.retain(|name, _| FILES.contains(&name.as_str()));
         for (_, value) in &mut files {
-            without_client_commands(value);
+            without_local_settings(value);
         }
         if files.is_empty() || !files.iter().all(|(name, value)| usable(name, value)) {
             return Err(ContentsError::Damaged);
@@ -396,7 +399,7 @@ fn replace(
     files.retain(|name, _| name == IDENTITY || FILES.contains(&name.as_str()));
     for (name, value) in &mut files {
         if *name != IDENTITY {
-            without_client_commands(value);
+            without_local_settings(value);
         }
     }
     keep_local_settings(dir, &mut files);
@@ -959,6 +962,25 @@ mod tests {
         for name in ["pin_lock.json", "open_play.json"] {
             assert!(!FILES.contains(&name));
         }
+    }
+
+    #[test]
+    fn game_profile_choices_never_travel_with_hosts() {
+        let old = Folder::new("game-profile");
+        old.put(HOSTS, r#"[{"unique_id":"A","name":"Den","app_profiles":{"id:7":2},"app_settings":{"id:7":{"fps":90}}}]"#);
+        let plain = collect(&old.0, false, "9", 1).unwrap();
+        assert!(!String::from_utf8_lossy(&plain).contains("app_profiles"));
+        let mut forged: Value = serde_json::from_slice(&plain).unwrap();
+        forged["sections"]["desktopFiles"][HOSTS][0]["app_profiles"] =
+            serde_json::json!({"id:7":9});
+        let new = Folder::new("game-profile-in");
+        Contents::parse(&serde_json::to_vec(&forged).unwrap(), |_| true)
+            .unwrap()
+            .stage(&new.0, false)
+            .unwrap();
+        assert!(apply_pending(&new.0).unwrap());
+        assert!(new.json(HOSTS)[0].get("app_profiles").is_none());
+        assert_eq!(new.json(HOSTS)[0]["app_settings"]["id:7"]["fps"], 90);
     }
 
     #[test]

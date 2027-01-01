@@ -9,6 +9,10 @@ import android.view.View;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.preferences.AppStreamSettings;
+import com.limelight.preferences.StreamProfiles;
+import com.limelight.preferences.StreamProfilesActivity;
+import com.limelight.ui.ActionSheet;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.InputSource;
 
@@ -40,6 +44,8 @@ final class HomeStage {
     private final Function<String, ComputerDetails> hosts;
     private final StagePicture picture;
     private final MaterialButton more;
+    private final MaterialButton profile;
+    private ActionSheet choices;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<String>> genres = new HashMap<>();
     private final Map<String, String> summaries = new HashMap<>();
@@ -57,6 +63,13 @@ final class HomeStage {
         this.hosts = hosts;
         picture = new StagePicture(view, covers, hosts);
         picture.setArtwork(AppTheme.isHomeArtworkEnabled(context));
+        profile = view.plugin != null && view.plugin.foot
+                ? view.addAction(R.id.hero_profile, R.drawable.ic_glass_down, null, null) : null;
+        if (profile != null) {
+            profile.setVisibility(View.GONE);
+            profile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            profile.setOnFocusChangeListener((v, focused) -> listener.onHeroFocus(focused ? profile.getText() : null));
+        }
         more = view.addAction(R.id.hero_more, R.drawable.ic_glass_more, null, context.getString(R.string.console_hint_options));
         more.setOnClickListener(v -> openMenu());
         View.OnKeyListener menu = (v, keyCode, event) -> {
@@ -96,13 +109,63 @@ final class HomeStage {
         ComputerDetails pc = hosts.apply(card.hostUuid);
         HomeHero.bindAction(view.play(), listener, card, pc, OfflineLook.allAway(card.hostUuids, hosts));
         if (view.play().isFocused()) listener.onHeroFocus(view.play().getText());
+        if (profile != null) bindProfile(card);
         more.setVisibility(card.notAdded() ? View.GONE : View.VISIBLE);
         more.setContentDescription(context.getString(R.string.library_more_for, card.title));
         if (settled) picture.show(StagePicture.Subject.of(card), animate);
         loadGenres(card);
     }
 
+    private void bindProfile(HomeModel.GameCard card) {
+        StreamProfiles.Snapshot profiles = StreamProfiles.saved(context);
+        boolean show = profiles.names.size() > 1 && !card.notAdded();
+        profile.setVisibility(show ? View.VISIBLE : View.GONE);
+        view.play().setNextFocusRightId(show ? R.id.hero_profile : View.NO_ID);
+        if (!show) return;
+        String uuid = card.source == null ? null : card.source.appUuid;
+        String stable = card.source == null ? null : card.source.stableId();
+        String id = AppStreamSettings.profile(context, card.hostUuid, uuid, stable, card.appId);
+        String current = profiles.exists(id) ? id : null;
+        String automatic = context.getString(R.string.ui_mode_auto);
+        String name = current == null ? automatic : profiles.name(current);
+        view.setActionWord(profile, name, context.getString(R.string.profiles_subtitle) + ", " + name);
+        String key = android.text.TextUtils.isEmpty(uuid) ? stable : uuid;
+        profile.setOnClickListener(v -> {
+            if (choices != null) return;
+            ActionSheet sheet = ActionSheet.centered(context, context.getString(R.string.profiles_subtitle));
+            choices = sheet;
+            addProfile(sheet, card, key, null, automatic, current == null);
+            for (Map.Entry<String, String> entry : profiles.names.entrySet()) {
+                addProfile(sheet, card, key, entry.getKey(), entry.getValue(), entry.getKey().equals(current));
+            }
+            sheet.addPageRow(context.getString(R.string.profiles_manage)).setOnClickListener(row -> {
+                sheet.dismiss();
+                context.startActivity(new android.content.Intent(context, StreamProfilesActivity.class));
+            });
+            sheet.setOnDismissListener(d -> {
+                choices = null;
+                if (!destroyed && !view.isInTouchMode()) view.play().requestFocus();
+            });
+            sheet.show();
+        });
+    }
+
+    private void addProfile(ActionSheet sheet, HomeModel.GameCard card, String uuid, String id, String label, boolean chosen) {
+        MaterialButton row = sheet.addChoice(label, null, chosen);
+        row.setMaxLines(Integer.MAX_VALUE);
+        if (chosen) sheet.setFirstAction(row);
+        row.setOnClickListener(v -> {
+            AppStreamSettings.chooseProfile(context, card.hostUuid, uuid, card.appId, id);
+            if (game == card) bindProfile(card);
+            sheet.dismiss();
+        });
+    }
+
     void show(HomeModel.HostCard card, boolean animate) {
+        if (profile != null) {
+            profile.setVisibility(View.GONE);
+            view.play().setNextFocusRightId(View.NO_ID);
+        }
         game = null;
         host = card;
         updateVisibility();
@@ -261,6 +324,7 @@ final class HomeStage {
 
     void destroy() {
         destroyed = true;
+        if (choices != null) choices.dismiss();
         picture.destroy();
         main.removeCallbacksAndMessages(null);
         if (factsReader != null) factsReader.shutdownNow();

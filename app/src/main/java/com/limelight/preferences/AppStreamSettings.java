@@ -51,6 +51,26 @@ public final class AppStreamSettings {
         return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
+    /** Kept beside a game's overrides, never inside the values sent to another device. */
+    private static final String PROFILE = "profile/";
+
+    public static boolean localChoice(String key) {
+        return key.startsWith(PROFILE);
+    }
+
+    public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId) {
+        if (pcUuid == null) return null;
+        SharedPreferences prefs = prefs(context);
+        String key = storedKey(prefs, PROFILE + pcUuid, appUuid, stableId, appId);
+        return key == null ? null : prefs.getString(key, null);
+    }
+
+    public static void chooseProfile(Context context, String pcUuid, String uuid, int id, String profile) {
+        SharedPreferences.Editor editor = prefs(context).edit();
+        for (String key : keys(PROFILE + pcUuid, uuid, id)) editor.putString(key, profile);
+        editor.apply();
+    }
+
     /** The stored values, unread, or null when the game has none. */
     public static String raw(Context context, String pcUuid, String appUuid, int appId) {
         return raw(context, pcUuid, appUuid, null, appId);
@@ -93,7 +113,7 @@ public final class AppStreamSettings {
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             String key = entry.getKey();
             Object val = entry.getValue();
-            if (!(val instanceof String)) continue;
+            if (localChoice(key) || !(val instanceof String)) continue;
             if (prefix != null && !key.startsWith(prefix)) continue;
             HostStreamProfile profile = HostStreamProfile.deserializeLenient((String) val);
             if (!profile.clearVideoCrashFields()) continue;
@@ -151,7 +171,7 @@ public final class AppStreamSettings {
         SharedPreferences prefs = prefs(context);
         SharedPreferences.Editor editor = prefs.edit();
         for (String key : prefs.getAll().keySet()) {
-            if (key.startsWith(pcUuid + "/")) editor.remove(key);
+            if (key.startsWith(pcUuid + "/") || key.startsWith(PROFILE + pcUuid + "/")) editor.remove(key);
         }
         editor.apply();
     }

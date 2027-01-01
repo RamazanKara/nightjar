@@ -143,6 +143,7 @@ final class ActionSheetLayoutViews {
         private Runnable onOutsideTap;
         private boolean pressedOutside;
         private android.view.View anchor;
+        boolean centered;
         private int columns = 1;
         private androidx.core.graphics.Insets safe = androidx.core.graphics.Insets.NONE;
         private android.graphics.Rect half;
@@ -236,7 +237,7 @@ final class ActionSheetLayoutViews {
                 params.setMargins(at[0], at[1], 0, margin);
             } else {
                 params.width = panelWidth(width, height, margin, density);
-                params.gravity = width > height ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.CENTER;
+                params.gravity = !centered && width > height ? Gravity.END | Gravity.CENTER_VERTICAL : Gravity.CENTER;
                 params.setMargins(margin, margin, margin, margin);
             }
             super.onMeasure(widthSpec, heightSpec);

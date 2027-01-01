@@ -401,7 +401,7 @@ impl Launcher {
         // Under a line at the foot are the destinations.
         let docked = frame::dock(ui.ctx()) > 0.0;
         let on_stage = !docked
-            && ["hero-play", "hero-retry", "hero-options"]
+            && ["hero-play", "hero-profile", "hero-retry", "hero-options"]
                 .iter()
                 .any(|id| ui.memory(|m| m.has_focus(Id::unique(id))));
         if (on_stage || std::mem::take(&mut self.leaves_card))

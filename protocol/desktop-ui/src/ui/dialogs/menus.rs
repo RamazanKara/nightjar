@@ -771,13 +771,13 @@ pub(in crate::ui) struct ChoiceSearch<'a> {
     pub first: bool,
 }
 
-/// A row's choices as the PC sheet lists the PCs: each on a line, a mark on the one chosen. `width` is
-/// at the least what it takes; a new list has the focus on the chosen line. With `search` a field over
+/// A row's choices as the PC sheet lists the PCs. Without a fixed width, fit the names and wrap
+/// long ones. A new list has the focus on the chosen line. With `search` a field over
 /// the lines narrows them; what is chosen is always the place in `choices`.
 pub(in crate::ui) fn choice_sheet(
     ctx: &egui::Context,
     anchor: Anchor,
-    width: f32,
+    width: Option<f32>,
     choices: &[SheetChoice],
     opened: bool,
     mut search: Option<ChoiceSearch<'_>>,
@@ -785,6 +785,10 @@ pub(in crate::ui) fn choice_sheet(
     let screen = ctx.content_rect();
     let mut outcome = MenuOutcome::Open;
     let dismissed = menu_shell(ctx, "choices", anchor, |ui, id| {
+        let fit_names = width.is_none();
+        let width = width.unwrap_or_else(|| {
+            sheet_width(ui, choices.iter().map(|(name, ..)| (name.as_str(), "")))
+        });
         ui.set_width(width.min(screen.width() - 32.0));
         ui.spacing_mut().item_spacing.y = ROW_GAP;
         // The shell remembers the last list's height, which may have been a shorter one.
@@ -827,7 +831,9 @@ pub(in crate::ui) fn choice_sheet(
             let rows: Vec<Response> = found
                 .iter()
                 .map(|n| &choices[*n])
-                .map(|(words, icon, chosen)| sheet_row(ui, words, *icon, *chosen, typing))
+                .map(|(words, icon, chosen)| {
+                    sheet_row(ui, words, *icon, *chosen, typing, fit_names)
+                })
                 .collect();
             let lost = !typing && !rows.iter().any(Response::has_focus);
             let asked = ui.input(|i| {
@@ -866,8 +872,31 @@ pub(in crate::ui) fn choice_sheet(
 }
 
 /// `typing`: the focus is in the search over the lines, and a pointer that only passes leaves it there.
-fn sheet_row(ui: &mut Ui, words: &str, icon: Option<Icon>, chosen: bool, typing: bool) -> Response {
-    let size = vec2(ui.available_width(), design_tokens::SIZE_TOUCH_MIN);
+fn sheet_row(
+    ui: &mut Ui,
+    words: &str,
+    icon: Option<Icon>,
+    chosen: bool,
+    typing: bool,
+    wrap: bool,
+) -> Response {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        words.to_owned(),
+        semibold(text::CONTROL),
+        *ON_SURFACE,
+    );
+    let room =
+        ui.available_width() - PC_ROW_MARK - if icon.is_some() { ROW_WORDS } else { ROW_PAD };
+    if wrap {
+        job.wrap.max_width = room.max(1.);
+    } else {
+        job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(1.0));
+    }
+    let line = ui.painter().layout_job(job);
+    let size = vec2(
+        ui.available_width(),
+        design_tokens::SIZE_TOUCH_MIN.max(line.size().y + ROW_PAD),
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let (lit, pressed) = if typing {
         (response.hovered(), response.is_pointer_button_down_on())
@@ -888,14 +917,6 @@ fn sheet_row(ui: &mut Ui, words: &str, icon: Option<Icon>, chosen: bool, typing:
         icons::paint(ui.painter(), icon, at, *ON_SURFACE_VARIANT);
         left = rect.left() + ROW_WORDS;
     }
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        words.to_owned(),
-        semibold(text::CONTROL),
-        *ON_SURFACE,
-    );
-    let room = rect.right() - PC_ROW_MARK - left;
-    job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(1.0));
-    let line = ui.painter().layout_job(job);
     let y = rect.center().y - line.size().y / 2.0;
     ui.painter().galley(pos2(left, y), line, *ON_SURFACE);
     if chosen {

@@ -129,4 +129,5 @@
     <string name="profiles_external">Profil pour écran externe (HDMI)</string>
     <string name="profiles_external_summary">Les nouveaux flux utilisent ce profil tant que l’écran est branché. Débranchez-le pour revenir au profil précédent.</string>
     <string name="profiles_row_uses">Le profil %1$s utilise %2$s à la place. Modifiez-le dans Profils.</string>
+    <string name="profiles_manage">Gérer les profils</string>
 </resources>

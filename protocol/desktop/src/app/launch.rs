@@ -1178,6 +1178,7 @@ impl App {
             self.split.as_ref(),
             host_id,
             &self.launcher.profiles,
+            host.record.app_profile(&app.uuid, app.id),
             self.launcher
                 .network
                 .kind(&self.launcher.profiles.home_wifi),
@@ -1206,11 +1207,7 @@ impl App {
         }
         let mut controllers_from = ControllersFrom::of_layers(
             !settings.controllers,
-            self.launcher.profiles.profile(
-                self.launcher
-                    .network
-                    .kind(&self.launcher.profiles.home_wifi),
-            ),
+            profile,
             host.record.settings.as_ref(),
             host.record.app_settings(&app.uuid, app.id),
             cli_options.is_some_and(|options| options.multi_controller.is_some()),
@@ -1218,14 +1215,7 @@ impl App {
         let hdr_auto = hdr_is_auto(
             &settings,
             [
-                self.launcher
-                    .profiles
-                    .profile(
-                        self.launcher
-                            .network
-                            .kind(&self.launcher.profiles.home_wifi),
-                    )
-                    .map(|profile| &profile.settings),
+                profile.map(|p| &p.settings),
                 host.record.settings.as_ref(),
                 host.record.app_settings(&app.uuid, app.id),
             ],
@@ -1954,6 +1944,7 @@ pub(crate) fn join_running_target(
     if running_uuid.is_none()
         && let Some(uuid) = cli_app.filter(|candidate| {
             host.record.app_settings(candidate, app_id).is_some()
+                || host.record.app_profile(candidate, app_id).is_some()
                 || host.record.game_maps(candidate, app_id).is_some()
         })
     {

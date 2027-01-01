@@ -199,7 +199,8 @@ public final class StreamProfiles {
         return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
-    static Snapshot saved(Context context) {
+    /** The stored list, without resolving the external display for a launch. */
+    public static Snapshot saved(Context context) {
         return Snapshot.from(prefs(context).getAll());
     }
 

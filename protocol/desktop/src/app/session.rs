@@ -489,9 +489,17 @@ impl App {
         let notices = notices.join("\n");
         let network = &self.launcher.network;
         let profiles = &self.launcher.profiles;
-        let selected = profiles.selected(network.kind(&profiles.home_wifi));
+        let game_profile = profiles.game_choice(
+            streaming
+                .plan
+                .record
+                .app_profile(&streaming.app().uuid, streaming.app().id),
+        );
+        let selected = game_profile
+            .map(|p| p.id)
+            .or_else(|| profiles.selected(network.kind(&profiles.home_wifi)));
         let warning = if network.error.is_some()
-            && (profiles.automatic || profiles.mobile_limit_kbps > 0)
+            && (profiles.automatic && game_profile.is_none() || profiles.mobile_limit_kbps > 0)
         {
             Some(tr(
                 "Network details unavailable; automatic profiles and the mobile data limit could not be applied.",
@@ -501,6 +509,7 @@ impl App {
                 "This profile is missing, so Nightjar uses your defaults and custom PC and game settings.",
             ))
         } else if profiles.automatic
+            && game_profile.is_none()
             && profiles.home.is_some()
             && !profiles.home_wifi.is_empty()
             && network.wifi
@@ -1835,10 +1844,13 @@ impl App {
             }
         }
         if let Some(kbps) = streaming.take_start_bitrate() {
-            let network = self
-                .launcher
-                .network
-                .kind(&self.launcher.profiles.home_wifi);
+            let profile = streaming.plan.profile_id.and_then(|id| {
+                self.launcher
+                    .profiles
+                    .entries
+                    .iter_mut()
+                    .find(|p| p.id == id)
+            });
             let app = streaming.app();
             let saved = match config::keep_start_bitrate(
                 kbps,
@@ -1846,7 +1858,7 @@ impl App {
                 self.hosts
                     .get_mut(streaming.host_id)
                     .map(|host| &mut host.record),
-                self.launcher.profiles.profile_mut(network),
+                profile,
                 &mut self.launcher.settings,
             ) {
                 config::StartBitrateLayer::Game | config::StartBitrateLayer::Pc => {

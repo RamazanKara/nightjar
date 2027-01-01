@@ -375,6 +375,39 @@ impl Launcher {
                     None => close = true,
                 }
             }
+            Dialog::GameProfile { host, uuid, id } => {
+                let current = view
+                    .hosts
+                    .get(*host)
+                    .and_then(|h| h.record.app_profile(uuid, *id));
+                let current = self.profiles.game_choice(current).map(|p| p.id);
+                let mut rows = vec![(tr("Automatic").to_owned(), None, current.is_none())];
+                rows.extend(
+                    self.profiles
+                        .entries
+                        .iter()
+                        .map(|p| (p.name.clone(), None, Some(p.id) == current)),
+                );
+                rows.push((tr("Manage profiles").to_owned(), None, false));
+                let outcome = choice_sheet(ctx, self.menu_anchor, None, &rows, focus_first, None);
+                focused = true;
+                close = outcome != MenuOutcome::Open;
+                if let MenuOutcome::Chosen(n) = outcome {
+                    if n + 1 == rows.len() {
+                        self.open(Screen::Profiles);
+                    } else {
+                        let profile = n.checked_sub(1).map(|i| self.profiles.entries[i].id);
+                        if profile != current {
+                            commands.push(Command::SetGameProfile {
+                                host: *host,
+                                uuid: uuid.clone(),
+                                id: *id,
+                                profile,
+                            });
+                        }
+                    }
+                }
+            }
             Dialog::MonitorMenu { host, game, play } => {
                 let (id, game, play) = (*host, *game, *play);
                 // None once the PC is gone, or down to one monitor.

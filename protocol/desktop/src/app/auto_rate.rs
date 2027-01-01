@@ -166,9 +166,15 @@ impl App {
             None
         };
         let profiles = &self.launcher.profiles;
+        let own = game
+            .as_ref()
+            .and_then(|app| host.record.app_profile(&app.uuid, app.id));
+        let base = profiles
+            .for_game(own, None, net.kind(&profiles.home_wifi))
+            .map(|p| p.apply(&self.launcher.settings));
         let mut settings = host
             .record
-            .settings(&profiles.settings(&self.launcher.settings, net.kind(&profiles.home_wifi)));
+            .settings(base.as_ref().unwrap_or(&self.launcher.settings));
         if let Some(game) = game
             && let Some(own) = host.record.app_settings(&game.uuid, game.id)
         {

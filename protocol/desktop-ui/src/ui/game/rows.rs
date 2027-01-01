@@ -258,17 +258,29 @@ impl Launcher {
         rows
     }
 
-    /// What a stream of `app` starts with now: the network's profile, then the PC's own settings and
+    fn stream_profile(
+        &self,
+        host: &Host,
+        app: Option<&nightjar_policy::http::App>,
+    ) -> Option<&crate::config::Profile> {
+        let own = app.and_then(|a| host.record.app_profile(&a.uuid, a.id));
+        self.profiles
+            .for_game(own, None, self.network.kind(&self.profiles.home_wifi))
+    }
+
+    /// What a stream of `app` starts with now: its profile, then the PC's own settings and
     /// the game's.
     pub(super) fn stream_settings(
         &self,
         host: &Host,
         app: Option<&nightjar_policy::http::App>,
     ) -> crate::config::Settings {
-        let kind = self.network.kind(&self.profiles.home_wifi);
+        let base = self
+            .stream_profile(host, app)
+            .map(|p| p.apply(&self.settings));
         let settings = host
             .record
-            .settings(&self.profiles.settings(&self.settings, kind));
+            .settings(base.as_ref().unwrap_or(&self.settings));
         match app.and_then(|a| host.record.app_settings(&a.uuid, a.id)) {
             Some(own) => own.apply(&settings),
             None => settings,
@@ -292,19 +304,12 @@ impl Launcher {
                 &settings.emulated_controller,
             ));
         }
-        if let Some(profile) = self
-            .profiles
-            .selected(kind)
-            .and_then(|id| self.profiles.entries.iter().find(|p| p.id == id))
-        {
+        let profile = self.stream_profile(host, classic);
+        if let Some(profile) = profile {
             summary.push_str(" \u{b7} ");
             summary.push_str(&profile.name);
         }
-        for from in summary_sources(
-            self.profiles.profile(kind),
-            host.record.settings.as_ref(),
-            own,
-        ) {
+        for from in summary_sources(profile, host.record.settings.as_ref(), own) {
             summary.push_str(" \u{b7} ");
             summary.push_str(&from);
         }
@@ -323,7 +328,7 @@ impl Launcher {
             || remapped(host.record.pc_maps())
         {
             Some(tr("Uses settings for this PC"))
-        } else if self.profiles.profile(kind).is_none() {
+        } else if profile.is_none() {
             Some(tr("Use default"))
         } else {
             // The profile name and individual sources are already in the summary.
@@ -350,7 +355,6 @@ impl Launcher {
             let layer = if remapped(host.record.game_maps(&app.uuid, app.id)) {
                 Layer::Game
             } else {
-                let profile = self.profiles.profile(kind);
                 match crate::ui::settings::controller_source(
                     profile,
                     host.record.settings.as_ref(),

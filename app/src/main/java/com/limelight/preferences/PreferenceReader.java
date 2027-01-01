@@ -43,8 +43,16 @@ final class PreferenceReader {
     private static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
                                                  String appUuid, String stableId, int appId, String startProfile) {
         StreamLayers.Input input = new StreamLayers.Input();
-        input.profiles = startProfile == null ? StreamProfiles.load(context).pinned(pinnedProfile)
-                : StreamProfiles.saved(context).forStream(startProfile);
+        if (startProfile != null) {
+            input.profiles = StreamProfiles.saved(context).forStream(startProfile);
+        } else {
+            StreamProfiles.Snapshot profiles = StreamProfiles.load(context);
+            String choice = pinnedProfile;
+            if (choice == null && profiles.names.size() > 1) {
+                choice = AppStreamSettings.profile(context, hostUuid, appUuid, stableId, appId);
+            }
+            input.profiles = profiles.pinned(choice);
+        }
         input.pcValues = HostStreamProfile.raw(context, hostUuid);
         input.gameValues = AppStreamSettings.raw(context, hostUuid, appUuid, stableId, appId);
         input.mobileLimitKbps = main.mobileBitrateLimit;

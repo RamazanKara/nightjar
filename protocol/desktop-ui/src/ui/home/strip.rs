@@ -230,10 +230,17 @@ impl Launcher {
             }
         } else if matches!(
             focused.as_str(),
-            "hero-play" | "hero-retry" | "hero-options"
+            "hero-play" | "hero-profile" | "hero-retry" | "hero-options"
         ) {
             match arrow {
-                Key::ArrowRight if focused == "hero-play" => {
+                Key::ArrowRight
+                    if focused == "hero-play"
+                        && ui.ctx().read_response(Id::unique("hero-profile")).is_some() =>
+                {
+                    Some("hero-profile".into())
+                }
+                Key::ArrowLeft if focused == "hero-profile" => Some("hero-play".into()),
+                Key::ArrowRight if focused == "hero-play" || focused == "hero-profile" => {
                     let retry = ui.ctx().read_response(Id::unique("hero-retry"));
                     Some(
                         if retry.is_some() {

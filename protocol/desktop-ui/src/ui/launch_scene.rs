@@ -410,6 +410,13 @@ impl Launcher {
             if own(host.record.settings.as_ref()) || remapped(host.record.pc_maps()) {
                 return self.open_host_settings(host.id, host);
             }
+            if let Some(profile) = self
+                .profiles
+                .game_choice(game.and_then(|g| host.record.app_profile(&g.uuid, g.id)))
+            {
+                commands.push(Command::ProfileSettings(profile.id));
+                return;
+            }
         }
         match self.active_profile().map(|profile| profile.id) {
             Some(profile) => commands.push(Command::ProfileSettings(profile)),

@@ -326,14 +326,14 @@ pub(crate) fn launch_profile<'a>(
     split: Option<&SplitScreen>,
     host_id: u64,
     profiles: &'a config::Profiles,
+    game: Option<u64>,
     network: crate::network::Kind,
 ) -> Option<&'a config::Profile> {
     let own = split
         .and_then(|split| split.starting.map(|side| split.side(side)))
         .filter(|side| side.host == host_id)
         .and_then(|side| side.profile);
-    let id = own.or_else(|| profiles.selected(network))?;
-    profiles.entries.iter().find(|p| p.id == id)
+    profiles.for_game(game, own, network)
 }
 
 /// The controllers a reconnect tells its PC of: `pads`, or the other side's set where that is the
@@ -684,15 +684,6 @@ impl App {
         Ok(())
     }
 
-    /// A profile's settings: the main settings with it applied.
-    fn split_profile_settings(&self, profile: Option<u64>) -> config::Settings {
-        let profiles = &self.launcher.profiles;
-        match profile.and_then(|id| profiles.entries.iter().find(|p| p.id == id)) {
-            Some(p) => p.apply(&self.launcher.settings),
-            None => self.launcher.settings.clone(),
-        }
-    }
-
     fn start_split_side(&mut self, side: Side) {
         let Some(split) = self.split.as_mut() else {
             return;
@@ -964,21 +955,21 @@ impl App {
         let split = self.split.as_ref()?;
         let setup = split.side(side);
         let host = self.hosts.get(setup.host)?;
-        let base = if setup.profile.is_some() {
-            self.split_profile_settings(setup.profile)
-        } else {
-            self.launcher.profiles.settings(
-                &self.launcher.settings,
-                self.launcher
-                    .network
-                    .kind(&self.launcher.profiles.home_wifi),
-            )
-        };
-        let mut settings = host.record.settings(&base);
         let app = match &host.apps {
             Apps::Loaded(apps) => apps.iter().find(|a| a.id == setup.app),
             _ => None,
         };
+        let game = app.and_then(|a| host.record.app_profile(&a.uuid, a.id));
+        let profiles = &self.launcher.profiles;
+        let profile = profiles.for_game(
+            game,
+            setup.profile,
+            self.launcher.network.kind(&profiles.home_wifi),
+        );
+        let base = profile.map(|p| p.apply(&self.launcher.settings));
+        let mut settings = host
+            .record
+            .settings(base.as_ref().unwrap_or(&self.launcher.settings));
         if let Some(overrides) = app.and_then(|a| host.record.app_settings(&a.uuid, a.id)) {
             settings = overrides.apply(&settings);
         }
@@ -2847,7 +2838,7 @@ mod tests {
         let mut split = split(false, true);
         split.starting = Some(Side::Second);
         split.setup.sides[1].profile = Some(22);
-        let selected = launch_profile(Some(&split), 2, &profiles, Kind::Other).unwrap();
+        let selected = launch_profile(Some(&split), 2, &profiles, Some(11), Kind::Other).unwrap();
         assert_eq!(selected.id, 22);
         let mut plan = launch_plan(selected.apply(&main));
         plan.host_id = 2;
@@ -2870,9 +2861,11 @@ mod tests {
 
         // A missing side profile must never redirect Turn off to the active one.
         profiles.entries.truncate(1);
-        assert!(launch_profile(Some(&split), 2, &profiles, Kind::Other).is_none());
+        assert!(launch_profile(Some(&split), 2, &profiles, Some(11), Kind::Other).is_none());
         assert_eq!(
-            launch_profile(None, 2, &profiles, Kind::Other).unwrap().id,
+            launch_profile(None, 2, &profiles, Some(11), Kind::Other)
+                .unwrap()
+                .id,
             11
         );
         assert_eq!(

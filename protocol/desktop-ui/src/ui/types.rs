@@ -78,6 +78,12 @@ pub enum Command {
         host: u64,
         monitor: Option<String>,
     },
+    SetGameProfile {
+        host: u64,
+        uuid: String,
+        id: i32,
+        profile: Option<u64>,
+    },
     SetQuitOnLeave {
         host: u64,
         uuid: String,
@@ -780,6 +786,12 @@ pub enum Dialog {
     /// The PCs, from the top bar's capsule with two or more: `current` is the one it shows.
     PcSheet {
         current: u64,
+    },
+    /// The stream profile beside Play on Home.
+    GameProfile {
+        host: u64,
+        uuid: String,
+        id: i32,
     },
     /// A game's actions: its page, favourites, its settings, starting it.
     GameMenu {

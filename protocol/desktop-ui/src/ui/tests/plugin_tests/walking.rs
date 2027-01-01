@@ -624,3 +624,64 @@ fn showcase_reuses_the_projection_when_walking_two_thousand_games() {
     rest(&mut f);
     assert_ne!(f.l.strip_projection(), original);
 }
+
+#[test]
+fn showcase_game_profile_starts_at_play_and_returns_there() {
+    use crate::config::{Overrides, Profile};
+    for (form, size) in [
+        ("phone", [393., 852.]),
+        ("tablet", [750., 832.]),
+        ("desktop", [1280., 800.]),
+        ("tv", [960., 540.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "en", false);
+        f.l.profiles.entries = vec![Profile::new(1, "Couch", Overrides::default())];
+        f.settle();
+        assert!(part(&f, "hero-profile").is_none());
+        let before = part(&f, "hero-play").unwrap();
+        f.l.profiles.entries.push(Profile::new(
+            2,
+            "Living room, 120 fps",
+            Overrides::default(),
+        ));
+        f.settle();
+        let play = part(&f, "hero-play").unwrap();
+        let button = part(&f, "hero-profile").unwrap();
+        let options = part(&f, "hero-options").unwrap();
+        assert_eq!(play.y_range(), button.y_range());
+        assert_eq!(before.left(), play.left());
+        assert!(
+            play.right() < button.left() && button.right() < options.left(),
+            "{form} {play:?} {button:?} {options:?}"
+        );
+        focus(&mut f, "hero-play");
+        pad_press(&mut f, Key::ArrowRight);
+        assert_eq!(at(&f), "hero-profile");
+        pad_press(&mut f, Key::Enter);
+        assert!(matches!(f.l.dialog, Dialog::GameProfile { .. }));
+        assert!(f.drawn.iter().any(|s| s == "Living room, 120 fps"));
+        assert!(f.drawn.iter().any(|s| s == "Manage profiles"));
+        let commands = f.press(Key::Escape);
+        assert!(
+            !commands
+                .iter()
+                .any(|c| matches!(c, Command::SetGameProfile { .. }))
+        );
+        assert_eq!(at(&f), "hero-play");
+        f.click_at(button.center(), egui::PointerButton::Primary);
+        f.settle();
+        f.press(Key::ArrowDown);
+        let commands = f.press(Key::Enter);
+        assert!(
+            commands.iter().any(|c| matches!(
+                c,
+                Command::SetGameProfile {
+                    profile: Some(1),
+                    ..
+                }
+            )),
+            "{form}"
+        );
+        assert_eq!(at(&f), "hero-play");
+    }
+}

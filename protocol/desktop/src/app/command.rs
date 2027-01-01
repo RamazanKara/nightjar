@@ -241,6 +241,17 @@ impl App {
                     self.save_hosts();
                 }
             }
+            Command::SetGameProfile {
+                host,
+                uuid,
+                id,
+                profile,
+            } => {
+                if let Some(h) = self.hosts.get_mut(host) {
+                    h.record.save_app_profile(&uuid, id, profile);
+                    self.save_hosts();
+                }
+            }
             Command::SetQuitOnLeave {
                 host,
                 uuid,

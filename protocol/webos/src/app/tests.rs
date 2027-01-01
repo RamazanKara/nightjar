@@ -255,6 +255,39 @@ fn the_start_goes_on_to_home_once_a_library_is_there() {
     );
 }
 
+#[test]
+fn game_profile_changes_only_its_own_stream() {
+    use super::command::start_settings;
+    use super::{Display, Launcher};
+    use nightjar_desktop_config::config::{HostRecord, Profile};
+    let display = Display {
+        width: 1920,
+        height: 1080,
+        refresh_hz: 60.,
+        refresh_reported: true,
+    };
+    let mut launcher = Launcher::new(
+        Settings::default(),
+        Default::default(),
+        Default::default(),
+        display,
+    );
+    let at = |fps: u32| serde_json::from_value(serde_json::json!({"fps":fps})).unwrap();
+    launcher.profiles.entries = vec![
+        Profile::new(1, "Desk", at(60)),
+        Profile::new(2, "TV", at(120)),
+    ];
+    launcher.profiles.active = Some(1);
+    let mut pc = HostRecord::default();
+    pc.save_app_profile("game", 7, Some(2));
+    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 120);
+    assert_eq!(start_settings(&launcher, &pc, "other", 7).fps, 60);
+    pc.settings = Some(at(90));
+    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 90);
+    pc.save_app_settings("game", 7, at(30));
+    assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 30);
+}
+
 /// The overlay and the hidden warnings chosen for one PC hold for its streams, not only the main
 /// settings'.
 #[test]

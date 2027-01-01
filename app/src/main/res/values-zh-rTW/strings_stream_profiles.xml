@@ -127,4 +127,5 @@
     <string name="profiles_external">外接顯示器設定檔 (HDMI)</string>
     <string name="profiles_external_summary">連接外接顯示器時，新啟動的串流會使用此設定檔。拔除後會恢復原本的設定檔。</string>
     <string name="profiles_row_uses">設定檔 %1$s 改用 %2$s。可在「設定檔」中變更。</string>
+    <string name="profiles_manage">管理設定檔</string>
 </resources>
