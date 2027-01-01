@@ -815,7 +815,7 @@ fn showcase_game_profile_focus_round_trip() {
 #[test]
 fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
     use crate::config::{Overrides, Profile};
-    for lose_pc in [false, true] {
+    for (lose_pc, empty) in [(false, false), (true, false), (true, true)] {
         let mut f = keys("tv", [960., 540.], "showcase", "en", false);
         f.l.profiles.entries = vec![
             Profile::new(1, "A", Overrides::default()),
@@ -841,12 +841,23 @@ fn showcase_game_profile_menu_survives_a_row_but_not_its_pc_or_last_choice() {
             let Dialog::GameProfile { host, .. } = f.l.dialog else {
                 panic!("no menu")
             };
-            f.hosts.list.retain(|h| h.id != host);
+            let i = f.hosts.list.iter().position(|h| h.id == host).unwrap();
+            let removed = f.hosts.list.remove(i);
+            if !empty {
+                // A second PC still offers the game, so Home still has a Play button.
+                f.hosts.list[0].native.library = removed.native.library;
+                f.hosts.list[0].apps = removed.apps;
+            }
         } else {
             f.l.profiles.entries.pop();
         }
         rest(&mut f);
         assert!(matches!(f.l.dialog, Dialog::None));
-        assert_eq!(at(&f), "hero-play");
+        if empty {
+            assert!(part(&f, "hero-play").is_none());
+            assert_eq!(at(&f), "empty-library-refresh");
+        } else {
+            assert_eq!(at(&f), "hero-play");
+        }
     }
 }
