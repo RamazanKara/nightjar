@@ -53,6 +53,7 @@ public class WorkTestBridge implements WorkSessionBridge {
     final List<String[]> transportEvents = new ArrayList<>();
     boolean videoLive;
     boolean inputLive;
+    boolean beginInputResult = true;
     boolean videoWorkspace;
     boolean negotiationInFlight;
     boolean lastKeyframeFlag;
@@ -422,7 +423,7 @@ public class WorkTestBridge implements WorkSessionBridge {
     public boolean beginInput(long surfaceId, long incarnation) {
         calls.add("beginInput");
         inputBegins.add(surfaceId + ":" + incarnation);
-        return true;
+        return beginInputResult;
     }
 
     @Override
@@ -546,6 +547,7 @@ public class WorkTestBridge implements WorkSessionBridge {
 
     @Override
     public void releaseInput() {
+        inputLive = false;
         releaseInputCount++;
         calls.add("releaseInput");
         if (releaseInputResetsClipboard) {

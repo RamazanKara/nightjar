@@ -100,10 +100,10 @@ public final class WorkToolbar extends LinearLayout {
         releaseButton = WorkStyle.button(context,
                 context.getString(R.string.ws_toolbar_release_input), false);
         releaseButton.setId(View.generateViewId());
-        releaseButton.setContentDescription(
-                context.getString(R.string.ws_toolbar_release_input_desc));
         releaseButton.setOnClickListener(v -> {
-            state.releaseLocalInput();
+            WorkSessionController controller = WorkSessionController.forState(state);
+            if (controller != null) controller.toggleLocalInput();
+            else state.releaseLocalInput();
             render();
         });
         compactRow.addView(releaseButton);
@@ -398,6 +398,8 @@ public final class WorkToolbar extends LinearLayout {
         audienceIndicator.setVisibility(!state.isSharing() && state.audienceCount() > 0 ? View.VISIBLE : View.GONE);
         releaseButton.setText(context.getString(state.isInputReleased()
                 ? R.string.ws_toolbar_input_released : R.string.ws_toolbar_release_input));
+        releaseButton.setContentDescription(context.getString(state.isInputReleased()
+                ? R.string.ws_toolbar_agent_take_over : R.string.ws_toolbar_release_input_desc));
         boolean canContinue = state.hasAttachment() ? state.canReleaseControl() : state.grants().control;
         boolean ending = state.isEnding();
         continueButton.setVisibility(canContinue && !actionsInHead && !ending ? View.VISIBLE : View.GONE);

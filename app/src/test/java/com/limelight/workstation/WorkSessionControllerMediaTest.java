@@ -7,10 +7,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.app.Application;
 import android.graphics.SurfaceTexture;
+import android.os.Looper;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -29,6 +31,7 @@ import com.limelight.nativeapi.NativeApiException;
 import com.limelight.nativeapi.NativeApiFixtures;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.jni.Json;
+import com.limelight.ui.ScreenShots;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -780,6 +783,120 @@ public class WorkSessionControllerMediaTest {
         event.recycle();
     }
 
+    private void confirmInput(Fixture fixture) {
+        bridge.inputLive = true;
+        bridge.transportEvents.add(new String[]{"bound", "input"});
+        fixture.controller.pollLive();
+    }
+
+    private Fixture stillDesktop() {
+        Fixture fixture = createController();
+        attach(fixture);
+        bridge.surfaces = List.of(new WorkSessionBridge.Surface(7, 1,
+                WorkSessionBridge.SurfaceKind.DISPLAY, 0, 7, 1280, 720, true, true));
+        bridge.videoLive = true;
+        confirmInput(fixture);
+        return fixture;
+    }
+
+    private static void pressRemoteButton(Activity screen, int source) {
+        // Android delivers an unhandled gamepad A as D-pad Center outside the Activity.
+        int flags = source == InputDevice.SOURCE_GAMEPAD ? KeyEvent.FLAG_FALLBACK : 0;
+        KeyEvent down = new KeyEvent(1, 1, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
+                0, 0, 0, 0, flags, source);
+        assertTrue(screen.dispatchKeyEvent(down));
+        screen.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void toolbarTakesInputBackOnAStillDesktopOnlyWhenThePcAgrees() {
+        try (var screen = Robolectric.buildActivity(WorkSurfaceHostTest.TestScreen.class).setup()) {
+            Fixture fixture = stillDesktop();
+            WorkHostState state = fixture.controller.state();
+            WorkToolbar toolbar = new WorkToolbar(screen.get(), state, () -> { });
+            state.addListener(changed -> toolbar.render());
+            screen.get().setContentView(toolbar);
+            ScreenShots.fit(screen.get(), 1920, 1080);
+            Button button = toolbar.releaseInputButton();
+            assertTrue(button.requestFocus());
+            pressRemoteButton(screen.get(), InputDevice.SOURCE_DPAD);
+            assertEquals("Input released", button.getText().toString());
+            assertEquals("Take over", button.getContentDescription().toString());
+            bridge.negotiationInFlight = true;
+            pressRemoteButton(screen.get(), InputDevice.SOURCE_DPAD);
+            assertTrue(bridge.inputBegins.isEmpty());
+            // The input request made before release finishes after this press.
+            bridge.negotiationInFlight = false;
+            bridge.transportEvents.add(new String[]{"stopped", "input"});
+            fixture.controller.pollLive();
+            assertEquals(List.of("7:1"), bridge.inputBegins);
+            assertEquals("Input released", button.getText().toString());
+            assertEquals("Local input released.", state.lastMessage());
+            assertTrue(fixture.controller.inputRouter().isInputReleased());
+
+            bridge.transportEvents.add(new String[]{"refused", "input"});
+            fixture.controller.pollLive();
+            assertEquals("Input released", button.getText().toString());
+            assertEquals(List.of("7:1"), bridge.inputBegins);
+            pressRemoteButton(screen.get(), InputDevice.SOURCE_GAMEPAD);
+            assertEquals(List.of("7:1", "7:1"), bridge.inputBegins);
+            bridge.transportEvents.add(new String[]{"bound", "input"});
+            fixture.controller.pollLive();
+            assertEquals("Input released", button.getText().toString());
+            bridge.inputLive = true;
+            fixture.controller.pollLive();
+            assertEquals("Release input", button.getText().toString());
+            assertFalse(fixture.controller.inputRouter().isInputReleased());
+            assertNull(state.lastMessage());
+            fixture.controller.release();
+        }
+    }
+
+    @Test public void failedBeginOrFocusLossLeavesControlReleasedUntilAnotherRequest() {
+        Fixture fixture = stillDesktop();
+        WorkSessionController controller = fixture.controller;
+        controller.releaseLocalInput();
+        bridge.beginInputResult = false;
+        controller.requestLocalInput();
+        bridge.beginInputResult = true;
+        controller.pollLive();
+        assertTrue(controller.state().isInputReleased());
+        assertEquals(List.of("7:1"), bridge.inputBegins);
+
+        controller.requestLocalInput();
+        assertEquals(List.of("7:1", "7:1"), bridge.inputBegins);
+        controller.onFocusLost();
+        confirmInput(fixture);
+        controller.onFocusGained();
+        assertTrue(controller.state().isInputReleased());
+        assertTrue(controller.inputRouter().isInputReleased());
+        controller.release();
+    }
+
+    private static void pressInputShortcut(WorkInputRouter router) {
+        int modifiers = KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON | KeyEvent.META_SHIFT_ON;
+        for (int repeat = 0; repeat <= 1; repeat++) {
+            assertTrue(router.handleKeyEvent(new KeyEvent(1, 2, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_R, repeat, modifiers), true));
+        }
+        assertTrue(router.handleKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_R), true));
+    }
+
+    @Test public void keyboardShortcutTogglesOncePerPressWithoutSendingR() {
+        Fixture fixture = stillDesktop();
+        WorkInputRouter router = fixture.controller.inputRouter();
+        pressInputShortcut(router);
+        assertTrue(router.isInputReleased());
+        assertTrue(bridge.inputBegins.isEmpty());
+        pressInputShortcut(router);
+        assertEquals(List.of("7:1"), bridge.inputBegins);
+        assertTrue(router.isInputReleased());
+        confirmInput(fixture);
+        assertFalse(router.isInputReleased());
+        assertTrue(bridge.keys.isEmpty());
+        fixture.controller.release();
+    }
+
     @Test public void onlyATapOnThePictureTakesBackManuallyReleasedInput() {
         try (var screen = Robolectric.buildActivity(WorkSurfaceHostTest.TestScreen.class).setup()) {
             Fixture fixture = createController();
@@ -805,6 +922,10 @@ public class WorkSessionControllerMediaTest {
 
             finger(host, MotionEvent.ACTION_DOWN, 500, 500);
             finger(host, MotionEvent.ACTION_UP, 500, 500);
+            assertEquals(List.of("7:1"), bridge.inputBegins);
+            assertTrue(fixture.controller.state().isInputReleased());
+            assertTrue(fixture.controller.inputRouter().isInputReleased());
+            confirmInput(fixture);
             assertFalse(fixture.controller.state().isInputReleased());
             assertFalse(fixture.controller.inputRouter().isInputReleased());
             assertNull(fixture.controller.state().lastMessage());

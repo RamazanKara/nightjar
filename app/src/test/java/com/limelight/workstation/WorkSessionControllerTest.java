@@ -1803,7 +1803,7 @@ public class WorkSessionControllerTest {
                 assertEquals(revision, state.revision());
             }
         }
-        // The native emergency release drops queued video, sound and the proof of the last frame.
+        // The native emergency release drops queued video and stops sound and clipboard.
         assertEquals(beforeRefusal, afterRefusal);
         assertEquals(1, standard.attachCount);
         assertEquals(0, standard.detachCount);

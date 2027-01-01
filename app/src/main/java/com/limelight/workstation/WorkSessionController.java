@@ -60,7 +60,7 @@ import java.util.function.Supplier;
  * or refreshing the destination only reads status; it never starts a session or a stream and
  * never falls back to GameStream.
  */
-public final class WorkSessionController implements WorkHostState.Listener {
+public final class WorkSessionController implements WorkHostState.Listener, WorkInputRouter.Listener {
     /** UI callbacks used by the controller to keep the Work destination truthful. */
     public interface Host {
         /** Binds or clears the live Work state on the destination view. */
@@ -201,6 +201,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
     private boolean videoBound;
     private volatile boolean videoHostStopped;
     private boolean inputRequested;
+    @Nullable private WorkHostState.AttachmentIdentity pendingInputRestore;
     private boolean playbackRequested;
     private boolean clipboardRequested;
     private boolean lastClipboardRead;
@@ -641,15 +642,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 WorkSessionController.this.cancelFileTransfer(transferId);
             }
         });
-        this.inputRouter = new WorkInputRouter(bridge, () -> {
-            if (!handlingFocusLoss) {
-                manualInputReleased = true;
-                releasedByFocusLoss = false;
-                focusRegainedWhilePaused = false;
-            }
-            if (!state.isInputReleased()) state.releaseLocalInput();
-            onLocalInputReleased();
-        });
+        this.inputRouter = new WorkInputRouter(bridge, this);
         syncShortcutModeFromPreferences();
         this.presentation = context instanceof Activity
                 ? new WorkPresentation((Activity) context) : null;
@@ -872,10 +865,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         boundPrimarySurface = surfaceHost;
         if (surfaceHost == null) return;
         surfaceHost.setInputRouter(inputRouter);
-        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction, () -> {
-            if (!released && !paused && manualInputReleased && bridge.isConnected()
-                    && state.hasLiveControlAttachment()) takeInput();
-        });
+        surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction, this::requestLocalInput);
         surfaceHost.setBlanked(true);
         // Even a steady frame must uncover this new host. setListener also reports any live surface.
         presented = null;
@@ -1265,6 +1255,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (action == null) return;
         final boolean safetyAction = isAgentSafetyAction(action);
         if (safetyAction) {
+            pendingInputRestore = null;
             state.releaseLocalInput();
             inputRouter.releaseHeldInput();
         }
@@ -1726,8 +1717,24 @@ public final class WorkSessionController implements WorkHostState.Listener {
         inputRouter.releaseAll();
     }
 
-    /** Re-enables local input after the user explicitly takes control again. */
+    /** Opening the toolbar menu can itself cause a temporary focus loss. */
+    void toggleLocalInput() {
+        if (manualInputReleased) requestLocalInput();
+        else releaseLocalInput();
+    }
+
+    /** Tap, toolbar and shortcut all wait for the PC to grant input before changing the UI. */
+    @Override public void requestLocalInput() {
+        if (released || paused || !manualInputReleased || !bridge.isConnected()
+                || !state.isInputReleased() || !state.hasLiveControlAttachment()) return;
+        if (bridge.isInputHeldBack() && !bridge.chooseWindow()) return;
+        pendingInputRestore = state.currentAttachmentIdentity();
+        syncLiveMediaGrants();
+    }
+
+    /** Resumes the local router and the other granted services. */
     public void takeInput() {
+        pendingInputRestore = null;
         manualInputReleased = false;
         releasedByFocusLoss = false;
         focusRegainedWhilePaused = false;
@@ -3169,7 +3176,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
         if ((isStopped || isRefused) && "input".equals(service)) {
             // The native session let go of everything on the PC and says when to ask again. What is
-            // held down here stays: releaseInput would end the sound and the picture's proof too.
+            // held down here stays. An emergency release would also stop sound and clipboard.
+            // A stop for a request from before release can arrive while a new one waits its turn.
+            if (inputRequested) pendingInputRestore = null;
             inputRequested = false;
         }
         if ("bound".equals(event) && "microphone".equals(service)) {
@@ -3274,16 +3283,25 @@ public final class WorkSessionController implements WorkHostState.Listener {
             }
         }
 
+        // Beginning input only sends the request. The live route in the snapshot confirms it.
+        if (pendingInputRestore != null) {
+            if (!attached || !inputReleased || noWindow || !state.hasLiveControlAttachment()
+                    || !state.matchesAttachment(pendingInputRestore)) {
+                pendingInputRestore = null;
+            } else if (bridge.isInputLive()) {
+                takeInput();
+                return;
+            }
+        }
         // 2. Focused presented surface input negotiation (BeginInput) — only after rendered frame.
-        if (attached && !noWindow && !inputReleased && state.grants().control
+        if (attached && !noWindow && (!inputReleased || pendingInputRestore != null) && state.grants().control
                 && !bridge.isInputHeldBack() && !inputRequested && !bridge.isInputLive()
                 && !bridge.isNegotiationInFlight()) {
             long[] target = resolvePresentedInputTarget();
             if (target != null) {
                 bridge.focusSurface(target[0], target[1]);
-                if (bridge.beginInput(target[0], target[1])) {
-                    inputRequested = true;
-                }
+                inputRequested = bridge.beginInput(target[0], target[1]);
+                if (!inputRequested && !bridge.isNegotiationInFlight()) pendingInputRestore = null;
             }
         }
 
@@ -3646,7 +3664,14 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (!bridge.copyClipboardText(text)) clipboardBridge.localCopyNotSent();
     }
 
-    private void onLocalInputReleased() {
+    @Override public void onLocalInputReleased() {
+        pendingInputRestore = null;
+        if (!handlingFocusLoss) {
+            manualInputReleased = true;
+            releasedByFocusLoss = false;
+            focusRegainedWhilePaused = false;
+        }
+        if (!state.isInputReleased()) state.releaseLocalInput();
         inputRequested = false;
         playbackRequested = false;
         clipboardRequested = false;
@@ -3691,6 +3716,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
     }
 
     private void stopLiveMedia() {
+        pendingInputRestore = null;
         videoRequested = false;
         videoBound = false;
         videoHostStopped = false;
@@ -3901,7 +3927,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
             reportedRefusal = refusal;
             host.onWorkRefusal(pendingAction == null ? "session" : pendingAction, refusal);
             // Refusing a change of view leaves the current one authorized. Emergency
-            // release would also clear its video queue, sound and last presented frame.
+            // release would also clear its video queue and stop sound and clipboard.
             if (!state.refusedPresentation() || !state.hasAttachment()) inputRouter.releaseHeldInput();
         }
         syncAttachment();
@@ -4359,11 +4385,6 @@ public final class WorkSessionController implements WorkHostState.Listener {
 
     private void syncInputReleased() {
         if (state.isInputReleased() && !inputRouter.isInputReleased()) {
-            if (!handlingFocusLoss) {
-                manualInputReleased = true;
-                releasedByFocusLoss = false;
-                focusRegainedWhilePaused = false;
-            }
             inputRouter.releaseAll();
         } else if (!state.isInputReleased() && inputRouter.isInputReleased()) {
             manualInputReleased = false;

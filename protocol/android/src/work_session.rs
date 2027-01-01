@@ -1722,8 +1722,9 @@ pub fn release_input(handle: i64) -> Result<ReleaseProjection, String> {
             state.last_clipboard_text = None;
             state.last_clipboard_image = None;
             state.clear_audio_queue();
+            // Input stopped, but the same picture is still on screen. An idle desktop may
+            // never send another frame. Blanking or replacing the video clears its confirmation.
             state.clear_video_queue();
-            state.presented_surfaces.clear();
             state.incoming_clipboard = None;
             state.incoming_clipboard_image = None;
             state.incoming_clipboard_files.clear();
@@ -8373,24 +8374,30 @@ mod tests {
             let rwvd1 = build_encrypted_rwvd_idr(generation, window_id, incarnation, &key1, 1, 1);
             transport.send(&rwvd1).unwrap();
 
-            // 2. Client negotiates BeginInput after renderer confirms presentation.
-            let raw = transport.receive().expect("rwbn input");
-            assert_eq!(&raw[..4], b"RWBN");
-            let mut input_ch = transport
-                .respond(|srv, raw, send| -> Result<_, WorkChannelError> {
-                    let verified = srv.receive(&tok1, generation, raw)?;
-                    let (ch, reply) = verified.input([0x22; 16])?;
-                    if !send(&reply) {
-                        return Err(WorkChannelError::Unavailable);
-                    }
-                    Ok(ch)
-                })
-                .expect("input bind");
+            // The desktop sends just one frame. It accepts a key both before and after release.
+            for salt in [0x22, 0x23] {
+                if salt == 0x23 {
+                    let stop = transport.receive().expect("release input");
+                    assert_eq!(&stop[..4], b"RWST");
+                }
+                let raw = transport.receive().expect("rwbn input");
+                assert_eq!(&raw[..4], b"RWBN");
+                let mut input_ch = transport
+                    .respond(|srv, raw, send| -> Result<_, WorkChannelError> {
+                        let verified = srv.receive(&tok1, generation, raw)?;
+                        let (ch, reply) = verified.input([salt; 16])?;
+                        if !send(&reply) {
+                            return Err(WorkChannelError::Unavailable);
+                        }
+                        Ok(ch)
+                    })
+                    .expect("input bind");
 
-            // Receive one authenticated key event over RWIP.
-            let key_raw = transport.receive().expect("rwip key");
-            assert_eq!(&key_raw[..4], b"RWIP");
-            assert!(input_ch.open(&key_raw).is_ok());
+                // Receive one authenticated key event over RWIP.
+                let key_raw = transport.receive().expect("rwip key");
+                assert_eq!(&key_raw[..4], b"RWIP");
+                assert!(input_ch.open(&key_raw).is_ok());
+            }
 
             // 3. Client negotiates Playback audio and Clipboard (with files_read/write).
             let _raw = transport.receive().expect("rwbn playback");
@@ -8609,6 +8616,19 @@ mod tests {
         control_channel(opened.handle, &begin_input_cmd).expect("begin input after render");
         let bound_in = poll_until(opened.handle, "bound");
         assert_eq!(bound_in.service.as_deref(), Some("input"));
+
+        // A still desktop may never send another frame. Binding again must use the one on screen.
+        release_input(opened.handle).unwrap();
+        let released = surface_snapshot(opened.handle).unwrap();
+        assert!(!released.input_live);
+        assert!(released.video_live);
+        assert!(peek_video_frame(opened.handle).unwrap().is_none());
+        control_channel(opened.handle, &begin_input_cmd).expect("resume input on the same frame");
+        assert_eq!(
+            poll_until(opened.handle, "bound").service.as_deref(),
+            Some("input")
+        );
+        assert!(send_key(opened.handle, 0x05, true).unwrap());
 
         // 3. Negotiate playback audio + clipboard with file read/write.
         control_channel(
