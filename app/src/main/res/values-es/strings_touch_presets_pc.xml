@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">Enviar plantillas táctiles al PC</string>
-    <string name="touch_presets_from_pc">Importar plantillas táctiles del PC</string>
-    <string name="touch_presets_none_pc">No hay archivos .njpresets en la carpeta de transferencia del PC.</string>
-</resources>

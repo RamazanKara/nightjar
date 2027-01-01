@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">显示导航键和方向键</string>
     <string name="pc_keyboard_navigation_summary">屏幕电脑键盘上的方向键、Home、End、Page Up、Page Down 和 Delete。关闭后其他按键会变大。</string>
     <string name="pc_keyboard_keys">按键</string>
+
+<string name="keyboard_task_manager">任务管理器</string>
+    <string name="keyboard_switch_window">切换窗口</string>
+    <string name="keyboard_close_window">关闭窗口</string>
+    <string name="keyboard_record_that">录制刚才</string>
+    <string name="keyboard_security_screen">安全屏幕</string>
 </resources>

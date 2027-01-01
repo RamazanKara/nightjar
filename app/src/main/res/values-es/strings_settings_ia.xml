@@ -24,4 +24,41 @@
     <string name="resolution_screen_cutout_portrait">Tamaño de pantalla, vertical, evitando el recorte de la cámara (%1$s)</string>
     <string name="fps_screen">Frecuencia de actualización de la pantalla (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s del tamaño de pantalla (%2$s)</string>
+
+<string name="settings_scope_all">Todos los PC y juegos</string>
+    <string name="settings_scope_title">Ajustes para</string>
+
+<string name="settings_search_results">Resultados de búsqueda</string>
+    <string name="settings_back_to_search">Volver a los resultados</string>
+    <string name="settings_back_to_overview">Volver a los ajustes</string>
+    <string name="settings_search_empty_help">Prueba con un término más corto, como resolución, audio o mando.</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">%d ajuste encontrado</item>
+        <item quantity="many">%d ajustes encontrados</item>
+        <item quantity="other">%d ajustes encontrados</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Los cambios se aplican a este PC cuando los guardes.</string>
+    <string name="settings_profile_unsaved_context">Cambios sin guardar para este PC</string>
+    <string name="settings_profile_reset_message">Usa los valores predeterminados para todos los PC. Guarda para aplicar este cambio a este PC.</string>
+    <string name="settings_profile_display_immediate">El modo de pantalla se guarda por separado en su diálogo.</string>
+    <string name="settings_search_also">También: %1$s</string>
+
+<string name="fps_show_supported">Mostrar solo las tasas de fotogramas compatibles</string>
+    <string name="title_adaptive_quality_setting">Calidad adaptable</string>
+    <string name="summary_adaptive_quality_setting">Reduce la resolución o la frecuencia de fotogramas si hay problemas de red o del dispositivo y las recupera cuando mejora la conexión. Requiere un PC compatible.</string>
+    <string name="settings_category_compatibility">Compatibilidad</string>
+    <string name="theme_high_contrast_note">El contraste alto mantiene la app en negro</string>
+    <string name="title_performance_overlay">Superposición de rendimiento</string>
+    <string name="overlay_off">Desactivada</string>
+    <string name="title_theme">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_system_tv">Sistema (oscuro en una TV)</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_light_tv">Claro (oscuro en una TV)</string>
+
+<string name="settings_more">Más ajustes</string>
+    <string name="settings_more_count">Más ajustes de %1$s (%2$d)</string>
+    <string name="settings_fewer">Menos ajustes de %1$s</string>
 </resources>

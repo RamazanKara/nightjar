@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Your PC couldn’t match this screen’s size, so the picture is scaled to fit. Choose a fixed resolution to keep one size.</string>
-    <string name="resolution_foldable_help">Screen size follows a foldable: when you open or close it during a stream, the picture takes the other screen’s size, and so does the PC’s virtual display if your PC supports it. A fixed resolution keeps one size, also when set for this PC only.</string>
-</resources>

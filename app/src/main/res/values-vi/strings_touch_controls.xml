@@ -42,4 +42,27 @@
     <string name="library_import_controls_title">Điều khiển cho %1$s</string>
     <string name="library_import_controls_replace">Thay thế điều khiển trên màn hình của trò chơi này trên PC này?</string>
     <string name="library_import_controls_error">Không đọc được tệp.</string>
+
+<string name="touch_gyro">Ngắm bằng con quay hồi chuyển</string>
+    <string name="touch_gyro_off">Tắt</string>
+    <string name="touch_gyro_always">Luôn bật khi chơi</string>
+    <string name="touch_gyro_hold">Khi một trong các nút đã chọn đang được giữ hoặc đang bật</string>
+    <string name="touch_gyro_move">Chuyển chức năng ngắm bằng con quay hồi chuyển sang vùng này?</string>
+    <string name="touch_gyro_add">Trước tiên hãy thêm một nút tùy chỉnh.</string>
+    <string name="touch_gyro_sensitivity">Độ nhạy con quay hồi chuyển</string>
+    <string name="touch_gyro_accel">Gia tốc con quay hồi chuyển</string>
+    <string name="touch_gyro_forwarded">Đã tạm dừng ngắm bằng con quay hồi chuyển. Con quay hồi chuyển của thiết bị đang được dùng cho chuyển động của tay cầm.</string>
+    <string name="touch_gyro_unavailable">Thiết bị này không có con quay hồi chuyển hoạt động để ngắm.</string>
+
+<string name="touch_presets_export">Xuất bố cục cảm ứng đã lưu</string>
+    <string name="touch_presets_import">Nhập bố cục cảm ứng</string>
+    <string name="touch_presets_preview">Số bố cục sẽ thêm: %1$d. Tên trùng sẽ được đánh số. Các bố cục hiện có vẫn giữ nguyên.</string>
+    <string name="touch_presets_added">Đã thêm bố cục cảm ứng</string>
+    <string name="touch_presets_invalid">Dữ liệu bố cục không hợp lệ, không được hỗ trợ hoặc quá lớn.</string>
+    <string name="touch_presets_failed">Không thể lưu bố cục. Hãy kiểm tra các bố cục đã lưu và dung lượng trống trước khi thử lại.</string>
+    <string name="touch_presets_missing">Một nút chuyển sang bố cục bị thiếu (%1$s). Hãy khôi phục bố cục hoặc sửa nút trên thiết bị nguồn.</string>
+
+<string name="touch_presets_send_pc">Gửi bố cục cảm ứng đến PC</string>
+    <string name="touch_presets_from_pc">Nhập bố cục cảm ứng từ PC</string>
+    <string name="touch_presets_none_pc">Không có tệp .njpresets trong thư mục truyền tệp của PC.</string>
 </resources>

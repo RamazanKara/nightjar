@@ -51,8 +51,6 @@
     <string name="error_404">找不到電腦 (404)。\n請啟動或更新其串流應用程式，然後重試。</string>
     <string name="title_decoding_error">視訊解碼器當機</string>
     <string name="message_decoding_error">此裝置已停止顯示畫面。</string>
-    <string name="title_decoding_reset">已重設視訊設定</string>
-    <string name="message_decoding_reset">影片多次發生錯誤，Nightjar 已重設串流設定。</string>
     <string name="error_usb_prohibited">你的裝置管理員已封鎖 USB 存取權。</string>
     <string name="unable_to_pin_shortcut">你的啟動器無法新增捷徑。</string>
     <string name="video_decoder_init_failed">此裝置無法開始播放影片。</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d，%3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">自動（推薦）</string>
-    <string name="title_simple_console">主機模式</string>
-    <string name="summary_simple_console">啟動後直接開啟專為控制器與遙控器設計的全螢幕遊戲啟動器。關閉則改為從電腦清單開始。</string>
     <string name="simple_back_to_recommended">重設串流設定</string>
     <string name="summary_simple_back_to_recommended">還原為推薦的視訊設定。主機模式維持不變。</string>
     <string name="simple_profile_failed">無法在此裝置上讀取推薦設定</string>
-    <string name="settings_section_simple">推薦</string>
     <string name="settings_section_simple_summary">流暢度、畫面、聲音和操控</string>
     <string name="summary_simple_hdr">在 HDR 顯示器上呈現更明亮的亮部與更豐富的色彩。「自動」只在螢幕、解碼器與電腦皆支援時開啟 HDR。</string>
     <string name="home_setup_title">一切就緒</string>
@@ -1237,4 +1232,66 @@
     <string name="ws_browser_time_hours_minutes">瀏覽器存取 · 剩餘 %1$d 小時 %2$d 分鐘</string>
     <string name="ws_browser_time_days">瀏覽器存取 · 剩餘 %1$d 天</string>
     <string name="ws_browser_time_days_hours">瀏覽器存取 · 剩餘 %1$d 天 %2$d 小時</string>
+
+<string name="controller_mapping_capture">對應按鈕</string>
+    <string name="controller_mapping_press">請按下要對應的控制器按鈕。按「返回」可取消。</string>
+
+<string name="stream_auto_bitrate_help">依你的連線調整位元速率。\n會為這部電腦儲存；手動變更會將其關閉。</string>
+    <string name="stream_pyrowave_bitrate_help">為這部電腦自動調整 PyroWave。\n手動設定位元速率會將其關閉。</string>
+    <string name="stream_auto_bitrate_failed">位元速率暫時無法更新，正在自動重試。</string>
+    <string name="stream_auto_bitrate_unavailable">電腦未回報位元速率，本次串流已關閉「自動」模式。</string>
+    <string name="stream_auto_bitrate_status">目前位元速率：%1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">電腦忙碌中，請稍後再試。</string>
+    <string name="stream_host_abr_failed">電腦無法自動調整位元速率。%1$s</string>
+    <string name="title_thermal_protection">過熱保護</string>
+    <string name="dialog_thermal_protection">裝置發熱時，Nightjar 可降低位元速率、解析度或影格率。</string>
+    <string name="title_automatic_bitrate">自動選擇位元速率</string>
+
+<string name="host_menu_connection_address">連線位址</string>
+    <string name="host_address_automatic">自動</string>
+    <string name="host_address_unavailable">這部電腦無法使用此位址。請選擇其他位址或「自動」。</string>
+
+<string name="help_connect_title">連線電腦</string>
+    <string name="help_connect_body">在裝有遊戲的電腦上開啟 rubylight.de，安裝免費的 Rubylight。也可以使用 Apollo、Sunshine 或 Vibepollo。\n\n用網路線或 Wi-Fi 將電腦和這部裝置連上同一個路由器。電腦會自動出現在清單中。\n\n<b>沒有看到電腦？</b>不要使用訪客 Wi-Fi，並暫停 VPN。也可以輕觸「新增電腦」，輸入電腦上 Rubylight 顯示的位址。如果仍然無法連線，請在電腦的防火牆中允許串流應用程式通過。</string>
+    <string name="help_connect_link">設定指南</string>
+    <string name="help_pairing_title">配對</string>
+    <string name="help_pairing_body">輕觸電腦，並讓 PIN 碼保持顯示在畫面上。在電腦上點擊有關這部裝置的訊息，然後輸入 PIN 碼。\n\n沒有訊息？在 Rubylight 中選取「裝置」。如果使用其他串流應用程式，請開啟它的網頁，選取「PIN」。\n\n如果電腦有個別裝置權限，請允許這部裝置列出及啟動應用程式。</string>
+    <string name="help_pairing_link">配對指南</string>
+    <string name="help_controls_title">控制方式和控制中心</string>
+    <string name="help_controls_body">串流期間，按「返回」開啟選單，可調整控制項、聲音和位元速率，或選取「離開」。使用控制器時，請同時按下 Start、Back、LB 和 RB。選取「離開」後，遊戲會繼續在電腦上執行，讓你之後可以接著玩；除非你在該遊戲的遊戲庫選單中開啟了「離開串流時結束遊戲」。\n\n若要檢查控制器的按鈕、搖桿和震動，請依序開啟「設定」、「控制器」、「控制器測試」。\n\n在「設定」、「觸控與鍵盤」、「觸控模式」中，本機游標會在本裝置上繪製指標，關閉觸控則會在你使用控制器遊玩時忽略螢幕觸碰。在控制中心的「輸入」中，「這款遊戲的控制按鈕」可為該遊戲放置鍵盤、滑鼠和控制器按鈕、搖桿、扳機鍵和方向鍵。若要沿用 Artemis 的版面配置，請在遊戲庫中長按該遊戲並選擇「匯入遊戲控制項」。\n\n若要在沒有內建僅限輸入模式的電腦上只把這部裝置當作控制器使用，請開啟「設定」、「串流」、「在任何電腦上僅限輸入」；電腦仍會傳送一個不顯示的小型影像串流。</string>
+    <string name="help_controls_link">控制指南</string>
+    <string name="help_problems_title">修正常見問題</string>
+    <string name="help_problems_body"><b>黑畫面或沒有影像：</b>請在電腦的防火牆中允許串流應用程式，然後再試一次。如果還是不行，請嘗試 720p 的 H.264，並關閉 HDR 和升頻，然後一次只調高一項設定。\n\n<b>畫面卡頓：</b>請降低位元速率、以網路線連接電腦，或靠近路由器。請使用 5 或 6 GHz 的 Wi-Fi，而非 2.4 GHz。如果每隔幾分鐘就卡頓一次，請在控制中心中開啟「為什麼我的串流會卡頓？」：它能找出背景 Wi-Fi 掃描的節奏。\n\n<b>畫面模糊：</b>提高位元速率。如果之後串流卡頓，表示網路無法承載更多：請用網路線連接電腦，或使用 5 GHz 或 6 GHz 的 Wi-Fi。\n\n<b>輸入延遲：</b>請開啟效能覆蓋層查看延遲來源。\n\n<b>電視上操作有延遲：</b>開啟電視的遊戲模式。未開啟時，電視會較晚顯示每個畫面。\n\n<b>沒有聲音：</b>串流時開啟控制中心：如果電腦或此裝置知道原因，第一頁會顯示出來。如果沒有顯示，請選擇「立體聲」，檢查電腦的音訊輸出，然後重新連線。\n\n<b>控制器、鍵盤或滑鼠沒有反應：</b>串流時開啟控制中心：如果電腦忽略了此裝置，或其控制器驅動程式沒有運作，第一頁會顯示出來。另請檢查設定中的「控制器」是否已關閉。</string>
+    <string name="help_problems_link">疑難排解指南</string>
+    <string name="help_report_body">分享已移除個人資訊的記錄檔。在你選擇要分享的應用程式之前，不會傳送任何內容。</string>
+    <string name="help_report_link">要包含的內容</string>
+    <string name="tv_game_picture_mode">如要將輸入延遲降到最低，請將電視的影像模式設為「遊戲」。</string>
+
+<string name="help_profiles_title">設定檔與遊戲設定</string>
+    <string name="help_profiles_body">設定檔是一組命名的串流設定（例如「家裡 4K120」或「飯店」）。在「設定 › 設定檔」中建立，可手動選擇或依網路自動切換。優先順序：遊戲 › 電腦 › 設定檔 › 主要設定。「行動數據位元速率上限」會限制行動數據時的位元速率。</string>
+    <string name="help_profiles_link">設定檔指南</string>
+
+<string name="screen_change_scaled">電腦無法切換到這個螢幕的大小，因此畫面已縮放以符合螢幕。如要維持同一大小，請選擇固定解析度。</string>
+    <string name="resolution_foldable_help">「螢幕大小」會跟隨摺疊裝置：在串流中展開或闔上裝置時，畫面會採用另一個螢幕的大小；如果電腦支援，電腦的虛擬顯示器也會隨之改變。固定解析度會維持同一大小，僅為這台電腦設定時也是如此。</string>
+
+<string name="video_scaling_title">視訊縮放</string>
+    <string-array name="video_scaling_modes">
+        <item>符合螢幕</item>
+        <item>填滿（裁切）</item>
+        <item>延展</item>
+        <item>1:1 像素</item>
+        <item>安全區域內符合</item>
+    </string-array>
+    <string name="video_scaling_help">符合螢幕：顯示完整畫面，長寬比不同時會有黑邊。\n填滿（裁切）：不變形地填滿螢幕，裁切超出的部分。\n延展：拉長畫面以填滿螢幕。\n1:1 像素：以串流的原生像素顯示（較小時留邊，較大時裁切）。\n安全區域內符合：與「符合螢幕」相同，但會避開相機挖孔和圓角。\n\n「視訊位置」可將「符合螢幕」或「1:1 像素」的畫面對齊頂端。所有模式皆支援雙指縮放。</string>
+    <string name="title_video_alignment">視訊位置</string>
+    <string name="summary_video_alignment">將適應或 1:1 視訊置中顯示，或對齊螢幕頂端。</string>
+    <string-array name="video_alignment_names">
+        <item>置中</item>
+        <item>頂端</item>
+    </string-array>
+    <string name="picture_position_title">畫面位置調整</string>
+    <string name="picture_position_horizontal">左 / 右</string>
+    <string name="picture_position_vertical">上 / 下</string>
+    <string name="picture_position_center">置中</string>
+    <string name="summary_picture_position">微調畫面位置，以避開相機挖孔或曲面邊緣（依螢幕個別儲存）。除非部分畫面遭裁切，否則請保持置中。</string>
 </resources>

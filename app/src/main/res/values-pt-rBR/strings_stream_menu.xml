@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Seus programas abertos continuam em execução no PC.</string>
     <string name="stream_end_session_desktop_confirm">Sair e restaurar o PC?\nO PC recupera a tela e o som. Seus programas abertos continuam em execução nele.</string>
     <string name="stream_menu_hint_first">Para abrir o menu ou sair, %1$s.</string>
+
+<string name="control_center_quick">Rápido</string>
+    <string name="control_center_picture">Imagem</string>
+    <string name="control_center_audio">Áudio</string>
+    <string name="control_center_clips">Clipes</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Controle</string>
+    <string name="control_center_guests">Convidados</string>
+    <string name="control_center_power">Energia</string>
+    <string name="control_center_auto_bitrate">Usar taxa de bits automática</string>
+    <string name="control_center_battery">Bateria: %1$d%%</string>
+
+<string name="stream_touch_mode">Modo de toque</string>
+    <string name="stream_controls_show">Mostrar controles na tela</string>
+    <string name="stream_controls_hide">Ocultar controles na tela</string>
+    <string name="stream_controls_layout">Editar layout do controle</string>
+    <string name="stream_reconnect">Reconectar transmissão</string>
+    <string name="stream_reconnecting">Reconectando ao app em execução…</string>
+    <string name="stream_native_touch_help">O toque controla o PC diretamente.\nAbra a Central de controle para usar o teclado.</string>
+    <string name="stream_native_touch_fallback">O PC não aceita multitoque, então o toque move o mouse.</string>
+    <string-array name="stream_touch_modes">
+        <item>Trackpad</item>
+        <item>Mouse direto</item>
+        <item>Multitoque</item>
+        <item>Cursor local</item>
+        <item>Toque desativado</item>
+        <item>Trackpad (gestos de touchpad)</item>
+    </string-array>
+    <string name="cover_controls">Controles na tela externa</string>
+    <string name="cover_hint">Use a tela externa como quatro botões enquanto joga na tela interna. Deixe-a desligada para economizar bateria.</string>
+    <string name="cover_unavailable">Os controles externos estão indisponíveis. Abra o celular por completo e tente novamente.</string>
+
+<string name="title_stream_orientation">Orientação</string>
+    <string name="summary_stream_orientation">Controla a rotação da tela durante transmissões. Automática mantém celulares em modo paisagem e permite rotação em tablets.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automática</item>
+        <item>Paisagem</item>
+        <item>Retrato</item>
+        <item>Girar com o dispositivo</item>
+        <item>Paisagem invertida</item>
+        <item>Paisagem (ambos os lados)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Este PC mantém o formato da transmissão enquanto ela dura, então a imagem é ajustada à tela girada.</string>
+    <string name="stream_orientation_decoder_limit">O decodificador deste dispositivo não aceita o tamanho girado, então a transmissão mantém o formato e é ajustada à tela.</string>
+    <string name="stream_flip_screen">Girar tela 180°</string>
+    <string name="stream_flip_unavailable">Girar a tela não está disponível em janela nem em tela externa.</string>
+    <string name="title_screen_timeout">Tela durante a transmissão</string>
+    <string name="summary_screen_timeout">“Sempre ligada” mantém a tela ligada durante toda a transmissão. Com um tempo, depois desse período sem tecla, toque, mouse ou controle, vale o desligamento da tela ou o protetor de tela do próprio aparelho, e qualquer entrada volta a manter a tela ligada. Mover o giroscópio de um controle não conta.</string>
+    <string name="screen_timeout_never">Sempre ligada</string>
+    <string name="screen_timeout_5">Desligar após 5 minutos sem uso</string>
+    <string name="screen_timeout_10">Desligar após 10 minutos sem uso</string>
+    <string name="screen_timeout_20">Desligar após 20 minutos sem uso</string>
+    <string name="screen_timeout_30">Desligar após 30 minutos sem uso</string>
 </resources>

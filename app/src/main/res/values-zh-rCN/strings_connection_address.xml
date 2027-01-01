@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="host_menu_connection_address">连接地址</string>
-    <string name="host_address_automatic">自动</string>
-    <string name="host_address_unavailable">此电脑无法使用该地址。请选择其他地址或选择“自动”。</string>
-</resources>

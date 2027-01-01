@@ -182,4 +182,57 @@
     <string name="stream_programs_keep_running">Vos programmes ouverts continuent de tourner sur le PC.</string>
     <string name="stream_end_session_desktop_confirm">Quitter et restaurer le PC ?\nLe PC retrouve son affichage et son audio. Vos programmes ouverts continuent de tourner dessus.</string>
     <string name="stream_menu_hint_first">Pour ouvrir le menu ou quitter, %1$s.</string>
+
+<string name="control_center_quick">Rapide</string>
+    <string name="control_center_picture">Image</string>
+    <string name="control_center_audio">Audio</string>
+    <string name="control_center_clips">Clips</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Manette</string>
+    <string name="control_center_guests">Invités</string>
+    <string name="control_center_power">Énergie</string>
+    <string name="control_center_auto_bitrate">Utiliser le débit automatique</string>
+    <string name="control_center_battery">Batterie : %1$d %%</string>
+
+<string name="stream_touch_mode">Mode tactile</string>
+    <string name="stream_controls_show">Afficher les commandes à l’écran</string>
+    <string name="stream_controls_hide">Masquer les commandes à l’écran</string>
+    <string name="stream_controls_layout">Modifier la disposition de la manette</string>
+    <string name="stream_reconnect">Reconnecter le stream</string>
+    <string name="stream_reconnecting">Reconnexion à l’application en cours…</string>
+    <string name="stream_native_touch_help">Le tactile contrôle directement le PC.\nOuvrez le Centre de contrôle pour le clavier.</string>
+    <string name="stream_native_touch_fallback">Le PC ne gère pas le multitouch : le toucher déplace donc la souris.</string>
+    <string-array name="stream_touch_modes">
+        <item>Pavé tactile</item>
+        <item>Souris directe</item>
+        <item>Multitouch</item>
+        <item>Curseur local</item>
+        <item>Tactile désactivé</item>
+        <item>Pavé tactile (avec gestes)</item>
+    </string-array>
+    <string name="cover_controls">Commandes sur l’écran externe</string>
+    <string name="cover_hint">Utilisez l’écran externe comme quatre boutons en jouant sur l’écran interne. Laissez-le éteint pour économiser la batterie.</string>
+    <string name="cover_unavailable">Les commandes externes sont indisponibles. Dépliez complètement le téléphone et réessayez.</string>
+
+<string name="title_stream_orientation">Orientation</string>
+    <string name="summary_stream_orientation">Contrôle la rotation de l’écran pendant le stream. Automatique verrouille les téléphones en paysage et laisse pivoter les tablettes.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automatique</item>
+        <item>Paysage</item>
+        <item>Portrait</item>
+        <item>Pivoter avec l’appareil</item>
+        <item>Paysage inversé</item>
+        <item>Paysage (dans les deux sens)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Ce PC garde le format du stream tant qu’il est en cours ; l’image est donc ajustée à l’écran pivoté.</string>
+    <string name="stream_orientation_decoder_limit">Le décodeur de cet appareil ne prend pas en charge la taille pivotée : le stream garde donc son format et l’image est ajustée.</string>
+    <string name="stream_flip_screen">Retourner l’écran de 180°</string>
+    <string name="stream_flip_unavailable">Le retournement de l’écran n’est pas disponible en fenêtre ni sur un écran externe.</string>
+    <string name="title_screen_timeout">Écran pendant un stream</string>
+    <string name="summary_screen_timeout">« Toujours allumé » garde l\'écran allumé pendant tout le stream. Avec une durée, la mise en veille ou l\'économiseur d\'écran de votre appareil reprend la main après ce temps sans touche, contact, souris ni manette, et toute action garde de nouveau l\'écran allumé. Les mouvements du gyroscope d\'une manette ne comptent pas.</string>
+    <string name="screen_timeout_never">Toujours allumé</string>
+    <string name="screen_timeout_5">Éteindre après 5 minutes sans action</string>
+    <string name="screen_timeout_10">Éteindre après 10 minutes sans action</string>
+    <string name="screen_timeout_20">Éteindre après 20 minutes sans action</string>
+    <string name="screen_timeout_30">Éteindre après 30 minutes sans action</string>
 </resources>

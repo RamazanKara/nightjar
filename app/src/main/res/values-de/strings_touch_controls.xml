@@ -44,4 +44,27 @@
     <string name="library_import_controls_title">Steuerung für %1$s</string>
     <string name="library_import_controls_replace">Die Bildschirmtasten dieses Spiels auf diesem PC ersetzen?</string>
     <string name="library_import_controls_error">Die Datei konnte nicht gelesen werden.</string>
+
+<string name="touch_gyro">Gyro-Zielen</string>
+    <string name="touch_gyro_off">Aus</string>
+    <string name="touch_gyro_always">Beim Spielen immer</string>
+    <string name="touch_gyro_hold">Solange eine ausgewählte Taste gedrückt oder eingeschaltet ist</string>
+    <string name="touch_gyro_move">Gyro-Zielen in diese Zone verschieben?</string>
+    <string name="touch_gyro_add">Füge zuerst eine eigene Taste hinzu.</string>
+    <string name="touch_gyro_sensitivity">Gyro-Empfindlichkeit</string>
+    <string name="touch_gyro_accel">Gyro-Beschleunigung</string>
+    <string name="touch_gyro_forwarded">Gyro-Zielen pausiert. Das Gyroskop des Geräts wird bereits für die Controllerbewegung verwendet.</string>
+    <string name="touch_gyro_unavailable">Dieses Gerät hat kein funktionierendes Gyroskop zum Zielen.</string>
+
+<string name="touch_presets_export">Gespeicherte Touch-Vorlagen exportieren</string>
+    <string name="touch_presets_import">Touch-Vorlagen importieren</string>
+    <string name="touch_presets_preview">Neue Vorlagen: %1$d. Gleiche Namen erhalten eine Nummer. Vorhandene Layouts bleiben unverändert.</string>
+    <string name="touch_presets_added">Touch-Vorlagen hinzugefügt</string>
+    <string name="touch_presets_invalid">Die Vorlagendaten sind ungültig, nicht unterstützt oder zu groß.</string>
+    <string name="touch_presets_failed">Vorlagen konnten nicht gespeichert werden. Prüfe vor einem erneuten Versuch deine Vorlagen und den freien Speicherplatz.</string>
+    <string name="touch_presets_missing">Eine Taste wechselt zu einer fehlenden Vorlage (%1$s). Stelle sie wieder her oder bearbeite die Taste auf dem Quellgerät.</string>
+
+<string name="touch_presets_send_pc">Touch-Vorlagen an den PC senden</string>
+    <string name="touch_presets_from_pc">Touch-Vorlagen vom PC importieren</string>
+    <string name="touch_presets_none_pc">Im Übertragungsordner des PCs sind keine .njpresets-Dateien.</string>
 </resources>

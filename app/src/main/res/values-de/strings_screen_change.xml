@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Dein PC konnte die Größe dieses Bildschirms nicht übernehmen, das Bild wird eingepasst. Mit einer festen Auflösung bleibt es bei einer Größe.</string>
-    <string name="resolution_foldable_help">„Bildschirmgröße“ folgt einem faltbaren Gerät: Klappst du es während des Streams auf oder zu, nimmt das Bild die Größe des anderen Bildschirms an, und das virtuelle Display des PCs ebenso, wenn dein PC das unterstützt. Eine feste Auflösung behält eine Größe, auch wenn sie nur für diesen PC gilt.</string>
-</resources>

@@ -46,4 +46,27 @@
     <string name="library_import_controls_title">Controles para %1$s</string>
     <string name="library_import_controls_replace">¿Sustituir los controles en pantalla de este juego en este PC?</string>
     <string name="library_import_controls_error">No se ha podido leer el archivo.</string>
+
+<string name="touch_gyro">Apuntado con giroscopio</string>
+    <string name="touch_gyro_off">Desactivado</string>
+    <string name="touch_gyro_always">Siempre al jugar</string>
+    <string name="touch_gyro_hold">Mientras un botón seleccionado esté pulsado o activado</string>
+    <string name="touch_gyro_move">¿Mover el apuntado con giroscopio a esta zona?</string>
+    <string name="touch_gyro_add">Añade primero un botón personalizado.</string>
+    <string name="touch_gyro_sensitivity">Sensibilidad del giroscopio</string>
+    <string name="touch_gyro_accel">Aceleración del giroscopio</string>
+    <string name="touch_gyro_forwarded">Apuntado en pausa. El mando ya usa el giroscopio del dispositivo para detectar movimiento.</string>
+    <string name="touch_gyro_unavailable">Este dispositivo no tiene un giroscopio operativo para apuntar.</string>
+
+<string name="touch_presets_export">Exportar plantillas táctiles guardadas</string>
+    <string name="touch_presets_import">Importar plantillas táctiles</string>
+    <string name="touch_presets_preview">Plantillas que se añadirán: %1$d. Los nombres repetidos se numeran. Los diseños actuales no cambian.</string>
+    <string name="touch_presets_added">Plantillas táctiles añadidas</string>
+    <string name="touch_presets_invalid">Los datos de las plantillas no son válidos, no son compatibles o son demasiado grandes.</string>
+    <string name="touch_presets_failed">No se pudieron guardar las plantillas. Comprueba las plantillas guardadas y el espacio disponible antes de volver a intentarlo.</string>
+    <string name="touch_presets_missing">Un botón cambia a una plantilla que falta (%1$s). Restáurala o edita el botón en el dispositivo de origen.</string>
+
+<string name="touch_presets_send_pc">Enviar plantillas táctiles al PC</string>
+    <string name="touch_presets_from_pc">Importar plantillas táctiles del PC</string>
+    <string name="touch_presets_none_pc">No hay archivos .njpresets en la carpeta de transferencia del PC.</string>
 </resources>

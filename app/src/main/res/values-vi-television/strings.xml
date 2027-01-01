@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<string name="help_connect_body">Trên PC có trò chơi của bạn, hãy mở rubylight.de và cài đặt Rubylight. Miễn phí. Apollo, Sunshine và Vibepollo cũng dùng được.\n\nKết nối PC và thiết bị này với cùng một router, bằng cáp hoặc Wi-Fi. PC sẽ tự xuất hiện trong danh sách.\n\n<b>Không thấy PC?</b> Đừng dùng Wi-Fi khách và hãy tạm dừng VPN. Hoặc chọn “Thêm PC” rồi nhập địa chỉ của PC mà Rubylight hiển thị trên PC. Nếu vẫn không kết nối được, hãy cho phép ứng dụng stream đi qua tường lửa của PC.</string>
+    <string name="help_pairing_body">Chọn PC và để mã PIN hiện trên màn hình. Trên PC, hãy nhấp vào thông báo về thiết bị này và nhập mã PIN.\n\nKhông thấy thông báo? Trong Rubylight, hãy chọn “Thiết bị”. Với ứng dụng stream khác, hãy mở trang web của ứng dụng đó rồi chọn “PIN”.\n\nNếu PC có quyền riêng cho từng thiết bị, hãy cho phép thiết bị này liệt kê và mở ứng dụng.</string>
+</resources>

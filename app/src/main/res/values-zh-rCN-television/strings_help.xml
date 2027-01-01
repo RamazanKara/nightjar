@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- A TV is driven with a remote or a gamepad: select, never tap. -->
-<resources>
-    <string name="help_connect_body">在装有游戏的电脑上打开 rubylight.de，安装免费的 Rubylight。也可以使用 Apollo、Sunshine 或 Vibepollo。\n\n用网线或 Wi-Fi 将电脑和此设备连接到同一个路由器。电脑会自动出现在列表中。\n\n<b>没有看到电脑？</b>不要使用访客 Wi-Fi，并暂停 VPN。也可以选择“添加电脑”，输入电脑上 Rubylight 显示的地址。如果仍然无法连接，请在电脑的防火墙中允许该串流应用。</string>
-    <string name="help_pairing_body">选择电脑，并让 PIN 码保持显示在屏幕上。在电脑上点击有关此设备的消息，然后输入 PIN 码。\n\n没有消息？在 Rubylight 中选择“设备”。如果使用其他串流应用，请打开它的网页，选择“PIN”。\n\n如果电脑支持按设备设置权限，请允许此设备列出和启动应用。</string>
-</resources>

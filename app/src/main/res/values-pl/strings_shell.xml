@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Grafika ekranu Start</string>
     <string name="summary_home_artwork">Wyświetla grafikę wyróżnionej gry w tle ekranu Start. Wyłącz, aby uzyskać gładkie tło; okładki kafelków i strony gier pozostają bez zmian.</string>
     <string name="host_menu_manage">Zarządzaj komputerem</string>
+
+<string name="console_filter_all_platforms">Wszystkie platformy</string>
+    <string name="game_info_members">Ocena graczy</string>
+    <string name="game_info_critics">Ocena krytyków</string>
+    <string name="game_info_released">Premiera</string>
+    <string name="game_info_publisher">Wydawca</string>
+    <string name="game_info_ratings_count">Oceny: %1$s</string>
+    <string name="detail_stream_controls">Strumień i sterowanie</string>
+    <string name="detail_quit_on_leave">Zamknij grę przy wyjściu</string>
+    <string name="detail_active_profile">Aktywny profil</string>
+    <string name="detail_about">O grze</string>
+    <string name="game_info_reviews_count">%1$s recenzji</string>
 </resources>

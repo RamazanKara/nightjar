@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<string name="help_connect_body">Sul PC con i tuoi giochi, apri rubylight.de e installa Rubylight. È gratis. Vanno bene anche Apollo, Sunshine e Vibepollo.\n\nCollega il PC e questo dispositivo allo stesso router, via cavo o Wi-Fi. Il PC comparirà da solo nell’elenco.\n\n<b>Il PC non appare?</b> Non usare il Wi-Fi per gli ospiti e metti in pausa l’eventuale VPN. Oppure seleziona «Aggiungi PC» e scrivi l’indirizzo del PC, che Rubylight mostra sul PC. Se ancora non riesce a connettersi, consenti l’app di streaming nel firewall del PC.</string>
+    <string name="help_pairing_body">Seleziona il PC e lascia il PIN sullo schermo. Sul PC, fai clic sul messaggio su questo dispositivo e inserisci il PIN.\n\nNessun messaggio? In Rubylight, scegli «Dispositivi». Con un’altra app di streaming, apri la sua pagina web e scegli «PIN».\n\nSe il PC ha autorizzazioni per i singoli dispositivi, consenti a questo dispositivo di elencare e avviare le app.</string>
+</resources>

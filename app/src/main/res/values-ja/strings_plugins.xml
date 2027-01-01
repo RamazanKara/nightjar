@@ -6,7 +6,6 @@
     <string name="plugin_own">Nightjar 標準の外観</string>
     <string name="plugin_own_summary">Nightjar の最初の見た目です。</string>
     <string name="plugin_active">使用中</string>
-    <string name="plugin_new">新着</string>
     <string name="plugin_needs">新しいバージョンの Nightjar が必要です</string>
     <string name="plugin_try">試す</string>
     <string name="plugin_use">%1$s を使う</string>
@@ -40,7 +39,6 @@
     <string name="plugin_dark">%1$s は常にダークモードです。</string>
     <string name="plugin_android">プラグインには Android 11 以降が必要です。</string>
     <string name="plugin_invalid">このプラグインを読み込めません。</string>
-    <string name="plugin_too_large">プラグインの上限は 16 KB です。</string>
     <string name="plugin_correction">コントラストを保つため、%1$s を %2$s から %3$s に変更しました。</string>
     <string name="plugin_alike">ライブラリ内の似たゲーム</string>
     <string name="plugin_yours">あなたのゲーム</string>

@@ -51,8 +51,6 @@
     <string name="error_404">PC が見つかりません（404）。\nストリーミングアプリを起動または更新してから再試行してください。</string>
     <string name="title_decoding_error">ビデオデコーダーがクラッシュしました</string>
     <string name="message_decoding_error">このデバイスで映像の表示が止まりました。</string>
-    <string name="title_decoding_reset">映像の設定をリセットしました</string>
-    <string name="message_decoding_reset">映像のエラーが続いたため、Nightjar がストリーム設定をリセットしました。</string>
     <string name="error_usb_prohibited">デバイスの管理者が USB アクセスをブロックしています。</string>
     <string name="unable_to_pin_shortcut">お使いのランチャーはショートカットを追加できません。</string>
     <string name="video_decoder_init_failed">このデバイスでは映像を開始できませんでした。</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d、%3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">自動（おすすめ）</string>
-    <string name="title_simple_console">コンソールモード</string>
-    <string name="summary_simple_console">コントローラーやリモコン向けに設計されたフルスクリーンのゲームランチャーを直接開きます。オフにすると PC 一覧から開始します。</string>
     <string name="simple_back_to_recommended">ストリーミング設定をリセット</string>
     <string name="summary_simple_back_to_recommended">おすすめの映像設定に戻します。コンソールモードは変わりません。</string>
     <string name="simple_profile_failed">このデバイスではおすすめ設定を読み取れませんでした</string>
-    <string name="settings_section_simple">おすすめ</string>
     <string name="settings_section_simple_summary">滑らかさ、映像、サウンド、操作</string>
     <string name="summary_simple_hdr">HDR ディスプレイでより明るいハイライトと豊かな色彩を有効にします。自動は画面・デコーダー・PC のすべてが対応している時のみ HDR をオンにします。</string>
     <string name="home_setup_title">準備ができました</string>
@@ -1237,4 +1232,66 @@
     <string name="ws_browser_time_hours_minutes">ブラウザーアクセス · 残り %1$d 時間 %2$d 分</string>
     <string name="ws_browser_time_days">ブラウザーアクセス · 残り %1$d 日</string>
     <string name="ws_browser_time_days_hours">ブラウザーアクセス · 残り %1$d 日 %2$d 時間</string>
+
+<string name="controller_mapping_capture">ボタンを割り当て</string>
+    <string name="controller_mapping_press">割り当てるコントローラのボタンを押してください。[戻る] でキャンセルします。</string>
+
+<string name="stream_auto_bitrate_help">接続状況に合わせてビットレートを調整します。\nこの PC 用に保存され、手動で変更するとオフになります。</string>
+    <string name="stream_pyrowave_bitrate_help">この PC の PyroWave を自動調整します。\nビットレートを手動で設定するとオフになります。</string>
+    <string name="stream_auto_bitrate_failed">ビットレートを一時的に更新できませんでした。自動的に再試行しています。</string>
+    <string name="stream_auto_bitrate_unavailable">PC からビットレートが通知されなかったため、このストリームでは「自動」がオフになっています。</string>
+    <string name="stream_auto_bitrate_status">現在のビットレート: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC がビジー状態です。しばらくしてからもう一度お試しください。</string>
+    <string name="stream_host_abr_failed">PC でビットレートを自動調整できませんでした。%1$s</string>
+    <string name="title_thermal_protection">温度保護</string>
+    <string name="dialog_thermal_protection">このデバイスが熱くなると、Nightjar はビットレート、解像度、フレームレートのいずれかを下げることがあります。</string>
+    <string name="title_automatic_bitrate">ビットレートを自動で選択</string>
+
+<string name="host_menu_connection_address">接続先アドレス</string>
+    <string name="host_address_automatic">自動</string>
+    <string name="host_address_unavailable">この PC にはこのアドレスを使用できません。別のアドレスまたは「自動」を選択してください。</string>
+
+<string name="help_connect_title">PC を接続</string>
+    <string name="help_connect_body">ゲームが入っている PC で rubylight.de を開き、Rubylight をインストールします。無料です。Apollo、Sunshine、Vibepollo も使えます。\n\nPC とこのデバイスを、ケーブルまたは Wi-Fi で同じルーターに接続します。PC が自動的に一覧に表示されます。\n\n<b>PC が表示されない場合:</b> ゲスト用 Wi-Fi は使わず、VPN は一時停止してください。または「PC を追加」をタップし、PC の Rubylight に表示されるアドレスを入力します。それでも接続できない場合は、PC のファイアウォールでストリーミングアプリを許可してください。</string>
+    <string name="help_connect_link">設定ガイド</string>
+    <string name="help_pairing_title">ペアリング</string>
+    <string name="help_pairing_body">PC をタップし、PIN を画面に表示したままにします。PC でこのデバイスについてのメッセージをクリックし、PIN を入力します。\n\nメッセージがない場合は、Rubylight で「デバイス」を選択します。ほかのストリーミングアプリでは、そのウェブページを開いて「PIN」を選択します。\n\nPC にデバイスごとの権限がある場合は、このデバイスにアプリの一覧表示と起動を許可してください。</string>
+    <string name="help_pairing_link">ペアリングガイド</string>
+    <string name="help_controls_title">操作とコントロールセンター</string>
+    <string name="help_controls_body">ストリーミング中に戻るを押すと、操作、サウンド、ビットレート、「離れる」のメニューが開きます。コントローラーでは Start、Back、LB、RB を同時に押します。「離れる」を選んでもゲームは PC で実行され続けるので、後で続きからプレイできます。ただし、そのゲームのライブラリメニューで「ストリームを離れるときにゲームを終了」をオンにしている場合は終了します。\n\nコントローラーのボタン、スティック、振動を確認するには、「設定」→「コントローラー」→「コントローラーのテスト」を開きます。\n\n「設定」→「タッチとキーボード」→「タッチモード」では、「ローカルカーソル」を選ぶとこのデバイス上にポインターが描かれ、「タッチオフ」を選ぶとコントローラーでプレイしている間は画面へのタッチを無視します。コントロールセンターの「入力」→「このゲームの操作」で、そのゲーム用のキーボード、マウス、ゲームパッドのボタン、スティック、トリガー、十字キーを配置できます。Artemis のレイアウトを使うには、ライブラリでゲームを長押しして「ゲームの操作をインポート」を選びます。\n\n独自の入力専用モードがない PC でこのデバイスをコントローラーとしてのみ使うには、「設定」→「ストリーミング」→「どの PC でも入力専用」をオンにします。その場合も、PC は表示されない小さな映像ストリームを送信し続けます。</string>
+    <string name="help_controls_link">操作ガイド</string>
+    <string name="help_problems_title">よくある問題の解決</string>
+    <string name="help_problems_body"><b>画面が黒い、または映像がない:</b> PC のファイアウォールで配信アプリを許可してから、もう一度お試しください。それでも直らない場合は、HDRとアップスケーリングをオフにして720pのH.264を試し、それから設定を1つずつ上げてください。\n\n<b>カクつく:</b> ビットレートを下げる、PC を有線で接続する、ルーターに近づく、などをお試しください。2.4 GHz ではなく 5 GHz または 6 GHz の Wi-Fi を使用してください。数分ごとにカクつく場合は、コントロールセンターの [ストリームがカクついた原因は？] を開くと、バックグラウンドの Wi-Fi スキャンの周期を検出できます。\n\n<b>映像がぼやける:</b> ビットレートを上げてください。それでカクつく場合は、ネットワークの限界です。PCを有線で接続するか、5 GHzまたは6 GHzのWi-Fiを使用してください。\n\n<b>入力遅延:</b> パフォーマンス オーバーレイをオンにして遅延の原因を確認してください。\n\n<b>テレビで操作が遅れる:</b> テレビのゲームモードをオンにしてください。オフのままだと、テレビは映像を遅れて表示します。\n\n<b>音が出ない:</b> ストリーム中にコントロールセンターを開いてください。PCまたはこのデバイスが原因を把握していれば、最初のページに表示されます。何も表示されない場合は、ステレオを選び、PCのオーディオ出力を確認してから再接続してください。\n\n<b>コントローラー、キーボード、マウスが反応しない:</b> ストリーム中にコントロールセンターを開いてください。PCがこのデバイスを無視しているか、コントローラードライバーが動作していない場合は、最初のページに表示されます。設定で「コントローラ」がオフになっていないかも確認してください。</string>
+    <string name="help_problems_link">トラブルシューティングガイド</string>
+    <string name="help_report_body">個人情報を削除したログを共有します。共有先のアプリを選ぶまで何も送信されません。</string>
+    <string name="help_report_link">含める内容</string>
+    <string name="tv_game_picture_mode">入力遅延を最小限に抑えるには、テレビの画質モードを「ゲーム」に設定してください。</string>
+
+<string name="help_profiles_title">プロファイルとゲームごとの設定</string>
+    <string name="help_profiles_body">プロファイルは名前付きのストリーム設定セットです（例：「自宅 4K120」「ホテル」）。「設定 › プロファイル」で作成し、手動またはネットワーク別に自動選択できます。優先順：ゲーム › PC › プロファイル › 基本設定。「モバイルデータ時のビットレート上限」はモバイルデータ通信時のビットレートを制限します。</string>
+    <string name="help_profiles_link">プロファイルのガイド</string>
+
+<string name="screen_change_scaled">PC をこの画面のサイズに合わせられなかったため、映像を拡大縮小して表示しています。サイズを変えたくない場合は、固定の解像度を選んでください。</string>
+    <string name="resolution_foldable_help">「画面サイズ」は折りたたみ式デバイスに追従します。ストリーミング中に開閉すると、映像がもう一方の画面のサイズになり、PC が対応していれば PC の仮想ディスプレイも同じサイズになります。固定の解像度を選ぶと、この PC だけに設定した場合でもサイズは変わりません。</string>
+
+<string name="video_scaling_title">映像のスケーリング</string>
+    <string-array name="video_scaling_modes">
+        <item>画面に合わせる</item>
+        <item>画面を埋める（切り取り）</item>
+        <item>引き伸ばし</item>
+        <item>1:1 ピクセル</item>
+        <item>安全領域に合わせる</item>
+    </string-array>
+    <string name="video_scaling_help">画面に合わせる：縦横比が異なる場合は黒帯を入れて映像全体を表示します。\n画面を埋める（切り取り）：ゆがめずに画面を埋め、はみ出した部分を切り取ります。\n引き伸ばし：画面に合わせて引き伸ばして表示します。\n1:1 ピクセル：ストリームの元ピクセルで等倍表示します（小さい場合は余白、大きい場合は切り取り）。\n安全領域に合わせる：「画面に合わせる」と同様に、カメラの切り欠きや角の丸みを避けて表示します。\n\n「映像の位置」で「画面に合わせる」や「1:1」を上端に揃えられます。ピンチズームはすべてのモードで使えます。</string>
+    <string name="title_video_alignment">映像の位置</string>
+    <string name="summary_video_alignment">「画面に合わせる」または「1:1 ピクセル」の映像を、画面の中央または上端に配置します。</string>
+    <string-array name="video_alignment_names">
+        <item>中央</item>
+        <item>上</item>
+    </string-array>
+    <string name="picture_position_title">映像の位置調整</string>
+    <string name="picture_position_horizontal">左 / 右</string>
+    <string name="picture_position_vertical">上 / 下</string>
+    <string name="picture_position_center">中央に戻す</string>
+    <string name="summary_picture_position">カメラの切り欠きや曲面エッジを避けるよう映像位置をずらします（画面ごとに保存）。映像が欠けていなければ中央のままにしてください。</string>
 </resources>

@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Показувати клавіші навігації та стрілки</string>
     <string name="pc_keyboard_navigation_summary">Стрілки, Home, End, Page Up, Page Down і Delete на екранній клавіатурі ПК. Якщо вимкнути, решта клавіш стане більшою.</string>
     <string name="pc_keyboard_keys">Клавіші</string>
+
+<string name="keyboard_task_manager">Диспетчер завдань</string>
+    <string name="keyboard_switch_window">Перемкнути вікно</string>
+    <string name="keyboard_close_window">Закрити вікно</string>
+    <string name="keyboard_record_that">Записати це</string>
+    <string name="keyboard_security_screen">Екран безпеки</string>
 </resources>

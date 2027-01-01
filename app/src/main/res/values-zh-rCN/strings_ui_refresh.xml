@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">请输入 IP 地址或电脑名称，可在后面加端口（例如 192.168.1.10:47989）。</string>
-    <string name="add_pc_connecting">正在连接…</string>
-    <string name="add_pc_service_unavailable">Nightjar 无法开始搜索电脑。</string>
-    <string name="sheet_close">关闭菜单</string>
-    <string name="add_pc_port_error">请输入 1 到 65535 之间的端口号，或省略端口以使用默认值。</string>
-</resources>

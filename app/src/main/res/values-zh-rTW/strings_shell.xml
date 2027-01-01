@@ -89,4 +89,16 @@
     <string name="title_home_artwork">首頁背景圖</string>
     <string name="summary_home_artwork">在首頁背景顯示精選遊戲的圖片。關閉後改為素色背景，方塊封面與遊戲頁面維持不變。</string>
     <string name="host_menu_manage">管理電腦</string>
+
+<string name="console_filter_all_platforms">所有平台</string>
+    <string name="game_info_members">玩家評分</string>
+    <string name="game_info_critics">媒體評分</string>
+    <string name="game_info_released">發行年份</string>
+    <string name="game_info_publisher">發行商</string>
+    <string name="game_info_ratings_count">%1$s 則評分</string>
+    <string name="detail_stream_controls">串流與控制</string>
+    <string name="detail_quit_on_leave">離開時結束遊戲</string>
+    <string name="detail_active_profile">目前設定檔</string>
+    <string name="detail_about">關於</string>
+    <string name="game_info_reviews_count">%1$s 篇評論</string>
 </resources>

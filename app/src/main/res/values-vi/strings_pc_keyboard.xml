@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Hiện phím điều hướng và mũi tên</string>
     <string name="pc_keyboard_navigation_summary">Mũi tên, Home, End, Page Up, Page Down và Delete trên bàn phím PC ảo. Khi tắt, các phím khác lớn hơn.</string>
     <string name="pc_keyboard_keys">Phím</string>
+
+<string name="keyboard_task_manager">Trình quản lý tác vụ</string>
+    <string name="keyboard_switch_window">Chuyển cửa sổ</string>
+    <string name="keyboard_close_window">Đóng cửa sổ</string>
+    <string name="keyboard_record_that">Ghi lại đoạn đó</string>
+    <string name="keyboard_security_screen">Màn hình bảo mật</string>
 </resources>

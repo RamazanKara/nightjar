@@ -89,4 +89,16 @@
     <string name="title_home_artwork">ホームのアートワーク</string>
     <string name="summary_home_artwork">ホームの背景に注目ゲームのアートワークを表示します。オフにすると無地の背景になりますが、タイルのカバーやゲームページはそのままです。</string>
     <string name="host_menu_manage">PC を管理</string>
+
+<string name="console_filter_all_platforms">すべてのプラットフォーム</string>
+    <string name="game_info_members">ユーザー評価</string>
+    <string name="game_info_critics">メディア評価</string>
+    <string name="game_info_released">発売年</string>
+    <string name="game_info_publisher">パブリッシャー</string>
+    <string name="game_info_ratings_count">%1$s件の評価</string>
+    <string name="detail_stream_controls">ストリームと操作</string>
+    <string name="detail_quit_on_leave">離れるときにゲームを終了</string>
+    <string name="detail_active_profile">有効なプロファイル</string>
+    <string name="detail_about">ゲーム情報</string>
+    <string name="game_info_reviews_count">%1$s 件のレビュー</string>
 </resources>

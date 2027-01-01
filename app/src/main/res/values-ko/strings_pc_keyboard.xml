@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">탐색 키와 화살표 표시</string>
     <string name="pc_keyboard_navigation_summary">화면 PC 키보드의 화살표, Home, End, Page Up, Page Down, Delete입니다. 끄면 다른 키가 커집니다.</string>
     <string name="pc_keyboard_keys">키</string>
+
+<string name="keyboard_task_manager">작업 관리자</string>
+    <string name="keyboard_switch_window">창 전환</string>
+    <string name="keyboard_close_window">창 닫기</string>
+    <string name="keyboard_record_that">방금 장면 녹화</string>
+    <string name="keyboard_security_screen">보안 화면</string>
 </resources>

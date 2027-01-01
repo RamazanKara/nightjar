@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Mostra tasti di navigazione e frecce</string>
     <string name="pc_keyboard_navigation_summary">Frecce, Home, Fine, Pag su, Pag giù e Canc sulla tastiera PC a schermo. Se disattivato, gli altri tasti sono più grandi.</string>
     <string name="pc_keyboard_keys">Tasti</string>
+
+<string name="keyboard_task_manager">Gestione attività</string>
+    <string name="keyboard_switch_window">Cambia finestra</string>
+    <string name="keyboard_close_window">Chiudi finestra</string>
+    <string name="keyboard_record_that">Registra gli ultimi istanti</string>
+    <string name="keyboard_security_screen">Schermata di sicurezza</string>
 </resources>

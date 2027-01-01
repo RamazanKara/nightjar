@@ -24,4 +24,39 @@
     <string name="resolution_screen_cutout_portrait">屏幕尺寸，竖屏，避开摄像头挖孔（%1$s）</string>
     <string name="fps_screen">屏幕刷新率（%1$d fps）</string>
     <string name="resolution_screen_percent">屏幕尺寸的 %1$s（%2$s）</string>
+
+<string name="settings_scope_all">所有电脑和游戏</string>
+    <string name="settings_scope_title">设置适用于</string>
+
+<string name="settings_search_results">搜索结果</string>
+    <string name="settings_back_to_search">返回搜索结果</string>
+    <string name="settings_back_to_overview">返回设置</string>
+    <string name="settings_search_empty_help">请尝试更短的字词，例如分辨率、音频或手柄。</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="other">找到 %d 项设置</item>
+    </plurals>
+    <string name="settings_profile_saved_context">保存后，更改将应用于此电脑。</string>
+    <string name="settings_profile_unsaved_context">此电脑有未保存的更改</string>
+    <string name="settings_profile_reset_message">使用适用于所有电脑的默认设置。保存后此更改将应用于此电脑。</string>
+    <string name="settings_profile_display_immediate">显示模式会在其对话框中单独保存。</string>
+    <string name="settings_search_also">也称：%1$s</string>
+
+<string name="fps_show_supported">仅显示支持的帧率</string>
+    <string name="title_adaptive_quality_setting">自适应画质</string>
+    <string name="summary_adaptive_quality_setting">网络或设备负载过高时降低分辨率或帧率，连接好转后恢复。需要电脑支持。</string>
+    <string name="settings_category_compatibility">兼容性</string>
+    <string name="theme_high_contrast_note">高对比度开启时，应用保持黑色</string>
+    <string name="title_performance_overlay">性能叠加层</string>
+    <string name="overlay_off">关闭</string>
+    <string name="title_theme">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_system_tv">跟随系统（电视上为深色）</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_light_tv">浅色（电视上为深色）</string>
+
+<string name="settings_more">更多设置</string>
+    <string name="settings_more_count">更多%1$s设置（%2$d）</string>
+    <string name="settings_fewer">收起%1$s设置</string>
 </resources>

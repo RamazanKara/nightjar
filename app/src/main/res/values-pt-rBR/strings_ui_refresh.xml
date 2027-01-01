@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="add_pc_address_error">Insira um endereço IP ou nome do PC, opcionalmente seguido de uma porta (por exemplo, 192.168.1.10:47989).</string>
-    <string name="add_pc_connecting">Conectando…</string>
-    <string name="add_pc_service_unavailable">O Nightjar não conseguiu iniciar a busca por PCs.</string>
-    <string name="sheet_close">Fechar menu</string>
-    <string name="add_pc_port_error">Use uma porta de 1 a 65535 ou omita a porta para usar a padrão.</string>
-</resources>

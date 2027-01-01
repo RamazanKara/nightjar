@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">모든 PC와 게임</string>
-    <string name="settings_scope_title">설정 대상</string>
-    <string name="settings_group_sound_input">소리 및 입력</string>
-</resources>

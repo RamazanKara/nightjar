@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="keyboard_task_manager">Menedżer zadań</string>
-    <string name="keyboard_switch_window">Przełącz okno</string>
-    <string name="keyboard_close_window">Zamknij okno</string>
-    <string name="keyboard_record_that">Nagraj to</string>
-    <string name="keyboard_security_screen">Ekran zabezpieczeń</string>
-</resources>

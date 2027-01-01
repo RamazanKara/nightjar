@@ -89,4 +89,16 @@
     <string name="title_home_artwork">Fondo de Inicio</string>
     <string name="summary_home_artwork">Muestra el arte del juego destacado detrás de Inicio. Desactívalo para un fondo liso; las carátulas y páginas de juegos no cambian.</string>
     <string name="host_menu_manage">Gestionar PC</string>
+
+<string name="console_filter_all_platforms">Todas las plataformas</string>
+    <string name="game_info_members">Valoración de usuarios</string>
+    <string name="game_info_critics">Valoración de la crítica</string>
+    <string name="game_info_released">Lanzamiento</string>
+    <string name="game_info_publisher">Editor</string>
+    <string name="game_info_ratings_count">%1$s valoraciones</string>
+    <string name="detail_stream_controls">Transmisión y controles</string>
+    <string name="detail_quit_on_leave">Salir del juego al irme</string>
+    <string name="detail_active_profile">Perfil activo</string>
+    <string name="detail_about">Información</string>
+    <string name="game_info_reviews_count">%1$s reseñas</string>
 </resources>

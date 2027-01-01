@@ -23,4 +23,22 @@
         <item>Économie de batterie</item>
     </string-array>
     <string name="applist_menu_show_app">Afficher le jeu</string>
+
+<string name="library_computers">PC</string>
+    <string name="pc_offline">Hors ligne</string>
+    <string name="pc_another_answers">Un autre PC ou programme répond à l’adresse de ce PC. Si ce PC a été réinstallé, associez-le à nouveau.</string>
+    <string name="pair_again">Associer à nouveau</string>
+    <string name="pair_again_other_pc">%1$s répond à cette adresse, et non %2$s. Il a maintenant sa propre entrée, et %2$s reste tel quel.</string>
+    <string name="pc_checking">Vérification…</string>
+    <string name="app_running">En cours</string>
+    <string name="app_hidden">Masqué</string>
+    <string name="app_running_hidden">En cours · Masqué</string>
+    <string name="library_item_description">%1$s, %2$s</string>
+    <string name="add_pc_hint">Saisissez l’adresse du PC. Rubylight l’affiche sur le PC.</string>
+
+<string name="add_pc_address_error">Saisissez une adresse IP ou un nom de PC, éventuellement suivi d’un port (par exemple, 192.168.1.10:47989).</string>
+    <string name="add_pc_connecting">Connexion…</string>
+    <string name="add_pc_service_unavailable">Nightjar n’a pas pu lancer la recherche de PC.</string>
+    <string name="sheet_close">Fermer le menu</string>
+    <string name="add_pc_port_error">Utilisez un port entre 1 et 65535 ou omettez le port pour utiliser celui par défaut.</string>
 </resources>

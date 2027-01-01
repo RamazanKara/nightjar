@@ -24,4 +24,42 @@
     <string name="resolution_screen_cutout_portrait">Розмір екрана, портретна, без вирізу камери (%1$s)</string>
     <string name="fps_screen">Частота оновлення екрана (%1$d fps)</string>
     <string name="resolution_screen_percent">%1$s розміру екрана (%2$s)</string>
+
+<string name="settings_scope_all">Усі ПК та ігри</string>
+    <string name="settings_scope_title">Налаштування для</string>
+
+<string name="settings_search_results">Результати пошуку</string>
+    <string name="settings_back_to_search">Назад до результатів пошуку</string>
+    <string name="settings_back_to_overview">Назад до налаштувань</string>
+    <string name="settings_search_empty_help">Спробуйте коротший запит, наприклад «роздільна здатність», «звук» або «контролер».</string>
+    <string name="settings_search_breadcrumb">%1$s · %2$s</string>
+    <plurals name="settings_search_count">
+        <item quantity="one">Знайдено %d налаштування</item>
+        <item quantity="few">Знайдено %d налаштування</item>
+        <item quantity="many">Знайдено %d налаштувань</item>
+        <item quantity="other">Знайдено %d налаштування</item>
+    </plurals>
+    <string name="settings_profile_saved_context">Зміни застосуються до цього ПК після збереження.</string>
+    <string name="settings_profile_unsaved_context">Незбережені зміни для цього ПК</string>
+    <string name="settings_profile_reset_message">Використовувати стандартні значення для всіх ПК. Збережіть, щоб застосувати цю зміну до цього ПК.</string>
+    <string name="settings_profile_display_immediate">Режим дисплея зберігається окремо в його діалоговому вікні.</string>
+    <string name="settings_search_also">Також: %1$s</string>
+
+<string name="fps_show_supported">Показувати лише підтримувані частоти кадрів</string>
+    <string name="title_adaptive_quality_setting">Адаптивна якість</string>
+    <string name="summary_adaptive_quality_setting">У разі проблем із мережею або пристроєм роздільна здатність чи частота кадрів зменшується й відновлюється після покращення з’єднання. Потрібна підтримка ПК.</string>
+    <string name="settings_category_compatibility">Сумісність</string>
+    <string name="theme_high_contrast_note">З «Висока контрастність» застосунок залишається чорним</string>
+    <string name="title_performance_overlay">Оверлей продуктивності</string>
+    <string name="overlay_off">Вимкнено</string>
+    <string name="title_theme">Тема</string>
+    <string name="theme_system">Системна</string>
+    <string name="theme_system_tv">Системна (темна на телевізорі)</string>
+    <string name="theme_dark">Темна</string>
+    <string name="theme_light">Світла</string>
+    <string name="theme_light_tv">Світла (темна на телевізорі)</string>
+
+<string name="settings_more">Інші налаштування</string>
+    <string name="settings_more_count">Інші налаштування: %1$s (%2$d)</string>
+    <string name="settings_fewer">Менше налаштувань: %1$s</string>
 </resources>

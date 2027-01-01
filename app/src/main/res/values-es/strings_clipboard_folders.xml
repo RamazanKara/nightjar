@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Enviar imagen del portapapeles al PC</string>
     <string name="stream_clipboard_image_receive">Copiar imagen del portapapeles del PC</string>
     <string name="stream_clipboard_image_empty">El portapapeles no tiene ninguna imagen</string>
     <string name="stream_clipboard_image_sent">Imagen del portapapeles enviada al PC</string>

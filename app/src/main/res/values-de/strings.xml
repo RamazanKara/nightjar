@@ -51,8 +51,6 @@
     <string name="error_404">PC nicht gefunden (404).\nStarte oder aktualisiere seine Streaming-App und versuch es erneut.</string>
     <string name="title_decoding_error">Videodecoder abgestürzt</string>
     <string name="message_decoding_error">Dieses Gerät zeigt kein Bild mehr an.</string>
-    <string name="title_decoding_reset">Videoeinstellungen zurückgesetzt</string>
-    <string name="message_decoding_reset">Nach mehreren Videofehlern hat Nightjar die Streameinstellungen zurückgesetzt.</string>
     <string name="error_usb_prohibited">Deine Geräteverwaltung hat den USB-Zugriff gesperrt.</string>
     <string name="unable_to_pin_shortcut">Dein Launcher unterstützt keine Verknüpfungen.</string>
     <string name="video_decoder_init_failed">Das Video konnte auf diesem Gerät nicht gestartet werden.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d bei %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Auto (empfohlen)</string>
-    <string name="title_simple_console">Konsolenmodus</string>
-    <string name="summary_simple_console">Öffnet direkt einen Vollbild-Spielelauncher für Controller und Fernbedienungen. Ausschalten, um stattdessen mit der PC-Liste zu starten.</string>
     <string name="simple_back_to_recommended">Stream-Einstellungen zurücksetzen</string>
     <string name="summary_simple_back_to_recommended">Empfohlene Videoeinstellungen wiederherstellen. Der Konsolenmodus bleibt unverändert.</string>
     <string name="simple_profile_failed">Die empfohlenen Einstellungen konnten auf diesem Gerät nicht gelesen werden</string>
-    <string name="settings_section_simple">Empfohlen</string>
     <string name="settings_section_simple_summary">Flüssigkeit, Bild, Ton und Steuerung</string>
     <string name="summary_simple_hdr">Aktiviert hellere Lichter und sattere Farben auf HDR-Displays. „Auto“ schaltet HDR nur ein, wenn Bildschirm, Decoder und PC es unterstützen.</string>
     <string name="home_setup_title">Alles ist bereit</string>
@@ -1239,4 +1234,67 @@
     <string name="ws_browser_time_hours_minutes">Browserzugriff · noch %1$d Std. %2$d Min.</string>
     <string name="ws_browser_time_days">Browserzugriff · noch %1$d Tg.</string>
     <string name="ws_browser_time_days_hours">Browserzugriff · noch %1$d Tg. %2$d Std.</string>
+
+<string name="controller_mapping_capture">Taste zuordnen</string>
+    <string name="controller_mapping_press">Drücke die zuzuordnende Controller-Taste. Zurück bricht ab.</string>
+
+<string name="stream_auto_bitrate_help">Passt die Bitrate an deine Verbindung an.\nGilt für diesen PC; manuelle Werte schalten das aus.</string>
+    <string name="stream_pyrowave_bitrate_help">PyroWave-Automatik für diesen PC.\nManuelle Bitrate schaltet sie aus.</string>
+    <string name="stream_auto_bitrate_failed">Bitrate vorübergehend nicht aktualisierbar. Ein neuer Versuch erfolgt automatisch.</string>
+    <string name="stream_auto_bitrate_unavailable">„Automatisch“ ist für diesen Stream aus, weil der PC seine Bitrate nicht gemeldet hat.</string>
+    <string name="stream_auto_bitrate_status">Aktuelle Bitrate: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">PC beschäftigt. Versuch es gleich erneut.</string>
+    <string name="stream_host_abr_failed">Der PC konnte die Bitrate nicht automatisch anpassen. %1$s</string>
+    <string name="title_thermal_protection">Überhitzungsschutz</string>
+    <string name="dialog_thermal_protection">Wenn dieses Gerät heiß wird, kann Nightjar die Bitrate, die Auflösung oder die Bildrate senken.</string>
+    <string name="title_automatic_bitrate">Bitrate automatisch wählen</string>
+
+<string name="host_menu_connection_address">Verbindungsadresse</string>
+    <string name="host_address_automatic">Automatisch</string>
+    <string name="host_address_unavailable">Diese Adresse kann für diesen PC nicht verwendet werden. Wähle eine andere Adresse oder Automatisch.</string>
+
+<!-- In-app help (HelpTopicsActivity) -->
+    <string name="help_connect_title">PC verbinden</string>
+    <string name="help_connect_body">Öffne auf dem PC mit deinen Spielen rubylight.de und installiere Rubylight. Es ist kostenlos. Apollo, Sunshine und Vibepollo gehen auch.\n\nVerbinde den PC und dieses Gerät mit demselben Router, per Kabel oder WLAN. Der PC erscheint dann von selbst in deiner Liste.\n\n<b>PC nicht zu sehen?</b> Nutze kein Gäste-WLAN und pausiere ein VPN. Oder tippe auf „PC hinzufügen“ und gib die Adresse des PCs ein. Rubylight zeigt sie am PC an. Klappt die Verbindung weiterhin nicht, erlaube die Streaming-App in der Firewall des PCs.</string>
+    <string name="help_connect_link">Einrichtungsanleitung</string>
+    <string name="help_pairing_title">Koppeln</string>
+    <string name="help_pairing_body">Tippe auf den PC und lass die PIN auf dem Bildschirm. Klicke am PC die Meldung zu diesem Gerät an und gib die PIN ein.\n\nKeine Meldung? Wähle in Rubylight „Geräte“. Bei einer anderen Streaming-App öffne ihre Webseite und wähle „PIN“.\n\nHat der PC Berechtigungen pro Gerät, erlaube diesem Gerät, Apps aufzulisten und zu starten.</string>
+    <string name="help_pairing_link">Anleitung zum Koppeln</string>
+    <string name="help_controls_title">Steuerung und Kontrollzentrum</string>
+    <string name="help_controls_body">Drücke im Stream Zurück, um das Menü für Steuerung, Ton, Bitrate und „Verlassen“ zu öffnen. Am Controller drückst du dafür Start, Back, LB und RB gleichzeitig. „Verlassen“ lässt das Spiel auf dem PC weiterlaufen, sodass du später weiterspielen kannst, außer du hast im Bibliotheksmenü des Spiels „Spiel beim Verlassen des Streams beenden“ eingeschaltet.\n\nTasten, Sticks und Vibration eines Controllers prüfst du unter Einstellungen, Controller, Controller-Test.\n\nUnter Einstellungen, Touch &amp; Tastatur, Touch-Modus zeichnet „Lokaler Mauszeiger“ den Zeiger auf diesem Gerät, und „Touch aus“ ignoriert den Bildschirm, während du mit einem Controller spielst. Im Kontrollzentrum platzierst du unter Eingabe, „Steuerung für dieses Spiel“ Tastatur-, Maus- und Gamepad-Tasten, Sticks, Trigger und ein Steuerkreuz für dieses Spiel. Um ein Layout aus Artemis zu übernehmen, drücke in der Bibliothek lange auf das Spiel und wähle „Spielsteuerung importieren“.\n\nUm dieses Gerät an einem PC ohne eigenen Modus „Steuern“ nur als Controller zu nutzen, schalte unter Einstellungen, Streaming „Steuern an jedem PC“ ein; der PC sendet dann trotzdem einen kleinen Videostream, der nicht gezeigt wird.</string>
+    <string name="help_controls_link">Anleitung zur Steuerung</string>
+    <string name="help_problems_title">Häufige Probleme lösen</string>
+    <string name="help_problems_body"><b>Schwarzes Bild oder kein Video:</b> Erlaube die Streaming-App in der Firewall des PCs und versuche es erneut. Hilft das nicht, versuche H.264 mit 720p, ohne HDR und Hochskalierung, und erhöhe dann eine Einstellung nach der anderen.\n\n<b>Ruckeln:</b> Senke die Bitrate, verbinde den PC per Kabel oder geh näher an den Router. Nutze WLAN mit 5 oder 6 GHz statt 2,4 GHz. Ruckelt es alle paar Minuten, öffne im Kontrollzentrum „Warum hat der Stream geruckelt?“: Die Ansicht erkennt den Rhythmus von WLAN-Suchläufen im Hintergrund.\n\n<b>Unscharfes Bild:</b> Erhöhe die Bitrate. Ruckelt der Stream dann, schafft das Netzwerk nicht mehr: Verbinde den PC per Kabel oder nutze WLAN mit 5 oder 6 GHz.\n\n<b>Verzögerte Eingabe:</b> Schalte das Leistungs-Overlay ein, um zu sehen, woher die Verzögerung kommt.\n\n<b>Träge Steuerung am Fernseher:</b> Schalte den Spielemodus des Fernsehers ein. Ohne ihn zeigt der Fernseher jedes Bild später.\n\n<b>Kein Ton:</b> Öffne während des Streams das Kontrollzentrum: Die erste Seite sagt, was los ist, wenn der PC oder dieses Gerät es weiß. Steht dort nichts, wähle Stereo, prüfe die Tonausgabe des PCs und verbinde dich neu.\n\n<b>Controller, Tastatur oder Maus reagiert nicht:</b> Öffne während des Streams das Kontrollzentrum: Die erste Seite sagt, ob der PC dieses Gerät ignoriert oder sein Controller-Treiber nicht funktioniert. Prüfe auch, ob „Controller“ in den Einstellungen nicht auf „Aus“ steht.</string>
+    <string name="help_problems_link">Anleitung zur Fehlerbehebung</string>
+    <string name="help_report_body">Teile ein Protokoll ohne persönliche Angaben. Es wird erst gesendet, wenn du eine App zum Teilen auswählst.</string>
+    <string name="help_report_link">Was hineingehört</string>
+    <string name="tv_game_picture_mode">Für die geringste Eingabeverzögerung wähle am Fernseher den Bildmodus „Spiel“.</string>
+
+<string name="help_profiles_title">Profile und Spieleinstellungen</string>
+    <string name="help_profiles_body">Profile sind benannte Gruppen von Stream-Einstellungen (wie Zuhause 4K120 oder Hotel). Erstelle sie unter Einstellungen › Profile und wähle eines manuell oder automatisch nach Netzwerk. Reihenfolge: Spiel › PC › Profil › Haupteinstellungen. „Bitratenlimit für mobile Daten“ begrenzt die Bitrate bei mobilen Daten.</string>
+    <string name="help_profiles_link">Profile-Anleitung</string>
+
+<string name="screen_change_scaled">Dein PC konnte die Größe dieses Bildschirms nicht übernehmen, das Bild wird eingepasst. Mit einer festen Auflösung bleibt es bei einer Größe.</string>
+    <string name="resolution_foldable_help">„Bildschirmgröße“ folgt einem faltbaren Gerät: Klappst du es während des Streams auf oder zu, nimmt das Bild die Größe des anderen Bildschirms an, und das virtuelle Display des PCs ebenso, wenn dein PC das unterstützt. Eine feste Auflösung behält eine Größe, auch wenn sie nur für diesen PC gilt.</string>
+
+<string name="video_scaling_title">Videoskalierung</string>
+    <string-array name="video_scaling_modes">
+        <item>Einpassen</item>
+        <item>Ausfüllen (zuschneiden)</item>
+        <item>Strecken</item>
+        <item>1:1-Pixel</item>
+        <item>Sicher einpassen</item>
+    </string-array>
+    <string name="video_scaling_help">Einpassen: zeigt das ganze Bild, mit Balken bei abweichendem Seitenverhältnis.\nAusfüllen (zuschneiden): füllt den Bildschirm ohne Verzerrung und schneidet Überstehendes ab.\nStrecken: füllt den Bildschirm durch Strecken.\n1:1-Pixel: zeigt native Stream-Pixel (mit Rändern, wenn das Bild kleiner ist, zugeschnitten, wenn es größer ist).\nSicher einpassen: wie Einpassen, bleibt aber frei von Kameraaussparungen und abgerundeten Ecken.\n\n„Videoposition“ richtet „Einpassen“ oder „1:1-Pixel“ oben aus. Zoomen mit zwei Fingern funktioniert in jedem Modus.</string>
+    <string name="title_video_alignment">Videoposition</string>
+    <string name="summary_video_alignment">Richtet Videos im Modus „Einpassen“ oder „1:1-Pixel“ mittig oder am oberen Bildschirmrand aus.</string>
+    <string-array name="video_alignment_names">
+        <item>Mitte</item>
+        <item>Oben</item>
+    </string-array>
+    <string name="picture_position_title">Bildposition</string>
+    <string name="picture_position_horizontal">Links / rechts</string>
+    <string name="picture_position_vertical">Oben / unten</string>
+    <string name="picture_position_center">Zentrieren</string>
+    <string name="summary_picture_position">Verschiebt das Video, um Kameraaussparungen oder gebogene Ränder zu meiden (pro Bildschirm gespeichert). Mittig belassen, sofern nichts abgeschnitten wird.</string>
 </resources>

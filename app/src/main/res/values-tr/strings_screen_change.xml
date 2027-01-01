@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="screen_change_scaled">Bilgisayarınız bu ekranın boyutuna geçemedi, bu yüzden görüntü ekrana sığdırılıyor. Tek boyutta kalmak için sabit bir çözünürlük seçin.</string>
-    <string name="resolution_foldable_help">“Ekran boyutu” katlanabilir cihazı izler: yayın sırasında cihazı açıp kapattığınızda görüntü diğer ekranın boyutunu alır; bilgisayarınız destekliyorsa bilgisayarın sanal ekranı da aynısını yapar. Sabit bir çözünürlük, yalnızca bu bilgisayar için ayarlansa bile tek boyutu korur.</string>
-</resources>

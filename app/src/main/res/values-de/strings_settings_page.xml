@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="settings_scope_all">Alle PCs und Spiele</string>
-    <string name="settings_scope_title">Einstellungen für</string>
-    <string name="settings_group_sound_input">Ton und Eingabe</string>
-</resources>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">发送触控预设到电脑</string>
-    <string name="touch_presets_from_pc">从电脑导入触控预设</string>
-    <string name="touch_presets_none_pc">电脑的传输文件夹中没有 .njpresets 文件。</string>
-</resources>

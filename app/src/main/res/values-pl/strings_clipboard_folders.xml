@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Wyślij obraz ze schowka do komputera</string>
     <string name="stream_clipboard_image_receive">Kopiuj obraz ze schowka komputera</string>
     <string name="stream_clipboard_image_empty">Schowek nie zawiera obrazu</string>
     <string name="stream_clipboard_image_sent">Obraz ze schowka wysłany do komputera</string>

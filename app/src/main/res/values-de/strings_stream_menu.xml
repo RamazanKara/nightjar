@@ -185,4 +185,57 @@
     <string name="stream_programs_keep_running">Deine geöffneten Programme laufen auf dem PC weiter.</string>
     <string name="stream_end_session_desktop_confirm">Verlassen und den PC wiederherstellen?\nDer PC bekommt Bildschirm und Ton zurück. Deine geöffneten Programme laufen dort weiter.</string>
     <string name="stream_menu_hint_first">Für das Menü oder zum Verlassen %1$s.</string>
+
+<string name="control_center_quick">Schnell</string>
+    <string name="control_center_picture">Bild</string>
+    <string name="control_center_audio">Audio</string>
+    <string name="control_center_clips">Clips</string>
+    <string name="control_center_pc">PC</string>
+    <string name="control_center_controller">Controller</string>
+    <string name="control_center_guests">Gäste</string>
+    <string name="control_center_power">Ein/Aus</string>
+    <string name="control_center_auto_bitrate">Bitrate automatisch</string>
+    <string name="control_center_battery">Akku %1$d %%</string>
+
+<string name="stream_touch_mode">Touch-Modus</string>
+    <string name="stream_controls_show">Bildschirmtasten einblenden</string>
+    <string name="stream_controls_hide">Bildschirmtasten ausblenden</string>
+    <string name="stream_controls_layout">Tastenlayout bearbeiten</string>
+    <string name="stream_reconnect">Stream neu verbinden</string>
+    <string name="stream_reconnecting">Verbinde erneut mit der laufenden App…</string>
+    <string name="stream_native_touch_help">Touch steuert den PC direkt.\nDie Tastatur findest du im Kontrollzentrum.</string>
+    <string name="stream_native_touch_fallback">Der PC nimmt kein Multitouch an, daher bewegt Berührung die Maus.</string>
+    <string-array name="stream_touch_modes">
+        <item>Trackpad</item>
+        <item>Direkte Maussteuerung</item>
+        <item>Multitouch</item>
+        <item>Lokaler Mauszeiger</item>
+        <item>Touch aus</item>
+        <item>Trackpad (Touchpad-Gesten)</item>
+    </string-array>
+    <string name="cover_controls">Tasten auf dem Außendisplay</string>
+    <string name="cover_hint">Nutze das Außendisplay beim Spielen auf dem Innendisplay als vier Tasten. Lass es ausgeschaltet, um Strom zu sparen.</string>
+    <string name="cover_unavailable">Die Tasten auf dem Außendisplay sind nicht verfügbar. Klappe das Gerät ganz auf und versuche es erneut.</string>
+
+<string name="title_stream_orientation">Ausrichtung</string>
+    <string name="summary_stream_orientation">Steuert die Bildschirmausrichtung im Stream. „Automatisch“ sperrt Smartphones im Querformat und erlaubt Tablets das Drehen.</string>
+    <string-array name="stream_orientation_names">
+        <item>Automatisch</item>
+        <item>Querformat</item>
+        <item>Hochformat</item>
+        <item>Mit dem Gerät drehen</item>
+        <item>Querformat (umgekehrt)</item>
+        <item>Querformat (beide Richtungen)</item>
+    </string-array>
+    <string name="stream_orientation_scaled">Dieser PC behält das Format des Streams, solange er läuft; das Bild wird in den gedrehten Bildschirm eingepasst.</string>
+    <string name="stream_orientation_decoder_limit">Der Decoder dieses Geräts kann die gedrehte Größe nicht übernehmen; der Stream behält sein Format und wird eingepasst.</string>
+    <string name="stream_flip_screen">Bildschirm um 180° drehen</string>
+    <string name="stream_flip_unavailable">Drehen ist im Fenster oder auf einem externen Bildschirm nicht verfügbar.</string>
+    <string name="title_screen_timeout">Bildschirm während eines Streams</string>
+    <string name="summary_screen_timeout">„Immer an“ lässt den Bildschirm für den ganzen Stream an. Mit einer Zeit gilt nach so langer Pause ohne Taste, Berührung, Maus oder Controller wieder das Bildschirm-Timeout oder der Bildschirmschoner deines Geräts, und jede Eingabe hält den Bildschirm wieder an. Bewegungen des Controller-Gyros zählen nicht.</string>
+    <string name="screen_timeout_never">Immer an</string>
+    <string name="screen_timeout_5">Nach 5 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_10">Nach 10 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_20">Nach 20 Minuten ohne Eingabe ausschalten</string>
+    <string name="screen_timeout_30">Nach 30 Minuten ohne Eingabe ausschalten</string>
 </resources>

@@ -7,7 +7,6 @@
     the size and rate the next stream asks for (ScreenRow).
 -->
 <resources>
-    <string name="settings_section_simple">Recommended</string>
     <string name="settings_section_simple_summary">Smoothness, picture, sound and controls</string>
     <string name="title_simple_smoothness">Stream smoothness</string>
     <string name="summary_simple_smoothness">Auto uses VRR when available and keeps even cadence on higher-refresh screens. Balanced paces to the stream\'s rate with the newest frame. Smoothest prioritizes even motion with extra delay; Low delay turns VRR and Fractional V-Sync off for less delay.</string>
@@ -25,8 +24,6 @@
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Auto (recommended)</string>
     <string name="summary_simple_hdr">Enables brighter highlights and richer color on HDR displays. Auto turns HDR on only when your screen, decoder, and PC all support it.</string>
-    <string name="title_simple_console">Console mode</string>
-    <string name="summary_simple_console">Opens directly into a full-screen game launcher designed for controllers and remotes. Turn off to start on the PC list instead.</string>
     <string name="simple_back_to_recommended">Reset stream settings</string>
     <string name="summary_simple_back_to_recommended">Restore recommended video settings. Console mode stays the same.</string>
     <string name="simple_reset_title">Reset stream settings?</string>

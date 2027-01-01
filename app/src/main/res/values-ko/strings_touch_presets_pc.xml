@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="touch_presets_send_pc">터치 프리셋을 PC로 보내기</string>
-    <string name="touch_presets_from_pc">PC에서 터치 프리셋 가져오기</string>
-    <string name="touch_presets_none_pc">PC의 전송 폴더에 .njpresets 파일이 없습니다.</string>
-</resources>

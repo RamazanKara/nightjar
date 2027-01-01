@@ -51,8 +51,6 @@
     <string name="error_404">Bilgisayar bulunamadı (404).\nYayın uygulamasını başlatın veya güncelleyin, ardından tekrar deneyin.</string>
     <string name="title_decoding_error">Video kod çözücü çöktü</string>
     <string name="message_decoding_error">Bu cihazda görüntü durdu.</string>
-    <string name="title_decoding_reset">Video ayarları sıfırlandı</string>
-    <string name="message_decoding_reset">Video birkaç kez durduğundan Nightjar yayın ayarlarını sıfırladı.</string>
     <string name="error_usb_prohibited">Cihaz yöneticiniz USB erişimini engelledi.</string>
     <string name="unable_to_pin_shortcut">Başlatıcınız kısayol ekleyemiyor.</string>
     <string name="video_decoder_init_failed">Bu cihazda video başlatılamadı.</string>
@@ -505,12 +503,9 @@
     <string name="simple_screen_value">%1$d × %2$d, %3$d Hz</string>
     <string name="title_simple_hdr">HDR</string>
     <string name="simple_hdr_auto">Otomatik (önerilen)</string>
-    <string name="title_simple_console">Konsol modu</string>
-    <string name="summary_simple_console">Kumandalar ve uzaktan kumandalar için tasarlanmış tam ekran oyun başlatıcıda açılır. Bunun yerine bilgisayar listesiyle başlamak için kapatın.</string>
     <string name="simple_back_to_recommended">Yayın ayarlarını sıfırla</string>
     <string name="summary_simple_back_to_recommended">Önerilen video ayarlarını geri yükler. Konsol modu değişmez.</string>
     <string name="simple_profile_failed">Önerilen ayarlar bu cihazda okunamadı</string>
-    <string name="settings_section_simple">Önerilen</string>
     <string name="settings_section_simple_summary">Akıcılık, görüntü, ses ve kontroller</string>
     <string name="summary_simple_hdr">HDR ekranlarda daha parlak vurgular ve daha zengin renkler sağlar. Otomatik, HDR\'yi yalnızca ekranınız, kod çözücünüz ve bilgisayarınız destekliyorsa açar.</string>
     <string name="home_setup_title">Her şey hazır</string>
@@ -1239,4 +1234,66 @@
     <string name="ws_browser_time_hours_minutes">Tarayıcı erişimi · %1$d sa. %2$d dk. kaldı</string>
     <string name="ws_browser_time_days">Tarayıcı erişimi · %1$d gün kaldı</string>
     <string name="ws_browser_time_days_hours">Tarayıcı erişimi · %1$d gün %2$d sa. kaldı</string>
+
+<string name="controller_mapping_capture">Düğme eşle</string>
+    <string name="controller_mapping_press">Eşlenecek kumanda düğmesine basın. Geri ile iptal edilir.</string>
+
+<string name="stream_auto_bitrate_help">Bit hızını bağlantınıza göre ayarlar.\nBu bilgisayar için kaydedilir; elle yapılan değişiklikler bunu kapatır.</string>
+    <string name="stream_pyrowave_bitrate_help">PyroWave’i bu bilgisayar için otomatik ayarlar.\nElle bit hızı seçmek bunu kapatır.</string>
+    <string name="stream_auto_bitrate_failed">Bit hızı geçici olarak güncellenemedi. Otomatik olarak yeniden deneniyor.</string>
+    <string name="stream_auto_bitrate_unavailable">Bilgisayar bit hızını bildirmediği için bu yayında “Otomatik” seçeneği kapalı.</string>
+    <string name="stream_auto_bitrate_status">Geçerli bit hızı: %1$.1f Mbps</string>
+    <string name="stream_bitrate_busy">Bilgisayar meşgul. Birazdan tekrar deneyin.</string>
+    <string name="stream_host_abr_failed">Bilgisayar bit hızını otomatik ayarlayamadı. %1$s</string>
+    <string name="title_thermal_protection">Isı koruması</string>
+    <string name="dialog_thermal_protection">Bu cihaz ısındığında Nightjar bit hızını, çözünürlüğü veya kare hızını düşürebilir.</string>
+    <string name="title_automatic_bitrate">Bit hızını otomatik seç</string>
+
+<string name="host_menu_connection_address">Bağlantı adresi</string>
+    <string name="host_address_automatic">Otomatik</string>
+    <string name="host_address_unavailable">Bu adres bu bilgisayar için kullanılamadı. Başka bir adres veya Otomatik seçeneğini belirleyin.</string>
+
+<string name="help_connect_title">Bilgisayar bağlama</string>
+    <string name="help_connect_body">Oyunlarınızın olduğu bilgisayarda rubylight.de adresini açıp Rubylight’ı kurun. Ücretsizdir. Apollo, Sunshine ve Vibepollo da olur.\n\nBilgisayarı ve bu cihazı kabloyla veya Wi-Fi ile aynı yönlendiriciye bağlayın. Bilgisayar listenizde kendiliğinden görünür.\n\n<b>Bilgisayar görünmüyor mu?</b> Misafir Wi-Fi ağını kullanmayın ve VPN’i duraklatın. Ya da “Bilgisayar ekle”ye dokunup bilgisayarın adresini yazın; Rubylight bunu bilgisayarda gösterir. Yine de bağlanamıyorsa bilgisayarın güvenlik duvarında yayın uygulamasına izin verin.</string>
+    <string name="help_connect_link">Kurulum kılavuzu</string>
+    <string name="help_pairing_title">Eşleştirme</string>
+    <string name="help_pairing_body">Bilgisayara dokunun ve PIN’i ekranda tutun. Bilgisayarda bu cihazla ilgili mesaja tıklayıp PIN’i girin.\n\nMesaj yok mu? Rubylight’ta “Cihazlar” seçeneğini belirleyin. Başka bir yayın uygulamasında web sayfasını açıp “PIN” seçeneğini belirleyin.\n\nBilgisayarda cihaz başına izinler varsa bu cihazın uygulamaları listelemesine ve başlatmasına izin verin.</string>
+    <string name="help_pairing_link">Eşleştirme kılavuzu</string>
+    <string name="help_controls_title">Kontroller ve Kontrol Merkezi</string>
+    <string name="help_controls_body">Yayın sırasında denetimler, ses, bit hızı ve “Ayrıl” seçeneklerini içeren menüyü açmak için Geri’ye bas. Kumandada Start, Back, LB ve RB’ye birlikte basın. “Ayrıl”ı seçtiğinde oyun bilgisayarda çalışmaya devam eder ve kaldığınız yerden sürdürebilirsiniz; o oyunun kitaplık menüsünde “Yayından ayrılınca oyundan çık” açıksa oyundan da çıkılır.\n\nBir kumandanın düğmelerini, çubuklarını ve titreşimini kontrol etmek için Ayarlar, Kumanda, “Kumanda testi”ni açın.\n\nAyarlar, Dokunma ve klavye, “Dokunma modu” altında “Yerel imleç” imleci bu cihazda çizer, “Dokunma kapalı” ise kumandayla oynarken ekranı yok sayar. Kontrol Merkezinde Giriş, “Bu oyunun kontrolleri” ile o oyun için klavye, fare ve kumanda düğmeleri, çubuklar, tetikler ve yön tuşları yerleştirebilirsiniz. Artemis’ten bir düzen almak için kitaplıkta oyuna uzun basın ve “Oyun kontrollerini içe aktar”ı seçin.\n\nBu cihazı, kendi yalnızca giriş modu olmayan bir bilgisayarda yalnızca kumanda olarak kullanmak için Ayarlar, Yayın, “Her bilgisayarda yalnızca giriş”i açın; bilgisayar yine de gösterilmeyen küçük bir video yayını gönderir.</string>
+    <string name="help_controls_link">Kontrol kılavuzu</string>
+    <string name="help_problems_title">Sık karşılaşılan sorunları giderme</string>
+    <string name="help_problems_body"><b>Siyah görüntü veya video yok:</b> bilgisayarın güvenlik duvarında yayın uygulamasına izin verin ve yeniden deneyin. İşe yaramazsa HDR ve ölçeklendirme kapalıyken 720p H.264 deneyin, sonra ayarları teker teker yükseltin.\n\n<b>Takılma:</b> bit hızını düşürün, bilgisayarı kabloyla bağlayın veya yönlendiriciye yaklaşın. 2,4 GHz yerine 5 veya 6 GHz Wi-Fi kullanın. Birkaç dakikada bir takılıyorsa Kontrol Merkezinde “Yayınım neden takıldı?” öğesini açın: arka plan Wi-Fi taramalarının ritmini fark eder.\n\n<b>Bulanık görüntü:</b> Bit hızını artırın. Yayın o zaman takılırsa ağ daha fazlasını taşıyamıyor demektir: Bilgisayarı kabloyla bağlayın veya 5 ya da 6 GHz Wi-Fi kullanın.\n\n<b>Giriş gecikmesi:</b> gecikmenin nereden kaynaklandığını görmek için performans katmanını açın.\n\n<b>TV’de geç tepki veren kontroller:</b> TV’nin oyun modunu açın. Bu mod kapalıyken TV her görüntüyü daha geç gösterir.\n\n<b>Ses yok:</b> Yayın sırasında Kontrol Merkezi’ni açın: Bilgisayar veya bu cihaz sorunu biliyorsa ilk sayfada yazar. Bir şey yazmıyorsa Stereo’yu seçin, bilgisayarın ses çıkışını denetleyin, sonra yeniden bağlanın.\n\n<b>Kumanda, klavye veya fare çalışmıyor:</b> Yayın sırasında Kontrol Merkezi’ni açın: Bilgisayar bu cihazı yok sayıyorsa veya kumanda sürücüsü çalışmıyorsa ilk sayfada yazar. Ayarlar’da Kumandalar’ın Kapalı olmadığını da kontrol edin.</string>
+    <string name="help_problems_link">Sorun giderme kılavuzu</string>
+    <string name="help_report_body">Kişisel bilgileri kaldırılmış bir günlük paylaşın. Paylaşmak için bir uygulama seçene kadar hiçbir şey gönderilmez.</string>
+    <string name="help_report_link">Neler eklenmeli</string>
+    <string name="tv_game_picture_mode">En düşük giriş gecikmesi için TV’nizin görüntü modunu Oyun olarak ayarlayın.</string>
+
+<string name="help_profiles_title">Profiller ve oyun ayarları</string>
+    <string name="help_profiles_body">Profiller, adlandırılmış yayın ayarı kümeleridir (ör. Ev 4K120 veya Otel). Bunları Ayarlar › Profiller bölümünde oluşturun ve elle ya da ağa göre otomatik seçin. Öncelik sırası: oyun › bilgisayar › profil › ana ayarlar. Mobil veri bit hızı sınırı, mobil veride bit hızını kısıtlar.</string>
+    <string name="help_profiles_link">Profil kılavuzu</string>
+
+<string name="screen_change_scaled">Bilgisayarınız bu ekranın boyutuna geçemedi, bu yüzden görüntü ekrana sığdırılıyor. Tek boyutta kalmak için sabit bir çözünürlük seçin.</string>
+    <string name="resolution_foldable_help">“Ekran boyutu” katlanabilir cihazı izler: yayın sırasında cihazı açıp kapattığınızda görüntü diğer ekranın boyutunu alır; bilgisayarınız destekliyorsa bilgisayarın sanal ekranı da aynısını yapar. Sabit bir çözünürlük, yalnızca bu bilgisayar için ayarlansa bile tek boyutu korur.</string>
+
+<string name="video_scaling_title">Video ölçeklendirme</string>
+    <string-array name="video_scaling_modes">
+        <item>Sığdır</item>
+        <item>Doldur (kırp)</item>
+        <item>Uzat</item>
+        <item>1:1 piksel</item>
+        <item>Güvenli sığdır</item>
+    </string-array>
+    <string name="video_scaling_help">Sığdır: en-boy oranları farklıysa kenar şeritleriyle tüm görüntüyü gösterir.\nDoldur (kırp): bozulma olmadan ekranı doldurur, taşan kısımları kırpar.\nUzat: görüntüyü esneterek ekranı doldurur.\n1:1 piksel: yayını kendi pikselleriyle gösterir (küçükse kenarlık, büyükse kırpma).\nGüvenli sığdır: Sığdır gibi, ancak kamera çentiği ve yuvarlak köşelerden uzak durur.\n\n“Video konumu”, Sığdır veya 1:1 görüntüsünü üste hizalar. Sıkıştırarak yakınlaştırma her modda çalışır.</string>
+    <string name="title_video_alignment">Video konumu</string>
+    <string name="summary_video_alignment">Sığdır veya 1:1 videoyu ekranın ortasına ya da üstüne hizalar.</string>
+    <string-array name="video_alignment_names">
+        <item>Orta</item>
+        <item>Üst</item>
+    </string-array>
+    <string name="picture_position_title">Görüntü konumu</string>
+    <string name="picture_position_horizontal">Sol / sağ</string>
+    <string name="picture_position_vertical">Yukarı / aşağı</string>
+    <string name="picture_position_center">Ortala</string>
+    <string name="summary_picture_position">Kamera çentiklerini veya kavisli kenarları önlemek için videoyu kaydırır (ekran başına kaydedilir). Görüntünün bir kısmı kesilmiyorsa ortada bırakın.</string>
 </resources>

@@ -58,4 +58,13 @@
     <string name="desktop_controls_choose_mode">Modu değiştir: %1$s</string>
     <string name="desktop_controls_choose_bank">Tuş grubunu değiştir: %1$s</string>
     <string name="system_keyboard_hidden_by_android">Fiziksel klavye bağlıyken Android kendi klavyesini gizler. Android ayarlarında “Fiziksel klavye” altında “Ekran klavyesi kullan” seçeneğini açın.</string>
+
+<string name="title_checkbox_input_only_any_host">Her bilgisayarda yalnızca giriş</string>
+    <string name="summary_checkbox_input_only_any_host">Çok küçük (&lt;1 Mbps) bir arka plan yayını kullanarak yerel Uzaktan Giriş desteği olmayan bilgisayarlarda yalnızca giriş oturumlarına izin verir.</string>
+    <string name="input_only_start">Yalnızca giriş</string>
+    <string name="input_only_small_stream_note">Görüntü yine en küçük boyutta aktarılır, yaklaşık %1$.1f Mbpsn (saatte %2$d MB), ama gösterilmez</string>
+    <string name="input_only_reason_input_permission">Bilgisayarda bu cihaz için girişe izin verin</string>
+    <string name="input_only_small_stream_status">Yalnızca giriş\nDokunma, tuşlar veya kumanda kullanın.\nBilgisayar küçük görüntüyü aktarmaya devam eder (yaklaşık %1$.1f Mbpsn); gösterilmez.\nGeri, Kontrol Merkezini açar.</string>
+    <string name="input_only_small_stream_refused">Bu bilgisayarda Yalnızca giriş küçük bir normal yayın kullanır ve bilgisayar bunu reddetti. Bazı yayın uygulamaları aynı anda yalnızca bir yayına izin verir: diğer yayını sonlandırın veya bilgisayarın ayarlarından ya da web arayüzünden daha fazlasına izin verin.</string>
+    <string name="input_only_other_game">Bilgisayarda başka bir oyun çalışıyor. Yalnızca giriş çalışan oyuna katılır ve onu asla kapatmaz: o oyunu seçin veya önce kapatın.</string>
 </resources>

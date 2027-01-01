@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stream_clipboard_image_send">Send clipboard image to PC</string>
     <string name="stream_clipboard_image_receive">Copy PC clipboard image</string>
     <string name="stream_clipboard_image_empty">The clipboard has no image</string>
     <string name="stream_clipboard_image_sent">Clipboard image sent to PC</string>

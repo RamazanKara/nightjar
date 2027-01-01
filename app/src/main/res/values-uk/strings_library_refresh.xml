@@ -30,4 +30,16 @@
         <item quantity="other">%1$d гри · разом із прихованими</item>
     </plurals>
     <string name="library_empty_hint">Додайте гру чи застосунок у застосунку для трансляції на ПК, а потім оновіть список тут.</string>
+
+<string name="library_host_asks_named">ПК запитає підтвердження, перш ніж закрити %1$s</string>
+    <string name="library_host_asks">ПК запитає підтвердження, перш ніж закрити запущену гру</string>
+    <string name="library_quit_named_and_play">Закрити %1$s і грати</string>
+    <string name="library_quit_and_play">Закрити запущену гру і грати</string>
+    <string name="library_replace_message_named">Закрити %1$s і запустити %2$s?\nНезбережений прогрес буде втрачено.</string>
+    <string name="library_replace_message">Закрити запущену гру і запустити %1$s?\nНезбережений прогрес буде втрачено.</string>
+    <string name="library_replace_confirm">Закрити і грати</string>
+    <string name="library_replace_resume">Продовжити %1$s</string>
+    <string name="library_replace_close_start">Закрити %1$s і запустити %2$s</string>
+    <string name="library_replace_message_running">%1$s запущено на цьому ПК. Запуск %2$s закриє її, а незбережений прогрес буде втрачено.</string>
+    <string name="library_replace_changed">Тепер на ПК запущено іншу гру. Перевірте екран і спробуйте ще раз.</string>
 </resources>

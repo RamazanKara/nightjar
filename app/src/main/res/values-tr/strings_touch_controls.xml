@@ -44,4 +44,27 @@
     <string name="library_import_controls_title">%1$s kontrolleri</string>
     <string name="library_import_controls_replace">Bu bilgisayarda bu oyunun ekran kontrolleri değiştirilsin mi?</string>
     <string name="library_import_controls_error">Dosya okunamadı.</string>
+
+<string name="touch_gyro">Jiroskopla nişan alma</string>
+    <string name="touch_gyro_off">Kapalı</string>
+    <string name="touch_gyro_always">Oyun sırasında her zaman</string>
+    <string name="touch_gyro_hold">Seçilen düğmelerden biri basılı veya açıkken</string>
+    <string name="touch_gyro_move">Jiroskopla nişan alma bu bölgeye taşınsın mı?</string>
+    <string name="touch_gyro_add">Önce özel bir düğme ekleyin.</string>
+    <string name="touch_gyro_sensitivity">Jiroskop hassasiyeti</string>
+    <string name="touch_gyro_accel">Jiroskop ivmesi</string>
+    <string name="touch_gyro_forwarded">Jiroskopla nişan alma duraklatıldı. Cihazın jiroskopu zaten kumanda hareketleri için kullanılıyor.</string>
+    <string name="touch_gyro_unavailable">Bu cihazda nişan almak için çalışan bir jiroskop yok.</string>
+
+<string name="touch_presets_export">Kayıtlı dokunmatik hazır ayarları dışa aktar</string>
+    <string name="touch_presets_import">Dokunmatik hazır ayarları içe aktar</string>
+    <string name="touch_presets_preview">Eklenecek hazır ayar sayısı: %1$d. Aynı adlara numara eklenir. Mevcut düzenler değişmez.</string>
+    <string name="touch_presets_added">Dokunmatik hazır ayarlar eklendi</string>
+    <string name="touch_presets_invalid">Hazır ayar verileri geçersiz, desteklenmiyor veya çok büyük.</string>
+    <string name="touch_presets_failed">Hazır ayarlar kaydedilemedi. Tekrar denemeden önce kayıtlı hazır ayarları ve boş alanı kontrol edin.</string>
+    <string name="touch_presets_missing">Bir düğme eksik bir hazır ayara (%1$s) geçiş yapıyor. Kaynak cihazda hazır ayarı geri yükleyin veya düğmeyi düzenleyin.</string>
+
+<string name="touch_presets_send_pc">Dokunmatik hazır ayarları bilgisayara gönder</string>
+    <string name="touch_presets_from_pc">Dokunmatik hazır ayarları bilgisayardan içe aktar</string>
+    <string name="touch_presets_none_pc">Bilgisayarın aktarım klasöründe .njpresets dosyası yok.</string>
 </resources>

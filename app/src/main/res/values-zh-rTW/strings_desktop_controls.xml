@@ -58,4 +58,13 @@
     <string name="desktop_controls_choose_mode">切換模式：%1$s</string>
     <string name="desktop_controls_choose_bank">切換按鍵組：%1$s</string>
     <string name="system_keyboard_hidden_by_android">連接實體鍵盤時，Android 會隱藏自己的鍵盤。請在 Android 設定的「實體鍵盤」中開啟「使用螢幕小鍵盤」。</string>
+
+<string name="title_checkbox_input_only_any_host">在任何電腦上僅限輸入</string>
+    <string name="summary_checkbox_input_only_any_host">透過極小流量（&lt;1 Mbps）的背景串流，在缺少原生遠端輸入的電腦上使用純輸入工作階段。</string>
+    <string name="input_only_start">僅限輸入</string>
+    <string name="input_only_small_stream_note">視訊仍以最小尺寸串流，約 %1$.1f Mbps（每小時 %2$d MB），但不會顯示</string>
+    <string name="input_only_reason_input_permission">請在電腦上允許這部裝置輸入</string>
+    <string name="input_only_small_stream_status">僅限輸入\n使用觸控、按鍵或控制器。\n電腦仍會串流小尺寸視訊（約 %1$.1f Mbps），但不會顯示。\n按「返回」可開啟控制中心。</string>
+    <string name="input_only_small_stream_refused">這部電腦上的「僅限輸入」使用小尺寸的一般串流，但電腦拒絕了。有些串流應用程式同時只允許一個串流：請結束另一個串流，或在電腦的設定或網頁 UI 中允許更多串流。</string>
+    <string name="input_only_other_game">電腦上正在執行另一款遊戲。「僅限輸入」會加入執行中的遊戲，絕不會結束它：請選擇該遊戲，或先結束它。</string>
 </resources>

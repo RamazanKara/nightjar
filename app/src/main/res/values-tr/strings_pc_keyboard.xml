@@ -17,4 +17,10 @@
     <string name="pc_keyboard_navigation_title">Gezinme ve ok tuşlarını göster</string>
     <string name="pc_keyboard_navigation_summary">Ekran içi PC klavyesindeki oklar, Home, End, Page Up, Page Down ve Delete tuşları. Kapatıldığında diğer tuşlar büyür.</string>
     <string name="pc_keyboard_keys">Tuşlar</string>
+
+<string name="keyboard_task_manager">Görev Yöneticisi</string>
+    <string name="keyboard_switch_window">Pencere değiştir</string>
+    <string name="keyboard_close_window">Pencereyi kapat</string>
+    <string name="keyboard_record_that">Bunu kaydet</string>
+    <string name="keyboard_security_screen">Güvenlik ekranı</string>
 </resources>
