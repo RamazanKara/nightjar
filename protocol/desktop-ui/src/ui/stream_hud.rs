@@ -2828,14 +2828,23 @@ mod tests {
         let active = AgentHudSnapshot {
             active: true,
             state: AgentState::Active,
-            recent_actions: (0..6)
-                .map(|i| AgentActionEntry {
-                    timestamp_ms: (i + 1) * 1000,
-                    tool: format!("tool_{i}"),
-                    summary: format!("step {i}"),
-                    outcome: AgentActionOutcome::Allowed,
-                })
-                .collect(),
+            recent_actions: [
+                "keyboard_type",
+                "screen_capture",
+                "clipboard_get",
+                "clipboard_set",
+                "keyboard_hotkey",
+                "session_status",
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, tool)| AgentActionEntry {
+                timestamp_ms: (i as u64 + 1) * 1000,
+                tool: tool.to_owned(),
+                summary: format!("step {i}"),
+                outcome: AgentActionOutcome::Allowed,
+            })
+            .collect(),
             ..idle.clone()
         };
         let mut active_shapes = Vec::new();
@@ -3041,17 +3050,19 @@ mod tests {
             .iter()
             .for_each(|c| collect_texts(&c.shape, &mut texts));
         assert!(
-            texts.iter().any(|t| t.contains("tool_5")),
+            texts.iter().any(|t| t.contains("Checked the connection")),
             "newest action visible"
         );
         assert!(
-            texts.iter().any(|t| t.contains("tool_1")),
+            texts.iter().any(|t| t.contains("Looked at the screen")),
             "5th newest action visible"
         );
         assert!(
-            !texts.iter().any(|t| t.contains("tool_0")),
+            !texts.iter().any(|t| t.contains("Typed text")),
             "6th oldest action truncated"
         );
+
+        assert!(!texts.iter().any(|t| t.contains("step ")));
 
         let paused = AgentHudSnapshot {
             active: false,
