@@ -927,10 +927,9 @@ pub(crate) fn connect(
             .contains(&rubylight_protocol::control::DISPLAY_CAPS_MESSAGE_TYPE),
         cursor_shapes: plan.info.capabilities.has(Feature::CursorShape)
             && outcome.host_control_messages.contains(&0x5540),
-        cursor_position: plan.info.capabilities.has(Feature::CursorShape)
-            && outcome
-                .host_control_messages
-                .contains(&rubylight_protocol::cursor_shape::CURSOR_POSITION_MESSAGE_TYPE),
+        cursor_position: outcome
+            .host_control_messages
+            .contains(&rubylight_protocol::cursor_shape::CURSOR_POSITION_MESSAGE_TYPE),
         text_input: plan.info.capabilities.has(Feature::TextInput)
             && outcome
                 .host_control_messages

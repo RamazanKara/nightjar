@@ -650,10 +650,12 @@ impl Streaming {
         let mode = mouse_mode::cursor_mode_asked(ask);
         let automatic = mode == CursorMode::Automatic;
         let overlay_mode = mode == CursorMode::OverlaySprite;
+        let position_only = mode == CursorMode::PositionOnly;
         let request = CursorRequest {
             enabled: mode != CursorMode::Off,
             overlay_mode,
-            want_position: (overlay_mode || automatic) && self.facts.cursor_position,
+            want_position: (overlay_mode || automatic || position_only)
+                && self.facts.cursor_position,
             automatic,
         };
         (ask, request)
