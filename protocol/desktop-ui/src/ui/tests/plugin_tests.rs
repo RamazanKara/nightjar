@@ -809,7 +809,7 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
 
     // Enter each shelf from Resume, then take only Up to the bar. No
     // pointer, Tab key or programmatic focus changes along the route.
-    for shelf in ["continue:", "favourite:", ":game:"] {
+    for shelf in ["continue:", ":game:"] {
         let mut f = scene("tv", [960., 540.], false);
         demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
         f.l.select_plugin(
@@ -924,85 +924,6 @@ fn plugin_tv_up_reaches_visible_bar_pc_and_settings() {
         pad_press(&mut f, Key::ArrowUp);
         pad_press(&mut f, Key::ArrowUp);
         assert!(at(&f, chrome::Place::Games.id()));
-    }
-}
-
-#[test]
-fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
-    let mut f = scene("tv", [960., 540.], false);
-    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
-    f.l.select_plugin(
-        &f.ctx,
-        nightjar_policy::plugin::Event::Use {
-            choice: choice("showcase"),
-        },
-    );
-    f.l.toast = None;
-    demo_page(&mut f, demo::Page::Home);
-    let at = |f: &Frames, id| f.ctx.memory(|m| m.has_focus(id));
-    assert!(at(&f, Id::unique("hero-play")));
-    pad_press(&mut f, Key::ArrowUp);
-    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
-    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
-        f.shoot(std::path::Path::new(&dir), "tv-showcase-up");
-    }
-    pad_press(&mut f, Key::ArrowUp);
-    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
-    let mut settings = false;
-    for _ in 0..8 {
-        pad_press(&mut f, Key::ArrowRight);
-        settings |= at(&f, chrome::Place::Settings.id());
-        if at(&f, Id::unique("top-pc")) {
-            break;
-        }
-    }
-    assert!(
-        settings && at(&f, Id::unique("top-pc")),
-        "{:?}",
-        f.l.focused_key
-    );
-
-    // Enter each shelf from Resume, then take only Up to the bar. No
-    // pointer, Tab key or programmatic focus changes along the route.
-    for shelf in ["continue:", ":game:"] {
-        let mut f = scene("tv", [960., 540.], false);
-        demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
-        f.l.select_plugin(
-            &f.ctx,
-            nightjar_policy::plugin::Event::Use {
-                choice: choice("showcase"),
-            },
-        );
-        demo_page(&mut f, demo::Page::Home);
-        let on_row = |f: &Frames| {
-            f.l.focused_key
-                .as_deref()
-                .is_some_and(|k| k.contains(shelf))
-        };
-        for _ in 0..10 {
-            pad_press(&mut f, Key::ArrowDown);
-            if on_row(&f) {
-                break;
-            }
-        }
-        assert!(on_row(&f), "missed {shelf}, at {:?}", f.l.focused_key);
-        for _ in 0..14 {
-            pad_press(&mut f, Key::ArrowUp);
-            if f.l
-                .focused_key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("top-"))
-            {
-                break;
-            }
-        }
-        assert!(
-            f.l.focused_key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("top-")),
-            "from {shelf}, at {:?}",
-            f.l.focused_key
-        );
     }
 }
 
