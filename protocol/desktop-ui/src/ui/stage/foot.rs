@@ -188,11 +188,18 @@ fn shade(ui: &Ui, rect: Rect, bar: f32, name: f32, play: f32, end: f32) {
     let painter = ui.painter();
     // A low page has less artwork to give.
     let fade = (rect.height() * 0.08).clamp(28.0, 84.0);
-    let top = eased((bar * 0.5, 0.72), (bar + fade, 0.0));
+    // Keep the whole bar over the scrim, including the status inset. Its quietest
+    // words must still read against pure white at the very bottom of the bar.
+    let (edge, under, title, action) = match crate::theme::look() {
+        crate::theme::Look::HighContrast => (0.96, 0.92, 0.94, 0.96),
+        crate::theme::Look::Day => (0.86, 0.80, 0.78, 0.90),
+        _ => (0.80, 0.76, 0.72, 0.86),
+    };
+    let top = eased((bar, under), (bar + fade, 0.0));
     painter.add(veil(
         rect,
         true,
-        std::iter::once((0.0, 0.8)).chain(top),
+        std::iter::once((0.0, edge)).chain(top),
         canvas,
     ));
     // In a half of its own the artwork ends with the stage, without an edge.
@@ -202,8 +209,54 @@ fn shade(ui: &Ui, rect: Rect, bar: f32, name: f32, play: f32, end: f32) {
         0.94
     };
     let over = (name - ((name - bar) * 0.5).clamp(56.0, 120.0)).max(0.0);
-    let low = eased((over, 0.0), (name, 0.64))
-        .chain(eased((name, 0.64), (play.max(name + 1.0), 0.86)).skip(1))
+    let low = eased((over, 0.0), (name, title))
+        .chain(eased((name, title), (play.max(name + 1.0), action)).skip(1))
         .chain([(end.max(play + 1.0), last), (rect.height().max(end), 1.0)]);
     painter.add(veil(rect, true, low, canvas));
+}
+
+#[test]
+fn showcase_shade_covers_the_last_letter_of_the_bar_even_in_a_low_window() {
+    use crate::theme::{self, Look};
+    theme::own_palette();
+    let ctx = egui::Context::default();
+    for (look, least, at_name) in [
+        (Look::Night, 0.75, 0.72),
+        (Look::Day, 0.79, 0.78),
+        (Look::HighContrast, 0.92, 0.94),
+    ] {
+        theme::set_theme_look(&ctx, look, true);
+        let mut frame = ctx.run_ui(Default::default(), |ui| {
+            shade(
+                ui,
+                Rect::from_min_size(Pos2::ZERO, vec2(640., 300.)),
+                96.,
+                160.,
+                200.,
+                260.,
+            );
+        });
+        frame.textures_delta.clear();
+        let mut meshes = frame.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Mesh(mesh) => Some(mesh),
+            _ => None,
+        });
+        let at = |mesh: &egui::Mesh, y: f32| {
+            let pair = mesh
+                .vertices
+                .windows(3)
+                .find(|v| v[0].pos.y <= y && v[2].pos.y >= y && v[2].pos.y > v[0].pos.y)
+                .unwrap();
+            let t = (y - pair[0].pos.y) / (pair[2].pos.y - pair[0].pos.y);
+            egui::lerp(
+                f32::from(pair[0].color.a())..=f32::from(pair[2].color.a()),
+                t,
+            ) / 255.
+        };
+        assert!(at(meshes.next().unwrap(), 84.) + 0.003 >= least, "{look:?}");
+        assert!(
+            at(meshes.next().unwrap(), 160.) + 0.003 >= at_name,
+            "{look:?}"
+        );
+    }
 }

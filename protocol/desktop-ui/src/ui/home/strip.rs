@@ -2,6 +2,7 @@
 //! what order. The page names the game the player is at, so nothing under the covers does.
 
 use super::*;
+pub(super) mod items;
 use crate::ui::chrome::ICON_OVERHANG;
 use nightjar_policy::plugin::Strip;
 
@@ -43,7 +44,7 @@ impl Launcher {
     }
 
     fn shows_favourites(&self, data: &HomeData) -> bool {
-        self.follow.favourites && !data.slices.starred.is_empty()
+        self.one_row() && self.follow.favourites && !data.slices.starred.is_empty()
     }
 
     /// The choice's buttons, first to last. All games and Favourites are there once there is a favourite, and the way to all
@@ -57,7 +58,7 @@ impl Launcher {
         let gap = shelves::gap();
         let fits = ((width + gap) / (strip.cover + gap) + 0.01).floor() * f32::from(strip.lines);
         let mut keys = Vec::new();
-        if !data.slices.starred.is_empty() {
+        if self.one_row() && !data.slices.starred.is_empty() {
             keys.extend([ALL, FAVOURITES]);
         }
         if data.library.shown().len() as f32 > fits {
@@ -168,7 +169,7 @@ impl Launcher {
         let (icon, said) = if key == VIEW {
             (Icon::Sliders, tr("View"))
         } else {
-            (Icon::Grid, tr("All games"))
+            (Icon::Grid, tr("Open library"))
         };
         let response = quiet_icon_inset(ui, rect, 4.0, Id::unique(key), icon, said, true);
         self.focus_item(&response, key, false);
@@ -288,8 +289,7 @@ impl Launcher {
         view: &View<'_>,
         sources: &[Source<'_>],
         data: &HomeData,
-        rows: &[CachedHomeRow],
-        starred: &[CoverItem<'_>],
+        rows: &std::sync::Arc<HomeRowsCache>,
         first: &mut bool,
         commands: &mut Vec<Command>,
     ) {
@@ -297,8 +297,7 @@ impl Launcher {
         let Some(strip) = self.strip(&ctx) else {
             return;
         };
-        let entries = data.library.shown();
-        if entries.is_empty() {
+        if data.library.shown().is_empty() && data.slices.playing.is_empty() {
             if library_loading(self, view) {
                 loading_covers(ui, tr("Loading the games…"), 1, self.shelf_cover(&ctx));
             }
@@ -309,31 +308,22 @@ impl Launcher {
             let (line, _) = ui.allocate_exact_size(vec2(width, strip.line), Sense::hover());
             self.choice(ui, line, data);
         }
-        let all: Vec<CoverItem<'_>>;
-        let (key, items) = if self.shows_favourites(data) {
-            ("favourites", starred)
-        } else if self.one_row()
-            && let Some(row) = rows.first()
-        {
-            let entries = row.game_indices.iter().map(|&at| &entries[at]);
-            all = entries
-                .clone()
-                .filter(|e| e.running())
-                .chain(entries.filter(|e| !e.running()))
-                .map(|entry| CoverItem::of(entry, format!("{}:game:{}", row.key, entry.key)))
-                .collect();
-            (row.key.as_str(), all.as_slice())
-        } else {
-            self.art_page_groups(ui, view, sources, data, rows, &strip, first, commands);
+        if !self.one_row() {
+            self.art_page_groups(ui, view, sources, data, &rows.rows, &strip, first, commands);
             return;
-        };
-        let came = self.walk.came.as_ref();
-        let below = items
-            .iter()
-            .find(|item| Some(&item.key) == came)
-            .or_else(|| items.iter().find(|item| self.is_named(item)))
-            .or(items.first())
-            .map(|item| item.key.clone());
+        }
+        let starred = self.shows_favourites(data);
+        let index = items::Index::for_page(&mut self.walk.strip, rows, data, starred);
+        let items = Items::Strip(&index, data);
+        let key = if starred { "favourites" } else { "library" };
+        let below = self
+            .walk
+            .came
+            .as_deref()
+            .and_then(|key| items.position(key))
+            .or_else(|| self.hero.as_ref().and_then(|game| index.named(game)))
+            .or_else(|| (items.len() > 0).then_some(0))
+            .map(|n| items.key(n).to_owned());
         self.walk_choice(ui, &strip, data, below);
         self.walk.led = false;
         let heading = Heading {

@@ -351,12 +351,19 @@ impl Launcher {
         let hero = home.hero.as_ref()?;
         let host = view.hosts.get(hero.host)?;
         let source = sources.iter().find(|s| s.id == hero.host)?;
-        let game = source
-            .library
-            .and_then(|l| l.games.iter().find(|g| g.app_id == hero.app))?;
+        let entry = home.library.shown_entry_for(hero.host, hero.app);
+        let games = &source.library?.games;
+        let game = entry
+            .and_then(|e| {
+                e.copies
+                    .iter()
+                    .find(|c| c.host == hero.host && c.app_id == hero.app)
+            })
+            .and_then(|copy| games.get(copy.index))
+            .filter(|game| game.app_id == hero.app)
+            .or_else(|| games.iter().find(|g| g.app_id == hero.app))?;
         let state = self.play_state(host, source, game);
         let running = live_running(host, &state);
-        let entry = home.library.shown_entry_for(hero.host, hero.app);
         let details = Known::details(game, view.hosts);
         let known = Known::with_facts(game, played_minutes(entry, sources, source, game), details);
         let recency = entry.map_or_else(String::new, |e| {
@@ -374,6 +381,12 @@ impl Launcher {
         };
         let (status, facts) = game_lines(host, &state, running, known, recency);
         let problem = state.list_problem(host);
+        let on_art = self.art_is_page();
+        let fact = if on_art && status.is_none() {
+            facts.clone()
+        } else {
+            None
+        };
         let mut lines: Vec<Line> = facts.into_iter().collect();
         if let Some(why) = &problem {
             lines.push(Line::new(why.clone(), *ERROR).rows(3));
@@ -414,6 +427,9 @@ impl Launcher {
             },
         );
 
+        if on_art {
+            self.stage_title(ui, hero, status.as_ref().or(fact.as_ref()), &placed);
+        }
         self.stage_actions(
             ui,
             host,
@@ -427,7 +443,9 @@ impl Launcher {
         if let Some((_, place)) = placed.strip.filter(|(strip, _)| strip.line == 0.0) {
             self.choice(ui, place, home);
         }
-        self.stage_title(ui, hero, status.as_ref(), &placed);
+        if !on_art {
+            self.stage_title(ui, hero, status.as_ref(), &placed);
+        }
         #[cfg(test)]
         ui.ctx().data_mut(|d| d.insert_temp(placed_id(), placed));
         Some(placed)

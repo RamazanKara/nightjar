@@ -7,6 +7,7 @@ use crate::ui::chrome::Place;
 /// What Home keeps for the moves between its stage and its games.
 #[derive(Debug, Default)]
 pub(in crate::ui) struct Walk {
+    pub(super) strip: Option<std::rc::Rc<strip::items::Index>>,
     /// The stage stands over the first row, with nothing else between them.
     pub(super) staged: bool,
     /// How high what stands between them is: a PC to pair, the first steps, a tip.
@@ -117,21 +118,23 @@ impl Launcher {
         ui: &Ui,
         line: &Line<'_>,
         lines: usize,
+        position: impl Fn(&str) -> Option<usize>,
         key: impl Fn(usize) -> String,
     ) {
         let Some(arrow) = self.arrow(ui) else {
             return;
         };
         let focused = self.walk.at(&self.focused_key);
-        let Some(at) = focused.and_then(|focused| (0..line.count).find(|n| key(*n) == focused))
-        else {
+        let Some(at) = focused.and_then(position) else {
             return;
         };
         let shelf = line.columns >= line.count;
         let next = match arrow {
             // A shelf on the lower half of a fold fills each column from top to bottom.
-            Key::ArrowDown if lines > 1 => {
-                (at + 1 < line.count && !(at + 1).is_multiple_of(lines)).then(|| key(at + 1))
+            Key::ArrowDown
+                if lines > 1 && at + 1 < line.count && !(at + 1).is_multiple_of(lines) =>
+            {
+                Some(key(at + 1))
             }
             Key::ArrowUp if !at.is_multiple_of(lines) => Some(key(at - 1)),
             Key::ArrowLeft if lines > 1 => at.checked_sub(lines).map(key),
@@ -188,4 +191,43 @@ impl Launcher {
         };
         self.walk(ui, arrow, next);
     }
+}
+
+#[test]
+fn showcase_down_from_the_last_row_is_left_for_the_bar() {
+    let mut launcher = Launcher::new(
+        Default::default(),
+        Default::default(),
+        Default::default(),
+        Display {
+            width: 750,
+            height: 1000,
+            refresh_hz: 60.,
+            refresh_reported: true,
+        },
+    );
+    launcher.focused_key = Some("last".into());
+    let ctx = egui::Context::default();
+    let input = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: Key::ArrowDown,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+        ..Default::default()
+    };
+    let mut frame = ctx.run_ui(input, |ui| {
+        ui.memory_mut(|m| m.request_focus(Id::unique("last")));
+        let line = Line {
+            heading: "",
+            leads: true,
+            columns: 4,
+            count: 4,
+        };
+        launcher.walk_games(ui, &line, 2, |_| Some(1), |i| i.to_string());
+        assert!(ui.input(|i| i.key_pressed(Key::ArrowDown)));
+    });
+    frame.textures_delta.clear();
 }

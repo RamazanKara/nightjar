@@ -468,6 +468,10 @@ impl Launcher {
             end = rect.left();
             rect
         });
+        // The Search path ends 8 pt to the right of centre inside a 48 pt touch target.
+        if crate::theme::plugin::art_page() && quit.is_none() {
+            end += bar.height() / 2.0 - 8.0;
+        }
         let search = square(end, bar);
         let split = splits_screen(self, view);
         let split_w = if split { GAP + bar.height() } else { 0.0 };
@@ -688,8 +692,13 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let mut end = bar.right();
+        let bare = crate::theme::plugin::art_page();
+        let show_split = splits_screen(self, view);
         if help || quit {
             end += ICON_OVERHANG;
+        } else if bare && show_split {
+            // Split has a slightly wider path than Search.
+            end += bar.height() / 2.0 - 9.0;
         }
         let mut tool = |shown: bool| {
             shown.then(|| {
@@ -703,13 +712,13 @@ impl Launcher {
         if quit.is_some() || help.is_some() {
             end -= GAP / 2.0;
         }
-        let split = splits_screen(self, view).then(|| {
+        let split = show_split.then(|| {
             let rect = square(end, bar);
             end = rect.left() - GAP;
             rect
         });
         if pcs {
-            if crate::theme::plugin::art_page() && quit.is_none() && help.is_none() {
+            if bare && quit.is_none() && help.is_none() && split.is_none() {
                 // Its name ends with the page, not its field, which nobody sees.
                 end += tools::BARE_PAD;
             }

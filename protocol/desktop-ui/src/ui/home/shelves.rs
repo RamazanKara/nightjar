@@ -119,7 +119,16 @@ pub(super) fn row_of_covers(
             }
             let (_, all) = ui.allocate_space(vec2(length, row.height()));
             let clip = ui.clip_rect();
-            for n in 0..count {
+            // Visit only visible columns and their neighbours, plus focus targets.
+            // Keep the original order, including for off-screen accessibility nodes.
+            let origin = all.left() + left;
+            let start = (((clip.left() - origin) / step).floor() as usize).saturating_sub(2);
+            let stop = ((clip.right() - origin) / step).ceil() as usize + 2;
+            let start = (start * lines).min(count);
+            let stop = (stop * lines).min(count);
+            let before = pinned.iter().copied().take_while(|&n| n < start);
+            let after = pinned.iter().copied().filter(|&n| n >= stop && n < count);
+            for n in before.chain(start..stop).chain(after) {
                 let (column, line) = ((n / lines) as f32, (n % lines) as f32);
                 let at = pos2(
                     all.left() + left + column * step,

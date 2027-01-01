@@ -835,3 +835,34 @@ fn plugin_wide_art_is_never_blown_up() {
     // The shop's 460 pixels stay small: a stage shows them as a colour.
     assert!(sharp_size(vec2(460., 215.), vec2(3840., 1700.), 1.).x < 1000.);
 }
+
+#[test]
+fn showcase_bare_search_and_split_end_at_the_page_margin() {
+    for (form, size, last, ink) in [
+        ("phone", [412., 915.], "top-search-button", 8.),
+        ("tablet", [1024., 768.], "top-split-screen", 9.),
+    ] {
+        for lang in ["en", "de"] {
+            for zoom in [100, 130] {
+                let mut f = page(form, size, "showcase", lang, false);
+                f.l.auto_zoom = Some(zoom);
+                f.size /= zoom as f32 / 100.;
+                f.settle();
+                f.settle();
+                let (left, right) = frame::margins(&f.ctx);
+                let picker = part(&f, "top-pc").unwrap();
+                let button = part(&f, last).unwrap();
+                let pixels = |points: f32| (points * zoom as f32 / 100.).round();
+                assert_eq!(
+                    pixels(f.size.x - button.center().x - ink),
+                    pixels(right),
+                    "{form} {lang} {zoom}% {button:?}, right {right}"
+                );
+                assert!(picker.right() <= button.left());
+                if form == "phone" {
+                    assert!((picker.left() + 12. - left).abs() <= 1.);
+                }
+            }
+        }
+    }
+}
