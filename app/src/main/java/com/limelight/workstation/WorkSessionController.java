@@ -881,6 +881,12 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
     }
 
+    // A desktop ticket selects what the PC captures. Discovery before joining Work can
+    // offer desktop capture without a saved-workspace catalog. That uses standard video.
+    private boolean workspaceVideo(WorkHostState.PresentationKind target) {
+        return target == WorkHostState.PresentationKind.FULL_DESKTOP && bridge.usesWorkspaceVideo();
+    }
+
     @NonNull
     private WorkHostState.PresentationTransitionHandler.Outcome beginPresentationTransition(
             @NonNull WorkHostState.AttachmentIdentity identity,
@@ -896,7 +902,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (!bridge.isConnected() || bridge.isNegotiationInFlight()) {
             return WorkHostState.PresentationTransitionHandler.Outcome.FAILED;
         }
-        boolean workspace = target == WorkHostState.PresentationKind.FULL_DESKTOP;
+        boolean workspace = workspaceVideo(target);
         videoDecoder.clear();
         videoRequested = false;
         videoBound = false;
@@ -917,23 +923,16 @@ public final class WorkSessionController implements WorkHostState.Listener {
         pendingPresentationIdentity = null;
         pendingPresentationTarget = null;
         if (released || !state.matchesAttachment(identity)) return;
-        if (target == WorkHostState.PresentationKind.FULL_DESKTOP) {
-            if (bridge.isVideoWorkspace()) {
-                state.completePresentationTransition(identity, target);
-            } else {
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
-        } else {
-            if (!bridge.isVideoWorkspace()) {
-                state.completePresentationTransition(identity, target);
-            } else {
-                state.failPresentationTransition(identity,
-                        str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
-            }
+        // A verified kind 5 reply is valid only when we requested kind 5. A fallback
+        // from an offered kind 6 still fails closed, regardless of the confirmed scope.
+        if (!bridge.isVideoLive() || bridge.isVideoWorkspace() != workspaceVideo(target)) {
+            state.failPresentationTransition(identity,
+                    str("ws_err_full_desktop_refused", "Couldn’t switch views. Try again."));
+            return;
         }
+        state.completePresentationTransition(identity, target);
+        // Every switch advances the PC's revision, which the next switch must quote.
+        if (refreshStatusAfterTransitions) state.refreshStatus();
     }
 
     private void failPendingPresentationOnInterruption() {
@@ -944,7 +943,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (identity != null && target != null) {
             state.failPresentationTransition(identity,
                     str("ws_err_full_desktop_refused",
-                            "Host presentation could not switch to full desktop."));
+                            "Couldn’t switch views. Try again."));
         }
     }
 
@@ -3126,7 +3125,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 pendingPresentationTarget = null;
                 state.failPresentationTransition(identity,
                         str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
+                                "Couldn’t switch views. Try again."));
             }
             return;
         }
@@ -3155,7 +3154,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 pendingPresentationTarget = null;
                 state.failPresentationTransition(identity,
                         str("ws_err_full_desktop_refused",
-                                "Host presentation could not switch to full desktop."));
+                                "Couldn’t switch views. Try again."));
             }
         }
         if ((isStopped || isRefused) && "input".equals(service)) {
@@ -3255,10 +3254,8 @@ public final class WorkSessionController implements WorkHostState.Listener {
         // 1. Video negotiation (RWBN kind 5/6) — serialized, sets flag only on success.
         if (attached && !inputReleased && !videoHostStopped && !videoRequested
                 && !videoBound && !bridge.isVideoLive() && !bridge.isNegotiationInFlight()) {
-            boolean workspace = state.presentationKind()
-                    == WorkHostState.PresentationKind.FULL_DESKTOP
-                    || pendingPresentationTarget
-                    == WorkHostState.PresentationKind.FULL_DESKTOP;
+            boolean workspace = workspaceVideo(pendingPresentationTarget != null
+                    ? pendingPresentationTarget : state.presentationKind());
             if (bridge.beginVideo(workspace)) {
                 videoRequested = true;
             }
@@ -3890,7 +3887,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (refusal != null && refusal != reportedRefusal) {
             reportedRefusal = refusal;
             host.onWorkRefusal(pendingAction == null ? "session" : pendingAction, refusal);
-            inputRouter.releaseHeldInput();
+            // Refusing a change of view leaves the current one authorized. Emergency
+            // release would also clear its video queue, sound and last presented frame.
+            if (!state.refusedPresentation() || !state.hasAttachment()) inputRouter.releaseHeldInput();
         }
         syncAttachment();
         askAgainAfterLoss();

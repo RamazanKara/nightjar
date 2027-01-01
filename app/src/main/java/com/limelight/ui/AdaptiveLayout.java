@@ -460,7 +460,7 @@ public final class AdaptiveLayout {
         return last.isEmpty() ? new Rect[] {first} : new Rect[] {first, last};
     }
 
-    static Rect usablePane(Rect available, Rect hinge, boolean vertical, boolean rtl) {
+    public static Rect usablePane(Rect available, Rect hinge, boolean vertical, boolean rtl) {
         Rect pane = new Rect(available);
         if (hinge == null) return pane;
         // Keep every control in one contiguous pane, including zero-width separating folds.

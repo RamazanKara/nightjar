@@ -1715,6 +1715,11 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
     }
 
     @Override
+    public boolean usesWorkspaceVideo() {
+        return workspacesOffered;
+    }
+
+    @Override
     public boolean isVideoWorkspace() {
         return videoLive && videoWorkspace;
     }

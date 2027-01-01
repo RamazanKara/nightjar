@@ -52,7 +52,12 @@ public class StreamView extends FrameLayout {
     }
 
     public void initializeSurface() {
-        surfaceView = new SurfaceView(getContext());
+        initializeSurface(new SurfaceView(getContext()));
+    }
+
+    /** Work clips the transparent region of its surface to the picture on the page. */
+    protected final void initializeSurface(SurfaceView output) {
+        surfaceView = output;
         disableAutoHandwriting(surfaceView);
         addView(surfaceView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
@@ -193,7 +198,7 @@ public class StreamView extends FrameLayout {
         applyGravity();
     }
 
-    private void applyGravity() {
+    protected void applyGravity() {
         ViewGroup.LayoutParams params = getLayoutParams();
         if (!(params instanceof FrameLayout.LayoutParams)) return;
         FrameLayout.LayoutParams frame = (FrameLayout.LayoutParams) params;

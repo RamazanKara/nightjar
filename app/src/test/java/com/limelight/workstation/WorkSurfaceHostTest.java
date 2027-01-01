@@ -229,6 +229,46 @@ public class WorkSurfaceHostTest {
     }
 
     @Test
+    public void primaryInputFollowsTheVisibleAppInsideItsFrameAndTheLocalZoom() {
+        try (ActivityController<TestScreen> controller =
+                     Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            WorkTestBridge bridge = new WorkTestBridge();
+            WorkInputRouter router = new WorkInputRouter(bridge, null);
+            WorkSurfaceHost host = new WorkSurfaceHost(controller.get());
+            controller.get().setContentView(host);
+            host.setInputRouter(router);
+            host.setOnShapeChanged(() -> { });
+            host.setSurfaceTarget(7, 1, 800, 800);
+            host.setFrameSize(1600, 900);
+            host.setBlanked(false);
+            layout(host);
+            layout(host);
+            float[] point = new float[2];
+            assertFalse(router.mapPoint(249, 0, point));
+            assertTrue(router.mapPoint(250, 0, point));
+            assertEquals(0, point[0], .01f);
+            assertEquals(0, point[1], .01f);
+            assertTrue(router.mapPoint(749.9f, 499.9f, point));
+            assertEquals(799, point[0], 1f);
+            assertEquals(799, point[1], 1f);
+            assertFalse(router.mapPoint(750, 499, point));
+            host.setVideoTransform(2, -500, -250);
+            assertTrue(router.mapPoint(0, 0, point));
+            assertEquals(0, point[0], .01f);
+            assertEquals(200, point[1], .01f);
+            host.resetZoom();
+            assertFalse(router.mapPoint(0, 0, point));
+            host.toggleKeyboard();
+            assertTrue(host.onCheckIsTextEditor());
+            assertTrue(host.onCreateInputConnection(new android.view.inputmethod.EditorInfo())
+                    .commitText("a", 1));
+            assertEquals(2, bridge.keys.size());
+            host.closeKeyboard();
+            assertFalse(host.onCheckIsTextEditor());
+        }
+    }
+
+    @Test
     public void surfaceListenerReceivesCreatedAndDestroyedSurfaceLifecycle() {
         try (ActivityController<TestScreen> controller =
                      Robolectric.buildActivity(TestScreen.class).setup().visible()) {

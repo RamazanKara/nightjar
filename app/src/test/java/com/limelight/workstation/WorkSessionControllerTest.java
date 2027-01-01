@@ -1598,6 +1598,74 @@ public class WorkSessionControllerTest {
     }
 
     @Test
+    public void desktopSwitchBeforeSavedWorkspacesAreOfferedUsesStandardVideoBothWays() {
+        // Discovery ran before the controller attached. The PC offers desktop capture,
+        // but the saved-workspace catalog is only available to an attached controller.
+        WorkTestBridge standard = new WorkTestBridge() {
+            @Override public boolean usesWorkspaceVideo() { return false; }
+            @Override public boolean controlChannel(@NonNull String opJson) { return true; }
+        };
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
+        String status = STATUS_ACTIVE.replace("\"displays\":2",
+                "\"capabilities\":{\"desktop_presentation\":true},\"displays\":2");
+        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(status));
+        controller.refresh(true);
+        String ticket = boundTicket("opaque-attachment", 2, "control", "apps",
+                "0102030405060708090a0b0c0d0e0f10");
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(ticket));
+        controller.start();
+        standard.videoLive = true;
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollLive();
+        standard.videoBegins.clear();
+        WorkHostState state = controller.state();
+        int beforeRefusal = standard.releaseInputCount;
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(
+                "{\"result\":\"refused\",\"request_id\":2,\"reason\":\"not_permitted\","
+                        + "\"message\":\"Desktop unavailable.\"}"));
+        state.setPresentationKind(WorkHostState.PresentationKind.FULL_DESKTOP);
+        assertEquals(WorkHostState.PresentationKind.APPS, state.presentationKind());
+        assertEquals("Desktop unavailable. Still showing apps.", state.lastError());
+        assertTrue(standard.isVideoLive());
+        assertTrue(standard.videoBegins.isEmpty());
+        int afterRefusal = standard.releaseInputCount;
+
+        controller.setRefreshStatusAfterTransitionsForTest(true);
+        long revision = 7;
+        for (int round = 0; round < 2; round++) {
+            for (WorkHostState.PresentationKind target : new WorkHostState.PresentationKind[]{
+                    WorkHostState.PresentationKind.FULL_DESKTOP, WorkHostState.PresentationKind.APPS}) {
+                boolean desktop = target == WorkHostState.PresentationKind.FULL_DESKTOP;
+                String scope = desktop ? "desktop" : "apps";
+                String binding = String.format(java.util.Locale.ROOT, "%032x", revision + 1);
+                int request = transport.calls.size();
+                transport.reply("pc", "workstation.session", NativeApiFixtures.ok(
+                        boundTicket("opaque-attachment", 2, "control", scope, binding)));
+                WorkHostState.PresentationKind before = state.presentationKind();
+                state.setPresentationKind(target);
+                assertEquals(revision, body(request).getLong("expected_revision"));
+                assertEquals(before, state.presentationKind());
+                assertTrue(state.isPresentationTransitionPending());
+                assertEquals(Collections.singletonList(false), standard.videoBegins);
+                standard.videoBegins.clear();
+                transport.reply("pc", "workstation.status", NativeApiFixtures.ok(status.replace(
+                        "\"revision\":7", "\"revision\":" + ++revision)));
+                standard.transportEvents.add(new String[]{"video_bound", "video"});
+                controller.pollLive();
+                assertEquals(target, state.presentationKind());
+                assertFalse(state.isPresentationTransitionPending());
+                assertEquals(scope, state.currentAttachmentIdentity().scope);
+                assertEquals(revision, state.revision());
+            }
+        }
+        // The native emergency release drops queued video, sound and the proof of the last frame.
+        assertEquals(beforeRefusal, afterRefusal);
+        assertEquals(1, standard.attachCount);
+        assertEquals(0, standard.detachCount);
+        controller.release();
+    }
+
+    @Test
     public void atomicFullDesktopSwitchNegotiatesVideoAndReturnsToApps() {
         String statusWithDesktop = STATUS_ACTIVE.replace("\"displays\":2",
                 "\"capabilities\":{\"desktop_presentation\":true},\"displays\":2");
@@ -1634,6 +1702,7 @@ public class WorkSessionControllerTest {
                 videoCapableBridge.presentationModes.isEmpty());
 
         // Matching verified RWBN video_bound with videoWorkspace=true commits FULL_DESKTOP!
+        videoCapableBridge.videoLive = true;
         videoCapableBridge.videoWorkspace = true;
         videoCapableBridge.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();
@@ -1657,6 +1726,7 @@ public class WorkSessionControllerTest {
         assertTrue(controller.state().isPresentationTransitionPending());
         assertEquals(Collections.singletonList(Boolean.FALSE), videoCapableBridge.videoBegins);
 
+        videoCapableBridge.videoLive = true;
         videoCapableBridge.videoWorkspace = false;
         videoCapableBridge.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();
@@ -1763,6 +1833,7 @@ public class WorkSessionControllerTest {
                 controller.state().transfers().get(0).isInProgress());
 
         // Matching video bind commits Desktop, then the active download pauses.
+        switchBridge.videoLive = true;
         switchBridge.videoWorkspace = true;
         switchBridge.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();
@@ -1928,6 +1999,7 @@ public class WorkSessionControllerTest {
                         + "\"attachment_token\":\"opaque-attachment\",\"generation\":2,"
                         + "\"role\":\"control\",\"scope\":\"apps\","
                         + "\"work_alpn\":\"rubylight-work/1\",\"work_port\":47991}}"));
+        videoCapableBridge.videoLive = true;
         videoCapableBridge.videoWorkspace = false;
         videoCapableBridge.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();
@@ -1974,6 +2046,7 @@ public class WorkSessionControllerTest {
                         + "\"role\":\"control\",\"scope\":\"apps\","
                         + "\"work_alpn\":\"rubylight-work/1\",\"work_port\":47991}}"));
         controller.state().setPresentationKind(WorkHostState.PresentationKind.APPS);
+        videoCapableBridge.videoLive = true;
         videoCapableBridge.videoWorkspace = false;
         videoCapableBridge.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();

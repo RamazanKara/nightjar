@@ -11,7 +11,7 @@ import java.util.Collections;
 import java.util.List;
 
 /** Records every native-transport call without touching TLS or hardware. */
-class WorkTestBridge implements WorkSessionBridge {
+public class WorkTestBridge implements WorkSessionBridge {
     boolean attachResult = true;
     boolean connected;
     int attachCount;
@@ -414,6 +414,11 @@ class WorkTestBridge implements WorkSessionBridge {
     @Override
     public boolean isVideoLive() {
         return videoLive;
+    }
+
+    @Override
+    public boolean usesWorkspaceVideo() {
+        return true;
     }
 
     @Override

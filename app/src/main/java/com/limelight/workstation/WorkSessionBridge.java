@@ -398,6 +398,11 @@ public interface WorkSessionBridge {
         return false;
     }
 
+    /** Did this connection offer the saved-workspace catalog used by kind 6? */
+    default boolean usesWorkspaceVideo() {
+        return false;
+    }
+
     /** True only when a verified workspace video receiver ({@code RWBN} kind 6) is active. */
     default boolean isVideoWorkspace() {
         return false;

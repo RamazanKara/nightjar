@@ -399,6 +399,14 @@ public final class WorkInputRouter {
         }
     }
 
+    /** The gesture now belongs to the local keyboard or zoom. Leave the other devices alone. */
+    void cancelTouch() {
+        if (touchActive && !inputReleased) {
+            sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
+        }
+        touchActive = false;
+    }
+
     /** Maps a finger touch on the mapped surface to a pointer event. */
     public boolean handleTouch(@NonNull MotionEvent event) {
         if (event.getPointerCount() < 1) return false;
@@ -409,10 +417,7 @@ public final class WorkInputRouter {
         }
         int masked = event.getActionMasked();
         if (masked == MotionEvent.ACTION_CANCEL) {
-            if (touchActive && !inputReleased) {
-                sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
-            }
-            touchActive = false;
+            cancelTouch();
             return true;
         }
         if (inputReleased) return true;
