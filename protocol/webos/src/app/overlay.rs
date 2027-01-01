@@ -16,8 +16,8 @@ use nightjar_desktop_ui::stream_overlay_widgets::{
 use nightjar_desktop_ui::theme;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
-use nightjar_desktop_ui::ui::players;
 use nightjar_desktop_ui::ui::frame_generation::Control;
+use nightjar_desktop_ui::ui::players;
 use nightjar_desktop_ui::ui::{numpad, stream_hud};
 use nightjar_policy::control_center::{Gates, Module, Surface};
 use nightjar_policy::http::AppRole;
@@ -607,7 +607,11 @@ impl<'a> App<'a> {
         };
         let back = Some(back_hint.as_str());
         // Which controller is which player. A remote monitor sends none.
-        let player_rows = if sends { self.pads.player_rows() } else { Vec::new() };
+        let player_rows = if sends {
+            self.pads.player_rows()
+        } else {
+            Vec::new()
+        };
         let mut player_actions = Vec::new();
         let menu_focus = &mut self.overlay.menu_focus;
         let shown = match center.view() {
