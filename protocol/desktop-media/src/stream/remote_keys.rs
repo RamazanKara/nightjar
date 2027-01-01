@@ -404,7 +404,7 @@ impl Streaming {
         };
         match press {
             // `raise_all_keys` may have let go of it already.
-            Press::Arrow(arrow, false) if !self.keys_down.contains(&arrow) => {}
+            Press::Arrow(arrow, false) if !self.needs_release(arrow) => {}
             Press::Arrow(arrow, down) => self.send_pc_keys(&[(arrow, down, 0, 0)]),
             // Select now would be Enter, and send a form before its next field is filled.
             Press::Tap(ENTER) if self.text_field.next_waits() => {}
@@ -466,7 +466,7 @@ impl Streaming {
     /// own release may come to a menu or to tvOS's keyboard.
     pub(super) fn leave_remote_keys(&mut self) {
         for arrow in self.remote_keys.forget() {
-            if self.keys_down.contains(&arrow) {
+            if self.needs_release(arrow) {
                 self.send_pc_keys(&[(arrow, false, 0, 0)]);
             }
         }

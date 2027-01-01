@@ -944,13 +944,6 @@ impl Streaming {
         if events.is_empty() {
             return;
         }
-        for &(vk, down, _, _) in events {
-            if down {
-                self.keys_down.insert(vk);
-            } else {
-                self.keys_down.remove(&vk);
-            }
-        }
         // Not ahead of a password that is still being cleared, and its Done.
         if self.text_field.is_sending() {
             self.text_field
@@ -960,12 +953,15 @@ impl Streaming {
         }
     }
 
-    pub(super) fn send_keys_now(&self, events: &[(u16, bool, u8, u8)]) {
-        self.session.input(|q| {
-            for &(vk, down, modifiers, flags) in events {
-                let _ = q.send_keyboard(0x8000 | vk, down, modifiers, flags);
-            }
-        });
+    pub(super) fn send_keys_now(&mut self, events: &[(u16, bool, u8, u8)]) {
+        let keys_down = &mut self.keys_down;
+        self.session.input(|q| send_keys(keys_down, events, q));
+    }
+
+    /// Whether the release of `key` has to go out: it is down on the PC, or its press still waits
+    /// behind a password. One too many does no harm.
+    pub(super) fn needs_release(&self, key: u16) -> bool {
+        self.keys_down.contains(&key) || self.text_field.is_sending()
     }
 
     /// Releases any currently-held Windows keys (`VK_LWIN`/`VK_RWIN`) while other modifiers stay
@@ -2396,6 +2392,24 @@ fn release_held_win_keys(
         if was_main || was_direct {
             let _ = q.send_keyboard(0x8000 | win_key, false, 0, 0);
         }
+    }
+}
+
+/// Sends `events` and notes in `keys_down` what they hold down on the PC. Keys that still wait
+/// behind a password are not noted yet: their release may be dropped there, and has to come from
+/// [`release_held_inputs`] then.
+pub(super) fn send_keys(
+    keys_down: &mut HashSet<u16>,
+    events: &[(u16, bool, u8, u8)],
+    q: &mut nightjar_core::input::InputQueue,
+) {
+    for &(vk, down, modifiers, flags) in events {
+        if down {
+            keys_down.insert(vk);
+        } else {
+            keys_down.remove(&vk);
+        }
+        let _ = q.send_keyboard(0x8000 | vk, down, modifiers, flags);
     }
 }
 

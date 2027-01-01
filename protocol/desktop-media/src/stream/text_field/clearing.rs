@@ -248,6 +248,30 @@ mod tests {
         assert!(!field.is_sending(), "left with Back");
     }
 
+    /// The press goes out with a portion, and the menu opens before its release does.
+    #[test]
+    fn a_key_whose_release_still_waited_is_known_to_be_down() {
+        const DOWN: u16 = 0x28;
+        let mut field = TextField::default();
+        let typed = std::iter::repeat_n(Out::Text("a".into()), PORTION - 1);
+        field.out.extend(typed);
+        for down in [true, false] {
+            let waits = field.behind_clearing(Out::Keys(vec![(DOWN, down, 0, 0)]));
+            assert_eq!(waits, None);
+        }
+        let mut keys_down = std::collections::HashSet::new();
+        let mut queue = nightjar_core::input::InputQueue::new(&Default::default());
+        for out in field.portion(0, true, Instant::now()) {
+            if let Out::Keys(events) = out {
+                super::super::super::controls::send_keys(&mut keys_down, &events, &mut queue);
+            }
+        }
+        assert!(field.is_sending(), "the release waits");
+        field.forget_keys();
+        assert!(!field.is_sending());
+        assert!(keys_down.contains(&DOWN), "raise_all_keys lets go of it");
+    }
+
     #[test]
     fn the_remotes_keys_wait_for_the_password_and_outlive_it() {
         const DOWN: u16 = 0x28;
