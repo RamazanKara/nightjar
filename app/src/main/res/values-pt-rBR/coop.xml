@@ -27,7 +27,6 @@
         <item quantity="other">%d vagas livres</item>
     </plurals>
     <string name="coop_cannot_join">Este dispositivo não pode entrar nesta sessão agora.</string>
-    <string name="coop_return">Voltar ao seu lugar</string>
     <string name="coop_return_note">Jogador %1$d</string>
     <string name="coop_refresh">Verificar de novo</string>
     <string name="coop_joining">Entrando em %1$s…</string>

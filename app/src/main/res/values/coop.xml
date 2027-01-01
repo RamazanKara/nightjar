@@ -27,7 +27,6 @@
         <item quantity="other">%d free slots</item>
     </plurals>
     <string name="coop_cannot_join">This device can’t join this session now.</string>
-    <string name="coop_return">Return to your seat</string>
     <string name="coop_return_note">Player %1$d</string>
     <string name="coop_refresh">Check again</string>
     <string name="coop_joining">Joining %1$s…</string>

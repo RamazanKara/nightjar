@@ -28,7 +28,6 @@
         <item quantity="other">%d свободного места</item>
     </plurals>
     <string name="coop_cannot_join">Это устройство сейчас не может присоединиться к этому сеансу.</string>
-    <string name="coop_return">Вернуться на своё место</string>
     <string name="coop_return_note">Игрок %1$d</string>
     <string name="coop_refresh">Проверить снова</string>
     <string name="coop_joining">Присоединение к %1$s…</string>

@@ -751,7 +751,7 @@ fn the_details_page_lists_co_op_sessions_only_where_the_pc_offers_them_and_joins
     );
     assert!(
         shows(&f, "Player 2: This device")
-            && shows(&f, "Return to my slot")
+            && shows(&f, "Resume")
             && shows(&f, "Joined Portal 2 as player 2. Starting the stream…"),
         "{:?}",
         f.drawn

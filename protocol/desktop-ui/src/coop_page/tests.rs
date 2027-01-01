@@ -134,7 +134,7 @@ fn a_join_seats_this_device_and_launches_the_sessions_entry() {
     // The listing after the join shows this device's own seat.
     let session = &open.coop.as_ref().unwrap().sessions[0];
     assert!(session.seated() && session.players[1].you);
-    assert_eq!(join_label(session), "Return to my slot");
+    assert_eq!(join_label(session), "Resume");
     assert_eq!(calls(&fake), ["coop", "join 3", "coop"]);
     // Another PC's page sees nothing of it, and does nothing to it.
     assert!(coop.state_for(8).is_none());

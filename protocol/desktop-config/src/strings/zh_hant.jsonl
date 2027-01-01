@@ -851,7 +851,6 @@
 ["Free", "空位"]
 ["Player {}: {}", "玩家 {0}：{1}"]
 ["away, the slot is held", "暫時離開，位置已保留"]
-["Return to my slot", "回到我的位子"]
 ["Join", "加入"]
 ["Files", "檔案"]
 ["Files could not open", "無法開啟檔案"]

@@ -177,7 +177,7 @@ public class CoopSheetTest {
         MaterialButton join = row(sheet, R.string.coop_join);
         assertEquals("Join\n1 free slot", join.getText().toString());
         assertEquals(1f, join.getAlpha(), 0f);
-        assertNull(row(sheet, R.string.coop_return));
+        assertNull(row(sheet, R.string.applist_menu_resume));
         assertNotNull(row(sheet, R.string.coop_refresh));
         assertEquals(Arrays.asList("coop"), calls);
         assertTrue(sheet.sheet().isShowing());
@@ -189,7 +189,7 @@ public class CoopSheetTest {
         CoopSheet sheet = sheet();
         String text = texts(sheet);
         assertTrue(text, text.contains("Player 2|Retroid (this device), away|"));
-        assertEquals("Return to your seat\nPlayer 2", row(sheet, R.string.coop_return).getText().toString());
+        assertEquals("Resume\nPlayer 2", row(sheet, R.string.applist_menu_resume).getText().toString());
         assertNull(row(sheet, R.string.coop_join));
     }
 

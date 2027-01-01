@@ -25,7 +25,6 @@
         <item quantity="other">빈 자리 %d개</item>
     </plurals>
     <string name="coop_cannot_join">이 기기는 지금 이 세션에 참가할 수 없습니다.</string>
-    <string name="coop_return">내 자리로 돌아가기</string>
     <string name="coop_return_note">플레이어 %1$d</string>
     <string name="coop_refresh">다시 확인</string>
     <string name="coop_joining">%1$s에 참가하는 중…</string>

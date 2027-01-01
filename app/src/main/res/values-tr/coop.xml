@@ -26,7 +26,6 @@
         <item quantity="other">%d boş yer</item>
     </plurals>
     <string name="coop_cannot_join">Bu cihaz şu anda bu oturuma katılamaz.</string>
-    <string name="coop_return">Yerine dön</string>
     <string name="coop_return_note">Oyuncu %1$d</string>
     <string name="coop_refresh">Yeniden denetle</string>
     <string name="coop_joining">%1$s oturumuna katılınıyor…</string>

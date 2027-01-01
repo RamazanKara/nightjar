@@ -25,7 +25,6 @@
         <item quantity="other">%d 個空位</item>
     </plurals>
     <string name="coop_cannot_join">本裝置目前無法加入此工作階段。</string>
-    <string name="coop_return">回到你的位置</string>
     <string name="coop_return_note">玩家 %1$d</string>
     <string name="coop_refresh">重新檢查</string>
     <string name="coop_joining">正在加入 %1$s…</string>

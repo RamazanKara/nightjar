@@ -146,7 +146,7 @@ final class CoopSheet {
             NativeCoop.Player seat = session.seat();
             MaterialButton action;
             if (seat != null) {
-                action = sheet.addAction(R.drawable.ic_play, activity.getString(R.string.coop_return),
+                action = sheet.addAction(R.drawable.ic_play, activity.getString(R.string.applist_menu_resume),
                         activity.getString(R.string.coop_return_note, seat.slot + 1));
             } else {
                 action = sheet.addAction(R.drawable.ic_gamepad, activity.getString(R.string.coop_join),
