@@ -422,6 +422,9 @@ fn render_drops(lang: Lang, width: usize, height: usize) {
     use egui::{Align2, Color32, Pos2, RawInput, Rect, vec2};
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
+    if lang == Lang::Ja && std::env::var_os("NIGHTJAR_SHOTS").is_some() {
+        crate::ui::tests::scene_shots::load_cjk_font(&ctx);
+    }
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
     let right = Rect::from_min_max(screen.center_top(), screen.max);
     let name = format!("report-{}final.pdf", "week-".repeat(32));
