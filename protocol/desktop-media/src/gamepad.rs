@@ -27,6 +27,7 @@ mod arrival;
 mod audio;
 mod controls;
 pub(crate) mod pad;
+mod players;
 mod protocol;
 mod steam_deck_grips;
 mod steam_deck_imu;
@@ -42,9 +43,9 @@ pub use protocol::LaunchControllers;
 use pad::GUIDE_TAP;
 use pad::{Guide, ShortcutRules};
 pub(crate) use protocol::{HOST_RUMBLE_MS, device_motion};
+use protocol::{battery_left, send_battery, send_state};
 #[cfg(test)]
 use protocol::{describe, trigger_effect};
-use protocol::{send_battery, send_state};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TriggerSide {
@@ -148,6 +149,10 @@ pub struct Gamepads {
     feedback_suppressed: std::cell::Cell<bool>,
     /// The last adaptive trigger effect per controller number, kept while feedback is off.
     trigger_memory: std::cell::RefCell<TriggerMemory>,
+    /// The light and the motion rates the game asked of each controller number.
+    asked: players::AskedOfAll,
+    /// Who is Player 1, as the player chose it while Nightjar runs.
+    order: nightjar_policy::controller::player_order::PlayerOrder,
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
@@ -170,6 +175,8 @@ pub struct Gamepads {
     /// The gamepad slots this stream's host takes ([`InputQueue::max_controllers`]), set when a
     /// stream starts. None before one, which takes every slot.
     limit: Option<u8>,
+    /// A reconnect is still the same game, even during the gap between sessions.
+    keeping_players: bool,
     /// The stream's one notice for controllers past [`Self::limit`] has been shown.
     refused_notice_shown: bool,
     /// Controllers left closed while they are forwarded over USB to the host, with what matched
@@ -459,6 +466,7 @@ impl Gamepads {
             .map(|pad| {
                 let raw = pad.raw_physical();
                 PadEntry {
+                    id: pad.id.0,
                     index: pad.index,
                     key: pad.key.clone(),
                     name: pad.name.clone(),
@@ -469,6 +477,7 @@ impl Gamepads {
             .collect();
         pads.extend(self.sc26.pad_entries());
         PadsView {
+            stream_players: None,
             pads,
             mappings: self.mappings.clone(),
             swap_face_buttons: self.swap_face_buttons,
@@ -506,10 +515,12 @@ impl Gamepads {
         let mut pads = Self {
             parked: true,
             mappings: self.mappings.clone(),
+            order: self.order.clone(),
             #[cfg(target_os = "macos")]
             apple_puck: self.apple_puck.for_second_side(),
             ..Self::default()
         };
+        pads.sc26.set_order(self.order.clone());
         pads.set_sc26_waker(self.sc26.waker());
         pads.leave_sc26(true);
         pads.configure(settings);
@@ -735,6 +746,18 @@ impl Gamepads {
         self.pads.iter().any(Pad::is_steam_virtual)
     }
 
+    /// What is left of a controller's battery, in percent: the first player's whose controller says so.
+    pub fn battery_percent(&self) -> Option<u8> {
+        let left = |pad: &Pad| {
+            let mut percent = -1;
+            // SAFETY: the pad is open, and SDL only writes the number.
+            let state = unsafe { SDL_GetGamepadPowerInfo(pad.handle, &mut percent) };
+            Some((pad.index, battery_left(state, percent)?))
+        };
+        let pads = self.pads.iter().filter(|pad| !pad.refused);
+        Some(pads.filter_map(left).min_by_key(|(index, _)| *index)?.1)
+    }
+
     /// Total number of connected controllers (SDL gamepads and linked physical SC26).
     pub fn connected_count(&self) -> usize {
         self.pads.len() + self.sc26.count()
@@ -867,7 +890,7 @@ impl Gamepads {
             );
             return Ok(());
         }
-        let Some(index) = (0..MAX_PADS as u8).find(|i| !used.contains(i)) else {
+        let Some(mut index) = (0..MAX_PADS as u8).find(|i| !used.contains(i)) else {
             eprintln!(
                 "nightjar: controller {}: left out, {MAX_PADS} are already connected",
                 id.0
@@ -903,6 +926,9 @@ impl Gamepads {
         };
         let name = sdl_name.unwrap_or_else(|| crate::strings::tr(UNNAMED).to_owned());
         let mapping = self.layers.resolve(&key, self.mappings.get(&key));
+        let who = players::who(handle, &key);
+        let seat = self.seat_of(&who, &used);
+        index = seat.unwrap_or(index);
         // SAFETY: the gamepad opened above; read-only queries.
         let has_touchpad_click = unsafe {
             matches!(
@@ -917,6 +943,7 @@ impl Gamepads {
             handle,
             index,
             sent_as: sent_index(self.one_player, index),
+            who,
             key,
             name,
             mapping,
@@ -956,6 +983,11 @@ impl Gamepads {
         self.note_connected();
         self.note_opened(id);
         self.assign_slots();
+        if seat.is_some()
+            && let Some(number) = (self.pads.iter().find(|pad| pad.id == id)).and_then(Pad::slot)
+        {
+            self.light_up(number);
+        }
         Ok(())
     }
 
@@ -1004,6 +1036,7 @@ impl Gamepads {
             && !self.pads.iter().any(|pad| pad.slot() == Some(slot))
         {
             self.trigger_memory.borrow_mut().forget(slot);
+            self.remember(slot.into(), |asked| *asked = Default::default());
         }
         #[cfg(target_os = "macos")]
         if self.apple_puck.removing_duplicates {
@@ -1071,6 +1104,7 @@ impl Gamepads {
         {
             self.assign_slots_calls += 1;
         }
+        self.line_up();
         let limit = u16::from(self.controller_limit());
         if self.one_player {
             // Every controller is player 1: none is refused and every index stays.
@@ -1133,6 +1167,7 @@ impl Gamepads {
     /// Nightjar's own menu, but nothing of theirs is sent, and [`Self::refused_notice`] says why
     /// once.
     pub fn set_limit(&mut self, limit: u8) -> usize {
+        self.keeping_players = false;
         self.limit = Some(limit.clamp(1, MAX_PADS as u8));
         self.refused_notice_shown = false;
         self.assign_slots();
@@ -1591,6 +1626,8 @@ impl Gamepads {
 
 #[cfg(test)]
 mod chords_tests;
+#[cfg(test)]
+mod players_tests;
 #[cfg(test)]
 mod shortcut_tests;
 #[cfg(test)]

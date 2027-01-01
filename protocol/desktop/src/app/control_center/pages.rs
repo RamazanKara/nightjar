@@ -7,6 +7,7 @@
 use nightjar_desktop_ui::glyphs::Icon;
 use nightjar_desktop_ui::stream_menu::AppTile;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
+use nightjar_desktop_ui::ui::players::{self, PlayerAction};
 use nightjar_policy::control_center::{Dock, Module};
 use nightjar_policy::stream_menu::{Cell, Hotkey};
 
@@ -667,9 +668,21 @@ impl Host<'_> {
                 self.privacy_curtain.error.as_deref(),
             ),
             // Which controller is which player. A guest's number is the PC's to give.
-            Module::Controller if !self.s.plan.join && self.s.sends_controllers() => {
-                for line in &self.pads.player_lines() {
-                    menu_style::note(ui, line);
+            Module::Controller if self.s.can_change_players() => {
+                let rows = self.pads.player_rows();
+                if rows.is_empty() {
+                    for line in &self.pads.player_lines() {
+                        menu_style::note(ui, line);
+                    }
+                }
+                for action in players::list(ui, &rows) {
+                    match action {
+                        PlayerAction::Hello(id) => self.pads.say_hello(id),
+                        PlayerAction::Change(id) => {
+                            let input = self.s.session.input_handle();
+                            self.pads.change_player(id, Some(&input));
+                        }
+                    }
                 }
             }
             _ => {}

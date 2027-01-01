@@ -1136,25 +1136,7 @@ impl Gamepads {
         self.feedback_suppressed.set(true);
         self.sc26.rumble(None, 0, 0);
         for pad in &self.pads {
-            if let Some(audio) = &pad.audio {
-                audio.stop_haptics();
-            }
-            if let Some(bt) = &pad.bt_audio {
-                bt.stop_haptics();
-            }
-            // Adaptive trigger resistance stays on the controller until it is let go.
-            send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
-            // SAFETY: open gamepads.
-            let sdl = || unsafe {
-                SDL_RumbleGamepad(pad.handle, 0, 0, 0);
-                SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
-            };
-            #[cfg(any(windows, test))]
-            if let Some(motors) = &pad.trigger_motors {
-                motors.still(sdl);
-                continue;
-            }
-            sdl();
+            still(pad);
         }
     }
 
@@ -1219,13 +1201,12 @@ impl Gamepads {
     }
 
     pub fn set_led(&self, index: u16, r: u8, g: u8, b: u8) {
+        if self.sent_as(index).next().is_some() {
+            self.remember(index, |asked| asked.light = Some([r, g, b]));
+        }
         for pad in self.sent_as(index) {
-            // SAFETY: an open gamepad.
-            unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+            set_pad_light(pad, r, g, b);
             pad.game_light.set(true);
-            if let Some(audio) = &pad.audio {
-                audio.send(pad.handle);
-            }
         }
     }
 
@@ -1322,6 +1303,12 @@ impl Gamepads {
         rate_hz: u16,
         input: Option<&nightjar_core::session::InputHandle>,
     ) {
+        if let Some(sensor) = [motion_type::ACCEL, motion_type::GYRO]
+            .iter()
+            .position(|known| *known == kind)
+        {
+            self.remember(index, |asked| asked.motion[sensor] = rate_hz);
+        }
         if !self.motion {
             self.sc26.set_motion(index, kind, 0, false);
             return;
@@ -1420,12 +1407,8 @@ impl Gamepads {
                 SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_ACCEL, false);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_GYRO, false);
-                if pad.game_light.take() {
-                    let player = SDL_GetGamepadPlayerIndex(pad.handle);
-                    let [r, g, b] = pad.brand().resting_light(player);
-                    SDL_SetGamepadLED(pad.handle, r, g, b);
-                }
             }
+            give_light_back(pad);
             #[cfg(any(windows, test))]
             if let Some(motors) = &pad.trigger_motors {
                 motors.still(|| ());
@@ -1449,6 +1432,7 @@ impl Gamepads {
         self.refused_notice_shown = false;
         self.feedback_suppressed.set(false);
         *self.trigger_memory.borrow_mut() = super::TriggerMemory::default();
+        self.asked.take();
         #[cfg(windows)]
         for sp in &mut self.suspended_pads {
             sp.reset_stream_state();
@@ -1722,7 +1706,59 @@ fn sdl_description(pad: &Pad, mapping: &Mapping, forced_ctype: u8) -> SdlDescrip
     }
 }
 
-fn announce(
+/// Nothing moves on this controller any more: motors, haptics and the triggers' resistance.
+pub(super) fn still(pad: &Pad) {
+    if let Some(audio) = &pad.audio {
+        audio.stop_haptics();
+    }
+    if let Some(bt) = &pad.bt_audio {
+        bt.stop_haptics();
+    }
+    // Adaptive trigger resistance stays on the controller until it is let go.
+    send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
+    // SAFETY: an open gamepad.
+    let sdl = || unsafe {
+        SDL_RumbleGamepad(pad.handle, 0, 0, 0);
+        SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
+    };
+    #[cfg(any(windows, test))]
+    if let Some(motors) = &pad.trigger_motors {
+        motors.still(sdl);
+        return;
+    }
+    sdl();
+}
+
+// An SDL light report can also reset the DualSense audio route.
+fn set_pad_light(pad: &Pad, r: u8, g: u8, b: u8) {
+    // SAFETY: an open gamepad.
+    unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+    if let Some(audio) = &pad.audio {
+        audio.send(pad.handle);
+    }
+}
+
+/// The game's colour is over: the light is the controller's own again.
+pub(super) fn give_light_back(pad: &Pad) {
+    if pad.game_light.take() {
+        // SAFETY: an open gamepad.
+        let player = unsafe { SDL_GetGamepadPlayerIndex(pad.handle) };
+        let [r, g, b] = pad.brand().resting_light(player);
+        set_pad_light(pad, r, g, b);
+    }
+}
+
+/// The type and the sensors a controller arrives with: what makes the PC plug another one.
+pub(super) fn arrival_of(pad: &Pad, motion: bool, swap: bool, forced_ctype: u8) -> (u8, u16) {
+    let (kind, _, caps) = describe_with(pad, &pad.mapping, swap, forced_ctype);
+    let mut plugs = capability::TOUCHPAD;
+    if motion {
+        plugs |= capability::ACCEL | capability::GYRO;
+    }
+    (kind, caps & plugs)
+}
+
+pub(super) fn announce(
     pad: &mut Pad,
     mask: Option<u16>,
     motion: bool,
@@ -1762,7 +1798,7 @@ fn announce(
     // SAFETY: pad.handle is an open SDL_Gamepad for the lifetime of pad.
     let gamepad_type = unsafe { SDL_GetGamepadType(pad.handle) };
     let identity = effective_controller_identity(pad.usb_id, gamepad_type);
-    if identity != (0, 0) {
+    if identity != (0, 0) || queue.replaces_controllers() {
         let _ = queue.send_controller_identity(pad.sent_as, identity.0, identity.1);
     }
     if let Some(mask) = mask {
@@ -1805,6 +1841,16 @@ pub(super) fn effective_controller_identity(
         SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT => (NINTENDO, SWITCH_JOYCON_RIGHT),
         _ => (0, 0),
     }
+}
+
+/// The percentage worth showing: iOS gives 0 with no state for a controller that does not say.
+pub(super) fn battery_left(state: SDL_PowerState, percent: i32) -> Option<u8> {
+    let known = matches!(
+        state,
+        SDL_POWERSTATE_ON_BATTERY | SDL_POWERSTATE_CHARGING | SDL_POWERSTATE_CHARGED
+    );
+    let percent = u8::try_from(percent).ok().filter(|left| *left <= 100)?;
+    (known || (state == SDL_POWERSTATE_UNKNOWN && percent > 0)).then_some(percent)
 }
 
 pub(super) fn send_battery(pad: &Pad, state: SDL_PowerState, percent: i32, queue: &mut InputQueue) {
@@ -1853,6 +1899,17 @@ mod tests {
     use nightjar_core::input::packets::{capability, motion_type};
     use sdl3_sys::everything::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_battery_is_shown_only_when_the_controller_says_how_full_it_is() {
+        use super::battery_left;
+        assert_eq!(battery_left(SDL_POWERSTATE_ON_BATTERY, 0), Some(0));
+        assert_eq!(battery_left(SDL_POWERSTATE_CHARGING, 64), Some(64));
+        assert_eq!(battery_left(SDL_POWERSTATE_UNKNOWN, 80), Some(80));
+        assert_eq!(battery_left(SDL_POWERSTATE_UNKNOWN, 0), None);
+        assert_eq!(battery_left(SDL_POWERSTATE_ON_BATTERY, -1), None);
+        assert_eq!(battery_left(SDL_POWERSTATE_NO_BATTERY, 50), None);
+    }
 
     #[test]
     fn re_enabling_an_already_enabled_sensor_cycles_off_then_on() {
@@ -2577,6 +2634,31 @@ mod tests {
         // It is worn and never gets back to its rest: the next pull counts all the same.
         assert_eq!(poll(&mut pads, true, 0, 6_000).unwrap().1, 0);
         assert_eq!(poll(&mut pads, true, 0, full).unwrap().1, 255);
+
+        // Guide held as the Control Center closes, which holding it does, is not the PC's. With the
+        // hold turned off it is.
+        poll(&mut pads, true, 0, 0);
+        for (hold, special) in [(1_000, 0), (0, button::SPECIAL)] {
+            pads.configure(&Settings {
+                controllers: true,
+                guide_hold_ms: hold,
+                ..Settings::default()
+            });
+            poll(&mut pads, true, sc26_btn::STEAM, 0);
+            pads.release(&mut InputQueue::new(&HostCapabilities::default()));
+            for _ in 0..2 {
+                let (buttons, ..) = poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
+                assert_eq!(buttons, button::A | special, "hold {hold}");
+            }
+            poll(&mut pads, true, 0, 0);
+            // The next press is the PC's: as a tap where a hold opens the Control Center.
+            let down = poll(&mut pads, true, sc26_btn::STEAM, 0);
+            let up = poll(&mut pads, true, 0, 0);
+            let sent = [down, up].map(|sent| sent.map_or(0, |(buttons, ..)| buttons));
+            assert!(sent.contains(&button::SPECIAL), "hold {hold}: {sent:?}");
+            std::thread::sleep(super::super::pad::GUIDE_TAP);
+            poll(&mut pads, true, 0, 0);
+        }
 
         // A stream that ends in Steam's menu leaves nothing of it to the next one.
         assert_eq!(poll(&mut pads, false, 0, full), None);

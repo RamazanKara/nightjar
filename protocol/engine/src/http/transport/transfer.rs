@@ -73,7 +73,8 @@ const UPLOAD_CHUNK: usize = 64 * 1024;
 /// The body waits for the host's `100 Continue`: a host that refuses the upload by its head
 /// (413, 403) answers and closes without reading it, and on Windows the reset of a body sent
 /// anyway discards that answer before it is read. A host (or proxy) that says nothing for
-/// [`CONTINUE_WAIT`] gets the body anyway, as curl sends it.
+/// [`CONTINUE_WAIT`] gets the body anyway, as curl sends it. An empty file has no body to wait
+/// for: the host answers its head at once, and RFC 9110 (10.1.1) allows no expectation there.
 pub(crate) fn upload(
     request: &Request<'_>,
     cancel: &Cancel,
@@ -86,7 +87,10 @@ pub(crate) fn upload(
         request,
         Some((upload.content_type, upload.length)),
     );
-    head.insert_str(head.len() - 2, "Expect: 100-continue\r\n");
+    let waits = upload.length > 0;
+    if waits {
+        head.insert_str(head.len() - 2, "Expect: 100-continue\r\n");
+    }
     let continue_by = ContinueBy::default();
     connection(
         request,
@@ -94,8 +98,11 @@ pub(crate) fn upload(
         Deadline::idle(request),
         request.timeouts.read,
         &head,
-        Some(&continue_by),
+        waits.then_some(&continue_by),
         |stream, _| {
+            if !waits {
+                return send_upload(stream, upload, request.body_limit, progress, transfer);
+            }
             let answer = await_continue(stream, request.body_limit, &continue_by);
             continue_by.set(None);
             match answer? {

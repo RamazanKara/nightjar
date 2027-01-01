@@ -76,4 +76,8 @@
     <string name="wired_xbox_rumble_note_on">O Android não consegue fazer este controle vibrar. O Nightjar tenta fazer isso enquanto você joga.</string>
     <string name="wired_xbox_rumble_note_off">O Android não consegue fazer este controle vibrar. Talvez o Nightjar consiga enquanto você joga.</string>
     <string name="wired_xbox_rumble_note_always">O Android não consegue fazer este controle vibrar. Para o Nightjar fazer isso, ative “%1$s” nas configurações e conecte o controle de novo.</string>
+    <string name="title_controller_players">Quem é o jogador %1$d</string>
+    <string name="controller_players_help">Vale até o Nightjar ser fechado. O novo jogador %1$d vibra por um instante.</string>
+    <string name="controller_player_line">Jogador %1$d: %2$s</string>
+    <string name="controller_player_first">Tornar jogador %1$d</string>
 </resources>

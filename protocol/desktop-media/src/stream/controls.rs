@@ -295,6 +295,16 @@ impl Streaming {
         sends_controllers_to_host(self.audio_only(), &self.settings, self.facts.role)
     }
 
+    /// Shared by the stream menu, Settings, and a delayed press in either.
+    pub fn can_change_players(&self) -> bool {
+        nightjar_policy::controller::player_order::can_change(
+            self.sends_controllers(),
+            self.settings.multi_controller,
+            self.plan.join || self.joined(),
+            self.facts.controllers_only,
+        )
+    }
+
     /// The streamed game's number in Steam's store, where its controllers reach the PC: as the PC
     /// says, or else that of the library entry the stream was started from.
     pub fn steam_game(&self) -> Option<u32> {

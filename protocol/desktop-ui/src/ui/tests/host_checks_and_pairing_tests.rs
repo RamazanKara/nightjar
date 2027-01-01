@@ -617,6 +617,7 @@ fn controller_test_exits_only_after_one_continuous_physical_hold() {
     let buttons = Arc::new(AtomicU32::new(0));
     let input = buttons.clone();
     f.pads.pads.push(crate::pads_view::PadEntry {
+        id: 1,
         index: 0,
         key: "pad".into(),
         name: "Pad".into(),

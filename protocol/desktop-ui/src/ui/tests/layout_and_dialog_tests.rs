@@ -1011,8 +1011,11 @@ fn settings_over_the_newest_pc_page_keeps_that_pcs_check_and_files() {
     f.l.files.page = Some(files::Page::new(
         second,
         files::tests::fake(true, true),
-        files::tests::native_answer().capabilities,
-        Ok(downloads.0.clone()),
+        Some(&files::tests::native_answer()),
+        {
+            let dir = downloads.0.clone();
+            move || Ok(dir)
+        },
         Arc::new(|| {}),
     ));
     f.l.trail.push((Screen::HostDetails(first), None));

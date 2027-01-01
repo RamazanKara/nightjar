@@ -789,6 +789,10 @@ final class StreamSettingsRowBindings {
             fragment.startActivity(new Intent(fragment.getActivity(), ControllerMappingActivity.class));
             return true;
         });
+        fragment.findPreference(PlayerOrderSheet.PLAYERS).setOnPreferenceClickListener(preference -> {
+            PlayerOrderSheet.show(fragment.getActivity(), fragment::devicesChanged);
+            return true;
+        });
         fragment.findPreference("controller_test").setOnPreferenceClickListener(preference -> {
             fragment.startActivity(new Intent(fragment.getActivity(), ControllerTestActivity.class));
             return true;

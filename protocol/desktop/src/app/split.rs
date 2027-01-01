@@ -1670,6 +1670,7 @@ impl App {
                 self.trigger_nav.remove_pad(pad.0);
                 self.nav_repeat.remove_pad(pad.0);
                 self.overlay.menu_gate = Default::default();
+                self.overlay.menu_hold = Default::default();
             }
             return false;
         }
@@ -1750,6 +1751,7 @@ impl App {
             return;
         };
         self.split_finish_wheel();
+        self.overlay.menu_hold = Default::default();
         let split = self.split.as_mut().expect("swapping two sides");
         let Some(current) = self.streaming.replace(other) else {
             return;

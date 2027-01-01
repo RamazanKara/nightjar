@@ -11,6 +11,7 @@ mod haptics_sensor;
 mod magnifier;
 mod mapping;
 mod pad_shortcut;
+mod players;
 mod sc26;
 mod slots;
 mod state;

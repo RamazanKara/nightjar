@@ -660,6 +660,7 @@ fn launch_curtain_states_are_heard_only_once_announced() {
         elapsed_ms: 4_000,
         launcher: "steam".into(),
         title: "Steam - Updating".into(),
+        download: None,
         reason: String::new(),
     };
     let mut s = ControlSession::new(

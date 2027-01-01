@@ -422,6 +422,7 @@ pub(in crate::ui) const MAIN_KEYS: [(&str, &[&str]); SECTION_COUNT] = [
         "controller",
         &[
             "controllers",
+            "controller_players",
             "controller_button_mapping",
             "controller_test",
             "cover_controls",
@@ -528,6 +529,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     // Controller
     ("controllers", "controllers"),
     ("emulated_controller", "list_emulated_controller"),
+    ("controller_players", "controller_players"),
     ("controller_buttons", "controller_button_mapping"),
     ("controller_test", "controller_test"),
     ("swap_face_buttons", "checkbox_flip_face_buttons"),
@@ -665,12 +667,13 @@ pub(in crate::ui) const DESKTOP_MAIN: [&str; 7] = [
 
 /// The action rows: they open a page or run a test and store nothing, so no setting key names them.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(in crate::ui) const ACTION_ROWS: [&str; 33] = [
+pub(in crate::ui) const ACTION_ROWS: [&str; 34] = [
     "mobile_bitrate",
     "hdr_calibration",
     "color_lut",
     "restart_nightjar",
     "frame_generation_pacing",
+    "controller_players",
     "controller_buttons",
     "controller_test",
     "steam_controller_access",

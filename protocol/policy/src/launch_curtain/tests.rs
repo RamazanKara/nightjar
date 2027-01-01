@@ -188,16 +188,74 @@ fn a_failure_carries_the_hosts_reason() {
 }
 
 #[test]
-fn every_line_has_its_own_key_and_only_a_named_line_takes_a_name() {
+fn every_line_has_its_own_key_and_the_right_placeholders() {
     let mut keys = std::collections::BTreeSet::new();
     for words in ALL {
         assert!(keys.insert(words.key), "{}", words.key);
         assert!(!words.en.is_empty());
         assert_eq!(
             words.en.contains("{}"),
-            [UPDATING, SIGN_IN, WAITING].contains(&words),
+            [UPDATING, SIGN_IN, WAITING, DOWNLOADED].contains(&words),
             "{:?}",
             words.en
         );
     }
+}
+
+#[test]
+fn steam_shows_the_size_until_the_game_is_ready() {
+    let now = Instant::now();
+    let mut curtain = Curtain::new(now);
+    let mut send = |sequence, phase, kind, total: u64| {
+        let mut wire = state(sequence, phase).encode().unwrap();
+        wire.extend_from_slice(&[1, kind]);
+        wire.extend_from_slice(&3_200_000_000u64.min(total).to_le_bytes());
+        wire.extend_from_slice(&total.to_le_bytes());
+        curtain.heard(now, CurtainState::decode(&wire).unwrap());
+        curtain.view().attention
+    };
+    let card = send(1, Phase::StartingApp, 1, 8_100_000_000).unwrap();
+    assert_eq!(card.words.en, "Steam is updating this game first");
+    assert_eq!(
+        card.progress.unwrap(),
+        Progress {
+            done: String::new(),
+            total: "7.5 GB".into(),
+        }
+    );
+    assert_eq!(
+        send(2, Phase::StartingApp, 2, 0).unwrap().words.en,
+        "Steam update queued"
+    );
+    assert_eq!(
+        send(3, Phase::StartingApp, 3, 0).unwrap().words.en,
+        "Steam update paused"
+    );
+    assert!(
+        send(4, Phase::StartingApp, 1, 0)
+            .unwrap()
+            .progress
+            .is_none()
+    );
+    assert!(send(5, Phase::Ready, 1, 8_100_000_000).is_none());
+    assert!(!curtain.down());
+}
+
+#[test]
+fn steam_sizes_match_binary_units_and_only_pauses_report_done() {
+    use rubylight_protocol::launch_curtain::{Download, DownloadState::*};
+    let size = |state, done, total| download(Download { state, done, total }).progress.unwrap();
+    for state in [Waiting, Updating, Paused] {
+        assert_eq!(size(state, 0, 10 << 30).total, "10.0 GB");
+        assert_eq!(size(state, 0, 1 << 20).total, "1.0 MB");
+        assert_eq!(size(state, 0, 1 << 10).total, "1.0 KB");
+        assert_eq!(size(state, 0, 1023).total, "1023 B");
+        assert_eq!(size(state, 0, 1 << 40).total, "1.0 TB");
+        assert!(size(state, 0, 1024).done.is_empty());
+    }
+    for state in [Waiting, Updating] {
+        assert!(size(state, 512, 1024).done.is_empty());
+    }
+    assert_eq!(size(Paused, 1 << 30, 2 << 30).done, "1.0");
+    assert_eq!(size(Paused, 512, 1 << 30).done, "512 B");
 }

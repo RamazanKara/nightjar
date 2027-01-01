@@ -7,7 +7,7 @@
 //! from edge to edge, under the Control Center and the toasts. Night-locked like the stream's HUD,
 //! since it draws over video.
 
-use nightjar_policy::launch_curtain::{Attention, HINT, SHOW_SCREEN, View};
+use nightjar_policy::launch_curtain::{Attention, DOWNLOADED, HINT, SHOW_SCREEN, View};
 
 use super::launch_scene::{
     Lead, Line, Placed, Under, Words, curtain_words, stage_button, words_column,
@@ -56,9 +56,22 @@ pub enum Pressed {
     Cancel,
 }
 
+fn local_size(amount: &str) -> String {
+    if crate::strings::current().decimal_comma() {
+        amount.replace('.', ",")
+    } else {
+        amount.to_owned()
+    }
+}
+
 /// The card's line in the user's language, with the launcher's name in it.
 pub fn attention_line(attention: &Attention) -> String {
     let line = curtain_words(attention.words);
+    if let Some(size) = &attention.progress
+        && size.done.is_empty()
+    {
+        return format!("{line} · {}", local_size(&size.total));
+    }
     match attention.launcher {
         Some(name) => fill(line, &[&name]),
         None => line.to_owned(),
@@ -148,7 +161,21 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         None if scene.game.trim().is_empty() => (Lead::Turning, tr("Connecting")),
         None => (Lead::Turning, scene.pc),
     };
+    let amount = asked
+        .and_then(|a| a.progress.as_ref())
+        .filter(|p| !p.done.is_empty())
+        .map(|p| {
+            fill(
+                curtain_words(DOWNLOADED),
+                &[&local_size(&p.done), &local_size(&p.total)],
+            )
+        });
     let lines = match asked {
+        Some(asked) if asked.is_download() => amount
+            .as_deref()
+            .map(|text| line(text, 2))
+            .into_iter()
+            .collect(),
         Some(asked) => {
             let window = Some(asked.title.as_str()).filter(|title| !title.is_empty());
             let window = window.map(|title| line(title, 2));
@@ -230,7 +257,7 @@ mod tests {
     /// The curtain over a white frame for a few frames at 1280×800, as the stream's overlay draws
     /// it; `click` names a button to press and release on the way.
     fn draw(view: &View, click: Option<&str>) -> Drawn {
-        draw_with_hints(view, click, &[], &[])
+        draw_with_hints(view, click, &[], &[], Lang::En)
     }
 
     fn draw_with_hints(
@@ -238,6 +265,7 @@ mod tests {
         click: Option<&str>,
         go_hint: &[crate::glyphs::Piece],
         cancel_hint: &[crate::glyphs::Piece],
+        lang: Lang,
     ) -> Drawn {
         theme::own_look(Look::Night);
         let ctx = egui::Context::default();
@@ -275,7 +303,7 @@ mod tests {
                 time: Some(f64::from(frame) / 60.0),
                 ..Default::default()
             };
-            let output = with_lang(Lang::En, || {
+            let output = with_lang(lang, || {
                 ctx.run_ui(input, |ui| {
                     ui.painter().rect_filled(screen, 0, Color32::WHITE);
                     pressed = pressed.or(show(ui, &scene));
@@ -392,6 +420,7 @@ mod tests {
     #[test]
     fn the_card_says_who_wants_the_player_with_the_window_and_the_hint() {
         let attention = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Steam"),
             title: "Steam Guard - Computer Authorization Required".into(),
@@ -420,6 +449,7 @@ mod tests {
     #[test]
     fn the_cards_line_fills_the_launchers_name_in_the_users_language() {
         let named = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Epic Games"),
             title: String::new(),
@@ -434,6 +464,7 @@ mod tests {
             "{german}"
         );
         let windows = Attention {
+            progress: None,
             words: UAC,
             launcher: None,
             title: String::new(),
@@ -451,9 +482,46 @@ mod tests {
         };
         let go = [Piece::Face("A")];
         let back = [Piece::Face("B")];
-        let drawn = draw_with_hints(&view, None, &go, &back);
+        let drawn = draw_with_hints(&view, None, &go, &back, Lang::En);
         assert!(has(&drawn, "Show PC screen") && has(&drawn, "Cancel"));
         assert!(has(&drawn, "A") && has(&drawn, "B"), "{:?}", drawn.texts);
+    }
+
+    use rubylight_protocol::launch_curtain::DownloadState;
+
+    fn steam_view(state: DownloadState) -> View {
+        use rubylight_protocol::launch_curtain::{CurtainState, Download, Phase};
+        let now = std::time::Instant::now();
+        let mut curtain = nightjar_policy::launch_curtain::Curtain::new(now);
+        curtain.picture(now);
+        curtain.heard(
+            now,
+            CurtainState {
+                phase: Phase::StartingApp,
+                download: Some(Download {
+                    state,
+                    done: if state == DownloadState::Paused {
+                        3_435_973_837
+                    } else {
+                        0
+                    },
+                    total: 8_697_308_774,
+                }),
+                ..Default::default()
+            },
+        );
+        curtain.view()
+    }
+
+    #[test]
+    fn steam_shows_downloaded_bytes_instead_of_prompt_instructions() {
+        let drawn = draw(&steam_view(DownloadState::Updating), None);
+        assert!(has(&drawn, "Steam is updating this game first · 8.1 GB"));
+        let queued = draw(&steam_view(DownloadState::Waiting), None);
+        assert!(has(&queued, "Steam update queued · 8.1 GB"));
+        assert!(!has(&drawn, HINT.en));
+        let german = draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De);
+        assert!(has(&german, "3,2 von 8,1 GB heruntergeladen"));
     }
 
     /// The curtain's stage and its card over a white frame, for the eye:
@@ -466,11 +534,14 @@ mod tests {
         };
         std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
         let sign_in = Attention {
+            progress: None,
             words: SIGN_IN,
             launcher: Some("Steam"),
             title: "Steam Guard - Computer Authorization Required".into(),
         };
         let cases = [
+            ("curtain-steam", steam_view(DownloadState::Updating)),
+            ("curtain-steam-queued", steam_view(DownloadState::Waiting)),
             (
                 "curtain-opening",
                 View {
@@ -500,6 +571,7 @@ mod tests {
                 View {
                     stage: None,
                     attention: Some(Attention {
+                        progress: None,
                         words: UAC,
                         launcher: None,
                         title: String::new(),
@@ -508,6 +580,9 @@ mod tests {
                 },
             ),
         ];
+        draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De)
+            .canvas
+            .save(&dir.join("curtain-steam-paused-de.png"));
         for (name, view) in cases {
             draw(&view, None)
                 .canvas

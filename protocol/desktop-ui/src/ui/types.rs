@@ -287,6 +287,8 @@ pub enum Command {
     TestControllerRumble {
         pad_key: Option<String>,
     },
+    /// The list of players asks for a controller's short rumble, or for its new place.
+    Player(super::players::PlayerAction),
     /// The latency benchmark page's Start: the 10-second timing test and the decoder benchmark.
     StartLatencyBenchmark,
     /// The latency benchmark page's Stop, or leaving the page.

@@ -243,7 +243,8 @@ public final class UsbRumbleCompanion extends UsbHapticsCompanion<GameSirHidRumb
                 // the new slot (or drop the registration while no slot is assigned yet)
                 // and keep the interface claimed.
                 if (existing.playerSlot != slot) {
-                    controllerHandler.unregisterCompanionRumbleSink(existing.playerSlot, existing.sink);
+                    boolean moved = controllerHandler.hasRumbleCompanion(slot, existing.sink);
+                    if (!moved) controllerHandler.unregisterCompanionRumbleSink(existing.playerSlot, existing.sink);
                     boolean rebound = false;
                     synchronized (stateLock) {
                         if (!stopped && activeCompanions.get(key) == existing) {
@@ -251,7 +252,7 @@ public final class UsbRumbleCompanion extends UsbHapticsCompanion<GameSirHidRumb
                             rebound = true;
                         }
                     }
-                    if (rebound && slot >= 0) {
+                    if (rebound && slot >= 0 && !moved) {
                         controllerHandler.registerCompanionRumbleSink(slot, existing.sink);
                         boolean stillActive;
                         synchronized (stateLock) {
