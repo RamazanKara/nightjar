@@ -253,3 +253,260 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
     }
     canvas.save(&dir.join(format!("{device}-{view}-{lang:?}-{look:?}.png").to_lowercase()));
 }
+
+#[test]
+fn reverting_invalid_layout_from_new_button_subpage_returns_to_layouts_without_panic() {
+    for subpage in [Page::Label(9), Page::Action(9)] {
+        let mut editor = Editor::new(drawing(), None);
+        editor.editing = 0;
+        editor.page = Page::Layout;
+        // Clear the layout name so editor.valid() becomes false while applied keeps 9 buttons.
+        editor.panel.layouts[0].name.clear();
+        assert!(!editor.valid());
+        let new_btn = editor.panel.layouts[0].new_button("Extra").unwrap();
+        editor.panel.layouts[0].buttons.push(new_btn);
+        editor.page = subpage;
+
+        let ctx = egui::Context::default();
+        theme::own_look(Look::Night);
+        theme::apply(&ctx);
+        let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(393., 852.));
+        let press_esc = egui::RawInput {
+            screen_rect: Some(bounds),
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(press_esc, |ui| {
+            let _ = editor.show(ui.ctx(), &[], None);
+        });
+        out.textures_delta.clear();
+        assert_eq!(editor.panel.layouts[0].buttons.len(), 9);
+        assert_eq!(editor.page, Page::Layouts);
+        // Rendering the next frame must also succeed cleanly.
+        let next = egui::RawInput {
+            screen_rect: Some(bounds),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(next, |ui| {
+            let _ = editor.show(ui.ctx(), &[], None);
+        });
+        out.textures_delta.clear();
+    }
+
+    // Direct out-of-bounds page states also fall back to Page::Layouts without panicking.
+    for stale in [Page::Button(99), Page::Label(99), Page::Action(99)] {
+        let mut editor = Editor::new(drawing(), None);
+        editor.editing = 0;
+        editor.page = stale;
+        let ctx = egui::Context::default();
+        theme::own_look(Look::Night);
+        theme::apply(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(393., 852.),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            let _ = editor.show(ui.ctx(), &[], None);
+        });
+        out.textures_delta.clear();
+        assert_eq!(editor.page, Page::Layouts);
+    }
+}
+
+#[test]
+fn live_hud_exposes_accesskit_nodes_with_raw_user_names_and_toggle_state() {
+    strings::with_lang(Lang::De, || {
+        let mut panel = drawing();
+        panel.layouts[0].name = "General".to_owned();
+        panel.layouts[0].buttons[0].name = "Edit".to_owned();
+        let mut state = Controller::new(panel, TouchMode::Trackpad);
+        // Latch the toggle button ("Straight line", index 8) so we verify Toggled::True.
+        state.finger(
+            1,
+            Contact::Down,
+            Target::Button(8),
+            ([50., 50.], [1194., 834.]),
+            9.,
+            0,
+        );
+        state.finger(
+            1,
+            Contact::Up,
+            Target::Button(8),
+            ([50., 50.], [1194., 834.]),
+            9.,
+            10,
+        );
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        theme::own_look(Look::Night);
+        theme::apply(&ctx);
+        let mut grid = Grid::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1194., 834.),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            crate::ui::shortcut_panel::draw(ui.ctx(), &state, &mut grid, 1.);
+        });
+        out.textures_delta.clear();
+        let update = out
+            .platform_output
+            .accesskit_update
+            .expect("shortcut HUD accesskit update");
+        let labels: Vec<_> = update
+            .nodes
+            .iter()
+            .filter_map(|(_, n)| n.label())
+            .collect();
+        // User-entered names must never be translated in German.
+        assert!(labels.contains(&"General"), "missing layout name in {labels:?}");
+        assert!(labels.contains(&"Edit"), "missing button name in {labels:?}");
+        assert!(!labels.contains(&"Allgemein"), "user name was translated in {labels:?}");
+        assert!(!labels.contains(&"Bearbeiten"), "user button name was translated in {labels:?}");
+        assert!(
+            labels.contains(&tr("Only the Pencil draws")),
+            "missing pencil-only switch in {labels:?}"
+        );
+        let toggled_on = update.nodes.iter().any(|(_, n)| {
+            n.label() == Some(state.panel.layouts[0].buttons[8].name.as_str())
+                && n.toggled() == Some(egui::accesskit::Toggled::True)
+        });
+        assert!(toggled_on, "toggle button should report Toggled::True");
+    });
+}
+
+#[test]
+fn settings_line_translates_more_exposes_selected_state_and_never_retranslates_user_names() {
+    strings::with_lang(Lang::De, || {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        theme::own_look(Look::Night);
+        theme::apply(&ctx);
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(393., 852.),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            let _ = line(ui, "General", "Tap", Some(Icon::Keyboard), End::Menu(true));
+            let _ = line(ui, "Edit", "Hold", Some(Icon::Keyboard), End::Menu(false));
+        });
+        out.textures_delta.clear();
+        let update = out
+            .platform_output
+            .accesskit_update
+            .expect("settings line accesskit update");
+
+        let general = update
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("General"))
+            .map(|(_, n)| n)
+            .expect("user name 'General' must not be translated");
+        assert_eq!(general.description(), Some("Tap"));
+        assert_eq!(general.toggled(), Some(egui::accesskit::Toggled::True));
+
+        let edit = update
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("Edit"))
+            .map(|(_, n)| n)
+            .expect("user name 'Edit' must not be translated");
+        assert_eq!(edit.description(), Some("Hold"));
+        assert_eq!(edit.toggled(), Some(egui::accesskit::Toggled::False));
+
+        let more_nodes: Vec<_> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.label() == Some("Mehr"))
+            .map(|(_, n)| n.description())
+            .collect();
+        assert_eq!(more_nodes, vec![Some("General"), Some("Edit")]);
+        assert!(!update.nodes.iter().any(|(_, n)| n.label() == Some("More")));
+    });
+}
+
+#[test]
+fn shortcut_panel_value_text_reports_apple_pencil_when_only_pencil_is_customized() {
+    let display = Display {
+        width: 1920,
+        height: 1080,
+        refresh_hz: 60.0,
+        refresh_reported: true,
+    };
+    let style = crate::glyphs::Style::Xbox;
+    let mut s = Settings::default();
+    assert_eq!(value_text_for("shortcut_panel", &s, &display, style, false), tr("Off"));
+
+    s.shortcut_panel = Some(Box::new(Panel {
+        placement: Placement::Off,
+        squeeze: Pencil::PencilOnly,
+        ..Default::default()
+    }));
+    assert_eq!(
+        value_text_for("shortcut_panel", &s, &display, style, false),
+        "Apple Pencil"
+    );
+
+    s.shortcut_panel = Some(Box::new(Panel {
+        placement: Placement::Off,
+        double_tap: Pencil::Off,
+        ..Default::default()
+    }));
+    assert_eq!(
+        value_text_for("shortcut_panel", &s, &display, style, false),
+        "Apple Pencil"
+    );
+
+    s.shortcut_panel = Some(Box::new(drawing()));
+    assert_eq!(
+        value_text_for("shortcut_panel", &s, &display, style, false),
+        "Photoshop"
+    );
+}
+
+#[test]
+fn importing_layouts_reports_unshown_button_count() {
+    let mut editor = Editor::new(drawing(), None);
+    let mut one = Layout {
+        name: "Pad".into(),
+        touch_mode: None,
+        buttons: vec![],
+        gamepad: vec![serde_json::json!({"id": "a"})],
+        preserve: Default::default(),
+    };
+    editor.apply_imported(Ok(Some(one.clone())));
+    assert_eq!(editor.problem, Some(Notice::ImportedUnshown(1)));
+
+    one.preserve
+        .custom_buttons
+        .extend([serde_json::json!({"id": "s1"}), serde_json::json!({"id": "s2"})]);
+    editor.apply_imported(Ok(Some(one)));
+    assert_eq!(editor.problem, Some(Notice::ImportedUnshown(3)));
+
+    editor.apply_imported(Ok(Some(Layout {
+        name: "Clean".into(),
+        touch_mode: None,
+        buttons: vec![],
+        gamepad: vec![],
+        preserve: Default::default(),
+    })));
+    assert_eq!(editor.problem, None);
+    assert_eq!(editor.panel.layouts[editor.panel.selected].name, "Clean");
+    assert_eq!(editor.panel.layouts[editor.panel.selected - 1].name, "Pad (2)");
+}

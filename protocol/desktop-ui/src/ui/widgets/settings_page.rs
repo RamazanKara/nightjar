@@ -146,7 +146,20 @@ pub(in crate::ui) fn line(
     }
     let id = ui.next_auto_id().with("setting row");
     let response = ui.interact(hit, id, Sense::click());
-    name_for_readers(ui, &response, title, detail);
+    // Titles and details can be player-entered names: never pass them through tr() again.
+    let set_reader_text = |ui: &Ui, id: Id| {
+        ui.ctx().accesskit_node_builder(id, |node| {
+            if node.role() != egui::Role::Label
+                && node.label().is_none_or(|l| l.trim().is_empty())
+                && node.labelled_by().is_empty()
+            {
+                node.set_label(title);
+            }
+            if !detail.is_empty() && node.description().is_none() {
+                node.set_description(detail);
+            }
+        });
+    };
     focused_surface_row(ui, &response);
     let y = r.center().y - height / 2.;
     p.galley(pos2(r.left() + left, y), title_g, *ON_SURFACE);
@@ -180,21 +193,34 @@ pub(in crate::ui) fn line(
     }
     let mut more = None;
     match end {
-        End::Arrow | End::Value => glyph(Icon::Right, r.right() - 22., 16., *ON_SURFACE_VARIANT),
+        End::Arrow | End::Value => {
+            glyph(Icon::Right, r.right() - 22., 16., *ON_SURFACE_VARIANT);
+            set_reader_text(ui, response.id);
+        }
         End::Menu(on) => {
             if on {
                 glyph(Icon::Check, r.right() - 66., 22., *ACCENT_TEXT);
             }
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), on, title)
+            });
+            set_reader_text(ui, response.id);
             let button =
                 Rect::from_center_size(pos2(r.right() - 28., r.center().y), Vec2::splat(48.));
-            more = Some(quiet_icon(
+            let more_label = tr("More");
+            let more_button = quiet_icon(
                 ui,
                 button,
                 id.with("more"),
                 Icon::Dots,
-                "More",
+                more_label,
                 true,
-            ));
+            );
+            ui.ctx().accesskit_node_builder(more_button.id, |node| {
+                node.set_label(more_label);
+                node.set_description(title);
+            });
+            more = Some(more_button);
         }
         End::Switch(on) => {
             let rect = Rect::from_center_size(
@@ -212,6 +238,7 @@ pub(in crate::ui) fn line(
             response.widget_info(|| {
                 egui::WidgetInfo::selected(egui::Role::Switch, ui.is_enabled(), on, title)
             });
+            set_reader_text(ui, response.id);
         }
     }
     (response, more)

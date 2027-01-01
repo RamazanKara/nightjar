@@ -417,4 +417,135 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
             Target::Padding | Target::Outside => {}
         }
     }
+    if ctx
+        .accesskit_node_builder(egui::Id::unique("shortcut buttons"), |_| ())
+        .is_some()
+    {
+        let layer_id = egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("shortcut buttons"),
+        );
+        let mut ui = egui::Ui::new(
+            ctx.clone(),
+            egui::Id::unique("shortcut buttons a11y"),
+            egui::UiBuilder::new().layer_id(layer_id).max_rect(bounds),
+        );
+        for &(target_bounds, target) in &grid.targets {
+            if matches!(target, Target::Padding | Target::Outside) {
+                continue;
+            }
+            let r = rect(target_bounds);
+            let id = egui::Id::unique(("shortcut hud target", target_key(target)));
+            let response = ui.interact(r, id, egui::Sense::hover());
+            match target {
+                Target::Button(index) => {
+                    let b = &layout.buttons[index];
+                    let down = state.engine.pressed(&b.id);
+                    if b.press == Press::Toggle {
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::Switch, true, down, &b.name)
+                        });
+                    } else {
+                        response.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &b.name)
+                        });
+                    }
+                    let detail = subtitle(b);
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(b.name.as_str());
+                        if !detail.is_empty() {
+                            node.set_description(detail.as_str());
+                        }
+                    });
+                }
+                Target::Move => {
+                    let name = tr("Switch sides");
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                }
+                Target::Handle => {
+                    let detail = tr("Show buttons");
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, &layout.name)
+                    });
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(layout.name.as_str());
+                        node.set_description(detail);
+                    });
+                }
+                Target::Layouts => {
+                    let name = if state.layouts {
+                        tr("Shortcut layouts")
+                    } else if let Some(index) = state.group {
+                        &layout.buttons[index].name
+                    } else {
+                        &layout.name
+                    };
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(name);
+                    });
+                }
+                Target::Close => {
+                    let name = if state.layouts || state.group.is_some() {
+                        tr("Back")
+                    } else {
+                        tr("Close")
+                    };
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                }
+                Target::PencilOnly => {
+                    let name = tr("Only the Pencil draws");
+                    let on = state.touch == TouchMode::Off;
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Switch, true, on, name)
+                    });
+                }
+                Target::Edit => {
+                    let name = tr("Edit");
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                }
+                Target::Layout(index) => {
+                    let name = &state.panel.layouts[index].name;
+                    let on = index == state.panel.selected;
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name)
+                    });
+                    ui.ctx().accesskit_node_builder(response.id, |node| {
+                        node.set_label(name.as_str());
+                    });
+                }
+                Target::Next => {
+                    let name = tr("Next");
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, name)
+                    });
+                }
+                Target::Padding | Target::Outside => {}
+            }
+        }
+    }
+}
+
+fn target_key(target: Target) -> (u8, usize) {
+    match target {
+        Target::Button(i) => (0, i),
+        Target::Move => (1, 0),
+        Target::Handle => (2, 0),
+        Target::Layouts => (3, 0),
+        Target::Close => (4, 0),
+        Target::PencilOnly => (5, 0),
+        Target::Edit => (6, 0),
+        Target::Layout(i) => (7, i),
+        Target::Next => (8, 0),
+        Target::Padding => (9, 0),
+        Target::Outside => (10, 0),
+    }
 }
