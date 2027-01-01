@@ -2778,7 +2778,10 @@ mod direct_motion_raise_keys_tests {
         assert_eq!(keyboard_events(&mut queue), [(0xa0, true), (90, true)]);
         assert!(panel.holds_key(0xa2));
         assert_eq!(panel.modifiers(), modifier::CTRL | modifier::SHIFT);
-        fill_queue_reliable(&mut queue, nightjar_core::input::queue::MAX_QUEUED);
+        let limit = nightjar_core::input::queue::MAX_QUEUED;
+        fill_queue_reliable(&mut queue, limit);
+        // The transport reserves extra slots specifically for releases.
+        assert!((0..limit).any(|_| queue.send_keyboard(0x8041, false, 0, 0).is_err()));
         panel.state.cancel();
         panel.flush(&keyboard, &mouse, &mut queue);
         assert!(panel.state.engine.has_pending());

@@ -872,11 +872,19 @@ impl Streaming {
                                 SDL_EVENT_FINGER_CANCELED => Contact::Cancel,
                                 _ => Contact::Move,
                             };
+                            // A busy frame can deliver staggered contacts together. Use
+                            // the original interval for the simultaneous tap check.
+                            let age_ms = if f.timestamp == 0 {
+                                0
+                            } else {
+                                SDL_GetTicksNS().saturating_sub(f.timestamp) / 1_000_000
+                            };
                             if self.panel_finger(
                                 f.fingerID.0,
                                 phase,
                                 [px, py],
                                 [logical_w, logical_h],
+                                age_ms,
                             ) {
                                 return;
                             }

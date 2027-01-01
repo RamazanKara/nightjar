@@ -433,7 +433,7 @@ fn edit_copy_move_remove_and_reuse_a_slot_without_losing_children() {
     let name = panel.available_name("Photoshop");
     assert_eq!(name, "Photoshop (2)");
     assert!(panel.duplicate(name));
-    let l = &mut panel.layouts[1];
+    let l = &mut panel.layouts[panel.selected];
     let mut group = l.new_button("Tools").unwrap();
     group.binding = Binding::Group {
         close_after_press: true,
@@ -450,4 +450,45 @@ fn edit_copy_move_remove_and_reuse_a_slot_without_losing_children() {
     assert!(l.valid());
     assert_eq!(Layout::parse(&l.encode().unwrap(), ""), Some(l.clone()));
     assert_eq!(panel.layouts[0], sample());
+}
+
+#[test]
+fn fold_move_switch_and_open_in_one_event_batch_refreshes_the_hit_grid() {
+    use crate::panel_follow::Rect;
+    let mut c = session();
+    let mut grid = Grid::default();
+    grid.arrange(
+        &c,
+        [1194., 834.],
+        Rect {
+            x: 0.,
+            y: 24.,
+            w: 1194.,
+            h: 790.,
+        },
+    );
+    for (i, t) in [
+        Target::Close,
+        Target::Handle,
+        Target::Move,
+        Target::Layouts,
+        Target::Layout(1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = grid.targets.iter().find(|(_, hit)| *hit == t).unwrap().0;
+        let pos = [r.x + r.w / 2., r.y + r.h / 2.];
+        assert_eq!(grid.hit(pos), t);
+        for phase in [Contact::Down, Contact::Up] {
+            assert!(c.finger(2, phase, t, (pos, [1194., 834.]), 10., 100 + i as u64));
+            grid.refresh(&c);
+        }
+        if t == Target::Move {
+            assert!(grid.bounds.x > 600.);
+        }
+    }
+    assert_eq!(c.panel.selected, 1);
+    assert_eq!(c.touch, TouchMode::Direct);
+    assert!(!grid.targets.iter().any(|(_, t)| *t == Target::Button(8)));
 }

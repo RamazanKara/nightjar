@@ -7,6 +7,7 @@ use crate::panel_follow::Rect;
 pub struct Grid {
     pub bounds: Rect,
     pub targets: Vec<(Rect, Target)>,
+    viewport: Option<([f32; 2], Rect, u64)>,
 }
 
 impl Grid {
@@ -22,8 +23,19 @@ impl Grid {
             .map_or(Target::Padding, |(_, t)| *t)
     }
 
+    /// Several contacts can arrive between two paints. After switching layouts
+    /// the next contact must see the new buttons, even before the next paint.
+    pub fn refresh(&mut self, state: &Controller) {
+        if let Some((screen, safe, revision)) = self.viewport
+            && revision != state.revision
+        {
+            self.arrange(state, screen, safe);
+        }
+    }
+
     /// Build only when the view changes. Coordinates include safe-area insets.
     pub fn arrange(&mut self, state: &Controller, screen: [f32; 2], safe: Rect) {
+        self.viewport = Some((screen, safe, state.revision));
         self.targets.clear();
         self.bounds = Rect::default();
         if !state.visible() || safe.w < 160. || safe.h < 160. {

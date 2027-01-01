@@ -119,11 +119,12 @@ impl Streaming {
         phase: Contact,
         pos: [f32; 2],
         size: [f32; 2],
+        age_ms: u64,
     ) -> bool {
         let Some(panel) = &mut self.mobile.shortcuts else {
             return false;
         };
-        let now = self.started.elapsed().as_millis() as u64;
+        let now = (self.started.elapsed().as_millis() as u64).saturating_sub(age_ms);
         panel.active = true;
         panel.size = size;
         let revision = panel.state.revision;
@@ -131,6 +132,9 @@ impl Streaming {
         let popup = panel.state.popup;
         if phase == Contact::Down && crate::ios_bridge::pencil_hovering() {
             panel.state.pen(None, now);
+        }
+        if phase == Contact::Down {
+            panel.grid.refresh(&panel.state);
         }
         let radius = crate::ios_bridge::finger_radius(id).unwrap_or_default();
         let captured = panel
@@ -157,6 +161,7 @@ impl Streaming {
             return false;
         };
         if phase == Contact::Down {
+            panel.grid.refresh(&panel.state);
             panel.pen_captured = self.captured
                 && self.focused
                 && !self.menu_visible
@@ -170,7 +175,7 @@ impl Streaming {
             panel.pen_captured = false;
         }
         if phase != Contact::Move {
-            self.panel_finger(PEN, phase, pos, size);
+            self.panel_finger(PEN, phase, pos, size, 0);
         }
         true
     }
