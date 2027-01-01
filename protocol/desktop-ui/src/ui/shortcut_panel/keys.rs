@@ -14,7 +14,7 @@ fn name(key: &str) -> String {
         0xbd => "-",
         0xbe => ".",
         0xbf => "/",
-        0xc0 => "\x60",
+        0xc0 => "`",
         0xdb => "[",
         0xdc => "\\",
         0xdd => "]",

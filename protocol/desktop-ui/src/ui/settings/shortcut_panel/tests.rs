@@ -181,8 +181,10 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
     let mut shapes = Vec::new();
     let bounds =
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32) / scale);
-    for _ in 0..4 {
+    for frame in 0..5 {
         let raw = egui::RawInput {
+            time: Some(f64::from(frame) * 0.25),
+            predicted_dt: 0.25,
             screen_rect: Some(bounds),
             ..Default::default()
         };
