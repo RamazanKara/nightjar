@@ -88,7 +88,8 @@ final class PluginLibrary {
         ((ViewGroup) title.getParent()).removeView(title);
         ((FrameLayout) frame).addView(title, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.TRANSPARENT, 0xb8000000, 0xe0000000}));
+                plugin.artPage ? new int[]{Color.TRANSPARENT, Color.BLACK, Color.BLACK}
+                        : new int[]{Color.TRANSPARENT, 0xb8000000, 0xe0000000}));
         title.setTextColor(Color.WHITE);
         title.setPadding(m.px(12), m.px(30), m.px(12), m.px(10));
         return true;

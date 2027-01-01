@@ -911,6 +911,27 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
+    @Test public void showcaseOnlyWritesAnUncoveredGamesNameOnce() throws Exception {
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w1280dp-h800dp-land")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            for (HomeView.Group group : new HomeView.Group[]{HomeView.Group.NONE, HomeView.Group.STORE, HomeView.Group.NONE}) {
+                shelves.setGroup(group);
+                shelves.submit(model);
+                lay(home);
+                View card = firstCard(home);
+                View tile = card.findViewById(R.id.console_cover_text);
+                boolean caption = card.findViewById(R.id.console_title).isShown();
+                assertEquals(group == HomeView.Group.STORE, caption);
+                for (String name : new String[]{"Desktop", "Portal"}) {
+                    boolean written = ReflectionHelpers.callInstanceMethod(tile, "writes",
+                            ReflectionHelpers.ClassParameter.from(String.class, name));
+                    assertEquals(!caption, written);
+                }
+            }
+        }
+    }
+
     @Test public void showcaseFoldScrollsImmediatelyUnderReducedMotion() {
         android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         String key = com.limelight.ui.Motion.REDUCE_MOTION;

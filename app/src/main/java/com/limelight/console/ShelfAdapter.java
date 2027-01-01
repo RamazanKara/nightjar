@@ -434,6 +434,9 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             title.setText(fitted(card.title));
             // A TV's posters carry their own titles. A square or wide crop of the banner does not.
             title.setVisibility(!env.bare && (env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
+            if (nameOver && imageText instanceof com.limelight.ui.NoArtTile) {
+                ((com.limelight.ui.NoArtTile) imageText).setCaptioned(!env.bare);
+            }
             boolean away = OfflineLook.allAway(card.hostUuids, env.hosts);
             // The cached running flag cannot be verified while offline.
             CharSequence state = away ? null : stateOf(context, card);

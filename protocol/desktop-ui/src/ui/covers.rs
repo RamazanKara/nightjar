@@ -587,6 +587,10 @@ pub(super) fn poster(
         // Even a pure white cover is at most #494949 under the text. Leave
         // the top of a short tile bright when the row has a two-line sibling.
         let edge = (1. - (8. + CAPTION_LINE * f32::from(lines)) / shown.height()).max(0.);
+        // Showcase uses this caption instead of the name on the poster. A title
+        // printed near the bottom of the artwork must not show through the label.
+        let opaque = crate::theme::plugin::art_page();
+        let edge = if opaque { edge.min(0.80) } else { edge };
         let start = (edge - 0.32).max(0.);
         glass::shaded(&mut shapes, &ctx, shown, r, &[start, edge], &|p| {
             let y = (p.y - shown.top()) / shown.height();
@@ -595,7 +599,12 @@ pub(super) fn poster(
             } else {
                 ((y - start) / (edge - start)).max(0.)
             };
-            Color32::from_black_alpha((182. * strength + 32. * y.clamp(0., 1.)) as u8)
+            let alpha = if opaque {
+                255. * strength
+            } else {
+                182. * strength + 32. * y.clamp(0., 1.)
+            };
+            Color32::from_black_alpha(alpha as u8)
         });
     }
     if badge == Badge::NotInstalled {

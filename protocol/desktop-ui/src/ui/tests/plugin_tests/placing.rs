@@ -866,3 +866,38 @@ fn showcase_bare_search_and_split_end_at_the_page_margin() {
         }
     }
 }
+
+#[test]
+fn showcase_grouped_captions_cover_the_printed_name() {
+    // Desktop has its title printed at the foot of the demo art, just behind the caption.
+    let mut f = scene("desktop", [1280., 800.], false);
+    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Use {
+            choice: choice("showcase"),
+        },
+    );
+    f.l.toast = None;
+    demo_page(&mut f, demo::Page::Home);
+    f.settle();
+    let mut view = f.l.home_view();
+    view.group = HomeGroup::Installation;
+    f.l.change_view(view, &mut Vec::new());
+    f.settle();
+    f.settle();
+    let name = f.placed.iter().find(|(t, ..)| t == "Desktop").unwrap().1;
+    let mut canvas = crate::shot::Canvas::new(1280, 800);
+    canvas.update_textures(&f.textures);
+    canvas.paint(&f.ctx.tessellate(f.shapes.clone(), 1.), 1.);
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        canvas.save(&std::path::Path::new(&dir).join("grouped.png"));
+    }
+    let y = name.top() as usize;
+    for x in name.left() as usize..name.right() as usize {
+        assert!(
+            canvas.pixel(x, y - 3)[0] < 0.01,
+            "second name above {name:?}"
+        );
+    }
+}
