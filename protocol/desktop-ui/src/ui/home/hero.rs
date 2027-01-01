@@ -431,15 +431,6 @@ impl Launcher {
         if on_art {
             self.stage_title(ui, hero, status.as_ref().or(fact.as_ref()), &placed);
         }
-        // Left and Right go through the games at once where the first row stands whole under the stage. A TV and a finger start
-        // on Play.
-        let row = self.look_cells(ui.ctx()).map_or(0.0, |cells| cells.row);
-        let games_first = self.stage_is_ground()
-            && !self.tv
-            && !safe_area::is_touch_device(ui.ctx())
-            && placed.stage.height() + row <= frame::page_rect(ui.ctx()).height();
-        let mut later = false;
-        let first = if games_first { &mut later } else { first };
         self.stage_actions(
             ui,
             host,

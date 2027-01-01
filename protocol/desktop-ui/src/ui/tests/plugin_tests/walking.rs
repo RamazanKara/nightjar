@@ -1237,18 +1237,17 @@ fn plugin_showcase_keeps_its_stage_when_the_focus_goes_to_the_first_row() {
     }
 }
 
-/// A TV and a finger start on Play, a keyboard on the first game.
+/// The first press starts the game on a computer as it does on a TV.
 #[test]
-fn plugin_showcase_starts_on_play_or_on_the_first_game() {
-    for (form, size, game) in [
-        ("tv", [960., 540.], false),
-        ("desktop", [1280., 800.], true),
-        ("desktop", [1920., 1080.], true),
-        // The first row does not stand whole there.
-        ("desktop", [852., 393.], false),
+fn plugin_showcase_starts_on_play() {
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("desktop", [1920., 1080.]),
+        ("desktop", [852., 393.]),
     ] {
         let f = keys(form, size, "showcase", "en", false);
-        assert_eq!(at(&f).contains(':'), game, "{form} {size:?}: {}", at(&f));
+        assert_eq!(at(&f), "hero-play", "{form} {size:?}");
         assert_eq!(f.l.page_scrolled, 0., "{form} {size:?}");
     }
 }
