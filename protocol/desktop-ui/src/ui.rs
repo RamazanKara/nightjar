@@ -86,6 +86,7 @@ use crate::stream_types::{
     Display, pyrowave_bitrate_warning, stream_mode, stream_mode_default_bitrate,
 };
 use crate::strings::{en, tr, trf};
+use crate::theme::plugin::in_grid;
 use crate::theme::*;
 pub use about::SOURCE as ABOUT_SOURCE;
 pub use cards::focus_has_options;
@@ -1083,7 +1084,7 @@ impl Launcher {
                         let to_top = self.chrome_to_top();
                         let area = page_area(self.screen);
                         self.page_scrolled = stage_scroll(ui, area, to_top, |ui| {
-                            self.apps(ui, &view, id, &mut commands);
+                            in_grid(|| self.apps(ui, &view, id, &mut commands));
                         });
                     }
                     screen => {
@@ -1091,9 +1092,13 @@ impl Launcher {
                         self.page_scrolled = page_scroll(ui, page_area(screen), to_top, |ui| {
                             self.header(ui, &view, &mut commands);
                             match screen {
-                                Screen::AllGames => self.all_games(ui, &view, &mut commands),
+                                Screen::AllGames => {
+                                    in_grid(|| self.all_games(ui, &view, &mut commands))
+                                }
                                 Screen::Hosts => self.hosts(ui, &view, &mut commands),
-                                Screen::Apps(id) => self.apps(ui, &view, id, &mut commands),
+                                Screen::Apps(id) => {
+                                    in_grid(|| self.apps(ui, &view, id, &mut commands))
+                                }
                                 Screen::HostDetails(id) => {
                                     self.host_details(ui, &view, id, &mut commands)
                                 }

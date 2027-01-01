@@ -6,8 +6,8 @@ use super::buttons::{Fit, Offer, Round};
 use super::*;
 use nightjar_policy::game_info::cache::Facts as Details;
 use nightjar_policy::plugin::{
-    At, Cells, Facts, Look as Recipe, Order, Page, Part, Picture as Format, Place, Room,
-    Stage as Kind, cells as page_cells, place as places,
+    At, Cells, Covers, Facts, Library, Look as Recipe, Names, Order, Page, Part, Picture as Format,
+    Place, Room, Stage as Kind, cells as page_cells, place as places,
 };
 use std::sync::Arc;
 
@@ -73,6 +73,25 @@ fn parted(ctx: &egui::Context, half: Part) -> Part {
 pub(in crate::ui) fn cells(ctx: &egui::Context, look: &Recipe, cover: f32) -> Cells {
     let room = room(ctx, 0.0, cover, false, parted(ctx, Part::Games));
     page_cells(&look.parts.home, look.spacing, &room)
+}
+
+/// [`cells`] of its grids. Where the rows have wide cards, a grid has whole covers, in columns of their own.
+pub(in crate::ui) fn grid_cells(ctx: &egui::Context, look: &Recipe, cover: f32) -> Cells {
+    if look.parts.home.covers != Covers::Wide {
+        return cells(ctx, look, cover);
+    }
+    let page = Page {
+        library: Library::Grid,
+        covers: Covers::Poster,
+        names: Names::Under,
+        ..look.parts.home.clone()
+    };
+    let room = Room {
+        // The row under the stage is not one of these, so they need not be small enough for it.
+        part: Part::Games,
+        ..room(ctx, 0.0, cover, false, parted(ctx, Part::Games))
+    };
+    page_cells(&page, look.spacing, &room)
 }
 
 /// Whether Home's stage stands over a phone's destinations.

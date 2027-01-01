@@ -127,6 +127,17 @@ impl HomeData {
     }
 }
 
+/// How a part of the library stands on Home.
+struct Stands<'a> {
+    /// A look's row of all games.
+    all: bool,
+    /// The games over a grid of all games.
+    over: Option<&'a [CoverItem<'a>]>,
+    /// It has the page's View button.
+    view: bool,
+    gap: f32,
+}
+
 /// Memoized Home shelf projection keyed on library generation, view settings, and recents.
 struct CachedHomeRow {
     kind: console::RowKind,
@@ -548,6 +559,8 @@ impl Launcher {
         let mut gap = shelves::shelf_gap(&ctx, hero.is_some() || !loading);
         let below = shelves::shelf_gap(&ctx, false);
         let mut view_placed = false;
+        // The row that was drawn last.
+        let mut over = None;
         for kind in order {
             let (key, name, items) = match kind {
                 Row::Recent => ("recent", tr("Recently played"), &recent),
@@ -558,18 +571,24 @@ impl Launcher {
                 ),
                 Row::Favourites => ("favourites", tr("Favourites"), &starred),
                 Row::Stores | Row::All | Row::Library => {
+                    let grid = self.home_layout() == HomeLayout::Grid;
                     for row in rows {
-                        self.library_row(
-                            ui,
-                            view,
-                            sources,
-                            entries,
-                            row,
-                            !view_placed,
+                        let stands = Stands {
+                            all: *kind == Row::All,
+                            over: over.take().filter(|_| grid && *kind == Row::All),
+                            view: !view_placed,
                             gap,
-                            first,
-                            commands,
-                        );
+                        };
+                        let draw = || {
+                            self.library_row(
+                                ui, view, sources, entries, row, stands, first, commands,
+                            )
+                        };
+                        if grid {
+                            in_grid(draw)
+                        } else {
+                            draw()
+                        }
                         view_placed = true;
                         gap = below;
                     }
@@ -589,6 +608,7 @@ impl Launcher {
             };
             view_placed |= heading.view;
             self.shelf(ui, view, sources, heading, items, gap, first, commands);
+            over = Some(items.as_slice());
             gap = below;
         }
         if entries.is_empty() && loading {
@@ -652,14 +672,15 @@ impl Launcher {
         let before = self.focused_key.clone();
         let id = Id::unique(("shelf", heading.key));
         let (name, leads) = (heading.key, self.leads());
-        self.walk_heading(ui, name, heading.view, leads);
+        let up = (leads && self.walk.staged).then_some(walk::PLAY);
+        self.walk_heading(ui, name, heading.view, up);
         self.shelf_heading(ui, heading, gap);
         let list = self.plugins.look.is_some()
             && self.home_layout() == HomeLayout::List
             && items.first().is_some_and(|item| item.star.is_some());
         let line = walk::Line {
             heading: name,
-            leads,
+            up,
             count: items.len(),
             columns: if list {
                 list_grid(ui, true).columns
@@ -757,8 +778,7 @@ impl Launcher {
         sources: &[Source<'_>],
         entries: &[console::Entry],
         row: &CachedHomeRow,
-        leads: bool,
-        gap: f32,
+        stands: Stands<'_>,
         first: &mut bool,
         commands: &mut Vec<Command>,
     ) {
@@ -767,6 +787,7 @@ impl Launcher {
             console::RowKind::Store { name, .. } => name.as_str(),
             console::RowKind::Games => tr("Games"),
             console::RowKind::Other => tr("Other apps"),
+            console::RowKind::Library if stands.all => tr("All games"),
             console::RowKind::Library => tr("Library"),
             console::RowKind::Collection { name } => name.as_str(),
             console::RowKind::NoCollection => tr("No collection"),
@@ -786,8 +807,9 @@ impl Launcher {
             count,
             filter: row.filter.clone(),
             said,
-            view: leads,
+            view: stands.view,
         };
+        let gap = stands.gap;
         let games = || row.game_indices.iter().map(move |&idx| &entries[idx]);
         if self.home_layout() == HomeLayout::Rows {
             let items: Vec<CoverItem<'_>> = games()
@@ -797,8 +819,12 @@ impl Launcher {
             return;
         }
         let before = self.focused_key.clone();
-        let leads = self.leads();
-        self.walk_heading(ui, &row.key, heading.view, leads);
+        let up = if self.leads() && self.walk.staged {
+            Some(walk::PLAY.to_owned())
+        } else {
+            self.walk.left_in(stands.over.unwrap_or_default())
+        };
+        self.walk_heading(ui, &row.key, heading.view, up.as_deref());
         self.shelf_heading(ui, heading, gap);
         let head = ui.cursor().top() - shelves::HEAD_H;
         let list = self.home_layout() == HomeLayout::List;
@@ -809,13 +835,15 @@ impl Launcher {
         };
         let line = walk::Line {
             heading: &row.key,
-            leads,
+            up: up.as_deref(),
             count,
             columns: grid.columns,
         };
-        self.walk_games(ui, &line, |n| {
-            format!("{}:game:{}", row.key, entries[row.game_indices[n]].key)
-        });
+        let key = |n: usize| format!("{}:game:{}", row.key, entries[row.game_indices[n]].key);
+        self.walk_games(ui, &line, key);
+        if let Some(over) = stands.over {
+            self.walk_down_grid(ui, over, grid, count, key);
+        }
         let caption = |line: usize| {
             let shown = &row.game_indices[grid.row(line, count)];
             Caption::for_row(shown.iter().map(|&idx| badge_of(&entries[idx])), grid.width)

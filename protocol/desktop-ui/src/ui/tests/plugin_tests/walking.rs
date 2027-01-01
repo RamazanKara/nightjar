@@ -4,12 +4,12 @@ use super::placing::{first_game, in_row, page, part};
 use super::*;
 
 /// What has the focus: the key the page keeps for it.
-fn at(f: &Frames) -> String {
+pub(super) fn at(f: &Frames) -> String {
     f.l.focused_key.clone().unwrap_or_default()
 }
 
 /// A page the player walks with keys.
-fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
+pub(super) fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> Frames {
     let mut f = page(form, size, look, language, game);
     if f.l.input_source == crate::input_source::InputSource::None {
         f.l.input_source = crate::input_source::InputSource::Keyboard;
@@ -19,7 +19,7 @@ fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> F
     f
 }
 
-fn focus(f: &mut Frames, key: &str) {
+pub(super) fn focus(f: &mut Frames, key: &str) {
     f.l.restore_key = Some(key.to_owned());
     f.settle();
     assert_eq!(at(f), key, "the focus comes where it is sent");
@@ -40,7 +40,12 @@ fn row(f: &mut Frames, key: &str) -> Vec<String> {
 }
 
 /// Presses `key` until `there`, at most `most` times. Everything the focus came by.
-fn go(f: &mut Frames, key: Key, most: usize, there: impl Fn(&str) -> bool) -> Vec<String> {
+pub(super) fn go(
+    f: &mut Frames,
+    key: Key,
+    most: usize,
+    there: impl Fn(&str) -> bool,
+) -> Vec<String> {
     let mut by = Vec::new();
     while by.len() < most {
         pad_press(f, key);
@@ -162,7 +167,7 @@ fn shown(f: &Frames) -> String {
         .clone()
 }
 
-fn rest(f: &mut Frames) {
+pub(super) fn rest(f: &mut Frames) {
     (0..3).for_each(|_| drop(f.settle()));
 }
 
