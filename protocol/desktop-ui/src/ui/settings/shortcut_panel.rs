@@ -104,7 +104,7 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
         ui.add(
             egui::TextEdit::singleline(value)
                 .desired_width(ui.available_width().min(275.))
-                .vertical_align(egui::Align::Center)
+                .align(egui::Align2::LEFT_CENTER)
                 .char_limit(160)
                 .font(regular(text::BODY)),
         )
