@@ -76,6 +76,33 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
     theme::fonts_for(&ctx, lang);
     theme::set_over_video(&ctx, !settings);
     let scale = if lang == Lang::En { 1. } else { 1.3 };
+    use crate::ui::safe_area::{MobileContext, SafeAreaInsets, set_mobile_context};
+    use nightjar_policy::viewport_scale::FormFactor;
+    ctx.set_zoom_factor(scale);
+    let (side, top, bottom) = match (device, settings) {
+        ("ipad", _) => (0., 24., 20.),
+        (_, true) => (0., 59., 34.),
+        (_, false) => (59., 0., 21.),
+    };
+    set_mobile_context(
+        &ctx,
+        MobileContext {
+            safe: SafeAreaInsets {
+                left: side / scale,
+                right: side / scale,
+                top: top / scale,
+                bottom: bottom / scale,
+            },
+            form: if device == "ipad" {
+                FormFactor::Desktop
+            } else {
+                FormFactor::Phone
+            },
+            touch_device: true,
+            finger: true,
+            ..Default::default()
+        },
+    );
     let mut editor = Editor::new(drawing(), (view == "editor").then_some(6));
     if view == "pencil" {
         editor.page = Page::Pencil;
@@ -147,7 +174,8 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
     let mut grid = Grid::default();
     let mut textures = egui::TexturesDelta::default();
     let mut shapes = Vec::new();
-    let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32));
+    let bounds =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32) / scale);
     for _ in 0..4 {
         let raw = egui::RawInput {
             screen_rect: Some(bounds),
@@ -174,15 +202,39 @@ fn capture(dir: &Path, device: &str, view: &str, lang: Lang, look: Look) {
             if settings {
                 editor.show(ui.ctx(), &[], Some(&mut vec![]));
             } else {
-                crate::ui::shortcut_panel::draw(ui.ctx(), &state, &mut grid, scale);
+                crate::ui::shortcut_panel::draw(ui.ctx(), &state, &mut grid, 1.);
             }
         });
         textures.append(output.textures_delta);
         shapes = output.shapes;
     }
-    let primitives = ctx.tessellate(shapes, 1.);
+    let primitives = ctx.tessellate(shapes, scale);
     let mut canvas = Canvas::new(w, h);
     canvas.update_textures(&textures);
-    canvas.paint(&primitives, 1.);
+    canvas.paint(&primitives, scale);
+    if !settings {
+        let r = grid.bounds;
+        assert!(r.w > 0. && r.h > 0.);
+        for &(rect, target) in &grid.targets {
+            assert_eq!(
+                grid.hit([rect.x + rect.w / 2., rect.y + rect.h / 2.]),
+                target
+            );
+            assert!(rect.w >= 44. && rect.h >= 44.);
+            assert!(rect.x * scale >= side - 0.01 && rect.y * scale >= top - 0.01);
+            assert!(
+                (rect.x + rect.w) * scale <= w as f32 - side + 0.01
+                    && (rect.y + rect.h) * scale <= h as f32 - bottom + 0.01
+            );
+        }
+        println!(
+            "{device}-{view}-{lang:?} {} {} {} {} {}",
+            r.x * scale,
+            r.y * scale,
+            r.w * scale,
+            r.h * scale,
+            grid.targets.len()
+        );
+    }
     canvas.save(&dir.join(format!("{device}-{view}-{lang:?}-{look:?}.png").to_lowercase()));
 }
