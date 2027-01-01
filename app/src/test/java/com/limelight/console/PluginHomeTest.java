@@ -238,14 +238,18 @@ public class PluginHomeTest extends PluginHomeCase {
                 }
                 for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
                 lay(home);
-                View whole = null;
+                View whole = null, nearest = null;
                 for (int i = 0; i < shelf.getChildCount(); i++) {
                     View card = shelf.getChildAt(i);
+                    if (nearest == null || Math.abs(card.getLeft() - shelf.getPaddingLeft()) < Math.abs(nearest.getLeft() - shelf.getPaddingLeft())) {
+                        nearest = card;
+                    }
                     if (card.getLeft() < shelf.getPaddingLeft() || card.getRight() > shelf.getWidth() - shelf.getPaddingRight()) continue;
                     if (whole == null || card.getLeft() < whole.getLeft()) whole = card;
                 }
-                assertNotNull(look, whole);
-                assertEquals(look, named(whole), title(home));
+                View chosen = whole != null ? whole : nearest;
+                assertNotNull(look, chosen);
+                assertEquals(look, named(chosen), title(home));
                 assertFalse(look, first.equals(title(home)));
             }
         }

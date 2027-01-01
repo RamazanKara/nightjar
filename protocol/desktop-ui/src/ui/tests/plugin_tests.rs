@@ -1277,11 +1277,13 @@ fn plugin_missing_saved_look_falls_back_to_own_and_notifies_once() {
         .join(format!("nightjar-missing-{}-{unique}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let store = Store::at(dir.clone()).unwrap();
+    let missing_name =
+        std::env::var("NIGHTJAR_SHOTS_MISSING_NAME").unwrap_or_else(|_| "Retired".to_owned());
     store
         .save_plugin_choice(&Choice {
             id: "retired-look".into(),
             palette: "violet".into(),
-            name: "Retired".into(),
+            name: missing_name.clone(),
         })
         .unwrap();
     let mut first = scene("desktop", [1280., 800.], false);
@@ -1290,7 +1292,24 @@ fn plugin_missing_saved_look_falls_back_to_own_and_notifies_once() {
     assert!(first.l.plugins.look.is_none());
     assert!(store.plugin_state().saved.id.is_empty());
     let (message, _) = first.l.toast.as_ref().expect("one-time missing notice");
-    assert_eq!(message, &trf(words::MISSING, &[&"Retired"]));
+    assert_eq!(message, &trf(words::MISSING, &[&missing_name]));
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        let dir = std::path::Path::new(&dir);
+        std::fs::create_dir_all(dir).unwrap();
+        first.shoot(dir, "missing-en");
+        let mut de = scene("desktop", [1280., 800.], false);
+        de.l.settings.language = crate::config::Language::German;
+        store
+            .save_plugin_choice(&Choice {
+                id: "retired-look".into(),
+                palette: "violet".into(),
+                name: missing_name.clone(),
+            })
+            .unwrap();
+        de.l.start_plugins(&store, false, None);
+        demo_page(&mut de, demo::Page::Home);
+        de.shoot(dir, "missing-de");
+    }
 
     // Next start sees Nightjar's normal look with no repeated notice.
     let mut second = scene("desktop", [1280., 800.], false);
