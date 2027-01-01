@@ -1,305 +1,275 @@
-//! A borderless stream can still be full screen to SDL after AppKit has moved it below the
-//! menu bar. Only the key window on the active desktop may reclaim the screen (Rubylight #495).
+//! SDL regains the window level on focus, but AppKit can leave the borderless stream below
+//! the menu bar (Rubylight #495). Never activate the app or enter full screen from here.
 
-use super::mouse_mode::PointerMap;
+use std::time::{Duration, Instant};
 
-/// Relative mode parks the physical pointer in the middle (SDL's Cocoa_SetRelativeMouseMode).
-/// Only a confined desktop pointer needs a margin. Keep the two vertical edges one Cocoa
-/// point inside the screen and map the PC's whole width onto the remaining points, so even
-/// the remote corners are reachable. A free pointer keeps all four local Hot Corners.
-pub(super) fn guard_corners(mut map: PointerMap, confined: bool) -> PointerMap {
-    if confined
-        && map.window.0 >= 4.0
-        && map.rect.0 == 0.0
-        && map.rect.2 == map.window.0 * map.density
-        && (map.rect.1 <= 0.0 || map.rect.1 + map.rect.3 >= map.window.1 * map.density)
-    {
-        map.rect.0 = map.density;
-        map.rect.2 -= 2.0 * map.density;
-    }
-    map
-}
-
-/// Native size or Fill may put both picture edges outside the window. A one-point clip
-/// at a corner stays one point wide, as close to that corner as the margin allows.
-pub(super) fn guard_clip(
-    (x, y, w, h): (i32, i32, i32, i32),
-    width: i32,
-    height: i32,
-) -> (i32, i32, i32, i32) {
-    if width < 4 || (y > 0 && y + h < height) {
-        return (x, y, w, h);
-    }
-    let left = x.clamp(1, width - 2);
-    let right = (x + w - 1).clamp(1, width - 2);
-    (left, y, right - left + 1, h)
-}
-
-/// Keep the corner alone, never coordinates or what the player assigned to it.
-fn corner(x: f32, y: f32, width: i32, height: i32) -> Option<&'static str> {
-    let edge = |at: f32, size: i32| {
-        if at < 0.0 || at >= size as f32 {
-            None
-        } else if at < 2.0 {
-            Some(false)
-        } else if at >= (size - 2) as f32 {
-            Some(true)
-        } else {
-            None
-        }
-    };
-    Some(match (edge(x, width)?, edge(y, height)?) {
-        (false, false) => "TL",
-        (true, false) => "TR",
-        (false, true) => "BL",
-        (true, true) => "BR",
-    })
-}
-
-/// AppKit points, relative to the screen. No display identifiers or desktop coordinates.
+/// AppKit points relative to the screen. No display identifiers or desktop coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Window {
+struct Layout {
     frame: [i32; 4],
     screen: [i32; 2],
     level: isize,
-    fullscreen: bool,
-    exclusive: bool,
-    spaces: bool,
     space: bool,
-    borderless: bool,
-    focus: bool,
-    stream_focus: bool,
-    key: bool,
-    active: bool,
-    available: bool,
-    menu: bool,
-    corner: Option<&'static str>,
-    confined: bool,
-    captured: bool,
-    relative: bool,
-    grab: bool,
-    system_keys: bool,
 }
 
-impl Window {
-    fn repair(&self, menu_level: isize, topmost: bool) -> bool {
-        let [width, height] = self.screen;
-        self.front()
-            && self.own_borderless()
-            && width > 0
-            && height > 0
-            && (self.frame != [0, 0, width, height] || (topmost && self.level <= menu_level))
-    }
-
-    fn own_borderless(&self) -> bool {
-        self.fullscreen && self.borderless && !self.exclusive && !self.spaces && !self.space
-    }
-
-    fn front(&self) -> bool {
-        self.stream_focus && self.has_focus()
-    }
-
-    fn has_focus(&self) -> bool {
-        self.focus && self.key && self.active && self.available
-    }
-
-    /// The AppKit observers can release the shortcuts without SDL dropping its keyboard grab.
-    /// A loan to Mission Control leaves system_keys set and must run its course.
-    fn change_keys(&self, requested: bool) -> Option<bool> {
-        let hold = self.front() && self.captured && self.grab && requested;
-        (hold != self.system_keys).then_some(hold)
+impl Layout {
+    fn displaced(self) -> bool {
+        let [w, h] = self.screen;
+        self.frame != [0, 0, w, h]
     }
 }
 
-#[cfg(target_os = "macos")]
 #[derive(Default)]
 pub(super) struct Watch {
-    last: Option<Window>,
-    checked: Option<std::time::Instant>,
-    corner: Option<(&'static str, std::time::Instant)>,
+    last: Option<Layout>,
+    attempts: u8,
+    pending: bool,
+    lost: bool,
+    reported_loss: bool,
+    logged: Option<Instant>,
+    lines: u8,
+    #[cfg(target_os = "macos")]
+    checked: Option<Instant>,
+}
+
+impl Watch {
+    pub(super) fn focus_lost(&mut self) {
+        self.lost = !self.reported_loss;
+    }
+
+    fn observe(&mut self, layout: Layout) {
+        let last = self.last.replace(layout);
+        self.pending |= last != Some(layout);
+        // Losing focus can lower the level again without changing the displacement.
+        if last.is_none_or(|old| {
+            old.frame != layout.frame
+                || old.screen != layout.screen
+                || old.space != layout.space
+                || (!layout.displaced() && old.level != layout.level)
+        }) {
+            self.attempts = 0;
+        }
+    }
+
+    fn log_due(&mut self, now: Instant) -> Option<bool> {
+        if self.lines == 40
+            || !(self.pending || self.lost)
+            || self
+                .logged
+                .is_some_and(|at| now.duration_since(at) < Duration::from_secs(1))
+        {
+            return None;
+        }
+        self.logged = Some(now);
+        self.lines += 1;
+        self.pending = false;
+        self.reported_loss |= self.lost;
+        Some(std::mem::take(&mut self.lost))
+    }
+}
+
+trait Window {
+    fn raise(&self);
+    fn size(&self);
+    fn origin(&self);
+    fn layout(&self) -> Layout;
+}
+
+impl Watch {
+    /// The focus event and the periodic check share this ordering. SDL may still have the
+    /// old mouse position even after AppKit has finished moving the window.
+    fn follow(
+        &mut self,
+        win: &impl Window,
+        eligible: bool,
+        menu_level: isize,
+        resume: impl FnOnce(bool),
+    ) {
+        let before = win.layout();
+        self.observe(before);
+        let mut moved = false;
+        if eligible
+            && !before.space
+            && before.screen.iter().all(|&n| n > 0)
+            && (before.displaced() || before.level <= menu_level)
+            && self.attempts < 3
+        {
+            self.attempts += 1;
+            if before.level <= menu_level {
+                win.raise();
+            }
+            if before.displaced() {
+                // Same order as SDL 3.4.20 Cocoa_SetWindowFullscreen.
+                win.size();
+                win.origin();
+            }
+            let after = win.layout();
+            moved = before.displaced() && !after.displaced();
+            // Count our own changes as part of this attempt, even if AppKit clamps the frame.
+            if after.displaced() || after.level <= menu_level {
+                self.pending |= before != after;
+                self.last = Some(after);
+            }
+            self.pending |= self.attempts == 3;
+        }
+        resume(moved);
+    }
 }
 
 #[cfg(target_os = "macos")]
 mod cocoa {
-    use super::{Watch, Window, corner};
+    use super::*;
     use crate::stream::{Streaming, system_keys};
     use objc2_app_kit::{
         NSApplication, NSMainMenuWindowLevel, NSMenu, NSWindow, NSWindowStyleMask,
     };
-    use objc2_foundation::MainThreadMarker;
+    use objc2_foundation::{MainThreadMarker, NSRect};
     use sdl3_sys::everything::*;
-    use std::time::{Duration, Instant};
 
-    impl Watch {
-        pub(in crate::stream) fn motion(&mut self, x: f32, y: f32) {
-            if let Some(last) = self.last
-                && last.fullscreen
-                && let Some(name) = corner(x, y, last.frame[2], last.frame[3])
-            {
-                self.corner = Some((name, Instant::now()));
+    struct Cocoa<'a>(&'a NSWindow, NSRect);
+
+    impl Window for Cocoa<'_> {
+        fn raise(&self) {
+            self.0.setLevel(NSMainMenuWindowLevel + 1);
+        }
+
+        fn size(&self) {
+            self.0.setContentSize(self.1.size);
+        }
+
+        fn origin(&self) {
+            // SAFETY: this live, borderless window's own screen, on the main thread.
+            unsafe { self.0.setFrameOrigin(self.1.origin) }
+        }
+
+        fn layout(&self) -> Layout {
+            let frame = self.0.frame();
+            let bounds = self.1;
+            Layout {
+                frame: [
+                    (frame.origin.x - bounds.origin.x).round() as i32,
+                    (frame.origin.y - bounds.origin.y).round() as i32,
+                    frame.size.width.round() as i32,
+                    frame.size.height.round() as i32,
+                ],
+                screen: [
+                    bounds.size.width.round() as i32,
+                    bounds.size.height.round() as i32,
+                ],
+                // SAFETY: the live NSWindow on the main thread.
+                level: unsafe { self.0.level() },
+                space: self.0.styleMask().contains(NSWindowStyleMask::FullScreen),
             }
         }
     }
 
     impl Streaming {
-        /// Check after focus changes and occasionally in case AppKit moved the window
-        /// without a corresponding SDL event. Never pump events or toggle full screen here.
+        /// Returns None when the ordinary focus handler should run on its own.
         pub(in crate::stream) fn follow_mac_window(
             &mut self,
             window: *mut SDL_Window,
-            focus_event: bool,
-        ) {
+            gained: Option<u64>,
+        ) -> Option<()> {
             if !self.direct_motion.is_primary()
-                || (!focus_event
+                || (gained.is_none()
                     && self
                         .mac_window
                         .checked
                         .is_some_and(|at| at.elapsed() < Duration::from_millis(250)))
             {
-                return;
+                return None;
             }
             self.mac_window.checked = Some(Instant::now());
-            // SAFETY: the live stream window on the main thread.
+            // SAFETY: SDL owns both windows for the stream's lifetime on this main thread.
             let flags = unsafe { SDL_GetWindowFlags(window) };
-            // Record the exit once. Do not follow a windowed stream around the desktop.
-            if flags & SDL_WINDOW_FULLSCREEN == 0
-                && self.mac_window.last.is_some_and(|last| !last.fullscreen)
-            {
-                return;
+            if flags & SDL_WINDOW_FULLSCREEN == 0 {
+                self.mac_window.last = None;
+                return None;
             }
-            let Some(main) = MainThreadMarker::new() else {
-                return;
-            };
-            // SAFETY: SDL owns the live stream window and its NSWindow on this main thread.
-            let Some(win) = (unsafe {
+            let main = MainThreadMarker::new()?;
+            let win = unsafe {
                 SDL_GetPointerProperty(
                     SDL_GetWindowProperties(window),
                     SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
                     std::ptr::null_mut(),
                 )
                 .cast::<NSWindow>()
-                .as_ref()
-            }) else {
-                return;
+                .as_ref()?
             };
-            let Some(screen) = win.screen() else { return };
+            let surface = Cocoa(win, win.screen()?.frame());
             let app = NSApplication::sharedApplication(main);
-            let frame = win.frame();
-            let bounds = screen.frame();
-            let style = win.styleMask();
-            // SAFETY: read-only AppKit and SDL queries on the main thread.
-            let now = unsafe {
-                Window {
-                    frame: [
-                        (frame.origin.x - bounds.origin.x).round() as i32,
-                        (frame.origin.y - bounds.origin.y).round() as i32,
-                        frame.size.width.round() as i32,
-                        frame.size.height.round() as i32,
-                    ],
-                    screen: [
-                        bounds.size.width.round() as i32,
-                        bounds.size.height.round() as i32,
-                    ],
-                    level: win.level(),
-                    fullscreen: flags & SDL_WINDOW_FULLSCREEN != 0,
-                    exclusive: !SDL_GetWindowFullscreenMode(window).is_null(),
-                    spaces: crate::sdl::fullscreen_spaces_on(),
-                    space: style.contains(NSWindowStyleMask::FullScreen),
-                    borderless: style == NSWindowStyleMask::Borderless,
-                    focus: flags & SDL_WINDOW_INPUT_FOCUS != 0,
-                    stream_focus: self.focused,
-                    key: win.isKeyWindow(),
-                    active: app.isActive(),
-                    available: !self.session_locked
+            let spaces = crate::sdl::fullscreen_spaces_on();
+            // SAFETY: read-only SDL and AppKit queries on the main thread.
+            let (exclusive, topmost, grab, ready) = unsafe {
+                (
+                    !SDL_GetWindowFullscreenMode(window).is_null(),
+                    SDL_GetHintBoolean(SDL_HINT_WINDOW_ALLOW_TOPMOST, true),
+                    SDL_GetWindowKeyboardGrab(window),
+                    app.isActive()
+                        && !self.session_locked
                         && win.isVisible()
                         && !win.isMiniaturized()
                         && win.isOnActiveSpace()
                         && !win.inLiveResize()
                         && win.attachedSheet().is_none()
                         && app.modalWindow().is_none(),
-                    menu: NSMenu::menuBarVisible(main),
-                    corner: self
-                        .mac_window
-                        .corner
-                        .filter(|(_, at)| at.elapsed() < Duration::from_secs(2))
-                        .map(|(name, _)| name),
-                    confined: self.confined_rect.is_some(),
-                    captured: self.captured,
-                    relative: SDL_GetWindowRelativeMouseMode(window),
-                    grab: SDL_GetWindowKeyboardGrab(window),
-                    system_keys: system_keys::macos::wanted(),
-                }
+                )
             };
-            // The loss and gain can both arrive in one SDL pump. Never undo a loss in
-            // its handler. On a later pass both AppKit and SDL must confirm the return.
-            if !focus_event && now.own_borderless() && now.has_focus() && !now.stream_focus {
-                // SAFETY: SDL is running and this is its main thread.
-                self.focus_returned(window, unsafe { SDL_GetTicksNS() });
-                self.mac_window.checked = None;
-            }
-            if self.mac_window.last.replace(now) == Some(now) {
-                return;
-            }
-            // SAFETY: a static SDL hint, read on the main thread.
-            let topmost = unsafe { SDL_GetHintBoolean(SDL_HINT_WINDOW_ALLOW_TOPMOST, true) };
-            let repair = now.repair(NSMainMenuWindowLevel, topmost);
-            eprintln!(
-                "nightjar: Mac window {:?} full={} exclusive={} spaces={} space={} frame={:?}/{:?} level={} focus={}/{} key={} active={} ready={} menu={} corner={} captured={} confined={} relative={} grab={}/{} repair={repair}",
-                self.settings.window_mode,
-                now.fullscreen,
-                now.exclusive,
-                now.spaces,
-                now.space,
-                now.frame,
-                now.screen,
-                now.level,
-                now.focus,
-                now.stream_focus,
-                now.key,
-                now.active,
-                now.available,
-                now.menu,
-                now.corner.unwrap_or("-"),
-                now.captured,
-                now.confined,
-                now.relative,
-                now.grab,
-                now.system_keys,
-            );
-            if !now.own_borderless() || !now.stream_focus {
-                return;
-            }
+            let borderless =
+                !exclusive && !spaces && win.styleMask() == NSWindowStyleMask::Borderless;
+            let focus = flags & SDL_WINDOW_INPUT_FOCUS != 0;
+            let front = borderless && focus && ready && win.isKeyWindow();
             let input = !self.overlay_capture.any_open()
                 && !self.agent_approval_holds_cursor
                 && !self.curtain_down()
                 && !self.menu_visible;
-            if let Some(hold) = now.change_keys(input && self.system_keys()) {
-                self.direct_motion.set_mac_system_keys(window, hold);
-            }
-            if repair {
-                // SDL 3.4.20's Cocoa_SetWindowFullscreen covers the menu with the window.
-                // The normal focus path restores its level but leaves a displaced frame alone.
-                if topmost && now.level <= NSMainMenuWindowLevel {
-                    win.setLevel(NSMainMenuWindowLevel + 1);
+            let mut watch = std::mem::take(&mut self.mac_window);
+            watch.follow(&surface, front && topmost, NSMainMenuWindowLevel, |moved| {
+                if moved {
+                    self.needs_redraw = true;
+                    self.clear_pending_warps();
                 }
-                if frame != bounds {
-                    win.setFrame_display(bounds, false);
+                if gained.is_some() || (front && !self.focused) {
+                    // SAFETY: SDL is running on its main thread.
+                    self.focus_returned(
+                        window,
+                        gained.unwrap_or_else(|| unsafe { SDL_GetTicksNS() }),
+                        moved,
+                    );
+                } else if borderless && self.focused {
+                    // An AppKit deactivation can release the shortcuts without SDL dropping
+                    // its keyboard grab. Respect a loan to Mission Control (wanted stays true).
+                    let hold = front && input && self.captured && grab && self.system_keys();
+                    if hold != system_keys::macos::wanted() {
+                        self.direct_motion.set_mac_system_keys(window, hold);
+                    }
                 }
-                self.needs_redraw = true;
-            }
-            if repair && input && now.captured && self.absolute {
-                self.clear_pending_warps();
-                self.sync_confinement(window);
-                // SDL's cached mouse position still refers to the old frame.
-                // SAFETY: the live key window on the main thread.
-                let at = unsafe { win.mouseLocationOutsideOfEventStream() };
-                let (x, y) = (at.x as f32, (win.frame().size.height - at.y) as f32);
-                // SAFETY: the renderer, if present, belongs to this window.
-                let renderer = unsafe { SDL_GetRenderer(window) };
-                if !renderer.is_null() && self.pointer_map(window, renderer).local(x, y).is_some() {
-                    self.absolute_position(x, y, window, renderer);
+                if moved && input && self.focused && self.captured && self.absolute {
+                    self.sync_confinement(window);
+                    // SAFETY: query this live key window after the repair and capture.
+                    let at = unsafe { win.mouseLocationOutsideOfEventStream() };
+                    let (x, y) = (at.x as f32, (win.frame().size.height - at.y) as f32);
+                    let renderer = unsafe { SDL_GetRenderer(window) };
+                    if !renderer.is_null()
+                        && self.pointer_map(window, renderer).local(x, y).is_some()
+                    {
+                        self.absolute_position(x, y, window, renderer);
+                    }
                 }
+            });
+            if let Some(lost) = watch.log_due(Instant::now()) {
+                // SAFETY: AppKit on the main thread.
+                let menu = unsafe { NSMenu::menuBarVisible(main) };
+                let layout = watch.last.unwrap();
+                eprintln!(
+                    "nightjar: Mac window {:?} exclusive={exclusive} spaces={spaces} {layout:?} lost={lost} focus={focus} key={} menu={menu} grab={grab} attempts={}/3",
+                    self.settings.window_mode,
+                    win.isKeyWindow(),
+                    watch.attempts,
+                );
             }
+            self.mac_window = watch;
+            Some(())
         }
     }
 }
@@ -307,139 +277,122 @@ mod cocoa {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
-    #[test]
-    fn only_the_corner_is_named() {
-        assert_eq!(corner(0.0, 0.0, 1440, 900), Some("TL"));
-        assert_eq!(corner(1439.0, 0.0, 1440, 900), Some("TR"));
-        assert_eq!(corner(0.0, 899.5, 1440, 900), Some("BL"));
-        assert_eq!(corner(1439.0, 899.0, 1440, 900), Some("BR"));
-        assert_eq!(corner(0.0, 400.0, 1440, 900), None);
-        assert_eq!(corner(-1.0, 0.0, 1440, 900), None);
+    #[derive(Default)]
+    struct Fake {
+        state: RefCell<Layout>,
+        calls: RefCell<Vec<&'static str>>,
+        clamp: bool,
     }
 
-    #[test]
-    fn only_a_confined_pointer_stays_clear_of_all_four_hot_corners() {
-        for density in [1.0, 2.0] {
-            let map = PointerMap {
-                rect: (0.0, 0.0, 1440.0 * density, 900.0 * density),
-                window: (1440.0, 900.0),
-                density,
-                picture: (2880, 1800),
-                flipped: false,
-            };
-            assert_eq!(guard_corners(map, false), map);
-            let held = guard_corners(map, true);
-            assert_eq!(
-                held.effective_confinement(true, None, true),
-                Some((1, 0, 1438, 900))
-            );
-            for x in [0, u16::MAX] {
-                for y in [0, u16::MAX] {
-                    let at = held.window_point((x, y));
-                    assert!((1.0..=1438.0).contains(&at.0));
-                    let back = held.local(at.0, at.1).unwrap();
-                    assert!(back.0.abs_diff(x) < 32 && back.1.abs_diff(y) < 48);
-                }
+    fn shifted() -> Fake {
+        Fake {
+            state: RefCell::new(Layout {
+                frame: [0, -32, 1470, 956],
+                screen: [1470, 956],
+                level: 0,
+                space: false,
+            }),
+            ..Fake::default()
+        }
+    }
+
+    impl Window for Fake {
+        fn raise(&self) {
+            self.calls.borrow_mut().push("raise");
+            self.state.borrow_mut().level = 25;
+        }
+
+        fn size(&self) {
+            self.calls.borrow_mut().push("size");
+        }
+
+        fn origin(&self) {
+            self.calls.borrow_mut().push("origin");
+            if !self.clamp {
+                let [w, h] = self.layout().screen;
+                self.state.borrow_mut().frame = [0, 0, w, h];
             }
         }
-        assert_eq!(guard_clip((0, 0, 1440, 900), 1440, 900), (1, 0, 1438, 900));
-        assert_eq!(guard_clip((1439, 899, 1, 1), 1440, 900), (1438, 899, 1, 1));
-        assert_eq!(
-            guard_clip((0, 40, 1440, 800), 1440, 900),
-            (0, 40, 1440, 800)
-        );
-    }
 
-    fn shifted() -> Window {
-        Window {
-            frame: [0, -32, 1470, 956],
-            screen: [1470, 956],
-            level: 25,
-            fullscreen: true,
-            borderless: true,
-            focus: true,
-            stream_focus: true,
-            key: true,
-            active: true,
-            available: true,
-            menu: true,
-            ..Window::default()
+        fn layout(&self) -> Layout {
+            *self.state.borrow()
         }
     }
 
     #[test]
-    fn focus_returns_to_a_full_size_window_shifted_below_the_menu() {
-        let mut w = shifted();
-        assert!(w.repair(24, true));
-        w.frame[1] = 0;
-        // Outside a Space the menu remains enabled behind SDL's window.
-        assert!(!w.repair(24, true));
-        w.level = 0;
-        assert!(w.repair(24, true));
-        assert!(!w.repair(24, false));
-        w.screen = [1728, 1117];
-        assert!(w.repair(24, true));
+    fn the_window_covers_the_screen_before_recapture() {
+        let win = shifted();
+        Watch::default().follow(&win, true, 24, |moved| {
+            assert!(!win.layout().displaced());
+            assert!(moved);
+            win.calls.borrow_mut().push("capture");
+        });
+        assert_eq!(*win.calls.borrow(), ["raise", "size", "origin", "capture"]);
     }
 
     #[test]
-    fn only_a_focused_stream_still_grabbing_keys_takes_them_back() {
-        let mut w = Window {
-            captured: true,
-            grab: true,
+    fn restoring_the_level_alone_does_not_move_the_pointer() {
+        let win = shifted();
+        win.state.borrow_mut().frame = [0, 0, 1470, 956];
+        Watch::default().follow(&win, true, 24, |moved| assert!(!moved));
+        assert_eq!(*win.calls.borrow(), ["raise"]);
+    }
+
+    #[test]
+    fn three_tries_then_wait_for_a_real_change() {
+        let win = Fake {
+            clamp: true,
             ..shifted()
         };
-        assert_eq!(w.change_keys(true), Some(true));
-        assert_eq!(w.change_keys(false), None);
-        w.system_keys = true;
-        assert_eq!(w.change_keys(true), None);
-        w.key = false;
-        assert_eq!(w.change_keys(true), Some(false));
-        w.system_keys = false;
-        assert_eq!(w.change_keys(true), None);
-        w.key = true;
-        w.grab = false;
-        assert_eq!(w.change_keys(true), None);
-        w.grab = true;
-        w.captured = false;
-        assert_eq!(w.change_keys(true), None);
+        let mut watch = Watch::default();
+        for eligible in [true, true, true, false, true, true] {
+            if !eligible {
+                win.state.borrow_mut().level = 0;
+            }
+            watch.follow(&win, eligible, 24, |moved| assert!(!moved));
+        }
+        assert_eq!(
+            *win.calls.borrow(),
+            [
+                "raise", "size", "origin", "size", "origin", "size", "origin"
+            ]
+        );
+        win.state.borrow_mut().screen = [1728, 1117];
+        watch.follow(&win, true, 24, |moved| assert!(!moved));
+        assert_eq!(watch.attempts, 1);
     }
 
     #[test]
-    fn leave_and_other_windows_always_win_even_if_the_frame_is_still_wrong() {
-        let w = shifted();
-        for other in [
-            Window {
-                fullscreen: false,
-                ..w
-            },
-            Window { focus: false, ..w },
-            Window {
-                stream_focus: false,
-                ..w
-            },
-            Window { key: false, ..w },
-            Window { active: false, ..w },
-            Window {
-                available: false,
-                ..w
-            },
-            Window {
-                borderless: false,
-                ..w
-            },
-            Window {
-                exclusive: true,
-                ..w
-            },
-            Window { spaces: true, ..w },
-            Window { space: true, ..w },
-            Window {
-                screen: [0, 0],
-                ..w
-            },
-        ] {
-            assert!(!other.repair(24, true), "{other:?}");
+    fn never_repair_another_space_or_an_ineligible_window() {
+        let win = shifted();
+        let mut watch = Watch::default();
+        watch.follow(&win, false, 24, |moved| assert!(!moved));
+        win.state.borrow_mut().space = true;
+        watch.follow(&win, true, 24, |moved| assert!(!moved));
+        assert!(win.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_log_coalesces_changes_and_reports_focus_loss_once() {
+        let mut watch = Watch::default();
+        let mut layout = shifted().layout();
+        let mut now = Instant::now();
+        watch.observe(layout);
+        assert_eq!(watch.log_due(now), Some(false));
+        watch.focus_lost();
+        assert_eq!(watch.log_due(now + Duration::from_millis(999)), None);
+        now += Duration::from_secs(1);
+        assert_eq!(watch.log_due(now), Some(true));
+        watch.focus_lost();
+        watch.observe(layout);
+        assert_eq!(watch.log_due(now + Duration::from_secs(1)), None);
+        for n in 3..=41 {
+            now += Duration::from_secs(1);
+            layout.frame[1] -= 1;
+            watch.observe(layout);
+            assert_eq!(watch.log_due(now), (n <= 40).then_some(false));
         }
     }
 }

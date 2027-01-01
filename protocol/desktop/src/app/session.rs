@@ -2625,6 +2625,9 @@ impl App {
             && unsafe { SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN != 0 }
             && let Some((streaming, _)) = self.streaming.as_mut()
         {
+            let mut released = Vec::new();
+            self.overlay.pc_keyboard.release_modifiers(&mut released);
+            Self::send_pc_keyboard_events(streaming, &released);
             streaming.handle(event, self.window, self.renderer, &mut self.pads);
             streaming.direct_motion.dispatched(event);
             return;
@@ -5513,6 +5516,7 @@ mod pc_keyboard_routing_tests {
             .find("key_action == Some(Action::Fullscreen)")
             .unwrap()..];
         assert!(exit.contains("!repeat") && exit.contains("SDL_WINDOW_FULLSCREEN"));
+        assert!(exit.contains("pc_keyboard.release_modifiers("));
         assert!(exit.contains("streaming.handle(") && exit.contains("direct_motion.dispatched("));
     }
 
