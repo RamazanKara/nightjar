@@ -25,7 +25,7 @@ pub(super) const PASSES: [(&str, &[&str]); 4] = [
         ],
     ),
     (SOUND, &["audio", "microphone"]),
-    (CONTROLS, &["controllers", "touch_mode"]),
+    (CONTROLS, &["controllers", "touch_mode", "shortcut_panel"]),
 ];
 
 /// The heading of the group a row stands in on this page; None for a row that is not on it.

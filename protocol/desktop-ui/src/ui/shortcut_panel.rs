@@ -1,0 +1,353 @@
+//! Shortcut controls over the picture. The stream router shares the exact hit rectangles.
+use super::{
+    design_tokens as tokens,
+    icons::{self, Icon},
+};
+use crate::strings::tr;
+use crate::theme::{regular, semibold};
+use egui::{Color32, Context, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
+use nightjar_policy::{
+    panel_follow,
+    shortcut_panel::{Binding, Button, Controller, Grid, Placement, Press, Target},
+    shortcuts,
+    touch_modes::TouchMode,
+};
+
+const INK: Color32 = tokens::SURFACE_HUD_LABEL;
+const QUIET: Color32 = Color32::from_rgb(214, 211, 219);
+const DARK: Color32 = Color32::from_rgb(32, 31, 36);
+
+fn rect(r: panel_follow::Rect) -> Rect {
+    Rect::from_min_size(pos2(r.x, r.y), vec2(r.w, r.h))
+}
+
+fn glyph(p: &Painter, i: Icon, center: Pos2, size: f32, ink: Color32) {
+    icons::paint(p, i, Rect::from_center_size(center, vec2(size, size)), ink);
+}
+
+fn icon(name: &str) -> Option<Icon> {
+    Some(match name {
+        "undo" => Icon::Undo,
+        "redo" => Icon::Redo,
+        "brush" => Icon::Brush,
+        "eraser" => Icon::Eraser,
+        "hand" => Icon::Hand,
+        "dropper" => Icon::Dropper,
+        "line" => Icon::StraightLine,
+        "keyboard" => Icon::Keyboard,
+        "mouse" => Icon::Mouse,
+        "group" => Icon::Folder,
+        "minus" => Icon::Minus,
+        "plus" => Icon::Plus,
+        "menu" => Icon::Dots,
+        "map" => Icon::Grid,
+        "swap_layout" => Icon::Split,
+        "fire" => Icon::Bolt,
+        "scope" => Icon::Eye,
+        _ => return None,
+    })
+}
+
+fn label(p: &Painter, r: Rect, name: &str, size: f32, ink: Color32, quiet: bool, left: bool) {
+    let mut font = if quiet { regular(size) } else { semibold(size) };
+    let width = r.width().max(1.);
+    loop {
+        let line = p.layout_no_wrap(name.into(), font.clone(), ink);
+        let text = if line.size().x > width && !quiet && r.height() >= font.size * 2.15 {
+            p.layout(name.into(), font.clone(), ink, width)
+        } else {
+            line
+        };
+        if text.size().x <= width && text.size().y <= r.height() || font.size <= 9. {
+            let at = pos2(
+                if left {
+                    r.left()
+                } else {
+                    r.center().x - text.size().x / 2.
+                },
+                r.center().y - text.size().y / 2.,
+            );
+            p.with_clip_rect(r.expand(0.5)).galley(at, text, ink);
+            break;
+        }
+        font.size -= 0.5;
+    }
+}
+
+fn subtitle(b: &Button) -> String {
+    let key = match &b.binding {
+        Binding::Keys(keys) => shortcuts::chord_label(keys).replace(" + ", "+"),
+        Binding::Saved(s) => s.name.clone(),
+        Binding::Group { .. } => tr("Group").into(),
+        Binding::Scroll(1) => tr("Scroll up").into(),
+        Binding::Scroll(_) => tr("Scroll down").into(),
+        Binding::Mouse(n) => format!("{} {n}", tr("Mouse")),
+    };
+    if b.press == Press::Hold {
+        format!("{} · {key}", tr("Hold"))
+    } else {
+        key
+    }
+}
+
+fn toggle(p: &Painter, r: Rect, name: &str, key: &str, i: Option<Icon>, on: bool, scale: f32) {
+    let h = r.height();
+    let center = r.center();
+    if let Some(i) = i {
+        glyph(
+            p,
+            i,
+            pos2(r.left() + 19., center.y),
+            20.,
+            if on && !key.is_empty() {
+                tokens::COLOR_MOON_INK
+            } else {
+                INK
+            },
+        );
+    }
+    let track = Rect::from_center_size(pos2(r.right() - 27., center.y), vec2(37., 23.));
+    p.rect_filled(
+        track,
+        12.,
+        if on {
+            tokens::COLOR_MOON
+        } else {
+            Color32::from_rgb(132, 129, 139)
+        },
+    );
+    p.circle_filled(
+        track.center() + vec2(if on { 7. } else { -7. }, 0.),
+        9.5,
+        INK,
+    );
+    let mut words = Rect::from_min_max(
+        pos2(r.left() + if i.is_some() { 38. } else { 9. }, r.top() + 2.),
+        pos2(track.left() - 7., r.bottom() - 2.),
+    );
+    let caption = if h <= 48. && !key.is_empty() {
+        format!("{name}  ·  {key}")
+    } else {
+        name.to_owned()
+    };
+    if h > 48. && !key.is_empty() {
+        words.max.y = center.y + 4.;
+        label(
+            p,
+            Rect::from_min_max(
+                pos2(words.left(), center.y + 4.),
+                pos2(words.right(), r.bottom() - 4.),
+            ),
+            key,
+            12. * scale,
+            QUIET,
+            true,
+            true,
+        );
+    }
+    label(
+        p,
+        words,
+        &caption,
+        if h <= 48. { 13. } else { 15. } * scale,
+        INK,
+        false,
+        true,
+    );
+}
+
+fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, scale: f32) {
+    let mut p = p.clone();
+    p.set_opacity(f32::from(b.opacity) / 100.);
+    let switch = b.press == Press::Toggle;
+    let pressed = down && !switch;
+    let bg = if pressed {
+        INK
+    } else if down {
+        tokens::COLOR_MOON.gamma_multiply(0.24)
+    } else {
+        Color32::from_white_alpha(30)
+    };
+    p.rect_filled(r, tokens::RADIUS_CONTROL, bg);
+    if switch {
+        if down {
+            p.rect_stroke(
+                r,
+                tokens::RADIUS_CONTROL,
+                Stroke::new(1., tokens::COLOR_MOON_INK),
+                StrokeKind::Inside,
+            );
+        }
+        toggle(&p, r, &b.name, &subtitle(b), icon(&b.icon), down, scale);
+        return;
+    }
+    let ink = if pressed { DARK } else { INK };
+    let small = if pressed { DARK } else { QUIET };
+    let short = r.height() <= 56.;
+    let glyph_size = if short { 18. } else { 21. };
+    let text_size = if short { 13. } else { 15. };
+    r = r.shrink2(vec2(5., if short { 2. } else { 4. }));
+    if let Some(i) = icon(&b.icon) {
+        glyph(
+            &p,
+            i,
+            pos2(r.center().x, r.top() + glyph_size / 2. + 1.),
+            glyph_size,
+            ink,
+        );
+        r.min.y += glyph_size + 1.;
+    }
+    let sub = subtitle(b);
+    if paired {
+        label(&p, r, &sub, 12. * scale, small, true, false);
+        return;
+    }
+    let mut line = r;
+    line.min.y = line.max.y - (if short { 14. } else { 17. } * scale).min(r.height() * 0.46);
+    r.max.y = line.min.y;
+    label(&p, r, &b.name, text_size * scale, ink, false, false);
+    label(
+        &p,
+        line,
+        &sub,
+        if short { 11. } else { 12. } * scale,
+        small,
+        true,
+        false,
+    );
+}
+
+/// Called only while a panel or its handle is visible. An unchanged revision reuses the overlay.
+pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
+    let screen = ctx.content_rect();
+    let mut safe = super::safe_area::safe_area(ctx).inset_rect(screen);
+    if screen.height() < 520. {
+        safe.min.y = safe.top().max(34.);
+        safe.max.y = safe.bottom().min(screen.bottom() - 21.);
+    }
+    grid.arrange(
+        state,
+        [screen.width(), screen.height()],
+        panel_follow::Rect {
+            x: safe.left(),
+            y: safe.top(),
+            w: safe.width(),
+            h: safe.height(),
+        },
+    );
+    let Some(layout) = state.panel.active() else {
+        return;
+    };
+    if grid.targets.is_empty() {
+        return;
+    }
+    let p = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("shortcut buttons"),
+    ));
+    let bounds = rect(grid.bounds);
+    p.rect_filled(
+        bounds,
+        tokens::RADIUS_PANEL,
+        Color32::from_rgba_unmultiplied(20, 19, 25, if grid.drawing { 220 } else { 237 }),
+    );
+    p.rect_stroke(
+        bounds,
+        tokens::RADIUS_PANEL,
+        Stroke::new(1., tokens::SURFACE_HUD_RIM),
+        StrokeKind::Inside,
+    );
+    let right = state.panel.placement == Placement::Right;
+    if let Some(size) = grid.brush_size {
+        let bar = rect(size);
+        p.rect_filled(bar, tokens::RADIUS_CONTROL, Color32::from_white_alpha(23));
+        label(
+            &p,
+            bar.shrink2(vec2(53., 3.)),
+            tr("Brush size"),
+            15. * scale,
+            INK,
+            false,
+            false,
+        );
+    }
+    for &(bounds, target) in &grid.targets {
+        let r = rect(bounds);
+        let at = r.center();
+        match target {
+            Target::Button(index) => {
+                let b = &layout.buttons[index];
+                let paired = grid.brush_size.is_some_and(|s| s.y == bounds.y);
+                key(&p, r, b, state.engine.pressed(&b.id), paired, scale);
+            }
+            Target::Move => glyph(&p, Icon::Grip, at, 21., QUIET),
+            Target::Handle => {
+                glyph(&p, Icon::Keyboard, at - vec2(0., 7.), 24., INK);
+                glyph(
+                    &p,
+                    if right { Icon::Back } else { Icon::Right },
+                    at + vec2(0., 13.),
+                    16.,
+                    INK,
+                );
+            }
+            Target::Layouts => {
+                let name = if state.layouts {
+                    tr("Shortcut layouts")
+                } else if let Some(index) = state.group {
+                    &layout.buttons[index].name
+                } else {
+                    &layout.name
+                };
+                let mut title = r.shrink2(vec2(3., 1.));
+                title.max.x -= 16.;
+                label(&p, title, name, 16. * scale, INK, false, false);
+                glyph(&p, Icon::Down, pos2(r.right() - 10., at.y), 16., INK);
+            }
+            Target::Close => glyph(
+                &p,
+                if state.layouts || state.group.is_some() {
+                    Icon::Back
+                } else if state.popup.is_some() {
+                    Icon::Close
+                } else if right {
+                    Icon::Unfold
+                } else {
+                    Icon::Fold
+                },
+                at,
+                20.,
+                INK,
+            ),
+            Target::PencilOnly => toggle(
+                &p,
+                r.shrink2(vec2(6., 0.)),
+                tr("Only the Pencil draws"),
+                "",
+                Some(Icon::Pencil),
+                state.touch == TouchMode::Off,
+                scale,
+            ),
+            Target::Edit | Target::Layout(_) => {
+                let (name, i) = match target {
+                    Target::Layout(index) => (
+                        &*state.panel.layouts[index].name,
+                        if index == state.panel.selected {
+                            Icon::Check
+                        } else {
+                            Icon::Right
+                        },
+                    ),
+                    _ => (tr("Edit"), Icon::Pencil),
+                };
+                p.rect_filled(r, tokens::RADIUS_CONTROL, Color32::from_white_alpha(26));
+                let mut title = r.shrink(8.);
+                title.max.x -= 25.;
+                label(&p, title, name, 15. * scale, INK, false, true);
+                glyph(&p, i, pos2(r.right() - 19., at.y), 19., INK);
+            }
+            Target::Next => glyph(&p, Icon::Right, at, 20., INK),
+            Target::Padding | Target::Outside => {}
+        }
+    }
+}
