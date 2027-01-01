@@ -8,6 +8,69 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.3.2-beta.1
+
+**Typing and pointing with the Siri Remote, longer browser visits, and a pointer that stays free in co-op: Nightjar's newest beta is here.**
+
+- **Apple TV:** the keyboard opens for the next field too, hides passwords as you type them, and three quick presses of **Play/Pause** turn the Siri Remote into a mouse.
+- **Work in a browser** for up to a week: choose how long an invited browser may stay.
+- **Co-op:** your mouse and keyboard stay with your own device.
+- **LG TVs:** lost packets are repaired with the faster method.
+
+**[Download for Android](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-8.3.2-beta.1.apk)** · [Windows](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-desktop-8.3.2-beta.1-windows-x86_64-setup.exe) ([ARM](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-desktop-8.3.2-beta.1-windows-arm64-setup.exe)) · [Debian and Ubuntu](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-desktop-8.3.2-beta.1-linux-x86_64.deb) · [Fedora and openSUSE](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-desktop-8.3.2-beta.1-linux-x86_64.rpm) · [AppImage](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/nightjar-desktop-8.3.2-beta.1-x86_64.AppImage) · [LG TV](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.1/com.butterpollo.nightjar_8.3.2-beta.1_arm.ipk)
+
+**Already on Nightjar?** Turn on **Settings → App → Beta releases**, and it offers you the newest beta.
+
+### Thank you!
+
+- **TV remote mode** Thanks to **cliwen21** (@cliwen21, [#562](https://github.com/RamazanKara/Rubylight/pull/562)).
+
+### New since 8.3.1
+
+- **The AI assistant's bar fits a narrow window.** While an assistant uses the PC, the bar over the stream now leaves the same room on both sides, and its text no longer runs to the edge.
+- On Apple TV, the keyboard also opens for the next text field, for example the password after the user name, and the remote no longer stops working there. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, the keyboard says above it when a password or an email address is asked for. A password field no longer opens with a row of dots, and Nightjar's own password fields hide what you type. **Delete** in a password field that shows nothing clears the password it has on the PC. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, in **TV remote mode**, press **Play/Pause** on the Siri Remote three times quickly to use it as the mouse, for a window that the arrow keys do not reach. Three more presses switch back. As the mouse, a click into a text field on the PC opens the keyboard, and **Done** opens it for the next field. Thanks to **cliwen21** (@cliwen21, [#564](https://github.com/RamazanKara/Rubylight/pull/564)).
+- **TV remote mode** on Apple TV: a finger sliding on the clickpad sends F17 and F18 instead of F15 and F16, as a Mac takes F15 for its screen’s brightness.
+- On Apple TV, the keyboard names the setting when you type a number, such as **Bitrate**, and no longer only its unit. Thanks to **cliwen21** (@cliwen21, [#563](https://github.com/RamazanKara/Rubylight/pull/563)).
+- **Longer browser visits in Work.** Choose whether an invited browser may stay for 1 hour, 4 hours, 8 hours, 1 day or 7 days. The code itself must still be used within an hour. More than 1 hour needs this version of Rubylight on the PC too.
+- In a co-op stream, which takes only controllers, Nightjar leaves mouse and keyboard to your device: the pointer stays free, and Alt+Tab works as usual.
+- On LG TVs, a picture that lost several packets on the way is repaired with the faster method that every other device uses.
+
+<details><summary>Every change, one by one</summary>
+
+- Betas come out when the maintainer starts one, no longer every day by themselves
+- Nightjar for Windows: AMD's library comes from Windows' own folder only
+- The viewers' page may name the length of a browser's visit
+- LG TV: repair lost packets with the ordinary code again
+- Invite a browser to Work for longer than an hour
+- A co-op player stays in the game, and dark screens get their half second (RL#516)
+- A phone's on-screen controller plays in co-op streams (RL#516)
+- Nightjar leaves mouse and keyboard alone in co-op streams (RL#516)
+- Keep tunnel events in order while opening a stream
+- Android's USB test lets a slow machine answer a start later
+- Nightjar on Apple TV: an arrow whose release still waited behind a password is let go of
+- Nightjar on Apple TV: the keyboard's keys stay in their field, and the remote's wait their turn
+- Nightjar's builds try the Go modules again when their server is away
+- README scenes: no empty line at the end of the script
+- Nightjar's strings test passes again: the live bitrate's name is marked as a text
+- Nightjar on Apple TV: three whole presses switch, and a click opens one keyboard at most
+- Nightjar on Apple TV: clear a password in portions, and only in its own field
+- Three presses of Play/Pause make the remote the mouse and back
+- The keyboard names the setting when you type a number
+- TV remote mode slides with F17 and F18, which a Mac lets through
+- The keyboard on sign-in pages and in Nightjar's own fields
+- The AI agent's bar leaves the same room on both sides in a narrow window
+- Nightjar's README shows the real app
+
+</details>
+
+### Good to know
+
+This is a beta release for experienced players: the newest features and fixes, with a rough edge now and then. To go back to the weekly version, turn off **Beta releases** and install [8.3.1](https://github.com/RamazanKara/nightjar/releases/tag/v8.3.1) again. Or stay on this one until the next weekly version is offered to you.
+
+[Every change since 8.3.1](https://github.com/RamazanKara/nightjar/compare/v8.3.1...v8.3.2-beta.1) · [How it was built](https://github.com/RamazanKara/Rubylight/actions/runs/53135749196), from 02e93946ac on main
+
 ## New in 8.3.1
 
 **Your first game in three steps, your own Steam controller layout for each game, and a PC you set up again is back with one press.** Nightjar 8.3.1 has a small number and a lot inside, for phones, TVs, computers and everything from Apple.
