@@ -142,15 +142,16 @@ fn words(ui: &Ui, frame: &Frame<'_>, vitals: &Vitals, room: f32, word: bool, two
         shown.push(fact);
         next = facts.next();
     }
-    let pad_battery = vitals.pad_battery.map(|left| laid(&format!("{left}%")));
-    let pad_battery = pad_battery.filter(|words| {
-        let width = PAD_ICON + BATTERY_GAP + words.size().x;
-        take(width, two && shown.is_empty())
-    });
+    // The device's own battery first: where there is room for one, it is that.
     let battery = vitals.battery.map(|left| (left, laid(&format!("{left}%"))));
     let battery = battery.filter(|(_, words)| {
         let width = BATTERY.x + 2.0 + BATTERY_GAP + words.size().x;
-        take(width, two && shown.is_empty() && pad_battery.is_none())
+        take(width, two && shown.is_empty())
+    });
+    let pad_battery = vitals.pad_battery.map(|left| laid(&format!("{left}%")));
+    let pad_battery = pad_battery.filter(|words| {
+        let width = PAD_ICON + BATTERY_GAP + words.size().x;
+        take(width, two && shown.is_empty() && battery.is_none())
     });
     while let Some(fact) = next {
         if !take(fact.size().x, two && shown.is_empty()) {

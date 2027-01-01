@@ -130,7 +130,8 @@ impl MenuHold {
     fn button(&mut self, pad: SDL_JoystickID, button: u8, down: bool, now: Instant) {
         if i32::from(button) == SDL_GAMEPAD_BUTTON_GUIDE.0 {
             if down {
-                self.0 = Some((pad, now));
+                // Another controller's Guide does not start it over.
+                self.0.get_or_insert((pad, now));
             } else {
                 self.0.take_if(|(held, _)| *held == pad);
             }
@@ -157,6 +158,7 @@ fn guide_held_in_the_open_menu_is_due_after_the_hold_and_not_once_let_go() {
     assert_eq!(held.left(hold, at(5_000)), None);
     held.button(pad, guide, true, at(0));
     held.button(pad, SDL_GAMEPAD_BUTTON_SOUTH.0 as u8, true, at(100));
+    held.button(other, guide, true, at(150));
     held.button(other, guide, false, at(200));
     assert_eq!(held.left(hold, at(400)), Some(Duration::from_millis(600)));
     assert_eq!(held.left(None, at(5_000)), None, "the hold is off");
@@ -574,6 +576,8 @@ impl App {
                 self.stick_nav.remove_pad(pad_id);
                 self.nav_repeat.remove_pad(pad_id);
                 self.remove_radial_pad(pad_id);
+                self.overlay.menu_gate = Default::default();
+                self.overlay.menu_hold = MenuHold::default();
                 self.cancel_sc26_stream_pointer_buttons();
                 continue;
             }

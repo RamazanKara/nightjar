@@ -746,14 +746,16 @@ impl Gamepads {
         self.pads.iter().any(Pad::is_steam_virtual)
     }
 
-    /// What is left of the first controller's battery that says so, in percent.
+    /// What is left of a controller's battery, in percent: the first player's whose controller says so.
     pub fn battery_percent(&self) -> Option<u8> {
-        self.pads.iter().find_map(|pad| {
+        let left = |pad: &Pad| {
             let mut percent = -1;
             // SAFETY: the pad is open, and SDL only writes the number.
             let state = unsafe { SDL_GetGamepadPowerInfo(pad.handle, &mut percent) };
-            battery_left(state, percent)
-        })
+            Some((pad.index, battery_left(state, percent)?))
+        };
+        let pads = self.pads.iter().filter(|pad| !pad.refused);
+        Some(pads.filter_map(left).min_by_key(|(index, _)| *index)?.1)
     }
 
     /// Total number of connected controllers (SDL gamepads and linked physical SC26).

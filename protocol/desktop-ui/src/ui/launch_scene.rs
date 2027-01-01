@@ -350,8 +350,9 @@ impl Launcher {
         }
     }
 
-    /// The art of what starts, as its page and Home show it, its cover always with it. One given up for
-    /// room is loaded again here: no other page asks for it while the scene is up.
+    /// The art of what starts, as its page and Home show it. Art given up for room is loaded again
+    /// here, from the disk: no other page asks for it while the scene is up. Nothing else is asked
+    /// of the PC while the stream starts.
     fn launch_picture(
         &self,
         ui: &Ui,
@@ -366,7 +367,16 @@ impl Launcher {
         let game = host
             .library()
             .and_then(|l| l.games.iter().find(|g| g.app_id == app));
-        self.stage_picture(ui, view, host, app, launch.title(), game, commands)
+        let mut asked = Vec::new();
+        let picture = self.stage_picture(ui, view, host, app, launch.title(), game, &mut asked);
+        commands.extend(asked.into_iter().filter(|command| match command {
+            Command::RequestArt { app, .. } => host.art_dropped(*app),
+            Command::RequestHeroArt { app, .. } => {
+                matches!(host.hero_art.get(app), Some(Art::Dropped))
+            }
+            _ => false,
+        }));
+        picture
     }
 
     /// The settings this start used, where they can be changed: the game's own, else its PC's, else

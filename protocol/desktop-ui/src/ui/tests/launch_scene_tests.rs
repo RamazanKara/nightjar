@@ -829,9 +829,9 @@ fn the_actions_fit_small_windows_and_scroll_to_keyboard_focus() {
 }
 
 /// The start of a stream gives up the covers of other pages, and no page but this one asks for the next
-/// game's. Wide art has the cover with it here.
+/// game's.
 #[test]
-fn a_start_loads_a_cover_given_up_and_shows_it_with_wide_art() {
+fn a_start_loads_art_given_up_and_asks_the_pc_for_nothing_else() {
     let mut f = demo_frames(vec2(951., 669.));
     let (id, app) = (f.hosts.list[0].id, 1002);
     let host = &mut f.hosts.list[0];
@@ -873,13 +873,19 @@ fn a_start_loads_a_cover_given_up_and_shows_it_with_wide_art() {
         f.settle();
     }
     assert!(shown(&f, true), "wide art");
-    assert!(shown(&f, false), "its cover");
+    assert!(!shown(&f, false), "no cover over it");
     assert_eq!(asked(f.frame(Vec::new())), (0, 0), "they are here");
 
     let host = &mut f.hosts.list[0];
     Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
     Arc::make_mut(&mut host.hero_art).insert(app, Art::Dropped);
     assert_eq!(asked(f.frame(Vec::new())), (1, 1));
+
+    // Art that was never here is not fetched while the stream starts.
+    let host = &mut f.hosts.list[0];
+    Arc::make_mut(&mut host.art).remove(&app);
+    Arc::make_mut(&mut host.hero_art).remove(&app);
+    assert_eq!(asked(f.frame(Vec::new())), (0, 0));
 }
 
 #[test]

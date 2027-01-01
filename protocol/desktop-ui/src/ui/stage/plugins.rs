@@ -755,7 +755,7 @@ impl Stage<'_> {
         match &self.picture {
             // A cover is no picture for a whole width: its colours are.
             Picture::Cover { soft, .. } => ground(shapes, soft),
-            Picture::Wide { art, soft, .. } => {
+            Picture::Wide { art, soft } => {
                 let size = sharp_size(art.size_vec2(), rect.size(), ctx.pixels_per_point());
                 if size.y >= rect.height() - 0.5 {
                     self.art(ui, shapes, rect, 0.0, false);

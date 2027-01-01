@@ -2635,6 +2635,31 @@ mod tests {
         assert_eq!(poll(&mut pads, true, 0, 6_000).unwrap().1, 0);
         assert_eq!(poll(&mut pads, true, 0, full).unwrap().1, 255);
 
+        // Guide held as the Control Center closes, which holding it does, is not the PC's. With the
+        // hold turned off it is.
+        poll(&mut pads, true, 0, 0);
+        for (hold, special) in [(1_000, 0), (0, button::SPECIAL)] {
+            pads.configure(&Settings {
+                controllers: true,
+                guide_hold_ms: hold,
+                ..Settings::default()
+            });
+            poll(&mut pads, true, sc26_btn::STEAM, 0);
+            pads.release(&mut InputQueue::new(&HostCapabilities::default()));
+            for _ in 0..2 {
+                let (buttons, ..) = poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
+                assert_eq!(buttons, button::A | special, "hold {hold}");
+            }
+            poll(&mut pads, true, 0, 0);
+            // The next press is the PC's: as a tap where a hold opens the Control Center.
+            let down = poll(&mut pads, true, sc26_btn::STEAM, 0);
+            let up = poll(&mut pads, true, 0, 0);
+            let sent = [down, up].map(|sent| sent.map_or(0, |(buttons, ..)| buttons));
+            assert!(sent.contains(&button::SPECIAL), "hold {hold}: {sent:?}");
+            std::thread::sleep(super::super::pad::GUIDE_TAP);
+            poll(&mut pads, true, 0, 0);
+        }
+
         // A stream that ends in Steam's menu leaves nothing of it to the next one.
         assert_eq!(poll(&mut pads, false, 0, full), None);
         pads.reset();

@@ -1751,6 +1751,7 @@ impl App {
             return;
         };
         self.split_finish_wheel();
+        self.overlay.menu_hold = Default::default();
         let split = self.split.as_mut().expect("swapping two sides");
         let Some(current) = self.streaming.replace(other) else {
             return;

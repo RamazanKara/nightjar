@@ -3999,6 +3999,7 @@ impl App {
         self.stick_nav.clear();
         self.trigger_nav.clear();
         self.nav_repeat.clear();
+        self.overlay.menu_hold = MenuHold::default();
         self.cancel_sc26_stream_pointer_buttons();
         self.flush_pending_radial_start_tap();
         if self.overlay.radial_wheel.dismiss(true) {

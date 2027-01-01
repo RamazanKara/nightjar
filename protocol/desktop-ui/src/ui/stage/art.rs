@@ -8,11 +8,10 @@ use egui::epaint::Mesh;
 /// The picture behind a stage. Cheap to keep: textures are handles.
 #[derive(Clone)]
 pub(in crate::ui) enum Picture {
-    /// Wide art at the end side. A start also stands its cover there.
+    /// Wide art at the end side.
     Wide {
         art: TextureHandle,
         soft: Option<TextureHandle>,
-        sharp: Option<Sharp>,
     },
     /// Only a cover: its colours fill the stage, and it stands sharp at the end side.
     Cover {
@@ -148,12 +147,11 @@ fn veil(
 }
 
 impl Picture {
-    /// The cover or tile that stands sharp on the stage.
+    /// What stands sharp on the stage, where the picture is not the art itself.
     pub(super) fn sharp(&self) -> Option<&Sharp> {
         match self {
             Self::Cover { sharp, .. } | Self::Tile { sharp, .. } => Some(sharp),
-            Self::Wide { sharp, .. } => sharp.as_ref(),
-            Self::Plain => None,
+            Self::Wide { .. } | Self::Plain => None,
         }
     }
 
@@ -162,14 +160,9 @@ impl Picture {
     fn fills_as(&self, other: &Self) -> bool {
         let id = |texture: &Option<TextureHandle>| texture.as_ref().map(TextureHandle::id);
         match (self, other) {
-            (
-                Self::Wide {
-                    art: a, soft: x, ..
-                },
-                Self::Wide {
-                    art: b, soft: y, ..
-                },
-            ) => a.id() == b.id() && id(x) == id(y),
+            (Self::Wide { art: a, soft: x }, Self::Wide { art: b, soft: y }) => {
+                a.id() == b.id() && id(x) == id(y)
+            }
             (Self::Cover { soft: x, .. }, Self::Cover { soft: y, .. }) => id(x) == id(y),
             (Self::Tile { hue: a, .. }, Self::Tile { hue: b, .. }) => a == b,
             (Self::Plain, Self::Plain) => true,
@@ -210,9 +203,7 @@ impl Picture {
                 mesh.add_triangle(1, 3, 2);
                 painter.add(mesh);
             }
-            Self::Wide {
-                art, soft: under, ..
-            } => {
+            Self::Wide { art, soft: under } => {
                 if let Some(under) = under {
                     soft(under);
                 }
