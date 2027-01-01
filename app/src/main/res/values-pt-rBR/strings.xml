@@ -803,7 +803,7 @@
     <string name="ws_err_single_virtual_monitor">Este PC aceita uma tela virtual.</string>
     <string name="ws_err_transfer_in_progress">Conclua ou cancele primeiro a transferência de arquivo ativa.</string>
     <string name="ws_err_transfer_not_resumable">Essa transferência não pode ser retomada.</string>
-    <string name="ws_err_transport_not_attached">O canal de transferência de arquivos da segunda área de trabalho não está conectada.</string>
+    <string name="ws_err_transport_not_attached">O canal de transferência de arquivos da segunda área de trabalho não está conectado.</string>
     <string name="ws_err_upload_reservation_missing">O host não reservou um destino para o envio.</string>
     <string name="ws_msg_accepted_offer">%1$s aceito</string>
     <string name="ws_msg_connection_lost_resume">Retome para se reconectar à segunda área de trabalho.</string>
@@ -1150,10 +1150,10 @@
     <string name="ws_refused_changed">A segunda área de trabalho mudou no PC.</string>
     <string name="ws_refused_blocked">A segunda área de trabalho está bloqueada até o PC confirmar que sua área de trabalho é privada.</string>
     <string name="ws_refused_already_attached">Este dispositivo já está conectado à segunda área de trabalho.</string>
-    <string name="ws_refused_other_controls">Outro dispositivo controla segunda área de trabalho.</string>
+    <string name="ws_refused_other_controls">Outro dispositivo controla a segunda área de trabalho.</string>
     <string name="ws_refused_not_running">A segunda área de trabalho não está em execução neste PC.</string>
     <string name="ws_refused_handoff_controller_only">Só o dispositivo no controle pode passar o controle para outro.</string>
-    <string name="ws_refused_no_other_controller">Nenhum outro dispositivo controla segunda área de trabalho.</string>
+    <string name="ws_refused_no_other_controller">Nenhum outro dispositivo controla a segunda área de trabalho.</string>
     <string name="ws_refused_not_attached">Este dispositivo não está conectado à segunda área de trabalho.</string>
     <string name="ws_refused_end_controller_only">Só o dispositivo no controle pode encerrar a sessão da segunda área de trabalho ou reiniciar os apps.</string>
     <string name="ws_refused_presentation_controller_only">Só o dispositivo no controle pode mudar o que é compartilhado.</string>
@@ -1201,7 +1201,7 @@
     <string name="ws_access_control">Controlar</string>
     <string name="ws_access_full">Acesso total</string>
     <string name="ws_access_allow">Permitir</string>
-    <string name="ws_access_confirm">Permitir “%1$s” para segunda área de trabalho neste PC?</string>
+    <string name="ws_access_confirm">Permitir “%1$s” para a segunda área de trabalho neste PC?</string>
     <string name="title_direct_to_screen">Direto para a tela</string>
     <string name="direct_to_screen_on">Ativado (Recomendado)</string>
     <string name="direct_to_screen_fastest">Mais rápido, pode haver tearing</string>
