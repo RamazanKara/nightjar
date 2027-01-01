@@ -5,7 +5,7 @@
 //! before the receiver drains them (no waits: the cost of the calls alone). A measurement, not a
 //! check:
 //!
-//! `cargo test --release -p nightjar-core --lib receive_bench -- --ignored --nocapture --test-threads 1`
+//! `cargo test --release -p nightjar-engine --lib receive_bench -- --ignored --nocapture --test-threads 1`
 
 use std::sync::atomic::AtomicU64;
 

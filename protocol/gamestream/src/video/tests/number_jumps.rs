@@ -468,7 +468,7 @@ fn the_clear_header_of_encrypted_video_moves_nothing() {
     }
 }
 
-/// `cargo test --release -p nightjar-core --lib bench_receive_pictures -- --ignored --nocapture`
+/// `cargo test --release -p nightjar-gamestream --lib bench_receive_pictures -- --ignored --nocapture`
 #[test]
 #[ignore = "release microbenchmark"]
 fn bench_receive_pictures() {

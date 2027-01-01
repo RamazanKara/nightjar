@@ -525,7 +525,7 @@ fn a_lost_size_says_what_the_adapter_did_and_whether_coalescing_went_off() {
 /// back as it was sent. Loopback coalesces on some Windows versions only, so it reports
 /// what it saw rather than requiring it:
 ///
-/// `cargo test -p nightjar-core --lib coalescing_on_loopback -- --ignored --nocapture`
+/// `cargo test -p nightjar-engine --lib coalescing_on_loopback -- --ignored --nocapture`
 #[cfg(windows)]
 #[test]
 #[ignore = "reports whether loopback coalesces on this Windows"]
