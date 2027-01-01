@@ -36,7 +36,7 @@ impl Streaming {
         locked: bool,
     ) -> Self {
         let min_interval = display.refresh_interval_us().unwrap_or(0);
-        crate::sdl::alt_f4_to_host(!facts.controllers_only);
+        crate::sdl::alt_f4_to_host(facts.keeps_alt_f4());
         crate::sdl::keep_screen_awake(true);
         let slower_games =
             render::slower_games(connecting.pacing, connecting.settings.frame_pacing);
@@ -585,6 +585,7 @@ impl Streaming {
             taps_kept: finger_taps::system_keeps_taps(),
             touchpad: touchpad::Touchpad::default(),
             captured: false,
+            in_game: false,
             fullscreen: false,
             system_keys_toggled,
             lone_modifier: None,

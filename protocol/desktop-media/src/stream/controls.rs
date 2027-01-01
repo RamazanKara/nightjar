@@ -16,6 +16,12 @@ pub(super) fn no_input_hint(role: AppRole, controllers_only: bool) -> Option<&'s
     })
 }
 
+/// Whether the player is in the game, as opposed to Nightjar's own controls: where the stream has
+/// the mouse and keyboard (`captured`), and where it would have them if its PC took any.
+pub(super) fn in_game(wanted: bool, captured: bool, controllers_only: bool) -> bool {
+    captured || (wanted && controllers_only)
+}
+
 /// Whether a session's controller input and feedback go to the PC.
 pub(super) fn sends_controllers_to_host(
     audio_only: bool,
@@ -466,6 +472,7 @@ impl Streaming {
     /// grab) once it comes to the front, as after a focus loss, not only at the first click.
     pub fn capture_on_focus(&mut self) {
         self.captured = self.takes_input();
+        self.in_game = in_game(true, self.captured, self.facts.controllers_only);
     }
 
     /// Whether the controllers are this window's. Steam's overlays in Game Mode take them without
@@ -767,7 +774,8 @@ impl Streaming {
     /// Mouse capture: relative motion with a hidden, confined pointer.
     pub fn set_capture(&mut self, window: *mut SDL_Window, on: bool) {
         self.focused = unsafe { SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS != 0 };
-        let on = on && self.takes_input() && !self.agent_approval_holds_cursor;
+        let wanted = on && !self.agent_approval_holds_cursor;
+        let on = wanted && self.takes_input();
         if let Some(press) = self.mouse_auto.as_mut().and_then(|auto| {
             let origin =
                 auto.capture_changed(recovery::now_ms(), on, self.focused, self.menu_visible);
@@ -783,6 +791,7 @@ impl Streaming {
             }
         }
         self.captured = on;
+        self.in_game = in_game(wanted, on, self.facts.controllers_only);
         self.close_remote_pointer_if_blocked(window);
         #[cfg(target_os = "macos")]
         if !on || !self.focused {
@@ -1696,7 +1705,7 @@ impl Streaming {
         // input) keep capture off until all overlays close and restore the saved pre-overlay state.
         let target = self
             .overlay_capture
-            .set_menu(self.menu_visible, self.captured, self.curtain_down())
+            .set_menu(self.menu_visible, self.in_game, self.curtain_down())
             .unwrap_or(false);
         self.set_capture(window, target);
         self.needs_redraw = true;

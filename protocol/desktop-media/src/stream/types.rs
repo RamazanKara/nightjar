@@ -443,6 +443,13 @@ pub struct Facts {
     pub wlan_streaming: bool,
 }
 
+impl Facts {
+    /// Whether Alt+F4 is the game's: not where the keyboard stays this device's.
+    pub fn keeps_alt_f4(&self) -> bool {
+        !self.controllers_only
+    }
+}
+
 /// Why a stream ended.
 pub enum Exit {
     /// The user left (combo, controller combo, overlay button).

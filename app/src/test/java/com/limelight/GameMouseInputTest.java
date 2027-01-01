@@ -115,6 +115,8 @@ public class GameMouseInputTest {
 
             game.controllersOnlyUsed();
             assertEquals(controllersOnly, game.messages.showing());
+            game.toggleGrab.run();
+            assertEquals("the Capture shortcut stops no controller", controllersOnly, game.grabbedInput);
             game.touchInput.setInputGrabState(false);
             assertFalse(game.inputCaptureProvider.isCapturingEnabled());
         }

@@ -488,6 +488,15 @@ final class GameTouchInput {
         if (dialog != null) game.menuActions.showStreamDialog(dialog);
     }
 
+    /** The Capture shortcut. In a co-op stream there is nothing to capture, and the controllers play on. */
+    void toggleInputGrab() {
+        if (game.controllersOnly()) {
+            game.messages.alert(R.string.stream_controllers_only, Toast.LENGTH_SHORT);
+            return;
+        }
+        setInputGrabState(!game.grabbedInput);
+    }
+
     void setInputGrabState(boolean grab) {
         if (game.inputCaptureProvider == null) {
             return;

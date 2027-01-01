@@ -425,7 +425,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     ServiceConnection usbDriverServiceConnection = streamLoops.usbDriverServiceConnection();
     java.util.concurrent.ScheduledExecutorService nativeMenuThread;
     final Runnable hideSystemUi = streamLoops::runHideSystemUi;
-    final Runnable toggleGrab = () -> touchInput.setInputGrabState(!grabbedInput);
+    final Runnable toggleGrab = () -> touchInput.toggleInputGrab();
     private boolean backByController;
 
     public static final String ACTION_RETURN_TO_STREAM = BuildConfig.APPLICATION_ID + ".stream.RETURN";
