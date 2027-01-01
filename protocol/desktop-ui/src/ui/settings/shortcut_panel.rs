@@ -22,6 +22,13 @@ enum Page {
     Action(usize),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Notice {
+    ExportFailed,
+    ImportFailed,
+    ImportedUnshown(usize),
+}
+
 pub struct Editor {
     pub panel: Panel,
     applied: Panel,
@@ -31,7 +38,7 @@ pub struct Editor {
     page: Page,
     editing: usize,
     keys: String,
-    problem: Option<&'static str>,
+    problem: Option<Notice>,
     #[cfg(target_os = "ios")]
     pending: Option<std::sync::mpsc::Receiver<Result<Option<Layout>, ()>>>,
 }
@@ -128,6 +135,10 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
 }
 
 fn note(ui: &mut Ui, text: &str) {
+    note_raw(ui, tr(text));
+}
+
+fn note_raw(ui: &mut Ui, text: &str) {
     ui.add_space(8.);
     let ink = match look() {
         Look::Night | Look::Oled => *OUTLINE,
@@ -136,11 +147,7 @@ fn note(ui: &mut Ui, text: &str) {
     Frame::new()
         .inner_margin(egui::Margin::symmetric(5, 0))
         .show(ui, |ui| {
-            ui.label(
-                RichText::new(tr(text))
-                    .font(regular(text::LABEL))
-                    .color(ink),
-            );
+            ui.label(RichText::new(text).font(regular(text::LABEL)).color(ink));
         });
 }
 
@@ -230,16 +237,35 @@ impl Editor {
                     Page::Pencil => self.pencil(ui, saved),
                     Page::Button(i) => self.edit(ui, i),
                     Page::Label(i) => {
-                        field(
-                            ui,
-                            "Label",
-                            &mut self.panel.layouts[self.editing].buttons[i].name,
-                        );
+                        if let Some(button) = self
+                            .panel
+                            .layouts
+                            .get_mut(self.editing)
+                            .and_then(|l| l.buttons.get_mut(i))
+                        {
+                            field(ui, "Label", &mut button.name);
+                        } else {
+                            self.page = Page::Layouts;
+                        }
                     }
                     Page::Action(i) => self.action(ui, i, saved),
                 }
                 if let Some(problem) = self.problem {
-                    note(ui, problem);
+                    match problem {
+                        Notice::ExportFailed => note(ui, "Could not export shortcuts"),
+                        Notice::ImportFailed => note(ui, "Could not import shortcuts"),
+                        Notice::ImportedUnshown(1) => note(
+                            ui,
+                            "Imported. 1 button isn’t shown on this device and stays in the file.",
+                        ),
+                        Notice::ImportedUnshown(n) => note_raw(
+                            ui,
+                            &trf(
+                                "Imported. {} buttons aren’t shown on this device and stay in the file.",
+                                &[&n],
+                            ),
+                        ),
+                    }
                 }
                 if !self.valid() {
                     note(ui, "Check the layout names, button labels and keys.");
@@ -247,17 +273,39 @@ impl Editor {
             },
         );
         if back {
-            if !self.valid() {
+            let reverted = if !self.valid() {
                 self.panel.clone_from(&self.applied);
-            }
+                true
+            } else {
+                false
+            };
             if here == self.root {
                 return true;
             }
+            let layout_exists = self.editing < self.panel.layouts.len();
             self.page = match here {
-                Page::Button(_) => Page::Layout,
-                Page::Action(i) | Page::Label(i) => Page::Button(i),
+                Page::Button(_) if layout_exists => Page::Layout,
+                Page::Action(i) | Page::Label(i) => {
+                    if self
+                        .panel
+                        .layouts
+                        .get(self.editing)
+                        .and_then(|l| l.buttons.get(i))
+                        .is_some()
+                    {
+                        if reverted {
+                            self.button(i);
+                        }
+                        Page::Button(i)
+                    } else {
+                        Page::Layouts
+                    }
+                }
                 _ => Page::Layouts,
             };
+            if !layout_exists {
+                self.editing = self.panel.selected;
+            }
         }
         if self.page != here {
             self.problem = None;
@@ -399,12 +447,15 @@ impl Editor {
                         if let Some(data) = p.layouts[i].encode() {
                             commands.push(Command::ExportShortcutLayout(data));
                         } else {
-                            self.problem = Some(en("Could not export shortcuts"));
+                            self.problem = Some(Notice::ExportFailed);
                         }
                     }
                 }
                 _ => unreachable!(),
             }
+        }
+        if self.deleting.is_some_and(|i| i >= p.layouts.len()) {
+            self.deleting = None;
         }
         if let Some(i) = self.deleting {
             ui.add_space(8.);
@@ -437,6 +488,7 @@ impl Editor {
                 touch_mode: None,
                 buttons: vec![],
                 gamepad: vec![],
+                preserve: Default::default(),
             })
         {
             self.editing = p.selected;
@@ -471,6 +523,22 @@ impl Editor {
         }
     }
 
+    fn apply_imported(&mut self, result: Result<Option<Layout>, ()>) {
+        match result {
+            Ok(Some(mut l)) => {
+                let unshown = l.unshown_count();
+                l.name = self.panel.available_name(&l.name);
+                if self.panel.add(l) {
+                    self.problem = (unshown > 0).then_some(Notice::ImportedUnshown(unshown));
+                    return;
+                }
+            }
+            Ok(None) => return,
+            Err(()) => {}
+        }
+        self.problem = Some(Notice::ImportFailed);
+    }
+
     #[cfg(target_os = "ios")]
     fn finish_import(&mut self) {
         use std::sync::mpsc::TryRecvError;
@@ -482,18 +550,7 @@ impl Editor {
             return;
         }
         self.pending = None;
-        match result {
-            Ok(Ok(Some(mut l))) => {
-                l.name = self.panel.available_name(&l.name);
-                if self.panel.add(l) {
-                    self.problem = None;
-                    return;
-                }
-            }
-            Ok(Ok(None)) => return,
-            _ => {}
-        }
-        self.problem = Some(en("Could not import shortcuts"));
+        self.apply_imported(result.map_err(|_| ()));
     }
 
     fn layout(&mut self, ui: &mut Ui) {
@@ -601,7 +658,7 @@ impl Editor {
             _ => {}
         }
         lines.push(tr("Long press is off in this mode."));
-        note(ui, &lines.join("\n"));
+        note_raw(ui, &lines.join("\n"));
     }
 }
 

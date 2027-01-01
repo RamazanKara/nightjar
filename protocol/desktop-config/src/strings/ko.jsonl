@@ -4025,3 +4025,5 @@
 ["Tap with two fingers together, away from the Pencil.", "Pencil에서 떨어진 곳을 두 손가락으로 동시에 탭하세요."]
 ["Long press is off in this mode.", "이 모드에서는 길게 누를 수 없습니다."]
 ["New group", "새 그룹"]
+["Imported. 1 button isn’t shown on this device and stays in the file.", "가져왔습니다. 버튼 1개는 이 기기에 표시되지 않으며 파일에 그대로 남습니다."]
+["Imported. {} buttons aren’t shown on this device and stay in the file.", "가져왔습니다. 버튼 {}개는 이 기기에 표시되지 않으며 파일에 그대로 남습니다."]

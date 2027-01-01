@@ -358,12 +358,19 @@ pub(in crate::ui) fn value_text_for(
         .to_owned(),
         "mobile_bitrate_kbps" => mobile_bitrate_name(s.mobile_bitrate_kbps),
         "stream_orientation" => tr(super::ios::orientation_name(s.stream_orientation)).to_owned(),
-        "shortcut_panel" => s
-            .shortcut_panel
-            .as_ref()
-            .filter(|p| p.enabled())
-            .and_then(|p| p.active())
-            .map_or_else(|| tr("Off").to_owned(), |l| l.name.clone()),
+        "shortcut_panel" => s.shortcut_panel.as_ref().map_or_else(
+            || tr("Off").to_owned(),
+            |p| {
+                if p.enabled() {
+                    p.active()
+                        .map_or_else(|| tr("Off").to_owned(), |l| l.name.clone())
+                } else if p.needs_runtime() {
+                    "Apple Pencil".to_owned()
+                } else {
+                    tr("Off").to_owned()
+                }
+            },
+        ),
         "touch_mode" => tr(super::ios::touch_mode_name(s.touch_mode)).to_owned(),
         "three_finger_tap" => tr(super::ios::finger_tap_name(s.three_finger_tap)).to_owned(),
         "four_finger_tap" => tr(super::ios::finger_tap_name(s.four_finger_tap)).to_owned(),

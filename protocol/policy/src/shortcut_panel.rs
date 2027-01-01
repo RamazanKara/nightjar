@@ -116,6 +116,34 @@ impl Panel {
     }
 }
 
+/// Unknown, newer-version, and Android-only layout data kept unchanged across import and export.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preserve {
+    /// Unknown top-level JSON fields (including non-empty `touch_zones` and newer `touch_mode`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub fields: std::collections::BTreeMap<String, serde_json::Value>,
+    /// Android `custom_buttons` entries this device cannot show (gamepad, slider, switch layout).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_buttons: Vec<serde_json::Value>,
+    /// Per-button extra fields from the portable `buttons` view, keyed by button ID.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub button_fields:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
+    /// Per-button extra fields from the Android `custom_buttons` view, keyed by button ID.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub custom_fields:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
+}
+
+impl Preserve {
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+            && self.custom_buttons.is_empty()
+            && self.button_fields.is_empty()
+            && self.custom_fields.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     pub name: String,
@@ -124,6 +152,9 @@ pub struct Layout {
     /// Android gamepad controls are carried unchanged through a keyboard layout edit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gamepad: Vec<serde_json::Value>,
+    /// Unknown, newer-version, and Android-only data kept unchanged across import and export.
+    #[serde(default, skip_serializing_if = "Preserve::is_empty")]
+    pub preserve: Preserve,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,6 +257,11 @@ impl Button {
 }
 
 impl Layout {
+    /// Count of buttons and controls kept in the file that this device does not show.
+    pub fn unshown_count(&self) -> usize {
+        self.gamepad.len() + self.preserve.custom_buttons.len()
+    }
+
     /// Pick a stable identifier, including when a removed slot is reused after import.
     pub fn new_button(&self, label: &str) -> Option<Button> {
         let count = self.buttons.len() + self.gamepad.len();
@@ -236,12 +272,19 @@ impl Layout {
         b.id = (0..=MAX_BUTTONS).map(|id| format!("key{id}")).find(|id| {
             self.buttons.iter().all(|other| other.id != *id)
                 && self.gamepad.iter().all(|v| v["id"].as_str() != Some(id))
+                && self
+                    .preserve
+                    .custom_buttons
+                    .iter()
+                    .all(|v| v["id"].as_str() != Some(id))
         })?;
         Some(b)
     }
 
     pub fn remove_button(&mut self, index: usize) {
         let removed = self.buttons.remove(index);
+        self.preserve.button_fields.remove(&removed.id);
+        self.preserve.custom_fields.remove(&removed.id);
         for b in &mut self.buttons {
             if b.group == removed.id {
                 b.group.clear();
@@ -316,6 +359,7 @@ impl Layout {
                 .map(|(i, &(label, chord, press))| Button::new(i, t(label), chord, press))
                 .collect(),
             gamepad: vec![],
+            preserve: Preserve::default(),
         };
         let mut layouts = vec![
             make(

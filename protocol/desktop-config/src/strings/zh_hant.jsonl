@@ -4025,3 +4025,5 @@
 ["Tap with two fingers together, away from the Pencil.", "在遠離 Pencil 的位置用兩指同時點一下。"]
 ["Long press is off in this mode.", "此模式已停用長按。"]
 ["New group", "新增群組"]
+["Imported. 1 button isn’t shown on this device and stays in the file.", "已匯入。1 個按鈕無法在此裝置上顯示，已保留在檔案中。"]
+["Imported. {} buttons aren’t shown on this device and stay in the file.", "已匯入。{} 個按鈕無法在此裝置上顯示，已保留在檔案中。"]

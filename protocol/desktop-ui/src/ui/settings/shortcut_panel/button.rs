@@ -12,7 +12,14 @@ fn position(n: usize) -> String {
 
 impl Editor {
     pub(super) fn action(&mut self, ui: &mut Ui, index: usize, saved: &[Shortcut]) {
-        let l = &mut self.panel.layouts[self.editing];
+        let Some(l) = self.panel.layouts.get_mut(self.editing) else {
+            self.page = Page::Layouts;
+            return;
+        };
+        if index >= l.buttons.len() {
+            self.page = Page::Layouts;
+            return;
+        }
         let b = &mut l.buttons[index];
         let mut choices = vec![(
             Binding::Keys(vec!["SPACE".into()]),
@@ -60,7 +67,7 @@ impl Editor {
             if field(ui, "Keys", &mut self.keys).changed() {
                 *keys = keys::parse(&self.keys);
             }
-            note(
+            note_raw(
                 ui,
                 &trf(
                     "Enter a key or join keys with +, for example {}.",
@@ -83,7 +90,14 @@ impl Editor {
     }
 
     pub(super) fn edit(&mut self, ui: &mut Ui, index: usize) {
-        let l = &mut self.panel.layouts[self.editing];
+        let Some(l) = self.panel.layouts.get_mut(self.editing) else {
+            self.page = Page::Layouts;
+            return;
+        };
+        if index >= l.buttons.len() {
+            self.page = Page::Layouts;
+            return;
+        }
         let mut groups = vec![(String::new(), tr("None").into())];
         groups.extend(
             l.buttons
@@ -151,7 +165,7 @@ impl Editor {
                     switch(ui, "Repeat", &mut repeat);
                     b.press = if repeat { Press::Repeat } else { Press::Tap };
                 }
-                Press::Hold => note(
+                Press::Hold => note_raw(
                     ui,
                     &trf("Keep {} down until you lift your finger.", &[&action]),
                 ),

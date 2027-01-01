@@ -587,3 +587,204 @@ fn a_popup_tap_holds_its_chord_until_the_transport_has_had_time_to_send_it() {
         [Change(Key(90), false), Change(Key(162), false)]
     );
 }
+
+#[test]
+fn long_blank_and_control_filenames_import_without_failing() {
+    let raw = include_str!("../../../../app/src/test/resources/touch-layouts/v1-empty.json");
+    let overlong = "a".repeat(120);
+    let l = Layout::parse(raw, &overlong).expect("overlong filename");
+    assert_eq!(l.name.encode_utf16().count(), shortcuts::MAX_NAME);
+    assert!(l.valid());
+
+    let emoji_edge = format!("{}{}", "x".repeat(79), "🎨");
+    let l = Layout::parse(raw, &emoji_edge).expect("emoji at utf16 boundary");
+    assert_eq!(l.name.encode_utf16().count(), 79);
+    assert!(l.valid());
+
+    for blank in ["", "   \t\n  ", "\u{0007}\u{001f}"] {
+        let l = Layout::parse(raw, blank).expect("blank or control filename");
+        assert_eq!(l.name, "Layout");
+        assert!(l.valid());
+    }
+
+    let with_ctrl = Layout::parse(raw, "My\u{0000} Pad\n").expect("control chars in filename");
+    assert_eq!(with_ctrl.name, "My Pad");
+    assert!(with_ctrl.valid());
+
+    let mut panel = Panel::default();
+    let first = panel.available_name(&with_ctrl.name);
+    assert_eq!(first, "My Pad");
+    let mut c = with_ctrl.clone();
+    c.name = first;
+    assert!(panel.add(c));
+    assert_eq!(panel.available_name(&with_ctrl.name), "My Pad (2)");
+}
+
+#[test]
+fn android_pad_metadata_unknown_fields_and_unshown_controls_round_trip() {
+    let raw = r#"{
+      "version": 1,
+      "relative_aim": true,
+      "future_top": {"nested": [1, 2]},
+      "touch_zones": [
+        {"id": "look", "kind": "look_mouse", "left": 0.5, "top": 0.0, "right": 1.0, "bottom": 1.0, "opacity": 40}
+      ],
+      "buttons": [
+        {
+          "id": "jump",
+          "name": "Jump",
+          "type": "keyboard",
+          "keys": "SPACE",
+          "toggle": false,
+          "x": 0.1,
+          "y": 0.1,
+          "width": 0.1,
+          "height": 0.06,
+          "future_portable_field": "keep-me"
+        }
+      ],
+      "custom_buttons": [
+        {
+          "id": "jump",
+          "label": "Jump",
+          "shape": "round",
+          "binding_kind": "key",
+          "keys": [32],
+          "cx": 0.15,
+          "cy": 0.13,
+          "width_scale": 1.0,
+          "height_scale": 1.09,
+          "opacity": 90,
+          "toggle": false,
+          "drag_aim": true,
+          "haptic": "tick",
+          "secondary": "key:45",
+          "picture": "custom_pic",
+          "future_custom_field": 42
+        },
+        {
+          "id": "pad_lb",
+          "label": "LB",
+          "shape": "round",
+          "binding_kind": "gamepad_button",
+          "gamepad_button": "lb",
+          "cx": 0.2,
+          "cy": 0.2,
+          "width_scale": 1.0,
+          "height_scale": 1.0,
+          "opacity": 80,
+          "toggle": false
+        },
+        {
+          "id": "aim_slider",
+          "label": "Zoom",
+          "shape": "pill",
+          "binding_kind": "slider",
+          "slider": "RY:v:spring",
+          "cx": 0.8,
+          "cy": 0.4,
+          "width_scale": 1.0,
+          "height_scale": 2.0,
+          "opacity": 75,
+          "toggle": false
+        },
+        {
+          "id": "swap",
+          "label": "Next",
+          "shape": "rect",
+          "binding_kind": "switch_layout",
+          "switch_preset_id": "combat",
+          "switch_toggle_back": true,
+          "cx": 0.9,
+          "cy": 0.1,
+          "width_scale": 1.0,
+          "height_scale": 1.0,
+          "opacity": 85,
+          "toggle": false
+        }
+      ]
+    }"#;
+
+    let loaded = Layout::parse(raw, "Pad").expect("Android pad layout with extra fields");
+    assert_eq!(loaded.buttons.len(), 1);
+    assert_eq!(loaded.buttons[0].id, "jump");
+    assert_eq!(loaded.unshown_count(), 3);
+
+    let v2 = Layout::parse(
+        include_str!("../../../../app/src/test/resources/touch-layouts/v2-all-controls.json"),
+        "Game",
+    )
+    .unwrap();
+    assert_eq!(v2.unshown_count(), 5);
+
+    let exported = loaded.encode().expect("encode");
+    let out: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    assert_eq!(out["relative_aim"], serde_json::json!(true));
+    assert_eq!(out["future_top"], serde_json::json!({"nested": [1, 2]}));
+    assert_eq!(out["touch_zones"].as_array().unwrap().len(), 1);
+    assert_eq!(out["touch_zones"][0]["id"], "look");
+    assert_eq!(out["buttons"][0]["future_portable_field"], "keep-me");
+    let custom = out["custom_buttons"].as_array().unwrap();
+    assert_eq!(custom.len(), 4);
+    let jump_pad = custom.iter().find(|v| v["id"] == "jump").unwrap();
+    assert_eq!(jump_pad["shape"], "round");
+    assert_eq!(jump_pad["drag_aim"], true);
+    assert_eq!(jump_pad["haptic"], "tick");
+    assert_eq!(jump_pad["secondary"], "key:45");
+    assert_eq!(jump_pad["picture"], "custom_pic");
+    assert_eq!(jump_pad["future_custom_field"], 42);
+    for id in ["pad_lb", "aim_slider", "swap"] {
+        assert!(custom.iter().any(|v| v["id"] == id), "missing {id}");
+    }
+    assert_eq!(Layout::parse(&exported, "Other"), Some(loaded));
+}
+
+#[test]
+fn unknown_newer_touch_mode_and_press_round_trip() {
+    let raw = r#"{
+      "version": 1,
+      "name": "Future",
+      "touch_mode": "future_mode",
+      "buttons": [
+        {
+          "id": "a",
+          "name": "A",
+          "type": "keyboard",
+          "keys": "A",
+          "toggle": false,
+          "press": "double_tap_future",
+          "x": 0.1,
+          "y": 0.1,
+          "width": 0.1,
+          "height": 0.06
+        }
+      ],
+      "custom_buttons": [
+        {
+          "id": "b",
+          "label": "B",
+          "binding_kind": "mouse_scroll",
+          "scroll_direction": 1,
+          "toggle": true,
+          "press": "latch_future",
+          "cx": 0.5,
+          "cy": 0.5,
+          "width_scale": 1.0,
+          "height_scale": 1.0,
+          "opacity": 80
+        }
+      ]
+    }"#;
+    let loaded = Layout::parse(raw, "Fallback").expect("unknown enums should import");
+    assert_eq!(loaded.touch_mode, None);
+    assert_eq!(loaded.buttons[0].press, Press::Hold);
+    assert_eq!(loaded.buttons[1].press, Press::Toggle);
+    let exported = loaded.encode().unwrap();
+    let out: serde_json::Value = serde_json::from_str(&exported).unwrap();
+    assert_eq!(out["touch_mode"], "future_mode");
+    assert_eq!(out["buttons"][0]["press"], "double_tap_future");
+    let custom = out["custom_buttons"].as_array().unwrap();
+    let b = custom.iter().find(|v| v["id"] == "b").unwrap();
+    assert_eq!(b["press"], "latch_future");
+    assert_eq!(Layout::parse(&exported, "Other"), Some(loaded));
+}
