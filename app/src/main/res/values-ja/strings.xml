@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">この共有フォルダーは読み取り専用です。</string>
     <string name="ws_presentation_apps">アプリ</string>
     <string name="ws_presentation_full_desktop">フルデスクトップ</string>
-    <string name="ws_presentation_unavailable">このホストはフルデスクトップ表示に対応していません。</string>
+    <string name="ws_full_screen">全画面表示</string>
+    <string name="ws_leave_full_screen">全画面表示を終了するには、%1$s。</string>
+    <string name="ws_leave_full_screen_touch">全画面表示を終了するには、%1$s。キーボードを開くには3本指でタップします。</string>
+    <string name="ws_leave_full_screen_pad">B または［戻る］を押すと全画面表示を終了します。</string>
+    <string name="ws_presentation_unavailable">このPCではデスクトップ全体を表示できません。PCのRubylightで「仕事」の設定を確認してください。</string>
     <string name="ws_presentation_hint">承認済みのアプリウィンドウとフルデスクトップを切り替えます。</string>
     <string name="ws_microphone_unavailable">この PC では音声を再生できますが、「仕事」でマイクは使えません。</string>
     <string name="ws_microphone_permission">音声を送れるように、このデバイスでマイクへのアクセスを許可してください。</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">PC でこのデバイスの「ファイルの読み取り」がオフになっています。</string>
     <string name="ws_err_files_write_denied">PC でこのデバイスの「ファイルへの書き込み」がオフになっています。</string>
     <string name="ws_err_full_desktop_controller_only">デスクトップ全体を表示できるのは操作中のデバイスだけです。</string>
-    <string name="ws_err_full_desktop_in_progress">フルデスクトップへの切り替えはすでに進行中です。</string>
-    <string name="ws_err_full_desktop_not_advertised">このホストはフルデスクトップ表示に対応していません。</string>
-    <string name="ws_err_full_desktop_refused">ホスト表示をフルデスクトップに切り替えられませんでした。</string>
+    <string name="ws_err_full_desktop_in_progress">表示の切り替えが終わるまでお待ちください。</string>
+    <string name="ws_err_full_desktop_not_advertised">このPCではデスクトップ全体を表示できません。PCのRubylightで「仕事」の設定を確認してください。</string>
+    <string name="ws_still_showing_apps">%1$sアプリを引き続き表示しています。</string>
+    <string name="ws_err_full_desktop_refused">表示を切り替えられませんでした。もう一度お試しください。</string>
     <string name="ws_err_full_desktop_viewers_confirm">デスクトップ全体を共有する前に視聴者を退出させてください。</string>
     <string name="ws_err_offer_consent_required">ファイル提供を受け入れる前に同意が必要です。</string>
     <string name="ws_err_offer_unavailable">そのファイル提供はもう利用できません。</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">「仕事」のアプリを再起動しています…</string>
     <string name="ws_msg_resumed">「仕事」を再開しました。</string>
     <string name="ws_msg_started">「仕事」を開始しました。</string>
-    <string name="ws_msg_switched_apps">アプリ表示に切り替えました。</string>
-    <string name="ws_msg_switched_desktop">フルデスクトップ表示に切り替えました。</string>
+    <string name="ws_msg_switched_apps">アプリを表示しています。</string>
+    <string name="ws_msg_switched_desktop">デスクトップ全体を表示しています。</string>
     <string name="ws_msg_switched_desktop_disconnected">視聴者を退出させ、デスクトップ全体に切り替えました。</string>
     <string name="ws_msg_transfer_resumed">転送を再開しました。</string>
     <string name="ws_msg_transfer_resuming">転送を再開しています…</string>
@@ -1009,8 +1014,8 @@
     <string name="ws_perf_telemetry_empty">この「仕事」のストリームにはまだ測定値がありません。</string>
     <string name="ws_perf_telemetry_row">仕事 · 映像レート: %1$s · ビットレート: %2$.1f Mbps · 経過: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">閲覧を許可する人を確認する前に視聴者が変わりました。</string>
-    <string name="ws_msg_switching_desktop">フルデスクトップ表示に切り替えています…</string>
-    <string name="ws_msg_switching_apps">アプリケーション表示に切り替えています…</string>
+    <string name="ws_msg_switching_desktop">デスクトップ全体に切り替えています…</string>
+    <string name="ws_msg_switching_apps">アプリに切り替えています…</string>
     <string name="ws_err_clipboard_read_denied">PC でこのデバイスの「クリップボードの読み取り」がオフになっています。</string>
     <string name="ws_err_clipboard_write_denied">PC でこのデバイスの「クリップボードへの書き込み」がオフになっています。</string>
     <string name="ws_err_notifications_denied">PC でこのデバイスの「通知を転送」がオフになっています。</string>
@@ -1043,7 +1048,7 @@
     <string name="ws_orientation_landscape_flipped">横向き（反転）</string>
     <string name="ws_orientation_portrait_flipped">縦向き（反転）</string>
     <string name="ws_orientation_unknown">不明な向き</string>
-    <string name="ws_err_presentation_rollback_failed">映像切り替え失敗後にホストをアプリ表示へ戻せませんでした。</string>
+    <string name="ws_err_presentation_rollback_failed">PCでアプリの表示に戻せませんでした。「仕事」に接続し直してください。</string>
     <string name="ws_err_attach_transport_failed">「仕事」のセッションに接続できませんでした。</string>
     <string name="ws_err_control_unavailable">この PC では現在「仕事」を操作できません。</string>
     <string name="ws_err_download_needs_session">ファイルをダウンロードするには「仕事」に接続してください。</string>
@@ -1153,7 +1158,7 @@
     <string name="ws_refused_approval_cooldown">PC でリクエストが拒否されました。60 秒待ってからもう一度リクエストしてください。</string>
     <string name="ws_refused_no_window_start">アプリがウィンドウを開かなかったため「仕事」を開始できませんでした。</string>
     <string name="ws_refused_no_window">「仕事」は実行中ですが、表示できるウィンドウがありません。</string>
-    <string name="ws_refused_desktop_unavailable">この PC ではデスクトップ全体を表示できません。</string>
+    <string name="ws_refused_desktop_unavailable">このPCではデスクトップ全体を表示できません。PCのRubylightで「仕事」の設定を確認してください。</string>
     <string name="ws_refused_viewers_changed">デスクトップ全体を共有する前に視聴者が変わりました。</string>
     <string name="ws_refused_confirm_viewers">デスクトップ全体を共有する前に、閲覧できる人を確認してください。</string>
     <string name="ws_refused_ending">PC で「仕事」からサインアウトしています。</string>

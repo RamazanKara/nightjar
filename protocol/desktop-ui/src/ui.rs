@@ -1322,6 +1322,7 @@ impl Launcher {
             Dialog::HostOptions { .. }
             | Dialog::PcSheet { .. }
             | Dialog::GameMenu { .. }
+            | Dialog::GameProfile { .. }
             | Dialog::MonitorMenu { .. }
             | Dialog::HomeView
             | Dialog::ListView { .. } => self.menu_anchor == Anchor::Center,

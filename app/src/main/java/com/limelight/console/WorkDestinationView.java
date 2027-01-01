@@ -55,7 +55,7 @@ final class WorkDestinationView {
     }
 
     private final Context context;
-    private final ScrollView viewport;
+    final WorkScreen viewport;
     private final View status;
     private final FrameLayout contentSlot;
     private final TextView titleView;
@@ -63,6 +63,7 @@ final class WorkDestinationView {
     private final View stateDot;
     private final TextView sessionStatusView;
     private final MaterialButton detailsButton;
+    private final LinearLayout headerBand;
     private final TextView workspacesTitle;
     private final TextView limitationView;
     private final TextView hostStepView;
@@ -141,7 +142,9 @@ final class WorkDestinationView {
 
         // The entire page has one scroll range. A large PC name or larger type must never
         // pin the guidance or a live panel below the visible area on a landscape phone.
-        viewport = new ScrollView(context);
+        int ring = res.getDimensionPixelSize(R.dimen.work_ring_room);
+        MaxWidthLinearLayout shell = new MaxWidthLinearLayout(context, res.getDimensionPixelSize(R.dimen.work_page_most) + 2 * ring);
+        viewport = new WorkScreen(context, area, shell, ring);
         viewport.setFocusable(false);
         viewport.setFocusableInTouchMode(false);
         viewport.setSaveEnabled(false);
@@ -151,23 +154,19 @@ final class WorkDestinationView {
         viewport.setClipToPadding(false);
         viewport.setVerticalFadingEdgeEnabled(true);
         viewport.setFadingEdgeLength(spaceL);
-        int ring = res.getDimensionPixelSize(R.dimen.work_ring_room);
         FrameLayout.LayoutParams whole = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         whole.setMargins(-ring, 0, -ring, 0);
         area.addView(viewport, whole);
 
-        MaxWidthLinearLayout shell = new MaxWidthLinearLayout(context, res.getDimensionPixelSize(R.dimen.work_page_most) + 2 * ring);
         shell.setPadding(ring, metrics.px(metrics.large ? 32 : metrics.phone() ? 20 : 8), ring, 0);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setClipChildren(false);
         shell.setClipToPadding(false);
         shell.setSaveEnabled(false);
         shell.setSaveFromParentEnabled(false);
-        viewport.addView(shell, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START));
 
-        LinearLayout headerBand = new LinearLayout(context);
+        headerBand = new LinearLayout(context);
         headerBand.setOrientation(LinearLayout.HORIZONTAL);
         headerBand.setClipChildren(false);
         headerBand.setClipToPadding(false);
@@ -220,18 +219,11 @@ final class WorkDestinationView {
         identity.addView(factsLine, below(metrics.px(metrics.factsTop)));
 
         // The PC's own menu, where a PC's card has it.
-        detailsButton = button(R.layout.work_button, "", R.drawable.ic_glass_more);
-        detailsButton.setText(null);
-        detailsButton.setIconPadding(0);
-        detailsButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
-        int inset = (res.getDimensionPixelSize(R.dimen.touch_target) - detailsButton.getIconSize()) / 2;
-        detailsButton.setPadding(inset, 0, inset, 0);
+        detailsButton = iconButton(R.drawable.ic_glass_more);
         detailsButton.setOnClickListener(v -> callbacks.onDetails());
         detailsButton.setVisibility(View.GONE);
-        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        detailsParams.setMarginStart(spaceM);
-        headerBand.addView(detailsButton, detailsParams);
+        headerBand.addView(detailsButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         contentSlot = new FrameLayout(context);
         contentSlot.setClipChildren(false);
@@ -333,6 +325,8 @@ final class WorkDestinationView {
             ((ViewGroup) attachedPanel.getParent()).removeView(attachedPanel);
         }
         if (boundSubViews != null) boundSubViews.dispose();
+        placeMenu(false);
+        viewport.unbind();
         if (boundRoot != null) contentSlot.removeView(boundRoot);
         hostState = state;
         boundController = null;
@@ -394,7 +388,7 @@ final class WorkDestinationView {
                 dispatchAgentAction(NativeWorkstationAgent.Action.PAUSE);
             }
         });
-        // The session's actions stand under the PC's name whatever section is open, so the bar leaves them out.
+        // The page keeps the session actions beside the picture, whatever section is open.
         toolbar.setActionsInHead();
         WorkSubViews subViews = new WorkSubViews(context, state);
         subViews.setAppOpener(appId -> {
@@ -403,21 +397,22 @@ final class WorkDestinationView {
             if (controller != null) controller.openApp(appId);
             else state.launchApp(appId);
         });
-        root.addView(subViews.overviewView().releaseActions(), below(0));
-        root.addView(toolbar, below(spaceL));
+        WorkSurfaceHost surfaceHost = new WorkSurfaceHost(context);
+        surfaceHost.setBlanked(true);
+        LinearLayout.LayoutParams surfaceParams = below(0);
+        surfaceParams.gravity = Gravity.CENTER_HORIZONTAL;
+        View actions = subViews.overviewView().releaseActions();
+        View buttons = (View) subViews.overviewView().primaryButton().getParent();
+        root.addView(viewport.bind(surfaceHost, iconButton(R.drawable.ic_full_screen), headerBand,
+                contentSlot, toolbar, buttons), surfaceParams);
+        root.addView(toolbar, below(spaceM));
+        root.addView(actions, below(spaceM));
 
         LinearLayout agentBanner = createAgentSupervisionBanner();
         root.addView(agentBanner, below(spaceM));
 
         WorkWindowSwitcher switcher = new WorkWindowSwitcher(context, state);
         root.addView(switcher, below(spaceM));
-
-        WorkSurfaceHost surfaceHost = new WorkSurfaceHost(context);
-        surfaceHost.setBlanked(true);
-        surfaceHost.setVisibility(state.hasAttachment() ? View.VISIBLE : View.GONE);
-        LinearLayout.LayoutParams surfaceParams = below(spaceM);
-        surfaceParams.height = context.getResources().getDimensionPixelSize(R.dimen.work_surface_height);
-        root.addView(surfaceHost, surfaceParams);
         root.addView(subViews, below(spaceXl));
 
         boundRoot = root;
@@ -662,16 +657,30 @@ final class WorkDestinationView {
         boundAgentBanner.setVisibility(View.VISIBLE);
     }
 
+    private void placeMenu(boolean inRow) {
+        if (boundToolbar == null || inRow == (detailsButton.getParent() != headerBand)) return;
+        if (inRow) {
+            headerBand.removeView(detailsButton);
+            boundToolbar.setPageMenu(detailsButton);
+        } else {
+            boundToolbar.setPageMenu(null);
+            headerBand.addView(detailsButton);
+        }
+        updateFocusLinks();
+    }
+
     private void renderBoundChrome() {
         if (hostState == null) return;
         if (boundToolbar != null) {
+            placeMenu(hostState.hasAttachment());
             boundToolbar.render();
             boundToolbar.setVisibility(boundToolbar.isNeeded() ? View.VISIBLE : View.GONE);
         }
         updateAgentBanner();
         if (boundSwitcher != null) boundSwitcher.render();
         if (boundSurfaceHost != null) {
-            boundSurfaceHost.setVisibility(hostState.hasAttachment() ? View.VISIBLE : View.GONE);
+            viewport.showPicture(hostState.hasAttachment(), hostState.grants().control
+                    && hostState.presentationKind() == WorkHostState.PresentationKind.FULL_DESKTOP);
         }
         updateSession();
     }
@@ -727,6 +736,7 @@ final class WorkDestinationView {
     }
 
     void clear() {
+        viewport.leave();
         viewport.scrollTo(0, 0);
         titleView.setText("");
         hostStepView.setText("");
@@ -745,6 +755,7 @@ final class WorkDestinationView {
 
     @Nullable
     View firstFocusable() {
+        if (hostState != null && hostState.hasAttachment()) return viewport.expandButton();
         if (detailsButton.getVisibility() == View.VISIBLE && detailsButton.isFocusable()) {
             return detailsButton;
         }
@@ -768,7 +779,16 @@ final class WorkDestinationView {
         return null;
     }
 
+    boolean menuInHeader() {
+        return detailsButton.getParent() == headerBand;
+    }
+
     private void updateFocusLinks() {
+        if (!menuInHeader()) {
+            detailsButton.setNextFocusUpId(viewport.expandButton().getId());
+            detailsButton.setNextFocusDownId(View.NO_ID);
+            return;
+        }
         int downId = View.NO_ID;
         if (hostState != null) {
             View first = firstContentControl();
@@ -833,6 +853,17 @@ final class WorkDestinationView {
     }
 
     /** The app's own button, reached by a remote and never focused by a touch. */
+    private MaterialButton iconButton(int icon) {
+        MaterialButton button = button(R.layout.work_button, "", icon);
+        button.setText(null);
+        button.setIconPadding(0);
+        button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        int touch = context.getResources().getDimensionPixelSize(R.dimen.touch_target);
+        int inset = (touch - button.getIconSize()) / 2;
+        button.setPadding(inset, 0, inset, 0);
+        return button;
+    }
+
     private MaterialButton button(int layout, CharSequence label, int icon) {
         MaterialButton button = (MaterialButton) LayoutInflater.from(context).inflate(layout, null);
         button.setId(View.generateViewId());

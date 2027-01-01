@@ -55,9 +55,10 @@ public final class WorkInputRouter {
         }
     }
 
-    /** Notified when the local release chord or focus loss releases input. */
+    /** Reports local release and an explicit request to resume input. */
     public interface Listener {
         void onLocalInputReleased();
+        default void requestLocalInput() { }
     }
 
     private final WorkSessionBridge bridge;
@@ -87,6 +88,7 @@ public final class WorkInputRouter {
     private int trackedMeta;
     private boolean inputReleased;
     private boolean releaseChordLatched;
+    private boolean takeInputOnKeyUp;
 
     public WorkInputRouter(@NonNull WorkSessionBridge bridge, @Nullable Listener listener) {
         if (bridge == null) throw new IllegalArgumentException("bridge");
@@ -418,12 +420,7 @@ public final class WorkInputRouter {
     void setTouchSlop(int pixels) { slop = pixels; }
 
     private void cancelDesktopTouch() {
-        if (fingerDown && touchActive) {
-            sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
-            touchActive = false;
-        }
-        fingerDown = false;
-        twoFingers = false;
+        if (fingerDown) cancelTouch();
     }
 
     /** Delay the first press until we know whether this is a click, a drag or scrolling. */
@@ -496,6 +493,14 @@ public final class WorkInputRouter {
         }
     }
 
+    /** The gesture now belongs to the local keyboard or zoom. Leave the other devices alone. */
+    void cancelTouch() {
+        if (touchActive && !inputReleased) {
+            sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
+        }
+        touchActive = fingerDown = twoFingers = false;
+    }
+
     /** Maps a finger touch on the mapped surface to a pointer event. */
     public boolean handleTouch(@NonNull MotionEvent event) {
         if (event.getPointerCount() < 1) return false;
@@ -514,10 +519,7 @@ public final class WorkInputRouter {
             return true;
         }
         if (masked == MotionEvent.ACTION_CANCEL) {
-            if (touchActive && !inputReleased) {
-                sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
-            }
-            touchActive = false;
+            cancelTouch();
             return true;
         }
         if (inputReleased) return true;
@@ -733,18 +735,18 @@ public final class WorkInputRouter {
      */
     public boolean handleKeyEvent(@NonNull KeyEvent event, boolean focused) {
         int physical = event.getMetaState() | trackedMeta | (rightAltHeld ? KeyEvent.META_ALT_ON : 0);
-        if (isReleaseChord(event.getKeyCode(), physical)) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (isReleaseChord(event.getKeyCode(), physical)
+                || releaseChordLatched && event.getKeyCode() == KeyEvent.KEYCODE_R) {
+            // Release immediately. Take input back only after R is up, so repeats and the
+            // release of R stay local even when the modifiers were lifted first.
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !releaseChordLatched) {
                 releaseChordLatched = true;
-                releaseAll();
+                takeInputOnKeyUp = inputReleased && focused;
+                if (!inputReleased) releaseAll();
             } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                boolean take = releaseChordLatched && takeInputOnKeyUp && focused && !event.isCanceled();
                 releaseChordLatched = false;
-            }
-            return true;
-        }
-        if (releaseChordLatched && event.getKeyCode() == KeyEvent.KEYCODE_R) {
-            if (event.getAction() == KeyEvent.ACTION_UP) {
-                releaseChordLatched = false;
+                if (take && listener != null) listener.requestLocalInput();
             }
             return true;
         }
@@ -864,6 +866,7 @@ public final class WorkInputRouter {
 
     /** Clears held keys and modifiers and releases remote input when focus leaves the window. */
     public void onFocusLost() {
+        releaseChordLatched = false;
         releaseAll();
     }
 

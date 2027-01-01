@@ -225,6 +225,7 @@ public final class HomeDestinations {
     }
 
     public void pause() {
+        if (workPage != null) workPage.viewport.leave();
         listening = false;
         KnownCapabilities.removeObserver(observer);
         WorkFilePickerFragment picker = WorkFilePickerFragment.find(activity);
@@ -637,7 +638,8 @@ public final class HomeDestinations {
 
     /** Work fills the page between the frame's bars, inside these margins. */
     public void place(int left, int top, int right, int bottom) {
-        area.setPadding(left, top, right, bottom);
+        if (workPage == null) area.setPadding(left, top, right, bottom);
+        else workPage.viewport.place(left, top, right, bottom);
     }
 
     /** Forwards runtime permission results (such as Work microphone access) to the active Work sub-views. */
@@ -649,12 +651,16 @@ public final class HomeDestinations {
                 && subViews.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    boolean workFullScreen() {
+        return showingWork && workPage != null && workPage.viewport.full();
+    }
+
     public boolean downFromHeader(KeyEvent event, View header) {
         if (!showingWork || event.getAction() != KeyEvent.ACTION_DOWN || event.getKeyCode() != KeyEvent.KEYCODE_DPAD_DOWN) {
             return false;
         }
         return ShellFocus.downFromTopRow(event, header, workView().firstFocusable(), area)
-                || workView().detailsButton().hasFocus()
+                || workView().menuInHeader() && workView().detailsButton().hasFocus()
                 && ShellFocus.downFromTopRow(event, workView().detailsButton(), workView().firstContentControl());
     }
 }

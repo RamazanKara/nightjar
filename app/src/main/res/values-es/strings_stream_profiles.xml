@@ -129,4 +129,5 @@
     <string name="profiles_external">Perfil para pantalla externa (HDMI)</string>
     <string name="profiles_external_summary">Los nuevos streams usan este perfil mientras la pantalla esté conectada. Al desconectarla, vuelves al perfil anterior.</string>
     <string name="profiles_row_uses">El perfil %1$s usa %2$s en su lugar. Cámbialo en Perfiles.</string>
+    <string name="profiles_manage">Gestionar perfiles</string>
 </resources>

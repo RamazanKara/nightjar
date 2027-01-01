@@ -29,6 +29,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * The PC selector on Home and All games names a responding PC when possible.
@@ -140,11 +141,11 @@ final class HostCapsule {
     }
 
     /** Opens the existing options sheet for {@code uuid} without starting or resuming any game. */
-    void showOptionsFor(String uuid) {
+    void showOptionsFor(String uuid, Consumer<ActionSheet> workActions) {
         if (uuid == null || uuid.isEmpty()) return;
         for (HomeModel.HostCard card : screen.model().hosts) {
             if (uuid.equals(card.uuid)) {
-                showOptions(card);
+                showOptions(card, workActions);
                 return;
             }
         }
@@ -152,7 +153,7 @@ final class HostCapsule {
         if (details != null) {
             boolean online = details.state == ComputerDetails.State.ONLINE;
             showOptions(new HomeModel.HostCard(details.uuid, details.displayName(),
-                    online ? HomeModel.HostLine.GAMES : HomeModel.HostLine.OFFLINE, 0, online));
+                    online ? HomeModel.HostLine.GAMES : HomeModel.HostLine.OFFLINE, 0, online), workActions);
         }
     }
 
@@ -206,12 +207,19 @@ final class HostCapsule {
 
     /** The PC's options, the same list as on the PCs page (only for PCs this device is paired with). */
     void showOptions(HomeModel.HostCard card) {
+        showOptions(card, null);
+    }
+
+    private void showOptions(HomeModel.HostCard card, Consumer<ActionSheet> workActions) {
         ComputerDetails details = screen.host(card.uuid);
         if (menu != null || details == null) return;
         ActionSheet options = HostMenu.build(activity, details, PcGridAdapter.rowState(details, false),
                 runningGameOf(screen.model(), card.uuid), GameAction.pcOptions(activity, () -> screen.host(card.uuid),
                         () -> runningApp(screen.model(), card.uuid), screen::binder, LaunchSource.CONSOLE_RESUME,
-                        action -> onAction(details, action)), sheet -> addHostFilter(sheet, card.uuid));
+                        action -> onAction(details, action)), sheet -> {
+                            if (workActions != null) workActions.accept(sheet);
+                            addHostFilter(sheet, card.uuid);
+                        });
         menu = options;
         options.setOnDismissListener(dialog -> {
             if (menu == options) menu = null;

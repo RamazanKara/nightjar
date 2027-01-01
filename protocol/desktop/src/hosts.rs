@@ -1008,6 +1008,9 @@ impl Hosts {
             now.app_settings.entry(key).or_insert(settings);
         }
         now.merge_controller_maps(before.controller_maps);
+        for (key, profile) in before.app_profiles {
+            now.app_profiles.entry(key).or_insert(profile);
+        }
         now.quit_on_leave.extend(before.quit_on_leave);
         if now.own_wake_macs.is_empty() {
             now.own_wake_macs = before.own_wake_macs;

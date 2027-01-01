@@ -127,4 +127,5 @@
     <string name="profiles_external">外接显示器配置文件 (HDMI)</string>
     <string name="profiles_external_summary">连接外接显示器后，新开启的串流将使用此配置文件。断开连接后将恢复之前的配置文件。</string>
     <string name="profiles_row_uses">配置 %1$s 改用 %2$s。可在“配置”中更改。</string>
+    <string name="profiles_manage">管理配置</string>
 </resources>

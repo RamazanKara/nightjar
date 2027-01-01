@@ -683,6 +683,52 @@ public class JniWorkSessionBridgeTest {
         assertNull(bridge.pollWebAuthn());
     }
 
+    @Test public void workspaceVideoTracksRegistrationEvenWhenDiscoveryOfferedTheCatalog() throws Exception {
+        RecordingNative nativeBridge = new RecordingNative();
+        nativeBridge.openReply = nativeBridge.openReply.replace("\"workspace_handle\":22", "\"workspace_handle\":0");
+        JniWorkSessionBridge bridge = new JniWorkSessionBridge(endpoint(), true, nativeBridge);
+        assertTrue(bridge.attach(ticket(), new byte[]{1}));
+        assertEquals(0, bridge.workspaceHandle());
+        assertFalse(bridge.usesWorkspaceVideo());
+        bridge.pollTransportEvent();
+        assertTrue(bridge.usesWorkspaceVideo());
+        bridge.detach();
+        assertFalse(bridge.usesWorkspaceVideo());
+    }
+
+    @Test public void automaticKeyframeNegotiationAlsoOccupiesTheChannel() throws Exception {
+        RecordingNative nativeBridge = new RecordingNative();
+        JniWorkSessionBridge bridge = new JniWorkSessionBridge(endpoint(), true, nativeBridge);
+        assertTrue(bridge.attach(ticket(), new byte[]{1}));
+        nativeBridge.pollReply = "{\"ok\":{\"event\":\"none\",\"negotiation_pending\":true}}";
+        bridge.pollTransportEvent();
+        assertTrue(bridge.isNegotiationInFlight());
+        nativeBridge.pollReply = "{\"ok\":{\"event\":\"video_bound\",\"service\":\"video\",\"negotiation_pending\":false}}";
+        bridge.pollTransportEvent();
+        assertFalse(bridge.isNegotiationInFlight());
+    }
+
+    @Test public void nativeBusyLeavesTheSwitchFreeToRetryWithItsOwnRequest() throws Exception {
+        RecordingNative nativeBridge = new RecordingNative();
+        JniWorkSessionBridge bridge = new JniWorkSessionBridge(endpoint(), true, nativeBridge);
+        assertTrue(bridge.attach(ticket(), new byte[]{1}));
+        nativeBridge.controlReply = "{\"error\":\"negotiation_pending\"}";
+        assertEquals(WorkSessionBridge.ChannelResult.BUSY, bridge.beginPresentationVideo(false, 40));
+        assertFalse(bridge.isNegotiationInFlight());
+        nativeBridge.controlReply = "{\"ok\":{\"pending_video\":true}}";
+        assertEquals(WorkSessionBridge.ChannelResult.STARTED, bridge.beginPresentationVideo(false, 41));
+        assertEquals(41, Json.parseObject(nativeBridge.controlJson).getLong("presentation_request"));
+        assertTrue(bridge.isNegotiationInFlight());
+        nativeBridge.pollReply = "{\"ok\":{\"event\":\"video_bound\",\"service\":\"video\","
+                + "\"presentation_request\":41,\"negotiation_pending\":false}}";
+        bridge.pollTransportEvent();
+        assertEquals(41, bridge.lastPresentationRequest());
+        assertFalse(bridge.isNegotiationInFlight());
+        nativeBridge.pollReply = "{\"ok\":{\"event\":\"video_bound\",\"service\":\"video\"}}";
+        bridge.pollTransportEvent();
+        assertEquals(0, bridge.lastPresentationRequest());
+    }
+
     @Test public void attachOpensWithEndpointAndTicketAndExposesWorkspaceHandle() throws Exception {
         RecordingNative nativeBridge = new RecordingNative();
         JniWorkSessionBridge bridge = new JniWorkSessionBridge(endpoint(), true, nativeBridge);

@@ -184,9 +184,7 @@ public final class WorkOverviewView extends LinearLayout {
         controllerView.setText(controller == null
                 ? context.getString(R.string.ws_overview_controller_none)
                 : context.getString(R.string.ws_overview_controller_format,
-                        controller.device.isEmpty()
-                                ? context.getString(R.string.ws_overview_unknown_device)
-                                : controller.device));
+                        WorkViewersView.memberLabel(context, controller)));
         String viewersValue;
         if (state.viewers().isEmpty()) {
             viewersValue = context.getString(R.string.ws_overview_none);
@@ -195,9 +193,7 @@ public final class WorkOverviewView extends LinearLayout {
             for (int i = 0; i < state.viewers().size(); i++) {
                 if (i > 0) viewerList.append(", ");
                 WorkHostState.Member viewer = state.viewers().get(i);
-                viewerList.append(viewer.device.isEmpty()
-                        ? context.getString(R.string.ws_overview_unknown_device)
-                        : viewer.device);
+                viewerList.append(WorkViewersView.memberLabel(context, viewer));
             }
             viewersValue = viewerList.toString();
         }

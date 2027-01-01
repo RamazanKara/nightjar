@@ -40,6 +40,8 @@ final class HomeStage {
     private final Function<String, ComputerDetails> hosts;
     private final StagePicture picture;
     private final MaterialButton more;
+    private final MaterialButton profile;
+    private final GameProfilePicker picker;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, List<String>> genres = new HashMap<>();
     private final Map<String, String> summaries = new HashMap<>();
@@ -57,6 +59,14 @@ final class HomeStage {
         this.hosts = hosts;
         picture = new StagePicture(view, covers, hosts);
         picture.setArtwork(AppTheme.isHomeArtworkEnabled(context));
+        picker = new GameProfilePicker(context);
+        profile = view.plugin != null && view.plugin.foot
+                ? view.addAction(R.id.hero_profile, R.drawable.ic_glass_down, null, null) : null;
+        if (profile != null) {
+            profile.setVisibility(View.GONE);
+            profile.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            profile.setOnFocusChangeListener((v, focused) -> listener.onHeroFocus(focused ? profile.getText() : null));
+        }
         more = view.addAction(R.id.hero_more, R.drawable.ic_glass_more, null, context.getString(R.string.console_hint_options));
         more.setOnClickListener(v -> openMenu());
         View.OnKeyListener menu = (v, keyCode, event) -> {
@@ -96,13 +106,34 @@ final class HomeStage {
         ComputerDetails pc = hosts.apply(card.hostUuid);
         HomeHero.bindAction(view.play(), listener, card, pc, OfflineLook.allAway(card.hostUuids, hosts));
         if (view.play().isFocused()) listener.onHeroFocus(view.play().getText());
+        if (profile != null) bindProfile(card);
         more.setVisibility(card.notAdded() ? View.GONE : View.VISIBLE);
         more.setContentDescription(context.getString(R.string.library_more_for, card.title));
         if (settled) picture.show(StagePicture.Subject.of(card), animate);
         loadGenres(card);
     }
 
+    private void bindProfile(HomeModel.GameCard card) {
+        boolean visible = !card.notAdded() && !HomeHero.needsPc(card)
+                && picker.bind(card.hostUuid, card.source, card.source == null ? null : card.source.stableId(), card.appId, card.title);
+        profile.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) {
+            picker.clear();
+            view.play().setNextFocusRightId(View.NO_ID);
+            return;
+        }
+        view.setActionWord(profile, picker.name, picker.description());
+        profile.setOnClickListener(v -> picker.show(() -> bindProfile(game), () -> {
+            if (!destroyed && view.isShown() && !view.isInTouchMode()) view.play().requestFocus();
+        }));
+    }
+
     void show(HomeModel.HostCard card, boolean animate) {
+        if (profile != null) {
+            profile.setVisibility(View.GONE);
+            view.play().setNextFocusRightId(View.NO_ID);
+        }
+        picker.clear();
         game = null;
         host = card;
         updateVisibility();
@@ -128,6 +159,7 @@ final class HomeStage {
 
     /** Nothing to show: a TV's stage leaves the page to what says why. */
     void clear() {
+        picker.clear();
         game = null;
         host = null;
         picture.clear(false);
@@ -261,6 +293,7 @@ final class HomeStage {
 
     void destroy() {
         destroyed = true;
+        picker.clear();
         picture.destroy();
         main.removeCallbacksAndMessages(null);
         if (factsReader != null) factsReader.shutdownNow();

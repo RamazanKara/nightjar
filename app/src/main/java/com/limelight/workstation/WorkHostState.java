@@ -209,7 +209,10 @@ public final class WorkHostState {
         public final long sinceUnixMs;
         public final long visit;
 
-        Member(String role, String device, long sinceUnixMs, long visit) {
+        public final boolean away;
+
+        Member(String role, String device, long sinceUnixMs, long visit, boolean away) {
+            this.away = away;
             this.role = role == null ? "unknown" : role;
             this.device = device == null ? "" : device;
             this.sinceUnixMs = sinceUnixMs;
@@ -806,6 +809,7 @@ public final class WorkHostState {
     private boolean lossOpen;
     @Nullable private AttachmentIdentity continuedAttachmentIdentity;
     @Nullable private NativeWorkstation.Refused lastRefusal;
+    private boolean refusedPresentation;
     @Nullable private String lastMessage;
     @Nullable private String lastError;
     private long requestId;
@@ -1042,6 +1046,7 @@ public final class WorkHostState {
     public boolean hasAttachment() { return attachmentToken != null && !attachmentToken.isEmpty(); }
     @Nullable public NativeWorkstation.AttachmentTicket lastTicket() { return lastTicket; }
     @Nullable public NativeWorkstation.Refused lastRefusal() { return lastRefusal; }
+    boolean refusedPresentation() { return lastRefusal != null && refusedPresentation; }
     @Nullable public String lastMessage() { return lastMessage; }
     @Nullable public String lastError() { return lastError; }
 
@@ -1651,7 +1656,7 @@ public final class WorkHostState {
                 pendingPresentation = null;
                 revokeAttachment();
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return false;
             }
         }
@@ -1716,7 +1721,7 @@ public final class WorkHostState {
     private boolean canEnterFullDesktop() {
         if (!capabilities.desktopPresentation) {
             failLocal("presentation", text("ws_err_full_desktop_not_advertised",
-                    "This host does not advertise full desktop presentation."));
+                    "This PC can’t show the full desktop. Check Work in Rubylight on the PC."));
             return false;
         }
         if (!grants.control || "viewer".equals(role)) {
@@ -1792,7 +1797,7 @@ public final class WorkHostState {
         for (Long visit : viewerVisitIds) {
             if (visit == null || visit.longValue() == 0L || !unique.add(visit)) {
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return;
             }
         }
@@ -1817,6 +1822,10 @@ public final class WorkHostState {
                 expectedIdentity != null ? expectedIdentity : currentIdentity);
     }
 
+    private String stillShowingApps(String reason) {
+        return text("ws_still_showing_apps", "%1$s Still showing apps.", reason);
+    }
+
     private void switchPresentation(@NonNull PresentationKind target,
                                     boolean disconnectViewers,
                                     @NonNull List<Long> reauthorizeViewers,
@@ -1833,7 +1842,7 @@ public final class WorkHostState {
         }
         if (fullDesktopTransitionInFlight || pendingPresentation != null) {
             failLocal("presentation", text("ws_err_full_desktop_in_progress",
-                    "Full desktop transition is already in progress."));
+                    "Wait for the current switch to finish."));
             return;
         }
         final AttachmentIdentity bound = currentIdentity;
@@ -1858,7 +1867,9 @@ public final class WorkHostState {
                 fullDesktopTransitionInFlight = false;
                 pendingPresentation = null;
                 lastRefusal = reply.refused;
-                lastError = said(reply.refused);
+                refusedPresentation = true;
+                lastError = target == PresentationKind.FULL_DESKTOP
+                        ? stillShowingApps(said(reply.refused)) : said(reply.refused);
                 lastMessage = null;
                 if (target == PresentationKind.FULL_DESKTOP) {
                     presentationKind = PresentationKind.APPS;
@@ -1879,7 +1890,7 @@ public final class WorkHostState {
                     presentationKind = PresentationKind.APPS;
                 }
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return;
             }
             String confirmedScope = reply.ticket.scope;
@@ -1893,7 +1904,7 @@ public final class WorkHostState {
                     presentationKind = PresentationKind.APPS;
                 }
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return;
             }
             if (target == PresentationKind.FULL_DESKTOP
@@ -1903,7 +1914,7 @@ public final class WorkHostState {
                 pendingPresentation = null;
                 presentationKind = PresentationKind.APPS;
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return;
             }
             NativeWorkstation.AttachmentTicket previousTicket = lastTicket;
@@ -1915,7 +1926,7 @@ public final class WorkHostState {
                     presentationKind = PresentationKind.APPS;
                 }
                 failLocal("presentation", text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop."));
+                        "Couldn’t switch views. Try again."));
                 return;
             }
             if (!applyConfirmedPresentationTicket(previousTicket, reply.ticket, bound, request)) {
@@ -1947,14 +1958,14 @@ public final class WorkHostState {
                 // Keep presentationKind unchanged until the matching verified RWBN video reply arrives.
                 lastMessage = target == PresentationKind.FULL_DESKTOP
                         ? text("ws_msg_switching_desktop",
-                                "Switching to full desktop presentation…")
+                                "Switching to the full desktop…")
                         : text("ws_msg_switching_apps",
-                                "Switching to applications presentation…");
+                                "Switching to apps…");
                 notifyChanged();
             } else {
                 pendingPresentation = null;
                 String failure = text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop.");
+                        "Couldn’t switch views. Try again.");
                 if (target == PresentationKind.FULL_DESKTOP) {
                     reconcileHostScopeToApps(updatedIdentity, failure);
                 } else {
@@ -1992,7 +2003,7 @@ public final class WorkHostState {
         pendingPresentation = null;
         String failure = (message == null || message.isEmpty())
                 ? text("ws_err_full_desktop_refused",
-                        "Host presentation could not switch to full desktop.")
+                        "Couldn’t switch views. Try again.")
                 : message;
         if (pending.target == PresentationKind.FULL_DESKTOP) {
             reconcileHostScopeToApps(identity, failure);
@@ -2014,10 +2025,10 @@ public final class WorkHostState {
                     ? text("ws_msg_switched_desktop_disconnected",
                             "Removed viewers and switched to the full desktop.")
                     : text("ws_msg_switched_desktop",
-                            "Switched to full desktop presentation.");
+                            "Showing the full desktop.");
         } else {
             lastMessage = text("ws_msg_switched_apps",
-                    "Switched to applications presentation.");
+                    "Showing apps.");
         }
         notifyChanged();
     }
@@ -2146,7 +2157,7 @@ public final class WorkHostState {
                 }
                 if (rollbackApplied) {
                     presentationKind = PresentationKind.APPS;
-                    failLocal("presentation", failureMessage);
+                    failLocal("presentation", stillShowingApps(failureMessage));
                 } else {
                     // Rollback did not confirm Apps on the host: stay honest about Desktop scope
                     // and never overwrite the active attachment generation.
@@ -2157,7 +2168,7 @@ public final class WorkHostState {
                             && !finalReply.refused.message.isEmpty()
                             ? said(finalReply.refused)
                             : text("ws_err_presentation_rollback_failed",
-                                    "Could not revert the host back to applications after video switch failed.");
+                                    "The PC couldn’t switch back to apps. Reconnect to Work.");
                     failLocal("presentation", failureMessage + " " + rollbackDetail);
                 }
             });
@@ -2205,6 +2216,7 @@ public final class WorkHostState {
 
     public void takeLocalInput() {
         inputReleased = false;
+        if (Objects.equals(lastMessage, text("ws_msg_input_released", "Local input released."))) lastMessage = null;
         notifyChanged();
     }
 
@@ -3662,17 +3674,33 @@ public final class WorkHostState {
      */
     public void matchScreenOf(@NonNull Context context, boolean chosen) {
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int width = metrics.widthPixels, height = metrics.heightPixels;
         int refreshMillihz = 60000;
         DisplayManager manager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         android.view.Display screen = manager == null ? null
                 : manager.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        if (context instanceof android.app.Activity activity) {
+            // The whole current window, including the space the system bars give back.
+            // A Chromebook window or one side of split screen can be smaller than the display.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Rect bounds = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
+                width = bounds.width();
+                height = bounds.height();
+                screen = activity.getDisplay();
+            } else if (!activity.isInMultiWindowMode()) {
+                screen = activity.getWindowManager().getDefaultDisplay();
+                android.graphics.Point real = new android.graphics.Point();
+                screen.getRealSize(real);
+                width = real.x;
+                height = real.y;
+            }
+        }
         if (screen != null) {
             float refresh = screen.getRefreshRate();
             if (refresh > 0.5f && refresh < 1000f) refreshMillihz = Math.round(refresh * 1000f);
         }
         // The PC takes even widths only.
-        matchClientDisplay(Math.max(1, metrics.widthPixels) & ~1,
-                Math.max(1, metrics.heightPixels), refreshMillihz, false, chosen);
+        matchClientDisplay(Math.max(1, width) & ~1, Math.max(1, height), refreshMillihz, false, chosen);
     }
 
     public void matchClientDisplay(int width, int height, int refreshMillihz, boolean hdr) {
@@ -4147,11 +4175,14 @@ public final class WorkHostState {
 
     /**
      * The PC writes a refusal in English. The code beside it names the app's own words; an older
-     * PC sends none, and two of its sentences are known.
+     * PC sends none, so match its known sentences.
      */
     @Nullable
     private String said(@NonNull NativeWorkstation.Refused refused) {
         String code = refused.code;
+        if (code.isEmpty() && "Full desktop presentation is not available on this host.".equals(refused.message)) {
+            code = "desktop_unavailable";
+        }
         if (code.isEmpty() && NO_WINDOW_AT_START.equals(refused.message)) code = "no_window_start";
         if (code.isEmpty() && NO_WINDOW_RIGHT_NOW.equals(refused.message)) code = "no_window";
         return code.isEmpty() ? refused.message : text("ws_refused_" + code, refused.message);
@@ -4329,6 +4360,7 @@ public final class WorkHostState {
         } else if (reply.isRefused()) {
             if ("end".equals(action)) ending = false;
             lastRefusal = reply.refused;
+            refusedPresentation = false;
             lastError = said(reply.refused);
             lastMessage = null;
         }
@@ -4378,7 +4410,7 @@ public final class WorkHostState {
                 }
             }
             nextViewers.add(visit == member.visit ? member
-                    : new Member(member.role, member.device, member.sinceUnixMs, visit));
+                    : new Member(member.role, member.device, member.sinceUnixMs, visit, member.away));
         }
         viewers = Collections.unmodifiableList(nextViewers);
         Json.Obj caller = json.optObject("caller");
@@ -4521,7 +4553,7 @@ public final class WorkHostState {
         if (json == null) return null;
         return new Member(json.optString("role", "unknown"),
                 boundedText(json.optString("device", ""), MAX_DISPLAY_NAME_LENGTH),
-                json.optLong("since_unix_ms", 0), visit);
+                json.optLong("since_unix_ms", 0), visit, json.optBoolean("away", false));
     }
 
     private static long readVisit(@Nullable Json.Obj json) {
@@ -4546,7 +4578,7 @@ public final class WorkHostState {
                 String device = strictString(item, "device");
                 next.add(new Member(role == null ? "viewer" : role,
                         device == null ? "" : boundedText(device, MAX_DISPLAY_NAME_LENGTH),
-                        item.optLong("since_unix_ms", 0), visit));
+                        item.optLong("since_unix_ms", 0), visit, item.optBoolean("away", false)));
             } catch (RuntimeException malformed) {
                 // A malformed row never blocks the rest of the bounded snapshot.
             }

@@ -12,6 +12,4 @@
     <dimen name="work_column">340dp</dimen>
     <!-- Room for the focus ring inside what scrolls sideways. -->
     <dimen name="work_ring_room">8dp</dimen>
-    <!-- The live picture of the session on the page. -->
-    <dimen name="work_surface_height">220dp</dimen>
 </resources>

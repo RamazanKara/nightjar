@@ -44,21 +44,34 @@ pub(super) fn start_settings(
     pc: &HostRecord,
     uuid: &str,
     id: i32,
+    title: &str,
 ) -> Settings {
     let network = launcher.network.kind(&launcher.profiles.home_wifi);
-    let settings = pc.settings(&launcher.profiles.settings(&launcher.settings, network));
+    let profile = launcher
+        .profiles
+        .for_game(pc.app_profile(uuid, id, title), None, network);
+    let base = profile.map(|p| p.apply(&launcher.settings));
+    let settings = pc.settings(base.as_ref().unwrap_or(&launcher.settings));
     pc.app_settings(uuid, id)
         .map_or_else(|| settings.clone(), |own| own.apply(&settings))
 }
 
 /// What a player whose controller does nothing is told when Controllers is Off for the stream, by
 /// the layer that holds the choice, as the desktop says it.
-fn controllers_off(launcher: &Launcher, pc: &HostRecord, uuid: &str, id: i32) -> Option<String> {
-    let settings = start_settings(launcher, pc, uuid, id);
+fn controllers_off(
+    launcher: &Launcher,
+    pc: &HostRecord,
+    uuid: &str,
+    id: i32,
+    title: &str,
+) -> Option<String> {
+    let settings = start_settings(launcher, pc, uuid, id, title);
     let network = launcher.network.kind(&launcher.profiles.home_wifi);
     let from = ControllersFrom::of_layers(
         !settings.controllers,
-        launcher.profiles.profile(network),
+        launcher
+            .profiles
+            .for_game(pc.app_profile(uuid, id, title), None, network),
         pc.settings.as_ref(),
         pc.app_settings(uuid, id),
         false,
@@ -620,6 +633,8 @@ impl<'a> App<'a> {
             }
             Command::SaveHostSettings(_)
             | Command::SaveAppSettings(_)
+            | Command::RenameGameProfile { .. }
+            | Command::SetGameProfile { .. }
             | Command::SetQuitOnLeave { .. }
             | Command::WakeAddresses { .. } => {
                 self.apply_record_command(command);
@@ -947,6 +962,23 @@ impl<'a> App<'a> {
                     h.record.save_game_maps(&app.uuid, app.id, maps);
                 }
             }
+            Command::RenameGameProfile { id, old, name } => {
+                for h in &mut self.model.list {
+                    h.record.rename_app_profile(id, &old, &name);
+                }
+            }
+            Command::SetGameProfile { host, app, profile } => {
+                if let Some(h) = self.model.get_mut(host) {
+                    let chosen = self
+                        .launcher
+                        .profiles
+                        .entries
+                        .iter()
+                        .find(|p| Some(p.id) == profile);
+                    h.record
+                        .save_app_profile(&app.uuid, app.id, &app.name, chosen);
+                }
+            }
             Command::SetQuitOnLeave {
                 host,
                 uuid,
@@ -988,7 +1020,13 @@ impl<'a> App<'a> {
         }
         let (running, spec) = (self.running.as_ref()?, self.running_launch?);
         let pc = &self.model.get(spec.host)?.record;
-        let settings = start_settings(&self.launcher, pc, &running.app_uuid, spec.app);
+        let settings = start_settings(
+            &self.launcher,
+            pc,
+            &running.app_uuid,
+            spec.app,
+            &running.app_name,
+        );
         if settings.codec.is_pyrowave() {
             return None;
         }
@@ -1005,11 +1043,23 @@ impl<'a> App<'a> {
         let (kbps, uuid) = (running.bitrate_kbps, running.app_uuid.clone());
         let launcher = &mut self.launcher;
         let network = launcher.network.kind(&launcher.profiles.home_wifi);
+        let game = self
+            .model
+            .get(spec.host)
+            .and_then(|h| h.record.app_profile(&uuid, spec.app, &running.app_name));
+        let profile = launcher
+            .profiles
+            .for_game(game, None, network)
+            .map(|p| p.id);
         match keep_start_bitrate(
             kbps,
             (&uuid, spec.app),
             self.model.get_mut(spec.host).map(|h| &mut h.record),
-            launcher.profiles.profile_mut(network),
+            launcher
+                .profiles
+                .entries
+                .iter_mut()
+                .find(|p| Some(p.id) == profile),
             &mut launcher.settings,
         ) {
             StartBitrateLayer::Game | StartBitrateLayer::Pc => self.save_records(),
@@ -1074,7 +1124,7 @@ impl<'a> App<'a> {
         let Some(endpoint) = self.hosts.endpoint(&uuid) else {
             return;
         };
-        let settings = start_settings(&self.launcher, &h.record, &app.uuid, app.id);
+        let settings = start_settings(&self.launcher, &h.record, &app.uuid, app.id, &app.name);
         let mut options =
             StreamOptions::from_settings(&settings, self.launcher.display, self.multichannel);
         let input_only = app.role(false) == AppRole::InputOnly;
@@ -1107,7 +1157,8 @@ impl<'a> App<'a> {
         self.stream_mouse_mode = settings.mouse_mode;
         self.stream_mouse_speed = crate::input::MouseSpeed::new(settings.mouse_speed);
         self.stream_mouse_nav_buttons = settings.mouse_nav_buttons;
-        self.stream_controllers_off = controllers_off(&self.launcher, &h.record, &app.uuid, app.id);
+        self.stream_controllers_off =
+            controllers_off(&self.launcher, &h.record, &app.uuid, app.id, &app.name);
         self.stream_capture_system_keys = settings.capture_system_keys;
         self.stream_follows_text = settings.keyboard_follows_text_fields;
         self.stream_auto_reconnect = settings.auto_reconnect;

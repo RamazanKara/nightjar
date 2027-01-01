@@ -107,6 +107,10 @@ final class HomeHero {
                 || !host.hasPermission(ComputerDetails.PERMISSION_LAUNCH)) {
             return true;
         }
+        return needsPc(card);
+    }
+
+    static boolean needsPc(HomeModel.GameCard card) {
         return card.hostCount > 1 && card.badge == HomeModel.Badge.NONE;
     }
 

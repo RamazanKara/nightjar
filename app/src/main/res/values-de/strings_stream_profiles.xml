@@ -129,4 +129,5 @@
     <string name="profiles_external">Profil für externe Bildschirme (HDMI)</string>
     <string name="profiles_external_summary">Solange der Bildschirm angeschlossen ist, nutzen neue Streams dieses Profil. Nach dem Trennen gilt wieder dein vorheriges Profil.</string>
     <string name="profiles_row_uses">Das Profil %1$s nutzt stattdessen %2$s. Ändern kannst du das unter Profile.</string>
+    <string name="profiles_manage">Profile verwalten</string>
 </resources>

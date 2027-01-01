@@ -33,8 +33,12 @@ public final class StreamProfileSummary {
     }
 
     public static StreamProfileSummary of(Context context, ComputerDetails host, String appUuid, String stableId, int appId) {
+        return of(context, host, appUuid, stableId, appId, null);
+    }
+
+    public static StreamProfileSummary of(Context context, ComputerDetails host, String appUuid, String stableId, int appId, String title) {
         PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context, host.uuid, host.caps,
-                appUuid, stableId, appId, null, null);
+                appUuid, stableId, appId, title, null, null, null);
         String layers = config.layers == null ? null : StreamLayersText.applied(context, config.layers);
         // Controller remaps are the game's or PC's own as well, though no stream value.
         boolean gameRemaps = ControllerMapLayers.remaps(context, ControllerMapLayers.Scope.game(host.uuid, appUuid, stableId, appId));

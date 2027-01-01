@@ -453,7 +453,21 @@ final class HomeFocusManager {
         boolean onStrip = isUnder(strip, focused), beside = strip != null && isUnder(stage, strip);
         boolean onStage = !onStrip && isUnder(stage, focused), onCard = shelves.focusedCard(host.list()) != null;
         if (!onStrip && !onStage && !onCard) return false;
-        View over = play != null ? play : topRow(focused), next;
+        View profile = stage == null ? null : stage.findViewById(R.id.hero_profile);
+        boolean lower = profile != null && profile.isShown() && play != null && profile.getTop() >= play.getBottom();
+        View over = lower ? profile : play != null ? play : topRow(focused), next;
+        if (lower && onStage) {
+            View more = lastAction(stage);
+            boolean together = more != play && more.getTop() >= play.getBottom();
+            boolean onLowerRow = focused == profile || (together && focused == more);
+            if (onLowerRow && up) return play.requestFocus();
+            if (!onLowerRow && down) return profile.requestFocus();
+            if (!up && !down) {
+                if (focused == profile) return !towardsEnd || !together || more.requestFocus();
+                if (focused == more && !towardsEnd) return (together ? profile : play).requestFocus();
+                if (focused == play && towardsEnd && together) return true;
+            }
+        }
         if (onCard) {
             // Sideways the row itself knows its next cover.
             if (!up && !down) return false;

@@ -755,7 +755,11 @@
     <string name="ws_files_read_only_hint">Bu paylaşılan klasör salt okunur.</string>
     <string name="ws_presentation_apps">Uygulamalar</string>
     <string name="ws_presentation_full_desktop">Tam masaüstü</string>
-    <string name="ws_presentation_unavailable">Bu ana bilgisayar tam masaüstü görünümünü sunmuyor.</string>
+    <string name="ws_full_screen">Tam ekran</string>
+    <string name="ws_leave_full_screen">Tam ekrandan çıkmak için %1$s.</string>
+    <string name="ws_leave_full_screen_touch">Tam ekrandan çıkmak için %1$s. Klavyeyi açmak için üç parmağınızla dokunun.</string>
+    <string name="ws_leave_full_screen_pad">Tam ekrandan çıkmak için B veya Geri tuşuna basın.</string>
+    <string name="ws_presentation_unavailable">Bu bilgisayar masaüstünün tamamını gösteremiyor. Bilgisayarda Rubylight’ın İş bölümünü kontrol edin.</string>
     <string name="ws_presentation_hint">Onaylı uygulama pencereleri ile tam masaüstü arasında geçiş yapın.</string>
     <string name="ws_microphone_unavailable">Bu bilgisayar ses çalabiliyor ancak İş içinde mikrofonunu kullanamıyor.</string>
     <string name="ws_microphone_permission">Sesin gönderilebilmesi için bu cihazda mikrofon erişimine izin verin.</string>
@@ -787,9 +791,10 @@
     <string name="ws_err_files_read_denied">Bilgisayarda bu cihaz için “Dosya okuma” izni kapalı.</string>
     <string name="ws_err_files_write_denied">Bilgisayarda bu cihaz için “Dosya yazma” izni kapalı.</string>
     <string name="ws_err_full_desktop_controller_only">Masaüstünün tamamını yalnızca denetimi elinde tutan cihaz gösterebilir.</string>
-    <string name="ws_err_full_desktop_in_progress">Tam masaüstüne geçiş zaten devam ediyor.</string>
-    <string name="ws_err_full_desktop_not_advertised">Bu ana bilgisayar tam masaüstü görünümünü sunmuyor.</string>
-    <string name="ws_err_full_desktop_refused">Ana bilgisayar tam masaüstü görünümüne geçemedi.</string>
+    <string name="ws_err_full_desktop_in_progress">Geçişin tamamlanmasını bekleyin.</string>
+    <string name="ws_err_full_desktop_not_advertised">Bu bilgisayar masaüstünün tamamını gösteremiyor. Bilgisayarda Rubylight’ın İş bölümünü kontrol edin.</string>
+    <string name="ws_still_showing_apps">%1$s Uygulamalar hâlâ görünüyor.</string>
+    <string name="ws_err_full_desktop_refused">Görünüm değiştirilemedi. Tekrar deneyin.</string>
     <string name="ws_err_full_desktop_viewers_confirm">Masaüstünün tamamını paylaşmadan önce izleyicileri çıkar.</string>
     <string name="ws_err_offer_consent_required">Dosya teklifini kabul etmeden önce onay gereklidir.</string>
     <string name="ws_err_offer_unavailable">Bu dosya teklifi artık kullanılamıyor.</string>
@@ -813,8 +818,8 @@
     <string name="ws_msg_restarting">İş uygulamaları yeniden başlatılıyor…</string>
     <string name="ws_msg_resumed">İş oturumu sürdürüldü.</string>
     <string name="ws_msg_started">İş başlatıldı.</string>
-    <string name="ws_msg_switched_apps">Uygulamalar görünümüne geçildi.</string>
-    <string name="ws_msg_switched_desktop">Tam masaüstü görünümüne geçildi.</string>
+    <string name="ws_msg_switched_apps">Uygulamalar gösteriliyor.</string>
+    <string name="ws_msg_switched_desktop">Masaüstünün tamamı gösteriliyor.</string>
     <string name="ws_msg_switched_desktop_disconnected">İzleyiciler çıkarıldı ve masaüstünün tamamına geçildi.</string>
     <string name="ws_msg_transfer_resumed">Aktarım sürdürüldü.</string>
     <string name="ws_msg_transfer_resuming">Aktarım sürdürülüyor…</string>
@@ -1011,8 +1016,8 @@
     <string name="ws_perf_telemetry_empty">Bu İş yayını için henüz ölçüm yok.</string>
     <string name="ws_perf_telemetry_row">İş · Video hızı: %1$s · Bit hızı: %2$.1f Mbps · Örnek yaşı: %3$d ms</string>
     <string name="ws_err_full_desktop_audience_changed">Kimlerin izleyebileceğini onaylamadan önce izleyiciler değişti.</string>
-    <string name="ws_msg_switching_desktop">Tam masaüstü görünümüne geçiliyor…</string>
-    <string name="ws_msg_switching_apps">Uygulamalar görünümüne geçiliyor…</string>
+    <string name="ws_msg_switching_desktop">Tam masaüstüne geçiliyor…</string>
+    <string name="ws_msg_switching_apps">Uygulamalara geçiliyor…</string>
     <string name="ws_err_clipboard_read_denied">Bilgisayarda bu cihaz için “Pano okuma” izni kapalı.</string>
     <string name="ws_err_clipboard_write_denied">Bilgisayarda bu cihaz için “Panoya yazma” izni kapalı.</string>
     <string name="ws_err_notifications_denied">Bilgisayarda bu cihaz için “Bildirimleri iletme” izni kapalı.</string>
@@ -1045,7 +1050,7 @@
     <string name="ws_orientation_landscape_flipped">Yatay (ters)</string>
     <string name="ws_orientation_portrait_flipped">Dikey (ters)</string>
     <string name="ws_orientation_unknown">Bilinmeyen yön</string>
-    <string name="ws_err_presentation_rollback_failed">Video geçişi başarısız olduktan sonra ana bilgisayar uygulamalara geri döndürülemedi.</string>
+    <string name="ws_err_presentation_rollback_failed">Bilgisayar uygulamalara geri dönemedi. İş’e yeniden bağlanın.</string>
     <string name="ws_err_attach_transport_failed">İş oturumu bağlantısı kurulamadı.</string>
     <string name="ws_err_control_unavailable">Bu bilgisayar şu anda İş denetimine izin vermiyor.</string>
     <string name="ws_err_download_needs_session">Dosya indirmek için İş’e bağlan.</string>
@@ -1155,7 +1160,7 @@
     <string name="ws_refused_approval_cooldown">İstek bilgisayarda reddedildi. Tekrar istemeden önce 60 saniye bekleyin.</string>
     <string name="ws_refused_no_window_start">Uygulama bir pencere açmadığı için İş başlatılamadı.</string>
     <string name="ws_refused_no_window">İş çalışıyor ancak gösterilecek pencere yok.</string>
-    <string name="ws_refused_desktop_unavailable">Bu bilgisayar tam masaüstünü gösteremiyor.</string>
+    <string name="ws_refused_desktop_unavailable">Bu bilgisayar masaüstünün tamamını gösteremiyor. Bilgisayarda Rubylight’ın İş bölümünü kontrol edin.</string>
     <string name="ws_refused_viewers_changed">Masaüstünün tamamı paylaşılmadan önce izleyiciler değişti.</string>
     <string name="ws_refused_confirm_viewers">Masaüstünün tamamını paylaşmadan önce kimlerin görebileceğini onayla.</string>
     <string name="ws_refused_ending">Bilgisayarda İş oturumu kapatılıyor.</string>

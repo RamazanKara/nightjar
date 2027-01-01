@@ -244,7 +244,7 @@ final class AppViewMenu {
     /** This game's own values at their Controller rows; the note says whose controller settings it plays with. */
     private void addControllerAction(ActionSheet sheet, AppView.AppObject app) {
         String whose = StreamProfileSummary.of(view, view.computer, AppStreamSettings.profileUuid(app.app),
-                AppStreamSettings.profileStableId(app.app), AppStreamSettings.profileId(app.app)).controller;
+                AppStreamSettings.profileStableId(app.app), AppStreamSettings.profileId(app.app), app.app.getAppName()).controller;
         sheet.addAction(R.drawable.ic_gamepad, view.getString(R.string.settings_section_controller), whose).setOnClickListener(v -> {
             sheet.dismiss();
             showGameSettings(app, HostStreamSettings.CONTROLLER_ROW);
