@@ -50,7 +50,7 @@ use start::start;
 use crate::audio::AudioStats;
 use crate::connect::jumbo_memory::JumboPath;
 pub use rubylight_wire::launch_timeline::Timeline;
-use crate::control::driver::ControlHandle;
+use crate::control::ControlHandle;
 use crate::control::{
     ClientMessage, ConnectionStatus, ControlEvent, HdrMetadata, SendError,
 };
@@ -710,7 +710,7 @@ impl Session {
     /// `LiRequestIdrFrame`: drops pending invalidations and asks for a key frame.
     pub fn request_idr_frame(&self) {
         if let Some(control) = self.control_opt() {
-            control.with_session(|s| s.request_idr_frame());
+            control.request_idr_frame();
         }
     }
 
@@ -727,7 +727,7 @@ impl Session {
     /// Sends a clock sync probe (0x5537) stamped `client_us` and returns its sequence.
     pub fn send_clock_sync_probe(&self, client_us: u64) -> Result<u32, SendError> {
         match self.control_opt() {
-            Some(control) => control.with_session(|s| s.send_clock_sync_probe(client_us)),
+            Some(control) => control.send_clock_sync_probe(client_us),
             None => Err(SendError::Stopped),
         }
     }
@@ -735,7 +735,7 @@ impl Session {
     /// Sends a Vibepollo / Rubylight capture-clock probe (0x5510) stamped `client_us`.
     pub fn send_capture_clock_probe(&self, client_us: u64) -> Result<(), SendError> {
         match self.control_opt() {
-            Some(control) => control.with_session(|s| s.send_capture_clock_probe(client_us)),
+            Some(control) => control.send_capture_clock_probe(client_us),
             None => Err(SendError::Stopped),
         }
     }
@@ -743,7 +743,7 @@ impl Session {
     /// The host display's HDR state and metadata (`LiGetHdrMetadata`).
     pub fn hdr(&self) -> (bool, Option<HdrMetadata>) {
         match self.control_opt() {
-            Some(control) => control.with_session_quiet(|s| (s.hdr_enabled(), s.hdr_metadata())),
+            Some(control) => control.hdr(),
             None => (false, None),
         }
     }
@@ -890,7 +890,7 @@ impl Session {
             rtt: control.and_then(|control| control.round_trip_time()),
             input_contact_lost: control.is_some_and(|control| control.contact_lost()),
             connection_status: control
-                .map(|control| control.with_session_quiet(|s| s.connection_status())),
+                .map(ControlHandle::connection_status),
             audio: *self
                 .parts
                 .audio_shared

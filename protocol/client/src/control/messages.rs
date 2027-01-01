@@ -2,41 +2,15 @@
 //! moonlight-common-c's `ControlStream.c` and Nightjar's `android_control.c` send them.
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for clipboard delivery.
 
-use rubylight_protocol::capture_latency::CaptureClockRequest;
-use rubylight_protocol::control::{
-    ClockSyncRequest, DisplayCaps, HostTimingRequest, LinkNoticeRequest, Reconfigure,
+#[cfg(test)]
+use rubylight_protocol::{control::ClockSyncRequest, phase_lock};
+pub use crate::control::model::{
+    ClientMessage, FrameFecStatus, CURSOR_SHAPE_MAX_EDGE, CURSOR_SHAPE_REQUEST_MAX_EDGE,
 };
-use rubylight_protocol::fec_report::{FecReport, FecSummary};
-use rubylight_protocol::phase_lock;
-use rubylight_protocol::pipeline_rates::PipelineRatesRequest;
-use rubylight_protocol::rate_change::RateChangeRequest;
 use rubylight_protocol::usb::UsbMessage;
 
 use super::wire::{Delivery, channel, ptype};
 use crate::control::haptics;
-
-/// Largest edge of a cursor image the client accepts (docs/protocol/cursor-shape.md).
-pub const CURSOR_SHAPE_MAX_EDGE: u16 = rubylight_protocol::cursor_shape::MAX_EDGE;
-/// Largest edge a cursor shape request sends unless the host advertised
-/// `CursorShapeVersion` 2; a version 1 host rejects anything above this.
-pub const CURSOR_SHAPE_REQUEST_MAX_EDGE: u16 = rubylight_protocol::cursor_shape::LEGACY_MAX_EDGE;
-
-/// Sunshine's per-frame FEC report (`SS_FRAME_FEC_STATUS`). All fields are big-endian on
-/// the wire.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FrameFecStatus {
-    pub frame_index: u32,
-    pub highest_received_sequence: u16,
-    pub next_contiguous_sequence: u16,
-    pub missing_before_highest_received: u16,
-    pub total_data_packets: u16,
-    pub total_parity_packets: u16,
-    pub received_data_packets: u16,
-    pub received_parity_packets: u16,
-    pub fec_percentage: u8,
-    pub multi_fec_block_index: u8,
-    pub multi_fec_block_count: u8,
-}
 
 impl FrameFecStatus {
     pub const BYTES: usize = rubylight_wire::fec_status::Status::BYTES;
@@ -57,99 +31,6 @@ impl FrameFecStatus {
         }
         .encode()
     }
-}
-
-/// A message the client sends on the control stream. Input packets go through
-/// [`crate::input`] instead.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ClientMessage {
-    /// Start A; on the encrypted stream this is an IDR request with a two-byte payload.
-    StartA,
-    StartB,
-    /// Every 100 ms, reliable so ENet keeps measuring the round trip.
-    PeriodicPing,
-    RequestIdrFrame,
-    /// Reference frame invalidation (`SS_RFI_REQUEST`) for lost frames `first..=last`.
-    InvalidateReferenceFrames {
-        first: u32,
-        last: u32,
-    },
-    /// Acknowledges a long-term reference frame (`SS_LTR_FRAME_ACK`).
-    LtrFrameAck {
-        frame: u32,
-    },
-    FrameFecStatus(FrameFecStatus),
-    /// Apollo's server command: one or four bytes.
-    ServerCommand(Vec<u8>),
-    PhaseLockReport(phase_lock::Report),
-    DisplayCaps(DisplayCaps),
-    Reconfigure(Reconfigure),
-    HostTimingRequest(HostTimingRequest),
-    ClockSync(ClockSyncRequest),
-    /// Vibepollo / Rubylight capture-clock probe (0x5510, 8 bytes LE, unsequenced).
-    CaptureClockRequest(CaptureClockRequest),
-    /// Asks the host to say when it lowers the video bitrate for the network (0x5538).
-    LinkNoticeRequest(LinkNoticeRequest),
-    /// The once-a-second video FEC loss report (0x5539).
-    FecReport(FecReport),
-    /// Foundation Sunshine's once-a-second video FEC summary (0x5510, V+'s `SS_FEC_SUMMARY`).
-    FecSummary(FecSummary),
-    /// Asks the host for its pipeline frame rates (0x553D) every interval, or to stop.
-    PipelineRatesRequest(PipelineRatesRequest),
-    /// Asks the host for a new video bitrate, frame rate or both (0x553C), on a stream
-    /// launched with `rlRateChange=1`. The host answers each with a
-    /// [`ControlEvent::RateChange`](super::events::ControlEvent).
-    RateChange(RateChangeRequest),
-    /// Asks the host to send its cursor image (0x5541) and leave it out of the video, or to
-    /// stop. When `want_position` is set (on a host announcing `0x5542`), sends a v2 request so
-    /// the host also streams normalized cursor positions (`0x5542`); with `want_state` as well,
-    /// on a host with `CursorShapeVersion` 3, `0x5542` carries the cursor's whole state
-    /// ([`ControlEvent::CursorState`](super::events::ControlEvent)) for automatic mouse mode.
-    CursorShapeRequest {
-        enabled: bool,
-        want_position: bool,
-        want_state: bool,
-    },
-    /// Asks the host to say when one of its text fields takes or loses focus (0x553B), or
-    /// to stop.
-    TextInputRequest(rubylight_protocol::text_input::TextInputRequest),
-    /// The client's keyboard layout (0x553E), at stream start and when it changes.
-    KeyboardLayout(rubylight_protocol::keyboard_layout::KeyboardLayout),
-    /// DualSense microphone PCM (0x5534), in the controller haptics layout.
-    ControllerMicrophone(Vec<u8>),
-    /// USB controller audio status (0x5535): which endpoints the client has open.
-    ControllerAudioStatus {
-        controller: u16,
-        flags: u8,
-    },
-    /// USB forwarding (0x553A): an attach request or a detach. [`crate::usb::Forwarder`]
-    /// makes them.
-    Usb(UsbMessage),
-    /// A clipboard item or the hello that starts the host's copies (0x5508), as
-    /// [`super::clipboard_sync::ClipboardSync`] makes them.
-    ClipboardSync(rubylight_protocol::clipboard_sync::Frame),
-    /// Starts or stops Frame Warp (0x5543): the host's model, tags, HUD mask and meta.
-    FrameWarpRequest(rubylight_protocol::frame_warp_v2::RequestV2),
-    /// Starts or stops motion cover (0x5559): the host's messages about how each picture moved.
-    MotionCoverRequest(rubylight_protocol::motion_cover::Request),
-    /// When each video packet arrived, for the host's congestion control (0x5547).
-    TransportFeedback(rubylight_protocol::transport_feedback::TransportFeedback),
-    /// Asks the host to pause or resume the running game, or for its state (0x554B). The host
-    /// answers each with a [`ControlEvent::QuickSuspend`](super::events::ControlEvent) of the
-    /// same request id, and from then on also says when the state changes.
-    QuickSuspend(rubylight_protocol::quick_suspend::ClientRequest),
-    /// A Stream DVR request (0x554A): the host's state, a clip, or a recording started or
-    /// stopped. The host answers with a state or a clip result
-    /// ([`ControlEvent`](super::events::ControlEvent)) carrying the same request id.
-    StreamDvr(rubylight_protocol::stream_dvr::Request),
-    /// A Couch Party Audio control command (0x554C): own mix, per-guest slot override, or
-    /// owner-only PC speaker mirror toggle.
-    PartyAudio(rubylight_protocol::party_audio::PartyAudioCommand),
-    /// Says which of a foldable's two screens is in use, or takes that back (0x555E), on a stream
-    /// launched with `rlScreenChange=1`. The host answers a selection with a
-    /// [`ControlEvent::ScreenChange`](super::events::ControlEvent) of the same sequence. Only
-    /// Android sends it.
-    ScreenChange(rubylight_protocol::screen_change::Request),
 }
 
 impl ClientMessage {

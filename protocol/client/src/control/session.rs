@@ -36,28 +36,7 @@ pub struct Outgoing {
     pub datagram: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SendError {
-    /// The host did not announce the message, is not a Sunshine host, or the session does
-    /// not use the feature (RFI for LTR acknowledgements).
-    Unsupported,
-    /// The payload breaks the message's rules.
-    Invalid,
-    /// The stream has ended or is ending.
-    Stopped,
-}
-
-impl std::fmt::Display for SendError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Unsupported => "the host does not support this control message",
-            Self::Invalid => "invalid control message",
-            Self::Stopped => "the control stream has stopped",
-        })
-    }
-}
-
-impl std::error::Error for SendError {}
+pub use crate::control::model::SendError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SessionOptions {

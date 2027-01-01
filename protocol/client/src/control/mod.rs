@@ -13,6 +13,9 @@
 
 pub mod clipboard_sync;
 pub mod driver;
+mod handle;
+pub(crate) mod model;
+pub use handle::ControlHandle;
 pub mod events;
 pub mod haptics;
 pub mod messages;

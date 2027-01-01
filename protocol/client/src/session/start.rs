@@ -409,7 +409,7 @@ pub(super) fn start(
             };
             fail(Stage::ControlStreamStart, code, e.to_string())
         })?;
-    parts.control = Some(control.clone());
+    parts.control = Some(control.clone().into());
     if let Some(warp) = config.frame_warp.as_ref().filter(|_| !no_input) {
         if stream.fps > 0 {
             warp.set_fps(stream.fps as f32);
