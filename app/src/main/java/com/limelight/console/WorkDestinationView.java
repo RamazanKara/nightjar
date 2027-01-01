@@ -666,6 +666,7 @@ final class WorkDestinationView {
             boundToolbar.setPageMenu(null);
             headerBand.addView(detailsButton);
         }
+        updateFocusLinks();
     }
 
     private void renderBoundChrome() {
@@ -778,7 +779,22 @@ final class WorkDestinationView {
         return null;
     }
 
+    private boolean menuInHeader() {
+        return detailsButton.getParent() == headerBand;
+    }
+
+    @Nullable
+    View belowMenu() {
+        // Once attached the first content control is a sibling on this same row.
+        return menuInHeader() ? firstContentControl() : detailsButton.focusSearch(View.FOCUS_DOWN);
+    }
+
     private void updateFocusLinks() {
+        if (!menuInHeader()) {
+            detailsButton.setNextFocusUpId(viewport.expandButton().getId());
+            detailsButton.setNextFocusDownId(View.NO_ID);
+            return;
+        }
         int downId = View.NO_ID;
         if (hostState != null) {
             View first = firstContentControl();

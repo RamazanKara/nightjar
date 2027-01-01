@@ -211,11 +211,14 @@ public final class WorkSurfaceHost extends StreamView {
 
     /** Selects the full 64-bit Work surface id, incarnation, and client dimensions. */
     public void setSurfaceTarget(long surfaceId, long incarnation, int width, int height) {
+        width = Math.max(0, width);
+        height = Math.max(0, height);
         boolean changed = surfaceWidth != width || surfaceHeight != height;
+        if (!changed && this.surfaceId == surfaceId && surfaceIncarnation == incarnation) return;
         this.surfaceId = surfaceId;
         this.surfaceIncarnation = incarnation;
-        this.surfaceWidth = Math.max(0, width);
-        this.surfaceHeight = Math.max(0, height);
+        this.surfaceWidth = width;
+        this.surfaceHeight = height;
         if (changed && shapeChanged != null) {
             resetZoom();
             shapeChanged.run();
@@ -234,6 +237,7 @@ public final class WorkSurfaceHost extends StreamView {
         zoom = new DesktopGestures(getContext(), this, () -> {
             if (inputRouter != null) inputRouter.cancelTouch();
         }, () -> { });
+        zoom.setEnabled(true);
         setInputCallbacks(new InputCallbacks() {
             @Override public boolean handleKeyDown(KeyEvent event) { return false; }
             @Override public boolean handleKeyUp(KeyEvent event) { return false; }
@@ -266,6 +270,13 @@ public final class WorkSurfaceHost extends StreamView {
         setTextInputEnabled(false);
         InputMethodManager ime = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (ime != null) ime.hideSoftInputFromWindow(getWindowToken(), 0);
+    }
+
+    /** A drag cannot carry on at the new coordinates when the page comes back. */
+    public void cancelTouch() {
+        if (inputRouter != null) inputRouter.cancelTouch();
+        fingers.reset();
+        localGesture = true;
     }
 
     public void resetZoom() {
@@ -448,7 +459,7 @@ public final class WorkSurfaceHost extends StreamView {
             }
         }
         zoom.holdPicture(fingers.isPossible(event.getEventTime(), slop));
-        return zoom.onTouch(event, false, true) || localGesture;
+        return zoom.onTouch(event, false) || localGesture;
     }
 
     @Override

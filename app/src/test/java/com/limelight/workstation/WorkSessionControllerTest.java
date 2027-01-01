@@ -78,6 +78,11 @@ public class WorkSessionControllerTest {
     }
 
     private WorkSessionController controllerEchoingSwitchRequestIds(WorkTestBridge targetBridge) {
+        return controllerEchoingSwitchRequestIds(targetBridge, Runnable::run);
+    }
+
+    private WorkSessionController controllerEchoingSwitchRequestIds(
+            WorkTestBridge targetBridge, java.util.concurrent.Executor main) {
         ComputerDetails hostPc = NativeApiFixtures.nativeHost("pc", "PC", true);
         HostEndpoint endpoint = HostEndpoint.of(hostPc, "unique", NativeApiFixtures.crypto());
         NativeApiTransport echo = (ep, op, arg) -> {
@@ -97,7 +102,7 @@ public class WorkSessionControllerTest {
             return reply;
         };
         return new WorkSessionController(new NativeApiClient(echo, endpoint), targetBridge,
-                certDer, host, Runnable::run, Runnable::run);
+                certDer, host, Runnable::run, main);
     }
 
     private Json.Obj body(int index) {
@@ -1597,18 +1602,17 @@ public class WorkSessionControllerTest {
         assertNull(controller.attachedTicketToken());
     }
 
-    @Test
-    public void desktopSwitchBeforeSavedWorkspacesAreOfferedUsesStandardVideoBothWays() {
-        // Discovery ran before the controller attached. The PC offers desktop capture,
-        // but the saved-workspace catalog is only available to an attached controller.
-        WorkTestBridge standard = new WorkTestBridge() {
-            @Override public boolean usesWorkspaceVideo() { return false; }
-            @Override public boolean controlChannel(@NonNull String opJson) { return true; }
-        };
-        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
-        String status = STATUS_ACTIVE.replace("\"displays\":2",
-                "\"capabilities\":{\"desktop_presentation\":true},\"displays\":2");
-        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(status));
+    private static class StandardVideo extends WorkTestBridge {
+        boolean registered;
+        @Override public boolean usesWorkspaceVideo() { return registered; }
+        @Override public boolean controlChannel(@NonNull String opJson) { return true; }
+    }
+
+    private static final String DESKTOP_STATUS = STATUS_ACTIVE.replace("\"displays\":2",
+            "\"capabilities\":{\"desktop_presentation\":true},\"displays\":2");
+
+    private void startInApps(WorkSessionController controller, WorkTestBridge standard) {
+        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(DESKTOP_STATUS));
         controller.refresh(true);
         String ticket = boundTicket("opaque-attachment", 2, "control", "apps",
                 "0102030405060708090a0b0c0d0e0f10");
@@ -1618,6 +1622,107 @@ public class WorkSessionControllerTest {
         standard.transportEvents.add(new String[]{"video_bound", "video"});
         controller.pollLive();
         standard.videoBegins.clear();
+    }
+
+    private void switchToDesktop(WorkSessionController controller) {
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(
+                boundTicket("opaque-attachment", 2, "control", "desktop",
+                        "0202030405060708090a0b0c0d0e0f10")));
+        controller.state().setPresentationKind(WorkHostState.PresentationKind.FULL_DESKTOP);
+    }
+
+    @Test public void delayedAppsAnswerCannotConfirmTheDesktopEvenWhenBothUseStandardVideo() {
+        StandardVideo standard = new StandardVideo();
+        List<Runnable> queued = new ArrayList<>();
+        boolean[] defer = {false};
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard, task -> {
+            if (defer[0]) queued.add(task);
+            else task.run();
+        });
+        startInApps(controller, standard);
+        // The native poll has consumed the answer for Apps. Its UI callback runs after the
+        // new desktop request starts, with neither kind nor the old live flag distinguishing it.
+        defer[0] = true;
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollTickOffMainForTest();
+        assertFalse(queued.isEmpty());
+        defer[0] = false;
+        switchToDesktop(controller);
+        assertEquals(List.of(false), standard.videoBegins);
+        queued.forEach(Runnable::run);
+        assertEquals(WorkHostState.PresentationKind.APPS, controller.state().presentationKind());
+        assertTrue(controller.state().isPresentationTransitionPending());
+
+        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(
+                DESKTOP_STATUS.replace("\"revision\":7", "\"revision\":8")));
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(
+                boundTicket("opaque-attachment", 2, "control", "apps",
+                        "0302030405060708090a0b0c0d0e0f10")));
+        standard.transportEvents.add(new String[]{"refused", "video"});
+        controller.pollLive();
+        assertFalse(controller.state().isPresentationTransitionPending());
+        assertEquals("apps", controller.state().currentAttachmentIdentity().scope);
+        assertEquals(WorkHostState.PresentationKind.APPS, controller.state().presentationKind());
+        controller.release();
+    }
+
+    @Test public void desktopWaitsForAnUnrelatedBindThenRequestsItsOwnVideoOnce() {
+        StandardVideo standard = new StandardVideo();
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
+        startInApps(controller, standard);
+        standard.negotiationInFlight = true;
+        switchToDesktop(controller);
+        assertTrue(controller.state().isPresentationTransitionPending());
+        controller.pollLive();
+        assertTrue(standard.videoBegins.isEmpty());
+        standard.negotiationInFlight = false;
+        standard.transportEvents.add(new String[]{"bound", "playback"});
+        controller.pollLive();
+        assertEquals(List.of(false), standard.videoBegins);
+        assertTrue(controller.state().isPresentationTransitionPending());
+        // A later catalog cannot change what was requested.
+        standard.registered = true;
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollLive();
+        assertEquals(WorkHostState.PresentationKind.FULL_DESKTOP, controller.state().presentationKind());
+        assertFalse(controller.state().isPresentationTransitionPending());
+        assertEquals(List.of(false), standard.videoBegins);
+        controller.release();
+    }
+
+    @Test public void keyframeRequestedBetweenCheckAndSendOnlyDelaysTheSwitch() {
+        StandardVideo standard = new StandardVideo() {
+            @Override public ChannelResult beginPresentationVideo(boolean workspace, long request) {
+                if (request == 1) {
+                    negotiationInFlight = true;
+                    return ChannelResult.BUSY;
+                }
+                return super.beginPresentationVideo(workspace, request);
+            }
+        };
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
+        startInApps(controller, standard);
+        switchToDesktop(controller);
+        assertTrue(standard.videoBegins.isEmpty());
+        standard.negotiationInFlight = false;
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollLive();
+        assertEquals(List.of(false), standard.videoBegins);
+        assertTrue(controller.state().isPresentationTransitionPending());
+        standard.transportEvents.add(new String[]{"video_bound", "video"});
+        controller.pollLive();
+        assertEquals(WorkHostState.PresentationKind.FULL_DESKTOP, controller.state().presentationKind());
+        controller.release();
+    }
+
+    @Test
+    public void desktopSwitchBeforeSavedWorkspacesAreOfferedUsesStandardVideoBothWays() {
+        // Discovery ran before the controller attached. The PC offers desktop capture,
+        // but the saved-workspace catalog is only available to an attached controller.
+        StandardVideo standard = new StandardVideo();
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
+        String status = DESKTOP_STATUS;
+        startInApps(controller, standard);
         WorkHostState state = controller.state();
         int beforeRefusal = standard.releaseInputCount;
         transport.reply("pc", "workstation.session", NativeApiFixtures.ok(

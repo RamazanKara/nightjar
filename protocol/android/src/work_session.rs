@@ -310,6 +310,8 @@ struct PendingFileReply {
 
 struct PendingVideoReply {
     negotiation: VideoNegotiation,
+    // Local to Android. Automatic renewals and keyframes never answer a presentation switch.
+    presentation_request: Option<u64>,
     workspace: bool,
     /// Workspace video was asked for, even if this is the standard request after a refusal.
     wanted_workspace: bool,
@@ -835,6 +837,7 @@ impl WorkSessionState {
             window_shown,
             video_workspace: self.video.is_some() && self.video_workspace,
             negotiation_pending: channel_negotiation_pending(self),
+            presentation_request: None,
             input_held_back,
             typing_note,
         }
@@ -1115,6 +1118,9 @@ pub struct PollProjection {
     pub video_workspace: bool,
     #[serde(default)]
     pub negotiation_pending: bool,
+    /// The Android request whose verified reply this poll consumed, never sent to the PC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presentation_request: Option<u64>,
     /// The PC refused or ended the window's input, and now isn't the time to ask for it again.
     #[serde(default)]
     pub input_held_back: bool,
@@ -1243,6 +1249,8 @@ enum ChannelOp {
     BeginVideo {
         #[serde(default)]
         workspace: bool,
+        #[serde(default)]
+        presentation_request: Option<u64>,
     },
     ConfirmVideoPresented {
         window: u64,
@@ -2152,11 +2160,19 @@ fn channel_negotiation_pending(state: &mut WorkSessionState) -> bool {
         .is_some_and(|channels| channels.transport().awaiting_reply())
 }
 
-fn begin_video_locked(state: &mut WorkSessionState, workspace: bool) -> Result<(), String> {
+fn begin_video_locked(
+    state: &mut WorkSessionState,
+    workspace: bool,
+    presentation_request: Option<u64>,
+) -> Result<(), String> {
     if state.channels.is_none() {
         return Err("Work TLS channels are not connected".to_owned());
     }
     if negotiation_busy(state) {
+        // A keyframe or file request can start between the UI check and this lock.
+        if presentation_request.is_some() {
+            return Err("negotiation_pending".to_owned());
+        }
         return Err("Work channel negotiation is already in progress".to_owned());
     }
     // Host listener refuses RWBN kind 5/6 while Service::Input is bound.
@@ -2222,6 +2238,7 @@ fn begin_video_locked(state: &mut WorkSessionState, workspace: bool) -> Result<(
     }
     state.pending_video_reply = Some(PendingVideoReply {
         negotiation,
+        presentation_request,
         workspace: used_workspace,
         wanted_workspace: workspace,
         expected_kind: if used_workspace { 6 } else { 5 },
@@ -2319,7 +2336,7 @@ fn finish_pending_video_reply(
             ("video_bound", Some("video".to_owned()))
         }
         Err(error) => {
-            if pending.fallback_to_standard && begin_video_locked(state, false).is_ok() {
+            if pending.fallback_to_standard && begin_video_locked(state, false, None).is_ok() {
                 if let Some(standard) = state.pending_video_reply.as_mut() {
                     standard.wanted_workspace = pending.wanted_workspace;
                 }
@@ -2387,7 +2404,7 @@ fn maybe_send_keyframe_request(state: &mut WorkSessionState) -> bool {
     if negotiation_busy(state) {
         return false;
     }
-    begin_video_locked(state, state.video_workspace).is_ok()
+    begin_video_locked(state, state.video_workspace, None).is_ok()
 }
 
 /// Ask for a new layout after the host stopped a window, less and less often while a
@@ -2406,7 +2423,7 @@ fn maybe_renew_layout(state: &mut WorkSessionState, now: Instant) {
         && !negotiation_busy(state)
         && state.front.ask(now);
     if another_window {
-        let _ = begin_video_locked(state, false);
+        let _ = begin_video_locked(state, false, None);
         return;
     }
     if !state.layout_wanted || !(no_window || state.video.is_some()) || negotiation_busy(state) {
@@ -2418,7 +2435,7 @@ fn maybe_renew_layout(state: &mut WorkSessionState, now: Instant) {
         } else {
             state.video_workspace
         };
-        let _ = begin_video_locked(state, workspace);
+        let _ = begin_video_locked(state, workspace, None);
     }
 }
 
@@ -2883,6 +2900,7 @@ fn pause_for_resume(state: &mut WorkSessionState, deliberate: bool) -> PollProje
         window_shown: 0,
         video_workspace: false,
         negotiation_pending: false,
+        presentation_request: None,
         input_held_back: false,
         typing_note: None,
     }
@@ -3197,7 +3215,16 @@ pub fn poll_session(handle: i64) -> Result<PollProjection, String> {
                         ChannelEvent::Superseded => ("superseded", None),
                         ChannelEvent::Other(bytes) => match (bytes.get(..4), bytes.get(5)) {
                             (Some(b"RWBN"), Some(5 | 6)) => {
-                                finish_pending_video_reply(state, &bytes)
+                                let request = state
+                                    .pending_video_reply
+                                    .as_ref()
+                                    .and_then(|pending| pending.presentation_request);
+                                let (event, service) = finish_pending_video_reply(state, &bytes);
+                                let mut poll = state.poll_projection(event, service);
+                                if event != "other" {
+                                    poll.presentation_request = request;
+                                }
+                                return Ok(poll);
                             }
                             (Some(b"RWBN"), Some(7 | 8 | 11)) => {
                                 match finish_pending_file_reply(state, &bytes) {
@@ -3372,8 +3399,11 @@ pub fn control_channel(handle: i64, op_json: &str) -> Result<SessionSnapshotDto,
                 ChannelOp::CancelTransfer { transfer_id } => {
                     cancel_file_locked(state, transfer_id);
                 }
-                ChannelOp::BeginVideo { workspace } => {
-                    begin_video_locked(state, workspace)?;
+                ChannelOp::BeginVideo {
+                    workspace,
+                    presentation_request,
+                } => {
+                    begin_video_locked(state, workspace, presentation_request)?;
                 }
                 ChannelOp::ConfirmVideoPresented {
                     window,
@@ -3586,7 +3616,7 @@ fn parse_rwvd(bytes: &[u8], generation: u64) -> Option<(u64, u64, &[u8])> {
 pub fn begin_video(handle: i64, workspace: bool) -> Result<SessionSnapshotDto, String> {
     SESSIONS
         .with(handle, |state| {
-            begin_video_locked(state, workspace)?;
+            begin_video_locked(state, workspace, None)?;
             Ok(state.project_snapshot())
         })
         .ok_or_else(|| "unknown or closed Work session handle".to_owned())?
@@ -8530,10 +8560,14 @@ mod tests {
         };
         set_capabilities(opened.handle, caps, false).unwrap();
 
-        // 1. Negotiate RWBN kind 5 video.
-        begin_video(opened.handle, false).expect("begin video");
+        // 1. A presentation switch must identify its own answer, even with kind 5.
+        let switch = r#"{"op":"begin_video","workspace":false,"presentation_request":42}"#;
+        control_channel(opened.handle, switch).expect("begin video");
+        let busy = control_channel(opened.handle, switch).unwrap_err();
+        assert_eq!(busy, "negotiation_pending");
         let bound = poll_until(opened.handle, "video_bound");
         assert_eq!(bound.service.as_deref(), Some("video"));
+        assert_eq!(json!(bound)["presentation_request"], 42);
 
         // Receive first RWVD IDR frame.
         poll_until(opened.handle, "video");
@@ -9489,8 +9523,10 @@ mod tests {
         let mut params = fixture.open_params(token, generation, Role::Control, false);
         params.scope = "desktop".to_owned();
         let handle = open_session(params).unwrap().handle;
-        begin_video(handle, false).expect("begin video");
+        let switch = r#"{"op":"begin_video","workspace":false,"presentation_request":15}"#;
+        control_channel(handle, switch).expect("begin video");
         let refused = poll_until(handle, "video_waiting");
+        assert_eq!(json!(refused)["presentation_request"], 15);
         assert_eq!(refused.no_picture, Some(NoPicture::Refused));
         let json = serde_json::to_value(&refused).unwrap();
         assert_eq!(json["no_picture"], "refused", "the name Java reads");
@@ -9501,6 +9537,7 @@ mod tests {
         assert_eq!(json["log"], told, "for the report a person can share");
 
         let agreed = poll_until(handle, "video_bound");
+        assert!(json!(agreed).get("presentation_request").is_none());
         assert_eq!(agreed.no_picture, None);
         let told = LogLine {
             warning: false,

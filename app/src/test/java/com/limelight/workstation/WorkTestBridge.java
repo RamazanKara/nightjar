@@ -376,8 +376,22 @@ public class WorkTestBridge implements WorkSessionBridge {
         return true;
     }
 
+    private long videoRequest;
+    private long videoAnswer;
+
+    @Override public ChannelResult beginPresentationVideo(boolean workspace, long request) {
+        if (!beginVideo(workspace)) return ChannelResult.FAILED;
+        videoRequest = request;
+        return ChannelResult.STARTED;
+    }
+
+    @Override public long lastPresentationRequest() {
+        return videoAnswer;
+    }
+
     @Override
     public boolean beginVideo(boolean workspace) {
+        videoRequest = 0;
         calls.add("beginVideo");
         videoBegins.add(workspace);
         return controlChannel("{\"op\":\"begin_video\",\"workspace\":" + workspace + "}");
@@ -512,6 +526,11 @@ public class WorkTestBridge implements WorkSessionBridge {
         if (transportEvents.isEmpty()) return null;
         String[] next = transportEvents.remove(0);
         lastTransportService = next.length > 1 ? next[1] : null;
+        videoAnswer = 0;
+        if ("video".equals(lastTransportService)) {
+            videoAnswer = videoRequest;
+            videoRequest = 0;
+        }
         return next[0];
     }
 

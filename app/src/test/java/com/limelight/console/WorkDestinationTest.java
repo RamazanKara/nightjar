@@ -47,7 +47,10 @@ import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nvstream.jni.Json;
 import com.limelight.workstation.WorkHostState;
+import com.limelight.workstation.WorkInputRouter;
+import com.limelight.workstation.WorkSessionBridge;
 import com.limelight.workstation.WorkSurfaceHost;
+import com.limelight.workstation.WorkTestBridge;
 import com.limelight.workstation.WorkspaceBindings;
 import com.limelight.workstation.WorkspacePanel;
 
@@ -349,6 +352,102 @@ public class WorkDestinationTest extends HomeShellCase {
         }
     }
 
+    private WorkDestinationView attachedPage(HomeShellTest.Home screen) throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        showHostsOnHome(screen, new ArrayList<>(), pc);
+        screen.findViewById(R.id.shell_work).performClick();
+        WorkDestinationView view = destinationsOf(screen).workView();
+        view.bindHostState(connectedWork(context, pc, new NativeApiFixtures.FakeTransport()));
+        view.primarySurfaceHost().setSurfaceTarget(1, 1, 1920, 1080);
+        view.primarySurfaceHost().setBlanked(false);
+        ScreenShots.fit(screen, 1920, 1080);
+        return view;
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void visibleBarsKeepTheWholeDesktopInsideTheWindow() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            assertTrue(view.viewport.expandButton().performClick());
+            // Complete the asynchronous hide request first. A window manager keeping both
+            // bars visible then supplies these insets for the very next layout pass.
+            ScreenShots.fit(screen, 1920, 1080);
+            assertTrue(view.viewport.full());
+            View content = screen.findViewById(android.R.id.content);
+            WindowInsetsCompat shown = new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 52, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 96))
+                    .setVisible(WindowInsetsCompat.Type.systemBars(), true).build();
+            ViewCompat.dispatchApplyWindowInsets(content, shown);
+            content.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+            content.layout(0, 0, 1920, 1080);
+            View picture = (View) view.primarySurfaceHost().getParent();
+            assertEquals(52, picture.getTop());
+            assertEquals(1080 - 96, picture.getBottom());
+        }
+    }
+
+    @Test @Config(sdk = 29)
+    public void localShortcutsAndMediaKeysLeaveTheFullScreenRouter() throws Exception {
+        try (var controller = home()) {
+            WorkDestinationView view = attachedPage(controller.get());
+            WorkInputRouter router = new WorkInputRouter(new WorkTestBridge(), null);
+            view.primarySurfaceHost().setInputRouter(router);
+            view.viewport.expandButton().performClick();
+            assertTrue(view.primarySurfaceHost().hasFocus());
+            assertFalse(view.viewport.key(new KeyEvent(1, 2, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_ALT_ON)));
+            router.setShortcutMode(WorkInputRouter.ShortcutMode.LOCAL);
+            assertFalse(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT)));
+            assertFalse(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)));
+            assertTrue(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void attachedMenuNavigatesVerticallyBetweenRows() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            View menu = view.detailsButton();
+            assertTrue(menu.requestFocusFromTouch());
+            assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)));
+            assertFalse("Down should leave the toolbar", view.workToolbar().hasFocus());
+            View next = view.viewport.findFocus();
+            assertNotNull(next);
+            assertTrue(top(next) > top(menu));
+            assertEquals(view.viewport.expandButton(), menu.focusSearch(View.FOCUS_UP));
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void leavingFullScreenCancelsAnUnfinishedDrag() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            List<Integer> actions = new ArrayList<>();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge() {
+                @Override public void sendPointer(int action, long id, long incarnation,
+                        float x, float y, int buttons, float pressure) {
+                    actions.add(action);
+                }
+            }, null));
+            view.viewport.expandButton().performClick();
+            ScreenShots.fit(screen, 1920, 1080);
+            MotionEvent down = MotionEvent.obtain(0, 1, MotionEvent.ACTION_DOWN, 960, 540, 0);
+            assertTrue(host.dispatchTouchEvent(down));
+            down.recycle();
+            assertEquals(List.of(WorkSessionBridge.INPUT_DOWN), actions);
+            press(screen, KeyEvent.KEYCODE_BACK);
+            assertFalse(view.viewport.full());
+            assertEquals(List.of(WorkSessionBridge.INPUT_DOWN, WorkSessionBridge.INPUT_CANCEL), actions);
+        }
+    }
+
     @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
     public void pictureTracksWindowAndAppShapeAndExitsBeforeHome() throws Exception {
         ComputerDetails pc = nativeHost("studio", "Studio PC", true);
@@ -362,6 +461,7 @@ public class WorkDestinationTest extends HomeShellCase {
             WorkHostState state = connectedWork(context, pc, new NativeApiFixtures.FakeTransport());
             view.bindHostState(state);
             WorkSurfaceHost host = view.primarySurfaceHost();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
             host.setSurfaceTarget(1, 1, 1024, 768);
             host.setFrameSize(1920, 1080);
             host.setBlanked(false);

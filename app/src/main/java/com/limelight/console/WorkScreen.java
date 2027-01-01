@@ -76,7 +76,7 @@ final class WorkScreen extends ScrollView {
             AdaptiveLayout.attach(activity, activity.findViewById(android.R.id.content))
                     .setInsetsObserver(window -> {
                         safe = window.getInsets(WindowInsetsCompat.Type.displayCutout()
-                                | WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.captionBar());
+                                | WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.systemBars());
                         if (full()) stage.requestLayout();
                     });
         }
@@ -226,6 +226,7 @@ final class WorkScreen extends ScrollView {
         removeCallbacks(hideHint);
         hideHint.run();
         surface.closeKeyboard();
+        surface.cancelTouch();
         surface.resetZoom();
         bars(false);
         area.setTranslationZ(0);
@@ -275,8 +276,7 @@ final class WorkScreen extends ScrollView {
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
                 || code == KeyEvent.KEYCODE_VOLUME_MUTE
                 || android.os.Build.VERSION.SDK_INT >= 31 && KeyEvent.isMediaSessionKey(code)) return false;
-        surface.dispatchKeyEvent(event);
-        return true;
+        return surface.dispatchKeyEvent(event);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

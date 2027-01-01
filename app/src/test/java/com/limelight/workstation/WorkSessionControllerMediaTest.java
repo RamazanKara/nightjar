@@ -533,6 +533,21 @@ public class WorkSessionControllerMediaTest {
         return fixture;
     }
 
+    @Test public void stableFramesKeepConfirmingWithoutPostingUiWork() {
+        Deque<Runnable> main = new ArrayDeque<>();
+        Fixture fixture = attachWithQueuedMain(main);
+        fixture.decoder.setSurface(7, surface());
+        fixture.decoder.decode(frame(true, 1, "idr"));
+        while (!main.isEmpty()) main.removeFirst().run();
+        fixture.decoder.decode(frame(false, 2, "next"));
+        assertEquals(2, bridge.videoPresentedCalls.size());
+        assertTrue("An unchanged picture target needs no UI update", main.isEmpty());
+        bridge.confirmVideoPresentedResult = false;
+        fixture.decoder.decode(frame(false, 3, "refused"));
+        assertTrue(fixture.decoder.isBlanked());
+        assertFalse(main.isEmpty());
+    }
+
     @Test
     public void idleWorkChecksDeadlinesFourTimesASecondAndAKeyWakesTheVeryNextPicture() throws Exception {
         Deque<Runnable> main = new ArrayDeque<>();

@@ -398,7 +398,7 @@ public interface WorkSessionBridge {
         return false;
     }
 
-    /** Did this connection offer the saved-workspace catalog used by kind 6? */
+    /** Does this connection have the workspace registration required by kind 6? */
     default boolean usesWorkspaceVideo() {
         return false;
     }
@@ -458,6 +458,18 @@ public interface WorkSessionBridge {
     /** Initiates authenticated {@code RWBN} kind 5/6 video negotiation. */
     default boolean beginVideo(boolean workspace) {
         return controlChannel("{\"op\":\"begin_video\",\"workspace\":" + workspace + "}");
+    }
+
+    enum ChannelResult { STARTED, BUSY, FAILED }
+
+    /** Tags only a switch of presentation. A busy channel can be retried on the next poll. */
+    default ChannelResult beginPresentationVideo(boolean workspace, long request) {
+        return ChannelResult.FAILED;
+    }
+
+    /** Local switch request answered by this poll, or zero for other events and automatic binds. */
+    default long lastPresentationRequest() {
+        return 0L;
     }
 
     /** Shows the next open window instead of the one on the screen. */

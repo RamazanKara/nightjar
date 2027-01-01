@@ -543,6 +543,7 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
     private final short[] audioBuffer = new short[WorkAudioPlayer.MAX_BLOCK_SAMPLES];
     @Nullable private volatile String lastEvent;
     @Nullable private volatile String lastService;
+    private volatile long lastPresentationRequest;
     private volatile boolean lastKeyframeRequested;
     private final AtomicBoolean windowFailing = new AtomicBoolean();
     private volatile boolean noWindowOpen;
@@ -1692,7 +1693,12 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
         return connected ? typingNote : null;
     }
 
+    @Override public long lastPresentationRequest() {
+        return lastPresentationRequest;
+    }
+
     private void readPictureState(@NonNull Json.Obj poll) {
+        lastPresentationRequest = poll.optLong("presentation_request", 0L);
         if (poll.optBoolean("window_failing", false)) windowFailing.set(true);
         noWindowOpen = poll.optBoolean("no_window", false);
         openWindows = poll.optInt("windows", 0);
@@ -1716,7 +1722,7 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
 
     @Override
     public boolean usesWorkspaceVideo() {
-        return workspacesOffered;
+        return workspaceHandle != 0;
     }
 
     @Override
@@ -1755,6 +1761,7 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
                                                  @Nullable Boolean negotiationPending) {
         synchronized (lock) {
             if (handle != sessionHandle) return;
+            if (negotiationPending != null) negotiationInFlight = negotiationPending;
             if (!"none".equals(event) && !"video".equals(event) && !"received".equals(event)) {
                 lastSurfaceReply = null;
             }
@@ -1861,13 +1868,22 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
     /** Sends one typed channel lifecycle command over the live Work session. */
     @Override
     public boolean controlChannel(@NonNull String opJson) {
+        return sendCommand(opJson) == ChannelResult.STARTED;
+    }
+
+    @Override public ChannelResult beginPresentationVideo(boolean workspace, long request) {
+        return sendCommand("{\"op\":\"begin_video\",\"workspace\":" + workspace
+                + ",\"presentation_request\":" + request + "}");
+    }
+
+    private ChannelResult sendCommand(@NonNull String opJson) {
         long current = currentHandle();
-        if (current == 0) return false;
+        if (current == 0) return ChannelResult.FAILED;
         String beginService = beginChannelService(opJson);
         long beginToken = 0L;
         if (beginService != null) {
             synchronized (lock) {
-                if (handle != current || !connected) return false;
+                if (handle != current || !connected) return ChannelResult.FAILED;
                 beginToken = ++channelBeginSeq;
                 activeChannelBeginToken = beginToken;
                 channelBeginService = beginService;
@@ -1876,13 +1892,17 @@ public final class JniWorkSessionBridge implements WorkSessionBridge {
         }
         boolean ok = false;
         try {
-            Json.Obj snapshot = okObject(parse(nativeBridge.controlChannel(current, opJson)));
-            if (snapshot == null) return false;
+            Json.Obj reply = parse(nativeBridge.controlChannel(current, opJson));
+            if (reply != null && "negotiation_pending".equals(reply.optString("error", ""))) {
+                return ChannelResult.BUSY;
+            }
+            Json.Obj snapshot = okObject(reply);
+            if (snapshot == null) return ChannelResult.FAILED;
             applySnapshot(current, snapshot);
             ok = true;
-            return true;
+            return ChannelResult.STARTED;
         } catch (LinkageError | RuntimeException unavailable) {
-            return false;
+            return ChannelResult.FAILED;
         } finally {
             if (beginService != null && !ok) {
                 synchronized (lock) {
