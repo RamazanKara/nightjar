@@ -246,7 +246,10 @@ public final class StreamProfiles {
     }
 
     public static void rename(Context context, String id, String name) {
-        if (load(context).exists(id)) prefs(context).edit().putString(NAME + id, name.trim()).apply();
+        String old = saved(context).names.get(id);
+        if (old == null) return;
+        AppStreamSettings.renameProfile(context, id, old, name.trim());
+        prefs(context).edit().putString(NAME + id, name.trim()).apply();
     }
 
     public static void saveValues(Context context, String id, HostStreamProfile values) {

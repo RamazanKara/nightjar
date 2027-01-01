@@ -19,7 +19,7 @@ pub(super) use hero::{Follow, Known, MainAction, game_lines, live_running, unix_
 use shelves::Heading;
 pub(super) use shelves::cover_width;
 use strip::items::Items;
-pub(super) use walk::Walk;
+pub(super) use walk::{HeroActions, Walk};
 
 /// How many games Recently played holds.
 const RECENTS: usize = 12;
@@ -400,10 +400,7 @@ impl Launcher {
     fn below_stage(&mut self, ui: &Ui, next: Option<String>) {
         // Under a line at the foot are the destinations.
         let docked = frame::dock(ui.ctx()) > 0.0;
-        let on_stage = !docked
-            && ["hero-play", "hero-profile", "hero-retry", "hero-options"]
-                .iter()
-                .any(|id| ui.memory(|m| m.has_focus(Id::unique(id))));
+        let on_stage = !docked && HeroActions::focused(ui.ctx()).is_some();
         if (on_stage || std::mem::take(&mut self.leaves_card))
             && next.is_some()
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown))

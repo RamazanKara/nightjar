@@ -86,7 +86,8 @@ final class GameDetailView {
         activity.findViewById(R.id.detail_back).setOnClickListener(v -> activity.getOnBackPressedDispatcher().onBackPressed());
         picture = new StagePicture(stage, () -> activity.quiet() ? null : activity.covers, uuid -> shownComputer);
         bindStage(onEnd, onFavourite, onUpdate);
-        rows = new GameDetailRows(activity, activity.findViewById(R.id.detail_rows), focusKey -> openStreamOptions(activity.model, focusKey), this::chooseProfile);
+        rows = new GameDetailRows(activity, activity.findViewById(R.id.detail_rows), focusKey -> openStreamOptions(activity.model, focusKey), this::chooseProfile,
+                game -> showProfileSheet(game.sheet(activity::rerender)));
         about = new GameAbout(activity.findViewById(R.id.detail_about));
         bindHints(activity.findViewById(R.id.detail_hints));
         frame.setSafeAreaListener(this::place);
@@ -605,7 +606,11 @@ final class GameDetailView {
     /** Opens the profile chooser; a choice is the active profile, and the values above follow it. */
     private void chooseProfile() {
         if (profileSheet != null && profileSheet.isShowing()) return;
-        ActionSheet picker = StreamProfilePicker.chooser(activity, activity::rerender);
+        showProfileSheet(StreamProfilePicker.chooser(activity, activity::rerender));
+    }
+
+    private void showProfileSheet(ActionSheet picker) {
+        if (profileSheet != null && profileSheet.isShowing()) return;
         if (picker != null) {
             profileSheet = picker;
             picker.setOnDismissListener(d -> {

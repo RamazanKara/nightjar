@@ -43,6 +43,7 @@
     <item name="detail_end" type="id" />
     <item name="detail_profile" type="id" />
     <item name="detail_controller" type="id" />
+    <item name="detail_game_profile" type="id" />
     <item name="detail_profile_choose" type="id" />
     <item name="detail_quit_on_leave" type="id" />
     <item name="detail_hide" type="id" />

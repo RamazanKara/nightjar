@@ -9,9 +9,6 @@ import android.view.View;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
-import com.limelight.preferences.AppStreamSettings;
-import com.limelight.preferences.StreamProfiles;
-import com.limelight.preferences.StreamProfilesActivity;
 import com.limelight.ui.ActionSheet;
 import com.limelight.ui.AppTheme;
 import com.limelight.ui.InputSource;
@@ -117,47 +114,25 @@ final class HomeStage {
     }
 
     private void bindProfile(HomeModel.GameCard card) {
-        StreamProfiles.Snapshot profiles = StreamProfiles.saved(context);
-        boolean show = profiles.names.size() > 1 && !card.notAdded();
-        profile.setVisibility(show ? View.VISIBLE : View.GONE);
-        view.play().setNextFocusRightId(show ? R.id.hero_profile : View.NO_ID);
-        if (!show) return;
-        String uuid = card.source == null ? null : card.source.appUuid;
-        String stable = card.source == null ? null : card.source.stableId();
-        String id = AppStreamSettings.profile(context, card.hostUuid, uuid, stable, card.appId);
-        String current = profiles.exists(id) ? id : null;
-        String automatic = context.getString(R.string.ui_mode_auto);
-        String name = current == null ? automatic : profiles.name(current);
-        view.setActionWord(profile, name, context.getString(R.string.profiles_subtitle) + ", " + name);
-        String key = android.text.TextUtils.isEmpty(uuid) ? stable : uuid;
+        GameProfilePicker picker = card.notAdded() || HomeHero.needsPc(card) ? null :
+                GameProfilePicker.forGame(context, card.hostUuid, card.source, null, card.appId);
+        profile.setVisibility(picker != null ? View.VISIBLE : View.GONE);
+        if (picker == null) {
+            view.play().setNextFocusRightId(View.NO_ID);
+            return;
+        }
+        view.setActionWord(profile, picker.name, picker.description());
         profile.setOnClickListener(v -> {
             if (choices != null) return;
-            ActionSheet sheet = ActionSheet.centered(context, context.getString(R.string.profiles_subtitle));
-            choices = sheet;
-            addProfile(sheet, card, key, null, automatic, current == null);
-            for (Map.Entry<String, String> entry : profiles.names.entrySet()) {
-                addProfile(sheet, card, key, entry.getKey(), entry.getValue(), entry.getKey().equals(current));
-            }
-            sheet.addPageRow(context.getString(R.string.profiles_manage)).setOnClickListener(row -> {
-                sheet.dismiss();
-                context.startActivity(new android.content.Intent(context, StreamProfilesActivity.class));
+            ActionSheet sheet = picker.sheet(() -> {
+                if (game == card) bindProfile(card);
             });
+            choices = sheet;
             sheet.setOnDismissListener(d -> {
                 choices = null;
                 if (!destroyed && !view.isInTouchMode()) view.play().requestFocus();
             });
             sheet.show();
-        });
-    }
-
-    private void addProfile(ActionSheet sheet, HomeModel.GameCard card, String uuid, String id, String label, boolean chosen) {
-        MaterialButton row = sheet.addChoice(label, null, chosen);
-        row.setMaxLines(Integer.MAX_VALUE);
-        if (chosen) sheet.setFirstAction(row);
-        row.setOnClickListener(v -> {
-            AppStreamSettings.chooseProfile(context, card.hostUuid, uuid, card.appId, id);
-            if (game == card) bindProfile(card);
-            sheet.dismiss();
         });
     }
 

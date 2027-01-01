@@ -432,6 +432,22 @@ fn replace(
 
 /// Preserve local assistant permissions and global commands. Restored PCs may be different.
 fn keep_local_settings(dir: &Path, files: &mut Map<String, Value>) {
+    if let Some(restored) = files.get_mut(HOSTS).and_then(Value::as_array_mut)
+        && let Ok(Some(Value::Array(here))) = read(dir, HOSTS)
+    {
+        for pc in restored {
+            let Some(id) = pc["unique_id"].as_str().filter(|id| !id.is_empty()) else {
+                continue;
+            };
+            if let Some(choices) = here
+                .iter()
+                .find(|old| old["unique_id"] == id)
+                .and_then(|old| old.get("app_profiles"))
+            {
+                pc["app_profiles"] = choices.clone();
+            }
+        }
+    }
     let Some(settings) = files.get_mut(SETTINGS).and_then(Value::as_object_mut) else {
         return;
     };
@@ -965,9 +981,18 @@ mod tests {
     }
 
     #[test]
+    fn game_profile_restore_keeps_local_choices_for_the_same_pc() {
+        let here = Folder::new("local-profile");
+        here.put(HOSTS,r#"[{"unique_id":"A","name":"Den","app_profiles":{"id:7":{"id":2,"name":"Desk","uuid":""}}}]"#);
+        backup(&here, false).stage(&here.0, false).unwrap();
+        assert!(apply_pending(&here.0).unwrap());
+        assert_eq!(here.json(HOSTS)[0]["app_profiles"]["id:7"]["name"], "Desk");
+    }
+
+    #[test]
     fn game_profile_choices_never_travel_with_hosts() {
         let old = Folder::new("game-profile");
-        old.put(HOSTS, r#"[{"unique_id":"A","name":"Den","app_profiles":{"id:7":2},"app_settings":{"id:7":{"fps":90}}}]"#);
+        old.put(HOSTS, r#"[{"unique_id":"A","name":"Den","app_profiles":{"id:7":{"id":2,"name":"Desk","uuid":""}},"app_settings":{"id:7":{"fps":90}}}]"#);
         let plain = collect(&old.0, false, "9", 1).unwrap();
         assert!(!String::from_utf8_lossy(&plain).contains("app_profiles"));
         let mut forged: Value = serde_json::from_slice(&plain).unwrap();

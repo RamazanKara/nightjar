@@ -33,11 +33,15 @@ final class GameDetailRows {
     private final View settings, controller, profile, quitOnLeave, link, shortcut, hide;
     /** Opens the game's own settings at the row of a key, or at the top for null. */
     private final Consumer<String> openSettings;
+    private final View gameProfile;
+    private final Consumer<GameProfilePicker> chooseGameProfile;
     /** The game the switches are for; null while they are not offered. */
     private GameDetailModel game;
     private ComputerDetails pc;
 
-    GameDetailRows(GameDetailActivity activity, LinearLayout column, Consumer<String> openSettings, Runnable chooseProfile) {
+    GameDetailRows(GameDetailActivity activity, LinearLayout column, Consumer<String> openSettings, Runnable chooseProfile,
+                   Consumer<GameProfilePicker> chooseGameProfile) {
+        this.chooseGameProfile = chooseGameProfile;
         this.activity = activity;
         this.openSettings = openSettings;
         this.column = column;
@@ -53,6 +57,10 @@ final class GameDetailRows {
         expand.setOnClickListener(v -> showControls(group.getVisibility() != View.VISIBLE));
         settings = name(page.action(group, text(R.string.console_detail_profile), "", page.open(group), () -> { }), R.id.detail_profile);
         controller = name(page.action(group, text(R.string.settings_section_controller), "", page.open(group), () -> { }), R.id.detail_controller);
+        com.limelight.ui.PluginContext plugin = com.limelight.ui.PluginContext.of(column.getContext());
+        gameProfile = plugin != null && "foot".equals(plugin.home.optString("stage"))
+                ? name(page.action(group, text(R.string.profiles_subtitle), "", page.open(group), () -> { }), R.id.detail_game_profile)
+                : null;
         profile = name(page.action(group, text(R.string.detail_active_profile), "", page.open(group), chooseProfile), R.id.detail_profile_choose);
         quitOnLeave = name(page.toggle(group, text(R.string.detail_quit_on_leave), "", false, this::setQuitOnLeave), R.id.detail_quit_on_leave);
         link = name(page.action(group, text(R.string.play_link_copy), text(R.string.play_link_copy_note), null, this::copyLink), R.id.detail_copy_link);
@@ -90,6 +98,7 @@ final class GameDetailRows {
         // Never the main settings from here: a remap there would change every game.
         show(controller, false);
         controller.setOnClickListener(null);
+        if (gameProfile != null) show(gameProfile, false);
         show(profile, false);
         show(quitOnLeave, false);
         show(link, false);
@@ -127,6 +136,16 @@ final class GameDetailRows {
         line(controller, summary.controller);
         controller.setContentDescription(join(text(R.string.settings_section_controller), summary.controller));
         controller.setOnClickListener(view -> openSettings.accept(HostStreamSettings.CONTROLLER_ROW));
+        if (gameProfile != null) {
+            GameProfilePicker picker = configurable
+                    ? GameProfilePicker.forGame(activity, m.hostUuid, m.source, activity.stableId, m.appId) : null;
+            show(gameProfile, picker != null);
+            if (picker != null) {
+                line(gameProfile, picker.name);
+                gameProfile.setContentDescription(picker.description());
+                gameProfile.setOnClickListener(view -> chooseGameProfile.accept(picker));
+            }
+        }
         String inUse = StreamProfilePicker.inUse(activity);
         show(profile, inUse != null);
         if (inUse != null) {

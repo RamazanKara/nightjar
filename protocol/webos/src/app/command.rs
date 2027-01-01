@@ -626,6 +626,7 @@ impl<'a> App<'a> {
             }
             Command::SaveHostSettings(_)
             | Command::SaveAppSettings(_)
+            | Command::RenameGameProfile { .. }
             | Command::SetGameProfile { .. }
             | Command::SetQuitOnLeave { .. }
             | Command::WakeAddresses { .. } => {
@@ -954,6 +955,11 @@ impl<'a> App<'a> {
                     h.record.save_game_maps(&app.uuid, app.id, maps);
                 }
             }
+            Command::RenameGameProfile { id, old, name } => {
+                for h in &mut self.model.list {
+                    h.record.rename_app_profile(id, &old, &name);
+                }
+            }
             Command::SetGameProfile {
                 host,
                 uuid,
@@ -961,7 +967,13 @@ impl<'a> App<'a> {
                 profile,
             } => {
                 if let Some(h) = self.model.get_mut(host) {
-                    h.record.save_app_profile(&uuid, id, profile);
+                    let chosen = self
+                        .launcher
+                        .profiles
+                        .entries
+                        .iter()
+                        .find(|p| Some(p.id) == profile);
+                    h.record.save_app_profile(&uuid, id, chosen);
                 }
             }
             Command::SetQuitOnLeave {

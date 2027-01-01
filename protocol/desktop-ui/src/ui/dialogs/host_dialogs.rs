@@ -375,6 +375,11 @@ impl Launcher {
                     None => close = true,
                 }
             }
+            Dialog::GameProfile { host, .. }
+                if self.profiles.entries.len() < 2 || view.hosts.get(*host).is_none() =>
+            {
+                close = true;
+            }
             Dialog::GameProfile { host, uuid, id } => {
                 let current = view
                     .hosts

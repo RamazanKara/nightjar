@@ -160,6 +160,32 @@ public class GameDetailShellTest {
     }
 
     /** Portal, running on Tower for this device. */
+    @Test
+    public void gameProfileOnChosenPcLeavesOtherCopiesAlone() throws Exception {
+        com.limelight.ui.PluginSession.choose(context, "use", "showcase", "");
+        com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
+        String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
+        try (ActivityController<Detail> controller = detail()) {
+            Detail page = controller.get();
+            GameDetailModel model = running();
+            org.robolectric.util.ReflectionHelpers.setField(page, "model", model);
+            page.render(model, towerRunning());
+            View row = page.findViewById(R.id.detail_game_profile);
+            assertEquals(View.VISIBLE, row.getVisibility());
+            row.performClick();
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            java.util.ArrayList<View> found = new java.util.ArrayList<>();
+            sheet.getWindow().getDecorView().findViewsWithText(found, "Couch", View.FIND_VIEWS_WITH_TEXT);
+            found.get(0).performClick();
+            assertEquals(couch, com.limelight.preferences.AppStreamSettings.profile(context, "tower", model.source.appUuid,
+                    model.source.stableId(), 11));
+            assertNull(com.limelight.preferences.AppStreamSettings.profile(context, "loft", model.source.appUuid,
+                    model.source.stableId(), 11));
+        } finally {
+            com.limelight.ui.PluginSession.choose(context, "own", "", "");
+        }
+    }
+
     private GameDetailModel running() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
         try {

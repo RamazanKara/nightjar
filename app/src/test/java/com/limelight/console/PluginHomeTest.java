@@ -999,4 +999,80 @@ public class PluginHomeTest extends PluginHomeCase {
             prefs.edit().putString(key, old).commit();
         }
     }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void showcaseGameProfileUsesTheDefaultWordForBothRows() throws Exception {
+        StreamProfiles.create(context, "A", new HostStreamProfile());
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        RuntimeEnvironment.setFontScale(1.3f);
+        try {
+            for (String language : new String[] {"de", "ru", "pl"}) {
+                try (ActivityController<HomeShellTest.Home> controller = open("showcase", language + "-w360dp-h780dp-port")) {
+                    HomeShellTest.Home home = controller.get();
+                    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+                    lay(home);
+                    View play = stage(home).findViewById(R.id.hero_play);
+                    TextView profile = stage(home).findViewById(R.id.hero_profile);
+                    Rect a = bounds(home, play), b = bounds(home, profile);
+                    assertEquals(language, 0, profile.getLayout().getEllipsisCount(0));
+                    boolean below = b.top >= a.bottom;
+                    if ("ru".equals(language)) assertTrue(language + a + b, below);
+                    if (below) {
+                        assertEquals(a.left, b.left);
+                        assertEquals(bounds(home, stage(home).findViewById(R.id.hero_more)).right, b.right);
+                        assertEquals(a.height(), b.height());
+                        play.requestFocus();
+                        press(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+                        assertTrue(profile.hasFocus());
+                        press(home, android.view.KeyEvent.KEYCODE_DPAD_UP);
+                        assertTrue(play.hasFocus());
+                    }
+                    profile.performClick();
+                    android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                    words(sheet.getWindow().getDecorView(), "Desk").performClick();
+                    lay(home);
+                    assertEquals(below, bounds(home, profile).top >= bounds(home, play).bottom);
+                    profile.performClick();
+                    sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                    words(sheet.getWindow().getDecorView(), home.getString(R.string.ui_mode_auto)).performClick();
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1);
+        }
+    }
+
+    @Test public void showcaseGameProfileWaitsForOnePc() throws Exception {
+        StreamProfiles.create(context, "A", new HostStreamProfile());
+        StreamProfiles.create(context, "B", new HostStreamProfile());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            showHosts(home, 1, true, NativeApiFixtures.nativeHost("tower", "Tower", true),
+                    NativeApiFixtures.nativeHost("loft", "Loft", true));
+            ReflectionHelpers.<HomeChrome>getField(home, "chrome").onContent();
+            lay(home);
+            TextView play = stage(home).findViewById(R.id.hero_play);
+            assertEquals(home.getString(R.string.console_hint_open), play.getText().toString());
+            assertFalse(stage(home).findViewById(R.id.hero_profile).isShown());
+        }
+    }
+
+    @Test public void showcaseGameProfileRefreshesAfterManagement() throws Exception {
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        String couch = StreamProfiles.create(context, "Couch", new HostStreamProfile());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            TextView button = stage(home).findViewById(R.id.hero_profile);
+            button.performClick();
+            android.app.Dialog menu = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            words(menu.getWindow().getDecorView(), "Couch").performClick();
+            controller.pause();
+            StreamProfiles.rename(context, couch, "Room");
+            controller.resume();
+            lay(home);
+            button = stage(home).findViewById(R.id.hero_profile);
+            assertEquals("Room", button.getText().toString());
+        }
+    }
 }

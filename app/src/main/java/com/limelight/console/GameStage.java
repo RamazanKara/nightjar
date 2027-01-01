@@ -360,9 +360,7 @@ public final class GameStage extends ViewGroup {
         int icon = metrics.px(STAGE_ACTION), between = actionGap, icons = quiet.size() * (between + icon);
         play.measure(free, free);
         boolean under = !quiet.isEmpty() && play.getMeasuredWidth() + icons > room;
-        actions.setUnder(under, phone, between);
-        // Under a wide Play the search would take the button nearest its middle: Down goes to the first one, as reading does.
-        play.setNextFocusDownId(under ? quiet.get(0).getId() : NO_ID);
+        View profileBelow = null;
         if (!quiet.isEmpty() && quiet.get(0).getId() == R.id.hero_profile) {
             GlassButton profile = quiet.get(0);
             CharSequence name = wordOf(profile);
@@ -376,15 +374,20 @@ public final class GameStage extends ViewGroup {
             int width = under ? (room + between) / quiet.size() - between :
                     freeWidth - (phone ? Math.max(metrics.px(140), play.getMeasuredWidth()) : play.getMeasuredWidth());
             int cap = Math.max(icon, width);
-            if (profile.getMaxWidth() != cap) profile.setMaxWidth(cap);
-            // Keep the default word readable on narrow phones. Custom names use the usual ellipsis.
+            // The translated default decides the layout even after a shorter name is chosen.
             if (profileTextSize == 0) profileTextSize = profile.getTextSize();
-            float size = profileTextSize;
-            if (getContext().getString(R.string.ui_mode_auto).contentEquals(name)) {
-                int available = cap - 2 * side - profile.getIconSize() - profile.getIconPadding() - 1;
-                float label = profile.getPaint().measureText(name.toString());
-                size = Math.min(size, Math.max(size * .7f, profile.getTextSize() * available / label));
+            String automatic = getContext().getString(R.string.ui_mode_auto);
+            int inset = 2 * side + profile.getIconSize() + profile.getIconPadding() + 1;
+            float label = profile.getPaint().measureText(automatic) * profileTextSize / profile.getTextSize();
+            if (phone && quiet.size() == 2 && (under || cap - inset < label * .7f)) {
+                profileBelow = profile;
+                cap = room;
             }
+            play.setNextFocusRightId(profileBelow == null ? profile.getId() : R.id.hero_more);
+            profile.setNextFocusUpId(under || profileBelow != null ? play.getId() : NO_ID);
+            if (profile.getMaxWidth() != cap) profile.setMaxWidth(cap);
+            float size = profileTextSize;
+            if (automatic.contentEquals(name)) size *= Math.min(1f, Math.max(.7f, (cap - inset) / label));
             if (Math.abs(size - profile.getTextSize()) > .1f) profile.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
         } else if (phone) {
             // Beside Play they are icons; under it all of them have their words or none.
@@ -400,6 +403,8 @@ public final class GameStage extends ViewGroup {
                 word(button, spare >= 0 ? wordOf(button) : null);
             }
         }
+        actions.setUnder(under, phone, between, profileBelow);
+        play.setNextFocusDownId(under || profileBelow != null ? quiet.get(0).getId() : NO_ID);
         // Play was just measured bare. At an unchanged width the row would answer from memory and leave it that small.
         actions.forceLayout();
         actions.measure(MeasureSpec.makeMeasureSpec(room, phone ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), free);

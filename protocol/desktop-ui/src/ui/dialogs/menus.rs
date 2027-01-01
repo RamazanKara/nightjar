@@ -835,18 +835,24 @@ pub(in crate::ui) fn choice_sheet(
                     sheet_row(ui, words, *icon, *chosen, typing, fit_names)
                 })
                 .collect();
-            let lost = !typing && !rows.iter().any(Response::has_focus);
-            let asked = ui.input(|i| {
-                [Key::ArrowDown, Key::ArrowUp, Key::Tab]
-                    .iter()
-                    .any(|key| i.key_pressed(*key))
-            });
-            let chosen = found.iter().position(|n| choices[*n].2);
-            // From the field it is on to the first line found.
-            let at = chosen.filter(|_| !to_lines).unwrap_or(0);
+            let focus = id.with("choice-focus");
+            let active = rows.iter().position(Response::has_focus);
+            if let Some(index) = active {
+                ui.data_mut(|d| d.insert_temp(focus, index));
+            }
+            let chosen = found.iter().position(|n| choices[*n].2).unwrap_or(0);
+            let at = if to_lines {
+                0
+            } else if opened {
+                chosen
+            } else {
+                ui.data(|d| d.get_temp::<usize>(focus))
+                    .unwrap_or(chosen)
+                    .min(rows.len().saturating_sub(1))
+            };
             if let Some(row) = rows
                 .get(at)
-                .filter(|_| to_lines || lost && (opened || asked))
+                .filter(|_| to_lines || !typing && active.is_none())
             {
                 row.request_focus();
                 // That key's move ends here, not one further.

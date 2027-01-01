@@ -279,7 +279,7 @@ fn game_profile_changes_only_its_own_stream() {
     ];
     launcher.profiles.active = Some(1);
     let mut pc = HostRecord::default();
-    pc.save_app_profile("game", 7, Some(2));
+    pc.save_app_profile("game", 7, Some(&launcher.profiles.entries[1]));
     assert_eq!(start_settings(&launcher, &pc, "game", 7).fps, 120);
     assert_eq!(start_settings(&launcher, &pc, "other", 7).fps, 60);
     pc.settings = Some(at(90));

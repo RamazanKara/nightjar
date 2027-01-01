@@ -500,4 +500,29 @@ public class StreamProfilesTest {
         assertEquals(inner, StreamLayers.screenProfile(StreamProfiles.load(app), panel));
         assertEquals(both, StreamLayers.screenProfile(StreamProfiles.load(app), cover));
     }
+
+    @Test public void gameProfileUpgradeClearAndKeepBitrate() {
+        String active = StreamProfiles.create(app, "Desk", values("v2;bitrate=10000"));
+        String chosen = StreamProfiles.create(app, "Couch", values("v2;bitrate=30000"));
+        StreamProfiles.setActive(app, active);
+        SharedPreferences old = app.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE);
+        old.edit().putString("pc/uuid:stable", "v2;refresh=6000").apply();
+        AppStreamSettings.chooseProfile(app, "pc", "stable", 7, chosen);
+        PreferenceConfiguration next = new PreferenceConfiguration();
+        next.layers = StreamLayers.resolve(PreferenceReader.layerInput(app, next, "pc", "stable", 9));
+        StartBitrate.keep(app, next, "pc", new com.limelight.nvstream.http.NvApp("Game", 9, false), 22000);
+        assertEquals(Integer.valueOf(22000), values(StreamProfiles.load(app).rawValues(chosen)).bitrate);
+        assertEquals(Integer.valueOf(10000), values(StreamProfiles.load(app).rawValues(active)).bitrate);
+        AppStreamSettings.chooseProfile(app, "pc", "stable", 9, null);
+        assertNull(AppStreamSettings.profile(app, "pc", "", null, 7));
+        assertEquals("v2;refresh=6000", AppStreamSettings.raw(app, "pc", "stable", 9));
+    }
+
+    @Test public void gameProfileRejectsAReusedIdOnSync() {
+        String id = StreamProfiles.create(app, "Couch", new HostStreamProfile());
+        AppStreamSettings.chooseProfile(app, "pc", "game", 7, id);
+        app.getSharedPreferences(StreamProfiles.PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putString(StreamProfiles.NAME + id, "Other").apply();
+        assertNull(AppStreamSettings.profile(app, "pc", "game", null, 7));
+    }
 }

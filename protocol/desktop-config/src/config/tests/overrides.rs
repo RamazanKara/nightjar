@@ -1314,14 +1314,20 @@ fn game_profile_is_local_to_a_pc_and_yields_to_one_start() {
             .map(|p| p.id)
     };
     assert_eq!(choose(&pc, &profiles, None), Some(1));
-    pc.save_app_profile("a", 7, Some(2));
+    pc.save_app_profile("a", 7, Some(&profiles.entries[1]));
     let mut pc: HostRecord = serde_json::from_str(&serde_json::to_string(&pc).unwrap()).unwrap();
-    assert_eq!(pc.app_profile("a", 8), Some(2));
-    assert_eq!(pc.app_profile("", 7), Some(2));
+    assert_eq!(pc.app_profile("a", 8).map(|p| p.id), Some(2));
+    assert_eq!(pc.app_profile("", 7).map(|p| p.id), Some(2));
     assert_eq!(pc.app_profile("b", 7), None);
     assert_eq!(HostRecord::default().app_profile("a", 7), None);
     assert_eq!(choose(&pc, &profiles, Some(1)), Some(1));
     profiles.entries[1].name = "Living room".into();
+    assert_eq!(
+        choose(&pc, &profiles, None),
+        Some(1),
+        "different profile after sync"
+    );
+    pc.rename_app_profile(2, "Couch", "Living room");
     let chosen = profiles
         .for_game(pc.app_profile("a", 7), None, Kind::Wifi)
         .unwrap();
@@ -1337,4 +1343,15 @@ fn game_profile_is_local_to_a_pc_and_yields_to_one_start() {
     assert_eq!(choose(&pc, &profiles, None), Some(1));
     pc.save_app_profile("a", 7, None);
     assert!(!serde_json::to_string(&pc).unwrap().contains("app_profiles"));
+}
+
+#[test]
+fn game_profile_reset_forgets_the_previous_number() {
+    let mut pc = HostRecord::default();
+    let p = Profile::new(2, "Desk", Overrides::default());
+    pc.save_app_profile("stable", 7, Some(&p));
+    pc.save_app_profile("other", 8, Some(&p));
+    pc.save_app_profile("stable", 9, None);
+    assert_eq!(pc.app_profile("", 7), None);
+    assert_eq!(pc.app_profile("other", 8).map(|p| p.id), Some(2));
 }

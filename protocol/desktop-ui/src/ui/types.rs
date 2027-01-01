@@ -78,6 +78,11 @@ pub enum Command {
         host: u64,
         monitor: Option<String>,
     },
+    RenameGameProfile {
+        id: u64,
+        old: String,
+        name: String,
+    },
     SetGameProfile {
         host: u64,
         uuid: String,

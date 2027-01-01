@@ -59,15 +59,61 @@ public final class AppStreamSettings {
     }
 
     public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId) {
+        return profile(context, pcUuid, appUuid, stableId, appId, StreamProfiles.saved(context));
+    }
+
+    /** The host may reuse an old number. Once either UUID is known only that key can decide. */
+    public static String profile(Context context, String pcUuid, String appUuid, String stableId, int appId,
+                                 StreamProfiles.Snapshot profiles) {
         if (pcUuid == null) return null;
-        SharedPreferences prefs = prefs(context);
-        String key = storedKey(prefs, PROFILE + pcUuid, appUuid, stableId, appId);
-        return key == null ? null : prefs.getString(key, null);
+        String uuid = android.text.TextUtils.isEmpty(appUuid) ? stableId : appUuid;
+        String key = lookupKey(PROFILE + pcUuid, uuid, appId);
+        String[] parts = key == null ? null : choice(prefs(context).getString(key, null));
+        return parts != null && parts[2].equals(profiles.names.get(parts[0])) ? parts[0] : null;
+    }
+
+    // Numeric profile ID and game UUID are single lines. The rest is the saved name,
+    // so even a name containing a newline stays intact. A bare ID cannot prove identity.
+    private static String[] choice(Object value) {
+        if (!(value instanceof String)) return null;
+        String[] parts = ((String) value).split("\n", 3);
+        return parts.length == 3 ? parts : null;
     }
 
     public static void chooseProfile(Context context, String pcUuid, String uuid, int id, String profile) {
-        SharedPreferences.Editor editor = prefs(context).edit();
-        for (String key : keys(PROFILE + pcUuid, uuid, id)) editor.putString(key, profile);
+        String name = profile == null ? null : StreamProfiles.saved(context).names.get(profile);
+        SharedPreferences store = prefs(context);
+        SharedPreferences.Editor editor = store.edit();
+        String pc = PROFILE + pcUuid;
+        String owner = uuid == null ? "" : uuid;
+        if (owner.isEmpty() && id > 0) {
+            String[] old = choice(store.getString(lookupKey(pc, "", id), null));
+            if (old != null) owner = old[1];
+        }
+        // Remove earlier numbers too, without touching another game's reused ID.
+        for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
+            if (!entry.getKey().startsWith(pc + "/id:")) continue;
+            String[] old = choice(entry.getValue());
+            if (old != null && !owner.isEmpty() && owner.equals(old[1])) editor.remove(entry.getKey());
+        }
+        for (String key : keys(pc, owner, id)) {
+            String[] old = choice(store.getString(key, null));
+            if (name != null) editor.putString(key, profile + "\n" + owner + "\n" + name);
+            else if (old == null || old[1].isEmpty() || owner.equals(old[1])) editor.remove(key);
+        }
+        editor.apply();
+    }
+
+    static void renameProfile(Context context, String id, String before, String after) {
+        SharedPreferences store = prefs(context);
+        SharedPreferences.Editor editor = store.edit();
+        for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
+            if (!localChoice(entry.getKey())) continue;
+            String[] old = choice(entry.getValue());
+            if (old != null && id.equals(old[0]) && before.equals(old[2])) {
+                editor.putString(entry.getKey(), id + "\n" + old[1] + "\n" + after);
+            }
+        }
         editor.apply();
     }
 

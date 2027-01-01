@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.preference.PreferenceManager;
 
 import com.limelight.R;
+import com.limelight.preferences.StreamProfiles;
+import com.limelight.preferences.HostStreamProfile;
 import com.limelight.ui.PluginStore;
 import com.limelight.binding.input.pad.PadCustomButton;
 import com.limelight.binding.input.pad.PadLayout;
@@ -68,9 +70,16 @@ public class ClientBackupTest {
 
     @Test
     public void gameProfileDoesNotTravelWithGameSettings() throws Exception {
-        AppStreamSettings.chooseProfile(context, "pc", "game", 7, "1");
+        String id = StreamProfiles.create(context, "Couch", new HostStreamProfile());
+        AppStreamSettings.chooseProfile(context, "pc", "game", 7, id);
         char[] password = "test-backup".toCharArray();
         String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
+        manager.restoreEncrypted(backup, password, false);
+        assertEquals(id, AppStreamSettings.profile(context, "pc", "game", null, 7));
+        StreamProfiles.rename(context, id, "Room");
+        assertEquals(id, AppStreamSettings.profile(context, "pc", "game", null, 7));
+        manager.restoreEncrypted(backup, password, false);
+        assertNull(AppStreamSettings.profile(context, "pc", "game", null, 7));
         clearAllStores();
         manager.restoreEncrypted(backup, password, false);
         assertNull(AppStreamSettings.profile(context, "pc", "game", null, 7));

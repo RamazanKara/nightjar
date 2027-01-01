@@ -40,7 +40,7 @@ final class PreferenceReader {
      */
     static volatile String pinnedProfile;
 
-    private static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
+    static StreamLayers.Input layerInput(Context context, PreferenceConfiguration main, String hostUuid,
                                                  String appUuid, String stableId, int appId, String startProfile) {
         StreamLayers.Input input = new StreamLayers.Input();
         if (startProfile != null) {
@@ -49,7 +49,7 @@ final class PreferenceReader {
             StreamProfiles.Snapshot profiles = StreamProfiles.load(context);
             String choice = pinnedProfile;
             if (choice == null && profiles.names.size() > 1) {
-                choice = AppStreamSettings.profile(context, hostUuid, appUuid, stableId, appId);
+                choice = AppStreamSettings.profile(context, hostUuid, appUuid, stableId, appId, profiles);
             }
             input.profiles = profiles.pinned(choice);
         }

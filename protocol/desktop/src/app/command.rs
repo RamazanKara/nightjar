@@ -241,6 +241,12 @@ impl App {
                     self.save_hosts();
                 }
             }
+            Command::RenameGameProfile { id, old, name } => {
+                for h in &mut self.hosts.list {
+                    h.record.rename_app_profile(id, &old, &name);
+                }
+                self.save_hosts();
+            }
             Command::SetGameProfile {
                 host,
                 uuid,
@@ -248,7 +254,13 @@ impl App {
                 profile,
             } => {
                 if let Some(h) = self.hosts.get_mut(host) {
-                    h.record.save_app_profile(&uuid, id, profile);
+                    let chosen = self
+                        .launcher
+                        .profiles
+                        .entries
+                        .iter()
+                        .find(|p| Some(p.id) == profile);
+                    h.record.save_app_profile(&uuid, id, chosen);
                     self.save_hosts();
                 }
             }

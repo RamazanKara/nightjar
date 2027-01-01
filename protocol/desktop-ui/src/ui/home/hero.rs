@@ -254,15 +254,8 @@ impl Launcher {
         let Some((game, _)) = self.follow.next.take() else {
             return;
         };
-        let on_stage = [
-            "hero-play",
-            "hero-profile",
-            "hero-retry",
-            "hero-options",
-            "hero-cover",
-        ]
-        .iter()
-        .any(|id| ctx.memory(|m| m.has_focus(Id::unique(id))));
+        let on_stage = HeroActions::focused(ctx).is_some()
+            || ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
         if on_stage {
             self.follow.shown = Some(game);
             ctx.request_repaint();
@@ -579,9 +572,10 @@ impl Launcher {
         self.focus_item(&play, "hero-play", takes);
         let options = Id::unique("hero-options");
         placed.sideways(&play, None, options);
+        let has_profile = self.home_profile(host, state).is_some();
         fit.down(
             &play,
-            if fit.under == Some(1) {
+            if has_profile {
                 Id::unique("hero-profile")
             } else {
                 options
