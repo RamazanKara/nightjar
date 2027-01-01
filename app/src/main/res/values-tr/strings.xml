@@ -806,7 +806,7 @@
     <string name="ws_err_transport_not_attached">İkinci masaüstü dosya aktarımı bağlı değil.</string>
     <string name="ws_err_upload_reservation_missing">Ana bilgisayar bir yükleme hedefi ayırmadı.</string>
     <string name="ws_msg_accepted_offer">%1$s kabul edildi</string>
-    <string name="ws_msg_connection_lost_resume">ikinci masaüstüne yeniden bağlanmak için sürdür.</string>
+    <string name="ws_msg_connection_lost_resume">İkinci masaüstüne yeniden bağlanmak için sürdür.</string>
     <string name="ws_msg_pc_locked">Bilgisayar kilitlendi.</string>
     <string name="ws_msg_disconnected">İkinci masaüstü bilgisayarda çalışmaya devam ediyor.</string>
     <string name="ws_msg_display_applied">Ekran düzeni uygulandı.</string>
@@ -1050,7 +1050,7 @@
     <string name="ws_orientation_landscape_flipped">Yatay (ters)</string>
     <string name="ws_orientation_portrait_flipped">Dikey (ters)</string>
     <string name="ws_orientation_unknown">Bilinmeyen yön</string>
-    <string name="ws_err_presentation_rollback_failed">Bilgisayar uygulamalara geri dönemedi. ikinci masaüstüne yeniden bağlanın.</string>
+    <string name="ws_err_presentation_rollback_failed">Bilgisayar uygulamalara geri dönemedi. İkinci masaüstüne yeniden bağlanın.</string>
     <string name="ws_err_attach_transport_failed">İkinci masaüstü oturumu bağlantısı kurulamadı.</string>
     <string name="ws_err_control_unavailable">Bu bilgisayar şu anda ikinci masaüstü denetimine izin vermiyor.</string>
     <string name="ws_err_download_needs_session">Dosya indirmek için ikinci masaüstüne bağlan.</string>

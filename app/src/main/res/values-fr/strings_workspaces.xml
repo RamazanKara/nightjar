@@ -30,10 +30,10 @@
     <string name="ws_autosave">Enregistrer la disposition automatiquement</string>
     <string name="ws_autosave_stop">Arrêter l’enregistrement automatique</string>
     <string name="ws_confirm_autosave">Enregistrer les modifications de disposition sur cet appareil jusqu’à votre départ ?</string>
-    <string name="ws_no_active_session">Aucune session le deuxième bureau active</string>
-    <string name="ws_session_connected">Session le deuxième bureau connectée</string>
+    <string name="ws_no_active_session">Aucune session du deuxième bureau active</string>
+    <string name="ws_session_connected">Session du deuxième bureau connectée</string>
     <string name="ws_check_device">Sur %1$s, vérifiez les droits de cet appareil dans Deuxième bureau → Accès des appareils.</string>
-    <string name="ws_cannot_start">Cette version de Nightjar ne peut pas démarrer de session le deuxième bureau.</string>
+    <string name="ws_cannot_start">Cette version de Nightjar ne peut pas démarrer de session du deuxième bureau.</string>
     <string name="title_work_shortcut_mode">Destination des raccourcis du deuxième bureau</string>
     <string name="summary_work_shortcut_mode">« Intelligent » envoie au PC les raccourcis comme Ctrl+C et Alt+Tab et garde en local ceux des fenêtres et de Nightjar. Choisissez « Distant » pour presque tout envoyer au PC, ou « Sur cet appareil » pour garder ici les raccourcis du bureau.</string>
     <string name="work_shortcut_mode_smart">Intelligent</string>
