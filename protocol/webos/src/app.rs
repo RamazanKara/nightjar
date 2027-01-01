@@ -1006,10 +1006,13 @@ fn sync_reach(host: &mut UiHost, state: HostReachState, path: Option<&str>) {
         HostReachState::Offline => Reach::Offline,
         HostReachState::Unknown => Reach::Unknown,
     };
-    if was_reach != Reach::Online && host.reach == Reach::Online && !host.art_retry.is_empty() {
+    if was_reach != Reach::Online && host.reach == Reach::Online {
         let now = Instant::now();
-        for at in Arc::make_mut(&mut host.art_retry).values_mut() {
-            *at = now;
+        host.card_art.retry_now(now);
+        for retry in [&mut host.art_retry, &mut host.hero_art_retry] {
+            if !retry.is_empty() {
+                Arc::make_mut(retry).values_mut().for_each(|at| *at = now);
+            }
         }
     }
 }

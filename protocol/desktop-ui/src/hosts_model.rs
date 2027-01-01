@@ -216,6 +216,15 @@ impl CardArt {
         Arc::make_mut(&mut self.failed).remove(&app);
     }
 
+    /// Reconnect wakes failed requests. A permanent absence stays cached.
+    pub fn retry_now(&mut self, now: Instant) {
+        if !self.retry.is_empty() {
+            Arc::make_mut(&mut self.retry)
+                .values_mut()
+                .for_each(|at| *at = now);
+        }
+    }
+
     /// Games without any are asked for again.
     pub fn look_again(&mut self) {
         Arc::make_mut(&mut self.art).retain(|_, art| !matches!(art, Art::Missing));
