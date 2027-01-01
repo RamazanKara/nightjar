@@ -1020,6 +1020,27 @@ fn wrap_half(value: i64, period: i64) -> i64 {
     wrapped
 }
 
+/// What the log last said about the lock. It gets a line for each change, which
+/// [`MAX_STALL_RECOVERIES`] keeps few.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Said {
+    Nothing,
+    Calibrated,
+    Released,
+}
+
+impl Said {
+    /// What to say now, or `None` while the last line still holds.
+    fn next(self, stalled: bool, calibrated: bool) -> Option<Self> {
+        let now = match (stalled, calibrated) {
+            (true, _) => Self::Released,
+            (false, true) => Self::Calibrated,
+            (false, false) => return None,
+        };
+        (now != self).then_some(now)
+    }
+}
+
 struct BridgeState {
     tracker: PhaseTracker,
     /// Queued `Report::RELEASE` preserved until successfully sent or consumed by stop; never
@@ -1027,6 +1048,7 @@ struct BridgeState {
     pending_release: bool,
     pending_report: Option<Report>,
     stopped: bool,
+    said: Said,
 }
 
 impl BridgeState {
@@ -1073,10 +1095,6 @@ pub struct PhaseBridge {
     on_wake: Arc<dyn Fn() + Send + Sync>,
     #[cfg(target_os = "linux")]
     verbose: bool,
-    #[cfg(target_os = "linux")]
-    logged_calibrated: AtomicBool,
-    #[cfg(target_os = "linux")]
-    logged_unresponsive: AtomicBool,
 }
 
 impl PhaseBridge {
@@ -1097,16 +1115,13 @@ impl PhaseBridge {
                 pending_release: false,
                 pending_report: None,
                 stopped: false,
+                said: Said::Nothing,
             }),
             active: AtomicBool::new(false),
             polling_queue: AtomicBool::new(false),
             on_wake,
             #[cfg(target_os = "linux")]
             verbose,
-            #[cfg(target_os = "linux")]
-            logged_calibrated: AtomicBool::new(false),
-            #[cfg(target_os = "linux")]
-            logged_unresponsive: AtomicBool::new(false),
         })
     }
 
@@ -1245,28 +1260,34 @@ impl PhaseBridge {
         let draining = state.tracker.last_draining();
         let offset_ns = state.tracker.latch_offset_ns();
         let floor_ns = state.tracker.floor_ns();
-        let calibrated = state.tracker.is_calibrated();
-        let unresponsive = state.tracker.is_stalled();
 
         let Some(action) = action else {
             return false;
         };
+        let before = state.said;
+        let said = before.next(state.tracker.is_stalled(), state.tracker.is_calibrated());
+        state.said = said.unwrap_or(before);
         let wake = state.enqueue(action);
         drop(state);
 
         #[cfg(target_os = "linux")]
         {
-            if unresponsive && !self.logged_unresponsive.swap(true, Ordering::Relaxed) {
-                crate::logf!(
+            match said {
+                Some(Said::Released) => crate::logf!(
                     "phase lock: render buffer stayed high (wait {:.2} ms); releasing",
                     wait_ns as f64 / 1_000_000.0
-                );
-            } else if calibrated && !self.logged_calibrated.swap(true, Ordering::Relaxed) {
-                crate::logf!(
-                    "phase lock: calibrated (wait {:.2} ms, offset {:.2} ms)",
+                ),
+                Some(_) => crate::logf!(
+                    "phase lock: calibrated{} (wait {:.2} ms, offset {:.2} ms)",
+                    if before == Said::Released {
+                        " again"
+                    } else {
+                        ""
+                    },
                     wait_ns as f64 / 1_000_000.0,
                     offset_ns as f64 / 1_000_000.0
-                );
+                ),
+                None => {}
             }
             if self.verbose {
                 match action {
@@ -1291,14 +1312,7 @@ impl PhaseBridge {
             }
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (
-            wait_ns,
-            draining,
-            offset_ns,
-            floor_ns,
-            calibrated,
-            unresponsive,
-        );
+        let _ = (wait_ns, draining, offset_ns, floor_ns, said);
 
         wake
     }
@@ -2437,6 +2451,28 @@ mod tests {
             }
             assert!(locked);
         }
+    }
+
+    #[test]
+    fn the_log_says_once_that_the_lock_went_and_once_that_it_is_back() {
+        let mut said = Said::Nothing;
+        let mut lines = Vec::new();
+        for (stalled, calibrated) in [
+            (false, false),
+            (false, true),
+            (false, true),
+            (true, true),
+            (true, false),
+            (false, false),
+            (false, true),
+            (false, true),
+        ] {
+            if let Some(now) = said.next(stalled, calibrated) {
+                lines.push(now);
+                said = now;
+            }
+        }
+        assert_eq!(lines, [Said::Calibrated, Said::Released, Said::Calibrated]);
     }
 
     #[test]
