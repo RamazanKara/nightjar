@@ -358,6 +358,8 @@ impl Pending {
                 Incarnation::new(track.incarnation),
             );
             let end = end_of_track(&key, &track);
+            // Work window tracks use Moonlight video packets. Keep the same receiver and
+            // 7.1.431 framing here until Work has a separate media format.
             let mut receiver = VideoReceiver::new(VideoConfig {
                 format: track.format,
                 packet_size: PACKET_SIZE,

@@ -225,6 +225,7 @@ public class ControllerSlowSystemCallTest {
 
     @Test
     public void destroyDoesNotWaitForBlockedLights() throws InterruptedException {
+        context.ledArgbValue = 0xFF00A0FF; // without a colour the lights are never asked for
         assertDestroyDoesNotWaitForTheSystemCall(new Thread(context.setLedStateRunnable));
     }
 

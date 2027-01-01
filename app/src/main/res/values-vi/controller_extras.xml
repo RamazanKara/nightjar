@@ -76,4 +76,8 @@
     <string name="wired_xbox_rumble_note_on">Android không thể làm tay cầm này rung. Nightjar sẽ thử làm việc đó khi bạn chơi.</string>
     <string name="wired_xbox_rumble_note_off">Android không thể làm tay cầm này rung. Có thể Nightjar làm được khi bạn chơi.</string>
     <string name="wired_xbox_rumble_note_always">Android không thể làm tay cầm này rung. Để Nightjar làm việc đó, hãy bật “%1$s” trong phần cài đặt rồi kết nối lại tay cầm.</string>
+    <string name="title_controller_players">Ai là người chơi %1$d</string>
+    <string name="controller_players_help">Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi %1$d mới rung nhẹ.</string>
+    <string name="controller_player_line">Người chơi %1$d: %2$s</string>
+    <string name="controller_player_first">Đặt làm người chơi %1$d</string>
 </resources>

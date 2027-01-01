@@ -38,6 +38,8 @@ Images travel as PNG and use the same clipboard permissions as text. An image to
 - **Android:** open it from a PC's options (long-press the PC, or its three dots), from Home, or from the Control Center's PC page. From the Control Center it opens its own screen; the game keeps running on the PC. You can also share files to **Send to PC** from another app.
 - **Windows and Linux:** **Files** is on the PC's options. Downloads land in your Downloads folder.
 
+On Windows, Linux and Mac you can also drag files from your computer onto the stream's window, full screen or not, and let go: Nightjar sends them to the PC and says where they are. If the game holds the mouse, free it first with **Ctrl+Alt+Shift+Z** (**Control+Option+Shift+Z** on a Mac). Folders are not sent. What is still on its way when the stream ends goes on while Nightjar stays open; closing Nightjar stops it, and the PC keeps no half file. Windows lets no Explorer window drop files onto a Nightjar that runs as administrator.
+
 The page shows the PC's folder with its free space and a list of transfers. Each transfer shows its progress and can be cancelled or retried; cancelling ends it at once, even when the PC has stopped answering. **Clear finished** removes completed transfers from the list.
 
 <p align="center">

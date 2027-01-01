@@ -34,7 +34,7 @@ impl Launcher {
         let selected = if self.controller_key.is_empty() {
             tr("Choose a controller")
         } else {
-            &self.controller_mapping.name
+            nightjar_policy::controller::player_order::short_name(&self.controller_mapping.name)
         };
         let players = nightjar_policy::controllers::Controllers::from_saved(
             self.settings.controllers,

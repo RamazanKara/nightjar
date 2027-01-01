@@ -242,7 +242,7 @@ fn scene(line: &str) -> Result<Scene, String> {
 }
 
 /// The languages Figtree has no letters for need one of the system's fonts.
-fn load_cjk_font(ctx: &egui::Context) {
+pub(in crate::ui) fn load_cjk_font(ctx: &egui::Context) {
     let named = std::env::var_os("NIGHTJAR_SHOTS_JA_FONT").map(std::path::PathBuf::from);
     let known = [
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
@@ -404,6 +404,7 @@ fn dressed(scene: &Scene) -> Frames {
         f.ctx.enable_accesskit();
     }
     f.pads.pads.extend(scene.pad.map(|brand| PadEntry {
+        id: 1,
         index: 0,
         key: "scene".into(),
         name: "Controller".into(),

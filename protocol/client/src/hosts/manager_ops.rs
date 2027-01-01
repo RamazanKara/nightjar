@@ -12,7 +12,7 @@ use nightjar_policy::hosts::{
     probe_plan_with_extras,
 };
 
-use crate::http::{ServerInfo, certificate_sha256_der};
+use crate::http::{HostStatus, certificate_sha256_der};
 use crate::internet;
 
 use super::beside;
@@ -925,7 +925,7 @@ impl HostManager {
 
 pub(super) fn apply_server_info(
     snap: &mut HostSnapshot,
-    info: &ServerInfo,
+    info: &HostStatus,
     answered_port: u16,
     candidate: &nightjar_policy::hosts::ProbeCandidate,
     vpn_active: bool,

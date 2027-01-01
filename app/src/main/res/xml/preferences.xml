@@ -610,6 +610,9 @@
         <!-- Off, One player or A player each: writes checkbox_send_controllers and checkbox_multi_controller (ControllersChoice). -->
         <Preference android:key="controllers" android:title="@string/title_controllers"
             android:dialogMessage="@string/summary_controllers" android:persistent="false" />
+        <!-- Who is Player 1 until the app closes (PlayerOrderSheet), from two controllers on. -->
+        <Preference android:key="controller_players" android:title="@string/title_controller_players"
+            android:persistent="false" />
         <Preference
             android:key="controller_button_mapping"
             android:title="@string/controller_mapping_title"

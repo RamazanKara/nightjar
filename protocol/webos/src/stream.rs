@@ -15,6 +15,7 @@ use nightjar_core::connect::launch::{
     LaunchOutcome, LaunchTarget, execute_launch_or_resume, is_retryable_http_error,
     name_new_player, resume_moved_to,
 };
+use nightjar_core::connect::request::LaunchVerb;
 use nightjar_core::control::{ClientMessage, ConnectionStatus, ControlEvent};
 use nightjar_core::http::native_api::session::GameTarget;
 use nightjar_core::http::{Error as HttpError, HostClient, LaunchRequest, StreamMove};
@@ -23,7 +24,7 @@ use nightjar_core::route::{
 };
 use nightjar_core::sdp::*;
 use nightjar_core::session::{
-    HostInfo, Interrupt, Listener, Location, Session, SessionConfig, Stage,
+    Interrupt, Listener, Location, Session, SessionConfig, Stage,
 };
 use nightjar_desktop_config::failure_text;
 use nightjar_desktop_config::strings::{en, tr, trf};
@@ -242,6 +243,8 @@ pub struct Running {
     pub controller_game: (i32, String),
     /// What this session shows and sends: a remote monitor and an input-only one leave parts out.
     pub role: AppRole,
+    /// The host assigned this co-op player a single place.
+    pub controllers_only: bool,
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -1349,7 +1352,7 @@ fn connect(
                         .map_err(guarded_refusal)?
                         .map(|launched| LaunchOutcome::Started {
                             launched,
-                            used_verb: "launch".into(),
+                            used_verb: LaunchVerb::Launch,
                         })
                         .ok_or_else(|| ConnectError::from(pause::unavailable()));
                 }
@@ -1452,17 +1455,10 @@ fn connect(
         )),
         ..Default::default()
     };
-    let host = HostInfo {
-        address: launched
-            .stream_address
-            .unwrap_or_else(|| request.address.clone()),
-        app_version: info
-            .app_version
-            .clone()
-            .unwrap_or_else(|| "7.1.431.-1".into()),
-        rtsp_session_url: launched.rtsp_session_url.clone(),
-        server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
-    };
+    let address = launched
+        .stream_address
+        .unwrap_or_else(|| request.address.clone());
+    let host = launched.ticket.host_info(address, &info, scm);
     let shared = MediaShared::new(audio, hdr);
     if !legacy_ndl && settings.phase_lock && role == AppRole::Stream {
         shared.configure_phase_lock(crate::phase::PhaseConfig {
@@ -1537,6 +1533,8 @@ fn connect(
             retry: transient_start(e.stage, e.code),
         }
     })?;
+    let replaces = info.capabilities.has(Feature::ControllerPreparation);
+    session.input(|q| q.set_replaces_controllers(replaces));
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
     if info.capabilities.receives_display_caps_in_stream()
@@ -1569,6 +1567,7 @@ fn connect(
         .played(info.current_game, info.current_game_uuid.as_deref());
     Ok(Running {
         session_id,
+        controllers_only: launched.controllers_only,
         game_target: launched.game_target,
         targeted_quit: launched.targeted_quit,
         desktop: launched.desktop,

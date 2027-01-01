@@ -218,6 +218,40 @@ final class ControllerDeviceClassifier {
         return vendorId == 0x054c || MoonBridge.guessControllerType(vendorId, productId) == MoonBridge.LI_CTYPE_PS;
     }
 
+    /** USB controllers the driver takes that Android did not already list as gamepads. */
+    static java.util.List<UsbDevice> driverPads(Context context, PreferenceConfiguration config,
+                                               java.util.Map<Long, Integer> countedJoystickVidPidCounts) {
+        java.util.List<UsbDevice> pads = new java.util.ArrayList<>();
+        UsbManager usbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
+        if (usbManager != null) {
+            for (UsbDevice dev : usbManager.getDeviceList().values()) {
+                if (!UsbDriverService.shouldClaimDevice(context, dev, config)) {
+                    continue;
+                }
+                // Skip devices already counted as joystick InputDevices, while letting SC26 and
+                // GameSir G7 Pro 8K yellow HID mode count even when a secondary kernel
+                // keyboard/mouse InputDevice is present, consuming one joystick match per dongle.
+                boolean directHid = com.limelight.binding.input.driver.SteamController2026Driver.canClaimDevice(dev)
+                        || com.limelight.binding.input.driver.GameSirHidController.canClaimDevice(dev);
+                long vidPidKey = (((long) dev.getVendorId()) << 16) | (dev.getProductId() & 0xFFFFL);
+                boolean alreadyCounted;
+                if (directHid) {
+                    Integer remaining = countedJoystickVidPidCounts.get(vidPidKey);
+                    if (remaining != null && remaining > 0) {
+                        countedJoystickVidPidCounts.put(vidPidKey, remaining - 1);
+                        alreadyCounted = true;
+                    } else {
+                        alreadyCounted = false;
+                    }
+                } else {
+                    alreadyCounted = UsbDriverService.isRecognizedInputDevice(dev);
+                }
+                if (!alreadyCounted) pads.add(dev);
+            }
+        }
+        return pads;
+    }
+
     /** {every counted controller's slot, the PlayStation ones among them, how many are real}. */
     private static short[] attachedMasks(Context context) {
         int count = 0;
@@ -247,7 +281,7 @@ final class ControllerDeviceClassifier {
         if (!joyCons.isEmpty()) {
             joyConPairing.update(joyCons);
         }
-        for (InputDevice dev : joystickDevices) {
+        for (InputDevice dev : ControllerPlayers.inChosenOrder(joystickDevices)) {
             JoyConPairing.Side joyConSide = JoyConPairing.sideFor(dev.getVendorId(), dev.getProductId());
             if (joyConSide == JoyConPairing.Side.RIGHT && joyConPairing.isPaired(dev.getId())) {
                 // Combined into its paired Left Joy-Con's slot.
@@ -264,44 +298,15 @@ final class ControllerDeviceClassifier {
 
         // Count all USB devices that match our drivers (including plug-and-play Steam Controller 2026)
         PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context);
-        UsbManager usbManager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
-        if (usbManager != null) {
-            for (UsbDevice dev : usbManager.getDeviceList().values()) {
-                // Wireless SC26 puck (28de:1304) stays enumerated when no controller is linked;
-                // do not inflate the launch mask ahead of an actual controller link (nightjar#279).
-                if (com.limelight.binding.input.driver.SteamController2026Driver.isPuckDevice(
-                        dev.getVendorId(), dev.getProductId())) {
-                    continue;
-                }
-                if (!UsbDriverService.shouldClaimDevice(context, dev, config)) {
-                    continue;
-                }
-                // Skip devices already counted as joystick InputDevices, while letting SC26 and
-                // GameSir G7 Pro 8K yellow HID mode count even when a secondary kernel
-                // keyboard/mouse InputDevice is present, consuming one joystick match per dongle.
-                boolean directHid = com.limelight.binding.input.driver.SteamController2026Driver.canClaimDevice(dev)
-                        || com.limelight.binding.input.driver.GameSirHidController.canClaimDevice(dev);
-                long vidPidKey = (((long) dev.getVendorId()) << 16) | (dev.getProductId() & 0xFFFFL);
-                boolean alreadyCounted;
-                if (directHid) {
-                    Integer remaining = countedJoystickVidPidCounts.get(vidPidKey);
-                    if (remaining != null && remaining > 0) {
-                        countedJoystickVidPidCounts.put(vidPidKey, remaining - 1);
-                        alreadyCounted = true;
-                    } else {
-                        alreadyCounted = false;
-                    }
-                } else {
-                    alreadyCounted = UsbDriverService.isRecognizedInputDevice(dev);
-                }
-                if (!alreadyCounted) {
-                    LimeLog.info("Counting UsbDevice: " + dev.getDeviceName());
-                    if (isPlayStation(dev.getVendorId(), dev.getProductId())) {
-                        playStation |= 1 << count;
-                    }
-                    mask |= 1 << count++;
-                }
+        for (UsbDevice dev : driverPads(context, config, countedJoystickVidPidCounts)) {
+            // A wireless puck stays enumerated when no controller is linked (nightjar#279).
+            if (com.limelight.binding.input.driver.SteamController2026Driver.isPuckDevice(
+                    dev.getVendorId(), dev.getProductId())) continue;
+            LimeLog.info("Counting UsbDevice: " + dev.getDeviceName());
+            if (isPlayStation(dev.getVendorId(), dev.getProductId())) {
+                playStation |= 1 << count;
             }
+            mask |= 1 << count++;
         }
 
         if (ControllerHandler.onscreenOwnsPlayerOne(config)) {

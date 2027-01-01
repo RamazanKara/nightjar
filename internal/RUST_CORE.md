@@ -12,14 +12,20 @@ The Rust workspace is `protocol/`:
 | Crate | Path | Role |
 | --- | --- | --- |
 | `rubylight-protocol` | `protocol/core` | `no_std` wire formats shared with the Rubylight host (which depends on it by git revision). Keep it dependency-free. |
-| `nightjar-core` | `protocol/client` | The client streaming engine (std): pairing and host HTTP, RTSP/SDP, the encrypted ENet control stream, input, video and audio receive with FEC, PyroWave records, timing. No platform code: decoding, rendering, audio output and input capture belong to the apps. |
+| `nightjar-core` | `protocol/client` | Public facade, sessions and the host client for the apps. |
+| `nightjar-engine` | `protocol/engine` | Shared queues, session contracts, host storage, TLS, native requests and device services. |
+| `nightjar-gamestream` | `protocol/gamestream` | Frozen pairing, launch, RTSP/SDP, ENet control, input and media receivers. |
 | `rubylight-protocol-ffi` | `protocol/ffi` | C ABI for the Android app. A Limelight-compatible API over `nightjar-core`. |
 | `nightjar-android` | `protocol/android` | `libnightjar_core.so` (`publish = false`): the JNI side of the app's `RustBridge`, built by Gradle's `buildRustEngine` for the four ABIs and not committed. See "Android switch-over" below. |
 | `nightjar-cli` | `protocol/cli` | Headless test client (`publish = false`): stream, decode every frame, report. Drop-in for Rubylight's `rust/tests/moonlight_client.c` (same arguments, environment, output lines and exit codes) so Rubylight's `interop.py`/`e2e.py` drive it unchanged; pairing and launch stay in `interop.py`. Decoding needs the `ffmpeg` feature (libavcodec and libopus, as the C client). |
 | `nightjar-policy` | `protocol/policy` | Stream policies both clients share, with no I/O and no clock (bitrate, quality, health, recovery, launch, collections, open-play, stream menu and more). Android calls some through `libnightjar_core.so` and keeps the rest trace-equal (`PolicyTraceTest`). |
 | `nightjar-desktop` | `protocol/desktop` | Windows, Linux and macOS client (`publish = false`, not a default member): SDL3 window, egui launcher, FFmpeg decoding (D3D11VA; VA-API, Vulkan video, V4L2 M2M and NVDEC; VideoToolbox), SDL renderers (D3D11; OpenGL or Vulkan; Metal), PresentClock pacing, SDL3 audio and gamepads. See `protocol/desktop/README.md`. |
 
-## Module boundaries in `nightjar-core`
+## Public modules in `nightjar-core`
+
+Applications depend on the facade. The GameStream implementation uses the engine.
+Only the facade depends on both. Compatibility and security fixes to GameStream must
+preserve the [recordings](../protocol/client/tests/gamestream/).
 
 Each module is a pure state machine where possible (bytes and times in, events out), so it is
 testable without sockets and without a host. Sockets and threads live in `session`.

@@ -15,49 +15,6 @@ use super::manager::{HostManager, LinkAddOutcome};
 use super::poll::{PollIpError, PollIpSuccess, try_poll_ip_cancellable};
 use super::store::HostEntry;
 
-impl HostEntry {
-    /// Exact serverinfo ID. Only a marked sibling has a different local registry key.
-    pub fn server_id(&self) -> &str {
-        nightjar_policy::hosts::server_id(&self.shared.unique_id, &self.extra)
-    }
-
-    /// A literal ID resembling a local key or an unreadable pin must fail closed.
-    pub(super) fn accepts_identity(&self, id: &str, cert: Option<&[u8]>) -> bool {
-        self.server_id() == id
-            && (self.shared.server_certificate.is_none()
-                || cert.is_some_and(|der| self.server_certificate_der().as_deref() == Some(der)))
-    }
-
-    pub(super) fn set_host_key(&mut self, key: String, id: &str) {
-        nightjar_policy::hosts::set_host_key(&mut self.shared.unique_id, &mut self.extra, key, id);
-    }
-
-    /// Whether `ep` is one of this PC's own addresses, in use or kept as an alternative.
-    pub(super) fn knows_route(&self, ep: &EndpointSlot) -> bool {
-        let shared = &self.shared;
-        [
-            &self.local_endpoint,
-            &self.manual_endpoint,
-            &self.ipv6_endpoint,
-            &self.remote_endpoint,
-            &self.pinned_endpoint,
-        ]
-        .into_iter()
-        .flatten()
-        .any(|known| known == ep)
-            || (ep.port == shared.http_port
-                && (shared.address == ep.address || shared.other_addresses.contains(&ep.address)))
-    }
-
-    pub(super) fn primary(&self) -> Option<&EndpointSlot> {
-        self.pinned_endpoint
-            .as_ref()
-            .or(self.local_endpoint.as_ref())
-            .or(self.manual_endpoint.as_ref())
-            .or(self.ipv6_endpoint.as_ref())
-    }
-}
-
 pub fn same_address(a: &str, b: &str) -> bool {
     fn ip(s: &str) -> Option<IpAddr> {
         if s.eq_ignore_ascii_case("localhost") {

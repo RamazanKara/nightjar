@@ -2831,6 +2831,15 @@ picker = { array = "@array/controllers_names", default_index = 2 }
 advice = "Separate players by default: each controller is its own player and the PC sees controllers as they connect. Single player makes every controller player 1 and keeps one controller present on the PC, for games that need one before any connects. Off sends no controller to the PC. Stored as `checkbox_send_controllers` and `checkbox_multi_controller`; an older store with the multiple controllers switch off reads as Single player."
 
 [[android_setting]]
+key = "controller_players"
+search = ["player 1", "player order", "swap controllers", "which controller", "player two"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shown from two connected controllers on, with Separate players: choose who is Player 1. It changes places with the one that was, and rumbles briefly. The order lasts until Nightjar closes. See [who is Player 1](controls.md#who-is-player-1)."
+
+[[android_setting]]
 key = "controller_button_mapping"
 search = ["remap", "rebind", "back buttons", "paddles", "swap buttons"]
 category = "category_controller_main"
@@ -3235,7 +3244,7 @@ kind = "list"
 xml_default = "1000"
 scope = "global"
 desktop_key = "guide_hold_ms"
-advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
+advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. On desktop, iPhone, iPad and Apple TV holding it again closes it. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
 
 [[android_setting]]
 key = "back_button"

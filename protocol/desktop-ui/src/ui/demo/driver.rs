@@ -300,17 +300,11 @@ impl Launcher {
             Page::AppsEmpty => self.go(Screen::Apps(hosts.list[1].id)),
             Page::Pc => self.go(Screen::HostDetails(id)),
             Page::Files => {
-                let base = pc
-                    .info
-                    .as_ref()
-                    .map_or(nightjar_policy::http::HostCapabilities::UNKNOWN, |i| {
-                        i.capabilities.clone()
-                    });
                 self.files.page = Some(FilesPage::new(
                     id,
                     Arc::new(DemoFiles),
-                    base,
-                    Ok(std::env::temp_dir()),
+                    pc.info.as_ref(),
+                    || Ok(std::env::temp_dir()),
                     waker,
                 ));
                 self.open(Screen::Files(id));
@@ -531,6 +525,7 @@ impl Launcher {
         let vitals = center::Vitals {
             health: Health::Good,
             battery: Some(76),
+            pad_battery: Some(64),
             can_ease: false,
         };
         let bitrate_id = egui::Id::unique("demo-live-bitrate");

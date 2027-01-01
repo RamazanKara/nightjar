@@ -828,6 +828,66 @@ fn the_actions_fit_small_windows_and_scroll_to_keyboard_focus() {
     }
 }
 
+/// The start of a stream gives up the covers of other pages, and no page but this one asks for the next
+/// game's.
+#[test]
+fn a_start_loads_art_given_up_and_asks_the_pc_for_nothing_else() {
+    let mut f = demo_frames(vec2(951., 669.));
+    let (id, app) = (f.hosts.list[0].id, 1002);
+    let host = &mut f.hosts.list[0];
+    let version = host.cover_version(app).to_owned();
+    Arc::make_mut(&mut host.art_versions).insert(app, version);
+    f.connecting = Some(ConnectingView {
+        app: "Open World".into(),
+        host: "Living Room PC".into(),
+        stage: "Starting video".into(),
+        host_id: id,
+        app_id: app,
+        notice: None,
+        hint: None,
+    });
+    let shown = |f: &Frames, wide: bool| {
+        let host = &f.hosts.list[0];
+        let art = if wide { &host.hero_art } else { &host.art };
+        let Some(Art::Ready(texture)) = art.get(&app) else {
+            return false;
+        };
+        meshes_drawn(f)
+            .iter()
+            .any(|(mesh, _)| mesh.texture_id == texture.id())
+    };
+    let asked = |commands: Vec<Command>| {
+        let mut wanted = (0, 0);
+        for command in commands {
+            match command {
+                Command::RequestArt { host, app: a, .. } if (host, a) == (id, app) => wanted.0 += 1,
+                Command::RequestHeroArt { host, app: a, .. } if (host, a) == (id, app) => {
+                    wanted.1 += 1
+                }
+                _ => {}
+            }
+        }
+        wanted
+    };
+    for _ in 0..6 {
+        f.settle();
+    }
+    assert!(shown(&f, true), "wide art");
+    assert!(!shown(&f, false), "no cover over it");
+    assert_eq!(asked(f.frame(Vec::new())), (0, 0), "they are here");
+
+    let host = &mut f.hosts.list[0];
+    Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
+    Arc::make_mut(&mut host.hero_art).insert(app, Art::Dropped);
+    assert_eq!(asked(f.frame(Vec::new())), (1, 1));
+
+    // Art that was never here is not fetched while the stream starts.
+    let host = &mut f.hosts.list[0];
+    Arc::make_mut(&mut host.art).remove(&app);
+    Arc::make_mut(&mut host.hero_art).remove(&app);
+    assert_eq!(asked(f.frame(Vec::new())), (0, 0));
+}
+
 #[test]
 #[ignore = "writes PNGs with NIGHTJAR_SHOTS"]
 fn launch_scene_screenshots() {

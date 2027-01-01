@@ -71,6 +71,7 @@ final class ControlCenterCards {
         /** {@code TILE} is flat on the panel until it is on: a tile of the first page's row and a module in its grid. */
         enum Kind { CARD, MODULE, TILE }
 
+        final Kind kind;
         private final float radius, rimWidth, onRimWidth;
         private final int fillRest, fillOn, rimRest, rimOn, lift;
         private final FocusRing ring;
@@ -79,6 +80,7 @@ final class ControlCenterCards {
         private boolean on, focused, active;
 
         Tint(Context context, Kind kind, float radius) {
+            this.kind = kind;
             this.radius = radius;
             boolean card = kind == Kind.CARD, onRuby = kind != Kind.MODULE;
             boolean contrast = AppTheme.isHighContrast(context);
@@ -255,6 +257,14 @@ final class ControlCenterCards {
         tile.setBackground(new Tint(context, Tint.Kind.TILE, res.getDimension(R.dimen.nj_radius_tile)));
         tile.setStacked(Math.round(24 * res.getDisplayMetrics().density), Math.round(6 * res.getDisplayMetrics().density));
         return tile;
+    }
+
+    /** A tile that only says something has no surface of its own. */
+    static void setFlat(TileGrid.Tile tile, boolean flat) {
+        Tint.Kind kind = flat ? Tint.Kind.TILE : Tint.Kind.CARD;
+        if (tile.getBackground() instanceof Tint && ((Tint) tile.getBackground()).kind == kind) return;
+        Context context = tile.getContext();
+        tile.setBackground(new Tint(context, kind, context.getResources().getDimension(R.dimen.nj_radius_tile)));
     }
 
     /** What ends or leaves the stream there: its name and its icon in the danger ink where it ends something. */
