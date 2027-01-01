@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nightjar Samsung TV Probe</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #0b0a0e;
+        color: #f4f4f5;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      main { padding: 40px 56px; }
+      h1 { font-size: 34px; margin: 0 0 12px; }
+      p { font-size: 20px; color: #d4d4d8; margin: 8px 0 16px; }
+      pre {
+        font-size: 16px;
+        line-height: 1.4;
+        color: #e4e4e7;
+        background: #18181b;
+        padding: 20px;
+        border-radius: 8px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Nightjar Samsung TV Hardware Probe</h1>
+      <p id="status">Running hardware and WebAssembly checks…</p>
+      <pre id="report">Waiting for results…</pre>
+    </main>
+    <script src="./tizen-bridge.js"></script>
+    <script src="./tizen-wasm-runtime.js"></script>
+    <script src="./probe.js"></script>
+  </body>
+</html>

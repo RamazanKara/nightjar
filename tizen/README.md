@@ -3,25 +3,33 @@
 Standalone Samsung TV `.wgt` packager for Nightjar. Zero dependencies, outside all
 Cargo/Gradle/Xcode workspaces and main CI.
 
-## Current status (Slice 1)
+## Current status
 
-This first slice provides:
-- `tizen/config.xml` — public-privilege Tizen 8.0+ (`tv-samsung`) manifest with `use.game.mode=true`.
-- `tools/icon.mjs` / `tizen/icon.png` — 512×423 PNG generated from Nightjar's ruby mark.
-- `tools/wgt.mjs` — deterministic, dependency-free `.wgt` (ZIP) writer (`config.xml` first).
-- `tools/build.mjs` — packages either the minimal bootstrap shell (`--shell`, default) or a built `rust/web/dist/play` (`--dist <dir>`), stripping `.map` files, rewriting `/play/` → `./`, and injecting `$WEBAPIS/webapis/webapis.js`.
-- `tools/verify-wgt.mjs` — checks ZIP integrity, CRC-32, manifest fields, public-only privileges, PNG dimensions, `$WEBAPIS` tag, and absence of `.map` files or root-relative `/play/` references.
-- `app/tizen-bridge.js` — Tizen remote key registration, Back (`keyCode 10009`), host address validation (`ws://<host>:8000/` or `wss://<host>:47991/play/signal`), and runtime capability checks.
-- `tests/packager.test.mjs` and `tests/browser.test.mjs` — Node unit tests and a headless Chromium `file://` + mock-`ws://` test.
+- `wasm/` — standalone Rust workspace (`nightjar-tizen-wasm`, outside root/protocol Cargo workspaces) compiling Nightjar's own protocol crates (`nightjar-core`, `nightjar-engine`, `nightjar-gamestream`, `nightjar-policy`) to `wasm32-wasip1` (`-C target-cpu=mvp`) with platform traits (`TizenSockets`, `TizenClock`, `TizenThreads`, `TizenMediaDecoder`), EMSS profile/level selection, RTP+FEC video playback, PIN pairing, pinned mutual-TLS HTTPS, and encrypted RTSP.
+- `app/tizen-wasm-runtime.js` — thin WASI + `tizentvwasm` JS bridge (`ElementaryMediaStreamSource`, `SideThreadElementaryMediaTrack`, `SocketsManager`).
+- `probe/` + `tools/build-probe.mjs` — two-minute Samsung TV Tester Kit (`nightjar-tizen-probe-*.wgt`, unsigned, omits forced Game Mode for Tizen 9/10 safety, zero personal data in reports) + 10-line `probe/INSTRUCTIONS.txt`.
+- `tizen/` + `tools/{build,icon,wgt,verify-wgt}.mjs` — deterministic, dependency-free `.wgt` (ZIP) packager and verifier.
+- `app/tizen-bridge.js` — Tizen remote key registration, Back (`keyCode 10009`), host address validation, and runtime capability checks.
+- `tests/` — packager tests, compiled `.wasm` RTP+FEC video playback tests (Node + headless Chromium), compiled `.wasm` PIN pairing + `/serverinfo` + `/applist` + `/launch` + RTSP test against the Rubylight host test server, and probe `.wgt` test.
 
 ## Build and test
 
 ```sh
+# 1. Build the Rust WebAssembly engine (wasm32-wasip1, WebAssembly 1.0 MVP)
+(cd client/tizen/wasm && RUSTC_BOOTSTRAP=0 cargo build -j 4 --target wasm32-wasip1 --release)
+# Native Rust unit tests for EMSS config & video pipeline:
+(cd client/tizen/wasm && cargo test -j 4 --lib)
+
+# 2. Build packages and run JS + Chromium tests
 cd client/tizen
 npm run icon          # regenerate tizen/icon.png
-npm run build         # writes build/nightjar-tizen-0.0.1.wgt (unsigned shell slice)
+npm run build         # writes build/nightjar-tizen-0.0.1.wgt (unsigned shell)
+npm run build:probe   # writes build/nightjar-tizen-probe-0.1.0.wgt (unsigned 2-min probe)
 npm run verify        # verify the built .wgt
-npm test              # Node unit tests + headless Chromium file:// test
+npm test              # packager, WASM video playback, probe, and Chromium tests
+# Full end-to-end pairing + RTSP against our Rubylight host test server:
+cargo build -j 4 -p rubylight-interop-tests --example tizen_test_host
+node --test tests/wasm-pair-connect.test.mjs
 ```
 
 To package a built `/play` bundle instead of the shell:
