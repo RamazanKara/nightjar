@@ -645,6 +645,8 @@ pub struct Streaming {
     pub plan: LaunchPlan,
     /// The notice that Controllers is Off while a controller is connected, said once a stream.
     controllers_off: crate::app_types::ControllersOffNotice,
+    /// A key already said that this stream takes only controllers.
+    controllers_only_told: bool,
     microphone: Option<microphone::Microphone>,
     /// USB forwarding, while the setting is on and the PC forwards this device's.
     pub usb: Option<crate::usb::Panel>,

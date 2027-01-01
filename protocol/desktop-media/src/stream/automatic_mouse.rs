@@ -30,6 +30,7 @@ impl Streaming {
             && facts.cursor_shapes
             && facts.cursor_position
             && facts.role != AppRole::RemoteMonitor
+            && !facts.controllers_only
             && plan.audio_only.is_none();
         offered.then(|| {
             let size = |v: i32| u32::try_from(v).unwrap_or(0);

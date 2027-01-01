@@ -370,6 +370,10 @@ final class GameLifecycle {
 
     /** The hotkey and the Control Center row: system keys to the PC, or kept on this device. */
     void toggleSystemKeys() {
+        if (game.controllersOnly()) {
+            game.messages.alert(R.string.stream_controllers_only, Toast.LENGTH_SHORT);
+            return;
+        }
         boolean toPc = !game.sendsSystemKeys();
         // What is held goes up first, an Alt or Win without opening anything on the PC.
         game.keyboardInput.releaseForSystemKeys();

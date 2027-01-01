@@ -774,6 +774,9 @@ pub struct Launched {
     pub targeted_quit: bool,
     /// The stream shows the PC's desktop (`GameIsDesktop`): there is no game to quit.
     pub desktop: bool,
+    /// The PC takes only controllers from this stream (`ControllersOnly`, a co-op player's).
+    /// False on hosts that don't say it.
+    pub controllers_only: bool,
     /// The HTTPS peer for this attempt. Resolving the name again can switch routes before RTSP.
     pub stream_address: Option<String>,
     /// `sessionUrl0`: the RTSP URL (rtsp:// or rtspenc://); missing on old GFE.
@@ -818,6 +821,7 @@ fn parse_launch_for(
             .and_then(|value| rubylight_native_api::session::GameTarget::parse(&value)),
         targeted_quit,
         desktop: root.find_text("GameIsDesktop").as_deref() == Some("1"),
+        controllers_only: root.find_text("ControllersOnly").as_deref() == Some("1"),
         stream_address: None,
         rtsp_session_url: root.find_text("sessionUrl0"),
         warning: super::launch_warning::parse(text, &root),

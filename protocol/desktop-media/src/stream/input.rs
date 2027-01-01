@@ -683,10 +683,8 @@ impl Streaming {
                             && !self.virtual_keyboard_visible
                             && !self.radial_wheel_visible
                         {
-                            if self.facts.role == AppRole::RemoteMonitor {
-                                self.show_toast(tr(
-                                    "Remote Monitor is view-only. Use Desktop for mouse and keyboard.",
-                                ));
+                            if let Some(why) = self.no_input_hint() {
+                                self.show_toast(why);
                                 return;
                             }
                             // The first click only takes the pointer; the launch curtain's buttons
@@ -1553,6 +1551,10 @@ impl Streaming {
                     self.exit = Some(Exit::User);
                     return;
                 }
+                Some(Action::Capture) if self.facts.controllers_only => {
+                    self.controllers_only_key(k.scancode);
+                    return;
+                }
                 Some(Action::Capture) => {
                     let on = !self.captured && !self.agent_approval_holds_cursor;
                     self.raise_all_keys_with_pad_mask(pads.active_mask());
@@ -1682,6 +1684,7 @@ impl Streaming {
             if self.curtain_press(launch_curtain::key_press(k.scancode), pads) {
                 return;
             }
+            self.controllers_only_key(k.scancode);
         }
         let Some(KeyInput {
             code,
@@ -1728,6 +1731,19 @@ impl Streaming {
         self.session.input(|q| {
             let _ = q.send_keyboard(0x8000 | code, k.down, modifiers, flags);
         });
+    }
+
+    /// A key in a stream that takes only controllers, once a stream: a modifier may be the
+    /// device's own Alt+Tab, so it says nothing yet.
+    fn controllers_only_key(&mut self, scancode: SDL_Scancode) {
+        if self.facts.controllers_only
+            && !self.controllers_only_told
+            && !(SDL_SCANCODE_LCTRL..=SDL_SCANCODE_RGUI).contains(&scancode)
+            && let Some(why) = self.no_input_hint()
+        {
+            self.controllers_only_told = true;
+            self.show_toast(why);
+        }
     }
 
     /// Text from SDL text input: only what a touch keyboard typed goes to the PC, as UTF-8.

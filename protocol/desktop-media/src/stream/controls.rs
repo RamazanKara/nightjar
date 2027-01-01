@@ -3,6 +3,19 @@
 use super::mouse_mode::{self, CursorMode};
 use super::*;
 
+/// What a click says in a stream whose PC takes no mouse and keyboard; `None` where it takes
+/// them. `controllers_only` is the PC's own word (`ControllersOnly`), never the app's name.
+pub(super) fn no_input_hint(role: AppRole, controllers_only: bool) -> Option<&'static str> {
+    if role == AppRole::RemoteMonitor {
+        return Some(tr(
+            "Remote Monitor is view-only. Use Desktop for mouse and keyboard.",
+        ));
+    }
+    controllers_only.then(|| {
+        tr("Co-op streams take controllers only: keyboard and mouse stay on the PC.")
+    })
+}
+
 /// Whether a session's controller input and feedback go to the PC.
 pub(super) fn sends_controllers_to_host(
     audio_only: bool,
@@ -576,9 +589,15 @@ impl Streaming {
     }
 
     /// Whether this stream captures the mouse and keyboard: not a view-only remote monitor, and
-    /// not Microphone only, which sends nothing but the microphone.
+    /// not a co-op stream, whose PC takes only controllers, and not Microphone only, which sends
+    /// nothing but the microphone.
     pub(super) fn takes_input(&self) -> bool {
-        self.facts.role != AppRole::RemoteMonitor && !self.audio_only()
+        no_input_hint(self.facts.role, self.facts.controllers_only).is_none() && !self.audio_only()
+    }
+
+    /// What a click says where the stream takes no mouse and keyboard.
+    pub(super) fn no_input_hint(&self) -> Option<&'static str> {
+        no_input_hint(self.facts.role, self.facts.controllers_only)
     }
 
     /// What the cursor request (`0x5540`) depends on now.

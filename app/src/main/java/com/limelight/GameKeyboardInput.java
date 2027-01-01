@@ -399,6 +399,8 @@ final class GameKeyboardInput {
     }
 
     private void sendTranslatedKey(KeyEvent event, int keyCode, int scanCode, short translated, byte direction) {
+        // A modifier may be the start of this device's own Alt+Tab.
+        if (direction == KeyboardPacket.KEY_DOWN && !KeyEvent.isModifierKey(keyCode)) game.controllersOnlyUsed();
         boolean normalized = game.keyboardTranslator.hasNormalizedMapping(keyCode, scanCode, event.getDeviceId());
         sendKeyboardInput(translated, direction, getModifierState(event, scanCode),
                 normalized ? 0 : MoonBridge.SS_KBE_FLAG_NON_NORMALIZED);

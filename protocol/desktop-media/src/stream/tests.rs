@@ -571,6 +571,18 @@ fn controllers_reach_the_host_only_when_on_and_not_from_a_remote_monitor() {
     assert!(!sends_controllers(&off, AppRole::Stream));
 }
 
+/// A co-op stream leaves mouse and keyboard to this device, and says so when they are used; the
+/// PC decides that, not the kind of app.
+#[test]
+fn only_a_stream_the_pc_takes_just_controllers_from_leaves_mouse_and_keyboard_here() {
+    use super::controls::no_input_hint;
+    assert_eq!(no_input_hint(AppRole::Stream, false), None);
+    assert_eq!(no_input_hint(AppRole::InputOnly, false), None);
+    let coop = no_input_hint(AppRole::Stream, true);
+    assert!(coop.is_some());
+    assert_ne!(coop, no_input_hint(AppRole::RemoteMonitor, false));
+}
+
 /// A reconnect keeps the bitrate the stream settled on: an automatic cut is where automatic
 /// bitrate starts again on an automatic reconnect, below the same ceiling; a bitrate the player
 /// set is the plan's own and no cut is carried with it.

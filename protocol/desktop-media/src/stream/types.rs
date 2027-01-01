@@ -331,6 +331,8 @@ pub struct HostDiagnostics {
 #[derive(Clone, Debug)]
 pub struct Facts {
     pub role: AppRole,
+    /// The PC takes only controllers from this stream: mouse and keyboard stay this device's.
+    pub controllers_only: bool,
     pub width: i32,
     pub height: i32,
     pub fps: i32,

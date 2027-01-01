@@ -36,7 +36,7 @@ impl Streaming {
         locked: bool,
     ) -> Self {
         let min_interval = display.refresh_interval_us().unwrap_or(0);
-        crate::sdl::alt_f4_to_host(true);
+        crate::sdl::alt_f4_to_host(!facts.controllers_only);
         crate::sdl::keep_screen_awake(true);
         let slower_games =
             render::slower_games(connecting.pacing, connecting.settings.frame_pacing);
@@ -560,6 +560,7 @@ impl Streaming {
             microphone_busy: None,
             plan: connecting.plan,
             controllers_off: Default::default(),
+            controllers_only_told: false,
             export_statistics: false,
             export_problem_report: false,
             settings_after: None,

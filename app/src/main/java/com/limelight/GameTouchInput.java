@@ -121,7 +121,7 @@ final class GameTouchInput {
     void syncCursorVisibility() {
         boolean keyboardVisible = game.keyboardInput != null && (game.keyboardInput.isKeyboardOverlayVisible()
                 || game.keyboardInput.isPcKeyboardVisible());
-        boolean showSystem = !game.grabbedInput || game.cursorVisible || keyboardVisible;
+        boolean showSystem = !game.grabbedInput || game.cursorVisible || keyboardVisible || game.controllersOnly();
         if (game.trackpadPointer != null) {
             // Only hide the drawn local cursor for Android's system pointer when a physical mouse
             // is active; touch-only streams never have an Android system cursor (and Desktop Controls'
@@ -494,10 +494,10 @@ final class GameTouchInput {
         }
         grab = grab && !game.background.held() && game.conn != null && game.conn.canSendInput();
         // Grab/ungrab the mouse cursor
-        if (grab) {
+        if (grab && !game.controllersOnly()) {
             game.inputCaptureProvider.enableCapture();
         }
-        else {
+        else if (!grab) {
             if (game.coverControls != null) game.coverControls.release();
             if (game.gameTouchControls != null) game.gameTouchControls.releaseInput();
             cancelTouchInput();

@@ -16,6 +16,9 @@ fn targeted_quit_is_negotiated_and_separate_streams_keep_their_own_scope() {
         assert!(accepted.targeted_quit && !accepted.desktop);
         // A guest of the desktop hears it too, without a target to quit.
         assert!(reply("<GameIsDesktop>1</GameIsDesktop>", true).desktop);
+        // Nor does a co-op player need one to hear that only controllers reach the game.
+        assert!(!accepted.controllers_only);
+        assert!(reply("<ControllersOnly>1</ControllersOnly>", true).controllers_only);
         assert_eq!(accepted.game_target.unwrap().to_string(), identity);
         for omitted in [
             "",
@@ -848,6 +851,7 @@ fn launch_replies() {
             game_target: None,
             targeted_quit: false,
             desktop: false,
+            controllers_only: false,
             stream_address: None,
             rtsp_session_url: Some("rtspenc://10.0.0.2:48010".into()),
             warning: None,
