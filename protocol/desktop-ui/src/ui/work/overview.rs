@@ -260,7 +260,9 @@ fn show_session(
         state
             .viewers
             .show_choices(ui, &work.viewer_choices, intents);
-        state.browser.show(ui, pc, work, intents);
+        state
+            .browser
+            .show(ui, pc, work, &mut state.browser_seconds, intents);
     }
 }
 

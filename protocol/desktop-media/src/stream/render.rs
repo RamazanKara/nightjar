@@ -1626,7 +1626,7 @@ impl Streaming {
             // Re-apply full capture state (not just `sync_cursor_mode`) so ending or re-entering
             // automatic mouse mode updates relative mouse mode, hides/shows SDL's cursor, and
             // re-syncs direct motion and pointer confinement (nightjar#293).
-            self.set_capture(window, self.captured);
+            self.reapply_capture(window);
         }
         let had_redraw = std::mem::replace(&mut self.needs_redraw, false);
         self.monitor.redraw = had_redraw;
@@ -1998,7 +1998,7 @@ impl Streaming {
         }
         if committed.is_err() {
             self.add_toast(tr("Video planes are unavailable; the stream is drawn by the renderer. The log says why."));
-            self.set_capture(window, self.captured);
+            self.reapply_capture(window);
             self.needs_redraw = true;
             return None;
         }

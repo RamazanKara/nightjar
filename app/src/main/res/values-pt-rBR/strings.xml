@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">Não foi possível retomar a transferência do arquivo.</string>
     <string name="ws_browser_invite">Convidar navegador</string>
     <string name="ws_browser_time">Acesso pelo navegador · restam %1$d min</string>
-    <string name="ws_browser_hint">Abra esta página em um dispositivo confiável. Um código de uso único permite ver a sessão por até uma hora. O controle exige aprovação no PC.</string>
+    <string name="ws_browser_hint">Abra esta página em um dispositivo confiável. Um código de uso único permite ver a sessão pelo tempo que você escolher. Digite o código em até uma hora. O controle exige aprovação no PC.</string>
     <string name="ws_browser_create">Criar código</string>
     <string name="ws_browser_copy">Copiar código</string>
     <string name="ws_browser_show">Mostrar código</string>
@@ -1220,4 +1220,15 @@
     <string name="stream_video_safe_after_crash">O vídeo parou da última vez, então esta transmissão usa uma imagem mais simples. A próxima voltará a usar suas configurações.</string>
     <string name="wake_relay_no_path">Nenhum caminho direto até seu retransmissor de despertar (%1$s) se abre a partir desta rede. Ative o IPv6 em casa, se seu provedor oferecer, ou tente de novo de outra rede.</string>
     <string name="wake_relay_host_hard_to_reach">Dispositivos usando dados móveis podem não alcançar este retransmissor através do seu roteador. Ativar o IPv6 no roteador pode ajudar.</string>
+    <string name="ws_browser_lapsed">Se ninguém digitou o código a tempo, encerre o acesso pelo navegador e crie um novo.</string>
+    <string name="ws_browser_length">Duração do acesso</string>
+    <string name="ws_browser_1_hour">1 hora</string>
+    <string name="ws_browser_4_hours">4 horas</string>
+    <string name="ws_browser_8_hours">8 horas</string>
+    <string name="ws_browser_1_day">1 dia</string>
+    <string name="ws_browser_7_days">7 dias</string>
+    <string name="ws_browser_time_hours">Acesso pelo navegador · restam %1$d h</string>
+    <string name="ws_browser_time_hours_minutes">Acesso pelo navegador · restam %1$d h %2$d min</string>
+    <string name="ws_browser_time_days">Acesso pelo navegador · restam %1$d d</string>
+    <string name="ws_browser_time_days_hours">Acesso pelo navegador · restam %1$d d %2$d h</string>
 </resources>

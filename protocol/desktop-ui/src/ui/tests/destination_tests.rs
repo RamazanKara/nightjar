@@ -878,6 +878,7 @@ fn home_destination_screenshots() {
                         multi_app: true,
                         microphone: false,
                         desktop_presentation: true,
+                        browser_code_expiry: true,
                         multi_display: false,
                         host_quality_controls: false,
                         host_resource_controls: false,

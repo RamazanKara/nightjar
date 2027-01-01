@@ -415,7 +415,7 @@ impl Streaming {
     /// reconnect: what a stream's end lets go of ([`Streaming::finish`]) is still this stream's.
     /// `captured`: the keyboard and mouse were in this side's game.
     pub fn keep_window(&mut self, window: *mut SDL_Window, captured: bool) {
-        crate::sdl::alt_f4_to_host(true);
+        crate::sdl::alt_f4_to_host(self.facts.keeps_alt_f4());
         crate::sdl::keep_screen_awake(true);
         // The end took an HDR stream's metadata off the window: this one's goes out again.
         #[cfg(target_os = "linux")]

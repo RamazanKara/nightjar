@@ -709,6 +709,7 @@ pub(crate) fn connect(
         packed_hdr10_plus: settings.hdr && !settings.hdr_format.static_metadata_only(),
         ..Default::default()
     };
+    let controllers_only = launched.controllers_only;
     let host = HostInfo {
         address: launched
             .stream_address
@@ -879,6 +880,7 @@ pub(crate) fn connect(
         wifi_keepawake_active: outcome.wifi_keepawake_ms > 0,
         wlan_streaming: wlan::should_enable(network.wireless(), network.error.is_some()),
         role,
+        controllers_only,
         width: outcome.config.width,
         height: outcome.config.height,
         fps: outcome.config.fps,

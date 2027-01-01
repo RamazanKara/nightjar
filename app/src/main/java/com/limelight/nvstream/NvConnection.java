@@ -841,6 +841,7 @@ public class NvConnection {
     public NativeSession nativeSessionAction(NativeSession.ActionId action) throws IOException, XmlPullParserException { return NvConnectionActions.nativeSessionAction(this, action); }
     public boolean hasNativeSessionActions() { return hostDetails.caps.has(HostCapabilities.Feature.NATIVE_API); }
     public GameQuitTarget gameQuitTarget() { return context.gameQuitTarget; }
+    public boolean controllersOnly() { return context.controllersOnly; }
     public void closeGame() throws IOException, XmlPullParserException { NvConnectionActions.closeGame(this); }
     public boolean hasNativeHostControl() { return nativeHostControl; }
     public boolean offersRestorePc() { return nativeRestorePc; }

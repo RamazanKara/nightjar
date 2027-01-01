@@ -99,6 +99,29 @@ public class GameMouseInputTest {
         return game;
     }
 
+    /** A co-op stream takes only controllers: the pointer and the system keys stay this device's, the pads play on. */
+    @Test
+    public void aStreamThatTakesOnlyControllersLeavesMouseAndKeyboardHere() {
+        for (boolean controllersOnly : new boolean[] {false, true}) {
+            RecordingConnection connection = new RecordingConnection() {
+                @Override public boolean controllersOnly() { return controllersOnly; }
+            };
+            Game game = game(connection);
+            ReflectionHelpers.setField(game, "grabbedInput", false);
+            game.touchInput.setInputGrabState(true);
+            assertTrue("the controllers play", game.grabbedInput);
+            assertEquals(!controllersOnly, game.inputCaptureProvider.isCapturingEnabled());
+            assertEquals(!controllersOnly, game.sendsSystemKeys());
+
+            game.controllersOnlyUsed();
+            assertEquals(controllersOnly, game.messages.showing());
+            game.toggleGrab.run();
+            assertEquals("the Capture shortcut stops no controller", controllersOnly, game.grabbedInput);
+            game.touchInput.setInputGrabState(false);
+            assertFalse(game.inputCaptureProvider.isCapturingEnabled());
+        }
+    }
+
     private static void click(Game game, int source) {
         assertTrue(game.handleKeyDown(mouseBack(source, KeyEvent.ACTION_DOWN)));
         assertTrue(game.handleKeyUp(mouseBack(source, KeyEvent.ACTION_UP)));

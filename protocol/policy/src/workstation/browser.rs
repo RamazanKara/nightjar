@@ -2,9 +2,64 @@
 
 use rubylight_native_api::workstation::{Browser, BrowserOperation, BrowserRequest};
 use std::net::Ipv6Addr;
+use std::time::Duration;
 
-/// The invitation and the resulting visit share the host's deadline.
-pub const VISIT_SECONDS: u32 = 3600;
+/// How long a visit may last, for the player to choose from.
+pub const VISIT_CHOICES: [u32; 5] = [3600, 4 * 3600, 8 * 3600, DAY_SECONDS, 7 * DAY_SECONDS];
+const DAY_SECONDS: u32 = 24 * 3600;
+/// The choice until the player makes another.
+pub const VISIT_SECONDS: u32 = VISIT_CHOICES[0];
+
+/// A code opens Work once and only this long, however long the visit may last. After that it is
+/// either used or lapsed, so there is nothing left to show or copy.
+pub const CODE_SECONDS: u32 = 3600;
+
+/// The choices for a PC. On one without `browser_code_expiry` an unused code stays good until the
+/// visit's end, so only the default is left there.
+pub fn visit_choices(code_expiry: bool) -> &'static [u32] {
+    if code_expiry {
+        &VISIT_CHOICES
+    } else {
+        &VISIT_CHOICES[..1]
+    }
+}
+
+/// The remembered choice; anything that isn't one of the PC's choices means the default.
+pub fn visit_seconds(saved: u32, code_expiry: bool) -> u32 {
+    if visit_choices(code_expiry).contains(&saved) {
+        saved
+    } else {
+        VISIT_SECONDS
+    }
+}
+
+/// What is left of a visit, rounded up: minutes below an hour, then hours and minutes, and from a
+/// day on days and hours. Parts that are zero are left out of the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeLeft {
+    pub days: u32,
+    pub hours: u32,
+    pub minutes: u32,
+}
+
+impl TimeLeft {
+    pub fn of(remaining: Duration) -> Self {
+        let minutes = u32::try_from(remaining.as_millis().div_ceil(60_000)).unwrap_or(u32::MAX);
+        if minutes < 24 * 60 {
+            return Self {
+                days: 0,
+                hours: minutes / 60,
+                minutes: minutes % 60,
+            };
+        }
+        let hours = minutes.div_ceil(60);
+        Self {
+            days: hours / 24,
+            hours: hours % 24,
+            minutes: 0,
+        }
+    }
+}
 
 /// Work uses the public HTTPS listener, distinct from the console and native Work TLS.
 pub fn address(host: &str, http_port: u16) -> Option<String> {
@@ -58,7 +113,50 @@ pub fn matches_request(request: &BrowserRequest, reply: &Browser) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rubylight_native_api::workstation::BrowserGrant;
+    use rubylight_native_api::workstation::{
+        BrowserGrant, MAX_BROWSER_SECONDS, MIN_BROWSER_SECONDS,
+    };
+
+    #[test]
+    fn visits_last_an_hour_up_to_a_week_and_every_choice_fits_the_format() {
+        assert_eq!(VISIT_CHOICES, [3600, 14_400, 28_800, 86_400, 604_800]);
+        for seconds in VISIT_CHOICES {
+            assert_eq!(visit_seconds(seconds, true), seconds);
+            assert_eq!(visit_seconds(seconds, false), 3600);
+            assert!((MIN_BROWSER_SECONDS..=MAX_BROWSER_SECONDS).contains(&seconds));
+            let request = BrowserRequest {
+                attachment: "paired".into(),
+                generation: 1,
+                request_id: 2,
+                operation: BrowserOperation::Issue { seconds },
+            };
+            assert!(request.validate().is_ok());
+            // Android counts in milliseconds.
+            assert!(i32::try_from(u64::from(seconds) * 1000).is_ok());
+        }
+        for damaged in [0, 1, 3599, 7200, 604_801, u32::MAX] {
+            assert_eq!(visit_seconds(damaged, true), 3600);
+        }
+        assert_eq!(visit_choices(true), VISIT_CHOICES);
+        assert_eq!(visit_choices(false), [CODE_SECONDS]);
+    }
+
+    #[test]
+    fn time_left_fits_its_length() {
+        let left = |seconds: u64| {
+            let t = TimeLeft::of(Duration::from_secs(seconds));
+            (t.days, t.hours, t.minutes)
+        };
+        assert_eq!(left(1), (0, 0, 1));
+        assert_eq!(left(59 * 60), (0, 0, 59));
+        assert_eq!(left(3600), (0, 1, 0));
+        assert_eq!(left(4 * 3600 - 61), (0, 3, 59));
+        assert_eq!(left(23 * 3600 + 1), (0, 23, 1));
+        assert_eq!(left(86_400 - 1), (1, 0, 0));
+        assert_eq!(left(86_400 + 1), (1, 1, 0));
+        assert_eq!(left(604_800), (7, 0, 0));
+        assert_eq!(left(604_800 - 3600), (6, 23, 0));
+    }
 
     #[test]
     fn public_page_uses_the_current_base_port_and_brackets_ipv6_once() {

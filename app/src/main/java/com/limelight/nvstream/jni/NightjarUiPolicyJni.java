@@ -22,9 +22,15 @@ public final class NightjarUiPolicyJni {
     private NightjarUiPolicyJni() {
     }
 
-    /** Public Work page and the lifetime shared by its single-use invite and browser visit. */
+    /** Public Work page, and how long a browser visit may last and its single-use code opens it. */
     public static native String workBrowserAddress(String address, int httpPort);
-    public static native int workBrowserSeconds();
+    /** Only the default for a PC on which an unused code stays good until the visit's end. */
+    public static native int[] workBrowserChoices(boolean codeExpiry);
+    /** The remembered choice, or the default for anything that is none on this PC. */
+    public static native int workBrowserSeconds(int saved, boolean codeExpiry);
+    public static native int workBrowserCodeSeconds();
+    /** Days, hours and minutes of what is left; parts that are 0 are not said. */
+    public static native int[] workBrowserTimeLeft(long remainingMs);
 
     // glass_probe: tier
     /** Where a device lands; {@code stored} is the probe's kept verdict or null. Returns a tier key. */

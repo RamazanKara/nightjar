@@ -1063,7 +1063,7 @@
     <string name="ws_err_transfer_resume_failed">无法恢复文件传输。</string>
     <string name="ws_browser_invite">邀请浏览器</string>
     <string name="ws_browser_time">浏览器访问 · 剩余 %1$d 分钟</string>
-    <string name="ws_browser_hint">请在可信设备上打开此页面。使用一次性代码可查看你的会话，最长一小时。要取得控制权，需在电脑上批准。</string>
+    <string name="ws_browser_hint">请在可信设备上打开此页面。使用一次性代码可在你选择的时长内查看你的会话。请在一小时内输入代码。要取得控制权，需在电脑上批准。</string>
     <string name="ws_browser_create">创建代码</string>
     <string name="ws_browser_copy">复制代码</string>
     <string name="ws_browser_show">显示代码</string>
@@ -1218,4 +1218,15 @@
     <string name="stream_video_safe_after_crash">上次视频停止了，因此本次串流使用较简单的画面。下次串流将恢复使用你的设置。</string>
     <string name="wake_relay_no_path">从此网络无法打开通往唤醒中继（%1$s）的直接路径。如果运营商提供 IPv6，请在家中开启，或换一个网络重试。</string>
     <string name="wake_relay_host_hard_to_reach">使用移动数据的设备可能无法穿过你的路由器连接到此中继。在路由器中开启 IPv6 可能会有帮助。</string>
+    <string name="ws_browser_lapsed">如果没有人及时输入代码，请结束浏览器访问并创建新代码。</string>
+    <string name="ws_browser_length">访问时长</string>
+    <string name="ws_browser_1_hour">1 小时</string>
+    <string name="ws_browser_4_hours">4 小时</string>
+    <string name="ws_browser_8_hours">8 小时</string>
+    <string name="ws_browser_1_day">1 天</string>
+    <string name="ws_browser_7_days">7 天</string>
+    <string name="ws_browser_time_hours">浏览器访问 · 剩余 %1$d 小时</string>
+    <string name="ws_browser_time_hours_minutes">浏览器访问 · 剩余 %1$d 小时 %2$d 分钟</string>
+    <string name="ws_browser_time_days">浏览器访问 · 剩余 %1$d 天</string>
+    <string name="ws_browser_time_days_hours">浏览器访问 · 剩余 %1$d 天 %2$d 小时</string>
 </resources>

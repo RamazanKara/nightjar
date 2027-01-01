@@ -30,6 +30,7 @@ impl Streaming {
             && facts.cursor_shapes
             && facts.cursor_position
             && facts.role != AppRole::RemoteMonitor
+            && !facts.controllers_only
             && plan.audio_only.is_none();
         offered.then(|| {
             let size = |v: i32| u32::try_from(v).unwrap_or(0);
@@ -807,7 +808,7 @@ impl Streaming {
             // Released: the capture starts in that mode.
             self.absolute = mode == Mode::Absolute;
             self.pointer_starts_at_pc();
-            self.set_capture(window, self.captured);
+            self.reapply_capture(window);
         }
         Some(mode)
     }

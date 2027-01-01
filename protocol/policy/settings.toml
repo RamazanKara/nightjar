@@ -6058,6 +6058,13 @@ scope = "ui_state"
 override_allowed = false
 
 [[desktop_setting]]
+key = "work_browser_seconds"
+rust_type = "u32"
+default_expr = "3600"
+scope = "ui_state"
+override_allowed = false
+
+[[desktop_setting]]
 key = "control_center_opened"
 rust_type = "bool"
 default_expr = "false"
