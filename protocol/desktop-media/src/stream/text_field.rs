@@ -503,12 +503,29 @@ impl TextField {
                 SDL_SetTextInputArea(window, std::ptr::null(), 0);
             }
             if cfg!(target_os = "tvos") {
-                // `tvos-keyboard-text.patch` reads both.
+                // `tvos-keyboard-text.patch` reads them all.
                 if let Ok(text) = std::ffi::CString::new(self.text.as_str()) {
                     SDL_SetStringProperty(id, c"nightjar.textinput.text".as_ptr(), text.as_ptr());
                 }
-                if let Some(Ok(title)) = title(props).map(std::ffi::CString::new) {
-                    SDL_SetStringProperty(id, c"nightjar.textinput.title".as_ptr(), title.as_ptr());
+                let set = |name: &std::ffi::CStr, value: &str| {
+                    if let Ok(value) = std::ffi::CString::new(value) {
+                        SDL_SetStringProperty(id, name.as_ptr(), value.as_ptr());
+                    }
+                };
+                if let Some(title) = title(props) {
+                    set(c"nightjar.textinput.title", title);
+                }
+                if secure(props) {
+                    // Nobody can see here that the PC's field has a password, nor that it is gone.
+                    use crate::strings::tr;
+                    set(
+                        c"nightjar.textinput.note",
+                        tr("If the PC already has a password here, Delete clears it"),
+                    );
+                    set(
+                        c"nightjar.textinput.cleared",
+                        tr("The password on the PC is empty now"),
+                    );
                 }
             }
             let started = SDL_StartTextInputWithProperties(window, id);

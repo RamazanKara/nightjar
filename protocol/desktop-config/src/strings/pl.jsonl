@@ -3477,6 +3477,8 @@
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Co robi Siri Remote podczas strumienia. Domyślnie steruje tylko Nightjar i nic nie wysyła do komputera. Mysz porusza wskaźnikiem komputera za pomocą clickpada. Pilot TV wysyła kierunki, Wybierz, Wstecz i Odtwarzanie do aplikacji na komputerze."]
 ["TV remote mode", "Pilot TV"]
 ["Mouse mode. Press Play/Pause three times to switch back.", "Tryb myszy. Naciśnij Odtwórz/Pauza trzy razy, aby wrócić."]
+["If the PC already has a password here, Delete clears it", "Jeśli na komputerze jest już hasło, Usuń je wyczyści"]
+["The password on the PC is empty now", "Hasło na komputerze jest teraz puste"]
 ["Host processing", "Przetwarzanie na komputerze"]
 ["Host to network", "Host do sieci"]
 ["Display wait", "Oczekiwanie na wyświetlenie"]

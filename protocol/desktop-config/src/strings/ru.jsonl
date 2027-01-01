@@ -3477,6 +3477,8 @@
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Что делает Siri Remote во время трансляции. По умолчанию управляет только Nightjar и ничего не отправляет на ПК. Мышь двигает указатель ПК сенсорной панелью. Телепульт отправляет направления, выбор, «Назад» и воспроизведение приложению на ПК."]
 ["TV remote mode", "Телепульт"]
 ["Mouse mode. Press Play/Pause three times to switch back.", "Режим мыши. Нажмите «Воспроизведение/Пауза» три раза, чтобы вернуться."]
+["If the PC already has a password here, Delete clears it", "Если на ПК уже введён пароль, «Удалить» сотрёт его"]
+["The password on the PC is empty now", "Поле пароля на ПК теперь пустое"]
 ["Host processing", "Обработка на хосте"]
 ["Host to network", "Хост до сети"]
 ["Display wait", "Ожидание вывода"]

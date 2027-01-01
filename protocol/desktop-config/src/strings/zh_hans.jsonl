@@ -3477,6 +3477,8 @@
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Siri Remote 在串流中的用途。默认：只控制 Nightjar，不发给电脑。鼠标：用触控板移动电脑的指针。电视遥控模式：把方向、选择、返回和播放键发给电脑上的应用。"]
 ["TV remote mode", "电视遥控模式"]
 ["Mouse mode. Press Play/Pause three times to switch back.", "鼠标模式。再按三下播放/暂停键返回。"]
+["If the PC already has a password here, Delete clears it", "电脑上如果已有密码，按删除会清空"]
+["The password on the PC is empty now", "电脑上的密码框已清空"]
 ["Host processing", "主机处理"]
 ["Host to network", "主机到网络"]
 ["Display wait", "显示等待"]
