@@ -1022,11 +1022,6 @@ public class PluginHomeTest extends PluginHomeCase {
                         assertEquals(a.left, b.left);
                         assertEquals(bounds(home, stage(home).findViewById(R.id.hero_more)).right, b.right);
                         assertEquals(a.height(), b.height());
-                        play.requestFocus();
-                        press(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
-                        assertTrue(profile.hasFocus());
-                        press(home, android.view.KeyEvent.KEYCODE_DPAD_UP);
-                        assertTrue(play.hasFocus());
                     }
                     profile.performClick();
                     android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
@@ -1038,6 +1033,32 @@ public class PluginHomeTest extends PluginHomeCase {
                     words(sheet.getWindow().getDecorView(), home.getString(R.string.ui_mode_auto)).performClick();
                 }
             }
+        } finally {
+            RuntimeEnvironment.setFontScale(1);
+        }
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void showcaseGameProfileWalksBothRowsAndCovers() throws Exception {
+        StreamProfiles.create(context, "A", new HostStreamProfile());
+        StreamProfiles.create(context, "B", new HostStreamProfile());
+        RuntimeEnvironment.setFontScale(1.3f);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "ru-w360dp-h780dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+            View stage = stage(home), play = stage.findViewById(R.id.hero_play), profile = stage.findViewById(R.id.hero_profile);
+            assertTrue(bounds(home, profile).top >= bounds(home, play).bottom);
+            assertTrue("Play is focusable after touch", play.requestFocusFromTouch());
+            lay(home);
+            assertTrue(play.hasFocus());
+            press(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN);
+            assertTrue(profile.hasFocus());
+            walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, "covers",
+                    () -> root(home).findFocus().findViewById(R.id.console_cover_frame) != null, null, stage);
+            walk(home, android.view.KeyEvent.KEYCODE_DPAD_UP, 2, "profile", profile::hasFocus, null, stage);
+            press(home, android.view.KeyEvent.KEYCODE_DPAD_UP);
+            assertTrue(play.hasFocus());
         } finally {
             RuntimeEnvironment.setFontScale(1);
         }

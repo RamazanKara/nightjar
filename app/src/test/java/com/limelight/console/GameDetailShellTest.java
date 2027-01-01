@@ -161,12 +161,13 @@ public class GameDetailShellTest {
 
     /** Portal, running on Tower for this device. */
     @Test
+    @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
     public void gameProfileOnChosenPcLeavesOtherCopiesAlone() throws Exception {
         com.limelight.ui.PluginSession.choose(context, "use", "showcase", "");
         com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
         String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
         try (ActivityController<Detail> controller = detail()) {
-            Detail page = controller.get();
+            Detail page = loaded(controller);
             GameDetailModel model = running();
             org.robolectric.util.ReflectionHelpers.setField(page, "model", model);
             page.render(model, towerRunning());
