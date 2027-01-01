@@ -1053,13 +1053,16 @@ fn walk_showcase_quit(form: &str, window: [f32; 2]) {
     use crate::config::Profile;
     for zoom in [100, 130] {
         let scale = zoom as f32 / 100.;
-        for language in ["en", "de"] {
+        for language in ["en", "de", "ru"] {
             for monitors in [false, true] {
                 for profiles in [false, true] {
                     let case = format!(
                         "{form} {zoom}% {language} monitors={monitors} profiles={profiles}"
                     );
                     let mut f = keys(form, window.map(|v| v / scale), "showcase", language, true);
+                    if language == "ru" {
+                        f.l.settings.language = crate::config::Language::Russian;
+                    }
                     f.window = Some(window.into());
                     f.l.settings.ui_zoom = zoom;
                     if monitors {
@@ -1139,6 +1142,14 @@ fn walk_running_game(f: &mut Frames, below: bool, monitors: bool, case: &str) {
         }
         step(Key::ArrowRight, "options");
         step(Key::ArrowRight, "game-quit");
+        f.settle();
+        let quit = part(f, "game-quit").unwrap();
+        let label = f.placed.iter().any(|(word, rect, _)| {
+            word == tr("Quit game")
+                && rect.top() >= quit.bottom()
+                && rect.x_range().intersects(quit.x_range())
+        });
+        assert!(label, "{case} {source:?}: no name under {quit:?}");
         press(f, Key::Enter);
         assert!(
             matches!(
@@ -1163,7 +1174,7 @@ fn showcase_quit_on_tv() {
 
 #[test]
 fn showcase_quit_in_a_window() {
-    walk_showcase_quit("desktop", [1280., 720.]);
+    walk_showcase_quit("desktop", [1280., 800.]);
 }
 
 #[test]

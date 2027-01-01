@@ -510,7 +510,7 @@ impl Stage<'_> {
         };
         let fit = (setting.ask.fit)(ui, offer);
         let round = Round::new(p.play, p.below, &fit.rest, inner);
-        let height = round.height();
+        let height = round.height(setting.ask.game);
         let around = p.after + height;
         let free = p.most - p.top - p.foot - around;
         let (words, _) = self.words(ui, setting, inner, free, setting.screen - around);

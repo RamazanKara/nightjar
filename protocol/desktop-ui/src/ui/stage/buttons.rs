@@ -116,10 +116,10 @@ impl Round {
         }
     }
 
-    pub(super) fn height(self) -> f32 {
+    pub(super) fn height(self, game: bool) -> f32 {
         let word = self.play + WORD_GAP + WORD_LINE;
         if self.below {
-            word + 16.0 + Size::STAGE.height
+            word + 16.0 + Size::STAGE.height + if game { WORD_GAP + WORD_LINE } else { 0.0 }
         } else {
             word
         }
@@ -174,7 +174,7 @@ impl Placed {
         let word = ui.painter().layout_job(job);
         let most = (self.actions.right() - word.size().x).max(self.actions.left());
         let x = (button.center().x - word.size().x / 2.0).clamp(self.actions.left(), most);
-        let y = self.actions.top() + round.play + WORD_GAP;
+        let y = (self.actions.top() + round.play).max(button.bottom()) + WORD_GAP;
         ui.painter().galley(pos2(x, y), word, Color32::WHITE);
     }
 
@@ -202,7 +202,10 @@ impl Placed {
                     *w = w.min(icon + spare);
                 }
                 let row = widths.iter().sum::<f32>() + gaps * between;
-                (room.center().x - row * 0.5, room.bottom() - height)
+                (
+                    room.center().x - row * 0.5,
+                    room.top() + round.height(false) - height,
+                )
             } else {
                 let left =
                     widths[..before].iter().sum::<f32>() + before.saturating_sub(1) as f32 * gap;

@@ -536,7 +536,7 @@ impl Launcher {
             self.open_menu(options(), anchor, "play".into());
         }
         // Beside a round Play a button says its name under it, not in a hint.
-        let named = placed.names_sides();
+        let named = placed.round.is_some();
         let mut said = (play_rect, main.label.to_owned());
         let mut name = |r: Response, words: &str, hint: bool| {
             if named && safe_area::is_at(&r) {
