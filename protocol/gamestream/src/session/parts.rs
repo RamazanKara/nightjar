@@ -202,49 +202,125 @@ mod tests {
     use super::*;
     use crate::audio::{AudioConfig, AudioReceiver};
     use crate::control::driver::test_handle;
-    use crate::session::{SilentAudio, audio_recv};
+    use crate::session::{AudioSetup, DecodeStatus, SilentAudio, VideoSetup, audio_recv};
+    use crate::video::Frame;
     use crate::video::tests::early_chunks::records;
+    use net::PollEvent;
+    use std::thread;
 
     struct Quiet;
     impl Listener for Quiet {}
 
-    /// Both readers have received a packet, then the host goes silent. Stop at
-    /// different points in the 100 ms media poll, with no more traffic to end it.
+    fn media(target: SocketAddr) -> UdpSocket {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.connect(target).unwrap();
+        socket
+    }
+
+    fn listen(parts: &mut Parts, picture: UdpSocket, direct_submit: bool) -> video::PendingDecoder {
+        let control = test_handle("127.0.0.1:0").unwrap();
+        let (stream, pending) = video::VideoStream::listen(
+            video::VideoStart {
+                target: picture.peer_addr().unwrap(),
+                socket: picture,
+                ping_payload: None,
+                direct_submit,
+                receive_coalescing: false,
+                next_socket: parts.video_next_socket.clone(),
+                fps: 60,
+                idr_request_interval: Duration::ZERO,
+                uplink_keepawake: None,
+                first_video_wait: Duration::ZERO,
+            },
+            Arc::new(video::VideoShared::new(records(false))),
+            parts.shared.clone(),
+            control.clone(),
+        )
+        .unwrap();
+        parts.control = Some(control.into());
+        parts.video = Some(stream);
+        pending
+    }
+
+    #[test]
+    fn teardown_returns_an_opening_direct_decoder_after_audio_on_the_caller() {
+        #[derive(Clone)]
+        struct Calls(std::sync::mpsc::Sender<(&'static str, thread::ThreadId)>);
+        impl Calls {
+            fn record(&self, what: &'static str) {
+                self.0.send((what, thread::current().id())).unwrap();
+            }
+        }
+        impl AudioRenderer for Calls {
+            fn init(&mut self, _: &AudioSetup) -> Result<(), i32> {
+                Ok(())
+            }
+            fn play(&mut self, _: Option<&[u8]>) {
+                unreachable!()
+            }
+            fn cleanup(&mut self) {
+                self.record("audio cleanup");
+            }
+        }
+        impl VideoDecoder for Calls {
+            fn setup(&mut self, _: &VideoSetup) -> Result<(), i32> {
+                Ok(())
+            }
+            fn submit(&mut self, _: &Frame) -> DecodeStatus {
+                unreachable!()
+            }
+            fn stop(&mut self) {
+                self.record("video stop");
+            }
+            fn cleanup(&mut self) {
+                self.record("video cleanup");
+            }
+        }
+
+        let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut parts = Parts::new(Arc::new(Quiet), false, false);
+        let events = parts.video_next_socket.observe_poll();
+        let pending = listen(&mut parts, media(host.local_addr().unwrap()), true);
+        let (tx, calls) = std::sync::mpsc::channel();
+        parts.audio_renderer = Some(Box::new(Calls(tx.clone())));
+        // Attach while the receiver is asleep, before any video has arrived.
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(5)).unwrap(),
+            PollEvent::Waiting
+        );
+        parts
+            .video
+            .as_mut()
+            .unwrap()
+            .attach(pending, Box::new(Calls(tx)))
+            .unwrap();
+        assert!(parts.teardown());
+        let caller = thread::current().id();
+        assert_eq!(
+            calls.try_iter().collect::<Vec<_>>(),
+            [
+                ("audio cleanup", caller),
+                ("video stop", caller),
+                ("video cleanup", caller)
+            ]
+        );
+    }
+
     #[test]
     fn teardown_wakes_silent_media_receivers() {
-        let times = [0, 25, 50, 75].map(|phase| {
+        for phase in [0, 25, 50, 75] {
             let mut parts = Parts::new(Arc::new(Quiet), false, false);
             let host = UdpSocket::bind("127.0.0.1:0").unwrap();
             let target = host.local_addr().unwrap();
-            let media = || {
-                let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-                socket.connect(target).unwrap();
-                socket
-            };
-            let picture = media();
-            let picture_addr = picture.local_addr().unwrap();
-            let control = test_handle("127.0.0.1:0").unwrap();
-            let (stream, _pending) = video::VideoStream::listen(
-                video::VideoStart {
-                    socket: picture,
-                    target,
-                    ping_payload: None,
-                    direct_submit: false,
-                    receive_coalescing: false,
-                    next_socket: parts.video_next_socket.clone(),
-                    fps: 60,
-                    idr_request_interval: Duration::ZERO,
-                    uplink_keepawake: None,
-                    first_video_wait: Duration::ZERO,
-                },
-                Arc::new(video::VideoShared::new(records(false))),
-                parts.shared.clone(),
-                control.clone(),
-            )
-            .unwrap();
-            parts.control = Some(control.into());
-            parts.video = Some(stream);
-            let sound = media();
+            let picture = media(target);
+            let sound = media(target);
+            let video_events = parts.video_next_socket.observe_poll();
+            let audio_events = parts.audio_next_socket.observe_poll();
+            // Queue a short packet for each reader before starting it. The first
+            // blocking polls are then on silent sockets, with both packets counted.
+            host.send_to(&[1], picture.local_addr().unwrap()).unwrap();
+            host.send_to(&[1], sound.local_addr().unwrap()).unwrap();
+            listen(&mut parts, picture, false);
             parts.audio = Some(
                 audio_recv::start(
                     &sound,
@@ -261,24 +337,26 @@ mod tests {
                 .unwrap(),
             );
 
-            // Short packets count on the wire without starting either codec.
-            host.send_to(&[1], picture_addr).unwrap();
-            host.send_to(&[1], sound.local_addr().unwrap()).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while parts.shared.wire_bytes.load(Ordering::Relaxed) != 2 {
-                assert!(Instant::now() < deadline, "both readers received a packet");
-                std::thread::yield_now();
+            for events in [&audio_events, &video_events] {
+                assert_eq!(
+                    events.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    PollEvent::Waiting
+                );
             }
-            std::thread::sleep(Duration::from_millis(phase));
+            assert_eq!(parts.shared.wire_bytes.load(Ordering::Relaxed), 2);
+            thread::sleep(Duration::from_millis(phase));
             let start = Instant::now();
             assert!(parts.teardown());
-            let elapsed = start.elapsed();
-            eprintln!("after {phase} ms of silence, teardown took {elapsed:?}");
-            elapsed
-        });
-        assert!(
-            times.iter().all(|&t| t <= Duration::from_millis(20)),
-            "{times:?}"
-        );
+            eprintln!(
+                "after {phase} ms of silence, teardown took {:?}",
+                start.elapsed()
+            );
+            for (name, events) in [("audio", audio_events), ("video", video_events)] {
+                assert!(
+                    events.try_iter().any(|e| e == PollEvent::Woken),
+                    "{name} poll was not woken at {phase} ms"
+                );
+            }
+        }
     }
 }

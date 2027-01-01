@@ -606,7 +606,12 @@ fn receive_thread(
         let session = session.clone();
         trace.finish(move |line| session.log(line));
     }
-    direct.map(|d| d.decoder)
+    // Stop can wake the poll just after attach sent the decoder. Return it
+    // even if we never submitted a picture, so its guard cannot run cleanup
+    // here on VideoRecv while the caller is still closing the sound output.
+    direct
+        .map(|d| d.decoder)
+        .or_else(|| opening.and_then(|(rx, _)| rx.try_recv().ok()?.take()))
 }
 
 /// The batch under one lock of the receiver, each datagram at once. Work a datagram raised

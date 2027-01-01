@@ -602,9 +602,26 @@ pub struct NextSocket {
     pending: AtomicBool,
     wake: OnceLock<(UdpSocket, UdpSocket)>,
     set: Condvar,
+    #[cfg(feature = "test-support")]
+    poll_events: OnceLock<std::sync::mpsc::Sender<PollEvent>>,
+}
+
+#[cfg(feature = "test-support")]
+#[derive(Debug, PartialEq, Eq)]
+pub enum PollEvent {
+    Waiting,
+    Woken,
 }
 
 impl NextSocket {
+    /// Observe the real socket poll in session tests, independently of join latency.
+    #[cfg(feature = "test-support")]
+    pub fn observe_poll(&self) -> std::sync::mpsc::Receiver<PollEvent> {
+        let (sender, events) = std::sync::mpsc::channel();
+        self.poll_events.set(sender).unwrap();
+        events
+    }
+
     /// Called once before starting the reader. Both sockets are connected to loopback
     /// so only the writer can signal the reader. No wake bytes enter the media stream.
     pub fn prepare(&self, socket: &UdpSocket) -> io::Result<()> {
@@ -684,12 +701,20 @@ impl NextSocket {
             if left.is_zero() {
                 return Ok(0);
             }
+            #[cfg(feature = "test-support")]
+            if let Some(events) = self.poll_events.get() {
+                let _ = events.send(PollEvent::Waiting);
+            }
             let (media, wake) = wait_media(socket, reader, left)?;
             if wake {
                 // A move taken between batches can leave its signal queued.
                 let _ = reader.recv(&mut [0]);
             }
             if self.pending.load(Ordering::Acquire) || (!wake && !media) {
+                #[cfg(feature = "test-support")]
+                if wake && let Some(events) = self.poll_events.get() {
+                    let _ = events.send(PollEvent::Woken);
+                }
                 return Ok(0);
             }
             if media {
@@ -784,22 +809,13 @@ mod deadline_tests {
     #[test]
     fn teardown_wakes_a_receiver_waiting_for_a_rebind() {
         let next = NextSocket::default();
-        let stop = AtomicBool::new(false);
+        // Hold the same lock as wait() until the condvar releases it. The
+        // notifier cannot get ahead of the waiter, even on a loaded runner.
         std::thread::scope(|scope| {
-            let (ready, waiting) = std::sync::mpsc::channel();
-            let (next, stop) = (&next, &stop);
-            let reader = scope.spawn(move || {
-                ready.send(()).unwrap();
-                assert!(next.wait(REBIND_WAIT, stop).is_none());
-                Instant::now()
-            });
-            waiting.recv().unwrap();
-            std::thread::sleep(Duration::from_millis(10));
-            let start = Instant::now();
-            stop.store(true, Ordering::Release);
-            next.wake_for_stop();
-            let delay = reader.join().unwrap().duration_since(start);
-            assert!(delay <= Duration::from_millis(20), "{delay:?}");
+            let slot = next.socket.lock().unwrap();
+            scope.spawn(|| next.wake_for_stop());
+            let (_slot, result) = next.set.wait_timeout(slot, Duration::from_secs(5)).unwrap();
+            assert!(!result.timed_out(), "stop must notify the rebind waiter");
         });
     }
 
