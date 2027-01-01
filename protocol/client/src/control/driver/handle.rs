@@ -137,15 +137,7 @@ impl From<io::Error> for ConnectError {
     }
 }
 
-/// How [`super::ControlClient::run`] ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// [`ControlHandle::stop`] ended it.
-    Stopped,
-    /// The host ended it, or the connection failed; the code is also delivered as
-    /// [`super::ControlEvent::Terminated`].
-    Terminated(i32),
-}
+pub use crate::control::model::Outcome;
 
 pub(super) struct Shared {
     pub(super) session: Mutex<ControlSession>,

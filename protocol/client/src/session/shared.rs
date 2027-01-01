@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use super::{audio, error, net, roam, video_recv as video, AudioRenderer, Listener, VideoDecoder};
 use crate::connect::jumbo_memory::JumboPath;
-use crate::control::{driver, ControlHandle};
+use crate::control::{ControlHandle, model::Outcome};
 use crate::hang::HangWatch;
 use super::{Microphone, ping};
 use crate::priority;
@@ -445,7 +445,7 @@ pub(super) struct Parts {
     pub(super) video_receive_buffer: Option<net::ReceiveBuffer>,
     pub(super) audio_shared: Arc<audio::AudioShared>,
     pub(super) control: Option<ControlHandle>,
-    pub(super) control_thread: Option<JoinHandle<driver::Outcome>>,
+    pub(super) control_thread: Option<JoinHandle<Outcome>>,
     pub(super) video: Option<video::VideoStream>,
     pub(super) video_decoder: Option<Box<dyn VideoDecoder>>,
     pub(super) audio: Option<audio::AudioStream>,

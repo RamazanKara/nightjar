@@ -408,3 +408,13 @@ pub fn coalesce(events: &mut Vec<ControlEvent>) {
     }
     events.truncate(write);
 }
+
+/// How the control loop ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// [`super::ControlHandle::stop`] ended it.
+    Stopped,
+    /// The host ended it, or the connection failed; the code is also delivered as
+    /// [`ControlEvent::Terminated`].
+    Terminated(i32),
+}
