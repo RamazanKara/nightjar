@@ -8,6 +8,7 @@
 //! while only Wi-Fi keep-awake packets arrive. On 2026-12-24, publish packet-only changes
 //! without taking the statistics lock. On 2026-12-29, report decoded key frames to cancel
 //! pending retries on sessions that pace recovery requests. On 2026-12-30, report HEVC startup waits.
+//! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
 //! On 2027-01-01, count opening video datagrams before decryption for support.
 
 use std::net::UdpSocket;
@@ -230,8 +231,13 @@ impl VideoStream {
         self.pinger.as_ref().map(Pinger::handle)
     }
 
-    fn shutdown_inner(&mut self, deadline: Instant) -> VideoShutdown {
+    /// Signal the receiver before joining either media stream.
+    pub(super) fn stop_receiving(&self) {
         self.stop.store(true, Ordering::Release);
+    }
+
+    fn shutdown_inner(&mut self, deadline: Instant) -> VideoShutdown {
+        self.stop_receiving();
         self.shared.queue.shutdown();
         let session = self.session.clone();
         let log = |line: &str| session.warn(line);
@@ -449,6 +455,7 @@ fn receive_thread(
             ));
         }
         let count = match received {
+            Ok(0) if stop.load(Ordering::Acquire) => break,
             Ok(count) => count,
             Err(e) => {
                 // The old socket's address went away with the network, maybe ahead of the
@@ -599,7 +606,12 @@ fn receive_thread(
         let session = session.clone();
         trace.finish(move |line| session.log(line));
     }
-    direct.map(|d| d.decoder)
+    // Stop can wake the poll just after attach sent the decoder. Return it
+    // even if we never submitted a picture, so its guard cannot run cleanup
+    // here on VideoRecv while the caller is still closing the sound output.
+    direct
+        .map(|d| d.decoder)
+        .or_else(|| opening.and_then(|(rx, _)| rx.try_recv().ok()?.take()))
 }
 
 /// The batch under one lock of the receiver, each datagram at once. Work a datagram raised

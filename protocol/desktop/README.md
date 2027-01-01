@@ -15,6 +15,8 @@ mapped-plane fallback. The client probes HEVC and AV1 with fixtures before offer
 
 Use the **Open URLs** action in Shortcuts on Mac to open `rubylight://nightjar/pcs`, `rubylight://nightjar/games` or `rubylight://nightjar/continue`. Continue shows the most recent visible game on a paired PC. With no matching game it opens the start page. You still choose when to play.
 
+Hot Corners can open Mission Control over a borderless stream, so turn them off while streaming or choose **Own Space** in Nightjar.
+
 ### Install
 
 Each release gets a single universal disk image, `nightjar-desktop-<version>-macos-universal.dmg`,

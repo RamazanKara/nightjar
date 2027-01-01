@@ -20,6 +20,8 @@ mod gateway;
 mod hlg;
 pub mod host_abr;
 pub mod late_input;
+#[cfg(any(target_os = "macos", test))]
+mod mac_window;
 mod menu_turn;
 mod mic_dsp;
 mod microphone;
@@ -787,6 +789,8 @@ pub struct Streaming {
     in_game: bool,
     /// Whether the window was full screen at the last pass (`follow_fullscreen`).
     fullscreen: bool,
+    #[cfg(target_os = "macos")]
+    mac_window: mac_window::Watch,
     /// Where the system keys go since the hotkey or Control Center row was used; None follows
     /// "Send system keys".
     system_keys_toggled: Option<bool>,
