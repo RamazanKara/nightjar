@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s fica nas suas extensões. Você pode ativá-lo quando quiser.</string>
     <string name="plugin_keep_name">Manter %1$s</string>
     <string name="plugin_enabled">%1$s está ativo. Segure Configurações para voltar.</string>
-    <string name="plugin_missing">%1$s não está mais disponível. O Nightjar voltou ao visual original.</string>
+    <string name="plugin_missing">%1$s não faz mais parte do Nightjar. Escolha outro visual em Configurações → Extensões.</string>
     <string name="plugin_crashes">O Nightjar fechou duas vezes e desativou %1$s. Tente de novo em Extensões.</string>
     <string name="plugin_contrast">O alto contraste está ativo. O Nightjar mantém as próprias cores.</string>
     <string name="plugin_dark">%1$s é sempre escuro.</string>

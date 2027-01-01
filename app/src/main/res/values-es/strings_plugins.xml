@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s seguirá en tus complementos. Puedes volver a activarlo cuando quieras.</string>
     <string name="plugin_keep_name">Mantener %1$s</string>
     <string name="plugin_enabled">%1$s está activo. Mantén pulsado Ajustes para volver.</string>
-    <string name="plugin_missing">%1$s ya no está disponible. Verás el aspecto original de Nightjar.</string>
+    <string name="plugin_missing">%1$s ya no forma parte de Nightjar. Elige otro aspecto en Ajustes → Complementos.</string>
     <string name="plugin_crashes">Nightjar se cerró dos veces y desactivó %1$s. Puedes probarlo de nuevo en Complementos.</string>
     <string name="plugin_contrast">El contraste alto está activo. Nightjar conserva sus colores.</string>
     <string name="plugin_dark">%1$s siempre es oscuro.</string>

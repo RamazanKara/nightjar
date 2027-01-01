@@ -170,7 +170,7 @@ public class GameDetailShellTest {
     @Test
     @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
     public void gameProfileOnChosenPcLeavesOtherCopiesAlone() throws Exception {
-        com.limelight.ui.PluginSession.choose(context, "use", "showcase", "");
+        com.limelight.ui.PluginSession.choose(context, "use", "panorama", "");
         com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
         String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
         try (ActivityController<Detail> controller = detail()) {
@@ -357,7 +357,7 @@ public class GameDetailShellTest {
         List<String> lost = new ArrayList<>();
         org.json.JSONObject facts = new org.json.JSONObject().put("summary", String.join(" ", Collections.nCopies(60, "Think with portals."))).put("rating", 92)
                 .put("rating_count", 1500).put("release_year", 2007).put("publisher", "Valve").put("hastily", 3 * 3600).put("normally", 4 * 3600);
-        for (int[] dp : new int[][] {{832, 750}, {750, 832}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) for (boolean book : new boolean[] {false, true}) for (boolean keys : new boolean[] {true, false}) {
+        for (int[] dp : new int[][] {{832, 750}, {750, 832}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "panorama", "showcase"}) for (boolean book : new boolean[] {false, true}) for (boolean keys : new boolean[] {true, false}) {
             RuntimeEnvironment.setQualifiers("w" + dp[0] + "dp-h" + dp[1] + "dp-" + (dp[0] > dp[1] ? "land" : "port") + "-320dpi");
             com.limelight.ui.PluginSession.choose(context, "own".equals(look) ? "own" : "use", "own".equals(look) ? "" : look, "");
             ActivityController<Detail> controller = detail();
@@ -415,7 +415,7 @@ public class GameDetailShellTest {
     @Config(sdk = 33, shadows = PluginHomeTest.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     public void onATableThePageBeginsUnderAStageOfTheLargestLetters() throws Exception {
-        for (int[] dp : new int[][] {{832, 750}, {360, 780}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) for (float letters : new float[] {1, 2}) {
+        for (int[] dp : new int[][] {{832, 750}, {360, 780}}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "panorama", "showcase"}) for (float letters : new float[] {1, 2}) {
             RuntimeEnvironment.setQualifiers("w" + dp[0] + "dp-h" + dp[1] + "dp-" + (dp[0] > dp[1] ? "land" : "port") + "-320dpi");
             RuntimeEnvironment.setFontScale(letters);
             com.limelight.ui.PluginSession.choose(context, "own".equals(look) ? "own" : "use", "own".equals(look) ? "" : look, "");

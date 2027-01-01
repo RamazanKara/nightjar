@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s eklentilerinizde kalır. İstediğiniz zaman yeniden açabilirsiniz.</string>
     <string name="plugin_keep_name">%1$s kalsın</string>
     <string name="plugin_enabled">%1$s açık. Geri dönmek için Ayarlar’a basılı tutun.</string>
-    <string name="plugin_missing">%1$s artık kullanılamıyor. Nightjar kendi görünümüne döndü.</string>
+    <string name="plugin_missing">%1$s artık Nightjar’ın bir parçası değil. Ayarlar → Eklentiler bölümünden başka bir görünüm seçebilirsiniz.</string>
     <string name="plugin_crashes">Nightjar iki kez kapandığı için %1$s devre dışı. Eklentiler bölümünden tekrar deneyebilirsiniz.</string>
     <string name="plugin_contrast">Yüksek kontrast açık olduğu için Nightjar kendi renklerini korur.</string>
     <string name="plugin_dark">%1$s her zaman koyu renktedir.</string>

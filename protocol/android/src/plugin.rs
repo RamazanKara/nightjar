@@ -121,7 +121,7 @@ mod tests {
     }
     #[test]
     fn a_page_asks_for_its_places_with_what_a_look_came_with() {
-        let look = answer(r#"{"op":"resolve","choice":{"id":"pebble"}}"#).unwrap()["look"].clone();
+        let look = answer(r#"{"op":"resolve","choice":{"id":"almanac"}}"#).unwrap()["look"].clone();
         let ask = |part: &str| {
             answer(
                 &json!({"op":"place","page":look["parts"]["home"],"spacing":look["spacing"],

@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s 会保留在插件列表中，随时都能重新启用。</string>
     <string name="plugin_keep_name">保留 %1$s</string>
     <string name="plugin_enabled">已启用 %1$s。长按“设置”即可恢复原有外观。</string>
-    <string name="plugin_missing">%1$s 已不可用，现已恢复 Nightjar 原有外观。</string>
+    <string name="plugin_missing">%1$s 已不再包含在 Nightjar 中。可在“设置 → 插件”中选择其他外观。</string>
     <string name="plugin_crashes">Nightjar 已退出两次，因此关闭了 %1$s。你可以在“插件”中重试。</string>
     <string name="plugin_contrast">已开启高对比度，因此 Nightjar 会保留原有配色。</string>
     <string name="plugin_dark">%1$s 始终使用深色。</string>

@@ -462,7 +462,8 @@ fn preview_tiles(dir: &std::path::Path) {
     for (form, size, id) in [
         ("tv", [960., 540.], "own"),
         ("tv", [960., 540.], "showcase"),
-        ("phone", [412., 915.], "pebble"),
+        ("tv", [960., 540.], "panorama"),
+        ("phone", [412., 915.], "almanac"),
     ] {
         let path = if id == "own" {
             std::path::PathBuf::from("own")
@@ -472,7 +473,7 @@ fn preview_tiles(dir: &std::path::Path) {
                 .join(id)
                 .join("plugin.json")
         };
-        let mut f = picture_scene(form, size, id == "pebble", "en", path.as_os_str());
+        let mut f = picture_scene(form, size, id == "almanac", "en", path.as_os_str());
         demo_page(&mut f, demo::Page::Home);
         f.settle();
         f.shoot(dir, &format!("{form}-{id}"));
@@ -642,7 +643,7 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
     f.l.select_plugin(
         &f.ctx,
         Event::Try {
-            choice: choice("pebble"),
+            choice: choice("panorama"),
         },
     );
     f.l.finish_plugins();
@@ -695,20 +696,20 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
         f.l.select_plugin(
             &f.ctx,
             Event::Try {
-                choice: choice("pebble"),
+                choice: choice("panorama"),
             },
         );
         f.settle();
         let mut v = f.l.home_view();
-        assert_eq!(v.layout, HomeLayout::Grid);
+        assert_eq!(v.layout, HomeLayout::Rows);
         v.size = CardSize::Small;
         v.layout = HomeLayout::List;
         f.l.change_view(v, &mut Vec::new());
         assert_eq!(f.l.home_view(), v);
-        assert!(store.plugin_view("pebble").is_none());
+        assert!(store.plugin_view("panorama").is_none());
         f.l.select_plugin(&f.ctx, if keep { Event::Keep } else { Event::Back });
         f.settle();
-        assert_eq!(store.plugin_view("pebble"), keep.then_some(v));
+        assert_eq!(store.plugin_view("panorama"), keep.then_some(v));
         assert_eq!(f.l.home_view(), if keep { v } else { edited });
     }
     f.l.select_plugin(&f.ctx, Event::Own);
@@ -755,7 +756,7 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
 }
 
 #[test]
-fn plugin_tv_up_reaches_visible_bar_pc_and_settings() {
+fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
     let mut f = scene("tv", [960., 540.], false);
     demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
     f.l.select_plugin(
@@ -772,6 +773,85 @@ fn plugin_tv_up_reaches_visible_bar_pc_and_settings() {
     assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
     if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
         f.shoot(std::path::Path::new(&dir), "tv-showcase-up");
+    }
+    pad_press(&mut f, Key::ArrowUp);
+    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
+    let mut settings = false;
+    for _ in 0..8 {
+        pad_press(&mut f, Key::ArrowRight);
+        settings |= at(&f, chrome::Place::Settings.id());
+        if at(&f, Id::unique("top-pc")) {
+            break;
+        }
+    }
+    assert!(
+        settings && at(&f, Id::unique("top-pc")),
+        "{:?}",
+        f.l.focused_key
+    );
+
+    // Enter each shelf from Resume, then take only Up to the bar. No
+    // pointer, Tab key or programmatic focus changes along the route.
+    for shelf in ["continue:", "favourite:", ":game:"] {
+        let mut f = scene("tv", [960., 540.], false);
+        demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+        f.l.select_plugin(
+            &f.ctx,
+            nightjar_policy::plugin::Event::Use {
+                choice: choice("showcase"),
+            },
+        );
+        demo_page(&mut f, demo::Page::Home);
+        let on_row = |f: &Frames| {
+            f.l.focused_key
+                .as_deref()
+                .is_some_and(|k| k.contains(shelf))
+        };
+        for _ in 0..10 {
+            pad_press(&mut f, Key::ArrowDown);
+            if on_row(&f) {
+                break;
+            }
+        }
+        assert!(on_row(&f), "missed {shelf}, at {:?}", f.l.focused_key);
+        for _ in 0..14 {
+            pad_press(&mut f, Key::ArrowUp);
+            if f.l
+                .focused_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("top-"))
+            {
+                break;
+            }
+        }
+        assert!(
+            f.l.focused_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("top-")),
+            "from {shelf}, at {:?}",
+            f.l.focused_key
+        );
+    }
+}
+
+#[test]
+fn plugin_tv_up_reaches_visible_bar_pc_and_settings() {
+    let mut f = scene("tv", [960., 540.], false);
+    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+    f.l.select_plugin(
+        &f.ctx,
+        nightjar_policy::plugin::Event::Use {
+            choice: choice("panorama"),
+        },
+    );
+    f.l.toast = None;
+    demo_page(&mut f, demo::Page::Home);
+    let at = |f: &Frames, id| f.ctx.memory(|m| m.has_focus(id));
+    assert!(at(&f, Id::unique("hero-play")));
+    pad_press(&mut f, Key::ArrowUp);
+    assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        f.shoot(std::path::Path::new(&dir), "tv-panorama-up");
     }
     pad_press(&mut f, Key::ArrowUp);
     assert!(at(&f, chrome::Place::Games.id()), "{:?}", f.l.focused_key);
@@ -837,7 +917,7 @@ fn plugin_first_shelf_leaves_the_running_caption_in_view() {
         ("desktop", [1920., 1080.]),
         ("tv", [960., 540.]),
     ] {
-        for id in ["showcase", "almanac", "high-score"] {
+        for id in ["showcase", "panorama", "almanac", "high-score"] {
             let mut f = scene(form, size, false);
             demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
             f.l.select_plugin(
@@ -847,7 +927,7 @@ fn plugin_first_shelf_leaves_the_running_caption_in_view() {
             f.l.toast = None;
             demo_page(&mut f, demo::Page::Home);
             let area = frame::page_rect(&f.ctx);
-            let status = if id == "showcase" {
+            let status = if id == "panorama" {
                 "Running on Living-room PC"
             } else {
                 "Running"
@@ -943,7 +1023,7 @@ fn plugin_down_bypasses_unavailable_play() {
                     "{msg} {:?}",
                     f.l.focused_key
                 );
-                if form == "tv" && *id == "showcase" {
+                if form == "tv" && matches!(*id, "showcase" | "panorama") {
                     pad_press(&mut f, Key::ArrowUp);
                     assert!(
                         f.ctx.memory(|m| m.has_focus(chrome::Place::Games.id())),
@@ -1122,15 +1202,142 @@ fn plugin_dialogs_keep_nightjars_faces_gaps_and_corners() {
         )
     };
     let own = face(&f.ctx);
-    for id in ["ledger", "pebble"] {
-        f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
-        f.settle();
-        let look = face(&f.ctx);
-        assert_ne!(look.0, own.0, "{id}");
-        assert_ne!(look.1, own.1, "{id}");
-        assert_ne!(look.2, own.2, "{id}");
-        let ctx = f.ctx.clone();
-        crate::theme::plugin::original(&ctx, || assert_eq!(face(&ctx), own, "{id}"));
-        assert_eq!(face(&ctx), look, "{id}: the page has its look again");
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Use {
+            choice: choice("ledger"),
+        },
+    );
+    f.settle();
+    let look = face(&f.ctx);
+    assert_ne!(look.0, own.0, "ledger");
+    assert_ne!(look.1, own.1, "ledger");
+    assert_ne!(look.2, own.2, "ledger");
+    let ctx = f.ctx.clone();
+    crate::theme::plugin::original(&ctx, || assert_eq!(face(&ctx), own, "ledger"));
+    assert_eq!(face(&ctx), look, "ledger: the page has its look again");
+
+    // Also verify a custom look using rounded font, glow, grid, square covers and panel.
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let file = std::env::temp_dir().canonicalize().unwrap().join(format!(
+        "nightjar-custom-{}-{unique}.json",
+        std::process::id()
+    ));
+    std::fs::write(
+        &file,
+        br##"{ "format": 1, "id": "soft-grid", "version": 1, "name": "Soft Grid", "author": "Test",
+          "license": "CC0-1.0", "best": ["phone", "tablet"],
+          "summary": "Soft colors, square covers in a grid.",
+          "description": "Custom look covering rounded font, glow backdrop, grid library, square covers and panel.",
+          "palettes": [{ "id": "lilac", "name": "Lilac",
+            "night": { "canvas": "#17142B", "surface": "#231F3E", "control": "#332D57", "selected": "#433B70", "text": "#F8F6FF", "quiet": "#D2CBEC", "accent": "#A996FF" },
+            "day":   { "canvas": "#F4F0FF", "surface": "#FFFFFF", "control": "#E7E0FB", "selected": "#DAD0F7", "text": "#231B45", "quiet": "#554B7D", "accent": "#6243E0" } }],
+          "shape": { "control": "round", "surface": 32, "cover": 26, "line": 0 },
+          "space": "roomy", "type": { "titles": "rounded", "text": "rounded" },
+          "background": { "kind": "glow", "to": "#FFE3EC", "toNight": "#3A2350" }, "focus": { "ring": "accent", "grow": 1.04 }, "motion": "calm", "sounds": "wood",
+          "home": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "none", "rows": ["favourites", "library"], "library": "grid", "covers": "square", "names": "under" },
+          "game": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "chips", "blocks": ["about", "stream"] } }"##,
+    )
+    .unwrap();
+    let mut custom = scene("desktop", [1280., 800.], false);
+    custom.l.plugins.preview(file.clone());
+    demo_page(&mut custom, demo::Page::Home);
+    assert_eq!(custom.l.home_layout(), HomeLayout::Grid);
+    assert!(custom.l.plugins.background.is_some());
+    let custom_look = face(&custom.ctx);
+    assert_ne!(custom_look.0, own.0, "custom rounded");
+    assert_ne!(custom_look.1, own.1, "custom roomy");
+    assert_ne!(custom_look.2, own.2, "custom round");
+    let ctx = custom.ctx.clone();
+    crate::theme::plugin::original(&ctx, || assert_eq!(face(&ctx), own, "custom"));
+    assert_eq!(
+        face(&ctx),
+        custom_look,
+        "custom: the page has its look again"
+    );
+    demo_page(&mut custom, demo::Page::Game);
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
+fn plugin_missing_saved_look_falls_back_to_own_and_notifies_once() {
+    use crate::config::Store;
+    use nightjar_desktop_config::plugin_text as words;
+    use nightjar_policy::plugin::{Choice, Covers, Stage};
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir()
+        .canonicalize()
+        .unwrap()
+        .join(format!("nightjar-missing-{}-{unique}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let store = Store::at(dir.clone()).unwrap();
+    let missing_name =
+        std::env::var("NIGHTJAR_SHOTS_MISSING_NAME").unwrap_or_else(|_| "Retired".to_owned());
+    store
+        .save_plugin_choice(&Choice {
+            id: "retired-look".into(),
+            palette: "violet".into(),
+            name: missing_name.clone(),
+        })
+        .unwrap();
+    let mut first = scene("desktop", [1280., 800.], false);
+    first.l.start_plugins(&store, false, None);
+    demo_page(&mut first, demo::Page::Home);
+    assert!(first.l.plugins.look.is_none());
+    assert!(store.plugin_state().saved.id.is_empty());
+    let (message, _) = first.l.toast.as_ref().expect("one-time missing notice");
+    assert_eq!(message, &trf(words::MISSING, &[&missing_name]));
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        let dir = std::path::Path::new(&dir);
+        std::fs::create_dir_all(dir).unwrap();
+        first.shoot(dir, "missing-en");
+        let mut de = scene("desktop", [1280., 800.], false);
+        de.l.settings.language = crate::config::Language::German;
+        store
+            .save_plugin_choice(&Choice {
+                id: "retired-look".into(),
+                palette: "violet".into(),
+                name: missing_name.clone(),
+            })
+            .unwrap();
+        de.l.start_plugins(&store, false, None);
+        demo_page(&mut de, demo::Page::Home);
+        de.shoot(dir, "missing-de");
     }
+
+    // Next start sees Nightjar's normal look with no repeated notice.
+    let mut second = scene("desktop", [1280., 800.], false);
+    second.l.start_plugins(&store, false, None);
+    demo_page(&mut second, demo::Page::Home);
+    assert!(second.l.plugins.look.is_none());
+    assert!(second.l.toast.is_none());
+
+    // A saved Showcase from a beta opens cleanly as the released Showcase.
+    store
+        .save_plugin_choice(&Choice {
+            id: "showcase".into(),
+            palette: "amber".into(),
+            name: "Showcase".into(),
+        })
+        .unwrap();
+    let mut showcase = scene("tv", [960., 540.], false);
+    showcase.l.start_plugins(&store, false, None);
+    demo_page(&mut showcase, demo::Page::Home);
+    let look = showcase
+        .l
+        .plugins
+        .look
+        .as_deref()
+        .expect("released showcase");
+    assert_eq!(look.choice.id, "showcase");
+    assert_eq!(look.parts.home.stage, Stage::Center);
+    assert_eq!(look.parts.home.covers, Covers::Wide);
+    assert!(showcase.l.toast.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -25,7 +25,10 @@ impl State {
     }
 
     fn disable(&mut self, reason: Reason, now_ms: u64) -> Notice {
-        let name = std::mem::take(&mut self.saved.name);
+        let mut name = std::mem::take(&mut self.saved.name);
+        if name.is_empty() {
+            name = self.saved.id.clone();
+        }
         self.use_choice(Choice::default(), now_ms);
         Notice { reason, name }
     }
@@ -38,6 +41,10 @@ impl State {
             self.guard = Guard::default();
             return None;
         }
+        let checked = match self.saved.checked() {
+            Ok(choice) => choice,
+            Err(reason) => return Some(self.disable(reason, now_ms)),
+        };
         // An early, clean departure is neutral. Only a full healthy minute
         // or a new choice forgives a previous failure.
         let failures = if self.guard.id == self.saved.id {
@@ -50,10 +57,7 @@ impl State {
         if failures >= 2 {
             return Some(self.disable(Reason::Crashes, now_ms));
         }
-        match self.saved.checked() {
-            Ok(choice) => self.saved = choice,
-            Err(reason) => return Some(self.disable(reason, now_ms)),
-        }
+        self.saved = checked;
         self.arm(now_ms);
         self.guard.failures = failures;
         None
