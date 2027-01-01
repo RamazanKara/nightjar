@@ -159,6 +159,44 @@ def test_default_py_and_binary(unpack_dir):
     assert calls2["builtins"] == []
 
 
+def _run_fake_systemd_lifecycle(session_sh, tmp, start_cmd):
+    """Simulate systemd ExecStartPre -> ExecStart -> ExecStopPost (always runs)."""
+    saved = os.path.join(tmp, "saved")
+    sys_log = os.path.join(tmp, "systemctl.log")
+    fake_bin = os.path.join(tmp, "fake-bin")
+    os.makedirs(fake_bin, exist_ok=True)
+    systemctl = os.path.join(fake_bin, "systemctl")
+    with open(systemctl, "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\necho \"$@\" >> '{sys_log}'\nexit 0\n")
+    os.chmod(systemctl, 0o755)
+    pidof = os.path.join(fake_bin, "pidof")
+    with open(pidof, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\nexit 1\n")
+    os.chmod(pidof, 0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = fake_bin + os.pathsep + env.get("PATH", "")
+
+    subprocess.run(
+        ["sh", session_sh, "--saved", saved, "--sysfs-root", tmp, "begin"],
+        env=env,
+        check=True,
+    )
+    proc_rc = None
+    try:
+        proc_rc = subprocess.run(start_cmd, env=env, check=False).returncode
+    except FileNotFoundError:
+        proc_rc = 127
+    finally:
+        subprocess.run(
+            ["sh", session_sh, "--saved", saved, "--sysfs-root", tmp, "end"],
+            env=env,
+            check=True,
+        )
+    calls = open(sys_log, "r", encoding="utf-8").read().splitlines()
+    return proc_rc, calls
+
+
 def test_session_sh(unpack_dir):
     session_sh = os.path.join(unpack_dir, "script.nightjar", "session.sh")
     with tempfile.TemporaryDirectory() as tmp:
@@ -186,6 +224,51 @@ def test_session_sh(unpack_dir):
         )
         assert open(axis, "r", encoding="utf-8").read() == "0 0 1919 1079"
         assert open(screen_mode, "r", encoding="utf-8").read() == "1"
+        assert not os.path.exists(saved), "saved snapshot should be removed after end"
+
+    # Case 1: nightjar-kodi never starts (missing executable) -> Kodi & eventlircd restarted.
+    with tempfile.TemporaryDirectory() as tmp:
+        rc, calls = _run_fake_systemd_lifecycle(session_sh, tmp, [os.path.join(tmp, "does-not-exist")])
+        assert rc == 127
+        assert "stop kodi.service" in calls
+        assert "start --no-block eventlircd.service kodi.service" in calls
+
+    # Case 2: nightjar-kodi is killed (SIGKILL) -> Kodi & eventlircd restarted.
+    with tempfile.TemporaryDirectory() as tmp:
+        rc, calls = _run_fake_systemd_lifecycle(session_sh, tmp, ["sh", "-c", "kill -9 $$"])
+        assert rc == -9 or rc == 137
+        assert "stop kodi.service" in calls
+        assert "start --no-block eventlircd.service kodi.service" in calls
+
+    # Case 3: read-only saved sysfs node during end -> still restarts Kodi & eventlircd.
+    with tempfile.TemporaryDirectory() as tmp:
+        ro = os.path.join(tmp, "sys/class/video/axis")
+        os.makedirs(os.path.dirname(ro), exist_ok=True)
+        with open(ro, "w", encoding="utf-8") as f:
+            f.write("0 0 1919 1079")
+        saved = os.path.join(tmp, "saved")
+        sys_log = os.path.join(tmp, "systemctl.log")
+        fake_bin = os.path.join(tmp, "fake-bin")
+        os.makedirs(fake_bin, exist_ok=True)
+        systemctl = os.path.join(fake_bin, "systemctl")
+        with open(systemctl, "w", encoding="utf-8") as f:
+            f.write(f"#!/bin/sh\necho \"$@\" >> '{sys_log}'\nexit 0\n")
+        os.chmod(systemctl, 0o755)
+        env = os.environ.copy()
+        env["PATH"] = fake_bin + os.pathsep + env.get("PATH", "")
+        with open(saved, "w", encoding="utf-8") as f:
+            f.write(f"{ro}\tchanged\n")
+        os.chmod(ro, 0o444)
+        try:
+            subprocess.run(
+                ["sh", session_sh, "--saved", saved, "--sysfs-root", tmp, "end"],
+                env=env,
+                check=True,
+            )
+        finally:
+            os.chmod(ro, 0o644)
+        calls = open(sys_log, "r", encoding="utf-8").read().splitlines()
+        assert "start --no-block eventlircd.service kodi.service" in calls
 
 
 def main():

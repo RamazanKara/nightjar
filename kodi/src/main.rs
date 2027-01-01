@@ -4,14 +4,11 @@
 //! Slice 1 provides CLI parsing, backend detection, and a headless mock runner that lets the
 //! add-on zip be built and exercised end-to-end on x86_64 without a TV box.
 
-mod backend;
-mod kodi_mock;
-mod options;
-
 use std::process::ExitCode;
 
-use backend::{Backend, Probes};
-use options::Options;
+use nightjar_kodi::backend::{self, Backend, Probes};
+use nightjar_kodi::kodi_mock;
+use nightjar_kodi::options::Options;
 
 fn main() -> ExitCode {
     let options = match Options::parse(std::env::args().skip(1)) {
@@ -97,7 +94,7 @@ mod tests {
     #[test]
     fn explicit_headless_selects_headless_backend() {
         let backend = backend::select(
-            options::RequestedBackend::Headless,
+            nightjar_kodi::options::RequestedBackend::Headless,
             false,
             Probes {
                 has_amvideo: true,

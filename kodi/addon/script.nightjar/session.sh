@@ -74,11 +74,12 @@ end)
     if [ -e "$saved" ]; then
         while IFS='	' read -r file value; do
             [ -n "$file" ] && [ -e "$file" ] || continue
-            current=$(sed 's/:.*//;q' "$file")
+            current=$(sed 's/:.*//;q' "$file" 2>/dev/null || true)
             if [ "$current" != "$value" ]; then
-                printf '%s' "$value" >"$file"
+                printf '%s' "$value" >"$file" 2>/dev/null || true
             fi
         done <"$saved"
+        rm -f "$saved"
     fi
     if [ "$use_systemctl" -eq 1 ]; then
         systemctl start --no-block eventlircd.service kodi.service
