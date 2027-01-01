@@ -33,6 +33,8 @@ final class PlayerOrderSheet {
     static ActionSheet show(Activity activity, Runnable changed) {
         ActionSheet sheet = new ActionSheet(activity, activity.getString(R.string.title_controller_players));
         sheet.setSubtitle(activity.getString(R.string.controller_players_help));
+        // Two sentences, whole on every width.
+        sheet.subtitle().setSingleLine(false);
         new PlayerRows(activity, new ConnectedPlayers(activity), new PlayerRows.Look() {
             @Override public MaterialButton add(CharSequence title, CharSequence action) {
                 return sheet.addAction(R.drawable.ic_gamepad, title, action);

@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Application;
+import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
 import android.view.View;
 
@@ -40,6 +41,8 @@ public class PlayerOrderSheetTest {
 
     private static ActionSheet show(Activity activity, String... names) {
         activity.setTheme(R.style.AppTheme);
+        // The made-up controllers have no motors to ask.
+        PreferenceManager.getDefaultSharedPreferences(activity).edit().putString("list_rumble_feel", "off").commit();
         int id = 2;
         for (String name : names) ControllerPreparationTestSupport.addJoypad(activity, id++, name);
         return PlayerOrderSheet.show(activity, () -> { });
@@ -89,5 +92,5 @@ public class PlayerOrderSheetTest {
 
     @Test @Config(qualifiers = "w786dp-h884dp-port-xhdpi") public void pictureOpenedFold() throws Exception { picture("fold-open"); }
 
-    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") public void pictureTelevision() throws Exception { picture("tv"); }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") public void pictureTelevision() throws Exception { picture("tv"); }
 }
