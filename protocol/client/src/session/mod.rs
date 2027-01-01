@@ -22,6 +22,7 @@ mod net;
 mod packet_trial;
 pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
 mod roam;
+pub(crate) mod roam_types;
 mod shared;
 mod start;
 mod trace;
@@ -40,7 +41,7 @@ pub use gauges::{AudioGauges, VideoGauges};
 pub(crate) use net::route_toward;
 pub use net::{is_nat64_with, is_on_link, is_private, ReceiveBuffer};
 pub(crate) use net::local_address_toward;
-pub use roam::{NetworkChange, NetworkHint, RoamingConfig};
+pub use roam_types::{NetworkChange, NetworkHint, RoamingConfig};
 pub(crate) use shared::Shared;
 pub use video::{ChunkBatch, DECODE_UNIT_QUEUE_BOUND, VideoChunk};
 

@@ -17,7 +17,6 @@
 //! reconnects.
 
 use std::collections::VecDeque;
-use std::fmt;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -50,74 +49,8 @@ const MAX_CONFIRMED: usize = 8;
 /// Datagrams queued for the socket at most; an attempt sends one per timer or CHALLENGE.
 const MAX_QUEUED: usize = 8;
 
-/// What started an attempt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoamTrigger {
-    /// The platform or the route toward the host reported a new network.
-    NetworkChanged,
-    /// The host has been silent for a second (a NAT rebinding).
-    HostSilent,
-}
+pub use crate::session::roam_types::{Rejections, RoamEvent, RoamTrigger};
 
-/// An attempt's progress, for the UI and the log.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoamEvent {
-    Started {
-        trigger: RoamTrigger,
-    },
-    /// The host moved the session to the client's current address.
-    Roamed {
-        elapsed: Duration,
-    },
-    /// No MIGRATED in time; the stream's timeout or recovery takes over.
-    Failed {
-        elapsed: Duration,
-        /// The roaming datagrams the attempt dropped, by reason.
-        rejected: Rejections,
-    },
-    /// The host was heard again on the old path before it confirmed a move.
-    Unneeded {
-        elapsed: Duration,
-    },
-    /// The client may not roam onto its network (a metered one without the opt-in): a running
-    /// attempt ended and none starts until the hold lifts. Not a failure.
-    Held,
-}
-
-impl fmt::Display for RoamEvent {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Started {
-                trigger: RoamTrigger::NetworkChanged,
-            } => f.write_str("Roaming: telling the PC that the stream moved"),
-            Self::Started {
-                trigger: RoamTrigger::HostSilent,
-            } => f.write_str("Roaming: the PC went silent, checking the path"),
-            Self::Roamed { elapsed } => {
-                write!(f, "Roaming: moved the stream in {} ms", elapsed.as_millis())
-            }
-            Self::Failed { elapsed, rejected } => {
-                write!(
-                    f,
-                    "Roaming: the PC did not confirm a move within {} ms",
-                    elapsed.as_millis()
-                )?;
-                if *rejected != Rejections::default() {
-                    write!(f, "; dropped {rejected}")?;
-                }
-                Ok(())
-            }
-            Self::Unneeded { elapsed } => write!(
-                f,
-                "Roaming: the PC answered on the old path after {} ms",
-                elapsed.as_millis()
-            ),
-            Self::Held => f.write_str(
-                "Roaming: held on a metered network without \"Continue on mobile data\"",
-            ),
-        }
-    }
-}
 
 /// Why a roaming datagram was dropped. None is answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,19 +72,6 @@ pub enum Rejected {
     Challenge,
 }
 
-/// The datagrams an attempt dropped, by [`Rejected`] reason, so a failed attempt's log line
-/// tells a host that never answered from answers that did not fit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rejections {
-    pub decode: u32,
-    pub direction: u32,
-    pub session: u32,
-    pub replay: u32,
-    pub authentication: u32,
-    pub nonce: u32,
-    pub challenge: u32,
-}
-
 impl Rejections {
     fn count(&mut self, rejected: Rejected) {
         let count = match rejected {
@@ -166,29 +86,6 @@ impl Rejections {
             Rejected::Idle => return,
         };
         *count = count.saturating_add(1);
-    }
-}
-
-impl fmt::Display for Rejections {
-    /// The non-zero counts, such as `2 replayed, 1 for another nonce`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let counts = [
-            (self.decode, "malformed"),
-            (self.direction, "in the wrong direction"),
-            (self.session, "for another session"),
-            (self.replay, "replayed"),
-            (self.authentication, "unauthenticated"),
-            (self.nonce, "for another nonce"),
-            (self.challenge, "for an unconfirmed challenge"),
-        ];
-        let mut first = true;
-        for (count, reason) in counts {
-            if count > 0 {
-                write!(f, "{}{count} {reason}", if first { "" } else { ", " })?;
-                first = false;
-            }
-        }
-        Ok(())
     }
 }
 

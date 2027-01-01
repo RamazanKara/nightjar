@@ -13,7 +13,7 @@ use rubylight_protocol::rate_change::RateChangeRequest;
 use rubylight_protocol::usb::UsbMessage;
 
 use super::haptics::Pcm;
-use crate::roaming::RoamEvent;
+use crate::session::roam_types::RoamEvent;
 use rubylight_protocol::capture_latency::CaptureClockReply;
 use rubylight_protocol::control::{ClockSyncReply, HostTiming, HostTimingExtra, LinkNotice};
 use rubylight_protocol::pipeline_rates::PipelineRatesReport;

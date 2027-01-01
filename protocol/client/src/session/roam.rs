@@ -61,50 +61,7 @@ pub(super) fn launch_seq(rikey: &Key) -> LaunchSeq {
     seq
 }
 
-/// Client roaming (Experimental): keep the stream across a network change. It acts only
-/// when the host advertised roaming.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RoamingConfig {
-    /// "Client roaming", default on.
-    pub enabled: bool,
-    /// "Continue on mobile data": roam onto a metered network, default off.
-    pub metered: bool,
-    /// The front end reports every network change with [`super::Session::network_changed`]
-    /// and whether it is metered (Android). The route poll then moves only within a few
-    /// seconds of a hint that allowed roaming, never onto a network not reported yet.
-    pub platform_hints: bool,
-}
-
-impl Default for RoamingConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            metered: false,
-            platform_hints: false,
-        }
-    }
-}
-
-/// What the front end knows about the network the client is on now.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct NetworkHint {
-    /// The network bills by data (mobile data, a metered Wi-Fi).
-    pub metered: bool,
-}
-
-/// What a network change means for the stream ([`super::Session::network_changed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NetworkChange {
-    /// A roam started: the stream moves onto the new network.
-    Roamed,
-    /// The stream's connection goes on: the route toward the host still leaves from its
-    /// address, or there is no route yet (the route poll, or the connection's own timeout,
-    /// decides once there is).
-    CarriesOn,
-    /// The route toward the host now leaves from another address and the stream does not
-    /// move there: its connection cannot carry on.
-    CannotContinue,
-}
+use crate::session::{NetworkChange, NetworkHint, RoamingConfig};
 
 impl NetworkChange {
     /// Without roaming: the stream's sockets on `local`, the route toward the host now.
