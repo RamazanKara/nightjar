@@ -4,7 +4,7 @@ use super::placing::{first_game, in_row, page, part};
 use super::*;
 
 /// What has the focus: the key the page keeps for it.
-fn at(f: &Frames) -> String {
+pub(super) fn at(f: &Frames) -> String {
     f.l.focused_key.clone().unwrap_or_default()
 }
 
@@ -19,7 +19,7 @@ fn keys(form: &str, size: [f32; 2], look: &str, language: &str, game: bool) -> F
     f
 }
 
-fn focus(f: &mut Frames, key: &str) {
+pub(super) fn focus(f: &mut Frames, key: &str) {
     f.l.restore_key = Some(key.to_owned());
     f.settle();
     assert_eq!(at(f), key, "the focus comes where it is sent");
@@ -477,8 +477,7 @@ fn plugin_showcase_starts_on_play_or_on_the_first_game() {
         ("tv", [960., 540.], false),
         ("desktop", [1280., 800.], true),
         ("desktop", [1920., 1080.], true),
-        // The first row does not stand whole there.
-        ("desktop", [852., 393.], false),
+        ("desktop", [852., 393.], true),
     ] {
         let f = keys(form, size, "showcase", "en", false);
         assert_eq!(at(&f).contains(':'), game, "{form} {size:?}: {}", at(&f));

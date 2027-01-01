@@ -126,7 +126,7 @@ pub(super) struct Placed {
     pub offer: f32,
     /// Play takes what its row has left.
     pub wide: bool,
-    /// Play is round and in the middle.
+    /// Play is round, in the middle or at the end of a strip.
     pub round: Option<Round>,
 }
 

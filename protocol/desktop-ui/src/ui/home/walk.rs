@@ -103,6 +103,23 @@ impl Launcher {
         }
     }
 
+    /// Left and Right along the `line` of a strip, which are the focus keys from its name to Play, and no further.
+    pub(super) fn walk_strip(&mut self, ui: &Ui, line: &[&str]) {
+        let Some(arrow) = self.arrow(ui).filter(|key| *key != Key::ArrowUp) else {
+            return;
+        };
+        let focused = self.walk.at(&self.focused_key);
+        let Some(at) = line.iter().position(|key| focused == Some(*key)) else {
+            return;
+        };
+        let next = match arrow {
+            Key::ArrowLeft => at.checked_sub(1),
+            _ => Some(at + 1),
+        };
+        let next = next.and_then(|n| line.get(n)).map(|key| (*key).to_owned());
+        self.walk(ui, arrow, next);
+    }
+
     /// From a game: beside it its neighbour, over the first row Play. What stands on the way there, the row's heading or its View
     /// button, comes first. `key` tells a game's focus key.
     pub(super) fn walk_games(&mut self, ui: &Ui, line: &Line<'_>, key: impl Fn(usize) -> String) {

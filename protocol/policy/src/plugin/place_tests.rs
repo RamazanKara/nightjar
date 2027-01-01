@@ -242,6 +242,60 @@ fn a_stage_in_the_middle_is_as_before_without_buttons_beside_play() {
     assert_eq!((phone.play, window.cells.columns), (88.0, 4));
 }
 
+/// A phone held sideways has the stage in one slim line, and the first row whole under it.
+#[test]
+fn a_stage_in_the_middle_is_a_strip_where_it_leaves_no_room_for_a_row() {
+    let looks = looks(Form::Phone);
+    let look = looks
+        .iter()
+        .find(|look| look.parts.home.stage == Stage::Center)
+        .unwrap();
+    let at = |room: Room| place(&look.parts.home, look.spacing, &room);
+    // 667x375, 844x390, 932x430 and 956x440 without margins, bar and foot, and a window of 1000x420.
+    for (width, height) in [
+        (619.0, 265.0),
+        (726.0, 277.0),
+        (790.0, 317.0),
+        (814.0, 327.0),
+        (952.0, 310.0),
+    ] {
+        let room = Room {
+            width,
+            height,
+            gap: 20.0,
+            beside: true,
+            ..Room::default()
+        };
+        let p = at(room);
+        assert_eq!(p.order, Order::Strip, "{width}: {p:?}");
+        assert!(p.most + p.cells.row <= height, "{width}: {p:?}");
+        assert!(p.play + p.foot <= p.most && p.fill == p.most, "{p:?}");
+        for other in [
+            // Android.
+            Room {
+                beside: false,
+                ..room
+            },
+            Room {
+                part: Part::Stage,
+                ..room
+            },
+            Room { game: true, ..room },
+            Room { tv: true, ..room },
+            Room {
+                height: 420.0,
+                ..room
+            },
+            Room {
+                width: 380.0,
+                ..room
+            },
+        ] {
+            assert_eq!(at(other).order, Order::Center, "{other:?}");
+        }
+    }
+}
+
 #[test]
 fn columns_end_where_the_page_ends() {
     each(|at, _, page, room, p| {

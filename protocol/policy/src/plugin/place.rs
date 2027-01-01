@@ -73,6 +73,8 @@ pub enum Order {
     Line,
     /// Words, Play and its label in the middle.
     Center,
+    /// Words, then the buttons with a round Play at the end, in one slim line over the picture. Only with [`Room::beside`].
+    Strip,
 }
 
 /// One column grid for a page: grids, shelves and results use the same columns.
@@ -128,6 +130,9 @@ const NARROW: f32 = 560.0;
 /// The least and the most a page is laid out for. One that is smaller, as a window is while it is dragged, is cut or scrolls.
 pub(super) const LEAST: f32 = 96.0;
 pub(super) const MOST: f32 = 20_000.0;
+/// A stage in the middle and a whole row under it need this height. In less the stage is a strip, this high.
+const STRIP_BELOW: f32 = 390.0;
+const STRIP: f32 = 68.0;
 /// The most covers in a row.
 const COLUMNS: u8 = 24;
 
@@ -167,6 +172,17 @@ impl Room {
         self.width < NARROW + 260.0 * (self.text - 1.0).max(0.0)
     }
 
+    /// Home's stage in the middle is a strip here: on a phone held sideways, or in a flat window.
+    fn strip(&self, page: &Page) -> bool {
+        page.stage == Stage::Center
+            && self.beside
+            && !self.tv
+            && !self.game
+            && self.part == Part::Whole
+            && !self.narrow()
+            && self.height < STRIP_BELOW
+    }
+
     /// The stage fills this room.
     pub(super) fn alone(&self) -> bool {
         self.part == Part::Stage
@@ -198,6 +214,7 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
             Covers::Poster if room.low() => 112.0,
             Covers::Poster if narrow => 116.0,
             Covers::Poster => 142.0,
+            Covers::Wide if room.strip(page) => 220.0,
             Covers::Wide if room.low() => 176.0,
             Covers::Wide if narrow => 172.0,
             // About four beside each other, and never so high that the stage has no room.
@@ -309,6 +326,7 @@ fn wanted(page: &Page, spacing: f32, room: &Room) -> f32 {
     match page.stage {
         Stage::Line if room.narrow_line() => 150.0 * text,
         Stage::Line => 96.0 * text + 24.0,
+        Stage::Center if room.strip(page) => STRIP,
         Stage::Center if room.low() => 190.0,
         Stage::Center => 300.0,
         _ if room.low() => 176.0,
@@ -338,6 +356,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     let room = &room.sane();
     let cells = cells(page, spacing, room);
     let low = room.low();
+    let strip = room.strip(page);
     // A half to itself is too much for one line: there it shows the cover as the others do.
     let line = page.stage == Stage::Line && !room.alone();
     let narrow = room.narrow() || line && room.narrow_line();
@@ -374,13 +393,17 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     } else {
         room.height - under
     };
-    let most = left
-        .min(room.height * share)
-        .min(if room.alone() { f32::MAX } else { 620.0 })
-        .max(if line { 96.0 } else { 150.0 });
+    let most = if strip {
+        STRIP
+    } else {
+        left.min(room.height * share)
+            .min(if room.alone() { f32::MAX } else { 620.0 })
+            .max(if line { 96.0 } else { 150.0 })
+    };
     // Over the words of a page that is hardly higher than wide, a picture would be a flat strip.
     let tight = narrow && !cover && most < 300.0_f32.max(room.width * 0.65);
     let order = match page.stage {
+        Stage::Center if strip => Order::Strip,
         Stage::Center => Order::Center,
         _ if line && narrow => Order::Under,
         _ if line => Order::Line,
@@ -392,7 +415,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     let top = match order {
         _ if room.tv => 2.0,
         _ if room.alone() && panel => 16.0,
-        Order::Center => 0.0,
+        Order::Center | Order::Strip => 0.0,
         _ if narrow || low => 8.0,
         _ => 16.0,
     };
@@ -497,6 +520,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         _ if over_bar => [48.0, 32.0],
         _ if room.tv && !line => [42.0, 32.0],
         Order::Line => [22.0, 19.0],
+        Order::Strip => [20.0, 18.0],
         _ if line => [19.0, 17.0],
         Order::Center if low => [30.0, 24.0],
         Order::Center if narrow => [36.0, 28.0],
@@ -513,6 +537,8 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
             () if over_bar => 88.0,
             () => 84.0,
         }
+    } else if strip {
+        52.0
     } else if low && (most < 230.0 || most < 150.0 * room.text) {
         60.0
     } else if low || most < 330.0 {

@@ -1,0 +1,195 @@
+//! Showcase's Home on a phone held sideways and in a flat window: the stage is one slim line, with the first row whole under it.
+use super::placing::{page, part};
+use super::walking::{at, focus};
+use super::*;
+use crate::input_source::InputSource;
+use crate::ui::safe_area::{MobileContext, SafeAreaInsets, set_mobile_context};
+use nightjar_policy::viewport_scale::FormFactor;
+
+/// iPhones held sideways, each with what its notch and its home bar take at the sides and the foot.
+const PHONES: [([f32; 2], f32, f32); 4] = [
+    ([667., 375.], 0., 0.),
+    ([844., 390.], 47., 21.),
+    ([932., 430.], 59., 21.),
+    ([956., 440.], 62., 21.),
+];
+const BUTTONS: [&str; 3] = ["hero-star", "hero-options", "hero-play"];
+
+fn sideways((size, side, bottom): ([f32; 2], f32, f32)) -> Frames {
+    let mut f = page("phone", size, "showcase", "en", false);
+    let safe = SafeAreaInsets {
+        left: side,
+        right: side,
+        bottom,
+        ..Default::default()
+    };
+    let mobile = MobileContext {
+        form: FormFactor::Phone,
+        touch_device: true,
+        finger: true,
+        safe,
+        ..Default::default()
+    };
+    set_mobile_context(&f.ctx, mobile);
+    rest(&mut f);
+    f
+}
+
+fn rest(f: &mut Frames) {
+    (0..14).for_each(|_| drop(f.settle()));
+}
+
+fn rename(f: &mut Frames, title: &str) {
+    let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+    for game in &mut library.games {
+        game.title = title.into();
+    }
+    rest(f);
+}
+
+/// The first card of Your games, from a focus that goes there and back.
+fn card(f: &mut Frames) -> Rect {
+    let key = format!("continue:{}:{}", f.hosts.list[0].id, demo::FIRST_APP + 3);
+    focus(f, &key);
+    let id = f.ctx.memory(|m| m.focused()).unwrap();
+    let card = f.ctx.read_response(id).unwrap().rect;
+    assert_eq!(f.l.page_scrolled, 0.);
+    focus(f, "hero-star");
+    card
+}
+
+/// The name on the stage and the line over it.
+fn words(f: &Frames) -> Vec<Rect> {
+    let stage = home::placed(&f.ctx).unwrap().stage;
+    let top = frame::bar_end(&f.ctx);
+    f.placed
+        .iter()
+        .filter(|(text, at, _)| {
+            !text.is_empty() && at.top() >= top && at.bottom() <= stage.bottom()
+        })
+        .map(|(_, at, _)| *at)
+        .collect()
+}
+
+/// Everything of the strip between the bar and the row, inside the margins and clear of each other.
+fn whole(f: &mut Frames, buttons: &[&str], what: &str) {
+    let (left, right) = frame::margins(&f.ctx);
+    let (left, right) = (left, f.size.x - right);
+    let stage = home::placed(&f.ctx).unwrap().stage;
+    let words = words(f);
+    assert_eq!(words.len(), 2, "{what}: {words:?}");
+    let mut end = left;
+    for at in &words {
+        assert!(at.left() >= left - 0.5, "{what}: {at:?} before {left}");
+        end = end.max(at.right());
+    }
+    for id in buttons {
+        let at = part(f, id).unwrap_or_else(|| panic!("{what}: no {id}"));
+        assert!(at.left() > end, "{what}: {id} {at:?} over {end}");
+        assert!(at.top() >= frame::bar_end(&f.ctx) - 0.5, "{what}: {id}");
+        assert!(at.bottom() <= stage.bottom(), "{what}: {id} {at:?}");
+        end = at.right();
+    }
+    assert!((end - right).abs() < 1., "{what}: {end} of {right}");
+    let card = card(f);
+    let foot = f.size.y - frame::planned_foot(&f.ctx);
+    assert!(card.top() > stage.bottom(), "{what}: {card:?}");
+    assert!(card.bottom() <= foot, "{what}: {card:?} over {foot}");
+}
+
+#[test]
+fn plugin_a_phone_held_sideways_shows_its_first_row_whole() {
+    for phone in PHONES {
+        let mut f = sideways(phone);
+        whole(&mut f, &BUTTONS, &format!("{phone:?}"));
+        let play = part(&f, "hero-play").unwrap();
+        assert_eq!(play.size(), Vec2::splat(52.), "{phone:?}");
+    }
+}
+
+#[test]
+fn plugin_a_long_name_ends_before_the_buttons_of_the_slim_line() {
+    for phone in PHONES {
+        let mut f = sideways(phone);
+        rename(
+            &mut f,
+            "The Lantern Keepers of the Long Northern Winter and the Lighthouse by the Old Harbour Wall",
+        );
+        whole(&mut f, &BUTTONS, &format!("{phone:?}"));
+        // Try again stands before the others, which keep their places.
+        let before = BUTTONS.map(|id| part(&f, id).unwrap());
+        f.hosts.list[0].apps = crate::hosts::Apps::Failed("No answer".into());
+        rest(&mut f);
+        let all = ["hero-retry", "hero-star", "hero-options", "hero-play"];
+        whole(&mut f, &all, &format!("{phone:?} without its games"));
+        assert_eq!(BUTTONS.map(|id| part(&f, id).unwrap()), before);
+        assert!(
+            f.drawn.iter().any(|text| text.contains("could not")),
+            "{:?}",
+            f.drawn
+        );
+    }
+}
+
+#[test]
+fn plugin_keys_walk_the_slim_line() {
+    for phone in PHONES {
+        let mut f = sideways(phone);
+        f.l.input_source = InputSource::Keyboard;
+        rest(&mut f);
+        focus(&mut f, "hero-play");
+        for (key, to) in [
+            (Key::ArrowLeft, "hero-options"),
+            (Key::ArrowLeft, "hero-star"),
+            (Key::ArrowLeft, "hero-cover"),
+            (Key::ArrowLeft, "hero-cover"),
+            (Key::ArrowRight, "hero-star"),
+            (Key::ArrowRight, "hero-options"),
+            (Key::ArrowRight, "hero-play"),
+            (Key::ArrowRight, "hero-play"),
+        ] {
+            pad_press(&mut f, key);
+            assert_eq!(at(&f), to, "{phone:?}");
+        }
+        for from in BUTTONS {
+            focus(&mut f, from);
+            pad_press(&mut f, Key::ArrowDown);
+            rest(&mut f);
+            assert!(at(&f).starts_with("continue:"), "{phone:?}: {}", at(&f));
+            assert_eq!(f.l.page_scrolled, 0., "{phone:?}");
+            pad_press(&mut f, Key::ArrowUp);
+            // The row's heading is on the way.
+            assert_eq!(at(&f), "heading:recent", "{phone:?}");
+            pad_press(&mut f, Key::ArrowUp);
+            assert_eq!(at(&f), "hero-play", "{phone:?}");
+            focus(&mut f, from);
+            pad_press(&mut f, Key::ArrowUp);
+            assert!(at(&f).starts_with("top-"), "{phone:?}: {}", at(&f));
+        }
+        focus(&mut f, "hero-cover");
+        pad_press(&mut f, Key::ArrowDown);
+        assert!(!at(&f).starts_with("hero-"), "{phone:?}: {}", at(&f));
+    }
+}
+
+/// A flat window is as low as a phone. From 500 points on the big Play and a whole row fit.
+#[test]
+fn plugin_only_a_flat_window_has_the_slim_line() {
+    for (form, size, strip) in [
+        ("desktop", [1000., 420.], true),
+        ("desktop", [853., 480.], true),
+        ("desktop", [1000., 500.], false),
+        ("desktop", [853., 533.], false),
+        ("desktop", [1280., 800.], false),
+        ("tablet", [1024., 768.], false),
+        ("phone", [402., 874.], false),
+        ("tv", [960., 540.], false),
+    ] {
+        let mut f = page(form, size, "showcase", "en", false);
+        let placed = home::placed(&f.ctx).unwrap();
+        assert_eq!(placed.is_strip(), strip, "{form} {size:?}");
+        if strip {
+            whole(&mut f, &BUTTONS, &format!("{size:?}"));
+        }
+    }
+}

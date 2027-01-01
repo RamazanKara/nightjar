@@ -4,6 +4,7 @@ use super::*;
 use crate::config::Theme;
 
 mod placing;
+mod slim_top;
 mod trial_pages;
 mod walking;
 

@@ -529,7 +529,23 @@ impl Launcher {
         let id = Id::unique("hero-play");
         let round = placed.round.is_some();
         let star = console::favourite_of(source, game).filter(|_| round);
+        if placed.is_strip() {
+            let line = [
+                ("hero-cover", true),
+                ("hero-retry", problem),
+                ("hero-star", star.is_some()),
+                ("hero-options", true),
+                ("hero-play", main.enabled),
+            ];
+            let line: Vec<_> = line
+                .iter()
+                .filter(|part| part.1)
+                .map(|part| part.0)
+                .collect();
+            self.walk_strip(ui, &line);
+        }
         if self.plugins.look.is_some()
+            && !placed.is_strip()
             && matches!(self.dialog, Dialog::None)
             && !self.plugin_modal()
             && !self.plugins.focused_trial_bar()
@@ -582,7 +598,10 @@ impl Launcher {
             );
         }
         let face = main.stage_face(placed, play_rect);
-        let play = button_in(ui, play_rect, id, face, main.enabled);
+        let mut play = button_in(ui, play_rect, id, face, main.enabled);
+        if placed.is_strip() {
+            play = play.on_hover_text(main.label);
+        }
         let takes = *first && main.enabled;
         if takes {
             *first = false;
@@ -629,7 +648,10 @@ impl Launcher {
             let face = Face::new(Some(icon), "", Tone::Quiet, Size::STAGE)
                 .said(tr(does))
                 .on_art(placed.over_art);
-            let r = button_in(ui, rect, Id::unique("hero-star"), face, star.is_some());
+            let mut r = button_in(ui, rect, Id::unique("hero-star"), face, star.is_some());
+            if placed.is_strip() {
+                r = r.on_hover_text(tr(does));
+            }
             self.focus_item(&r, "hero-star", false);
             name(&r, tr(does));
             if r.clicked()
