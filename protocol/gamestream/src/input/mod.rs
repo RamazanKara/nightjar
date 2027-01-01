@@ -9,3 +9,12 @@ pub(crate) mod encoder;
 pub mod microphone;
 pub mod packets;
 mod repeat;
+pub mod queue;
+pub use encoder::{InputPacket, InputQueue};
+pub use nightjar_engine::input::{InputError, InputEvent, event, shortcuts, speaker, touchpad};
+
+#[cfg(test)]
+mod touchpad_tests;
+
+#[cfg(test)]
+mod shortcuts_tests;

@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! The audio stream's threads: UDP receive with bounded poll timeouts and the 30-packet
 //! queue to the renderer's thread (or direct submission on the receive thread). The socket
 //! and its pings start during the RTSP handshake, as GFE 3.22 answers PLAY only after an
@@ -20,7 +21,7 @@ use crate::session::net::{self, NextSocket};
 use super::trace::{PacketTrace, Stream};
 use crate::session::{AudioRenderer, Shared, now_us};
 
-pub(crate) fn start(
+pub fn start(
     socket: &UdpSocket,
     next_socket: Arc<NextSocket>,
     receiver: AudioReceiver,

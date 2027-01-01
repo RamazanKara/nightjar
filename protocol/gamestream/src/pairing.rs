@@ -321,7 +321,7 @@ mod tests {
     #[ignore = "requires tsnet test control and an isolated network namespace"]
     fn direct_tailnet_pairing() {
         use crate::http::{
-            HostClient, identity::tests::fixture_host, serverinfo, tests::https_host_that_sends,
+            HostClient, identity::tests::fixture_host, serverinfo, fixtures::https_host_that_sends,
         };
         use rubylight_traverse::{
             host::{Device, HostConfig, HostService},

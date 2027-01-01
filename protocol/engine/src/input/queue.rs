@@ -5,7 +5,8 @@
 
 mod hold;
 mod poll;
-pub(crate) use poll::note_sent;
+#[doc(hidden)]
+pub use poll::note_sent;
 mod send;
 mod watch;
 
@@ -18,12 +19,8 @@ pub use watch::{InputKind, LATE_INPUT};
 use nightjar_policy::controller::gyro_button::{GyroButton, GyroGate};
 use nightjar_policy::controller::play::Play;
 
-pub(crate) use super::encoder::InputBatch;
-pub use super::encoder::{InputPacket, InputQueue};
 use super::event::{Delivery, Group, InputEvent, MAX_CONTROLLERS, touch_event};
 
-#[cfg(test)]
-use crate::control::{HostCapabilities, channel};
 
 /// Most packets waiting to be sent (`MAX_QUEUED_INPUT_PACKETS`).
 pub const MAX_QUEUED: usize = 150;
@@ -199,7 +196,8 @@ struct SensorState {
 /// The input stream of one connection. Producers call the `send_*` methods from any thread
 /// (behind a lock); the control thread calls [`Self::poll_into`] and sends what it returns.
 pub struct Queue<T> {
-    pub(crate) transport: T,
+    #[doc(hidden)]
+    pub transport: T,
     extended: bool,
     feature_flags: u32,
     batched_scroll: bool,
@@ -329,7 +327,8 @@ impl<T: InputTransport> Queue<T> {
     /// Whether the control thread needs to wake to process queued input. Returns `false` when
     /// the queue is empty (e.g. sent directly over UDP) or when only a mouse flush timer is
     /// pending and the control thread is already armed for that deadline.
-    pub(crate) fn needs_wake(&self) -> bool {
+    #[doc(hidden)]
+    pub fn needs_wake(&self) -> bool {
         (!self.is_empty() && !self.mouse_timer_armed) || self.transport.needs_wake()
     }
 
@@ -337,7 +336,8 @@ impl<T: InputTransport> Queue<T> {
         !self.holding && self.transport.try_direct(event, self.mouse_in_batch)
     }
 
-    pub(crate) fn has_work(&self) -> bool {
+    #[doc(hidden)]
+    pub fn has_work(&self) -> bool {
         !self.is_empty() || self.transport.pending()
     }
 
@@ -477,13 +477,15 @@ impl<T: InputTransport> Queue<T> {
     }
 
     /// The line for the log when input was late or missed since the last one.
-    pub(crate) fn watch_line(&mut self, now: Instant, ending: bool) -> Option<String> {
+    #[doc(hidden)]
+    pub fn watch_line(&mut self, now: Instant, ending: bool) -> Option<String> {
         self.watch.line(now, ending)
     }
 
     /// [`Self::watch_line`] for a connection that ended by itself: what is still queued never
     /// reaches the PC, and no later line says so.
-    pub(crate) fn lost_line(&mut self, now: Instant) -> Option<String> {
+    #[doc(hidden)]
+    pub fn lost_line(&mut self, now: Instant) -> Option<String> {
         for entry in self.entries.iter() {
             self.watch
                 .missed(entry_kind(entry), Miss::ConnectionEnded, now);
@@ -537,7 +539,8 @@ impl<T: InputTransport> Queue<T> {
         true
     }
 
-    pub(crate) fn offer_event(&mut self, event: InputEvent) -> Result<(), InputError> {
+    #[doc(hidden)]
+    pub fn offer_event(&mut self, event: InputEvent) -> Result<(), InputError> {
         self.offer(Entry::Event(Pending::new(event)))
     }
 }
@@ -598,5 +601,22 @@ fn is_controller_touch_barrier_for(entry: &Entry, controller: u8) -> bool {
         )
 }
 
-#[cfg(test)]
-mod tests;
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use poll::code_points;
+
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+impl<T: InputTransport> Queue<T> {
+    pub fn hold_key(&mut self, event: InputEvent) {
+        self.hold(Pending::new(event), Some(InputKind::Key));
+    }
+
+    pub fn held_key(&self, index: usize) -> bool {
+        self.held.keyboard[index].is_some()
+    }
+
+    pub fn queue_position(&mut self, position: (i16, i16, i16, i16), now: Instant) {
+        self.entries.push_back(Entry::AbsoluteMouse(position), now);
+    }
+}

@@ -15,53 +15,34 @@
 //! session never decodes, renders or plays anything itself. It is platform-neutral: the
 //! Android JNI bridge and the desktop clients use the same API.
 
-pub(crate) mod audio;
 mod gauges;
 mod packets;
-mod types;
-pub use types::*;
-pub(crate) mod net;
-pub(crate) mod packet_trial;
-pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
-pub(crate) mod roam_types;
-pub(crate) mod shared;
 mod usb;
-pub(crate) mod video;
+pub use nightjar_engine::session::*;
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
 
-pub use audio::AUDIO_QUEUE_BOUND;
 pub use gauges::{AudioGauges, VideoGauges};
-pub(crate) use net::route_toward;
-pub use net::{is_nat64_with, is_on_link, is_private, ReceiveBuffer};
-pub(crate) use net::local_address_toward;
-pub use roam_types::{NetworkChange, NetworkHint, RoamingConfig};
-pub(crate) use shared::Shared;
-pub use video::{ChunkBatch, DECODE_UNIT_QUEUE_BOUND, VideoChunk};
 
 use shared::HostWatch;
-use crate::gamestream::session::parts::Parts;
+use nightjar_gamestream::session::parts::Parts;
 #[cfg(test)]
-use crate::gamestream::session::audio_recv;
-use crate::gamestream::session::{start, video_recv};
+use nightjar_gamestream::session::audio_recv;
+use nightjar_gamestream::session::{start, video_recv};
 #[cfg(test)]
-use crate::gamestream::session::{ping, roam};
+use nightjar_gamestream::session::{ping, roam};
 use start::start;
 
-use crate::audio::AudioStats;
-use crate::connect::jumbo_memory::JumboPath;
-pub use rubylight_wire::launch_timeline::Timeline;
 use crate::control::ControlHandle;
 use crate::control::{
-    ClientMessage, ConnectionStatus, ControlEvent, HdrMetadata, SendError,
+    ClientMessage, HdrMetadata, SendError,
 };
 use crate::input::InputQueue;
-use crate::stream_settings::{AudioConfiguration, NegotiatedStream, OpusConfig, StreamConfig};
-use crate::video::{Frame, VideoStats};
+use crate::stream_settings::NegotiatedStream;
 
 /// A running stream. Dropping it stops it.
 pub struct Session {

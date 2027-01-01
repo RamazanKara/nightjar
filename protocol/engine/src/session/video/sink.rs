@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Direct-submit video decoder state, receiver sink adapter and FEC status conversion.
 
 use std::sync::atomic::Ordering;
@@ -10,7 +11,7 @@ use crate::video::{Frame, FrameType, VideoSignal, VideoSink};
 
 /// A slow direct submission stops the socket reader too. Only report transitions
 /// to the control thread, so reading packets normally never takes its lock.
-pub(crate) struct Progress {
+pub struct Progress {
     period_us: u64,
     overrun_us: u64,
     stamped: bool,
@@ -18,7 +19,7 @@ pub(crate) struct Progress {
 }
 
 impl Progress {
-    pub(crate) fn new(fps: i32) -> Self {
+    pub fn new(fps: i32) -> Self {
         let fps = if fps > 0 { fps as u64 } else { 60 };
         Self {
             period_us: 1_000_000 / fps,
@@ -28,7 +29,8 @@ impl Progress {
         }
     }
 
-    pub(crate) fn received(&mut self, queued_us: Option<u64>) -> Option<bool> {
+    #[inline]
+    pub fn received(&mut self, queued_us: Option<u64>) -> Option<bool> {
         self.stamped = queued_us.is_some();
         if self.stamped {
             self.overrun_us = 0;
@@ -54,19 +56,19 @@ impl Progress {
 /// The decoder when it runs on the receive thread (`CAPABILITY_DIRECT_SUBMIT`): the frames the
 /// receiver completed, submitted once its lock is released, and the feedback that waits for
 /// the next lock.
-pub(crate) struct Direct {
-    pub(crate) decoder: Box<dyn VideoDecoder>,
-    pub(crate) progress: Option<Progress>,
-    pub(crate) ready: Vec<Frame>,
+pub struct Direct {
+    pub decoder: Box<dyn VideoDecoder>,
+    pub progress: Option<Progress>,
+    pub ready: Vec<Frame>,
     decoded_key_frame: bool,
     need_refresh: bool,
-    pub(crate) rfi_cleared: bool,
+    pub rfi_cleared: bool,
     refresh: KeyFrameRequests,
-    pub(crate) done: Vec<Frame>,
+    pub done: Vec<Frame>,
 }
 
 impl Direct {
-    pub(crate) fn new(decoder: Box<dyn VideoDecoder>, refresh: KeyFrameRequests) -> Self {
+    pub fn new(decoder: Box<dyn VideoDecoder>, refresh: KeyFrameRequests) -> Self {
         Self {
             decoder,
             progress: None,
@@ -81,7 +83,7 @@ impl Direct {
 
     /// The receive thread owns both ends here. No batch can overtake
     /// an IDR assembled while the decoder was opening.
-    pub(crate) fn submit_opening(
+    pub fn submit_opening(
         &mut self,
         shared: &VideoPipeline<impl DecoderFeedback>,
         staged: &mut StagedChunks,
@@ -129,7 +131,7 @@ impl Direct {
     /// Submits the ready frames; runs without the receiver's lock, since the decoder may wait
     /// for an input buffer. Emits `FrameReceived { frame, ltr: true }` only after
     /// [`VideoPipeline::reanchor_admit`] admits the frame and `decoder.submit` returns `Ok`.
-    pub(crate) fn submit(&mut self, shared: &VideoPipeline<impl DecoderFeedback>, signals: &mut Vec<VideoSignal>) {
+    pub fn submit(&mut self, shared: &VideoPipeline<impl DecoderFeedback>, signals: &mut Vec<VideoSignal>) {
         let mut ready = self.ready.drain(..);
         while let Some(frame) = ready.next() {
             // A second failed IDR can be inside the request pacing window. Its
@@ -181,7 +183,7 @@ impl Direct {
 
     /// Sends a held key frame request once its window has passed, for the receive thread
     /// between datagrams: without further frames nothing else would. Returns whether it did.
-    pub(crate) fn send_held(
+    pub fn send_held(
         &mut self,
         shared: &VideoPipeline<impl DecoderFeedback>,
         signals: &mut Vec<VideoSignal>,
@@ -203,14 +205,15 @@ impl Direct {
 
     /// Whether the last submission produced feedback that must be applied to the receiver before
     /// the batch finishes (a decoded key frame, a refresh request, or a newly IDR-only decoder).
-    pub(crate) fn needs_settle(&self) -> bool {
+    #[inline]
+    pub fn needs_settle(&self) -> bool {
         self.decoded_key_frame
             || self.need_refresh
             || (!self.rfi_cleared && !self.decoder.recovers_with_rfi())
     }
 
     /// Hands the submissions' feedback and frames back to the receiver.
-    pub(crate) fn settle<R: DecoderFeedback>(
+    pub fn settle<R: DecoderFeedback>(
         &mut self,
         receiver: &mut R,
         shared: &VideoPipeline<R>,
@@ -243,19 +246,19 @@ impl Direct {
     }
 }
 
-pub(crate) struct Sink<'a, R> {
-    pub(crate) shared: &'a VideoPipeline<R>,
-    pub(crate) direct: Option<&'a mut Direct>,
+pub struct Sink<'a, R> {
+    pub shared: &'a VideoPipeline<R>,
+    pub direct: Option<&'a mut Direct>,
     /// Where the receive thread's early chunks wait for their frame or the end of the receive
     /// call. Without, each chunk is queued at once.
-    pub(crate) staged: Option<&'a mut StagedChunks>,
-    pub(crate) signals: &'a mut Vec<VideoSignal>,
+    pub staged: Option<&'a mut StagedChunks>,
+    pub signals: &'a mut Vec<VideoSignal>,
     /// Set to `Some((frame_number, is_idr, after_invalidation))` if this `receive` call already
     /// delivered a recovery anchor to the decoder queue.
-    pub(crate) recovery_anchor: Option<(u32, bool, bool)>,
+    pub recovery_anchor: Option<(u32, bool, bool)>,
     /// Whether an LTR frame completed at packet reassembly during this receive call so batch
     /// section boundaries remain intact without pushing a duplicate `FrameReceived` signal.
-    pub(crate) frame_completed: bool,
+    pub frame_completed: bool,
 }
 
 impl<R: DecoderFeedback> VideoSink for Sink<'_, R> {

@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Moonlight socket pings and optional padded Wi-Fi keep-awake datagrams.
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated from socket I/O on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).

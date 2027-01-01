@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Moonlight video socket, pings, frame assembly and batch scheduling.
 //!
 //! Ported from moonlight-common-c's `VideoStream.c` and the queue handling of
@@ -33,7 +34,7 @@ use crate::video::{Frame, VideoSink};
 /// first packet longer.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub(crate) type VideoShared = VideoPipeline<VideoReceiver>;
+pub type VideoShared = VideoPipeline<VideoReceiver>;
 
 impl DecoderFeedback for VideoReceiver {
     fn stats(&self) -> VideoStats {
@@ -70,7 +71,7 @@ pub fn route(control: &ControlHandle, signals: &mut Vec<VideoSignal>) {
     control.push_video_signals(Instant::now(), signals, urgent);
 }
 
-pub(crate) fn wakes_control(signal: &VideoSignal) -> bool {
+pub fn wakes_control(signal: &VideoSignal) -> bool {
     match signal {
         VideoSignal::RequestIdr
         | VideoSignal::RetryIdr
@@ -264,14 +265,14 @@ impl VideoStream {
 
     /// Stops and joins the threads under the caller's teardown deadline, returning the
     /// decoder for `stop` and `cleanup` and whether any video thread had to be abandoned.
-    pub(crate) fn stop_until(mut self, deadline: Instant) -> VideoShutdown {
+    pub fn stop_until(mut self, deadline: Instant) -> VideoShutdown {
         self.shutdown_inner(deadline)
     }
 }
 
-pub(crate) struct VideoShutdown {
-    pub(crate) decoder: Option<Box<dyn VideoDecoder>>,
-    pub(crate) abandoned: bool,
+pub struct VideoShutdown {
+    pub decoder: Option<Box<dyn VideoDecoder>>,
+    pub abandoned: bool,
 }
 
 impl Drop for VideoStream {
@@ -289,20 +290,20 @@ impl Drop for VideoStream {
 /// [`net::UDP_RECV_POLL_TIMEOUT`] without video, whatever else arrived: the host's Wi-Fi
 /// keep-awakes end every wait after about 2 ms.
 #[derive(Default)]
-pub(crate) struct IdleTimer {
+pub struct IdleTimer {
     /// The first keep-awake since the last video, or when the work last ran between keep-awakes.
     since_us: Option<u64>,
 }
 
 impl IdleTimer {
     /// Video arrived. Every batch of it comes through here, so this reads no clock.
-    pub(crate) fn video(&mut self) {
+    pub fn video(&mut self) {
         self.since_us = None;
     }
 
     /// Whether the work is due after a receive that brought no video. A `silent` one has waited
     /// out the timeout by itself.
-    pub(crate) fn due(&mut self, silent: bool, now_us: impl FnOnce() -> u64) -> bool {
+    pub fn due(&mut self, silent: bool, now_us: impl FnOnce() -> u64) -> bool {
         if silent {
             self.since_us = None;
             return true;
@@ -319,7 +320,7 @@ impl IdleTimer {
 
 /// The oldest video packet (or `count` if none) and the video byte count.
 /// A fresh tail can share a read with several pictures waiting for the decoder.
-pub(crate) fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize) {
+pub fn video_datagrams(batch: &net::BatchReceiver, count: usize) -> (usize, usize) {
     let mut first = count;
     let mut bytes = 0;
     for i in 0..count {
@@ -413,7 +414,7 @@ fn receive_thread(
         });
         // An idle desktop may have sent just one picture. Don't leave
         // that picture waiting for another packet to take the decoder.
-        let timeout = if opening.is_some() && shared.queue.len() != 0 {
+        let timeout = if opening.is_some() && !shared.queue.is_empty() {
             timeout.min(Duration::from_millis(1))
         } else {
             timeout

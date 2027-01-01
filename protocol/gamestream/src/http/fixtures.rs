@@ -1,25 +1,10 @@
 //! A paired loopback PC used by HTTP and protocol tests.
+use std::sync::Arc;
 use super::*;
 use std::io::{Read, Write};
 
-/// A paired PC on loopback: answers `requests` HTTPS requests, one a connection, with the status
-/// and body `answer` gives for the request head.
-pub(crate) fn https_host(
-    requests: usize,
-    answer: impl Fn(&str) -> (&'static str, String) + Send + 'static,
-) -> (HostClient, std::thread::JoinHandle<()>) {
-    https_host_that_sends(std::net::Ipv4Addr::LOCALHOST, requests, move |head, tls| {
-        let (status, body) = answer(head);
-        let reply = format!(
-            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        tls.write_all(reply.as_bytes())
-    })
-}
-
-/// The same with an answer that `send` writes itself, for the request head it gets.
-pub(crate) fn https_host_that_sends(
+/// Call `send` with each request head and the connection on which to send the answer.
+pub fn https_host_that_sends(
     bind: std::net::Ipv4Addr,
     requests: usize,
     send: impl Fn(&str, &mut dyn std::io::Write) -> std::io::Result<()> + Send + 'static,

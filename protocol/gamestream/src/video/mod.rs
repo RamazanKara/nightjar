@@ -13,7 +13,7 @@
 //! key frame signal for paced recovery. On 2026-12-30, identify frames skipped before startup
 //! and leave out picture numbers that cannot belong to the stream.
 
-use crate::video::frames::*;
+pub use nightjar_engine::video::*;
 mod decrypt;
 mod depacketizer;
 mod numbers;
@@ -97,9 +97,14 @@ enum Codec {
     Opaque,
 }
 
-impl FecStatus {
+/// Encode the GameStream loss report on the control channel.
+pub trait FecStatusWire {
+    fn to_bytes(&self) -> [u8; 21];
+}
+
+impl FecStatusWire for FecStatus {
     /// The 21-byte big-endian control payload.
-    pub fn to_bytes(&self) -> [u8; 21] {
+    fn to_bytes(&self) -> [u8; 21] {
         let mut out = [0; 21];
         out[0..4].copy_from_slice(&self.frame_index.to_be_bytes());
         let words = [
@@ -358,7 +363,8 @@ impl VideoReceiver {
 
     /// One packet from a socket read. Check for speculative loss only after all the
     /// queued packets, including when a duplicate ends the read.
-    pub(crate) fn receive_in_batch(
+    #[doc(hidden)]
+    pub fn receive_in_batch(
         &mut self,
         datagram: &[u8],
         now_us: u64,

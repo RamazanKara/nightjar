@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! What every Work channel does before it opens: a random challenge for its request, and the check
 //! that its connection belongs to the attachment the user agreed to.
 
@@ -6,7 +7,7 @@ use rand_core::{OsRng, RngCore};
 use rubylight_wire::work_bind::Client;
 
 /// A fresh challenge for one request; None when the system has no randomness to give.
-pub(crate) fn challenge() -> Option<[u8; 16]> {
+pub fn challenge() -> Option<[u8; 16]> {
     let mut challenge = [0; 16];
     OsRng.try_fill_bytes(&mut challenge).ok()?;
     (challenge != [0; 16]).then_some(challenge)
@@ -14,7 +15,7 @@ pub(crate) fn challenge() -> Option<[u8; 16]> {
 
 /// Whether `tls` serves the generation of `stamp` for this session's controller. The first
 /// connection to pass becomes the session's only one, and the other way round.
-pub(crate) fn pin(session: &WorkSession, stamp: FrameStamp, tls: &Client) -> bool {
+pub fn pin(session: &WorkSession, stamp: FrameStamp, tls: &Client) -> bool {
     stamp.generation == tls.generation()
         && session
             .pin_controller(stamp, tls.connection_id(), |owner| {
@@ -24,8 +25,8 @@ pub(crate) fn pin(session: &WorkSession, stamp: FrameStamp, tls: &Client) -> boo
 }
 
 /// Attached Work sessions for the tests of the channels.
-#[cfg(test)]
-pub(crate) mod fixtures {
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures {
     use nightjar_policy::workstation::{
         AttachRequest, AttachmentResponse, AttachmentResult, FrameStamp, PresentationId, Role,
         Scope, WorkOffer, WorkSession,
@@ -61,7 +62,7 @@ pub(crate) mod fixtures {
         (response, stamp)
     }
 
-    pub(crate) fn attach(
+    pub fn attach(
         session: &mut WorkSession,
         presentation: u64,
         role: Role,
@@ -74,7 +75,7 @@ pub(crate) mod fixtures {
     }
 
     /// An attached session that has not shown a frame yet.
-    pub(crate) fn attached(
+    pub fn attached(
         presentation: u64,
         role: Role,
         generation: u64,
@@ -86,7 +87,7 @@ pub(crate) mod fixtures {
     }
 
     /// An attached session that has shown a frame.
-    pub(crate) fn presented(
+    pub fn presented(
         presentation: u64,
         role: Role,
         generation: u64,
@@ -96,7 +97,7 @@ pub(crate) mod fixtures {
         (session, stamp)
     }
 
-    pub(crate) fn attach_windows(
+    pub fn attach_windows(
         windows: &mut WindowController,
         presentation: u64,
         role: Role,
@@ -109,7 +110,7 @@ pub(crate) mod fixtures {
     }
 
     /// An attached window controller that has no window yet.
-    pub(crate) fn attached_windows(
+    pub fn attached_windows(
         presentation: u64,
         role: Role,
         generation: u64,
@@ -121,7 +122,7 @@ pub(crate) mod fixtures {
     }
 
     /// The only window becomes `id`, focused and shown.
-    pub(crate) fn show_window(
+    pub fn show_window(
         windows: &mut WindowController,
         stamp: FrameStamp,
         id: u64,

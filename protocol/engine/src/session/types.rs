@@ -2,9 +2,18 @@
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).
 
-use super::*;
+use super::{net, ChunkBatch, PacketPath, RoamingConfig, Timeline, VideoChunk};
+use crate::audio::AudioStats;
+use crate::connect::jumbo_memory::JumboPath;
+use crate::control::{ConnectionStatus, ControlEvent};
+use crate::stream_settings::{AudioConfiguration, OpusConfig, StreamConfig};
+use crate::video::{Frame, VideoStats};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 /// Microseconds on the session's monotonic clock (`LiGetMicroseconds`). Frame receive and
 /// enqueue times use it.
+#[inline]
 pub fn now_us() -> u64 {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     EPOCH.get_or_init(Instant::now).elapsed().as_micros() as u64
@@ -374,7 +383,8 @@ type InterruptWake = Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>;
 /// Aborts a [`Session::start`] in progress from another thread (`LiInterruptConnection`).
 #[derive(Clone, Default)]
 pub struct Interrupt {
-    pub(crate) flag: Arc<AtomicBool>,
+    #[doc(hidden)]
+    pub flag: Arc<AtomicBool>,
     wake: InterruptWake,
 }
 
@@ -386,7 +396,8 @@ impl std::fmt::Debug for Interrupt {
     }
 }
 
-pub(crate) struct InterruptGuard {
+#[doc(hidden)]
+pub struct InterruptGuard {
     wake: InterruptWake,
 }
 
@@ -410,7 +421,8 @@ impl Interrupt {
 
     /// Registers a callback fired when [`Self::interrupt`] is called; fires immediately if
     /// already interrupted.
-    pub(crate) fn on_interrupt(
+    #[doc(hidden)]
+    pub fn on_interrupt(
         &self,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> InterruptGuard {

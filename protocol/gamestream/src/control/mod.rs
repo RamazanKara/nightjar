@@ -11,7 +11,13 @@
 //! [`session::ControlSession`] is the protocol without sockets. [`driver`] runs it, and the input
 //! queue, over ENet on a thread of the caller's choosing.
 
-use crate::control::haptics;
+pub use nightjar_engine::control::*;
+mod handle;
+pub use handle::ControlHandle;
+pub use negotiation::HostCapabilities;
+pub use session::{ControlSession, Outgoing, SessionOptions};
+pub use wire::{Delivery, channel, ptype};
+
 
 pub mod driver;
 pub mod events;

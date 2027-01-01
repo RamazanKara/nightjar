@@ -11,7 +11,7 @@
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) to probe for drained Dolby bursts.
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
-use crate::audio::{AudioOutput, AudioStats, passthrough};
+pub use nightjar_engine::audio::*;
 mod queue;
 
 use aes::cipher::block_padding::Pkcs7;

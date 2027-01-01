@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Session startup sequence: name resolution, RTSP handshake, and control, video, audio and
 //! input stream startup.
 //!
@@ -34,7 +35,7 @@ use crate::video::{VideoConfig, VideoReceiver};
 const AUDIO_RECV_BUFFER: usize = 256 * 1024;
 
 /// The local/remote decision and the packet size cap for `Auto`.
-pub(crate) fn decide_location(location: Location, remote: IpAddr, stream: &mut StreamConfig) {
+pub fn decide_location(location: Location, remote: IpAddr, stream: &mut StreamConfig) {
     stream.location = match location {
         Location::Local => StreamLocation::Local,
         Location::Remote => StreamLocation::Remote,
@@ -60,7 +61,7 @@ pub(crate) fn decide_location(location: Location, remote: IpAddr, stream: &mut S
 /// Whether the session sends microphone audio to the host's `mic_port` (0: none offered).
 /// `Err` says why not: a remote monitor is view-only and sends nothing from this client, and
 /// without negotiated encryption the voice would go out in the clear.
-pub(crate) fn microphone_wanted(
+pub fn microphone_wanted(
     mic_port: u16,
     encryption_enabled: u32,
     remote_monitor: bool,
@@ -79,14 +80,14 @@ pub(crate) fn microphone_wanted(
 /// Sends an immediate audio ping once RTSP PLAY has succeeded so hosts that activate the
 /// session on PLAY register the audio UDP peer right away instead of waiting out the 500 ms
 /// ping interval when the pre-PLAY ping (sent for GFE 3.22) was dropped.
-pub(crate) fn ping_audio_after_play(audio_pinger: Option<&ping::Pinger>) {
+pub fn ping_audio_after_play(audio_pinger: Option<&ping::Pinger>) {
     if let Some(pinger) = audio_pinger {
         pinger.handle().ping_now();
     }
 }
 
 /// The microphone's socket; a failure costs only the microphone, and the listener hears why.
-pub(crate) fn open_microphone_socket(
+pub fn open_microphone_socket(
     local: SocketAddr,
     location: StreamLocation,
     network_priority: bool,
@@ -103,7 +104,7 @@ pub(crate) fn open_microphone_socket(
     }
 }
 
-pub(crate) fn start(
+pub fn start(
     parts: &mut Parts,
     host: &HostInfo,
     mut config: SessionConfig,
@@ -852,7 +853,7 @@ pub(crate) fn start(
     Ok(())
 }
 
-pub(crate) fn rtsp_error_code(error: &RtspError) -> i32 {
+pub fn rtsp_error_code(error: &RtspError) -> i32 {
     match error {
         RtspError::Status { code, .. } => *code,
         RtspError::Io(e) => e.raw_os_error().unwrap_or(error::FAILED),

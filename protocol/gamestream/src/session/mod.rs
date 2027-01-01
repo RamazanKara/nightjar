@@ -1,12 +1,18 @@
+//! Internal to the sibling Nightjar crates.
 //! GameStream startup, socket ownership, receiver threads and route changes.
 
-pub(crate) mod audio_recv;
-pub(crate) mod microphone;
-pub(crate) mod parts;
-pub(crate) mod ping;
-pub(crate) mod roam;
-pub(crate) mod start;
+pub mod audio_recv;
+pub mod microphone;
+pub mod parts;
+pub mod ping;
+pub mod roam;
+pub mod start;
 mod trace;
-pub(crate) mod video_recv;
+pub mod video_recv;
 
 use microphone::Microphone;
+
+pub use nightjar_engine::session::*;
+
+#[cfg(test)]
+pub mod video;

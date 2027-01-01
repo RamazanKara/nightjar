@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Audio renderer, jitter measurements and the spare-buffer queue for ordered packets.
 //!
 //! Ported from moonlight-common-c's `AudioStream.c` (GPL-3.0, Cameron Gutman and
@@ -85,7 +86,7 @@ impl PacketQueue {
 
     /// Queues an item; when full, trims the oldest excess packets down to a low-latency target
     /// rather than flushing the whole queue.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn offer(&self, item: Item) -> bool {
         let mut state = lock(&self.state);
         if state.shutdown {
@@ -166,6 +167,10 @@ impl PacketQueue {
             }
             state = self.ready.wait(state).unwrap_or_else(|p| p.into_inner());
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     pub fn len(&self) -> usize {
@@ -402,7 +407,7 @@ impl ArrivalJitter {
     }
 }
 
-pub(super) type RendererCleanupGuard = super::shared::CleanupGuard<Box<dyn AudioRenderer>>;
+pub type RendererCleanupGuard = super::shared::CleanupGuard<Box<dyn AudioRenderer>>;
 
 pub struct AudioStream {
     shared: Arc<AudioShared>,
@@ -417,7 +422,7 @@ pub struct AudioStream {
 impl AudioStream {
     /// Arm cleanup before preparing the transport. If opening a socket or starting a thread
     /// fails, the renderer still gets its stop and cleanup callbacks in the original order.
-    pub(crate) fn start<F>(
+    pub fn start<F>(
         prepare: impl FnOnce() -> std::io::Result<F>,
         renderer: Box<dyn AudioRenderer>,
         direct_submit: bool,
@@ -523,7 +528,7 @@ impl AudioStream {
 
     /// Stops and joins the threads under the caller's teardown deadline, returning the
     /// renderer for `stop` and `cleanup`.
-    pub(crate) fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
+    pub fn stop_until(mut self, deadline: Instant) -> Option<Box<dyn AudioRenderer>> {
         self.shutdown_inner(deadline)
     }
 }
@@ -539,18 +544,20 @@ impl Drop for AudioStream {
 
 /// Owned by the receive thread. Both direct play and the queue borrow the packet just
 /// for this call. A lost packet reaches the renderer at its place in the stream.
-pub(crate) struct AudioPipeline {
+pub struct AudioPipeline {
     direct: Option<Box<dyn AudioRenderer>>,
     shared: Arc<AudioShared>,
     jitter: Option<ArrivalJitter>,
 }
 
 impl AudioPipeline {
-    pub(crate) fn publish_stats(&self, stats: AudioStats) {
+    #[inline]
+    pub fn publish_stats(&self, stats: AudioStats) {
         *lock(&self.shared.stats) = stats;
     }
 
-    pub(crate) fn play(&mut self, session: &Shared, arrival: u64, output: AudioOutput<'_>) {
+    #[inline]
+    pub fn play(&mut self, session: &Shared, arrival: u64, output: AudioOutput<'_>) {
         let shared = &self.shared;
         shared.packets.fetch_add(1, Ordering::Relaxed);
         let lost = matches!(output, AudioOutput::Lost);

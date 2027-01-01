@@ -3,47 +3,68 @@
 
 use super::Error;
 
-pub(crate) const TAG_INTEGER: u8 = 0x02;
-pub(crate) const TAG_BIT_STRING: u8 = 0x03;
-pub(crate) const TAG_NULL: u8 = 0x05;
-pub(crate) const TAG_OID: u8 = 0x06;
-pub(crate) const TAG_UTF8_STRING: u8 = 0x0c;
-pub(crate) const TAG_UTC_TIME: u8 = 0x17;
-pub(crate) const TAG_GENERALIZED_TIME: u8 = 0x18;
-pub(crate) const TAG_SEQUENCE: u8 = 0x30;
-pub(crate) const TAG_SET: u8 = 0x31;
-pub(crate) const TAG_CONTEXT_0: u8 = 0xa0;
+#[doc(hidden)]
+pub const TAG_INTEGER: u8 = 0x02;
+#[doc(hidden)]
+pub const TAG_BIT_STRING: u8 = 0x03;
+#[doc(hidden)]
+pub const TAG_NULL: u8 = 0x05;
+#[doc(hidden)]
+pub const TAG_OID: u8 = 0x06;
+#[doc(hidden)]
+pub const TAG_UTF8_STRING: u8 = 0x0c;
+#[doc(hidden)]
+pub const TAG_UTC_TIME: u8 = 0x17;
+#[doc(hidden)]
+pub const TAG_GENERALIZED_TIME: u8 = 0x18;
+#[doc(hidden)]
+pub const TAG_SEQUENCE: u8 = 0x30;
+#[doc(hidden)]
+pub const TAG_SET: u8 = 0x31;
+#[doc(hidden)]
+pub const TAG_CONTEXT_0: u8 = 0xa0;
 
 /// 1.2.840.113549.1.1.1
-pub(crate) const OID_RSA_ENCRYPTION: &[u8] =
+#[doc(hidden)]
+pub const OID_RSA_ENCRYPTION: &[u8] =
     &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
 /// 1.2.840.113549.1.1.11
-pub(crate) const OID_SHA256_WITH_RSA: &[u8] =
+#[doc(hidden)]
+pub const OID_SHA256_WITH_RSA: &[u8] =
     &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
 /// 1.2.840.10045.4.3.2
-pub(crate) const OID_ECDSA_WITH_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+#[doc(hidden)]
+pub const OID_ECDSA_WITH_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
 /// 1.2.840.10045.4.3.3
-pub(crate) const OID_ECDSA_WITH_SHA384: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+#[doc(hidden)]
+pub const OID_ECDSA_WITH_SHA384: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
 /// Required RSA public exponent (65537).
-pub(crate) const RSA_PUBLIC_EXPONENT_65537: &[u8] = &[0x01, 0x00, 0x01];
+#[doc(hidden)]
+pub const RSA_PUBLIC_EXPONENT_65537: &[u8] = &[0x01, 0x00, 0x01];
 /// 1.2.840.10045.2.1
-pub(crate) const OID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+#[doc(hidden)]
+pub const OID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 /// 1.2.840.10045.3.1.7
-pub(crate) const OID_P256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+#[doc(hidden)]
+pub const OID_P256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 /// 1.3.132.0.34
-pub(crate) const OID_P384: &[u8] = &[0x2b, 0x81, 0x04, 0x00, 0x22];
+#[doc(hidden)]
+pub const OID_P384: &[u8] = &[0x2b, 0x81, 0x04, 0x00, 0x22];
 /// 2.5.4.3
-pub(crate) const OID_COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
+#[doc(hidden)]
+pub const OID_COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
 
 fn malformed() -> Error {
     Error::Malformed("invalid DER certificate".into())
 }
 
 /// (tag, content, whole element, rest).
-pub(crate) type Tlv<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
+#[doc(hidden)]
+pub type Tlv<'a> = (u8, &'a [u8], &'a [u8], &'a [u8]);
 
 /// One tag-length-value at the start of `input`.
-pub(crate) fn read(input: &[u8]) -> Result<Tlv<'_>, Error> {
+#[doc(hidden)]
+pub fn read(input: &[u8]) -> Result<Tlv<'_>, Error> {
     let (&tag, after_tag) = input.split_first().ok_or_else(malformed)?;
     let (&first, mut rest) = after_tag.split_first().ok_or_else(malformed)?;
     let length = if first < 0x80 {
@@ -83,7 +104,8 @@ fn expect(input: &[u8], tag: u8) -> Result<(&[u8], &[u8]), Error> {
 
 /// The parts of an X.509 certificate that pairing uses.
 #[derive(Debug, Clone)]
-pub(crate) struct CertificateParts {
+#[doc(hidden)]
+pub struct CertificateParts {
     /// Raw DER-encoded `TBSCertificate` (including its `SEQUENCE` tag and length).
     pub tbs: Vec<u8>,
     /// Outer `Certificate.signatureAlgorithm` OID bytes.
@@ -96,7 +118,8 @@ pub(crate) struct CertificateParts {
     pub public_key: Vec<u8>,
 }
 
-pub(crate) fn parse_certificate(der: &[u8]) -> Result<CertificateParts, Error> {
+#[doc(hidden)]
+pub fn parse_certificate(der: &[u8]) -> Result<CertificateParts, Error> {
     let (certificate, rest) = expect(der, TAG_SEQUENCE)?;
     if !rest.is_empty() {
         return Err(malformed());
@@ -150,7 +173,8 @@ pub(crate) fn parse_certificate(der: &[u8]) -> Result<CertificateParts, Error> {
 }
 
 /// `(modulus, exponent)` of a DER `RSAPublicKey`, with leading zero sign bytes stripped.
-pub(crate) fn rsa_public_key(der_key: &[u8]) -> Result<(&[u8], &[u8]), Error> {
+#[doc(hidden)]
+pub fn rsa_public_key(der_key: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     let (content, rest) = expect(der_key, TAG_SEQUENCE)?;
     if !rest.is_empty() {
         return Err(malformed());
@@ -175,7 +199,8 @@ fn bit_string(content: &[u8]) -> Result<&[u8], Error> {
 }
 
 /// Appends a DER element.
-pub(crate) fn write(out: &mut Vec<u8>, tag: u8, content: &[u8]) {
+#[doc(hidden)]
+pub fn write(out: &mut Vec<u8>, tag: u8, content: &[u8]) {
     out.push(tag);
     let length = content.len();
     if length < 0x80 {
@@ -189,19 +214,22 @@ pub(crate) fn write(out: &mut Vec<u8>, tag: u8, content: &[u8]) {
     out.extend_from_slice(content);
 }
 
-pub(crate) fn element(tag: u8, content: &[u8]) -> Vec<u8> {
+#[doc(hidden)]
+pub fn element(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(content.len() + 6);
     write(&mut out, tag, content);
     out
 }
 
-pub(crate) fn sequence(parts: &[&[u8]]) -> Vec<u8> {
+#[doc(hidden)]
+pub fn sequence(parts: &[&[u8]]) -> Vec<u8> {
     element(TAG_SEQUENCE, &parts.concat())
 }
 
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-pub(crate) fn base64_encode(data: &[u8]) -> String {
+#[doc(hidden)]
+pub fn base64_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b = [
@@ -221,7 +249,8 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-pub(crate) fn base64_decode(text: &str) -> Result<Vec<u8>, Error> {
+#[doc(hidden)]
+pub fn base64_decode(text: &str) -> Result<Vec<u8>, Error> {
     let invalid = || Error::Malformed("invalid base64".into());
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let mut accumulator = 0u32;
@@ -258,7 +287,8 @@ pub(crate) fn base64_decode(text: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// The first `label` block of a PEM document.
-pub(crate) fn pem_decode(text: &str, label: &str) -> Result<Vec<u8>, Error> {
+#[doc(hidden)]
+pub fn pem_decode(text: &str, label: &str) -> Result<Vec<u8>, Error> {
     let begin = format!("-----BEGIN {label}-----");
     let end = format!("-----END {label}-----");
     let start = text
@@ -272,7 +302,8 @@ pub(crate) fn pem_decode(text: &str, label: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// PEM with Unix line endings, which hosts require for the pairing certificate.
-pub(crate) fn pem_encode(der: &[u8], label: &str) -> String {
+#[doc(hidden)]
+pub fn pem_encode(der: &[u8], label: &str) -> String {
     let body = base64_encode(der);
     let mut out = format!("-----BEGIN {label}-----\n");
     for line in body.as_bytes().chunks(64) {
@@ -283,7 +314,8 @@ pub(crate) fn pem_encode(der: &[u8], label: &str) -> String {
     out
 }
 
-pub(crate) fn hex_encode(data: &[u8]) -> String {
+#[doc(hidden)]
+pub fn hex_encode(data: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(data.len() * 2);
     for &b in data {
@@ -293,7 +325,8 @@ pub(crate) fn hex_encode(data: &[u8]) -> String {
     out
 }
 
-pub(crate) fn hex_decode(text: &str) -> Result<Vec<u8>, Error> {
+#[doc(hidden)]
+pub fn hex_decode(text: &str) -> Result<Vec<u8>, Error> {
     if !text.len().is_multiple_of(2) {
         return Err(Error::Malformed(format!(
             "invalid pairing hex length: {}",
@@ -311,7 +344,8 @@ pub(crate) fn hex_decode(text: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// UTCTime before 2050, GeneralizedTime after, as RFC 5280 requires.
-pub(crate) fn time(unix_seconds: i64) -> Vec<u8> {
+#[doc(hidden)]
+pub fn time(unix_seconds: i64) -> Vec<u8> {
     let days = unix_seconds.div_euclid(86_400);
     let seconds = unix_seconds.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

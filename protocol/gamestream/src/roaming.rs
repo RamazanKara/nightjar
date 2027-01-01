@@ -71,21 +71,19 @@ pub enum Rejected {
     Challenge,
 }
 
-impl Rejections {
-    fn count(&mut self, rejected: Rejected) {
-        let count = match rejected {
-            Rejected::Decode(_) => &mut self.decode,
-            Rejected::Direction => &mut self.direction,
-            Rejected::Session => &mut self.session,
-            Rejected::Replay => &mut self.replay,
-            Rejected::Authentication => &mut self.authentication,
-            Rejected::Nonce => &mut self.nonce,
-            Rejected::Challenge => &mut self.challenge,
-            // Only counted while an attempt runs.
-            Rejected::Idle => return,
-        };
-        *count = count.saturating_add(1);
-    }
+fn count_rejection(totals: &mut Rejections, rejected: Rejected) {
+    let count = match rejected {
+        Rejected::Decode(_) => &mut totals.decode,
+        Rejected::Direction => &mut totals.direction,
+        Rejected::Session => &mut totals.session,
+        Rejected::Replay => &mut totals.replay,
+        Rejected::Authentication => &mut totals.authentication,
+        Rejected::Nonce => &mut totals.nonce,
+        Rejected::Challenge => &mut totals.challenge,
+        // Only counted while an attempt runs.
+        Rejected::Idle => return,
+    };
+    *count = count.saturating_add(1);
 }
 
 /// The roaming key and session tag of a launch's `rikey`.
@@ -351,7 +349,7 @@ impl Roaming {
     pub fn handle_datagram(&mut self, now: Instant, data: &[u8]) -> Result<(), Rejected> {
         let result = self.handle(now, data);
         if let (Err(rejected), Some(attempt)) = (result, self.attempt.as_mut()) {
-            attempt.rejected.count(rejected);
+            count_rejection(&mut attempt.rejected, rejected);
         }
         result
     }

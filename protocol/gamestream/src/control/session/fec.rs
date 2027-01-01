@@ -101,7 +101,7 @@ impl ControlSession {
 
     /// A timer retry describes the same failure. A key frame already on the way
     /// can still satisfy the request while the cooldown holds it back.
-    pub(in crate::gamestream::control) fn retry_idr_frame(&mut self) {
+    pub(in crate::control) fn retry_idr_frame(&mut self) {
         if !self.idr_requested && self.idr_requested_at_frame.is_none() {
             self.request_idr_frame();
         } else {

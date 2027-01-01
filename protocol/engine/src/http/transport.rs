@@ -58,7 +58,8 @@ struct Routes {
     pins: usize,
 }
 
-pub(crate) struct RoutePin<'a>(&'a Mutex<Routes>);
+#[doc(hidden)]
+pub struct RoutePin<'a>(&'a Mutex<Routes>);
 
 impl Drop for RoutePin<'_> {
     fn drop(&mut self) {
@@ -73,7 +74,8 @@ impl Drop for RoutePin<'_> {
 /// A host address: an IP literal (IPv6 may carry a `%scope`, the number of an interface or, except
 /// on Windows, its name) or a host name.
 #[derive(Clone, Debug)]
-pub(crate) struct Host {
+#[doc(hidden)]
+pub struct Host {
     /// Without brackets or scope.
     pub name: String,
     pub scope_id: u32,
@@ -128,7 +130,8 @@ impl Host {
         })
     }
 
-    pub(crate) fn pin_route(&self) -> RoutePin<'_> {
+    #[doc(hidden)]
+    pub fn pin_route(&self) -> RoutePin<'_> {
         self.route.lock().unwrap().pins += 1;
         RoutePin(&self.route)
     }
@@ -152,7 +155,8 @@ impl Host {
         })
     }
 
-    fn select_route_with(
+    #[doc(hidden)]
+    pub fn select_route_with(
         &self,
         budget: Duration,
         dial: impl FnOnce(Duration) -> std::io::Result<(Destination, TcpStream)>,
@@ -191,7 +195,8 @@ impl Host {
         }
     }
 
-    pub(crate) fn launch_peer(&self, port: u16) -> Option<Destination> {
+    #[doc(hidden)]
+    pub fn launch_peer(&self, port: u16) -> Option<Destination> {
         self.select_route(port, super::LONG_CONNECT_TIMEOUT).0
     }
 
@@ -211,7 +216,7 @@ impl Host {
                 v4 => SocketAddr::new(v4, port),
             }]);
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if self.name == "dual-stack.test" {
             return Ok(vec![
                 SocketAddr::new(std::net::Ipv6Addr::LOCALHOST.into(), port),
@@ -234,7 +239,8 @@ fn confirm_bridge(tcp: &mut TcpStream, timeout: Duration) -> std::io::Result<boo
 }
 
 /// Percent-encodes a query component.
-pub(crate) fn encode_query(value: &str) -> String {
+#[doc(hidden)]
+pub fn encode_query(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'*') {
@@ -247,7 +253,8 @@ pub(crate) fn encode_query(value: &str) -> String {
 }
 
 /// A random version 4 UUID, which NvHTTP adds to every request.
-pub(crate) fn random_uuid() -> String {
+#[doc(hidden)]
+pub fn random_uuid() -> String {
     let mut b = super::crypto::random::<16>();
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
@@ -263,7 +270,8 @@ pub(crate) fn random_uuid() -> String {
 }
 
 #[derive(Debug)]
-pub(crate) struct Response {
+#[doc(hidden)]
+pub struct Response {
     pub status: u16,
     pub reason: String,
     pub content_type: Option<String>,
@@ -282,7 +290,8 @@ impl Response {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Timeouts {
+#[doc(hidden)]
+pub struct Timeouts {
     pub connect: Duration,
     /// None: no read timeout, for requests that wait on the user or a launching game.
     pub read: Option<Duration>,
@@ -290,7 +299,8 @@ pub(crate) struct Timeouts {
 
 /// Open sockets, so another thread can abort requests (NvHTTP.cancelPendingRequests).
 #[derive(Default)]
-pub(crate) struct Cancel {
+#[doc(hidden)]
+pub struct Cancel {
     cancelled: AtomicBool,
     next: AtomicU64,
     sockets: Mutex<Vec<(u64, Arc<Abort>)>>,
@@ -350,7 +360,8 @@ impl Cancel {
 
 /// A connection's socket as its cancels hold it. The abort is sticky: every read and write
 /// through [`DeadlineSocket`] checks it before it starts, so none begins blocking after a cancel.
-pub(crate) struct Abort {
+#[doc(hidden)]
+pub struct Abort {
     socket: TcpStream,
     aborted: AtomicBool,
     /// While a read or write may block on the socket.
@@ -362,7 +373,8 @@ pub(crate) struct Abort {
 const ABORT_WAIT: Duration = Duration::from_secs(1);
 
 impl Abort {
-    pub(crate) fn new(socket: &TcpStream) -> Result<Arc<Self>, Error> {
+    #[doc(hidden)]
+    pub fn new(socket: &TcpStream) -> Result<Arc<Self>, Error> {
         Ok(Arc::new(Self {
             socket: socket.try_clone()?,
             aborted: AtomicBool::new(false),
@@ -373,7 +385,8 @@ impl Abort {
     /// Shuts the socket, so any later call fails at once, and aborts the call in progress. A
     /// call that passed its check just before the abort may reach the socket only after
     /// `CancelIoEx` ran; it is aborted again until it returns.
-    pub(crate) fn abort(&self) {
+    #[doc(hidden)]
+    pub fn abort(&self) {
         self.aborted.store(true, Ordering::SeqCst);
         let _ = self.socket.shutdown(Shutdown::Both);
         #[cfg(windows)]
@@ -390,7 +403,8 @@ impl Abort {
     }
 
     /// Runs `call` on the socket unless it was aborted; `abort` sees it as busy meanwhile.
-    pub(crate) fn guard<T>(&self, call: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+    #[doc(hidden)]
+    pub fn guard<T>(&self, call: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
         self.busy.store(true, Ordering::SeqCst);
         let result = if self.aborted.load(Ordering::SeqCst) {
             Err(std::io::Error::new(
@@ -423,7 +437,8 @@ pub(super) fn abort_blocked_io(socket: &TcpStream) {
     }
 }
 
-pub(crate) struct Request<'a> {
+#[doc(hidden)]
+pub struct Request<'a> {
     pub host: &'a Host,
     pub port: u16,
     /// Path and query, without the leading slash.
@@ -433,14 +448,16 @@ pub(crate) struct Request<'a> {
     pub body_limit: usize,
 }
 
-pub(crate) fn get(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Error> {
+#[doc(hidden)]
+pub fn get(request: &Request<'_>, cancel: &Cancel) -> Result<Response, Error> {
     send(request, cancel, None)
 }
 
 /// A GET whose answer may take as long as it needs, with or without a stated length: only a
 /// stall of the read timeout ends it. A host may pace a large clipboard image for minutes.
 /// `transfer` ends only this one, at once.
-pub(crate) fn get_while_moving(
+#[doc(hidden)]
+pub fn get_while_moving(
     request: &Request<'_>,
     cancel: &Cancel,
     transfer: &Cancel,
@@ -461,7 +478,8 @@ pub(crate) fn get_while_moving(
 
 /// A POST body and its media type.
 #[derive(Clone, Copy)]
-pub(crate) struct Body<'a> {
+#[doc(hidden)]
+pub struct Body<'a> {
     pub bytes: &'a [u8],
     pub content_type: &'static str,
 }
@@ -493,7 +511,8 @@ impl<'a> Body<'a> {
     }
 }
 
-pub(crate) fn send(
+#[doc(hidden)]
+pub fn send(
     request: &Request<'_>,
     cancel: &Cancel,
     body: Option<Body<'_>>,
@@ -509,7 +528,8 @@ pub(crate) fn send(
     )
 }
 
-pub(crate) fn send_request(
+#[doc(hidden)]
+pub fn send_request(
     method: &str,
     request: &Request<'_>,
     cancel: &Cancel,
@@ -590,7 +610,8 @@ impl Write for ProbeSocket<'_> {
 
 /// Performs a TLS handshake against `host:port` to observe the peer server certificate DER
 /// (verifying `expected_fingerprint` if supplied), returning it for SPAKE2 binding and pinning.
-pub(crate) fn probe_server_certificate(
+#[doc(hidden)]
+pub fn probe_server_certificate(
     host: &Host,
     port: u16,
     expected_fingerprint: Option<[u8; 32]>,
@@ -635,7 +656,8 @@ pub(crate) fn probe_server_certificate(
 
 type HeaderHook<'a> = dyn FnMut(u16, &[(String, String)], SocketAddr) -> Result<(), Error> + 'a;
 
-pub(crate) fn probe(
+#[doc(hidden)]
+pub fn probe(
     request: &Request<'_>,
     cancel: &Cancel,
     timeout: Duration,
@@ -646,7 +668,8 @@ pub(crate) fn probe(
 
 /// Hands the body over as it arrives, with or without a stated length. `timeout` bounds the
 /// whole answer; without one it fails only once nothing moved for the read timeout.
-pub(crate) fn probe_stream(
+#[doc(hidden)]
+pub fn probe_stream(
     request: &Request<'_>,
     cancel: &Cancel,
     timeout: Option<Duration>,
@@ -893,7 +916,8 @@ fn abortable<T>(
     result
 }
 
-pub(crate) fn connect(
+#[doc(hidden)]
+pub fn connect(
     host: &Host,
     port: u16,
     timeout: Duration,
@@ -902,7 +926,8 @@ pub(crate) fn connect(
     connect_with_cancels(host, port, timeout, deadline, &[])
 }
 
-pub(crate) fn connect_with_cancels(
+#[doc(hidden)]
+pub fn connect_with_cancels(
     host: &Host,
     port: u16,
     timeout: Duration,
@@ -1637,5 +1662,6 @@ pub(crate) use super::upgrade::upgrade;
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-pub(crate) mod fixtures;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod fixtures;

@@ -47,7 +47,8 @@ pub trait PairingTransport {
 }
 
 /// The OTP hash Apollo and Artemis use: SHA-256 of PIN, salt as hex and passphrase.
-pub(crate) fn one_time_pin_auth(pin: &str, salt: &[u8], passphrase: &str) -> String {
+#[doc(hidden)]
+pub fn one_time_pin_auth(pin: &str, salt: &[u8], passphrase: &str) -> String {
     der::hex_encode(&crypto::sha256(
         format!("{pin}{}{passphrase}", der::hex_encode(salt)).as_bytes(),
     ))

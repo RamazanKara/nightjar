@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Addresses and sockets: name resolution, the local address toward the host, the
 //! local/remote decision, media sockets and batched reads.
 //!
@@ -82,7 +83,7 @@ impl std::error::Error for NoAnswer {}
 /// a network that drops packets, such as mobile data, can lose every attempt of one round. A name
 /// that cannot be looked up fails at once, except where the host `may_open_later` the only port
 /// tested.
-pub(crate) fn resolve_in_two_rounds(
+pub fn resolve_in_two_rounds(
     may_open_later: bool,
     mut resolve: impl FnMut() -> io::Result<SocketAddr>,
     pause: impl FnOnce() -> io::Result<()>,
@@ -161,7 +162,7 @@ pub fn local_address_toward(remote: SocketAddr) -> io::Result<SocketAddr> {
 
 /// This device's address toward `remote`, and the largest packet in bytes that the route sends in
 /// one piece, where the system tells.
-pub(crate) fn route_toward(remote: SocketAddr) -> io::Result<(IpAddr, Option<u32>)> {
+pub fn route_toward(remote: SocketAddr) -> io::Result<(IpAddr, Option<u32>)> {
     let socket = connected_toward(remote)?;
     Ok((socket.local_addr()?.ip(), mtu(&socket, remote)))
 }
@@ -754,9 +755,9 @@ fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Re
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
-pub(crate) mod receive_bench;
-#[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
-pub(crate) mod cpu;
+pub mod receive_bench;
+#[cfg(all(any(test, feature = "test-support"), any(target_os = "linux", target_os = "android", windows)))]
+pub mod cpu;
 
 #[cfg(test)]
 mod tests;

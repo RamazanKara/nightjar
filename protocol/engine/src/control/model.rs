@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Commands, events and errors shared by the client and the control transport.
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated from the wire codecs on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).

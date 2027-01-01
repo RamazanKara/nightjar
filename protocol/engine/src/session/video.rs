@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Video pipeline for direct and queued submission, decoder feedback and loss recovery.
 //!
 //! Ported from moonlight-common-c's `VideoStream.c` and the queue handling of
@@ -8,41 +9,29 @@
 //! without taking the statistics lock. On 2026-12-29, report decoded key frames to cancel
 //! pending retries on sessions that pace recovery requests. On 2026-12-30, report HEVC startup waits.
 
-mod queue;
-mod refresh;
-pub(crate) mod sink;
+pub mod queue;
+pub mod refresh;
+pub mod sink;
 
-#[cfg(test)]
-use std::net::UdpSocket;
-#[cfg(test)]
-use std::sync::Condvar;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
-use queue::RETURN_BATCH;
-#[cfg(test)]
-pub use queue::decode_queue_bound;
 use queue::{Backlog, FrameReturns, POP_BATCH, RETURNED_CAPACITY};
 pub use queue::{
     ChunkBatch, DECODE_UNIT_QUEUE_BOUND, FrameQueue, StagedChunks, VideoChunk, Waited,
 };
-pub(crate) use refresh::KeyFrameRequests;
-pub(crate) use sink::{Direct, Sink};
+pub use refresh::KeyFrameRequests;
+pub use sink::{Direct, Sink};
 
 use super::{DecodeStatus, Shared, Timeline, VideoDecoder, now_us};
 use crate::video::{Frame, FrameType, VideoSignal, VideoSink, VideoStats};
 
-#[cfg(test)]
-use super::{net, video_recv::*};
-#[cfg(test)]
-use crate::video::VideoReceiver;
 
 /// Feedback from the decoder to its frame source. The transport selects a concrete source
 /// once at startup. Clean inter frames do not need the lock or a call back into the source.
-pub(crate) trait DecoderFeedback {
+pub trait DecoderFeedback {
     fn stats(&self) -> VideoStats;
     fn frame_decoded(&mut self, kind: FrameType);
     fn request_decoder_refresh(&mut self, sink: &mut impl VideoSink);
@@ -50,7 +39,8 @@ pub(crate) trait DecoderFeedback {
     fn recycle(&mut self, frame: Frame);
 }
 
-pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+#[inline]
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -78,7 +68,8 @@ pub struct VideoCounters {
 }
 
 impl VideoCounters {
-    pub(crate) fn count_chunks_dropped(&self, dropped: usize) {
+    #[inline]
+    pub fn count_chunks_dropped(&self, dropped: usize) {
         if dropped > 0 {
             self.chunks_dropped
                 .fetch_add(dropped as u64, Ordering::Relaxed);
@@ -89,8 +80,8 @@ impl VideoCounters {
 /// Post-loss re-anchor gate together with the ordered loss-boundary queue separating queued
 /// pre-loss frames (and intervening healed segments) from post-loss frames across the receive and
 /// decoder threads.
-pub(super) struct ReanchorState {
-    pub(super) gate: nightjar_policy::reanchor_gate::ReanchorGate,
+pub struct ReanchorState {
+    pub gate: nightjar_policy::reanchor_gate::ReanchorGate,
     last_drops: u64,
     /// Ordered frame-number boundaries of unhealed losses while `gate.is_holding()` is true.
     /// Each entry is the first lost/unconfirmed frame of a loss event:
@@ -103,11 +94,11 @@ pub(super) struct ReanchorState {
 }
 
 /// State the receive thread, the decoder thread and the control thread share.
-pub(crate) struct VideoPipeline<R> {
+pub struct VideoPipeline<R> {
     pub receiver: Mutex<R>,
     /// The receiver publishes changes after each batch without making readers lock the receiver.
     /// Only the packet count can advance independently, read it through `stats` or `try_stats`.
-    stats: Mutex<VideoStats>,
+    pub stats: Mutex<VideoStats>,
     packets_received: AtomicU64,
     /// A single atomic snapshot for presentation. Even (0, 0) is a valid pair after wrap.
     #[cfg(any(windows, target_os = "linux"))]
@@ -117,32 +108,32 @@ pub(crate) struct VideoPipeline<R> {
     pub queue: FrameQueue,
     pub counters: VideoCounters,
     /// `receivedFullFrame`: a key frame was reassembled.
-    pub(crate) key_frame: AtomicBool,
+    pub key_frame: AtomicBool,
     /// Frames the decoder thread is done with ([`FrameReturns`]).
-    pub(crate) returns: FrameReturns,
+    pub returns: FrameReturns,
     /// Post-loss re-anchor gate: holds concealed inter frames until an IDR or honoured LTR
     /// recovery anchor (`Frame::after_invalidation`), with a 500 ms IDR backstop.
-    pub(super) reanchor: Mutex<ReanchorState>,
+    pub reanchor: Mutex<ReanchorState>,
     /// Lock-free mirror of `reanchor.gate.is_holding()` so clean streams pay zero mutex overhead.
-    pub(crate) reanchor_active: AtomicBool,
+    pub reanchor_active: AtomicBool,
     /// The launch that ends with this stream's first frame, and where its line is logged.
-    pub(crate) launch: Option<(Arc<Timeline>, Arc<Shared>)>,
+    pub launch: Option<(Arc<Timeline>, Arc<Shared>)>,
 }
 
 impl<R: DecoderFeedback> VideoPipeline<R> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn new(receiver: R) -> Self {
         Self::with_queue_bound(receiver, DECODE_UNIT_QUEUE_BOUND)
     }
 
     /// Logs `launch` once the decoder took the first frame.
-    pub(crate) fn with_launch(mut self, launch: Arc<Timeline>, session: Arc<Shared>) -> Self {
+    pub fn with_launch(mut self, launch: Arc<Timeline>, session: Arc<Shared>) -> Self {
         self.launch = Some((launch, session));
         self
     }
 
     /// Hands a frame to the decoder with `submit`, and counts it.
-    pub(super) fn submitted<T>(&self, submit: impl FnOnce() -> T) -> T {
+    pub fn submitted<T>(&self, submit: impl FnOnce() -> T) -> T {
         let earlier = self.counters.submitted.fetch_add(1, Ordering::Relaxed);
         let Some((timeline, session)) = self.launch.as_ref().filter(|_| earlier == 0) else {
             return submit();
@@ -171,7 +162,7 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
             queue: FrameQueue::with_bound(bound),
             counters: VideoCounters::default(),
             key_frame: AtomicBool::new(false),
-            returns: FrameReturns::new(),
+            returns: FrameReturns::default(),
             reanchor: Mutex::new(ReanchorState {
                 gate: nightjar_policy::reanchor_gate::ReanchorGate::new(initial_drops),
                 last_drops: initial_drops,
@@ -183,7 +174,7 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
     }
 
     #[cfg(any(windows, target_os = "linux"))]
-    pub(super) fn incoming_video_timestamp(&self) -> Option<(u32, u32)> {
+    pub fn incoming_video_timestamp(&self) -> Option<(u32, u32)> {
         if !self.has_incoming_video.load(Ordering::Acquire) {
             return None;
         }
@@ -194,7 +185,8 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
     /// The receive thread is the sole publisher. An ordinary batch within a frame changes
     /// only the packet count. Publish that count under the lock whenever anything else changes,
     /// so a reader holding the lock cannot pair it with the wrong frame or loss counters.
-    pub(crate) fn publish_stats(&self, stats: VideoStats, previous: &mut Option<VideoStats>) {
+    #[inline]
+    pub fn publish_stats(&self, stats: VideoStats, previous: &mut Option<VideoStats>) {
         if let Some(last) = previous {
             let packets = std::mem::replace(&mut last.packets_received, stats.packets_received);
             if *last == stats {
@@ -215,24 +207,24 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
         *previous = Some(stats);
     }
 
-    fn snapshot(&self, published: MutexGuard<'_, VideoStats>) -> VideoStats {
+    pub fn snapshot(&self, published: MutexGuard<'_, VideoStats>) -> VideoStats {
         VideoStats {
             packets_received: self.packets_received.load(Ordering::Relaxed),
             ..*published
         }
     }
 
-    pub(crate) fn stats(&self) -> VideoStats {
+    pub fn stats(&self) -> VideoStats {
         self.snapshot(lock(&self.stats))
     }
 
-    pub(crate) fn try_stats(&self) -> Option<VideoStats> {
+    pub fn try_stats(&self) -> Option<VideoStats> {
         self.stats.try_lock().ok().map(|stats| self.snapshot(stats))
     }
 
     /// Checks whether `frame` may be submitted to the decoder under [`Self::reanchor`].
     /// Clean streams take the lock-free fast path (`!reanchor_active`).
-    pub(super) fn reanchor_admit(&self, frame: &crate::video::Frame) -> bool {
+    pub fn reanchor_admit(&self, frame: &crate::video::Frame) -> bool {
         if !self.reanchor_active.load(Ordering::Acquire) {
             return true;
         }
@@ -299,7 +291,7 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
     /// same `VideoReceiver::receive` call that observed the drop also enqueued a recovery anchor;
     /// folding that anchor under the gate lock (only once it clears all pending loss boundaries)
     /// prevents arming *after* the decoder already consumed the anchor while ignoring stale IDRs.
-    pub(crate) fn reanchor_poll(
+    pub fn reanchor_poll(
         &self,
         frame_drops: u64,
         disabled: bool,
@@ -375,10 +367,10 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
     }
 }
 
-pub(crate) type DecoderCleanupGuard = super::shared::CleanupGuard<Box<dyn VideoDecoder>>;
+pub type DecoderCleanupGuard = super::shared::CleanupGuard<Box<dyn VideoDecoder>>;
 
 /// Spawn the queued decoder. A direct decoder stays on the receive thread.
-pub(crate) fn start_decoder<R: DecoderFeedback + Send + 'static>(
+pub fn start_decoder<R: DecoderFeedback + Send + 'static>(
     mut guard: DecoderCleanupGuard,
     shared: Arc<VideoPipeline<R>>,
     session: Arc<Shared>,
@@ -394,7 +386,7 @@ pub(crate) fn start_decoder<R: DecoderFeedback + Send + 'static>(
 }
 
 /// The decoder thread's loop, with the routing of the receiver's signals left to the caller.
-fn decode_loop<R: DecoderFeedback>(
+pub fn decode_loop<R: DecoderFeedback>(
     mut decoder: Box<dyn VideoDecoder>,
     shared: &VideoPipeline<R>,
     mut refresh: KeyFrameRequests,
@@ -540,9 +532,3 @@ fn decode_loop<R: DecoderFeedback>(
     }
     decoder
 }
-
-#[cfg(test)]
-mod alloc_tests;
-
-#[cfg(test)]
-mod tests;

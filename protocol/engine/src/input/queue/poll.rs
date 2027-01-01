@@ -9,8 +9,6 @@ use super::{
 use crate::input::event::Delivery;
 use crate::input::event::{InputEvent, motion_type, touch_event};
 
-#[cfg(test)]
-use crate::input::InputQueue;
 
 impl<T: InputTransport> Queue<T> {
     pub fn poll_into<S: InputEncoder<T>>(
@@ -444,7 +442,9 @@ impl<T: InputTransport> Queue<T> {
 
 /// Counts a packet that goes on the wire for Frame Warp: relative mouse motion and controller
 /// state, exactly as sent.
-pub(crate) fn note_sent(frame_warp: Option<&crate::frame_warp::FrameWarp>, event: &InputEvent) {
+#[doc(hidden)]
+#[inline]
+pub fn note_sent(frame_warp: Option<&crate::frame_warp::FrameWarp>, event: &InputEvent) {
     let Some(frame_warp) = frame_warp else { return };
     match *event {
         InputEvent::MouseMove { dx, dy } => frame_warp.note_mouse(dx, dy),
@@ -466,7 +466,8 @@ pub(crate) fn note_sent(frame_warp: Option<&crate::frame_warp::FrameWarp>, event
 
 /// Splits UTF-8 into code points by their lead bytes, stopping at an invalid one as the C
 /// does.
-pub(super) fn code_points(text: &[u8]) -> Vec<&[u8]> {
+#[doc(hidden)]
+pub fn code_points(text: &[u8]) -> Vec<&[u8]> {
     let mut points = Vec::new();
     let mut i = 0;
     while i < text.len() {
@@ -482,48 +483,4 @@ pub(super) fn code_points(text: &[u8]) -> Vec<&[u8]> {
         i += len;
     }
     points
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::input::packets::InputWire;
-    use super::*;
-    use crate::control::negotiation::HostCapabilities;
-    use crate::input::event::mouse_button;
-
-    #[test]
-    fn mouse_button_waits_behind_settling_text() {
-        let caps = HostCapabilities {
-            app_version: [7, 1, 431, -1],
-            ..Default::default()
-        };
-        let mut queue = InputQueue::new(&caps);
-        let t0 = Instant::now();
-        let mut out = Vec::new();
-        queue.drain(t0, false, &mut out);
-        out.clear();
-
-        // Queue text followed immediately by a left click.
-        queue.send_text("hi").unwrap();
-        queue.send_mouse_button(mouse_button::LEFT, true).unwrap();
-
-        // During TEXT_SETTLE, the click must NOT overtake the text.
-        let wake = queue.poll(t0, false, &mut out);
-        assert!(out.is_empty(), "click must wait behind settling text");
-        assert_eq!(wake, Some(t0 + TEXT_SETTLE));
-
-        // Once TEXT_SETTLE elapses, text emits strictly before the mouse click.
-        queue.poll(t0 + TEXT_SETTLE, false, &mut out);
-        assert_eq!(out.len(), 3);
-        assert_eq!(out[0].data, InputEvent::Text(b"h".to_vec()).encode(true));
-        assert_eq!(out[1].data, InputEvent::Text(b"i".to_vec()).encode(true));
-        assert_eq!(
-            out[2].data,
-            InputEvent::MouseButton {
-                button: mouse_button::LEFT,
-                down: true,
-            }
-            .encode(true)
-        );
-    }
 }

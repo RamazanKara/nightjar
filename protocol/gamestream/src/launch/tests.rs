@@ -289,7 +289,7 @@ fn headphone_surround_is_chosen_only_on_a_host_that_offers_it() {
     )
     .unwrap();
     let xml =
-        include_str!("../../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
     let host = ServerInfo::parse(xml, 47989).unwrap().capabilities;
     let offered = host.with_native(&native);
     for (on, value) in [(true, "on"), (false, "off")] {
@@ -378,7 +378,7 @@ fn a_picked_monitor_goes_only_to_a_host_that_offers_it_and_only_for_a_monitor_st
     )
     .unwrap();
     let xml =
-        include_str!("../../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml");
     let old = ServerInfo::parse(xml, 47989).unwrap().capabilities;
     let offered = old.with_native(&native);
     let picked = LaunchRequest {
@@ -1127,7 +1127,7 @@ fn a_paused_launch_never_falls_through_to_an_ordinary_launch() {
     )
     .unwrap();
     let xml =
-        include_str!("../../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml")
+        include_str!("../../../../app/src/test/resources/protocol/rubylight-30-serverinfo.xml")
             .replace(
                 "</root>",
                 "<QuickSuspendVersion>1</QuickSuspendVersion></root>",

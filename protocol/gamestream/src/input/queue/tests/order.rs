@@ -192,8 +192,7 @@ fn a_datagram_does_not_overtake_the_click_in_the_batch() {
     assert_eq!(datagram(20), None);
 
     // The position goes both ways, and its copy in the batch would undo a move sent beside it.
-    q.entries
-        .push_back(Entry::AbsoluteMouse((100, 50, 1920, 1080)), Instant::now());
+    q.queue_position((100, 50, 1920, 1080), Instant::now());
     q.send_mouse_move(7, 0).unwrap();
     assert_eq!(take(&mut q, Instant::now()), [at, moved(7)]);
     assert_eq!(datagram(500), Some(0));

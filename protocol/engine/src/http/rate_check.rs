@@ -138,7 +138,8 @@ impl<P> crate::http::Client<P> {
         (offer.kbps == plan.wanted_kbps).then_some((peer?, offer))
     }
 
-    pub(crate) fn take_auto_rate(&self, plan: Option<&AutoRate>, query: &mut String) -> bool {
+    #[doc(hidden)]
+    pub fn take_auto_rate(&self, plan: Option<&AutoRate>, query: &mut String) -> bool {
         use std::fmt::Write;
         let Some(pc) = self.server_certificate_der() else {
             return false;
@@ -176,7 +177,8 @@ impl<P> crate::http::Client<P> {
         true
     }
 
-    pub(crate) fn launch_check(&self, peer: SocketAddr, raw: &str, plan: &AutoRate) {
+    #[doc(hidden)]
+    pub fn launch_check(&self, peer: SocketAddr, raw: &str, plan: &AutoRate) {
         if raw.contains("<autoRateCheck>")
             && let Ok(root) = xml::parse(raw)
             && let Some(field) = root.find_text("autoRateCheck")
@@ -277,8 +279,9 @@ impl<P> crate::http::Client<P> {
 }
 
 /// Seed a completed page measurement without making wire snapshots depend on UDP timing.
-#[cfg(test)]
-pub(super) fn measured_for_test<P>(pc: &crate::http::Client<P>, plan: &AutoRate, ticket: &str) {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn measured_for_test<P>(pc: &crate::http::Client<P>, plan: &AutoRate, ticket: &str) {
     CHECKS.lock().unwrap().push(Entry {
         pc: pc.server_certificate_der().unwrap(),
         plan: plan.clone(),

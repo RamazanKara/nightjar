@@ -1,5 +1,7 @@
 //! Roaming settings, network hints and the results presented by the client.
 
+use super::net;
+use std::{io, net::SocketAddr};
 use std::fmt;
 use std::time::Duration;
 
@@ -149,4 +151,41 @@ impl fmt::Display for Rejections {
         }
         Ok(())
     }
+}
+
+impl NetworkChange {
+    /// Without roaming: the stream's sockets on `local`, the route toward the host now.
+    pub fn standing(local: SocketAddr, route: io::Result<SocketAddr>) -> Self {
+        match route {
+            Ok(route) if !stays_on(local, route) => Self::CannotContinue,
+            _ => Self::CarriesOn,
+        }
+    }
+}
+
+/// The same local address: the port, which a lookup or a socket picks anew, and the IPv6 flow
+/// label do not count; the IPv6 scope (the interface of a link-local address) does.
+#[doc(hidden)]
+pub fn same_address(a: SocketAddr, b: SocketAddr) -> bool {
+    match (a, b) {
+        (SocketAddr::V6(a), SocketAddr::V6(b)) => a.ip() == b.ip() && a.scope_id() == b.scope_id(),
+        _ => a.ip() == b.ip(),
+    }
+}
+
+/// Whether the sockets bound to `local` still carry the stream though the route toward the
+/// host now leaves from `route`: the same address, or an IPv6 address the interface rotated
+/// (a privacy address in the same /64) while `local` is still assigned. Moving would be a
+/// spurious roam: the network did not change.
+#[doc(hidden)]
+pub fn stays_on(local: SocketAddr, route: SocketAddr) -> bool {
+    if same_address(local, route) {
+        return true;
+    }
+    let (SocketAddr::V6(old), SocketAddr::V6(new)) = (local, route) else {
+        return false;
+    };
+    old.scope_id() == new.scope_id()
+        && old.ip().segments()[..4] == new.ip().segments()[..4]
+        && std::net::UdpSocket::bind(net::with_port(local, 0)).is_ok()
 }

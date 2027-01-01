@@ -25,7 +25,7 @@ struct Fixture {
 
 fn load(name: &str) -> Fixture {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
+        .join("../client/tests/fixtures")
         .join(format!("slice-delivery-{name}.bin"));
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut at = 0;

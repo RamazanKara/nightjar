@@ -1,5 +1,7 @@
 //! Unit tests for session configuration, startup helpers, termination gating and stages.
 
+use std::{sync::{Mutex, atomic::AtomicBool}, time::Instant};
+use crate::video::Frame;
 use std::sync::atomic::AtomicUsize;
 
 use super::shared::first_outcome;
@@ -209,7 +211,7 @@ fn a_microphone_socket_that_does_not_open_is_warned_about() {
     let _sockets = [open(StreamLocation::Local), open(StreamLocation::Remote)];
     #[cfg(any(target_os = "linux", target_os = "android"))]
     assert_eq!(
-        _sockets.map(|s| priority::tests::read_option(&s, libc::IPPROTO_IP, libc::IP_TOS)),
+        _sockets.map(|s| priority::socket_tests::read_option(&s, libc::IPPROTO_IP, libc::IP_TOS)),
         [priority::AUDIO_TOS, 0],
         "marked at home only"
     );

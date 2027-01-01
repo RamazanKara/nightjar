@@ -3,7 +3,8 @@ use super::*;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 
 /// A plain-TCP host that hands its one connection to `serve`, which returns what it got.
-pub(crate) fn host<T: Send + 'static>(
+#[doc(hidden)]
+pub fn host<T: Send + 'static>(
     serve: impl FnOnce(std::net::TcpStream) -> T + Send + 'static,
 ) -> (u16, std::thread::JoinHandle<T>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -20,7 +21,8 @@ pub(crate) fn host<T: Send + 'static>(
     )
 }
 
-pub(crate) fn read_head_only(socket: &mut impl Read) -> String {
+#[doc(hidden)]
+pub fn read_head_only(socket: &mut impl Read) -> String {
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         let mut byte = [0];
@@ -31,7 +33,8 @@ pub(crate) fn read_head_only(socket: &mut impl Read) -> String {
 }
 
 /// A TLS host with the test identity's certificate, and the client config that pins it.
-pub(crate) fn tls_host<T: Send + 'static>(
+#[doc(hidden)]
+pub fn tls_host<T: Send + 'static>(
     serve: impl FnOnce(StreamOwned<rustls::ServerConnection, std::net::TcpStream>) -> T + Send + 'static,
 ) -> (u16, Arc<ClientConfig>, std::thread::JoinHandle<T>) {
     let identity = crate::http::identity::tests::fixture();

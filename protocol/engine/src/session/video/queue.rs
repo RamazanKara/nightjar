@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Bounded decode-unit queue, early-chunk staging in contiguous batches, backlog skipping rule
 //! and lock-free frame return queue for the video pipeline.
 //!
@@ -16,7 +17,7 @@ use crate::video::Frame;
 pub const DECODE_UNIT_QUEUE_BOUND: usize = 15;
 
 /// Extra time allowed for an overfull initial reference chain.
-pub(super) const OPENING_CATCH_UP: std::time::Duration = std::time::Duration::from_millis(450);
+pub const OPENING_CATCH_UP: std::time::Duration = std::time::Duration::from_millis(450);
 
 /// The decode-unit queue's bound for [`SessionConfig::decode_queue_bound`]: 0 (unset) and
 /// anything above [`DECODE_UNIT_QUEUE_BOUND`] keep that bound, which the frame pool is sized for.
@@ -33,20 +34,20 @@ pub fn decode_queue_bound(setting: usize) -> usize {
 /// Early chunks queued at most: a frame is at most 4092 packets, so this holds a few frames
 /// when the decoder falls behind. A chunk over the bound is dropped, which the decoder finds
 /// from the frame (see [`super::super::VideoDecoder::chunk`]).
-pub(super) const CHUNK_QUEUE_BOUND: usize = 16384;
+pub const CHUNK_QUEUE_BOUND: usize = 16384;
 
 /// Chunk batches the decoder thread collects before it hands them back to the queue.
-pub(super) const RETURN_BATCH: usize = 32;
+pub const RETURN_BATCH: usize = 32;
 
 /// Early-chunk batches one [`FrameQueue::wait_batch`] takes under one lock. Every batch is one
 /// receive call's chunks (a frame's completing datagram ends it), so this is many datagrams'
 /// worth of chunks handed to the decoder per lock section.
-pub(super) const POP_BATCH: usize = RETURN_BATCH;
+pub const POP_BATCH: usize = RETURN_BATCH;
 
 /// Chunk batches the decoder thread's returned list holds at once: a wait can leave it one shy
 /// of [`RETURN_BATCH`], and the next wait adds a full [`POP_BATCH`] run before the queue gets
 /// them back, so reserving this high-water mark keeps returning them from reallocating.
-pub(super) const RETURNED_CAPACITY: usize = RETURN_BATCH + POP_BATCH - 1;
+pub const RETURNED_CAPACITY: usize = RETURN_BATCH + POP_BATCH - 1;
 
 /// Spare (empty) chunk batches a [`StagedChunks`] keeps from the queue's for the next receive
 /// call: the frames a full decode queue can hold, plus the one being filled, so a call never
@@ -54,7 +55,7 @@ pub(super) const RETURNED_CAPACITY: usize = RETURN_BATCH + POP_BATCH - 1;
 const STAGED_SPARES: usize = DECODE_UNIT_QUEUE_BOUND + 2;
 
 /// Upper bound on empty chunk batches retained in [`QueueState::spare`] for reuse.
-pub(super) const MAX_SPARE_BATCHES: usize = STAGED_SPARES * 2;
+pub const MAX_SPARE_BATCHES: usize = STAGED_SPARES * 2;
 
 /// One early chunk in a [`ChunkBatch`]: where its payload sits in the batch's bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,7 +183,7 @@ impl ChunkBatch {
     }
 
     /// Fills `out` with the descriptors starting at `start`, returning how many it wrote.
-    pub(crate) fn fill_slices<'a>(&'a self, start: usize, out: &mut [VideoChunk<'a>]) -> usize {
+    pub fn fill_slices<'a>(&'a self, start: usize, out: &mut [VideoChunk<'a>]) -> usize {
         let mut count = 0;
         for (slot, chunk) in out.iter_mut().zip(self.chunks().skip(start)) {
             *slot = chunk;
@@ -198,13 +199,13 @@ impl ChunkBatch {
     }
 
     /// The batch's buffer capacity, for the buffer-reuse tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn buffer_capacity(&self) -> usize {
         self.bytes.capacity()
     }
 
     /// A batch whose buffer is already `capacity` bytes, for the buffer-reuse tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_buffer(capacity: usize) -> Self {
         Self {
             bytes: Vec::with_capacity(capacity),
@@ -214,7 +215,7 @@ impl ChunkBatch {
 }
 
 /// What the decoder thread takes from the queue, in the order the receiver produced it.
-pub(super) enum Item {
+pub enum Item {
     Frame(Frame),
     /// Consecutive early chunks of one receive call, in arrival order.
     Chunks(ChunkBatch),
@@ -237,13 +238,13 @@ pub enum Waited {
 }
 
 #[derive(Default)]
-pub(super) struct QueueState {
-    pub(super) items: VecDeque<Item>,
+pub struct QueueState {
+    pub items: VecDeque<Item>,
     /// Frames among `items`, which the bound counts.
-    pub(super) frames: usize,
-    pub(super) chunks: usize,
+    pub frames: usize,
+    pub chunks: usize,
     /// Empty chunk batches handed back by the decoder thread.
-    pub(super) spare: Vec<ChunkBatch>,
+    pub spare: Vec<ChunkBatch>,
     shutdown: bool,
     /// Until the decoder starts draining: hold whole compressed pictures, not
     /// individual datagrams. Never reserve this memory on a clean start.
@@ -265,8 +266,8 @@ impl QueueState {
     }
 
     /// The last queued chunk, for the tests that check the bound and the order.
-    #[cfg(test)]
-    pub(super) fn last_chunk(&self) -> Option<VideoChunk<'_>> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn last_chunk(&self) -> Option<VideoChunk<'_>> {
         match self.items.back() {
             Some(Item::Chunks(batch)) => batch.get(batch.len().saturating_sub(1)),
             _ => None,
@@ -288,9 +289,9 @@ impl QueueState {
 #[derive(Default)]
 pub struct StagedChunks {
     /// The batch being filled by this receive call.
-    pub(super) batch: ChunkBatch,
+    pub batch: ChunkBatch,
     /// Empty batches taken from the queue's spares for the next chunks.
-    pub(super) spare: Vec<ChunkBatch>,
+    pub spare: Vec<ChunkBatch>,
     /// The queue's flush count when the chunks were last checked against it: a flush drops the
     /// chunks staged before it, as it drops the queued ones.
     flushes: u64,
@@ -301,7 +302,8 @@ impl StagedChunks {
     /// since. The flush count is read without the queue's lock: the receive thread stages under
     /// the receiver's lock, which every flush also runs under, so it has seen every flush before
     /// this one.
-    pub(super) fn stage(&mut self, queue: &FrameQueue, first: bool, flags: u32, payload: &[u8]) {
+    #[inline]
+    pub fn stage(&mut self, queue: &FrameQueue, first: bool, flags: u32, payload: &[u8]) {
         let flushes = queue.flushes.load(Ordering::Relaxed);
         if flushes != self.flushes {
             self.discard();
@@ -315,15 +317,15 @@ impl StagedChunks {
         self.batch.reset();
     }
 
-    #[cfg(test)]
-    pub(super) fn len(&self) -> usize {
-        self.batch.len()
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn is_empty(&self) -> bool {
+        self.batch.is_empty()
     }
 }
 
 /// The bounded decode-unit queue between the receive and decoder threads.
 pub struct FrameQueue {
-    pub(super) state: Mutex<QueueState>,
+    pub state: Mutex<QueueState>,
     ready: Condvar,
     /// Mirror of `state.frames`, updated under `state` so [`Self::len`] is lock-free.
     len: AtomicUsize,
@@ -336,8 +338,8 @@ pub struct FrameQueue {
     /// and asks for a key frame.
     bound: usize,
     /// Wakeups of the decoder thread.
-    #[cfg(test)]
-    pub(super) wakes: AtomicU64,
+    #[cfg(any(test, feature = "test-support"))]
+    pub wakes: AtomicU64,
 }
 
 impl Default for FrameQueue {
@@ -348,7 +350,7 @@ impl Default for FrameQueue {
 
 /// Leave room for the largest legal IDR (4092 x 8192, or PyroWave's
 /// 32 MiB), even with a one-frame playback queue. Bound small frames too.
-pub(super) fn opening_size(frames: usize, bytes: usize, next: usize) -> Option<usize> {
+pub fn opening_size(frames: usize, bytes: usize, next: usize) -> Option<usize> {
     bytes
         .checked_add(next)
         .filter(|total| frames < 256 && *total <= 64 * 1024 * 1024)
@@ -364,20 +366,20 @@ impl FrameQueue {
             flushes: AtomicU64::new(0),
             cancel_generation: AtomicU64::new(0),
             bound: decode_queue_bound(bound),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             wakes: AtomicU64::new(0),
         }
     }
 
-    pub(crate) fn opening(&self) {
+    pub fn opening(&self) {
         lock(&self.state).opening = Some(0);
     }
 
-    pub(super) fn started(&self) {
+    pub fn started(&self) {
         self.started_at(Instant::now());
     }
 
-    pub(super) fn started_at(&self, now: Instant) {
+    pub fn started_at(&self, now: Instant) {
         let mut state = lock(&self.state);
         if state.frames < self.bound {
             state.opening = None;
@@ -388,7 +390,7 @@ impl FrameQueue {
 
     /// The next complete key frame can replace the queued reference chain
     /// without losing the first picture or asking the host for another IDR.
-    pub(super) fn catching_up(&self) -> bool {
+    pub fn catching_up(&self) -> bool {
         let state = lock(&self.state);
         state.opening.is_some() && state.drain_by.is_some() && state.frames >= self.bound
     }
@@ -421,7 +423,7 @@ impl FrameQueue {
     }
 
     fn wake(&self) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         self.wakes.fetch_add(1, Ordering::Relaxed);
         self.ready.notify_one();
     }
@@ -570,14 +572,14 @@ impl FrameQueue {
 
     /// Drops every queued frame and chunk, returning the frames. The queue keeps its
     /// capacity, and the chunk buffers go back to the spares.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn flush(&self) -> Vec<Frame> {
         self.flush_staged(None)
     }
 
     /// [`flush`](Self::flush) that drops the chunks `staged` holds too: the flush comes after
     /// them in the receiver's order.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn flush_staged(&self, staged: Option<&mut StagedChunks>) -> Vec<Frame> {
         let mut frames = Vec::new();
         self.flush_staged_into(staged, |frame| frames.push(frame));
@@ -627,7 +629,7 @@ impl FrameQueue {
 
     /// [`wait_batch`](Self::wait_batch) with a run of one chunk batch: one item at a time, for
     /// the tests that compare single pops with a batched drain.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn wait_one(
         &self,
         returned: &mut Vec<ChunkBatch>,
@@ -722,6 +724,10 @@ impl FrameQueue {
         state.frames
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn len(&self) -> usize {
         self.len.load(Ordering::Relaxed)
     }
@@ -747,11 +753,11 @@ impl FrameQueue {
 /// which a decoder that keeps up works off within a frame; two mean every frame after it would
 /// be shown at least two frame intervals late, and with a decoder slower than the stream the
 /// queue would only grow until it overflows.
-pub(super) const SKIP_BACKLOG: usize = 2;
+pub const SKIP_BACKLOG: usize = 2;
 /// For this long after a skip a single newer frame is enough for the next one. A decoder a
 /// little slower than the stream then drops one frame at a time as each falls due, instead of
 /// two in a row each time the backlog reaches [`SKIP_BACKLOG`] again.
-pub(super) const SKIP_HOLD_US: u64 = 1_000_000;
+pub const SKIP_HOLD_US: u64 = 1_000_000;
 
 /// Which frames of a decoder whose frames decode on their own ([`super::super::VideoDecoder::intra_only`])
 /// give way to a newer one already queued, so that the decoder falling behind costs frames and
@@ -759,7 +765,7 @@ pub(super) const SKIP_HOLD_US: u64 = 1_000_000;
 /// [`DECODE_UNIT_QUEUE_BOUND`] decodes, until the queue overflows and is flushed. A decoder that
 /// keeps up never has two newer frames queued, and nothing changes for it.
 #[derive(Default)]
-pub(super) struct Backlog {
+pub struct Backlog {
     /// When the last frame was skipped (session clock, us).
     skipped_us: Option<u64>,
 }
@@ -771,7 +777,7 @@ impl Backlog {
     }
 
     /// Whether the frame just taken, with `behind` newer frames queued, is skipped.
-    pub(super) fn skips(&mut self, behind: usize, now_us: u64) -> bool {
+    pub fn skips(&mut self, behind: usize, now_us: u64) -> bool {
         let skip = behind >= SKIP_BACKLOG || (behind >= 1 && self.held(now_us));
         if skip {
             self.skipped_us = Some(now_us);
@@ -782,7 +788,7 @@ impl Backlog {
     /// Whether a chunk taken with `behind` frames queued after it is of no use: the first of
     /// those frames is its own (or a later one, when its own was lost), and that one will be
     /// skipped when it is taken with the rest still behind it.
-    pub(super) fn skips_chunk(&self, behind: usize, now_us: u64) -> bool {
+    pub fn skips_chunk(&self, behind: usize, now_us: u64) -> bool {
         behind > SKIP_BACKLOG || (behind >= 2 && self.held(now_us))
     }
 }
@@ -795,23 +801,26 @@ const RETURNED_FRAMES: usize = DECODE_UNIT_QUEUE_BOUND + 1;
 /// decoder hands each over under this list's own lock, so it never waits for the receiver's
 /// lock (FEC recovery, frame assembly); the receive thread recycles them at the start of its
 /// next lock section, before any frame of that section needs storage.
-pub(crate) struct FrameReturns {
+pub struct FrameReturns {
     /// Allocated once, at [`RETURNED_FRAMES`]; a frame past it is freed instead.
-    pub(super) frames: Mutex<Vec<Frame>>,
+    pub frames: Mutex<Vec<Frame>>,
     /// Set after a frame is handed over, so a lock section with nothing to take skips the lock.
-    pub(super) pending: AtomicBool,
+    pub pending: AtomicBool,
 }
 
-impl FrameReturns {
-    pub(super) fn new() -> Self {
+impl Default for FrameReturns {
+    fn default() -> Self {
         Self {
             frames: Mutex::new(Vec::with_capacity(RETURNED_FRAMES)),
             pending: AtomicBool::new(false),
         }
     }
 
+}
+
+impl FrameReturns {
     /// Hands a frame back from the decoder thread.
-    pub(super) fn give(&self, frame: Frame) {
+    pub fn give(&self, frame: Frame) {
         let mut frames = lock(&self.frames);
         // Only frames in flight come back, so the list never reaches its bound in practice; a
         // frame past it would be freed by the full pool too.
@@ -827,7 +836,8 @@ impl FrameReturns {
     }
 
     /// Recycles the returned frames into the receiver, under its lock.
-    pub(crate) fn take_into(&self, receiver: &mut impl super::DecoderFeedback) {
+    #[inline]
+    pub fn take_into(&self, receiver: &mut impl super::DecoderFeedback) {
         if !self.pending.load(Ordering::Acquire) || !self.pending.swap(false, Ordering::Acquire) {
             return;
         }

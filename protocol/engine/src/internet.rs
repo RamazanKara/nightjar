@@ -90,16 +90,17 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::Acquire)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 static TEST_ENABLED_LOCK: Mutex<()> = Mutex::new(());
 
-#[cfg(test)]
-pub(crate) struct TestEnabledGuard {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub struct TestEnabledGuard {
     prev: bool,
     _lock: std::sync::MutexGuard<'static, ()>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Drop for TestEnabledGuard {
     fn drop(&mut self) {
         set_enabled(self.prev);
@@ -107,8 +108,9 @@ impl Drop for TestEnabledGuard {
 }
 
 /// Serializes tests that toggle the global [`ENABLED`] flag and restores the prior state on drop.
-#[cfg(test)]
-pub(crate) fn test_lock_enabled(on: bool) -> TestEnabledGuard {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn test_lock_enabled(on: bool) -> TestEnabledGuard {
     let lock = TEST_ENABLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let prev = enabled();
     set_enabled(on);
@@ -388,7 +390,8 @@ pub fn is_tunnel(address: IpAddr) -> bool {
 /// Detaches `host_id`'s tunnel from the registry without blocking on teardown, so callers
 /// holding manager locks can remove the old tunnel atomically and stop it via [`stop_taken`]
 /// after releasing locks without racing a newly inserted tunnel.
-pub(crate) fn take(host_id: &str) -> Option<ClientTunnel> {
+#[doc(hidden)]
+pub fn take(host_id: &str) -> Option<ClientTunnel> {
     TUNNELS.lock().unwrap().remove(host_id).map(|e| e.tunnel)
 }
 
@@ -420,7 +423,8 @@ fn cancel_attempt(host_id: &str, matches: impl FnOnce(&Entry) -> bool) {
 }
 
 /// Stops a tunnel previously detached via [`take`]. Call with no manager locks held.
-pub(crate) fn stop_taken(tunnel: Option<ClientTunnel>) {
+#[doc(hidden)]
+pub fn stop_taken(tunnel: Option<ClientTunnel>) {
     if let Some(tunnel) = tunnel {
         tunnel.stop();
     }
@@ -484,7 +488,8 @@ pub fn path_for_host(
 
 /// The attempt ends on the worker, before its result is queued. A stale
 /// completion therefore cannot replace or stop a newer device tunnel.
-pub(crate) fn with_invite_slot<T>(device: &str, redeem: impl FnOnce(&str) -> T) -> T {
+#[doc(hidden)]
+pub fn with_invite_slot<T>(device: &str, redeem: impl FnOnce(&str) -> T) -> T {
     let local = |name: &str| {
         rubylight_traverse::tunnel::bindable_loopback(ClientConfig::loopback_for(name))
     };
@@ -635,7 +640,8 @@ pub fn path_failure(words: &str) -> PathFailure {
 
 /// A manually addressed peer has already answered over pinned HTTPS.
 /// Its selected membership is sufficient, without a public rendezvous.
-pub(crate) fn tailscale_stream(
+#[doc(hidden)]
+pub fn tailscale_stream(
     host_id: &str,
     mut reply: InternetPlay,
     peer: &Destination,
@@ -711,144 +717,6 @@ fn punch_with(
             Err("cancelled".into())
         }
         Err(reason) => Err(unreachable(reply, tried, Some(reason))),
-    }
-}
-
-/// One JSON request in, one JSON answer out, for Android's `com.limelight.computers.InternetPlay`
-/// (desktop calls the functions above directly). The answer is `{"ok": ...}` or
-/// `{"error": words}`. Requests, by `op`:
-///
-/// - `enable` `{on}`: the device's setting.
-/// - `addresses` `{reply}`: the internet addresses to poll after the local ones, in order:
-///   `{"ipv6": [..], "mapped": ip|null, "port": http}`.
-/// - `connect` `{host, reply, tried: {lan, ipv6, mapped}}`: blocks up to [`PUNCH_WAIT`];
-///   `{"address", "port"}` of the tunnel's loopback end, or the error for every path.
-/// - `unreachable` `{reply, tried}`: the error for every path without punching.
-/// - `path` `{address, lan: [..], reply|null}`: `"lan"`, `"ipv6"`, `"mapped"` or `"punched"`.
-/// - `stop` `{host}`, `stopAll`.
-/// - `invite` `{link, now}`: what the confirmation shows ([`crate::invite::summary`]).
-/// - `redeem` `{link, uniqueId, certificate, key, name, now}`: blocks while the PC is reached and
-///   pairs; `{uniqueId, name, address, port, httpsPort, path, certificate, reply}`.
-pub mod json {
-    use super::*;
-    use serde_json::{Value, json};
-
-    fn reply(request: &Value) -> Result<InternetPlay, String> {
-        let text = request
-            .get("reply")
-            .and_then(Value::as_str)
-            .ok_or("no reply")?;
-        InternetPlay::parse(text).map_err(|e| e.to_string())
-    }
-
-    fn tried(request: &Value) -> Tried {
-        let flag = |name: &str| request["tried"][name].as_bool().unwrap_or(false);
-        Tried {
-            lan: flag("lan"),
-            ipv6: flag("ipv6"),
-            mapped: flag("mapped"),
-        }
-    }
-
-    fn answer(request: &Value) -> Result<Value, String> {
-        let text = |name: &str| request.get(name).and_then(Value::as_str);
-        match text("op").ok_or("no op")? {
-            "enable" => {
-                set_enabled(request["on"].as_bool().ok_or("no on")?);
-                Ok(Value::Null)
-            }
-            "addresses" => {
-                let reply = reply(request)?;
-                let mapped = reply.external_ipv4.filter(|_| reply.mapped_ports);
-                Ok(json!({
-                    "ipv6": reply.ipv6.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                    "mapped": mapped.map(|ip| ip.to_string()),
-                    "port": reply.ports.http,
-                }))
-            }
-            "connect" => {
-                let reply = reply(request)?;
-                let host = text("host").ok_or("no host")?;
-                let at = punch(host, &reply, tried(request))?;
-                Ok(json!({"address": at.ip().to_string(), "port": at.port()}))
-            }
-            "unreachable" => Ok(Value::String(unreachable(
-                &reply(request)?,
-                tried(request),
-                None,
-            ))),
-            "path" => {
-                let address: IpAddr = text("address")
-                    .and_then(|a| a.parse().ok())
-                    .ok_or("no address")?;
-                let lan: Vec<IpAddr> = request["lan"]
-                    .as_array()
-                    .map(|list| {
-                        list.iter()
-                            .filter_map(|a| a.as_str()?.parse().ok())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let reply = reply(request).ok();
-                Ok(Value::String(
-                    path_for_host(text("host"), address, &lan, reply.as_ref())
-                        .key()
-                        .into(),
-                ))
-            }
-            "stop" => {
-                stop(text("host").ok_or("no host")?);
-                Ok(Value::Null)
-            }
-            "stopAll" => {
-                stop_all();
-                Ok(Value::Null)
-            }
-            "invite" => {
-                let link = crate::invite::parse(text("link").ok_or("no link")?)?;
-                Ok(crate::invite::summary(
-                    &link,
-                    request["now"].as_u64().unwrap_or(0),
-                ))
-            }
-            "redeem" => {
-                let link = crate::invite::parse(text("link").ok_or("no link")?)?;
-                let identity = crate::http::ClientIdentity::from_pem(
-                    text("uniqueId").ok_or("no uniqueId")?,
-                    text("certificate").ok_or("no certificate")?,
-                    text("key").ok_or("no key")?,
-                )
-                .map_err(|e| e.to_string())?;
-                let redeemed = crate::invite::redeem(
-                    &link,
-                    std::sync::Arc::new(identity),
-                    text("name").unwrap_or("Nightjar"),
-                    request["now"].as_u64().unwrap_or(0),
-                )?;
-                Ok(json!({
-                    "uniqueId": redeemed.unique_id,
-                    "name": redeemed.name,
-                    "address": redeemed.address.ip().to_string(),
-                    "port": redeemed.address.port(),
-                    "httpsPort": redeemed.https_port,
-                    "path": redeemed.path.key(),
-                    "certificate": redeemed.server_certificate_pem,
-                    "reply": redeemed.reply,
-                }))
-            }
-            other => Err(format!("unknown op {other}")),
-        }
-    }
-
-    pub fn call(request: &str) -> String {
-        let answer = serde_json::from_str::<Value>(request)
-            .map_err(|_| "the request is not JSON".to_owned())
-            .and_then(|request| answer(&request));
-        match answer {
-            Ok(value) => json!({ "ok": value }),
-            Err(error) => json!({ "error": error }),
-        }
-        .to_string()
     }
 }
 
@@ -964,37 +832,6 @@ mod tests {
         assert!(
             error.contains("connect once on the PC's network"),
             "{error}"
-        );
-    }
-
-    #[test]
-    fn the_json_calls_answer_addresses_paths_and_refusals() {
-        let request = |value: serde_json::Value| -> serde_json::Value {
-            serde_json::from_str(&json::call(&value.to_string())).unwrap()
-        };
-        let addresses = request(serde_json::json!({"op": "addresses", "reply": REPLY}));
-        assert_eq!(addresses["ok"]["ipv6"][0], "2001:db8::5");
-        assert_eq!(addresses["ok"]["mapped"], "203.0.113.5");
-        assert_eq!(addresses["ok"]["port"], 47989);
-        let path = request(serde_json::json!({
-            "op": "path", "address": "2001:db8::5", "lan": ["192.168.1.10"], "reply": REPLY
-        }));
-        assert_eq!(path["ok"], "ipv6");
-        let lan = request(serde_json::json!({
-            "op": "path", "address": "192.168.1.10", "lan": ["192.168.1.10"], "reply": null
-        }));
-        assert_eq!(lan["ok"], "lan");
-        // No secret: connect refuses at once with the words for every path, and punches nothing.
-        let refused = request(serde_json::json!({
-            "op": "connect", "host": "h", "reply": REPLY, "tried": {"lan": true, "ipv6": true, "mapped": true}
-        }));
-        let words = refused["error"].as_str().unwrap();
-        assert!(words.starts_with("The PC could not be reached."), "{words}");
-        assert!(words.contains("a forwarded port: no answer"), "{words}");
-        assert!(request(serde_json::json!({"op": "nope"}))["error"].is_string());
-        assert!(
-            serde_json::from_str::<serde_json::Value>(&json::call("not json")).unwrap()["error"]
-                .is_string()
         );
     }
 

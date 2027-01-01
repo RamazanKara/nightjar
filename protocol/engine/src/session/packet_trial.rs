@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Stream Doctor's packet trial belongs to one PC on one network. Only a successful
 //! comparison goes to disk. A pending test lives for one reconnect in this process.
 use crate::hosts::io::{GuardedJsonFile, dir_lock};
@@ -64,7 +65,7 @@ pub struct PacketWrite {
     generation: u64,
 }
 
-pub(crate) struct Trial {
+pub struct Trial {
     generation: u64,
     file: GuardedJsonFile,
     key: Key,
@@ -72,16 +73,16 @@ pub(crate) struct Trial {
     limit: Option<LinkNotice>,
     start: Option<u64>,
     last: Option<(u64, VideoStats)>,
-    pub(crate) window: Window,
-    pub(crate) before: Option<Evidence>,
-    pub(crate) status: Option<Status>,
+    pub window: Window,
+    pub before: Option<Evidence>,
+    pub status: Option<Status>,
     offered: bool,
-    pub(crate) rollback: bool,
+    pub rollback: bool,
     moved: Arc<AtomicBool>,
 }
 
 impl Trial {
-    pub(crate) fn start(path: PacketPath, size: &mut i32) -> Option<Self> {
+    pub fn start(path: PacketPath, size: &mut i32) -> Option<Self> {
         if path.host.is_empty() || *size != 1392 || path.network.is_empty() {
             return None;
         }
@@ -121,11 +122,11 @@ impl Trial {
         })
     }
 
-    pub(crate) fn note_rate(&mut self, notice: LinkNotice) {
+    pub fn note_rate(&mut self, notice: LinkNotice) {
         self.limit = notice.limited().then_some(notice);
     }
 
-    pub(crate) fn write(&self, keep: bool) -> PacketWrite {
+    pub fn write(&self, keep: bool) -> PacketWrite {
         PacketWrite {
             file: self.file.clone(),
             key: self.key.clone(),
@@ -228,7 +229,7 @@ impl Trial {
 }
 
 impl super::shared::Shared {
-    pub(crate) fn packet_route_changed(&self) {
+    pub fn packet_route_changed(&self) {
         if let Some(t) = self.packet_trial.lock().unwrap().as_mut() {
             if t.moved.swap(true, Ordering::AcqRel) {
                 return;
@@ -283,7 +284,7 @@ impl super::shared::Shared {
         true
     }
 
-    pub(crate) fn packet_sample(
+    pub fn packet_sample(
         &self,
         generation: Option<u64>,
         stats: VideoStats,
@@ -373,13 +374,13 @@ impl super::shared::Shared {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "test-support"))]
+pub mod tests {
     use super::*;
-    pub(crate) fn path(dir: &Path, pc: &str, network: &str) -> PacketPath {
+    pub fn path(dir: &Path, pc: &str, network: &str) -> PacketPath {
         PacketPath::new(dir, pc, network.into(), 100)
     }
-    pub(crate) fn play(trial: &mut Trial, loss: bool, kbps: u32) -> bool {
+    pub fn play(trial: &mut Trial, loss: bool, kbps: u32) -> bool {
         let mut stats = VideoStats::default();
         for sec in 0..=15 {
             let lost = if loss && matches!(sec, 4 | 11) { 12 } else { 0 };

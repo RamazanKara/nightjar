@@ -7,7 +7,8 @@ use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature;
 
-pub(crate) fn random<const N: usize>() -> [u8; N] {
+#[doc(hidden)]
+pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     SystemRandom::new()
         .fill(&mut bytes)
@@ -16,7 +17,8 @@ pub(crate) fn random<const N: usize>() -> [u8; N] {
 }
 
 /// Encrypts or decrypts block by block; the input is zero-padded to whole blocks.
-pub(crate) fn aes_ecb(key: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
+#[doc(hidden)]
+pub fn aes_ecb(key: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
     let cipher = aes::Aes128::new(key.into());
     let mut out = data.to_vec();
     out.resize(data.len().div_ceil(16) * 16, 0);
@@ -31,14 +33,16 @@ pub(crate) fn aes_ecb(key: &[u8; 16], data: &[u8], encrypt: bool) -> Vec<u8> {
     out
 }
 
-pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
+#[doc(hidden)]
+pub fn sha256(data: &[u8]) -> Vec<u8> {
     ring::digest::digest(&ring::digest::SHA256, data)
         .as_ref()
         .to_vec()
 }
 
 /// RSA PKCS#1 v1.5 with SHA-256 using a PKCS#8 private key.
-pub(crate) fn sign(pkcs8: &[u8], data: &[u8]) -> Result<Vec<u8>, Error> {
+#[doc(hidden)]
+pub fn sign(pkcs8: &[u8], data: &[u8]) -> Result<Vec<u8>, Error> {
     let key = signature::RsaKeyPair::from_pkcs8(pkcs8)
         .map_err(|e| Error::InvalidIdentity(format!("unusable RSA private key: {e}")))?;
     let mut out = vec![0; key.public().modulus_len()];
@@ -98,7 +102,8 @@ fn verification_algorithm(
 
 /// Verifies a certificate's X.509 self-signature over its raw `TBSCertificate` bytes and validates
 /// its public key parameters (including RSA `e == 65537`).
-pub(crate) fn verify_self_signature(certificate: &CertificateParts) -> Result<bool, Error> {
+#[doc(hidden)]
+pub fn verify_self_signature(certificate: &CertificateParts) -> Result<bool, Error> {
     let algorithm = verification_algorithm(certificate, Some(&certificate.signature_algorithm))?;
     Ok(
         signature::UnparsedPublicKey::new(algorithm, &certificate.public_key)
@@ -108,7 +113,8 @@ pub(crate) fn verify_self_signature(certificate: &CertificateParts) -> Result<bo
 }
 
 /// Verifies a SHA-256 signature made by the certificate's key (RSA PKCS#1 v1.5 or ECDSA).
-pub(crate) fn verify(
+#[doc(hidden)]
+pub fn verify(
     certificate: &CertificateParts,
     data: &[u8],
     sig: &[u8],

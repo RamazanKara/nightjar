@@ -163,7 +163,8 @@ impl<P> crate::http::Client<P> {
         }
     }
 
-    pub(super) fn time_path(&self, bytes: usize, longest: Duration) -> Result<f64, Untested> {
+    #[doc(hidden)]
+    pub fn time_path(&self, bytes: usize, longest: Duration) -> Result<f64, Untested> {
         let mut steady = Steady::default();
         let (mut began, mut first) = (false, None);
         let ended = self.download_probe(bytes, longest, &mut began, &mut |chunk| {

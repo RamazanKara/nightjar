@@ -20,7 +20,8 @@ pub const MAX_SHARDS: usize = 255;
 /// Most erasures a decode solves for: no more than either the data or the parity shards.
 const MAX_ERASURES: usize = MAX_SHARDS / 2;
 
-pub use crate::gamestream::fec::AUDIO_PARITY_MATRIX;
+mod negotiation;
+pub use negotiation::AUDIO_PARITY_MATRIX;
 
 /// The GF(2^16) Leopard-RS code of a stream that negotiated it, past this code's 255 shards a
 /// block and four blocks a frame.

@@ -13,13 +13,16 @@ pub const COLORSPACE_REC_601: u8 = crate::stream_settings::COLORSPACE_REC_601 as
 pub const COLORSPACE_REC_709: u8 = crate::stream_settings::COLORSPACE_REC_709 as u8;
 pub const COLORSPACE_REC_2020: u8 = crate::stream_settings::COLORSPACE_REC_2020 as u8;
 
-pub(crate) fn is_before32(x: u32, y: u32) -> bool {
+#[doc(hidden)]
+#[inline]
+pub fn is_before32(x: u32, y: u32) -> bool {
     x.wrapping_sub(y) > 0x7FFF_FFFF
 }
 
 /// Pictures just behind the current one are late packets and trailing parity, never a sign that
 /// the numbers went back. A stream only this far behind catches up by itself.
-pub(crate) const LATE_PICTURES: u32 = 8;
+#[doc(hidden)]
+pub const LATE_PICTURES: u32 = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FrameType {
@@ -74,12 +77,15 @@ pub struct Frame {
     pub capture_start_host_us: u64,
     pub hdr_active: bool,
     pub colorspace: u8,
-    pub(crate) data: FrameBytes,
-    pub(crate) buffers: Vec<FrameBuffer>,
+    #[doc(hidden)]
+    pub data: FrameBytes,
+    #[doc(hidden)]
+    pub buffers: Vec<FrameBuffer>,
 }
 
 impl Frame {
     /// All buffers back to back.
+    #[inline]
     pub fn data(&self) -> &[u8] {
         self.data.as_slice()
     }
@@ -88,15 +94,18 @@ impl Frame {
     /// (FFmpeg's reference-counted packets), with [`FRAME_PADDING`] zero bytes after them. Bytes
     /// still held when the frame is recycled are not reused: they are freed when the last holder
     /// lets go, and the pool makes up for them.
+    #[inline]
     pub fn shared_data(&self) -> FrameBytes {
         self.data.clone()
     }
 
+    #[inline]
     pub fn buffers(&self) -> &[FrameBuffer] {
         &self.buffers
     }
 
     /// Each buffer's type and bytes, in order.
+    #[inline]
     pub fn buffer_slices(&self) -> impl Iterator<Item = (BufferType, &[u8])> {
         let data = self.data.as_slice();
         self.buffers
@@ -134,18 +143,21 @@ impl From<Vec<u8>> for FrameBytes {
 impl FrameBytes {
     /// The unshared `storage`, with the padding written after its bytes. Storage that is shared
     /// after all (never the pool's) is copied rather than written.
-    pub(crate) fn seal(mut storage: Arc<Vec<u8>>) -> Self {
+    #[doc(hidden)]
+    pub fn seal(mut storage: Arc<Vec<u8>>) -> Self {
         let bytes = Arc::make_mut(&mut storage);
         bytes.reserve(FRAME_PADDING);
         bytes.spare_capacity_mut()[..FRAME_PADDING].fill(std::mem::MaybeUninit::new(0));
         Self(storage)
     }
 
+    #[inline]
     pub fn as_slice(&self) -> &[u8] {
         &self.0
     }
 
     /// The bytes and the [`FRAME_PADDING`] zero bytes after them.
+    #[inline]
     pub fn padded(&self) -> &[u8] {
         // SAFETY: `seal` reserved the padding past the length and initialised it, and the
         // vector is not written while this reference shares it.
@@ -153,6 +165,7 @@ impl FrameBytes {
     }
 
     /// Whether this is the only reference to the bytes.
+    #[inline]
     pub fn unshared(&self) -> bool {
         Arc::strong_count(&self.0) == 1
     }
@@ -174,7 +187,8 @@ impl FrameBytes {
 
     /// The storage, emptied, for the next frame; None while another holder still has the bytes
     /// (they are freed when it lets go).
-    pub(crate) fn reclaim(self) -> Option<Arc<Vec<u8>>> {
+    #[doc(hidden)]
+    pub fn reclaim(self) -> Option<Arc<Vec<u8>>> {
         let mut storage = self.0;
         Arc::get_mut(&mut storage)?.clear();
         Some(storage)

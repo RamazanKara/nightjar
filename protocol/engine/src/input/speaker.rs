@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Controller speaker ownership across disconnects and device changes.
 //!
 //! The owner of a binding follows Nonary's controller speaker rules (Nonary/moonlight-common-c and

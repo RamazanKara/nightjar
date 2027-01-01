@@ -119,7 +119,7 @@ fn a_receive_call_wakes_a_decoder_that_keeps_up_once_for_its_chunks() {
         |signals| signals.clear(),
     );
     assert_eq!(wakes(&shared.queue), 1);
-    assert_eq!(staged.len(), 0, "nothing waits past the call");
+    assert!(staged.is_empty(), "nothing waits past the call");
     let queued = drain(&shared.queue);
     assert_eq!(queued.len(), net::RECEIVE_BATCH, "{queued:?}");
     assert!(matches!(queued[0], Queued::Chunk { first: true, .. }));
@@ -198,7 +198,7 @@ fn receive_calls_queue_the_same_chunks_and_frames_in_the_same_order() {
         let mut staged = StagedChunks::default();
         feed_calls(&shared, &mut staged, &packets, call);
         assert_eq!(drain(&shared.queue), want, "calls of {call}");
-        assert_eq!(staged.len(), 0);
+        assert!(staged.is_empty());
         assert_eq!(shared.counters.chunks_dropped.load(Ordering::Relaxed), 0);
     }
 }
@@ -443,7 +443,7 @@ fn staged_chunks_keep_the_bound_shutdown_and_flushes_of_queued_ones() {
     staged.stage(&queue, false, 0, &[2]);
     queue.flush();
     assert_eq!(queue.offer_staged(&mut staged), 0);
-    assert_eq!(staged.len(), 0);
+    assert!(staged.is_empty());
     assert!(lock(&queue.state).items.is_empty());
     assert_eq!(wakes(&queue), 0, "nothing to wake for");
     // Staged after it, they are queued.

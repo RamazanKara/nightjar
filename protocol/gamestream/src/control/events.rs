@@ -22,27 +22,25 @@ pub use crate::control::model::{
     ConnectionStatus, ControlEvent, CursorShape, HdrMetadata, coalesce, termination,
 };
 
-impl HdrMetadata {
-    /// Reads as many fields as present, leaving the rest 0, as the C does for older hosts.
-    fn decode(data: &[u8]) -> Self {
-        let mut words = data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|w| u16::from_le_bytes(*w));
-        let mut next = || words.next().unwrap_or(0);
-        let mut metadata = Self::default();
-        for primary in &mut metadata.display_primaries {
-            *primary = (next(), next());
-        }
-        metadata.white_point = (next(), next());
-        metadata.max_display_luminance = next();
-        metadata.min_display_luminance = next();
-        metadata.max_content_light_level = next();
-        metadata.max_frame_average_light_level = next();
-        metadata.max_full_frame_luminance = next();
-        metadata
+/// Reads as many fields as present, leaving the rest 0, as the C does for older hosts.
+fn decode_hdr(data: &[u8]) -> HdrMetadata {
+    let mut words = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|w| u16::from_le_bytes(*w));
+    let mut next = || words.next().unwrap_or(0);
+    let mut metadata = HdrMetadata::default();
+    for primary in &mut metadata.display_primaries {
+        *primary = (next(), next());
     }
+    metadata.white_point = (next(), next());
+    metadata.max_display_luminance = next();
+    metadata.min_display_luminance = next();
+    metadata.max_content_light_level = next();
+    metadata.max_frame_average_light_level = next();
+    metadata.max_full_frame_luminance = next();
+    metadata
 }
 
 pub const CURSOR_SHAPE_HEADER_BYTES: usize = 8;
@@ -52,9 +50,14 @@ pub const CURSOR_SHAPE_MAX_PAYLOAD: usize = CURSOR_SHAPE_HEADER_BYTES
     + CURSOR_SHAPE_IMAGE_HEADER_BYTES_V2
     + CURSOR_SHAPE_MAX_EDGE as usize * CURSOR_SHAPE_MAX_EDGE as usize * 4;
 
-impl CursorShape {
+/// Decode GameStream cursor updates into the shared cursor model.
+pub trait CursorWire: Sized {
+    fn decode(data: &[u8]) -> Result<Self, &'static str>;
+}
+
+impl CursorWire for CursorShape {
     /// Validates every rule of the format; the error names the broken one.
-    pub fn decode(data: &[u8]) -> Result<Self, &'static str> {
+    fn decode(data: &[u8]) -> Result<Self, &'static str> {
         let u16_at = |at: usize| u16::from_le_bytes([data[at], data[at + 1]]);
         if data.len() < CURSOR_SHAPE_HEADER_BYTES {
             return Err("short header");
@@ -232,7 +235,7 @@ pub(crate) fn adaptive_triggers(p: &[u8]) -> Option<ControlEvent> {
 /// HDR mode: an enable byte, then Sunshine's metadata.
 pub(crate) fn hdr_mode(p: &[u8], sunshine: bool) -> Option<(bool, Option<HdrMetadata>)> {
     let (&enable, rest) = p.split_first()?;
-    let metadata = sunshine.then(|| HdrMetadata::decode(rest));
+    let metadata = sunshine.then(|| decode_hdr(rest));
     Some((enable != 0, metadata))
 }
 

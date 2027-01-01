@@ -245,7 +245,8 @@ pub fn back_up(path: &Path, suffix: &str) -> io::Result<()> {
 
 /// Tracks files that could not be read this run so defaults never overwrite them.
 #[derive(Debug, Default)]
-pub(crate) struct UnreadableGuard {
+#[doc(hidden)]
+pub struct UnreadableGuard {
     paths: Mutex<BTreeSet<PathBuf>>,
 }
 
@@ -288,7 +289,8 @@ impl UnreadableGuard {
 /// Synchronized JSON store file that treats only `NotFound` as empty, refuses overwrites after
 /// an unreadable or corrupt read, and clears the unreadable flag once a subsequent read succeeds.
 #[derive(Clone, Debug)]
-pub(crate) struct GuardedJsonFile {
+#[doc(hidden)]
+pub struct GuardedJsonFile {
     path: PathBuf,
     lock: Arc<Mutex<()>>,
     unreadable: Arc<UnreadableGuard>,
@@ -296,7 +298,8 @@ pub(crate) struct GuardedJsonFile {
 }
 
 impl GuardedJsonFile {
-    pub(crate) fn new(path: PathBuf, lock: Arc<Mutex<()>>, private: bool) -> Self {
+    #[doc(hidden)]
+    pub fn new(path: PathBuf, lock: Arc<Mutex<()>>, private: bool) -> Self {
         Self {
             path,
             lock,
@@ -305,23 +308,28 @@ impl GuardedJsonFile {
         }
     }
 
-    pub(crate) fn path(&self) -> &Path {
+    #[doc(hidden)]
+    pub fn path(&self) -> &Path {
         &self.path
     }
 
-    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
+    #[doc(hidden)]
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
         self.lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub(crate) fn try_lock(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    #[doc(hidden)]
+    pub fn try_lock(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
         self.lock.lock().map_err(|_| "lock poisoned".to_owned())
     }
 
-    pub(crate) fn mark_readable(&self) {
+    #[doc(hidden)]
+    pub fn mark_readable(&self) {
         self.unreadable.clear(&self.path);
     }
 
-    pub(crate) fn mark_unreadable(&self, reason: &dyn std::fmt::Display) {
+    #[doc(hidden)]
+    pub fn mark_unreadable(&self, reason: &dyn std::fmt::Display) {
         eprintln!(
             "nightjar: cannot read {} ({reason}); it is left as it is",
             self.path.display()
@@ -331,7 +339,8 @@ impl GuardedJsonFile {
 
     /// Reads the raw file text: returns `Ok(None)` strictly on `NotFound` (clearing any stale
     /// guard) and records non-`NotFound` I/O failures so writes refuse to clobber the file.
-    pub(crate) fn read_text(&self) -> Option<String> {
+    #[doc(hidden)]
+    pub fn read_text(&self) -> Option<String> {
         match fs::read_to_string(&self.path) {
             Ok(text) => Some(text),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -372,7 +381,8 @@ impl GuardedJsonFile {
         self.unreadable.check_writable(&self.path)
     }
 
-    pub(crate) fn write_bytes(&self, bytes: &[u8]) -> io::Result<()> {
+    #[doc(hidden)]
+    pub fn write_bytes(&self, bytes: &[u8]) -> io::Result<()> {
         self.check_read()?;
         write_atomic(&self.path, bytes, self.private)
     }

@@ -119,7 +119,7 @@ fn the_marking_is_watched_even_when_the_priority_was_refused() {
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn tos(socket: &UdpSocket) -> i32 {
-    priority::tests::read_option(socket, libc::IPPROTO_IP, libc::IP_TOS)
+    priority::socket_tests::read_option(socket, libc::IPPROTO_IP, libc::IP_TOS)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -135,7 +135,7 @@ fn the_marking_comes_off_after_three_unanswered_connects() {
     control.send(remote, b"connect").unwrap();
     assert_eq!(tos(&control.socket), 0);
     assert_eq!(
-        priority::tests::read_priority(&control.socket),
+        priority::socket_tests::read_priority(&control.socket),
         0,
         "the priority goes with the marking"
     );

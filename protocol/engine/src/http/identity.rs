@@ -126,11 +126,13 @@ impl ClientIdentity {
         &self.private_key_pkcs8
     }
 
-    pub(crate) fn certificate_signature(&self) -> &[u8] {
+    #[doc(hidden)]
+    pub fn certificate_signature(&self) -> &[u8] {
         &self.certificate_signature
     }
 
-    pub(crate) fn sign(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
+    #[doc(hidden)]
+    pub fn sign(&self, data: &[u8]) -> Result<Vec<u8>, Error> {
         crypto::sign(&self.private_key_pkcs8, data)
     }
 }
@@ -175,19 +177,21 @@ fn self_signed_certificate(pkcs8: &[u8], spki: &[u8], now: i64) -> Result<Vec<u8
     ]))
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod tests {
     use super::*;
 
     /// Pre-generated RSA-2048 test identity; RSA key generation is slow in unoptimized test builds.
-    pub(crate) fn fixture() -> ClientIdentity {
+    #[doc(hidden)]
+    pub fn fixture() -> ClientIdentity {
         static IDENTITY: std::sync::OnceLock<ClientIdentity> = std::sync::OnceLock::new();
         IDENTITY
             .get_or_init(|| {
                 ClientIdentity::from_pem(
                     "0123456789abcdef",
-                    include_str!("../../tests/fixtures/tls/client.pem"),
-                    include_str!("../../tests/fixtures/tls/client.key"),
+                    include_str!("../../../client/tests/fixtures/tls/client.pem"),
+                    include_str!("../../../client/tests/fixtures/tls/client.key"),
                 )
                 .unwrap()
             })
@@ -195,14 +199,15 @@ pub(crate) mod tests {
     }
 
     /// Second distinct pre-generated RSA-2048 test identity (host role).
-    pub(crate) fn fixture_host() -> ClientIdentity {
+    #[doc(hidden)]
+    pub fn fixture_host() -> ClientIdentity {
         static IDENTITY: std::sync::OnceLock<ClientIdentity> = std::sync::OnceLock::new();
         IDENTITY
             .get_or_init(|| {
                 ClientIdentity::from_pem(
                     "fedcba9876543210",
-                    include_str!("../../tests/fixtures/tls/host.pem"),
-                    include_str!("../../tests/fixtures/tls/host.key"),
+                    include_str!("../../../client/tests/fixtures/tls/host.pem"),
+                    include_str!("../../../client/tests/fixtures/tls/host.key"),
                 )
                 .unwrap()
             })
@@ -210,14 +215,15 @@ pub(crate) mod tests {
     }
 
     /// Third distinct pre-generated RSA-2048 test identity (wrong-peer / attacker role).
-    pub(crate) fn fixture_other() -> ClientIdentity {
+    #[doc(hidden)]
+    pub fn fixture_other() -> ClientIdentity {
         static IDENTITY: std::sync::OnceLock<ClientIdentity> = std::sync::OnceLock::new();
         IDENTITY
             .get_or_init(|| {
                 ClientIdentity::from_pem(
                     "1122334455667788",
-                    include_str!("../../tests/fixtures/tls/other.pem"),
-                    include_str!("../../tests/fixtures/tls/other.key"),
+                    include_str!("../../../client/tests/fixtures/tls/other.pem"),
+                    include_str!("../../../client/tests/fixtures/tls/other.key"),
                 )
                 .unwrap()
             })

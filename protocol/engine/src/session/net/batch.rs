@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Batched and coalesced UDP receive (`BatchReceiver`), segment splitting and control-message
 //! parsing across Linux/Android (`recvmmsg` + `UDP_GRO`) and Windows (`WSARecvMsg` coalescing).
 
@@ -195,6 +196,7 @@ impl BatchReceiver {
     }
 
     /// Whether receives take batches: `recvmmsg`, or coalesced reads on Windows.
+    #[inline]
     pub fn batched(&self) -> bool {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self.batch.is_some();
@@ -413,12 +415,14 @@ impl BatchReceiver {
     }
 
     /// Datagram `index` of the last receive, cut to the slot.
+    #[inline]
     pub fn datagram(&self, index: usize) -> &[u8] {
         &self.buffer[self.range(index)]
     }
 
     /// Exclusive access to exactly one kept datagram, never adjacent GRO/URO segments.
-    pub(crate) fn datagram_mut(&mut self, index: usize) -> &mut [u8] {
+    #[inline]
+    pub fn datagram_mut(&mut self, index: usize) -> &mut [u8] {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             self.rebind_slots = true;
@@ -431,6 +435,7 @@ impl BatchReceiver {
     /// [`now_us`](super::super::now_us), as the kernel stamped it: Linux and Android with batches.
     /// None where the receive has no stamp (Windows, a kernel without it, one-datagram
     /// reads); the caller then stamps the batch.
+    #[inline]
     pub fn arrival_us(&self, index: usize) -> Option<u64> {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self.arrivals.get(index).copied().flatten();
@@ -442,7 +447,8 @@ impl BatchReceiver {
     }
 
     /// Time spent waiting for the reader, using the same clock sample as the batch.
-    pub(crate) fn queued_us(&self, index: usize) -> Option<u64> {
+    #[inline]
+    pub fn queued_us(&self, index: usize) -> Option<u64> {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self
             .arrival_us(index)
@@ -455,6 +461,7 @@ impl BatchReceiver {
     }
 
     /// The length on the wire of datagram `index` of the last receive.
+    #[inline]
     pub fn length(&self, index: usize) -> usize {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self.spans[index].wire;
@@ -463,6 +470,7 @@ impl BatchReceiver {
     }
 
     /// Whether receives take UDP_GRO coalesced reads: Linux and Android, with batches.
+    #[inline]
     pub fn gro(&self) -> bool {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         return self.gro;

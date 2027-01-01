@@ -10,15 +10,18 @@ pub mod bitrate_trial;
 mod client_ops;
 mod clipboard_image;
 mod coop;
-pub(crate) mod crypto;
-pub(crate) mod der;
+#[doc(hidden)]
+pub mod crypto;
+#[doc(hidden)]
+pub mod der;
 mod device_approval;
 mod files;
 mod folders;
 pub mod foundation;
 mod hardware_metrics;
 pub mod hub;
-pub(crate) mod identity;
+#[doc(hidden)]
+pub mod identity;
 mod internet_play;
 mod native;
 mod native_curtain;
@@ -32,21 +35,18 @@ pub mod pace;
 mod pc_power;
 mod power;
 mod probe;
-mod rate_check;
+#[doc(hidden)]
+pub mod rate_check;
 mod remote_check;
 mod session_guests;
 pub mod transfers;
-pub(crate) mod transport;
+#[doc(hidden)]
+pub mod transport;
 mod upgrade;
 pub mod usb;
-pub(crate) mod wire;
-
-#[cfg(test)]
-mod fuzz_tests;
-
-pub use crate::gamestream::launch_warning;
-use crate::gamestream::launch;
 #[doc(hidden)]
+pub mod wire;
+
 pub mod pairing;
 mod protocol;
 pub use protocol::{LaunchVerb, Protocol};
@@ -76,12 +76,6 @@ pub use hardware_metrics::{
 pub use hub::{HubCoverResult, HubDeleteResult, HubPutResult, HubSnapshotResult};
 pub use identity::ClientIdentity;
 pub use internet_play::{InternetPlay, MAX_INTERNET_PLAY_BYTES, merge_pending_networks};
-pub use launch::{
-    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, Launched,
-    SessionTicket, asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed,
-    is_terminate_completed, parse_launch_reply, random_ri_key,
-};
-pub use launch_warning::LaunchWarning;
 pub use native::{
     AddedGame, FilePermissions, GameExtra, MovedTo, NativeCapabilities, NativeLibrary, PlayingOn,
     StreamMove,
@@ -122,23 +116,28 @@ pub use nightjar_policy::http::{
 };
 pub use rubylight_native_api as native_api;
 
-pub(crate) mod capabilities {
-    #[cfg(test)]
+#[doc(hidden)]
+pub mod capabilities {
+    #[cfg(any(test, feature = "test-support"))]
     pub use nightjar_policy::http::{
         Availability, Evidence, Family, HostCapabilities, Reason, parse_rubylight_version,
     };
     pub use nightjar_policy::http::{Feature, PYROWAVE_BANDWIDTH_PROBE_BYTES};
 }
-#[cfg(test)]
-pub(crate) mod apps {
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod apps {
     pub use nightjar_policy::http::parse_app_list;
 }
-pub(crate) mod serverinfo {
-    #[cfg(test)]
+#[doc(hidden)]
+pub mod serverinfo {
+    #[cfg(any(test, feature = "test-support"))]
     pub use nightjar_policy::http::{ServerInfo, parse_version_quad};
-    #[cfg(test)]
-    pub(crate) mod tests {
-        pub(crate) const RUBYLIGHT: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><NetworkPathVersion>1</NetworkPathVersion><HardwareMetricsVersion>0</HardwareMetricsVersion><hostname>Gaming PC</hostname><appversion>7.1.431.-1</appversion><GfeVersion>3.23.0.74</GfeVersion><uniqueid>0123-ABCD</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>5</currentgame><currentgameuuid>uuid-5</currentgameuuid><state>SUNSHINE_SERVER_BUSY</state><LocalIP>192.168.1.20</LocalIP><mac>AA:BB:CC:DD:EE:FF</mac><MaxLumaPixelsHEVC>1869449984</MaxLumaPixelsHEVC><ServerCodecModeSupport>8457985</ServerCodecModeSupport><RustHostVersion>2.2.21</RustHostVersion><RustHostEncoderBitrateKbps>40000</RustHostEncoderBitrateKbps><RustHostInitialEncoderBitrateKbps>50000</RustHostInitialEncoderBitrateKbps><RustHostSessionCount></RustHostSessionCount><PyroWaveHostLinkMbps>2500</PyroWaveHostLinkMbps><PyroWaveBandwidthProbeBytes>33554432</PyroWaveBandwidthProbeBytes><PyroWaveUdpProbeVersion>1</PyroWaveUdpProbeVersion><PyroWaveUdpHandshakeVersion>1</PyroWaveUdpHandshakeVersion><PyroWaveUdpProbeBurstVersion>1</PyroWaveUdpProbeBurstVersion><PyroWaveWireBudgetVersion>1</PyroWaveWireBudgetVersion><PyroWaveCriticalFecPercentage>20</PyroWaveCriticalFecPercentage><PyroWaveMinParityShards>2</PyroWaveMinParityShards><Permission>119480064</Permission><FrameLimiterSupported>1</FrameLimiterSupported><FrameLimiterEnabled>1</FrameLimiterEnabled><VirtualDisplayFrameLimiterEnabled>0</VirtualDisplayFrameLimiterEnabled><FrameLimiterFpsLimitMilliHz>119880</FrameLimiterFpsLimitMilliHz><VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady><ControllerPreparation>1</ControllerPreparation><VirtualDisplayHDRCapable>true</VirtualDisplayHDRCapable><ServerCommand>Sleep</ServerCommand><ServerCommand></ServerCommand></root>";
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub mod tests {
+        #[doc(hidden)]
+        pub const RUBYLIGHT: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><NetworkPathVersion>1</NetworkPathVersion><HardwareMetricsVersion>0</HardwareMetricsVersion><hostname>Gaming PC</hostname><appversion>7.1.431.-1</appversion><GfeVersion>3.23.0.74</GfeVersion><uniqueid>0123-ABCD</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>5</currentgame><currentgameuuid>uuid-5</currentgameuuid><state>SUNSHINE_SERVER_BUSY</state><LocalIP>192.168.1.20</LocalIP><mac>AA:BB:CC:DD:EE:FF</mac><MaxLumaPixelsHEVC>1869449984</MaxLumaPixelsHEVC><ServerCodecModeSupport>8457985</ServerCodecModeSupport><RustHostVersion>2.2.21</RustHostVersion><RustHostEncoderBitrateKbps>40000</RustHostEncoderBitrateKbps><RustHostInitialEncoderBitrateKbps>50000</RustHostInitialEncoderBitrateKbps><RustHostSessionCount></RustHostSessionCount><PyroWaveHostLinkMbps>2500</PyroWaveHostLinkMbps><PyroWaveBandwidthProbeBytes>33554432</PyroWaveBandwidthProbeBytes><PyroWaveUdpProbeVersion>1</PyroWaveUdpProbeVersion><PyroWaveUdpHandshakeVersion>1</PyroWaveUdpHandshakeVersion><PyroWaveUdpProbeBurstVersion>1</PyroWaveUdpProbeBurstVersion><PyroWaveWireBudgetVersion>1</PyroWaveWireBudgetVersion><PyroWaveCriticalFecPercentage>20</PyroWaveCriticalFecPercentage><PyroWaveMinParityShards>2</PyroWaveMinParityShards><Permission>119480064</Permission><FrameLimiterSupported>1</FrameLimiterSupported><FrameLimiterEnabled>1</FrameLimiterEnabled><VirtualDisplayFrameLimiterEnabled>0</VirtualDisplayFrameLimiterEnabled><FrameLimiterFpsLimitMilliHz>119880</FrameLimiterFpsLimitMilliHz><VirtualDisplayCapable>true</VirtualDisplayCapable><VirtualDisplayDriverReady>false</VirtualDisplayDriverReady><ControllerPreparation>1</ControllerPreparation><VirtualDisplayHDRCapable>true</VirtualDisplayHDRCapable><ServerCommand>Sleep</ServerCommand><ServerCommand></ServerCommand></root>";
     }
 }
 
@@ -147,13 +146,16 @@ use std::time::Duration;
 use transport::{After, Cancel, Host, Kept, Request, Timeouts};
 
 const SHORT_CONNECT_TIMEOUT: Duration = Duration::from_millis(3000);
-pub(crate) const LONG_CONNECT_TIMEOUT: Duration = Duration::from_millis(5000);
-pub(crate) const READ_TIMEOUT: Duration = Duration::from_millis(7000);
+#[doc(hidden)]
+pub const LONG_CONNECT_TIMEOUT: Duration = Duration::from_millis(5000);
+#[doc(hidden)]
+pub const READ_TIMEOUT: Duration = Duration::from_millis(7000);
 /// The longest a PC may take to answer a launch or resume: it prepares the session first (its
 /// preparation commands, a display, the game), which can take a while, but a PC that never
 /// answers must not hold the start for good. Android's `NvHTTP.LAUNCH_READ_TIMEOUT_SECONDS`.
 pub const LAUNCH_READ_TIMEOUT: Duration = Duration::from_secs(120);
-pub(crate) const MAX_XML_RESPONSE_BYTES: usize = 256 * 1024;
+#[doc(hidden)]
+pub const MAX_XML_RESPONSE_BYTES: usize = 256 * 1024;
 const MAX_APP_LIST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BOX_ART_BYTES: usize = 16 * 1024 * 1024;
 const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
@@ -200,7 +202,8 @@ pub enum InfoPath {
 
 /// A launch's failure after `waited`: a timeout that took the whole `limit` is the PC's missing
 /// answer; a connect that timed out early stays the usual connection failure.
-pub(crate) fn launch_failure(error: Error, waited: Duration, limit: Duration) -> Error {
+#[doc(hidden)]
+pub fn launch_failure(error: Error, waited: Duration, limit: Duration) -> Error {
     match error {
         Error::Io(e)
             if matches!(
@@ -230,26 +233,32 @@ struct State {
 }
 
 /// One host, reached at one address. Methods block; the client may be shared across threads.
-pub type HostClient = Client<crate::gamestream::launch::GameStream>;
+#[cfg(any(test, feature = "test-support"))]
+pub type HostClient = Client<()>;
 
 pub struct Client<P> {
     protocol: std::marker::PhantomData<fn() -> P>,
-    pub(crate) host: Host,
-    pub(crate) http_port: u16,
+    #[doc(hidden)]
+    pub host: Host,
+    #[doc(hidden)]
+    pub http_port: u16,
     identity: Option<Arc<ClientIdentity>>,
     unique_id: String,
     device_name: String,
-    pub(crate) second_screen: bool,
+    #[doc(hidden)]
+    pub second_screen: bool,
     state: Mutex<State>,
     /// The connection a launch's requests share, with a host that keeps it open.
     kept: Kept,
     /// Guest GETs span separate Android native calls. Keep these apart from a launch.
     guest_connection: std::sync::OnceLock<Box<Kept>>,
-    pub(crate) cancel: Arc<Cancel>,
+    #[doc(hidden)]
+    pub cancel: Arc<Cancel>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Scheme {
+#[doc(hidden)]
+pub enum Scheme {
     Http,
     Https,
 }
@@ -411,7 +420,8 @@ impl<P> Client<P> {
         state.library = None;
     }
 
-    fn url_target(&self, path: &str, query: Option<&str>) -> String {
+    #[doc(hidden)]
+    pub fn url_target(&self, path: &str, query: Option<&str>) -> String {
         let mut target = format!("{path}?");
         if let Some(query) = query {
             target.push_str(query);
@@ -479,7 +489,8 @@ impl<P> Client<P> {
         Ok(port)
     }
 
-    pub(crate) fn request(
+    #[doc(hidden)]
+    pub fn request(
         &self,
         scheme: Scheme,
         path: &str,
@@ -494,8 +505,8 @@ impl<P> Client<P> {
         };
         let target = self.url_target(path, query);
         let timeouts = Timeouts { connect, read };
-        #[cfg(test)]
-        tests::SENT.with_borrow_mut(|sent| sent.push((path.to_owned(), timeouts)));
+        #[cfg(any(test, feature = "test-support"))]
+        SENT.with_borrow_mut(|sent| sent.push((path.to_owned(), timeouts)));
         let request = Request {
             host: &self.host,
             port,
@@ -551,11 +562,13 @@ impl<P> Client<P> {
     }
 
     /// Closes the launch connection. A guest read may follow on the same pooled client.
-    pub(crate) fn close_kept(&self) {
+    #[doc(hidden)]
+    pub fn close_kept(&self) {
         self.kept.clear();
     }
 
-    pub(crate) fn request_text(
+    #[doc(hidden)]
+    pub fn request_text(
         &self,
         scheme: Scheme,
         path: &str,
@@ -578,7 +591,10 @@ fn is_client_refusal(body: &[u8]) -> bool {
         .is_ok_and(|text| matches!(xml::parse_reply(text), Err(Error::Status { code: 401, .. })))
 }
 
-#[cfg(test)]
-pub(crate) mod tests;
-#[cfg(test)]
-pub(crate) mod fixtures;
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    /// The path and timeouts of every request `HostClient::request` built on this thread.
+    pub static SENT: std::cell::RefCell<Vec<(String, Timeouts)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}

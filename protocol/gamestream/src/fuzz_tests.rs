@@ -4,6 +4,7 @@
 //! without bound, and every writer's output reads back as what was written. The default 256
 //! cases each run in CI; `PROPTEST_CASES` raises the budget for a longer local run.
 
+use crate::control::events::CursorWire;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

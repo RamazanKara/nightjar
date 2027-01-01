@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Shared session state, termination gating, thread priority reporting and bounded teardown.
 
 use std::io;
@@ -15,10 +16,10 @@ use crate::priority;
 type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
 
 /// State every session thread shares.
-pub(crate) struct Shared {
-    pub(crate) packet_trial: Mutex<Option<super::packet_trial::Trial>>,
-    pub(crate) listener: Arc<dyn Listener>,
-    pub(crate) stopping: Arc<AtomicBool>,
+pub struct Shared {
+    pub packet_trial: Mutex<Option<super::packet_trial::Trial>>,
+    pub listener: Arc<dyn Listener>,
+    pub stopping: Arc<AtomicBool>,
     terminated: AtomicBool,
     /// The termination is the PC's, from a long silence: the PC is asked for its reason
     /// ([`Shared::host_gave_up`]).
@@ -28,37 +29,37 @@ pub(crate) struct Shared {
     /// after [`Listener::connection_started`].
     start_gate: Mutex<StartGate>,
     /// "Prioritize stream traffic" ([`super::SessionConfig::network_priority`]).
-    pub(crate) network_priority: bool,
+    pub network_priority: bool,
     /// The decode priority switch ([`priority::decode_priority_switch`]), read once per session.
-    pub(crate) decode_priority: bool,
+    pub decode_priority: bool,
     /// Bytes of every video and audio datagram received, FEC parity included: what the stream
     /// takes on the wire ([`super::Session::wire_bytes`]).
-    pub(crate) wire_bytes: AtomicU64,
+    pub wire_bytes: AtomicU64,
     /// Set by [`super::Session::watch_host`]: what a connection that ended with the host's goodbye is
     /// checked with.
-    pub(crate) host_watch: Mutex<Option<HostWatch>>,
+    pub host_watch: Mutex<Option<HostWatch>>,
     /// What raising the stream's threads came to so far, each said once (`raise_thread`).
-    pub(crate) raise_outcomes: Mutex<Vec<String>>,
+    pub raise_outcomes: Mutex<Vec<String>>,
     /// Latched true if any video receive/decode thread had to be abandoned past the teardown
     /// deadline (including during partial `VideoStream::start` rollback in `Drop`), so callers
     /// know a live worker may still borrow the decoder / GPU device.
-    pub(crate) video_abandoned: AtomicBool,
+    pub video_abandoned: AtomicBool,
     /// Audio threads still running at the teardown deadline with a renderer that must not be
     /// [left behind](AudioRenderer::can_be_left_behind), for [`Parts::outlast_audio`].
-    pub(crate) stuck_audio: Mutex<Vec<AudioThread>>,
+    pub stuck_audio: Mutex<Vec<AudioThread>>,
 }
 
 /// Where [`super::Session::watch_host`] looks for the PC.
 #[derive(Clone)]
-pub(crate) struct HostWatch {
-    pub(crate) host: SocketAddr,
-    pub(crate) said_goodbye: Arc<dyn Fn() -> bool + Send + Sync>,
-    pub(crate) gateway: Arc<dyn Fn(IpAddr) -> Option<IpAddr> + Send + Sync>,
+pub struct HostWatch {
+    pub host: SocketAddr,
+    pub said_goodbye: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub gateway: Arc<dyn Fn(IpAddr) -> Option<IpAddr> + Send + Sync>,
 }
 
 /// How long a reconnect waits for the PC's reason ([`Listener::host_failure`]). The network is only
 /// just back, and a PC that does not answer is reconnected to as after any lost connection.
-pub(crate) const HOST_FAILURE_WAIT: Duration = Duration::from_secs(3);
+pub const HOST_FAILURE_WAIT: Duration = Duration::from_secs(3);
 
 /// The code of a stream the PC ended in a long silence, after asking the PC for its reason.
 fn code_after_silence(listener: &Arc<dyn Listener>) -> i32 {
@@ -83,7 +84,7 @@ enum StartGate {
 }
 
 impl Shared {
-    pub(crate) fn new(
+    pub fn new(
         listener: Arc<dyn Listener>,
         network_priority: bool,
         decode_priority: bool,
@@ -106,21 +107,22 @@ impl Shared {
     }
 
     /// Counts a received video or audio datagram toward [`super::Session::wire_bytes`].
-    pub(crate) fn received(&self, bytes: usize) {
+    #[inline]
+    pub fn received(&self, bytes: usize) {
         self.wire_bytes.fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
     /// [`Shared::terminate`] for a PC that ended the stream in a long silence
     /// ([`ControlHandle::gave_up`]): before the report the PC is asked whether it only lost this
     /// device.
-    pub(crate) fn host_gave_up(&self, code: i32) {
+    pub fn host_gave_up(&self, code: i32) {
         self.gave_up.store(true, Ordering::SeqCst);
         self.terminate(code);
     }
 
     /// Reports a termination once, on its own thread, unless the session is stopping. While
     /// the session starts it is held instead (see [`Shared::start_gate`]).
-    pub(crate) fn terminate(&self, code: i32) {
+    pub fn terminate(&self, code: i32) {
         if self.stopping.load(Ordering::SeqCst) || self.terminated.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -173,7 +175,7 @@ impl Shared {
     }
 
     /// The start succeeded: a termination held while it ran is reported now.
-    pub(crate) fn started(&self) {
+    pub fn started(&self) {
         let gate = std::mem::replace(
             &mut *self.start_gate.lock().unwrap_or_else(|p| p.into_inner()),
             StartGate::Started,
@@ -187,7 +189,7 @@ impl Shared {
 
     /// The start failed: nothing more is reported, and the termination held while it ran (if
     /// any) is returned, so the caller can log it beside the stage failure.
-    pub(crate) fn start_failed(&self) -> Option<i32> {
+    pub fn start_failed(&self) -> Option<i32> {
         self.stopping.store(true, Ordering::SeqCst);
         match std::mem::replace(
             &mut *self.start_gate.lock().unwrap_or_else(|p| p.into_inner()),
@@ -198,27 +200,27 @@ impl Shared {
         }
     }
 
-    pub(crate) fn log(&self, message: &str) {
+    pub fn log(&self, message: &str) {
         self.listener.log(message);
     }
 
-    pub(crate) fn warn(&self, message: &str) {
+    pub fn warn(&self, message: &str) {
         self.listener.warn(message);
     }
 
     /// Raises the calling session thread when "prioritize stream traffic" is on, and says so
     /// in the log if the OS refuses.
-    pub(crate) fn prioritize_thread(&self) {
+    pub fn prioritize_thread(&self) {
         self.raise_thread(priority::StreamThread::Other);
     }
 
     /// Raises the video receive thread: to the decoder's level when it runs the decoder.
-    pub(crate) fn prioritize_receive_thread(&self, direct_submit: bool) {
+    pub fn prioritize_receive_thread(&self, direct_submit: bool) {
         self.raise_thread(priority::StreamThread::VideoReceive { direct_submit });
     }
 
     /// Raises the queued video decode thread; a refusal is logged, not fatal.
-    pub(crate) fn prioritize_decode_thread(&self) {
+    pub fn prioritize_decode_thread(&self) {
         self.raise_thread(priority::StreamThread::VideoDecode);
     }
 
@@ -240,7 +242,7 @@ impl Shared {
 }
 
 /// Whether `outcome` is new to `seen`, which keeps it from then on.
-pub(crate) fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool {
+pub fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool {
     let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
     if seen.contains(&outcome) {
         return false;
@@ -256,12 +258,12 @@ pub(crate) fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool 
 /// Android app's 10 s stuck-stop report, so a Rust-side abandon is logged here long before
 /// Java reports the stop as stuck; a stop wedged inside a decoder's own `stop`/`cleanup`
 /// call (not a join) is named in the log here and Java's to report.
-pub(crate) const TEARDOWN_JOIN_BUDGET: Duration = Duration::from_secs(5);
+pub const TEARDOWN_JOIN_BUDGET: Duration = Duration::from_secs(5);
 
 /// Stops and cleans up the audio renderer, naming it in the log while it hangs. One that
 /// [can be left behind](AudioRenderer::can_be_left_behind) does it on a thread of its own until
 /// `deadline`: an audio service that never answers then keeps no next stream from starting.
-pub(crate) fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant, shared: &Arc<Shared>) {
+pub fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant, shared: &Arc<Shared>) {
     let release_here = |mut renderer: Box<dyn AudioRenderer>| {
         let warn = shared.clone();
         let watch = HangWatch::start("closing the sound output", move |line| warn.warn(line));
@@ -298,7 +300,7 @@ pub(crate) fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant,
 
 /// Whether `handle` ends by `deadline`. Unlike [`join_bounded_outcome`] it leaves the handle to the
 /// caller, who can go on waiting.
-pub(crate) fn ends_by<T>(handle: &JoinHandle<T>, deadline: Instant) -> bool {
+pub fn ends_by<T>(handle: &JoinHandle<T>, deadline: Instant) -> bool {
     while !handle.is_finished() {
         if Instant::now() >= deadline {
             return false;
@@ -311,7 +313,7 @@ pub(crate) fn ends_by<T>(handle: &JoinHandle<T>, deadline: Instant) -> bool {
 /// Outcome of [`join_bounded_outcome`], distinguishing a thread that actually ended (normally
 /// or by panic) from one abandoned past the teardown deadline that is still running.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum JoinOutcome<T> {
+pub enum JoinOutcome<T> {
     Finished(T),
     Panicked,
     Abandoned,
@@ -320,7 +322,7 @@ pub(crate) enum JoinOutcome<T> {
 /// Joins `handle` by `deadline`; past it the thread is abandoned: its handle is forgotten
 /// (detached, never joined again) and [`JoinOutcome::Abandoned`] comes back so callers know
 /// the thread (and any decoder/renderer handle it owns) is still alive.
-pub(crate) fn join_bounded_outcome<T>(
+pub fn join_bounded_outcome<T>(
     handle: JoinHandle<T>,
     thread_name: &str,
     deadline: Instant,
@@ -351,7 +353,7 @@ pub(crate) fn join_bounded_outcome<T>(
 /// decoder or renderer that thread still holds. The wedged thread leaks with its captures
 /// for as long as it runs; the session is already marked stopping, so nothing new is
 /// handed to it. `None` also comes back when the thread panicked.
-pub(crate) fn join_bounded<T>(
+pub fn join_bounded<T>(
     handle: JoinHandle<T>,
     thread_name: &str,
     deadline: Instant,
@@ -364,7 +366,7 @@ pub(crate) fn join_bounded<T>(
 }
 
 /// Teardown trait shared by [`CleanupGuard`] across audio renderers and video decoders.
-pub(crate) trait StopCleanup {
+pub trait StopCleanup {
     fn stop(&mut self);
     fn cleanup(&mut self);
 }
@@ -389,22 +391,22 @@ impl StopCleanup for Box<dyn VideoDecoder> {
 
 /// RAII guard ensuring an unstarted [`AudioRenderer`] or [`VideoDecoder`] runs `stop()` +
 /// `cleanup()` if thread setup fails before the worker thread takes ownership.
-pub(crate) struct CleanupGuard<T: StopCleanup>(Option<T>);
+pub struct CleanupGuard<T: StopCleanup>(Option<T>);
 
 impl<T: StopCleanup> CleanupGuard<T> {
-    pub(crate) fn new(inner: T) -> Self {
+    pub fn new(inner: T) -> Self {
         Self(Some(inner))
     }
 
-    pub(crate) const fn empty() -> Self {
+    pub const fn empty() -> Self {
         Self(None)
     }
 
-    pub(crate) fn is_armed(&self) -> bool {
+    pub fn is_armed(&self) -> bool {
         self.0.is_some()
     }
 
-    pub(crate) fn take(&mut self) -> Option<T> {
+    pub fn take(&mut self) -> Option<T> {
         self.0.take()
     }
 }
@@ -418,14 +420,14 @@ impl<T: StopCleanup> Drop for CleanupGuard<T> {
     }
 }
 
-pub(crate) fn io_code(e: &io::Error) -> i32 {
+pub fn io_code(e: &io::Error) -> i32 {
     e.raw_os_error().unwrap_or(error::FAILED)
 }
 
 /// The code a running session ends with after this device's own socket failed. An error that names no
 /// lost connection (an address gone while roaming, say) would read as the PC's: it is a lost connection
 /// too, and the log has the error itself.
-pub(crate) fn lost_code(e: &io::Error) -> i32 {
+pub fn lost_code(e: &io::Error) -> i32 {
     let code = io_code(e);
     if nightjar_policy::recovery::transport_termination(code) {
         code

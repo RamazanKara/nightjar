@@ -6,7 +6,7 @@ mod grace;
 mod order;
 mod speaker;
 
-use super::poll::code_points;
+use nightjar_engine::input::queue::code_points;
 use super::*;
 use crate::control::negotiation::{encryption, feature};
 use crate::input::packets::button;

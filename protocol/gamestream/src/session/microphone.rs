@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Moonlight microphone packet framing and transmission.
 //!
 //! Ported from Nightjar's `android_connection.c` patch to moonlight-common-c (GPL-3.0, Cameron
@@ -9,7 +10,7 @@ use std::time::Instant;
 
 use crate::input::microphone;
 
-pub(crate) struct Microphone {
+pub struct Microphone {
     pub(super) socket: UdpSocket,
     pub(super) target: SocketAddr,
     pub(super) cipher: aes::Aes128,
@@ -23,7 +24,7 @@ pub(crate) struct Microphone {
 }
 
 impl Microphone {
-    pub(crate) fn send(&mut self, opus: &[u8]) -> io::Result<()> {
+    pub fn send(&mut self, opus: &[u8]) -> io::Result<()> {
         let timestamp = self.started.elapsed().as_millis() as u32;
         if let Some(sealer) = self.aead.as_deref_mut() {
             if opus.is_empty() || opus.len() > 1360 {

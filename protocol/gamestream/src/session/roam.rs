@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Client roaming's sockets: the route poll, the media rebind and the front end's network
 //! hints, around the control stream's roaming attempt ([`ControlHandle::network_changed`]).
 //! See `docs/protocol/client-roaming.md`.
@@ -12,6 +13,7 @@
 //! commits, and the control stream pings ENet on Roamed, so nothing else is reset here. A
 //! roam that fails leaves the stream to the network grace period and the app's recovery.
 
+use crate::session::roam_types::{same_address, stays_on};
 use std::collections::VecDeque;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -61,16 +63,6 @@ pub(super) fn launch_seq(rikey: &Key) -> LaunchSeq {
     seqs.truncate(LAUNCH_SEQS - 1);
     seqs.push_front((tag, seq.clone()));
     seq
-}
-
-impl NetworkChange {
-    /// Without roaming: the stream's sockets on `local`, the route toward the host now.
-    pub(crate) fn standing(local: SocketAddr, route: io::Result<SocketAddr>) -> Self {
-        match route {
-            Ok(route) if !stays_on(local, route) => Self::CannotContinue,
-            _ => Self::CarriesOn,
-        }
-    }
 }
 
 /// One media stream's socket: its pings and its receive thread move together.
@@ -186,31 +178,6 @@ impl State {
     }
 }
 
-/// The same local address: the port, which a lookup or a socket picks anew, and the IPv6 flow
-/// label do not count; the IPv6 scope (the interface of a link-local address) does.
-fn same_address(a: SocketAddr, b: SocketAddr) -> bool {
-    match (a, b) {
-        (SocketAddr::V6(a), SocketAddr::V6(b)) => a.ip() == b.ip() && a.scope_id() == b.scope_id(),
-        _ => a.ip() == b.ip(),
-    }
-}
-
-/// Whether the sockets bound to `local` still carry the stream though the route toward the
-/// host now leaves from `route`: the same address, or an IPv6 address the interface rotated
-/// (a privacy address in the same /64) while `local` is still assigned. Moving would be a
-/// spurious roam: the network did not change.
-fn stays_on(local: SocketAddr, route: SocketAddr) -> bool {
-    if same_address(local, route) {
-        return true;
-    }
-    let (SocketAddr::V6(old), SocketAddr::V6(new)) = (local, route) else {
-        return false;
-    };
-    old.scope_id() == new.scope_id()
-        && old.ip().segments()[..4] == new.ip().segments()[..4]
-        && std::net::UdpSocket::bind(net::with_port(local, 0)).is_ok()
-}
-
 /// How the stream reaches the host when it starts.
 pub(super) struct Start {
     /// The host, to look up the route toward.
@@ -221,7 +188,7 @@ pub(super) struct Start {
 }
 
 /// The session's roaming side, shared by the session and the route poll thread.
-pub(crate) struct Roamer {
+pub struct Roamer {
     shared: Arc<Shared>,
     control: ControlHandle,
     /// The host, to look up the route toward.
@@ -575,8 +542,8 @@ enum MoveFailed {
     End,
 }
 
-#[cfg(test)]
-pub(crate) fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
     let now = Instant::now();
     let mut state = State::new("127.0.0.1:2000".parse().unwrap());
     state.moved("127.0.0.1:3000".parse().unwrap(), shared);

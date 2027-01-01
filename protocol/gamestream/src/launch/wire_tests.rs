@@ -4,7 +4,7 @@ use super::*;
 use crate::connect::request::LaunchAsks;
 use crate::http::native_api::session::ActionId;
 use crate::http::serverinfo::{ServerInfo, tests::RUBYLIGHT};
-use crate::http::tests::https_host_that_sends;
+use crate::http::fixtures::https_host_that_sends;
 use crate::http::{DisplayLuminance, HostClient, InternetPlay, SECOND_SCREEN_PARAMETER};
 use crate::stream_settings::AudioConfiguration;
 use rubylight_protocol::fec_report::FecChoice;
@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 macro_rules! fixture {
     ($name:literal) => {
         include_str!(concat!(
-            "../../../../../app/src/test/resources/protocol/",
+            "../../../../app/src/test/resources/protocol/",
             $name,
             "-serverinfo.xml"
         ))

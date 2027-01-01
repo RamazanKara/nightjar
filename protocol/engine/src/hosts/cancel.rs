@@ -45,7 +45,8 @@ impl PollCancel {
         self.0.cancelled.load(Ordering::Acquire)
     }
 
-    pub(super) fn ptr_eq(&self, other: &Self) -> bool {
+    #[doc(hidden)]
+    pub fn ptr_eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
@@ -68,7 +69,8 @@ impl PollCancel {
     }
 
     /// Registers a non-blocking wake callback invoked once if this scope is cancelled.
-    pub(super) fn register_wake(
+    #[doc(hidden)]
+    pub fn register_wake(
         &self,
         wake: impl FnOnce() + Send + 'static,
     ) -> Option<PollCancelGuard> {

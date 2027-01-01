@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! Pacing of a failing decoder's key frame requests (`KeyFrameRequests`).
 
 use std::time::Duration;
@@ -20,8 +21,8 @@ use crate::video::VideoSignal;
 /// core's, which the differential tests compare it with.
 ///
 /// [`VideoReceiver::request_decoder_refresh`]: crate::video::VideoReceiver::request_decoder_refresh
-pub(crate) struct KeyFrameRequests {
-    pub(super) window_us: u64,
+pub struct KeyFrameRequests {
+    pub window_us: u64,
     /// When the request not yet answered by a decoded key frame went out.
     sent_us: Option<u64>,
     /// The decoder asked again within the window.
@@ -31,8 +32,8 @@ pub(crate) struct KeyFrameRequests {
 }
 
 impl KeyFrameRequests {
-    #[cfg(test)]
-    pub(super) fn new(fps: i32) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn new(fps: i32) -> Self {
         Self::with_min_window(fps, Duration::ZERO)
     }
 
@@ -44,7 +45,7 @@ impl KeyFrameRequests {
     /// requests a second instead of one per frame, and a request answered in time is never
     /// repeated. An unknown frame rate counts as 60 fps.
     /// A platform can raise this window to match its control stream's minimum interval.
-    pub(crate) fn with_min_window(fps: i32, min_window: Duration) -> Self {
+    pub fn with_min_window(fps: i32, min_window: Duration) -> Self {
         let fps = if fps > 0 { fps as u64 } else { 60 };
         let base_us = 100_000 + 4 * 1_000_000 / fps;
         let min_us = u64::try_from(min_window.as_micros()).unwrap_or(u64::MAX);
@@ -57,8 +58,8 @@ impl KeyFrameRequests {
     }
 
     /// A window of its own, for tests.
-    #[cfg(test)]
-    pub(super) fn with_window_us(window_us: u64) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_window_us(window_us: u64) -> Self {
         Self {
             window_us,
             notify_control: false,
@@ -68,7 +69,7 @@ impl KeyFrameRequests {
     }
 
     /// When a deferred request falls due (session clock, us), if one waits.
-    pub(super) fn held_until_us(&self) -> Option<u64> {
+    pub fn held_until_us(&self) -> Option<u64> {
         if !self.deferred {
             return None;
         }
@@ -76,7 +77,8 @@ impl KeyFrameRequests {
     }
 
     /// The decoder can ask again immediately. The control stream keeps its own send deadline.
-    pub(super) fn key_frame_decoded(&mut self, frame: u32, signals: &mut Vec<VideoSignal>) {
+    #[inline]
+    pub fn key_frame_decoded(&mut self, frame: u32, signals: &mut Vec<VideoSignal>) {
         self.sent_us = None;
         self.deferred = false;
         if self.notify_control {
@@ -86,7 +88,8 @@ impl KeyFrameRequests {
 
     /// Whether to request a key frame after a frame the decoder answered with `need_idr`. The
     /// clock is read only when the decoder asks or a request waits.
-    pub(super) fn request(&mut self, need_idr: bool, now_us: impl FnOnce() -> u64) -> bool {
+    #[inline]
+    pub fn request(&mut self, need_idr: bool, now_us: impl FnOnce() -> u64) -> bool {
         if !need_idr && !self.deferred {
             return false;
         }

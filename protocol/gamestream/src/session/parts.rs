@@ -1,3 +1,4 @@
+//! Internal to the sibling Nightjar crates.
 //! GameStream session resources, acquired by start and released in shutdown order.
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated from shared state on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).
@@ -23,39 +24,39 @@ const TEARDOWN_VIDEO_GRACE: Duration = Duration::from_secs(2);
 
 /// Everything a session owns; filled stage by stage so a failed start tears down exactly
 /// what it built.
-pub(crate) struct Parts {
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) remote: Option<SocketAddr>,
+pub struct Parts {
+    pub shared: Arc<Shared>,
+    pub remote: Option<SocketAddr>,
     /// The local address toward the host when the session started.
-    pub(crate) local: Option<SocketAddr>,
-    pub(crate) outcome: Option<NegotiatedStream>,
-    pub(crate) audio_socket: Option<UdpSocket>,
-    pub(crate) audio_pinger: Option<ping::Pinger>,
+    pub local: Option<SocketAddr>,
+    pub outcome: Option<NegotiatedStream>,
+    pub audio_socket: Option<UdpSocket>,
+    pub audio_pinger: Option<ping::Pinger>,
     /// An input-only session's video pings, with no receive side behind them.
-    pub(crate) video_pinger: Option<ping::Pinger>,
-    pub(crate) video_shared: Option<Arc<video::VideoShared>>,
+    pub video_pinger: Option<ping::Pinger>,
+    pub video_shared: Option<Arc<video::VideoShared>>,
     /// The video socket's receive buffer, as asked and as granted.
-    pub(crate) video_receive_buffer: Option<net::ReceiveBuffer>,
-    pub(crate) audio_shared: Arc<audio::AudioShared>,
-    pub(crate) control: Option<ControlHandle>,
-    pub(crate) control_thread: Option<JoinHandle<Outcome>>,
-    pub(crate) video: Option<video::VideoStream>,
-    pub(crate) video_decoder: Option<Box<dyn VideoDecoder>>,
-    pub(crate) audio: Option<audio::AudioStream>,
-    pub(crate) audio_renderer: Option<Box<dyn AudioRenderer>>,
-    pub(crate) microphone: Arc<Mutex<Option<Microphone>>>,
+    pub video_receive_buffer: Option<net::ReceiveBuffer>,
+    pub audio_shared: Arc<audio::AudioShared>,
+    pub control: Option<ControlHandle>,
+    pub control_thread: Option<JoinHandle<Outcome>>,
+    pub video: Option<video::VideoStream>,
+    pub video_decoder: Option<Box<dyn VideoDecoder>>,
+    pub audio: Option<audio::AudioStream>,
+    pub audio_renderer: Option<Box<dyn AudioRenderer>>,
+    pub microphone: Arc<Mutex<Option<Microphone>>>,
     /// Where a roam's rebind leaves the receive threads' next sockets.
-    pub(crate) video_next_socket: Arc<net::NextSocket>,
-    pub(crate) audio_next_socket: Arc<net::NextSocket>,
+    pub video_next_socket: Arc<net::NextSocket>,
+    pub audio_next_socket: Arc<net::NextSocket>,
     /// Present when both sides have roaming on.
-    pub(crate) roamer: Option<Arc<roam::Roamer>>,
-    pub(crate) roam_poll: Option<JoinHandle<()>>,
+    pub roamer: Option<Arc<roam::Roamer>>,
+    pub roam_poll: Option<JoinHandle<()>>,
     /// Taken by the first teardown ([`super::SessionConfig::jumbo_path`]).
-    pub(crate) jumbo_path: Option<JumboPath>,
+    pub jumbo_path: Option<JumboPath>,
 }
 
 impl Parts {
-    pub(crate) fn new(
+    pub fn new(
         listener: Arc<dyn Listener>,
         network_priority: bool,
         receive_decode_priority: bool,
@@ -93,7 +94,7 @@ impl Parts {
     /// Returns `true` when the media threads stopped cleanly, or `false` if a video thread was
     /// abandoned past the teardown deadline and may still borrow a GPU device, or an audio thread
     /// still holds an output the next stream needs ([`Self::outlast_audio`] waits for it).
-    pub(crate) fn teardown(&mut self) -> bool {
+    pub fn teardown(&mut self) -> bool {
         // Marked dead first, so no thread reports a termination or takes new work while the
         // joins below run (and an abandoned thread stays abandoned).
         self.shared.stopping.store(true, Ordering::SeqCst);
@@ -168,7 +169,7 @@ impl Parts {
     /// running at its deadline, and ends its renderer. One that was only slow lets the next
     /// stream start; the log names one that hangs. False when a video thread was abandoned:
     /// waiting changes nothing then.
-    pub(crate) fn outlast_audio(&mut self) -> bool {
+    pub fn outlast_audio(&mut self) -> bool {
         let threads = std::mem::take(
             &mut *self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()),
         );

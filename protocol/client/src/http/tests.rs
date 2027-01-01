@@ -2,7 +2,8 @@
 
 use super::*;
 use std::io::{Read, Write};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use std::sync::Arc;
 
 // Nightjar #88: a launch waited for the PC's answer without any limit.
 #[test]
@@ -58,7 +59,7 @@ fn a_detached_client_still_reaches_the_host_after_a_cancel() {
         Err(Error::Cancelled)
     ));
     let detached = client.detached();
-    assert_eq!(detached.state.lock().unwrap().https_port, 47984);
+    assert_eq!(detached.https_port_cached(), 47984);
     assert!(!matches!(
         detached.server_info_http(true),
         Err(Error::Cancelled)
@@ -130,7 +131,23 @@ fn the_pictures_a_host_brings_itself_are_no_covers() {
     }
 }
 
-pub(crate) use super::fixtures::{https_host, https_host_that_sends};
+use nightjar_gamestream::http::fixtures::https_host_that_sends;
+
+/// A paired PC on loopback: answers `requests` HTTPS requests, one a connection, with the status
+/// and body `answer` gives for the request head.
+pub(crate) fn https_host(
+    requests: usize,
+    answer: impl Fn(&str) -> (&'static str, String) + Send + 'static,
+) -> (HostClient, std::thread::JoinHandle<()>) {
+    https_host_that_sends(std::net::Ipv4Addr::LOCALHOST, requests, move |head, tls| {
+        let (status, body) = answer(head);
+        let reply = format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        tls.write_all(reply.as_bytes())
+    })
+}
 
 /// The PC's bandwidth test of `bytes`: all of it, or `parts` of so many bytes with a pause (ms) after
 /// each.
@@ -203,12 +220,6 @@ fn a_pc_without_automatic_bitrate_is_not_an_error() {
         Err(Error::Status { code: 503, .. })
     ));
     server.join().unwrap();
-}
-
-thread_local! {
-    /// The path and timeouts of every request `HostClient::request` built on this thread.
-    pub(super) static SENT: std::cell::RefCell<Vec<(String, Timeouts)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[test]

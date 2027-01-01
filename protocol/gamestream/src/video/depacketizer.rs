@@ -987,7 +987,7 @@ impl Depacketizer {
 mod tests {
     use super::*;
     use crate::fec_gf16::Gf16Frame;
-    use crate::gamestream::video::{COLORSPACE_REC_709, Pools, VIDEO_FORMAT_MASK_AV1, VideoEvent, VideoStats};
+    use crate::video::{COLORSPACE_REC_709, Pools, VIDEO_FORMAT_MASK_AV1, VideoEvent, VideoStats};
 
     fn av1_config() -> VideoConfig {
         VideoConfig {

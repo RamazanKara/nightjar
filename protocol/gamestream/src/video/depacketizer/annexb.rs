@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use super::{Depacketizer, Desc};
-use crate::gamestream::video::{BufferType, Codec, FrameBuffer, FrameType};
+use crate::video::{BufferType, Codec, FrameBuffer, FrameType};
 
 const H264_NAL_TYPE_SEI: u8 = 6;
 const H264_NAL_TYPE_SPS: u8 = 7;

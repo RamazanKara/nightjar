@@ -873,3 +873,7 @@ fn set_thread_nice(_nice: i32) -> io::Result<()> {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+#[doc(hidden)]
+#[cfg(any(test, feature = "test-support"))]
+pub mod socket_tests;

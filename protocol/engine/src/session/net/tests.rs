@@ -61,7 +61,7 @@ fn nat64_prefixes_are_recognized() {
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[test]
 fn media_sockets_are_bound_with_their_priority() {
-    use crate::priority::tests::read_priority;
+    use crate::priority::socket_tests::read_priority;
     let bind = |qos, network_priority| {
         bind_udp(
             (Ipv4Addr::LOCALHOST, 0).into(),
@@ -86,7 +86,7 @@ fn media_sockets_are_bound_with_their_priority() {
 #[cfg(any(target_os = "linux", target_os = "android"))]
 #[test]
 fn media_sockets_are_marked_and_keep_their_priority() {
-    use crate::priority::tests::{read_option, read_priority};
+    use crate::priority::socket_tests::{read_option, read_priority};
     let bind = |qos, location| {
         bind_udp(
             (Ipv4Addr::LOCALHOST, 0).into(),
