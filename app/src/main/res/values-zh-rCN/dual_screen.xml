@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">发送到副屏的视频分辨率。</string>
     <string name="resolution_screen2_native">第二屏幕的原生尺寸</string>
     <string name="dual_screen_unavailable">无法打开第二个屏幕。</string>
+    <string name="title_checkbox_darken_second_screen">调暗未使用的副屏</string>
+    <string name="summary_checkbox_darken_second_screen">在单屏串流时，将未使用的内置屏幕显示为纯黑（OLED 屏幕将保持熄灭状态）。轻点黑屏即可恢复显示。当该屏幕被移除、应用切至后台或串流结束时也会立即关闭。双屏模式下不使用此选项。</string>
+    <string name="dark_second_screen_restore">轻点以重新显示此屏幕</string>
 </resources>

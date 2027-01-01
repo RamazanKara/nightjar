@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">Роздільність відео, що надсилається на другий екран.</string>
     <string name="resolution_screen2_native">Власний розмір другого екрана</string>
     <string name="dual_screen_unavailable">Не вдалося відкрити другий екран.</string>
+    <string name="title_checkbox_darken_second_screen">Затемнювати невикористаний другий екран</string>
+    <string name="summary_checkbox_darken_second_screen">Робить чорним невикористаний вбудований екран під час трансляції на одному (OLED залишається темним). Торкніться чорного екрана, щоб повернути його. Також одразу зникає, коли екран вилучено, програма перейшла у фоновий режим або трансляція завершилася. Не використовується в режимі двох екранів.</string>
+    <string name="dark_second_screen_restore">Торкніться, щоб знову показати цей екран</string>
 </resources>

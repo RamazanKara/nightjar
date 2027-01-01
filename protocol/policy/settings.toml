@@ -1671,6 +1671,12 @@ type = "String"
 value = "checkbox_dual_screen"
 
 [[android_const]]
+name = "DARKEN_SECOND_SCREEN_PREF_STRING"
+vis = "package"
+type = "String"
+value = "checkbox_darken_second_screen"
+
+[[android_const]]
 name = "SECOND_SCREEN_RESOLUTION_PREF_STRING"
 vis = "package"
 type = "String"
@@ -4337,6 +4343,16 @@ desktop_key = "second_screen_width"
 shown_while = { parent = "checkbox_dual_screen", on = true }
 shown_only = "while Dual screen mode is on"
 advice = "The resolution of the second screen's stream in Dual screen mode, apart from the first screen's: the second screen's own full size, or a standard size. Applies to the next stream."
+
+[[android_setting]]
+key = "checkbox_darken_second_screen"
+search = ["black screen", "second screen", "oled", "unused screen", "darken"]
+category = "category_streaming"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "On a device with two built-in screens, turn the other screen black while streaming on one (an OLED stays dark). Tap the black screen to bring it back. Stops at once when the screen is removed, the app moves to the background or the stream ends. Not used during Dual screen mode."
 
 [[android_setting]]
 key = "checkbox_enable_pip"

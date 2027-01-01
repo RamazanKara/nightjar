@@ -275,6 +275,7 @@ final class GameLifecycle {
             // Entering or leaving PiP changes whether the stream is in front for audio.
             followFocusForAudioForWindowState();
             if (inPictureInPicture) {
+                game.darkSecondScreen.dismiss();
                 game.isHidingOverlays = true;
                 if (game.gameTouchControls != null) game.gameTouchControls.hideForPip(true);
 
@@ -810,6 +811,7 @@ final class GameLifecycle {
     void onDestroy() {
         com.limelight.binding.video.DecoderBenchmark.setStreamActive(game, false);
         DualScreen.end(game);
+        game.darkSecondScreen.release();
         game.safeArea.detach();
         if (game.nativeMenuThread != null) game.nativeMenuThread.shutdownNow();
         if (game.streamHealthThread != null) game.streamHealthThread.shutdownNow();
@@ -949,6 +951,7 @@ final class GameLifecycle {
     void onResume() {
         game.foreground = true;
         game.screenHold.noteInput();
+        if (game.connected) game.darkSecondScreen.update();
         if (game.streamGuests != null) game.streamGuests.resumed();
         if (game.keyboardInput != null && game.desktopWindowFocused) {
             game.keyboardInput.setAccessibilityKeyTargetActive(true);
@@ -1006,6 +1009,7 @@ final class GameLifecycle {
         // Shown again on the next stream unless it was read.
         game.overlays.dismissStreamMenuHint(false);
         game.foreground = false;
+        game.darkSecondScreen.dismiss();
         if (game.keyboardInput != null) {
             game.keyboardInput.setAccessibilityKeyTargetActive(false);
         }
@@ -1048,6 +1052,7 @@ final class GameLifecycle {
     }
 
     void onStopAfterLinkGate() {
+        game.darkSecondScreen.dismiss();
         if (game.keyboardInput != null) {
             game.keyboardInput.setAccessibilityKeyTargetActive(false);
         }

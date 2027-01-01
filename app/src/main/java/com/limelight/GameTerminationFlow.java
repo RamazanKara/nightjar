@@ -371,6 +371,7 @@ final class GameTerminationFlow {
             boolean noPictureYet, String noPicture, int portFlags, int portTestResult) {
         if (!game.foreground && transientFailure) game.streamRecovery.rememberStreamForResume(false);
         game.screenHold.stop();
+        game.darkSecondScreen.dismiss();
         if (game.controllerHandler != null) game.controllerHandler.stop();
         game.touchInput.setInputGrabState(false);
 
