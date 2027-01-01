@@ -11,7 +11,7 @@ class Turn(unittest.TestCase):
         env = patch.dict(os.environ, GITHUB_REPOSITORY=queue.HOST, GITHUB_RUN_ID='42', GITHUB_RUN_ATTEMPT='1')
         env.start()
         self.addCleanup(env.stop)
-        self.turn = dict(message=queue.owner(), tree='tree', sha='old')
+        self.turn = dict(message=queue.owner(), tree='tree', sha='old', date='now')
 
     def test_only_one_sibling_can_advance_the_tip_even_in_the_same_second(self):
         for old in (None, self.turn):
@@ -67,3 +67,43 @@ class Turn(unittest.TestCase):
     def test_cancelled_before_the_sign_job(self):
         with patch.object(queue, 'age', return_value=queue.MINUTE), patch.object(queue, 'api', side_effect=[[], ['completed']]):
             self.assertTrue(queue.available(self.turn))
+
+    def test_disconnect_is_a_failure_but_only_a_clean_end_releases_early(self):
+        job = dict(status='completed', conclusion='failure', runner_id=9,
+                   steps=[dict(name=queue.STEP, conclusion='success')])
+        with patch.object(queue, 'age', return_value=queue.MINUTE), patch.object(queue, 'api', return_value=[job]):
+            self.turn['date'] = 'now'
+            self.assertFalse(queue.available(self.turn))
+            job['steps'].append(dict(name='Complete job', conclusion='success'))
+            self.assertTrue(queue.available(self.turn))
+            job['steps'] = [dict(name=queue.STEP, conclusion='skipped', started_at=None)]
+            self.assertTrue(queue.available(self.turn))
+
+    def test_bad_timestamps_and_expiry_of_damaged_tip(self):
+        with patch.object(queue, 'current', return_value=self.turn), patch.object(queue, 'age', return_value=-3 * queue.MINUTE) as age:
+            with self.assertRaises(RuntimeError):
+                queue.check()
+            with self.assertRaisesRegex(RuntimeError, 'future'):
+                queue.available(self.turn)
+            self.turn['message'] = 'damaged'
+            age.return_value = queue.MINUTE
+            self.assertFalse(queue.available(self.turn))
+            age.return_value = queue.LIMIT
+            self.assertTrue(queue.available(self.turn))
+
+    def test_wait_rechecks_after_a_502_and_never_takes_a_busy_turn(self):
+        with (patch.object(queue, 'current', side_effect=[RuntimeError('HTTP 502'), self.turn, None]),
+              patch.object(queue, 'available', side_effect=[False, True]),
+              patch.object(queue, 'claim', return_value=True) as claim, patch.object(queue.time, 'sleep')):
+            queue.wait()
+            claim.assert_called_once_with(None)
+
+    def test_rules_and_errors_are_not_conflicts(self):
+        with patch.dict(os.environ, QUEUE_TOKEN=''), patch.object(queue.subprocess, 'run') as command:
+            command.return_value.returncode = 1
+            for error in ('HTTP 403', 'HTTP 500', 'Repository rule violations found (HTTP 422)'):
+                command.return_value.stderr = error
+                with self.assertRaises(RuntimeError):
+                    queue.write('PATCH', 'refs', {}, conflict=True)
+            command.return_value.stderr = 'Update is not a fast forward (HTTP 422)'
+            self.assertIsNone(queue.write('PATCH', 'refs', {}, conflict=True))

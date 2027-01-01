@@ -9,7 +9,7 @@ A signing job reads its turn again immediately before login. Even if its runner
 vanishes, the turn lasts longer than the entire remaining job timeout.
 """
 import datetime, json, os, re, subprocess, sys, time
-from signing_logins import api, WORKFLOWS
+from signing_logins import api, STEP, WORKFLOWS
 
 HOST, APP = (repo for repo, _ in WORKFLOWS)
 JOBS = {HOST: 'sign', APP: 'sign-windows'}
@@ -42,19 +42,41 @@ def age(turn):
 def available(turn):
     if not turn:
         return True
-    repo, run, attempt = turn['message'].split()
-    if repo not in JOBS or not re.fullmatch(r'[1-9]\d*', run) or not re.fullmatch(r'[1-9]\d*', attempt):
-        raise RuntimeError('Unrecognized signing turn')
-    if age(turn) >= LIMIT:
+    elapsed = age(turn)
+    if elapsed < -2 * MINUTE:
+        raise RuntimeError('Signing turn is dated in the future. Inspect the branch and runner clock')
+    if elapsed >= LIMIT:
+        print('Signing turn expired. For a damaged tip inspect the branch history and follow the release README.')
         return True
+    parts = turn['message'].split()
+    if len(parts) != 3 or parts[0] not in JOBS or not all(re.fullmatch(r'[1-9]\d*', n) for n in parts[1:]):
+        print('Unrecognized signing turn. Check the branch history. Wait 55 minutes from its creation.', flush=True)
+        return False
+    repo, run, attempt = parts
     path = f'{repo}/actions/runs/{run}/attempts/{attempt}'
-    jobs = api(f'{path}/jobs', f'.jobs[] | select(.name == "{JOBS[repo]}") | {{status, conclusion}} | tojson', '--paginate')
+    jobs = api(f'{path}/jobs', f'.jobs[] | select(.name == "{JOBS[repo]}") | '
+               '{status, conclusion, runner_id, steps: [.steps[]? | {name, conclusion, started_at}]} | tojson', '--paginate')
     if jobs:
         [job] = jobs
-        # A lost runner may still be working. Give it the whole timeout.
-        return job['status'] == 'completed' and job['conclusion'] in ('success', 'failure', 'skipped')
-    [status] = api(path, '.status | tojson')
-    return status == 'completed'  # Stopped before GitHub even allocated the signing job.
+        state = job['conclusion'] or job['status']
+        if job['status'] == 'completed':
+            if state in ('success', 'skipped'):
+                return True
+            # A disconnected runner can report failure even while it continues signing.
+            if not job.get('runner_id') and job.get('steps') == []:
+                return True
+            for step in job.get('steps', []):
+                if step['name'] == STEP and step['conclusion'] == 'skipped' and not step['started_at']:
+                    return True
+                if step['name'] == 'Complete job' and step['conclusion'] == 'success':
+                    return True
+    else:
+        [state] = api(path, '.status | tojson')
+        if state == 'completed':
+            return True
+    print(f"Waiting for https://github.com/{path} ({state}), holder since {turn['date']}, "
+          f"{(LIMIT - elapsed).total_seconds() // 60:.0f} minutes left at most", flush=True)
+    return False
 
 
 def write(method, path, body, conflict=False):
@@ -62,9 +84,12 @@ def write(method, path, body, conflict=False):
                           input=json.dumps(body), capture_output=True, text=True, timeout=60,
                           env=os.environ | {'GH_TOKEN': os.environ['QUEUE_TOKEN']})
     if done.returncode:
-        if conflict and re.search(r'HTTP (409|422)\b', done.stderr):
+        status = re.search(r'HTTP [0-9]{3}', done.stderr)
+        if (conflict and status and status[0] in ('HTTP 409', 'HTTP 422')
+                and re.search(r'not a fast[- ]forward|reference already exists', done.stderr, re.I)):
             return None
-        raise RuntimeError(f'Could not update signing turn ({method} {path})')
+        raise RuntimeError(f"Could not update signing turn ({method} {path}, "
+                           f"{status[0] if status else 'no status'}). Check branch rules and permissions")
     return json.loads(done.stdout)
 
 
@@ -84,10 +109,19 @@ def claim(turn):
 
 
 def wait():
-    while True:  # Bounded by the queue job's timeout. Never proceed on a timeout or a missing answer.
-        turn = current()
-        if available(turn) and claim(turn):
-            return
+    failures = 0
+    while True:  # Bounded by the queue job's timeout.
+        try:
+            turn = current()
+            if available(turn) and claim(turn):
+                print('Signing turn acquired')
+                return
+            failures = 0
+        except (RuntimeError, subprocess.TimeoutExpired) as reason:
+            failures += 1
+            if failures >= 4 or (isinstance(reason, RuntimeError) and not re.search(r'HTTP 5\d\d', str(reason))):
+                raise
+            print('GitHub temporarily unavailable. Checking the signing turn again.', flush=True)
         time.sleep(20)
 
 
