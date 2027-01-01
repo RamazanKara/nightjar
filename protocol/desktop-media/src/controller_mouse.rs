@@ -393,6 +393,7 @@ impl Touchpad {
 
 #[cfg(test)]
 mod tests {
+    use nightjar_core::input::packets::InputWire;
     use super::*;
 
     #[test]

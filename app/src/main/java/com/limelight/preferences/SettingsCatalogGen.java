@@ -422,6 +422,7 @@ public class SettingsCatalogGen {
             {"touch_mode", "touchscreen", "direct touch", "trackpad"},
             {"checkbox_absolute_mouse_mode", "relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"},
             {"controllers", "gamepad", "multiplayer", "second player", "local coop"},
+            {"controller_players", "player 1", "player order", "swap controllers", "which controller", "player two"},
             {"controller_button_mapping", "remap", "rebind", "back buttons", "paddles", "swap buttons"},
             {"cover_controls", "rear triggers", "foldable", "back buttons"},
             {"controller_test", "controller not working", "button test"},

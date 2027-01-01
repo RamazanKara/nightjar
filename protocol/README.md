@@ -6,7 +6,9 @@ The Rust code of both Nightjar clients, and the wire formats Rubylight's host an
 | --- | --- | --- |
 | `rubylight-protocol` | `core/` | The wire formats shared with the Rubylight host: `no_std` with `alloc` and no dependencies, so the host takes it as an ordinary dependency. |
 | `rubylight-protocol-ffi` | `ffi/` | Its C ABI for the Android app (`ffi/include/rubylight_protocol.h`). |
-| `nightjar-core` | `client/` | The streaming engine: pairing and host HTTP, RTSP/SDP, the encrypted control stream, input, video and audio receive with FEC, timing. |
+| `nightjar-core` | `client/` | Application API, running sessions and the concrete host client. |
+| `nightjar-engine` | `engine/` | Session contracts, media and input queues, host storage, TLS, native API and device services. |
+| `nightjar-gamestream` | `gamestream/` | Frozen pairing, launch, RTSP/SDP, control and media protocol. The recordings cover compatibility. |
 | `nightjar-policy` | `policy/` | Stream policies both clients need, with no I/O and no clock: bitrate, PyroWave bitrate, quality, health, recovery, launch, collections, open-play, stream menu, shortcuts and more. |
 | `nightjar-android` | `android/` | `libnightjar_core.so`, the JNI bridge over `nightjar-core` behind the app's "New streaming engine" setting. |
 | `nightjar-desktop` | `desktop/` | The desktop client for Windows, Linux and macOS ([README](desktop/README.md)). Not a default member: it needs SDL3 and FFmpeg. |

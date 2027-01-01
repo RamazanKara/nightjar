@@ -23,6 +23,7 @@ use nightjar_desktop_config::pads_view::{PadBrand, PadEntry, PadsView};
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::nav_repeat;
 use nightjar_policy::controller::gyro_button::GyroButton;
+use nightjar_policy::controller::player_order::{PlayerOrder, Who};
 use nightjar_policy::controller::resolve_emulated_controller;
 use nightjar_policy::controller::state_machine::{
     MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent,
@@ -33,6 +34,8 @@ use nightjar_policy::rumble::{self, RumbleFeel};
 
 use crate::input::Nav;
 use crate::sdl::{self, Controller, Sdl, pad};
+
+mod players;
 
 /// What a controller asked the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -469,6 +472,17 @@ impl Pad {
         }
         self.contacts.clear();
     }
+
+    /// Nothing is held any more.
+    fn let_go(&mut self, queue: &mut InputQueue) {
+        self.release_mouse_and_touch(queue);
+        self.raw_buttons = 0;
+        self.raw_axes = [0; 6];
+        self.clickpad_swallowed = 0;
+        self.back_waiting = false;
+        self.guide = Guide::Up;
+        self.report = Report::default();
+    }
 }
 
 /// The game controllers plugged into the TV, each in a player slot.
@@ -503,6 +517,10 @@ pub struct Pads {
     still: bool,
     /// Emulated controller's kind (`CTYPE_*`), unknown with Automatic.
     forced_ctype: u8,
+    /// Who is Player 1, as the player chose it while Nightjar runs.
+    order: PlayerOrder,
+    /// What the game asked of each controller number.
+    asked: [players::Asked; MAX_PADS],
 }
 
 impl Default for Pads {
@@ -530,6 +548,8 @@ impl Default for Pads {
             rumble_feel: RumbleFeel::default(),
             still: false,
             forced_ctype: CTYPE_UNKNOWN,
+            order: PlayerOrder::new(),
+            asked: Default::default(),
         }
     }
 }
@@ -591,12 +611,14 @@ impl Pads {
     /// The controllers for the launcher's Controller pages.
     pub fn view(&self) -> PadsView {
         PadsView {
+            stream_players: None,
             pads: self
                 .pads
                 .values()
                 .map(|pad| {
                     let raw = pad.raw.clone();
                     PadEntry {
+                        id: pad.controller.instance_id as u32,
                         index: pad.index,
                         key: pad.key.clone(),
                         name: pad.controller.name.clone(),
@@ -617,15 +639,15 @@ impl Pads {
             controller.close(sdl);
             return None;
         }
-        let used: Vec<u8> = self.pads.values().map(|p| p.index).collect();
-        let Some(index) = (0..MAX_PADS as u8).find(|i| !used.contains(i)) else {
-            controller.close(sdl);
-            return None;
-        };
         let key = if controller.vendor != 0 || controller.product != 0 {
             format!("usb:{:04x}:{:04x}", controller.vendor, controller.product)
         } else {
             format!("name:{}", controller.name)
+        };
+        let who = Who::new(key.clone(), controller.serial.clone());
+        let Some(index) = self.number_for(&who) else {
+            controller.close(sdl);
+            return None;
         };
         crate::logf!(
             "controller {index}: {} ({key}, type {}, sensors {}/{}, touchpads {})",
@@ -695,6 +717,9 @@ impl Pads {
     pub fn removed(&mut self, sdl: &Sdl, instance_id: i32) -> Option<u8> {
         let pad = self.pads.remove(&instance_id)?;
         pad.controller.close(sdl);
+        if !self.pads.values().any(|p| p.sent_as == pad.sent_as) {
+            self.asked[usize::from(pad.sent_as)] = Default::default();
+        }
         Some(pad.sent_as)
     }
 
@@ -766,29 +791,37 @@ impl Pads {
     /// the PC, and ends a turn of the gyro (when opening the Control Center or ending a stream).
     pub fn release(&mut self, queue: &mut InputQueue) {
         for pad in self.pads.values_mut() {
-            pad.release_mouse_and_touch(queue);
-            pad.raw_buttons = 0;
-            pad.raw_axes = [0; 6];
-            pad.clickpad_swallowed = 0;
-            pad.back_waiting = false;
-            pad.guide = Guide::Up;
-            pad.report = Report::default();
+            pad.let_go(queue);
         }
         // Cancel all sources together so each held button goes up exactly once.
         for button in std::mem::take(&mut self.held_mouse_buttons).into_keys() {
             let _ = queue.send_mouse_button(button, false);
         }
-        for (&id, pad) in &self.pads {
-            self.send(queue, id);
-            if self.sends()
-                && self.motion
-                && pad.controller.gyro
-                && !drops_motion_and_touchpad_for(pad.connect_as)
-            {
-                // The sensor's events stop reaching the PC as well: the game would go on turning
-                // with the last one.
-                let _ = queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
-            }
+        for &id in self.pads.keys() {
+            self.send_let_go(queue, id);
+        }
+    }
+
+    /// [`Self::release`] for one controller.
+    fn let_go_of(&mut self, queue: &mut InputQueue, instance_id: i32) {
+        if let Some(pad) = self.pads.get_mut(&instance_id) {
+            pad.let_go(queue);
+            self.sync_mouse_buttons(queue);
+            self.send_let_go(queue, instance_id);
+        }
+    }
+
+    fn send_let_go(&self, queue: &mut InputQueue, instance_id: i32) {
+        self.send(queue, instance_id);
+        if let Some(pad) = self.pads.get(&instance_id)
+            && self.sends()
+            && self.motion
+            && pad.controller.gyro
+            && !drops_motion_and_touchpad_for(pad.connect_as)
+        {
+            // The sensor's events stop reaching the PC as well: the game would go on turning
+            // with the last one.
+            let _ = queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
         }
     }
 
@@ -829,18 +862,9 @@ impl Pads {
         }
     }
 
-    pub fn announce(&self, queue: &mut InputQueue, instance_id: i32) {
-        if !self.sends() {
-            return;
-        }
-        let mask = self.mask();
-        let motion = self.motion;
-        let Some(pad) = self.pads.get(&instance_id) else {
-            return;
-        };
-        let c = &pad.controller;
-        let kind = pad.arrival_kind();
-        let supported = pad.mapping.map_buttons(c.buttons, self.settings.swap);
+    /// What the PC is told that `pad` can do.
+    fn capabilities(&self, pad: &Pad) -> u16 {
+        let (c, motion) = (&pad.controller, self.motion);
         let mut caps = 0u16;
         if c.triggers {
             caps |= capability::ANALOG_TRIGGERS;
@@ -866,9 +890,24 @@ impl Pads {
         if motion && c.gyro {
             caps |= capability::GYRO;
         }
-        let caps = arrival_capabilities_for(caps, pad.connect_as);
-        if c.vendor != 0 {
-            let _ = queue.send_controller_identity(pad.sent_as, c.vendor, c.product);
+        arrival_capabilities_for(caps, pad.connect_as)
+    }
+
+    pub fn announce(&self, queue: &mut InputQueue, instance_id: i32) {
+        if !self.sends() {
+            return;
+        }
+        let mask = self.mask();
+        let Some(pad) = self.pads.get(&instance_id) else {
+            return;
+        };
+        let c = &pad.controller;
+        let kind = pad.arrival_kind();
+        let supported = pad.mapping.map_buttons(c.buttons, self.settings.swap);
+        let caps = self.capabilities(pad);
+        if c.vendor != 0 || queue.replaces_controllers() {
+            let product = if c.vendor == 0 { 0 } else { c.product };
+            let _ = queue.send_controller_identity(pad.sent_as, c.vendor, product);
         }
         if self.controllers == Controllers::OnePlayer && self.pads.len() > 1 {
             let _ = queue.send_controller_capabilities(pad.sent_as, kind, supported, caps);
@@ -906,10 +945,13 @@ impl Pads {
         } else {
             pad.sent()
         };
+        let number = u16::from(pad.sent_as);
+        let mask = self.mask();
+        let buttons = host_buttons(report.buttons, queue.controller_identity());
         let _ = queue.send_controller(
-            u16::from(pad.sent_as),
-            self.mask(),
-            host_buttons(report.buttons, queue.controller_identity()),
+            number,
+            mask,
+            buttons,
             report.lt,
             report.rt,
             report.ls,
@@ -1118,7 +1160,7 @@ impl Pads {
     }
 
     /// The PC asks for a controller's motion sensor at `rate_hz` (0 stops it).
-    pub fn set_motion(&self, sdl: &Sdl, number: u16, kind: u8, rate_hz: u16) {
+    pub fn set_motion(&mut self, sdl: &Sdl, number: u16, kind: u8, rate_hz: u16) {
         if !self.motion {
             return;
         }
@@ -1127,6 +1169,9 @@ impl Pads {
             motion_type::GYRO => sdl::SENSOR_GYRO,
             _ => return,
         };
+        if let Some(asked) = self.asked.get_mut(usize::from(number)) {
+            asked.motion[usize::from(kind == motion_type::GYRO)] = rate_hz;
+        }
         for pad in self.pads.values().filter(|p| u16::from(p.sent_as) == number) {
             let on = rate_hz != 0 && !drops_motion_and_touchpad_for(pad.connect_as);
             if !pad.controller.set_sensor(sdl, sensor, on) && on {
@@ -1137,6 +1182,7 @@ impl Pads {
 
     /// The stream ended: stops every motion sensor and gives the lights back.
     pub fn stream_ended(&mut self, sdl: &Sdl) {
+        self.asked = Default::default();
         for pad in self.pads.values_mut() {
             if pad.controller.accel {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_ACCEL, false);
@@ -1333,6 +1379,9 @@ impl Pads {
 
     /// The colour a game gives gamepad `number`'s light.
     pub fn set_led(&mut self, sdl: &Sdl, number: u16, rgb: [u8; 3]) {
+        if let Some(asked) = self.asked.get_mut(usize::from(number)) {
+            asked.light = Some(rgb);
+        }
         let shown = |p: &&mut Pad| u16::from(p.sent_as) == number && p.controller.led;
         for pad in self.pads.values_mut().filter(shown) {
             pad.controller.set_led(sdl, rgb);
@@ -1371,15 +1420,17 @@ impl Pads {
 
 #[cfg(test)]
 mod tests {
+    use nightjar_core::input::packets::InputWire;
     use super::*;
     use nightjar_core::control::HostCapabilities;
 
-    fn test_pad(instance_id: i32, index: u8, buttons: u32) -> Pad {
+    pub(super) fn test_pad(instance_id: i32, index: u8, buttons: u32) -> Pad {
         Pad {
             controller: Controller {
                 handle: std::ptr::NonNull::dangling(),
                 instance_id,
                 name: format!("Test Pad {instance_id}"),
+                serial: String::new(),
                 vendor: 0,
                 product: 0,
                 kind: 0,
@@ -1418,7 +1469,7 @@ mod tests {
         }
     }
 
-    fn drain_controller_reports(queue: &mut InputQueue) -> Vec<(u16, u16, u16)> {
+    pub(super) fn drain_controller_reports(queue: &mut InputQueue) -> Vec<(u16, u16, u16)> {
         let mut out = Vec::new();
         queue.drain(Instant::now(), false, &mut out);
         out.into_iter()

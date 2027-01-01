@@ -180,7 +180,7 @@ public class PyroWaveFrameWarpWiringTest {
     // Only the names differ.
     @Test
     public void allThreeRenderersTurnThePictureThroughTheSameLens() throws Exception {
-        String core = read("../protocol/client/src/frame_warp.rs");
+        String core = read("../protocol/engine/src/frame_warp.rs");
         assertTrue(core.contains("pub const FLAT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];"));
         assertTrue(core.contains("pub const MIN_DEPTH: f32 = 0.25;"));
         String normalizedCore = core.replaceAll("\\s+", " ")
@@ -232,11 +232,11 @@ public class PyroWaveFrameWarpWiringTest {
     // of the old mirror at the edge
     @Test
     public void allThreeRenderersFillAndProbeAsTheCoreDoes() throws Exception {
-        String core = read("../protocol/client/src/frame_warp_v2.rs");
+        String core = read("../protocol/engine/src/frame_warp_v2.rs");
         assertTrue(core.contains("pub const EDGE_V2_REFLECT: f32 = 0.25;"));
         assertTrue(core.contains("pub fn edge_v2(p: [f32; 2], strength: f32) -> ([f32; 2], f32) {"));
         assertTrue(core.contains("pub fn hud_probe("));
-        assertTrue(read("../protocol/client/src/frame_warp.rs").contains("pub const EDGE_RAMP: f32 = 0.08;"));
+        assertTrue(read("../protocol/engine/src/frame_warp.rs").contains("pub const EDGE_RAMP: f32 = 0.08;"));
         assertTrue(read("../protocol/core/src/frame_warp_v2.rs").contains("pub const MAX_HUD_GUARD: u8 = 8;"));
         String fill = "vec2 frameWarpEdgeV2(vec2 p, float strength, out float fade) {\n"
                 + "vec2 outside = max(-p, p - 1.0);\n"

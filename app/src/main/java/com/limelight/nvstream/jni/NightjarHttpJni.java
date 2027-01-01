@@ -66,6 +66,8 @@ public final class NightjarHttpJni {
 
     // Launch, Quit, Role Disconnect, Bitrate
     public static native String buildLaunchQuery(String requestJson, String capsJson, boolean launchByUuid);
+    /** What a launch asks for that the app acts on later: clipboard_sync, launch_curtain, screen_change. */
+    public static native String launchAsks(String requestJson, String capsJson);
     public static native String launchApp(long handle, String verb, String requestJson,
                                           String capsJson, boolean nvidia, int readTimeoutMs);
     public static native String disconnectRole(long handle, int roleOrdinal);

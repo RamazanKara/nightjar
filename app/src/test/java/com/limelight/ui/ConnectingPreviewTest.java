@@ -77,6 +77,12 @@ public class ConnectingPreviewTest {
             screen.showCurtain(activity.getString(R.string.launch_curtain_opening),
                     activity.getString(R.string.launch_curtain_sign_in_any), "Racing Game", () -> { });
             capture(activity, screen, form + "-attention");
+            screen.showCurtain(null, activity.getString(R.string.launch_curtain_steam_updating)
+                    + " · " + LaunchCurtainController.localSize(activity, "14.7 GB"), null, true, () -> { });
+            capture(activity, screen, form + "-steam");
+            screen.showCurtain(null, activity.getString(R.string.launch_curtain_steam_paused),
+                    LaunchCurtainController.downloaded(activity, "3.2", "8.1 GB"), true, () -> { });
+            capture(activity, screen, form + "-steam-paused");
             assertTrue(screen.dialog().findViewById(R.id.conn_show_screen).getWidth() > 0);
             screen.dismiss();
             ConnectingScreen failed = ConnectingScreen.failure(activity, "Racing Game", "Living room PC", cover,
@@ -119,6 +125,11 @@ public class ConnectingPreviewTest {
     public void narrowPhoneDay() throws IOException {
         RuntimeEnvironment.setFontScale(2f);
         stages("phone-de-large");
+    }
+
+    @Test @Config(qualifiers = "w851dp-h393dp-land-night-xhdpi")
+    public void phoneSteamLandscape() throws IOException {
+        stages("phone-landscape");
     }
 
     @Test @Config(qualifiers = "de-w851dp-h393dp-land-night-xhdpi")

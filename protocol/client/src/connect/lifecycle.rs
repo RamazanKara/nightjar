@@ -8,7 +8,7 @@ use nightjar_policy::recovery;
 
 use crate::http::{Error as HttpError, asks_to_confirm_replace};
 
-use crate::sdp::AudioConfiguration;
+use crate::stream_settings::AudioConfiguration;
 use crate::session::{NetworkChange, error};
 
 /// Complete non-UI classification of a stream termination event.

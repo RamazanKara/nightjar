@@ -20,6 +20,8 @@ pub struct Pad {
     /// The gamepad number the PC knows it as: `index`, or 0 for every controller with
     /// "Controllers" One player ([`crate::gamepad_types::sent_index`]).
     pub(super) sent_as: u8,
+    /// Which one it is when it comes back, for the players' order.
+    pub(super) who: nightjar_policy::controller::player_order::Who,
     pub key: String,
     pub name: String,
     pub mapping: Mapping,

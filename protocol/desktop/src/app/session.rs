@@ -1020,6 +1020,9 @@ impl App {
         self.cancel_sc26_stream_pointer_buttons();
         streaming.clear_pending_warps();
         let client_commands = streaming.plan.client_commands.clone();
+        if reconnect.is_some() {
+            self.pads.keep_players_for_reconnect();
+        }
         let (stop, teardown) = streaming.finish(self.window, &mut self.pads);
         if reconnect.is_none() {
             client_commands.end();

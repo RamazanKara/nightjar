@@ -323,7 +323,8 @@ class TestShardPlanner {
         Long timed = timingMap.get(relPath)
         if (timed != null && timed > 0L) return timed
         String text = file.getText('UTF-8')
-        long size = file.length()
+        // Without the \r of a Windows checkout: shards on two systems must add up to all tests.
+        long size = file.length() - text.count('\r')
         int testCount = 0
         def testMatcher = TEST_ANNOTATION.matcher(text)
         while (testMatcher.find()) {
@@ -1333,8 +1334,8 @@ def rustcVersionProvider = providers.provider { CargoAndroidBuild.resolveRustcVe
 // Android JNI and host unit-test builds.
 def androidRustSources = fileTree(protocolRoot) {
     include 'Cargo.toml', 'Cargo.lock', '.cargo/config.toml', '*/Cargo.toml', 'vendor/rusty_enet/Cargo.toml'
-    include 'android/**/*.rs', 'client/**/*.rs', 'core/**/*.rs', 'native-api/**/*.rs',
-            'policy/**/*.rs', 'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
+    include 'android/**/*.rs', 'client/**/*.rs', 'core/**/*.rs', 'engine/**/*.rs', 'gamestream/**/*.rs',
+            'native-api/**/*.rs', 'policy/**/*.rs', 'traverse/**/*.rs', 'wire/**/*.rs', 'vendor/rusty_enet/**/*.rs',
             'vendor/rusty_enet/**/*.c', 'vendor/rusty_enet/**/*.h'
     exclude '**/target/**'
 }

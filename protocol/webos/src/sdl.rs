@@ -367,6 +367,8 @@ sdl_api! {
         game_controller_has_led = b"SDL_GameControllerHasLED\0": fn(*mut GameController) -> c_int;
         game_controller_set_led = b"SDL_GameControllerSetLED\0": fn(*mut GameController, u8, u8, u8) -> c_int;
         game_controller_get_player_index = b"SDL_GameControllerGetPlayerIndex\0": fn(*mut GameController) -> c_int;
+        game_controller_set_player_index = b"SDL_GameControllerSetPlayerIndex\0": fn(*mut GameController, c_int) -> ();
+        game_controller_get_serial = b"SDL_GameControllerGetSerial\0": fn(*mut GameController) -> *const c_char;
         webos_cursor_visibility = b"SDL_webOSCursorVisibility\0": fn(c_int) -> c_int;
         get_relative_mouse_mode = b"SDL_GetRelativeMouseMode\0": fn() -> c_int;
         set_relative_mouse_mode = b"SDL_SetRelativeMouseMode\0": fn(c_int) -> c_int;
@@ -663,6 +665,8 @@ pub struct Controller {
     pub handle: NonNull<GameController>,
     pub instance_id: i32,
     pub name: String,
+    /// Tells two of one model apart; empty when it doesn't say. Never logged.
+    pub serial: String,
     pub vendor: u16,
     pub product: u16,
     pub kind: i32,
@@ -734,11 +738,18 @@ impl Controller {
                     .is_some_and(|f| f(gc, sensor) != 0)
             };
             let (accel, gyro) = (has_sensor(SENSOR_ACCEL), has_sensor(SENSOR_GYRO));
+            let serial = match sdl.game_controller_get_serial.map(|f| f(gc)) {
+                Some(serial) if !serial.is_null() => {
+                    CStr::from_ptr(serial).to_string_lossy().into_owned()
+                }
+                _ => String::new(),
+            };
             let touchpads = sdl.game_controller_get_num_touchpads.map_or(0, |f| f(gc));
             Some(Self {
                 handle,
                 instance_id,
                 name,
+                serial,
                 vendor,
                 product,
                 kind,
@@ -800,6 +811,14 @@ impl Controller {
         // SAFETY: an open controller handle.
         sdl.game_controller_get_player_index
             .map_or(-1, |f| unsafe { f(self.handle.as_ptr()) })
+    }
+
+    /// Gives it SDL's player number, from 0, which its lights show.
+    pub fn set_player(&self, sdl: &Sdl, number: i32) {
+        if let Some(f) = sdl.game_controller_set_player_index {
+            // SAFETY: an open controller handle.
+            unsafe { f(self.handle.as_ptr(), number) };
+        }
     }
 }
 

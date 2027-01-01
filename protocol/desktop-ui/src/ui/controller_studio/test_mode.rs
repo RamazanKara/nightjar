@@ -390,6 +390,7 @@ mod tests {
                 .map(|(n, (brand, raw))| {
                     let raw = Arc::clone(raw);
                     PadEntry {
+                        id: 1,
                         index: n as u8,
                         key: format!("pad-{n}"),
                         name: format!("Pad {n}"),

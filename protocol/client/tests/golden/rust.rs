@@ -1,5 +1,6 @@
 //! The Rust side: `nightjar-core` writing the same event log as the C shim.
 
+use nightjar_core::video::FecStatusWire;
 use std::collections::VecDeque;
 
 use nightjar_core::audio::{AudioConfig, AudioOutput, AudioReceiver};

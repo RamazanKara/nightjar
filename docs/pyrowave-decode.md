@@ -403,7 +403,7 @@ against 4.6 to 5 ms elsewhere) and is still better than both CPU legs. Not measu
 machine with a discrete GPU, a real display (the offscreen driver has no scan-out or vsync),
 Wayland or X11 presentation.
 
-Tests on Linux: `cargo test -p nightjar-desktop -p nightjar-core` runs G2's mode and probe tests.
+Tests on Linux: `cargo test -p nightjar-desktop -p nightjar-core -p nightjar-engine -p nightjar-gamestream` runs G2's mode and probe tests.
 The ignored ones need the library and a Vulkan device, one at a time:
 `NIGHTJAR_PYROWAVE_SDK=<folder> cargo test -p nightjar-desktop --release -- --ignored
 --test-threads=1 pyrowave_sdk gpu_tests_unix`. `pyrowave_sdk::tests` is the G1 set (fixtures against
