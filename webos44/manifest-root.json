@@ -1,0 +1,14 @@
+{
+  "id": "com.butterpollo.nightjar.root",
+  "version": "8.3.1",
+  "type": "native",
+  "title": "Nightjar Root",
+  "appDescription": "Nightjar for rooted TVs: more room for the picture's data, and the TV's Game mode while you play",
+  "iconUri": "https://ramazankara.github.io/nightjar/webos44/icon-root.png",
+  "sourceUrl": "https://github.com/RamazanKara/nightjar",
+  "rootRequired": true,
+  "ipkUrl": "https://github.com/RamazanKara/nightjar/releases/download/v8.3.1/com.butterpollo.nightjar.root_8.3.1_arm-rooted.ipk",
+  "ipkHash": {
+    "sha256": "128876708158a128cd2f80db3c06d6cfa9451761b963b92692ffa34c723ab663"
+  }
+}

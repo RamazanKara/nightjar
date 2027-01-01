@@ -1,9 +1,9 @@
 {
   "paging": {
     "page": 1,
-    "count": 1,
+    "count": 2,
     "maxPage": 1,
-    "itemsTotal": 1
+    "itemsTotal": 2
   },
   "packages": [
     {
@@ -14,16 +14,37 @@
       "shortDescription": "Play games from your PC: a client for Sunshine and other Moonlight hosts",
       "manifest": {
         "id": "com.butterpollo.nightjar",
-        "version": "8.3.0",
+        "version": "8.3.1",
         "type": "native",
         "title": "Nightjar",
         "appDescription": "Play games from your PC: a client for Sunshine and other Moonlight hosts",
         "iconUri": "https://ramazankara.github.io/nightjar/webos44/icon.png",
         "sourceUrl": "https://github.com/RamazanKara/nightjar",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/RamazanKara/nightjar/releases/download/v8.3.0/com.butterpollo.nightjar_8.3.0_arm.ipk",
+        "ipkUrl": "https://github.com/RamazanKara/nightjar/releases/download/v8.3.1/com.butterpollo.nightjar_8.3.1_arm.ipk",
         "ipkHash": {
-          "sha256": "857845138e27919558f96a181f06e6fa7dffd68ad24003b406e2f3ebb1780aea"
+          "sha256": "bfee295507f71d194cfe8ec7070ded8bf4162a754a4bf2457fb01143279b6d23"
+        }
+      }
+    },
+    {
+      "id": "com.butterpollo.nightjar.root",
+      "title": "Nightjar Root",
+      "iconUri": "https://ramazankara.github.io/nightjar/webos44/icon-root.png",
+      "manifestUrl": "https://ramazankara.github.io/nightjar/webos44/manifest-root.json",
+      "shortDescription": "Nightjar for rooted TVs: more room for the picture's data, and the TV's Game mode while you play",
+      "manifest": {
+        "id": "com.butterpollo.nightjar.root",
+        "version": "8.3.1",
+        "type": "native",
+        "title": "Nightjar Root",
+        "appDescription": "Nightjar for rooted TVs: more room for the picture's data, and the TV's Game mode while you play",
+        "iconUri": "https://ramazankara.github.io/nightjar/webos44/icon-root.png",
+        "sourceUrl": "https://github.com/RamazanKara/nightjar",
+        "rootRequired": true,
+        "ipkUrl": "https://github.com/RamazanKara/nightjar/releases/download/v8.3.1/com.butterpollo.nightjar.root_8.3.1_arm-rooted.ipk",
+        "ipkHash": {
+          "sha256": "128876708158a128cd2f80db3c06d6cfa9451761b963b92692ffa34c723ab663"
         }
       }
     }
