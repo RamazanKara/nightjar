@@ -17,6 +17,7 @@ import com.limelight.LimeLog;
 import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.NativeApiClient;
 import com.limelight.nativeapi.NativeApiException;
+import com.limelight.nativeapi.NativeApiTransport;
 import com.limelight.nativeapi.NativeWorkstation;
 import com.limelight.nvstream.jni.Json;
 import com.limelight.nvstream.jni.NightjarUiPolicyJni;
@@ -779,6 +780,7 @@ public final class WorkHostState {
     private final long stateInstanceId = NEXT_INSTANCE_ID.getAndIncrement();
     private final NativeApiClient client;
     private final Executor worker;
+    private final Executor attachWorker;
     private final Executor main;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 
@@ -818,6 +820,8 @@ public final class WorkHostState {
     @Nullable private String lastError;
     private long requestId;
     private long latestAttachRequest;
+    private volatile boolean attachInFlight;
+    @Nullable private volatile NativeApiTransport.WorkstationSessionHandle activeAttachHandle;
     /**
      * Disconnect, handoff or end, asked on this visit and not answered yet. When the connection goes
      * before the answer, that is no dropout: the PC ends a visit before it says so.
@@ -967,17 +971,29 @@ public final class WorkHostState {
             Thread thread = new Thread(runnable, "nightjar-workstation");
             thread.setDaemon(true);
             return thread;
-        }), mainThreadExecutor());
+        }), mainThreadExecutor(), Executors.newCachedThreadPool(runnable -> {
+            Thread thread = new Thread(runnable, "nightjar-workstation-attach");
+            thread.setDaemon(true);
+            return thread;
+        }));
     }
 
     /** Test/preview constructor with explicit executors. */
     public WorkHostState(@NonNull NativeApiClient client, @NonNull Executor worker,
                          @NonNull Executor main) {
+        this(client, worker, main, worker);
+    }
+
+    /** Test constructor with a separate executor for long-running attach calls. */
+    public WorkHostState(@NonNull NativeApiClient client, @NonNull Executor worker,
+                         @NonNull Executor main, @NonNull Executor attachWorker) {
         if (client == null) throw new IllegalArgumentException("client");
         if (worker == null) throw new IllegalArgumentException("worker");
         if (main == null) throw new IllegalArgumentException("main");
+        if (attachWorker == null) throw new IllegalArgumentException("attachWorker");
         this.client = client;
         this.worker = worker;
+        this.attachWorker = attachWorker;
         this.main = main;
     }
 
@@ -1350,6 +1366,7 @@ public final class WorkHostState {
      * definitive host revocation (ended/blocked/detached status, auth error, or transport drop).
      */
     public void revokeAttachment() {
+        cancelAttachQuietly();
         if (hasAttachment()) {
             // A live visit keeps its visible terminal transfer entry so queued publication can
             // mark it aborted; owned staging is still deleted and no retained state survives.
@@ -3200,6 +3217,29 @@ public final class WorkHostState {
         return statusAsked;
     }
 
+    /** True while an explicit start, resume, watch, or unattached handoff is awaiting the PC. */
+    public boolean isStarting() {
+        return attachInFlight;
+    }
+
+    /** Immediately cancels any in-flight start/resume/watch and aborts its socket on the host. */
+    public void cancelStart() {
+        if (!cancelAttachQuietly()) return;
+        lastError = null;
+        lastMessage = null;
+        notifyChanged();
+    }
+
+    private boolean cancelAttachQuietly() {
+        boolean had = attachInFlight || activeAttachHandle != null;
+        latestAttachRequest = 0;
+        attachInFlight = false;
+        NativeApiTransport.WorkstationSessionHandle handle = activeAttachHandle;
+        activeAttachHandle = null;
+        if (handle != null) handle.cancel();
+        return had;
+    }
+
     /** POST /workstation/session start. Explicit user action only. */
     public void start() {
         final long request = nextRequestId();
@@ -3207,9 +3247,9 @@ public final class WorkHostState {
         final long expectedGen = generation;
         final long expectedRevision = revision;
         latestAttachRequest = request;
-        runAttach("start", request, attachmentEpoch, () -> client.workstationSession(
+        runAttach("start", request, attachmentEpoch, handle -> client.workstationSession(
                 NativeWorkstation.SessionRequest.start(gen, request, expectedGen,
-                        expectedRevision)),
+                        expectedRevision), handle),
                 reply -> applySessionReply(reply, "start"));
     }
 
@@ -3220,8 +3260,9 @@ public final class WorkHostState {
         final long expectedGen = generation;
         final long expectedRevision = revision;
         latestAttachRequest = request;
-        runAttach("resume", request, attachmentEpoch, () -> client.workstationSession(
-                NativeWorkstation.SessionRequest.resume(gen, request, expectedGen, expectedRevision)),
+        runAttach("resume", request, attachmentEpoch, handle -> client.workstationSession(
+                NativeWorkstation.SessionRequest.resume(gen, request, expectedGen, expectedRevision),
+                handle),
                 reply -> applySessionReply(reply, "resume"));
     }
 
@@ -3232,24 +3273,42 @@ public final class WorkHostState {
         final long expectedGen = generation;
         final long expectedRevision = revision;
         latestAttachRequest = request;
-        runAttach("watch", request, attachmentEpoch, () -> client.workstationSession(
-                NativeWorkstation.SessionRequest.watch(gen, request, expectedGen, expectedRevision)),
+        runAttach("watch", request, attachmentEpoch, handle -> client.workstationSession(
+                NativeWorkstation.SessionRequest.watch(gen, request, expectedGen, expectedRevision),
+                handle),
                 reply -> applySessionReply(reply, "watch"));
     }
 
-    private <T> void runAttach(String action, long request, long expectedEpoch, Call<T> call,
+    private interface AttachCall<T> {
+        T call(NativeApiTransport.WorkstationSessionHandle handle) throws NativeApiException;
+    }
+
+    private <T> void runAttach(String action, long request, long expectedEpoch, AttachCall<T> call,
                                java.util.function.Consumer<T> onSuccess) {
-        worker.execute(() -> {
+        NativeApiTransport.WorkstationSessionHandle previous = activeAttachHandle;
+        if (previous != null) previous.cancel();
+        final NativeApiTransport.WorkstationSessionHandle handle =
+                client.createWorkstationSessionHandle();
+        activeAttachHandle = handle;
+        attachInFlight = true;
+        lastError = null;
+        lastMessage = null;
+        notifyChanged();
+        attachWorker.execute(() -> {
             try {
-                T result = call.call();
+                T result = call.call(handle);
                 main.execute(() -> {
                     if (request != latestAttachRequest || attachmentEpoch != expectedEpoch) return;
+                    attachInFlight = false;
+                    if (activeAttachHandle == handle) activeAttachHandle = null;
                     lastError = null;
                     onSuccess.accept(result);
                 });
             } catch (NativeApiException error) {
                 main.execute(() -> {
                     if (request != latestAttachRequest || attachmentEpoch != expectedEpoch) return;
+                    attachInFlight = false;
+                    if (activeAttachHandle == handle) activeAttachHandle = null;
                     reportError(action, error);
                 });
             } catch (RuntimeException error) {
@@ -3259,6 +3318,8 @@ public final class WorkHostState {
                                 : error.getMessage());
                 main.execute(() -> {
                     if (request != latestAttachRequest || attachmentEpoch != expectedEpoch) return;
+                    attachInFlight = false;
+                    if (activeAttachHandle == handle) activeAttachHandle = null;
                     reportError(action, wrapped);
                 });
             }
@@ -3294,9 +3355,9 @@ public final class WorkHostState {
         final long gen = expectedGen != 0 ? expectedGen : 1;
         latestAttachRequest = request;
         if (currentIdentity == null) {
-            runAttach("handoff", request, attachmentEpoch, () -> client.workstationSession(
+            runAttach("handoff", request, attachmentEpoch, handle -> client.workstationSession(
                     NativeWorkstation.SessionRequest.handoff(
-                            attachment, gen, request, expectedGen, expectedRevision)),
+                            attachment, gen, request, expectedGen, expectedRevision), handle),
                     reply -> applySessionReply(reply, "handoff"));
         } else {
             leave("handoff");
@@ -4184,16 +4245,105 @@ public final class WorkHostState {
     @Nullable
     private String said(@NonNull NativeWorkstation.Refused refused) {
         String code = refused.code;
-        if (code.isEmpty() && "Full desktop presentation is not available on this host.".equals(refused.message)) {
-            code = "desktop_unavailable";
-        }
-        if (code.isEmpty() && (NO_WINDOW_AT_START.equals(refused.message) || NO_WINDOW_AT_START_NEW.equals(refused.message))) {
-            code = "no_window_start";
-        }
-        if (code.isEmpty() && (NO_WINDOW_RIGHT_NOW.equals(refused.message) || NO_WINDOW_RIGHT_NOW_NEW.equals(refused.message))) {
-            code = "no_window";
-        }
+        if (code.isEmpty()) code = codeForKnownMessage(refused.message);
         return code.isEmpty() ? refused.message : text("ws_refused_" + code, refused.message);
+    }
+
+    @NonNull
+    private static String codeForKnownMessage(@Nullable String message) {
+        if (message == null) return "";
+        String trimmed = message.trim();
+        if ("Full desktop presentation is not available on this host.".equals(trimmed)) {
+            return "desktop_unavailable";
+        }
+        if (NO_WINDOW_AT_START.equals(trimmed) || NO_WINDOW_AT_START_NEW.equals(trimmed)) {
+            return "no_window_start";
+        }
+        if (NO_WINDOW_RIGHT_NOW.equals(trimmed) || NO_WINDOW_RIGHT_NOW_NEW.equals(trimmed)) {
+            return "no_window";
+        }
+        if ("An active Work Grant is required.".equals(trimmed)
+                || "An active Work grant is required.".equals(trimmed)
+                || "An active second desktop grant is required.".equals(trimmed)
+                || "This device's Work grant does not allow that action.".equals(trimmed)
+                || "This device's second desktop grant does not allow that action.".equals(trimmed)) {
+            return "not_allowed";
+        }
+        if ("The second desktop changed on the PC, so check its status before continuing.".equals(trimmed)) {
+            return "changed";
+        }
+        if ("The second desktop isn’t running on this PC.".equals(trimmed)
+                || "No second desktop session is active on this PC.".equals(trimmed)) {
+            return "not_running";
+        }
+        if ("The PC declined. Wait 60 seconds before asking again.".equals(trimmed)) {
+            return "approval_cooldown";
+        }
+        return "";
+    }
+
+    private static boolean isTimeoutError(@NonNull NativeApiException error) {
+        String msg = error.getMessage();
+        if (msg == null) return false;
+        String lower = msg.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("timed out")
+                || lower.contains("timeout")
+                || lower.contains("wouldblock")
+                || lower.contains("try again")
+                || lower.contains("os error 11")
+                || lower.contains("os error 10060")
+                || lower.contains("eagain")
+                || lower.contains("etimedout");
+    }
+
+    @Nullable
+    private String describeError(@NonNull NativeApiException error) {
+        switch (error.getKind()) {
+            case CANCELLED:
+                return null;
+            case NETWORK:
+                return isTimeoutError(error)
+                        ? text("ws_err_timeout", "The PC did not answer in time.")
+                        : text("native_error_unreachable", "Cannot reach the PC.");
+            case TLS:
+            case UNAVAILABLE:
+                return text("native_error_unreachable", "Cannot reach the PC.");
+            case API: {
+                String known = codeForKnownMessage(error.getMessage());
+                if (!known.isEmpty()) {
+                    return text("ws_refused_" + known,
+                            text("ws_err_action_failed", "The second desktop couldn’t complete that request."));
+                }
+                String code = error.getCode();
+                if ("permission_required".equals(code) || "host_control_required".equals(code)) {
+                    return text("ws_refused_not_allowed",
+                            "This device's second desktop grant does not allow that action.");
+                }
+                if ("no_session".equals(code)) {
+                    return text("ws_refused_not_running",
+                            "The second desktop isn’t running on this PC.");
+                }
+                if ("revision_conflict".equals(code)) {
+                    return text("ws_refused_changed",
+                            "The second desktop changed on the PC.");
+                }
+                if ("not_session_owner".equals(code)) {
+                    return text("ws_refused_not_attached",
+                            "This device isn’t connected to the second desktop.");
+                }
+                if ("session_busy".equals(code) || "temporarily_unavailable".equals(code)) {
+                    return text("native_error_busy",
+                            "The PC is busy. Try again in a moment.");
+                }
+                return text("ws_err_action_failed", "The second desktop couldn’t complete that request.");
+            }
+            case INVALID_ARGUMENT:
+                return error.getMessage() == null
+                        ? text("ws_err_action_failed", "The second desktop couldn’t complete that request.")
+                        : error.getMessage();
+            default:
+                return text("ws_err_action_failed", "The second desktop couldn’t complete that request.");
+        }
     }
 
     private static void deleteQuietly(@Nullable String path) {
@@ -4205,9 +4355,7 @@ public final class WorkHostState {
         // No answer is part of the lost connection, and that message already says what to do.
         if (!("status".equals(action) && isLossOpen()
                 && error.getKind() == NativeApiException.Kind.NETWORK)) {
-            lastError = error.getMessage() == null
-                    ? text("ws_err_action_failed", "The second desktop couldn’t complete that request.")
-                    : error.getMessage();
+            lastError = describeError(error);
             lastMessage = null;
         } else if (isEnding() && ++endUnanswered >= END_UNANSWERED_MOST) {
             // More likely the network is away, and the PC may never have heard of the end.

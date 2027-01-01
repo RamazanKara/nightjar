@@ -7671,3 +7671,76 @@ fn after_a_graphics_reset_work_asks_the_pc_for_the_pictures_it_lost() {
         form.coord.shutdown();
     });
 }
+
+#[test]
+fn workstation_describe_translates_timeouts_and_legacy_grant_errors() {
+    use crate::hosts::workstation_describe;
+    use nightjar_core::http::Error;
+    use nightjar_core::http::native_api::error::{ApiError, ErrorCode};
+    use nightjar_desktop_config::strings::{Lang, translate};
+
+    for kind in [std::io::ErrorKind::WouldBlock, std::io::ErrorKind::TimedOut] {
+        let described = workstation_describe(&Error::Io(std::io::Error::new(
+            kind,
+            "Try again (os error 11)",
+        )));
+        assert_eq!(described, "The PC did not answer in time.");
+        assert_ne!(translate(Lang::De, &described), described);
+        assert!(!described.contains("os error"));
+    }
+    for msg in [
+        "An active Work Grant is required.",
+        "An active Work grant is required.",
+        "An active second desktop grant is required.",
+    ] {
+        let described = workstation_describe(&Error::Api {
+            status: 403,
+            error: Box::new(ApiError::new(ErrorCode::PermissionRequired, msg)),
+        });
+        assert_eq!(
+            described,
+            "This device's second desktop grant does not allow that action."
+        );
+        assert_ne!(translate(Lang::De, &described), described);
+    }
+    assert_eq!(workstation_describe(&Error::Cancelled), "");
+}
+
+#[test]
+fn start_enters_starting_and_cancel_restores_phase_without_blocking() {
+    let mut pc = Pc::new();
+    pc.status(WorkPhase::Ended, true);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Idle);
+
+    pc.intent(WorkIntent::Start);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Starting);
+    assert_eq!(pc.coord.hosts[&pc.id].pending_session_requests.len(), 1);
+
+    // A background status poll still showing Ended must not drop the Starting indicator.
+    pc.status(WorkPhase::Ended, true);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Starting);
+
+    // Cancel clears immediately without waiting for the network and restores Idle.
+    pc.intent(WorkIntent::CancelStart);
+    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Idle);
+    assert!(pc.coord.hosts[&pc.id].pending_session_requests.is_empty());
+
+    // A known refusal code uses Nightjar's own wording for both status notice and toast.
+    pc.coord
+        .register_pending_session_request_for_test(pc.id, 7, SessionAction::Start {});
+    pc.event(WorkstationEvent::Session {
+        request_id: 7,
+        action: SessionAction::Start {},
+        result: Ok(SessionReply::Refused {
+            request_id: 7,
+            reason: RefusalReason::NotPermitted,
+            message: "An active Work Grant is required.".into(),
+            code: Some("not_allowed".into()),
+        }),
+    });
+    assert_eq!(
+        pc.work().unwrap().status_notice.as_deref(),
+        Some("This device's second desktop grant does not allow that action.")
+    );
+    pc.coord.shutdown();
+}

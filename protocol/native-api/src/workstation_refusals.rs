@@ -86,6 +86,16 @@ pub const SENTENCES: &[(&str, &str)] = &[
 const LEGACY: &[(&str, &str)] = &[
     (
         "not_allowed",
+        "An active second desktop grant is required.",
+    ),
+    ("not_allowed", "An active Work grant is required."),
+    ("not_allowed", "An active Work Grant is required."),
+    (
+        "changed",
+        "The second desktop changed on the PC, so check its status before continuing.",
+    ),
+    (
+        "not_allowed",
         "This device's Work grant does not allow that action.",
     ),
     ("confirm_restart", "Restart Work and reopen its apps?"),

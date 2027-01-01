@@ -1032,6 +1032,7 @@
     <string name="ws_msg_browser_grant_issued">Le code pour le navigateur est prêt.</string>
     <string name="ws_msg_browser_grant_revoked">Accès par navigateur terminé.</string>
     <string name="ws_err_action_failed">Le deuxième bureau n’a pas pu traiter cette demande.</string>
+    <string name="ws_err_timeout">Le PC n’a pas répondu à temps.</string>
     <string name="ws_err_download_aborted">Le téléchargement a été annulé avant l\'enregistrement.</string>
     <string name="ws_err_download_fd_unavailable">Le descripteur natif vérifié du téléchargement n\'était pas disponible.</string>
     <string name="ws_err_download_destination_unauthorized">Aucune destination autorisée n\'a été sélectionnée pour le fichier téléchargé.</string>

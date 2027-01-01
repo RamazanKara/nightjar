@@ -1032,6 +1032,7 @@
     <string name="ws_msg_browser_grant_issued">Codice per il browser pronto.</string>
     <string name="ws_msg_browser_grant_revoked">Accesso da browser terminato.</string>
     <string name="ws_err_action_failed">Secondo desktop non ha potuto completare la richiesta.</string>
+    <string name="ws_err_timeout">Il PC non ha risposto in tempo.</string>
     <string name="ws_err_download_aborted">Il download è stato annullato prima del salvataggio.</string>
     <string name="ws_err_download_fd_unavailable">L\'handle nativo verificato del download non era disponibile.</string>
     <string name="ws_err_download_destination_unauthorized">Non è stata selezionata alcuna destinazione autorizzata per il file scaricato.</string>

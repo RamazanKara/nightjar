@@ -47,16 +47,83 @@ mod tests {
     use nightjar_desktop_config::strings::{Lang, translate};
 
     /// Every code the PC can send has Nightjar's words on the computer, in every
-    /// language, and on Android.
+    /// language, and on Android in every language.
     #[test]
     fn every_code_has_words_on_computers_and_android() {
-        let android = include_str!("../../../../app/src/main/res/values/strings.xml");
+        use nightjar_core::http::native_api::workstation_refusals::code_for;
+        let android_dirs = [
+            "values",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pl",
+            "values-pt-rBR",
+            "values-ru",
+            "values-tr",
+            "values-uk",
+            "values-vi",
+            "values-zh-rCN",
+            "values-zh-rTW",
+        ];
+        let res_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../app/src/main/res");
+        let android_files: Vec<(String, String)> = android_dirs
+            .iter()
+            .map(|dir| {
+                let text = std::fs::read_to_string(res_root.join(dir).join("strings.xml"))
+                    .unwrap_or_else(|e| panic!("{dir}/strings.xml: {e}"));
+                ((*dir).to_owned(), text)
+            })
+            .collect();
         for (code, _) in SENTENCES {
             let words = refusal_words(code).unwrap_or_else(|| panic!("no words: {code}"));
-            assert_ne!(translate(Lang::De, words), words, "{code}");
+            for lang in [
+                Lang::De,
+                Lang::Es,
+                Lang::Fr,
+                Lang::It,
+                Lang::Ja,
+                Lang::Ko,
+                Lang::Pl,
+                Lang::PtBr,
+                Lang::Ru,
+                Lang::Tr,
+                Lang::Uk,
+                Lang::Vi,
+                Lang::ZhHans,
+                Lang::ZhHant,
+            ] {
+                assert_ne!(
+                    translate(lang, words),
+                    words,
+                    "missing desktop translation for {code} in {lang:?}"
+                );
+            }
+            let key = format!("\"ws_refused_{code}\"");
+            for (dir, text) in &android_files {
+                assert!(
+                    text.contains(&key),
+                    "missing Android text {key} in {dir}/strings.xml"
+                );
+            }
+        }
+        for legacy in [
+            "An active Work Grant is required.",
+            "An active Work grant is required.",
+            "An active second desktop grant is required.",
+            "The second desktop changed on the PC, so check its status before continuing.",
+        ] {
+            let code = code_for(legacy).unwrap_or_else(|| panic!("no code for {legacy}"));
+            let words = refusal_words(code).unwrap_or_else(|| panic!("no words for {code}"));
+            assert_ne!(translate(Lang::De, words), words, "{legacy}");
+        }
+        for (dir, text) in &android_files {
             assert!(
-                android.contains(&format!("\"ws_refused_{code}\"")),
-                "no Android text: {code}"
+                text.contains("\"ws_err_timeout\""),
+                "missing Android text ws_err_timeout in {dir}/strings.xml"
             );
         }
         assert_eq!(refusal_words("from_a_newer_pc"), None);

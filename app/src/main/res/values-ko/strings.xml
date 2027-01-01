@@ -1030,6 +1030,7 @@
     <string name="ws_msg_browser_grant_issued">브라우저 코드가 준비되었습니다.</string>
     <string name="ws_msg_browser_grant_revoked">브라우저 액세스를 종료했습니다.</string>
     <string name="ws_err_action_failed">‘두 번째 데스크톱’에서 요청을 완료할 수 없습니다.</string>
+    <string name="ws_err_timeout">PC가 제시간에 응답하지 않았습니다.</string>
     <string name="ws_err_download_aborted">저장하기 전에 다운로드가 취소되었습니다.</string>
     <string name="ws_err_download_fd_unavailable">검증된 네이티브 다운로드 핸들을 사용할 수 없습니다.</string>
     <string name="ws_err_download_destination_unauthorized">다운로드한 파일에 승인된 대상 위치가 선택되지 않았습니다.</string>

@@ -2082,4 +2082,130 @@ public class WorkHostStateTest {
             assertEquals(reply, 0, discards[0]);
         }
     }
+
+    @Test
+    public void startCancelsImmediatelyAndRevokeAttachmentCancelsInFlightStart() {
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicBoolean statusRan =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.CountDownLatch started =
+                new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release =
+                new java.util.concurrent.CountDownLatch(1);
+        final com.limelight.nativeapi.NativeApiTransport blocking =
+                new com.limelight.nativeapi.NativeApiTransport() {
+                    @Override
+                    public WorkstationSessionHandle createWorkstationSessionHandle() {
+                        return new WorkstationSessionHandle() {
+                            @Override public void cancel() {
+                                cancelled.set(true);
+                                release.countDown();
+                            }
+                            @Override public boolean isCancelled() {
+                                return cancelled.get();
+                            }
+                        };
+                    }
+
+                    @Override
+                    public String workstationSession(HostEndpoint host, String payload,
+                                                     WorkstationSessionHandle handle)
+                            throws NativeApiException {
+                        started.countDown();
+                        try {
+                            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                        if (handle != null && handle.isCancelled()) {
+                            throw new NativeApiException(NativeApiException.Kind.CANCELLED, "Cancelled");
+                        }
+                        return NativeApiFixtures.ok(TICKET_JSON);
+                    }
+
+                    @Override
+                    public String request(HostEndpoint host, String op, String argument) {
+                        if ("workstation.status".equals(op)) {
+                            statusRan.set(true);
+                            return NativeApiFixtures.ok(STATUS_JSON);
+                        }
+                        return NativeApiFixtures.ok("{}");
+                    }
+                };
+        java.util.concurrent.ExecutorService worker =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        java.util.concurrent.ExecutorService attachWorker =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            NativeApiClient client = new NativeApiClient(blocking, endpoint("pc"));
+            WorkHostState state = new WorkHostState(client, worker, Runnable::run, attachWorker);
+            state.start();
+            assertTrue(state.isStarting());
+            assertTrue(started.await(2, java.util.concurrent.TimeUnit.SECONDS));
+
+            // Status refresh runs on the separate worker without waiting behind start().
+            state.refreshStatus();
+            worker.submit(() -> { }).get(2, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(statusRan.get());
+
+            // Cancel returns immediately and aborts the handle.
+            state.cancelStart();
+            assertFalse(state.isStarting());
+            assertTrue(cancelled.get());
+            assertNull(state.lastError());
+
+            // Closing/revoking while starting also aborts the handle immediately.
+            cancelled.set(false);
+            state.start();
+            assertTrue(state.isStarting());
+            state.revokeAttachment();
+            assertFalse(state.isStarting());
+            assertTrue(cancelled.get());
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+            attachWorker.shutdownNow();
+        }
+    }
+
+    @Test
+    public void reportErrorTranslatesTimeoutsAndLegacyGrantRefusals() {
+        WorkHostState state = state();
+        state.setTextProvider((key, args) -> {
+            if ("ws_err_timeout".equals(key)) return "Der PC hat nicht rechtzeitig geantwortet.";
+            if ("ws_refused_not_allowed".equals(key)) {
+                return "Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.";
+            }
+            if ("native_error_unreachable".equals(key)) return "PC nicht erreichbar.";
+            if ("native_error_busy".equals(key)) return "PC ist beschäftigt.";
+            return null;
+        });
+
+        transport.fail("pc", "workstation.session",
+                new NativeApiException(NativeApiException.Kind.NETWORK, "Try again (os error 11)"));
+        state.start();
+        assertEquals("Der PC hat nicht rechtzeitig geantwortet.", state.lastError());
+
+        transport.fail("pc", "workstation.session",
+                new NativeApiException(NativeApiException.Kind.API,
+                        "An active Work Grant is required.", 403, "permission_required", null, 0L));
+        state.start();
+        assertEquals("Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.",
+                state.lastError());
+
+        transport.fail("pc", "workstation.session",
+                new NativeApiException(NativeApiException.Kind.API,
+                        "An active second desktop grant is required.", 403, "permission_required", null, 0L));
+        state.start();
+        assertEquals("Dieses Gerät hat auf dem zweiten Desktop keine Berechtigung dafür.",
+                state.lastError());
+
+        transport.fail("pc", "workstation.session",
+                new NativeApiException(NativeApiException.Kind.CANCELLED, "Cancelled"));
+        state.start();
+        assertNull(state.lastError());
+    }
 }

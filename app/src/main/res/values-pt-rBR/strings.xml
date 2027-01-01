@@ -1032,6 +1032,7 @@
     <string name="ws_msg_browser_grant_issued">Código para o navegador pronto.</string>
     <string name="ws_msg_browser_grant_revoked">Acesso pelo navegador encerrado.</string>
     <string name="ws_err_action_failed">A segunda área de trabalho não conseguiu concluir a solicitação.</string>
+    <string name="ws_err_timeout">O PC não respondeu a tempo.</string>
     <string name="ws_err_download_aborted">O download foi cancelado antes de salvar.</string>
     <string name="ws_err_download_fd_unavailable">O identificador nativo verificado do download não estava disponível.</string>
     <string name="ws_err_download_destination_unauthorized">Nenhum destino autorizado foi selecionado para o arquivo baixado.</string>

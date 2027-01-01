@@ -358,8 +358,18 @@ public final class NativeApiClient {
      * handoff, disconnect, restart or end. Answers an attachment ticket or a structured refusal.
      * The opaque attachment token travels only in the bounded body and is never logged.
      */
+    public NativeApiTransport.WorkstationSessionHandle createWorkstationSessionHandle() {
+        return transport.createWorkstationSessionHandle();
+    }
+
     public NativeWorkstation.SessionReply workstationSession(
             NativeWorkstation.SessionRequest request) throws NativeApiException {
+        return workstationSession(request, null);
+    }
+
+    public NativeWorkstation.SessionReply workstationSession(
+            NativeWorkstation.SessionRequest request,
+            NativeApiTransport.WorkstationSessionHandle handle) throws NativeApiException {
         if (request == null) {
             throw new NativeApiException(NativeApiException.Kind.INVALID_ARGUMENT,
                     "workstation session: missing request");
@@ -371,7 +381,22 @@ public final class NativeApiClient {
             throw new NativeApiException(NativeApiException.Kind.INVALID_ARGUMENT,
                     "workstation session: invalid request");
         }
-        Json.Obj reply = workstationPost("session", body);
+        String payload;
+        try {
+            payload = body.toString();
+        } catch (Json.SyntaxException e) {
+            throw new NativeApiException(NativeApiException.Kind.INVALID_ARGUMENT,
+                    "workstation session: invalid request");
+        }
+        if (payload.getBytes(StandardCharsets.UTF_8).length > NativeWorkstation.MAX_REQUEST_BYTES) {
+            throw new NativeApiException(NativeApiException.Kind.INVALID_ARGUMENT,
+                    "workstation session request exceeds "
+                            + NativeWorkstation.MAX_REQUEST_BYTES + " bytes");
+        }
+        String replyText = handle == null
+                ? transport.request(host, "workstation.session", payload)
+                : transport.workstationSession(host, payload, handle);
+        Json.Obj reply = decodeWorkstation(replyText);
         try {
             return NativeWorkstation.SessionReply.parse(reply);
         } catch (Json.SyntaxException e) {
