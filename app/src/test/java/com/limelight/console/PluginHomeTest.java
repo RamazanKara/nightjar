@@ -1031,6 +1031,25 @@ public class PluginHomeTest extends PluginHomeCase {
                     profile.performClick();
                     sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
                     words(sheet.getWindow().getDecorView(), home.getString(R.string.ui_mode_auto)).performClick();
+                    // The two labels depend only on whether this library has favourites.
+                    ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+                    assertFalse(shelves.shownStrip().findViewById(R.id.home_all).isShown());
+                    ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+                    try {
+                        rig.seedTower();
+                        rig.repository.setFavourite("tower", "Tower", 12, "Zelda", true);
+                        shelves.submit(rig.towerModel());
+                        lay(home);
+                        View button = stage(home).findViewById(R.id.hero_profile);
+                        assertTrue(button.isShown());
+                        for (int id : new int[]{R.id.home_all, R.id.home_favourites}) {
+                            View label = shelves.shownStrip().findViewById(id);
+                            assertTrue(language, label.isShown());
+                            assertTrue(language, bounds(home, label).top >= bounds(home, button).bottom);
+                        }
+                    } finally {
+                        rig.close();
+                    }
                 }
             }
         } finally {
