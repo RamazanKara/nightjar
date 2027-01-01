@@ -39,7 +39,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 | **Play/Pause**, held half a second | F5 |
 | **Play/Pause**, three times quickly | Two Spaces, then the remote is the mouse |
 
-**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, and a finger that moves for more than a quarter of a second slides; one movement is never both. A thumb that only rests on the clickpad does neither, however long it rests before it moves.
+**Select**, **Back** and **Play/Pause** act as you let go. The arrows repeat on the PC while you hold them. Swipes and slides have keys of their own, so that an app can tell them from a press; an app that knows only plain arrow keys may ignore them. A quick flick is a swipe, also after the thumb rested on the clickpad, and a finger that moves for more than a quarter of a second slides; one movement is never both. A thumb that only rests on the clickpad does neither, however long it rests before it moves.
 
 The PC’s resting mouse pointer is not drawn in this mode until a mouse or a controller moves it. While tvOS’s keyboard is open, the remote types on it. While a game’s launch screen covers the PC, **Back** cancels, **Select** shows the PC’s screen once there is one, and **Play/Pause** opens the Control Center.
 
