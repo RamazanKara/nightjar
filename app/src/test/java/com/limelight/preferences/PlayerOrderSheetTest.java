@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Application;
+import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.util.DisplayMetrics;
 import android.view.View;
@@ -24,10 +25,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
 import java.io.File;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -78,7 +81,12 @@ public class PlayerOrderSheetTest {
         try (var controller = Robolectric.buildActivity(Activity.class).setup().visible()) {
             Activity activity = controller.get();
             ActionSheet sheet = show(activity, "DualSense Wireless Controller", "Xbox Wireless Controller", "Pro Controller");
-            line(sheet, "Player 2:").requestFocusFromTouch();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            MaterialButton second = line(sheet, "Player 2:");
+            // The window takes its focus once it is laid out.
+            second.requestFocusFromTouch();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+            assertTrue("the ring is on a line", second.isFocused());
             DisplayMetrics size = activity.getResources().getDisplayMetrics();
             ScreenShots.capture(activity, sheet, size.widthPixels, size.heightPixels,
                     new File(directory, "android-settings-" + name + ".png"));

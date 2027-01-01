@@ -271,7 +271,7 @@ fn what_the_game_set_for_a_number_goes_to_the_controller_that_has_it_now() {
     drop(memory);
 
     // And back.
-    assert!(couch.change(second));
+    assert!(couch.change(first));
     assert_eq!(first_told.light.load(SeqCst), 0xFF_8000);
     assert_eq!(couch.numbers(), [(first.0, 0), (second.0, 1)]);
 }
