@@ -53,17 +53,17 @@ jobs:
           bash ../scripts/install-apple-build-tools.sh nasm
           rustup toolchain install 1.98.1 --profile minimal --component clippy --no-self-update
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
-      # Compiled dependencies, after the toolchain (the key names its rustc). Before the media
-      # cache below: post steps run in reverse, so the media prefix is saved before rust-cache's
-      # cleanup prunes target/ to Cargo's own files.
+      # Remove native builds after Rust restore and before its post-job save.
       - &mac-rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: 'protocol -> target'
           key: ${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Share the plain arm64 prefix with KosmicKrisp and the plain Intel prefix
-      # with the cross-build. Only the Metal build applies the extra SDL patch.
+      - &clear-native
+        run: rm -rf target/macos-native
+      # Keep the cache path patterns identical to release-apple.yml. Each
+      # save runs with only the intended variant present for that architecture.
       - &restore-media
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: media-cache
@@ -77,12 +77,6 @@ jobs:
         run: |
           python3 desktop/package-macos.py --debug
           python3 desktop/tests/verify_macos_bundle.py target/debug/Nightjar.app
-      - &save-media
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.media-cache.outputs.cache-hit != 'true'
-        with:
-          path: *media-path
-          key: ${{ steps.media-cache.outputs.cache-primary-key }}
       - name: Test and lint against the bundled media libraries
         run: |
           native_prefix=$(desktop-media/macos-deps.sh "$PWD/target/macos-native")
@@ -98,6 +92,19 @@ jobs:
           # Keep Darwin-only syscall/errno tests running on macOS (skipped on Linux/iOS).
           cargo nextest run --locked --no-fail-fast --lib -p nightjar-core -p nightjar-engine -p nightjar-gamestream -p rubylight-traverse -E '((package(nightjar-core) | package(nightjar-engine) | package(nightjar-gamestream)) & (test(macos) | test(control::driver::tests))) | (package(rubylight-traverse) & (test(congestion_errors_are_classified_separately_from_route_errors) | test(transient_recv_errors_skip_sleep) | test(recv_error_backoff_prevents_spin_on_netdown_and_repeated_enobufs) | test(unreachable_send_errors_classify_route_and_family_failures) | test(nonblocking_send_to_unread_peer_is_bounded_and_counts_congestion_drops)))'
           cargo test --doc --locked -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-desktop-usb
+      - &check-media
+        name: Check the regular prefix before caching it
+        run: |
+          prefix=$(desktop-media/macos-deps.sh "$PWD/target/macos-native" "$MEDIA_ARCH" --print-prefix)
+          test -f "$prefix/.complete"
+          test -s "$prefix/lib/libavcodec.dylib"
+          test ! -e "$prefix/lib/libpyrowave-metal.a"
+      - &save-media
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.media-cache.outputs.cache-hit != 'true'
+        with:
+          path: *media-path
+          key: ${{ steps.media-cache.outputs.cache-primary-key }}
       # The ignored screenshot tests render every screen; writing PNGs to the
       # runner temp (NIGHTJAR_SHOTS) keeps the repo clean. They catch render
       # panics/crashes only — no pixel baseline exists to diff against yet.
@@ -113,6 +120,7 @@ jobs:
           mkdir -p "$NIGHTJAR_SHOTS"
           # Keep the exact same -p package set as the nextest step above so Cargo reuses its feature-unified test binaries without recompiling.
           cargo nextest run --locked --no-fail-fast -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-desktop-usb --run-ignored ignored-only -E '(package(nightjar-desktop) | package(nightjar-desktop-ui)) & test(screenshot)'
+      - *clear-native
 
   # Build both slices on one machine while the desktop tests run. ditto keeps
   # executable permissions, symlinks and signatures intact for Universal assembly.
@@ -134,6 +142,7 @@ jobs:
       - *mac-checkout
       - *mac-tools
       - *mac-rust-cache
+      - *clear-native
       - *restore-media
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: metal-cache
@@ -148,6 +157,8 @@ jobs:
           export NIGHTJAR_PYROWAVE_METAL=1
           native_prefix=$(desktop-media/macos-deps.sh "$PWD/target/macos-native")
           export NIGHTJAR_FFMPEG_DIR="$native_prefix" PKG_CONFIG_PATH="$native_prefix/lib/pkgconfig" PKG_CONFIG_LIBDIR="$native_prefix/lib/pkgconfig"
+          test -f "$native_prefix/.complete"
+          test -s "$native_prefix/lib/libpyrowave-metal.a"
           # Include the desktop crate for the same objc2 features as the packaged app.
           cargo test --locked -p nightjar-desktop -p nightjar-desktop-media --features demo-library --lib pyrowave_mode::tests
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -180,6 +191,7 @@ jobs:
         run: |
           python3 desktop/package-macos.py --debug
           python3 desktop/tests/verify_macos_bundle.py target/debug/Nightjar.app
+      - *check-media
       - *save-media
       - name: Build and verify the Apple Silicon DMG
         run: |
@@ -193,3 +205,4 @@ jobs:
           if-no-files-found: error
           archive: false
           overwrite: true
+      - *clear-native

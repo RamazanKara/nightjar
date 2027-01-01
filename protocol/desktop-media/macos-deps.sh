@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the five dylibs shipped inside the Mac app. Standard output is their prefix alone.
 set -euo pipefail
-cache=${1:?usage: macos-deps.sh <absolute build cache> [arm64|x86_64]}
+cache=${1:?usage: macos-deps.sh <absolute build cache> [arm64|x86_64] [--print-prefix]}
 export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
 host=$(uname -m)
 arch=${2:-$host}
@@ -43,7 +43,8 @@ if [[ "$arch" == x86_64 ]] && ! command -v nasm >/dev/null; then
 fi
 work="$cache/$arch-$MACOSX_DEPLOYMENT_TARGET-$stamp"
 prefix="$work/prefix"
-if [[ -f "$prefix/.complete" ]]; then
+# CI needs the same path for restore and save, before any libraries exist.
+if [[ ${3:-} == --print-prefix || -f "$prefix/.complete" ]]; then
   echo "$prefix"
   exit 0
 fi

@@ -1,0 +1,44 @@
+name: Trim caches
+
+# Deletes caches that a newer one of main replaced or that a deleted branch left (.github/scripts/trim_caches.py),
+# so that GitHub's 10 GB limit doesn't drop the small ones that cost minutes. Only this workflow may delete
+# caches. It checks out main's own script and runs no build.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what would go
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: trim-caches
+  cancel-in-progress: false
+
+jobs:
+  trim:
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.id == github.event.repository.id))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 .github/scripts/trim_caches.py $([ "$DRY_RUN" != true ] || echo --dry-run)
