@@ -2,7 +2,7 @@
 
 use std::{env, fs, path::Path};
 
-const BUILT_INS: [&str; 5] = ["showcase", "almanac", "high-score", "pebble", "ledger"];
+const BUILT_INS: [&str; 5] = ["showcase", "panorama", "almanac", "high-score", "ledger"];
 
 // A new submission has no shots yet. Count the generated files, including
 // the stamp, whenever they are present in a maintainer's build.

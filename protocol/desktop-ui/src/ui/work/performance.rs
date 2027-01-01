@@ -95,6 +95,14 @@ fn show_resources(
     intents: &mut Vec<WorkIntent>,
 ) {
     rows::heading(ui, tr("Resource profile"), &[]);
+    if let Some((profile, fps, kbps)) = work.video_limits {
+        rows::value_row(
+            ui,
+            tr(profile.label()),
+            &Line::facts(format!("≤ {fps} fps · {:.1} Mbps", kbps as f32 / 1000.0)),
+        );
+        return;
+    }
     if !work.capabilities.host_resource_controls {
         rows::note_row(
             ui,

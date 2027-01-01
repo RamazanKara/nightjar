@@ -150,7 +150,7 @@ public class PluginHomeTest extends PluginHomeCase {
 
     /** With keys or a controller, as in Nightjar's own look: up from any game to Play and on to the bar, and down again to that game. */
     @Test public void everyGameLeadsUpToPlayAndTheBarAndBack() throws Exception {
-        for (String size : new String[] {"w832dp-h750dp-land", "w1280dp-h800dp-land", "w750dp-h832dp-port", "w411dp-h960dp-port"}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "pebble", "showcase"}) {
+        for (String size : new String[] {"w832dp-h750dp-land", "w1280dp-h800dp-land", "w750dp-h832dp-port", "w411dp-h960dp-port"}) for (String look : new String[] {"own", "almanac", "high-score", "ledger", "panorama", "showcase"}) {
             // Ledger's line stands at the foot of a phone, under the games.
             if ("ledger".equals(look) && size.endsWith("port")) continue;
             for (int n = 0; n < 4; n++) {
@@ -173,9 +173,7 @@ public class PluginHomeTest extends PluginHomeCase {
                     walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, at, () -> root(home).findFocus() == play, play, stage);
                     walk(home, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 2, at,
                             () -> root(home).findFocus() != play && !(root(home).findFocus().getParent() instanceof HomeStrip), null, stage);
-                    // A grid has no row of its own to come back to: the game under Play is as near.
-                    boolean grid = "pebble".equals(look);
-                    if (!grid) assertEquals(at, name, root(home).findFocus().getContentDescription());
+                    assertEquals(at, name, root(home).findFocus().getContentDescription());
                 }
             }
         }
@@ -187,7 +185,7 @@ public class PluginHomeTest extends PluginHomeCase {
      */
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test public void showcaseTurnsToTheGameThePlayerRestsAt() throws Exception {
-        for (String look : new String[] {"showcase", "almanac"}) for (String size : new String[] {"w411dp-h960dp-port", "w360dp-h780dp-port", "w750dp-h832dp-port", "w832dp-h750dp-land", "w1280dp-h800dp-land", "w379dp-h419dp-port", "w852dp-h393dp-land"}) for (boolean half : new boolean[] {false, true}) {
+        for (String look : new String[] {"showcase", "panorama", "almanac"}) for (String size : new String[] {"w411dp-h960dp-port", "w360dp-h780dp-port", "w750dp-h832dp-port", "w832dp-h750dp-land", "w1280dp-h800dp-land", "w379dp-h419dp-port", "w852dp-h393dp-land"}) for (boolean half : new boolean[] {false, true}) {
             if (half && !size.startsWith("w750")) continue;
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
             try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
@@ -195,7 +193,7 @@ public class PluginHomeTest extends PluginHomeCase {
                 int width = root(home).getWidth(), height = root(home).getHeight();
                 if (half) fold(home, new Rect(0, height / 2 - 10, width, height / 2 + 10), false);
                 String at = look + " " + size + (half ? " half open" : "");
-                boolean turns = "showcase".equals(look);
+                boolean turns = "showcase".equals(look) || "panorama".equals(look);
                 String first = title(home);
                 int high = stage(home).getHeight();
                 java.util.Set<String> names = new java.util.HashSet<>();
@@ -223,31 +221,37 @@ public class PluginHomeTest extends PluginHomeCase {
 
     /** A finger moves a shelf and no focus: the first whole game of it is the one the player is at. */
     @Test public void showcaseTurnsToTheShelfAFingerMoved() throws Exception {
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
-            HomeShellTest.Home home = controller.get();
-            RecyclerView shelf = null;
-            for (View row : shown(home, all(list(home), R.id.shelf_cards))) if (shelf == null) shelf = (RecyclerView) row;
-            assertNotNull(shelf);
-            String first = title(home);
-            float y = shelf.getHeight() / 2f;
-            long down = android.os.SystemClock.uptimeMillis();
-            for (int i = 0; i <= 10; i++) {
-                int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i == 10 ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
-                android.view.MotionEvent event = android.view.MotionEvent.obtain(down, down + i * 40L, action, 900 - Math.min(i, 9) * 70, y, 0);
-                shelf.dispatchTouchEvent(event);
-                event.recycle();
+        for (String look : new String[] {"showcase", "panorama"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open(look, "w411dp-h960dp-port")) {
+                HomeShellTest.Home home = controller.get();
+                RecyclerView shelf = null;
+                for (View row : shown(home, all(list(home), R.id.shelf_cards))) if (shelf == null) shelf = (RecyclerView) row;
+                assertNotNull(look, shelf);
+                String first = title(home);
+                float y = shelf.getHeight() / 2f;
+                long down = android.os.SystemClock.uptimeMillis();
+                for (int i = 0; i <= 10; i++) {
+                    int action = i == 0 ? android.view.MotionEvent.ACTION_DOWN : i == 10 ? android.view.MotionEvent.ACTION_UP : android.view.MotionEvent.ACTION_MOVE;
+                    android.view.MotionEvent event = android.view.MotionEvent.obtain(down, down + i * 40L, action, 900 - Math.min(i, 9) * 70, y, 0);
+                    shelf.dispatchTouchEvent(event);
+                    event.recycle();
+                }
+                for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
+                lay(home);
+                View whole = null, nearest = null;
+                for (int i = 0; i < shelf.getChildCount(); i++) {
+                    View card = shelf.getChildAt(i);
+                    if (nearest == null || Math.abs(card.getLeft() - shelf.getPaddingLeft()) < Math.abs(nearest.getLeft() - shelf.getPaddingLeft())) {
+                        nearest = card;
+                    }
+                    if (card.getLeft() < shelf.getPaddingLeft() || card.getRight() > shelf.getWidth() - shelf.getPaddingRight()) continue;
+                    if (whole == null || card.getLeft() < whole.getLeft()) whole = card;
+                }
+                View chosen = whole != null ? whole : nearest;
+                assertNotNull(look, chosen);
+                assertEquals(look, named(chosen), title(home));
+                assertFalse(look, first.equals(title(home)));
             }
-            for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
-            lay(home);
-            View whole = null;
-            for (int i = 0; i < shelf.getChildCount(); i++) {
-                View card = shelf.getChildAt(i);
-                if (card.getLeft() < shelf.getPaddingLeft() || card.getRight() > shelf.getWidth() - shelf.getPaddingRight()) continue;
-                if (whole == null || card.getLeft() < whole.getLeft()) whole = card;
-            }
-            assertNotNull(whole);
-            assertEquals(named(whole), title(home));
-            assertFalse(first.equals(title(home)));
         }
     }
 
@@ -324,7 +328,7 @@ public class PluginHomeTest extends PluginHomeCase {
     @Test public void everyTabsIconStandsInTheMiddleOfItsMarker() throws Exception {
         for (float text : new float[] {1, 1.3f, 2}) {
             RuntimeEnvironment.setFontScale(text);
-            try (ActivityController<HomeShellTest.Home> controller = open("pebble", "w411dp-h960dp-port")) {
+            try (ActivityController<HomeShellTest.Home> controller = open("almanac", "w411dp-h960dp-port")) {
                 HomeShellTest.Home home = controller.get();
                 float marker = 0;
                 List<Float> middles = new ArrayList<>();
@@ -396,7 +400,7 @@ public class PluginHomeTest extends PluginHomeCase {
         for (String size : FLAT) for (String look : LOOKS) {
             try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
                 HomeShellTest.Home home = controller.get();
-                PluginSession.choose(home, "try", "pebble".equals(look) ? "almanac" : "pebble", "");
+                PluginSession.choose(home, "try", "almanac".equals(look) ? "panorama" : "almanac", "");
                 controller.recreate();
                 home = controller.get();
                 lay(home);
@@ -431,7 +435,7 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
     @Test public void aDialogStandsInOneHalf() throws Exception {
-        try (ActivityController<HomeShellTest.Home> controller = open("pebble", "w750dp-h832dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("almanac", "w750dp-h832dp-port")) {
             HomeShellTest.Home home = controller.get();
             int width = root(home).getWidth(), height = root(home).getHeight();
             android.app.Dialog dialog = new com.limelight.ui.NavigationDialogBuilder(home).setTitle("End the game?").setPositiveButton("End", null).show();
@@ -454,7 +458,7 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
     @Test public void openingTheScreenKeepsTheGamesAndTheFocus() throws Exception {
-        try (ActivityController<? extends HomeShellTest.Home> controller = open("pebble", "w411dp-h960dp-port", Quiet.class)) {
+        try (ActivityController<? extends HomeShellTest.Home> controller = open("almanac", "w411dp-h960dp-port", Quiet.class)) {
             serve(controller.get());
             show(controller.get());
             lay(controller.get());
@@ -489,7 +493,7 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
     @Test public void aNameUnderASmallCoverHasTwoLinesAndEveryCardOfARowIsAsHigh() throws Exception {
-        for (String look : new String[] {"almanac", "high-score", "pebble"}) for (String size : new String[] {"w853dp-h533dp-land", "w411dp-h960dp-port"}) {
+        for (String look : new String[] {"almanac", "high-score"}) for (String size : new String[] {"w853dp-h533dp-land", "w411dp-h960dp-port"}) {
             try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
                 HomeShellTest.Home home = controller.get();
                 int width = 0, alone = 0;
@@ -522,7 +526,7 @@ public class PluginHomeTest extends PluginHomeCase {
 
     /** On a low page the words and buttons need more height than the picture was given: it ends where they do. */
     @Test public void aPictureIsAsHighAsTheWordsBesideIt() throws Exception {
-        for (String look : new String[] {"almanac", "high-score", "pebble"}) {
+        for (String look : new String[] {"almanac", "high-score"}) {
             try (ActivityController<HomeShellTest.Home> controller = open(look, "w853dp-h480dp-land")) {
                 HomeShellTest.Home home = controller.get();
                 GameStage stage = (GameStage) stage(home);
@@ -536,7 +540,7 @@ public class PluginHomeTest extends PluginHomeCase {
 
     /** The words give up lines before Play leaves the first screen, or the half a stage has of a folded one. */
     @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) public void aLongNameLeavesPlayOnTheFirstScreen() throws Exception {
-        for (String look : new String[] {"almanac", "high-score", "ledger", "pebble", "showcase"}) {
+        for (String look : new String[] {"almanac", "high-score", "ledger", "panorama", "showcase"}) {
             for (String size : new String[] {"w832dp-h750dp-land", "w379dp-h419dp-port", "w320dp-h640dp-port"}) {
                 boolean table = size.startsWith("w832");
                 RuntimeEnvironment.setFontScale(table ? 1.3f : 2);
@@ -562,7 +566,7 @@ public class PluginHomeTest extends PluginHomeCase {
 
     /** A TV's rows end well over the button hints, a name's second line included, and none is cut there. */
     @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) public void rowsEndOverATelevisionsHints() throws Exception {
-        for (String look : new String[] {"almanac", "high-score", "ledger", "pebble", "showcase"}) {
+        for (String look : new String[] {"almanac", "high-score", "ledger", "panorama", "showcase"}) {
             try (ActivityController<HomeShellTest.Home> controller = open(look, "w960dp-h540dp-land-television")) {
                 HomeShellTest.Home home = controller.get();
                 int words = root(home).getHeight() - HomeHints.foot(com.limelight.ui.PageMetrics.of(home), home.findViewById(R.id.home_hints));
@@ -582,9 +586,28 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseKeepsAWayBackToAHiddenRunningGame() throws Exception {
+    /** With three buttons beside it Play still stands in the middle: on a narrow phone they have a row under it. */
+    @Test public void aRoundPlayStaysInTheMiddleOfANarrowPhone() throws Exception {
+        for (String size : new String[] {"w320dp-h676dp-port", "w411dp-h960dp-port", "w832dp-h750dp-land"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                HomeShellTest.Home home = controller.get();
+                GameStage stage = (GameStage) stage(home);
+                for (int id : new int[] {R.id.detail_favourite, R.id.detail_options}) stage.addAction(id, R.drawable.ic_star, "One", "One");
+                stage.requestLayout();
+                lay(home);
+                Rect play = bounds(home, stage.play());
+                assertTrue(size + ": " + play, Math.abs(play.centerX() - root(home).getWidth() / 2) <= 1);
+                for (int id : new int[] {R.id.detail_favourite, R.id.detail_options}) {
+                    Rect button = bounds(home, stage.findViewById(id));
+                    assertTrue(size + ": " + button, button.left >= 0 && button.right <= root(home).getWidth() && !Rect.intersects(button, play));
+                }
+            }
+        }
+    }
+
+    @Test public void panoramaKeepsAWayBackToAHiddenRunningGame() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w411dp-h960dp-port")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             rig.seedTower();
@@ -603,9 +626,9 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void oneStepInShowcaseKeepsTheSameCovers() throws Exception {
+    @Test public void oneStepInPanoramaKeepsTheSameCovers() throws Exception {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w411dp-h960dp-port")) {
             HomeShellTest.Home home = controller.get();
             View first = firstCard(home);
             assertTrue(first.requestFocus());
@@ -628,15 +651,15 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseGameProfileStaysWithTheGameAndReturnsFocusToPlay() throws Exception {
+    @Test public void panoramaGameProfileStaysWithTheGameAndReturnsFocusToPlay() throws Exception {
         StreamProfiles.create(context, "Desk", new HostStreamProfile());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w393dp-h852dp-port")) {
             assertFalse(stage(controller.get()).findViewById(R.id.hero_profile).isShown());
         }
         String longName = "Living room, 120 fps";
         StreamProfiles.create(context, longName, new HostStreamProfile());
         for (String size : new String[]{"w393dp-h852dp-port", "w750dp-h832dp-port", "w960dp-h540dp-land-television"}) {
-            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+            try (ActivityController<HomeShellTest.Home> controller = open("panorama", size)) {
                 HomeShellTest.Home home = controller.get();
                 androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
                 View play = stage(home).findViewById(R.id.hero_play);
@@ -671,9 +694,9 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
     /** Play and the first poster share a margin. The game has one title, and its card keeps its spoken name. */
-    @Test public void showcaseKeepsPlayAndThePostersWithinReach() throws Exception {
+    @Test public void panoramaKeepsPlayAndThePostersWithinReach() throws Exception {
         for (String size : FLAT) {
-            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+            try (ActivityController<HomeShellTest.Home> controller = open("panorama", size)) {
                 HomeShellTest.Home home = controller.get();
                 Rect play = bounds(home, stage(home).findViewById(R.id.hero_play));
                 View card = firstCard(home);
@@ -688,10 +711,10 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseSwitchesRowsAndKeepsTheGridAndViewButtonsInReach() throws Exception {
+    @Test public void panoramaSwitchesRowsAndKeepsTheGridAndViewButtonsInReach() throws Exception {
         RuntimeEnvironment.setFontScale(1.3f);
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w320dp-h676dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w320dp-h676dp-port")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             rig.seedTower();
@@ -845,9 +868,9 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
 
-    @Test public void showcaseKeepsViewWhenOnlyAHiddenSessionRemains() throws Exception {
+    @Test public void panoramaKeepsViewWhenOnlyAHiddenSessionRemains() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w1280dp-h800dp-land")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w1280dp-h800dp-land")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             rig.seedTower();
@@ -867,9 +890,9 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseRefreshesTheTvStageWhilePlayKeepsFocus() throws Exception {
+    @Test public void panoramaRefreshesTheTvStageWhilePlayKeepsFocus() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w960dp-h540dp-land-television")) {
             HomeShellTest.Home home = controller.get();
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
             com.limelight.nvstream.http.ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
@@ -909,8 +932,8 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseReadsTheFactBeforePlayAndNamesTheLibraryButton() throws Exception {
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+    @Test public void panoramaReadsTheFactBeforePlayAndNamesTheLibraryButton() throws Exception {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w411dp-h960dp-port")) {
             GameStage stage = (GameStage) stage(controller.get());
             View fact = ReflectionHelpers.getField(stage.plugin, "fact");
             assertTrue(stage.indexOfChild(stage.findViewById(R.id.stage_words)) < stage.indexOfChild(fact));
@@ -922,9 +945,9 @@ public class PluginHomeTest extends PluginHomeCase {
     }
 
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Test public void showcaseFitsTheWordsAtDoubleSizeAndReachesBothEndCovers() throws Exception {
+    @Test public void panoramaFitsTheWordsAtDoubleSizeAndReachesBothEndCovers() throws Exception {
         RuntimeEnvironment.setFontScale(2f);
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w320dp-h676dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w320dp-h676dp-port")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             HomeStrip strip = shelves.shownStrip();
@@ -955,8 +978,8 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseOnlyWritesAnUncoveredGamesNameOnce() throws Exception {
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w1280dp-h800dp-land")) {
+    @Test public void panoramaOnlyWritesAnUncoveredGamesNameOnce() throws Exception {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w1280dp-h800dp-land")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             for (HomeView.Group group : new HomeView.Group[]{HomeView.Group.NONE, HomeView.Group.STORE, HomeView.Group.NONE}) {
@@ -976,7 +999,7 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseFoldScrollsImmediatelyUnderReducedMotion() {
+    @Test public void panoramaFoldScrollsImmediatelyUnderReducedMotion() {
         android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
         String key = com.limelight.ui.Motion.REDUCE_MOTION;
         String old = prefs.getString(key, null);
@@ -1002,13 +1025,13 @@ public class PluginHomeTest extends PluginHomeCase {
 
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    public void showcaseGameProfileUsesTheDefaultWordForBothRows() throws Exception {
+    public void panoramaGameProfileUsesTheDefaultWordForBothRows() throws Exception {
         StreamProfiles.create(context, "A", new HostStreamProfile());
         StreamProfiles.create(context, "Desk", new HostStreamProfile());
         RuntimeEnvironment.setFontScale(1.3f);
         try {
             for (String language : new String[] {"de", "ru", "pl"}) {
-                try (ActivityController<HomeShellTest.Home> controller = open("showcase", language + "-w360dp-h780dp-port")) {
+                try (ActivityController<HomeShellTest.Home> controller = open("panorama", language + "-w360dp-h780dp-port")) {
                     HomeShellTest.Home home = controller.get();
                     androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
                     lay(home);
@@ -1059,11 +1082,11 @@ public class PluginHomeTest extends PluginHomeCase {
 
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    public void showcaseGameProfileWalksBothRowsAndCovers() throws Exception {
+    public void panoramaGameProfileWalksBothRowsAndCovers() throws Exception {
         StreamProfiles.create(context, "A", new HostStreamProfile());
         StreamProfiles.create(context, "B", new HostStreamProfile());
         RuntimeEnvironment.setFontScale(1.3f);
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "ru-w360dp-h780dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "ru-w360dp-h780dp-port")) {
             HomeShellTest.Home home = controller.get();
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
             View stage = stage(home), play = stage.findViewById(R.id.hero_play), profile = stage.findViewById(R.id.hero_profile);
@@ -1083,10 +1106,10 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseGameProfileWaitsForOnePc() throws Exception {
+    @Test public void panoramaGameProfileWaitsForOnePc() throws Exception {
         StreamProfiles.create(context, "A", new HostStreamProfile());
         StreamProfiles.create(context, "B", new HostStreamProfile());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w393dp-h852dp-port")) {
             HomeShellTest.Home home = controller.get();
             showHosts(home, 1, true, NativeApiFixtures.nativeHost("tower", "Tower", true),
                     NativeApiFixtures.nativeHost("loft", "Loft", true));
@@ -1098,10 +1121,10 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseGameProfileRefreshesAfterManagement() throws Exception {
+    @Test public void panoramaGameProfileRefreshesAfterManagement() throws Exception {
         StreamProfiles.create(context, "Desk", new HostStreamProfile());
         String couch = StreamProfiles.create(context, "Couch", new HostStreamProfile());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w393dp-h852dp-port")) {
             HomeShellTest.Home home = controller.get();
             TextView button = stage(home).findViewById(R.id.hero_profile);
             button.performClick();
@@ -1116,10 +1139,10 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseGameProfileFollowsRefreshAndClosesWhenRemoved() throws Exception {
+    @Test public void panoramaGameProfileFollowsRefreshAndClosesWhenRemoved() throws Exception {
         StreamProfiles.create(context, "A", new HostStreamProfile());
         StreamProfiles.create(context, "Desk", new HostStreamProfile());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w393dp-h852dp-port")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w393dp-h852dp-port")) {
             HomeShellTest.Home home = controller.get();
             ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
             HomeStage hero = ReflectionHelpers.getField(shelves, "stage");
@@ -1148,10 +1171,10 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    @Test public void showcaseGameProfileAndMoreWalkTheirSharedLowerRow() throws Exception {
+    @Test public void panoramaGameProfileAndMoreWalkTheirSharedLowerRow() throws Exception {
         StreamProfiles.create(context, "A", new HostStreamProfile());
         StreamProfiles.create(context, "Desk", new HostStreamProfile());
-        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w960dp-h540dp-land-television")) {
             HomeShellTest.Home home = controller.get();
             View stage = stage(home), play = stage.findViewById(R.id.hero_play);
             View profile = stage.findViewById(R.id.hero_profile), more = stage.findViewById(R.id.hero_more);

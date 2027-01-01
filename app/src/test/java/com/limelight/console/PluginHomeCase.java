@@ -34,7 +34,7 @@ import java.util.Collections;
 import java.util.List;
 
 abstract class PluginHomeCase extends HomeShellCase {
-    static final String[] LOOKS = {"almanac", "high-score", "ledger", "pebble", "showcase"};
+    static final String[] LOOKS = {"almanac", "high-score", "ledger", "panorama", "showcase"};
 
     /** The JVM has no resource tables made at run time: a look keeps Nightjar's colours here, and its own layout. */
     @Implements(className = "com.limelight.ui.PluginContext$Loader", isInAndroidSdk = false)

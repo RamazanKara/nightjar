@@ -216,7 +216,7 @@ fn shade(ui: &Ui, rect: Rect, bar: f32, name: f32, play: f32, end: f32) {
 }
 
 #[test]
-fn showcase_shade_covers_the_last_letter_of_the_bar_even_in_a_low_window() {
+fn panorama_shade_covers_the_last_letter_of_the_bar_even_in_a_low_window() {
     use crate::theme::{self, Look};
     theme::own_palette();
     let ctx = egui::Context::default();

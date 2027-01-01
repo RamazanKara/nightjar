@@ -424,3 +424,99 @@ fn a_day_gradient_never_replaces_the_night_canvas() {
         assert!(look.corrections.iter().any(|change| change.field == field));
     }
 }
+
+#[test]
+fn custom_recipe_keeps_rounded_glow_grid_square_and_panel_working() {
+    const RECIPE: &[u8] = br##"{ "format": 1, "id": "soft-grid", "version": 1, "name": "Soft Grid", "author": "Test",
+      "license": "CC0-1.0", "best": ["phone", "tablet"],
+      "summary": "Soft colors, square covers in a grid.",
+      "description": "Custom look covering rounded font, glow backdrop, grid library, square covers and panel.",
+      "palettes": [{ "id": "lilac", "name": "Lilac",
+        "night": { "canvas": "#17142B", "surface": "#231F3E", "control": "#332D57", "selected": "#433B70", "text": "#F8F6FF", "quiet": "#D2CBEC", "accent": "#A996FF" },
+        "day":   { "canvas": "#F4F0FF", "surface": "#FFFFFF", "control": "#E7E0FB", "selected": "#DAD0F7", "text": "#231B45", "quiet": "#554B7D", "accent": "#6243E0" } }],
+      "shape": { "control": "round", "surface": 32, "cover": 26, "line": 0 },
+      "space": "roomy", "type": { "titles": "rounded", "text": "rounded" },
+      "background": { "kind": "glow", "to": "#FFE3EC", "toNight": "#3A2350" }, "focus": { "ring": "accent", "grow": 1.04 }, "motion": "calm", "sounds": "wood",
+      "home": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "none", "rows": ["favourites", "library"], "library": "grid", "covers": "square", "names": "under" },
+      "game": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "chips", "blocks": ["about", "stream"] } }"##;
+    let plugin = read(RECIPE).unwrap();
+    for day in [false, true] {
+        let look = plugin
+            .resolve(
+                "lilac",
+                &Options {
+                    form: Form::Tablet,
+                    day,
+                    ..Options::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(look.day, day);
+        assert!(
+            look.corrections.is_empty(),
+            "day={day}: {:?}",
+            look.corrections
+        );
+        assert_eq!(look.parts.faces.titles, Face::Rounded);
+        assert_eq!(look.parts.faces.text, Face::Rounded);
+        assert_eq!(look.parts.background.kind, Background::Glow);
+        assert_eq!(look.parts.home.library, Library::Grid);
+        assert_eq!(look.parts.home.covers, Covers::Square);
+        assert_eq!(look.parts.home.picture, Picture::Square);
+        assert!(look.parts.home.panel);
+        assert_eq!(look.parts.game.picture, Picture::Square);
+        assert!(look.parts.game.panel);
+    }
+}
+
+#[test]
+fn removed_saved_look_reports_missing_once_and_saved_showcase_keeps_working() {
+    let mut s = State {
+        saved: Choice {
+            id: "retired-look".into(),
+            palette: "violet".into(),
+            name: "Retired Look".into(),
+        },
+        guard: Guard {
+            id: "retired-look".into(),
+            failures: 1,
+            started_ms: Some(10),
+        },
+        trial: None,
+    };
+    let notice = s.apply(Event::Start, 100, false).unwrap();
+    assert_eq!(notice.reason, Reason::Missing);
+    assert_eq!(notice.name, "Retired Look");
+    assert!(s.saved.id.is_empty());
+    assert!(s.guard.id.is_empty());
+    assert!(s.apply(Event::Start, 200, false).is_none());
+
+    // Without a stored display name, the id still fills the notice.
+    s.saved.id = "retired-look".into();
+    let notice = s.apply(Event::Start, 300, false).unwrap();
+    assert_eq!(notice.reason, Reason::Missing);
+    assert_eq!(notice.name, "retired-look");
+    assert!(s.saved.id.is_empty());
+
+    // A saved Showcase choice from a beta stays valid and resolves the released Showcase.
+    s.saved = Choice {
+        id: "showcase".into(),
+        palette: "amber".into(),
+        name: "Showcase".into(),
+    };
+    assert!(s.apply(Event::Start, 400, false).is_none());
+    assert_eq!(s.active().id, "showcase");
+    assert_eq!(s.active().palette, "amber");
+    let look = resolve(
+        s.active(),
+        &Options {
+            form: Form::Tv,
+            ..Options::default()
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(look.parts.home.stage, Stage::Center);
+    assert_eq!(look.parts.home.covers, Covers::Wide);
+    assert_eq!(look.parts.home.bar, Bar::Hidden);
+}

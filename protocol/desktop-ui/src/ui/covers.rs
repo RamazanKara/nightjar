@@ -613,7 +613,7 @@ pub(super) fn poster(
         // Even a pure white cover is at most #494949 under the text. Leave
         // the top of a short tile bright when the row has a two-line sibling.
         let edge = (1. - (8. + CAPTION_LINE * f32::from(lines)) / shown.height()).max(0.);
-        // Showcase uses this caption instead of the name on the poster. A title
+        // Full-page artwork looks use this caption instead of the name on the poster. A title
         // printed near the bottom of the artwork must not show through the label.
         let opaque = crate::theme::plugin::art_page();
         let edge = if opaque { edge.min(0.80) } else { edge };

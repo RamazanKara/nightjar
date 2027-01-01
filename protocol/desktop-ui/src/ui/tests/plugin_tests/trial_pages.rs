@@ -143,7 +143,7 @@ fn plugin_update_notice_clears_the_trial_bar() {
 
 #[test]
 fn plugin_shelves_keep_their_small_pictures_when_wide_art_arrives() {
-    for id in ["showcase", "high-score"] {
+    for id in ["showcase", "panorama", "high-score"] {
         let mut f = scene("tv", [960., 540.], false);
         f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
         demo_page(&mut f, demo::Page::Home);

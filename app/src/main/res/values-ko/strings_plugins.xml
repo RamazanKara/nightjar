@@ -34,7 +34,7 @@
     <string name="plugin_saved">%1$s 테마는 플러그인에 남아 있습니다. 언제든지 다시 켤 수 있습니다.</string>
     <string name="plugin_keep_name">%1$s 유지</string>
     <string name="plugin_enabled">%1$s 테마를 사용 중입니다. 돌아가려면 설정을 길게 누르세요.</string>
-    <string name="plugin_missing">%1$s 테마를 더 이상 사용할 수 없어 Nightjar 기본 테마로 돌아왔습니다.</string>
+    <string name="plugin_missing">%1$s 테마는 더 이상 Nightjar에 포함되지 않습니다. 설정 → 플러그인에서 다른 테마를 고르세요.</string>
     <string name="plugin_crashes">Nightjar가 두 번 종료되어 %1$s 테마를 껐습니다. 플러그인에서 다시 시도할 수 있습니다.</string>
     <string name="plugin_contrast">고대비가 켜져 있어 Nightjar 기본 색상을 유지합니다.</string>
     <string name="plugin_dark">%1$s 테마는 항상 어둡습니다.</string>

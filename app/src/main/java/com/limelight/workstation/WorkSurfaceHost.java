@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -46,6 +47,31 @@ public final class WorkSurfaceHost extends StreamView {
     }
 
     private final SurfaceView surfaceView;
+    private int requestedRate;
+    private int surfaceRate;
+
+    static int desktopRate(boolean desktop, int target) {
+        return desktop && target > 60 && target <= 240 ? target : 0;
+    }
+
+    void requestDesktopRate(boolean desktop, int target) {
+        requestedRate = desktopRate(desktop, target);
+        voteForRefreshRate();
+    }
+
+    private void voteForRefreshRate() {
+        Surface surface = currentSurface;
+        int rate = blanked ? 0 : requestedRate;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surfaceRate == rate
+                || surface == null || !surface.isValid()) return;
+        try {
+            // The two-argument API only permits a seamless refresh change.
+            surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            surfaceRate = rate;
+        } catch (IllegalArgumentException | IllegalStateException unavailable) {
+            // The display keeps its current mode.
+        }
+    }
     private final View blankCover;
     private final TextView blankMessage;
     private final TextView typingNote;
@@ -107,6 +133,7 @@ public final class WorkSurfaceHost extends StreamView {
                 Surface surface = holder.getSurface();
                 if (surface == null) return;
                 currentSurface = surface;
+                voteForRefreshRate();
                 if (listener != null) listener.onSurfaceAvailable(surface);
             }
 
@@ -119,6 +146,7 @@ public final class WorkSurfaceHost extends StreamView {
             @Override
             public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
                 currentSurface = null;
+                surfaceRate = 0;
                 if (listener != null) listener.onSurfaceDestroyed();
                 setBlanked(true);
             }
@@ -193,6 +221,7 @@ public final class WorkSurfaceHost extends StreamView {
     public void setInputRouter(@Nullable WorkInputRouter router) {
         this.inputRouter = router;
         if (router != null) {
+            router.setTouchSlop(ViewConfiguration.get(getContext()).getScaledTouchSlop());
             router.setNotchPixels(ViewConfigurationCompat.getScaledVerticalScrollFactor(
                     ViewConfiguration.get(getContext()), getContext()));
         }
@@ -318,6 +347,7 @@ public final class WorkSurfaceHost extends StreamView {
     public void setBlanked(boolean blanked) {
         removeCallbacks(coverLate);
         this.blanked = blanked;
+        voteForRefreshRate();
         if (blanked) closeKeyboard();
         blankCover.setVisibility(blanked ? VISIBLE : GONE);
         setKeepScreenOn(!blanked);
@@ -445,8 +475,11 @@ public final class WorkSurfaceHost extends StreamView {
             localGesture = false;
             fingers.reset();
         } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
-            localGesture = true;
-            getParent().requestDisallowInterceptTouchEvent(true);
+            if (event.getPointerCount() >= 3) {
+                if (!localGesture) inputRouter.cancelTouch();
+                localGesture = true;
+            }
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             if (event.getPointerCount() == 3 && !fingers.isStarted()) {
                 fingers.start(event.getEventTime(), event.getPointerId(0), event.getX(), event.getY());
             }
@@ -462,7 +495,12 @@ public final class WorkSurfaceHost extends StreamView {
             }
         }
         zoom.holdPicture(fingers.isPossible(event.getEventTime(), slop));
-        return zoom.onPanAndPinch(event) || localGesture;
+        // At fit, parallel fingers scroll the desktop. Once a pinch owns
+        // the gesture or the picture is magnified, pan and zoom stay here.
+        boolean scroll = !localGesture && !releasedOnDown && inputRouter.usesDesktopTouch()
+                && !zoom.viewport().isTransformed();
+        localGesture |= scroll ? zoom.onTouch(event, false, true) : zoom.onPanAndPinch(event);
+        return localGesture;
     }
 
     @Override
@@ -492,6 +530,10 @@ public final class WorkSurfaceHost extends StreamView {
             handled = router.handlePointerMotion(event);
         } else {
             handled = router.handleTouch(event);
+            if (handled && router.usesDesktopTouch() && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
         }
         return handled || super.dispatchTouchEvent(event);
     }

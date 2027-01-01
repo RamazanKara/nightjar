@@ -26,6 +26,32 @@ const PANES: &[(&str, f32, f32)] = &[
     ("flip", 379.0, 390.0),
 ];
 
+/// A custom recipe covering rounded typography, glow backdrop, grid library, square covers and panel.
+fn custom_soft_look(form: Form) -> Look {
+    const RECIPE: &[u8] = br##"{ "format": 1, "id": "soft-grid", "version": 1, "name": "Soft Grid", "author": "Test",
+      "license": "CC0-1.0", "best": ["phone", "tablet"],
+      "summary": "Soft colors, square covers in a grid.",
+      "description": "Custom look covering rounded font, glow backdrop, grid library, square covers and panel.",
+      "palettes": [{ "id": "lilac", "name": "Lilac",
+        "night": { "canvas": "#17142B", "surface": "#231F3E", "control": "#332D57", "selected": "#433B70", "text": "#F8F6FF", "quiet": "#D2CBEC", "accent": "#A996FF" },
+        "day":   { "canvas": "#F4F0FF", "surface": "#FFFFFF", "control": "#E7E0FB", "selected": "#DAD0F7", "text": "#231B45", "quiet": "#554B7D", "accent": "#6243E0" } }],
+      "shape": { "control": "round", "surface": 32, "cover": 26, "line": 0 },
+      "space": "roomy", "type": { "titles": "rounded", "text": "rounded" },
+      "background": { "kind": "glow", "to": "#FFE3EC", "toNight": "#3A2350" }, "focus": { "ring": "accent", "grow": 1.04 }, "motion": "calm", "sounds": "wood",
+      "home": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "none", "rows": ["favourites", "library"], "library": "grid", "covers": "square", "names": "under" },
+      "game": { "stage": "beside", "picture": "square", "at": "start", "panel": true, "facts": "chips", "blocks": ["about", "stream"] } }"##;
+    read(RECIPE)
+        .unwrap()
+        .resolve(
+            "",
+            &Options {
+                form,
+                ..Options::default()
+            },
+        )
+        .unwrap()
+}
+
 fn looks(form: Form) -> Vec<Look> {
     BUNDLED
         .iter()
@@ -41,6 +67,7 @@ fn looks(form: Form) -> Vec<Look> {
                 )
                 .unwrap()
         })
+        .chain(std::iter::once(custom_soft_look(form)))
         .collect()
 }
 

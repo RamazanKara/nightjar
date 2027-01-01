@@ -727,6 +727,49 @@ public class WorkHostStateTest {
     }
 
     @Test
+    public void videoChoicesSurviveRestartOnlyForTheSamePcAndNeverOverrideALiveLimit() {
+        Application app = org.robolectric.RuntimeEnvironment.getApplication();
+        WorkHostState first = state();
+        first.loadVideoChoices(app);
+        first.setResourceProfile(WorkHostState.ResourceProfile.CUSTOM);
+        first.setQualityMode(WorkHostState.QualityMode.VIDEO);
+        first.setCustomLimits(40, 75000, 120, 35);
+
+        WorkHostState restored = state();
+        restored.loadVideoChoices(app);
+        assertEquals(WorkHostState.ResourceProfile.CUSTOM, restored.resourceProfile());
+        assertEquals(WorkHostState.QualityMode.VIDEO, restored.qualityMode());
+        assertEquals(120, restored.customFrameRateLimitHz());
+        assertEquals(75000, restored.customBandwidthLimitKbps());
+        assertEquals(35, restored.customGpuLimitPercent());
+        assertEquals(40, restored.customCpuLimitPercent());
+
+        ComputerDetails other = NativeApiFixtures.nativeHost("other-pc", "PC", true);
+        WorkHostState second = new WorkHostState(new NativeApiClient(transport,
+                HostEndpoint.of(other, "unique", NativeApiFixtures.crypto())), Runnable::run, Runnable::run);
+        second.loadVideoChoices(app);
+        assertEquals(WorkHostState.ResourceProfile.BALANCED, second.resourceProfile());
+        assertEquals(60, second.customFrameRateLimitHz());
+        assertNull(restored.pcVideoLimits());
+
+        Json.Obj status = Json.parseObject(STATUS_JSON);
+        Json.Obj limits = Json.obj().put("profile", "protect_local_gaming")
+                .put("target_fps", 50).put("target_bitrate_kbps", 18000);
+        status.put("capabilities", Json.obj().put("video_limits", limits));
+        restored.applyStatusJson(status);
+        assertEquals(WorkHostState.ResourceProfile.PROTECT_LOCAL_GAMING, restored.pcVideoLimits().profile);
+        assertEquals(50, restored.pcVideoLimits().fps);
+        assertEquals(18000, restored.pcVideoLimits().bitrateKbps);
+        assertEquals(120, restored.customFrameRateLimitHz());
+        limits.put("target_fps", -1);
+        restored.applyStatusJson(status);
+        assertNull(restored.pcVideoLimits());
+        restored.applyStatusJson(Json.parseObject(STATUS_JSON));
+        assertNull(restored.pcVideoLimits());
+        assertTrue(transport.calls.isEmpty());
+    }
+
+    @Test
     public void localQualityProfileClipboardNotificationAndInputStateNeverContactTheHost() {
         WorkHostState state = state();
         state.applyStatusJson(Json.parseObject(STATUS_JSON));

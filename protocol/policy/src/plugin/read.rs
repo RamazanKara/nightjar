@@ -318,18 +318,36 @@ pub fn read(bytes: &[u8]) -> Result<Plugin, Reason> {
 
 #[test]
 fn the_five_files_and_the_tv_override() {
+    let ids: Vec<&str> = BUNDLED.iter().map(|&(id, _)| id).collect();
+    assert_eq!(
+        ids,
+        ["showcase", "panorama", "almanac", "high-score", "ledger"]
+    );
     for &(id, _) in BUNDLED {
         assert!(bundled(id).unwrap().card(Form::Desktop, "en").available);
     }
-    let p = bundled("showcase").unwrap();
-    assert_eq!(p.parts(Form::Tv).home.bar, Bar::Visible);
-    assert_eq!(p.parts(Form::Tv).game.bar, Bar::Hidden);
-    assert_eq!(p.parts(Form::Tv).home.stage, Stage::Foot);
-    assert_eq!(p.parts(Form::Tv).home.covers, Covers::Poster);
-    assert_eq!(p.parts(Form::Phone).home.bar, Bar::Visible);
+    let showcase = bundled("showcase").unwrap();
+    assert_eq!(showcase.version, 3);
+    assert_eq!(showcase.parts(Form::Tv).home.bar, Bar::Hidden);
+    assert_eq!(showcase.parts(Form::Tv).game.bar, Bar::Hidden);
+    assert_eq!(showcase.parts(Form::Tv).home.stage, Stage::Center);
+    assert_eq!(showcase.parts(Form::Tv).home.covers, Covers::Wide);
+    assert_eq!(showcase.parts(Form::Phone).home.bar, Bar::Visible);
     // Thanks for the idea (nightjar#507); the look itself stays its author's.
-    let card = p.card(Form::Tv, "de");
+    let card = showcase.card(Form::Tv, "de");
     assert_eq!((card.author, card.idea), ("RamazanKara", Some("freender")));
+
+    let panorama = bundled("panorama").unwrap();
+    assert_eq!(panorama.version, 1);
+    assert_eq!(panorama.parts(Form::Tv).home.bar, Bar::Visible);
+    assert_eq!(panorama.parts(Form::Tv).game.bar, Bar::Hidden);
+    assert_eq!(panorama.parts(Form::Tv).home.stage, Stage::Foot);
+    assert_eq!(panorama.parts(Form::Tv).home.covers, Covers::Poster);
+    assert_eq!(panorama.parts(Form::Phone).home.bar, Bar::Visible);
+    let card = panorama.card(Form::Tv, "de");
+    assert_eq!(card.name, "Panorama");
+    assert_eq!((card.author, card.idea), ("RamazanKara", Some("ludipraxa")));
+    assert_eq!(card.best, ["tv", "handheld", "desktop"]);
 }
 
 #[test]
@@ -386,7 +404,7 @@ fn unknown_list_entries_do_not_discard_known_neighbors() {
 
 #[test]
 fn localized_cards_cover_each_shipped_palette_and_android_region_tags() {
-    for id in ["showcase", "almanac", "high-score", "pebble", "ledger"] {
+    for id in ["showcase", "panorama", "almanac", "high-score", "ledger"] {
         let p = bundled(id).unwrap();
         assert!(p.description.chars().count() <= 190, "{id} en");
         for locale in [

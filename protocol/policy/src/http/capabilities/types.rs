@@ -192,6 +192,7 @@ pub enum Feature {
     /// a live Work grant (view or control) and a registered, verified provider. Gaming
     /// grants alone never enable it. Known only after [`super::HostCapabilities::with_native`].
     WorkstationControl,
+    WorkstationDesktopInput,
     /// Pre-pairing guidance copy for this host's console (`PairingGuide` 1): informational
     /// only, with no permission, endpoint or authority. Available even unpaired solely from
     /// the explicit known serverinfo version; absent, malformed or newer fields stay generic.
@@ -242,7 +243,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Feature; 93] = [
+    pub const ALL: [Feature; 94] = [
         Feature::Permissions,
         Feature::OtpPairing,
         Feature::Clipboard,
@@ -323,6 +324,7 @@ impl Feature {
         Feature::GamepadOverride,
         Feature::WorkstationWorkspaces,
         Feature::WorkstationControl,
+        Feature::WorkstationDesktopInput,
         Feature::PairingGuide,
         Feature::WifiKeepAwake,
         Feature::PrivacyCurtain,
@@ -581,6 +583,7 @@ pub struct Evidence {
     /// `workstation.control.v1` in the current native capabilities listing. Only the
     /// listing enables it; gaming grant bits on their own never do.
     pub workstation_control_offered: bool,
+    pub workstation_desktop_input_offered: bool,
     /// -1 without `PairingGuide`: the host offers no pre-pairing guidance copy. Only the exact
     /// version 1 is recognized; absent, malformed or newer values stay generic.
     pub pairing_guide_version: i32,

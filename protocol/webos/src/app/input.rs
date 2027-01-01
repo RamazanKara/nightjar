@@ -147,6 +147,20 @@ impl<'a> App<'a> {
         self.follow_input(|input, tv| input.want(wanted, tv));
     }
 
+    /// The Elite Series 2 is Nightjar's alone while nothing of the TV needs it: no other app or
+    /// page in front, and no on-screen keyboard to type on.
+    pub(super) fn sync_pad_grab(&mut self) {
+        // Not SDL's text input by itself: that is on from the start, without a keyboard.
+        let tv_keyboard = self.keyboard.shown() || self.stream_keyboard_up();
+        let ours = !self.background && self.stream_input.focused() && !tv_keyboard;
+        let pads = if ours {
+            self.pads.doubled_by_tv()
+        } else {
+            Vec::new()
+        };
+        self.pad_grab.follow(pads, Instant::now());
+    }
+
     /// Passes a change on to the TV, and lets the held buttons go when the mouse is no longer
     /// captured. Returns whether anything changed.
     fn follow_input(
@@ -1208,6 +1222,10 @@ impl<M> StreamInput<M> {
     /// itself. The Desktop pointer and older TVs stay as they are.
     pub(super) fn covered(&self) -> bool {
         !self.focused && self.wanted.takes_usb_mouse()
+    }
+
+    pub(super) fn focused(&self) -> bool {
+        self.focused
     }
 
     /// Both return whether the mode changed.

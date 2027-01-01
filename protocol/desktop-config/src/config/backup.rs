@@ -606,12 +606,12 @@ mod tests {
             size: CardSize::Small,
             ..PluginView::default()
         };
-        let pebble = PluginView {
+        let panorama = PluginView {
             layout: HomeLayout::List,
             ..PluginView::default()
         };
         store.save_plugin_view("ledger", ledger).unwrap();
-        store.save_plugin_view("pebble", pebble).unwrap();
+        store.save_plugin_view("panorama", panorama).unwrap();
         assert!(store.plugin_state().trial.is_none());
         assert_eq!(store.plugin_state().guard.started_ms, Some(5));
         backup(&old, false).stage(&new.0, false).unwrap();
@@ -619,7 +619,7 @@ mod tests {
         let target = Store::at(new.0.clone()).unwrap();
         assert_eq!(target.plugin_state().saved.id, "ledger");
         assert_eq!(target.plugin_view("ledger"), Some(ledger));
-        assert_eq!(target.plugin_view("pebble"), Some(pebble));
+        assert_eq!(target.plugin_view("panorama"), Some(panorama));
         assert!(target.plugin_view("almanac").is_none());
         assert!(target.plugin_state().guard.started_ms.is_none());
     }

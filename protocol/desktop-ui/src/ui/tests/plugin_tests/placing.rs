@@ -311,7 +311,7 @@ fn plugin_names_under_small_covers_are_not_cut_to_their_first_word() {
         ("desktop", [852., 480.]),
         ("phone", [412., 915.]),
     ] {
-        for look in ["almanac", "high-score", "pebble"] {
+        for look in ["almanac", "high-score"] {
             let f = page(form, size, look, "en", false);
             // A stage's description may end in the middle of its sentence.
             let cut: Vec<_> = f
@@ -406,7 +406,7 @@ fn plugin_squares_show_a_tall_cover_whole() {
     let art = vec2(600., 900.);
     crate::theme::own_palette();
     assert_eq!(covers::whole_in(art, frame), None, "Nightjar's own look");
-    let _f = page("desktop", [1280., 800.], "pebble", "en", false);
+    let _f = page("desktop", [1280., 800.], "high-score", "en", false);
     let whole = covers::whole_in(art, frame).expect("the whole cover");
     assert_eq!(whole.y_range(), frame.y_range());
     assert!((whole.width() / whole.height() - 2. / 3.).abs() < 0.01);
@@ -470,7 +470,7 @@ fn plugin_picture_is_as_high_as_the_words_beside_it() {
         ("tablet", [832., 750.]),
     ];
     for (form, size) in sizes {
-        for look in ["almanac", "high-score", "pebble"] {
+        for look in ["almanac", "high-score"] {
             // The coloured edge under High Score's picture is part of it.
             let edge = if look == "high-score" { 6. } else { 0. };
             for game in [false, true] {
@@ -737,7 +737,7 @@ fn plugin_buttons_keep_their_room_on_the_narrowest_pages() {
 /// A tall cover in a square or wide frame leaves the frame's round corners free.
 #[test]
 fn plugin_whole_covers_stay_inside_round_corners() {
-    let _f = page("desktop", [1280., 800.], "pebble", "en", false);
+    let _f = page("desktop", [1280., 800.], "high-score", "en", false);
     for (width, art) in [
         (110., vec2(600., 900.)),
         (110., vec2(600., 800.)),
@@ -880,14 +880,14 @@ fn plugin_wide_art_is_never_blown_up() {
 }
 
 #[test]
-fn showcase_bare_search_and_split_end_at_the_page_margin() {
+fn panorama_bare_search_and_split_end_at_the_page_margin() {
     for (form, size, last, ink) in [
         ("phone", [412., 915.], "top-search-button", 8.),
         ("tablet", [1024., 768.], "top-split-screen", 9.),
     ] {
         for lang in ["en", "de"] {
             for zoom in [100, 130] {
-                let mut f = page(form, size, "showcase", lang, false);
+                let mut f = page(form, size, "panorama", lang, false);
                 f.l.auto_zoom = Some(zoom);
                 f.size /= zoom as f32 / 100.;
                 f.settle();
@@ -911,14 +911,14 @@ fn showcase_bare_search_and_split_end_at_the_page_margin() {
 }
 
 #[test]
-fn showcase_grouped_captions_cover_the_printed_name() {
+fn panorama_grouped_captions_cover_the_printed_name() {
     // Desktop has its title printed at the foot of the demo art, just behind the caption.
     let mut f = scene("desktop", [1280., 800.], false);
     demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
     f.l.select_plugin(
         &f.ctx,
         Event::Use {
-            choice: choice("showcase"),
+            choice: choice("panorama"),
         },
     );
     f.l.toast = None;
