@@ -4,6 +4,9 @@
 //! Ported from Moonlight V+ (qiin2333/moonlight-qt, `amfsession.cpp`): the same component, the
 //! same properties and the same submit, query and flush per picture.
 
+#[path = "../../../windows/amf_runtime.rs"]
+mod amf_runtime;
+
 use std::ffi::c_void;
 use std::ptr;
 
@@ -201,6 +204,7 @@ impl HqScaler {
             let library = system("amfrt64.dll")
                 .or_else(|_| system("amfrtlt64.dll"))
                 .map_err(|e| format!("the AMF runtime (amfrt64.dll) is not installed: {e}"))?;
+            let (library, _) = amf_runtime::inspect(library, |line| eprintln!("nightjar: {line}"));
             let init = library
                 .get::<unsafe extern "C" fn(u64, *mut *mut c_void) -> i32>(b"AMFInit\0")
                 .map_err(|e| format!("the AMF runtime has no AMFInit: {e}"))?;
