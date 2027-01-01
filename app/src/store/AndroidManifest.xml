@@ -16,6 +16,10 @@
     <uses-permission
         android:name="android.permission.RECEIVE_BOOT_COMPLETED"
         tools:node="remove" />
+    <!-- No Bluetooth HID rumble fallback in store builds (BuildConfig.BLUETOOTH_HID_RUMBLE), so BLUETOOTH stays Android 11 and older only. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
     <application>
         <service
             android:name=".computers.WakeRelayService"

@@ -560,7 +560,7 @@ impl Editor {
             return;
         }
         self.pending = None;
-        self.apply_imported(result.map_err(|_| ()));
+        self.apply_imported(result.unwrap_or(Err(())));
     }
 
     fn layout(&mut self, ui: &mut Ui) {

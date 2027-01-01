@@ -577,6 +577,15 @@ public class StreamSettings extends NightjarActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        com.limelight.ui.ControllerStudioCardView card = visibleStudio();
+        if (card != null) {
+            card.onBluetoothPermissionResult(requestCode, grantResults);
+        }
+    }
+
+    @Override
     public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
         if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) {
             com.limelight.ui.ControllerStudioCardView card = visibleStudio();

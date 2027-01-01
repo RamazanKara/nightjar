@@ -1,5 +1,6 @@
 package com.limelight.preferences;
 
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -28,12 +29,15 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.limelight.LimeLog;
 import com.limelight.R;
+import com.limelight.binding.input.BluetoothRumblePermission;
 import com.limelight.binding.input.ControllerButtonMap;
 import com.limelight.binding.input.ControllerTestModel;
 import com.limelight.binding.input.RumblePolicy;
 import com.limelight.binding.input.RumbleTest;
 import com.limelight.binding.input.driver.AbstractController;
 import com.limelight.binding.input.driver.WiredXboxRumble;
+import com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion;
+import com.limelight.binding.input.haptics.BluetoothRumbleTest;
 import com.limelight.binding.input.haptics.GameSirHidRumbleSink;
 import com.limelight.binding.input.haptics.GameSirRumbleChoice;
 import com.limelight.binding.input.haptics.RumbleUsbPermission;
@@ -58,6 +62,7 @@ import java.util.function.Supplier;
  */
 final class ControllerTestOutputs {
     private static final int RUMBLE_MS = 600;
+    private static final int REQUEST_NEARBY_DEVICES = 0x5C27;
     private static final String ACTION_COMPANION_USB_PERMISSION =
             "com.limelight.CONTROLLER_TEST_RUMBLE_USB_PERMISSION";
     private static final int[] LIGHT_COLORS = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF};
@@ -98,8 +103,12 @@ final class ControllerTestOutputs {
     private boolean showingCompanionRumbleActions;
     /** For a GameSir controller Nightjar doesn't know: runs its motors once and asks (nightjar#320). */
     private final ControllerRumbleTrial trial;
+    /** For a Bluetooth controller Android offers no vibrator for. */
+    private final BluetoothRumbleTest bluetoothRumble;
+    private boolean askedForNearbyDevices;
+    private boolean leftForegroundForNearbyDevices;
     private PreferenceConfiguration config;
-    private boolean paused;
+    private boolean paused = true;
     private boolean destroyed;
     private LightsManager.LightsSession lightsSession;
     private final List<Light> rgbLights = new ArrayList<>();
@@ -157,6 +166,9 @@ final class ControllerTestOutputs {
         this.lightActions = lightActions;
         this.rumbleNote = rumbleNote;
         this.lightsNote = lightsNote;
+        this.bluetoothRumble = new BluetoothRumbleTest(context, () -> {
+            if (!paused && !destroyed) buildActions();
+        });
         this.trial = new ControllerRumbleTrial(context, usbManager, handler, companionIoExecutor,
                 new ControllerRumbleTrial.Page() {
             @Override public boolean inFront() {
@@ -209,7 +221,16 @@ final class ControllerTestOutputs {
 
     void pause() {
         paused = true;
+        if (askedForNearbyDevices) {
+            leftForegroundForNearbyDevices = true;
+        }
         release();
+    }
+
+    void noteWindowFocusLost() {
+        if (askedForNearbyDevices) {
+            leftForegroundForNearbyDevices = true;
+        }
     }
 
     void resumeCompanionRumble() {
@@ -219,6 +240,20 @@ final class ControllerTestOutputs {
         paused = false;
         trial.resume();
         InputDevice dev = deviceSupplier.get();
+        if (dev != null && usbSupplier.get() == null && vibratorManager == null && vibrator == null) {
+            if (BluetoothHidRumbleCompanion.hasPermission(context)) {
+                BluetoothRumblePermission.granted(context);
+                if (bluetoothRumble.needsPermission() || !bluetoothRumble.ready()) {
+                    bluetoothRumble.select(dev);
+                    buildActions();
+                }
+            } else if (bluetoothRumble.needsPermission()) {
+                if (!askedForNearbyDevices) {
+                    maybeAutoAskBluetoothPermission(dev);
+                }
+                buildActions();
+            }
+        }
         if (dev == null || usbSupplier.get() != null || vibratorManager != null || vibrator != null) {
             if (showingCompanionRumbleActions) {
                 buildActions();
@@ -237,6 +272,59 @@ final class ControllerTestOutputs {
         openCompanionRumbleIfAvailable(dev, true);
     }
 
+    void onRequestPermissionsResult(int requestCode, int[] grantResults) {
+        if (destroyed || requestCode != REQUEST_NEARBY_DEVICES) {
+            return;
+        }
+        boolean wasAsked = askedForNearbyDevices;
+        boolean dialogShown = leftForegroundForNearbyDevices;
+        askedForNearbyDevices = false;
+        leftForegroundForNearbyDevices = false;
+        if (grantResults == null || grantResults.length == 0) {
+            buildActions();
+            return;
+        }
+        boolean granted = grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        InputDevice dev = deviceSupplier.get();
+        if (granted || BluetoothHidRumbleCompanion.hasPermission(context)) {
+            BluetoothRumblePermission.granted(context);
+            if (dev != null) {
+                bluetoothRumble.select(dev);
+            }
+        } else {
+            BluetoothRumblePermission.refused(context);
+            if (wasAsked && !dialogShown) {
+                BluetoothRumblePermission.deniedWithoutPrompt(context);
+            }
+        }
+        buildActions();
+    }
+
+    private void maybeAutoAskBluetoothPermission(InputDevice dev) {
+        if (paused || destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || dev == null || usbSupplier.get() != null || vibratorManager != null || vibrator != null
+                || !bluetoothRumble.needsPermission()
+                || !(context instanceof Activity)
+                || askedForNearbyDevices
+                || !BluetoothRumblePermission.mayAskInTest(context)) {
+            return;
+        }
+        BluetoothRumblePermission.askedInTest(context);
+        requestNearbyDevicesPermission();
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private void requestNearbyDevicesPermission() {
+        if (!(context instanceof Activity)) {
+            return;
+        }
+        leftForegroundForNearbyDevices = false;
+        askedForNearbyDevices = true;
+        if (!BluetoothRumblePermission.requestAgain((Activity) context, REQUEST_NEARBY_DEVICES)) {
+            askedForNearbyDevices = false;
+        }
+    }
+
     void destroy() {
         paused = true;
         destroyed = true;
@@ -251,6 +339,7 @@ final class ControllerTestOutputs {
         companionPermissionRequested.clear();
         companionFailedKeys.clear();
         companionIoExecutor.shutdown();
+        bluetoothRumble.close();
     }
 
     void configure(PreferenceConfiguration config) {
@@ -346,6 +435,7 @@ final class ControllerTestOutputs {
     private void reset(boolean closeCompanion) {
         if (closeCompanion) {
             closeCompanionRumble();
+            bluetoothRumble.close();
         }
         vibratorManager = null;
         vibrator = null;
@@ -361,6 +451,7 @@ final class ControllerTestOutputs {
     }
 
     void selectInputDevice(InputDevice dev) {
+        bluetoothRumble.select(dev);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             selectOutputs(dev);
         }
@@ -369,6 +460,7 @@ final class ControllerTestOutputs {
         }
         if (vibratorManager == null && vibrator == null) {
             openCompanionRumbleIfAvailable(dev, true);
+            maybeAutoAskBluetoothPermission(dev);
         } else {
             closeCompanionRumble();
         }
@@ -581,6 +673,7 @@ final class ControllerTestOutputs {
     void selectUsbController(AbstractController controller) {
         // Also a press Android is still asking about: its answer must not make the other controller vibrate.
         trial.forget();
+        bluetoothRumble.close();
         short caps = controller.getCapabilities();
         hasTouchpad = (caps & MoonBridge.LI_CCAP_TOUCHPAD) != 0;
         hasMotion = (caps & (MoonBridge.LI_CCAP_ACCEL | MoonBridge.LI_CCAP_GYRO)) != 0;
@@ -723,6 +816,9 @@ final class ControllerTestOutputs {
             addAction(rumbleActions, R.string.controller_test_rumble_weak, v -> companionRumble((short) 0, RumbleTest.WEAK_MOTOR));
             addAction(rumbleActions, R.string.controller_test_rumble_all, v -> companionRumble(RumbleTest.STRONG_MOTOR, RumbleTest.WEAK_MOTOR));
         }
+        else if (device != null && bluetoothRumble.ready()) {
+            addBluetoothActions();
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !rgbLights.isEmpty()) {
             for (int i = 0; i < LIGHT_COLORS.length; i++) {
                 int color = LIGHT_COLORS[i];
@@ -734,6 +830,17 @@ final class ControllerTestOutputs {
             addAction(rumbleActions, R.string.controller_test_rumble_stop, v -> stopRumble());
         }
         boolean canRumble = rumbleActions.getChildCount() > 0;
+        boolean needsNearbyDevices = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device != null
+                && usbController == null && !canRumble && bluetoothRumble.needsPermission() && context instanceof Activity;
+        boolean deniedWithoutPrompt = needsNearbyDevices && BluetoothRumblePermission.wasDeniedWithoutPrompt(context);
+        if (needsNearbyDevices) {
+            if (deniedWithoutPrompt) {
+                addAction(rumbleActions, R.string.bluetooth_rumble_open_settings,
+                        v -> BluetoothRumblePermission.openAppSettings((Activity) context));
+            } else {
+                addAction(rumbleActions, R.string.bluetooth_rumble_yes, v -> requestNearbyDevicesPermission());
+            }
+        }
         boolean androidPad = device != null && usbController == null && vibratorManager == null && vibrator == null;
         UsbDevice untried = androidPad ? trial.candidate(device) : null;
         if (untried != null) {
@@ -754,7 +861,9 @@ final class ControllerTestOutputs {
 
         boolean anyController = device != null || usbController != null;
         String rumbleText = !anyController ? context.getString(R.string.controller_test_waiting_short) :
-                canRumble ? null : wiredXbox != null ? wiredXboxNote(wiredXbox) :
+                canRumble ? null : deniedWithoutPrompt ?
+                context.getString(R.string.bluetooth_rumble_settings_note, context.getString(R.string.app_label)) :
+                needsNearbyDevices ? context.getString(R.string.bluetooth_rumble_note) : wiredXbox != null ? wiredXboxNote(wiredXbox) :
                 androidPad && WiredXboxRumble.needsAlwaysUsb(context, usbManager, device, config) ?
                 context.getString(R.string.wired_xbox_rumble_note_always, context.getString(R.string.title_checkbox_usb_bind_all)) :
                 context.getString(R.string.controller_test_not_available);
@@ -811,6 +920,22 @@ final class ControllerTestOutputs {
         }
         addAction(rumbleActions, motors.length > 0 ? R.string.controller_test_rumble_all :
                 R.string.controller_test_rumble_any, v -> vibrate(ids));
+    }
+
+    private void addBluetoothActions() {
+        short strong = RumbleTest.STRONG_MOTOR, weak = RumbleTest.WEAK_MOTOR, off = 0;
+        boolean triggers = bluetoothRumble.hasTriggerMotors();
+        addBluetoothAction(R.string.controller_test_rumble_strong, strong, off, off, off);
+        addBluetoothAction(R.string.controller_test_rumble_weak, off, weak, off, off);
+        if (triggers) {
+            addBluetoothAction(R.string.controller_test_rumble_left_trigger, off, off, strong, off);
+            addBluetoothAction(R.string.controller_test_rumble_right_trigger, off, off, off, strong);
+        }
+        addBluetoothAction(R.string.controller_test_rumble_all, strong, weak, triggers ? strong : off, triggers ? strong : off);
+    }
+
+    private void addBluetoothAction(int label, short strong, short weak, short left, short right) {
+        addAction(rumbleActions, label, v -> bluetoothRumble.play(strong, weak, left, right, RUMBLE_MS, rumbleFeel));
     }
 
     private static int motorName(ControllerTestModel.Motor motor) {
@@ -898,6 +1023,7 @@ final class ControllerTestOutputs {
             usbController.rumble((short) 0, (short) 0);
             usbController.rumbleTriggers((short) 0, (short) 0);
         }
+        bluetoothRumble.stop();
         if (companionRumbleSink != null) {
             companionRumbleSink.rumble((short) 0, (short) 0);
         }
