@@ -35,7 +35,7 @@ pub mod full_chroma;
 pub mod game_info;
 pub mod gamepad_constants;
 pub mod games_outside;
-pub mod gamestream;
+pub(crate) mod gamestream;
 pub mod glass_probe;
 pub mod goes_along;
 pub mod hdr_calibration;

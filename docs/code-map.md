@@ -199,7 +199,7 @@ Add it to [`Feature`](../protocol/policy/src/http/capabilities.rs) with the evid
 | Change | Test |
 | --- | --- |
 | Engine | `cargo test -p nightjar-core` in `protocol/`. `protocol/client/tests/` runs standalone loopback and native API tests (`session_loopback.rs`, `control_loopback.rs`, `http_api.rs`; `enet_outage.rs` for ENet resends in a network dropout, in virtual time), while host interop tests run from `tests/interop/` in the root workspace. |
-| Bytes from the network | The property tests `protocol/core/src/fuzz.rs`, `protocol/client/src/fuzz_tests.rs` and the `fuzz_tests.rs` under `http/` and `rtsp/`. `PROPTEST_CASES` raises the count. |
+| Bytes from the network | The property tests `protocol/core/src/fuzz.rs`, `protocol/client/src/fuzz_tests.rs` and the `fuzz_tests.rs` under `http/` and `gamestream/rtsp/`. `PROPTEST_CASES` raises the count. |
 | Same bytes as the classic C engine for audio, video and FEC | `cargo test -p nightjar-core --test golden_media` (digests recorded from it in `protocol/client/tests/golden/golden.txt`) |
 | A policy | Its module tests, and recorded traces under `protocol/policy/tests/traces/` replayed by `protocol/policy/tests/traces.rs` |
 | Desktop UI | `protocol/desktop-ui/src/ui/tests.rs` draws pages and dialogs without a window; `protocol/desktop-ui/src/shot.rs` rasterises them for screenshots. |
