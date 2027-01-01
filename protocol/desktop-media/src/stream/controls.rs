@@ -603,6 +603,8 @@ impl Streaming {
                 self.reapply_capture(window);
             }
         }
+        #[cfg(target_os = "macos")]
+        let _ = self.follow_mac_window(window, None);
     }
 
     /// Whether this stream captures the mouse and keyboard: not a view-only remote monitor, and
@@ -789,6 +791,11 @@ impl Streaming {
 
     /// Mouse capture: relative motion with a hidden, confined pointer.
     pub fn set_capture(&mut self, window: *mut SDL_Window, on: bool) {
+        self.capture(window, on, true);
+    }
+
+    /// After moving the Mac window, the caller sends a fresh position from AppKit.
+    pub(super) fn capture(&mut self, window: *mut SDL_Window, on: bool, send_pointer: bool) {
         self.focused = unsafe { SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS != 0 };
         let wanted = on && !self.agent_approval_holds_cursor;
         let on = wanted && self.takes_input();
@@ -882,7 +889,7 @@ impl Streaming {
         self.sync_confinement(window);
         self.sync_automatic_cursor();
         self.sync_ime(window);
-        if on {
+        if on && send_pointer {
             // Taken back in desktop pointer: the PC's cursor comes to the pointer.
             self.pointer_to_pc(window);
         }

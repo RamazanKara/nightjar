@@ -1,6 +1,7 @@
 /**
- * Keeps gamepad rumble calls rare on TCL TVs whose Android 14 input service aborts under frequent
- * InputDevice vibration (the race is fixed in Android 15).
+ * Keeps gamepad rumble calls rare on TVs with Android 14, whose input service aborts under frequent
+ * InputDevice vibration and takes the whole system down with it. The race is in Android's own code
+ * (fixed in Android 15): first seen on TCL televisions, then on a Homatics box.
  *
  * <p>Ported from pabragin/moonlight-tcl e76cfde4 (Pavel Bragin, GPL-3.0): a motor level is sent only
  * when it starts, stops or changes by about 6 %, at most ten times a second, and the newest level is
@@ -8,10 +9,8 @@
  */
 package com.limelight.binding.input;
 
-import java.util.Locale;
-
 final class InputRumbleThrottle {
-    static final int TCL_ANDROID_14_SDK = 34;
+    private static final int ANDROID_14_SDK = 34;
     static final long MIN_INTERVAL_MS = 100;
     static final long ONE_SHOT_MS = 60_000;
     private static final long REFRESH_MS = ONE_SHOT_MS - 1_000;
@@ -25,14 +24,9 @@ final class InputRumbleThrottle {
     private short sentLow, sentHigh, sentLeft, sentRight;
     private long sentAtMs = NEVER;
 
-    /** True only for a TCL television running Android 14 (API 34). */
-    static boolean throttlesTvRumble(int sdkInt, boolean television, String manufacturer, String brand) {
-        if (sdkInt != TCL_ANDROID_14_SDK || !television) {
-            return false;
-        }
-        String vendor = ((manufacturer == null ? "" : manufacturer) + " "
-                + (brand == null ? "" : brand)).toLowerCase(Locale.ROOT);
-        return vendor.contains("tcl");
+    /** True for a television or TV box running Android 14 (API 34), whoever made it. */
+    static boolean throttlesTvRumble(int sdkInt, boolean television) {
+        return sdkInt == ANDROID_14_SDK && television;
     }
 
     /** Whether two motor levels differ enough to be worth another input-service call. */

@@ -2609,6 +2609,30 @@ impl App {
         }) {
             return;
         }
+        // SAFETY: the keyboard member is active for a key press.
+        let key_action = (kind == SDL_EVENT_KEY_DOWN)
+            .then(|| unsafe {
+                shortcuts_runtime::key_action(Scope::Stream, event.key.scancode, event.key.r#mod)
+            })
+            .flatten();
+        // SAFETY: a key event's members.
+        let repeat = kind == SDL_EVENT_KEY_DOWN && unsafe { event.key.repeat };
+        // A Mac's way out of full screen must also work over the Control Center, the
+        // keyboard or the split selector. Keep the stream's normal release and ordering.
+        if cfg!(target_os = "macos")
+            && key_action == Some(Action::Fullscreen)
+            && !repeat
+            // SAFETY: this is the live stream window, on the main thread.
+            && unsafe { SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN != 0 }
+            && let Some((streaming, _)) = self.streaming.as_mut()
+        {
+            let mut released = Vec::new();
+            self.overlay.pc_keyboard.release_modifiers(&mut released);
+            Self::send_pc_keyboard_events(streaming, &released);
+            streaming.handle(event, self.window, self.renderer, &mut self.pads);
+            streaming.direct_motion.dispatched(event);
+            return;
+        }
         // Split screen: the selector takes what moves the inputs, and the other side's
         // controllers play there.
         if self.split_selector_event(event)
@@ -2619,14 +2643,19 @@ impl App {
             self.split_release(event);
             return;
         }
-        self.dispatch_stream_event_inner(event);
+        self.dispatch_stream_event_inner(event, key_action, repeat);
         // A click or wheel turn has gone out (or the menu took it): later motion may pass it.
         if let Some((s, _)) = self.streaming.as_ref() {
             s.direct_motion.dispatched(event);
         }
     }
 
-    fn dispatch_stream_event_inner(&mut self, event: &SDL_Event) {
+    fn dispatch_stream_event_inner(
+        &mut self,
+        event: &SDL_Event,
+        key_action: Option<Action>,
+        repeat: bool,
+    ) {
         // SAFETY: reading the event type.
         let kind = SDL_EventType(unsafe { event.r#type });
         // SAFETY: a live window, read on the main thread.
@@ -2675,13 +2704,6 @@ impl App {
             self.overlay.pending_agent_action = Some(ui::stream_hud::AgentBannerAction::Deny);
             return;
         }
-        let key_action = (kind == SDL_EVENT_KEY_DOWN)
-            .then(|| unsafe {
-                shortcuts_runtime::key_action(Scope::Stream, event.key.scancode, event.key.r#mod)
-            })
-            .flatten();
-        // SAFETY: a key event's members.
-        let repeat = kind == SDL_EVENT_KEY_DOWN && unsafe { event.key.repeat };
         if key_action == Some(Action::Screenshot) && !repeat {
             self.screenshot_requested = true;
             if let Some((s, _)) = self.streaming.as_mut() {
@@ -5478,6 +5500,25 @@ mod pc_keyboard_routing_tests {
                 navigation: false,
             }
         );
+    }
+
+    #[test]
+    fn mac_window_exit_reaches_the_stream_before_the_overlays() {
+        shortcuts::isolate_thread_hotkeys_for_test();
+        let held = SDL_Keymod(SDL_KMOD_LCTRL.0 | SDL_KMOD_LALT.0 | SDL_KMOD_LSHIFT.0);
+        assert_eq!(
+            shortcuts_runtime::key_action(Scope::Stream, SDL_SCANCODE_X, held),
+            Some(Action::Fullscreen)
+        );
+        let source = include_str!("session.rs");
+        let dispatch = &source[source.find("pub(super) fn dispatch_stream_event(").unwrap()..];
+        let before_overlays = &dispatch[..dispatch.find("self.split_selector_event(").unwrap()];
+        let exit = &before_overlays[before_overlays
+            .find("key_action == Some(Action::Fullscreen)")
+            .unwrap()..];
+        assert!(exit.contains("!repeat") && exit.contains("SDL_WINDOW_FULLSCREEN"));
+        assert!(exit.contains("pc_keyboard.release_modifiers("));
+        assert!(exit.contains("streaming.handle(") && exit.contains("direct_motion.dispatched("));
     }
 
     #[test]
