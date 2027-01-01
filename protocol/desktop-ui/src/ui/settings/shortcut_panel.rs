@@ -42,12 +42,12 @@ pub(super) fn draw(
         "Shortcut buttons",
         "Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.",
         |ui, s| {
-            let id = ui.id().with("shortcut layout editor");
+            let id = ui.scope_id().with("shortcut layout editor");
             let mut r = quiet_button(ui, "Edit");
             let state = if r.clicked() {
                 let mut panel = s.shortcut_panel.as_deref().cloned().unwrap_or_default();
                 if panel.layouts.is_empty() {
-                    panel.layouts = Layout::examples(|s| tr(s));
+                    panel.layouts = Layout::examples(tr);
                 }
                 let state = Arc::new(Mutex::new(Editor::new(panel, None)));
                 ui.ctx().data_mut(|d| d.insert_temp(id, Arc::clone(&state)));
@@ -630,3 +630,6 @@ fn groups_id(buttons: &[Button], index: usize) -> Option<String> {
     (!matches!(b.binding, Binding::Group { .. }) && buttons.iter().any(|child| child.group == b.id))
         .then(|| b.id.clone())
 }
+
+#[cfg(test)]
+mod tests;

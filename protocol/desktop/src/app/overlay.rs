@@ -1843,6 +1843,7 @@ pub(crate) fn draw_overlay(
         && curtain.is_none()
         && !audio_only
         && !floating_orb_shown
+        && !shortcut_visible
         && !osc_visible
         && !overlay.osc_editor.active
         && !overlay.pc_keyboard.visible
