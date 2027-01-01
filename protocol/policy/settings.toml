@@ -3244,7 +3244,7 @@ kind = "list"
 xml_default = "1000"
 scope = "global"
 desktop_key = "guide_hold_ms"
-advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
+advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. On desktop, iPhone and iPad holding it again closes it. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
 
 [[android_setting]]
 key = "back_button"
