@@ -63,7 +63,7 @@ jobs:
         id: media-cache
         with:
           path: protocol/target/ios-native/iphoneos-*/prefix
-          key: ios-media-device-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/metal-highlight-shoulder.patch', 'protocol/vendor/sdl3-src/patches/metal-sharp-downscale.patch', 'protocol/vendor/sdl3-src/patches/ios-display-rest.patch', 'protocol/vendor/sdl3-src/patches/metal-texture-pointer.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch') }}
+          key: ios-media-device-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/metal-highlight-shoulder.patch', 'protocol/vendor/sdl3-src/patches/metal-sharp-downscale.patch', 'protocol/vendor/sdl3-src/patches/ios-display-rest.patch', 'protocol/vendor/sdl3-src/patches/ios-pencil-hover-roll.patch', 'protocol/vendor/sdl3-src/patches/metal-texture-pointer.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch') }}
       - name: Build static iOS device media libraries
         if: steps.media-cache.outputs.cache-hit != 'true'
         run: bash desktop-media/ios-deps.sh "$PWD/target/ios-native" iphoneos arm64
@@ -139,7 +139,7 @@ jobs:
         id: media-cache
         with:
           path: protocol/target/ios-native/iphonesimulator-*/prefix
-          key: ios-media-simulator-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/metal-highlight-shoulder.patch', 'protocol/vendor/sdl3-src/patches/metal-sharp-downscale.patch', 'protocol/vendor/sdl3-src/patches/ios-display-rest.patch', 'protocol/vendor/sdl3-src/patches/metal-texture-pointer.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch') }}
+          key: ios-media-simulator-${{ runner.arch }}-${{ hashFiles('protocol/desktop-media/ios-deps.sh', 'protocol/desktop-media/ffmpeg-patches/macos/*.patch', 'protocol/vendor/sdl3-src/patches/metal-command-queue.patch', 'protocol/vendor/sdl3-src/patches/metal-highlight-shoulder.patch', 'protocol/vendor/sdl3-src/patches/metal-sharp-downscale.patch', 'protocol/vendor/sdl3-src/patches/ios-display-rest.patch', 'protocol/vendor/sdl3-src/patches/ios-pencil-hover-roll.patch', 'protocol/vendor/sdl3-src/patches/metal-texture-pointer.patch', 'protocol/vendor/sdl3-src/patches/ios-dualsense-triggers.patch', 'protocol/vendor/sdl3-src/patches/mfi-back-buttons.patch', 'protocol/vendor/sdl3-src/patches/ios-audio-session-close.patch') }}
       - name: Build static iOS Simulator media libraries
         if: steps.media-cache.outputs.cache-hit != 'true'
         run: bash desktop-media/ios-deps.sh "$PWD/target/ios-native" iphonesimulator "$SIM_ARCH"
