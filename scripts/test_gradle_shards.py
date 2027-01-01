@@ -582,6 +582,23 @@ class GradleScriptContractTests(unittest.TestCase):
         self.assertNotIn("dependsOn('buildHostNightjarCore')", self.text)
         self.assertEqual(2, self.text.count(".inputs.files(tasks.named('buildHostNightjarCore'))"))
 
+    def test_every_crate_of_the_android_library_is_an_input(self):
+        """A crate missing here ships the old libnightjar_core.so from the build cache after a change in it."""
+        protocol = CLIENT_ROOT / "protocol"
+        crates, todo = set(), ["android"]
+        while todo:
+            name = todo.pop()
+            if name in crates:
+                continue
+            crates.add(name)
+            manifest = (protocol / name / "Cargo.toml").read_text(encoding="utf-8")
+            shipped = re.split(r"(?m)^\[dev-dependencies\]", manifest)[0]
+            todo += [os.path.normpath(f"{name}/{path}") for path in re.findall(r'\bpath = "(\.\./[^"]+)"', shipped)]
+        self.assertLessEqual({"android", "client", "engine", "gamestream", "vendor/rusty_enet"}, crates)
+        sources = re.search(r"def androidRustSources = fileTree\(protocolRoot\) \{(.*?)\n\}", self.text, re.S)
+        for crate in sorted(crates):
+            self.assertIn(f"'{crate}/**/*.rs'", sources.group(1))
+
     def test_abi_partitioning_behavior(self):
         all_abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
         self.assertEqual(partition_abis(["arm64-v8a"], 2), [["arm64-v8a"]])

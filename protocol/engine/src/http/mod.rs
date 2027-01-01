@@ -47,8 +47,10 @@ pub mod usb;
 #[doc(hidden)]
 pub mod wire;
 
+#[doc(hidden)]
 pub mod pairing;
 mod protocol;
+#[doc(hidden)]
 pub use protocol::{LaunchVerb, Protocol};
 pub use clipboard_image::{
     ImageClipboardError, MAX_CLIPBOARD_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE,

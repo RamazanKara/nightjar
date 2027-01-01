@@ -11,7 +11,9 @@ pub mod packets;
 mod repeat;
 pub mod queue;
 pub use encoder::{InputPacket, InputQueue};
-pub use nightjar_engine::input::{InputError, InputEvent, event, shortcuts, speaker, touchpad};
+pub use nightjar_engine::input::{InputError, InputEvent, event, shortcuts, touchpad};
+#[doc(hidden)]
+pub use nightjar_engine::input::speaker;
 
 #[cfg(test)]
 mod touchpad_tests;
