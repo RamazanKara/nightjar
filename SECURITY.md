@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the latest Nightjar release on Android and desktop. Older releases don't get them, so please update before reporting.
+Security fixes go into the latest [release](https://github.com/RamazanKara/nightjar/releases/latest) for every system Nightjar runs on, and into the daily betas before it. Older releases don't get them, so please update before reporting. An app store can be a few days behind.
 
 ## Reporting a vulnerability
 
@@ -14,6 +14,6 @@ You'll usually hear back within a week. The fix ships in a release, then the adv
 
 ## Scope
 
-In scope: the Nightjar apps for Android and desktop, meaning pairing, the stored client certificate and keys, the stream and control connections, update checks and anything the app stores on the device.
+In scope: the Nightjar apps for Android, iPhone, iPad, Apple TV, LG TVs, Windows, Linux and Mac, meaning pairing, the stored client certificate and keys, the stream and control connections, Internet Play, update checks and anything the app stores on the device.
 
 Out of scope: problems that need root, an unlocked device or a debugger attached to the app, and problems in a host. Report host problems to the host's project; for Rubylight, see [its security policy](https://github.com/RamazanKara/Rubylight/security/policy).
