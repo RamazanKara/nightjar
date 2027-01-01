@@ -3,6 +3,15 @@
 use super::*;
 use serde_json::{Value, json};
 
+#[test]
+fn calm_is_the_default_and_older_sound_choices_survive() {
+    assert_eq!(Parts::default().sounds, Sounds::Calm);
+    for name in ["calm", "facet", "glass", "wood", "arcade"] {
+        let parts: Parts = serde_json::from_value(json!({"sounds": name})).unwrap();
+        assert_eq!(json!(parts.sounds), name);
+    }
+}
+
 fn random(seed: &mut u32) -> u32 {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;

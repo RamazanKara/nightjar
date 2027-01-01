@@ -3,11 +3,14 @@
 //! the contract's rate `Limiter` and its hard gate, so nothing answers while a stream is on screen.
 //!
 //! Emitted [`Feedback`] items are queued per frame and drained by the desktop host (`ui_feedback.rs`)
-//! to play synthesized UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble,
+//! to play UI sounds (when `ui_sounds` is enabled) and subtle controller micro-rumble,
 //! or a touch of the iPhone's own motor while a finger works the launcher, outside streams.
 
 use egui::{Context, Id};
 use nightjar_policy::ui_feedback_contract::{Event, Feedback, Gate, Haptic, Limiter};
+
+/// One frame of feedback fits inline, including when drained on every arrow key.
+pub type Batch = smallvec::SmallVec<[Feedback; 16]>;
 
 #[derive(Clone, Debug)]
 struct Hook {
@@ -15,7 +18,7 @@ struct Hook {
     stream_active: bool,
     sounds_enabled: bool,
     last: Option<(Event, Feedback)>,
-    pending: Vec<Feedback>,
+    pending: Batch,
 }
 
 impl Default for Hook {
@@ -25,7 +28,7 @@ impl Default for Hook {
             stream_active: false,
             sounds_enabled: true,
             last: None,
-            pending: Vec::new(),
+            pending: Batch::new(),
         }
     }
 }
@@ -114,7 +117,7 @@ fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
         let feedback = hook.limiter.feedback(event, gate, now_ms);
         if !feedback.is_none() {
             hook.last = Some((event, feedback));
-            if hook.pending.len() < 16 {
+            if hook.pending.len() < hook.pending.inline_size() {
                 hook.pending.push(feedback);
             }
         }
@@ -123,11 +126,11 @@ fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
 }
 
 /// Drains every feedback item emitted since the last call. Always empty while a stream is active.
-pub fn drain(ctx: &Context) -> Vec<Feedback> {
+pub fn drain(ctx: &Context) -> Batch {
     with(ctx, |hook| {
         if hook.stream_active {
             hook.pending.clear();
-            Vec::new()
+            Batch::new()
         } else {
             std::mem::take(&mut hook.pending)
         }
@@ -163,7 +166,7 @@ mod tests {
         assert_eq!(back.haptic, Some(Haptic::Click));
         assert_eq!(back.sound, Some(Sound::Back));
         assert_eq!(last(&ctx).map(|(event, _)| event), Some(Event::Back));
-        assert_eq!(drain(&ctx), vec![confirm, back]);
+        assert_eq!(drain(&ctx).as_slice(), &[confirm, back]);
         assert!(drain(&ctx).is_empty(), "drain clears pending queue");
 
         set_sounds_enabled(&ctx, false);
@@ -173,6 +176,17 @@ mod tests {
             toggle.sound, None,
             "sounds off when user disables ui_sounds"
         );
+    }
+
+    #[test]
+    fn a_burst_of_feedback_stays_bounded_and_inline() {
+        let ctx = Context::default();
+        for _ in 0..50 {
+            report(&ctx, Event::Confirm);
+        }
+        let batch = drain(&ctx);
+        assert_eq!(batch.len(), 16);
+        assert!(!batch.spilled());
     }
 
     #[test]

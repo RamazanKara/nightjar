@@ -38,7 +38,7 @@ fn felt(items: &[Feedback]) -> Option<Haptic> {
     haptics.find(|haptic| *haptic != Haptic::Tick)
 }
 
-fn click(f: &mut Frames, at: Pos2) -> Vec<Feedback> {
+fn click(f: &mut Frames, at: Pos2) -> feedback_hook::Batch {
     f.click_at(at, egui::PointerButton::Primary);
     feedback_hook::drain(&f.ctx)
 }

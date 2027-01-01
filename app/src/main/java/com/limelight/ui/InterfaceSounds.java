@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * What a page, a sheet or a dialog sounds like under a controller, a remote, a keyboard or a finger: a Facet tick when
+ * What a page, a sheet or a dialog sounds like under a controller, a remote, a keyboard or a finger: a tick when
  * the focus moves, a sound for a press and for Back ({@link UiSoundscape}). Every window hands its input through here, so no
  * button needs a sound of its own. What a press did is known only once the views are done, so it is looked at then, and a
  * press that already played something else, such as a game starting, keeps that.

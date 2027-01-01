@@ -530,6 +530,7 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         "pyrowave_notices.txt",
         "NOTICE-FSR1.txt",
         "NOTICE-SGSR1.txt",
+        "NOTICE-SOUNDS.txt",
         "media-sources.sh",
     ):
         if not (app / "Licenses" / notice).is_file():

@@ -140,7 +140,7 @@ impl Plugin {
                 || parts.home.rows != [Row::Recent, Row::Favourites, Row::Stores]
                 || parts.game.blocks != [Block::Stream, Block::About]
                 || parts.game.facts != Facts::Line,
-            changes_sounds: parts.sounds != Sounds::Facet,
+            changes_sounds: parts.sounds != Sounds::default(),
         }
     }
 }

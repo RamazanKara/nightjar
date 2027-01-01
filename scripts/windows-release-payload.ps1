@@ -43,6 +43,7 @@ function Get-ReleaseEntries([string]$Arch) {
         'licenses-nightjar/EguiFonts-LICENSES.txt', 'licenses-nightjar/PluginFonts-OFL.txt',
         'licenses-nightjar/Nightjar-GPL-3.0.txt', 'licenses-nightjar/NOTICE-DECODERS.txt',
         'licenses-nightjar/NOTICE-FSR1.txt', 'licenses-nightjar/NOTICE-SGSR1.txt',
+        'licenses-nightjar/NOTICE-SOUNDS.txt',
         'licenses-nightjar/pyrowave_notices.txt', 'licenses-sonora/NOTICE-SONORA.txt',
         'licenses-pyrowave/LICENSE', 'licenses-pyrowave/LICENSE.Granite',
         'licenses-pyrowave/LICENSE.volk.md', 'licenses-pyrowave/LICENSE.winpthreads'

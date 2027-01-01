@@ -765,7 +765,7 @@ def copy_licenses(notices, prefix):
     shutil.copy2(DESKTOP / "assets/NOTICE-SONORA.txt", notices)
     shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
     shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)
-    for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "PluginFonts-OFL.txt"):
+    for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "NOTICE-SOUNDS.txt", "PluginFonts-OFL.txt"):
         shutil.copy2(ROOT / "app/src/main/assets" / notice, notices)
     shutil.copytree(prefix / "licenses", notices, dirs_exist_ok=True)
     shutil.copy2(DESKTOP_MEDIA / "ios-deps.sh", notices / "media-sources.sh")

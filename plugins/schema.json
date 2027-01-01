@@ -154,7 +154,7 @@
       "type": "object",
       "properties": {
         "motion": {"description": "Choose regular transitions, calmer movement, quicker movement or no animation.", "enum": ["regular", "calm", "quick", "none"]},
-        "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["facet", "glass", "wood", "arcade"]},
+        "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["calm", "facet", "glass", "wood", "arcade"]},
         "space": {"description": "Regular spacing, closer together or farther apart. Controls keep their minimum size.", "enum": ["regular", "compact", "roomy"]},
         "shape": {"description": "Corner radii and line thickness in layout units.", "$ref": "#/$defs/shape"},
         "type": {"description": "Choose built-in faces for titles and other text. Unsupported languages use the system face.", "$ref": "#/$defs/type"},
@@ -210,7 +210,7 @@
       "additionalProperties": {"$ref": "#/$defs/texts"}
     },
     "motion": {"description": "Choose regular transitions, calmer movement, quicker movement or no animation.", "enum": ["regular", "calm", "quick", "none"]},
-    "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["facet", "glass", "wood", "arcade"]},
+    "sounds": {"description": "Pick one built-in set of navigation sounds. Muting still works.", "enum": ["calm", "facet", "glass", "wood", "arcade"]},
     "space": {"description": "Regular spacing, closer together or farther apart. Controls keep their minimum size.", "enum": ["regular", "compact", "roomy"]},
     "shape": {
       "description": "Corner radii and line thickness in layout units.",
