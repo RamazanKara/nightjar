@@ -79,6 +79,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     boolean dualSenseConsentShowing;
     boolean searchSummariesStale = true;
     private boolean initialized;
+    private Runnable stopPlayerUsb;
     private boolean initialStateApplied;
     private com.limelight.binding.audio.MicProcessing.Availability micEffects;
     private com.limelight.ui.ControllerStudioCardView studioCard;
@@ -419,6 +420,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
     /** The setting rules and groups only; callers call {@link #refreshState} or summary helpers explicitly. */
     void applySettingRules(SharedPreferences prefs, boolean attachGroups) {
         setShown("cover_controls", coverArea.available());
+        PlayerOrderSheet.showRow(this);
         Context context = getActivity();
         setShown(SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
                 com.limelight.computers.WakeRelayHost.supported(context));
@@ -705,6 +707,7 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         android.hardware.input.InputManager input = (android.hardware.input.InputManager)
                 getActivity().getSystemService(Context.INPUT_SERVICE);
         if (input != null) input.registerInputDeviceListener(deviceListener, null);
+        stopPlayerUsb = PlayerOrderSheet.watchUsb(getActivity(), this::devicesChanged);
         if (!firstResume || micRevoked) {
             ListPreference codec = (ListPreference) findPreference("video_format");
             if (codec != null) {
@@ -775,6 +778,8 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         android.hardware.input.InputManager input = (android.hardware.input.InputManager)
                 getActivity().getSystemService(Context.INPUT_SERVICE);
         if (input != null) input.unregisterInputDeviceListener(deviceListener);
+        if (stopPlayerUsb != null) stopPlayerUsb.run();
+        stopPlayerUsb = null;
         super.onPause();
     }
 

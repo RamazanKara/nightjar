@@ -2393,6 +2393,9 @@ impl App {
         self.usb_ask(&hosts_view);
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
+        if self.streaming.is_none() && !self.stream_comes() {
+            self.pads.back_in_launcher();
+        }
         let launcher = &mut self.launcher;
         if self.open_play.run.is_none()
             && connecting.is_none()
@@ -2404,7 +2407,14 @@ impl App {
         {
             launcher.returned_to_launcher();
         }
-        let pads_view = self.pads.view();
+        let mut pads_view = self.pads.view();
+        if let Some((stream, _)) = &self.streaming {
+            pads_view.stream_players = Some(if stream.can_change_players() {
+                self.pads.player_rows()
+            } else {
+                Vec::new()
+            });
+        }
         let rumble_map = self.pads.rumble_support_map();
         if launcher.pad_rumble_support != rumble_map {
             launcher.pad_rumble_support = rumble_map;

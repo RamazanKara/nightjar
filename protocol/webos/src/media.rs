@@ -2147,12 +2147,8 @@ mod tests {
         let video = NdlVideo {
             shared: Arc::clone(&shared),
         };
-        let mut p_frame = Frame::default();
-        p_frame.number = 1;
-        p_frame.frame_type = FrameType::P;
-        let mut idr_frame = Frame::default();
-        idr_frame.number = 2;
-        idr_frame.frame_type = FrameType::Idr;
+        let p_frame = Frame { number: 1, frame_type: FrameType::P, ..Frame::default() };
+        let idr_frame = Frame { number: 2, frame_type: FrameType::Idr, ..Frame::default() };
 
         // Two consecutive P-frames must be dropped while keeping need_idr armed.
         assert_eq!(video.submit_with(&ndl, &p_frame), DecodeStatus::NeedIdr);
@@ -2198,10 +2194,8 @@ mod tests {
         let video = NdlVideo {
             shared: Arc::clone(&shared),
         };
-        let mut idr = Frame::default();
-        idr.frame_type = FrameType::Idr;
-        let mut p_frame = Frame::default();
-        p_frame.frame_type = FrameType::P;
+        let idr = Frame { frame_type: FrameType::Idr, ..Frame::default() };
+        let p_frame = Frame { frame_type: FrameType::P, ..Frame::default() };
         let loads = || LOAD_CALLS.load(Ordering::SeqCst);
         // Lets the next refused frame count as five seconds after the one before it.
         let five_seconds_pass = || shared.load_again_at_us.store(1, Ordering::Relaxed);
@@ -2555,8 +2549,7 @@ mod tests {
 
                 // Actual sustained refusals still get one restart after a silent startup.
                 if !late_report {
-                    let mut frame = Frame::default();
-                    frame.frame_type = FrameType::Idr;
+                    let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
                     assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
                     let replacement = reopen_stalled(&mut video, &legacy);
                     assert!(video.reopened);
@@ -2597,8 +2590,7 @@ mod tests {
         let first = video.owner.unwrap();
         let shared = Arc::clone(&video.shared);
         let five_seconds_pass = || shared.load_again_at_us.store(1, Ordering::Relaxed);
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let mut frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         for number in 1..288 {
             frame.number = number;
             assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
@@ -2670,8 +2662,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let legacy = fake_legacy(1920);
         let mut video = legacy_1080p_stream(&legacy);
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         for _ in 0..3 {
             assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
         }
@@ -2702,8 +2693,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let legacy = fake_legacy(1920);
         let mut video = legacy_1080p_stream(&legacy);
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
         let owner = reopen_stalled(&mut video, &legacy);
         LEGACY_PLAY_FAIL.store(true, Ordering::SeqCst);
@@ -2726,8 +2716,7 @@ mod tests {
         for deltas in [0, 3] {
             let legacy = fake_legacy(1920);
             let mut video = legacy_1080p_stream(&legacy);
-            let mut frame = Frame::default();
-            frame.frame_type = FrameType::Idr;
+            let mut frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
             assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
             let owner = reopen_stalled(&mut video, &legacy);
             frame.frame_type = FrameType::P;
@@ -2750,8 +2739,7 @@ mod tests {
 
     fn reopen_stalled(video: &mut LegacyVideo, legacy: &ndl::LegacyNdl) -> u64 {
         let old = video.owner.unwrap();
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         LEGACY_PLAY_FAIL.store(true, Ordering::SeqCst);
         assert_eq!(video.submit_with(legacy, &frame), DecodeStatus::NeedIdr);
         video.shared.load_again_at_us.store(1, Ordering::Relaxed);
@@ -2773,8 +2761,7 @@ mod tests {
                 setup.width = width;
                 setup.height = height;
                 video.setup_with(&legacy, limit, &setup).unwrap();
-                let mut frame = Frame::default();
-                frame.frame_type = FrameType::Idr;
+                let mut frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
                 assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
                 let owner = reopen_stalled(&mut video, &legacy);
                 assert_eq!(legacy.shows_pictures(owner), Some(false));
@@ -2825,8 +2812,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let legacy = legacy_without_reports();
         let mut video = legacy_1080p_stream(&legacy);
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
         let owner = reopen_stalled(&mut video, &legacy);
         assert_eq!(legacy.shows_pictures(owner), None);
@@ -2844,8 +2830,7 @@ mod tests {
             let (mut video, setup, limit) = large_legacy_stream(20_000);
             video.setup_with(&legacy, limit, &setup).unwrap();
             report_picture(video.owner.unwrap());
-            let mut frame = Frame::default();
-            frame.frame_type = FrameType::Idr;
+            let mut frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
             assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
             let first = video.owner.unwrap();
             let second = reopen_stalled(&mut video, &legacy);
@@ -2888,8 +2873,7 @@ mod tests {
         let legacy = fake_legacy(1920);
         let mut video = legacy_1080p_stream(&legacy);
         let first = video.owner;
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         LEGACY_PLAY_FAIL.store(true, Ordering::SeqCst);
         video.submit_with(&legacy, &frame);
         for _ in 0..=LOADS_WITHOUT_A_FRAME {
@@ -2908,8 +2892,7 @@ mod tests {
         let legacy = fake_legacy(1920);
         let mut video = legacy_1080p_stream(&legacy);
         let first = video.owner.unwrap();
-        let mut frame = Frame::default();
-        frame.frame_type = FrameType::Idr;
+        let frame = Frame { frame_type: FrameType::Idr, ..Frame::default() };
         assert_eq!(video.submit_with(&legacy, &frame), DecodeStatus::Ok);
         LEGACY_PLAY_FAIL.store(true, Ordering::SeqCst);
         LEGACY_OPENS.store(0, Ordering::SeqCst);

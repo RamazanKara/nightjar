@@ -230,6 +230,50 @@ public class NvHTTPLaunchParityTest {
         assertEquals(!choosesDisplay, NvHTTP.asksScreenChange(physical));
     }
 
+    /** What the app acts on after a launch is what the launch's query said, for every host, tile and setting. */
+    @Test
+    public void whatALaunchAskedForIsWhatItsQuerySaid() throws Exception {
+        String offering = fixture("rubylight-30-serverinfo.xml").replace("</root>",
+                "<LaunchCurtainVersion>1</LaunchCurtainVersion><ScreenChangeVersion>1</ScreenChangeVersion></root>");
+        List<HostCapabilities> hosts = new ArrayList<>(List.of(HostCapabilities.fromServerInfo(offering)));
+        for (String server : new String[] {"sunshine", "apollo", "vibepollo", "gamestream", "butterpollo",
+                "rubylight", "rubylight-30"}) hosts.add(TestHosts.fixture(server + "-serverinfo.xml"));
+        // No app, a game, then the PC's Resume, Terminate, Remote Monitor and Remote Input tiles.
+        int[] apps = {0, 42, 2147483501, 2147483504, 2147483505, 2147483506};
+        Set<String> heard = new HashSet<>();
+        for (HostCapabilities caps : hosts) for (int appId : apps) for (int wants = 0; wants < 8; wants++) {
+            boolean clipboard = (wants & 1) != 0, fold = (wants & 2) != 0, reduced = (wants & 4) != 0;
+            ConnectionContext context = context("rubylight-serverinfo.xml");
+            context.hostCaps = caps;
+            StreamConfiguration.Builder config = new StreamConfiguration.Builder().setResolution(1972, 1248)
+                    .setRefreshRate(120).setLaunchRefreshRate(120).setVirtualDisplay(true, 100)
+                    .setClipboardSync(clipboard).setOtherScreen(fold ? new int[] {2448, 1848} : null);
+            NvApp app = appId == 0 ? null : new NvApp("Tile", appId, false);
+            if (app != null) config.setApp(app);
+            context.streamConfig = config.build();
+            context.negotiatedWidth = reduced ? 1280 : 1972;
+            context.negotiatedHeight = reduced ? 720 : 1248;
+            app = context.streamConfig.getApp();
+            String query = NvHTTP.getLaunchQuery(context, app == null ? 0 : app.getAppId(), false);
+            String message = caps.family() + " " + appId + " " + wants + " " + query;
+            assertEquals(message, app != null && query.contains("&rlClipboardSync=1"),
+                    NvHTTP.asksClipboardSync(context));
+            assertEquals(message, app != null && query.contains("&rlLaunchCurtain=1"),
+                    NvHTTP.asksLaunchCurtain(context));
+            assertEquals(message, app != null && query.contains("&rlScreenChange=1&"),
+                    NvHTTP.asksScreenChange(context));
+            if (NvHTTP.asksClipboardSync(context)) heard.add("clipboard");
+            if (NvHTTP.asksLaunchCurtain(context)) heard.add("curtain");
+            if (NvHTTP.asksScreenChange(context)) heard.add("screen");
+        }
+        assertEquals(Set.of("clipboard", "curtain", "screen"), heard);
+
+        // A PC not read yet was asked for neither.
+        ConnectionContext unread = foldContext(null, new int[] {2448, 1848});
+        assertFalse(NvHTTP.asksLaunchCurtain(unread));
+        assertFalse(NvHTTP.asksScreenChange(unread));
+    }
+
     private ConnectionContext foldContext(HostCapabilities caps, int[] other) throws Exception {
         ConnectionContext context = context("rubylight-serverinfo.xml");
         context.hostCaps = caps;

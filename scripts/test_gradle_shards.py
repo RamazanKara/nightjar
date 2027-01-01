@@ -256,7 +256,7 @@ def estimate_weight(
     if timed is not None and timed > 0:
         return timed
     text = file_path.read_text(encoding="utf-8")
-    size = file_path.stat().st_size
+    size = file_path.stat().st_size - file_path.read_bytes().count(b"\r")
     test_count = max(1, len(TEST_ANNOTATION_RE.findall(text)))
     tier = classify_tier(text, rel_path, indirect_activity_tests)
     if tier != "pure":
@@ -582,6 +582,23 @@ class GradleScriptContractTests(unittest.TestCase):
         self.assertNotIn("dependsOn('buildHostNightjarCore')", self.text)
         self.assertEqual(2, self.text.count(".inputs.files(tasks.named('buildHostNightjarCore'))"))
 
+    def test_every_crate_of_the_android_library_is_an_input(self):
+        """A crate missing here ships the old libnightjar_core.so from the build cache after a change in it."""
+        protocol = CLIENT_ROOT / "protocol"
+        crates, todo = set(), ["android"]
+        while todo:
+            name = todo.pop()
+            if name in crates:
+                continue
+            crates.add(name)
+            manifest = (protocol / name / "Cargo.toml").read_text(encoding="utf-8")
+            shipped = re.split(r"(?m)^\[dev-dependencies\]", manifest)[0]
+            todo += [os.path.normpath(f"{name}/{path}") for path in re.findall(r'\bpath = "(\.\./[^"]+)"', shipped)]
+        self.assertLessEqual({"android", "client", "engine", "gamestream", "vendor/rusty_enet"}, crates)
+        sources = re.search(r"def androidRustSources = fileTree\(protocolRoot\) \{(.*?)\n\}", self.text, re.S)
+        for crate in sorted(crates):
+            self.assertIn(f"'{crate}/**/*.rs'", sources.group(1))
+
     def test_abi_partitioning_behavior(self):
         all_abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
         self.assertEqual(partition_abis(["arm64-v8a"], 2), [["arm64-v8a"]])
@@ -905,6 +922,20 @@ class TestShardPlannerTests(unittest.TestCase):
             )
             self.assertEqual(set(shard1) | set(shard2), set(files.keys()))
             self.assertEqual(set(shard1) & set(shard2), set())
+
+    def test_a_windows_checkout_gets_the_same_shards(self):
+        """CRLF makes every file longer. One half from Linux and one from Windows left out 320 classes."""
+        gradle = APP_BUILD_GRADLE.read_text(encoding="utf-8")
+        self.assertIn("long size = file.length() - text.count('\\r')", gradle)
+        with tempfile.TemporaryDirectory() as td:
+            weights = []
+            for name, newline in (("linux", "\n"), ("windows", "\r\n")):
+                path = Path(td) / name / "LongTest.java"
+                path.parent.mkdir()
+                lines = ["class LongTest {", *["    // line"] * 400, "    @Test void t() {}", "}", ""]
+                path.write_bytes(newline.join(lines).encode())
+                weights.append(estimate_weight("com/limelight/LongTest", path, {}))
+            self.assertEqual(weights[0], weights[1])
 
 
 if __name__ == "__main__":

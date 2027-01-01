@@ -235,6 +235,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     final ControllerButtonRouter buttons = new ControllerButtonRouter(this);
     final ControllerUsbRouter usb = new ControllerUsbRouter(this);
     final ControllerPadShortcuts padShortcuts = new ControllerPadShortcuts(this);
+    final ControllerPlayers players = new ControllerPlayers(this);
     final JoyConControllerSupport joyCon = new JoyConControllerSupport(inputDeviceContexts::getInt);
 
     /** With the main button mapping alone. */
@@ -524,13 +525,32 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         for (UsbDeviceContext context : usbDeviceContexts.values()) classifier.loadMaps(context);
     }
 
+    /** Who is Player 1, and the other players, for the Control Center. */
+    public PlayerSource players() { return players; }
+
     /** Whether rumble is enabled by the session's vibration preference. */
     public boolean isRumbleAllowed() {
         return rumbleAllowed;
     }
 
+    // A swap moves the registration immediately. The USB worker may still be closing the old binding.
+    private static <S> short companionSlot(java.util.Map<Short, S> sinks, S sink) {
+        for (java.util.Map.Entry<Short, S> entry : sinks.entrySet()) {
+            if (entry.getValue() == sink) return entry.getKey();
+        }
+        return -1;
+    }
+
+    public short companionWaveformSlot(WaveformHapticsSink sink) {
+        return companionSlot(companionWaveformSinks, sink);
+    }
+
+    public boolean hasRumbleCompanion(short slot, UsbRumbleSink sink) {
+        return companionRumbleSinks.get(slot) == sink;
+    }
+
     /** Registers an output-only USB rumble companion (e.g. GameSir Android mode) for a player slot. */
-    public void registerCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
+    public synchronized void registerCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
         if (controllerNumber < 0 || sink == null || stopped) {
             return;
         }
@@ -539,17 +559,18 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     /** Unregisters an output-only USB rumble companion for a player slot. */
-    public void unregisterCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
+    public synchronized void unregisterCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
         if (controllerNumber < 0 || sink == null) {
             return;
         }
-        if (companionRumbleSinks.remove(controllerNumber, sink) && !stopped) {
+        controllerNumber = companionSlot(companionRumbleSinks, sink);
+        if (controllerNumber >= 0 && companionRumbleSinks.remove(controllerNumber, sink) && !stopped) {
             resendControllerArrivals();
         }
     }
 
     /** Registers an output-only USB waveform companion (e.g. Razer Kishi) for a player slot. */
-    public void registerCompanionWaveformSink(short controllerNumber, WaveformHapticsSink sink) {
+    public synchronized void registerCompanionWaveformSink(short controllerNumber, WaveformHapticsSink sink) {
         if (controllerNumber < 0 || sink == null || stopped) {
             return;
         }
@@ -558,11 +579,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     /** Unregisters an output-only USB waveform companion for a player slot. */
-    public void unregisterCompanionWaveformSink(short controllerNumber, WaveformHapticsSink sink) {
+    public synchronized void unregisterCompanionWaveformSink(short controllerNumber, WaveformHapticsSink sink) {
         if (controllerNumber < 0 || sink == null) {
             return;
         }
-        if (companionWaveformSinks.remove(controllerNumber, sink)) {
+        controllerNumber = companionWaveformSlot(sink);
+        if (controllerNumber >= 0 && companionWaveformSinks.remove(controllerNumber, sink)) {
             setHardwareWaveformActive(controllerNumber, false);
             if (!stopped) {
                 resendControllerArrivals();
@@ -1170,7 +1192,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public ControllerMotionBridge.MotionListener gyroListener, accelListener;
         public InputDevice inputDevice;
         public LightsManager.LightsSession lightsSession;
-        public int ledArgbValue;
+        public volatile int ledArgbValue;
         public int leftStickXAxis = -1, leftStickYAxis = -1, rightStickXAxis = -1, rightStickYAxis = -1;
         public int leftTriggerAxis = -1, rightTriggerAxis = -1, hatXAxis = -1, hatYAxis = -1;
         InputDevice.MotionRange touchpadXRange, touchpadYRange, touchpadPressureRange;
@@ -1219,6 +1241,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     class UsbDeviceContext extends GenericControllerContext {
+        volatile boolean changingPlayer;
         public AbstractController device;
         public ControllerButtonMap buttonMap = new ControllerButtonMap();
         GyroAxisTransformer gyroMapping = GyroAxisTransformer.identity();

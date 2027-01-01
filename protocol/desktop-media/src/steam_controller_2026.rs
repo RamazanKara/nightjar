@@ -38,6 +38,7 @@ mod hid;
 pub mod input_monitoring;
 mod manager;
 mod mapping;
+mod players;
 mod reports;
 mod scan;
 mod worker;

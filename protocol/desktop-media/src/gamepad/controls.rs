@@ -11,7 +11,37 @@ use nightjar_policy::stick_pointer::StickPointer;
 
 use super::pad::{GUIDE_TAP, Guide, gate_ms};
 use super::protocol::send_state;
-use super::{Action, Gamepads, quit_mask};
+use super::{Action, Gamepads, Pad, quit_mask};
+
+impl Pad {
+    /// Nothing is held any more, for the PC either.
+    fn let_go(&mut self, forced_ctype: u8, mask: u16, queue: &mut InputQueue) {
+        self.mouse.release(queue);
+        self.touchpad.release(queue);
+        self.cancel_touchpad_contacts_for(forced_ctype, queue);
+        self.raw_buttons = 0;
+        self.c_down = false;
+        self.raw_axes = [0; 6];
+        self.clickpad_swallowed = 0;
+        self.back_waiting = false;
+        self.guide = Guide::Up;
+        self.shortcut_gate = None;
+        self.buttons = 0;
+        self.lt = 0;
+        self.rt = 0;
+        self.ls = (0, 0);
+        self.rs = (0, 0);
+        if self.announced {
+            send_state(self, None, mask, queue);
+            if self.motion_rates[1].get() != 0 {
+                // The sensor's events stop reaching the PC as well: the game would go on
+                // turning with the last one.
+                let _ =
+                    queue.send_controller_motion(self.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
+            }
+        }
+    }
+}
 
 impl Gamepads {
     pub fn release(&mut self, queue: &mut InputQueue) {
@@ -19,32 +49,20 @@ impl Gamepads {
         let mask = self.active_mask();
         let forced_ctype = self.forced_ctype;
         for pad in &mut self.pads {
-            pad.mouse.release(queue);
-            pad.touchpad.release(queue);
-            pad.cancel_touchpad_contacts_for(forced_ctype, queue);
-            pad.raw_buttons = 0;
-            pad.c_down = false;
-            pad.raw_axes = [0; 6];
-            pad.clickpad_swallowed = 0;
-            pad.back_waiting = false;
-            pad.guide = Guide::Up;
-            pad.shortcut_gate = None;
-            pad.buttons = 0;
-            pad.lt = 0;
-            pad.rt = 0;
-            pad.ls = (0, 0);
-            pad.rs = (0, 0);
-            if pad.announced {
-                send_state(pad, None, mask, queue);
-                if pad.motion_rates[1].get() != 0 {
-                    // The sensor's events stop reaching the PC as well: the game would go on
-                    // turning with the last one.
-                    let _ =
-                        queue.send_controller_motion(pad.sent_as, motion_type::GYRO, 0.0, 0.0, 0.0);
-                }
-            }
+            pad.let_go(forced_ctype, mask, queue);
         }
         self.sc26.release(mask, queue);
+    }
+
+    /// The same for the one controller the PC knows as `number`.
+    pub(super) fn let_go_of(&mut self, number: u8, mask: u16, queue: &mut InputQueue) {
+        self.set_deck_imu_sending(false);
+        let forced_ctype = self.forced_ctype;
+        let holds = |pad: &&mut Pad| pad.slot() == Some(number);
+        for pad in self.pads.iter_mut().filter(holds) {
+            pad.let_go(forced_ctype, mask, queue);
+        }
+        self.sc26.release_number(number, mask, queue);
     }
 
     /// Cancels pending local controller chords (Hold-Guide, Back-waiting, Start-hold controller
@@ -337,7 +355,6 @@ impl Gamepads {
     /// stick deflection (no SDL handle) for `direct_motion` poller tests.
     #[cfg(test)]
     pub(crate) fn push_test_mouse_pad(&mut self, ls: (i16, i16), rs: (i16, i16)) {
-        use super::pad::{Guide, Pad};
         use crate::gamepad_types::Mapping;
         use sdl3_sys::everything::{SDL_GAMEPAD_BUTTON_GUIDE, SDL_JoystickID};
         let mut mouse = crate::controller_mouse::Mouse::default();
@@ -349,6 +366,7 @@ impl Gamepads {
             handle: std::ptr::null_mut(),
             index: self.pads.len() as u8,
             sent_as: 0,
+            who: nightjar_policy::controller::player_order::Who::new("test-pad", ""),
             key: "test-pad".into(),
             name: "Test Pad".into(),
             mapping: Mapping::default(),

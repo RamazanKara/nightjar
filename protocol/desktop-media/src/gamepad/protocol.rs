@@ -1136,25 +1136,7 @@ impl Gamepads {
         self.feedback_suppressed.set(true);
         self.sc26.rumble(None, 0, 0);
         for pad in &self.pads {
-            if let Some(audio) = &pad.audio {
-                audio.stop_haptics();
-            }
-            if let Some(bt) = &pad.bt_audio {
-                bt.stop_haptics();
-            }
-            // Adaptive trigger resistance stays on the controller until it is let go.
-            send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
-            // SAFETY: open gamepads.
-            let sdl = || unsafe {
-                SDL_RumbleGamepad(pad.handle, 0, 0, 0);
-                SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
-            };
-            #[cfg(any(windows, test))]
-            if let Some(motors) = &pad.trigger_motors {
-                motors.still(sdl);
-                continue;
-            }
-            sdl();
+            still(pad);
         }
     }
 
@@ -1219,13 +1201,12 @@ impl Gamepads {
     }
 
     pub fn set_led(&self, index: u16, r: u8, g: u8, b: u8) {
+        if self.sent_as(index).next().is_some() {
+            self.remember(index, |asked| asked.light = Some([r, g, b]));
+        }
         for pad in self.sent_as(index) {
-            // SAFETY: an open gamepad.
-            unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+            set_pad_light(pad, r, g, b);
             pad.game_light.set(true);
-            if let Some(audio) = &pad.audio {
-                audio.send(pad.handle);
-            }
         }
     }
 
@@ -1322,6 +1303,12 @@ impl Gamepads {
         rate_hz: u16,
         input: Option<&nightjar_core::session::InputHandle>,
     ) {
+        if let Some(sensor) = [motion_type::ACCEL, motion_type::GYRO]
+            .iter()
+            .position(|known| *known == kind)
+        {
+            self.remember(index, |asked| asked.motion[sensor] = rate_hz);
+        }
         if !self.motion {
             self.sc26.set_motion(index, kind, 0, false);
             return;
@@ -1420,12 +1407,8 @@ impl Gamepads {
                 SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_ACCEL, false);
                 SDL_SetGamepadSensorEnabled(pad.handle, SDL_SENSOR_GYRO, false);
-                if pad.game_light.take() {
-                    let player = SDL_GetGamepadPlayerIndex(pad.handle);
-                    let [r, g, b] = pad.brand().resting_light(player);
-                    SDL_SetGamepadLED(pad.handle, r, g, b);
-                }
             }
+            give_light_back(pad);
             #[cfg(any(windows, test))]
             if let Some(motors) = &pad.trigger_motors {
                 motors.still(|| ());
@@ -1449,6 +1432,7 @@ impl Gamepads {
         self.refused_notice_shown = false;
         self.feedback_suppressed.set(false);
         *self.trigger_memory.borrow_mut() = super::TriggerMemory::default();
+        self.asked.take();
         #[cfg(windows)]
         for sp in &mut self.suspended_pads {
             sp.reset_stream_state();
@@ -1722,7 +1706,59 @@ fn sdl_description(pad: &Pad, mapping: &Mapping, forced_ctype: u8) -> SdlDescrip
     }
 }
 
-fn announce(
+/// Nothing moves on this controller any more: motors, haptics and the triggers' resistance.
+pub(super) fn still(pad: &Pad) {
+    if let Some(audio) = &pad.audio {
+        audio.stop_haptics();
+    }
+    if let Some(bt) = &pad.bt_audio {
+        bt.stop_haptics();
+    }
+    // Adaptive trigger resistance stays on the controller until it is let go.
+    send_trigger_effect(pad, 0x0C, 0x05, 0x05, &[0; 10], &[0; 10]);
+    // SAFETY: an open gamepad.
+    let sdl = || unsafe {
+        SDL_RumbleGamepad(pad.handle, 0, 0, 0);
+        SDL_RumbleGamepadTriggers(pad.handle, 0, 0, 0);
+    };
+    #[cfg(any(windows, test))]
+    if let Some(motors) = &pad.trigger_motors {
+        motors.still(sdl);
+        return;
+    }
+    sdl();
+}
+
+// An SDL light report can also reset the DualSense audio route.
+fn set_pad_light(pad: &Pad, r: u8, g: u8, b: u8) {
+    // SAFETY: an open gamepad.
+    unsafe { SDL_SetGamepadLED(pad.handle, r, g, b) };
+    if let Some(audio) = &pad.audio {
+        audio.send(pad.handle);
+    }
+}
+
+/// The game's colour is over: the light is the controller's own again.
+pub(super) fn give_light_back(pad: &Pad) {
+    if pad.game_light.take() {
+        // SAFETY: an open gamepad.
+        let player = unsafe { SDL_GetGamepadPlayerIndex(pad.handle) };
+        let [r, g, b] = pad.brand().resting_light(player);
+        set_pad_light(pad, r, g, b);
+    }
+}
+
+/// The type and the sensors a controller arrives with: what makes the PC plug another one.
+pub(super) fn arrival_of(pad: &Pad, motion: bool, swap: bool, forced_ctype: u8) -> (u8, u16) {
+    let (kind, _, caps) = describe_with(pad, &pad.mapping, swap, forced_ctype);
+    let mut plugs = capability::TOUCHPAD;
+    if motion {
+        plugs |= capability::ACCEL | capability::GYRO;
+    }
+    (kind, caps & plugs)
+}
+
+pub(super) fn announce(
     pad: &mut Pad,
     mask: Option<u16>,
     motion: bool,
@@ -1762,7 +1798,7 @@ fn announce(
     // SAFETY: pad.handle is an open SDL_Gamepad for the lifetime of pad.
     let gamepad_type = unsafe { SDL_GetGamepadType(pad.handle) };
     let identity = effective_controller_identity(pad.usb_id, gamepad_type);
-    if identity != (0, 0) {
+    if identity != (0, 0) || queue.replaces_controllers() {
         let _ = queue.send_controller_identity(pad.sent_as, identity.0, identity.1);
     }
     if let Some(mask) = mask {

@@ -51,7 +51,7 @@ import static org.junit.Assert.*;
  * Shared Robolectric shadows, fake {@link NvConnection}/{@link AbstractController} harnesses,
  * and input-device fixtures for {@link ControllerPreparationTest} and its sibling suites.
  */
-final class ControllerPreparationTestSupport {
+public final class ControllerPreparationTestSupport {
     private ControllerPreparationTestSupport() {}
 
     static final int JOYPAD = InputDevice.SOURCE_JOYSTICK | InputDevice.SOURCE_GAMEPAD;
@@ -111,6 +111,11 @@ final class ControllerPreparationTestSupport {
             posted.clear();
             for (Runnable runnable : run) if (runnable != null) runnable.run();
         }
+    }
+
+    /** An external controller with sticks and buttons, for the tests of other packages. */
+    public static void addJoypad(Activity activity, int id, String name) {
+        addInputDevice(activity, id, true, JOYPAD, name, 0, 0);
     }
 
     static void addInputDevice(Activity activity, int id, boolean external, int sources) {

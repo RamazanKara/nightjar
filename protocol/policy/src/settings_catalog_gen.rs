@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 /// Total Android settings rows documented in `settings.toml`.
-pub const ANDROID_SETTING_COUNT: usize = 242;
+pub const ANDROID_SETTING_COUNT: usize = 243;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
 pub const DESKTOP_SETTING_COUNT: usize = 215;
 
@@ -1119,6 +1119,10 @@ pub const ANDROID_SEARCH_WORDS: &[(&str, &[&str])] = &[
         &["relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"],
     ),
     ("controllers", &["gamepad", "multiplayer", "second player", "local coop"]),
+    (
+        "controller_players",
+        &["player 1", "player order", "swap controllers", "which controller", "player two"],
+    ),
     ("controller_button_mapping", &["remap", "rebind", "back buttons", "paddles", "swap buttons"]),
     ("cover_controls", &["rear triggers", "foldable", "back buttons"]),
     ("controller_test", &["controller not working", "button test"]),

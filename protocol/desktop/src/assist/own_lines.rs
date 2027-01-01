@@ -298,7 +298,7 @@ mod tests {
         }
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let mut text = String::new();
-        for name in ["desktop", "desktop-media", "client"] {
+        for name in ["desktop", "desktop-media", "client", "engine", "gamestream"] {
             read(&crates.join(name).join("src"), &mut text);
         }
         let gone: Vec<_> = SENTENCES

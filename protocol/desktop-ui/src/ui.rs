@@ -49,6 +49,7 @@ pub mod pc_keyboard;
 pub(crate) mod pcs;
 pub mod viewport_scale;
 pub use pcs::{DvrClipSource, DvrClips};
+pub mod players;
 mod plugins;
 pub use plugins::hold_settings_key;
 mod popover;

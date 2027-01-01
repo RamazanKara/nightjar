@@ -67,6 +67,8 @@ final class ControllerSlotRouter {
     private final AtomicInteger activeMaskEpoch = new AtomicInteger();
     private final AtomicInteger assignmentsInFlight = new AtomicInteger();
     private volatile ActiveMaskCache activeMaskCache;
+    // All the pads get their numbers now, without gaps, not one that comes back.
+    private volatile boolean preparing;
 
     ControllerSlotRouter(ControllerHandler handler) {
         this.handler = handler;
@@ -285,6 +287,8 @@ final class ControllerSlotRouter {
                 // The next pad in this slot must not play the old pad's levels when rumble resumes.
                 handler.rumbleLevels.remove(context.controllerNumber);
                 handler.rumble.resetSlot(context.controllerNumber);
+                handler.motion.forget(context.controllerNumber);
+                handler.usb.forget(context.controllerNumber);
             }
             handler.notifySlotTopologyChanged();
         } finally {
@@ -361,10 +365,7 @@ final class ControllerSlotRouter {
                     if (assignControllerNumber(context, hasGamepadBtns, associatedContext)) {
                         if (context instanceof ControllerHandler.UsbDeviceContext) {
                             ControllerHandler.UsbDeviceContext usbContext = (ControllerHandler.UsbDeviceContext) context;
-                            if (handler.deviceSensorManager != null && !handler.motion.deviceSensorsInUse() &&
-                                    handler.takesDeviceMotionFor(handler.prefConfig.gamepadMotionSensorsFallbackToDevice,
-                                            (short) (context.controllerNumber - handler.deviceFallbackSlot),
-                                            usbContext.device.getCapabilities(), usbContext.buttonMap)) {
+                            if (takesDeviceMotion(usbContext)) {
                                 handler.motion.handOffOnscreenMotion(context.controllerNumber);
                                 usbContext.deviceSensors = handler.deviceSensorManager;
                                 notifyTypeChanged = handler.motionOverridesTypeFor(usbContext.device.getType(), true, usbContext.buttonMap);
@@ -429,6 +430,8 @@ final class ControllerSlotRouter {
     boolean assignControllerNumber(ControllerHandler.GenericControllerContext context,
                                    boolean hasGamepadBtns,
                                    ControllerHandler.InputDeviceContext associatedDeviceContext) {
+        // One that comes back during a stream gets the number the player gave it, if that is still free.
+        NightjarInputJni.preferSlot(handler.slotStateHandle, preparing ? -1 : handler.players.seat(context));
         if (context instanceof ControllerHandler.InputDeviceContext) {
             ControllerHandler.InputDeviceContext devContext = (ControllerHandler.InputDeviceContext) context;
 
@@ -487,19 +490,7 @@ final class ControllerSlotRouter {
                 }
             }
 
-            // If the gamepad lacks motion sensors (or has only an accelerometer without a gyro),
-            // fall back to the on-device sensors for player 1 (nightjar#329).
-            if (handler.prefConfig.gamepadMotionSensorsFallbackToDevice
-                    && context.controllerNumber == handler.deviceFallbackSlot
-                    && !handler.dropsMotionAndTouchpadFor(devContext.buttonMap)
-                    && !handler.motion.deviceSensorsInUse()) {
-                if (devContext.sensorManager == null) {
-                    devContext.sensorManager = handler.deviceSensorManager;
-                } else if (ControllerMotionBridge.findGyroscopeSensor(devContext.sensorManager) == null
-                        && ControllerMotionBridge.findGyroscopeSensor(handler.deviceSensorManager) != null) {
-                    devContext.gyroSensorManager = handler.deviceSensorManager;
-                }
-            }
+            takeDeviceMotion(devContext);
             handler.motion.recordMotionDiagnostics(devContext);
         }
         else {
@@ -534,6 +525,72 @@ final class ControllerSlotRouter {
         invalidateActiveMask();
         handler.notifySlotTopologyChanged();
         return true;
+    }
+
+    // If the gamepad lacks motion sensors (or has only an accelerometer without a gyro),
+    // fall back to the on-device sensors for player 1 (nightjar#329).
+    private void takeDeviceMotion(ControllerHandler.InputDeviceContext context) {
+        if (!handler.prefConfig.gamepadMotionSensorsFallbackToDevice
+                || context.controllerNumber != handler.deviceFallbackSlot
+                || handler.dropsMotionAndTouchpadFor(context.buttonMap)
+                || handler.motion.deviceSensorsInUse()) return;
+        if (context.sensorManager == null) {
+            context.sensorManager = handler.deviceSensorManager;
+        } else if (ControllerMotionBridge.findGyroscopeSensor(context.sensorManager) == null
+                && ControllerMotionBridge.findGyroscopeSensor(handler.deviceSensorManager) != null) {
+            context.gyroSensorManager = handler.deviceSensorManager;
+        }
+    }
+
+    private boolean takesDeviceMotion(ControllerHandler.UsbDeviceContext context) {
+        return handler.deviceSensorManager != null && !handler.motion.deviceSensorsInUse()
+                && handler.takesDeviceMotionFor(handler.prefConfig.gamepadMotionSensorsFallbackToDevice,
+                        (short) (context.controllerNumber - handler.deviceFallbackSlot),
+                        context.device.getCapabilities(), context.buttonMap);
+    }
+
+    /**
+     * The pads on two numbers change places; {@code onB} may be empty. Nothing may be held on either any more, and
+     * the PC hears of it only by what the caller sends. On the main thread, under the handler's lock.
+     */
+    void exchange(java.util.List<ControllerHandler.GenericControllerContext> onA, short a,
+                  java.util.List<ControllerHandler.GenericControllerContext> onB, short b) {
+        assignmentsInFlight.incrementAndGet();
+        topologyGen.incrementAndGet();
+        try {
+            handler.lifecycle.exchangeNumbers(onA, a, onB, b);
+            handler.currentControllers = NightjarInputJni.exchangeSlots(handler.slotStateHandle, a, b);
+            handler.initialControllers &= ~(1 << a | 1 << b);
+            for (short number : new short[] {a, b}) {
+                if ((handler.currentControllers & (1 << number)) == 0) handler.controllerSlotsWithInput.set(number, 0);
+                // Their arrival puts them there again, under the new number.
+                handler.waveformControllers.remove(number);
+            }
+            handler.refreshWaveformControllerSnapshot();
+            // This device's own sensors go to whoever is Player 1 now.
+            java.util.List<ControllerHandler.GenericControllerContext> both = new java.util.ArrayList<>(onA);
+            both.addAll(onB);
+            for (ControllerHandler.GenericControllerContext pad : both) {
+                if (pad instanceof ControllerHandler.UsbDeviceContext) {
+                    ((ControllerHandler.UsbDeviceContext) pad).deviceSensors = null;
+                } else {
+                    ControllerHandler.InputDeviceContext context = (ControllerHandler.InputDeviceContext) pad;
+                    if (context.sensorManager == handler.deviceSensorManager) context.sensorManager = null;
+                    if (context.gyroSensorManager == handler.deviceSensorManager) context.gyroSensorManager = null;
+                }
+            }
+            for (ControllerHandler.GenericControllerContext pad : both) {
+                if (pad instanceof ControllerHandler.InputDeviceContext) {
+                    takeDeviceMotion((ControllerHandler.InputDeviceContext) pad);
+                } else if (takesDeviceMotion((ControllerHandler.UsbDeviceContext) pad)) {
+                    ((ControllerHandler.UsbDeviceContext) pad).deviceSensors = handler.deviceSensorManager;
+                }
+            }
+            invalidateActiveMask();
+        } finally {
+            topologyGen.incrementAndGet();
+            assignmentsInFlight.decrementAndGet();
+        }
     }
 
     // Slot assignment changes both masks under this lock, on the main thread or the connection
@@ -848,6 +905,17 @@ final class ControllerSlotRouter {
     }
 
     void prepareInputDevices() {
+        preparing = true;
+        try {
+            // The order the player chose goes before the passes, which find those pads in place.
+            if (NightjarInputJni.playersChosen()) handler.players.assignInOrder();
+            prepareInPasses();
+        } finally {
+            preparing = false;
+        }
+    }
+
+    private void prepareInPasses() {
         // External pads with sticks first (0), then USB-driver pads (1), then external
         // button-only pads with real face buttons (2), then built-in controls (3), which
         // share player 1 and so must find external pads already in place (nightjar#318).

@@ -22,6 +22,7 @@ fn with_paddles() -> (Frames, Arc<AtomicU32>) {
     let held = Arc::new(AtomicU32::new(0));
     let read = held.clone();
     f.pads.pads.push(PadEntry {
+        id: 1,
         index: 0,
         key: KEY.into(),
         name: PAD.into(),
@@ -439,6 +440,7 @@ fn a_paddle_pressed_on_another_controller_shows_that_one() {
     let held = Arc::new(AtomicU32::new(0));
     let read = held.clone();
     f.pads.pads.push(PadEntry {
+        id: 1,
         index: 1,
         key: OTHER.into(),
         name: "Elite".into(),

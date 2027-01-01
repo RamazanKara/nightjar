@@ -73,6 +73,14 @@ Open **Button remapping** and select your controller. On Android, tap a button o
 
 Buttons can also send the **touchpad click**, **Share / Capture** and **paddles 1 to 4**, so extra buttons such as C, Z or Button 1 to 16 press a DualShock 4 or DualSense touchpad click, a Share or Capture button or a paddle on the PC. A controller with a button mapped to the touchpad click connects as a PlayStation controller. A controller whose gyroscope only reports zeros hands player 1's motion to the device's own motion sensors.
 
+### Who is Player 1
+
+With two or more controllers connected and **Controllers** on **Separate players**, Nightjar lists them in the players' order: in the Control Center under **More → Controller**, and before a stream in **Settings → Controller** (on Android under **Who is Player 1**). Press a line to **Make Player 1** of its controller: it changes places with the one that was. The line of Player 1 only says who it is. To see which controller a line stands for, rest on it or choose it, and that controller rumbles briefly, as strong as **Vibration** allows. A controller without rumble, or with **Vibration** off, stays still.
+
+During a stream, Nightjar first lets go of everything both controllers hold, then the PC knows them by their new numbers. Each stays the kind of controller it was, and the game's rumble, lights and motion requests go to whoever has the number now. A game may say for a moment that a controller was disconnected when the two are of different kinds.
+
+The order lasts until you close Nightjar, also for a controller that turns off and comes back, and is not saved. On Android, the on-screen controls and a handheld's built-in ones stay on Player 1, together with the controller that is Player 1. With **Separate player for on-screen controls** they are Player 1 alone, and the controllers change places from Player 2 on. A controller sent to the PC with **USB devices** is not in the list, and neither are a guest's.
+
 #### Remaps for one PC or game
 
 A PC's or a game's own settings have **Button remapping** under **Controller** too. Each button, back paddle, stick axis and trigger there starts as **From main settings** and can send something else for that PC or game alone. A game's remaps go over its PC's, and those over the main mapping, each control for itself: what you leave alone keeps following the level below. **Default button** gives a control its own function back where the main mapping or the PC changed it, and **Disabled** (**Nothing** on Android) silences it. **Controller** on a game's page opens that game's own settings there, and its line says whose controller settings the game plays with. **Reset mapping** in the menu beside the controller (**Reset this controller** on Android) clears only that PC's or game's remaps for it.

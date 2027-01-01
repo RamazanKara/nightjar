@@ -31,6 +31,8 @@ final class StreamMenuModulePage {
     interface Host {
         Options current();
 
+        void refresh();
+
         /** A card or row was chosen. */
         void choose(Entry entry);
 
@@ -74,6 +76,8 @@ final class StreamMenuModulePage {
     private boolean padPresetRowShown;
     private String padPresetNameShown;
     private TextView spatialSoundNote;
+    // Who is Player 1, on Controller from two controllers on.
+    private PlayerRows players;
     private boolean streamVolumeShown, streamMuteShown, privacyCurtainShown, monitorSwitchShown, screenshotShown;
 
     StreamMenuModulePage(Activity activity, android.content.Context context, ControlCenterPage view, Host host) {
@@ -101,6 +105,7 @@ final class StreamMenuModulePage {
         dvrShown = frameGenerationShown = null;
         padPresetRowShown = false;
         padPresetNameShown = null;
+        players = null;
         spatialSoundNote = null;
         streamVolumeShown = streamMuteShown = privacyCurtainShown = monitorSwitchShown = screenshotShown = false;
     }
@@ -191,6 +196,7 @@ final class StreamMenuModulePage {
                 && java.util.Objects.equals(generated, frameGenerationShown)
                 && java.util.Objects.equals(update, hostUpdateShown)
                 && padPreset == padPresetRowShown
+                && (ControlCenterModel.CONTROLLER.equals(module) ? playersMatch(o) : players == null)
                 && java.util.Objects.equals(padPresetName, padPresetNameShown)
                 && java.util.Objects.equals(spatial, spatialSoundNote == null ? null : spatialSoundNote.getText().toString())
                 && volume == streamVolumeShown
@@ -199,6 +205,11 @@ final class StreamMenuModulePage {
                 && monitorSwitch == monitorSwitchShown
                 && screenshot == screenshotShown
                 && keepPlaying == (keepPlayingTile != null) && call == (callNote != null);
+    }
+
+    private boolean playersMatch(Options o) {
+        if (players != null) return o.players != null && players.refresh();
+        return o.players == null || o.players.rows().isEmpty();
     }
 
     private String frameGeneration(String module, Options o) {
@@ -249,7 +260,8 @@ final class StreamMenuModulePage {
             return true;
         }
         if (ControlCenterModel.PC.equals(page.module) && o.privacyCurtainOffered) return true;
-        if (ControlCenterModel.CONTROLLER.equals(page.module) && o.padPresetSwitch != null) return true;
+        if (ControlCenterModel.CONTROLLER.equals(page.module) && (o.padPresetSwitch != null
+                || (o.players != null && !o.players.rows().isEmpty()))) return true;
         for (StreamMenuModel.Cell card : page.cards) {
             if (card.kind != StreamMenuModel.Cell.Kind.TILE || StreamMenuCatalog.find(offered, card.id) != null) return true;
         }
@@ -434,6 +446,20 @@ final class StreamMenuModulePage {
             TextView[] dvrNotes = o.dvr.addNotes(view);
             dvrSaveNote = dvrNotes[0];
             dvrRecordNote = dvrNotes[1];
+        }
+        if (ControlCenterModel.CONTROLLER.equals(page.module) && o.players != null) {
+            PlayerRows list = new PlayerRows(activity, o.players, new PlayerRows.Look() {
+                @Override public void rebuild() { host.refresh(); }
+
+                @Override public MaterialButton add(CharSequence title, CharSequence action) {
+                    return view.addWideTile(R.drawable.ic_gamepad, title, action);
+                }
+
+                @Override public void write(MaterialButton line, CharSequence title, CharSequence action) {
+                    ControlCenterPage.writeWideTile((TileGrid.Tile) line, title, action);
+                }
+            });
+            players = list.count() == 0 ? null : list;
         }
         boolean showMonitorSwitch = ControlCenterModel.PICTURE.equals(page.module)
                 && o.monitorDisplays != null && o.monitorDisplays.canSwitch();

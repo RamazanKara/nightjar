@@ -1,7 +1,7 @@
 //! Remote access verification statistics and outcome types.
 
 use super::network_path_types::NetworkPath;
-use super::{Error, HostApiError, PERMISSION_LAUNCH, PERMISSION_VIEW, ServerInfo};
+use super::{Error, HostApiError, HostStatus, PERMISSION_LAUNCH, PERMISSION_VIEW};
 
 pub const REMOTE_CHECK_PROBES: usize = 5;
 
@@ -64,7 +64,7 @@ pub enum RemoteOutcome {
     /// The paired host answered with view and launch permission. `path` is the host's route
     /// category, or why there is none ([`HostApiError::Unavailable`] for a host without it).
     Verified {
-        server_info: Box<ServerInfo>,
+        server_info: Box<HostStatus>,
         path: Result<NetworkPath, HostApiError>,
     },
     /// A host answered with another uniqueid.
@@ -84,7 +84,7 @@ pub struct RemoteCheck {
 }
 
 /// RemoteSetupActivity.verificationProblem: identity first, then pairing, then permission.
-pub fn verification_problem(expected_unique_id: &str, info: &ServerInfo) -> Option<RemoteOutcome> {
+pub fn verification_problem(expected_unique_id: &str, info: &HostStatus) -> Option<RemoteOutcome> {
     if info.unique_id != expected_unique_id {
         Some(RemoteOutcome::WrongHost)
     } else if !info.paired {

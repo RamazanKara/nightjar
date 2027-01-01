@@ -1990,6 +1990,7 @@ mod tests {
         let settings = Settings::default();
         let make_pads = |key: &str| PadsView {
             pads: vec![PadEntry {
+                id: 1,
                 index: 0,
                 key: key.to_owned(),
                 name: "Test Pad".to_owned(),
@@ -2311,6 +2312,7 @@ mod tests {
         // 2. Night — Active DualSense (stick deflected + A/RB/LT/RT pressed + touchpad).
         let active_ps = PadsView {
             pads: vec![PadEntry {
+                id: 1,
                 index: 0,
                 key: "ps5".into(),
                 name: "DualSense".into(),
@@ -2356,6 +2358,7 @@ mod tests {
         day_s.swap_face_buttons = true;
         let active_nin = PadsView {
             pads: vec![PadEntry {
+                id: 1,
                 index: 0,
                 key: "switch".into(),
                 name: "Switch Pro".into(),
@@ -2385,6 +2388,7 @@ mod tests {
         // 5. OLED — Steam Deck active handheld layout.
         let active_deck = PadsView {
             pads: vec![PadEntry {
+                id: 1,
                 index: 0,
                 key: "deck".into(),
                 name: "Steam Deck".into(),
@@ -2451,6 +2455,7 @@ mod tests {
                 };
                 let pads = PadsView {
                     pads: vec![PadEntry {
+                        id: 1,
                         index: 0,
                         key: "ps5".into(),
                         name: "DualSense".into(),
