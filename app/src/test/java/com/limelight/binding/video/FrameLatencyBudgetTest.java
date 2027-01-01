@@ -30,14 +30,19 @@ public class FrameLatencyBudgetTest {
         // Fill and wrap both the completed-frame pool and every active sample window.
         frames(stats, 1, 20000);
         for (int i = 0; i < 100; i++) stats.summarizeRecent(20000L * PERIOD, 2_000_000_000L);
-        long start = (Long) bytes.invoke(bean, thread);
-        frames(stats, 20001, 40000);
-        long end = (Long) bytes.invoke(bean, thread);
+        // The VM itself allocates once in a while, for example when it drops compiled code. What the
+        // frames allocate shows in every round, so the leanest of three counts.
+        long tracking = Long.MAX_VALUE;
+        for (int round = 1; round <= 3; round++) {
+            long before = (Long) bytes.invoke(bean, thread);
+            frames(stats, 20000 * round + 1, 20000 * (round + 1));
+            tracking = Math.min(tracking, (Long) bytes.invoke(bean, thread) - before);
+        }
         // Allow counter and VM overhead, but even a single boxed value per frame must fail.
-        assertTrue("allocated " + (end - start) + " bytes tracking frames", end - start < 4096);
+        assertTrue("allocated " + tracking + " bytes tracking frames", tracking < 4096);
 
-        start = (Long) bytes.invoke(bean, thread);
-        for (int i = 0; i < 100; i++) stats.summarizeRecent(40000L * PERIOD, 2_000_000_000L);
+        long start = (Long) bytes.invoke(bean, thread);
+        for (int i = 0; i < 100; i++) stats.summarizeRecent(80000L * PERIOD, 2_000_000_000L);
         long perRead = ((Long) bytes.invoke(bean, thread) - start) / 100;
         // The small result escapes to the reader. A new stage array of 600 longs exceeds this alone.
         assertTrue("allocated " + perRead + " bytes per health tick", perRead < 2048);
