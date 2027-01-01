@@ -1030,6 +1030,7 @@
     <string name="ws_msg_browser_grant_issued">Mã cho trình duyệt đã sẵn sàng.</string>
     <string name="ws_msg_browser_grant_revoked">Đã ngừng truy cập qua trình duyệt.</string>
     <string name="ws_err_action_failed">Màn hình nền thứ hai không thể hoàn tất yêu cầu này.</string>
+    <string name="ws_err_timeout">PC không phản hồi kịp lúc.</string>
     <string name="ws_err_download_aborted">Quá trình tải xuống đã bị hủy trước khi lưu.</string>
     <string name="ws_err_download_fd_unavailable">Không mở được tệp đích để tải xuống.</string>
     <string name="ws_err_download_destination_unauthorized">Chưa chọn vị trí đích được cấp quyền cho tệp tải xuống.</string>

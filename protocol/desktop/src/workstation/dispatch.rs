@@ -155,6 +155,7 @@ pub enum WorkLocalAction {
     ApplyCustomResourceCaps(CustomResourceCaps),
     RunConnectionDiagnostics,
     OpenWorkTab(WorkTab),
+    CancelStart,
 }
 
 /// Result of translating a [`WorkIntent`] on the UI thread.
@@ -206,6 +207,7 @@ pub fn translate_intent(
 ) -> DispatchedWorkAction {
     match intent {
         WorkIntent::RefreshStatus => DispatchedWorkAction::Api(WorkApiRequest::RefreshStatus),
+        WorkIntent::CancelStart => DispatchedWorkAction::Local(WorkLocalAction::CancelStart),
 
         // Session lifecycle (create attachment: attachment token intentionally empty)
         WorkIntent::Start => {

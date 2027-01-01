@@ -1030,6 +1030,7 @@
     <string name="ws_msg_browser_grant_issued">瀏覽器代碼已就緒。</string>
     <string name="ws_msg_browser_grant_revoked">瀏覽器存取已結束。</string>
     <string name="ws_err_action_failed">「第二個桌面」無法完成此要求。</string>
+    <string name="ws_err_timeout">電腦未及時回應。</string>
     <string name="ws_err_download_aborted">下載在儲存前已取消。</string>
     <string name="ws_err_download_fd_unavailable">無法取得已驗證的原生下載控制代碼。</string>
     <string name="ws_err_download_destination_unauthorized">未為下載的檔案選擇已授權的目標位置。</string>

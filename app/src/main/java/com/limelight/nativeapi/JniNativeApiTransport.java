@@ -126,6 +126,78 @@ public final class JniNativeApiTransport implements NativeApiTransport {
         return reply;
     }
 
+    private static final class JniWorkstationSessionHandle implements WorkstationSessionHandle {
+        final long requestId;
+        private final AtomicBoolean cancelled = new AtomicBoolean();
+
+        JniWorkstationSessionHandle(long requestId) {
+            this.requestId = requestId;
+        }
+
+        @Override
+        public void cancel() {
+            if (cancelled.compareAndSet(false, true) && requestId > 0L && NativeApiBridge.isAvailable()) {
+                try {
+                    NativeApiBridge.workstationSessionCancel(requestId);
+                } catch (UnsatisfiedLinkError ignored) {
+                }
+            }
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancelled.get();
+        }
+    }
+
+    @Override
+    public WorkstationSessionHandle createWorkstationSessionHandle() {
+        if (!NativeApiBridge.isAvailable()) {
+            return new JniWorkstationSessionHandle(-1L);
+        }
+        try {
+            return new JniWorkstationSessionHandle(NativeApiBridge.workstationSessionCreate());
+        } catch (UnsatisfiedLinkError e) {
+            LimeLog.warning("Native workstation session handle unavailable: " + e.getMessage());
+            return new JniWorkstationSessionHandle(-1L);
+        }
+    }
+
+    @Override
+    public String workstationSession(HostEndpoint host, String payload,
+                                     WorkstationSessionHandle handle) throws NativeApiException {
+        if (!NativeApiBridge.isAvailable()) {
+            throw new NativeApiException(NativeApiException.Kind.UNAVAILABLE, "The Rust library is not loaded");
+        }
+        if (handle != null && handle.isCancelled()) {
+            throw new NativeApiException(NativeApiException.Kind.CANCELLED, "Cancelled");
+        }
+        long requestId = handle instanceof JniWorkstationSessionHandle
+                ? ((JniWorkstationSessionHandle) handle).requestId
+                : -1L;
+        if (requestId <= 0L) {
+            try {
+                requestId = NativeApiBridge.workstationSessionCreate();
+            } catch (UnsatisfiedLinkError e) {
+                return NativeApiTransport.super.workstationSession(host, payload, handle);
+            }
+        }
+        String reply;
+        try {
+            reply = NativeApiBridge.workstationSessionRun(requestId, host.address, host.httpPort,
+                    host.httpsPort, host.serverCertificatePem, host.uniqueId,
+                    host.clientCertificateDer, host.clientPrivateKeyPkcs8,
+                    payload == null ? "" : payload);
+        } catch (UnsatisfiedLinkError e) {
+            LimeLog.warning("Native cancellable workstation session unavailable: " + e.getMessage());
+            return NativeApiTransport.super.workstationSession(host, payload, handle);
+        }
+        if (reply == null) {
+            throw new NativeApiException(NativeApiException.Kind.MALFORMED, "No answer from the native client");
+        }
+        return reply;
+    }
+
     @Override
     public DvrDownloadHandle createDvrDownloadHandle() {
         if (!NativeApiBridge.isAvailable()) {

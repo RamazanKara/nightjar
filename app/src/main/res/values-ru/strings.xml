@@ -1036,6 +1036,7 @@
     <string name="ws_msg_browser_grant_issued">Код для браузера готов.</string>
     <string name="ws_msg_browser_grant_revoked">Доступ из браузера закрыт.</string>
     <string name="ws_err_action_failed">Не удалось выполнить запрос на втором рабочем столе.</string>
+    <string name="ws_err_timeout">ПК не ответил вовремя.</string>
     <string name="ws_err_download_aborted">Скачивание было отменено до сохранения.</string>
     <string name="ws_err_download_fd_unavailable">Не удалось открыть проверенный скачанный файл.</string>
     <string name="ws_err_download_destination_unauthorized">Для скачанного файла не выбрано разрешённое место назначения.</string>

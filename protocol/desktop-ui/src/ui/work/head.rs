@@ -21,6 +21,7 @@ use super::rows::{self, Act, Item};
 pub const ACTION_START_ID: &str = "work-action-start";
 pub const ACTION_RESUME_ID: &str = "work-action-resume";
 pub const ACTION_WATCH_ID: &str = "work-action-watch";
+pub const ACTION_CANCEL_ID: &str = "work-action-cancel";
 pub const ACTION_HANDOFF_ID: &str = "work-action-handoff";
 pub const ACTION_DISCONNECT_ID: &str = "work-action-disconnect";
 pub const ACTION_RESTART_ID: &str = "work-action-restart";
@@ -138,6 +139,7 @@ pub(super) fn online(pc: &Host) -> Line {
 enum Do {
     Start,
     Resume,
+    Cancel,
     Handoff,
     Watch,
     Disconnect,
@@ -289,6 +291,9 @@ fn notes(work: &WorkHostState) -> Vec<Line> {
     // Who is in already has been let in.
     let inside = work.phase == WorkSessionPhase::Active
         && (work.self_is_controller() || work.self_is_viewer());
+    if !inside && is_waiting(work.phase) && work.grants.approval_required {
+        add(tr("Approve this device on the PC to connect."), *WARN);
+    }
     if !inside && !is_waiting(work.phase) {
         if work.grants.local_auth_required {
             add(
@@ -326,6 +331,7 @@ fn offers(work: &WorkHostState) -> Vec<Do> {
     match work.phase {
         WorkSessionPhase::Idle | WorkSessionPhase::Ended if control => offers.push(Do::Start),
         WorkSessionPhase::Detached if control => offers.push(Do::Resume),
+        WorkSessionPhase::Starting => offers.push(Do::Cancel),
         WorkSessionPhase::Active if work.self_is_controller() => {
             return vec![Do::Disconnect, Do::End, Do::More];
         }
@@ -365,6 +371,7 @@ fn show_actions(
         .map(|offer| match offer {
             Do::Start => main(ACTION_START_ID, tr("Start")).icon(Icon::Play),
             Do::Resume => main(ACTION_RESUME_ID, tr("Resume")).icon(Icon::Play),
+            Do::Cancel => other(ACTION_CANCEL_ID, tr("Cancel")),
             Do::Handoff => main(ACTION_HANDOFF_ID, tr("Continue here")).enabled(ready),
             Do::Watch if work.grants.can_control() => other(ACTION_WATCH_ID, tr("Watch"))
                 .icon(Icon::Eye)
@@ -394,6 +401,7 @@ fn show_actions(
     match used {
         Some(Do::Start) => intents.push(WorkIntent::Start),
         Some(Do::Resume) => intents.push(WorkIntent::Resume),
+        Some(Do::Cancel) => intents.push(WorkIntent::CancelStart),
         Some(Do::Handoff) => intents.push(WorkIntent::Handoff),
         Some(Do::Watch) => intents.push(WorkIntent::Watch),
         Some(Do::Disconnect) => intents.push(WorkIntent::Disconnect),

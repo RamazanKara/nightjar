@@ -426,6 +426,16 @@ public final class NightjarJni {
             byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8,
             String action);
 
+    public static native long workstationSessionCreate();
+
+    public static native boolean workstationSessionCancel(long requestId);
+
+    public static native String workstationSessionRun(
+            long requestId, String address, int httpPort, int httpsPort,
+            String serverCertificatePem, String uniqueId,
+            byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8,
+            String argument);
+
     public static native long dvrDownloadCreate();
 
     public static native boolean dvrDownloadCancel(long transferId);

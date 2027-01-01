@@ -1032,6 +1032,7 @@
     <string name="ws_msg_browser_grant_issued">Tarayıcı kodu hazır.</string>
     <string name="ws_msg_browser_grant_revoked">Tarayıcı erişimi sonlandırıldı.</string>
     <string name="ws_err_action_failed">İkinci masaüstü bu isteği tamamlayamadı.</string>
+    <string name="ws_err_timeout">Bilgisayar zamanında yanıt vermedi.</string>
     <string name="ws_err_download_aborted">İndirme kaydedilmeden önce iptal edildi.</string>
     <string name="ws_err_download_fd_unavailable">Doğrulanmış yerel indirme tanıtıcısı kullanılamıyor.</string>
     <string name="ws_err_download_destination_unauthorized">İndirilen dosya için yetkili bir hedef seçilmedi.</string>

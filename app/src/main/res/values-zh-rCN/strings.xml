@@ -1030,6 +1030,7 @@
     <string name="ws_msg_browser_grant_issued">浏览器代码已就绪。</string>
     <string name="ws_msg_browser_grant_revoked">浏览器访问已结束。</string>
     <string name="ws_err_action_failed">“第二个桌面”无法完成此请求。</string>
+    <string name="ws_err_timeout">电脑未及时响应。</string>
     <string name="ws_err_download_aborted">下载在保存前已取消。</string>
     <string name="ws_err_download_fd_unavailable">无法获取已验证的原生下载句柄。</string>
     <string name="ws_err_download_destination_unauthorized">未为下载的文件选择已授权的目标位置。</string>

@@ -500,7 +500,10 @@ pub fn apply_refusal(
     code: Option<&str>,
     message: &str,
 ) {
-    let text = if let Some(words) = code.and_then(super::refusal_words::refusal_words) {
+    let resolved_code = code.or_else(|| {
+        nightjar_core::http::native_api::workstation_refusals::code_for(message.trim())
+    });
+    let text = if let Some(words) = resolved_code.and_then(super::refusal_words::refusal_words) {
         words.to_owned()
     } else if message.trim().is_empty() {
         default_refusal_message(reason).to_owned()
@@ -521,9 +524,13 @@ pub fn apply_error(work: &mut WorkHostState, error: &str) {
     if text.is_empty() {
         return;
     }
-    work.status_notice = Some(text.to_owned());
+    let lead = text.split_once("\n\n").map_or(text, |(lead, _)| lead);
+    let shown = nightjar_core::http::native_api::workstation_refusals::code_for(lead)
+        .and_then(super::refusal_words::refusal_words)
+        .unwrap_or(text);
+    work.status_notice = Some(shown.to_owned());
     work.diagnostics.healthy = false;
-    work.diagnostics.summary = text.to_owned();
+    work.diagnostics.summary = shown.to_owned();
 }
 
 pub fn default_refusal_message(reason: RefusalReason) -> &'static str {

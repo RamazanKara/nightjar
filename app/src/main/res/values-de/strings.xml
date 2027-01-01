@@ -1032,6 +1032,7 @@
     <string name="ws_msg_browser_grant_issued">Browsercode ist bereit.</string>
     <string name="ws_msg_browser_grant_revoked">Browserzugriff beendet.</string>
     <string name="ws_err_action_failed">Der zweite Desktop konnte die Anfrage nicht abschließen.</string>
+    <string name="ws_err_timeout">Der PC hat nicht rechtzeitig geantwortet.</string>
     <string name="ws_err_download_aborted">Der Download wurde vor dem Speichern abgebrochen.</string>
     <string name="ws_err_download_fd_unavailable">Das geprüfte native Download-Handle war nicht verfügbar.</string>
     <string name="ws_err_download_destination_unauthorized">Für die heruntergeladene Datei wurde kein autorisiertes Ziel ausgewählt.</string>

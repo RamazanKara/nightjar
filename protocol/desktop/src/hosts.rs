@@ -57,6 +57,8 @@ pub(crate) mod wake_relay_worker;
 
 use chosen::AutomaticArt;
 pub use covers::*;
+#[cfg(test)]
+pub(crate) use native::workstation_describe;
 use events::move_to;
 pub use host::{Host, NativeRead};
 pub use native::*;
@@ -215,6 +217,10 @@ pub struct Hosts {
     /// mutations so rapid control actions (e.g. Reset/Approve followed by panic TakeOver) cannot
     /// race or reorder across parallel TLS threads and never block behind slow library lanes.
     workstation_agent_action_tx: Mutex<Option<Sender<WorkstationAgentJob>>>,
+    /// In-flight `POST /workstation/session` cancellers keyed by `(host_id, request_id)` so
+    /// Cancel or leaving the page aborts the socket immediately without waiting for the host.
+    workstation_session_cancels:
+        Arc<Mutex<HashMap<(u64, u64), nightjar_core::http::HostClientCanceller>>>,
     /// Artwork and facts from SteamGridDB and IGDB with the player's keys; None in tests and the
     /// demo, which stay offline.
     game_info: Option<crate::game_info::Shared>,
@@ -311,6 +317,33 @@ fn client_at_ports(
     .map_err(|e| e.to_string())
 }
 
+fn unpooled_client_for(
+    identity: &Arc<ClientIdentity>,
+    record: &HostRecord,
+    address: &str,
+) -> Result<nightjar_core::http::HostClient, String> {
+    let der = record
+        .server_certificate
+        .as_deref()
+        .map(pem_decode_certificate)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let client = nightjar_core::http::HostClient::new(
+        address,
+        http_port(record.http_port),
+        Arc::clone(identity),
+    )
+    .map_err(|e| e.to_string())?
+    .with_https_port(record.https_port)
+    .with_device_name(device_name());
+    client.pin_server_certificate_der(der);
+    Ok(if crate::second_screen::this_process() {
+        client.with_second_screen()
+    } else {
+        client
+    })
+}
+
 /// A poll's failure at one address. Another certificate there, or a bare 401 (a web console with
 /// the PC's certificate, `HostClient::server_info_polled`), is another PC or program answering in this one's place (a new DHCP lease, a second streaming app on the same ports):
 /// the pairing is kept, and the PC reads as away until it answers again.
@@ -349,7 +382,12 @@ impl PollFailure {
 pub(crate) fn describe(error: &nightjar_core::http::Error) -> String {
     use nightjar_core::http::Error;
     match error {
-        Error::Io(e) if e.kind() == std::io::ErrorKind::TimedOut => {
+        Error::Io(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
             en("The PC did not answer.").into()
         }
         Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
@@ -375,6 +413,12 @@ pub(crate) fn describe(error: &nightjar_core::http::Error) -> String {
                 None => text,
             }
         }
+    }
+}
+
+impl Drop for Hosts {
+    fn drop(&mut self) {
+        self.cancel_all_workstation_sessions();
     }
 }
 
@@ -431,6 +475,7 @@ impl Hosts {
             discovering: false,
             pc_workers: HashMap::new(),
             workstation_agent_action_tx: Mutex::new(None),
+            workstation_session_cancels: Arc::default(),
             game_info: None,
             facts: Arc::new(HashMap::new()),
             facts_asked: Arc::new(std::collections::HashSet::new()),

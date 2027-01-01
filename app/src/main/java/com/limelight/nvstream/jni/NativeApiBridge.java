@@ -55,6 +55,28 @@ public final class NativeApiBridge {
                 serverCertificatePem, uniqueId, clientCertificateDer, clientPrivateKeyPkcs8, action);
     }
 
+    /** Allocates a per-call cancellation slot for {@link #workstationSessionRun}. */
+    public static long workstationSessionCreate() {
+        NightjarJni.ensureLoaded();
+        return NightjarJni.workstationSessionCreate();
+    }
+
+    /** Aborts one pending or in-flight {@code workstation.session} request immediately. */
+    public static boolean workstationSessionCancel(long requestId) {
+        NightjarJni.ensureLoaded();
+        return NightjarJni.workstationSessionCancel(requestId);
+    }
+
+    /** Runs one cancellable {@code POST /workstation/session} on an unpooled client. */
+    public static String workstationSessionRun(long requestId, String address, int httpPort, int httpsPort,
+                                               String serverCertificatePem, String uniqueId,
+                                               byte[] clientCertificateDer, byte[] clientPrivateKeyPkcs8,
+                                               String argument) {
+        NightjarJni.ensureLoaded();
+        return NightjarJni.workstationSessionRun(requestId, address, httpPort, httpsPort,
+                serverCertificatePem, uniqueId, clientCertificateDer, clientPrivateKeyPkcs8, argument);
+    }
+
     /** Receives throttled byte progress callbacks during {@link #dvrDownloadRun}. */
     public interface DvrProgressListener {
         void onProgress(long doneBytes, long totalBytes);

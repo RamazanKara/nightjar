@@ -3,6 +3,42 @@
 
 use super::*;
 
+/// Describes a workstation HTTP or transport error in Nightjar's own words so raw OS errors
+/// (`os error 11`) or older English host strings (`An active Work Grant is required.`) never
+/// reach the player untranslated.
+pub(crate) fn workstation_describe(error: &nightjar_core::http::Error) -> String {
+    use nightjar_core::http::Error;
+    use nightjar_core::http::native_api::error::ErrorCode;
+    use nightjar_core::http::native_api::workstation_refusals::code_for;
+    match error {
+        Error::Io(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
+            en("The PC did not answer in time.").into()
+        }
+        Error::Cancelled => String::new(),
+        Error::Api { error: api, .. } => {
+            let code = code_for(api.message.trim()).or(match api.code {
+                ErrorCode::PermissionRequired => Some("not_allowed"),
+                ErrorCode::NoSession => Some("not_running"),
+                ErrorCode::NotSessionOwner => Some("not_attached"),
+                ErrorCode::RevisionConflict => Some("changed"),
+                _ => None,
+            });
+            if let Some(words) =
+                code.and_then(crate::workstation::refusal_words::refusal_words)
+            {
+                return words.to_owned();
+            }
+            describe(error)
+        }
+        other => describe(other),
+    }
+}
+
 /// How long selecting a game waits to learn who plays it, before it starts the stream as it always did.
 const SELECT_READ_WAIT: Duration = Duration::from_millis(1500);
 /// How often an open "Now playing on ..." asks the PC whether the move failed.
@@ -409,7 +445,7 @@ impl Hosts {
     pub fn refresh_workstation_status(&mut self, id: u64) -> bool {
         self.run_workstation_job(id, |client| {
             WorkstationEvent::Status(
-                client.and_then(|c| c.workstation_status().map_err(|e| describe(&e))),
+                client.and_then(|c| c.workstation_status().map_err(|e| workstation_describe(&e))),
             )
         })
     }
@@ -535,23 +571,121 @@ impl Hosts {
         }))
     }
 
-    /// Dispatches `POST /workstation/session` on the PC's worker lane.
+    /// Dispatches `POST /workstation/session` on its own cancellable worker thread with an
+    /// unpooled client so a slow start or PC approval never blocks `Lane::Asked` and Cancel
+    /// aborts the HTTP socket immediately (telling the host to stop).
     pub fn workstation_session_async(
         &mut self,
         id: u64,
         request: nightjar_core::http::native_api::workstation::SessionRequest,
     ) -> bool {
+        if !self.offers_workstation_control(id) {
+            return false;
+        }
+        let (Some(identity), Some(host)) = (self.identity.clone(), self.get(id)) else {
+            return false;
+        };
+        let epoch = host.native_epoch;
+        let record = host.connect_record();
         let request_id = request.request_id;
         let action = request.action.clone();
-        self.run_workstation_job(id, move |client| {
-            let result =
-                client.and_then(|c| c.workstation_session(&request).map_err(|e| describe(&e)));
-            WorkstationEvent::Session {
-                request_id,
-                action,
-                result,
+        let client = match unpooled_client_for(&identity, &record, &record.address) {
+            Ok(client) => client,
+            Err(err) => {
+                let _ = self.sender.send(Event::Workstation {
+                    id,
+                    epoch,
+                    reply: WorkstationEvent::Session {
+                        request_id,
+                        action,
+                        result: Err(err),
+                    },
+                });
+                (self.waker)();
+                return true;
             }
-        })
+        };
+        let cancels = Arc::clone(&self.workstation_session_cancels);
+        cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((id, request_id), client.canceller());
+        let sender = self.sender.clone();
+        let waker = Arc::clone(&self.waker);
+        let spawned = std::thread::Builder::new()
+            .name("pc-work-session".into())
+            .spawn(move || {
+                let result = client
+                    .workstation_session(&request)
+                    .map_err(|e| workstation_describe(&e));
+                cancels
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&(id, request_id));
+                let _ = sender.send(Event::Workstation {
+                    id,
+                    epoch,
+                    reply: WorkstationEvent::Session {
+                        request_id,
+                        action,
+                        result,
+                    },
+                });
+                waker();
+            });
+        if spawned.is_err() {
+            self.workstation_session_cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&(id, request_id));
+            return false;
+        }
+        true
+    }
+
+    /// Aborts one in-flight `POST /workstation/session` immediately without waiting for it.
+    pub fn cancel_workstation_session(&mut self, host_id: u64, request_id: u64) {
+        let canceller = self
+            .workstation_session_cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(host_id, request_id));
+        if let Some(canceller) = canceller {
+            canceller.cancel();
+        }
+    }
+
+    /// Aborts every in-flight `POST /workstation/session` for `host_id`.
+    pub fn cancel_workstation_sessions(&mut self, host_id: u64) {
+        let cancellers: Vec<_> = {
+            let mut map = self
+                .workstation_session_cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let keys: Vec<_> = map
+                .keys()
+                .copied()
+                .filter(|(id, _)| *id == host_id)
+                .collect();
+            keys.into_iter().filter_map(|k| map.remove(&k)).collect()
+        };
+        for canceller in cancellers {
+            canceller.cancel();
+        }
+    }
+
+    /// Aborts every in-flight `POST /workstation/session` across all hosts.
+    pub(super) fn cancel_all_workstation_sessions(&mut self) {
+        let cancellers: Vec<_> = self
+            .workstation_session_cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain()
+            .map(|(_, c)| c)
+            .collect();
+        for canceller in cancellers {
+            canceller.cancel();
+        }
     }
 
     /// Dispatches `POST /workstation/viewers` on the PC's worker lane.
@@ -562,7 +696,7 @@ impl Hosts {
     ) -> bool {
         self.run_workstation_job(id, move |client| {
             WorkstationEvent::Viewers(
-                client.and_then(|c| c.workstation_viewers(&request).map_err(|e| describe(&e))),
+                client.and_then(|c| c.workstation_viewers(&request).map_err(|e| workstation_describe(&e))),
             )
         })
     }
@@ -575,7 +709,7 @@ impl Hosts {
     ) -> bool {
         self.run_workstation_job(id, move |client| {
             WorkstationEvent::Displays(
-                client.and_then(|c| c.workstation_displays(&request).map_err(|e| describe(&e))),
+                client.and_then(|c| c.workstation_displays(&request).map_err(|e| workstation_describe(&e))),
             )
         })
     }
@@ -588,8 +722,10 @@ impl Hosts {
         request: nightjar_core::http::native_api::workstation::DisplaysRequest,
     ) -> bool {
         self.run_workstation_job(id, move |client| {
-            let displays =
-                client.and_then(|c| c.workstation_displays(&request).map_err(|e| describe(&e)));
+            let displays = client.and_then(|c| {
+                c.workstation_displays(&request)
+                    .map_err(|e| workstation_describe(&e))
+            });
             WorkstationEvent::ScreenMatched(displays.map_err(|reason| {
                 eprintln!("nightjar: Work keeps its size: {reason}");
             }))
@@ -604,7 +740,7 @@ impl Hosts {
     ) -> bool {
         self.run_workstation_job(id, move |client| {
             WorkstationEvent::Apps(
-                client.and_then(|c| c.workstation_apps(&request).map_err(|e| describe(&e))),
+                client.and_then(|c| c.workstation_apps(&request).map_err(|e| workstation_describe(&e))),
             )
         })
     }
@@ -617,7 +753,7 @@ impl Hosts {
     ) -> bool {
         self.run_workstation_job(id, move |client| {
             WorkstationEvent::Manage(
-                client.and_then(|c| c.workstation_manage(&request).map_err(|e| describe(&e))),
+                client.and_then(|c| c.workstation_manage(&request).map_err(|e| workstation_describe(&e))),
             )
         })
     }
