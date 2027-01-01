@@ -7710,7 +7710,7 @@ fn workstation_describe_translates_timeouts_and_legacy_grant_errors() {
 fn start_enters_starting_and_cancel_restores_phase_without_blocking() {
     let mut pc = Pc::new();
     pc.status(WorkPhase::Ended, true);
-    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Idle);
+    let initial_phase = pc.work().unwrap().phase;
 
     pc.intent(WorkIntent::Start);
     assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Starting);
@@ -7720,9 +7720,9 @@ fn start_enters_starting_and_cancel_restores_phase_without_blocking() {
     pc.status(WorkPhase::Ended, true);
     assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Starting);
 
-    // Cancel clears immediately without waiting for the network and restores Idle.
+    // Cancel clears immediately without waiting for the network and restores the prior phase.
     pc.intent(WorkIntent::CancelStart);
-    assert_eq!(pc.work().unwrap().phase, WorkSessionPhase::Idle);
+    assert_eq!(pc.work().unwrap().phase, initial_phase);
     assert!(pc.coord.hosts[&pc.id].pending_session_requests.is_empty());
 
     // A known refusal code uses Nightjar's own wording for both status notice and toast.

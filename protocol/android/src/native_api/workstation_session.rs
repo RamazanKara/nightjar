@@ -388,7 +388,7 @@ mod tests {
 
     impl SessionHost for WaitingHost {}
 
-    const START_ARG: &str = r#"{"attachment":"","generation":1,"request_id":3,"expected_generation":0,"expected_revision":0,"action":{"op":"start"}}"#;
+    const START_ARG: &str = r#"{"attachment":"","generation":1,"request_id":3,"expected_generation":0,"expected_revision":0,"action":{"action":"start"}}"#;
 
     #[test]
     fn workstation_session_slot_cancels_before_and_during_wait_and_cleans_up() {
