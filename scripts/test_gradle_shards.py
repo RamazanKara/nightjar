@@ -433,7 +433,7 @@ class WorkflowPhase2Tests(unittest.TestCase):
             self.assertIn("--build-cache", runs, f"{label}:{job_name} should enable --build-cache")
 
     @unittest.skipUnless(yaml is not None, "PyYAML is required to parse workflow YAML")
-    def _assert_four_shards_and_pr_scoping(self, data: dict, label: str, *, full_expr: str) -> None:
+    def _assert_four_shards_and_full_builds(self, data: dict, label: str) -> None:
         jobs = data["jobs"]
         unit_job = jobs["unit-tests"]
         self.assertEqual(unit_job["name"], "unit-tests (${{ matrix.shard }}/4)", label)
@@ -443,26 +443,22 @@ class WorkflowPhase2Tests(unittest.TestCase):
 
         build_steps = jobs["build"]["steps"]
         proto_step = next(s for s in build_steps if isinstance(s, dict) and "protocol/build-android.sh" in s.get("run", ""))
-        self.assertIn("ANDROID_ABIS=arm64-v8a", proto_step["run"], label)
-        self.assertEqual(proto_step["env"]["FULL_ANDROID_BUILD"], full_expr, label)
+        for target in ("aarch64-linux-android", "armv7-linux-androideabi", "i686-linux-android", "x86_64-linux-android"):
+            self.assertIn(target, proto_step["run"], label)
         full_build = next(s for s in build_steps if isinstance(s, dict) and s.get("name") == "Build debug and release APKs")
         self.assertIn(":app:assembleRelease", full_build["run"], label)
-        pr_build = next(s for s in build_steps if isinstance(s, dict) and s.get("name") == "Build single-ABI debug APK")
-        self.assertIn("-PabiFilters=arm64-v8a", pr_build["run"], label)
-        self.assertIn("-PrustProfile=android-dev", pr_build["run"], label)
-        self.assertNotIn("assembleRelease", pr_build["run"], label)
+        self.assertFalse(any(isinstance(s, dict) and s.get("name") == "Build single-ABI debug APK" for s in build_steps), label)
 
         lint_steps = jobs["lint"]["steps"]
         full_lint = next(s for s in lint_steps if isinstance(s, dict) and s.get("name") == "Lint debug and release")
         self.assertIn(":app:lintRelease", full_lint["run"], label)
-        self.assertEqual(full_lint["if"], full_build["if"], label)
+        self.assertNotIn("if", full_lint, label)
+        self.assertNotIn("if", full_build, label)
         self.assertIn("-PrustProfile=android-ci", full_build["run"], label)
         self.assertIn("-x lintVitalRelease -x lintVitalAnalyzeRelease", full_build["run"], label)
         if "prerelease_tag" in (_workflow_on(data).get("workflow_dispatch") or {}).get("inputs", {}):
             self.assertIn("!inputs.prerelease_tag && '-PrustProfile=android-ci", full_build["run"], label)
-        pr_lint = next(s for s in lint_steps if isinstance(s, dict) and s.get("name") == "Lint debug")
-        self.assertIn(":app:lintDebug", pr_lint["run"], label)
-        self.assertNotIn("lintRelease", pr_lint["run"], label)
+        self.assertFalse(any(isinstance(s, dict) and s.get("name") == "Lint debug" for s in lint_steps), label)
 
     @unittest.skipUnless(yaml and os.name != "nt" and shutil.which("jq"), "requires PyYAML, bash and jq")
     def test_cache_cleanup_only_deletes_older_main_snapshots_after_upload(self):
@@ -494,37 +490,32 @@ class WorkflowPhase2Tests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), deleted, (path, key))
 
     @unittest.skipUnless(yaml is not None, "PyYAML is required to parse workflow YAML")
-    def test_mirror_android_workflow_removes_push_trigger_and_splits_caches(self):
+    def test_mirror_android_workflow_runs_only_on_dispatch_and_splits_caches(self):
         data = yaml.safe_load(MIRROR_WORKFLOW.read_text(encoding="utf-8"))
         triggers = _workflow_on(data)
         self.assertNotIn("push", triggers)
-        self.assertIn("pull_request", triggers)
+        self.assertNotIn("pull_request", triggers)
+        self.assertNotIn("pull_request_target", triggers)
         self.assertIn("workflow_dispatch", triggers)
         self._assert_split_gradle_caches(data, "client/.github/workflows/android.yml")
-        self._assert_four_shards_and_pr_scoping(
-            data,
-            "client/.github/workflows/android.yml",
-            full_expr="${{ github.event_name == 'workflow_dispatch' }}",
-        )
+        self._assert_four_shards_and_full_builds(data, "client/.github/workflows/android.yml")
 
     @unittest.skipUnless(yaml is not None, "PyYAML is required to parse workflow YAML")
     def test_root_nightjar_android_workflow_coalesces_main_and_splits_caches(self):
         if not ROOT_WORKFLOW.is_file():
             self.skipTest("Rubylight root workflow absent in standalone mirror checkout")
         data = yaml.safe_load(ROOT_WORKFLOW.read_text(encoding="utf-8"))
+        triggers = _workflow_on(data)
+        self.assertNotIn("pull_request", triggers)
+        self.assertNotIn("pull_request_target", triggers)
         concurrency = data["concurrency"]
         self.assertEqual(
             concurrency["group"],
-            "nightjar-android-${{ github.ref }}${{ github.event_name == 'schedule' && '-weekly' || '' }}"
-            "${{ github.event.action == 'labeled' && github.event.label.name != 'full checks' && github.run_id || '' }}",
+            "nightjar-android-${{ github.ref }}${{ github.event_name == 'schedule' && '-weekly' || '' }}",
         )
         self.assertTrue(concurrency["cancel-in-progress"])
         self._assert_split_gradle_caches(data, ".github/workflows/nightjar-android.yml")
-        self._assert_four_shards_and_pr_scoping(
-            data,
-            ".github/workflows/nightjar-android.yml",
-            full_expr="${{ github.event_name != 'pull_request' }}",
-        )
+        self._assert_four_shards_and_full_builds(data, ".github/workflows/nightjar-android.yml")
 
 
 class GradleScriptContractTests(unittest.TestCase):

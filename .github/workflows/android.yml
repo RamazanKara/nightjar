@@ -2,10 +2,7 @@ name: Android debug
 
 on:
   # Main pushes are mirrored only after Rubylight's nightjar-android.yml passes,
-  # so this mirrored workflow only gates pull requests and manual/prerelease dispatches.
-  # Docs, store listing and artwork sources don't change the APK.
-  pull_request:
-    paths-ignore: ['**/*.md', 'docs/**', 'fastlane/**', 'store-assets/**', 'LICENSE.txt', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/scripts/**', '.github/workflows/issue-version-check.yml', '.github/workflows/wishes.yml', '.github/workflows/wish-list.yml', '.github/*.yml']
+  # so this mirrored workflow only runs on manual/prerelease dispatches.
   workflow_dispatch:
     inputs:
       prerelease_tag:
@@ -17,9 +14,9 @@ on:
         type: string
         default: ''
 
-# A new push to a pull request stops the run of the last one. A run by hand may publish and is never stopped.
+# A run by hand may publish and is never stopped.
 concurrency:
-  group: android-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: android-${{ github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -121,8 +118,6 @@ jobs:
   # The APKs, lint, the JVM unit tests and the native sanitizer runs are four jobs that run side
   # by side; together they took 26-32 minutes as one job.
   build:
-    # Not for a pull request, so that a release finds the runners free. By hand it builds any branch.
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -138,8 +133,7 @@ jobs:
       # headers were generated with the NDK shader-tools glslc (the shaderc
       # version that generated the committed headers; no version is stamped in
       # them), so a different glslc may legitimately produce different SPIR-V.
-      # A missing glslc fails closed on push/workflow_dispatch/schedule runs and
-      # only warns and skips on pull requests, where runner variance is allowed.
+      # A missing glslc fails closed on workflow_dispatch runs.
       - name: Check SPIR-V headers are regenerated
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -151,16 +145,8 @@ jobs:
             done
           fi
           if [ -z "$glslc_bin" ]; then
-            case "$EVENT_NAME" in
-              pull_request)
-                echo "::warning::glslc not found (PATH or NDK shader-tools); skipping SPIR-V header regeneration check"
-                exit 0
-                ;;
-              *)
-                echo "::error::glslc not found (PATH or NDK shader-tools); SPIR-V header regeneration check is required on $EVENT_NAME runs"
-                exit 1
-                ;;
-            esac
+            echo "::error::glslc not found (PATH or NDK shader-tools); SPIR-V header regeneration check is required on $EVENT_NAME runs"
+            exit 1
           fi
           export GLSLC="$glslc_bin"
           bash app/src/main/jni/vulkan/shaders/compile_shaders.sh
@@ -197,15 +183,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
       - name: Test and rebuild the shipped Rust protocol
-        env:
-          FULL_ANDROID_BUILD: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          if [ "$FULL_ANDROID_BUILD" = "true" ]; then
-            rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-          else
-            rustup target add aarch64-linux-android
-            export ANDROID_ABIS=arm64-v8a
-          fi
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           # The NDK's llvm-ar and llvm-strip, so the step needs no apt mirror.
           ndk_llvm="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
           if [ -x "$ndk_llvm/llvm-ar" ]; then
@@ -216,7 +195,6 @@ jobs:
           fi
           bash protocol/build-android.sh
       - name: Configure a disposable signing key for minified build validation
-        if: github.event_name == 'workflow_dispatch'
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/validation.p12" -storetype PKCS12 \
             -alias validation -keyalg RSA -keysize 3072 -validity 2 \
@@ -226,17 +204,10 @@ jobs:
           echo 'BP_KEY_ALIAS=validation' >> "$GITHUB_ENV"
           echo 'BP_KEY_PASSWORD=validation' >> "$GITHUB_ENV"
       - name: Build debug and release APKs
-        if: github.event_name == 'workflow_dispatch'
         run: >-
           bash scripts/ci-gradle.sh --no-daemon --build-cache --max-workers=4
           ${{ !inputs.prerelease_tag && '-PrustProfile=android-ci -x lintVitalRelease -x lintVitalAnalyzeRelease' || '' }}
           :app:assembleDebug :app:assembleRelease
-      - name: Build single-ABI debug APK
-        if: github.event_name != 'workflow_dispatch'
-        run: >-
-          bash scripts/ci-gradle.sh --no-daemon --build-cache --max-workers=4
-          -PabiFilters=arm64-v8a -PrustProfile=android-dev
-          :app:assembleDebug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: nightjar-debug
@@ -353,7 +324,6 @@ jobs:
             gradle-build-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}-
       - *restore-gradle-buildcache
       - name: Configure a disposable signing key for the release variants
-        if: github.event_name == 'workflow_dispatch'
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/validation.p12" -storetype PKCS12 \
             -alias validation -keyalg RSA -keysize 3072 -validity 2 \
@@ -364,15 +334,9 @@ jobs:
           echo 'BP_KEY_PASSWORD=validation' >> "$GITHUB_ENV"
       # The release variant lints as the release scripts build it; debug is the dev build.
       - name: Lint debug and release
-        if: github.event_name == 'workflow_dispatch'
         run: >-
           bash scripts/ci-gradle.sh --no-daemon --build-cache --max-workers=4
           :app:lintDebug :app:lintRelease
-      - name: Lint debug
-        if: github.event_name != 'workflow_dispatch'
-        run: >-
-          bash scripts/ci-gradle.sh --no-daemon --build-cache --max-workers=4
-          :app:lintDebug
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         with: *save-gradle-dependencies
@@ -438,12 +402,6 @@ jobs:
           workspaces: 'protocol -> target'
           key: ${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Otherwise the build job tests the shared crates, which a pull request does not get.
-      - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
-        if: github.event_name == 'pull_request'
-      - name: Test the shared Rust crates
-        if: github.event_name == 'pull_request'
-        run: bash protocol/build-android.sh --tests-only
       - name: Check all native regressions with sanitizers
         env:
           TEST_NATIVE_SKIP_WORKSPACE_TESTS: '1'
