@@ -747,8 +747,12 @@ fn showcase_game_profile_focus_round_trip() {
         ("phone", 393., 852.),
         ("desktop", 1280., 800.),
         ("tv", 1920., 1080.),
+        ("desktop", 3840., 2160.),
+        ("tv", 3840., 2160.),
     ] {
-        for zoom in [100, 200] {
+        let window = egui::vec2(width, height);
+        let highest = crate::ui::viewport_scale::fitted(400, || Some(window));
+        for zoom in [100, 200, highest] {
             for language in [Language::English, Language::German, Language::Russian] {
                 let scale = zoom as f32 / 100.;
                 let mut f = keys(
@@ -758,13 +762,15 @@ fn showcase_game_profile_focus_round_trip() {
                     "en",
                     false,
                 );
-                f.l.auto_zoom = Some(zoom);
+                f.window = Some(window);
+                f.l.settings.ui_zoom = zoom;
                 f.l.settings.language = language;
                 f.l.profiles.entries = vec![
                     Profile::new(1, "Desk", Overrides::default()),
                     Profile::new(2, "Couch", Overrides::default()),
                 ];
                 rest(&mut f);
+                assert_eq!(f.ctx.zoom_factor(), scale, "{form} {zoom}");
                 let play = part(&f, "hero-play").unwrap();
                 let button = part(&f, "hero-profile").unwrap();
                 let below = button.top() > play.bottom();

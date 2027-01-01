@@ -572,15 +572,6 @@ impl Launcher {
         self.focus_item(&play, "hero-play", takes);
         let options = Id::unique("hero-options");
         placed.sideways(&play, None, options);
-        let has_profile = self.home_profile(host, state).is_some();
-        fit.down(
-            &play,
-            if has_profile {
-                Id::unique("hero-profile")
-            } else {
-                options
-            },
-        );
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -611,6 +602,9 @@ impl Launcher {
             let face = face.said(&said).on_art(placed.over_art);
             let response = button_in(ui, rect, Id::unique("hero-profile"), face, true);
             self.focus_item(&response, "hero-profile", false);
+            if fit.under.is_some() && play.has_focus() {
+                fit.down(&play, Id::unique(HeroActions::read(ui.ctx()).entry()));
+            }
             if response.clicked() {
                 self.open_menu(
                     Dialog::GameProfile {
@@ -622,6 +616,8 @@ impl Launcher {
                     "hero-play".into(),
                 );
             }
+        } else {
+            fit.down(&play, options);
         }
         if problem {
             let rect = rest.next().expect("the place of Try again");
