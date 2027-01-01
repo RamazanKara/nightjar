@@ -6,13 +6,13 @@ use nightjar_desktop_config::strings::en;
 use nightjar_desktop_ui::ui::work::NO_WINDOW_OPEN;
 use nightjar_policy::workstation::windows::LostInput;
 
-const REFUSED: &str = en("Nightjar is trying to restore the picture from Work.");
-const USELESS_ANSWER: &str = en("Nightjar is asking the PC for another picture of Work.");
-const NOT_SHOWN: &str = en("This device can’t show the video from Work.");
-const NONE_CAME: &str = en("Work is connected and waiting for video from the PC.");
+const REFUSED: &str = en("Nightjar is trying to restore the picture from the second desktop.");
+const USELESS_ANSWER: &str = en("Nightjar is asking the PC for another picture of the second desktop.");
+const NOT_SHOWN: &str = en("This device can’t show the video from the second desktop.");
+const NONE_CAME: &str = en("The second desktop is connected and waiting for video from the PC.");
 
 pub const WINDOW_KEEPS_FAILING: &str =
-    en("Nightjar is trying to restore one of your Work windows.");
+    en("Nightjar is trying to restore one of your second desktop windows.");
 
 const SOME_LOST: &str =
     en("Check the PC before continuing because it may have missed some typing or clicks.");

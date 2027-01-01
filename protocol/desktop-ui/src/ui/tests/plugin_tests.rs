@@ -3,6 +3,8 @@
 use super::*;
 use crate::config::Theme;
 
+mod bar;
+mod one_row;
 mod placing;
 mod trial_pages;
 mod walking;
@@ -421,15 +423,30 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
-        // Artwork pages reserve Up for the bar. Left still opens the title.
-        let hidden = f.l.plugins.look.as_ref().is_some_and(|p| {
-            p.parts.art_is_page() || p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden
-        });
-        pad_press(&mut f, if hidden { Key::ArrowLeft } else { Key::ArrowUp });
-        focused(&f, other);
-        pad_press(&mut f, Key::ArrowDown);
-        if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
-            pad_press(&mut f, Key::ArrowLeft);
+        // Showcase reserves Up for the TV bar, and nothing is past Favourite.
+        let hidden =
+            f.l.plugins
+                .look
+                .as_ref()
+                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+        if hidden {
+            for _ in 0..2 {
+                pad_press(&mut f, Key::ArrowLeft);
+                focused(&f, Id::unique("hero-star"));
+            }
+            pad_press(&mut f, Key::ArrowRight);
+        } else {
+            let foot =
+                f.l.plugins
+                    .look
+                    .as_ref()
+                    .is_some_and(|p| p.parts.art_is_page());
+            pad_press(&mut f, if foot { Key::ArrowLeft } else { Key::ArrowUp });
+            focused(&f, other);
+            pad_press(&mut f, Key::ArrowDown);
+            if id.is_empty() && f.ctx.memory(|m| m.has_focus(options)) {
+                pad_press(&mut f, Key::ArrowLeft);
+            }
         }
         focused(&f, play);
         pad_press(&mut f, Key::ArrowRight);
@@ -792,7 +809,7 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
 
     // Enter each shelf from Resume, then take only Up to the bar. No
     // pointer, Tab key or programmatic focus changes along the route.
-    for shelf in ["continue:", "favourite:", ":game:"] {
+    for shelf in ["continue:", ":game:"] {
         let mut f = scene("tv", [960., 540.], false);
         demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
         f.l.select_plugin(

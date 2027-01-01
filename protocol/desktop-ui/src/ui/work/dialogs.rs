@@ -112,10 +112,10 @@ fn show_words(ui: &mut Ui, dialog: &WorkDialog) {
     let (plain, quiet) = (*ON_SURFACE, *ON_SURFACE_VARIANT);
     match dialog {
         WorkDialog::RestartWorkstation { affected_apps, .. } => {
-            rows::asks(ui, tr("Restart Work"));
+            rows::asks(ui, tr("Restart second desktop"));
             rows::body(
                 ui,
-                tr("Restarts the apps in Work and keeps the PC running."),
+                tr("Restarts the apps on the second desktop and keeps the PC running."),
                 plain,
             );
             rows::body(
@@ -128,14 +128,14 @@ fn show_words(ui: &mut Ui, dialog: &WorkDialog) {
             show_names(ui, tr("Apps that will restart"), affected_apps);
         }
         WorkDialog::EndWorkstation { running_apps, .. } => {
-            rows::asks(ui, tr("End Work"));
-            rows::body(ui, tr("End Work and lose any unsaved changes?"), plain);
+            rows::asks(ui, tr("End second desktop"));
+            rows::body(ui, tr("End the second desktop and lose any unsaved changes?"), plain);
             rows::body(
                 ui,
                 tr("Choose Leave to keep your apps running on the PC."),
                 quiet,
             );
-            show_names(ui, tr("Apps open in Work"), running_apps);
+            show_names(ui, tr("Apps open on the second desktop"), running_apps);
         }
         WorkDialog::AppTransfer {
             app_name,
@@ -147,7 +147,7 @@ fn show_words(ui: &mut Ui, dialog: &WorkDialog) {
             rows::body(
                 ui,
                 tr(
-                    "By default the app opens a separate copy. If you move a document, Nightjar checks that it opened in Work before offering to close the original on the PC.",
+                    "By default the app opens a separate copy. If you move a document, Nightjar checks that it opened on the second desktop before offering to close the original on the PC.",
                 ),
                 plain,
             );
@@ -179,10 +179,10 @@ fn show_words(ui: &mut Ui, dialog: &WorkDialog) {
             };
             rows::asks(ui, question);
             let watching = if *viewer_count == 1 {
-                tr("1 paired device is watching Work.").to_owned()
+                tr("1 paired device is watching the second desktop.").to_owned()
             } else {
                 trf(
-                    "{} paired devices are watching Work.",
+                    "{} paired devices are watching the second desktop.",
                     &[&viewer_count.to_string()],
                 )
             };
@@ -215,17 +215,17 @@ fn choices(dialog: &WorkDialog) -> Vec<Act<'static>> {
     let act = |id: &'static str, words: &'static str| Act::new(Id::unique(id), words);
     match dialog {
         WorkDialog::RestartWorkstation { .. } => {
-            vec![act(WORK_DIALOG_CONFIRM_RESTART_ID, tr("Restart Work")).tone(Tone::Primary)]
+            vec![act(WORK_DIALOG_CONFIRM_RESTART_ID, tr("Restart second desktop")).tone(Tone::Primary)]
         }
         WorkDialog::EndWorkstation { .. } => {
-            vec![act(WORK_DIALOG_CONFIRM_END_ID, tr("End Work")).tone(Tone::Danger)]
+            vec![act(WORK_DIALOG_CONFIRM_END_ID, tr("End second desktop")).tone(Tone::Danger)]
         }
         WorkDialog::AppTransfer { .. } => vec![
             act(
                 WORK_DIALOG_SEPARATE_INSTANCE_ID,
                 tr("Open separate instance"),
             ),
-            act(WORK_DIALOG_CONFIRM_TRANSFER_ID, tr("Transfer to Work")).tone(Tone::Primary),
+            act(WORK_DIALOG_CONFIRM_TRANSFER_ID, tr("Transfer to second desktop")).tone(Tone::Primary),
         ],
         WorkDialog::ConfirmDesktopSharing {
             viewer_visit_ids, ..

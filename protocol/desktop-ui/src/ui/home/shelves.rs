@@ -334,9 +334,24 @@ impl Launcher {
         }
     }
 
-    /// Brings a shelf into view whole, with its heading, when the focus came to something on it.
-    pub(super) fn follow_shelf(&self, ui: &mut Ui, before: Option<&str>, shelf: Rect) {
+    /// Brings a shelf into view whole, with its heading, when the focus came to something on it. One right `under_stage`
+    /// whose art is the ground of the page comes with all of that stage, where both fit.
+    pub(super) fn follow_shelf(
+        &self,
+        ui: &mut Ui,
+        before: Option<&str>,
+        shelf: Rect,
+        under_stage: bool,
+    ) {
         if self.focused_key.as_deref() != before {
+            let top = ui.min_rect().left_top();
+            if under_stage
+                && self.stage_is_ground()
+                && shelf.bottom() - top.y <= frame::page_rect(ui.ctx()).height()
+            {
+                ui.scroll_to_rect(Rect::from_min_size(top, Vec2::splat(1.0)), Some(Align::TOP));
+                return;
+            }
             if self.tv {
                 centre(ui, shelf);
                 return;

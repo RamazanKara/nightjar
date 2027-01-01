@@ -267,7 +267,7 @@ public class WorkSessionControllerTest {
     public void whyWorkShowsNoWindowIsSaidInTheLanguageOfTheApp() {
         host.context = RuntimeEnvironment.getApplication();
         String[][] cases = {
-                {"Work didn't start, because its program opened no window that can be shown. Try again.",
+                {"The second desktop didn't start, because its program opened no window that can be shown. Try again.",
                         host.context.getString(R.string.ws_refused_no_window_start)},
                 {"Work is still running on the PC, but none of its windows can be shown right now. "
                         + "Try again in a moment.", host.context.getString(R.string.ws_refused_no_window)},
@@ -862,7 +862,7 @@ public class WorkSessionControllerTest {
                 0, bridge.detachCount);
         assertNull(controller.attachedTicketToken());
         assertTrue(controller.state().isDetached());
-        assertEquals("Resume to reconnect to Work.", controller.state().lastMessage());
+        assertEquals("Resume to reconnect to the second desktop.", controller.state().lastMessage());
         assertEquals(1, bridge.attachCount);
         controller.release();
         assertEquals(1, bridge.detachCount);

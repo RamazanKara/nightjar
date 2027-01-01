@@ -397,7 +397,7 @@ fn show_details(ui: &mut Ui, work: &WorkHostState) {
     let provider = if !work.readiness.session_provider.is_empty() {
         tr(&work.readiness.session_provider)
     } else if work.readiness.isolation_verified {
-        tr("Work verified")
+        tr("Second desktop verified")
     } else {
         ""
     };
@@ -462,7 +462,7 @@ fn build_localized_readiness_checks(work: &WorkHostState) -> Vec<(bool, String, 
         };
         checks.push((
             work.readiness.ready,
-            tr("Work displays").to_owned(),
+            tr("Second desktop displays").to_owned(),
             Some(displays_detail),
         ));
     }

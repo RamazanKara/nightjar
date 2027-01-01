@@ -198,18 +198,18 @@ Up to **500 fps** on a computer, and up to 4K on a TV. H.264, HEVC and AV1 on yo
 
 <a id="games-and-work"></a>
 
-## Work and AI agents
+## Second desktop and AI agents
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/work-small.webp">
-    <img src="docs/assets/readme/work.webp" width="1120" alt="Work on Studio PC: an active desktop with Leave and End Work and three saved workspaces. And a game with a teal bar that says AI AGENT ACTIVE, the buttons Pause and Take over, and the agent’s last five actions.">
+    <img src="docs/assets/readme/work.webp" width="1120" alt="the second desktop on Studio PC: an active desktop with Leave and End second desktop and three saved workspaces. And a game with a teal bar that says AI AGENT ACTIVE, the buttons Pause and Take over, and the agent’s last five actions.">
   </picture>
 </p>
 
-### Work: a Windows desktop of your own
+### Second desktop: a Windows desktop of your own
 
-Open your editor, a terminal and shared folders on your PC from a laptop or a tablet, while someone else plays at the desk. Its keyboard, mouse, clipboard and sound stay in Work. Access is separate from games, and each device needs its own permission. [Set up Work](https://github.com/RamazanKara/Rubylight/blob/main/docs/workstation-mode.md)
+Open your editor, a terminal and shared folders on your PC from a laptop or a tablet, while someone else plays at the desk. Its keyboard, mouse, clipboard and sound stay on the second desktop. Access is separate from games, and each device needs its own permission. [Set up Second desktop](https://github.com/RamazanKara/Rubylight/blob/main/docs/workstation-mode.md)
 
 ### Let an AI agent help, and take over any time
 
@@ -266,7 +266,7 @@ Nightjar speaks standard Moonlight discovery, PIN pairing, Wake-on-LAN, app list
 | Any Moonlight host | H.264, HEVC and AV1, HDR10, surround sound, and controllers, mouse, keyboard and touch |
 | [Sunshine](https://github.com/LizardByte/Sunshine) and its forks | DualSense adaptive triggers and lightbar, controller motion and touchpads, native touch and pen |
 | [Apollo](https://github.com/ClassicOldSong/Apollo) and [Vibepollo](https://github.com/Nonary/Vibepollo) | A virtual display in your screen’s own resolution and refresh rate, one-time PIN pairing, permissions per device, clipboard and server commands |
-| [Rubylight](https://rubylight.de/) | All of that, and one library from all your launchers, QR pairing, files, shared folders and USB devices, **Display phase lock**, **Frame Warp**, **Local cursor** and **Automatic mouse mode**, **Direct-UDP** input, **Play over the internet** and private networks, guests, co-op and **Couch Party Audio**, clips, pause and the launch curtain, HDR10+, HLG and Dolby Vision, 7.1.4, **Work** and AI agents |
+| [Rubylight](https://rubylight.de/) | All of that, and one library from all your launchers, QR pairing, files, shared folders and USB devices, **Display phase lock**, **Frame Warp**, **Local cursor** and **Automatic mouse mode**, **Direct-UDP** input, **Play over the internet** and private networks, guests, co-op and **Couch Party Audio**, clips, pause and the launch curtain, HDR10+, HLG and Dolby Vision, 7.1.4, **Second desktop** and AI agents |
 
 Error correction, automatic bitrate on the PC, PyroWave and Dolby passthrough also work with every other host that offers them. When a host lacks something, Nightjar hides the option or says which setting or permission the PC needs. [What each host supports, with versions](docs/PARITY-MATRIX.md)
 

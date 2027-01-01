@@ -107,7 +107,7 @@ fn show_layout(
         }
     }
     if !multi_display {
-        rows::note_row(ui, tr("This PC supports one virtual display in Work."));
+        rows::note_row(ui, tr("This PC supports one virtual display on the second desktop."));
     }
     crate::ui::widgets::flush_group_run(ui.ctx());
     ui.add_space(crate::theme::plugin_metrics::gap(space::L));

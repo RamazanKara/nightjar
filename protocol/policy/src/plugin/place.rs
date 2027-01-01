@@ -21,6 +21,10 @@ pub struct Room {
     pub aside: f32,
     /// What the button hints take of a page's foot while keys are in use: Home's first row ends over them.
     pub hints: f32,
+    /// How much of the height is the place of a TV's hidden bar, which Home's stage in the middle takes too.
+    pub over: f32,
+    /// Home's stage in the middle has buttons on both sides of Play and larger games under it. Android's does not yet.
+    pub beside: bool,
     pub tv: bool,
     pub game: bool,
     pub part: Part,
@@ -36,6 +40,8 @@ impl Default for Room {
             gap: 16.0,
             aside: 0.0,
             hints: 0.0,
+            over: 0.0,
+            beside: false,
             tv: false,
             game: false,
             part: Part::Whole,
@@ -163,6 +169,7 @@ impl Room {
             gap: within(self.gap, 0.0, 32.0),
             aside: within(self.aside, 0.0, width * 0.5),
             hints: within(self.hints, 0.0, 200.0),
+            over: within(self.over, 0.0, 200.0),
             ..*self
         }
     }
@@ -214,6 +221,10 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
             Covers::Poster => 142.0,
             Covers::Wide if room.low() => 176.0,
             Covers::Wide if narrow => 172.0,
+            // About four beside each other, and never so high that the stage has no room.
+            Covers::Wide if room.beside => ((room.width + room.gap) / 4.0 - room.gap)
+                .min(room.height * 0.33 * 16.0 / 9.0)
+                .max(284.0),
             Covers::Wide => 236.0,
             Covers::Square if room.low() => 124.0,
             Covers::Square => 168.0,
@@ -481,7 +492,13 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     let panel = page.panel || page.stage == Stage::Line;
     let cover = page.picture == Picture::Cover || page.stage == Stage::Line;
     // The library's own heading looks in under a short first row, so that a page with two favourites does not seem to end there.
-    let next = if room.tv || narrow || room.height < 600.0 || page.library != Library::Grid {
+    // Under a stage in the middle with buttons beside Play a part of the next heading does.
+    let beside = center && room.beside && !room.game;
+    let next = if room.tv || room.height < 600.0 {
+        0.0
+    } else if beside {
+        40.0
+    } else if narrow || page.library != Library::Grid {
         0.0
     } else {
         72.0
@@ -620,9 +637,11 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         }
     };
     let large_type = room.tv && !room.game && room.text >= 1.5;
+    let over_bar = beside && room.tv && !large_type && room.over > 0.0;
     let title = match order {
         // A TV's stage shares the screen with one row and the remote's hints.
         _ if room.tv && large_type => [26.0, 22.0],
+        _ if over_bar => [48.0, 32.0],
         _ if room.tv && !line => [42.0, 32.0],
         Order::Line => [22.0, 19.0],
         _ if line => [19.0, 17.0],
@@ -636,11 +655,17 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         _ => [48.0, 34.0],
     };
     let play = if room.tv {
-        if large_type { 56.0 } else { 84.0 }
+        match () {
+            () if large_type => 56.0,
+            () if over_bar => 88.0,
+            () => 84.0,
+        }
     } else if low && (most < 230.0 || most < 150.0 * room.text) {
         60.0
     } else if low || most < 330.0 {
         80.0
+    } else if beside {
+        88.0
     } else if narrow {
         96.0
     } else {
@@ -662,6 +687,9 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
                 288.0
             } else if large_type {
                 244.0
+            } else if over_bar {
+                // The air under a row may go under the hints, so that nothing of the next one shows.
+                (room.height - cells.row + 5.0).max(0.0)
             } else {
                 248.0
             };
@@ -677,7 +705,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         title,
         play,
         wide_play: matches!(order, Order::Above | Order::Under) && room.narrow(),
-        below: center && !room.tv && most >= 360.0,
+        below: center && !beside && !room.tv && most >= 360.0,
         dock: line && !room.game && !room.tv && room.part == Part::Whole && room.height >= 480.0,
         strip: None,
         cells,

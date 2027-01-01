@@ -128,11 +128,11 @@ pub fn open_and_hash_local_file(
         .metadata()
         .map_err(|_| en("Could not inspect the selected file.").to_owned())?;
     if !meta.is_file() {
-        return Err(en("Choose a regular file to upload to Work.").to_owned());
+        return Err(en("Choose a regular file to upload to the second desktop.").to_owned());
     }
     let expected_size = meta.len();
     if expected_size > MAX_FILE_SIZE_BYTES {
-        return Err(en("The file exceeds the 16 GiB limit for Work.").to_owned());
+        return Err(en("The file exceeds the 16 GiB limit for the second desktop.").to_owned());
     }
     let mut hasher = StreamingSha256::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -153,7 +153,7 @@ pub fn open_and_hash_local_file(
         read_total = read_total.saturating_add(n as u64);
         if read_total > MAX_FILE_SIZE_BYTES {
             volatile_zero_bytes(&mut buf);
-            return Err(en("The file exceeds the 16 GiB limit for Work.").to_owned());
+            return Err(en("The file exceeds the 16 GiB limit for the second desktop.").to_owned());
         }
     }
     volatile_zero_bytes(&mut buf);
@@ -2120,7 +2120,7 @@ fn run_worker_task(task: WorkerTask, tx: &Sender<WorkFilesWorkerEvent>) {
                     local_file: None,
                     size: 0,
                     sha256: [0; 32],
-                    result: Err(en("The PC doesn’t allow that filename in Work.").to_owned()),
+                    result: Err(en("The PC doesn’t allow that filename on the second desktop.").to_owned()),
                 });
                 return;
             };
@@ -2198,7 +2198,7 @@ fn run_worker_task(task: WorkerTask, tx: &Sender<WorkFilesWorkerEvent>) {
                     local_file: None,
                     size: 0,
                     sha256: [0; 32],
-                    result: Err(en("The PC doesn’t allow that filename in Work.").to_owned()),
+                    result: Err(en("The PC doesn’t allow that filename on the second desktop.").to_owned()),
                 });
                 return;
             };
@@ -2295,14 +2295,14 @@ fn describe_files_http_error(error: &nightjar_core::http::Error) -> String {
         Error::Tls(_) => en("Secure connection to the PC failed.").into(),
         Error::CertificateMismatch => crate::hosts::ANOTHER_PC_ANSWERS.into(),
         Error::Status { code: 401, .. } | Error::NotPaired => en("This PC is not paired.").into(),
-        Error::Status { code: 403, .. } => en("This device can’t access files in Work.").into(),
+        Error::Status { code: 403, .. } => en("This device can’t access files on the second desktop.").into(),
         Error::Status { .. } | Error::OtherAccount { .. } => {
             en("The host rejected the files request.").into()
         }
-        Error::NotFound(_) => en("Work files aren’t available on this PC.").into(),
+        Error::NotFound(_) => en("Second desktop files aren’t available on this PC.").into(),
         Error::Api { status: 401, .. } => en("This PC is not paired.").into(),
-        Error::Api { status: 403, .. } => en("This device can’t access files in Work.").into(),
-        Error::Api { status: 404, .. } => en("Work files aren’t available on this PC.").into(),
+        Error::Api { status: 403, .. } => en("This device can’t access files on the second desktop.").into(),
+        Error::Api { status: 404, .. } => en("Second desktop files aren’t available on this PC.").into(),
         Error::Api { .. } => en("The host rejected the files request.").into(),
         Error::Malformed(_) => en("The host returned an invalid files response.").into(),
         Error::InvalidIdentity(_) => en("Client identity or paired PC is unavailable.").into(),
@@ -2782,7 +2782,7 @@ mod tests {
             )),
         });
         assert!(!api_403.contains("raw 403 detail"));
-        assert_eq!(api_403, en("This device can’t access files in Work."));
+        assert_eq!(api_403, en("This device can’t access files on the second desktop."));
     }
 
     #[test]

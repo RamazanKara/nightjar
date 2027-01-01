@@ -210,7 +210,7 @@ pub fn project_work_host_state(
     let diagnostics = project_diagnostics(status, phase, extras.path_label.as_deref(), previous);
 
     let locked = status.disconnected == Some(Disconnected::PcLocked);
-    let ending = en("Work is ending on the PC.");
+    let ending = en("The second desktop is ending on the PC.");
     let status_notice = extras
         .status_notice
         .clone()
@@ -528,26 +528,26 @@ pub fn apply_error(work: &mut WorkHostState, error: &str) {
 
 pub fn default_refusal_message(reason: RefusalReason) -> &'static str {
     match reason {
-        RefusalReason::NotActive => en("Work isn’t active on this PC."),
-        RefusalReason::AlreadyAttached => en("This device is already connected to Work."),
-        RefusalReason::StaleAttachment => en("Your connection to Work expired."),
-        RefusalReason::NotPermitted => en("This device's Work grant does not allow that action."),
-        RefusalReason::WanNotGranted => en("This device can’t use Work over the internet."),
+        RefusalReason::NotActive => en("The second desktop isn’t active on this PC."),
+        RefusalReason::AlreadyAttached => en("This device is already connected to the second desktop."),
+        RefusalReason::StaleAttachment => en("Your connection to the second desktop expired."),
+        RefusalReason::NotPermitted => en("This device's second desktop grant does not allow that action."),
+        RefusalReason::WanNotGranted => en("This device can’t use the second desktop over the internet."),
         RefusalReason::RevisionConflict => {
-            en("Work changed on the PC before your request arrived.")
+            en("The second desktop changed on the PC before your request arrived.")
         }
         RefusalReason::ConfirmRequired => en("Explicit confirmation is required for this action."),
         RefusalReason::ApprovalRequired => en("Approve this device on the PC to connect."),
-        RefusalReason::InvalidRequest => en("The PC declined this Work request."),
-        RefusalReason::Unknown => en("The PC declined this Work request."),
+        RefusalReason::InvalidRequest => en("The PC declined this second desktop request."),
+        RefusalReason::Unknown => en("The PC declined this second desktop request."),
     }
 }
 
 /// Refusals in the PC's own words, which `tr` finds again wherever they show.
 const _: [&str; 2] = [
-    en("Work didn't start, because its program opened no window that can be shown. Try again."),
+    en("The second desktop didn't start, because its program opened no window that can be shown. Try again."),
     en(
-        "Work is still running on the PC, but none of its windows can be shown right now. Try again in a moment.",
+        "The second desktop is still running on the PC, but none of its windows can be shown right now. Try again in a moment.",
     ),
 ];
 
@@ -1047,7 +1047,7 @@ mod tests {
         let ending = project_work_host_state(Some(&back), &status, &WorkExtras::default());
         assert_eq!(
             ending.status_notice.as_deref(),
-            Some("Work is ending on the PC.")
+            Some("The second desktop is ending on the PC.")
         );
         status.ending = false;
         let over = project_work_host_state(Some(&ending), &status, &WorkExtras::default());
@@ -1234,7 +1234,7 @@ mod tests {
         );
         assert_eq!(
             projected.status_notice.as_deref(),
-            Some("Work isn’t running on this PC.")
+            Some("The second desktop isn’t running on this PC.")
         );
         apply_refusal(
             &mut projected,
@@ -1251,12 +1251,12 @@ mod tests {
         let status = sample_status(WorkPhase::Detached, true, true);
         for (said, german) in [
             (
-                "Work didn't start, because its program opened no window that can be shown. Try again.",
-                "Die Arbeitsstation ist nicht gestartet, weil",
+                "The second desktop didn't start, because its program opened no window that can be shown. Try again.",
+                "Der zweite Desktop ist nicht gestartet, weil",
             ),
             (
-                "Work is still running on the PC, but none of its windows can be shown right now. Try again in a moment.",
-                "Die Arbeitsstation läuft auf dem PC weiter, aber",
+                "The second desktop is still running on the PC, but none of its windows can be shown right now. Try again in a moment.",
+                "Der zweite Desktop läuft auf dem PC weiter, aber",
             ),
         ] {
             let mut work = project_work_host_state(None, &status, &WorkExtras::default());

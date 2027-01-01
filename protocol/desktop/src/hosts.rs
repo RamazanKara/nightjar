@@ -17,9 +17,9 @@ use nightjar_core::http::App;
 use nightjar_core::http::native_api::feature;
 #[cfg(test)]
 use nightjar_core::http::native_api::library::Library;
+use nightjar_core::http::native_api::session::ActionId;
 #[cfg(test)]
 use nightjar_core::http::native_api::session::Session;
-use nightjar_core::http::native_api::session::ActionId;
 use nightjar_core::http::{
     AppControl, Availability, ClientIdentity, DEFAULT_HTTP_PORT, Feature, HostClient, HostUpdate,
     InfoPath, LateRefusal, NativeCapabilities, NativeLibrary, PcPower, ServerInfo,
@@ -169,6 +169,9 @@ pub struct Hosts {
     hero_width: usize,
     /// The wide art made smaller for that than its file is, by PC and app.
     hero_cut: std::collections::HashSet<(u64, i32)>,
+    /// As `hero_width` and `hero_cut`, for the small copies in wide cards.
+    card_width: usize,
+    card_cut: std::collections::HashSet<(u64, i32)>,
     /// The frame each cover texture was last drawn or asked for in, counted in `art_frame`.
     art_used: HashMap<egui::TextureId, u64>,
     art_frame: u64,
@@ -407,6 +410,8 @@ impl Hosts {
             art_scale: 1.0,
             hero_width: covers::HERO_WIDTHS.0,
             hero_cut: Default::default(),
+            card_width: covers::CARD_MOST,
+            card_cut: Default::default(),
             art_used: HashMap::new(),
             art_frame: 0,
             art_landed: false,
@@ -498,6 +503,7 @@ impl Hosts {
             apps: Apps::NotLoaded,
             art: Arc::new(HashMap::new()),
             hero_art: Arc::new(HashMap::new()),
+            card_art: Default::default(),
             art_versions: Arc::new(HashMap::new()),
             hero_art_versions: Arc::new(HashMap::new()),
             art_sized: Arc::new(HashMap::new()),
@@ -1134,6 +1140,7 @@ impl Hosts {
                 host.apps = model.apps;
                 host.art = model.art;
                 host.hero_art = model.hero_art;
+                host.card_art = model.card_art;
                 host.art_versions = model.art_versions;
                 host.hero_art_versions = model.hero_art_versions;
                 host.art_sized = model.art_sized;

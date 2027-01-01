@@ -217,6 +217,14 @@ pub struct NativeRead {
     pub pairing_requests: Vec<nightjar_core::http::PairingRequest>,
 }
 
+/// What a picture is for: a cover, a stage's wide art, or the small copy of that in a wide card.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Cover,
+    Wide,
+    Card,
+}
+
 /// One cover, or a game's wide art, the interface asked for.
 struct CoverJob {
     /// The interface's frame that asked.
@@ -225,21 +233,26 @@ struct CoverJob {
     app_id: i32,
     version: String,
     wide: bool,
+    /// Only the small copy of the wide art that a card shows.
+    card: bool,
     /// An entry of the PC that is no game (`nightjar_policy::game_info::names::is_no_game`).
     no_game: bool,
     client: Result<HostClient, String>,
 }
 
+mod pictures;
+
 impl CoverJob {
     /// The name of its file in its PC's folder.
     fn file_name(&self) -> String {
-        let prefix = picture_prefix(self.app_id, self.wide);
+        let prefix = self.prefix();
         let mark = if self.no_game && !self.wide {
             NO_GAME_MARK
         } else {
             ""
         };
-        format!("{prefix}{}{mark}.png", safe_name(&self.version))
+        let extension = if self.card { "jpg" } else { "png" };
+        format!("{prefix}{}{mark}.{extension}", safe_name(&self.version))
     }
 }
 
@@ -584,12 +597,17 @@ impl Hosts {
     /// Asks for one game's cover in the interface's frame number `frame`; it arrives as `Event::Cover`, `Event::CoverMissing`, or
     /// `Event::CoverFailed`. `no_game` says that the entry is the PC's desktop or the like.
     pub fn load_cover(&self, frame: u64, uuid: &str, app_id: i32, version: &str, no_game: bool) {
-        self.load_picture(frame, uuid, app_id, version, false, no_game);
+        self.load_picture(frame, uuid, app_id, version, Shape::Cover, no_game);
     }
 
     /// As [`Self::load_cover`] for one game's wide art; it arrives as `Event::WideArt` or `Event::WideArtFailed`.
     pub fn load_wide_art(&self, frame: u64, uuid: &str, app_id: i32, version: &str) {
-        self.load_picture(frame, uuid, app_id, version, true, false);
+        self.load_picture(frame, uuid, app_id, version, Shape::Wide, false);
+    }
+
+    /// As [`Self::load_wide_art`] for the small copy of it in a wide card.
+    pub fn load_card_art(&self, frame: u64, uuid: &str, app_id: i32, version: &str) {
+        self.load_picture(frame, uuid, app_id, version, Shape::Card, false);
     }
 
     fn load_picture(
@@ -598,7 +616,7 @@ impl Hosts {
         uuid: &str,
         app_id: i32,
         version: &str,
-        wide: bool,
+        shape: Shape,
         no_game: bool,
     ) {
         let _ = self.covers.send(CoverJob {
@@ -606,7 +624,8 @@ impl Hosts {
             uuid: uuid.to_owned(),
             app_id,
             version: version.to_owned(),
-            wide,
+            wide: shape != Shape::Cover,
+            card: shape == Shape::Card,
             no_game,
             client: self.client(uuid),
         });
@@ -1012,88 +1031,12 @@ fn start_cover_worker(events: Sender<Event>) -> Sender<CoverJob> {
     let _ = std::thread::Builder::new()
         .name("covers".into())
         .spawn(move || {
-            let mut cache_bytes = prune_cover_disk_cache(&root, COVER_DISK_BUDGET);
+            let mut disk = pictures::Disk::open(root);
+            let mut pictures = pictures::Pictures::default();
             let mut waiting = CoverQueue::default();
             while let Some(job) = next_cover(&rx, &mut waiting) {
-                let dir = root.join(safe_name(&job.uuid));
-                let _ = std::fs::create_dir_all(&dir);
-                let prefix = picture_prefix(job.app_id, job.wide);
-                let file = dir.join(job.file_name());
-                // A stage on a TV is 1920 wide and shows wide art over four fifths of that.
-                let most = if job.wide { (1280, 720) } else { (360, 480) };
-                enum CoverOutcome {
-                    Ready(image::RgbaImage),
-                    Missing,
-                    Transient,
-                }
-                let mut wrote_cache = false;
-                let cover = match std::fs::read(&file) {
-                    Ok(cached) if cached == NO_COVER => CoverOutcome::Missing,
-                    Ok(cached) => match image::load_from_memory(&cached) {
-                        Ok(img) => CoverOutcome::Ready(img.to_rgba8()),
-                        Err(_) => {
-                            let _ = std::fs::remove_file(&file);
-                            CoverOutcome::Transient
-                        }
-                    },
-                    Err(_) => match job.client.as_ref().map(|c| {
-                        if job.wide {
-                            c.hero_art(job.app_id)
-                        } else {
-                            c.box_art(job.app_id)
-                        }
-                    }) {
-                        Ok(Ok(bytes)) if nightjar_core::http::is_placeholder_box_art(&bytes) => {
-                            if std::fs::write(&file, NO_COVER).is_ok() {
-                                let freed = remove_stale_cover_versions(&dir, &prefix, &file);
-                                cache_bytes = cache_bytes.saturating_sub(freed);
-                                wrote_cache = true;
-                            }
-                            CoverOutcome::Missing
-                        }
-                        Ok(Ok(bytes)) => match thumbnail(&bytes, most) {
-                            Some(thumb) => {
-                                let part = file.with_extension("part");
-                                match thumb.save_with_format(&part, image::ImageFormat::Png) {
-                                    Ok(()) => {
-                                        let added = std::fs::metadata(&part).map_or(0, |m| m.len());
-                                        if std::fs::rename(&part, &file).is_ok() {
-                                            let freed =
-                                                remove_stale_cover_versions(&dir, &prefix, &file);
-                                            cache_bytes = cache_bytes
-                                                .saturating_sub(freed)
-                                                .saturating_add(added);
-                                            wrote_cache = true;
-                                        } else {
-                                            let _ = std::fs::remove_file(&part);
-                                        }
-                                    }
-                                    Err(e) => {
-                                        let _ = std::fs::remove_file(&part);
-                                        logf!("cover {} not cached: {e}", job.app_id);
-                                    }
-                                }
-                                CoverOutcome::Ready(thumb)
-                            }
-                            None => CoverOutcome::Missing,
-                        },
-                        // PCs answer 404 for an app without a picture.
-                        Ok(Err(e)) if e.to_string().starts_with("not found") => {
-                            CoverOutcome::Missing
-                        }
-                        Ok(Err(e)) => {
-                            logf!("cover {}: {e}", job.app_id);
-                            CoverOutcome::Transient
-                        }
-                        Err(e) => {
-                            logf!("cover {}: {e}", job.app_id);
-                            CoverOutcome::Transient
-                        }
-                    },
-                };
-                if wrote_cache && cache_bytes > COVER_DISK_HIGH_WATER {
-                    cache_bytes = prune_cover_disk_cache(&root, COVER_DISK_BUDGET);
-                }
+                use pictures::Picture as CoverOutcome;
+                let cover = pictures.load(&mut disk, &job);
                 let colour = |cover: &image::RgbaImage| {
                     let size = [cover.width() as usize, cover.height() as usize];
                     egui::ColorImage::from_rgba_unmultiplied(size, cover.as_raw())
@@ -1103,6 +1046,16 @@ fn start_cover_worker(events: Sender<Event>) -> Sender<CoverJob> {
                         uuid: job.uuid,
                         app_id: job.app_id,
                         version: job.version,
+                        card: job.card,
+                    },
+                    outcome if job.card => Event::CardArt {
+                        uuid: job.uuid,
+                        app_id: job.app_id,
+                        version: job.version,
+                        image: match outcome {
+                            CoverOutcome::Ready(art) => Some(colour(&art)),
+                            _ => None,
+                        },
                     },
                     outcome if job.wide => {
                         let art = match outcome {
@@ -1176,7 +1129,7 @@ fn remove_stale_cover_versions(dir: &Path, prefix: &str, keep: &Path) -> u64 {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if name.starts_with(prefix) && name.ends_with(".png") {
+        if name.starts_with(prefix) && (name.ends_with(".png") || name.ends_with(".jpg")) {
             let size = entry.metadata().map_or(0, |m| m.len());
             if std::fs::remove_file(&path).is_ok() {
                 freed = freed.saturating_add(size);
@@ -1235,6 +1188,18 @@ fn prune_cover_disk_cache(root: &Path, budget: u64) -> u64 {
         }
     }
     total
+}
+
+/// The part of wide art that a wide card shows, at a little over the size it has there.
+fn card_sized(art: &image::RgbaImage) -> image::RgbaImage {
+    const MOST: (u32, u32) = (480, 270);
+    let [left, top, wide, high] =
+        nightjar_desktop_ui::hosts_model::card_part([art.width(), art.height()]);
+    let part = image::imageops::crop_imm(art, left, top, wide, high).to_image();
+    if wide <= MOST.0 {
+        return part;
+    }
+    image::imageops::thumbnail(&part, MOST.0, MOST.1)
 }
 
 /// A picture from the PC (PNG or JPEG) at a little over the size it is drawn, `most` wide and high. One that
@@ -1821,6 +1786,7 @@ mod tests {
                 app_id,
                 version: "v".into(),
                 wide: false,
+                card: false,
                 no_game: false,
                 client: Err("not asked".into()),
             });
@@ -1957,6 +1923,31 @@ mod tests {
     }
 
     #[test]
+    fn wide_card_and_stage_do_not_overwrite_each_other() {
+        let mut job = CoverJob {
+            frame: 1,
+            uuid: "pc".into(),
+            app_id: 7,
+            version: "one".into(),
+            wide: true,
+            card: true,
+            no_game: false,
+            client: Err("offline".into()),
+        };
+        let card = job.file_name();
+        job.card = false;
+        assert_ne!(card, job.file_name());
+    }
+
+    #[test]
+    fn a_wide_card_gets_the_middle_of_wide_art_no_larger_than_it_shows() {
+        let art = |w, h| card_sized(&image::RgbaImage::new(w, h)).dimensions();
+        assert_eq!(art(1280, 413), (480, 270));
+        assert_eq!(art(320, 180), (320, 180));
+        assert_eq!(art(1, 1), (1, 1));
+    }
+
+    #[test]
     fn a_desktops_picture_from_before_is_not_taken_for_its_cover() {
         let dir = std::env::temp_dir().join(format!(
             "nightjar-webos-no-game-covers-{}",
@@ -1970,6 +1961,7 @@ mod tests {
             app_id: 42,
             version: version.into(),
             wide,
+            card: false,
             no_game,
             client: Err("not asked".into()),
         };

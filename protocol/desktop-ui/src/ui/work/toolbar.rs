@@ -121,7 +121,7 @@ pub struct WorkAgentAction {
 }
 
 /// Shown instead of a picture, and on the Work page, while Work has no window.
-pub const NO_WINDOW_OPEN: &str = en("No window open in Work");
+pub const NO_WINDOW_OPEN: &str = en("No window open on the second desktop");
 
 /// A short message on an opaque surface of its own.
 fn show_note(
@@ -663,7 +663,7 @@ impl WorkToolbar {
             (
                 tr("Hand off control"),
                 tr(
-                    "Give up control of Work? Another approved device can take over while your apps keep running on the PC.",
+                    "Give up control of the second desktop? Another approved device can take over while your apps keep running on the PC.",
                 ),
                 tr("Hand off control"),
             )
@@ -671,7 +671,7 @@ impl WorkToolbar {
             (
                 tr("Continue here"),
                 tr(
-                    "Take control of Work on this device? The other device will stop sending input.",
+                    "Take control of the second desktop on this device? The other device will stop sending input.",
                 ),
                 tr("Continue here"),
             )
@@ -697,7 +697,7 @@ impl WorkToolbar {
     /// The toolbar over a single window until it is used: a small tab on the upper edge. It opens with a
     /// press, never by itself.
     fn show_arrow(&mut self, ui: &mut Ui, state: &WorkToolbarState, now: f64) {
-        let mut says = tr("Work toolbar").to_owned();
+        let mut says = tr("Second desktop toolbar").to_owned();
         let dot = running_now(state);
         if let Some((_, words)) = dot {
             says = format!("{says}\n{words}");
@@ -781,7 +781,7 @@ impl WorkToolbar {
                     Do::Reveal,
                     TOOLBAR_REVEAL_ID,
                     Mark::Icon(Icon::Down),
-                    tr("Work toolbar"),
+                    tr("Second desktop toolbar"),
                 )
             }),
             Part::Button(release_button(&release)),
@@ -896,7 +896,7 @@ impl WorkToolbar {
                 )
             }),
             Part::Button(Button {
-                hint: Some(tr("Leaves Work running on the PC.")),
+                hint: Some(tr("Leaves the second desktop running on the PC.")),
                 words_to: step::LEAVE,
                 ..Button::new(
                     Do::Disconnect,
@@ -908,7 +908,7 @@ impl WorkToolbar {
         ];
         if state.can_control {
             leave.push(Part::Button(Button {
-                hint: Some(tr("Ends Work and discards unsaved changes.")),
+                hint: Some(tr("Ends the second desktop and discards unsaved changes.")),
                 tone: Tone::Danger,
                 words_to: step::LEAVE,
                 stays_to: step::END,
@@ -916,7 +916,7 @@ impl WorkToolbar {
                     Do::End,
                     TOOLBAR_END_ID,
                     Mark::Icon(Icon::Power),
-                    tr("End Work"),
+                    tr("End second desktop"),
                 )
             }));
         }
@@ -1057,7 +1057,7 @@ impl WorkToolbar {
                 Do::Restart,
                 TOOLBAR_RESTART_ID,
                 Icon::Refresh,
-                tr("Restart Work"),
+                tr("Restart second desktop"),
             );
         }
         if self.pinned {
@@ -1066,7 +1066,7 @@ impl WorkToolbar {
             plain(Do::Pin, TOOLBAR_PIN_ID, Icon::Lock, tr("Pin"));
         }
         if missing(Do::End) {
-            plain(Do::End, TOOLBAR_END_ID, Icon::Power, tr("End Work"));
+            plain(Do::End, TOOLBAR_END_ID, Icon::Power, tr("End second desktop"));
         }
         entries
     }

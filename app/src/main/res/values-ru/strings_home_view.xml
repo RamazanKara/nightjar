@@ -35,6 +35,6 @@
     <string name="home_view_order_descending">По убыванию</string>
     <string name="home_view_sort_host_order">Порядок на ПК</string>
     <string name="home_games">Игры</string>
-    <string name="home_work">Работа</string>
+    <string name="home_work">Второй рабочий стол</string>
     <string name="home_workspaces">Рабочие пространства</string>
 </resources>
