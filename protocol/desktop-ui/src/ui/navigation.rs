@@ -912,12 +912,15 @@ impl Launcher {
             Screen::Hosts => self.trail.is_empty() && self.root() != Screen::Home,
             _ => false,
         };
-        first && !(self.lets_bar_slide() && self.page_scrolled >= 1.0)
+        first && !(self.lets_bar_slide() && self.page_scrolled >= 1.0) && !self.has_press()
     }
 
     /// On a TV, Back on games that have scrolled brings them back to their top, with the focus on Games in
     /// the bar. The next press leaves the page. True when it took the key.
     fn back_to_top(&mut self) -> bool {
+        if self.back_from_press() {
+            return true;
+        }
         if !self.lets_bar_slide() || self.page_scrolled < 1.0 {
             return false;
         }

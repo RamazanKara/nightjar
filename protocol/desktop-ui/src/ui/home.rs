@@ -7,6 +7,7 @@ use super::stage::{Picture, Sharp};
 use super::*;
 use egui::TextureHandle;
 
+pub(super) mod cover_play;
 mod hero;
 mod shelves;
 pub mod tip;
@@ -252,6 +253,7 @@ impl Launcher {
     ) {
         let to_top = self.chrome_to_top();
         let mut first = true;
+        self.back_to_cover();
         self.docked_stage(ui, view, sources, &data, &mut first, commands);
         self.page_scrolled = stage_scroll(ui, "home", to_top, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -268,6 +270,7 @@ impl Launcher {
             }
             self.home_shelves(ui, view, sources, &data, &mut first, commands);
             self.followed(ui.ctx());
+            self.cover_play(ui, view, sources, commands);
         });
     }
 
@@ -940,7 +943,16 @@ impl Launcher {
         } else {
             cover_dots(ui, &response, image)
         };
-        if response.clicked() {
+        let plays = !list && self.press_plays();
+        if plays {
+            let shown = ui
+                .data(|d| d.get_temp::<Rect>(response.id.with("shown")))
+                .unwrap_or(image);
+            self.drew_cover(ui.ctx(), &item.key, shown);
+            if response.clicked() {
+                self.press_game(ui.ctx(), item, shown);
+            }
+        } else if response.clicked() {
             if !list {
                 stage::selected(ui.ctx(), item.host, item.app, image);
             }
@@ -955,7 +967,8 @@ impl Launcher {
         if let Some(star) = star {
             commands.push(Command::ToggleFavourite(star.clone()));
         }
-        if let Some(anchor) = menu_request(ui, &response, dots.as_ref()) {
+        let does = if plays { en("Play") } else { en("Open") };
+        if let Some(anchor) = menu_request_going(ui, &response, dots.as_ref(), does) {
             let game = GameTarget::Library {
                 app: item.app,
                 favourite: item.star.is_some(),

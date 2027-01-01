@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::Theme;
 
+mod cover_play;
 mod placing;
 mod trial_pages;
 mod walking;
