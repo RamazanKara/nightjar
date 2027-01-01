@@ -144,6 +144,11 @@ pub(super) fn advice(
 /// another network can get the same words there.
 pub(super) fn unreached(host: &mut Host, error: String, own: &[Subnet]) {
     host.away_advice = advice(&host.record, host.info.as_ref(), &error, own);
+    // The local endpoint of an Internet Play tunnel can outlive the tunnel
+    // in the cached reply. Once disconnected, it looks like this PC.
+    if let Some(info) = &mut host.info {
+        info.connected_peer = None;
+    }
     host.reach = Reach::Offline;
     host.error = Some(error);
 }
@@ -282,6 +287,22 @@ mod tests {
         );
         pc.pinned_address = Some("100.101.102.103".into());
         assert_eq!(readiness(&pc, Some(&says(1))), None, "a VPN's address");
+    }
+
+    #[test]
+    fn offline_tunnel_drops_its_cached_loopback_peer() {
+        let mut hosts =
+            super::super::Hosts::without_discovery(vec![paired()], std::sync::Arc::new(|| {}));
+        let host = &mut hosts.list[0];
+        let mut info = ServerInfo::parse(
+            r#"<root status_code="200"><hostname>PC</hostname><uniqueid>uid</uniqueid><PairStatus>1</PairStatus><state>SUNSHINE_SERVER_FREE</state></root>"#,
+            47989,
+        )
+        .unwrap();
+        info.connected_peer = Some("127.0.0.1:47984".parse().unwrap());
+        host.info = Some(info);
+        unreached(host, "offline".into(), &[]);
+        assert_eq!(host.info.as_ref().unwrap().connected_peer, None);
     }
 
     /// The PC is Offline as soon as its own addresses said so, and the row says what still runs.

@@ -2,7 +2,7 @@
 //! shared by `nightjar-desktop-ui` without mDNS discovery, TLS (`ClientIdentity`) or background
 //! networking threads (`nightjar-core`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -36,29 +36,51 @@ pub const COVER_POINTS: [f32; 2] = [420.0, 630.0];
 /// Notes that the cover `texture` is on screen (or needed off it) in this frame, so it is not one
 /// given up for room.
 #[derive(Clone, Default)]
-struct CoversUsed(std::collections::HashSet<egui::TextureId>);
+struct CoversUsed {
+    textures: std::collections::HashSet<egui::TextureId>,
+    card_width: f32,
+}
+
+/// The widest card actually visible in this frame, in points before display scaling.
+pub fn card_shown(ctx: &egui::Context, width: f32) {
+    ctx.data_mut(|d| {
+        let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
+        covers.card_width = covers.card_width.max(width);
+    });
+}
 
 pub fn cover_used(ctx: &egui::Context, texture: &egui::TextureHandle) {
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL)
-            .0
+            .textures
             .insert(texture.id())
     });
 }
 
-/// Stamp visible textures and reuse the set's allocation for the next launcher frame.
-pub fn stamp_covers(ctx: &egui::Context, used: &mut HashMap<egui::TextureId, u64>, frame: u64) {
+/// Stamp visible textures and return the widest visible card in points.
+pub fn stamp_covers(
+    ctx: &egui::Context,
+    used: &mut HashMap<egui::TextureId, u64>,
+    frame: u64,
+) -> f32 {
     ctx.data_mut(|d| {
         let covers = d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL);
-        for id in covers.0.drain() {
+        for id in covers.textures.drain() {
             used.insert(id, frame);
         }
-    });
+        std::mem::take(&mut covers.card_width)
+    })
 }
 
 /// The covers noted as in use since they were last taken, for a test of the pages that note them.
 pub fn covers_noted(ctx: &egui::Context) -> std::collections::HashSet<egui::TextureId> {
-    ctx.data_mut(|d| std::mem::take(&mut d.get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL).0))
+    ctx.data_mut(|d| {
+        std::mem::take(
+            &mut d
+                .get_temp_mut_or_default::<CoversUsed>(egui::Id::NULL)
+                .textures,
+        )
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +162,108 @@ impl Art {
         Arc::make_mut(versions).insert(app, version.to_owned());
         Some(version.to_owned())
     }
+}
+
+/// Small copies of games' wide art for wide cards, apart from the full size, of which only a few are kept.
+#[derive(Clone, Default)]
+pub struct CardArt {
+    pub art: Arc<HashMap<i32, Art>>,
+    /// The artwork version each was asked for.
+    versions: Arc<HashMap<i32, String>>,
+    /// When each whose download failed may be asked for again.
+    retry: Arc<HashMap<i32, Instant>>,
+    /// Those whose last download failed: their covers stay in the cards while they are asked for again.
+    failed: Arc<HashSet<i32>>,
+}
+
+impl CardArt {
+    /// As [`Art::begin`].
+    pub fn begin(&mut self, app: i32, version: &str, retry_ready: bool) -> Option<String> {
+        let (art, versions) = (&mut self.art, &mut self.versions);
+        let retry = &mut self.retry;
+        Art::begin(app, version, art, versions, retry, None, retry_ready)
+    }
+
+    /// Whether `version` is the one asked for last.
+    pub fn awaits(&self, app: i32, version: &str) -> bool {
+        self.versions
+            .get(&app)
+            .is_some_and(|known| known == version)
+    }
+
+    /// The version of a picture that is here, to make it again.
+    pub fn version(&self, app: i32) -> Option<&str> {
+        matches!(self.art.get(&app), Some(Art::Ready(_)))
+            .then(|| self.versions.get(&app).map(String::as_str))?
+    }
+
+    /// What was asked for is here, or there is none. `retry` when a better one may be asked for from then on.
+    pub fn land(&mut self, app: i32, texture: Option<egui::TextureHandle>, retry: Option<Instant>) {
+        let art = texture.map_or(Art::Missing, Art::Ready);
+        Arc::make_mut(&mut self.art).insert(app, art);
+        if self.failed.contains(&app) {
+            Arc::make_mut(&mut self.failed).remove(&app);
+        }
+        match retry {
+            Some(at) => {
+                Arc::make_mut(&mut self.retry).insert(app, at);
+            }
+            None if self.retry.contains_key(&app) => {
+                Arc::make_mut(&mut self.retry).remove(&app);
+            }
+            None => {}
+        }
+    }
+
+    /// The download failed; it may be asked for again from `retry` on.
+    pub fn fail(&mut self, app: i32, version: &str, retry: Instant) {
+        if self.awaits(app, version) && matches!(self.art.get(&app), Some(Art::Loading)) {
+            Arc::make_mut(&mut self.art).insert(app, Art::Missing);
+            Arc::make_mut(&mut self.retry).insert(app, retry);
+            Arc::make_mut(&mut self.failed).insert(app);
+        }
+    }
+
+    /// It is not on this device, and its PC is away.
+    pub fn away(&mut self, app: i32, version: &str) {
+        if self.awaits(app, version) && matches!(self.art.get(&app), Some(Art::Loading)) {
+            Arc::make_mut(&mut self.art).remove(&app);
+        }
+    }
+
+    pub fn forget(&mut self, app: i32) {
+        Arc::make_mut(&mut self.art).remove(&app);
+        Arc::make_mut(&mut self.versions).remove(&app);
+        Arc::make_mut(&mut self.retry).remove(&app);
+        Arc::make_mut(&mut self.failed).remove(&app);
+    }
+
+    /// Reconnect wakes failed requests. A permanent absence stays cached.
+    pub fn retry_now(&mut self, now: Instant) {
+        if !self.retry.is_empty() {
+            Arc::make_mut(&mut self.retry)
+                .values_mut()
+                .for_each(|at| *at = now);
+        }
+    }
+
+    /// Games without any are asked for again.
+    pub fn look_again(&mut self) {
+        Arc::make_mut(&mut self.art).retain(|_, art| !matches!(art, Art::Missing));
+        Arc::make_mut(&mut self.retry).clear();
+    }
+}
+
+/// The part of a picture of `size` pixels that a wide card shows, its middle in 16:9: left, top, width and height.
+pub fn card_part([w, h]: [u32; 2]) -> [u32; 4] {
+    let wide = (h * 16).div_ceil(9).clamp(1, w.max(1));
+    let high = (w * 9).div_ceil(16).clamp(1, h.max(1));
+    [
+        (w.max(wide) - wide) / 2,
+        (h.max(high) - high) / 2,
+        wide,
+        high,
+    ]
 }
 
 /// The time a sleep or PC power token was handed out by the host.
@@ -356,6 +480,7 @@ pub struct Host {
     /// The cover worker can check this PC's disk cache without a network request.
     pub offline_covers: bool,
     pub hero_art: Arc<HashMap<i32, Art>>,
+    pub card_art: CardArt,
     pub art_versions: Arc<HashMap<i32, String>>,
     pub hero_art_versions: Arc<HashMap<i32, String>>,
     pub art_sized: Arc<HashMap<i32, f32>>,
@@ -388,6 +513,7 @@ impl Host {
             art: Arc::new(HashMap::new()),
             offline_covers: false,
             hero_art: Arc::new(HashMap::new()),
+            card_art: CardArt::default(),
             art_versions: Arc::new(HashMap::new()),
             hero_art_versions: Arc::new(HashMap::new()),
             art_sized: Arc::new(HashMap::new()),
@@ -488,28 +614,62 @@ impl Host {
     /// The version of a game's wide art to ask for; None while it is here, on its way or known to be
     /// missing. `offered` when an art service may have it where the PC has none.
     pub fn wide_request(&self, app: i32, offered: bool) -> Option<String> {
+        let version = self.wide_version(app, offered)?;
+        self.wide_wanted(
+            app,
+            version,
+            &self.hero_art,
+            &self.hero_art_versions,
+            &self.hero_art_retry,
+        )
+        .map(str::to_owned)
+    }
+
+    /// The small wide picture to show (None for the cover) and the version to request if visible.
+    /// A removed source invalidates even a ready texture. A dropped one needs a way to load again.
+    pub fn card_picture(&self, app: i32, offered: bool) -> (Option<&Art>, Option<&str>) {
+        let Some(version) = self.wide_version(app, offered) else {
+            return (None, None);
+        };
+        let card = &self.card_art;
+        let request = self.wide_wanted(app, version, &card.art, &card.versions, &card.retry);
+        let picture = match card.art.get(&app) {
+            Some(art @ (Art::Ready(_) | Art::Loading)) if !card.failed.contains(&app) => Some(art),
+            None | Some(Art::Dropped) if request.is_some() && !card.failed.contains(&app) => {
+                Some(&Art::Loading)
+            }
+            _ => None,
+        };
+        (picture, request)
+    }
+
+    fn wide_version(&self, app: i32, offered: bool) -> Option<&str> {
         let game = self
             .library()?
             .games
             .iter()
             .find(|g| g.app_id as i32 == app)?;
-        if game.artwork.hero.is_none() && !offered {
-            return None;
-        }
-        let version = game.artwork.version.as_str();
-        let known = self.hero_art_versions.get(&app);
+        (offered || game.artwork.hero.is_some()).then_some(game.artwork.version.as_str())
+    }
+
+    fn wide_wanted<'a>(
+        &self,
+        app: i32,
+        version: &'a str,
+        art: &HashMap<i32, Art>,
+        versions: &HashMap<i32, String>,
+        retry: &HashMap<i32, Instant>,
+    ) -> Option<&'a str> {
+        let known = versions.get(&app);
         if known.is_some_and(|known| known != version && !version.is_empty()) {
-            return Some(version.to_owned());
+            return Some(version);
         }
-        // Away, one look at the disk is enough: it is asked for again once the PC is back. One given up
-        // for room is on the disk.
-        let looked = known.is_some() && !matches!(self.hero_art.get(&app), Some(Art::Dropped));
-        if Art::held(app, &self.hero_art, &self.hero_art_retry, false)
-            || (self.reach != Reach::Online && looked)
-        {
+        // Away, one look at the disk is enough. An evicted texture can still be on disk.
+        let looked = known.is_some() && !matches!(art.get(&app), Some(Art::Dropped));
+        if Art::held(app, art, retry, false) || (self.reach != Reach::Online && looked) {
             return None;
         }
-        Some(version.to_owned())
+        Some(version)
     }
 
     pub fn begin_hero_art(&mut self, app: i32, version: &str) -> Option<String> {
@@ -1352,5 +1512,17 @@ pub mod tests {
             "newer version replaces earlier version"
         );
         assert_eq!(host.begin_art(7, "v2"), Some("v2".to_owned()));
+    }
+
+    #[test]
+    fn a_card_shows_the_middle_of_a_picture_in_its_own_shape() {
+        use super::card_part;
+        assert_eq!(card_part([1920, 620]), [408, 0, 1103, 620]);
+        assert_eq!(card_part([1600, 900]), [0, 0, 1600, 900]);
+        assert_eq!(card_part([600, 900]), [0, 281, 600, 338]);
+        for size in [[1, 1], [1, 500], [500, 1]] {
+            let [left, top, wide, high] = card_part(size);
+            assert!(left + wide <= size[0] && top + high <= size[1] && wide * high > 0);
+        }
     }
 }

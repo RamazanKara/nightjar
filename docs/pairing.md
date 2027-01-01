@@ -33,7 +33,7 @@ Discovery does not cross guest networks, VLANs or VPNs. Add the PC by its addres
 
 **Still waiting for confirmation?** Leave Nightjar open and use **Check again** on the PC. If Nightjar reports a rejected or expired PIN, cancel the pending attempt and start again on that device. Use only the new digits. If the PC refuses pairing during a stream, wait until that stream ends.
 
-Rubylight lists approved devices in **Devices**. Review the permissions there if a game or action is missing. **Work** needs a separate grant even for the first paired device. [Set up Work](console.md#games-and-work) and choose **Work → Device access → Edit access** on the PC. Pairing and enabling access never start a Work session on their own.
+Rubylight lists approved devices in **Devices**. Review the permissions there if a game or action is missing. **Second desktop** needs a separate grant even for the first paired device. [Set up Second desktop](console.md#games-and-work) and choose **Second desktop → Device access → Edit access** on the PC. Pairing and enabling access never start a second desktop session on their own.
 
 ## From Moonlight
 

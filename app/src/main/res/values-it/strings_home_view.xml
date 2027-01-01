@@ -34,6 +34,6 @@
     <string name="home_view_order_descending">Decrescente</string>
     <string name="home_view_sort_host_order">Ordine host</string>
     <string name="home_games">Giochi</string>
-    <string name="home_work">Lavoro</string>
+    <string name="home_work">Secondo desktop</string>
     <string name="home_workspaces">Aree di lavoro</string>
 </resources>

@@ -484,6 +484,7 @@ final class GameConnection {
         game.audioRenderer = null;
         game.lifecycle.stopSpokenSound();
         game.screenHold.stop();
+        game.darkSecondScreen.dismiss();
         if (game.lowLatencyWifiLock != null && game.lowLatencyWifiLock.isHeld()) game.lowLatencyWifiLock.release();
         if (game.highPerfWifiLock != null && game.highPerfWifiLock.isHeld()) game.highPerfWifiLock.release();
         game.streamMenuAction = null;
@@ -768,6 +769,7 @@ final class GameConnection {
             LimeLog.info("Stream connected");
             game.connecting = false;
             DualScreen.start(game);
+            game.darkSecondScreen.update();
             if (android.os.Build.VERSION.SDK_INT >= 34 && !game.prefConfig.dualScreen &&
                     game.conn.canSendInput() && game.app.getRole() != com.limelight.nvstream.http.NvApp.Role.INPUT_ONLY &&
                     !DualScreen.isSecond(game.getIntent()) && !SplitScreen.isSide(game.getIntent()) &&

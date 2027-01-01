@@ -74,9 +74,14 @@ impl Drop for SdlHidDevice {
 /// Synchronizes enumeration and open calls against main-thread `SDL_QuitSubSystem(SDL_INIT_GAMEPAD)`
 /// via `direct_motion::try_enter_gamepad_subsystem`.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
-pub struct SdlHidBackend;
+#[derive(Default)]
+pub struct SdlHidBackend(std::sync::atomic::AtomicBool);
 
 impl HidBackend for SdlHidBackend {
+    fn filter_host_controllers(&self, local: bool) {
+        self.0.store(local, std::sync::atomic::Ordering::Release);
+    }
+
     fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
         if cfg!(any(target_os = "ios", target_os = "tvos")) {
             return Vec::new();
@@ -109,6 +114,9 @@ impl HidBackend for SdlHidBackend {
             if !head.is_null() {
                 SDL_hid_free_enumeration(head);
             }
+        }
+        if self.0.load(std::sync::atomic::Ordering::Acquire) {
+            found.retain(|d| !crate::gamepad::local_outputs::host_path(&d.path));
         }
         found
     }
@@ -247,7 +255,8 @@ pub(crate) const fn linux_hidiocgfeature(len: usize) -> u32 {
 /// Native Linux `/sys/class/hidraw` + `/dev/hidraw*` backend avoiding off-thread `SDL_hid_*`
 /// (`libusb` `usb_string_cache` heap corruption on SteamOS Desktop Mode, nightjar#251).
 #[cfg(target_os = "linux")]
-pub struct LinuxHidrawBackend;
+#[derive(Default)]
+pub struct LinuxHidrawBackend(std::sync::atomic::AtomicBool);
 
 #[cfg(target_os = "linux")]
 struct LinuxHidrawDevice(libc::c_int);
@@ -353,6 +362,10 @@ impl HidDevice for LinuxHidrawDevice {
 
 #[cfg(target_os = "linux")]
 impl HidBackend for LinuxHidrawBackend {
+    fn filter_host_controllers(&self, local: bool) {
+        self.0.store(local, std::sync::atomic::Ordering::Release);
+    }
+
     fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
         let Ok(entries) = std::fs::read_dir("/sys/class/hidraw") else {
             return Vec::new();
@@ -405,6 +418,9 @@ impl HidBackend for LinuxHidrawBackend {
                 || Some(format!("/dev/{name}")),
                 usb_arbitration::busid_of_path,
             );
+        }
+        if self.0.load(std::sync::atomic::Ordering::Acquire) {
+            found.retain(|d| !crate::gamepad::local_outputs::host_path(&d.path));
         }
         found
     }

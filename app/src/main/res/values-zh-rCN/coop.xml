@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">加入合作</string>
-    <string name="host_menu_coop_note">占用一个空闲玩家位</string>
+    <string name="host_menu_coop_note">最先加入的设备是玩家 1。</string>
     <string name="coop_title">%1$s 上的合作</string>
     <string name="coop_loading">正在向 %1$s 查询合作会话…</string>
     <string name="coop_none">没有正在进行的合作会话。从游戏库启动“&lt;游戏&gt; (Co-op)”，其他设备即可在这里加入。</string>
@@ -25,7 +25,6 @@
         <item quantity="other">%d 个空位</item>
     </plurals>
     <string name="coop_cannot_join">本设备现在无法加入此会话。</string>
-    <string name="coop_return">回到你的位置</string>
     <string name="coop_return_note">玩家 %1$d</string>
     <string name="coop_refresh">重新检查</string>
     <string name="coop_joining">正在加入 %1$s…</string>

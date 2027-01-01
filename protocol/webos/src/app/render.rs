@@ -178,10 +178,12 @@ impl<'a> App<'a> {
     fn evict_covers(&mut self) {
         let mut covers = Vec::new();
         for (at, host) in self.model.list.iter().enumerate() {
-            for (&app, art) in host.art.iter() {
+            let own = host.art.iter().map(|art| (false, art));
+            let cards = host.card_art.art.iter().map(|art| (true, art));
+            for (card, (&app, art)) in own.chain(cards) {
                 if let Art::Ready(texture) = art {
                     let used = self.art_used.get(&texture.id()).copied().unwrap_or(0);
-                    covers.push((used, at, app, texture.id()));
+                    covers.push((used, at, app, texture.id(), card));
                 }
             }
         }
@@ -194,8 +196,11 @@ impl<'a> App<'a> {
                 }
             }
         }
-        let live_art: std::collections::HashSet<egui::TextureId> =
-            covers.iter().chain(&wide).map(|c| c.3).collect();
+        let live_art: std::collections::HashSet<egui::TextureId> = covers
+            .iter()
+            .map(|c| c.3)
+            .chain(wide.iter().map(|c| c.3))
+            .collect();
         self.art_used.retain(|id, _| live_art.contains(id));
         if wide.len() > MAX_WIDE_TEXTURES {
             wide.sort_unstable_by_key(|&(used, at, app, _)| (used, at, app));
@@ -210,21 +215,27 @@ impl<'a> App<'a> {
             }
         }
         if covers.len() > MAX_COVER_TEXTURES {
-            covers.sort_unstable_by_key(|&(used, at, app, _)| (used, at, app));
+            covers.sort_unstable_by_key(|&(used, at, app, ..)| (used, at, app));
             let mut count = covers.len();
-            for (used, at, app, texture) in covers {
+            for (used, at, app, texture, card) in covers {
                 if count <= MAX_COVER_TEXTURES || used >= self.art_frame {
                     break;
                 }
                 let host = &mut self.model.list[at];
-                Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
+                let art = if card {
+                    &mut host.card_art.art
+                } else {
+                    &mut host.art
+                };
+                Arc::make_mut(art).insert(app, Art::Dropped);
                 self.art_used.remove(&texture);
                 count -= 1;
             }
         }
         let mut live = std::collections::HashSet::new();
         for host in &self.model.list {
-            for art in host.art.values().chain(host.hero_art.values()) {
+            let wide = host.hero_art.values().chain(host.card_art.art.values());
+            for art in host.art.values().chain(wide) {
                 if let Art::Ready(texture) = art {
                     live.insert(texture.id());
                 }
@@ -309,14 +320,18 @@ impl WaitSchedule {
                 if let Some(next) = self.mouse_tick_in {
                     // SDL waits whole milliseconds. Rounding 3.99 down to 3 would wake
                     // twice per tick, first too early to send any input.
-                    cap(Duration::from_millis(next.as_nanos().div_ceil(1_000_000) as u64));
+                    cap(Duration::from_millis(
+                        next.as_nanos().div_ceil(1_000_000) as u64
+                    ));
                 }
                 if self.guide_check_until.is_some_and(|until| now < until) {
                     cap(Duration::from_millis(20));
                 }
             }
             if let Some(next) = self.clock_probe_in {
-                cap(Duration::from_millis(next.as_nanos().div_ceil(1_000_000) as u64));
+                cap(Duration::from_millis(
+                    next.as_nanos().div_ceil(1_000_000) as u64
+                ));
             }
             if self.overlay_sampling {
                 match self.overlay_sample_at {
@@ -381,7 +396,8 @@ pub(super) fn trim_stream_art(
                 *art = Art::Dropped;
             }
         }
-        for art in Arc::make_mut(&mut host.hero_art).values_mut() {
+        let wide = Arc::make_mut(&mut host.hero_art).values_mut();
+        for art in wide.chain(Arc::make_mut(&mut host.card_art.art).values_mut()) {
             if matches!(art, Art::Ready(_) | Art::Loading) {
                 *art = Art::Dropped;
             }
@@ -417,6 +433,8 @@ mod art_tests {
             Arc::make_mut(&mut host.art).insert(1, texture());
             host.begin_hero_art(1, "wide");
             Arc::make_mut(&mut host.hero_art).insert(1, texture());
+            host.card_art.begin(1, "card", false);
+            Arc::make_mut(&mut host.card_art.art).insert(1, texture());
             host.begin_art(2, "pending");
         }
         let Art::Ready(other) = &model.list[1].art[&1] else {
@@ -434,6 +452,7 @@ mod art_tests {
         for host in &mut model.list {
             assert_eq!(host.begin_art(2, "").as_deref(), Some("pending"));
             assert_eq!(host.begin_hero_art(1, "").as_deref(), Some("wide"));
+            assert_eq!(host.card_art.begin(1, "", false).as_deref(), Some("card"));
         }
     }
 }

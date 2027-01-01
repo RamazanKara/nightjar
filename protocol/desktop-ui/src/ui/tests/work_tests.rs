@@ -454,7 +454,7 @@ fn focused_id(f: &Frames) -> Option<Id> {
 #[test]
 fn work_destination_preserves_truthful_placeholder_when_host_work_control_is_none() {
     let mut f = work_frames(None);
-    assert!(shows(&f, "No active Work session"));
+    assert!(shows(&f, "No active second desktop session"));
     assert!(shows(&f, "Check again"));
     assert!(shows(&f, "Games"));
     assert!(shows(&f, "Go to PCs"));
@@ -469,11 +469,11 @@ fn work_summarizes_the_live_ticket_and_hides_connection_details_until_requested(
     work.local_role = WorkRole::Viewer;
     let detail = "Work TLS 1.3 connection failed";
     work.status_notice = Some(format!(
-        "Nightjar couldn’t connect securely to Work.\n\n{detail}"
+        "Nightjar couldn’t connect securely to the second desktop.\n\n{detail}"
     ));
     let generation = work.generation;
     let mut f = work_frames(Some(work));
-    assert!(says(&f, "Nightjar couldn’t connect securely to Work."));
+    assert!(says(&f, "Nightjar couldn’t connect securely to the second desktop."));
     assert!(!says(&f, detail));
     assert!(shows(&f, "Your device") && shows(&f, "View") && !shows(&f, "Full access"));
     let id = Id::unique(("work-error-details", f.hosts.list[0].id, generation, detail));
@@ -690,7 +690,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
 
     // Restoring the Work tab must NEVER auto-start a stream.
     assert!(f.l.take_work_intents().is_empty());
-    assert!(shows(&f, "Ready to start Work"));
+    assert!(shows(&f, "Ready to start the second desktop"));
     assert!(shows(&f, "Windows 11 Pro · Native child session · AMD AMF"));
     // Nothing runs, so there is nothing its sections could show.
     assert!(!shows(&f, "Applications") && !shows(&f, "Performance"));
@@ -714,7 +714,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
         }]
     );
 
-    // Idle verified host hides the "Work displays" check row even if a stale
+    // Idle verified host hides the "Second desktop displays" check row even if a stale
     // display entry was present, while keeping Start enabled.
     let w = f.hosts.list[0].native.work.as_mut().unwrap();
     w.readiness.checks.clear();
@@ -723,7 +723,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     assert!(shows(&f, "Verified by host"));
     assert!(shows(&f, "Session isolation"));
     assert!(!shows(&f, "0 virtual displays"));
-    assert!(!shows(&f, "Work displays"));
+    assert!(!shows(&f, "Second desktop displays"));
 
     // Legacy 8.0.0 idle/ended/detached hosts that report ready=false must still keep Start
     // and Resume enabled (matching Android parity) without showing a contradictory Console
@@ -733,11 +733,11 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     w.readiness.isolation_verified = false;
     w.phase = WorkSessionPhase::Idle;
     f.settle();
-    assert!(shows(&f, "Ready to start Work"));
+    assert!(shows(&f, "Ready to start the second desktop"));
     assert!(shows(&f, "Verification required on PC") && !shows(&f, "Verified by host"));
     assert!(!shows(
         &f,
-        "Next step: Open Work on the PC to check this device’s access and the safety checks."
+        "Next step: Open Second desktop on the PC to check this device’s access and the safety checks."
     ));
     assert_eq!(
         click_id(&mut f, Id::unique(ACTION_START_ID)),
@@ -749,8 +749,8 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     );
     f.hosts.list[0].native.work.as_mut().unwrap().phase = WorkSessionPhase::Ended;
     f.settle();
-    assert!(shows(&f, "Work ended · Ready to start again"));
-    assert!(!shows(&f, "Work displays"));
+    assert!(shows(&f, "Second desktop ended · Ready to start again"));
+    assert!(!shows(&f, "Second desktop displays"));
     assert_eq!(
         click_id(&mut f, Id::unique(ACTION_START_ID)),
         vec![HostWorkIntent {
@@ -777,7 +777,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     f.settle();
     assert!(shows(
         &f,
-        "Next step: Open Work on the PC to check this device’s access and the safety checks."
+        "Next step: Open Second desktop on the PC to check this device’s access and the safety checks."
     ));
     assert!(f.ctx.read_response(Id::unique(ACTION_START_ID)).is_none());
     assert!(f.ctx.read_response(Id::unique(ACTION_RESUME_ID)).is_none());
@@ -806,7 +806,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     f.settle();
     assert!(shows(
         &f,
-        "Waiting for a device with Control access to resume Work."
+        "Waiting for a device with Control access to resume the second desktop."
     ));
     assert!(f.ctx.read_response(Id::unique(ACTION_RESUME_ID)).is_none());
     assert!(f.ctx.read_response(Id::unique(ACTION_WATCH_ID)).is_none());
@@ -828,7 +828,7 @@ fn work_overview_renders_readiness_never_autostarts_and_emits_lifecycle_intents(
     f.settle();
     assert!(shows(
         &f,
-        "Next step: Open Work on the PC to check this device’s access and the safety checks."
+        "Next step: Open Second desktop on the PC to check this device’s access and the safety checks."
     ));
     assert!(
         !f.ctx
@@ -911,7 +911,7 @@ fn restart_and_end_dialogs_focus_cancel_by_default_and_require_explicit_confirma
     ));
     assert!(shows(
         &f,
-        "Restarts the apps in Work and keeps the PC running."
+        "Restarts the apps on the second desktop and keeps the PC running."
     ));
     assert!(shows(&f, "• Code Studio"));
     assert_eq!(focused_id(&f), Some(Id::unique(WORK_DIALOG_CANCEL_ID)));
@@ -943,7 +943,7 @@ fn restart_and_end_dialogs_focus_cancel_by_default_and_require_explicit_confirma
         f.l.work_ui.dialog.active(),
         Some(WorkDialog::EndWorkstation { .. })
     ));
-    assert!(shows(&f, "End Work and lose any unsaved changes?"));
+    assert!(shows(&f, "End the second desktop and lose any unsaved changes?"));
     assert_eq!(focused_id(&f), Some(Id::unique(WORK_DIALOG_CANCEL_ID)));
 
     // Escape closes only the modal and stays on Work page without emitting EndConfirmed.
@@ -1449,7 +1449,7 @@ fn displays_files_and_performance_sub_views_emit_typed_intents_and_enforce_const
     // 3. Performance sub-view
     f.l.work_ui.select_tab(WorkTab::Performance);
     f.settle();
-    assert!(shows(&f, "Work session"));
+    assert!(shows(&f, "Second desktop session"));
     assert!(shows(
         &f,
         "Incompatible · Current decoder does not support exact 4:4:4 lossless output."
@@ -1818,7 +1818,7 @@ fn compact_toolbar_auto_hides_keeps_input_release_reachable_and_confirms_lifecyc
     }
     assert!(
         said.iter()
-            .any(|t| t.contains("Leaves Work running on the PC.")),
+            .any(|t| t.contains("Leaves the second desktop running on the PC.")),
         "{said:?}"
     );
 
@@ -2188,7 +2188,7 @@ fn displays_arrangement_editor_devices_mic_mute_and_files_browser_emit_typed_int
     // 1. Displays (M1): single-panel Decision 1A notice shown, resolution & orientation swap cleanly!
     f.l.work_ui.select_tab(WorkTab::Displays);
     f.settle();
-    assert!(shows(&f, "This PC supports one virtual display in Work."));
+    assert!(shows(&f, "This PC supports one virtual display on the second desktop."));
     choose(&mut f, "2560 × 1440", "3840 × 2160");
     choose(&mut f, "Landscape", "Portrait");
     let apply = click_id(&mut f, Id::unique(APPLY_DISPLAYS_ID));
@@ -2537,7 +2537,7 @@ fn the_toolbar_is_one_line_in_every_language_and_window() {
     }
     state.mic_muted = false;
     let (_, _, drawn) = open_toolbar(&state, Lang::En, vec2(1280.0, 720.0));
-    for words in ["Desktop", "App windows", "Leave", "End Work", "Recording"] {
+    for words in ["Desktop", "App windows", "Leave", "End second desktop", "Recording"] {
         assert!(drawn.iter().any(|t| t == words), "{words}: {drawn:?}");
     }
 }
@@ -2621,7 +2621,7 @@ fn the_work_window_says_when_no_window_is_open_and_when_typing_does_not_arrive()
             inks.clear();
             inks_lost.clear();
             for clipped in &output.shapes {
-                galley_inks(&clipped.shape, "No window open in Work", &mut inks);
+                galley_inks(&clipped.shape, "No window open on the second desktop", &mut inks);
                 galley_inks(&clipped.shape, LOST, &mut inks_lost);
             }
         }

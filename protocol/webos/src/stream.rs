@@ -1688,21 +1688,52 @@ fn stop_on_gate(
     });
 }
 
+struct UnloadGuard<F: FnOnce()>(Option<F>);
+
+impl<F: FnOnce()> Drop for UnloadGuard<F> {
+    fn drop(&mut self) {
+        if let Some(unload) = self.0.take() {
+            unload();
+        }
+    }
+}
+
+fn stop_media_steps(
+    rooted: &mut crate::rooted::Stream,
+    media: &crate::media::MediaShared,
+    stop_session: impl FnOnce(),
+    unload: impl FnOnce(),
+) {
+    rooted.ending();
+    let unload = UnloadGuard(Some(unload));
+    // The ordinary app has nothing to put back and ends as it always did.
+    let defer = cfg!(feature = "root").then(|| media.defer_unload());
+    stop_session();
+    rooted.before_unload();
+    drop(defer);
+    drop(unload);
+    rooted.unloaded();
+}
+
 impl Running {
     /// All exit paths release any accepted correction before stopping control.
-    fn stop_media(mut self) {
-        self.rooted.ending();
-        if self.media.stop_phase_lock() {
-            let _ = self
-                .session
-                .send(nightjar_core::control::ClientMessage::PhaseLockReport(
-                    rubylight_protocol::phase_lock::Report::RELEASE,
-                ));
-        }
-        self.session.stop();
-        self.rooted.before_unload();
-        self.media.unload();
-        self.rooted.unloaded();
+    fn stop_media(self) {
+        let session = self.session;
+        let media = self.media;
+        let mut rooted = self.rooted;
+        stop_media_steps(
+            &mut rooted,
+            &media,
+            || {
+                if media.stop_phase_lock() {
+                    let _ = session.send(nightjar_core::control::ClientMessage::PhaseLockReport(
+                        rubylight_protocol::phase_lock::Report::RELEASE,
+                    ));
+                }
+                session.stop();
+            },
+            || media.unload(),
+        );
     }
 
     pub fn can_quit_game(&self, latest: Option<&ServerInfo>) -> bool {
@@ -2422,5 +2453,312 @@ mod tests {
         assert_eq!(webos_link_hints(&wifi, false), (0, false));
 
         assert_eq!(webos_link_hints(&Network::default(), true), (0, false));
+    }
+
+    #[cfg(feature = "root")]
+    mod rooted_teardown_tests {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+
+        use nightjar_core::sdp::AudioConfiguration;
+        use nightjar_desktop_config::config::Settings;
+        use serde_json::json;
+
+        use super::super::stop_media_steps;
+        use crate::game_mode::fake::{FakeTv, Folder};
+        use crate::media::MediaShared;
+        use crate::rooted::{News, Rooted};
+
+        fn start_rooted(
+            tv: &FakeTv,
+            folder: &Folder,
+            game_mode: bool,
+        ) -> (Rooted, Settings, mpsc::Receiver<News>) {
+            let settings = Settings {
+                webos_root_tune: false,
+                webos_game_mode: game_mode,
+                ..Settings::default()
+            };
+            let (tell, news) = mpsc::channel();
+            let rooted = Rooted::with(
+                Box::new(tv.clone()),
+                &folder.0,
+                &settings,
+                Box::new(move |said| {
+                    let _ = tell.send(said);
+                }),
+            );
+            (rooted, settings, news)
+        }
+
+        fn soon(what: &str, is: impl Fn() -> bool) {
+            let until = Instant::now() + Duration::from_secs(5);
+            while !is() {
+                assert!(Instant::now() < until, "{what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        /// Mirrors real NDL teardown: the first unload drops the TV out of ALLM/HDR back to `sdr`,
+        /// and any subsequent unload for the same load generation is a no-op.
+        fn end_like_ndl(
+            stream: &mut crate::rooted::Stream,
+            tv: &FakeTv,
+            before_decoder_cleanup: impl FnOnce(),
+        ) {
+            let media = MediaShared::new(AudioConfiguration::STEREO, false);
+            let unloaded = AtomicBool::new(false);
+            let do_unload = || {
+                if !unloaded.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    tv.show("sdr");
+                }
+            };
+            stop_media_steps(
+                stream,
+                &media,
+                || {
+                    before_decoder_cleanup();
+                    media.cleanup_unload(do_unload);
+                },
+                do_unload,
+            );
+        }
+
+        #[test]
+        fn leave_restores_sdr_and_hdr_low_latency_picture_modes() {
+            for (hdr, range, original, game) in [
+                (false, "sdrALLM", "filmMaker", "game"),
+                (true, "hdrALLM", "hdrFilmMaker", "hdrGame"),
+            ] {
+                let (folder, tv) = (Folder::new(&format!("leave-{range}")), FakeTv::new());
+                tv.now().modes.insert(range.into(), original.into());
+                let before = tv.all();
+                let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+                assert_eq!(
+                    news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    News::Access(true)
+                );
+                if hdr {
+                    tv.show(range);
+                }
+                let mut stream = rooted.stream(&settings, hdr);
+                if !hdr {
+                    soon("SDR game mode", || tv.now().modes["sdr"] == "game");
+                    tv.show(range);
+                }
+                soon("low-latency game mode", || tv.now().modes[range] == game);
+                rooted.idle();
+
+                // Realistic Homebrew Channel exec latency: `NdlVideo::cleanup` inside
+                // `session.stop()` finishes in milliseconds, long before the TV answers a read.
+                tv.now().takes = Duration::from_millis(30);
+                end_like_ndl(&mut stream, &tv, || {});
+                rooted.idle();
+
+                assert_eq!(
+                    tv.now().modes[range], original,
+                    "Leave must restore {range} before NDL unloads"
+                );
+                assert_eq!(tv.all(), before, "Leave {range}");
+                assert!(!folder.file().exists(), "Leave {range}: no leftover file");
+            }
+        }
+
+        #[test]
+        fn pc_ending_stream_restores_sdr_and_hdr_low_latency_picture_modes() {
+            for (hdr, range, original, game) in [
+                (false, "sdrALLM", "filmMaker", "game"),
+                (true, "hdrALLM", "hdrFilmMaker", "hdrGame"),
+            ] {
+                let (folder, tv) = (Folder::new(&format!("pc-end-{range}")), FakeTv::new());
+                tv.now().modes.insert(range.into(), original.into());
+                let before = tv.all();
+                let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+                assert_eq!(
+                    news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    News::Access(true)
+                );
+                if hdr {
+                    tv.show(range);
+                }
+                let mut stream = rooted.stream(&settings, hdr);
+                if !hdr {
+                    soon("SDR game mode", || tv.now().modes["sdr"] == "game");
+                    tv.show(range);
+                }
+                soon("low-latency game mode", || tv.now().modes[range] == game);
+                rooted.idle();
+
+                // Reproduce the PC-ended race: `Job::Ending`'s read completes while the TV still
+                // shows `sdrALLM`/`hdrALLM`, then `session.stop()` reaches `NdlVideo::cleanup`
+                // right before the write runs (which caused `Mode { range: "sdrALLM", .. }: Skipped`).
+                let commands_before = tv.now().commands;
+                tv.now().takes = Duration::from_millis(30);
+                end_like_ndl(&mut stream, &tv, || {
+                    soon("restore read completed", || {
+                        tv.now().commands > commands_before
+                    });
+                });
+                rooted.idle();
+
+                assert_eq!(
+                    tv.now().modes[range], original,
+                    "PC end must restore {range} without Skipped"
+                );
+                assert_eq!(tv.all(), before, "PC end {range}");
+                assert!(!folder.file().exists(), "PC end {range}: no leftover file");
+            }
+        }
+
+        #[test]
+        fn next_hdr_stream_repairs_an_old_hdr_allm_leftover() {
+            let (folder, tv) = (Folder::new("repair-hdr-leftover"), FakeTv::new());
+            let before = tv.all();
+            // State left on a TV after an earlier HDR stream failed to restore `hdrALLM`.
+            tv.now().modes.insert("hdrALLM".into(), "hdrGame".into());
+            std::fs::write(
+                folder.file(),
+                json!({
+                    "modes": { "hdrALLM": "hdrFilmMaker" },
+                    "processing": {},
+                    "sound": null,
+                    "agreed": false,
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+            let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+            assert_eq!(
+                news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                News::Access(true)
+            );
+            rooted.idle();
+            assert!(
+                folder.file().exists(),
+                "hdrALLM cannot be repaired while the TV shows sdr"
+            );
+
+            tv.show("hdrALLM");
+            let mut stream = rooted.stream(&settings, true);
+            soon("HDR stream saw hdrALLM", || tv.now().sound == "game");
+            rooted.idle();
+
+            tv.now().takes = Duration::from_millis(30);
+            end_like_ndl(&mut stream, &tv, || {});
+            rooted.idle();
+
+            assert_eq!(tv.now().modes["hdrALLM"], "hdrFilmMaker");
+            assert_eq!(tv.all(), before);
+            assert!(!folder.file().exists());
+
+            // Player's own choice before/during the repairing stream must win over the leftover.
+            let (folder, tv) = (Folder::new("repair-hdr-own-choice"), FakeTv::new());
+            tv.now().modes.insert("hdrALLM".into(), "hdrCinema".into());
+            std::fs::write(
+                folder.file(),
+                json!({
+                    "modes": { "hdrALLM": "hdrFilmMaker" },
+                    "processing": {},
+                    "sound": null,
+                    "agreed": false,
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+            assert_eq!(
+                news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                News::Access(true)
+            );
+            tv.show("hdrALLM");
+            let mut stream = rooted.stream(&settings, true);
+            soon("HDR game mode", || tv.now().modes["hdrALLM"] == "hdrGame");
+            rooted.idle();
+
+            tv.now().takes = Duration::from_millis(30);
+            end_like_ndl(&mut stream, &tv, || {});
+            rooted.idle();
+
+            assert_eq!(
+                tv.now().modes["hdrALLM"], "hdrCinema",
+                "the player's newer choice counts more than an older leftover"
+            );
+            assert!(!folder.file().exists());
+        }
+
+        #[test]
+        fn app_killed_mid_stream_is_repaired_by_the_next_stream_showing_that_range() {
+            for (hdr, range, original, game) in [
+                (false, "sdrALLM", "filmMaker", "game"),
+                (true, "hdrALLM", "hdrFilmMaker", "hdrGame"),
+            ] {
+                let (folder, tv) = (Folder::new(&format!("killed-{range}")), FakeTv::new());
+                tv.now().modes.insert(range.into(), original.into());
+                let before = tv.all();
+
+                {
+                    let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+                    assert_eq!(
+                        news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                        News::Access(true)
+                    );
+                    if hdr {
+                        tv.show(range);
+                    }
+                    let _stream = rooted.stream(&settings, hdr);
+                    if !hdr {
+                        soon("SDR game mode", || tv.now().modes["sdr"] == "game");
+                        tv.show(range);
+                    }
+                    soon("low-latency game mode", || tv.now().modes[range] == game);
+                    rooted.idle();
+                    // Process killed mid-stream: no teardown runs, TV returns to SDR.
+                }
+                tv.restart();
+                assert!(folder.file().exists());
+
+                // Next app start puts back SDR and sound; the low-latency range waits in the file.
+                let (rooted, settings, news) = start_rooted(&tv, &folder, true);
+                assert_eq!(
+                    news.recv_timeout(Duration::from_secs(5)).unwrap(),
+                    News::Access(true)
+                );
+                rooted.idle();
+                assert_eq!(tv.now().modes["sdr"], "cinema");
+                assert_eq!(tv.now().sound, "standard");
+                assert_eq!(tv.now().modes[range], game);
+                assert!(folder.file().exists());
+
+                // The next stream that shows the range puts it back at the end.
+                if hdr {
+                    tv.show(range);
+                }
+                let mut stream = rooted.stream(&settings, hdr);
+                if !hdr {
+                    soon("SDR game mode again", || {
+                        tv.now().modes["sdr"] == "game" && tv.now().sound == "game"
+                    });
+                    let asked_before_allm = tv.now().asked;
+                    tv.show(range);
+                    // Wait for `LOW_LATENCY_CHECKS` to read `sdrALLM` and run `apply()`.
+                    soon("next stream saw sdrALLM", || {
+                        tv.now().asked >= asked_before_allm + 2
+                    });
+                } else {
+                    soon("next stream saw hdrALLM", || tv.now().sound == "game");
+                }
+                rooted.idle();
+
+                tv.now().takes = Duration::from_millis(30);
+                end_like_ndl(&mut stream, &tv, || {});
+                rooted.idle();
+
+                assert_eq!(tv.now().modes[range], original, "killed {range}");
+                assert_eq!(tv.all(), before, "killed {range}");
+                assert!(!folder.file().exists(), "killed {range}");
+            }
+        }
     }
 }

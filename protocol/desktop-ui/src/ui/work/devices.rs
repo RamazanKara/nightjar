@@ -75,7 +75,7 @@ fn show_peripherals(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInt
         }
         if none {
             let line = refusal(work, class).unwrap_or(if class == PeripheralClass::SecurityKey {
-                tr("Only the device in control can use a security key. Work asks for approval when an app needs one. USB forwarding stays separate.")
+                tr("Only the device in control can use a security key. The second desktop asks for approval when an app needs one. USB forwarding stays separate.")
             } else {
                 tr("No devices detected in this class.")
             });
@@ -85,7 +85,7 @@ fn show_peripherals(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInt
     if not_granted {
         rows::note_row(
             ui,
-            tr("On the PC, open Work → Device access and allow this type of device."),
+            tr("On the PC, open Second desktop → Device access and allow this type of device."),
         );
     }
     flush_group_run(ui.ctx());
@@ -206,7 +206,7 @@ fn show_clipboard(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInten
     switch(
         ui,
         CLIPBOARD_READ_ID,
-        tr("Read the Work clipboard on this device"),
+        tr("Read the second desktop clipboard on this device"),
         settings.clipboard_read_enabled,
         work.grants.can_clipboard_read(),
         tr("Requires “Read clipboard” on the PC."),
@@ -216,7 +216,7 @@ fn show_clipboard(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInten
     switch(
         ui,
         CLIPBOARD_WRITE_ID,
-        tr("Send this device’s clipboard to Work"),
+        tr("Send this device’s clipboard to the second desktop"),
         settings.clipboard_write_enabled,
         work.grants.can_clipboard_write(),
         tr("Requires “Write clipboard” on the PC."),
@@ -244,7 +244,7 @@ fn show_clipboard(ui: &mut Ui, work: &WorkHostState, intents: &mut Vec<WorkInten
     switch(
         ui,
         NOTIFICATIONS_ID,
-        tr("Work notifications"),
+        tr("Second desktop notifications"),
         settings.notifications_enabled,
         work.grants.notifications,
         tr("Requires “Forward notifications” on the PC."),

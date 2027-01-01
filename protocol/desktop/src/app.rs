@@ -1407,6 +1407,13 @@ impl App {
     }
 
     fn poll_stream_event(&mut self, event: &SDL_Event) -> bool {
+        if self.pads.consume_output_event(
+            event,
+            self.split.as_ref().map(|s| s.other_controllers()),
+            |event| self.split_release(event),
+        ) {
+            return false;
+        }
         #[cfg(target_os = "macos")]
         if split::suppresses_puck_event(self.split.as_ref(), &self.pads, event) {
             return false;
@@ -1436,6 +1443,13 @@ impl App {
     }
 
     fn poll_launcher_event(&mut self, event: &SDL_Event) -> bool {
+        if self.pads.consume_output_event(
+            event,
+            self.split.as_ref().map(|s| s.other_controllers()),
+            |_| {},
+        ) {
+            return false;
+        }
         #[cfg(target_os = "macos")]
         if split::suppresses_puck_event(self.split.as_ref(), &self.pads, event) {
             return false;

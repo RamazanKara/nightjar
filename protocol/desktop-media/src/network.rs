@@ -365,6 +365,41 @@ pub enum LinkEvent {
     Changed { metered: bool, after_loss: bool },
 }
 
+/// Use the pinned connection, or just a literal entry before its first reply.
+/// The host's advertised LocalIP can belong to a different LAN entirely.
+pub fn controller_address(address: &str, peer: Option<SocketAddr>) -> Option<SocketAddr> {
+    controller_destination(address, peer, nightjar_core::internet::is_tunnel)
+}
+
+fn controller_destination(
+    address: &str,
+    peer: Option<SocketAddr>,
+    is_tunnel: impl Fn(IpAddr) -> bool,
+) -> Option<SocketAddr> {
+    let entry = nightjar_core::wol::resolve_endpoint_literal(address, 47989);
+    let tunnel = |addr: SocketAddr| {
+        let ip = addr.ip().to_canonical();
+        ip.is_loopback() && is_tunnel(ip)
+    };
+    if entry.is_some_and(tunnel) || peer.is_some_and(tunnel) {
+        return None;
+    }
+    // Preserve the interface of a link-local IPv6 destination all the way
+    // through the launcher's route cache and UDP route lookup.
+    let addr = peer.or(entry)?;
+    Some(match addr.ip().to_canonical() {
+        IpAddr::V4(ip) => (ip, addr.port()).into(),
+        IpAddr::V6(_) => addr,
+    })
+}
+
+pub fn this_pc(addr: SocketAddr) -> bool {
+    let ip = addr.ip();
+    ip.is_loopback()
+        || (!ip.is_unspecified()
+            && local_toward(addr).is_some_and(|local| local.to_canonical() == ip))
+}
+
 /// The local address the system routes traffic for `remote` from. Connecting a UDP socket
 /// sends nothing.
 fn local_toward(remote: SocketAddr) -> Option<IpAddr> {

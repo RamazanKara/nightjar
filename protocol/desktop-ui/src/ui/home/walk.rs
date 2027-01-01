@@ -6,10 +6,16 @@ use crate::ui::chrome::Place;
 
 /// The actual action rows. The title, the strip and the covers can be laid out before
 /// the buttons, in which case egui has their last completed layout.
-pub(in crate::ui) struct HeroActions([Option<bool>; 4]);
+pub(in crate::ui) struct HeroActions([Option<bool>; 5]);
 
 impl HeroActions {
-    const KEYS: [&'static str; 4] = ["hero-play", "hero-profile", "hero-retry", "hero-options"];
+    const KEYS: [&'static str; 5] = [
+        "hero-play",
+        "hero-profile",
+        "hero-retry",
+        "hero-options",
+        "hero-star",
+    ];
 
     pub(in crate::ui) fn read(ctx: &egui::Context) -> Self {
         let rects = Self::KEYS.map(|key| ctx.read_response(Id::unique(key)).map(|r| r.rect));
@@ -59,12 +65,31 @@ pub(in crate::ui) struct Walk {
     pub(super) led: bool,
     /// The game the player left for the stage, by its focus key.
     pub(super) came: Option<String>,
+    /// The cards of Your games as they were drawn last, each with its game.
+    pub(in crate::ui) yours: Vec<(String, String)>,
+    pub(super) stars: usize,
     /// What the focus was sent to in the last frame, by its key: it has the focus, but was not drawn with it yet. It must be in
     /// the next frame too, however far off, and the next arrow counts from there.
     pub(in crate::ui) sent: Option<String>,
+    /// When Up was pressed last, in the time of the context.
+    up: Option<f64>,
+    /// A TV's hidden bar was drawn over the page.
+    pub(in crate::ui) bar: bool,
 }
 
+/// Presses of Up closer than this are one swipe or a held button.
+const ONE_SWIPE: f64 = 0.25;
+
 impl Walk {
+    /// Whether Up is pressed in this frame as part of the swipe or the hold before it.
+    pub(in crate::ui) fn up_goes_on(&mut self, ctx: &egui::Context) -> bool {
+        let (up, now) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.time));
+        up && self
+            .up
+            .replace(now)
+            .is_some_and(|last| now - last < ONE_SWIPE)
+    }
+
     /// The key of what has the focus, also in the frame after it was sent there.
     pub(in crate::ui) fn at<'a>(&'a self, focused: &'a Option<String>) -> Option<&'a str> {
         self.sent.as_deref().or(focused.as_deref())

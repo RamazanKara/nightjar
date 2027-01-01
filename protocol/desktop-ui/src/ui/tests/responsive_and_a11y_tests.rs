@@ -277,6 +277,7 @@ fn a_dropped_cover_waits_for_reload() {
                 "App 1",
                 art,
                 super::covers::Badge::None,
+                false,
                 super::covers::Caption::name(150.0),
                 150.0,
             );

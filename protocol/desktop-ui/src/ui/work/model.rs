@@ -751,7 +751,7 @@ impl WorkResourceProfile {
         match self {
             Self::Balanced => en("Balanced"),
             Self::ProtectLocalGaming => en("Protect local gaming"),
-            Self::WorkstationPriority => en("Prioritize Work"),
+            Self::WorkstationPriority => en("Prioritize second desktop"),
             Self::Custom => en("Custom"),
         }
     }
@@ -762,12 +762,12 @@ impl WorkResourceProfile {
                 en("Automatically protects local gaming under GPU or encoder contention.")
             }
             Self::ProtectLocalGaming => {
-                en("Limits how much processing power Work uses so your game stays smooth.")
+                en("Limits how much processing power the second desktop uses so your game stays smooth.")
             }
             Self::WorkstationPriority => {
-                en("Gives Work priority for faster responses and smoother video.")
+                en("Gives the second desktop priority for faster responses and smoother video.")
             }
-            Self::Custom => en("Set your own limits for Work on the PC."),
+            Self::Custom => en("Set your own limits for the second desktop on the PC."),
         }
     }
 }

@@ -94,16 +94,20 @@ fn each(mut f: impl FnMut(&str, &Look, &Page, Room, Place)) {
                 for (&(name, width, height), alone) in rooms.chain(PANES.iter().map(|r| (r, true)))
                 {
                     let part = if alone { Part::Stage } else { Part::Whole };
-                    let room = Room {
-                        width,
-                        height,
-                        text,
-                        game,
-                        part,
-                        ..Room::default()
-                    };
-                    let at = format!("{} {name} {text} game={game}", look.choice.id);
-                    f(&at, &look, page, room, place(page, look.spacing, &room));
+                    for beside in [false, true] {
+                        let room = Room {
+                            width,
+                            height,
+                            text,
+                            game,
+                            part,
+                            beside,
+                            ..Room::default()
+                        };
+                        let id = &look.choice.id;
+                        let at = format!("{id} {name} {text} game={game} beside={beside}");
+                        f(&at, &look, page, room, place(page, look.spacing, &room));
+                    }
                 }
             }
         }
@@ -255,6 +259,31 @@ fn a_tvs_first_row_stands_whole_under_a_stage_in_the_middle() {
             look.choice.id
         );
     }
+}
+
+/// Only an app that puts buttons on both sides of Play on Home gets the sizes that go with them.
+#[test]
+fn a_stage_in_the_middle_is_as_before_without_buttons_beside_play() {
+    let looks = looks(Form::Phone);
+    let look = looks
+        .iter()
+        .find(|look| look.parts.home.stage == Stage::Center)
+        .unwrap();
+    let home = |width, height, beside| {
+        let room = Room {
+            width,
+            height,
+            beside,
+            ..Room::default()
+        };
+        place(&look.parts.home, look.spacing, &room)
+    };
+    let [phone, window] = [[370.0, 740.0], [1200.0, 720.0]].map(|[w, h]| home(w, h, false));
+    assert!(phone.below && window.below, "{phone:?}, {window:?}");
+    assert_eq!((phone.play, window.cells.columns), (96.0, 5));
+    let [phone, window] = [[370.0, 740.0], [1200.0, 720.0]].map(|[w, h]| home(w, h, true));
+    assert!(!phone.below && !window.below, "{phone:?}, {window:?}");
+    assert_eq!((phone.play, window.cells.columns), (88.0, 4));
 }
 
 #[test]
@@ -570,6 +599,8 @@ fn every_room_has_an_answer() {
                         game,
                         part,
                         tv: form == Form::Tv,
+                        over: if form == Form::Tv { 60.0 } else { 0.0 },
+                        beside: true,
                         ..Room::default()
                     };
                     let p = place(page, look.spacing, &room);

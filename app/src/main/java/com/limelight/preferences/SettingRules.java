@@ -77,7 +77,8 @@ final class SettingRules {
     static final java.util.Set<String> TAGGED_SWITCHES = new java.util.HashSet<>(java.util.Arrays.asList(
             PreferenceConfiguration.THERMAL_PROTECTION_PREF_STRING,
             "checkbox_onscreen_own_player", FRACTIONAL_VSYNC, PHASE_LOCK,
-            PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING, "checkbox_mute_on_focus_loss"));
+            PreferenceConfiguration.HDR_MAX_BRIGHTNESS_PREF_STRING, "checkbox_mute_on_focus_loss",
+            PreferenceConfiguration.DARKEN_SECOND_SCREEN_PREF_STRING));
 
     /**
      * Why a row does nothing with the other settings as they are, or null. A setting that works only in some setups
@@ -124,6 +125,9 @@ final class SettingRules {
             case "checkbox_mute_on_focus_loss":
                 // GameConnection.renderers: muted audio plays nothing to silence.
                 return prefs.getBoolean("checkbox_mute_audio", false) ? unusedWith(context, R.string.title_checkbox_mute_audio) : null;
+            case PreferenceConfiguration.DARKEN_SECOND_SCREEN_PREF_STRING:
+                // Dual screen mode streams to the second panel instead of leaving it unused.
+                return prefs.getBoolean("checkbox_dual_screen", false) ? unusedWith(context, R.string.title_checkbox_dual_screen) : null;
             case PreferenceConfiguration.AUDIO_PASSTHROUGH_FORMAT_PREF_STRING:
                 // NvConnectionAudio.passthrough: muted audio asks for nothing to pass through.
                 return prefs.getBoolean("checkbox_mute_audio", false) && !FoldedChoice.AUDIO_PASSTHROUGH.isOff(prefs)

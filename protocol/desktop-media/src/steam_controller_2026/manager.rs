@@ -68,9 +68,9 @@ pub struct Sc26Manager {
 impl Default for Sc26Manager {
     fn default() -> Self {
         #[cfg(target_os = "linux")]
-        let backend: Arc<dyn HidBackend> = Arc::new(LinuxHidrawBackend);
+        let backend: Arc<dyn HidBackend> = Arc::new(LinuxHidrawBackend::default());
         #[cfg(not(target_os = "linux"))]
-        let backend: Arc<dyn HidBackend> = Arc::new(SdlHidBackend);
+        let backend: Arc<dyn HidBackend> = Arc::new(SdlHidBackend::default());
         Self::with_worker_backend(backend)
     }
 }
@@ -82,6 +82,14 @@ impl Drop for Sc26Manager {
 }
 
 impl Sc26Manager {
+    pub(crate) fn filter_host_controllers(&mut self, local: bool) {
+        let backend = match &self.driver {
+            Sc26Driver::Sync(backend) | Sc26Driver::Async { backend, .. } => backend,
+        };
+        backend.filter_host_controllers(local);
+        self.last_scan = None;
+    }
+
     /// Creates a synchronous `Sc26Manager` backed by `backend` (used by deterministic unit tests).
     pub fn with_backend(backend: Arc<dyn HidBackend>) -> Self {
         Self {

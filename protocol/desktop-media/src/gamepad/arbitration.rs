@@ -762,6 +762,8 @@ impl Gamepads {
         }
         self.bt_audio_failed.clear();
         self.opened_at.clear();
+        self.local_outputs.clear();
+        self.output_checks = Default::default();
         self.sdl_suspended = true;
     }
 
@@ -948,6 +950,7 @@ impl Gamepads {
         let direct_allowed = primary.sc26_direct_allowed();
         let enumerated: Vec<(SDL_JoystickID, u16, u16, Option<String>)> = ids
             .into_iter()
+            .filter(|&id| !(primary.skip_output(id) && other.skip_output(id)))
             .filter_map(|id| {
                 // SAFETY: read-only SDL query by live joystick instance id.
                 let (vid, pid) = unsafe {
@@ -1118,6 +1121,7 @@ impl Gamepads {
         let direct_allowed = self.sc26_direct_allowed();
         let enumerated: Vec<(SDL_JoystickID, u16, u16, Option<String>)> = ids
             .into_iter()
+            .filter(|&id| !self.skip_output(id))
             .filter_map(|id| {
                 // SAFETY: read-only SDL query by live joystick instance id.
                 let (vid, pid) = unsafe {

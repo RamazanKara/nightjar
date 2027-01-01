@@ -223,6 +223,7 @@ pub(super) fn linux_hidraw_permission_notice(path: &str) -> String {
 /// Abstract HID enumeration and open backend.
 pub trait HidBackend: Send + Sync + 'static {
     fn enumerate_sc26(&self) -> Vec<HidDeviceInfo>;
+    fn filter_host_controllers(&self, _local: bool) {}
     fn open(&self, path: &str) -> Result<Box<dyn HidDevice>, String>;
 
     /// Whether this backend runs on a platform (macOS) where raw HID opens can fail due to

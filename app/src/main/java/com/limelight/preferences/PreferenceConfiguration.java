@@ -308,6 +308,7 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     /** During calls: a call in another app leaves the sound and the microphone on. A phone call always pauses them. */
     public boolean keepPlayingDuringCalls;
     public boolean dualScreen;
+    public boolean darkenSecondScreen;
     public String secondScreenResolution = SECOND_SCREEN_NATIVE;
     public boolean audioPassthrough;
     /** One Dolby codec bit, or zero for Automatic. */

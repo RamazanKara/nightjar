@@ -394,6 +394,10 @@ impl Hosts {
             Arc::make_mut(&mut host.art_versions).clear();
             Arc::make_mut(&mut host.art_sized).clear();
             Arc::make_mut(&mut host.art_retry).clear();
+            host.card_art = Default::default();
+            host.hero_art = Default::default();
+            host.hero_art_versions = Default::default();
+            host.hero_art_retry = Default::default();
             host.native = Native::default();
             host.reset_hub_state();
             host.set_classic_apps(None);

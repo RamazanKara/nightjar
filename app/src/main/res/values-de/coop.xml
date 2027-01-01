@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Koop beitreten</string>
-    <string name="host_menu_coop_note">Einen freien Spielerplatz nehmen</string>
+    <string name="host_menu_coop_note">Wer zuerst beitritt, ist Spieler 1.</string>
     <string name="coop_title">Koop auf %1$s</string>
     <string name="coop_loading">%1$s wird nach Koop-Sitzungen gefragt…</string>
     <string name="coop_none">Keine Koop-Sitzung läuft. Starte in der Bibliothek „&lt;Spiel&gt; (Co-op)“, dann können andere Geräte hier beitreten.</string>
@@ -26,7 +26,6 @@
         <item quantity="other">%d Plätze frei</item>
     </plurals>
     <string name="coop_cannot_join">Dieses Gerät kann dieser Sitzung gerade nicht beitreten.</string>
-    <string name="coop_return">Zurück auf deinen Platz</string>
     <string name="coop_return_note">Spieler %1$d</string>
     <string name="coop_refresh">Erneut prüfen</string>
     <string name="coop_joining">Beitritt zu %1$s…</string>

@@ -34,7 +34,7 @@ pub(in crate::ui) struct Sharp {
 
 /// Where the part of wide art stands that matters most, as shares of it.
 const FOCUS_WIDE: Vec2 = vec2(0.5, 0.42);
-const FOCUS_UPRIGHT: Vec2 = vec2(0.74, 0.5);
+pub(super) const FOCUS_UPRIGHT: Vec2 = vec2(0.74, 0.5);
 /// The least of a wide window the sharp art takes, and how much of its own width its start edge fades in
 /// over.
 const ART_SHARE: f32 = 0.8;

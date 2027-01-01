@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="host_menu_coop">Co-op’a katıl</string>
-    <string name="host_menu_coop_note">Boş bir oyuncu yeri al</string>
+    <string name="host_menu_coop_note">İlk katılan cihaz 1. oyuncu olur.</string>
     <string name="coop_title">%1$s üzerinde co-op</string>
     <string name="coop_loading">%1$s cihazından co-op oturumları isteniyor…</string>
     <string name="coop_none">Çalışan co-op oturumu yok. Kitaplıktan “&lt;oyun&gt; (Co-op)” başlatın, diğer cihazlar buradan katılabilir.</string>
@@ -26,7 +26,6 @@
         <item quantity="other">%d boş yer</item>
     </plurals>
     <string name="coop_cannot_join">Bu cihaz şu anda bu oturuma katılamaz.</string>
-    <string name="coop_return">Yerine dön</string>
     <string name="coop_return_note">Oyuncu %1$d</string>
     <string name="coop_refresh">Yeniden denetle</string>
     <string name="coop_joining">%1$s oturumuna katılınıyor…</string>

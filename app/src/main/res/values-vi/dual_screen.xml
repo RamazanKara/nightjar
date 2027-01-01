@@ -6,4 +6,7 @@
     <string name="summary_resolution_screen2">Độ phân giải video gửi tới màn hình thứ hai.</string>
     <string name="resolution_screen2_native">Kích thước gốc của màn hình thứ hai</string>
     <string name="dual_screen_unavailable">Không thể mở màn hình thứ hai.</string>
+    <string name="title_checkbox_darken_second_screen">Làm tối màn hình thứ hai không dùng</string>
+    <string name="summary_checkbox_darken_second_screen">Chuyển màn hình tích hợp không dùng sang màu đen khi phát trên một màn hình (màn OLED sẽ tối). Chạm vào màn hình đen để hiện lại. Lớp phủ cũng tắt ngay khi tháo màn hình, chuyển ứng dụng ra nền hoặc kết thúc luồng. Không dùng trong chế độ hai màn hình.</string>
+    <string name="dark_second_screen_restore">Chạm để hiện lại màn hình này</string>
 </resources>

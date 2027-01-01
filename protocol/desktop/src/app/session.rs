@@ -403,6 +403,7 @@ impl App {
             && streaming.facts.role != nightjar_core::http::AppRole::RemoteMonitor
         {
             self.pads.set_limit(streaming.facts.controller_limit);
+            self.pads.check_host_controllers();
             self.pads.prepare_sc26_announce();
             streaming.session.input(|q| self.pads.announce_all(q));
         }

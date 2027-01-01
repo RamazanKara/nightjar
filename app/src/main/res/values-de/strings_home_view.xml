@@ -33,6 +33,6 @@
     <string name="home_view_order_descending">Absteigend</string>
     <string name="home_view_sort_host_order">Host-Reihenfolge</string>
     <string name="home_games">Spiele</string>
-    <string name="home_work">Arbeit</string>
+    <string name="home_work">Zweiter Desktop</string>
     <string name="home_workspaces">Arbeitsbereiche</string>
 </resources>

@@ -424,6 +424,27 @@ fn controller_input_goes_to_the_lent_controllers_and_devices_stay_on_the_main_lo
 }
 
 #[test]
+fn local_outputs_release_the_direct_path_for_the_next_physical_pad() {
+    let shared = test_shared(true);
+    let mut pads = Gamepads::default();
+    pads.filter_host_controllers(true);
+    let output = SDL_JoystickID(81);
+    pads.remember_output(output);
+    for kind in [SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_AXIS_MOTION] {
+        let mut queued = event(kind);
+        queued.gdevice.which = output;
+        assert_eq!(through(&shared, &mut queued), QUEUED_PAD);
+        let held = || (0, shared.queued_pads.load(Ordering::Acquire));
+        assert!(!direct_pad(Some(PRESENTING), held()));
+        assert!(pads.consume_output_event(&queued, None, |e| shared.dispatched(e)));
+        assert!(direct_pad(Some(PRESENTING), held()));
+    }
+    let mut real = event(SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+    real.gdevice.which = SDL_JoystickID(82);
+    assert!(!pads.consume_output_event(&real, None, |_| panic!("physical pad")));
+}
+
+#[test]
 fn removing_one_pad_during_a_move_does_not_queue_the_other_pads_input() {
     let shared = test_shared(true);
     lock(&shared.frozen).pads = Some(Lent(Gamepads::default()));

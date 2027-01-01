@@ -566,7 +566,7 @@ final class GameDetailView {
         if (m.source != null && !TextUtils.isEmpty(m.source.appUuid)) {
             HostStreamSettings.showGame(activity, m.hostUuid, m.hostName, m.source.appUuid, m.appId, m.title, focusKey);
         } else {
-            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, rows.profileStableId(m), m.appId, m.title, focusKey);
+            HostStreamSettings.showLibraryGame(activity, m.hostUuid, m.hostName, rows.settingsStableId(m), m.appId, m.title, focusKey);
         }
     }
 

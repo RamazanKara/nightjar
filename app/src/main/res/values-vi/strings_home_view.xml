@@ -32,6 +32,6 @@
     <string name="home_view_order_descending">Giảm dần</string>
     <string name="home_view_sort_host_order">Thứ tự trên PC</string>
     <string name="home_games">Trò chơi</string>
-    <string name="home_work">Làm việc</string>
+    <string name="home_work">Màn hình nền thứ hai</string>
     <string name="home_workspaces">Không gian làm việc</string>
 </resources>

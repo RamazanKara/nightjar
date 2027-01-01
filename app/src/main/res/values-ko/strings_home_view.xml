@@ -32,6 +32,6 @@
     <string name="home_view_order_descending">내림차순</string>
     <string name="home_view_sort_host_order">호스트 순서</string>
     <string name="home_games">게임</string>
-    <string name="home_work">업무</string>
+    <string name="home_work">두 번째 데스크톱</string>
     <string name="home_workspaces">작업 공간</string>
 </resources>

@@ -437,6 +437,56 @@ public class GameDetailWakeTest {
         }
     }
 
+    /** A native game whose entry in the PC's app list has no UUID uses the numeric id key, matching AppView. */
+    @Test
+    public void nativeGameWithoutUuidInPcListOpensSettingsWithoutSynthesizedId() throws Exception {
+        for (String store : new String[] {"AppStreamSettings", "StreamProfiles"}) {
+            context.getSharedPreferences(store, Context.MODE_PRIVATE).edit().clear().commit();
+        }
+        com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
+        String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
+        try (java.io.OutputStream out = com.limelight.utils.CacheHelper.openCacheFileForOutput(
+                context.getCacheDir(), "applist", "tower")) {
+            out.write("<root status_code=\"200\"><App><AppTitle>Portal</AppTitle><ID>11</ID></App></root>"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        AppStreamSettings.chooseProfile(context, "tower", "t-portal", 11, "Portal", couch);
+        com.limelight.preferences.HostStreamProfile initial = new com.limelight.preferences.HostStreamProfile();
+        initial.bitrate = 33000;
+        AppStreamSettings.save(context, "tower", "", 11, initial);
+        Page page = new Page("aa:bb:cc:dd:ee:ff");
+        try {
+            page.waitForWakeButton();
+            page.readsDone();
+            assertEquals("", page.screen.listedUuid);
+            assertTrue(page.screen.findViewById(R.id.detail_stream_controls).performClick());
+            assertTrue(page.screen.findViewById(R.id.detail_profile).getContentDescription().toString().contains("Couch"));
+            assertTrue(page.screen.findViewById(R.id.detail_profile).performClick());
+            Intent intent = shadowOf(page.screen).getNextStartedActivity();
+            assertEquals("", intent.getStringExtra("app_stable_id"));
+
+            // Saving from the settings page writes tower/id:11, never tower/uuid:t-portal.
+            com.limelight.preferences.HostStreamProfile edited = new com.limelight.preferences.HostStreamProfile();
+            edited.bitrate = 44000;
+            AppStreamSettings.save(context, "tower", intent.getStringExtra("app_stable_id"), 11, edited);
+            android.content.SharedPreferences prefs = context.getSharedPreferences("AppStreamSettings", Context.MODE_PRIVATE);
+            assertFalse(prefs.contains("tower/uuid:t-portal"));
+            assertEquals("v2;bitrate=44000", prefs.getString("tower/id:11", null));
+            // A subsequent edit from AppView (tower/id:11) stays visible on the Game page.
+            com.limelight.preferences.HostStreamProfile fromAppView = new com.limelight.preferences.HostStreamProfile();
+            fromAppView.bitrate = 55000;
+            AppStreamSettings.save(context, "tower", "", 11, fromAppView);
+            page.screen.render(page.screen.model, page.screen.currentHost());
+            assertTrue(page.screen.findViewById(R.id.detail_profile).getContentDescription().toString().contains("55"));
+        } finally {
+            page.close();
+            com.limelight.utils.CacheHelper.deleteCacheFile(context.getCacheDir(), "applist", "tower");
+            for (String store : new String[] {"AppStreamSettings", "StreamProfiles"}) {
+                context.getSharedPreferences(store, Context.MODE_PRIVATE).edit().clear().commit();
+            }
+        }
+    }
+
     /** The PC names its running game only to the device it belongs to, so for this one its reports stay the same. */
     @Test
     public void quitEndsAnotherDevicesGameOnlyWhileThePcStillRunsIt() throws Exception {
