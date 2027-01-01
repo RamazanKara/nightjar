@@ -1639,3 +1639,42 @@ fn wide_card_survives_a_renderer_reset_on_disk_until_unpaired() {
     hosts.forget_pairing(id);
     assert!(!hosts.list[0].card_art.awaits(7, "v1"));
 }
+
+#[test]
+fn wide_card_and_stage_do_not_start_concurrent_loads_of_the_same_version() {
+    let (store, dir) = art_store("wide-shared");
+    let ctx = egui::Context::default();
+    let (waker, woken) = telling_waker();
+    let mut hosts = Hosts::without_discovery(vec![paired_record("uid")], waker);
+    hosts.set_identity(test_client_identity());
+    let id = hosts.list[0].id;
+    for app in [1, 2] {
+        let path = store.art_path("uid", app, "hero-v1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, png_of([128, 72], [80, 120, 200])).unwrap();
+        let ask = |hosts: &mut Hosts, card| {
+            if card {
+                hosts.request_card_art(id, app, "v1", &store);
+            } else {
+                hosts.request_hero_art(id, app, "v1", &store);
+            }
+        };
+        ask(&mut hosts, app == 1);
+        ask(&mut hosts, app != 1);
+        let pc = &hosts.list[0];
+        assert_ne!(
+            pc.card_art.art.contains_key(&app),
+            pc.hero_art.contains_key(&app)
+        );
+        woken.recv_timeout(Duration::from_secs(10)).unwrap();
+        hosts.drain(&ctx);
+        ask(&mut hosts, app != 1);
+        woken.recv_timeout(Duration::from_secs(10)).unwrap();
+        hosts.drain(&ctx);
+        let pc = &hosts.list[0];
+        assert!(matches!(pc.card_art.art.get(&app), Some(Art::Ready(_))));
+        assert!(matches!(pc.hero_art.get(&app), Some(Art::Ready(_))));
+    }
+    end_pass(&ctx);
+    let _ = std::fs::remove_dir_all(dir);
+}

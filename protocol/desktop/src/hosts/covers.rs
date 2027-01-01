@@ -148,8 +148,24 @@ impl Hosts {
         let Some(identity) = self.identity.clone() else {
             return;
         };
+        let card = matches!(wide, Wide::Card(_));
         let (has_host_hero, library_known, sgd_hero) = match self.get(id) {
             Some(host) => {
+                // Both sizes use the same file. Leave the second request pending in the UI
+                // until the first worker wakes it with the file ready to read.
+                let busy = if card {
+                    matches!(host.hero_art.get(&app), Some(Art::Loading))
+                        && host
+                            .hero_art_versions
+                            .get(&app)
+                            .is_some_and(|v| v == version)
+                } else {
+                    matches!(host.card_art.art.get(&app), Some(Art::Loading))
+                        && host.card_art.awaits(app, version)
+                };
+                if busy {
+                    return;
+                }
                 let library = host.library();
                 let game = library.and_then(|l| l.games.iter().find(|g| g.app_id as i32 == app));
                 let has_host_hero = game.is_some_and(|g| g.artwork.hero.is_some());
@@ -180,7 +196,6 @@ impl Hosts {
         let Some(host) = self.get_mut(id) else {
             return;
         };
-        let card = matches!(wide, Wide::Card(_));
         let begun = if card {
             let online = host.reach == Reach::Online;
             host.card_art.begin(app, version, online)
