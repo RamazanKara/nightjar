@@ -1006,12 +1006,12 @@
     <string name="ws_profile_protect_local_gaming">Lokales Spielen schützen</string>
     <string name="ws_profile_workstation_priority">Priorität von „Arbeit“</string>
     <string name="ws_profile_custom">Benutzerdefiniert</string>
-    <string name="ws_perf_custom_hint">Nur vom PC unterstützte Optionen werden angezeigt.</string>
+    <string name="ws_perf_custom_hint">Auf diesem Gerät für diesen PC gespeichert. Die Grenzen für den Stream änderst du am PC unter Arbeit → Ressourcenaufteilung.</string>
     <string name="ws_perf_cpu_limit">CPU-Limit</string>
     <string name="ws_perf_bandwidth_limit">Bandbreitenlimit</string>
     <string name="ws_perf_framerate_limit">Bildratenlimit</string>
     <string name="ws_perf_gpu_limit">GPU-Limit</string>
-    <string name="ws_perf_apply_custom">Eigene Limits anwenden</string>
+    <string name="ws_perf_apply_custom">Grenzen auf diesem Gerät speichern</string>
     <string name="ws_perf_telemetry_title">Telemetrie der Arbeitsstation</string>
     <string name="ws_perf_telemetry_empty">Für diesen Stream in „Arbeit“ gibt es noch keine Messwerte.</string>
     <string name="ws_perf_telemetry_row">Arbeit · Videorate: %1$s · Bitrate: %2$.1f Mbps · Alter der Messung: %3$d ms</string>
@@ -1157,6 +1157,7 @@
     <string name="ws_refused_not_attached">Dieses Gerät ist nicht mit „Arbeit“ verbunden.</string>
     <string name="ws_refused_end_controller_only">Nur das steuernde Gerät kann sich von „Arbeit“ abmelden oder die Apps neu starten.</string>
     <string name="ws_refused_presentation_controller_only">Nur das steuernde Gerät kann die Freigabe ändern.</string>
+    <string name="ws_refused_approval_cooldown">Die Anfrage wurde am PC abgelehnt. Warte 60 Sekunden, bevor du erneut fragst.</string>
     <string name="ws_refused_no_window_start">„Arbeit“ konnte nicht starten, weil die App kein Fenster geöffnet hat.</string>
     <string name="ws_refused_no_window">„Arbeit“ läuft weiter, hat aber keine sichtbaren Fenster.</string>
     <string name="ws_refused_desktop_unavailable">Dieser PC kann den vollständigen Desktop nicht anzeigen. Prüfe „Arbeit“ in Rubylight auf dem PC.</string>

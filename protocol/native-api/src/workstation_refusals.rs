@@ -2,6 +2,8 @@
 //! one in its user's language. The words stay in the reply: older clients and
 //! codes a client doesn't know show those. A code is never renamed or reused.
 
+pub const APPROVAL_COOLDOWN: &str = "The PC declined. Wait 60 seconds before asking again.";
+
 /// Windows had no sign-in to pass on to Work. Its own window asks for the password, after a press
 /// on the PC's Work page.
 pub const PASSWORD_NEEDED: &str = "Windows needs its password before Work can start. Somebody at the PC has to open Work in the Rubylight console and enter it there.";
@@ -12,6 +14,7 @@ pub const SENTENCES: &[(&str, &str)] = &[
         "not_allowed",
         "This device's Work grant does not allow that action.",
     ),
+    ("approval_cooldown", APPROVAL_COOLDOWN),
     ("confirm_restart", "Restart Work and reopen its apps?"),
     ("confirm_end", "End Work and risk losing unsaved changes?"),
     ("changed", "Work changed on the PC since the last refresh."),

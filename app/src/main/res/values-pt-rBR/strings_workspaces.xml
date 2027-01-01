@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">O Nightjar está tentando recuperar a imagem do Trabalho.</string>
     <string name="ws_no_picture_not_shown">Este dispositivo não consegue mostrar a imagem do Trabalho.</string>
     <string name="ws_no_picture_none_came">O Nightjar aguarda o PC começar a mostrar o Trabalho.</string>
+    <string name="ws_desktop_apps_only">Só os aplicativos aprovados estão disponíveis. No PC, permita toda a área de trabalho em Segunda área de trabalho → Acesso dos dispositivos.</string>
     <string name="ws_typing_lost">Parte do que você digitou ou clicou pode não ter chegado ao PC. Confira antes de continuar.</string>
     <string name="ws_typing_tap">O que você digita não está chegando a esta janela agora. Toque nela para continuar.</string>
 </resources>

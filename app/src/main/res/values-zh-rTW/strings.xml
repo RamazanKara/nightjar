@@ -1004,12 +1004,12 @@
     <string name="ws_profile_protect_local_gaming">保護本機遊戲</string>
     <string name="ws_profile_workstation_priority">「工作」優先順序</string>
     <string name="ws_profile_custom">自訂</string>
-    <string name="ws_perf_custom_hint">只顯示這部電腦支援的選項。</string>
+    <string name="ws_perf_custom_hint">這些設定儲存在本裝置上，僅適用於這部電腦。若要變更串流上限，請在電腦上開啟「工作 → 資源偏好設定」。</string>
     <string name="ws_perf_cpu_limit">CPU 限制</string>
     <string name="ws_perf_bandwidth_limit">頻寬限制</string>
     <string name="ws_perf_framerate_limit">影格率限制</string>
     <string name="ws_perf_gpu_limit">GPU 限制</string>
-    <string name="ws_perf_apply_custom">套用自訂限制</string>
+    <string name="ws_perf_apply_custom">將上限儲存在本裝置上</string>
     <string name="ws_perf_telemetry_title">工作站測量資料</string>
     <string name="ws_perf_telemetry_empty">此「工作」串流尚無測量資料。</string>
     <string name="ws_perf_telemetry_row">工作 · 視訊影格率：%1$s · 位元速率：%2$.1f Mbps · 樣本時間：%3$d ms 前</string>
@@ -1155,6 +1155,7 @@
     <string name="ws_refused_not_attached">這部裝置未連線至「工作」。</string>
     <string name="ws_refused_end_controller_only">只有掌控操作權的裝置才能登出「工作」或重新啟動其中的應用程式。</string>
     <string name="ws_refused_presentation_controller_only">只有掌控操作權的裝置才能變更分享內容。</string>
+    <string name="ws_refused_approval_cooldown">電腦端已拒絕要求。請等待 60 秒後再試。</string>
     <string name="ws_refused_no_window_start">應用程式未開啟視窗，因此「工作」無法啟動。</string>
     <string name="ws_refused_no_window">「工作」仍在執行，但沒有可顯示的視窗。</string>
     <string name="ws_refused_desktop_unavailable">這台電腦無法顯示完整桌面。請檢查電腦上 Rubylight 的「工作」設定。</string>

@@ -1077,12 +1077,12 @@
     <string name="ws_profile_protect_local_gaming">Protect local gaming</string>
     <string name="ws_profile_workstation_priority">Work priority</string>
     <string name="ws_profile_custom">Custom</string>
-    <string name="ws_perf_custom_hint">Only options supported by this PC are shown.</string>
+    <string name="ws_perf_custom_hint">Saved on this device for this PC. To change the stream limits, open Work → Resource preference on the PC.</string>
     <string name="ws_perf_cpu_limit">CPU limit</string>
     <string name="ws_perf_bandwidth_limit">Bandwidth limit</string>
     <string name="ws_perf_framerate_limit">Frame rate limit</string>
     <string name="ws_perf_gpu_limit">GPU limit</string>
-    <string name="ws_perf_apply_custom">Apply custom limits</string>
+    <string name="ws_perf_apply_custom">Save limits on this device</string>
     <string name="ws_perf_telemetry_title">Scoped telemetry</string>
     <string name="ws_perf_telemetry_empty">No measurements yet for this Work stream.</string>
     <string name="ws_perf_telemetry_row">Work · Video rate: %1$s · Bitrate: %2$.1f Mbps · Sample age: %3$d ms</string>
@@ -1229,6 +1229,7 @@
     <string name="ws_refused_not_attached">This device isn’t connected to Work.</string>
     <string name="ws_refused_end_controller_only">Only the device in control can sign out of Work or restart its apps.</string>
     <string name="ws_refused_presentation_controller_only">Only the device in control can change what’s shared.</string>
+    <string name="ws_refused_approval_cooldown">The PC declined. Wait 60 seconds before asking again.</string>
     <string name="ws_refused_no_window_start">Work couldn’t start because the app didn’t open a window.</string>
     <string name="ws_refused_no_window">Work is still running without any windows to show.</string>
     <string name="ws_refused_desktop_unavailable">This PC can’t show the full desktop. Check Work in Rubylight on the PC.</string>

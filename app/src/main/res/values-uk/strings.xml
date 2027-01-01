@@ -1010,12 +1010,12 @@
     <string name="ws_profile_protect_local_gaming">Захищати локальні ігри</string>
     <string name="ws_profile_workstation_priority">Пріоритет режиму «Робота»</string>
     <string name="ws_profile_custom">Власний</string>
-    <string name="ws_perf_custom_hint">Показано лише параметри, які підтримує цей ПК.</string>
+    <string name="ws_perf_custom_hint">Налаштування для цього ПК зберігаються на пристрої. Щоб змінити обмеження трансляції, відкрийте на ПК розділ «Робота → Розподіл ресурсів».</string>
     <string name="ws_perf_cpu_limit">Обмеження CPU</string>
     <string name="ws_perf_bandwidth_limit">Обмеження пропускної здатності</string>
     <string name="ws_perf_framerate_limit">Обмеження частоти кадрів</string>
     <string name="ws_perf_gpu_limit">Ліміт ГП</string>
-    <string name="ws_perf_apply_custom">Застосувати власні обмеження</string>
+    <string name="ws_perf_apply_custom">Зберегти обмеження на пристрої</string>
     <string name="ws_perf_telemetry_title">Телеметрія цієї станції</string>
     <string name="ws_perf_telemetry_empty">Для цієї трансляції в режимі «Робота» ще немає вимірювань.</string>
     <string name="ws_perf_telemetry_row">Робота · Частота відео: %1$s · Бітрейт: %2$.1f Mbps · Вік вибірки: %3$d ms</string>
@@ -1161,6 +1161,7 @@
     <string name="ws_refused_not_attached">Цей пристрій не підключено до режиму «Робота».</string>
     <string name="ws_refused_end_controller_only">Лише пристрій, що керує сеансом, може завершити сеанс «Робота» або перезапустити програми.</string>
     <string name="ws_refused_presentation_controller_only">Лише пристрій, що керує сеансом, може змінювати вміст трансляції.</string>
+    <string name="ws_refused_approval_cooldown">Запит відхилено на ПК. Зачекайте 60 секунд, перш ніж надіслати його знову.</string>
     <string name="ws_refused_no_window_start">Режим «Робота» не запустився, бо програма не відкрила вікно.</string>
     <string name="ws_refused_no_window">Режим «Робота» працює далі, але немає вікон для показу.</string>
     <string name="ws_refused_desktop_unavailable">На цьому ПК не можна показати весь робочий стіл. Перевірте розділ «Робота» в Rubylight на ПК.</string>

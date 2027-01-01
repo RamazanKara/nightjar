@@ -1010,12 +1010,12 @@
     <string name="ws_profile_protect_local_gaming">Защищать локальные игры</string>
     <string name="ws_profile_workstation_priority">Приоритет режима «Работа»</string>
     <string name="ws_profile_custom">Свой</string>
-    <string name="ws_perf_custom_hint">Показаны только те параметры, которые поддерживает этот ПК.</string>
+    <string name="ws_perf_custom_hint">Настройки для этого ПК сохраняются на устройстве. Чтобы изменить ограничения трансляции, откройте на ПК раздел «Работа → Распределение ресурсов».</string>
     <string name="ws_perf_cpu_limit">Лимит CPU</string>
     <string name="ws_perf_bandwidth_limit">Лимит пропускной способности</string>
     <string name="ws_perf_framerate_limit">Лимит частоты кадров</string>
     <string name="ws_perf_gpu_limit">Лимит GPU</string>
-    <string name="ws_perf_apply_custom">Применить свои лимиты</string>
+    <string name="ws_perf_apply_custom">Сохранить ограничения на устройстве</string>
     <string name="ws_perf_telemetry_title">Телеметрия рабочей станции</string>
     <string name="ws_perf_telemetry_empty">Для этой трансляции в режиме «Работа» пока нет измерений.</string>
     <string name="ws_perf_telemetry_row">Работа · Частота видео: %1$s · Битрейт: %2$.1f Mbps · Возраст замера: %3$d мс</string>
@@ -1161,6 +1161,7 @@
     <string name="ws_refused_not_attached">Это устройство не подключено к режиму «Работа».</string>
     <string name="ws_refused_end_controller_only">Только управляющее устройство может выйти из режима «Работа» или перезапустить приложения.</string>
     <string name="ws_refused_presentation_controller_only">Только управляющее устройство может менять то, что видно зрителям.</string>
+    <string name="ws_refused_approval_cooldown">Запрос отклонён на ПК. Подождите 60 секунд, прежде чем отправить его снова.</string>
     <string name="ws_refused_no_window_start">Режим «Работа» не запустился, так как приложение не открыло окно.</string>
     <string name="ws_refused_no_window">Режим «Работа» продолжает работать, но нет окон для показа.</string>
     <string name="ws_refused_desktop_unavailable">На этом ПК нельзя показать весь рабочий стол. Проверьте раздел «Работа» в Rubylight на ПК.</string>

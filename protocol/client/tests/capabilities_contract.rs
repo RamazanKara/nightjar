@@ -159,6 +159,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::GamepadOverride => "gamepad_override",
         Feature::WorkstationWorkspaces => "workstation_workspaces",
         Feature::WorkstationControl => "workstation_control",
+        Feature::WorkstationDesktopInput => "workstation_desktop_input",
         Feature::PairingGuide => "pairing_guide",
         Feature::WifiKeepAwake => "wifi_keep_awake",
         Feature::PrivacyCurtain => "privacy_curtain",

@@ -261,6 +261,35 @@ public class WorkSurfaceHostTest {
         e.recycle();
     }
 
+    @Test public void desktopAtFitScrollsThroughTheSurfaceAndKeepsPinchLocal() {
+        try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            WorkTestBridge bridge = new WorkTestBridge();
+            WorkInputRouter router = new WorkInputRouter(bridge, null);
+            router.setDesktopTouch(() -> true);
+            WorkSurfaceHost host = zoomed(controller.get(), router);
+            host.resetZoom();
+            router.setNotchPixels(100);
+            int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+            fingers(host, MotionEvent.ACTION_DOWN, 300);
+            fingers(host, MotionEvent.ACTION_POINTER_DOWN | second, 300, 500);
+            fingers(host, MotionEvent.ACTION_MOVE, 400, 600);
+            fingers(host, MotionEvent.ACTION_POINTER_UP | second, 400, 600);
+            fingers(host, MotionEvent.ACTION_UP, 400);
+            assertEquals(1, bridge.wheels.size());
+            assertEquals(-120, bridge.lastWheelDx);
+
+            fingers(host, MotionEvent.ACTION_DOWN, 350);
+            fingers(host, MotionEvent.ACTION_POINTER_DOWN | second, 350, 650);
+            fingers(host, MotionEvent.ACTION_MOVE, 200, 800);
+            fingers(host, MotionEvent.ACTION_MOVE, 50, 950);
+            fingers(host, MotionEvent.ACTION_POINTER_UP | second, 50, 950);
+            fingers(host, MotionEvent.ACTION_UP, 50);
+            assertTrue(host.surfaceView().getScaleX() > 1);
+            assertEquals(1, bridge.wheels.size());
+            assertTrue(bridge.pointers.isEmpty());
+        }
+    }
+
     @Test public void parallelFingersPanAnAlreadyZoomedPicture() {
         try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
             WorkTestBridge bridge = new WorkTestBridge();

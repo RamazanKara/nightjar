@@ -1004,12 +1004,12 @@
     <string name="ws_profile_protect_local_gaming">保护本地游戏</string>
     <string name="ws_profile_workstation_priority">“工作”优先级</string>
     <string name="ws_profile_custom">自定义</string>
-    <string name="ws_perf_custom_hint">仅显示此电脑支持的选项。</string>
+    <string name="ws_perf_custom_hint">这些设置保存在本设备上，仅用于这台电脑。要更改串流上限，请在电脑上打开“工作 → 资源偏好”。</string>
     <string name="ws_perf_cpu_limit">CPU 限制</string>
     <string name="ws_perf_bandwidth_limit">带宽限制</string>
     <string name="ws_perf_framerate_limit">帧率限制</string>
     <string name="ws_perf_gpu_limit">GPU 限制</string>
-    <string name="ws_perf_apply_custom">应用自定义限制</string>
+    <string name="ws_perf_apply_custom">将上限保存在本设备上</string>
     <string name="ws_perf_telemetry_title">工作站遥测</string>
     <string name="ws_perf_telemetry_empty">此“工作”串流暂无测量数据。</string>
     <string name="ws_perf_telemetry_row">工作 · 视频帧率：%1$s · 码率：%2$.1f Mbps · 采样时间：%3$d ms 前</string>
@@ -1155,6 +1155,7 @@
     <string name="ws_refused_not_attached">此设备未连接到“工作”。</string>
     <string name="ws_refused_end_controller_only">只有正在控制的设备才能退出“工作”登录或重启其中的应用。</string>
     <string name="ws_refused_presentation_controller_only">只有正在控制的设备才能更改共享内容。</string>
+    <string name="ws_refused_approval_cooldown">电脑端已拒绝请求。请等待 60 秒后再试。</string>
     <string name="ws_refused_no_window_start">应用没有打开窗口，因此“工作”无法启动。</string>
     <string name="ws_refused_no_window">“工作”仍在运行，但没有可显示的窗口。</string>
     <string name="ws_refused_desktop_unavailable">此电脑无法显示完整桌面。请检查电脑上 Rubylight 的“工作”设置。</string>

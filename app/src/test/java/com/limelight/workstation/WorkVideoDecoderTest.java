@@ -32,6 +32,34 @@ import java.util.List;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class)
 public class WorkVideoDecoderTest {
+    @Test
+    public void workRatesCountOnlyTheCurrentMinuteAndKeepUnknownRenderCountsDistinct() {
+        WorkVideoRates rates = new WorkVideoRates(1000);
+        rates.queued = 5400;
+        rates.decoded = 4200;
+        rates.submitted = 3600;
+        assertNull(rates.sample(60999));
+        String first = rates.sample(61000);
+        assertTrue(first.contains("queued=90.0"));
+        assertTrue(first.contains("decoded=70.0"));
+        assertTrue(first.contains("surface=60.0"));
+        assertTrue(first.contains("rendered=unknown"));
+        assertNull(rates.sample(61000));
+        rates.observeRendering = true;
+        rates.rendered.set(4800);
+        String next = rates.sample(141000);
+        assertTrue(next.contains("rendered=60.0"));
+        assertTrue(next.contains("decoded=0.0"));
+    }
+
+    @Test
+    public void highRefreshIsRequestedOnlyForAnActiveHighRateDesktop() {
+        assertEquals(120, WorkSurfaceHost.desktopRate(true, 120));
+        assertEquals(0, WorkSurfaceHost.desktopRate(false, 120));
+        assertEquals(0, WorkSurfaceHost.desktopRate(true, 60));
+        assertEquals(0, WorkSurfaceHost.desktopRate(true, 0));
+    }
+
     private static final class FakeSink implements WorkVideoDecoder.CodecSink {
         String mime;
         int width;
