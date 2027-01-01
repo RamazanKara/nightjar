@@ -179,6 +179,7 @@ const KEYS: KeyRules = KeyRules {
     system_keys: false,
     right_alt_as_meta: false,
     swap_macos_modifiers: false,
+    command_as_ctrl: false,
 };
 const PRESENTING: Rules = Rules {
     keys: Some(KEYS),
@@ -208,7 +209,7 @@ fn keys_clicks_and_controllers_leave_from_the_filter_only_during_the_present() {
     .expect("A while presenting");
     assert_eq!(
         Some(a),
-        key_input(SDL_SCANCODE_A, SDL_KMOD_NONE, false, false, false),
+        key_input(SDL_SCANCODE_A, SDL_KMOD_NONE, false, false, false, false),
         "mapped as the main loop maps it"
     );
     assert!(direct_click(Some(PRESENTING), (0, 0), true, false, false).is_some());
@@ -323,6 +324,7 @@ fn shortcuts_and_keys_without_a_code_stay_on_the_main_loop() {
             system_keys: true,
             right_alt_as_meta: false,
             swap_macos_modifiers: false,
+            command_as_ctrl: false,
         }),
         ..PRESENTING
     };
@@ -331,7 +333,7 @@ fn shortcuts_and_keys_without_a_code_stay_on_the_main_loop() {
         SDL_SCANCODE_VOLUMEDOWN,
         SDL_SCANCODE_VOLUMEUP,
     ] {
-        assert_eq!(key_input(volume, SDL_KMOD_NONE, true, false, false), None);
+        assert_eq!(key_input(volume, SDL_KMOD_NONE, true, false, false, false), None);
         assert_eq!(
             direct_key(Some(with_system_keys), (0, 0), volume, SDL_KMOD_NONE, true),
             None
@@ -983,7 +985,7 @@ fn right_alt_chords_match_on_both_edges_during_present_and_in_the_loop() {
             SDL_SCANCODE_TAB,
             SDL_SCANCODE_SPACE,
         ] {
-            let main = key_input(scan, SDL_KMOD_RALT, system_keys, true, false).unwrap();
+            let main = key_input(scan, SDL_KMOD_RALT, system_keys, true, false, false).unwrap();
             assert_eq!(main.modifiers, modifier::META);
             for down in [true, false] {
                 assert_eq!(
@@ -994,12 +996,47 @@ fn right_alt_chords_match_on_both_edges_during_present_and_in_the_loop() {
         }
         let mixed = SDL_KMOD_RALT | SDL_KMOD_LALT | SDL_KMOD_LCTRL;
         assert_eq!(
-            key_input(SDL_SCANCODE_C, mixed, system_keys, true, false)
+            key_input(SDL_SCANCODE_C, mixed, system_keys, true, false, false)
                 .unwrap()
                 .modifiers,
             modifier::META | modifier::CTRL | modifier::ALT
         );
     }
+}
+
+#[test]
+fn direct_key_maps_macos_command_to_ctrl_while_keeping_raw_stream_hotkeys() {
+    use nightjar_core::input::packets::modifier;
+    let cmd_ctrl = Rules {
+        keys: Some(KeyRules {
+            system_keys: false,
+            right_alt_as_meta: false,
+            swap_macos_modifiers: false,
+            command_as_ctrl: true,
+        }),
+        ..PRESENTING
+    };
+    assert_eq!(
+        direct_key(Some(cmd_ctrl), (0, 0), SDL_SCANCODE_C, SDL_KMOD_LGUI, true),
+        Some(KeyInput {
+            code: 0x43,
+            modifiers: modifier::CTRL,
+            flags: 0,
+        })
+    );
+    assert_eq!(
+        direct_key(Some(cmd_ctrl), (0, 0), SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, false),
+        Some(KeyInput {
+            code: 0xA3,
+            modifiers: modifier::CTRL,
+            flags: 0,
+        })
+    );
+    let raw_chord = SDL_Keymod(SDL_KMOD_LCTRL.0 | SDL_KMOD_LALT.0 | SDL_KMOD_LSHIFT.0);
+    assert_eq!(
+        direct_key(Some(cmd_ctrl), (0, 0), SDL_SCANCODE_TAB, raw_chord, true),
+        None
+    );
 }
 
 #[test]
@@ -1010,6 +1047,7 @@ fn direct_key_swaps_macos_modifiers_while_keeping_raw_stream_hotkeys() {
             system_keys: true,
             right_alt_as_meta: true,
             swap_macos_modifiers: true,
+            command_as_ctrl: false,
         }),
         ..PRESENTING
     };
@@ -1073,6 +1111,7 @@ fn direct_key_swaps_macos_modifiers_while_keeping_raw_stream_hotkeys() {
             system_keys: false,
             right_alt_as_meta: false,
             swap_macos_modifiers: true,
+            command_as_ctrl: false,
         }),
         ..PRESENTING
     };
@@ -1517,6 +1556,7 @@ fn an_alt_release_waits_for_the_main_loop_while_system_keys_stay_here() {
                 system_keys,
                 right_alt_as_meta: false,
                 swap_macos_modifiers: false,
+                command_as_ctrl: false,
             }),
             ..PRESENTING
         })
@@ -1544,6 +1584,7 @@ fn keys_wait_behind_an_alt_release_left_to_the_main_loop() {
             system_keys: false,
             right_alt_as_meta: false,
             swap_macos_modifiers: false,
+            command_as_ctrl: false,
         }),
         ..PRESENTING
     });
@@ -1632,7 +1673,7 @@ fn keys_clicks_and_the_pointer_leave_during_the_last_wait_before_a_picture() {
     });
     shared.dispatched(&pad);
     let main_loop = TestInput::new();
-    let code = key_input(SDL_SCANCODE_A, none, false, false, false).expect("A has a code");
+    let code = key_input(SDL_SCANCODE_A, none, false, false, false, false).expect("A has a code");
     main_loop.with_input(|q| {
         let _ = q.send_keyboard(0x8000 | code.code, true, code.modifiers, code.flags);
         let _ = q.send_mouse_position(100, 50, 1920, 1080);
@@ -1808,6 +1849,7 @@ fn remote_test_rules(shared: &Shared<TestInput>, pointer: Option<PointerMap>) {
             system_keys: true,
             right_alt_as_meta: false,
             swap_macos_modifiers: false,
+            command_as_ctrl: false,
         }),
         ..Default::default()
     });

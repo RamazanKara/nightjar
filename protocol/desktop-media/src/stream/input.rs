@@ -96,6 +96,29 @@ pub(crate) fn right_alt_to_meta(
     (key, mods)
 }
 
+/// Maps macOS Command (`LGUI`/`RGUI`) scancodes and held modifier bits to Control
+/// (`LCTRL`/`RCTRL`) so Command+C/V/Z act like Ctrl+C/V/Z on the PC. Physical Control stays
+/// Control and Option stays Option.
+pub(crate) fn command_as_ctrl_key(
+    scancode: SDL_Scancode,
+    held: SDL_Keymod,
+) -> (SDL_Scancode, SDL_Keymod) {
+    let mapped_scancode = match scancode {
+        SDL_SCANCODE_LGUI => SDL_SCANCODE_LCTRL,
+        SDL_SCANCODE_RGUI => SDL_SCANCODE_RCTRL,
+        other => other,
+    };
+    let mask = SDL_KMOD_LGUI.0 | SDL_KMOD_RGUI.0;
+    let mut mods = held.0 & !mask;
+    if held.0 & SDL_KMOD_LGUI.0 != 0 {
+        mods |= SDL_KMOD_LCTRL.0;
+    }
+    if held.0 & SDL_KMOD_RGUI.0 != 0 {
+        mods |= SDL_KMOD_RCTRL.0;
+    }
+    (mapped_scancode, SDL_Keymod(mods))
+}
+
 /// What a key sends to the PC, or None for a key without a Windows code.
 pub(super) fn key_input(
     scancode: SDL_Scancode,
@@ -103,8 +126,11 @@ pub(super) fn key_input(
     system_keys: bool,
     right_alt_as_meta: bool,
     swap_macos_modifiers: bool,
+    command_as_ctrl: bool,
 ) -> Option<KeyInput> {
-    let (scancode, held) = if swap_macos_modifiers {
+    let (scancode, held) = if command_as_ctrl {
+        command_as_ctrl_key(scancode, held)
+    } else if swap_macos_modifiers {
         swap_macos_modifier_key(scancode, held)
     } else {
         (scancode, held)
@@ -115,7 +141,7 @@ pub(super) fn key_input(
     } else {
         SDL_Keymod(held.0 & !SDL_KMOD_GUI.0)
     };
-    let (mapped, held) = if right_alt_as_meta && !swap_macos_modifiers {
+    let (mapped, held) = if right_alt_as_meta && !(swap_macos_modifiers && !command_as_ctrl) {
         right_alt_to_meta(scancode, held)
     } else {
         (scancode, held)
@@ -272,6 +298,12 @@ pub(super) fn scroll_factor(scroll_speed: u32) -> f64 {
 }
 
 impl Streaming {
+    /// Whether macOS Command keys act as Control in this stream.
+    pub(super) fn command_as_ctrl(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self.settings.macos_command_key == crate::config::MacCommandKey::Ctrl
+    }
+
     /// Whether Apple Command↔Alt and Option↔Win modifier swapping is active for this stream.
     pub(super) fn swap_macos_modifiers(&self) -> bool {
         cfg!(any(
@@ -300,6 +332,7 @@ impl Streaming {
                 system_keys: self.system_keys(),
                 right_alt_as_meta: self.settings.right_alt_as_meta,
                 swap_macos_modifiers: self.swap_macos_modifiers(),
+                command_as_ctrl: self.command_as_ctrl(),
             }),
             clicks: if !ours || self.agent_banner_pointer_active {
                 None
@@ -1496,6 +1529,7 @@ impl Streaming {
             return;
         }
         let swap_macos = self.swap_macos_modifiers();
+        let command_as_ctrl = self.command_as_ctrl();
         if k.repeat {
             // The PC repeats a held key itself; SDL's repeated text is that key's too.
             let held = key_input(
@@ -1504,6 +1538,7 @@ impl Streaming {
                 self.system_keys(),
                 self.settings.right_alt_as_meta,
                 swap_macos,
+                command_as_ctrl,
             )
             .is_some_and(|key| self.keys_down.contains(&key.code));
             if k.down && held {
@@ -1524,6 +1559,7 @@ impl Streaming {
                 self.system_keys(),
                 self.settings.right_alt_as_meta,
                 swap_macos,
+                command_as_ctrl,
             ) && reconcile_sent_press(
                 &mut self.keys_down,
                 code,
@@ -1721,6 +1757,7 @@ impl Streaming {
             self.system_keys(),
             self.settings.right_alt_as_meta,
             swap_macos,
+            command_as_ctrl,
         )
         else {
             return;
@@ -2028,16 +2065,102 @@ mod mic_only_tests {
 
     #[test]
     fn keypad_enter_is_a_key_of_its_own() {
-        let key = |scancode| key_input(scancode, SDL_KMOD_NONE, false, false, false).unwrap();
+        let key = |scancode| key_input(scancode, SDL_KMOD_NONE, false, false, false, false).unwrap();
         assert_eq!(key(SDL_SCANCODE_RETURN).code, 0x0D);
         assert_eq!(key(SDL_SCANCODE_KP_ENTER).code, KEYPAD_ENTER);
+    }
+
+    #[test]
+    fn key_input_with_command_as_ctrl_maps_both_command_keys_to_ctrl() {
+        for system_keys in [false, true] {
+            // Left and right Command send VK_LCONTROL / VK_RCONTROL with CTRL modifier.
+            assert_eq!(
+                key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, system_keys, false, false, true),
+                Some(KeyInput {
+                    code: 0xA2,
+                    modifiers: modifier::CTRL,
+                    flags: 0,
+                })
+            );
+            assert_eq!(
+                key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, system_keys, false, false, true),
+                Some(KeyInput {
+                    code: 0xA3,
+                    modifiers: modifier::CTRL,
+                    flags: 0,
+                })
+            );
+            // Copy, paste, undo and redo chords work with either side's Command key.
+            for (scan, code) in [
+                (SDL_SCANCODE_C, 0x43),
+                (SDL_SCANCODE_V, 0x56),
+                (SDL_SCANCODE_Z, 0x5A),
+            ] {
+                for held in [SDL_KMOD_LGUI, SDL_KMOD_RGUI] {
+                    assert_eq!(
+                        key_input(scan, held, system_keys, false, false, true),
+                        Some(KeyInput {
+                            code,
+                            modifiers: modifier::CTRL,
+                            flags: 0,
+                        })
+                    );
+                }
+            }
+            assert_eq!(
+                key_input(
+                    SDL_SCANCODE_Z,
+                    SDL_KMOD_LGUI | SDL_KMOD_LSHIFT,
+                    system_keys,
+                    false,
+                    false,
+                    true,
+                ),
+                Some(KeyInput {
+                    code: 0x5A,
+                    modifiers: modifier::CTRL | modifier::SHIFT,
+                    flags: 0,
+                })
+            );
+            // Physical Ctrl still sends Ctrl; Option stays Alt (not Win).
+            assert_eq!(
+                key_input(SDL_SCANCODE_C, SDL_KMOD_LCTRL, system_keys, false, false, true),
+                Some(KeyInput {
+                    code: 0x43,
+                    modifiers: modifier::CTRL,
+                    flags: 0,
+                })
+            );
+            assert_eq!(
+                key_input(SDL_SCANCODE_LALT, SDL_KMOD_LALT, system_keys, false, false, true),
+                Some(KeyInput {
+                    code: 0xA4,
+                    modifiers: modifier::ALT,
+                    flags: 0,
+                })
+            );
+            // Command as Ctrl wins over swap_macos_modifiers.
+            assert_eq!(
+                key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, system_keys, false, true, true),
+                Some(KeyInput {
+                    code: 0xA2,
+                    modifiers: modifier::CTRL,
+                    flags: 0,
+                })
+            );
+            // Outside capture or focus, presses are blocked, while a held mapped Ctrl releases.
+            assert!(!key_goes_out(false, true, true, false));
+            assert!(!key_goes_out(true, false, true, false));
+            assert!(key_goes_out(false, true, false, true));
+            assert!(key_goes_out(true, false, false, true));
+        }
     }
 
     #[test]
     fn key_input_with_swap_macos_modifiers_maps_command_to_alt_and_option_to_win() {
         // With system_keys = true: Command -> VK_LMENU/VK_RMENU (ALT), Option -> VK_LWIN/VK_RWIN (META).
         assert_eq!(
-            key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, true, false, true),
+            key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, true, false, true, false),
             Some(KeyInput {
                 code: 0xA4,
                 modifiers: modifier::ALT,
@@ -2045,7 +2168,7 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, true, false, true),
+            key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, true, false, true, false),
             Some(KeyInput {
                 code: 0xA5,
                 modifiers: modifier::ALT,
@@ -2053,7 +2176,7 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_LALT, SDL_KMOD_LALT, true, false, true),
+            key_input(SDL_SCANCODE_LALT, SDL_KMOD_LALT, true, false, true, false),
             Some(KeyInput {
                 code: 0x5B,
                 modifiers: modifier::META,
@@ -2061,7 +2184,7 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, false, true),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, false, true, false),
             Some(KeyInput {
                 code: 0x5C,
                 modifiers: modifier::META,
@@ -2070,7 +2193,7 @@ mod mic_only_tests {
         );
         // Chords: Command+Tab -> Alt+Tab; Option+D -> Win+D.
         assert_eq!(
-            key_input(SDL_SCANCODE_TAB, SDL_KMOD_LGUI, true, false, true),
+            key_input(SDL_SCANCODE_TAB, SDL_KMOD_LGUI, true, false, true, false),
             Some(KeyInput {
                 code: 0x09,
                 modifiers: modifier::ALT,
@@ -2078,7 +2201,7 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_D, SDL_KMOD_LALT, true, false, true),
+            key_input(SDL_SCANCODE_D, SDL_KMOD_LALT, true, false, true, false),
             Some(KeyInput {
                 code: 0x44,
                 modifiers: modifier::META,
@@ -2089,7 +2212,7 @@ mod mic_only_tests {
         // With system_keys = false: Command STILL sends VK_LMENU/VK_RMENU (ALT), while Option
         // drops symmetrically on both down and up (zero stuck keys) and carries no META bit.
         assert_eq!(
-            key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, false, false, true),
+            key_input(SDL_SCANCODE_LGUI, SDL_KMOD_LGUI, false, false, true, false),
             Some(KeyInput {
                 code: 0xA4,
                 modifiers: modifier::ALT,
@@ -2097,7 +2220,7 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, false, false, true),
+            key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, false, false, true, false),
             Some(KeyInput {
                 code: 0xA5,
                 modifiers: modifier::ALT,
@@ -2105,23 +2228,23 @@ mod mic_only_tests {
             })
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_LALT, SDL_KMOD_LALT, false, false, true),
+            key_input(SDL_SCANCODE_LALT, SDL_KMOD_LALT, false, false, true, false),
             None
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_LALT, SDL_KMOD_NONE, false, false, true),
+            key_input(SDL_SCANCODE_LALT, SDL_KMOD_NONE, false, false, true, false),
             None
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, false, true),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, false, true, false),
             None
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_NONE, false, false, true),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_NONE, false, false, true, false),
             None
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_D, SDL_KMOD_LALT, false, false, true),
+            key_input(SDL_SCANCODE_D, SDL_KMOD_LALT, false, false, true, false),
             Some(KeyInput {
                 code: 0x44,
                 modifiers: 0,
@@ -2135,7 +2258,7 @@ mod mic_only_tests {
         // Physical Right Command (RGUI -> RALT) must stay VK_RMENU (ALT) even when right_alt_as_meta=true.
         for system_keys in [false, true] {
             assert_eq!(
-                key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, system_keys, true, true),
+                key_input(SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, system_keys, true, true, false),
                 Some(KeyInput {
                     code: 0xA5,
                     modifiers: modifier::ALT,
@@ -2144,7 +2267,7 @@ mod mic_only_tests {
                 "system_keys={system_keys}: Right Command must not be turned back into Win"
             );
             assert_eq!(
-                key_input(SDL_SCANCODE_A, SDL_KMOD_RGUI, system_keys, true, true),
+                key_input(SDL_SCANCODE_A, SDL_KMOD_RGUI, system_keys, true, true, false),
                 Some(KeyInput {
                     code: 0x41,
                     modifiers: modifier::ALT,
@@ -2155,11 +2278,11 @@ mod mic_only_tests {
         }
         // Physical Right Option (RALT -> RGUI) obeys system_keys cleanly rather than bypassing it via right_alt_as_meta.
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, true, true),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, true, true, false),
             None
         );
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, true, true),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, true, true, true, false),
             Some(KeyInput {
                 code: 0x5C,
                 modifiers: modifier::META,
@@ -2168,7 +2291,7 @@ mod mic_only_tests {
         );
         // With swap_macos_modifiers=false, right_alt_as_meta still works as before.
         assert_eq!(
-            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, true, false),
+            key_input(SDL_SCANCODE_RALT, SDL_KMOD_RALT, false, true, false, false),
             Some(KeyInput {
                 code: 0x5C,
                 modifiers: modifier::META,

@@ -139,6 +139,8 @@ pub struct PlatformHooks {
     pub audio_playback_devices: fn() -> Vec<String>,
     /// Available OS audio recording device names for the Microphone device picker.
     pub audio_recording_devices: fn() -> Vec<String>,
+    /// Available input channels for the chosen recording device (empty = OS default), macOS only.
+    pub audio_recording_channels: fn(&str) -> Vec<AudioInputChannel>,
     /// Whether the OS asks for reduced motion.
     pub reduces_motion: fn() -> bool,
     /// Starts the TCP/UDP connectivity test worker.
@@ -209,6 +211,7 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     game_sheet: |_, _, _, _| None,
     audio_playback_devices: Vec::new,
     audio_recording_devices: Vec::new,
+    audio_recording_channels: |_| Vec::new(),
     reduces_motion: || false,
     conn_test_start: crate::conn_test::default_start,
     pin_store: None,
@@ -220,6 +223,15 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     #[cfg(not(test))]
     tv_root: || TvRoot::NotThisApp,
 };
+
+/// One input channel reported for a multi-input microphone (macOS CoreAudio metadata).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioInputChannel {
+    pub index: u32,
+    pub name: String,
+    pub label: u32,
+    pub loopback: bool,
+}
 
 impl Default for PlatformHooks {
     fn default() -> Self {

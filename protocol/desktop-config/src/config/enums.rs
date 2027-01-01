@@ -537,6 +537,28 @@ impl FramePacing {
     }
 }
 
+/// macOS only: what physical Command keys send during a stream.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MacCommandKey {
+    /// Send Command as the Windows key when Send system keys is on (or as Alt when Swap Command
+    /// and Option is enabled); otherwise Command stays with this Mac.
+    #[default]
+    Default,
+    /// Send Command as Ctrl so copy, paste and undo work as on a Mac.
+    Ctrl,
+}
+
+impl MacCommandKey {
+    pub const ALL: [Self; 2] = [Self::Default, Self::Ctrl];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Default => labels::WINDOWS_KEY,
+            Self::Ctrl => labels::CTRL,
+        }
+    }
+}
+
 /// Microphone echo cancellation, Android's `list_mic_echo_cancel` (`MicProcessing.Echo`):
 /// automatic leaves it off only when this device plays through headphones or a headset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

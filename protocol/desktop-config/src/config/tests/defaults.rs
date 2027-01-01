@@ -1454,6 +1454,41 @@ fn hdr_calibrations_store_round_trips_per_display() {
 }
 
 #[test]
+fn mic_input_channel_defaults_to_automatic_and_overrides() {
+    assert_eq!(Settings::default().mic_input_channel, 0);
+    let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
+    assert_eq!(old.mic_input_channel, 0, "an older file uses automatic");
+    let ch2: Settings = serde_json::from_str(r#"{"mic_input_channel": 2}"#).unwrap();
+    assert_eq!(ch2.mic_input_channel, 2);
+    let saved = serde_json::to_value(&ch2).unwrap();
+    assert_eq!(saved["mic_input_channel"], serde_json::json!(2));
+    let mut ov = Overrides::default();
+    ov.capture(&ch2, &["mic_input_channel"]);
+    assert_eq!(ov.apply(&Settings::default()).mic_input_channel, 2);
+}
+
+#[test]
+fn macos_command_key_defaults_and_overrides() {
+    assert_eq!(Settings::default().macos_command_key, MacCommandKey::Default);
+    let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();
+    assert_eq!(
+        old.macos_command_key,
+        MacCommandKey::Default,
+        "an older file keeps Command as today"
+    );
+    let ctrl: Settings = serde_json::from_str(r#"{"macos_command_key": "Ctrl"}"#).unwrap();
+    assert_eq!(ctrl.macos_command_key, MacCommandKey::Ctrl);
+    let saved = serde_json::to_value(&ctrl).unwrap();
+    assert_eq!(saved["macos_command_key"], serde_json::json!("Ctrl"));
+    let mut ov = Overrides::default();
+    ov.capture(&ctrl, &["macos_command_key"]);
+    assert_eq!(
+        ov.apply(&Settings::default()).macos_command_key,
+        MacCommandKey::Ctrl
+    );
+}
+
+#[test]
 fn swap_macos_modifiers_defaults_off_and_overrides() {
     assert!(!Settings::default().swap_macos_modifiers);
     let old: Settings = serde_json::from_str(r#"{"fps": 60}"#).unwrap();

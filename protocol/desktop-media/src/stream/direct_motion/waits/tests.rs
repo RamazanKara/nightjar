@@ -11,6 +11,7 @@ fn rules(desktop_pointer: bool) -> Rules {
             system_keys: false,
             right_alt_as_meta: false,
             swap_macos_modifiers: false,
+            command_as_ctrl: false,
         }),
         clicks: Some(ClickRules {
             nav_buttons: true,

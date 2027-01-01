@@ -219,6 +219,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["pc_keyboard_function_keys"],
         &["pc_keyboard_number_row"],
         &["pc_keyboard_navigation_keys"],
+        &["macos_command_key"],
         &["swap_macos_modifiers"],
         &["shift_wheel_vertical"],
         &["raw_mouse"],
@@ -229,6 +230,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["play_audio_on_host"],
         &["microphone"],
         &["mic_input_device"],
+        &["mic_input_channel"],
         &["mic_allow_bluetooth"],
         &["mic_echo_cancel"],
         &["mic_noise_suppression"],
@@ -389,6 +391,8 @@ mod profile_values;
 mod profiles;
 mod row;
 mod rows;
+#[cfg(test)]
+pub(in crate::ui) use controls_sections::{draw_mac_rows_preview, mic_input_channel_label};
 mod scope;
 mod tv;
 mod video_sections;

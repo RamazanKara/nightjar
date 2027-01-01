@@ -66,6 +66,7 @@ fn main() {
             ("frame_gen_vt", "src/stream/frame_gen_vt.m", true),
             ("apple_network", "src/apple_network.m", true),
             ("macos_activity", "src/stream/macos_activity.m", true),
+            ("macos_audio_input", "src/stream/macos_audio_input.m", true),
             ("macos_system_keys", "src/stream/macos_system_keys.m", true),
             ("macos_raw_mouse", "src/stream/macos_raw_mouse.m", true),
             ("mac_swipes", "src/stream/touchpad/mac_swipes.m", true),
@@ -123,6 +124,7 @@ fn main() {
         }
         for framework in [
             "AppKit",
+            "CoreAudio",
             "Network",
             "CoreGraphics",
             "AVFoundation",

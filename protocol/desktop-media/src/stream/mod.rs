@@ -145,6 +145,11 @@ pub fn audio_recording_devices() -> Vec<String> {
         microphone::recording_device_names,
     )
 }
+
+/// Input channels reported for `device_name` (empty = OS default input) on macOS.
+pub fn audio_recording_channels(device_name: &str) -> Vec<mic_channels::InputChannel> {
+    microphone::recording_device_channels(device_name)
+}
 #[cfg(windows)]
 mod amf_scaler;
 #[cfg(windows)]
@@ -168,6 +173,7 @@ mod even_refresh;
 #[cfg(any(target_os = "linux", test))]
 mod glass_turn;
 pub mod lfc;
+pub mod mic_channels;
 pub mod phase;
 mod picture_diagnostics;
 #[cfg(any(windows, target_os = "linux", test))]

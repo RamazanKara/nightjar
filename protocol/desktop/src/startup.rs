@@ -808,6 +808,17 @@ pub(crate) fn register_hooks() {
         offers_714: stream::offers_714,
         audio_playback_devices: stream::audio_playback_devices,
         audio_recording_devices: stream::audio_recording_devices,
+        audio_recording_channels: |device| {
+            stream::audio_recording_channels(device)
+                .into_iter()
+                .map(|ch| desktop_ui::platform_hooks::AudioInputChannel {
+                    index: ch.index,
+                    name: ch.name,
+                    label: ch.label,
+                    loopback: ch.is_loopback,
+                })
+                .collect()
+        },
         self_update_checks: || self_update::current().checks(),
         installed_by: || self_update::installed_by().map(|package| (package.name, package.command)),
         kms_active: kms::active,
