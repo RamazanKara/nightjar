@@ -7,7 +7,7 @@ use super::{
     manager_ops::PollCommitOutcome,
     poll::{PollCancel, PollIpSuccess},
 };
-use crate::http::{Error, InfoPath, ServerInfo, parse_app_list};
+use crate::http::{Error, HostStatus, InfoPath, parse_app_list};
 use nightjar_policy::hosts::{
     CandidateSlot, HostReachState, ProbeCandidate, poll::filter_probe_plan_for_vpn,
     probe_plan_with_extras,
@@ -79,7 +79,7 @@ pub struct LibraryRead {
 
 pub struct LibraryReply {
     pub xml: String,
-    pub info: Option<ServerInfo>,
+    pub info: Option<HostStatus>,
     pub moved: Option<ProbeCandidate>,
 }
 

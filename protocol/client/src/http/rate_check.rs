@@ -138,7 +138,7 @@ impl HostClient {
         (offer.kbps == plan.wanted_kbps).then_some((peer?, offer))
     }
 
-    pub(super) fn take_auto_rate(&self, plan: Option<&AutoRate>, query: &mut String) -> bool {
+    pub(crate) fn take_auto_rate(&self, plan: Option<&AutoRate>, query: &mut String) -> bool {
         use std::fmt::Write;
         let Some(pc) = self.server_certificate_der() else {
             return false;
@@ -176,7 +176,7 @@ impl HostClient {
         true
     }
 
-    pub(super) fn launch_check(&self, peer: SocketAddr, raw: &str, plan: &AutoRate) {
+    pub(crate) fn launch_check(&self, peer: SocketAddr, raw: &str, plan: &AutoRate) {
         if raw.contains("<autoRateCheck>")
             && let Ok(root) = xml::parse(raw)
             && let Some(field) = root.find_text("autoRateCheck")

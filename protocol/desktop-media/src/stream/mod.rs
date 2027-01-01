@@ -267,7 +267,7 @@ use nightjar_core::http::{ClientIdentity, ServerInfo};
 use nightjar_core::input::packets::{modifier, mouse_button};
 use nightjar_core::sdp::*;
 use nightjar_core::session::{
-    self, HostInfo, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session,
+    self, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session,
     SessionConfig, Stage,
 };
 use nightjar_policy::health::TrialOffer;

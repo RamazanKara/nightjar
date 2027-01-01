@@ -5,7 +5,7 @@
 //! Validation and text cleaning live in [`rubylight_protocol::launch_warning`] so host and client
 //! share one definition.
 
-use super::xml::Element;
+use crate::http::xml::Element;
 pub use rubylight_protocol::launch_warning::{
     CODE, LAUNCH_MONITOR_NOT_ALLOWED, LAUNCH_MONITOR_UNAVAILABLE, MAX_CODE_BYTES, MAX_LINE_BREAKS,
     MAX_MESSAGE_BYTES, MESSAGE, PAIR_CONTROLLERS, STEAM_ACCOUNT_KEPT,

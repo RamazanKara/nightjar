@@ -147,7 +147,7 @@ pub(super) fn https_host(
 }
 
 /// The same with an answer that `send` writes itself, for the request head it gets.
-pub(super) fn https_host_that_sends(
+pub(crate) fn https_host_that_sends(
     bind: std::net::Ipv4Addr,
     requests: usize,
     send: impl Fn(&str, &mut dyn std::io::Write) -> std::io::Result<()> + Send + 'static,
@@ -466,8 +466,8 @@ fn launch_and_resume_use_the_address_that_answered_https() {
     // dual-stack.test resolves to ::1 first, but the TLS listener is IPv4 only.
     let (mut client, server) = keeping_host("Keep-Alive: timeout=10\r\n", &[Answers; 4]);
     client.host = transport::Host::parse("dual-stack.test").unwrap();
-    for verb in ["launch", "resume"] {
-        if verb == "resume" {
+    for verb in [LaunchVerb::Launch, LaunchVerb::Resume] {
+        if verb == LaunchVerb::Resume {
             classic(&client, "serverinfo").unwrap();
             classic(&client, "serverinfo").unwrap();
         }

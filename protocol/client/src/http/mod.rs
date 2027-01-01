@@ -20,8 +20,6 @@ mod hardware_metrics;
 pub mod hub;
 pub(crate) mod identity;
 mod internet_play;
-mod launch;
-pub mod launch_warning;
 mod native;
 mod native_curtain;
 mod native_doctor;
@@ -31,7 +29,6 @@ mod native_workstation;
 mod native_workstation_workspaces;
 mod network_path;
 pub mod pace;
-mod pairing;
 mod pc_power;
 mod power;
 mod probe;
@@ -47,6 +44,8 @@ pub(crate) mod wire;
 #[cfg(test)]
 mod fuzz_tests;
 
+pub use crate::gamestream::launch_warning;
+use crate::gamestream::{launch, pairing};
 pub use clipboard_image::{
     ImageClipboardError, MAX_CLIPBOARD_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE,
     PNG_SIGNATURE, png_size,
@@ -74,9 +73,9 @@ pub use hub::{HubCoverResult, HubDeleteResult, HubPutResult, HubSnapshotResult};
 pub use identity::ClientIdentity;
 pub use internet_play::{InternetPlay, MAX_INTERNET_PLAY_BYTES, merge_pending_networks};
 pub use launch::{
-    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, Launched,
-    asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed, is_terminate_completed,
-    parse_launch_reply, random_ri_key,
+    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, LaunchVerb, Launched,
+    SessionTicket, asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed,
+    is_terminate_completed, parse_launch_reply, random_ri_key,
 };
 pub use launch_warning::LaunchWarning;
 pub use native::{
@@ -110,28 +109,25 @@ pub use usb::{
 /// Re-exported pure HTTP DTOs and parsers from `nightjar_policy::http`.
 pub use nightjar_policy::http::{
     App, AppControl, AppRole, Availability, DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT,
-    DisplayLuminance, Error, Evidence, Family, Feature, HostApiError, HostCapabilities,
-    HostPlatform, LaunchUnanswered, PERMISSION_CLIPBOARD_READ, PERMISSION_CLIPBOARD_SET,
-    PERMISSION_CONTROLLER, PERMISSION_INPUT, PERMISSION_LAUNCH, PERMISSION_LIST,
-    PERMISSION_SERVER_COMMAND, PERMISSION_VIEW, PYROWAVE_CODEC_BITS, Reason,
-    SECOND_SCREEN_PARAMETER, ServerInfo, app_control, parse_app_list, parse_rubylight_version, xml,
+    DisplayLuminance, Error, Evidence, Family, Feature, GameStreamHost, HostApiError,
+    HostCapabilities, HostPlatform, HostProtocol, HostStatus, LaunchUnanswered,
+    PERMISSION_CLIPBOARD_READ, PERMISSION_CLIPBOARD_SET, PERMISSION_CONTROLLER, PERMISSION_INPUT,
+    PERMISSION_LAUNCH, PERMISSION_LIST, PERMISSION_SERVER_COMMAND, PERMISSION_VIEW,
+    PYROWAVE_CODEC_BITS, Reason, SECOND_SCREEN_PARAMETER, ServerInfo, app_control, parse_app_list,
+    parse_rubylight_version, xml,
 };
 pub use rubylight_native_api as native_api;
 
 pub(crate) mod capabilities {
     #[cfg(test)]
     pub use nightjar_policy::http::{
-        Availability, Evidence, Family, Reason, parse_rubylight_version,
+        Availability, Evidence, Family, HostCapabilities, Reason, parse_rubylight_version,
     };
-    pub use nightjar_policy::http::{Feature, HostCapabilities, PYROWAVE_BANDWIDTH_PROBE_BYTES};
+    pub use nightjar_policy::http::{Feature, PYROWAVE_BANDWIDTH_PROBE_BYTES};
 }
+#[cfg(test)]
 pub(crate) mod apps {
-    pub use nightjar_policy::http::AppRole;
-    #[cfg(test)]
     pub use nightjar_policy::http::parse_app_list;
-}
-pub(crate) mod luminance {
-    pub use nightjar_policy::http::DisplayLuminance;
 }
 pub(crate) mod serverinfo {
     #[cfg(test)]
@@ -148,12 +144,12 @@ use transport::{After, Cancel, Host, Kept, Request, Timeouts};
 
 const SHORT_CONNECT_TIMEOUT: Duration = Duration::from_millis(3000);
 pub(crate) const LONG_CONNECT_TIMEOUT: Duration = Duration::from_millis(5000);
-const READ_TIMEOUT: Duration = Duration::from_millis(7000);
+pub(crate) const READ_TIMEOUT: Duration = Duration::from_millis(7000);
 /// The longest a PC may take to answer a launch or resume: it prepares the session first (its
 /// preparation commands, a display, the game), which can take a while, but a PC that never
 /// answers must not hold the start for good. Android's `NvHTTP.LAUNCH_READ_TIMEOUT_SECONDS`.
 pub const LAUNCH_READ_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_XML_RESPONSE_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_XML_RESPONSE_BYTES: usize = 256 * 1024;
 const MAX_APP_LIST_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BOX_ART_BYTES: usize = 16 * 1024 * 1024;
 const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
@@ -200,7 +196,7 @@ pub enum InfoPath {
 
 /// A launch's failure after `waited`: a timeout that took the whole `limit` is the PC's missing
 /// answer; a connect that timed out early stays the usual connection failure.
-pub(super) fn launch_failure(error: Error, waited: Duration, limit: Duration) -> Error {
+pub(crate) fn launch_failure(error: Error, waited: Duration, limit: Duration) -> Error {
     match error {
         Error::Io(e)
             if matches!(
@@ -231,22 +227,22 @@ struct State {
 
 /// One host, reached at one address. Methods block; the client may be shared across threads.
 pub struct HostClient {
-    pub(super) host: Host,
-    pub(super) http_port: u16,
+    pub(crate) host: Host,
+    pub(crate) http_port: u16,
     identity: Option<Arc<ClientIdentity>>,
     unique_id: String,
     device_name: String,
-    second_screen: bool,
+    pub(crate) second_screen: bool,
     state: Mutex<State>,
     /// The connection a launch's requests share, with a host that keeps it open.
     kept: Kept,
     /// Guest GETs span separate Android native calls. Keep these apart from a launch.
     guest_connection: std::sync::OnceLock<Box<Kept>>,
-    pub(super) cancel: Arc<Cancel>,
+    pub(crate) cancel: Arc<Cancel>,
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Scheme {
+pub(crate) enum Scheme {
     Http,
     Https,
 }
@@ -473,7 +469,7 @@ impl HostClient {
         Ok(port)
     }
 
-    fn request(
+    pub(crate) fn request(
         &self,
         scheme: Scheme,
         path: &str,
@@ -549,7 +545,7 @@ impl HostClient {
         self.kept.clear();
     }
 
-    pub(super) fn request_text(
+    pub(crate) fn request_text(
         &self,
         scheme: Scheme,
         path: &str,
@@ -573,4 +569,4 @@ fn is_client_refusal(body: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

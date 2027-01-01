@@ -1,6 +1,6 @@
 //! A small XML reader for host replies, and the lookups NvHTTP.java does on them.
 
-use super::Error;
+use crate::http::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Element {

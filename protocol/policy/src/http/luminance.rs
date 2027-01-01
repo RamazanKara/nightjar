@@ -86,15 +86,6 @@ impl DisplayLuminance {
             ..report
         })
     }
-
-    /// The launch parameters, in Android's order. `{:?}` keeps a decimal point, as Java's
-    /// `Float.toString` does, with a locale-independent separator.
-    pub fn query_parameters(&self) -> String {
-        format!(
-            "&minBrightness={:?}&maxBrightness={:?}&maxAverageBrightness={:?}",
-            self.min_nits, self.max_nits, self.max_full_frame_nits
-        )
-    }
 }
 
 #[cfg(test)]

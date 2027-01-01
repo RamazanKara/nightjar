@@ -76,8 +76,8 @@ fn poll(trace: &mut String, info: &ServerInfo) {
         info.hostname,
         info.host_platform,
         info.unique_id,
-        info.app_version,
-        info.gfe_version,
+        info.game_stream().app_version,
+        info.game_stream().gfe_version,
         caps.family()
     )
     .unwrap();
@@ -87,7 +87,7 @@ fn poll(trace: &mut String, info: &ServerInfo) {
         info.https_port,
         info.external_port,
         info.paired,
-        info.state,
+        info.game_stream().state,
         info.current_game,
         info.current_game_uuid,
         info.server_codec_mode_support,
@@ -198,7 +198,7 @@ fn gamestream_http_profiles() {
             writeln!(
                 trace,
                 "{verb} target {target:?} targeted {} desktop {} address {:?} rtsp {:?} warning none",
-                result.targeted_quit, result.desktop, result.stream_address, result.rtsp_session_url
+                result.targeted_quit, result.desktop, result.stream_address, result.ticket.rtsp_session_url()
             ).unwrap();
         }
         for seen in host.seen.lock().unwrap().iter() {

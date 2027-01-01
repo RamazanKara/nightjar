@@ -10,6 +10,7 @@ pub mod lifecycle;
 pub mod negotiate;
 pub mod path_speed;
 pub mod preflight;
+pub mod request;
 
 use crate::http;
 use crate::session::Stage;

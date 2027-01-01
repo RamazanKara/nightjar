@@ -2,11 +2,8 @@
 //! key, the server certificate, both challenges and the signed secrets, then the pair
 //! challenge over pinned HTTPS.
 
-use super::Error;
-use super::crypto;
-use super::der;
-use super::identity::ClientIdentity;
-use super::xml;
+use crate::http::identity::ClientIdentity;
+use crate::http::{Error, crypto, der, xml};
 
 /// How a pairing attempt ended, when the host answered every request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,8 +220,8 @@ fn finish(
 
 #[cfg(test)]
 mod tests {
-    use super::super::identity::tests::fixture;
     use super::*;
+    use crate::http::identity::tests::fixture;
     use std::collections::HashMap;
 
     /// A host side written from the Rubylight host's pairing steps, with our own crypto.
@@ -548,7 +545,7 @@ mod tests {
             );
             let launch = client
                 .launch_with_capabilities(
-                    "launch",
+                    crate::http::LaunchVerb::Launch,
                     &crate::http::LaunchRequest::default(),
                     &info.capabilities,
                     false,

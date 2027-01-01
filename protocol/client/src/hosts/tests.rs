@@ -432,7 +432,7 @@ fn poll_host_sets_another_certificate_on_cert_mismatch_and_plain_http_does_not_c
     };
     let win = try_poll_ip_with_client(&unpinned, &cand, Some("pc-plain"), true, false).unwrap();
     assert!(!win.should_clear_cert);
-    assert!(!matches!(win.info.app_version, Some(ref v) if v == "bad"));
+    assert!(!matches!(win.info.game_stream().app_version, Some(ref v) if v == "bad"));
     let _ = Error::Cancelled;
     http_srv.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);

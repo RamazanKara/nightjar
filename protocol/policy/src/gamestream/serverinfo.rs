@@ -1,102 +1,11 @@
 //! The host's `/serverinfo` reply, read as NvHTTP.getComputerDetails does, including the
 //! Sunshine, Apollo, Vibepollo and Rubylight extensions.
 
-use serde::{Deserialize, Serialize};
-
-use super::capabilities::{Evidence, Family, HostCapabilities, PYROWAVE_BANDWIDTH_PROBE_BYTES};
 use super::xml::{self, Element};
-use super::{DEFAULT_HTTPS_PORT, Error};
-
-/// The host's reported operating system (`<HostPlatform>` from Vibepollo 2.23.1 / Vibeshine 2.25.1
-/// and Rubylight 7.4.0+), used to tailor OS-specific shortcut key labels and built-in chords.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum HostPlatform {
-    Windows,
-    Linux,
-    MacOs,
-    #[default]
-    #[serde(other)]
-    Unknown,
-}
-
-impl HostPlatform {
-    /// Parses `<HostPlatform>` text (case-insensitive, trimmed).
-    pub fn parse(raw: Option<&str>) -> Self {
-        match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-            Some("windows" | "win32" | "win") => Self::Windows,
-            Some("linux") => Self::Linux,
-            Some("macos" | "darwin" | "osx") => Self::MacOs,
-            _ => Self::Unknown,
-        }
-    }
-
-    /// Canonical wire/JSON token (`"windows"`, `"linux"`, `"macos"`, or `"unknown"`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Windows => "windows",
-            Self::Linux => "linux",
-            Self::MacOs => "macos",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-/// One serverinfo reply.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerInfo {
-    /// The reply as received, for callers that cache it.
-    pub raw: String,
-    /// "UNKNOWN" when the host sends none.
-    pub hostname: String,
-    /// Operating system advertised in `<HostPlatform>` (`Unknown` when absent).
-    pub host_platform: HostPlatform,
-    pub unique_id: String,
-    pub app_version: Option<String>,
-    pub gfe_version: Option<String>,
-    pub gpu_type: Option<String>,
-    pub https_port: u16,
-    /// Sunshine's dynamic HTTP WAN port; the queried port when absent.
-    pub external_port: u16,
-    pub mac_address: Option<String>,
-    pub local_ip: Option<String>,
-    pub external_ip: Option<String>,
-    pub paired: bool,
-    pub state: String,
-    /// The host reports no session ("..._SERVER_FREE"); an unknown state is not idle.
-    pub session_idle: bool,
-    /// Zero unless the host is busy (GFE keeps `currentgame` set after a game ends).
-    pub current_game: i32,
-    pub current_game_uuid: Option<String>,
-    pub server_codec_mode_support: u32,
-    pub max_luma_pixels_h264: u64,
-    pub max_luma_pixels_hevc: u64,
-    /// Apollo-family client permissions; None when the host reports none.
-    pub permission: Option<u32>,
-    /// Server command names by wire index; empty names keep their index.
-    pub server_commands: Vec<String>,
-    pub encoder_bitrate_supported: bool,
-    pub encoder_bitrate_kbps: u32,
-    pub initial_encoder_bitrate_kbps: u32,
-    pub frame_limiter_enabled: bool,
-    pub virtual_display_frame_limiter_enabled: bool,
-    pub frame_limiter_fps_limit_millihz: u32,
-    pub pyrowave_host_link_mbps: u32,
-    pub pyrowave_bandwidth_probe_bytes: u32,
-    /// The host serves Vibeshine's UDP burst probe with handshake and wire budget.
-    pub pyrowave_burst_probe: bool,
-    pub pyrowave_critical_fec_percentage: u32,
-    pub pyrowave_min_parity_shards: u32,
-    /// The packed full chroma modes the host offers (Rubylight's `Packed444Modes`,
-    /// [`crate::full_chroma`]); None when it does not say.
-    pub packed444_modes: Option<u8>,
-    pub capabilities: HostCapabilities,
-    /// Why this device's latest stream on the host failed, in the host's words (Rubylight's
-    /// `RustHostLastFailure`); `None` when it does not say.
-    pub last_failure: Option<String>,
-    /// The host's private-network online counter; a change asks the device to read its addresses again.
-    pub private_networks_epoch: u64,
-}
+use crate::http::{
+    DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, Error, Evidence, Family, GameStreamHost,
+    HostCapabilities, HostPlatform, HostProtocol, HostStatus, PYROWAVE_BANDWIDTH_PROBE_BYTES,
+};
 
 /// Long.parseLong without trimming, 0 when out of [0, max].
 fn unsigned(value: Option<&str>, max: u64) -> u64 {
@@ -106,7 +15,10 @@ fn unsigned(value: Option<&str>, max: u64) -> u64 {
     }
 }
 
-impl ServerInfo {
+/// The name the apps know a host's status by.
+pub type ServerInfo = HostStatus;
+
+impl HostStatus {
     /// Parses a reply; `http_port` is the port it was requested on.
     pub fn parse(raw: &str, http_port: u16) -> Result<Self, Error> {
         Self::parse_inner(raw, http_port, true)
@@ -158,12 +70,17 @@ impl ServerInfo {
         } else {
             text("PairStatus").as_deref() == Some("1")
         };
+        let session_idle = state.ends_with("_SERVER_FREE");
         Ok(Self {
+            protocol: HostProtocol::GameStream(GameStreamHost {
+                raw: raw.to_owned(),
+                app_version: text("appversion"),
+                gfe_version: text("GfeVersion"),
+                state,
+            }),
             hostname: text("hostname").unwrap_or_else(|| "UNKNOWN".into()),
             host_platform: HostPlatform::parse(text("HostPlatform").as_deref()),
             unique_id,
-            app_version: text("appversion"),
-            gfe_version: text("GfeVersion"),
             gpu_type: text("gputype"),
             https_port: port("HttpsPort", DEFAULT_HTTPS_PORT),
             external_port: port("ExternalPort", http_port),
@@ -171,8 +88,7 @@ impl ServerInfo {
             local_ip: text("LocalIP"),
             external_ip: text("ExternalIP"),
             paired,
-            session_idle: state.ends_with("_SERVER_FREE"),
-            state,
+            session_idle,
             current_game,
             current_game_uuid: text("currentgameuuid"),
             server_codec_mode_support: unsigned(
@@ -221,7 +137,6 @@ impl ServerInfo {
                 text("PrivateNetworksEpoch").as_deref(),
                 i64::MAX as u64,
             ),
-            raw: raw.to_owned(),
         })
     }
 
@@ -229,6 +144,7 @@ impl ServerInfo {
     /// the last may be -1 (Sunshine and its forks).
     pub fn version_quad(&self) -> Result<[i32; 4], Error> {
         let version = self
+            .game_stream()
             .app_version
             .as_deref()
             .ok_or_else(|| Error::Malformed("Missing server version field".into()))?;
@@ -244,13 +160,7 @@ impl ServerInfo {
         self.capabilities.family() == Family::GameStream
     }
 
-    /// The codec support to negotiate with (PyroWave bits only from a PyroWave host).
-    pub fn trusted_codec_mode_support(&self) -> u32 {
-        self.capabilities
-            .trusted_codec_mode_support(self.server_codec_mode_support)
-    }
-
-    /// Constructs a synthetic `ServerInfo` from known fields without XML round-tripping.
+    /// Constructs a synthetic status from known fields without XML round-tripping.
     pub fn synthetic(
         paired: bool,
         current_game: i32,
@@ -296,20 +206,20 @@ impl ServerInfo {
             ..Default::default()
         };
         Self {
-            raw: String::new(),
+            protocol: HostProtocol::GameStream(GameStreamHost {
+                state: state.to_owned(),
+                ..Default::default()
+            }),
             hostname: "UNKNOWN".to_owned(),
             host_platform: HostPlatform::Unknown,
             unique_id: String::new(),
-            app_version: None,
-            gfe_version: None,
             gpu_type: None,
             https_port: DEFAULT_HTTPS_PORT,
-            external_port: super::DEFAULT_HTTP_PORT,
+            external_port: DEFAULT_HTTP_PORT,
             mac_address: None,
             local_ip: None,
             external_ip: None,
             paired,
-            state: state.to_owned(),
             session_idle,
             current_game: if session_idle { 0 } else { current_game },
             current_game_uuid: (!current_game_uuid.is_empty())

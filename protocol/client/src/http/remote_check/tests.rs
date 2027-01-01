@@ -1,6 +1,6 @@
 use super::*;
 use crate::http::serverinfo::tests::RUBYLIGHT;
-use crate::http::{Availability, Feature};
+use crate::http::{Availability, Feature, ServerInfo};
 use std::cell::Cell;
 
 fn close(actual: Option<f64>, expected: f64) -> bool {

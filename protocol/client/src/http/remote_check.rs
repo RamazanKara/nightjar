@@ -4,7 +4,7 @@
 
 use super::transport::{self, Request, Timeouts};
 use super::{
-    Error, HostApiError, HostClient, NetworkPath, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT, ServerInfo,
+    Error, HostApiError, HostClient, HostStatus, NetworkPath, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT,
 };
 use std::time::{Duration, Instant};
 
@@ -22,9 +22,9 @@ const MAX_PROBE_BYTES: usize = 64 * 1024;
 /// failure is checked against `cancelled` before it counts.
 fn run(
     expected_unique_id: &str,
-    mut probe: impl FnMut() -> Result<(ServerInfo, f64), Error>,
+    mut probe: impl FnMut() -> Result<(HostStatus, f64), Error>,
     mut pause: impl FnMut(),
-    path: impl FnOnce(&ServerInfo) -> Result<NetworkPath, HostApiError>,
+    path: impl FnOnce(&HostStatus) -> Result<NetworkPath, HostApiError>,
     cancelled: impl Fn() -> bool,
 ) -> Result<RemoteCheck, Error> {
     let mut stats = ConnectionTestStats::default();
@@ -100,7 +100,7 @@ impl HostClient {
         )?;
         let raw = String::from_utf8(response.body)
             .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
-        ServerInfo::parse(&raw, self.http_port)?;
+        HostStatus::parse(&raw, self.http_port)?;
         Ok(started.elapsed().as_secs_f64() * 1000.0)
     }
 
@@ -124,7 +124,7 @@ impl HostClient {
                     self.pinned_get("serverinfo", MAX_PROBE_BYTES, PROBE_TIMEOUT, false)?;
                 let raw = String::from_utf8(response.body)
                     .map_err(|_| Error::Malformed("host reply is not UTF-8".into()))?;
-                let info = ServerInfo::parse(&raw, self.http_port)?;
+                let info = HostStatus::parse(&raw, self.http_port)?;
                 Ok((info, started.elapsed().as_secs_f64() * 1000.0))
             },
             || std::thread::sleep(PROBE_INTERVAL),
