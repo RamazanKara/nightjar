@@ -525,6 +525,7 @@
     }
 
     var decoder = new TextDecoder('utf-8');
+    var encoder = new TextEncoder();
 
     function readStringExport(fn, cap) {
       var size = cap || 4096;
@@ -534,6 +535,24 @@
         return decoder.decode(new Uint8Array(exp.memory.buffer, ptr, n));
       } finally {
         exp.nj_dealloc(ptr, size);
+      }
+    }
+
+    function callJsonExport(fn, reqObj, outCap) {
+      var outSize = outCap || 65536;
+      var reqBytes = encoder.encode(JSON.stringify(reqObj));
+      var reqPtr = exp.nj_alloc(reqBytes.length);
+      var outPtr = exp.nj_alloc(outSize);
+      try {
+        new Uint8Array(exp.memory.buffer, reqPtr, reqBytes.length).set(reqBytes);
+        var rc = fn(reqPtr, reqBytes.length, outPtr, outSize);
+        if (rc < 0) {
+          throw new Error(lastError() || 'WASM JSON call failed (' + rc + ')');
+        }
+        return JSON.parse(decoder.decode(new Uint8Array(exp.memory.buffer, outPtr, rc)));
+      } finally {
+        exp.nj_dealloc(reqPtr, reqBytes.length);
+        exp.nj_dealloc(outPtr, outSize);
       }
     }
 
@@ -547,6 +566,25 @@
         return JSON.parse(readStringExport(exp.nj_engine_info_json, 2048));
       },
       lastError: lastError,
+      generateIdentity: function () {
+        var outSize = 16384;
+        var outPtr = exp.nj_alloc(outSize);
+        try {
+          var rc = exp.nj_identity_generate(outPtr, outSize);
+          if (rc < 0) {
+            throw new Error(lastError() || 'nj_identity_generate failed (' + rc + ')');
+          }
+          return JSON.parse(decoder.decode(new Uint8Array(exp.memory.buffer, outPtr, rc)));
+        } finally {
+          exp.nj_dealloc(outPtr, outSize);
+        }
+      },
+      pairHost: function (req) {
+        return callJsonExport(exp.nj_host_pair, req, 32768);
+      },
+      connectHost: function (req) {
+        return callJsonExport(exp.nj_host_connect, req, 65536);
+      },
       openVideo: function (opts) {
         var rc = exp.nj_video_open(
           opts.videoFormat,

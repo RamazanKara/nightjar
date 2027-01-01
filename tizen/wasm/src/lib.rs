@@ -5,6 +5,7 @@
 //! hardware decoding behind small platform traits.
 
 pub mod emss;
+pub mod net_http;
 pub mod platform;
 pub mod video_pipeline;
 pub mod wasm_api;

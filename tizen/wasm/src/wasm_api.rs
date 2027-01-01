@@ -207,3 +207,117 @@ pub extern "C" fn nj_video_close() -> i32 {
         }
     })
 }
+
+#[cfg(target_arch = "wasm32")]
+fn write_output(bytes: &[u8], out_ptr: *mut u8, out_cap: usize) -> i32 {
+    if bytes.len() > out_cap || out_ptr.is_null() {
+        set_last_error(format!(
+            "output buffer too small ({} needed, {} available)",
+            bytes.len(),
+            out_cap
+        ));
+        return -2;
+    }
+    // SAFETY: caller provides writable buffer of at least `out_cap` bytes.
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_ptr, bytes.len());
+    }
+    bytes.len() as i32
+}
+
+/// Generates a new RSA-2048 X.509 `ClientIdentity` and writes JSON to `out_ptr[..out_cap]`.
+/// Returns byte count written on success, or negative on error.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_identity_generate(out_ptr: *mut u8, out_cap: usize) -> i32 {
+    clear_last_error();
+    match nightjar_engine::http::ClientIdentity::generate() {
+        Ok(id) => {
+            let json = serde_json::json!({
+                "unique_id": id.unique_id(),
+                "certificate_pem": id.certificate_pem(),
+                "private_key_pem": id.private_key_pem(),
+            })
+            .to_string();
+            write_output(json.as_bytes(), out_ptr, out_cap)
+        }
+        Err(err) => {
+            set_last_error(err.to_string());
+            -1
+        }
+    }
+}
+
+/// Runs the 5-step Moonlight PIN pairing handshake over `tizentvwasm.SocketsManager`.
+/// Takes JSON `PairRequest` in `req_ptr[..req_len]`, writes JSON `PairResponse` to `out_ptr[..out_cap]`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_host_pair(
+    req_ptr: *const u8,
+    req_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    clear_last_error();
+    if req_ptr.is_null() || req_len == 0 {
+        set_last_error("empty pair request");
+        return -1;
+    }
+    // SAFETY: caller provides readable slice in WASM memory.
+    let raw = unsafe { std::slice::from_raw_parts(req_ptr, req_len) };
+    let req: crate::net_http::PairRequest = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(err) => {
+            set_last_error(format!("invalid pair request JSON: {err}"));
+            return -1;
+        }
+    };
+    let mut sockets = crate::platform::wasm_host::WasmSockets;
+    match crate::net_http::pair_with_host(&mut sockets, &req) {
+        Ok(resp) => {
+            let json = serde_json::to_string(&resp).unwrap_or_default();
+            write_output(json.as_bytes(), out_ptr, out_cap)
+        }
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    }
+}
+
+/// Connects to a paired host over pinned mutual-TLS HTTPS (`/serverinfo`, `/applist`,
+/// optional `/launch` + encrypted RTSP `Handshake`) via `tizentvwasm.SocketsManager`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_host_connect(
+    req_ptr: *const u8,
+    req_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    clear_last_error();
+    if req_ptr.is_null() || req_len == 0 {
+        set_last_error("empty connect request");
+        return -1;
+    }
+    // SAFETY: caller provides readable slice in WASM memory.
+    let raw = unsafe { std::slice::from_raw_parts(req_ptr, req_len) };
+    let req: crate::net_http::ConnectRequest = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(err) => {
+            set_last_error(format!("invalid connect request JSON: {err}"));
+            return -1;
+        }
+    };
+    let mut sockets = crate::platform::wasm_host::WasmSockets;
+    match crate::net_http::connect_and_handshake(&mut sockets, &req) {
+        Ok(resp) => {
+            let json = serde_json::to_string(&resp).unwrap_or_default();
+            write_output(json.as_bytes(), out_ptr, out_cap)
+        }
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    }
+}

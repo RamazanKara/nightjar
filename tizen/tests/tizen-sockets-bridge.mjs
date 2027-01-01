@@ -1,0 +1,127 @@
+// Synchronous `tizentvwasm.SocketsManager` loopback bridge for Node.js tests.
+// Runs real Node `net.Socket` TCP connections on a dedicated worker thread and
+// synchronizes calls with `SharedArrayBuffer` + `Atomics.wait`, matching Samsung's
+// blocking Worker socket semantics without any native addons.
+
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+
+const WORKER_PATH = join(dirname(fileURLToPath(import.meta.url)), 'tizen-sockets-worker.mjs');
+
+const OP_CREATE = 1;
+const OP_CONNECT = 2;
+const OP_SEND = 3;
+const OP_RECV = 4;
+const OP_POLL = 5;
+const OP_CLOSE = 6;
+
+const STATE_IDLE = 0;
+const STATE_REQ = 1;
+const STATE_RESP = 2;
+const STATE_SHUTDOWN = 3;
+
+function formatNetAddress(netAddr) {
+  if (netAddr.family === 'af_inet') {
+    return Array.from(netAddr.bytes.subarray(0, 4)).join('.');
+  }
+  const parts = [];
+  for (let i = 0; i < 16; i += 2) {
+    parts.push(((netAddr.bytes[i] << 8) | netAddr.bytes[i + 1]).toString(16));
+  }
+  return parts.join(':');
+}
+
+export async function createLoopbackSocketsManager() {
+  const sab = new SharedArrayBuffer(256 * 1024);
+  const ctrl = new Int32Array(sab, 0, 16);
+  const dataBuf = new Uint8Array(sab, 64);
+  const worker = new Worker(WORKER_PATH, { workerData: { sab }, execArgv: [] });
+  await new Promise((resolve, reject) => {
+    worker.once('message', (msg) => {
+      if (msg === 'ready') resolve();
+    });
+    worker.once('error', reject);
+    worker.once('exit', (code) => reject(new Error(`sockets worker exited early (${code})`)));
+  });
+  let lastErrno = 0;
+  const stats = { created: 0, connected: 0, bytesSent: 0, bytesReceived: 0, closed: 0 };
+
+  function rpc(op, fd = 0, arg1 = 0, payload = null) {
+    if (payload && payload.length > 0) {
+      dataBuf.set(payload, 0);
+      Atomics.store(ctrl, 4, payload.length);
+    } else {
+      Atomics.store(ctrl, 4, 0);
+    }
+    Atomics.store(ctrl, 1, op);
+    Atomics.store(ctrl, 2, fd);
+    Atomics.store(ctrl, 3, arg1);
+    Atomics.store(ctrl, 0, STATE_REQ);
+    worker.postMessage('req');
+
+    while (Atomics.load(ctrl, 0) === STATE_REQ) {
+      Atomics.wait(ctrl, 0, STATE_REQ, 100);
+    }
+    const res = Atomics.load(ctrl, 5);
+    const errno = Atomics.load(ctrl, 6);
+    const outLen = Atomics.load(ctrl, 4);
+    const out = outLen > 0 ? new Uint8Array(dataBuf.slice(0, outLen)) : null;
+    Atomics.store(ctrl, 0, STATE_IDLE);
+    lastErrno = errno;
+    if (res < 0) {
+      throw new Error(`Tizen socket error errno=${errno}`);
+    }
+    return { res, out };
+  }
+
+  const socketsManager = {
+    create(_family, _type, _flags) {
+      stats.created += 1;
+      return rpc(OP_CREATE).res;
+    },
+    connect(fd, netAddr) {
+      const hostBytes = new TextEncoder().encode(formatNetAddress(netAddr));
+      rpc(OP_CONNECT, fd, netAddr.port, hostBytes);
+      stats.connected += 1;
+    },
+    send(fd, data, _flags) {
+      const chunk = data.length > dataBuf.byteLength ? data.subarray(0, dataBuf.byteLength) : data;
+      const { res } = rpc(OP_SEND, fd, 0, chunk);
+      stats.bytesSent += res;
+      return res;
+    },
+    recv(fd, dest, _flags) {
+      const maxLen = Math.min(dest.length, dataBuf.byteLength);
+      const { res, out } = rpc(OP_RECV, fd, maxLen);
+      if (res > 0 && out) {
+        dest.set(out.subarray(0, res), 0);
+        stats.bytesReceived += res;
+      }
+      return res;
+    },
+    poll(pollFds, timeoutMs) {
+      if (!pollFds || pollFds.length === 0) return 0;
+      const pfd = pollFds[0];
+      const { res } = rpc(OP_POLL, pfd.fd, timeoutMs);
+      if (res > 0) pfd.revents = 1; // POLLIN
+      return res;
+    },
+    setSockOpt() {},
+    close(fd) {
+      stats.closed += 1;
+      rpc(OP_CLOSE, fd);
+    },
+    getErrorCode() {
+      return lastErrno;
+    },
+  };
+
+  async function shutdown() {
+    Atomics.store(ctrl, 0, STATE_SHUTDOWN);
+    worker.postMessage('shutdown');
+    await worker.terminate();
+  }
+
+  return { socketsManager, stats, shutdown };
+}
