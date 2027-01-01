@@ -341,6 +341,8 @@ impl Streaming {
             // `raise_all_keys` may have let go of it already.
             Press::Arrow(arrow, false) if !self.keys_down.contains(&arrow) => {}
             Press::Arrow(arrow, down) => self.send_pc_keys(&[(arrow, down, 0, 0)]),
+            // Select now would be Enter, and send a form before its next field is filled.
+            Press::Tap(ENTER) if self.text_field.next_waits() => {}
             Press::Tap(key) => self.remote_tap(key),
             Press::Swipe(arrow) => self.send_pc_keys(&swipe(arrow, |key| self.pc_key_held(key))),
             Press::Nothing => {}

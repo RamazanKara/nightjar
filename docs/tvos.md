@@ -12,7 +12,7 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 
 When a text field on the PC gets the focus, also one in a web page, the Apple TV keyboard opens, and a nearby iPhone offers its own. It stays closed while the Siri Remote is the mouse or you play with a controller. **Done** sends Enter. **Back** only closes the keyboard.
 
-The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. It is off by default and never sends passwords.
+The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it.
 
 Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC.
 

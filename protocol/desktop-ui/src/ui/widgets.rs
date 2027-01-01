@@ -1252,6 +1252,7 @@ pub(super) fn button_line<R>(
 /// A row's switch, list or slider has no text of its own: a screen reader says the row's label for
 /// it, and its description, as Android's preferences read their title and summary.
 pub(crate) fn name_for_readers(ui: &Ui, response: &Response, label: &str, description: &str) {
+    name_field(ui, response.id, label);
     ui.ctx().accesskit_node_builder(response.id, |node| {
         if node.role() != egui::Role::Label
             && node.label().is_none_or(|l| l.trim().is_empty())
@@ -1265,9 +1266,72 @@ pub(crate) fn name_for_readers(ui: &Ui, response: &Response, label: &str, descri
     });
 }
 
+/// The focused field and what its row is called.
+#[derive(Clone)]
+struct FieldName(egui::Id, String);
+
+/// Says which number belongs to a slider: the slider's response stands for both.
+pub(crate) fn slider_field(ui: &Ui, slider: egui::Id, field: egui::Id) {
+    ui.data_mut(|d| d.insert_temp(slider.with("field"), field));
+}
+
+/// Keeps the name of the row for [`field_name`]. A number's own label is its unit.
+fn name_field(ui: &Ui, id: egui::Id, label: &str) {
+    let Some(focused) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    let within = |d: &egui::util::IdTypeMap| d.get_temp(id.with("field")) == Some(focused);
+    if !label.trim().is_empty() && (focused == id || ui.data(within)) {
+        ui.data_mut(|d| d.insert_temp(egui::Id::NULL, FieldName(focused, tr(label).to_owned())));
+    }
+}
+
+/// What the row of the focused field is called, where it has a name of its own.
+pub fn field_name(ctx: &egui::Context) -> Option<String> {
+    let focused = ctx.memory(|m| m.focused())?;
+    let FieldName(id, name) = ctx.data(|d| d.get_temp(egui::Id::NULL))?;
+    (id == focused).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_is_called_what_its_row_is_and_not_its_unit() {
+        let ctx = egui::Context::default();
+        let mut value = 40.0;
+        let mut frame = |focus: Option<egui::Id>| {
+            if let Some(id) = focus {
+                ctx.memory_mut(|m| m.request_focus(id));
+            }
+            let mut ids = (egui::Id::NULL, egui::Id::NULL);
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                let number = crate::theme::step_value(ui, &mut value, 0.0..=90.0, 1.0, |d| {
+                    d.suffix(" Mbps")
+                });
+                name_for_readers(ui, &number, "Bandwidth", "");
+                let slider = crate::theme::slider(
+                    ui,
+                    &mut value,
+                    0.0..=90.0,
+                    1.0,
+                    |v| v.to_string(),
+                    |rail| rail,
+                    |d| d.suffix(" Mbps"),
+                );
+                name_for_readers(ui, &slider, "Bitrate", "");
+                let field = ui.data(|d| d.get_temp(slider.id.with("field")));
+                ids = (number.id, field.expect("a slider has a number"));
+            });
+            output.textures_delta.clear();
+            (ids, field_name(&ctx))
+        };
+        let ((number, field), none) = frame(None);
+        assert_eq!(none, None);
+        assert_eq!(frame(Some(number)).1.as_deref(), Some("Bandwidth"));
+        assert_eq!(frame(Some(field)).1.as_deref(), Some("Bitrate"));
+    }
 
     #[test]
     fn mobile_dialog_and_cover_grid_follow_each_window_change() {

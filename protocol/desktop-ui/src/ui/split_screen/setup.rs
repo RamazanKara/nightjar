@@ -658,6 +658,7 @@ impl Launcher {
                 },
             )
             .inner;
+        slider_field(ui, row.id, field.id);
         if field.changed() {
             *kbps = (mbps * 1000.0).round() as u32;
         }

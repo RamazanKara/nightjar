@@ -139,6 +139,8 @@
 ["Enter the PIN and passphrase created on the PC.", "Введіть PIN-код і парольну фразу, створені на ПК."]
 ["PIN", "PIN-код"]
 ["Passphrase", "Парольна фраза"]
+["Password", "Пароль"]
+["Email", "Ел. пошта"]
 ["Enter four PIN digits and a passphrase of at least four characters.", "Введіть чотири цифри PIN-коду й парольну фразу щонайменше з чотирьох символів."]
 ["Add a PC", "Додати ПК"]
 ["Add a PC (on the PCs page)", "Додати ПК (на сторінці ПК)"]
