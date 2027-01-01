@@ -1025,6 +1025,7 @@ fn a_lost_connection_keeps_the_copies_until_resuming_is_no_longer_offered() {
         // Two visits of one device: the name alone doesn't tell them apart.
         let visit = |since_unix_ms| {
             Some(MemberSummary {
+                away: false,
                 role: WireRole::Control,
                 device: "Laptop".into(),
                 since_unix_ms,
@@ -2208,6 +2209,7 @@ fn b5_overlapping_switches_empty_or_unresolved_drift_and_authoritative_runtime_v
         revision: 3,
         generation: 7,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 42,
             device: "Retroid".into(),
             role: WireRole::Viewer,
@@ -4528,6 +4530,7 @@ fn b5_empty_status_clears_cached_viewers_and_rejects_older_viewer_reply() {
     status_rev3.generation = 7;
     status_rev3.revision = 3;
     status_rev3.viewers = vec![MemberSummary {
+        away: false,
         role: WireRole::Viewer,
         device: "Tablet".into(),
         since_unix_ms: 1_700_000_000_000,
@@ -4539,6 +4542,7 @@ fn b5_empty_status_clears_cached_viewers_and_rejects_older_viewer_reply() {
         generation: 7,
         request_id: 1,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 42,
             role: WireRole::Viewer,
             device: "Tablet".into(),
@@ -4594,6 +4598,7 @@ fn b5_empty_status_clears_cached_viewers_and_rejects_older_viewer_reply() {
         generation: 6,
         request_id: 3,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 77,
             role: WireRole::Viewer,
             device: "OldGen".into(),
@@ -4621,6 +4626,7 @@ fn b5_empty_status_clears_cached_viewers_and_rejects_older_viewer_reply() {
         generation: 7,
         request_id: 4,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 88,
             role: WireRole::Viewer,
             device: "GhostViewer".into(),
@@ -4633,6 +4639,7 @@ fn b5_empty_status_clears_cached_viewers_and_rejects_older_viewer_reply() {
         generation: 0,
         request_id: 5,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 89,
             role: WireRole::Viewer,
             device: "OlderZeroGen".into(),
@@ -5303,6 +5310,7 @@ fn non_session_reply_revisions_advance_monotonically_and_authorize_next_session_
     status.generation = 7;
     status.revision = 3;
     status.viewers = vec![MemberSummary {
+        away: false,
         role: WireRole::Viewer,
         device: "Tablet".into(),
         since_unix_ms: 1_700_000_000_000,
@@ -5317,6 +5325,7 @@ fn non_session_reply_revisions_advance_monotonically_and_authorize_next_session_
         generation: 7,
         request_id: 1,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 42,
             role: WireRole::Viewer,
             device: "Tablet".into(),
@@ -5379,6 +5388,7 @@ fn non_session_reply_revisions_advance_monotonically_and_authorize_next_session_
         generation: 7,
         request_id: 5,
         viewers: vec![ViewerEntry {
+            away: false,
             visit: 99,
             role: WireRole::Viewer,
             device: "StaleViewer".into(),
@@ -5658,12 +5668,14 @@ fn viewer_list_updates_use_local_ticket_role_not_device_labels() {
         invitees: None,
         viewers: vec![
             ViewerEntry {
+                away: false,
                 visit: 41,
                 role: WireRole::Viewer,
                 device: "Shared label".into(),
                 since_unix_ms: 1_700_000_000_000,
             },
             ViewerEntry {
+                away: false,
                 visit: 42,
                 role: WireRole::Viewer,
                 device: "Shared label".into(),

@@ -208,7 +208,10 @@ public final class WorkHostState {
         public final long sinceUnixMs;
         public final long visit;
 
-        Member(String role, String device, long sinceUnixMs, long visit) {
+        public final boolean away;
+
+        Member(String role, String device, long sinceUnixMs, long visit, boolean away) {
+            this.away = away;
             this.role = role == null ? "unknown" : role;
             this.device = device == null ? "" : device;
             this.sinceUnixMs = sinceUnixMs;
@@ -4306,7 +4309,7 @@ public final class WorkHostState {
                 }
             }
             nextViewers.add(visit == member.visit ? member
-                    : new Member(member.role, member.device, member.sinceUnixMs, visit));
+                    : new Member(member.role, member.device, member.sinceUnixMs, visit, member.away));
         }
         viewers = Collections.unmodifiableList(nextViewers);
         Json.Obj caller = json.optObject("caller");
@@ -4448,7 +4451,7 @@ public final class WorkHostState {
         if (json == null) return null;
         return new Member(json.optString("role", "unknown"),
                 boundedText(json.optString("device", ""), MAX_DISPLAY_NAME_LENGTH),
-                json.optLong("since_unix_ms", 0), visit);
+                json.optLong("since_unix_ms", 0), visit, json.optBoolean("away", false));
     }
 
     private static long readVisit(@Nullable Json.Obj json) {
@@ -4473,7 +4476,7 @@ public final class WorkHostState {
                 String device = strictString(item, "device");
                 next.add(new Member(role == null ? "viewer" : role,
                         device == null ? "" : boundedText(device, MAX_DISPLAY_NAME_LENGTH),
-                        item.optLong("since_unix_ms", 0), visit));
+                        item.optLong("since_unix_ms", 0), visit, item.optBoolean("away", false)));
             } catch (RuntimeException malformed) {
                 // A malformed row never blocks the rest of the bounded snapshot.
             }
