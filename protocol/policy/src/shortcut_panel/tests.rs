@@ -516,3 +516,69 @@ fn pad_geometry_and_macro_steps_survive_an_export_without_reordering_the_grid() 
     assert_eq!(l, loaded);
     assert_eq!(l.positions(""), loaded.positions(""));
 }
+
+#[test]
+fn an_edit_press_never_sends_the_tap_or_toggle_and_a_hold_never_opens_edit() {
+    use Contact::*;
+    use Target::*;
+    for index in [0, 8] {
+        let mut c = session();
+        assert!(contact(&mut c, 1, Down, Button(index), 100));
+        assert!(edges(&mut c.engine).is_empty());
+        c.tick(749, [800., 600.]);
+        assert!(c.edit.is_none());
+        c.tick(750, [800., 600.]);
+        assert_eq!(c.edit, Some(Some(index)));
+        assert!(contact(&mut c, 1, Up, Button(index), 800));
+        assert!(edges(&mut c.engine).is_empty());
+    }
+    let mut c = session();
+    assert!(contact(&mut c, 1, Down, Button(6), 100));
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), true)]);
+    c.tick(10_000, [800., 600.]);
+    assert!(c.edit.is_none());
+    assert!(contact(&mut c, 1, Up, Outside, 10_500));
+    assert_eq!(edges(&mut c.engine), [Change(Key(32), false)]);
+}
+
+#[test]
+fn changing_pages_cancels_pending_taps_and_releases_keys_but_keeps_the_group() {
+    use Contact::*;
+    use Target::*;
+    let mut c = session();
+    c.group = Some(3);
+    contact(&mut c, 1, Down, Button(8), 10);
+    contact(&mut c, 2, Down, Button(7), 20);
+    assert_eq!(edges(&mut c.engine), [Change(Key(164), true)]);
+    contact(&mut c, 3, Down, Next, 50);
+    assert_eq!(c.page, 1);
+    assert_eq!(c.group, Some(3));
+    assert_eq!(edges(&mut c.engine), [Change(Key(164), false)]);
+    for id in 1..=3 {
+        assert!(contact(&mut c, id, Up, Outside, 100));
+    }
+    c.tick(1000, [800., 600.]);
+    assert!(edges(&mut c.engine).is_empty());
+    assert!(c.edit.is_none());
+}
+
+#[test]
+fn a_popup_tap_holds_its_chord_until_the_transport_has_had_time_to_send_it() {
+    use Contact::*;
+    use Target::*;
+    let mut c = session();
+    c.pencil(true, None, 0);
+    contact(&mut c, 1, Down, Button(0), 100);
+    contact(&mut c, 1, Up, Button(0), 120);
+    c.tick(120, [800., 600.]);
+    assert_eq!(
+        edges(&mut c.engine),
+        [Change(Key(162), true), Change(Key(90), true)]
+    );
+    c.tick(300, [800., 600.]);
+    assert!(c.popup.is_none());
+    assert_eq!(
+        edges(&mut c.engine),
+        [Change(Key(90), false), Change(Key(162), false)]
+    );
+}

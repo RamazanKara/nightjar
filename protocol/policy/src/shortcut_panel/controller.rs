@@ -294,7 +294,7 @@ impl Controller {
                     if close
                         || self.group.is_none() && self.popup.is_some() && !self.panel.stay_open
                     {
-                        if deferred || self.engine.playing_macro() {
+                        if deferred || self.engine.playing_tap() {
                             self.close_when_done = true;
                         } else {
                             self.dismiss();
@@ -346,8 +346,11 @@ impl Controller {
                 Move => self.grip = Some((id, pos, false)),
                 PencilOnly => self.toggle_touch(),
                 Next => {
-                    self.engine.reset();
-                    self.page += 1;
+                    let (page, group, layouts) = (self.page, self.group, self.layouts);
+                    self.clear();
+                    self.group = group;
+                    self.layouts = layouts;
+                    self.page = page + 1;
                 }
                 Close | Outside => {
                     let sub = self.layouts || self.group.is_some();
@@ -403,7 +406,7 @@ impl Controller {
         if count != self.engine.count() {
             self.revision = self.revision.wrapping_add(1);
         }
-        if self.close_when_done && !self.engine.playing_macro() {
+        if self.close_when_done && !self.engine.playing_tap() {
             self.dismiss();
         }
     }

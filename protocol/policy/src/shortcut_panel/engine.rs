@@ -221,10 +221,10 @@ impl Engine {
         !self.output.pending.is_empty()
     }
 
-    pub fn playing_macro(&self) -> bool {
+    pub(super) fn playing_tap(&self) -> bool {
         self.active
             .iter()
-            .any(|a| a.sequence.is_some() && a.press == Press::Tap)
+            .any(|a| a.press == Press::Tap && (a.sequence.is_some() || a.release.is_some()))
     }
 
     pub(super) fn count(&self) -> usize {
