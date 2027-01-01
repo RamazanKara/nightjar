@@ -213,7 +213,6 @@ impl Launcher {
             favourite: false,
         };
         let quit = self.end_game_prompt(host, target);
-        let quits = quit.is_some();
         let placed = Stage {
             id: Id::unique("game-stage"),
             game: Id::unique(("stage", host_id, app_id)),
@@ -236,9 +235,18 @@ impl Launcher {
                 between: 0.0,
                 one_row: false,
                 fit: &|ui, offer| {
-                    let problem = problem.is_some();
+                    // Decide whether the icons wrap with room for Quit, so Play stays
+                    // put when the game starts or ends. Only draw the actions available now.
                     self.game_buttons(
-                        ui, host, source, game, &state, problem, monitor, quits, offer,
+                        ui,
+                        host,
+                        source,
+                        game,
+                        &state,
+                        problem.is_some(),
+                        monitor,
+                        offer.round,
+                        offer,
                     )
                     .1
                 },

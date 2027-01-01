@@ -1036,3 +1036,137 @@ fn plugin_quit_game_leaves_the_focus_to_play_when_the_game_ends() {
         );
     }
 }
+
+/// A controller and a keyboard follow the same visible neighbours, even with a monitor
+/// selector and the per-game profile row in Stream settings.
+fn walk_showcase_quit(form: &str, window: [f32; 2]) {
+    use crate::config::Profile;
+    for zoom in [100, 130] {
+        let scale = zoom as f32 / 100.;
+        for language in ["en", "de"] {
+            for monitors in [false, true] {
+                for profiles in [false, true] {
+                    let case = format!(
+                        "{form} {zoom}% {language} monitors={monitors} profiles={profiles}"
+                    );
+                    let mut f = keys(form, window.map(|v| v / scale), "showcase", language, true);
+                    f.window = Some(window.into());
+                    f.l.settings.ui_zoom = zoom;
+                    if monitors {
+                        offer_monitors(&mut f, &["Desk", "Living room TV"]);
+                    }
+                    if profiles {
+                        f.l.profiles.entries = vec![
+                            Profile::new(1, "Desk", Default::default()),
+                            Profile::new(2, "Couch", Default::default()),
+                        ];
+                    }
+                    runs(&mut f, false);
+                    assert_eq!(f.ctx.zoom_factor(), scale, "{case}");
+                    rest(&mut f);
+                    let play = part(&f, "game-play").unwrap();
+                    assert!(!quit_there(&f), "{case}");
+                    runs(&mut f, true);
+                    assert_eq!(at(&f), "play", "{case}");
+                    rest(&mut f);
+                    let now = part(&f, "game-play").unwrap();
+                    assert_eq!(play, now, "{case}");
+                    let below = part(&f, "game-star").unwrap().top() >= now.bottom();
+                    assert_eq!(part(&f, "game-monitor").is_some(), monitors, "{case}");
+                    let screen = Rect::from_min_size(Pos2::ZERO, f.size);
+                    let mut buttons = vec![now];
+                    for id in ["game-monitor", "game-star", "game-options", "game-quit"] {
+                        if id == "game-monitor" && !monitors {
+                            continue;
+                        }
+                        let rect = part(&f, id).unwrap();
+                        assert!(
+                            screen.contains_rect(rect)
+                                && buttons.iter().all(|other| !other.intersects(rect)),
+                            "{case}: {id} {rect:?} alongside {buttons:?}"
+                        );
+                        buttons.push(rect);
+                    }
+                    assert!(screen.contains_rect(now), "{case}");
+                    walk_running_game(&mut f, below, monitors, &case);
+                }
+            }
+        }
+    }
+}
+
+fn walk_running_game(f: &mut Frames, below: bool, monitors: bool, case: &str) {
+    use crate::input_source::InputSource;
+    for source in [
+        InputSource::Keyboard,
+        InputSource::Pad(crate::glyphs::Style::Xbox),
+    ] {
+        f.l.input_source = source;
+        let press = |f: &mut Frames, key| {
+            if source == InputSource::Keyboard {
+                f.press(key);
+            } else {
+                pad_press(f, key);
+            }
+        };
+        let mut step = |key, expected| {
+            press(f, key);
+            assert_eq!(at(f), expected, "{case}: {source:?} {key:?}");
+        };
+        step(Key::ArrowRight, "options");
+        step(Key::ArrowRight, "game-quit");
+        step(Key::ArrowLeft, "options");
+        if !below {
+            step(Key::ArrowLeft, "play");
+        }
+        step(Key::ArrowLeft, "favourite");
+        if monitors {
+            step(Key::ArrowLeft, "monitor");
+            step(Key::ArrowRight, "favourite");
+        }
+        if !below {
+            step(Key::ArrowRight, "play");
+        }
+        step(Key::ArrowRight, "options");
+        step(Key::ArrowRight, "game-quit");
+        press(f, Key::Enter);
+        assert!(
+            matches!(
+                f.l.dialog,
+                Dialog::ConfirmQuit { start: None, .. } | Dialog::ConfirmClose { .. }
+            ),
+            "{case}"
+        );
+        press(f, Key::Escape);
+        assert!(matches!(f.l.dialog, Dialog::None), "{case}");
+        assert_eq!(at(f), "game-quit", "{case}");
+        runs(f, false);
+        assert_eq!(at(f), "play", "{case}");
+        runs(f, true);
+    }
+}
+
+#[test]
+fn showcase_quit_on_tv() {
+    walk_showcase_quit("tv", [1920., 1080.]);
+}
+
+#[test]
+fn showcase_quit_in_a_window() {
+    walk_showcase_quit("desktop", [1280., 720.]);
+}
+
+#[test]
+fn showcase_quit_on_deck() {
+    walk_showcase_quit("deck", [1280., 800.]);
+}
+
+#[test]
+fn showcase_quit_on_iphone() {
+    walk_showcase_quit("phone", [393., 852.]);
+}
+
+#[test]
+fn showcase_quit_on_tablet() {
+    walk_showcase_quit("tablet", [1024., 768.]);
+}
