@@ -5,6 +5,7 @@ import android.app.Application;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.SoundPool;
 import android.os.Build;
 import android.os.Bundle;
@@ -74,14 +75,15 @@ public final class UiSoundscape {
     }
 
     private static final class Voice {
-        final int streamId;
-        final Haptics.Event event;
-        final float gain;
-        final long startedAt;
-        final long endsAt;
+        int streamId;
+        Haptics.Event event;
+        float gain;
+        long startedAt;
+        long endsAt;
         boolean fading;
 
-        Voice(int streamId, Haptics.Event event, float gain, long now, long durationMs) {
+        void start(int streamId, Haptics.Event event, float gain, long now, long durationMs) {
+            fading = false;
             this.streamId = streamId;
             this.event = event;
             this.gain = gain;
@@ -108,19 +110,46 @@ public final class UiSoundscape {
     private static boolean poolReleasing;
     private static boolean poolFailed;
     private static Context preloadContext;
+    private static Context pendingFocus;
+    private static boolean pendingAndroidTickCheck;
+    private static boolean returningFromBackground;
+    // The sound thread keeps at most the first press during a foreground reload.
+    private static Haptics.Event firstPress;
+    private static Context firstContext;
+    private static final Runnable PLAY_FOCUS = () -> {
+        Context context;
+        boolean checkAndroid;
+        synchronized (POOL_LOCK) {
+            checkAndroid = pendingAndroidTickCheck;
+            context = pendingFocus;
+            pendingFocus = null;
+        }
+        if (context != null && (!checkAndroid || !InterfaceSounds.androidTicks(context))) {
+            playNow(context, Haptics.Event.FOCUS_TICK);
+        }
+    };
     private static boolean lifecycleInstalled;
     private static Application installedApplication;
     private static Application.ActivityLifecycleCallbacks lifecycleCallbacks;
 
     // Everything below runs on SOUND threads only (the executor below and its scheduled tasks).
-    private static final int[] SAMPLE_IDS = new int[Haptics.Event.values().length];
-    private static final boolean[] LOADED = new boolean[Haptics.Event.values().length];
-    private static final long[] DURATIONS_MS = new long[Haptics.Event.values().length];
-    private static final List<Voice> VOICES = new ArrayList<>();
+    private static final int EVENT_COUNT = Haptics.Event.values().length;
+    private static final int SAMPLE_COUNT = EVENT_COUNT + FOCUS_RATES.length - 1;
+    private static final int[] SAMPLE_IDS = new int[SAMPLE_COUNT];
+    private static final boolean[] LOADED = new boolean[SAMPLE_COUNT];
+    private static final long[] DURATIONS_MS = new long[SAMPLE_COUNT];
+    private static final List<Voice> VOICES = new ArrayList<>(MAX_VOICES);
+    private static final Voice[] SLOTS = new Voice[MAX_VOICES];
+    static {
+        for (int i = 0; i < SLOTS.length; i++) SLOTS[i] = new Voice();
+    }
     private static final ArrayDeque<Haptics.Event> WAITING = new ArrayDeque<>();
-    private static final Map<Integer, Haptics.Event> SAMPLE_EVENTS = new HashMap<>();
+    private static final Map<Integer, Integer> SAMPLE_SLOTS = new HashMap<>();
     private static final Map<Integer, Integer> PENDING_LOADS = new HashMap<>();
+    private static long nextMusicCheck;
+    private static boolean musicPlaying;
     private static int focusTurn;
+    private static boolean calmLoaded;
     private static long fadeToken;
     private static Voice fadingVoice;
     private static long launchTimerToken;
@@ -167,21 +196,33 @@ public final class UiSoundscape {
                 @Override public void onActivityPaused(Activity activity) { }
                 @Override public void onActivityStopped(Activity activity) {
                     if (activity instanceof StreamWindow) return;
-                    synchronized (POOL_LOCK) {
-                        STARTED_UI_ACTIVITIES.remove(activity);
-                    }
+                    pageStopped(activity);
                 }
                 @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
                 @Override public void onActivityDestroyed(Activity activity) {
                     if (activity instanceof StreamWindow) return;
-                    synchronized (POOL_LOCK) {
-                        STARTED_UI_ACTIVITIES.remove(activity);
-                    }
+                    pageStopped(activity);
                 }
             };
             lifecycleCallbacks = callbacks;
         }
         application.registerActivityLifecycleCallbacks(callbacks);
+    }
+
+    private static void pageStopped(Activity activity) {
+        synchronized (POOL_LOCK) {
+            if (!STARTED_UI_ACTIVITIES.remove(activity) || !STARTED_UI_ACTIVITIES.isEmpty()) return;
+            returningFromBackground = true;
+            pendingLoadToken = 0;
+            if (!ACTIVE_STREAMS.isEmpty() || pool == null) return;
+            poolReleasing = true;
+            int generation = poolGeneration;
+            SOUND.execute(() -> releasePoolIfGeneration(generation));
+        }
+    }
+
+    private static boolean backgrounded() {
+        return lifecycleInstalled && STARTED_UI_ACTIVITIES.isEmpty();
     }
 
     /** Loads the sounds in the background when UI is active; off or failed stays silent without retries. */
@@ -191,6 +232,7 @@ public final class UiSoundscape {
         Context app = applicationContext(context);
         final int token;
         synchronized (POOL_LOCK) {
+            if (backgrounded()) return;
             preloadContext = app;
             if (!ACTIVE_STREAMS.isEmpty() || poolFailed) return;
             if (pendingLoadToken != 0) return;
@@ -323,6 +365,7 @@ public final class UiSoundscape {
         mainProcessForTest = null;
         synchronized (POOL_LOCK) {
             ACTIVE_STREAMS.clear();
+            returningFromBackground = false;
             STARTED_UI_ACTIVITIES.clear();
             preloadContext = null;
             pendingLoadToken = 0;
@@ -340,7 +383,10 @@ public final class UiSoundscape {
         SOUND.execute(() -> {
             streamSuspendedOnSoundThread = false;
             releasePool();
+            samples = CALM;
             focusTurn = 0;
+            nextMusicCheck = 0;
+            musicPlaying = false;
             synchronized (POOL_LOCK) {
                 poolFailed = false;
                 pendingLoadToken = 0;
@@ -372,13 +418,27 @@ public final class UiSoundscape {
 
     /** Plays the interface sound for {@code event} unless streaming, opted out, in a call or silent, or not loaded yet. */
     public static void play(Context context, Haptics.Event event) {
+        play(context, event, false);
+    }
+
+    static void play(Context context, Haptics.Event event, boolean checkAndroidTick) {
         if (context == null || event == null) return;
         ASKED.incrementAndGet();
         if (event != Haptics.Event.FOCUS_TICK) askedAt = SystemClock.uptimeMillis();
-        if (!shouldPlay(context)) return;
+        if (!canRequest(context)) return;
         if (poolFactoryForTest == null && isTestEnvironment()) return;
         synchronized (POOL_LOCK) {
             if (poolFailed) return;
+            if (event == Haptics.Event.FOCUS_TICK) {
+                // Activity startup preloads the bank. Never load a file on a focus move or
+                // enqueue a row of old ticks while the audio thread is busy.
+                if ((pool == null || poolReleasing) && pendingLoadToken == 0) return;
+                if (pendingFocus != null) return;
+                pendingAndroidTickCheck = checkAndroidTick;
+                pendingFocus = context;
+                SOUND.execute(PLAY_FOCUS);
+                return;
+            }
         }
         preload(context);
         SOUND.execute(() -> playNow(context, event));
@@ -393,13 +453,19 @@ public final class UiSoundscape {
         return askedAt != Long.MIN_VALUE && SystemClock.uptimeMillis() - askedAt < ms;
     }
 
-    /**
-     * Whether UI sounds are allowed for {@code context}: never while streaming, on a device set to silent, or
-     * during a call, else follows {@code checkbox_ui_sounds}. A device set to vibrate still plays them, at the
-     * media volume.
-     */
+    /** Local checks only. AudioManager and system sound settings are queried by SOUND. */
+    static boolean canRequest(Context context) {
+        synchronized (POOL_LOCK) {
+            if (backgrounded() || !ACTIVE_STREAMS.isEmpty()) return false;
+        }
+        return context != null && !Haptics.streamOnScreen(context) && soundsEnabled(context);
+    }
+
     static boolean shouldPlay(Context context) {
-        return context != null && !isStreamSuspended() && shouldPlayAudioGates(context);
+        synchronized (POOL_LOCK) {
+            if (backgrounded() || !ACTIVE_STREAMS.isEmpty()) return false;
+        }
+        return shouldPlayAudioGates(context);
     }
 
     private static boolean shouldPlayAudioGates(Context context) {
@@ -408,10 +474,29 @@ public final class UiSoundscape {
             if (!soundsEnabled(context)) return false;
             AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             return audio == null || (audio.getRingerMode() != AudioManager.RINGER_MODE_SILENT
-                    && audio.getMode() == AudioManager.MODE_NORMAL);
+                    && audio.getMode() == AudioManager.MODE_NORMAL && !musicActive(audio));
         } catch (RuntimeException ignored) {
             return false;
         }
+    }
+
+    private static boolean musicActive(AudioManager audio) {
+        long now = SystemClock.uptimeMillis();
+        if (now < nextMusicCheck) return musicPlaying;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // SoundPool uses USAGE_GAME, even though its volume follows STREAM_MUSIC.
+            musicPlaying = false;
+            for (AudioPlaybackConfiguration player : audio.getActivePlaybackConfigurations()) {
+                if (player.getAudioAttributes().getUsage() == AudioAttributes.USAGE_MEDIA) {
+                    musicPlaying = true;
+                    break;
+                }
+            }
+        } else {
+            musicPlaying = audio.isMusicActive();
+        }
+        nextMusicCheck = now + 1000;
+        return musicPlaying;
     }
 
     private static boolean isMainProcess(Context context) {
@@ -444,21 +529,27 @@ public final class UiSoundscape {
                 .build();
     }
 
-    // Haptics.Event order. Only the chosen seven cues are loaded into the pool.
+    // Haptics.Event order, followed by any additional focus recordings.
+    private static final int[] CALM = {R.raw.calm_focus_1, R.raw.calm_confirm, R.raw.calm_back, R.raw.calm_toggle,
+            R.raw.calm_snap, R.raw.calm_reject, R.raw.calm_launch,
+            R.raw.calm_focus_2, R.raw.calm_focus_3, R.raw.calm_focus_4};
+    private static final int[] FACET = {R.raw.focus, R.raw.confirm, R.raw.back, R.raw.toggle,
+            R.raw.snap, R.raw.reject, R.raw.launch};
     private static final int[] GLASS = {R.raw.glass_focus, R.raw.glass_confirm, R.raw.glass_back, R.raw.glass_toggle,
             R.raw.glass_snap, R.raw.glass_reject, R.raw.glass_launch};
     private static final int[] WOOD = {R.raw.wood_focus, R.raw.wood_confirm, R.raw.wood_back, R.raw.wood_toggle,
             R.raw.wood_snap, R.raw.wood_reject, R.raw.wood_launch};
     private static final int[] ARCADE = {R.raw.arcade_focus, R.raw.arcade_confirm, R.raw.arcade_back, R.raw.arcade_toggle,
             R.raw.arcade_snap, R.raw.arcade_reject, R.raw.arcade_launch};
-    private static volatile int[] samples;
+    private static volatile int[] samples = CALM;
 
     private static int[] samples(String name) {
         switch (name) {
+            case "facet": return FACET;
             case "glass": return GLASS;
             case "wood": return WOOD;
             case "arcade": return ARCADE;
-            default: return null;
+            default: return CALM;
         }
     }
 
@@ -477,18 +568,7 @@ public final class UiSoundscape {
 
     /** The raw resource for {@code event}; the files are packed once from client/design/sounds. */
     static int resIdFor(Haptics.Event event) {
-        int[] chosen = samples;
-        if (chosen != null) return chosen[event.ordinal()];
-        switch (event) {
-            case FOCUS_TICK: return R.raw.focus;
-            case SNAP_GRID: return R.raw.snap;
-            case TOGGLE: return R.raw.toggle;
-            case BACK: return R.raw.back;
-            case CONFIRM: return R.raw.confirm;
-            case REJECT: return R.raw.reject;
-            case LAUNCH_START:
-            default: return R.raw.launch;
-        }
+        return samples[event.ordinal()];
     }
 
     private static Context applicationContext(Context context) {
@@ -568,7 +648,7 @@ public final class UiSoundscape {
             releaseQuietly(created);
             return;
         }
-        SAMPLE_EVENTS.clear();
+        SAMPLE_SLOTS.clear();
         PENDING_LOADS.clear();
         Arrays.fill(SAMPLE_IDS, 0);
         Arrays.fill(LOADED, false);
@@ -580,14 +660,16 @@ public final class UiSoundscape {
                 SOUND.execute(() -> handleLoadComplete(generation, sampleId, status));
             }
         });
-        for (Haptics.Event event : Haptics.Event.values()) {
+        int[] chosen = samples;
+        calmLoaded = chosen == CALM;
+        for (int slot = 0; slot < chosen.length; slot++) {
             if (!isGenerationCurrent(generation)) return;
             if (isStreamSuspended()) {
                 releasePoolIfGeneration(generation);
                 return;
             }
-            int resId = resIdFor(event);
-            DURATIONS_MS[event.ordinal()] = wavDurationMs(app, resId);
+            int resId = chosen[slot];
+            DURATIONS_MS[slot] = wavDurationMs(app, resId);
             int sampleId;
             try {
                 sampleId = created.load(app, resId, PRIORITY);
@@ -604,8 +686,8 @@ public final class UiSoundscape {
                 failPool(generation);
                 return;
             }
-            SAMPLE_IDS[event.ordinal()] = sampleId;
-            SAMPLE_EVENTS.put(sampleId, event);
+            SAMPLE_IDS[slot] = sampleId;
+            SAMPLE_SLOTS.put(sampleId, slot);
             Integer pending = PENDING_LOADS.remove(sampleId);
             if (pending != null) handleLoadComplete(generation, sampleId, pending);
         }
@@ -635,9 +717,19 @@ public final class UiSoundscape {
             failPool(generation);
             return;
         }
-        Haptics.Event event = SAMPLE_EVENTS.get(sampleId);
-        if (event != null) LOADED[event.ordinal()] = true;
-        else PENDING_LOADS.put(sampleId, status);
+        Integer slot = SAMPLE_SLOTS.get(sampleId);
+        if (slot == null) {
+            PENDING_LOADS.put(sampleId, status);
+            return;
+        }
+        LOADED[slot] = true;
+        if (firstPress != null && slot == sampleSlot(firstPress)) {
+            Haptics.Event event = firstPress;
+            Context context = firstContext;
+            firstPress = null;
+            firstContext = null;
+            playNow(context, event);
+        }
     }
 
     private static void failPool(int generation) {
@@ -651,7 +743,20 @@ public final class UiSoundscape {
     private static void playNow(Context context, Haptics.Event event) {
         boolean allowLaunchBeforeSuspend = event == Haptics.Event.LAUNCH_START && !streamSuspendedOnSoundThread;
         boolean allowed = allowLaunchBeforeSuspend ? shouldPlayAudioGates(context) : shouldPlay(context);
-        if (!allowed || currentPool() == null || !LOADED[event.ordinal()]) return;
+        if (!allowed || currentPool() == null) return;
+        synchronized (POOL_LOCK) {
+            if (returningFromBackground) {
+                returningFromBackground = false;
+                if (!LOADED[sampleSlot(event)]) {
+                    firstPress = event;
+                    firstContext = context;
+                    return;
+                }
+            }
+        }
+        if (!LOADED[sampleSlot(event)]) return;
+        // A stale focus tick behind a fading voice would play after the next key.
+        if (event == Haptics.Event.FOCUS_TICK && !WAITING.isEmpty()) return;
         WAITING.addLast(event);
         pump(allowLaunchBeforeSuspend);
     }
@@ -693,22 +798,29 @@ public final class UiSoundscape {
         }
     }
 
+    private static int sampleSlot(Haptics.Event event) {
+        if (event == Haptics.Event.FOCUS_TICK && calmLoaded && focusTurn > 0) {
+            return EVENT_COUNT + focusTurn - 1;
+        }
+        return event.ordinal();
+    }
+
     private static boolean playOne(Haptics.Event event, long now) {
-        int index = event.ordinal();
+        int index = sampleSlot(event);
         Pool current;
         int generation;
         synchronized (POOL_LOCK) {
             current = pool;
             generation = poolGeneration;
         }
-        if (current == null || !LOADED[index] || SAMPLE_IDS[index] == 0) return false;
         float gain = 1.0f;
         float rate = 1.0f;
         if (event == Haptics.Event.FOCUS_TICK) {
-            int turn = focusTurn % FOCUS_RATES.length;
+            int turn = focusTurn;
             rate = FOCUS_RATES[turn] / 1000f;
             gain = dbToGain(FOCUS_DB[turn]);
         }
+        if (current == null || !LOADED[index] || SAMPLE_IDS[index] == 0) return false;
         int streamId;
         try {
             streamId = current.play(SAMPLE_IDS[index], gain, gain, PRIORITY, 0, rate);
@@ -720,10 +832,21 @@ public final class UiSoundscape {
             failPool(generation);
             return false;
         }
-        if (event == Haptics.Event.FOCUS_TICK) focusTurn++;
+        // Android 7 only sees the whole media stream. Keep the last answer
+        // until our own sound has had a full second to finish.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            nextMusicCheck = SystemClock.uptimeMillis() + 1000;
+        }
+        if (event == Haptics.Event.FOCUS_TICK) focusTurn = (focusTurn + 1) % FOCUS_RATES.length;
         long durationMs = DURATIONS_MS[index] > 0 ? DURATIONS_MS[index] : 1000;
         long rateDurationMs = Math.round(durationMs / rate);
-        VOICES.add(new Voice(streamId, event, gain, now, rateDurationMs));
+        // pump() reserves one of the six slots before calling playOne().
+        for (Voice voice : SLOTS) {
+            if (VOICES.contains(voice)) continue;
+            voice.start(streamId, event, gain, now, rateDurationMs);
+            VOICES.add(voice);
+            break;
+        }
         return true;
     }
 
@@ -872,6 +995,8 @@ public final class UiSoundscape {
     }
 
     private static void clearSoundStateAndRelease(Pool old) {
+        firstPress = null;
+        firstContext = null;
         fadeToken++;
         launchTimerToken++;
         fadingVoice = null;
@@ -885,12 +1010,11 @@ public final class UiSoundscape {
             }
         }
         VOICES.clear();
-        SAMPLE_EVENTS.clear();
+        SAMPLE_SLOTS.clear();
         PENDING_LOADS.clear();
         Arrays.fill(SAMPLE_IDS, 0);
         Arrays.fill(LOADED, false);
         Arrays.fill(DURATIONS_MS, 0);
-        focusTurn = 0;
         releaseQuietly(old);
     }
 

@@ -32,7 +32,7 @@ The [schema](schema.json) gives editors the exact choices and a hint for each fi
 | `background.kind` | Use `plain` for one color, `glow` for a soft gradient or `floor` for a lit grid. |
 | `to`, `toNight`, `ink` | End the gradient at `to` by day and `toNight` by night. A missing end uses the page color. Grid lines use `ink` at a fixed opacity. Nightjar checks text against the color you see through the lines. |
 | `focus` | Set the outline `ring` to `text` or `accent`. Set `grow` from 1 to 1.06 for up to 6% enlargement on focus. |
-| `motion`, `sounds` | Choose `regular`, `calm`, `quick` or `none` for motion, and `facet`, `glass`, `wood` or `arcade` for sounds. |
+| `motion`, `sounds` | Choose `regular`, `calm`, `quick` or `none` for motion, and `calm` (default), `facet`, `glass`, `wood` or `arcade` for sounds. |
 | `home.stage`, `game.stage` | Use `side` for words over a picture, `center` for a large central Play button, `beside` for art next to text or `line` for a compact heading. |
 | `picture`, `at`, `panel` | Choose `wide`, `cover` or `square` art. Place it at the `start` or `end` of the row. Set `panel` to `true` for a separate panel. |
 | `facts`, `bar` | Show facts as a `line`, `chips`, `tiles` or a `table`, or choose `none`. The navigation bar stays `visible` except on TV, where it can be `hidden` until the player presses Up. |

@@ -1,0 +1,16 @@
+Material Design product sounds by Google, CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+https://m2.material.io/design/sound/sound-resources.html
+Audio source: https://github.com/nana-4/materia-sound-theme/tree/master/material_product_sounds
+
+On 2027-01-01 RamazanKara's Rubylight (formerly Butterpollo,
+https://github.com/RamazanKara/Rubylight) adapted the following recordings for
+Nightjar, changing pitch, length, filters and loudness and adding short reflections.
+Files in client/design/sounds/ and their sources:
+  calm_focus_1.wav through calm_focus_4.wav  ui_tap-variant-01.ogg through ui_tap-variant-04.ogg
+  calm_confirm.wav  navigation_forward-selection-minimal.ogg
+  calm_back.wav     navigation_backward-selection-minimal.ogg
+  calm_toggle.wav   ui_unlock.ogg
+  calm_snap.wav     navigation_hover-tap.ogg
+  calm_reject.wav   navigation_unavailable-selection.ogg
+  calm_launch.wav   hero_simple-celebration-02.ogg

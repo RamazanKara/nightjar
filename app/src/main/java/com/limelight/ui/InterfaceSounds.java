@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * What a page, a sheet or a dialog sounds like under a controller, a remote, a keyboard or a finger: a Facet tick when
+ * What a page, a sheet or a dialog sounds like under a controller, a remote, a keyboard or a finger: a tick when
  * the focus moves, a sound for a press and for Back ({@link UiSoundscape}). Every window hands its input through here, so no
  * button needs a sound of its own. What a press did is known only once the views are done, so it is looked at then, and a
  * press that already played something else, such as a game starting, keeps that.
@@ -143,7 +143,7 @@ final class InterfaceSounds {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) pressing = false;
         if (action != MotionEvent.ACTION_UP) return;
         View decor = window == null ? null : window.peekDecorView();
-        if (decor == null || !UiSoundscape.shouldPlay(window.getContext())) return;
+        if (decor == null || !UiSoundscape.canRequest(window.getContext())) return;
         boolean held = event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout();
         int x = (int) event.getX(), y = (int) event.getY();
         if (Math.hypot(x - downX, y - downY) > 2 * ViewConfiguration.get(decor.getContext()).getScaledTouchSlop()) return;
@@ -310,7 +310,7 @@ final class InterfaceSounds {
      * off, Android's stays.
      */
     static Runnable quiet(View view) {
-        if (!UiSoundscape.shouldPlay(view.getContext())) return () -> { };
+        if (!UiSoundscape.canRequest(view.getContext())) return () -> { };
         View list = around(view, AbsListView.class);
         boolean own = view.isSoundEffectsEnabled(), lists = list != null && list != view && list.isSoundEffectsEnabled();
         if (own) view.setSoundEffectsEnabled(false);
@@ -336,9 +336,9 @@ final class InterfaceSounds {
 
     private static void tick(View now, boolean byPage) {
         Context context = now.getContext();
-        if (!UiSoundscape.shouldPlay(context) || (!byPage && androidTicks(context))) return;
+        if (!UiSoundscape.canRequest(context)) return;
         if (Haptics.haptic(Haptics.Event.FOCUS_TICK, false, SystemClock.uptimeMillis()) == null) return;
-        UiSoundscape.play(context, Haptics.Event.FOCUS_TICK);
+        UiSoundscape.play(context, Haptics.Event.FOCUS_TICK, !byPage);
     }
 
     /** Android plays a sound of its own when a key moves the focus, unless its touch sounds are off or can't be heard. */

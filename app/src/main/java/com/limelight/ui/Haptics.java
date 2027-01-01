@@ -83,7 +83,7 @@ public final class Haptics {
     /**
      * Answers an interface event with its touch and subtle UI chime, unless a stream is on the screen {@code view}
      * belongs to. The system's touch feedback setting still decides whether anything is felt, and
-     * {@code checkbox_ui_sounds} controls the Facet interface sounds.
+     * {@code checkbox_ui_sounds} controls the interface sounds.
      */
     public static void feedback(View view, Event event) {
         if (view == null || event == null) return;

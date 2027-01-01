@@ -243,7 +243,7 @@ struct App {
     /// Optional OS system tray icon when Minimize to system tray is enabled.
     tray: tray::SystemTray,
     /// Launcher tactile UI soundscape & gamepad menu micro-rumble (strictly suspended during streams).
-    ui_feedback: ui_feedback::UiFeedbackPlayer,
+    ui_feedback: ui_feedback::LauncherFeedback,
     /// True once an explicit quit (`SDL_EVENT_QUIT` or tray Quit) was requested, bypassing hide-to-tray.
     quit_requested: bool,
     /// Under gamescope, hidden while a controller is in use outside streams.
@@ -1546,7 +1546,7 @@ fn init_app_inner(
         nav_repeat: nav_repeat::NavRepeat::default(),
         cli_disable_ui_gamepad,
         tray: tray::SystemTray::new(waker.clone()),
-        ui_feedback: ui_feedback::UiFeedbackPlayer::new(),
+        ui_feedback: ui_feedback::LauncherFeedback::default(),
         quit_requested: false,
         pointer: handheld::Pointer::new(handheld::gamescope()),
         hdr_note: None,

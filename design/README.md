@@ -144,7 +144,25 @@ Work shares the frame. The PC's name and status, then its sections as neutral se
 
 ## Interface sounds
 
-Each set of seven [interface sounds](sounds/) (Facet, Glass, Wood and Arcade) uses the same loudness target per event. Sounds play only outside a stream, when the interface-sounds setting is on: `focus` moves focus, `confirm` presses a control, `back` closes a layer, `toggle` flips a switch, `snap` meets a grid line or guide, `reject` refuses an action, and `launch` starts a game. Focus repeats at four slightly different speeds and levels; sounds may overlap. They are synthesized without samples from the recipe in [sounds/design.py](sounds/design.py), which rebuilds the committed 48 kHz mono WAV files byte for byte; those files are the single source every client embeds.
+[Low and Calm](sounds/) is the default. Plugins can still choose Facet, Glass, Wood or Arcade. [design.py](sounds/design.py) rebuilds those four synthesized sets. Android and the SDL launcher (Windows, Linux, macOS, iOS and tvOS) embed the same 48 kHz mono 16-bit WAVs. LG only plays stream audio.
+
+Sounds play only outside a stream, when the interface-sounds setting is on: `focus` moves focus, `confirm` presses a control, `back` closes a layer, `toggle` flips a switch, `snap` meets a grid line or guide, `reject` refuses an action, and `launch` starts a game. Focus cycles through four recordings in Low and Calm. All sets retain the four playback speeds and levels.
+
+The finished `calm_*.wav` files are the masters. [Credits and original filenames](../app/src/main/assets/NOTICE-SOUNDS.txt). To match the masters, use the following processing order.
+
+1. Decode to mono at 48 kHz. Change pitch by multiplying the sample rate by 2^(semitones/12), then resample to 48 kHz. Remove DC and trim to 0.3 ms before the first sample within 30 dB of peak (26 dB for focus and snap). Keep 8 ms after the last sample within 50 dB of peak, up to the trim limit. Apply a raised cosine fade in over 0.9 ms (0.6 ms for focus and snap) and fade out over the longer of the table value and 25% of the clip (35% for focus and snap).
+2. Apply second-order high-pass and fourth-order low-pass Butterworth magnitudes, tilt around 1 kHz and a Gaussian bell in log frequency (width 1/Q octaves). Add reflections with a 28 ms exponential decay, filtered to 120–2400 Hz. For the impulse use NumPy `default_rng(303)`, starting at sample 120, every 17 samples through 67.2 ms. Add 0–11 samples of jitter, choose a random sign and uniform amplitude 0.4–1.0, then apply decay, filter and normalize to unit energy.
+3. Trim again at −32 dB (−26 for focus and snap) and −56 dB at the tail. Fade in over 0.5 ms and out over the longest of 10 ms, 60% of the first fade value and 28% of the clip. Normalize the loudest 125 ms K-weighted window and round to signed 16-bit PCM. Focus gets a final 3 dB cut after quantization to keep sustained navigation quieter than Facet. The table gives final levels.
+
+| Cue | Semitones | Trim / fade (ms) | Passband (Hz) | Tilt (dB/octave) | Bell (Hz, dB, Q) | Reflections (dB) | Frames | LUFS |
+| --- | ---: | --- | --- | ---: | --- | ---: | ---: | ---: |
+| focus 1–4 | −1 | 36/14, 40/16, 40/16, 38/15 | 70–3600 | −0.8 | 320, +1.5, 1 | −22 | 2304 | −42 |
+| confirm | −1.5 | 185/45 | 65–4400 | −0.6 | 420, +1.5, 0.9 | −20 | 8253 | −28 |
+| back | −2 | 205/50 | 65–3800 | −1.0 | 340, +1.5, 0.9 | −20 | 9438 | −30.5 |
+| toggle | −1.5 | 130/30 | 75–4400 | −0.6 | — | −20 | 6777 | −29.5 |
+| snap | −1 | 34/12 | 85–3800 | −0.6 | — | −22 | 2304 | −37.5 |
+| reject | −2 | 195/50 | 55–2200 | −1.5 | 210, +2.5, 0.9 | −20 | 9173 | −29.5 |
+| launch | −2 | 830/190 | 60–4400 | −0.8 | 350, +1.5, 0.8 | −18 | 38804 | −24.5 |
 
 ## Motion
 

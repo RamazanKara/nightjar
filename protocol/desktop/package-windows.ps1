@@ -208,7 +208,7 @@ Copy-Item (Join-Path $PSScriptRoot 'assets\Figtree-OFL.txt') $nightjarLicences
 Copy-Item (Join-Path $PSScriptRoot 'assets\EguiFonts-LICENSES.txt') $nightjarLicences
 $decoderNotice = Join-Path $PSScriptRoot 'assets\NOTICE-DECODERS.txt'
 Copy-Item $decoderNotice $nightjarLicences
-foreach ($notice in 'pyrowave_notices.txt', 'NOTICE-FSR1.txt', 'NOTICE-SGSR1.txt', 'PluginFonts-OFL.txt') {
+foreach ($notice in 'pyrowave_notices.txt', 'NOTICE-FSR1.txt', 'NOTICE-SGSR1.txt', 'NOTICE-SOUNDS.txt', 'PluginFonts-OFL.txt') {
     Copy-Item (Join-Path $clientRoot "app\src\main\assets\$notice") $nightjarLicences
 }
 # The decode-only FFmpeg's (LGPL, with the source offer), dav1d's (BSD) and libde265's

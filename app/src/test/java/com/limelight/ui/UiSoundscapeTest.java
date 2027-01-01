@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.preference.PreferenceManager;
 
@@ -35,7 +36,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Verifies the Facet sounds through the SoundPool seam, stream silence, calls, settings and lifecycle. */
+/** Verifies the Calm sounds through the SoundPool seam, stream silence, calls, settings and lifecycle. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class UiSoundscapeTest {
@@ -76,31 +77,31 @@ public class UiSoundscapeTest {
     }
 
     @Test
-    public void preloadLoadsEveryFacetFileOnceWithStreamHeadroom() {
+    public void preloadLoadsEveryCalmFileOnceWithStreamHeadroom() {
         UiSoundscape.preload(app);
         UiSoundscape.flushForTest();
         SoundPoolProbe pool = pools.only();
         assertEquals("SoundPool keeps spare internal drain slots above the software cap",
                 UiSoundscape.POOL_MAX_STREAMS, pool.maxStreams);
         assertTrue(pool.maxStreams > UiSoundscape.MAX_VOICES);
-        assertEquals(7, pool.loadCount());
-        Set<Integer> expected = new HashSet<>();
-        for (Haptics.Event event : Haptics.Event.values()) expected.add(UiSoundscape.resIdFor(event));
+        assertEquals(10, pool.loadCount());
+        Set<Integer> expected = new HashSet<>(java.util.Arrays.asList(
+                R.raw.calm_focus_1, R.raw.calm_focus_2, R.raw.calm_focus_3, R.raw.calm_focus_4,
+                R.raw.calm_back, R.raw.calm_confirm, R.raw.calm_launch, R.raw.calm_reject,
+                R.raw.calm_snap, R.raw.calm_toggle));
         assertEquals(expected, new HashSet<>(pool.loadedResources()));
-        assertEquals(new HashSet<>(java.util.Arrays.asList(
-                R.raw.back, R.raw.confirm, R.raw.focus, R.raw.launch, R.raw.reject, R.raw.snap, R.raw.toggle)), expected);
         UiSoundscape.preload(app);
         UiSoundscape.flushForTest();
         assertEquals(1, pools.created.size());
-        assertEquals(7, pool.loadCount());
+        assertEquals(10, pool.loadCount());
     }
 
     @Test
-    public void wavDurationParsesAllFacetDurationsWithoutFallback() {
-        long focusMs = UiSoundscape.wavDurationMs(app, R.raw.focus);
-        long launchMs = UiSoundscape.wavDurationMs(app, R.raw.launch);
-        assertTrue("focus.wav should parse near 77 ms, got " + focusMs, focusMs >= 50 && focusMs <= 120);
-        assertTrue("launch.wav should parse near 680 ms, got " + launchMs, launchMs >= 600 && launchMs <= 760);
+    public void wavDurationParsesAllCalmDurationsWithoutFallback() {
+        long focusMs = UiSoundscape.wavDurationMs(app, R.raw.calm_focus_1);
+        long launchMs = UiSoundscape.wavDurationMs(app, R.raw.calm_launch);
+        assertTrue("focus.wav should parse near 48 ms, got " + focusMs, focusMs >= 47 && focusMs <= 49);
+        assertTrue("launch.wav should parse near 808 ms, got " + launchMs, launchMs >= 807 && launchMs <= 810);
         for (Haptics.Event event : Haptics.Event.values()) {
             long duration = UiSoundscape.wavDurationMs(app, UiSoundscape.resIdFor(event));
             assertTrue(event + " duration parsed: " + duration, duration > 0 && duration < 1000);
@@ -126,9 +127,20 @@ public class UiSoundscapeTest {
     }
 
     @Test
+    public void explicitFacetStillLoadsTheOriginalSeven() {
+        UiSoundscape.chooseSet("facet");
+        SoundPoolProbe pool = load();
+        assertEquals(7, pool.loadCount());
+        assertTrue(pool.loadedResources().contains(R.raw.focus));
+    }
+
+    @Test
     public void focusPlaysInTurnAtFourRatesAndLevels() {
         SoundPoolProbe pool = load();
-        for (int i = 0; i < 8; i++) UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+        for (int i = 0; i < 8; i++) {
+            UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+            assertTrue(pool.awaitPlays(i + 1, 3000));
+        }
         UiSoundscape.flushForTest();
         assertTrue(pool.awaitPlays(8, 3000));
         List<SoundPoolProbe.Played> plays = pool.plays();
@@ -138,6 +150,7 @@ public class UiSoundscapeTest {
         for (int i = 0; i < plays.size(); i++) {
             SoundPoolProbe.Played played = plays.get(i);
             assertEquals(Haptics.Event.FOCUS_TICK, played.event);
+            assertEquals("recording " + i, i % 4 == 0 ? 1 : 7 + i % 4, played.soundId);
             assertEquals("rate " + i, rates[i % 4], played.rate, 0.0001f);
             float gain = (float) Math.pow(10.0, db[i % 4] / 20.0);
             assertEquals("left " + i, gain, played.left, 0.0001f);
@@ -146,12 +159,32 @@ public class UiSoundscapeTest {
     }
 
     @Test
+    public void heldDirectionDoesNotQueueOldFocusMoves() {
+        SoundPoolProbe pool = load();
+        CountDownLatch barrier = new CountDownLatch(1);
+        UiSoundscape.runOnSoundThreadForTest(() -> {
+            try {
+                barrier.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            for (int i = 0; i < 50; i++) UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+        } finally {
+            barrier.countDown();
+        }
+        UiSoundscape.flushForTest();
+        assertEquals(1, pool.plays().size());
+    }
+
+    @Test
     public void aPressBeforeLoadingFinishesIsSilentAndNotLate() {
         pools.autoComplete = false;
         UiSoundscape.preload(app);
         UiSoundscape.flushForTest();
         SoundPoolProbe pool = pools.only();
-        assertEquals(7, pool.loadCount());
+        assertEquals(10, pool.loadCount());
 
         UiSoundscape.play(app, Haptics.Event.CONFIRM);
         UiSoundscape.flushForTest();
@@ -185,6 +218,59 @@ public class UiSoundscapeTest {
         assertFalse(UiSoundscape.shouldPlay(app));
         audio.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
         assertTrue(UiSoundscape.shouldPlay(app));
+    }
+
+    @Test
+    public void gameClicksKeepPlayingAndOnlyMediaMutesThem() {
+        SoundPoolProbe pool = load();
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        AudioAttributes click = UiSoundscape.attributes();
+        assertEquals(AudioAttributes.USAGE_GAME, click.getUsage());
+        Shadows.shadowOf(audio).setIsMusicActive(true);
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Collections.singletonList(click));
+        tenFocusMoves(pool);
+        AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Arrays.asList(click, media));
+        advanceAndPlay(1000);
+        assertFalse("media must suppress even a delayed voice", pool.awaitPlays(11, 150));
+        assertEquals(10, pool.plays().size());
+        Shadows.shadowOf(audio).setActivePlaybackConfigurationsFor(java.util.Collections.singletonList(click));
+        advanceAndPlay(1000);
+        assertTrue("allow the sound thread to fade a full voice pool", pool.awaitPlays(11, 3000));
+        assertEquals(11, pool.plays().size());
+    }
+
+    @Test
+    @Config(sdk = 25)
+    public void legacyMusicCheckWaitsForASecondWithoutOurOwnClicks() {
+        SoundPoolProbe pool = load();
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        assertTrue(UiSoundscape.shouldPlay(app));
+        Shadows.shadowOf(audio).setIsMusicActive(true);
+        tenFocusMoves(pool);
+        advanceAndPlay(1000);
+        assertFalse("media must suppress even a delayed voice", pool.awaitPlays(11, 150));
+        assertEquals(10, pool.plays().size());
+        Shadows.shadowOf(audio).setIsMusicActive(false);
+        advanceAndPlay(900);
+        assertEquals(10, pool.plays().size());
+        advanceAndPlay(100);
+        assertTrue("allow the sound thread to fade a full voice pool", pool.awaitPlays(11, 3000));
+        assertEquals(11, pool.plays().size());
+    }
+
+    private void tenFocusMoves(SoundPoolProbe pool) {
+        for (int i = 1; i <= 10; i++) {
+            advanceAndPlay(100);
+            assertTrue(pool.awaitPlays(i, 3000));
+            assertEquals(i, pool.plays().size());
+        }
+    }
+
+    private void advanceAndPlay(int milliseconds) {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(milliseconds));
+        UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+        UiSoundscape.flushForTest();
     }
 
     @Test
@@ -341,7 +427,7 @@ public class UiSoundscapeTest {
         assertEquals("first SoundPool was released", 1, first.releases());
         assertEquals("resumeAfterStream preloaded a fresh SoundPool", 2, pools.created.size());
         SoundPoolProbe reloaded = pools.latest();
-        assertEquals(7, reloaded.loadCount());
+        assertEquals(10, reloaded.loadCount());
         // Simulate real Android delivering onLoadComplete off the SOUND thread.
         reloaded.completeAllLoads();
         UiSoundscape.flushForTest();
@@ -427,6 +513,27 @@ public class UiSoundscapeTest {
             launcher.start().resume();
             UiSoundscape.flushForTest();
             assertEquals("returning to launcher preloads fresh SoundPool", 2, pools.created.size());
+        }
+    }
+
+    @Test
+    public void lastPageReleasesAndFirstPressSurvivesForegroundReload() {
+        UiSoundscape.setMainProcessForTest(true);
+        UiSoundscape.install(app);
+        try (ActivityController<Activity> page = Robolectric.buildActivity(Activity.class).setup()) {
+            UiSoundscape.flushForTest();
+            page.pause().stop();
+            UiSoundscape.flushForTest();
+            assertEquals(1, pools.only().releases());
+            pools.autoComplete = false;
+            page.start().resume();
+            UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+            UiSoundscape.flushForTest();
+            assertEquals(2, pools.created.size());
+            pools.latest().completeAllLoads();
+            UiSoundscape.flushForTest();
+            assertEquals(1, pools.latest().plays().size());
+            assertEquals(Haptics.Event.FOCUS_TICK, pools.latest().plays().get(0).event);
         }
     }
 

@@ -28,7 +28,7 @@ part!(Background: Plain, Glow, Floor);
 part!(Ring: Text, Accent);
 part!(Space: Regular, Compact, Roomy);
 part!(Motion: Regular, Calm, Quick, None);
-part!(Sounds: Facet, Glass, Wood, Arcade);
+part!(Sounds: Calm, Facet, Glass, Wood, Arcade);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

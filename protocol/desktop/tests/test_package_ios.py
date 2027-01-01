@@ -482,6 +482,8 @@ class IosPackagingTests(unittest.TestCase):
             for author in ("The ChromiumOS Authors", "Internet Security Research Group", "Cisco Systems", "Ralf Biedert"):
                 self.assertIn(author, text)
             self.assertTrue((notices / "EguiFonts-LICENSES.txt").is_file())
+            sounds = (notices / "NOTICE-SOUNDS.txt").read_text(encoding="utf-8")
+            self.assertIn("Material Design product sounds by Google, CC BY 4.0", sounds)
 
     def test_the_licences_of_eguis_fonts_are_those_of_the_locked_version(self):
         """A new version can bring other fonts: compare its fonts/ folder with the text, then name it there."""

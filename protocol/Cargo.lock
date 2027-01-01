@@ -1814,6 +1814,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "skrifa",
+ "smallvec",
 ]
 
 [[package]]
