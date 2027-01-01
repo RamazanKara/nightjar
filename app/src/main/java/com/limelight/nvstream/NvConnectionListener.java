@@ -141,6 +141,7 @@ public interface NvConnectionListener {
 
     /** The launch curtain changed ({@code CurtainBridge.state()}). On any thread. */
     default void launchCurtainChanged() {}
+    default void accessNotice(int seconds) {}
     default void guestsChanged() {}
 
     /** Couch Party Audio StateSync frame (0x554C). On the control receive thread. */

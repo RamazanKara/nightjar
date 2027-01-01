@@ -1163,3 +1163,43 @@ fn guests_changed_only_on_the_stream_that_negotiated_it() {
         assert_eq!(s.take_events(), expected);
     }
 }
+
+#[test]
+fn access_ends_only_on_a_negotiated_valid_notice() {
+    use rubylight_protocol::access::Notice;
+    let now = Instant::now();
+    for offered in [false, true] {
+        let mut s = ControlSession::new(
+            HostCapabilities {
+                control_messages: if offered { vec![0x5556] } else { vec![0x5530] },
+                ..rubylight()
+            },
+            &KEY,
+            SessionOptions::default(),
+        );
+        s.start(now);
+        host_reads(&mut s);
+        for (i, body) in [
+            Notice::Ending(301).encode(),
+            Notice::Ending(300).encode(),
+            Notice::Ended.encode(),
+        ]
+        .iter()
+        .enumerate()
+        {
+            s.handle_datagram(now, &from_host(i as u32 + 1, 0x5556, body))
+                .unwrap();
+        }
+        let expected = if offered {
+            vec![
+                ControlEvent::AccessNotice(Notice::Ending(300)),
+                ControlEvent::AccessNotice(Notice::Ended),
+                ControlEvent::Terminated { error: 0 },
+            ]
+        } else {
+            vec![]
+        };
+        assert_eq!(s.take_events(), expected);
+        assert_eq!(s.terminated(), offered.then_some(0));
+    }
+}

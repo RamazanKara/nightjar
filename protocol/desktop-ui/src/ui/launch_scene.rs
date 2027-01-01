@@ -134,6 +134,12 @@ impl ConnectingView {
 }
 
 impl Launcher {
+    /// The owner can renew this pairing. Retrying the stream cannot renew it.
+    pub fn access_ended(&mut self) {
+        use nightjar_desktop_config::failure_text::{ACCESS_ENDED, ACCESS_ENDED_TITLE};
+        self.message(tr(ACCESS_ENDED_TITLE), tr(ACCESS_ENDED));
+    }
+
     /// A start failed before its first frame: the scene stays, with the card.
     pub fn start_failed(
         &mut self,
@@ -152,6 +158,10 @@ impl Launcher {
         settings: Option<String>,
         failure: Failure,
     ) {
+        if body == tr(nightjar_desktop_config::failure_text::ACCESS_ENDED) {
+            self.access_ended();
+            return;
+        }
         self.ask(Dialog::ConnectFailed {
             launch,
             failure,

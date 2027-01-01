@@ -391,6 +391,12 @@ public class AppView extends RateCheckPage implements AdapterFragmentCallbacks {
                         return;
                     }
 
+                    if (details.accessEnded()) {
+                        stopAndClearPoller();
+                        showAppListStatus(R.string.device_access_ended);
+                        return;
+                    }
+
                     // Close immediately if the PC is no longer paired
                     if (details.state == ComputerDetails.State.ONLINE && details.pairState != PairingManager.PairState.PAIRED) {
                         // Disable shortcuts referencing this PC for now

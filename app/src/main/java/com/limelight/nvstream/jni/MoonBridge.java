@@ -467,6 +467,11 @@ public class MoonBridge implements MoonBridgeConstants {
         if (listener != null) listener.clipboardSyncRefused(reason);
     }
 
+    public static void bridgeClAccessNotice(int seconds) {
+        NvConnectionListener listener = connectionListener;
+        if (listener != null) listener.accessNotice(seconds);
+    }
+
     public static void bridgeClGuestsChanged() {
         NvConnectionListener listener = connectionListener;
         if (listener != null) listener.guestsChanged();

@@ -405,7 +405,7 @@ pub fn try_poll_ip_with_client(
             // After a refusal the reply came over HTTP, whose PairStatus proves nothing.
             let should_clear_cert = has_pinned_cert
                 && should_clear_cert_on_unpair(
-                    info.paired && path == InfoPath::Pinned,
+                    (info.paired || info.access_ended()) && path == InfoPath::Pinned,
                     matches!(path, InfoPath::Plain),
                     !matches!(path, InfoPath::CertificateMismatch),
                 );

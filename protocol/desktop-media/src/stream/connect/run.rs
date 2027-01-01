@@ -176,6 +176,11 @@ pub(crate) fn connect(
     let settings = &plan.settings;
     let role = plan.role();
     let (width, height, fps, _) = stream_mode(settings, plan.display);
+    if plan.info.access_ended() {
+        return Err(tr(nightjar_desktop_config::failure_text::ACCESS_ENDED)
+            .to_owned()
+            .into());
+    }
     if plan.record.server_certificate.is_none() {
         return Err(not_paired_text().into());
     }

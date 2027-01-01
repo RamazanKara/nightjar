@@ -70,6 +70,7 @@ pub struct Methods {
     pub dvr_state: JStaticMethodID,
     pub dvr_clip: JStaticMethodID,
     pub launch_curtain: JStaticMethodID,
+    pub access_notice: JStaticMethodID,
     pub guests_changed: JStaticMethodID,
     pub party_audio: JStaticMethodID,
 }
@@ -161,6 +162,7 @@ pub fn init(env: &mut JNIEnv, class: &JClass) -> jni::errors::Result<()> {
         dvr_state: id("bridgeClDvrState", "(IIIIIIJJ)V")?,
         dvr_clip: id("bridgeClDvrClip", "(IIIIJ)V")?,
         launch_curtain: id("bridgeClLaunchCurtain", "()V")?,
+        access_notice: id("bridgeClAccessNotice", "(I)V")?,
         guests_changed: id("bridgeClGuestsChanged", "()V")?,
         party_audio: id("bridgeClPartyAudio", "([B)V")?,
     };

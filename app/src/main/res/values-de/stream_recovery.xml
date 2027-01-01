@@ -16,4 +16,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Automatisches Wiederverbinden gestoppt. Dein Spiel wurde nicht beendet; prüfe die Verbindung und versuche es erneut.</string>
     <string name="stream_recovery_unreachable">Der PC war nicht erreichbar.</string>
+    <string name="device_access_title">Zugriff beendet</string>
+    <string name="device_access_ending">Speichere dein Spiel. Dein Zugriff auf diesen PC endet in spätestens 5 Minuten.</string>
+    <string name="device_access_ended">Dein Zugriff auf diesen PC ist beendet. Der Besitzer kann ihn wieder erlauben.</string>
 </resources>

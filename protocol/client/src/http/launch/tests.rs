@@ -1189,3 +1189,21 @@ fn guests_changed_requires_an_offered_version_and_a_full_stream() {
             .contains("rlGuestsChanged")
     );
 }
+
+#[test]
+fn access_notice_requires_an_offered_version_and_a_full_stream() {
+    for version in ["", "0", "1", "2"] {
+        let field = format!("<AccessNoticeVersion>{version}</AccessNoticeVersion></root>");
+        let caps = ServerInfo::parse(&RUBYLIGHT.replace("</root>", &field), 47989)
+            .unwrap()
+            .capabilities;
+        let caps = HostCapabilities::from_versioned_json(&caps.to_versioned_json().unwrap());
+        for role in [AppRole::Stream, AppRole::InputOnly, AppRole::RemoteMonitor] {
+            let launch = LaunchRequest { role, ..request() };
+            assert_eq!(
+                launch.query(&caps, false).contains("&rlAccessNotice=1&"),
+                role == AppRole::Stream && version == "1"
+            );
+        }
+    }
+}

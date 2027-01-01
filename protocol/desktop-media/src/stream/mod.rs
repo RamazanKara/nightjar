@@ -683,6 +683,8 @@ pub struct Streaming {
     pub host_audio: menu_extras::HostAudio,
     /// The output this device plays on now, for Spatial sound.
     spatial_sound: spatial_sound::Live,
+    /// The launcher shows the final notice once the stream window goes away.
+    pub access_ended: bool,
     /// Join requests and guests of this device's game, on a PC that offers them.
     pub guests: guests::Guests,
     /// The number in Steam's store of the game that runs, None while none does. No answer at all

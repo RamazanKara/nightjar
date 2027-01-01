@@ -3906,3 +3906,6 @@
 ["Browser access · {0} h {1} min left", "Доступ із браузера · залишилося {0} год {1} хв"]
 ["Browser access · {} d left", "Доступ із браузера · залишилося {} д"]
 ["Browser access · {0} d {1} h left", "Доступ із браузера · залишилося {0} д {1} год"]
+["Access ended", "Доступ завершено"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "Збережіть гру. Доступ до цього ПК завершиться протягом 5 хвилин."]
+["Your access to this PC has ended. Its owner can allow it again.", "Ваш доступ до цього ПК завершено. Власник може надати його знову."]

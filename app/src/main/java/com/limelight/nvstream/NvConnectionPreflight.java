@@ -449,7 +449,8 @@ final class NvConnectionPreflight {
             context.connListener.displayTransientMessage(appContext.getString(R.string.startup_virtual_display_unavailable));
         }
         if (h.getPairState(serverInfo) != PairingManager.PairState.PAIRED) {
-            conn.reportStartupFailure(R.string.startup_not_paired);
+            conn.reportStartupFailure(details.accessEnded()
+                    ? R.string.device_access_ended : R.string.startup_not_paired);
             return false;
         }
         int stayOut = guestStaysOut(context.streamConfig, details.hostLastFailure);

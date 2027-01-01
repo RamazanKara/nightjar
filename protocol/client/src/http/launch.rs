@@ -708,6 +708,12 @@ impl LaunchRequest {
                 rubylight_protocol::session_cipher::LTR_ACK_LAUNCH_PARAMETER
             ));
         }
+        if self.role == AppRole::Stream && caps.takes_access_notice_query() {
+            q.push_str(&format!(
+                "&{}=1",
+                rubylight_protocol::access::LAUNCH_PARAMETER
+            ));
+        }
         if self.role == AppRole::Stream && caps.has(Feature::GuestsChanged) {
             q.push_str(&format!(
                 "&{}=1",

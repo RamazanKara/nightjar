@@ -79,6 +79,8 @@ final class GameConnection {
     private Runnable openPlaySettled;
     private GameClips.Session clips;
     volatile boolean streamFailed;
+    /** A final access notice already explains the host's graceful goodbye. */
+    volatile boolean accessEnded;
     /** The stream did not start, or ended with an error: no stream tip follows it. */
     private volatile boolean endedWithError;
     volatile String movedAwayTo;

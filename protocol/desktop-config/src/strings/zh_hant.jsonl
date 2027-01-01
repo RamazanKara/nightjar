@@ -3906,3 +3906,6 @@
 ["Browser access · {0} h {1} min left", "瀏覽器存取 · 剩餘 {0} 小時 {1} 分鐘"]
 ["Browser access · {} d left", "瀏覽器存取 · 剩餘 {} 天"]
 ["Browser access · {0} d {1} h left", "瀏覽器存取 · 剩餘 {0} 天 {1} 小時"]
+["Access ended", "存取已結束"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "請儲存遊戲。你對這部電腦的存取權將在 5 分鐘內到期。"]
+["Your access to this PC has ended. Its owner can allow it again.", "你對這部電腦的存取權已到期。電腦擁有者可以重新授權。"]

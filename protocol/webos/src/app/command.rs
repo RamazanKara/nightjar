@@ -376,6 +376,15 @@ impl<'a> App<'a> {
                 }
             }
             Command::Pair(host) => {
+                if self
+                    .model
+                    .get(host)
+                    .and_then(|pc| pc.info.as_ref())
+                    .is_some_and(|info| info.access_ended())
+                {
+                    self.launcher.access_ended();
+                    return;
+                }
                 if let Some(uuid) = self.uuid_of(host) {
                     let pin = self.show_pin(host);
                     self.hosts.pair(&uuid, PairSecret::Pin(pin));

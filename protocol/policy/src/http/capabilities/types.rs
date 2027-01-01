@@ -602,6 +602,7 @@ pub struct Evidence {
     pub game_updates_offered: bool,
     /// -1 without `ScreenChangeVersion`: the host's virtual display keeps the size it started with.
     pub screen_change_version: i32,
+    pub access_notice_version: i32,
     pub guests_changed_version: i32,
     pub guest_launch_version: i32,
 }

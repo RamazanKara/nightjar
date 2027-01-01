@@ -3906,3 +3906,6 @@
 ["Browser access · {0} h {1} min left", "Accesso da browser · ancora {0} h {1} min"]
 ["Browser access · {} d left", "Accesso da browser · ancora {} g"]
 ["Browser access · {0} d {1} h left", "Accesso da browser · ancora {0} g {1} h"]
+["Access ended", "Accesso terminato"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "Salva la partita. L’accesso a questo PC terminerà entro 5 minuti."]
+["Your access to this PC has ended. Its owner can allow it again.", "Il tuo accesso a questo PC è terminato. Il proprietario può consentirlo di nuovo."]

@@ -1026,6 +1026,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
     @Override public void clipboardSyncRefused(int reason) { fromClipboard(sync -> sync.refused(reason)); }
     @Override public void launchCurtainChanged() { streamConnection.launchCurtain.changed(); }
+    @Override public void accessNotice(int seconds) {
+        if (seconds == 0) streamConnection.accessEnded = true;
+        else runOnUiThread(() -> messages.alert(R.string.device_access_ending, android.widget.Toast.LENGTH_LONG));
+    }
     @Override public void guestsChanged() {
         runOnUiThread(() -> {
             if (streamGuests != null) streamGuests.changed();

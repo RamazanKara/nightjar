@@ -518,6 +518,7 @@ impl Streaming {
             lateness: late_input::Lateness::default(),
             host_audio: Default::default(),
             spatial_sound,
+            access_ended: false,
             guests: guests::Guests::new(guests_changed),
             running_game,
             quick_suspend,

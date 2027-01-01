@@ -879,7 +879,9 @@ impl App {
         let renderer_lost = self.note_stream_end_device(&exit, &mut streaming);
         // Microphone only has no video; it is going once connected.
         let local_video = matches!(exit, Exit::DecoderFailed(_));
-        let reconnect = if local_video
+        let reconnect = if streaming.access_ended {
+            None
+        } else if local_video
             || matches!(exit, Exit::Reconnect)
             || exit.retryable(streaming.video_started() || streaming.audio_only())
         {
@@ -1020,6 +1022,7 @@ impl App {
         self.cancel_sc26_stream_pointer_buttons();
         streaming.clear_pending_warps();
         let client_commands = streaming.plan.client_commands.clone();
+        let access_ended = streaming.access_ended;
         let (stop, teardown) = streaming.finish(self.window, &mut self.pads);
         if reconnect.is_none() {
             client_commands.end();
@@ -1064,7 +1067,7 @@ impl App {
             self.hosts.install_update(host);
         }
         // A reconnect asks the PC itself before it launches.
-        if reconnect.is_none() && self.running {
+        if reconnect.is_none() && self.running && !access_ended {
             self.hosts.read_stream_move(
                 host,
                 streaming_app,
@@ -1124,6 +1127,7 @@ impl App {
                 self.refresh_tip();
             }
             match reason_poll {
+                _ if access_ended => self.launcher.access_ended(),
                 Some(seq) if self.running => {
                     self.pending_end = Some(PendingEnd {
                         host,
