@@ -14,7 +14,7 @@ use rubylight_traverse::tunnel::{self, local_end};
 use super::shared::{Microphone, Parts, io_code, rtsp_error_code};
 use super::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
-    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio, error, net, roam, video_recv as video,
+    SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio_recv, error, net, roam, video_recv as video,
 };
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};
@@ -732,7 +732,7 @@ pub(super) fn start(
             ));
         };
         parts.audio = Some(
-            audio::AudioStream::start(
+            audio_recv::start(
                 socket,
                 parts.audio_next_socket.clone(),
                 receiver,

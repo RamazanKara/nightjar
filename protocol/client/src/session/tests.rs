@@ -342,7 +342,7 @@ fn dropping_audio_stream_stops_and_cleans_up_renderer() {
         let audio_shared = Arc::new(super::audio::AudioShared::default());
         let (heard, _) = heard();
         let shared = Arc::new(Shared::new(heard, false, false));
-        let stream = super::audio::AudioStream::start(
+        let stream = super::audio_recv::start(
             &socket,
             next_socket,
             receiver,
@@ -540,7 +540,7 @@ fn a_sound_output_stuck_in_play_is_waited_for_unless_it_can_be_left_behind() {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let audio_shared = Arc::new(super::audio::AudioShared::default());
         parts.audio = Some(
-            super::audio::AudioStream::start(
+            super::audio_recv::start(
                 &socket,
                 Arc::new(super::net::NextSocket::default()),
                 AudioReceiver::new(AudioConfig {

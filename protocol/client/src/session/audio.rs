@@ -1,7 +1,4 @@
-//! The audio stream's threads: UDP receive with bounded poll timeouts and the 30-packet
-//! queue to the renderer's thread (or direct submission on the receive thread). The socket
-//! and its pings start during the RTSP handshake, as GFE 3.22 answers PLAY only after an
-//! audio ping.
+//! Audio renderer, jitter measurements and the spare-buffer queue for ordered packets.
 //!
 //! Ported from moonlight-common-c's `AudioStream.c` (GPL-3.0, Cameron Gutman and
 //! contributors).
@@ -10,17 +7,14 @@
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 
 use std::collections::VecDeque;
-use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::net::{self, NextSocket};
 use super::shared::{ends_by, join_bounded, TEARDOWN_JOIN_BUDGET};
-use super::trace::{PacketTrace, Stream};
-use super::{now_us, AudioRenderer, Shared};
-use crate::audio::{AudioOutput, AudioReceiver, AudioStats};
+use super::{AudioRenderer, Shared};
+use crate::audio::{AudioOutput, AudioStats};
 
 /// `packetQueue`'s bound for 5 ms Opus packets (150 ms capacity). Shorter Hi-Res PCM packets
 /// scale proportionally in [`PacketQueue::set_packet_duration_us`] up to [`MAX_AUDIO_QUEUE_BOUND`].
@@ -421,15 +415,18 @@ pub struct AudioStream {
 }
 
 impl AudioStream {
-    pub fn start(
-        socket: &UdpSocket,
-        next_socket: Arc<NextSocket>,
-        receiver: AudioReceiver,
+    /// Arm cleanup before preparing the transport. If opening a socket or starting a thread
+    /// fails, the renderer still gets its stop and cleanup callbacks in the original order.
+    pub(crate) fn start<F>(
+        prepare: impl FnOnce() -> std::io::Result<F>,
         renderer: Box<dyn AudioRenderer>,
         direct_submit: bool,
         shared: Arc<AudioShared>,
         session: Arc<Shared>,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<Self>
+    where
+        F: FnOnce(&mut AudioPipeline, &Arc<Shared>, &AtomicBool) + Send + 'static,
+    {
         let stop = Arc::new(AtomicBool::new(false));
         let can_be_left_behind = renderer.can_be_left_behind();
         let (mut direct_guard, mut queued_guard) = if direct_submit {
@@ -443,8 +440,7 @@ impl AudioStream {
                 RendererCleanupGuard::new(renderer),
             )
         };
-        let socket = socket.try_clone()?;
-        next_socket.prepare(&socket)?;
+        let receive = prepare()?;
         let mut stream = Self {
             shared: shared.clone(),
             session: session.clone(),
@@ -461,15 +457,13 @@ impl AudioStream {
                 .spawn(move || {
                     let direct = direct_guard.take();
                     session.prioritize_thread();
-                    receive_thread(
-                        socket,
-                        next_socket,
-                        receiver,
+                    let mut pipeline = AudioPipeline {
                         direct,
-                        receive_shared,
-                        session,
-                        stop,
-                    )
+                        shared: receive_shared,
+                        jitter: None,
+                    };
+                    receive(&mut pipeline, &session, &stop);
+                    pipeline.direct
                 })?,
         );
         if queued_guard.is_armed() {
@@ -543,25 +537,24 @@ impl Drop for AudioStream {
     }
 }
 
-fn receive_thread(
-    mut socket: UdpSocket,
-    next_socket: Arc<NextSocket>,
-    mut receiver: AudioReceiver,
-    mut direct: Option<Box<dyn AudioRenderer>>,
+/// Owned by the receive thread. Both direct play and the queue borrow the packet just
+/// for this call. A lost packet reaches the renderer at its place in the stream.
+pub(crate) struct AudioPipeline {
+    direct: Option<Box<dyn AudioRenderer>>,
     shared: Arc<AudioShared>,
-    session: Arc<Shared>,
-    stop: Arc<AtomicBool>,
-) -> Option<Box<dyn AudioRenderer>> {
-    // MAX_PACKET_SIZE, or more while AC3 or E-AC3 frames come unchunked.
-    let mut batch = net::BatchReceiver::new(&socket, receiver.max_packet_size(), false);
-    let mut received = false;
-    let mut jitter: Option<ArrivalJitter> = None;
-    let mut trace = PacketTrace::from_env(Stream::Audio);
-    let mut probing = false;
-    let mut play = |arrival, output: AudioOutput<'_>| {
+    jitter: Option<ArrivalJitter>,
+}
+
+impl AudioPipeline {
+    pub(crate) fn publish_stats(&self, stats: AudioStats) {
+        *lock(&self.shared.stats) = stats;
+    }
+
+    pub(crate) fn play(&mut self, session: &Shared, arrival: u64, output: AudioOutput<'_>) {
+        let shared = &self.shared;
         shared.packets.fetch_add(1, Ordering::Relaxed);
         let lost = matches!(output, AudioOutput::Lost);
-        let jitter = jitter.get_or_insert_with(|| {
+        let jitter = self.jitter.get_or_insert_with(|| {
             let (rate, frames) = (
                 shared.hires_rate_hz.load(Ordering::Relaxed),
                 shared.hires_frames.load(Ordering::Relaxed),
@@ -584,93 +577,13 @@ fn receive_thread(
             AudioOutput::Packet(packet) => Some(packet),
             AudioOutput::Lost => None,
         };
-        match direct.as_mut() {
+        match self.direct.as_mut() {
             Some(renderer) => renderer.play(item),
             None => {
                 shared.queue.offer_copy(item);
             }
         }
-    };
-    while !stop.load(Ordering::Acquire) {
-        if let Some(trace) = trace.as_mut() {
-            trace.waiting();
-        }
-        let timeout = if probing {
-            Duration::ZERO
-        } else if let Some(due) = receiver.deadline_us() {
-            Duration::from_micros(due.saturating_sub(now_us())).min(net::UDP_RECV_POLL_TIMEOUT)
-        } else {
-            net::UDP_RECV_POLL_TIMEOUT
-        };
-        let count = match next_socket.receive(&mut batch, &socket, timeout) {
-            Ok(0) => {
-                probing = false;
-                if let Some(next) = next_socket.take() {
-                    session.log("Audio moved to the roam's new socket");
-                    socket = next;
-                    continue;
-                }
-                receiver.receive_timeout();
-                if receiver.deadline_us().is_some() {
-                    let now = now_us();
-                    receiver.expire(now, &mut |output| play(now, output));
-                    *lock(&shared.stats) = receiver.stats();
-                }
-                continue;
-            }
-            Ok(count) => count,
-            Err(e) => {
-                // The old socket's address went away with the network, maybe ahead of the
-                // rebind: wait a while for the roam's new socket, then fail.
-                if let Some(next) = next_socket.wait(net::REBIND_WAIT, &stop) {
-                    session.log(&format!(
-                        "Audio receive failed on the old socket, moved to the roam's new one: {e}"
-                    ));
-                    socket = next;
-                    continue;
-                }
-                if stop.load(Ordering::Acquire) {
-                    break;
-                }
-                session.log(&format!("Audio receive failed: {e}"));
-                session.terminate(super::shared::lost_code(&e));
-                break;
-            }
-        };
-        let pending = receiver.startup_packets();
-        let read_us = (pending != 0).then(now_us);
-        session.received((0..count).map(|i| batch.length(i)).sum());
-        let mut fallback_now = read_us;
-        for i in 0..count {
-            let datagram = batch.datagram(i);
-            let arrival = batch
-                .arrival_us(i)
-                .unwrap_or_else(|| *fallback_now.get_or_insert_with(now_us));
-            if !received && datagram.len() >= 12 {
-                received = true;
-                session.log("Received first audio packet");
-            }
-            if let Some(trace) = trace.as_mut() {
-                trace.push(arrival, datagram);
-            }
-            receiver.receive(datagram, arrival, &mut |output| play(arrival, output));
-        }
-        // The socket may stay readable with duplicates. Once the wait is
-        // over, give queued packets one read before releasing the gap.
-        if !probing && timeout.is_zero() {
-            let now = now_us();
-            receiver.expire(now, &mut |output| play(now, output));
-        }
-        if let Some(read_us) = read_us {
-            probing = receiver.finish_startup_read(pending, read_us, probing);
-        }
-        *lock(&shared.stats) = receiver.stats();
     }
-    if let Some(trace) = trace {
-        let session = session.clone();
-        trace.finish(move |line| session.log(line));
-    }
-    direct
 }
 
 #[cfg(test)]

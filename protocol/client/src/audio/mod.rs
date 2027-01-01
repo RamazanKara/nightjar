@@ -45,27 +45,8 @@ pub struct AudioConfig {
     pub encryption: Option<AudioEncryption>,
 }
 
-/// One step of audio for the decoder, in order.
-#[derive(Debug, PartialEq, Eq)]
-pub enum AudioOutput<'a> {
-    /// A packet's payload: Opus, PCM, or one chunk of an AC3 or E-AC3 frame.
-    Packet(&'a [u8]),
-    /// A packet was lost: run packet loss concealment for one packet duration.
-    Lost,
-}
-
-/// `RTP_AUDIO_STATS` plus decryption failures.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AudioStats {
-    pub packet_count_audio: u32,
-    pub packet_count_fec: u32,
-    pub packet_count_fec_recovered: u32,
-    pub packet_count_fec_failed: u32,
-    pub packet_count_oos: u32,
-    pub packet_count_invalid: u32,
-    pub packet_count_fec_invalid: u32,
-    pub decrypt_failures: u32,
-}
+mod output;
+pub use output::{AudioOutput, AudioStats};
 
 /// How an encrypted audio stream's packets are opened: legacy Moonlight AES-128-CBC or
 /// authenticated AEAD (`x-rl-audio.aead:1`) with sliding replay protection.

@@ -16,6 +16,7 @@
 //! Android JNI bridge and the desktop clients use the same API.
 
 mod audio;
+mod audio_recv;
 mod gauges;
 mod net;
 mod packet_trial;
