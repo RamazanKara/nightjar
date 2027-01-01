@@ -64,9 +64,9 @@ static STARTED_BESIDE: LazyLock<Mutex<HashMap<String, (Instant, ClientTunnel)>>>
 
 const HEAD_START: Duration = Duration::from_millis(PATH_HEAD_START_MS);
 
-/// Whether a path asks the servers it needs. This crate's own tests start paths from whole polls,
-/// and ask nobody on the internet.
-static ASKS_SERVERS: AtomicBool = AtomicBool::new(!cfg!(test));
+/// Whether a path asks the servers it needs. The tests of Nightjar's three layers start paths from
+/// whole polls, and ask nobody on the internet.
+static ASKS_SERVERS: AtomicBool = AtomicBool::new(!cfg!(any(test, feature = "test-support")));
 
 /// The same for the tests of the crates that build on this one.
 #[doc(hidden)]
