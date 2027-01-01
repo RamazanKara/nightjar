@@ -35,6 +35,19 @@ const HERO_ART_BUDGET: usize = 96 << 20;
 /// The least and the most pixels a wide picture is kept wide, whatever the window: a full HD screen's and a 4K one's.
 pub(super) const HERO_WIDTHS: (usize, usize) = (1920, 3840);
 
+/// How much of the window's longer side a wide card may take, and at least how many points: a phone's are larger against it.
+const CARD_SHARE: f32 = 0.3;
+const CARD_POINTS: f32 = 264.0;
+/// The most pixels the wide art in a card is kept wide.
+pub(super) const CARD_MOST: usize = 1280;
+
+/// What wide art is asked for: a stage's picture, or the small copy in a card, at most so many pixels wide.
+#[derive(Clone, Copy)]
+enum Wide {
+    Stage(usize),
+    Card(usize),
+}
+
 #[cfg(test)]
 pub use nightjar_desktop_ui::hosts_model::cover_used;
 use nightjar_desktop_ui::hosts_model::stamp_covers;
@@ -125,6 +138,15 @@ impl Hosts {
     /// SteamGridDB art is configured. Prefers local host hero cache/endpoint first, falling back
     /// to SteamGridDB hero art (cached or fetched) when the host has none or cannot be asked.
     pub fn request_hero_art(&mut self, id: u64, app: i32, version: &str, store: &Store) {
+        self.request_wide(id, app, version, store, Wide::Stage(self.hero_width));
+    }
+
+    /// As [`Self::request_hero_art`], for the small copy in a wide card.
+    pub fn request_card_art(&mut self, id: u64, app: i32, version: &str, store: &Store) {
+        self.request_wide(id, app, version, store, Wide::Card(self.card_width));
+    }
+
+    fn request_wide(&mut self, id: u64, app: i32, version: &str, store: &Store, wide: Wide) {
         let Some(identity) = self.identity.clone() else {
             return;
         };
@@ -160,7 +182,14 @@ impl Hosts {
         let Some(host) = self.get_mut(id) else {
             return;
         };
-        let Some(version) = host.begin_hero_art(app, version) else {
+        let card = matches!(wide, Wide::Card(_));
+        let begun = if card {
+            let online = host.reach == Reach::Online;
+            host.card_art.begin(app, version, online)
+        } else {
+            host.begin_hero_art(app, version)
+        };
+        let Some(version) = begun else {
             return;
         };
         let away = host.reach != Reach::Online;
@@ -168,14 +197,11 @@ impl Hosts {
         let cache = store.art_path(&record.unique_id, app, &hero_version(&version));
         let job = host.library_jobs.clone();
         let files = self.art_files.clone();
-        let width = self.hero_width;
-        let hero_event =
-            move |id, app, version, retry, image| hero_event(id, app, version, retry, image, width);
         self.load_art(move || {
             let _job = job;
             if let Ok(bytes) = std::fs::read(&cache) {
                 if let Some(img) = decode_image(&bytes) {
-                    return Some(hero_event(id, app, version, false, Some(img)));
+                    return Some(wide_event(wide, id, app, version, false, Some(img)));
                 }
                 let _ = std::fs::remove_file(&cache);
             }
@@ -190,7 +216,12 @@ impl Hosts {
                 {
                     Ok(bytes) => {
                         let Some(img) = decode_image(&bytes) else {
-                            return Some(Event::HeroArtFailed { id, app, version });
+                            return Some(Event::HeroArtFailed {
+                                card,
+                                id,
+                                app,
+                                version,
+                            });
                         };
                         if keep_cover(&cache, &bytes) {
                             // Hero versions prune like box art versions do.
@@ -199,7 +230,7 @@ impl Hosts {
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                                 .saved(&cache, app);
                         }
-                        return Some(hero_event(id, app, version, false, Some(img)));
+                        return Some(wide_event(wide, id, app, version, false, Some(img)));
                     }
                     Err(e) if e.starts_with("not found") => {}
                     Err(e) => {
@@ -212,19 +243,47 @@ impl Hosts {
                 && let Some(bytes) = info.kept_hero(lookup)
                 && let Some(img) = decode_image(&bytes)
             {
-                return Some(hero_event(id, app, version, unasked.is_some(), Some(img)));
+                return Some(wide_event(
+                    wide,
+                    id,
+                    app,
+                    version,
+                    unasked.is_some(),
+                    Some(img),
+                ));
             }
             match unasked {
-                Some(false) => return Some(Event::HeroArtAway { id, app, version }),
-                Some(true) => return Some(Event::HeroArtFailed { id, app, version }),
+                Some(false) => {
+                    return Some(Event::HeroArtAway {
+                        card,
+                        id,
+                        app,
+                        version,
+                    });
+                }
+                Some(true) => {
+                    return Some(Event::HeroArtFailed {
+                        card,
+                        id,
+                        app,
+                        version,
+                    });
+                }
                 None => {}
             }
             if let Some((info, lookup)) = sgd_hero
                 && let Some(img) = info.hero(&lookup)
             {
-                return Some(hero_event(id, app, version, false, Some(color_image(img))));
+                return Some(wide_event(
+                    wide,
+                    id,
+                    app,
+                    version,
+                    false,
+                    Some(color_image(img)),
+                ));
             }
-            Some(hero_event(id, app, version, false, None))
+            Some(wide_event(wide, id, app, version, false, None))
         });
     }
 
@@ -252,7 +311,16 @@ impl Hosts {
             self.hero_width = width;
         }
         if grew {
-            self.sharpen_heroes(store);
+            self.sharpen_wide(store, Wide::Stage(width));
+        }
+        let card = (window * CARD_SHARE).max(CARD_POINTS * scale).ceil() as usize;
+        let card = card.min(CARD_MOST);
+        let grew = card * 10 >= self.card_width * 11 || card == CARD_MOST && card > self.card_width;
+        if grew || card < self.card_width {
+            self.card_width = card;
+        }
+        if grew {
+            self.sharpen_wide(store, Wide::Card(card));
         }
         if std::mem::take(&mut self.art_landed) {
             self.drop_covers(COVER_BUDGET);
@@ -263,7 +331,7 @@ impl Hosts {
                         live.insert(texture.id());
                     }
                 }
-                for art in host.hero_art.values() {
+                for art in host.hero_art.values().chain(host.card_art.art.values()) {
                     if let Art::Ready(texture) = art {
                         live.insert(texture.id());
                     }
@@ -276,20 +344,27 @@ impl Hosts {
     }
 
     /// Loads the wide art again that was made smaller for a smaller window. Each shows as it is until then.
-    fn sharpen_heroes(&mut self, store: &Store) {
-        let width = self.hero_width;
-        for (id, app) in std::mem::take(&mut self.hero_cut) {
+    fn sharpen_wide(&mut self, store: &Store, wide: Wide) {
+        let cut = match wide {
+            Wide::Stage(_) => &mut self.hero_cut,
+            Wide::Card(_) => &mut self.card_cut,
+        };
+        for (id, app) in std::mem::take(cut) {
             let Some(host) = self.get(id) else { continue };
-            let (Some(version), Some(Art::Ready(_))) =
-                (host.hero_art_versions.get(&app), host.hero_art.get(&app))
-            else {
+            let version = match (wide, host.hero_art.get(&app)) {
+                (Wide::Card(_), _) => host.card_art.version(app),
+                (Wide::Stage(_), Some(Art::Ready(_))) => {
+                    host.hero_art_versions.get(&app).map(String::as_str)
+                }
+                _ => None,
+            };
+            let Some(version) = version.map(str::to_owned) else {
                 continue;
             };
-            let version = version.clone();
             let cache = store.art_path(&host.record.unique_id, app, &hero_version(&version));
             self.load_art(move || {
                 let image = decode_image(&std::fs::read(&cache).ok()?)?;
-                Some(hero_event(id, app, version, false, Some(image), width))
+                Some(wide_event(wide, id, app, version, false, Some(image)))
             });
         }
     }
@@ -382,7 +457,9 @@ impl Hosts {
         let mut held = 0;
         let mut held_heroes = 0;
         for (at, host) in self.list.iter().enumerate() {
-            for (&app, art) in host.art.iter() {
+            let own = host.art.iter().map(|art| (false, art));
+            let cards = host.card_art.art.iter().map(|art| (true, art));
+            for (card, (&app, art)) in own.chain(cards) {
                 if let Art::Ready(texture) = art {
                     let bytes = texture.byte_size();
                     held += bytes;
@@ -392,6 +469,7 @@ impl Hosts {
                         app,
                         texture.id(),
                         bytes,
+                        card,
                     ));
                 }
             }
@@ -411,13 +489,17 @@ impl Hosts {
         }
         if held > budget {
             covers.sort_unstable_by_key(|&(used, at, app, ..)| (used, at, app));
-            for (used, at, app, texture, bytes) in covers {
+            for (used, at, app, texture, bytes, card) in covers {
                 if held <= budget || used >= self.art_frame {
                     break;
                 }
                 let host = &mut self.list[at];
-                Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
-                Arc::make_mut(&mut host.art_sized).remove(&app);
+                if card {
+                    Arc::make_mut(&mut host.card_art.art).insert(app, Art::Dropped);
+                } else {
+                    Arc::make_mut(&mut host.art).insert(app, Art::Dropped);
+                    Arc::make_mut(&mut host.art_sized).remove(&app);
+                }
                 self.art_used.remove(&texture);
                 held -= bytes;
             }
@@ -720,6 +802,43 @@ fn hero_version(version: &str) -> String {
     } else {
         format!("hero-{version}")
     }
+}
+
+/// Wide art as it lands, None when nobody has any, made for what asked for it.
+fn wide_event(
+    wide: Wide,
+    id: u64,
+    app: i32,
+    version: String,
+    retry: bool,
+    image: Option<egui::ColorImage>,
+) -> Event {
+    let width = match wide {
+        Wide::Stage(width) => return hero_event(id, app, version, retry, image, width),
+        Wide::Card(width) => width,
+    };
+    let image = image.map(card_cut);
+    Event::CardArt {
+        retry,
+        id,
+        app,
+        version,
+        cut: image.as_ref().is_some_and(|image| image.size[0] > width),
+        image: image.map(|image| hero_sized(image, width)),
+    }
+}
+
+/// The part of wide art that a card shows.
+fn card_cut(image: egui::ColorImage) -> egui::ColorImage {
+    let [w, h] = image.size;
+    if w == 0 || h == 0 {
+        return image;
+    }
+    let part = nightjar_desktop_ui::hosts_model::card_part([w as u32, h as u32]);
+    let [left, top, wide, high] = part.map(|side| side as usize);
+    let rows = image.pixels.chunks_exact(w).skip(top).take(high);
+    let pixels = rows.flat_map(|row| &row[left..left + wide]).copied();
+    egui::ColorImage::new([wide, high], pixels.collect())
 }
 
 /// Wide art as it lands, None when nobody has any: at most `width` pixels wide, with the soft copy a stage puts behind it.

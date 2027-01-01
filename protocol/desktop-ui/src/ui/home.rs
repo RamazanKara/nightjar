@@ -966,22 +966,41 @@ impl Launcher {
         first: bool,
         commands: &mut Vec<Command>,
     ) -> bool {
-        // Every tile, including a wide one, always uses its own small cover.
+        // Every tile uses a small picture of its own: its cover, a wide one its wide art where the game has some.
         // Focusing a game only loads a large picture for the stage.
-        let cover = item.cover(view.hosts);
-        let art = cover.and_then(|c| shown_cover_art(view, c.host, c.app, true));
-        let (host, app) = cover.map_or((item.host, item.app), |c| (c.host, c.app));
-        let id = Id::unique(("cover-in", host, app));
-        let (key, badge) = (&item.key, item.badge);
         let list = words.is_some();
+        let offered = view.hosts.art_offered();
+        let pc = view.hosts.get(item.host).filter(|_| !list && wide_cards());
+        let wide = pc.and_then(|pc| pc.card_picture(item.app as i32, offered));
+        let cover = item.cover(view.hosts).filter(|_| wide.is_none());
+        let art = wide.or_else(|| shown_cover_art(view, cover?.host, cover?.app, true));
+        let (host, app) = cover.map_or((item.host, item.app), |c| (c.host, c.app));
+        let kind = if wide.is_some() {
+            "card-in"
+        } else {
+            "cover-in"
+        };
+        let id = Id::unique((kind, host, app));
+        let (key, badge) = (&item.key, item.badge);
         let response = if let Some(line) = words {
             list_row(ui, key, id, item.title, line, art, badge)
         } else {
             poster(ui, key, id, item.title, art, badge, caption, width)
         };
         if ui.is_rect_visible(response.rect) {
-            let own = cover.is_some_and(|c| c.own);
-            request_listed_cover(ui, view, host, app, own, commands);
+            if wide.is_none() {
+                let own = cover.is_some_and(|c| c.own);
+                request_listed_cover(ui, view, host, app, own, commands);
+            }
+            if let Some(pc) = pc
+                && let Some(version) = pc.card_request(item.app as i32, offered)
+            {
+                commands.push(Command::RequestCardArt {
+                    host: item.host,
+                    app: item.app as i32,
+                    version,
+                });
+            }
         }
         self.focus_card(&response, &item.key, &item.game, first);
         self.follow(&response, &item.key, item.host, item.app, item.title);

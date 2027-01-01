@@ -142,7 +142,7 @@ fn plugin_update_notice_clears_the_trial_bar() {
 }
 
 #[test]
-fn plugin_shelves_keep_the_small_cover_when_wide_art_arrives() {
+fn plugin_shelves_keep_their_small_pictures_when_wide_art_arrives() {
     for id in ["showcase", "high-score"] {
         let mut f = scene("tv", [960., 540.], false);
         f.l.select_plugin(&f.ctx, Event::Use { choice: choice(id) });
@@ -162,7 +162,7 @@ fn plugin_shelves_keep_the_small_cover_when_wide_art_arrives() {
                         && r.width() > 50.
                         && r.height() > 45.
                         && f.hosts.list.iter().any(|pc| {
-                            pc.art.values().any(
+                            pc.art.values().chain(pc.card_art.art.values()).any(
                                 |a| matches!(a, Art::Ready(image) if image.id() == mesh.texture_id),
                             )
                         }))
@@ -178,6 +178,92 @@ fn plugin_shelves_keep_the_small_cover_when_wide_art_arrives() {
         f.settle();
         assert_eq!(with, tiles(&f), "{id} covers changed with hero art");
     }
+}
+
+/// A wide card shows the small copy of its game's wide art and asks for one that is not here. The cover stands in once the
+/// game is known to have none, and stays while a failed download is asked for again.
+#[test]
+fn plugin_wide_cards_ask_for_wide_art_and_fall_back_to_the_cover() {
+    use nightjar_policy::console::pictures::{Chosen, PcApp};
+    let mut f = scene("tv", [960., 540.], false);
+    let choice = choice("showcase");
+    f.l.select_plugin(&f.ctx, Event::Use { choice });
+    demo_page(&mut f, demo::Page::Home);
+    f.settle();
+    let texture = |art: &Art| match art {
+        Art::Ready(texture) => texture.id(),
+        _ => panic!("a picture"),
+    };
+    // Its middle, where a cover stands: a row also draws cards partly or wholly past its end.
+    let shows = |f: &Frames, id| {
+        let seen = |m: &egui::epaint::Mesh, clip: Rect| clip.contains(m.calc_bounds().center());
+        let drawn = meshes_drawn(f);
+        drawn
+            .iter()
+            .any(|(m, clip)| m.texture_id == id && seen(m, *clip))
+    };
+    let pc = &f.hosts.list[0];
+    // Not the one whose art is on the stage.
+    let in_a_card = |app: &&i32| shows(&f, texture(&pc.card_art.art[app]));
+    let app = *pc.card_art.art.keys().filter(in_a_card).max().unwrap();
+    let wide = texture(&pc.card_art.art[&app]);
+    let cover = texture(&pc.art[&app]);
+    let asks = |commands: &[Command]| {
+        let of = |c: &&Command| matches!(c, Command::RequestCardArt { app: a, .. } if *a == app);
+        commands.iter().filter(of).count()
+    };
+    assert!(shows(&f, wide) && !shows(&f, cover));
+
+    // Also when its cover was chosen on this device.
+    let pc = &mut f.hosts.list[0];
+    let mut games = pc.library().unwrap().games.iter();
+    let game = games.find(|g| g.app_id as i32 == app).unwrap();
+    let chosen = Chosen {
+        app: PcApp {
+            host: pc.record.unique_id.clone(),
+            app_id: game.app_id,
+            title: game.title.clone(),
+            ..PcApp::default()
+        },
+        picture: Some("mine".into()),
+    };
+    pc.chosen = Arc::new(vec![chosen]);
+    assert!(pc.chosen_art(app).is_some());
+    f.settle();
+    assert!(shows(&f, wide) && !shows(&f, cover));
+    f.hosts.list[0].chosen = Arc::default();
+
+    // Its PC says that it has some.
+    let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+    for game in &mut library.games {
+        game.artwork.hero = Some("/wide".into());
+    }
+    f.hosts.list[0].card_art.forget(app);
+    let version = f.hosts.list[0].card_request(app, true).expect("wanted");
+    assert_eq!(asks(&f.frame(Vec::new())), 1);
+    assert!(!shows(&f, cover), "its wide art may still come");
+    let soon = std::time::Instant::now();
+    let begin = |f: &mut Frames| f.hosts.list[0].card_art.begin(app, &version, true);
+    begin(&mut f);
+    assert_eq!(asks(&f.frame(Vec::new())), 0, "asked once");
+    assert!(!shows(&f, cover));
+
+    f.hosts.list[0].card_art.fail(app, &version, soon);
+    assert_eq!(
+        asks(&f.frame(Vec::new())),
+        1,
+        "a failure is asked for again"
+    );
+    f.settle();
+    assert!(shows(&f, cover));
+    begin(&mut f);
+    f.settle();
+    assert!(shows(&f, cover), "the cover stays meanwhile");
+
+    f.hosts.list[0].card_art.land(app, None, None);
+    assert_eq!(asks(&f.frame(Vec::new())), 0, "there is none");
+    f.settle();
+    assert!(shows(&f, cover));
 }
 
 #[test]
