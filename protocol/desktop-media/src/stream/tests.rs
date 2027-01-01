@@ -571,6 +571,43 @@ fn controllers_reach_the_host_only_when_on_and_not_from_a_remote_monitor() {
     assert!(!sends_controllers(&off, AppRole::Stream));
 }
 
+/// A co-op stream leaves mouse and keyboard to this device, and says so when they are used; the
+/// PC decides that, not the kind of app.
+#[test]
+fn only_a_stream_the_pc_takes_just_controllers_from_leaves_mouse_and_keyboard_here() {
+    use super::controls::no_input_hint;
+    assert_eq!(no_input_hint(AppRole::Stream, false), None);
+    assert_eq!(no_input_hint(AppRole::InputOnly, false), None);
+    let coop = no_input_hint(AppRole::Stream, true);
+    assert!(coop.is_some());
+    assert_ne!(coop, no_input_hint(AppRole::RemoteMonitor, false));
+}
+
+/// The on-screen controller and the taps of an iPhone or iPad take the same fingers as the picture:
+/// a co-op stream captures nothing, and without them a phone without a controller plays nothing.
+#[test]
+fn a_phones_fingers_play_in_a_co_op_stream_while_its_game_is_in_front() {
+    use super::controls::in_game;
+    use super::input::fingers_go_out;
+    let fingers = |own_touch: bool, wanted: bool, controllers_only: bool| {
+        let captured = wanted && !controllers_only;
+        let in_game = in_game(wanted, captured, controllers_only);
+        fingers_go_out(own_touch, captured, in_game)
+    };
+    assert!(fingers(true, true, true));
+    assert!(!fingers(true, false, true), "the Control Center is open");
+    assert!(
+        !fingers(false, true, true),
+        "elsewhere a touch is the PC's mouse or finger"
+    );
+    for own_touch in [false, true] {
+        assert!(fingers(own_touch, true, false));
+        assert!(!fingers(own_touch, false, false));
+    }
+    // A view-only monitor or Microphone only wants them as well, and gets none.
+    assert!(!in_game(true, false, false));
+}
+
 /// A reconnect keeps the bitrate the stream settled on: an automatic cut is where automatic
 /// bitrate starts again on an automatic reconnect, below the same ceiling; a bitrate the player
 /// set is the plan's own and no cut is carried with it.

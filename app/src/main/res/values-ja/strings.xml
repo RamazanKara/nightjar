@@ -1063,7 +1063,7 @@
     <string name="ws_err_transfer_resume_failed">ファイル転送を再開できませんでした。</string>
     <string name="ws_browser_invite">ブラウザーを招待</string>
     <string name="ws_browser_time">ブラウザーアクセス · 残り %1$d 分</string>
-    <string name="ws_browser_hint">信頼できるデバイスでこのページを開いてください。使い捨てコードで最長 1 時間セッションを表示できます。操作には PC での承認が必要です。</string>
+    <string name="ws_browser_hint">信頼できるデバイスでこのページを開いてください。使い捨てコードで、選んだ時間だけセッションを表示できます。コードは 1 時間以内に入力してください。操作には PC での承認が必要です。</string>
     <string name="ws_browser_create">コードを作成</string>
     <string name="ws_browser_copy">コードをコピー</string>
     <string name="ws_browser_show">コードを表示</string>
@@ -1218,4 +1218,15 @@
     <string name="stream_video_safe_after_crash">前回映像が止まったため、このストリームは簡素な画質で表示しています。次回は元の設定に戻ります。</string>
     <string name="wake_relay_no_path">このネットワークからはウェイクリレー (%1$s) への直接の経路が開きません。プロバイダーが対応していれば自宅で IPv6 をオンにするか、別のネットワークからもう一度お試しください。</string>
     <string name="wake_relay_host_hard_to_reach">モバイルデータ通信中のデバイスは、お使いのルーター越しにこのリレーへ接続できない場合があります。ルーターで IPv6 をオンにすると改善することがあります。</string>
+    <string name="ws_browser_lapsed">時間内にコードが入力されなかった場合は、ブラウザーアクセスを終了して新しいコードを作成してください。</string>
+    <string name="ws_browser_length">アクセスできる時間</string>
+    <string name="ws_browser_1_hour">1 時間</string>
+    <string name="ws_browser_4_hours">4 時間</string>
+    <string name="ws_browser_8_hours">8 時間</string>
+    <string name="ws_browser_1_day">1 日</string>
+    <string name="ws_browser_7_days">7 日</string>
+    <string name="ws_browser_time_hours">ブラウザーアクセス · 残り %1$d 時間</string>
+    <string name="ws_browser_time_hours_minutes">ブラウザーアクセス · 残り %1$d 時間 %2$d 分</string>
+    <string name="ws_browser_time_days">ブラウザーアクセス · 残り %1$d 日</string>
+    <string name="ws_browser_time_days_hours">ブラウザーアクセス · 残り %1$d 日 %2$d 時間</string>
 </resources>

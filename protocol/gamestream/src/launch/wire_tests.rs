@@ -2,9 +2,9 @@
 
 use super::*;
 use crate::connect::request::LaunchAsks;
+use crate::http::fixtures::https_host_that_sends;
 use crate::http::native_api::session::ActionId;
 use crate::http::serverinfo::{ServerInfo, tests::RUBYLIGHT};
-use crate::http::fixtures::https_host_that_sends;
 use crate::http::{DisplayLuminance, HostClient, InternetPlay, SECOND_SCREEN_PARAMETER};
 use crate::stream_settings::AudioConfiguration;
 use rubylight_protocol::fec_report::FecChoice;
@@ -239,11 +239,11 @@ fn a_start_over_tailscale_asks_the_pc_first_and_launches_through_the_tunnel() {
     let asked = heads(2, answer, |client| {
         let client = client.with_second_screen();
         let over = over_tailscale(&client, |host_id, reply| {
-                assert_eq!(host_id, "0123-ABCD");
-                assert_eq!(reply, InternetPlay::parse(PLAY).unwrap());
-                Ok(("127.0.0.1:47001".parse().unwrap(), https))
-            })
-            .unwrap();
+            assert_eq!(host_id, "0123-ABCD");
+            assert_eq!(reply, InternetPlay::parse(PLAY).unwrap());
+            Ok(("127.0.0.1:47001".parse().unwrap(), https))
+        })
+        .unwrap();
         assert_eq!(over.http_port, 47001);
         let launched = over
             .launch_with_capabilities(

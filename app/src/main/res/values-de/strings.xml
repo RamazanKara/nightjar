@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">Die Dateiübertragung konnte nicht fortgesetzt werden.</string>
     <string name="ws_browser_invite">Browser einladen</string>
     <string name="ws_browser_time">Browserzugriff · noch %1$d Min.</string>
-    <string name="ws_browser_hint">Öffne diese Seite auf einem vertrauenswürdigen Gerät. Mit dem Einmalcode kann es deine Sitzung bis zu einer Stunde ansehen. Die Steuerung muss am PC genehmigt werden.</string>
+    <string name="ws_browser_hint">Öffne diese Seite auf einem vertrauenswürdigen Gerät. Mit dem Einmalcode kann es deine Sitzung so lange ansehen, wie du auswählst. Gib den Code innerhalb einer Stunde ein. Die Steuerung muss am PC genehmigt werden.</string>
     <string name="ws_browser_create">Code erstellen</string>
     <string name="ws_browser_copy">Code kopieren</string>
     <string name="ws_browser_show">Code anzeigen</string>
@@ -1220,4 +1220,15 @@
     <string name="stream_video_safe_after_crash">Beim letzten Mal blieb das Bild stehen, daher läuft dieser Stream mit einfacherem Bild. Der nächste nutzt wieder deine Einstellungen.</string>
     <string name="wake_relay_no_path">Von diesem Netzwerk aus öffnet sich kein direkter Weg zu deinem Aufweck-Relay (%1$s). Schalte zu Hause IPv6 ein, falls dein Anbieter es hat, oder versuche es aus einem anderen Netzwerk erneut.</string>
     <string name="wake_relay_host_hard_to_reach">Geräte mit mobilen Daten erreichen dieses Relay durch deinen Router womöglich nicht. IPv6 im Router einzuschalten kann helfen.</string>
+    <string name="ws_browser_lapsed">Falls niemand den Code rechtzeitig eingegeben hat, beende den Browserzugriff und erstelle einen neuen.</string>
+    <string name="ws_browser_length">Zugriffsdauer</string>
+    <string name="ws_browser_1_hour">1 Stunde</string>
+    <string name="ws_browser_4_hours">4 Stunden</string>
+    <string name="ws_browser_8_hours">8 Stunden</string>
+    <string name="ws_browser_1_day">1 Tag</string>
+    <string name="ws_browser_7_days">7 Tage</string>
+    <string name="ws_browser_time_hours">Browserzugriff · noch %1$d Std.</string>
+    <string name="ws_browser_time_hours_minutes">Browserzugriff · noch %1$d Std. %2$d Min.</string>
+    <string name="ws_browser_time_days">Browserzugriff · noch %1$d Tg.</string>
+    <string name="ws_browser_time_days_hours">Browserzugriff · noch %1$d Tg. %2$d Std.</string>
 </resources>

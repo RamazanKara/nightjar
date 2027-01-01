@@ -375,13 +375,6 @@ fn webos_link_hints(
     (link_mbps, client_wireless)
 }
 
-/// Opt into GF(2^16) Leopard-RS video FEC on webOS 5+ (NDL v2) when the host offers it, so large
-/// 4K/120 Hz keyframes stay in a single erasure-coding block instead of splitting across multiple
-/// GF(2^8) blocks. Legacy NDL v1 (webOS 4) stays capped at 1080p60 and keeps GF(2^8).
-fn webos_fec_gf16(legacy: bool) -> bool {
-    !legacy
-}
-
 enum ConnectError {
     Failed(String, StartFailure),
     /// Why it failed, and whether an automatic reconnect tries again.
@@ -1393,7 +1386,6 @@ fn connect(
     let formats = offer.formats;
     let (pyrowave_link_mbps, client_wireless) =
         webos_link_hints(&network, info.capabilities.supports_client_wireless_hint());
-    let fec_gf16 = webos_fec_gf16(legacy_ndl);
     let mut iv = [0u8; 16];
     iv[..4].copy_from_slice(&ri_key_id.to_be_bytes());
     let stream = StreamConfig {
@@ -1431,7 +1423,9 @@ fn connect(
         // while keeping 5 ms packets (unlike CAPABILITY_SLOW_OPUS_DECODER, which forces 10 ms).
         standard_surround_opus: webos_standard_surround_opus(audio),
         video_fec: settings.error_correction.into(),
-        fec_gf16,
+        // The ordinary code: on a 32-bit chip the one in GF(2^16) has no fast path, and a picture
+        // of 100 KiB with four lost packets took 8 ms to repair instead of up to 2.5.
+        fec_gf16: false,
         ..Default::default()
     };
     let keeps_why = info.capabilities.keeps_failure_reason();
@@ -1480,7 +1474,7 @@ fn connect(
         media: shared.clone(),
     });
     logf!(
-        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}, gf16 requested {fec_gf16}",
+        "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}",
         width,
         height,
         fps,
@@ -2412,7 +2406,5 @@ mod tests {
         assert_eq!(webos_link_hints(&wifi, false), (0, false));
 
         assert_eq!(webos_link_hints(&Network::default(), true), (0, false));
-        assert!(webos_fec_gf16(false));
-        assert!(!webos_fec_gf16(true));
     }
 }

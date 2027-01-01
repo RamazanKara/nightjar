@@ -280,6 +280,10 @@ pub struct WorkstationCapabilities {
     /// sends `match_client` when it takes control.
     #[serde(default, skip_serializing_if = "is_false")]
     pub match_screen: bool,
+    /// An unused browser code lapses after an hour, however long the visit may last. Without it
+    /// the code stays good until the visit's end, so a device asks for an hour at most.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub browser_code_expiry: bool,
 }
 
 impl WorkstationCapabilities {
@@ -295,6 +299,7 @@ impl WorkstationCapabilities {
             && !self.desktop_presentation
             && !self.window_end
             && !self.match_screen
+            && !self.browser_code_expiry
     }
 }
 
@@ -1620,7 +1625,8 @@ mod tests {
             "microphone": true,
             "desktop_presentation": true,
             "window_end": true,
-            "match_screen": true
+            "match_screen": true,
+            "browser_code_expiry": true
         });
         let full: Status = serde_json::from_value(value.clone()).unwrap();
         assert!(!full.capabilities.security_key);
@@ -1633,6 +1639,9 @@ mod tests {
         assert!(full.capabilities.desktop_presentation);
         assert!(full.capabilities.window_end);
         assert!(full.capabilities.match_screen);
+        assert!(
+            full.capabilities.browser_code_expiry && !upgraded.capabilities.browser_code_expiry
+        );
         assert!(!full.capabilities.is_empty());
         assert_eq!(serde_json::to_value(&full).unwrap(), value);
     }

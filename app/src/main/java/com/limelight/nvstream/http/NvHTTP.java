@@ -561,6 +561,7 @@ public class NvHTTP implements AutoCloseable {
         context.streamAddress = NvHttpJson.optNullString(ok, "stream_address");
         context.rtspSessionUrl = NvHttpJson.optNullString(ok, "session_url");
         context.gameQuitTarget = GameQuitTarget.read(ok);
+        context.controllersOnly = ok.optBoolean("controllers_only", false);
         // Checked and cleaned by the shared parser (launch_warning.rs); shown once after connecting.
         context.launchWarningCode = NvHttpJson.optNullString(ok, "warning_code");
         context.launchWarningMessage = NvHttpJson.optNullString(ok, "warning_message");

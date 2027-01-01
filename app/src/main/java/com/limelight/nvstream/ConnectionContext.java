@@ -41,6 +41,8 @@ public class ConnectionContext {
     public String rtspSessionUrl;
     // From this launch or resume only. A later PC poll may already describe a different game.
     public volatile GameQuitTarget gameQuitTarget = GameQuitTarget.LEGACY;
+    // A co-op stream: the PC takes only controllers from it. An older PC never says so.
+    public volatile boolean controllersOnly;
     // The host's launch warning (<clientWarning>, <clientWarningMessage>), already cleaned; null for none.
     public String launchWarningCode;
     public String launchWarningMessage;

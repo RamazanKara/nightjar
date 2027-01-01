@@ -377,6 +377,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     com.limelight.ui.OverlayPlacement.Corner overlayCorner = com.limelight.ui.OverlayPlacement.Corner.TOP_LEFT;
     TextView streamMenuHint;
     // Every message of the stream goes through here: one at a time, lasting facts once per PC.
+    private boolean controllersOnlyTold;
     final com.limelight.ui.StreamMessages messages = new com.limelight.ui.StreamMessages(
             this, () -> prefConfig != null && prefConfig.disableWarnings);
     /** USB devices during the stream: who comes along, the list and the question. */
@@ -424,7 +425,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     ServiceConnection usbDriverServiceConnection = streamLoops.usbDriverServiceConnection();
     java.util.concurrent.ScheduledExecutorService nativeMenuThread;
     final Runnable hideSystemUi = streamLoops::runHideSystemUi;
-    final Runnable toggleGrab = () -> touchInput.setInputGrabState(!grabbedInput);
+    final Runnable toggleGrab = () -> touchInput.toggleInputGrab();
     private boolean backByController;
 
     public static final String ACTION_RETURN_TO_STREAM = BuildConfig.APPLICATION_ID + ".stream.RETURN";
@@ -575,14 +576,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     void reapplySystemKeys() { lifecycle.reapplySystemKeys(); }
 
+    /** A key or a click in such a stream says why nothing happens, once. */
+    void controllersOnlyUsed() {
+        if (!connected || controllersOnlyTold || !controllersOnly()) return;
+        controllersOnlyTold = true;
+        runOnUiThread(() -> messages.alert(R.string.stream_controllers_only, android.widget.Toast.LENGTH_LONG));
+    }
+
     Boolean systemKeysToggled() {
         android.content.Intent intent = getIntent();
         return intent != null && intent.hasExtra(EXTRA_SYSTEM_KEYS)
                 ? intent.getBooleanExtra(EXTRA_SYSTEM_KEYS, false) : null;
     }
 
+    /** A co-op stream: the PC takes only controllers, so mouse and keyboard stay this device's. */
+    boolean controllersOnly() {
+        return conn != null && conn.controllersOnly();
+    }
+
     boolean sendsSystemKeys() {
-        return prefConfig != null && prefConfig.sendsSystemKeys(inWindow(), systemKeysToggled());
+        return !controllersOnly() && prefConfig != null && prefConfig.sendsSystemKeys(inWindow(), systemKeysToggled());
     }
 
     /**

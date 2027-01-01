@@ -4,8 +4,7 @@
 use crate::http::transport::{Host, encode_query};
 use crate::http::{
     self, AppRole, Error, Feature, HostApiError, HostCapabilities, HostClient, HostStatus,
-    InternetPlay, LONG_CONNECT_TIMEOUT, Scheme, der,
-    launch_failure, xml,
+    InternetPlay, LONG_CONNECT_TIMEOUT, Scheme, der, launch_failure, xml,
 };
 use crate::session::HostInfo;
 use crate::stream_settings::SCM_H264;
@@ -579,6 +578,7 @@ fn parse_launch_for(
             .and_then(|value| rubylight_native_api::session::GameTarget::parse(&value)),
         targeted_quit,
         desktop: root.find_text("GameIsDesktop").as_deref() == Some("1"),
+        controllers_only: root.find_text("ControllersOnly").as_deref() == Some("1"),
         stream_address: None,
         ticket: SessionTicket::GameStream {
             rtsp_session_url: root.find_text("sessionUrl0"),

@@ -272,6 +272,9 @@ pub struct Launched {
     pub targeted_quit: bool,
     /// The stream shows the PC's desktop (`GameIsDesktop`): there is no game to quit.
     pub desktop: bool,
+    /// The PC takes only controllers from this stream (`ControllersOnly`, a co-op player's).
+    /// False on hosts that don't say it.
+    pub controllers_only: bool,
     /// The HTTPS peer for this attempt. Resolving the name again can switch routes before RTSP.
     pub stream_address: Option<String>,
     /// What the session is started with.

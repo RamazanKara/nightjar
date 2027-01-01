@@ -301,6 +301,7 @@ settings_fields!(
     plain home_order,
     plain setup_card_host,
     plain ui_zoom,
+    plain work_browser_seconds,
     plain control_center_scale,
     plain theme,
     plain reduce_motion,

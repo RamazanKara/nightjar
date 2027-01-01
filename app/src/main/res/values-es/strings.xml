@@ -1065,7 +1065,7 @@
     <string name="ws_err_transfer_resume_failed">No se pudo reanudar la transferencia de archivos.</string>
     <string name="ws_browser_invite">Invitar a un navegador</string>
     <string name="ws_browser_time">Acceso desde el navegador · quedan %1$d min</string>
-    <string name="ws_browser_hint">Abre esta página en un dispositivo de confianza. Un código de un solo uso le permite ver tu sesión hasta una hora. El control requiere autorización en el PC.</string>
+    <string name="ws_browser_hint">Abre esta página en un dispositivo de confianza. Un código de un solo uso le permite ver tu sesión durante el tiempo que elijas. Introduce el código antes de una hora. El control requiere autorización en el PC.</string>
     <string name="ws_browser_create">Crear código</string>
     <string name="ws_browser_copy">Copiar código</string>
     <string name="ws_browser_show">Mostrar código</string>
@@ -1220,4 +1220,15 @@
     <string name="stream_video_safe_after_crash">La última vez el vídeo se detuvo, así que esta transmisión usa una imagen más sencilla. La próxima volverá a usar tus ajustes.</string>
     <string name="wake_relay_no_path">Desde esta red no se abre una ruta directa a tu relé de activación (%1$s). Activa IPv6 en casa si tu proveedor lo ofrece o vuelve a intentarlo desde otra red.</string>
     <string name="wake_relay_host_hard_to_reach">Es posible que los dispositivos con datos móviles no lleguen a este relé a través de tu router. Activar IPv6 en el router puede ayudar.</string>
+    <string name="ws_browser_lapsed">Si nadie introdujo el código a tiempo, finaliza el acceso desde el navegador y crea uno nuevo.</string>
+    <string name="ws_browser_length">Duración del acceso</string>
+    <string name="ws_browser_1_hour">1 hora</string>
+    <string name="ws_browser_4_hours">4 horas</string>
+    <string name="ws_browser_8_hours">8 horas</string>
+    <string name="ws_browser_1_day">1 día</string>
+    <string name="ws_browser_7_days">7 días</string>
+    <string name="ws_browser_time_hours">Acceso desde el navegador · quedan %1$d h</string>
+    <string name="ws_browser_time_hours_minutes">Acceso desde el navegador · quedan %1$d h %2$d min</string>
+    <string name="ws_browser_time_days">Acceso desde el navegador · quedan %1$d d</string>
+    <string name="ws_browser_time_days_hours">Acceso desde el navegador · quedan %1$d d %2$d h</string>
 </resources>

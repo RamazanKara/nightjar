@@ -722,6 +722,7 @@ mod tests {
                     game_target: None,
                     targeted_quit: false,
                     desktop: false,
+                    controllers_only: false,
                     stream_address: None,
                     ticket: SessionTicket::GameStream {
                         rtsp_session_url: Some("rtsp://127.0.0.1".into()),

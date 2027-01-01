@@ -6011,6 +6011,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarJni_nativeWorkSes
         window_end: window_end != JNI_FALSE,
         // The app itself asks for the size of its screen.
         match_screen: false,
+        browser_code_expiry: false,
     };
     let reply = ok_json(set_capabilities(
         handle,

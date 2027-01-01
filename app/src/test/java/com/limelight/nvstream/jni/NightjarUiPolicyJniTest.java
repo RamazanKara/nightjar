@@ -13,6 +13,23 @@ import org.junit.Test;
  */
 public class NightjarUiPolicyJniTest {
     @Test
+    public void aBrowserVisitLastsAnHourUpToAWeek() {
+        int[] choices = NightjarUiPolicyJni.workBrowserChoices(true);
+        assertArrayEquals(new int[] {3600, 14_400, 28_800, 86_400, 604_800}, choices);
+        for (int seconds : choices) {
+            assertEquals(seconds, NightjarUiPolicyJni.workBrowserSeconds(seconds, true));
+            assertEquals(3600, NightjarUiPolicyJni.workBrowserSeconds(seconds, false));
+        }
+        assertArrayEquals(new int[] {3600}, NightjarUiPolicyJni.workBrowserChoices(false));
+        for (int damaged : new int[] {-1, 0, 7200, Integer.MAX_VALUE}) {
+            assertEquals(3600, NightjarUiPolicyJni.workBrowserSeconds(damaged, true));
+        }
+        assertEquals(3600, NightjarUiPolicyJni.workBrowserCodeSeconds());
+        assertArrayEquals(new int[] {7, 0, 0}, NightjarUiPolicyJni.workBrowserTimeLeft(604_800_000L));
+        assertArrayEquals(new int[] {0, 3, 59}, NightjarUiPolicyJni.workBrowserTimeLeft(14_339_000L));
+    }
+
+    @Test
     public void tiersLand() {
         assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, null));
         assertEquals("live", NightjarUiPolicyJni.tierLand(true, false, false, false, false, false, "LIVE"));

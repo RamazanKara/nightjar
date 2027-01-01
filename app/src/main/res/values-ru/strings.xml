@@ -1069,7 +1069,7 @@
     <string name="ws_err_transfer_resume_failed">Не удалось возобновить передачу файла.</string>
     <string name="ws_browser_invite">Пригласить браузер</string>
     <string name="ws_browser_time">Доступ из браузера · осталось %1$d мин</string>
-    <string name="ws_browser_hint">Откройте страницу на доверенном устройстве. Одноразовый код позволяет просматривать сеанс до часа. Для управления нужно разрешение на ПК.</string>
+    <string name="ws_browser_hint">Откройте страницу на доверенном устройстве. Одноразовый код позволяет просматривать сеанс в течение выбранного времени. Введите код в течение часа. Для управления нужно разрешение на ПК.</string>
     <string name="ws_browser_create">Создать код</string>
     <string name="ws_browser_copy">Копировать код</string>
     <string name="ws_browser_show">Показать код</string>
@@ -1224,4 +1224,15 @@
     <string name="stream_video_safe_after_crash">В прошлый раз видео остановилось, поэтому в этой трансляции изображение проще. В следующей снова будут ваши настройки.</string>
     <string name="wake_relay_no_path">Из этой сети не открывается прямой путь к ретранслятору пробуждения (%1$s). Включите дома IPv6, если его предоставляет провайдер, или повторите попытку из другой сети.</string>
     <string name="wake_relay_host_hard_to_reach">Устройства с мобильным интернетом могут не достучаться до этого ретранслятора через ваш роутер. Может помочь включение IPv6 в роутере.</string>
+    <string name="ws_browser_lapsed">Если никто не ввёл код вовремя, закройте доступ из браузера и создайте новый код.</string>
+    <string name="ws_browser_length">Длительность доступа</string>
+    <string name="ws_browser_1_hour">1 час</string>
+    <string name="ws_browser_4_hours">4 часа</string>
+    <string name="ws_browser_8_hours">8 часов</string>
+    <string name="ws_browser_1_day">1 день</string>
+    <string name="ws_browser_7_days">7 дней</string>
+    <string name="ws_browser_time_hours">Доступ из браузера · осталось %1$d ч</string>
+    <string name="ws_browser_time_hours_minutes">Доступ из браузера · осталось %1$d ч %2$d мин</string>
+    <string name="ws_browser_time_days">Доступ из браузера · осталось %1$d д</string>
+    <string name="ws_browser_time_days_hours">Доступ из браузера · осталось %1$d д %2$d ч</string>
 </resources>

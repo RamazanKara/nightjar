@@ -285,6 +285,7 @@ fn sample_work_state() -> WorkHostState {
             multi_app: true,
             microphone: true,
             desktop_presentation: true,
+            browser_code_expiry: true,
             multi_display: false,
             host_quality_controls: false,
             host_resource_controls: false,
@@ -556,7 +557,7 @@ fn viewer_picker_requires_a_live_controller_and_uses_handles_instead_of_names() 
 
 #[test]
 fn browser_invite_is_explicit_masked_and_bound_to_one_controller_visit() {
-    use crate::ui::work::browser::Invite;
+    use crate::ui::work::browser::{Invite, Issued};
     use rubylight_native_api::workstation::BrowserGrant;
     use std::time::{Duration, Instant};
     let mut f = work_frames(Some(sample_work_state()));
@@ -593,20 +594,51 @@ fn browser_invite_is_explicit_masked_and_bound_to_one_controller_visit() {
     };
     assert_eq!(
         click_id(&mut f, Id::unique("work-browser-issue")),
-        vec![intent(BrowserAction::Issue)]
+        vec![intent(BrowserAction::Issue { seconds: 3600 })]
     );
+    // A remembered choice goes into the request; a damaged one means an hour.
+    for (saved, shown, seconds) in [
+        (604_800, "7 days", 604_800),
+        (28_800, "8 hours", 28_800),
+        (7200, "1 hour", 3600),
+    ] {
+        f.l.settings.work_browser_seconds = saved;
+        f.settle();
+        assert!(shows(&f, "Length of visit") && shows(&f, shown));
+        assert_eq!(
+            click_id(&mut f, Id::unique("work-browser-issue")),
+            vec![intent(BrowserAction::Issue { seconds })]
+        );
+    }
+    // A PC whose unused codes don't lapse gets one hour; the remembered choice stays.
+    f.l.settings.work_browser_seconds = 604_800;
+    let mut older = sample_work_state();
+    older.capabilities.browser_code_expiry = false;
+    f.hosts.list[0].native.work = Some(older);
+    f.settle();
+    assert!(shows(&f, "1 hour") && !shows(&f, "7 days"));
+    assert_eq!(
+        click_id(&mut f, Id::unique("work-browser-issue")),
+        vec![intent(BrowserAction::Issue { seconds: 3600 })]
+    );
+    assert_eq!(f.l.settings.work_browser_seconds, 604_800);
+    f.hosts.list[0].native.work = Some(sample_work_state());
+    f.settle();
+    assert!(shows(&f, "7 days"));
     invite.pending = true;
     f.l.work_ui.set_browser_invite(Some(invite.clone()));
     f.settle();
     assert!(click_id(&mut f, Id::unique("work-browser-issue")).is_empty());
     invite.pending = false;
-    invite.issued = Some((
-        std::sync::Arc::new(BrowserGrant {
+    let until = Instant::now() + Duration::from_secs(60);
+    invite.issued = Some(Issued {
+        grant: std::sync::Arc::new(BrowserGrant {
             token: "private-token".to_owned(),
             expires_unix_ms: u64::MAX,
         }),
-        Instant::now() + Duration::from_secs(60),
-    ));
+        code_until: until,
+        until,
+    });
     f.l.work_ui.set_browser_invite(Some(invite.clone()));
     f.settle();
     assert!(!shows(&f, "private-token"));
@@ -618,6 +650,20 @@ fn browser_invite_is_explicit_masked_and_bound_to_one_controller_visit() {
         click_id(&mut f, Id::unique("work-browser-copy")),
         vec![intent(BrowserAction::Copy)]
     );
+    assert_eq!(
+        click_id(&mut f, Id::unique("work-browser-revoke")),
+        vec![intent(BrowserAction::Revoke)]
+    );
+    // After its hour the code is gone for good; only the visit can still be ended.
+    let mut lapsed = invite.clone();
+    let issued = lapsed.issued.as_mut().unwrap();
+    issued.code_until = Instant::now();
+    issued.until = Instant::now() + Duration::from_secs(6 * 86_400 - 60);
+    f.l.work_ui.set_browser_invite(Some(lapsed));
+    f.settle();
+    assert!(shows(&f, "Browser access · 6 d left"));
+    assert!(!shows(&f, "private-token") && !shows(&f, "Length of visit"));
+    assert!(!shows(&f, "Copy code") && !shows(&f, "Show code"));
     assert_eq!(
         click_id(&mut f, Id::unique("work-browser-revoke")),
         vec![intent(BrowserAction::Revoke)]
@@ -3308,7 +3354,9 @@ enum Shot {
     SaveForm,
     Menu,
     Invite,
+    BrowserNew,
     Browser,
+    BrowserLapsed,
     EndQuestion,
     SharingQuestion,
     SecurityKey,
@@ -3421,16 +3469,38 @@ fn stage_shot(f: &mut Frames, shot: Shot) {
         Shot::Invite => {
             click_id(f, Id::unique("work-viewer-picker"));
         }
-        Shot::Browser => {
+        Shot::BrowserNew => {
+            f.l.work_ui
+                .set_browser_invite(Some(crate::ui::work::browser::Invite {
+                    attachment: tag,
+                    issued: None,
+                    pending: false,
+                    notice: None,
+                }));
+            f.settle();
+            click_id(f, Id::unique("work-browser-panel"));
+            f.settle();
+            assert!(shows(f, "https://studio.example:47991/work/"));
+        }
+        Shot::Browser | Shot::BrowserLapsed => {
             let grant = rubylight_native_api::workstation::BrowserGrant {
                 token: "mock-invite".into(),
                 expires_unix_ms: u64::MAX,
             };
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+            let now = std::time::Instant::now();
+            let hour = std::time::Duration::from_secs(3600);
+            let (code_until, until) = match shot {
+                Shot::Browser => (now + hour, now + hour * 8),
+                _ => (now, now + hour * 166),
+            };
             f.l.work_ui
                 .set_browser_invite(Some(crate::ui::work::browser::Invite {
                     attachment: tag,
-                    issued: Some((std::sync::Arc::new(grant), until)),
+                    issued: Some(crate::ui::work::browser::Issued {
+                        grant: std::sync::Arc::new(grant),
+                        code_until,
+                        until,
+                    }),
                     pending: false,
                     notice: None,
                 }));
@@ -3577,6 +3647,8 @@ fn work_screenshots() {
         ("open-menu", Shot::Menu, WIDE),
         ("open-invite", Shot::Invite, TALL),
         ("open-browser", Shot::Browser, TALL),
+        ("open-browser-new", Shot::BrowserNew, TALL),
+        ("open-browser-lapsed", Shot::BrowserLapsed, TALL),
         ("ask-end", Shot::EndQuestion, WIDE),
         ("ask-sharing", Shot::SharingQuestion, WIDE),
     ] {
@@ -3598,6 +3670,16 @@ fn work_screenshots() {
         shoot(&format!("small-de-{tab}"), shot, SMALL, NIGHT, Lang::De);
         shoot(&format!("phone-{tab}"), shot, PHONE, NIGHT, en);
         shoot(&format!("tv-{tab}"), shot, TV, NIGHT, en);
+    }
+    for (name, shot) in [
+        ("browser-new", Shot::BrowserNew),
+        ("browser", Shot::Browser),
+        ("browser-lapsed", Shot::BrowserLapsed),
+    ] {
+        // High enough for the whole panel under the workspaces.
+        let (small, phone) = ([SMALL[0], 1900.0, 1.0], [PHONE[0], 1700.0, 2.0]);
+        shoot(&format!("small-de-{name}"), shot, small, DAY, Lang::De);
+        shoot(&format!("phone-{name}"), shot, phone, NIGHT, en);
     }
     for (name, size) in [("hd", HD), ("full-hd", FULL_HD), ("4k", FOUR_K)] {
         shoot(&format!("{name}-overview"), Shot::Active, size, NIGHT, en);
