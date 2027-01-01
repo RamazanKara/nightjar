@@ -19,6 +19,8 @@
 
 pub(crate) mod direct_input;
 mod handle;
+#[cfg(test)]
+pub(crate) use handle::tests::test_handle;
 mod socket;
 mod waker;
 

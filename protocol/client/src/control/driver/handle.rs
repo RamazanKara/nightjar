@@ -416,12 +416,12 @@ impl ControlHandle {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::control::negotiation::{encryption, HostCapabilities};
     use crate::control::session::SessionOptions;
 
-    fn test_handle(bind: &str) -> io::Result<ControlHandle> {
+    pub(crate) fn test_handle(bind: &str) -> io::Result<ControlHandle> {
         let socket = UdpSocket::bind(bind)?;
         let bound = socket.local_addr()?;
         let waker = Waker::new(bound)?;

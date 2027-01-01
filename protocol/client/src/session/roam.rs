@@ -531,20 +531,26 @@ impl Roamer {
         local: SocketAddr,
         control: bool,
     ) -> Result<(), MoveError> {
-        let warn = |m: &str| self.shared.warn(m);
+        self.move_with_bind(state, local, control, |buffer, qos| {
+            net::bind_udp(local, buffer, qos, self.location, self.shared.network_priority, |m| {
+                self.shared.warn(m);
+            })
+        })
+    }
+
+    fn move_with_bind(
+        &self,
+        state: &mut State,
+        local: SocketAddr,
+        control: bool,
+        mut bind: impl FnMut(usize, Qos) -> io::Result<std::net::UdpSocket>,
+    ) -> Result<(), MoveError> {
         let control_socket = control
             .then(|| self.control.bind_move_addr(local))
             .transpose()?;
         let mut sockets = Vec::with_capacity(self.paths.len());
         for path in &self.paths {
-            let socket = net::bind_udp(
-                local,
-                path.buffer,
-                path.qos,
-                self.location,
-                self.shared.network_priority,
-                warn,
-            )?;
+            let socket = bind(path.buffer, path.qos)?;
             socket.connect(path.target)?;
             let receive = path.receive.as_ref().map(|_| socket.try_clone()).transpose()?;
             if let Some(reader) = &receive {
@@ -555,16 +561,7 @@ impl Roamer {
         let mut microphone = lock(&self.microphone);
         let mic_socket = microphone
             .as_ref()
-            .map(|_| {
-                net::bind_udp(
-                    local,
-                    0,
-                    Qos::Audio,
-                    self.location,
-                    self.shared.network_priority,
-                    warn,
-                )
-            })
+            .map(|_| bind(0, Qos::Audio))
             .transpose()?;
 
         for (path, (socket, receive)) in self.paths.iter().zip(sockets) {
@@ -637,6 +634,70 @@ pub(super) fn pending_poll_move(shared: &Shared, same_path: impl FnOnce()) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_third_or_fourth_bind_leaves_all_four_sockets_in_place() {
+        use aes::cipher::KeyInit;
+        use std::net::UdpSocket;
+
+        struct Quiet;
+        impl crate::session::Listener for Quiet {}
+
+        let local = "127.0.0.1:0".parse().unwrap();
+        let control = crate::control::driver::test_handle("127.0.0.1:0").unwrap();
+        let old = control.local_addr();
+        let peer = UdpSocket::bind(local).unwrap();
+        let remote = peer.local_addr().unwrap();
+        let paths = [Qos::Video, Qos::Audio].into_iter().map(|qos| MediaPath {
+            qos,
+            buffer: 0,
+            target: remote,
+            ping: None,
+            receive: Some(Arc::new(NextSocket::default())),
+        }).collect();
+        let socket = UdpSocket::bind(local).unwrap();
+        let old_mic = socket.local_addr().unwrap();
+        let mic = Microphone {
+            socket,
+            target: remote,
+            cipher: aes::Aes128::new(&[0; 16].into()),
+            key_id: 0,
+            sequence: 0,
+            single_pkcs7: false,
+            aead: None,
+            aead_buf: Vec::new(),
+            started: Instant::now(),
+            packet: [0; crate::input::microphone::MAX_PACKET_BYTES],
+        };
+        let roam = Roamer::new(
+            Arc::new(Shared::new(Arc::new(Quiet), false, false)),
+            control,
+            Start { remote, local: old, location: StreamLocation::Local },
+            RoamingConfig::default(),
+            paths,
+            Arc::new(Mutex::new(Some(mic))),
+        );
+        let mut state = lock(&roam.state);
+        for fail_at in [3, 4] {
+            let mut bound = 1; // Control binds first.
+            let error = roam.move_with_bind(&mut state, local, true, |_, _| {
+                bound += 1;
+                if bound == fail_at {
+                    return Err(io::ErrorKind::AddrNotAvailable.into());
+                }
+                UdpSocket::bind(local)
+            }).unwrap_err();
+            assert_eq!(error.error.kind(), io::ErrorKind::AddrNotAvailable);
+            assert!(!error.partly);
+            assert_eq!(state.local, old);
+            assert_eq!(state.route, old);
+            assert_eq!(roam.control.local_addr(), old);
+            for path in &roam.paths {
+                assert!(path.receive.as_ref().unwrap().take().is_none());
+            }
+            assert_eq!(lock(&roam.microphone).as_ref().unwrap().socket.local_addr().unwrap(), old_mic);
+        }
+    }
 
     #[test]
     fn a_launch_key_keeps_its_seqs_among_the_newest_launches() {

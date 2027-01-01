@@ -245,6 +245,36 @@ mod tests {
     }
 
     #[test]
+    fn reconnect_under_one_launch_key_continues_the_direct_input_sequence() {
+        let key = [0xD6; 16];
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let connect = || DirectInputSender::new(
+            key,
+            UdpSocket::bind("127.0.0.1:0").unwrap(),
+            peer.local_addr().unwrap(),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let send = |sender: &DirectInputSender| {
+            assert!(sender.try_send(&[1, 2], 0));
+            let mut buf = [0; MAX_DATAGRAM_BYTES];
+            let (n, _) = peer.recv_from(&mut buf).unwrap();
+            open_wire(&key, &buf[..n]).0.seq
+        };
+        let first = connect();
+        let last = send(&first);
+        first.clear();
+        drop(first);
+        let resumed = connect();
+        assert_eq!(send(&resumed), last + 1);
+        // Exhaustion survives a reconnect too. The caller must take the queued path.
+        resumed.seq.store(u32::MAX, Ordering::Relaxed);
+        assert_eq!(send(&resumed), u32::MAX);
+        drop(resumed);
+        assert!(!connect().try_send(&[1, 2], 0));
+    }
+
+    #[test]
     fn fast_and_large_payloads_seal_compatibly_with_aes_gcm() {
         let key: Key = [0x7B; 16];
         let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
