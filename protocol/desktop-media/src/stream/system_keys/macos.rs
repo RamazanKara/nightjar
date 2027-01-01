@@ -94,6 +94,11 @@ fn beating() -> bool {
     super::beating(now_ms(), BEAT.load(Ordering::Acquire))
 }
 
+/// Whether the stream still owns the menu monitor, even while the Dock borrows shortcuts.
+pub(in crate::stream) fn wanted() -> bool {
+    WANTED.load(Ordering::Acquire)
+}
+
 /// The main loop beats once per pass.
 pub fn alive() {
     let now = now_ms();

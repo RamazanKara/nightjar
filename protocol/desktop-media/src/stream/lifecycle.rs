@@ -589,6 +589,8 @@ impl Streaming {
             captured: false,
             in_game: false,
             fullscreen: false,
+            #[cfg(target_os = "macos")]
+            mac_window: Default::default(),
             system_keys_toggled,
             lone_modifier: None,
             focus_gained_at: 0,

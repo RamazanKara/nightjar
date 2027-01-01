@@ -603,6 +603,8 @@ impl Streaming {
                 self.reapply_capture(window);
             }
         }
+        #[cfg(target_os = "macos")]
+        self.follow_mac_window(window, false);
     }
 
     /// Whether this stream captures the mouse and keyboard: not a view-only remote monitor, and

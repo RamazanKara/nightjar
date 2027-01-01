@@ -104,7 +104,7 @@ impl Streaming {
             self.settings.video_scaling,
             self.settings.align_video_top,
         );
-        PointerMap {
+        let map = PointerMap {
             rect: (rect.x, rect.y, rect.w, rect.h),
             #[cfg(any(target_os = "ios", test))]
             flipped: cfg!(target_os = "ios") && self.flips_picture(),
@@ -114,7 +114,17 @@ impl Streaming {
                 u32::try_from(picture.0).unwrap_or(0),
                 u32::try_from(picture.1).unwrap_or(0),
             ),
-        }
+        };
+        #[cfg(target_os = "macos")]
+        let map = super::mac_window::guard_corners(
+            map,
+            self.fullscreen
+                && !crate::sdl::fullscreen_spaces_on()
+                && self.captured
+                && self.focused
+                && (self.settings.pointer_region_lock || self.host_clip().is_some()),
+        );
+        map
     }
 
     /// The local pointer normalized like the PC's, in absolute input while it is over the picture.
@@ -665,6 +675,13 @@ impl Streaming {
         }
     }
 
+    fn host_clip(&self) -> Option<[u16; 4]> {
+        self.mouse_auto
+            .as_ref()
+            .filter(|_| self.cursor.automatic)
+            .and_then(|auto| auto.policy.confinement(recovery::now_ms()))
+    }
+
     /// Confines the local pointer in absolute input when either automatic mouse mode's host
     /// policy requests a clip or explicit `pointer_region_lock` is enabled; releases confinement
     /// cleanly on unfocus, Control Center, input release, relative mode, or stream exit.
@@ -675,24 +692,26 @@ impl Streaming {
             && !self.curtain_down()
             && !self.audio_only()
             && self.absolute;
-        let auto_clip = (active_absolute && self.cursor.automatic)
-            .then(|| {
-                self.mouse_auto
-                    .as_ref()
-                    .and_then(|auto| auto.policy.confinement(recovery::now_ms()))
-            })
-            .flatten();
+        let auto_clip = active_absolute.then(|| self.host_clip()).flatten();
         let rect = if active_absolute && (auto_clip.is_some() || self.settings.pointer_region_lock)
         {
             // SAFETY: a live window.
             let renderer = unsafe { SDL_GetRenderer(window) };
             (!renderer.is_null())
                 .then(|| {
-                    self.pointer_map(window, renderer).effective_confinement(
+                    let map = self.pointer_map(window, renderer);
+                    let clip = map.effective_confinement(
                         active_absolute,
                         auto_clip,
                         self.settings.pointer_region_lock,
-                    )
+                    );
+                    #[cfg(target_os = "macos")]
+                    if self.fullscreen && !crate::sdl::fullscreen_spaces_on() {
+                        return clip.map(|rect| {
+                            super::mac_window::guard_clip(rect, map.window.0 as i32, map.window.1 as i32)
+                        });
+                    }
+                    clip
                 })
                 .flatten()
         } else {
