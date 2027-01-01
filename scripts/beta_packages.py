@@ -24,7 +24,7 @@ def candidate(commit):
     path = f"runs/{run['id']}"
     jobs = api(f'{path}/jobs?per_page=100')['jobs']
     good = [j['name'].split(' (')[0] for j in jobs if j['conclusion'] == 'success']
-    for name, count in [('preflight', 1), ('desktop-windows', 2), ('desktop-linux', 2), ('webos', 1), ('android', 1)]:
+    for name, count in [('preflight', 1), ('desktop-windows', 2), ('desktop-linux', 2), ('webos', 2), ('tv-packages', 1), ('android', 1)]:
         if good.count(name) != count:
             raise ValueError(f'Incomplete preparation for {commit} ({name})')
     files = {}
