@@ -13,6 +13,8 @@ impl Launcher {
         const PILL: Vec2 = vec2(58.0, 32.0);
         const ICON: f32 = 23.0;
         const SIDE: f32 = 8.0;
+        /// What is left of the other destinations' ink where the page's own has a line and no pill.
+        const CALM: f32 = 0.68;
         let ctx = page.ctx();
         let screen = ctx.content_rect();
         let bar = screen.with_min_y(screen.bottom() - frame::foot(ctx));
@@ -27,8 +29,11 @@ impl Launcher {
             .show(ctx, |ui| {
                 ui.set_min_size(bar.size());
                 ui.painter().rect_filled(bar, 0.0, frame::canvas(ctx));
-                let line = Stroke::new(1.0, shade::TINT_SEPARATOR.get());
-                ui.painter().hline(bar.x_range(), bar.top() + 0.5, line);
+                let bare = crate::theme::plugin::art_page();
+                if !bare {
+                    let line = Stroke::new(1.0, shade::TINT_SEPARATOR.get());
+                    ui.painter().hline(bar.x_range(), bar.top() + 0.5, line);
+                }
                 let row = Rect::from_min_max(
                     pos2(bar.left() + safe.left + SIDE, bar.top()),
                     pos2(
@@ -48,7 +53,7 @@ impl Launcher {
                     let top = cell.center().y - height / 2.0;
                     Rect::from_min_size(pos2(cell.center().x - PILL.x / 2.0, top), PILL)
                 };
-                if let Some(n) = places.iter().position(|p| Some(*p) == place) {
+                if let Some(n) = places.iter().position(|p| Some(*p) == place && !bare) {
                     let key = Id::unique(("bottom-mark", places.len()));
                     paint_mark(
                         ui,
@@ -62,7 +67,12 @@ impl Launcher {
                     let on = place == Some(*place_here);
                     let cell = cell(n);
                     let pill = pill(cell);
-                    let ink = if on { *ON_SURFACE } else { *ON_SURFACE_VARIANT };
+                    // Without the pill the line under the word marks the page, and the others stand back further.
+                    let ink = match on {
+                        true => *ON_SURFACE,
+                        false if bare => ON_SURFACE_VARIANT.gamma_multiply(CALM),
+                        false => *ON_SURFACE_VARIANT,
+                    };
                     let word = tab_word(
                         ui,
                         tr(place_here.name()),
@@ -80,6 +90,9 @@ impl Launcher {
                                 pill.bottom() + 3.0 + (t::TYPE_TAB_LINE - word.size().y) / 2.0,
                             );
                             ui.painter().galley(at, word.clone(), ink);
+                            if on && bare {
+                                underline(ui, at, word.size(), ink);
+                            }
                         });
                     // Around what it shows, so the ring stays clear of the window's edge.
                     let shown = Rect::from_center_size(

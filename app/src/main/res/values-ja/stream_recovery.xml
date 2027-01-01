@@ -15,4 +15,7 @@
     </plurals>
     <string name="stream_recovery_stopped">自動再接続を停止しました。ゲームは終了していません。接続を確認してから、もう一度お試しください。</string>
     <string name="stream_recovery_unreachable">PC に接続できませんでした。</string>
+    <string name="device_access_title">アクセス終了</string>
+    <string name="device_access_ending">ゲームを保存してください。5 分以内にこの PC へのアクセスが終了します。</string>
+    <string name="device_access_ended">この PC へのアクセスが終了しました。所有者が再度許可すると、またアクセスできます。</string>
 </resources>

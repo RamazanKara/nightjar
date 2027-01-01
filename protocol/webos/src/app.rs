@@ -254,6 +254,9 @@ pub enum Event {
         session_id: u64,
         read: Box<nightjar_policy::http::StreamMove>,
     },
+    AccessEnded {
+        session_id: u64,
+    },
     /// The stream is over, with the reason when it was not ended as asked.
     StreamEnded {
         session_id: u64,
@@ -375,7 +378,8 @@ impl Event {
     /// replayed in order once `StreamStarted` transitions `running`.
     fn stream_session_id(&self) -> Option<u64> {
         match self {
-            Event::StreamEnded { session_id, .. }
+            Event::AccessEnded { session_id }
+            | Event::StreamEnded { session_id, .. }
             | Event::Rumble { session_id, .. }
             | Event::TriggerRumble { session_id, .. }
             | Event::Led { session_id, .. }

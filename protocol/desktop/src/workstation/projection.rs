@@ -1188,6 +1188,16 @@ mod tests {
             Some("Approve this device on the PC first.")
         );
         assert!(!projected.diagnostics.healthy);
+        apply_refusal(
+            &mut projected,
+            RefusalReason::ApprovalRequired,
+            Some("approval_cooldown"),
+            "old host text",
+        );
+        assert_eq!(
+            projected.status_notice.as_deref(),
+            Some("The PC declined. Wait 60 seconds before asking again.")
+        );
         // A known code is said in Nightjar's words, an unknown one in the PC's.
         apply_refusal(
             &mut projected,

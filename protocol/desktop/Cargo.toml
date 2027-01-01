@@ -76,6 +76,7 @@ libc = "0.2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
+rubylight-native-api = { path = "../native-api", features = ["test-control-fixtures"] }
 nightjar-desktop-config = { path = "../desktop-config", features = ["test-lang", "test-support"] }
 nightjar-desktop-ui = { path = "../desktop-ui", features = ["test-support"] }
 nightjar-desktop-media = { path = "../desktop-media", features = ["test-support"] }

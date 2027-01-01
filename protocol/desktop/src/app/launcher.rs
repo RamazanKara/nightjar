@@ -2229,6 +2229,7 @@ impl App {
             || self.latency_bench.timing()
             || cfg!(feature = "demo-library");
         let gui_input_pending = self.gui.input_pending();
+        ui_feedback::window_visibility(&mut self.ui_feedback, shown_now);
         if !shown_now {
             if sdl_event || sc26_event || state_changed || busy_or_animating || gui_input_pending {
                 self.window_changed = true;
@@ -2481,6 +2482,10 @@ impl App {
         let sounds_enabled =
             self.launcher.settings.ui_sounds && !launching_stream && !work_audio_suppresses;
         let feedback_batch = ui::feedback_hook::drain(&self.gui.ctx);
+        #[cfg(target_os = "ios")]
+        let sounds_enabled = sounds_enabled
+            && (!feedback_batch.iter().any(|item| item.sound.is_some())
+                || !ios_bridge::secondary_audio_silenced());
         let pad_rumble_ok = !self.launcher.settings.rumble_feel.is_off()
             && matches!(
                 self.launcher.input_source,

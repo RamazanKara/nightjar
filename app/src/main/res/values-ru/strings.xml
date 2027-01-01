@@ -1156,6 +1156,7 @@
     <string name="ws_refused_not_attached">Это устройство не подключено к режиму «Работа».</string>
     <string name="ws_refused_end_controller_only">Только управляющее устройство может выйти из режима «Работа» или перезапустить приложения.</string>
     <string name="ws_refused_presentation_controller_only">Только управляющее устройство может менять то, что видно зрителям.</string>
+    <string name="ws_refused_approval_cooldown">Запрос отклонён на ПК. Подождите 60 секунд, прежде чем отправить его снова.</string>
     <string name="ws_refused_no_window_start">Режим «Работа» не запустился, так как приложение не открыло окно.</string>
     <string name="ws_refused_no_window">Режим «Работа» продолжает работать, но нет окон для показа.</string>
     <string name="ws_refused_desktop_unavailable">Этот ПК не может показывать весь рабочий стол.</string>

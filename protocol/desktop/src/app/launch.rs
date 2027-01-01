@@ -575,6 +575,9 @@ impl App {
             };
         }
         match &host.apps {
+            _ if host.info.as_ref().is_some_and(|info| info.access_ended()) => {
+                tr(nightjar_desktop_config::failure_text::ACCESS_ENDED).to_owned()
+            }
             _ if host.info.is_some() && !host.paired() => trf("{} is not paired.", &[&name]),
             Apps::Failed(why) => trf("The app list could not be loaded. {}", &[why]),
             Apps::Loaded(_) => tr("The PC’s app list has no entry for this game.").to_owned(),

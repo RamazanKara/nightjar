@@ -1152,6 +1152,7 @@
     <string name="ws_refused_not_attached">Bu cihaz İş’e bağlı değil.</string>
     <string name="ws_refused_end_controller_only">Yalnızca denetimi elinde tutan cihaz İş oturumunu kapatabilir veya uygulamaları yeniden başlatabilir.</string>
     <string name="ws_refused_presentation_controller_only">Yalnızca denetimi elinde tutan cihaz paylaşılan içeriği değiştirebilir.</string>
+    <string name="ws_refused_approval_cooldown">İstek bilgisayarda reddedildi. Tekrar istemeden önce 60 saniye bekleyin.</string>
     <string name="ws_refused_no_window_start">Uygulama bir pencere açmadığı için İş başlatılamadı.</string>
     <string name="ws_refused_no_window">İş çalışıyor ancak gösterilecek pencere yok.</string>
     <string name="ws_refused_desktop_unavailable">Bu bilgisayar tam masaüstünü gösteremiyor.</string>

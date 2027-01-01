@@ -1156,6 +1156,7 @@
     <string name="ws_refused_not_attached">Цей пристрій не підключено до режиму «Робота».</string>
     <string name="ws_refused_end_controller_only">Лише пристрій, що керує сеансом, може завершити сеанс «Робота» або перезапустити програми.</string>
     <string name="ws_refused_presentation_controller_only">Лише пристрій, що керує сеансом, може змінювати вміст трансляції.</string>
+    <string name="ws_refused_approval_cooldown">Запит відхилено на ПК. Зачекайте 60 секунд, перш ніж надіслати його знову.</string>
     <string name="ws_refused_no_window_start">Режим «Робота» не запустився, бо програма не відкрила вікно.</string>
     <string name="ws_refused_no_window">Режим «Робота» працює далі, але немає вікон для показу.</string>
     <string name="ws_refused_desktop_unavailable">Цей ПК не може показувати весь робочий стіл.</string>

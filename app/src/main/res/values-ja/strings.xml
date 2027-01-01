@@ -1150,6 +1150,7 @@
     <string name="ws_refused_not_attached">このデバイスは「仕事」に接続していません。</string>
     <string name="ws_refused_end_controller_only">「仕事」からのサインアウトやアプリの再起動ができるのは操作中のデバイスだけです。</string>
     <string name="ws_refused_presentation_controller_only">共有内容を変更できるのは操作中のデバイスだけです。</string>
+    <string name="ws_refused_approval_cooldown">PC でリクエストが拒否されました。60 秒待ってからもう一度リクエストしてください。</string>
     <string name="ws_refused_no_window_start">アプリがウィンドウを開かなかったため「仕事」を開始できませんでした。</string>
     <string name="ws_refused_no_window">「仕事」は実行中ですが、表示できるウィンドウがありません。</string>
     <string name="ws_refused_desktop_unavailable">この PC ではデスクトップ全体を表示できません。</string>

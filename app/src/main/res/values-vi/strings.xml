@@ -1150,6 +1150,7 @@
     <string name="ws_refused_not_attached">Thiết bị này chưa kết nối với Làm việc.</string>
     <string name="ws_refused_end_controller_only">Chỉ thiết bị đang điều khiển mới có thể đăng xuất khỏi Làm việc hoặc khởi động lại ứng dụng.</string>
     <string name="ws_refused_presentation_controller_only">Chỉ thiết bị đang điều khiển mới có thể thay đổi nội dung chia sẻ.</string>
+    <string name="ws_refused_approval_cooldown">Yêu cầu đã bị từ chối trên PC. Hãy đợi 60 giây rồi gửi lại yêu cầu.</string>
     <string name="ws_refused_no_window_start">Làm việc không khởi động được vì ứng dụng không mở cửa sổ nào.</string>
     <string name="ws_refused_no_window">Làm việc vẫn chạy nhưng không có cửa sổ nào để hiển thị.</string>
     <string name="ws_refused_desktop_unavailable">PC này không thể hiển thị toàn bộ màn hình nền.</string>

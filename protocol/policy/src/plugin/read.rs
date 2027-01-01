@@ -140,7 +140,7 @@ impl Plugin {
                 || parts.home.rows != [Row::Recent, Row::Favourites, Row::Stores]
                 || parts.game.blocks != [Block::Stream, Block::About]
                 || parts.game.facts != Facts::Line,
-            changes_sounds: parts.sounds != Sounds::Facet,
+            changes_sounds: parts.sounds != Sounds::default(),
         }
     }
 }
@@ -266,6 +266,10 @@ fn parts(root: &Value, form: &str) -> Result<Parts, Reason> {
         }
         v[page][list] = default;
     }
+    // A game's page has no library switch. Treat Home-only stage names like any unknown part here.
+    if v["game"]["stage"] == "foot" {
+        v["game"]["stage"] = json!("side");
+    }
     let parts: Parts = serde_json::from_value(v).map_err(|_| Reason::Invalid)?;
     if parts.shape.line > 2
         || parts.shape.surface > 32
@@ -318,11 +322,28 @@ fn the_five_files_and_the_tv_override() {
         assert!(bundled(id).unwrap().card(Form::Desktop, "en").available);
     }
     let p = bundled("showcase").unwrap();
-    assert_eq!(p.parts(Form::Tv).home.bar, Bar::Hidden);
+    assert_eq!(p.parts(Form::Tv).home.bar, Bar::Visible);
+    assert_eq!(p.parts(Form::Tv).game.bar, Bar::Hidden);
+    assert_eq!(p.parts(Form::Tv).home.stage, Stage::Foot);
+    assert_eq!(p.parts(Form::Tv).home.covers, Covers::Poster);
     assert_eq!(p.parts(Form::Phone).home.bar, Bar::Visible);
     // Thanks for the idea (nightjar#507); the look itself stays its author's.
     let card = p.card(Form::Tv, "de");
     assert_eq!((card.author, card.idea), ("RamazanKara", Some("freender")));
+}
+
+#[test]
+fn foot_is_only_a_home_stage_and_old_center_recipes_still_work() {
+    let mut v: Value = serde_json::from_slice(BUNDLED[0].1).unwrap();
+    v["home"]["stage"] = json!("center");
+    v["home"]["tv"] = json!({"bar":"hidden"});
+    v["game"]["stage"] = json!("foot");
+    let p = read(v.to_string().as_bytes()).unwrap();
+    let tv = p.parts(Form::Tv);
+    assert!(!tv.art_is_page());
+    assert_eq!(tv.home.stage, Stage::Center);
+    assert_eq!(tv.home.bar, Bar::Hidden);
+    assert_eq!(tv.game.stage, Stage::Side);
 }
 
 #[test]

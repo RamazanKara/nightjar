@@ -1150,6 +1150,7 @@
     <string name="ws_refused_not_attached">此设备未连接到“工作”。</string>
     <string name="ws_refused_end_controller_only">只有正在控制的设备才能退出“工作”登录或重启其中的应用。</string>
     <string name="ws_refused_presentation_controller_only">只有正在控制的设备才能更改共享内容。</string>
+    <string name="ws_refused_approval_cooldown">电脑端已拒绝请求。请等待 60 秒后再试。</string>
     <string name="ws_refused_no_window_start">应用没有打开窗口，因此“工作”无法启动。</string>
     <string name="ws_refused_no_window">“工作”仍在运行，但没有可显示的窗口。</string>
     <string name="ws_refused_desktop_unavailable">这台电脑无法显示完整桌面。</string>

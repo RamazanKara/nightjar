@@ -299,6 +299,10 @@ impl Evidence {
             Value::from(self.screen_change_version),
         );
         map.insert(
+            "accessNoticeVersion".into(),
+            Value::from(self.access_notice_version),
+        );
+        map.insert(
             "guestsChangedVersion".into(),
             Value::from(self.guests_changed_version),
         );
@@ -522,6 +526,7 @@ impl Evidence {
             wifi_keepawake_version: opt_i32("wifiKeepAwakeVersion", -1)?,
             guest_launch_version: opt_i32("guestLaunchVersion", -1)?,
             screen_change_version: opt_i32("screenChangeVersion", -1)?,
+            access_notice_version: opt_i32("accessNoticeVersion", -1)?,
             guests_changed_version: opt_i32("guestsChangedVersion", -1)?,
             privacy_curtain_offered: opt_bool("privacyCurtainOffered")?,
             monitor_switch_offered: opt_bool("monitorSwitchOffered")?,

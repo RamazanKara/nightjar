@@ -29,6 +29,15 @@
 #   NIGHTJAR_WEBOS_SDL=system                ship none and use the TV's own SDL
 set -euo pipefail
 
+variant=both
+if (( $# )); then
+    if [[ $# != 2 || $1 != --variant || ! $2 =~ ^(standard|root|both)$ ]]; then
+        echo 'Usage: build-webos.sh [--variant standard|root|both]' >&2
+        exit 2
+    fi
+    variant=$2
+fi
+
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/.."
 target=armv7-unknown-linux-gnueabi
@@ -162,8 +171,11 @@ pack=(python3 "$root/scripts/package-webos.py"
     --max-glibc "$glibc"
     --out "$out"
     "${extra[@]}")
-"${build[@]}"
-"${pack[@]}"
-# Everything Nightjar Root is made of is compiled by now but its own crate.
-"${build[@]}" --features root
-"${pack[@]}" --variant "$here/webos/package/root"
+if [[ $variant != root ]]; then
+    "${build[@]}"
+    "${pack[@]}"
+fi
+if [[ $variant != standard ]]; then
+    "${build[@]}" --features root
+    "${pack[@]}" --variant "$here/webos/package/root"
+fi

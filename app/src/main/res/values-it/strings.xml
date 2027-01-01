@@ -1152,6 +1152,7 @@
     <string name="ws_refused_not_attached">Questo dispositivo non è collegato a Lavoro.</string>
     <string name="ws_refused_end_controller_only">Solo il dispositivo che ha il controllo può chiudere la sessione di Lavoro o riavviare le app.</string>
     <string name="ws_refused_presentation_controller_only">Solo il dispositivo che ha il controllo può cambiare cosa condividere.</string>
+    <string name="ws_refused_approval_cooldown">La richiesta è stata rifiutata sul PC. Attendi 60 secondi prima di riprovare.</string>
     <string name="ws_refused_no_window_start">Lavoro non si è avviato perché l’app non ha aperto alcuna finestra.</string>
     <string name="ws_refused_no_window">Lavoro rimane attivo senza finestre da mostrare.</string>
     <string name="ws_refused_desktop_unavailable">Questo PC non può mostrare il desktop completo.</string>

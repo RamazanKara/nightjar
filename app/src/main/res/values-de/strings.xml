@@ -1152,6 +1152,7 @@
     <string name="ws_refused_not_attached">Dieses Gerät ist nicht mit „Arbeit“ verbunden.</string>
     <string name="ws_refused_end_controller_only">Nur das steuernde Gerät kann sich von „Arbeit“ abmelden oder die Apps neu starten.</string>
     <string name="ws_refused_presentation_controller_only">Nur das steuernde Gerät kann die Freigabe ändern.</string>
+    <string name="ws_refused_approval_cooldown">Die Anfrage wurde am PC abgelehnt. Warte 60 Sekunden, bevor du erneut fragst.</string>
     <string name="ws_refused_no_window_start">„Arbeit“ konnte nicht starten, weil die App kein Fenster geöffnet hat.</string>
     <string name="ws_refused_no_window">„Arbeit“ läuft weiter, hat aber keine sichtbaren Fenster.</string>
     <string name="ws_refused_desktop_unavailable">Dieser PC kann nicht den ganzen Desktop zeigen.</string>

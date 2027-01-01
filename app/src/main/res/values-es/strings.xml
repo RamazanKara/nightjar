@@ -1152,6 +1152,7 @@
     <string name="ws_refused_not_attached">Este dispositivo no está conectado a Trabajo.</string>
     <string name="ws_refused_end_controller_only">Solo el dispositivo que tiene el control puede cerrar sesión en Trabajo o reiniciar sus aplicaciones.</string>
     <string name="ws_refused_presentation_controller_only">Solo el dispositivo que tiene el control puede cambiar lo que se comparte.</string>
+    <string name="ws_refused_approval_cooldown">Se rechazó la solicitud en el PC. Espera 60 segundos antes de volver a intentarlo.</string>
     <string name="ws_refused_no_window_start">Trabajo no se ha iniciado porque la aplicación no ha abierto ninguna ventana.</string>
     <string name="ws_refused_no_window">Trabajo sigue en ejecución sin ventanas que mostrar.</string>
     <string name="ws_refused_desktop_unavailable">Este PC no puede mostrar el escritorio completo.</string>

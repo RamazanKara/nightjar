@@ -1333,6 +1333,7 @@ fn a_running_cover_wears_a_green_dot_and_no_amber() {
     running_dot(
         &mut out,
         Rect::from_min_size(Pos2::ZERO, vec2(160.0, 240.0)),
+        true,
     );
     let fills: Vec<Color32> = out
         .iter()

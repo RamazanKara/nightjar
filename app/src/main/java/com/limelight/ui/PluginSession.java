@@ -196,7 +196,7 @@ public final class PluginSession {
         revision++;
         key = null;
         look = null;
-        if (id().isEmpty()) UiSoundscape.chooseSet("facet");
+        if (id().isEmpty()) UiSoundscape.chooseSet("calm");
         for (NightjarActivity a : visible) MAIN.post(a::refreshPlugin);
     }
 

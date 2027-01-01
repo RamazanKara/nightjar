@@ -16,4 +16,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Riconnessione automatica interrotta. Il gioco non è stato chiuso; controlla la connessione e riprova.</string>
     <string name="stream_recovery_unreachable">Impossibile raggiungere il PC.</string>
+    <string name="device_access_title">Accesso terminato</string>
+    <string name="device_access_ending">Salva la partita. L’accesso a questo PC terminerà entro 5 minuti.</string>
+    <string name="device_access_ended">Il tuo accesso a questo PC è terminato. Il proprietario può consentirlo di nuovo.</string>
 </resources>

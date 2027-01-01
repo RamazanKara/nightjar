@@ -268,7 +268,9 @@ impl<'a> App<'a> {
             && self.is_connecting_session(session_id)
             && let Some(connecting) = self.connecting.as_mut()
         {
-            if connecting.pending_events.len() < 256 || matches!(event, Event::StreamEnded { .. }) {
+            if connecting.pending_events.len() < 256
+                || matches!(event, Event::StreamEnded { .. } | Event::AccessEnded { .. })
+            {
                 connecting.pending_events.push(event);
             }
             return;
@@ -866,6 +868,13 @@ impl<'a> App<'a> {
                     }
                     self.played_elsewhere(connecting.launch, &read);
                     self.dirty = true;
+                }
+            }
+            Event::AccessEnded { session_id } => {
+                if self.is_running_session(session_id) {
+                    self.end_stream(false, None);
+                    self.tip_due.now = false;
+                    self.launcher.access_ended();
                 }
             }
             Event::StreamEnded {

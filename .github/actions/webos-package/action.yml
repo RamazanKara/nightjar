@@ -5,6 +5,9 @@ description: >-
   The release and Rubylight's CI both build with this. The caller installs Rust (RUSTUP_TOOLCHAIN).
 
 inputs:
+  variant:
+    description: standard, root or both
+    default: both
   version:
     description: The version the packages must have. Left out, any version passes.
     default: ''
@@ -47,6 +50,7 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+        VARIANT: ${{ inputs.variant }}
         ZIG: ${{ steps.zig.outputs.folder }}
       run: |
         # Nightjar's folder: the repository in nightjar, client/ in Rubylight.
@@ -54,16 +58,23 @@ runs:
         export PATH="$ZIG:$PATH"
         zig version
         {
-          bash protocol/build-webos.sh
-          # Each has to be there once: `ls` fails without one, and the check takes a single file.
-          package=$(ls protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk)
-          rooted=$(ls protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk)
-          ls -lh "$package" "$rooted"
+          variant=${VARIANT:-both}
+          bash protocol/build-webos.sh --variant "$variant"
+          packages=()
+          if [[ $variant != root ]]; then
+            package=$(ls protocol/target/webos/com.butterpollo.nightjar_*_arm.ipk)
+            packages+=("$package")
+          fi
+          if [[ $variant != standard ]]; then
+            rooted=$(ls protocol/target/webos/com.butterpollo.nightjar.root_*_arm-rooted.ipk)
+            packages+=("$rooted")
+          fi
+          ls -lh "${packages[@]}"
           extra=()
           if [[ ${RUBYLIGHT_NETWORK_SDKS:-0} == 1 ]]; then
             extra+=(--networks --sysroot "$RUNNER_TEMP/armel")
           fi
-          for ipk in "$package" "$rooted"; do
+          for ipk in "${packages[@]}"; do
             python3 scripts/check_webos_package.py "$ipk" --max-glibc 2.24 ${VERSION:+--version "$VERSION"} "${extra[@]}"
           done
         } 2>&1 | tee "$RUNNER_TEMP/webos-package.log"

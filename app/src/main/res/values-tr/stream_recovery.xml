@@ -16,4 +16,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Otomatik yeniden bağlanma durdu. Oyununuz kapatılmadı; bağlantıyı kontrol edip tekrar deneyin.</string>
     <string name="stream_recovery_unreachable">Bilgisayara ulaşılamadı.</string>
+    <string name="device_access_title">Erişim sona erdi</string>
+    <string name="device_access_ending">Oyununuzu kaydedin. Bu bilgisayara erişiminiz en geç 5 dakika içinde sona erecek.</string>
+    <string name="device_access_ended">Bu bilgisayara erişiminiz sona erdi. Bilgisayarın sahibi yeniden izin verebilir.</string>
 </resources>

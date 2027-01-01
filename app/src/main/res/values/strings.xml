@@ -1224,6 +1224,7 @@
     <string name="ws_refused_not_attached">This device isn’t connected to Work.</string>
     <string name="ws_refused_end_controller_only">Only the device in control can sign out of Work or restart its apps.</string>
     <string name="ws_refused_presentation_controller_only">Only the device in control can change what’s shared.</string>
+    <string name="ws_refused_approval_cooldown">The PC declined. Wait 60 seconds before asking again.</string>
     <string name="ws_refused_no_window_start">Work couldn’t start because the app didn’t open a window.</string>
     <string name="ws_refused_no_window">Work is still running without any windows to show.</string>
     <string name="ws_refused_desktop_unavailable">Full desktop presentation is not available on this host.</string>

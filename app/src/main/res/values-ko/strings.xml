@@ -1150,6 +1150,7 @@
     <string name="ws_refused_not_attached">이 기기는 ‘업무’에 연결되어 있지 않습니다.</string>
     <string name="ws_refused_end_controller_only">현재 제어 중인 기기만 ‘업무’에서 로그아웃하거나 앱을 다시 시작할 수 있습니다.</string>
     <string name="ws_refused_presentation_controller_only">현재 제어 중인 기기만 공유 대상을 변경할 수 있습니다.</string>
+    <string name="ws_refused_approval_cooldown">PC에서 요청을 거절했습니다. 60초 후에 다시 요청하세요.</string>
     <string name="ws_refused_no_window_start">앱이 창을 열지 않아 ‘업무’를 시작할 수 없습니다.</string>
     <string name="ws_refused_no_window">‘업무’가 실행 중이지만 표시할 창이 없습니다.</string>
     <string name="ws_refused_desktop_unavailable">이 PC에서는 전체 데스크톱을 표시할 수 없습니다.</string>

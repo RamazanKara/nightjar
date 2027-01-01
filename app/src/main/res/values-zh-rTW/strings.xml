@@ -1150,6 +1150,7 @@
     <string name="ws_refused_not_attached">這部裝置未連線至「工作」。</string>
     <string name="ws_refused_end_controller_only">只有掌控操作權的裝置才能登出「工作」或重新啟動其中的應用程式。</string>
     <string name="ws_refused_presentation_controller_only">只有掌控操作權的裝置才能變更分享內容。</string>
+    <string name="ws_refused_approval_cooldown">電腦端已拒絕要求。請等待 60 秒後再試。</string>
     <string name="ws_refused_no_window_start">應用程式未開啟視窗，因此「工作」無法啟動。</string>
     <string name="ws_refused_no_window">「工作」仍在執行，但沒有可顯示的視窗。</string>
     <string name="ws_refused_desktop_unavailable">這部電腦無法顯示完整桌面。</string>

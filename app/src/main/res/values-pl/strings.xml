@@ -1156,6 +1156,7 @@
     <string name="ws_refused_not_attached">To urządzenie nie jest połączone z trybem „Praca”.</string>
     <string name="ws_refused_end_controller_only">Tylko urządzenie sterujące może wylogować się z trybu „Praca” lub uruchomić ponownie aplikacje.</string>
     <string name="ws_refused_presentation_controller_only">Tylko urządzenie sterujące może zmienić udostępnianą zawartość.</string>
+    <string name="ws_refused_approval_cooldown">Prośba została odrzucona na komputerze. Odczekaj 60 sekund, zanim zapytasz ponownie.</string>
     <string name="ws_refused_no_window_start">Tryb „Praca” nie uruchomił się, bo aplikacja nie otworzyła okna.</string>
     <string name="ws_refused_no_window">Tryb „Praca” nadal działa, ale nie ma okien do wyświetlenia.</string>
     <string name="ws_refused_desktop_unavailable">Ten komputer nie może pokazać całego pulpitu.</string>

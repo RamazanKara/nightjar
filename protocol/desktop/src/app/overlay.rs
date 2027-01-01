@@ -672,6 +672,12 @@ pub(crate) struct StreamOverlay {
     /// Last `MobileContext` stored in `egui::Context`, avoiding redundant non-iOS write locks.
     mobile_context_set: Option<ui::safe_area::MobileContext>,
     /// Latest agent safety HUD snapshot published by `McpBridge` (None when disabled).
+    pub(crate) stream_consent: ui::stream_hud::StreamConsent,
+    pub(crate) measurement_grant:
+        Option<nightjar_core::http::native_api::mcp_ipc::assist::AssistGrant>,
+    pub(crate) measurement_activity:
+        Vec<nightjar_core::http::native_api::mcp_ipc::assist::AssistActivity>,
+    pub(crate) end_measurements: bool,
     pub(crate) agent_hud: Option<nightjar_core::http::native_api::mcp_ipc::AgentHudSnapshot>,
     /// Whether the AI agent banner's last-5 actions mini-feed is currently expanded.
     pub(crate) agent_feed_open: bool,
@@ -1093,15 +1099,16 @@ impl StreamOverlay {
 
     /// Whether the MCP AI agent safety/approval/killed banner is visible on this frame.
     pub(crate) fn agent_banner_visible(&self) -> bool {
-        self.agent_hud.as_ref().is_some_and(|hud| {
-            hud.active
-                || hud.paused
-                || matches!(
-                    hud.state,
-                    nightjar_core::http::native_api::mcp_ipc::AgentState::AwaitingApproval
-                        | nightjar_core::http::native_api::mcp_ipc::AgentState::Killed
-                )
-        })
+        self.measurement_grant.is_some()
+            || self.agent_hud.as_ref().is_some_and(|hud| {
+                hud.active
+                    || hud.paused
+                    || matches!(
+                        hud.state,
+                        nightjar_core::http::native_api::mcp_ipc::AgentState::AwaitingApproval
+                            | nightjar_core::http::native_api::mcp_ipc::AgentState::Killed
+                    )
+            })
     }
 
     /// Whether the MCP agent banner currently requires direct local pointer interaction
@@ -2263,12 +2270,18 @@ pub(crate) fn draw_overlay(
         if audio_muted_badge {
             stream_muted_badge(&ctx, if software_badge { -54.0 } else { -16.0 });
         }
-        if let Some(hud) = &overlay.agent_hud {
-            let (action, rect) = ui::stream_hud::agent_banner_with_rect(
+        if let Some(grant) = &overlay.measurement_grant {
+            let ((_,end),rect) = ui::stream_hud::measurement_notice(&ctx,Some(grant),Some(&overlay.measurement_activity),12.0);
+            overlay.agent_banner_rect=Some(rect);
+            overlay.end_measurements |= end;
+        } else if let Some(hud) = &overlay.agent_hud {
+            let (action, rect) = ui::stream_hud::supervised_banner(
                 &ctx,
                 hud,
                 &mut overlay.agent_feed_open,
                 12.0,
+                Some(egui::Id::unique(("stream consent",overlay.stream_consent.request))),
+                Some(&overlay.stream_consent),
             );
             overlay.agent_banner_rect = rect;
             if let Some(action) = action {

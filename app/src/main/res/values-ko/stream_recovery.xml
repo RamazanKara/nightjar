@@ -15,4 +15,7 @@
     </plurals>
     <string name="stream_recovery_stopped">자동 재연결을 중단했습니다. 게임은 종료되지 않았습니다. 연결을 확인한 다음 다시 시도하세요.</string>
     <string name="stream_recovery_unreachable">PC에 연결할 수 없었습니다.</string>
+    <string name="device_access_title">접근 종료</string>
+    <string name="device_access_ending">게임을 저장하세요. 5분 이내에 이 PC에 대한 접근 권한이 만료됩니다.</string>
+    <string name="device_access_ended">이 PC에 대한 접근 권한이 만료되었습니다. 소유자가 다시 허용할 수 있습니다.</string>
 </resources>

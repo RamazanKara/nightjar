@@ -1,7 +1,7 @@
 //! Wire types of the Rubylight native API v1.
 //!
 //! The host serves them under [`PREFIX`] and Nightjar's `nightjar-core` reads
-//! them, so this crate depends on `serde` only. The contract is
+//! them, with shared consent checks and local setup helpers. The contract is
 //! `docs/native-api.md`.
 //!
 //! Changes within v1 are additive: response types ignore unknown fields,

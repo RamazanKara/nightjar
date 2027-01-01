@@ -101,7 +101,7 @@ fetch() {
 
 fetch SDL https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
 for change in "${sdl_patches[@]}"; do
-  patch -d "$work/SDL" -p1 -f <"$change" >&2
+  patch -d "$work/SDL" -p1 -f -F 0 <"$change" >&2
   echo "ios-deps: SDL patch applied: ${change##*/}" >&2
 done
 if [[ "$cmake_sys" == iOS ]]; then

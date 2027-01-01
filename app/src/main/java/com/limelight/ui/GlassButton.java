@@ -25,7 +25,9 @@ public class GlassButton extends MaterialButton {
 
     private final Motion.Feedback feedback = new Motion.Feedback();
     private boolean moon;
-    private final boolean link;
+    private boolean link;
+    /** The colour of the words, with the page's own colour as its ink. */
+    private boolean light;
     private final FocusRing focusRing;
     private final float pressScale;
     private final int hover;
@@ -113,10 +115,11 @@ public class GlassButton extends MaterialButton {
         boolean on = isEnabled();
         int fill = !on && !link ? color(R.attr.glassControlFill)
                 : danger ? color(R.attr.nightjarDangerFill)
+                : light ? color(com.google.android.material.R.attr.colorOnSurface) | 0xFF000000
                 : moon ? color(R.attr.nightjarFilledCtaFill)
                 : link ? Color.TRANSPARENT : color(R.attr.glassControlFill);
         int ink = !on ? ColorUtils.setAlphaComponent(color(com.google.android.material.R.attr.colorOnSurface), DISABLED_INK)
-                : danger ? color(R.attr.nightjarDangerText) : restInk;
+                : danger ? color(R.attr.nightjarDangerText) : light ? color(R.attr.glassCanvas) | 0xFF000000 : restInk;
         int lift = !on ? 0 : isPressed() ? press : isHovered() ? hover : 0;
         shape.setColor(lift == 0 ? fill : Color.alpha(fill) == 0 ? lift : ColorUtils.compositeColors(lift, fill));
         boolean rim = rimWidth > 0 && !link && !(moon && on);
@@ -124,6 +127,18 @@ public class GlassButton extends MaterialButton {
         setTextColor(ink);
         setIconTint(ColorStateList.valueOf(ink));
         invalidate();
+    }
+
+    /** Play on a page that is artwork: as light as the name over it. */
+    public void setLight() {
+        light = true;
+        applyLook();
+    }
+
+    /** Words or a sign alone until something is on it: on artwork a field would only cover more of it. */
+    public void setBare() {
+        link = true;
+        applyLook();
     }
 
     /** The page's one ruby is the action that helps most now, which can be another button than before. */
