@@ -626,8 +626,18 @@ impl Launcher {
         };
         let field = !low && pcs && ui.ctx().content_rect().width() >= FIELD_FROM;
         let mut fit = fit(&parts, bar.width(), field);
-        // The mark alone stays when such a bar goes, so it is alone here too.
-        fit.name &= !waits;
+        // A TV's hidden bar says little: its mark alone, which stays when the bar goes, and beside the current destination's
+        // word only the one of the button with the focus.
+        let focused = |id: Id| waits && ui.memory(|m| m.has_focus(id));
+        let named = places.iter().position(|place| focused(place.id()));
+        if waits {
+            fit.name = false;
+            fit.words = false;
+            fit.icons = true;
+            if !focused(Id::unique("top-pc")) {
+                fit.picker = fit.picker.min(PICKER_LEAST);
+            }
+        }
         let mut x = bar.left();
         let at = Rect::from_center_size(pos2(x + mark / 2.0, bar.center().y), Vec2::splat(mark));
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
@@ -655,6 +665,10 @@ impl Launcher {
             .iter()
             .enumerate()
             .map(|(n, _)| {
+                let mut parts = parts;
+                if named == Some(n) {
+                    parts.current = named;
+                }
                 let width = parts.pads + place_width(&parts, fit, n);
                 let slot = Rect::from_min_size(pos2(x, bar.top()), vec2(width, bar.height()));
                 x += width + DEST_GAP;
@@ -673,7 +687,7 @@ impl Launcher {
         }
         for (n, (place, slot)) in places.iter().zip(&slots).enumerate() {
             let on = current == Some(n);
-            let worded = fit.words || on;
+            let worded = fit.words || on || named == Some(n);
             let response = self.destination(ui, *place, *slot, *slot, on, blocked, |ui, feel| {
                 let lit = on || feel.hovered || feel.focused;
                 let ink = if lit {

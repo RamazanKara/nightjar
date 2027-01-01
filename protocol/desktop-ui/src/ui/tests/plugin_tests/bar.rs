@@ -6,7 +6,11 @@ const TV: [f32; 2] = [960., 540.];
 
 /// Whether the last frame had the bar.
 fn bar(f: &Frames) -> bool {
-    f.drawn.iter().any(|text| text == "Settings")
+    says(f, "Games")
+}
+
+fn says(f: &Frames, word: &str) -> bool {
+    f.drawn.iter().any(|text| text == word)
 }
 
 /// The top of Nightjar's mark in the last frame.
@@ -68,7 +72,7 @@ fn plugin_a_hidden_bar_leaves_its_mark() {
         go(&mut f, Key::ArrowUp, 3, |key| key.starts_with("top-"));
         assert!(bar(&f), "game {game}: {}", at(&f));
         assert_eq!(mark(&mut f), Some(waiting), "it does not move");
-        assert!(!f.drawn.iter().any(|text| text == "Nightjar"));
+        assert!(!says(&f, "Nightjar"));
     }
 }
 
@@ -81,4 +85,26 @@ fn plugin_the_mark_goes_up_with_the_page() {
     f.settle();
     assert!(f.l.page_scrolled > 100., "{}", f.l.page_scrolled);
     assert!(mark(&mut f).is_none_or(|top| top < start - 100.));
+}
+
+#[test]
+fn plugin_a_hidden_bar_names_only_the_button_with_the_focus() {
+    let mut f = keys("tv", TV, "showcase", "en", false);
+    let pc = f.hosts.list[0].display_name().to_owned();
+    focus(&mut f, "hero-play");
+    go(&mut f, Key::ArrowUp, 1, |_| true);
+    let words = ["PCs", "Settings", pc.as_str()];
+    for (stop, word) in [
+        ("top-Games", None),
+        ("top-PCs", Some("PCs")),
+        ("top-Settings", Some("Settings")),
+        ("top-search", None),
+        ("top-pc", Some(pc.as_str())),
+    ] {
+        assert_eq!(at(&f), stop);
+        assert!(says(&f, "Games"), "the page that is open, at {stop}");
+        let said: Vec<_> = words.into_iter().filter(|word| says(&f, word)).collect();
+        assert_eq!(said, word.into_iter().collect::<Vec<_>>(), "{stop}");
+        pad_press(&mut f, Key::ArrowRight);
+    }
 }
