@@ -16,7 +16,7 @@ What a user would notice, and why. Link the issue it fixes.
 
 ## Testing
 
-The device, OS or platform you built it on, and what you ran or measured.
+Pull requests start no automatic checks on GitHub — the maintainer tests accepted changes together with the branch they are merged into. Please share the device, OS or platform you built it on, and what you ran or measured yourself.
 
 ## Checklist
 
