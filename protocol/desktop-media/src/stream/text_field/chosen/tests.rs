@@ -1,6 +1,6 @@
 use rubylight_protocol::text_input::InputType;
 
-use super::super::tests::notice;
+use super::super::{ARRIVES, SETTLES, tests::notice};
 use super::*;
 
 const INSIDE: Option<(u16, u16)> = Some((200, 150));
@@ -233,4 +233,57 @@ fn a_keyboard_opened_by_hand_does_not_open_again_for_its_own_field() {
     hears(&mut field, NoticeKind::Update, 5);
     down(&mut field);
     assert!(!field.is_focused());
+}
+
+/// A click on the focused field, of which the PC told `text` with the cursor at `cursor`.
+fn clicked_with(text: &str, cursor: (u16, u16)) -> (TextField, TextInputNotice, Instant) {
+    let mut update = tells(NoticeKind::Update, 5);
+    update.text = text.to_owned();
+    (update.selection_start, update.selection_end) = cursor;
+    let mut field = mouse_mode();
+    field.notice_from_host(&update, false, true);
+    click(&mut field, INSIDE);
+    assert!(field.is_focused());
+    let at = field.clicked.as_ref().unwrap().at;
+    (field, update, at)
+}
+
+#[test]
+fn a_clicked_keyboard_waits_until_the_cursor_is_at_the_end() {
+    let (mut field, mut update, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at));
+    assert!(field.out.is_empty(), "the click may have selected it");
+    assert!(!field.settled(at + SETTLES));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3, "once past all of it");
+    (update.selection_start, update.selection_end) = (3, 3);
+    field.notice_from_host(&update, false, true);
+    assert!(field.settled(at + SETTLES));
+    assert_eq!(field.text, "abc");
+
+    // The cursor is where it was, of which the PC says nothing.
+    let (mut field, _, at) = clicked_with("abc", (3, 3));
+    assert!(field.settled(at + SETTLES));
+    assert_eq!(field.text, "abc");
+}
+
+#[test]
+fn words_no_cursor_passes_are_not_the_fields_text() {
+    let (mut field, _, at) = clicked_with("Search", (0, 0));
+    assert!(!field.settled(at + SETTLES));
+    assert!(field.settled(at + SETTLES + ARRIVES));
+    assert!(field.text.is_empty());
+}
+
+#[test]
+fn a_click_that_selects_opens_an_empty_keyboard() {
+    let (mut field, mut update, at) = clicked_with("abc", (0, 0));
+    update.selection_end = 3;
+    field.notice_from_host(&update, false, true);
+    assert!(field.settled(at));
+    assert!(field.text.is_empty() && field.out.is_empty());
+    // A field that is not clicked opens as the PC tells of it.
+    let mut field = TextField::default();
+    field.notice(&update, false);
+    assert!(field.settled(at));
 }
