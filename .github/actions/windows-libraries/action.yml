@@ -54,7 +54,7 @@ runs:
       run: |
         /c/msys64/usr/bin/pacman.exe -Syu --noconfirm
         /c/msys64/usr/bin/pacman.exe -Syu --noconfirm --needed make git patch unzip libarchive \
-          mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-cmake \
+          mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-lld mingw-w64-ucrt-x86_64-cmake \
           mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf \
           mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-opus mingw-w64-ucrt-x86_64-dav1d \
           mingw-w64-ucrt-x86_64-winpthreads
