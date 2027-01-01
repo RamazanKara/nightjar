@@ -698,8 +698,6 @@ impl Launcher {
                 (width, caption)
             }
         };
-        let high = caption.cover(width);
-        let size = vec2(width, high + caption.height());
         let wants_first = std::mem::take(first);
         let mut pinned = Vec::new();
         for key in [&self.restore_key, &self.walk.sent, &self.focused_key]
@@ -758,10 +756,9 @@ impl Launcher {
             let (row, whole) = shelves::row_of_covers(
                 ui,
                 id,
-                items.len(),
-                size,
+                (items.len(), lines),
+                (width, caption),
                 gap,
-                (high, lines),
                 &pinned,
                 |ui, n| {
                     let takes = wants_first && n == 0;

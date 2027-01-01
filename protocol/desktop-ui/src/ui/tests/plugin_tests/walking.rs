@@ -113,7 +113,7 @@ fn plugin_arrow_keys_reach_play_and_the_bar_from_every_game() {
                 let game = |key: &str| key.contains(':') && !key.starts_with("heading:");
                 let down = go(&mut f, Key::ArrowDown, 2, game);
                 if look == "showcase" {
-                    assert_eq!(down, [card.clone()], "{what}: no second shelf");
+                    assert_eq!(down, std::slice::from_ref(card), "{what}: no second shelf");
                     continue;
                 }
                 let up = go(&mut f, Key::ArrowUp, 2, game);

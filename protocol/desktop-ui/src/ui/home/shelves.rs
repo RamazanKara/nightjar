@@ -79,14 +79,14 @@ pub(super) fn gap() -> f32 {
 pub(super) fn row_of_covers(
     ui: &mut Ui,
     id: Id,
-    count: usize,
-    size: Vec2,
+    (count, lines): (usize, usize),
+    (width, caption): (f32, Caption),
     gap: f32,
-    // How high the cover itself is, over its words, and how many rows lie over each other.
-    (cover, lines): (f32, usize),
     pinned: &[usize],
     mut draw: impl FnMut(&mut Ui, usize),
 ) -> (Rect, usize) {
+    let cover = caption.cover(width);
+    let size = vec2(width, cover + caption.height());
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let page = ui.available_rect_before_wrap();
