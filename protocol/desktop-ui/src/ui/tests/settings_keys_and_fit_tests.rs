@@ -150,12 +150,14 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
                 ask: 1,
                 name: "A long name for a gaming PC".into(),
                 offer: None,
+                both: false,
             },
             Dialog::ConfirmSleep {
                 host: id,
                 ask: 1,
                 name: "A long name for a gaming PC".into(),
                 offer: Some(("t".into(), Handed::now())),
+                both: false,
             },
             Dialog::ConfirmPcPower {
                 host: id,

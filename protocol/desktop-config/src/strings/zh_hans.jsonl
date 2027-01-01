@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "要使用游戏布局，请启用 Steam 输入，通过 Steam 启动 Nightjar 并连接控制器。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar 无法切换 Steam 控制器布局。请确认 Steam 正在运行，且没有其他串流正在使用该布局。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "要使用游戏的 Steam 布局，请启用控制器，并且一次只玩一个串流游戏。"]
+["Sleep both", "让两台电脑都睡眠"]
+["Put both computers to sleep?", "要让两台电脑都进入睡眠吗？"]
+["This computer will sleep once {} accepts the request.", "{} 接受请求后，这台电脑也会进入睡眠。"]
+["Putting both computers to sleep", "正在让两台电脑进入睡眠"]
+["This computer cannot be put to sleep right now.", "目前无法让这台电脑进入睡眠。"]

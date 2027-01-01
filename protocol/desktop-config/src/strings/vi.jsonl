@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Để dùng bố cục của trò chơi, hãy bật Steam Input, mở Nightjar qua Steam và kết nối tay cầm."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar không đổi được bố cục tay cầm Steam. Hãy kiểm tra xem Steam có đang chạy và có phiên phát nào khác đang dùng bố cục này không."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Để dùng bố cục Steam của trò chơi, hãy bật Tay cầm và chỉ chơi trong một phiên phát mỗi lần."]
+["Sleep both", "Cho cả hai ngủ"]
+["Put both computers to sleep?", "Cho cả hai máy tính vào chế độ ngủ?"]
+["This computer will sleep once {} accepts the request.", "Máy tính này sẽ ngủ sau khi {} chấp nhận yêu cầu."]
+["Putting both computers to sleep", "Đang cho cả hai máy tính vào chế độ ngủ"]
+["This computer cannot be put to sleep right now.", "Không thể cho máy tính này vào chế độ ngủ ngay lúc này."]

@@ -432,6 +432,7 @@ impl<'a> App<'a> {
                 ask,
                 token,
                 at,
+                both: _,
             } => {
                 let at = self.handed_at(ask, at);
                 self.power(host, ask, None, Some((token, at)));

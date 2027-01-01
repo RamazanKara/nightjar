@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Starte Nightjar über Steam mit aktiviertem Steam Input und verbinde einen Controller, um das Layout des Spiels zu verwenden."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar konnte das Steam-Controller-Layout nicht wechseln. Prüfe, ob Steam läuft und kein anderer Stream das Layout verwendet."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Aktiviere „Controller“ und spiele nur einen Stream gleichzeitig, um das Steam-Layout des Spiels zu verwenden."]
+["Sleep both", "Beide in Energiesparmodus"]
+["Put both computers to sleep?", "Beide Computer in den Energiesparmodus versetzen?"]
+["This computer will sleep once {} accepts the request.", "Dieser Computer geht in den Energiesparmodus, sobald {} die Anfrage annimmt."]
+["Putting both computers to sleep", "Beide Computer gehen in den Energiesparmodus"]
+["This computer cannot be put to sleep right now.", "Dieser Computer kann derzeit nicht in den Energiesparmodus versetzt werden."]

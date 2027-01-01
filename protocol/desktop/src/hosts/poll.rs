@@ -606,6 +606,7 @@ pub enum Event {
         /// The PC's name when it was asked, for the message about the answer.
         name: String,
         confirmed: bool,
+        both: bool,
         result: Result<SleepStep, String>,
     },
     /// A Restart PC or Shut down PC step, as [`Event::Sleep`].

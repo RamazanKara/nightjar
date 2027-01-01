@@ -304,9 +304,17 @@ fn every_option_is_reachable_with_the_keyboard() {
                 HostOption::PairingHelp => matches!(f.l.dialog, Dialog::PairingHelp),
                 HostOption::Pair => said(|c| matches!(c, Command::Pair(_))),
                 HostOption::Wake => said(|c| matches!(c, Command::Wake(_))),
-                HostOption::Sleep => {
+                HostOption::Sleep | HostOption::SleepBoth => {
+                    let both = option == HostOption::SleepBoth;
                     said(|c| matches!(c, Command::SleepOffer { .. }))
-                        && matches!(f.l.dialog, Dialog::ConfirmSleep { offer: None, .. })
+                        && matches!(
+                            f.l.dialog,
+                            Dialog::ConfirmSleep {
+                                offer: None,
+                                both: b,
+                                ..
+                            } if b == both
+                        )
                 }
                 HostOption::HibernatePc => {
                     said(|c| {
@@ -1221,6 +1229,7 @@ fn the_sleep_offer_arriving_moves_nothing_under_cancel() {
         ask: 1,
         name: "PC".into(),
         offer: None,
+        both: false,
     };
     f.l.focus_dialog = true;
     f.settle();
@@ -1305,6 +1314,7 @@ fn power_confirmations_explain_when_this_device_cannot_wake_the_pc() {
             ask: 1,
             name: "PC".into(),
             offer: None,
+            both: false,
         });
         f.settle();
         assert_eq!(shows(&f, can_wake), enabled && mac);

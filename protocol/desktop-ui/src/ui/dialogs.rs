@@ -39,6 +39,7 @@ pub enum HostOption {
     PairOtp,
     Wake,
     Sleep,
+    SleepBoth,
     HibernatePc,
     RestartPc,
     ShutDownPc,
@@ -72,6 +73,7 @@ impl HostOption {
             Self::PairOtp => Icon::Key,
             Self::Wake => Icon::Power,
             Self::Sleep => Icon::Moon,
+            Self::SleepBoth => Icon::Moon,
             Self::HibernatePc => Icon::Moon,
             Self::RestartPc => Icon::Refresh,
             Self::ShutDownPc => Icon::Power,
@@ -108,6 +110,7 @@ impl HostOption {
         match self {
             Self::CheckAgain if host.checking => return Some(en("Checking…")),
             Self::Sleep => host.sleep_option(),
+            Self::SleepBoth => host.sleep_option(),
             Self::HibernatePc => host.pc_power_option(PcPower::Hibernate),
             Self::RestartPc => host.pc_power_option(PcPower::Restart),
             Self::ShutDownPc => host.pc_power_option(PcPower::ShutDown),
@@ -165,6 +168,7 @@ impl HostOption {
             Self::PairOtp => en("Pair with one-time PIN"),
             Self::Wake => en("Wake up"),
             Self::Sleep => en("Sleep PC"),
+            Self::SleepBoth => en("Sleep both"),
             Self::HibernatePc => en("Hibernate PC"),
             Self::RestartPc => en("Restart PC"),
             Self::ShutDownPc => en("Shut down PC"),
@@ -242,6 +246,14 @@ impl Launcher {
         crate::device::HAS_FILES && !self.tv
     }
 
+    /// What this computer offers to do for sleep itself, if supported.
+    pub fn local_sleep_offer(&self) -> Option<nightjar_desktop_config::power_types::Offer> {
+        self.power
+            .iter()
+            .copied()
+            .find(|offer| offer.action == nightjar_desktop_config::power_types::PowerAction::Sleep)
+    }
+
     /// The options of `page`, without what a TV has no part for (files, a microphone).
     pub(super) fn menu_options(&self, page: HostMenuPage, host: &Host) -> Vec<HostOption> {
         let mut options = page.options(host);
@@ -257,6 +269,14 @@ impl Launcher {
                     HostOption::HideDevice
                 },
             );
+        }
+        if page == HostMenuPage::Power
+            && !self.tv
+            && self.local_sleep_offer().is_some()
+            && host.sleep_option() == Some(Ok(()))
+            && let Some(pos) = options.iter().position(|o| *o == HostOption::Sleep)
+        {
+            options.insert(pos + 1, HostOption::SleepBoth);
         }
         if self.tv {
             options.retain(|o| !matches!(o, HostOption::Files | HostOption::MicOnly));
@@ -740,8 +760,11 @@ impl Launcher {
                     commands.push(Command::Wake(id));
                 }
             }
-            HostOption::Sleep => {
-                if host.sleep_option() == Some(Ok(())) {
+            HostOption::Sleep | HostOption::SleepBoth => {
+                let both = option == HostOption::SleepBoth;
+                if host.sleep_option() == Some(Ok(()))
+                    && (!both || self.local_sleep_offer().is_some())
+                {
                     self.sleep_asks += 1;
                     let ask = self.sleep_asks;
                     commands.push(Command::SleepOffer { host: id, ask });
@@ -750,6 +773,7 @@ impl Launcher {
                         ask,
                         name,
                         offer: None,
+                        both,
                     });
                 }
             }
@@ -959,6 +983,31 @@ impl Launcher {
         confirmed: bool,
         result: Result<SleepStep, String>,
     ) {
+        self.sleep_answered_inner(host, ask, name, confirmed, false, result);
+    }
+
+    /// The PC answered a confirmed Sleep both request. `local_started` is true only when this
+    /// computer's sleep was actually requested after the PC accepted.
+    pub fn sleep_both_answered(
+        &mut self,
+        host: u64,
+        ask: u64,
+        name: &str,
+        result: Result<SleepStep, String>,
+        local_started: bool,
+    ) {
+        self.sleep_answered_inner(host, ask, name, true, local_started, result);
+    }
+
+    fn sleep_answered_inner(
+        &mut self,
+        host: u64,
+        ask: u64,
+        name: &str,
+        confirmed: bool,
+        both_started: bool,
+        result: Result<SleepStep, String>,
+    ) {
         let waiting = matches!(&self.dialog, Dialog::ConfirmSleep { host: h, ask: a, offer: None, .. } if *h == host && *a == ask);
         if !confirmed && !waiting {
             return;
@@ -970,6 +1019,9 @@ impl Launcher {
                     // The buttons moved: Cancel takes focus again.
                     self.focus_dialog = true;
                 }
+            }
+            Ok(SleepStep::Accepted) if both_started => {
+                self.sleep_toast(host, tr("Putting both computers to sleep").to_owned())
             }
             Ok(SleepStep::Accepted) => {
                 self.sleep_toast(host, trf("{} is going to sleep", &[&name]))

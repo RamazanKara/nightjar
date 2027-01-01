@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Aby użyć układu gry, uruchom Nightjar przez Steam z włączonym Steam Input i podłącz kontroler."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar nie mógł zmienić układu kontrolera Steam. Sprawdź, czy Steam działa i czy inna transmisja nie korzysta z układu."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Aby użyć układu Steam dla gry, włącz kontrolery i graj tylko na jednej transmisji naraz."]
+["Sleep both", "Uśpij oba"]
+["Put both computers to sleep?", "Uśpić oba komputery?"]
+["This computer will sleep once {} accepts the request.", "Ten komputer przejdzie w stan uśpienia, gdy {} zaakceptuje żądanie."]
+["Putting both computers to sleep", "Usypianie obu komputerów"]
+["This computer cannot be put to sleep right now.", "Nie można teraz uśpić tego komputera."]

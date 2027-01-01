@@ -876,6 +876,7 @@ fn polish_screenshots() {
             ask: 1,
             name: "Living Room PC".into(),
             offer: None,
+            both: false,
         };
         f.l.focus_dialog = true;
         shoot(&mut f, "dialog-sleep-asking");

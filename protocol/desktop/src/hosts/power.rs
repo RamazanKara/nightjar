@@ -198,6 +198,34 @@ pub(super) fn sleep_confirmed(
         .map_err(format_sleep_failure)
 }
 
+/// Decides whether to request this computer's sleep after a Sleep both step came back.
+/// Returns `Some(Ok(true))` when `sleep_local` was called, `Some(Ok(false))` when another local
+/// power request is already running, `Some(Err(why))` when the remote PC accepted but this
+/// computer has no sleep offer, and `None` when the remote PC did not accept (or this wasn't a
+/// confirmed Sleep both).
+pub(crate) fn sleep_both_local_step<O>(
+    confirmed_both: bool,
+    result: &Result<SleepStep, String>,
+    local_offer: Option<O>,
+    local_busy: bool,
+    sleep_local: impl FnOnce(O),
+) -> Option<Result<bool, String>> {
+    if !confirmed_both || !matches!(result, Ok(SleepStep::Accepted)) {
+        return None;
+    }
+    let Some(offer) = local_offer else {
+        return Some(Err(crate::strings::tr(
+            "This computer cannot be put to sleep right now.",
+        )
+        .to_owned()));
+    };
+    if local_busy {
+        return Some(Ok(false));
+    }
+    sleep_local(offer);
+    Some(Ok(true))
+}
+
 /// How `Hosts::start_wake` starts waking a PC.
 pub enum WakeStart {
     /// Local network Wake-on-LAN loop (`Hosts::wake`).
@@ -415,13 +443,13 @@ impl Hosts {
     }
 
     pub fn sleep_offer(&self, id: u64, ask: u64) {
-        self.sleep_step(id, ask, false, |client| {
+        self.sleep_step(id, ask, false, false, |client| {
             sleep_token(client).map(|(token, at)| SleepStep::Offer { token, at })
         });
     }
 
-    pub fn sleep(&self, id: u64, ask: u64, token: String, at: Handed) {
-        self.sleep_step(id, ask, true, move |client| {
+    pub fn sleep(&self, id: u64, ask: u64, token: String, at: Handed, both: bool) {
+        self.sleep_step(id, ask, true, both, move |client| {
             sleep_confirmed(client, token, at)
         });
     }
@@ -431,6 +459,7 @@ impl Hosts {
         id: u64,
         ask: u64,
         confirmed: bool,
+        both: bool,
         work: impl FnOnce(&HostClient) -> Result<SleepStep, String> + Send + 'static,
     ) {
         let Some(host) = self.get(id) else { return };
@@ -450,6 +479,7 @@ impl Hosts {
                 ask,
                 name,
                 confirmed,
+                both,
                 result,
             })
         });

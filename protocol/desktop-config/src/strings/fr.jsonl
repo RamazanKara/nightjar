@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Pour utiliser la configuration du jeu, lancez Nightjar depuis Steam avec Steam Input activé et connectez une manette."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar n’a pas pu changer la configuration de manette Steam. Vérifiez que Steam est ouvert et qu’aucune autre session ne l’utilise."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Pour utiliser la configuration Steam du jeu, activez les manettes et jouez sur une seule session à la fois."]
+["Sleep both", "Mettre les deux en veille"]
+["Put both computers to sleep?", "Mettre les deux ordinateurs en veille ?"]
+["This computer will sleep once {} accepts the request.", "Cet ordinateur se mettra en veille dès que {} acceptera la demande."]
+["Putting both computers to sleep", "Mise en veille des deux ordinateurs"]
+["This computer cannot be put to sleep right now.", "Cet ordinateur ne peut pas être mis en veille pour le moment."]
