@@ -85,6 +85,13 @@ public class GameDetailShellTest {
     }
 
     @Test
+    public void gameProfileWithoutAPcClosesBeforeRowsAreBound() {
+        try (ActivityController<Detail> page = Robolectric.buildActivity(Detail.class).create()) {
+            assertTrue(page.get().isFinishing());
+        }
+    }
+
+    @Test
     public void aPhonesGamePageHasTheFrameTheWayBackAndItsRowsInOneGroup() {
         ActivityController<Detail> controller = detail();
         try {
@@ -160,6 +167,43 @@ public class GameDetailShellTest {
     }
 
     /** Portal, running on Tower for this device. */
+    @Test
+    @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
+    public void gameProfileOnChosenPcLeavesOtherCopiesAlone() throws Exception {
+        com.limelight.ui.PluginSession.choose(context, "use", "showcase", "");
+        com.limelight.preferences.StreamProfiles.create(context, "Desk", new com.limelight.preferences.HostStreamProfile());
+        String couch = com.limelight.preferences.StreamProfiles.create(context, "Couch", new com.limelight.preferences.HostStreamProfile());
+        try (ActivityController<Detail> controller = detail()) {
+            Detail page = loaded(controller);
+            GameDetailModel model = running();
+            org.robolectric.util.ReflectionHelpers.setField(page, "model", model);
+            page.render(model, towerRunning());
+            View row = page.findViewById(R.id.detail_game_profile);
+            assertEquals(View.VISIBLE, row.getVisibility());
+            row.performClick();
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            java.util.ArrayList<View> found = new java.util.ArrayList<>();
+            sheet.getWindow().getDecorView().findViewsWithText(found, "Couch", View.FIND_VIEWS_WITH_TEXT);
+            found.get(0).performClick();
+            assertEquals(couch, com.limelight.preferences.AppStreamSettings.profile(context, "tower", model.source.appUuid,
+                    model.source.stableId(), 11));
+            page.listedUuid = "different";
+            page.render(model, towerRunning());
+            assertTrue(page.findViewById(R.id.detail_profile).getContentDescription().toString().contains("Couch"));
+            assertNull(com.limelight.preferences.AppStreamSettings.profile(context, "loft", model.source.appUuid,
+                    model.source.stableId(), 11));
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            row.performClick();
+            sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(sheet.isShowing());
+            GameDetailView views = org.robolectric.util.ReflectionHelpers.getField(page, "views");
+            views.pcRemoved();
+            assertFalse(sheet.isShowing());
+        } finally {
+            com.limelight.ui.PluginSession.choose(context, "own", "", "");
+        }
+    }
+
     private GameDetailModel running() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
         try {

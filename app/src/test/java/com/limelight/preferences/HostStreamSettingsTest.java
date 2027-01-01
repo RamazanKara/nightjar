@@ -610,4 +610,17 @@ public class HostStreamSettingsTest {
             main.edit().clear().commit();
         }
     }
+
+    @Test public void gameProfileFollowsTheStableIdAfterCoverChange() {
+        String desk = StreamProfiles.create(app, "Desk", new HostStreamProfile());
+        String couch = StreamProfiles.create(app, "Couch", new HostStreamProfile());
+        StreamProfiles.setActive(app, desk);
+        AppStreamSettings.chooseProfile(app, "pc", "stable", 7, "Game", couch);
+        Intent intent = HostStreamSettings.intentForGame(app, "pc", "PC", null, 9, "Game")
+                .putExtra(HostStreamSettings.EXTRA_APP_STABLE_ID, "stable");
+        try (ActivityController<HostStreamSettings> c = Robolectric.buildActivity(HostStreamSettings.class, intent).setup()) {
+            StreamLayers.Result below = org.robolectric.util.ReflectionHelpers.getField(c.get(), "below");
+            assertEquals(couch, below.profileId);
+        }
+    }
 }

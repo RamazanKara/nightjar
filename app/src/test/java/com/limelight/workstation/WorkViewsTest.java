@@ -1910,8 +1910,8 @@ public class WorkViewsTest {
                 state.applyStatusJson(Json.parseObject(STATUS_JSON));
                 views.selectTab(WorkSubViews.TAB_OVERVIEW);
                 assertFalse(button(views.overviewView(), "Full desktop").isEnabled());
-                assertTrue(texts(views.overviewView()).stream()
-                        .anyMatch(t -> t.contains("not advertised")));
+                assertTrue(texts(views.overviewView()).contains(
+                        activity.getString(R.string.ws_presentation_unavailable)));
             } finally {
                 views.dispose();
             }

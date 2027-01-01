@@ -216,37 +216,31 @@ impl Launcher {
         };
         let keys = self.choices(ui.ctx(), data);
         let own_line = strip.line > 0.0;
+        let actions = HeroActions::read(ui.ctx());
         let chosen = || self.chosen_key(&keys, data);
         let next = if let Some(at) = keys.iter().position(|key| *key == focused) {
             match arrow {
                 Key::ArrowLeft if at > 0 => Some(keys[at - 1].to_owned()),
                 Key::ArrowLeft if !own_line => Some("hero-options".into()),
                 Key::ArrowRight => keys.get(at + 1).map(|key| (*key).to_owned()),
-                Key::ArrowUp if own_line => Some("hero-play".into()),
+                Key::ArrowUp if own_line => Some(actions.entry().into()),
                 Key::ArrowUp => Some(self.over_play(ui.ctx())),
                 Key::ArrowDown if below.is_none() => return,
                 Key::ArrowDown => below,
                 _ => None,
             }
-        } else if matches!(
-            focused.as_str(),
-            "hero-play" | "hero-retry" | "hero-options"
-        ) {
+        } else if let Some(lower) = actions.below(&focused) {
             match arrow {
-                Key::ArrowRight if focused == "hero-play" => {
-                    let retry = ui.ctx().read_response(Id::unique("hero-retry"));
-                    Some(
-                        if retry.is_some() {
-                            "hero-retry"
-                        } else {
-                            "hero-options"
-                        }
-                        .into(),
-                    )
+                Key::ArrowLeft if focused == "hero-play" => return,
+                Key::ArrowRight if focused == "hero-options" && !own_line => {
+                    Some(keys[0].to_owned())
                 }
-                Key::ArrowRight if focused == "hero-retry" => Some("hero-options".into()),
-                Key::ArrowRight if focused == "hero-options" => {
-                    (!own_line).then(|| keys[0].to_owned())
+                Key::ArrowLeft | Key::ArrowRight => {
+                    actions.beside(&focused, arrow == Key::ArrowRight)
+                }
+                Key::ArrowUp if lower => Some("hero-play".into()),
+                Key::ArrowDown if !lower && actions.entry() != "hero-play" => {
+                    Some(actions.entry().into())
                 }
                 Key::ArrowDown if self.walk.staged && own_line => Some(chosen()),
                 Key::ArrowDown if self.walk.staged && below.is_some() => below,
@@ -371,7 +365,7 @@ impl Launcher {
         Some(if strip.line > 0.0 {
             self.chosen_key(&self.choices(ctx, data), data)
         } else {
-            "hero-play".into()
+            HeroActions::read(ctx).entry().into()
         })
     }
 }

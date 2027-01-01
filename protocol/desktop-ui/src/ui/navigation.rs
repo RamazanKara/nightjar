@@ -661,18 +661,22 @@ impl Launcher {
     pub fn open_app_settings(&mut self, id: u64, host: &Host, app: nightjar_policy::http::App) {
         let own = host.record.game_maps(&app.uuid, app.id);
         self.open_maps(own, host.record.pc_maps());
-        self.inherited_settings = host.record.settings(
-            &self
-                .profiles
-                .settings(&self.settings, self.network.kind(&self.profiles.home_wifi)),
+        let profile = self.profiles.for_game(
+            host.record.app_profile(&app.uuid, app.id, &app.name),
+            None,
+            self.network.kind(&self.profiles.home_wifi),
         );
+        let base = profile.map(|p| p.apply(&self.settings));
+        self.inherited_settings = host
+            .record
+            .settings(base.as_ref().unwrap_or(&self.settings));
         self.edit_overrides = host
             .record
             .app_settings(&app.uuid, app.id)
             .cloned()
             .unwrap_or_default();
         self.edit_settings = self.edit_overrides.apply(&self.inherited_settings);
-        self.inherited_from = inherited_from(host.record.settings.as_ref(), self.active_profile());
+        self.inherited_from = inherited_from(host.record.settings.as_ref(), profile);
         self.edit_name = trf("{} settings", &[&app.name]);
         self.editing_app = Some(app);
         self.go(Screen::AppSettings(id));
@@ -878,6 +882,10 @@ impl Launcher {
                 // A network or screen rule sends the game's profile row here. Back returns to
                 // that row, even if a pointer opened it while Play still had keyboard focus.
                 Screen::Plugins | Screen::Plugin(_) => self.pop(Screen::Settings),
+                Screen::Profiles if matches!(self.trail.last(), Some((Screen::Home, _))) => {
+                    self.pop(Screen::Home);
+                    self.restore_key = Some("hero-play".into());
+                }
                 Screen::Profiles if matches!(self.trail.last(), Some((Screen::Game { .. }, _))) => {
                     self.pop(Screen::Settings);
                     self.restore_key = Some("profile".into());

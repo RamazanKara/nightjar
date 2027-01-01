@@ -16,6 +16,7 @@ import com.limelight.preferences.HostDisplayChoice;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamRate;
 import com.limelight.preferences.StreamScreen;
+import com.limelight.ui.AdaptiveLayout;
 import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.ui.PictureInPicturePolicy;
 import com.limelight.ui.StreamOrientation;
@@ -876,12 +877,8 @@ final class GameVideoOutput {
         return game.isInMultiWindowMode() && !game.windowCoversDisplay();
     }
 
-    /** A free-form or pop-up window maximised to the whole display reports multi-window mode too. */
     boolean windowCoversDisplay() {
-        androidx.window.layout.WindowMetricsCalculator calculator =
-                androidx.window.layout.WindowMetricsCalculator.getOrCreate();
-        return calculator.computeCurrentWindowMetrics(game).getBounds()
-                .equals(calculator.computeMaximumWindowMetrics(game).getBounds());
+        return AdaptiveLayout.windowCoversDisplay(game);
     }
 
     /** These streams use the whole panel on every edge, whatever the position of the cutout. */

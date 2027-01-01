@@ -358,11 +358,8 @@ impl Launcher {
             let hidden = recipe.is_some_and(|p| p.bar == nightjar_policy::plugin::Bar::Hidden);
             let title = ctx.memory(|m| m.has_focus(Id::unique("hero-cover")));
             let home_action = matches!(self.screen, Screen::Home)
-                && ctx.memory(|m| {
-                    ["hero-play", "hero-retry", "hero-options"]
-                        .iter()
-                        .any(|key| m.has_focus(Id::unique(*key)))
-                });
+                && home::HeroActions::focused(&ctx)
+                    .is_some_and(|key| home::HeroActions::read(&ctx).below(key) != Some(true));
             // Play is where the bar's Down goes: on Home once there is a game on the stage.
             let play = match self.screen {
                 Screen::Home => self.hero.as_ref().map(|_| "hero-play"),

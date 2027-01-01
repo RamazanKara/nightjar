@@ -1,3 +1,4 @@
+/** Home, its pages and their shared input handling. */
 package com.limelight.console;
 
 import android.app.Activity;
@@ -316,7 +317,9 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 return pc != null && feed != null && feed.host(pc.uuid) != null;
             }
             @Override public void openDetails(ComputerDetails pc) {
-                if (capsule != null && pc != null) capsule.showOptionsFor(pc.uuid);
+                if (capsule == null || pc == null) return;
+                var toolbar = destinations.workView().workToolbar();
+                capsule.showOptionsFor(pc.uuid, toolbar == null ? null : toolbar::addOverflow);
             }
             @Override public void recheck(ComputerDetails pc) {
                 if (feed != null && pc != null) {
@@ -599,6 +602,9 @@ public class ConsoleHomeActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (destinations != null && destinations.workFullScreen()) {
+            return getWindow().superDispatchGenericMotionEvent(event);
+        }
         if (InputSource.of(event) != null) atStart = false;
         onInput(InputSource.of(event), event.getDevice() == null ? 0 : event.getDevice().getVendorId());
         return super.dispatchGenericMotionEvent(event);
@@ -606,6 +612,10 @@ public class ConsoleHomeActivity extends LibraryActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (destinations != null && destinations.workFullScreen()) {
+            // Work already dispatches to the focused surface. Leave unhandled keys to Android.
+            return destinations.workView().viewport.key(event);
+        }
         rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             atStart = false;
@@ -708,6 +718,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         super.onResume();
         shown = true;
         CoverGlide.arriveHome(this);
+        if (findViewById(R.id.hero_profile) != null) focus.refreshStage();
         // Settings may have been changed since: the card speaks for Auto only.
         showSetupCard();
         tipCard.resume();

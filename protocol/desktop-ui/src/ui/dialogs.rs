@@ -645,6 +645,7 @@ impl Launcher {
             Dialog::HostOptions { .. }
                 | Dialog::PcSheet { .. }
                 | Dialog::GameMenu { .. }
+                | Dialog::GameProfile { .. }
                 | Dialog::MonitorMenu { .. }
                 | Dialog::Rename { .. }
                 | Dialog::ConfirmRemove { .. }

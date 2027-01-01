@@ -49,6 +49,7 @@ public final class GameStage extends ViewGroup {
     /** A phone's words end this far below the art, and carry a scrim of their own from this far above the status line. */
     private static final int PHONE_BELOW_ART = 74, WORDS_SCRIM = 104;
     private static final int PHONE_COVER = 148, PHONE_COVER_TOP = 12, COVER_UNDER_BAR = 8, STAGE_ACTION = 52, PANE_FOOT = 12;
+    private float profileTextSize;
     private static final float[] TITLE_STEPS = {1f, .85f, .7f, .6f};
 
     final PluginStage plugin;
@@ -166,7 +167,7 @@ public final class GameStage extends ViewGroup {
         ((LinearLayout.LayoutParams) button.getLayoutParams()).setMarginStart(actionGap);
         actions.addView(button);
         word(button, metrics.phone() || plugin != null && plugin.ground() ? null : word);
-        if (plugin != null && plugin.foot) button.setBare();
+        if (plugin != null && plugin.foot && id != R.id.hero_profile) button.setBare();
         return button;
     }
 
@@ -359,10 +360,34 @@ public final class GameStage extends ViewGroup {
         int icon = metrics.px(STAGE_ACTION), between = actionGap, icons = quiet.size() * (between + icon);
         play.measure(free, free);
         boolean under = !quiet.isEmpty() && play.getMeasuredWidth() + icons > room;
-        actions.setUnder(under, phone, between);
-        // Under a wide Play the search would take the button nearest its middle: Down goes to the first one, as reading does.
-        play.setNextFocusDownId(under ? quiet.get(0).getId() : NO_ID);
-        if (phone) {
+        View profileBelow = null;
+        if (!quiet.isEmpty() && quiet.get(0).getId() == R.id.hero_profile) {
+            GlassButton profile = quiet.get(0);
+            CharSequence name = wordOf(profile);
+            word(profile, name);
+            profile.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_END);
+            profile.setIconSize(metrics.px(17));
+            profile.setIconPadding(metrics.px(phone ? 3 : 9));
+            int side = metrics.px(phone ? 6 : 15);
+            profile.setPaddingRelative(side, profile.getPaddingTop(), side, profile.getPaddingBottom());
+            int freeWidth = room - icons + icon;
+            int width = under ? (room + between) / quiet.size() - between :
+                    freeWidth - (phone ? Math.max(metrics.px(140), play.getMeasuredWidth()) : play.getMeasuredWidth());
+            int cap = Math.max(icon, width);
+            // The translated default decides the layout even after a shorter name is chosen.
+            if (profileTextSize == 0) profileTextSize = profile.getTextSize();
+            String automatic = getContext().getString(R.string.ui_mode_auto);
+            int inset = 2 * side + profile.getIconSize() + profile.getIconPadding() + 1;
+            float label = profile.getPaint().measureText(automatic) * profileTextSize / profile.getTextSize();
+            if (phone && quiet.size() == 2 && (under || cap - inset < label * .7f)) {
+                profileBelow = profile;
+                cap = room;
+            }
+            if (profile.getMaxWidth() != cap) profile.setMaxWidth(cap);
+            float size = profileTextSize;
+            if (automatic.contentEquals(name)) size *= Math.min(1f, Math.max(.7f, (cap - inset) / label));
+            if (Math.abs(size - profile.getTextSize()) > .1f) profile.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+        } else if (phone) {
             // Beside Play they are icons; under it all of them have their words or none.
             boolean words = under;
             int cell = (room + between) / Math.max(1, quiet.size()) - between;
@@ -376,6 +401,8 @@ public final class GameStage extends ViewGroup {
                 word(button, spare >= 0 ? wordOf(button) : null);
             }
         }
+        actions.setUnder(under, phone, between, profileBelow);
+        play.setNextFocusDownId(under || profileBelow != null ? quiet.get(0).getId() : NO_ID);
         // Play was just measured bare. At an unchanged width the row would answer from memory and leave it that small.
         actions.forceLayout();
         actions.measure(MeasureSpec.makeMeasureSpec(room, phone ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST), free);

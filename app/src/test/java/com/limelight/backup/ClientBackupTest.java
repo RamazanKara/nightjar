@@ -13,11 +13,14 @@ import android.net.Uri;
 import android.preference.PreferenceManager;
 
 import com.limelight.R;
+import com.limelight.preferences.StreamProfiles;
+import com.limelight.preferences.HostStreamProfile;
 import com.limelight.ui.PluginStore;
 import com.limelight.binding.input.pad.PadCustomButton;
 import com.limelight.binding.input.pad.PadLayout;
 import com.limelight.binding.input.pad.PadPictures;
 import com.limelight.binding.input.GamepadStickCalibration;
+import com.limelight.preferences.AppStreamSettings;
 import com.limelight.preferences.PreferenceConfiguration;
 
 import org.json.JSONException;
@@ -63,6 +66,23 @@ public class ClientBackupTest {
     @After
     public void tearDown() {
         clearAllStores();
+    }
+
+    @Test
+    public void gameProfileDoesNotTravelWithGameSettings() throws Exception {
+        String id = StreamProfiles.create(context, "Couch", new HostStreamProfile());
+        AppStreamSettings.chooseProfile(context, "pc", "game", 7, "Game", id);
+        char[] password = "test-backup".toCharArray();
+        String backup = manager.exportEncrypted(password, false, FAST_TEST_ITERATIONS);
+        manager.restoreEncrypted(backup, password, false);
+        assertEquals(id, AppStreamSettings.profile(context, "pc", "game", null, 7));
+        StreamProfiles.rename(context, id, "Room");
+        assertEquals(id, AppStreamSettings.profile(context, "pc", "game", null, 7));
+        manager.restoreEncrypted(backup, password, false);
+        assertNull(AppStreamSettings.profile(context, "pc", "game", null, 7));
+        clearAllStores();
+        manager.restoreEncrypted(backup, password, false);
+        assertNull(AppStreamSettings.profile(context, "pc", "game", null, 7));
     }
 
     @Test

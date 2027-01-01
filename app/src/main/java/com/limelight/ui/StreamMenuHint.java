@@ -130,7 +130,7 @@ public final class StreamMenuHint {
                     android.preference.PreferenceManager.getDefaultSharedPreferences(context));
             if (chord != null) way = context.getString(R.string.stream_menu_hint_keyboard, chord);
         }
-        if (way == null) way = context.getString(methods(back(context), false, false).get(0));
+        if (way == null) way = backMethod(context);
         return context.getString(R.string.stream_menu_hint_first, way);
     }
 
@@ -139,6 +139,11 @@ public final class StreamMenuHint {
         String chord = hasKeyboard() ? com.limelight.binding.input.StreamHotkeys.streamMenuLabel(context,
                 android.preference.PreferenceManager.getDefaultSharedPreferences(context)) : null;
         return text(context, back(context), controller ? comboLabel(context, menuCombo, quitCombo) : null, chord);
+    }
+
+    /** The way to go back on this screen while the system bars are hidden. */
+    public static String backMethod(Context context) {
+        return context.getString(methods(back(context), false, false).get(0));
     }
 
     static Back back(Context context) {

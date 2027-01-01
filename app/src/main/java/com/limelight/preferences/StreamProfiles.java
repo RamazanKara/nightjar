@@ -199,7 +199,8 @@ public final class StreamProfiles {
         return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
-    static Snapshot saved(Context context) {
+    /** The stored list, without resolving the external display for a launch. */
+    public static Snapshot saved(Context context) {
         return Snapshot.from(prefs(context).getAll());
     }
 
@@ -245,7 +246,10 @@ public final class StreamProfiles {
     }
 
     public static void rename(Context context, String id, String name) {
-        if (load(context).exists(id)) prefs(context).edit().putString(NAME + id, name.trim()).apply();
+        String old = saved(context).names.get(id);
+        if (old == null) return;
+        AppStreamSettings.renameProfile(context, id, old, name.trim());
+        prefs(context).edit().putString(NAME + id, name.trim()).apply();
     }
 
     public static void saveValues(Context context, String id, HostStreamProfile values) {

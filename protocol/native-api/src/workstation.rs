@@ -205,6 +205,9 @@ pub enum PeripheralClass {
 /// One attached member, projected without any workstation detail.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemberSummary {
+    /// This browser may return but has no active desktop connection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
     pub role: WorkRole,
     /// The paired device's name, as the host knows it.
     pub device: String,
@@ -655,6 +658,9 @@ impl std::fmt::Debug for ViewersOperation {
 /// One live viewer visit. `visit` identifies it for `remove`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewerEntry {
+    /// This browser may return but has no active desktop connection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub away: bool,
     pub visit: u64,
     pub role: WorkRole,
     pub device: String,

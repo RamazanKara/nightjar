@@ -26,6 +26,7 @@ enum RowAct {
     Store(u32),
     Igdb(nightjar_policy::game_info::job::Game),
     Settings(nightjar_policy::http::App),
+    GameProfile(nightjar_policy::http::App),
     QuitOnLeave {
         uuid: String,
         id: i32,
