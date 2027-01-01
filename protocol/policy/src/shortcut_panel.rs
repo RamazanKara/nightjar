@@ -45,6 +45,8 @@ pub enum Pencil {
 #[serde(default)]
 pub struct Panel {
     pub placement: Placement,
+    pub last_placement: Placement,
+    pub center_popup: bool,
     pub layouts: Vec<Layout>,
     pub selected: usize,
     pub gesture: Gesture,

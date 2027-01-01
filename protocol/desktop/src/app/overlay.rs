@@ -2177,11 +2177,12 @@ pub(crate) fn draw_overlay(
             }
         }
         if s.menu_visible && let Some(editor) = &mut overlay.shortcut_editor {
-            if let Some(save) = editor.show(&ctx, &shortcuts.data, None) {
-                if save && let Some(panel)=&mut s.mobile.shortcuts {
-                    panel.state.edited(editor.panel.clone());
-                    ios_bridge::track_shortcut_contacts(panel.state.panel.enabled());
-                }
+            let close = editor.show(&ctx, &shortcuts.data, None);
+            if let Some(changed) = editor.changed() && let Some(panel) = &mut s.mobile.shortcuts {
+                panel.state.edited(changed);
+                ios_bridge::track_shortcut_contacts(panel.state.panel.enabled());
+            }
+            if close {
                 overlay.shortcut_editor = None;
                 s.toggle_menu(window,pads);
             }

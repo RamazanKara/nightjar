@@ -178,7 +178,11 @@ impl Controller {
         };
         match choice {
             Pencil::RightClick => return true,
-            Pencil::Popup if self.panel.enabled() => self.open(hover.unwrap_or([0.5, 0.5])),
+            Pencil::Popup if self.panel.enabled() => self.open(
+                hover
+                    .filter(|_| !self.panel.center_popup)
+                    .unwrap_or([0.5, 0.5]),
+            ),
             Pencil::PencilOnly => self.toggle_touch(),
             Pencil::Shortcut(shortcut) => {
                 let mut b = Button::new(0, shortcut.name.clone(), "", Press::Tap);

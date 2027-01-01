@@ -145,7 +145,7 @@ pub(in crate::ui) fn line(
     if matches!(end, End::Menu(_)) {
         hit.max.x -= 56.;
     }
-    let id = ui.next_auto_id();
+    let id = ui.next_auto_id().with("setting row");
     let response = ui.interact(hit, id, Sense::click());
     name_for_readers(ui, &response, title, detail);
     focused_surface_row(ui, &response);

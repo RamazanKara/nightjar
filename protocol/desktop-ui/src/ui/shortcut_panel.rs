@@ -253,6 +253,20 @@ fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, joined: b
     );
 }
 
+/// A compact key face over a sample dark surface, in either app theme.
+pub(super) fn preview(ui: &mut egui::Ui, b: &Button) {
+    let size = vec2(
+        if b.width >= 0.15 { 180. } else { 108. },
+        (60. * b.height / 0.055).clamp(48., 92.),
+    );
+    let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter()
+        .rect_filled(r, tokens::RADIUS_CONTROL, Color32::from_rgb(25, 24, 30));
+    let mut button = b.clone();
+    button.icon.clear();
+    key(ui.painter(), r, &button, false, false, false, 1.);
+}
+
 /// Called only while a panel or its handle is visible. An unchanged revision reuses the overlay.
 pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
     let screen = ctx.content_rect();

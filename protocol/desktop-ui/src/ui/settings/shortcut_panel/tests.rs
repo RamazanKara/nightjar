@@ -19,13 +19,20 @@ fn drawing() -> Panel {
 }
 
 #[test]
-fn cancel_leaves_the_profile_alone_and_a_bad_key_prevents_save() {
+fn valid_changes_apply_once_and_a_partial_key_never_replaces_the_profile() {
     let source = drawing();
     let mut editor = Editor::new(source.clone(), Some(0));
     assert_eq!(editor.keys, keys::chord(&["CTRL".into(), "Z".into()]));
     assert!(editor.valid());
+    assert!(editor.changed().is_none());
+    editor.panel.layouts[0].buttons[0].opacity = 52;
+    let changed = editor.changed().unwrap();
+    assert_eq!(changed.layouts[0].buttons[0].opacity, 52);
+    assert!(editor.changed().is_none());
     editor.panel.layouts[0].buttons[0].binding = Binding::Keys(vec!["unknown".into()]);
     assert!(!editor.valid());
+    assert!(editor.changed().is_none());
+    assert_eq!(editor.applied, changed);
     assert_eq!(source, drawing());
 }
 

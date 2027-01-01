@@ -223,7 +223,12 @@ fn both_pencil_gestures_dispatch_their_own_action_and_default_to_right_click() {
                     c.pencil(squeeze, None, 6);
                     assert_eq!(c.touch, TouchMode::Direct);
                 }
-                Pencil::Popup => assert_eq!(c.popup, Some([0.1, 0.3])),
+                Pencil::Popup => {
+                    assert_eq!(c.popup, Some([0.1, 0.3]));
+                    c.panel.center_popup = true;
+                    c.pencil(squeeze, Some([0.1, 0.3]), 6);
+                    assert_eq!(c.popup, Some([0.5, 0.5]));
+                }
                 Pencil::Shortcut(_) => {
                     assert_eq!(edges(&mut c.engine), [Change(Key(65), true)]);
                     c.tick(500, [800., 600.]);

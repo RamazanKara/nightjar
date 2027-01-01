@@ -1,9 +1,10 @@
-//! iPhone and iPad edit a draft. Saving inside the original settings row preserves
-//! the normal profile, PC and game layer rules. In a stream the draft stays local.
+//! Changes flow back through the settings row that opened the page, preserving
+//! the selected PC, game or profile. In a stream, edits stay with that session.
 
 use super::*;
 use crate::ui::shortcut_panel::keys;
-use crate::ui::widgets::{dialog_width, modal, row, toggle};
+use crate::ui::widgets::settings_page::{self as page, End, choice, line, switch};
+mod button;
 use nightjar_policy::shortcut_panel::{
     Binding, Button, Gesture, Layout, MAX_LAYOUTS, Panel, Pencil, Placement, Press,
 };
@@ -17,10 +18,15 @@ enum Page {
     Layout,
     Button(usize),
     Pencil,
+    Label(usize),
+    Action(usize),
 }
 
 pub struct Editor {
     pub panel: Panel,
+    applied: Panel,
+    root: Page,
+    deleting: Option<usize>,
     page: Page,
     editing: usize,
     keys: String,
@@ -45,13 +51,24 @@ pub(super) fn draw(
         "Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.",
         |ui, s| {
             let id = ui.scope_id().with("shortcut layout editor");
-            let mut r = quiet_button(ui, "Edit");
+            let (mut r, pencil) = ui
+                .horizontal_wrapped(|ui| {
+                    let edit = quiet_button(ui, "Edit");
+                    let pencil = quiet_button(ui, "Apple Pencil");
+                    (edit | pencil.clone(), pencil.clicked())
+                })
+                .inner;
             let state = if r.clicked() {
                 let mut panel = s.shortcut_panel.as_deref().cloned().unwrap_or_default();
                 if panel.layouts.is_empty() {
                     panel.layouts = Layout::examples(tr);
                 }
-                let state = Arc::new(Mutex::new(Editor::new(panel, None)));
+                let mut editor = Editor::new(panel, None);
+                if pencil {
+                    editor.page = Page::Pencil;
+                    editor.root = Page::Pencil;
+                }
+                let state = Arc::new(Mutex::new(editor));
                 ui.ctx().data_mut(|d| d.insert_temp(id, Arc::clone(&state)));
                 Some(state)
             } else {
@@ -59,37 +76,18 @@ pub(super) fn draw(
             };
             if let Some(state) = state {
                 let mut editor = state.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(save) = editor.show(ui.ctx(), saved, Some(commands)) {
-                    if save {
-                        s.shortcut_panel = Some(Box::new(editor.panel.clone()));
-                        r.mark_changed();
-                    }
+                let close = editor.show(ui.ctx(), saved, Some(commands));
+                if let Some(panel) = editor.changed() {
+                    s.shortcut_panel = Some(Box::new(panel));
+                    r.mark_changed();
+                }
+                if close {
                     ui.ctx().data_mut(|d| d.remove::<Arc<Mutex<Editor>>>(id));
                 }
             }
             r
         },
     );
-}
-
-fn choose<T: PartialEq>(ui: &mut Ui, label: &str, current: &mut T, options: Vec<(T, String)>) {
-    let name = options
-        .iter()
-        .find(|(value, _)| current == value)
-        .map_or_else(|| tr("None").to_owned(), |(_, s)| s.clone());
-    row(ui, label, "", |ui| {
-        Combo::from_id_salt(label)
-            .width(ui.available_width().min(225.))
-            .truncate()
-            .selected_text(name)
-            .show_ui(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 44.;
-                for (value, caption) in options {
-                    ui.selectable_value(current, value, caption);
-                }
-            })
-            .response
-    });
 }
 
 fn options<T, const N: usize>(items: [(T, &'static str); N]) -> Vec<(T, String)> {
@@ -112,25 +110,21 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
 }
 
 fn note(ui: &mut Ui, text: &str) {
-    ui.add_space(5.);
+    ui.add_space(8.);
     ui.label(
         egui::RichText::new(tr(text))
-            .font(regular(text::CAPTION))
+            .font(regular(text::LABEL))
             .color(*ON_SURFACE_VARIANT),
     );
-    ui.add_space(5.);
-}
-
-fn closes(ui: &mut Ui, stay: &mut bool) {
-    let mut close = !*stay;
-    row(ui, "Close after one press", "", |ui| toggle(ui, &mut close));
-    *stay = !close;
 }
 
 impl Editor {
     pub fn new(panel: Panel, button: Option<usize>) -> Self {
         let mut editor = Self {
             editing: panel.selected,
+            applied: panel.clone(),
+            root: Page::Layouts,
+            deleting: None,
             panel,
             page: Page::Layouts,
             keys: String::new(),
@@ -140,6 +134,7 @@ impl Editor {
         };
         if let Some(i) = button {
             editor.button(i);
+            editor.root = editor.page;
         }
         editor
     }
@@ -169,214 +164,286 @@ impl Editor {
         }) && (self.panel.placement == Placement::Off || self.panel.active().is_some())
     }
 
-    /// The caller applies the draft only on an explicit Save.
+    /// Incomplete chord input and duplicate names must never replace a valid layer.
+    pub fn changed(&mut self) -> Option<Panel> {
+        if self.applied == self.panel || !self.valid() {
+            return None;
+        }
+        self.applied.clone_from(&self.panel);
+        Some(self.applied.clone())
+    }
+
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         saved: &[Shortcut],
         commands: Option<&mut Vec<Command>>,
-    ) -> Option<bool> {
-        let mut answer = None;
+    ) -> bool {
         #[cfg(target_os = "ios")]
         self.finish_import();
-        let page = self.page;
-        let title = match page {
+        let here = self.page;
+        let title = match here {
             Page::Layouts => en("Shortcut layouts"),
             Page::Layout => en("Layout"),
             Page::Button(_) => en("Edit button"),
             Page::Pencil => "Apple Pencil",
+            Page::Label(_) => en("Label"),
+            Page::Action(_) => en("Action"),
         };
-        let ready = self.valid();
-        modal(ctx, "shortcut panel editor", |ui| {
-            let safe = crate::ui::safe_area::safe_area(ctx).inset_rect(ctx.content_rect());
-            let keyboard = crate::ui::safe_area::keyboard_inset_bottom(ctx);
-            dialog_width(ui, (safe.width() - 52.).clamp(170., 526.));
-            ui.horizontal(|ui| {
-                if page != Page::Layouts && quiet_button(ui, "Back").clicked() {
-                    self.page = if matches!(page, Page::Button(_)) {
-                        Page::Layout
-                    } else {
-                        Page::Layouts
-                    };
+        let done = matches!(here, Page::Button(_) | Page::Label(_) | Page::Action(_));
+        let back = page::show(
+            ctx,
+            Id::unique(("shortcut panel editor", here)),
+            title,
+            done,
+            |ui| {
+                match here {
+                    Page::Layouts => self.layouts(ui, commands),
+                    Page::Layout => self.layout(ui),
+                    Page::Pencil => self.pencil(ui, saved),
+                    Page::Button(i) => self.edit(ui, i),
+                    Page::Label(i) => {
+                        field(
+                            ui,
+                            "Label",
+                            &mut self.panel.layouts[self.editing].buttons[i].name,
+                        );
+                    }
+                    Page::Action(i) => self.action(ui, i, saved),
                 }
-                ui.add(
-                    egui::Label::new(egui::RichText::new(tr(title)).font(semibold(text::TITLE)))
-                        .wrap(),
-                );
-            });
-            ui.add_space(8.);
-            let height = (safe.height() - keyboard - 184.).max(80.);
-            egui::ScrollArea::vertical()
-                .id_salt(("shortcut editor", page))
-                .max_height(height)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.push_id(page, |ui| {
-                        match page {
-                            Page::Layouts => self.layouts(ui, commands),
-                            Page::Layout => self.layout(ui),
-                            Page::Pencil => self.pencil(ui, saved),
-                            Page::Button(i) => self.edit(ui, i, saved),
-                        }
-                        if let Some(problem) = self.problem {
-                            note(ui, problem);
-                        }
-                        if !ready {
-                            note(ui, "Check the layout names, button labels and keys.");
-                        }
-                    });
-                });
-            ui.add_space(8.);
-            ui.horizontal_wrapped(|ui| {
-                if quiet_button(ui, "Cancel").clicked() {
-                    answer = Some(false);
+                if let Some(problem) = self.problem {
+                    note(ui, problem);
                 }
-                if ui
-                    .add_enabled_ui(ready, |ui| primary_button(ui, "Save"))
-                    .inner
-                    .clicked()
-                    && self.valid()
-                {
-                    answer = Some(true);
+                if !self.valid() {
+                    note(ui, "Check the layout names, button labels and keys.");
                 }
-            });
-        });
-        if self.page != page {
+            },
+        );
+        if back {
+            if !self.valid() {
+                self.panel.clone_from(&self.applied);
+            }
+            if here == self.root {
+                return true;
+            }
+            self.page = match here {
+                Page::Button(_) => Page::Layout,
+                Page::Action(i) | Page::Label(i) => Page::Button(i),
+                _ => Page::Layouts,
+            };
+        }
+        if self.page != here {
             self.problem = None;
+            self.deleting = None;
             ctx.request_repaint();
         }
-        answer
+        false
     }
 
-    fn layouts(&mut self, ui: &mut Ui, _commands: Option<&mut Vec<Command>>) {
-        let panel = &mut self.panel;
-        let was = panel.placement;
-        choose(
+    fn gesture(&mut self, ui: &mut Ui) {
+        let p = &mut self.panel;
+        let needs_gesture = p.placement == Placement::Popup
+            && p.double_tap != Pencil::Popup
+            && p.squeeze != Pencil::Popup;
+        let touch_off = p
+            .active()
+            .is_some_and(|l| l.touch_mode == Some(TouchMode::Off));
+        let mut gestures = options([
+            (Gesture::Two, en("Two-finger tap")),
+            (Gesture::Three, en("Three-finger tap")),
+        ]);
+        if !touch_off {
+            gestures.push((Gesture::LongPress, tr("Long press").into()));
+        }
+        if !needs_gesture {
+            gestures.insert(0, (Gesture::Off, tr("Off").into()));
+        }
+        if !gestures.iter().any(|(g, _)| *g == p.gesture) {
+            p.gesture = if needs_gesture {
+                Gesture::Three
+            } else {
+                Gesture::Off
+            };
+        }
+        choice(ui, "Pop-up gesture", &mut p.gesture, gestures);
+    }
+
+    fn layouts(&mut self, ui: &mut Ui, mut commands: Option<&mut Vec<Command>>) {
+        let p = &mut self.panel;
+        let mut enabled = p.placement != Placement::Off;
+        switch(ui, "Show buttons", &mut enabled);
+        if enabled && p.layouts.is_empty() {
+            p.layouts = Layout::examples(tr);
+            p.selected = 0;
+        }
+        let mut placement = if enabled && p.placement != Placement::Off {
+            p.placement
+        } else if p.last_placement == Placement::Off {
+            Placement::Left
+        } else {
+            p.last_placement
+        };
+        if !enabled && p.placement != Placement::Off {
+            placement = p.placement;
+            p.last_placement = placement;
+        }
+        let old = placement;
+        choice(
             ui,
-            "Shortcut buttons",
-            &mut panel.placement,
+            "Panel",
+            &mut placement,
             options([
-                (Placement::Off, en("Off")),
-                (Placement::Left, en("Left")),
-                (Placement::Right, en("Right")),
+                (Placement::Left, en("Pinned on the left")),
+                (Placement::Right, en("Pinned on the right")),
                 (Placement::Popup, en("Pop-up")),
             ]),
         );
-        if was != panel.placement
-            && panel.placement == Placement::Popup
-            && panel.gesture == Gesture::Off
-            && panel.double_tap != Pencil::Popup
-            && panel.squeeze != Pencil::Popup
-        {
-            panel.gesture = Gesture::Three;
+        if old != placement {
+            p.last_placement = placement;
         }
-        if panel.placement != Placement::Off {
-            choose(
-                ui,
-                "Pop-up",
-                &mut panel.gesture,
-                options([
-                    (Gesture::Off, en("Off")),
-                    (Gesture::Two, en("Two-finger tap")),
-                    (Gesture::Three, en("Three-finger tap")),
-                    (Gesture::LongPress, en("Long press")),
-                ]),
-            );
-            if panel.placement == Placement::Popup
-                && panel.gesture == Gesture::Off
-                && panel.double_tap != Pencil::Popup
-                && panel.squeeze != Pencil::Popup
-            {
-                note(
-                    ui,
-                    "Choose a gesture or use Apple Pencil to open the pop-up.",
-                );
+        p.placement = if enabled { placement } else { Placement::Off };
+        self.gesture(ui);
+        let mut close = !self.panel.stay_open;
+        switch(ui, "Close after one press", &mut close);
+        self.panel.stay_open = !close;
+        section(ui, "Layouts");
+        let p = &mut self.panel;
+        let room = p.layouts.len() < MAX_LAYOUTS;
+        let mut picked = None;
+        for (i, l) in p.layouts.iter().enumerate() {
+            let count = l.buttons.len() + l.gamepad.len();
+            let mut description = if count == 1 {
+                tr("1 button").into()
+            } else {
+                trf("{} buttons", &[&count])
+            };
+            if let Some(mode) = l.touch_mode {
+                let name = if mode == TouchMode::Off {
+                    tr("Touch off")
+                } else {
+                    tr(super::ios::touch_mode_name(mode))
+                };
+                description.push_str(&format!(" · {name}"));
             }
-            closes(ui, &mut panel.stay_open);
-        }
-        row(ui, "Apple Pencil", "", |ui| {
-            let r = quiet_button(ui, "Edit");
+            let (r, more) = line(
+                ui,
+                &l.name,
+                &description,
+                Some(Icon::Keyboard),
+                End::Menu(i == p.selected),
+            );
             if r.clicked() {
-                self.page = Page::Pencil;
+                p.selected = i;
+                self.deleting = None;
             }
-            r
-        });
-        section(ui, "Shortcut layouts");
-        if !panel.layouts.is_empty() {
-            choose(
-                ui,
-                "Active layout",
-                &mut panel.selected,
-                panel
-                    .layouts
-                    .iter()
-                    .enumerate()
-                    .map(|(i, l)| (i, l.name.clone()))
-                    .collect(),
-            );
+            let mut items = vec![en("Edit")];
+            if room {
+                items.push(en("Duplicate"));
+            }
+            if commands.is_some() {
+                items.push(en("Export"));
+            }
+            items.push(en("Delete"));
+            let labels = items
+                .iter()
+                .map(|name| tr(name).to_owned())
+                .collect::<Vec<_>>();
+            if let Some(index) =
+                page::menu(ui, &more.unwrap(), &labels, None, Some(labels.len() - 1))
+            {
+                picked = Some((i, items[index]));
+            }
         }
-        let mut open = None;
-        for (i, l) in panel.layouts.iter().enumerate() {
-            ui.push_id(i, |ui| {
-                row(
-                    ui,
-                    &l.name,
-                    l.touch_mode.map_or("", super::ios::touch_mode_name),
-                    |ui| {
-                        let pick = if panel.selected == i {
-                            primary_button(ui, "Edit")
-                        } else {
-                            quiet_button(ui, "Edit")
-                        };
-                        if pick.clicked() {
-                            open = Some(i);
-                        }
-                        pick
-                    },
-                );
-            });
-        }
-        if let Some(index) = open {
-            self.editing = index;
-            self.page = Page::Layout;
-        }
-        ui.add_space(8.);
-        let room = panel.layouts.len() < MAX_LAYOUTS;
-        ui.horizontal_wrapped(|ui| {
-            if room && quiet_button(ui, "New layout").clicked() {
-                let name = panel.available_name(tr("New layout"));
-                if panel.add(Layout {
-                    name,
-                    touch_mode: None,
-                    buttons: vec![],
-                    gamepad: vec![],
-                }) {
-                    self.editing = panel.selected;
+        if let Some((i, action)) = picked {
+            self.deleting = None;
+            match action {
+                "Edit" => {
+                    self.editing = i;
                     self.page = Page::Layout;
                 }
-            }
-            if room
-                && quiet_button(ui, "Duplicate").clicked()
-                && let Some(l) = panel.active()
-            {
-                panel.duplicate(panel.available_name(&l.name));
-            }
-            #[cfg(target_os = "ios")]
-            if let Some(commands) = _commands {
-                if room && self.pending.is_none() && quiet_button(ui, "Import").clicked() {
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    self.pending = Some(rx);
-                    commands.push(Command::ImportShortcutLayout(tx));
+                "Duplicate" => {
+                    let mut layout = p.layouts[i].clone();
+                    layout.name = p.available_name(&layout.name);
+                    p.add(layout);
                 }
-                if quiet_button(ui, "Export").clicked() {
-                    if let Some(data) = panel.active().and_then(Layout::encode) {
-                        commands.push(Command::ExportShortcutLayout(data));
-                    } else {
-                        self.problem = Some(en("Could not export shortcuts"));
+                "Delete" => self.deleting = Some(i),
+                "Export" =>
+                {
+                    #[cfg(target_os = "ios")]
+                    if let Some(commands) = commands.as_deref_mut() {
+                        if let Some(data) = p.layouts[i].encode() {
+                            commands.push(Command::ExportShortcutLayout(data));
+                        } else {
+                            self.problem = Some(en("Could not export shortcuts"));
+                        }
                     }
                 }
+                _ => unreachable!(),
             }
-        });
+        }
+        if let Some(i) = self.deleting {
+            ui.add_space(8.);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(&p.layouts[i].name);
+                if danger_button(ui, "Delete").clicked() {
+                    p.layouts.remove(i);
+                    p.selected = if p.selected > i {
+                        p.selected - 1
+                    } else {
+                        p.selected.min(p.layouts.len().saturating_sub(1))
+                    };
+                    if p.layouts.is_empty() {
+                        p.placement = Placement::Off;
+                    }
+                    self.deleting = None;
+                }
+                if quiet_button(ui, "Back").clicked() {
+                    self.deleting = None;
+                }
+            });
+            ui.add_space(8.);
+        }
+        if room
+            && line(ui, tr("New layout"), "", Some(Icon::Plus), End::Arrow)
+                .0
+                .clicked()
+            && p.add(Layout {
+                name: p.available_name(tr("New layout")),
+                touch_mode: None,
+                buttons: vec![],
+                gamepad: vec![],
+            })
+        {
+            self.editing = p.selected;
+            self.page = Page::Layout;
+        }
+        if room
+            && let Some(_commands) = commands.as_mut()
+            && line(
+                ui,
+                tr("Import layout"),
+                "",
+                Some(Icon::Download),
+                End::Arrow,
+            )
+            .0
+            .clicked()
+        {
+            #[cfg(target_os = "ios")]
+            if self.pending.is_none() {
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.pending = Some(rx);
+                _commands.push(Command::ImportShortcutLayout(tx));
+            }
+        }
+        if commands.is_some() {
+            note(ui, "Open a layout’s menu to edit, duplicate or export it.");
+        } else if line(ui, "Apple Pencil", "", Some(Icon::Pencil), End::Arrow)
+            .0
+            .clicked()
+        {
+            self.page = Page::Pencil;
+        }
     }
 
     #[cfg(target_os = "ios")]
@@ -422,46 +489,28 @@ impl Editor {
         ] {
             modes.push((Some(mode), tr(super::ios::touch_mode_name(mode)).into()));
         }
-        choose(ui, "Touch mode", &mut l.touch_mode, modes);
+        choice(ui, "Touch mode", &mut l.touch_mode, modes);
         section(ui, "Buttons");
+
         let mut edit = None;
         for (index, b) in l.buttons.iter().enumerate() {
-            ui.push_id(&b.id, |ui| {
-                row(ui, &b.name, &caption(&b.binding), |ui| {
-                    let r = quiet_button(ui, "Edit");
-                    if r.clicked() {
-                        edit = Some(index);
-                    }
-                    r
-                });
-            });
-        }
-        ui.add_space(8.);
-        let mut remove = false;
-        ui.horizontal_wrapped(|ui| {
-            if let Some(b) = l.new_button(tr("New"))
-                && quiet_button(ui, "Add button").clicked()
+            if line(ui, &b.name, &caption(&b.binding), None, End::Value)
+                .0
+                .clicked()
             {
-                edit = Some(l.buttons.len());
-                l.buttons.push(b);
+                edit = Some(index);
             }
-            remove = danger_button(ui, "Delete").clicked();
-        });
-        if let Some(index) = edit {
-            self.button(index);
         }
-        if remove {
-            self.panel.layouts.remove(i);
-            let selected = self.panel.selected;
-            self.panel.selected = if selected > i {
-                selected - 1
-            } else {
-                selected.min(self.panel.layouts.len().saturating_sub(1))
-            };
-            if self.panel.layouts.is_empty() {
-                self.panel.placement = Placement::Off;
-            }
-            self.page = Page::Layouts;
+        if let Some(b) = l.new_button(tr("New"))
+            && line(ui, tr("Add button"), "", Some(Icon::Plus), End::Arrow)
+                .0
+                .clicked()
+        {
+            edit = Some(l.buttons.len());
+            l.buttons.push(b);
+        }
+        if let Some(i) = edit {
+            self.button(i);
         }
     }
 
@@ -471,7 +520,7 @@ impl Editor {
             (en("Squeeze"), &mut self.panel.squeeze),
         ] {
             let mut choices = options([
-                (Pencil::RightClick, en("Right-click")),
+                (Pencil::RightClick, en("Right click")),
                 (Pencil::Popup, en("Open shortcuts")),
                 (Pencil::PencilOnly, en("Only the Pencil draws")),
                 (Pencil::Off, en("Off")),
@@ -487,15 +536,40 @@ impl Editor {
                 choices.push((Pencil::Shortcut(s.clone()), s.name.clone()));
             }
             let was_popup = *action == Pencil::Popup;
-            choose(ui, name, action, choices);
+            choice(ui, name, action, choices);
             if !was_popup && *action == Pencil::Popup && self.panel.placement == Placement::Off {
                 self.panel.placement = Placement::Popup;
             }
         }
+
         note(
             ui,
-            "With finger input off, fingers can still press buttons and tap together to open shortcuts. Long press needs finger input on.",
+            "Choose an action for each gesture enabled in your iPad settings. Squeeze requires Apple Pencil Pro.",
         );
+        section(ui, "Shortcuts");
+        let mut at_pencil = !self.panel.center_popup;
+        switch(ui, "Open at the Pencil", &mut at_pencil);
+        self.panel.center_popup = !at_pencil;
+        let layouts = self
+            .panel
+            .layouts
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (i, l.name.clone()))
+            .collect();
+        choice(ui, "Layout", &mut self.panel.selected, layouts);
+        self.gesture(ui);
+        note(
+            ui,
+            "With Only the Pencil draws on, fingers work the buttons.",
+        );
+        if self.panel.gesture == Gesture::Three {
+            note(ui, "Tap with three fingers together, away from the Pencil.");
+        }
+        if self.panel.gesture == Gesture::Two {
+            note(ui, "Tap with two fingers together, away from the Pencil.");
+        }
+        note(ui, "Long press is off in this mode.");
     }
 }
 
@@ -508,169 +582,6 @@ fn caption(binding: &Binding) -> String {
         Binding::Scroll(_) => tr("Scroll down").into(),
         Binding::Group { .. } => tr("Group").into(),
     }
-}
-
-impl Editor {
-    fn edit(&mut self, ui: &mut Ui, index: usize, saved: &[Shortcut]) {
-        let Some(l) = self.panel.layouts.get_mut(self.editing) else {
-            return;
-        };
-        let mut groups = vec![(String::new(), tr("None").into())];
-        groups.extend(
-            l.buttons
-                .iter()
-                .filter(|b| matches!(b.binding, Binding::Group { .. }))
-                .map(|b| (b.id.clone(), b.name.clone())),
-        );
-        let Some(b) = l.buttons.get_mut(index) else {
-            self.page = Page::Layout;
-            return;
-        };
-        field(ui, "Label", &mut b.name);
-        let mut icons = vec![("".to_owned(), tr("None").into())];
-        for (icon, name) in [
-            ("undo", en("Undo")),
-            ("redo", en("Redo")),
-            ("brush", en("Brush")),
-            ("eraser", en("Eraser")),
-            ("hand", en("Pan")),
-            ("dropper", en("Pick color")),
-            ("line", en("Straight line")),
-            ("keyboard", en("Keyboard")),
-            ("mouse", en("Mouse")),
-            ("group", en("Group")),
-        ] {
-            icons.push((icon.to_owned(), tr(name).to_owned()));
-        }
-        choose(ui, "Icon", &mut b.icon, icons);
-        let mut choices = vec![(
-            Binding::Keys(vec!["SPACE".into()]),
-            tr("Key combination").into(),
-        )];
-        if let Binding::Keys(_) = b.binding {
-            choices[0].0 = b.binding.clone();
-        }
-        for n in 1..=5 {
-            let binding = Binding::Mouse(n);
-            choices.push((binding.clone(), caption(&binding)));
-        }
-        choices.extend([
-            (Binding::Scroll(1), tr("Scroll up").into()),
-            (Binding::Scroll(-1), tr("Scroll down").into()),
-        ]);
-        let close = matches!(
-            b.binding,
-            Binding::Group {
-                close_after_press: true
-            }
-        );
-        choices.push((
-            Binding::Group {
-                close_after_press: close,
-            },
-            tr("Group").into(),
-        ));
-        choices.extend(
-            saved
-                .iter()
-                .map(|s| (Binding::Saved(s.clone()), s.name.clone())),
-        );
-        if let Binding::Saved(s) = &b.binding
-            && !saved.contains(s)
-        {
-            choices.push((b.binding.clone(), s.name.clone()));
-        }
-        let was_keys = matches!(b.binding, Binding::Keys(_));
-        choose(ui, "Shortcuts", &mut b.binding, choices);
-        if let Binding::Keys(keys) = &mut b.binding {
-            if !was_keys {
-                self.keys = keys::chord(keys);
-            }
-            if field(ui, "Keys", &mut self.keys).changed() {
-                *keys = keys::parse(&self.keys);
-            }
-            note(
-                ui,
-                &trf(
-                    "Enter a key or join keys with +, for example {}.",
-                    &[&keys::chord(&["CTRL".into(), "SHIFT".into(), "Z".into()])],
-                ),
-            );
-        }
-        if let Binding::Group { close_after_press } = &mut b.binding {
-            b.group.clear();
-            row(ui, "Close after one press", "", |ui| {
-                toggle(ui, close_after_press)
-            });
-        } else {
-            if groups.len() > 1 {
-                choose(ui, "Group", &mut b.group, groups);
-            }
-            choose(
-                ui,
-                "When pressed",
-                &mut b.press,
-                options([
-                    (Press::Tap, en("Tap")),
-                    (Press::Repeat, en("Repeat")),
-                    (Press::Hold, keys::hold_label()),
-                    (Press::Toggle, en("Toggle")),
-                ]),
-            );
-        }
-        let mut size = if b.width >= 0.15 {
-            2
-        } else if b.height < 0.05 {
-            0
-        } else {
-            1
-        };
-        let before = size;
-        choose(
-            ui,
-            "Size",
-            &mut size,
-            options([(0, en("Small")), (1, en("Standard")), (2, en("Large"))]),
-        );
-        if before != size {
-            (b.width, b.height) = [(0.08, 0.045), (0.10, 0.055), (0.19, 0.07)][size];
-            b.x = b.x.min(1. - b.width);
-            b.y = b.y.min(1. - b.height);
-        }
-        row(ui, "Opacity", "", |ui| {
-            ui.add(egui::Slider::new(&mut b.opacity, 10..=100).suffix("%"))
-        });
-        ui.add_space(8.);
-        let identifier = b.id.clone();
-        let was_group = groups_id(&l.buttons, index);
-        ui.horizontal_wrapped(|ui| {
-            for (name, step) in [(en("Move up"), -1), (en("Move down"), 1)] {
-                if quiet_button(ui, name).clicked() {
-                    l.move_button(index, step);
-                    if let Some(i) = l.buttons.iter().position(|b| b.id == identifier) {
-                        self.page = Page::Button(i);
-                    }
-                }
-            }
-            if danger_button(ui, "Delete").clicked() {
-                l.remove_button(index);
-                self.page = Page::Layout;
-            }
-        });
-        if let Some(id) = was_group {
-            for b in &mut l.buttons {
-                if b.group == id {
-                    b.group.clear();
-                }
-            }
-        }
-    }
-}
-
-fn groups_id(buttons: &[Button], index: usize) -> Option<String> {
-    let b = &buttons[index];
-    (!matches!(b.binding, Binding::Group { .. }) && buttons.iter().any(|child| child.group == b.id))
-        .then(|| b.id.clone())
 }
 
 #[cfg(test)]
