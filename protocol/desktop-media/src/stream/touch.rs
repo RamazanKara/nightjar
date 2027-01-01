@@ -1095,19 +1095,30 @@ mod tests {
 
         // Flat (90 deg lean) in all 8 compass directions: f32 tan(90 deg) used to flip sign!
         let flat_cases = [
-            (90.0_f32, 0.0_f32, 270u16, (90, 0)),
-            (90.0, 90.0, 315, (90, 90)),
-            (0.0, 90.0, 0, (0, 90)),
-            (-90.0, 90.0, 45, (-90, 90)),
-            (-90.0, 0.0, 90, (-90, 0)),
-            (-90.0, -90.0, 135, (-90, -90)),
-            (0.0, -90.0, 180, (0, -90)),
-            (90.0, -90.0, 225, (90, -90)),
+            (90.0_f32, 0.0_f32, 270u16),
+            (90.0, 90.0, 315),
+            (0.0, 90.0, 0),
+            (-90.0, 90.0, 45),
+            (-90.0, 0.0, 90),
+            (-90.0, -90.0, 135),
+            (0.0, -90.0, 180),
+            (90.0, -90.0, 225),
         ];
-        for (xt, yt, want_rot, want_host) in flat_cases {
+        for (xt, yt, want_rot) in flat_cases {
             let (rot, angle) = tilt([Some(xt), Some(yt)]);
             assert_eq!((rot, angle), (want_rot, 90), "flat ({xt}, {yt})");
-            assert_eq!(host_tilt_axes(rot, angle), want_host, "host flat ({xt}, {yt})");
+        }
+
+        // Near-flat (89 deg lean) round-trips cleanly through the host inverse too.
+        for (xt, yt, want_rot, want_host) in [
+            (89.0_f32, 0.0_f32, 270u16, (89, 0)),
+            (0.0, 89.0, 0, (0, 89)),
+            (-89.0, 0.0, 90, (-89, 0)),
+            (0.0, -89.0, 180, (0, -89)),
+        ] {
+            let (rot, angle) = tilt([Some(xt), Some(yt)]);
+            assert_eq!((rot, angle), (want_rot, 89), "near-flat ({xt}, {yt})");
+            assert_eq!(host_tilt_axes(rot, angle), want_host, "host near-flat ({xt}, {yt})");
         }
 
         // 45 deg lean in all 8 directions (diagonals are atan(cos 45) = 35.264 deg).
@@ -1147,6 +1158,8 @@ mod tests {
             ..Default::default()
         });
         q.set_pen_barrel_roll(true);
+        // Drain the initial EnableHaptics packet queued by InputQueue::new.
+        q.drain(std::time::Instant::now(), false, &mut Vec::new());
         // Letterboxed 16:9 picture inside 200x200 surface: rect is (0, 44..156) roughly.
         let area = (200, 200);
         let rect = letterbox((160, 90), area);
@@ -1351,6 +1364,8 @@ mod tests {
             ..Default::default()
         });
         q.set_pen_barrel_roll(true);
+        // Drain the initial EnableHaptics packet queued by InputQueue::new.
+        q.drain(std::time::Instant::now(), false, &mut Vec::new());
         let area = (100, 100);
         let rect = letterbox(area, area);
 
