@@ -22,7 +22,7 @@ import java.util.List;
  */
 public final class HomeStrip extends LinearLayout {
     /** What a word and a sign have around them: with it they start and end where the page does. */
-    static final int WORD_PAD_DP = 12, ICON_PAD_DP = 13;
+    static final int WORD_PAD_DP = 12, ICON_PAD_DP = 16;
 
     /** Chosen until the app ends, as on the desktop: also on the page a fold or a turn brings. */
     private static boolean favourites;

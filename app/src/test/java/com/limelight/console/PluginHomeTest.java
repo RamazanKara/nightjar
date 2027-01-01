@@ -75,7 +75,12 @@ public class PluginHomeTest extends PluginHomeCase {
                 View button = home.findViewById(R.id.console_view);
                 assertTrue(look + " " + size, button.isShown());
                 int margin = com.limelight.ui.PageMetrics.of(home).marginPx();
-                assertEquals(look + " " + size, root(home).getWidth() - margin, bounds(home, button).right - button.getPaddingEnd(), 1);
+                Rect target = bounds(home, button);
+                // A bare slider ends at its ink. The other looks have a visible field.
+                int end = button.getParent() instanceof HomeStrip
+                        ? target.centerX() + com.limelight.ui.PageMetrics.of(home).px(8)
+                        : target.right - button.getPaddingEnd();
+                assertEquals(look + " " + size, root(home).getWidth() - margin, end, 1);
             }
         }
     }
@@ -795,4 +800,138 @@ public class PluginHomeTest extends PluginHomeCase {
         });
     }
 
+
+    @Test public void showcaseKeepsViewWhenOnlyAHiddenSessionRemains() throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w1280dp-h800dp-land")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            rig.seedTower();
+            HomeModel before = rig.towerModel();
+            for (HomeModel.GameCard card : before.library) rig.repository.setHidden(before.copiesOf(card), true);
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.session("streaming", "other_device",
+                    "{\"install_id\":\"t-portal\",\"app_id\":11,\"title\":\"Portal\"}", "[]")));
+            HomeModel hidden = rig.towerModel();
+            assertTrue(hidden.library.isEmpty());
+            shelves.submit(hidden);
+            lay(home);
+            assertEquals("Portal", named(firstCard(home)));
+            assertNotNull(shelves.shownStrip());
+            assertTrue(shelves.shownStrip().findViewById(R.id.console_view).isShown());
+        } finally {
+            rig.close();
+        }
+    }
+
+    @Test public void showcaseRefreshesTheTvStageWhilePlayKeepsFocus() throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+            HomeShellTest.Home home = controller.get();
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+            com.limelight.nvstream.http.ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            HostFeed feed = ReflectionHelpers.getField(home, "feed");
+            feed.update(pc);
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            HomeAmbience ambience = ReflectionHelpers.getField(home, "ambience");
+            // Finish opening the fixture's fourteen games before choosing one for the TV stage.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(240));
+            TextView play = null;
+            for (boolean live : new boolean[]{false, true, false}) {
+                pc.runningGameId = live ? 11 : 0;
+                rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library(live ? "live" : "idle",
+                        NativeApiFixtures.game("t-portal", 11, "Portal", null, live))));
+                rig.transport.reply("tower", "session", NativeApiFixtures.ok(live ? NativeApiFixtures.session("streaming", "you",
+                        "{\"install_id\":\"t-portal\",\"app_id\":11,\"title\":\"Portal\"}", "[]") : NativeApiFixtures.IDLE));
+                snapshot = rig.repository.refresh(java.util.Collections.singletonList(pc));
+                model = HomeModel.of(snapshot, java.util.Collections.singleton("tower"));
+                show(home);
+                // Only the initial choice selects a card. Stream return and quit must update
+                // the same button on the next frame without another focus event.
+                if (play == null) ambience.refresh(shelves.itemAt(shelves.firstCard()));
+                ambience.doFrame(0);
+                lay(home);
+                if (play == null) {
+                    play = stage(home).findViewById(R.id.hero_play);
+                    assertTrue(play.requestFocus());
+                    ReflectionHelpers.setField(home, "atStart", false);
+                    ReflectionHelpers.setField(home, "focusPending", false);
+                }
+                assertTrue(play.hasFocus());
+                assertEquals("Portal", title(home));
+                assertEquals(home.getString(live ? R.string.applist_menu_resume : R.string.library_play), play.getText().toString());
+            }
+        } finally {
+            rig.close();
+        }
+    }
+
+    @Test public void showcaseReadsTheFactBeforePlayAndNamesTheLibraryButton() throws Exception {
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+            GameStage stage = (GameStage) stage(controller.get());
+            View fact = ReflectionHelpers.getField(stage.plugin, "fact");
+            assertTrue(stage.indexOfChild(stage.findViewById(R.id.stage_words)) < stage.indexOfChild(fact));
+            assertTrue(stage.indexOfChild(fact) < stage.indexOfChild(stage.findViewById(R.id.stage_actions)));
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(controller.get(), "shelves");
+            View library = shelves.shownStrip().findViewById(R.id.home_everything);
+            assertEquals(controller.get().getString(R.string.library_open), library.getContentDescription());
+        }
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test public void showcaseFitsTheWordsAtDoubleSizeAndReachesBothEndCovers() throws Exception {
+        RuntimeEnvironment.setFontScale(2f);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w320dp-h676dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            ConsoleHomeAdapter shelves = ReflectionHelpers.getField(home, "shelves");
+            HomeStrip strip = shelves.shownStrip();
+            float dp = home.getResources().getDisplayMetrics().density;
+            for (int id : new int[]{R.id.home_all, R.id.home_favourites}) {
+                TextView word = strip.findViewById(id);
+                word.setVisibility(View.VISIBLE);
+                lay(home);
+                assertTrue(word.getHeight() >= Math.round(48 * dp));
+                assertEquals(0, word.getLayout().getEllipsisCount(0));
+                assertTrue(word.getTotalPaddingTop() + word.getLayout().getLineBottom(0) + Math.round(4 * dp) <= word.getHeight());
+            }
+            View tune = strip.findViewById(R.id.console_view);
+            assertEquals(root(home).getWidth() - com.limelight.ui.PageMetrics.of(home).marginPx(),
+                    bounds(home, tune).centerX() + Math.round(8 * dp), 1);
+            RecyclerView cards = list(home).findViewById(R.id.shelf_cards);
+            int last = cards.getAdapter().getItemCount() - 1;
+            assertTrue(last > 2);
+            for (int end : new int[]{last, 0}) {
+                cards.scrollToPosition(end);
+                lay(home);
+                View card = cards.getLayoutManager().findViewByPosition(end);
+                assertNotNull(card);
+                assertTrue(card.getLeft() >= 0 && card.getRight() <= cards.getWidth());
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
+    @Test public void showcaseFoldScrollsImmediatelyUnderReducedMotion() {
+        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        String key = com.limelight.ui.Motion.REDUCE_MOTION;
+        String old = prefs.getString(key, null);
+        try {
+            prefs.edit().putString(key, com.limelight.ui.Motion.REDUCE).commit();
+            ConsoleHomeAdapter.FoldGrid grid = new ConsoleHomeAdapter.FoldGrid(context, 2, () -> false);
+            class Row extends RecyclerView {
+                boolean moved;
+                Row(android.content.Context ctx) { super(ctx); }
+                @Override public void scrollBy(int x, int y) { moved = true; }
+            }
+            Row row = new Row(context);
+            row.layout(0, 0, 300, 200);
+            row.setLayoutManager(grid);
+            View card = new View(context);
+            card.layout(300, 0, 400, 100);
+            grid.requestChildRectangleOnScreen(row, card, new Rect(0, 0, 100, 100), false, false);
+            assertTrue(row.moved);
+        } finally {
+            prefs.edit().putString(key, old).commit();
+        }
+    }
 }

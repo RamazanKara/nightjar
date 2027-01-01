@@ -30,7 +30,7 @@ import com.limelight.R;
  */
 public final class ShellFrame extends GlassHost {
     private static final int TOP_NONE = 0, TOP_PICKER = 1;
-    private static final int PHONE_TOP_LEAST_DP = 8;
+    static final int PHONE_TOP_LEAST_DP = 8;
     /** The canvas behind the bars ends in a fade this long. */
     private static final int FADE_DP = 16;
     private final boolean overStage, splits;

@@ -33,6 +33,9 @@
     </style>
     <!-- One of a few words in a row, the chosen one over a line. -->
     <style name="Widget.Nightjar.ChoiceWord" parent="Widget.Nightjar.Glass.Link">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:minWidth">@dimen/touch_target</item>
         <item name="android:paddingStart">12dp</item>
         <item name="android:paddingLeft">12dp</item>

@@ -798,6 +798,13 @@ final class HomeFocusManager {
         String shelf = at == null ? null : shelves.rowKey(at.row);
         shelves.submit(model);
         if (key == null) {
+            // The TV stage lives outside the list. Play can keep focus across a stream or a quit,
+            // so no card will bind the host's new status to the stage.
+            if (host.isTelevision() && oneRow() && host.ambience() != null) {
+                ConsoleHomeAdapter.Cursor named = shelves.namedCard(host.ambience().current());
+                if (named != null) host.ambience().refresh(shelves.itemAt(named));
+                else host.ambience().clear();
+            }
             return;
         }
         // A card that left (an unstarred favourite) hands focus to its neighbour instead of dropping it.

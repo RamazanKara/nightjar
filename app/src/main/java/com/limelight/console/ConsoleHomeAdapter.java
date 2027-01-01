@@ -352,7 +352,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     private void bindStageStrip() {
         if (stageStrip == null) return;
-        boolean here = oneRow() && strip != null && strip.line == 0 && model != null && !model.library.isEmpty();
+        boolean here = oneRow() && strip != null && strip.line == 0 && env.bare;
         if (here) bind(stageStrip);
         stageStrip.show(here);
     }
@@ -890,6 +890,22 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         scrolled.put(holder.key, new int[]{first, view.getLeft() - margin - holder.cards.getPaddingLeft()});
     }
 
+    /** Multiple rows under a fold use the same motion preference as a single shelf. */
+    static final class FoldGrid extends androidx.recyclerview.widget.GridLayoutManager {
+        private final java.util.function.BooleanSupplier fast;
+
+        FoldGrid(android.content.Context context, int lines, java.util.function.BooleanSupplier fast) {
+            super(context, lines, LinearLayoutManager.HORIZONTAL, false);
+            this.fast = fast;
+        }
+
+        @Override public boolean requestChildRectangleOnScreen(RecyclerView parent, View child, android.graphics.Rect rect,
+                                                               boolean immediate, boolean focusedChildVisible) {
+            return super.requestChildRectangleOnScreen(parent, child, rect,
+                    immediate || fast.getAsBoolean() || Motion.reduced(parent.getContext()), focusedChildVisible);
+        }
+    }
+
     final class ShelfHolder extends RecyclerView.ViewHolder {
         /** The stage; every other view of the holder is null then. */
         final HomeStage stage;
@@ -935,7 +951,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             title.setLabelFor(R.id.shelf_cards);
             adapter = new ShelfAdapter(env);
             layout = oneRow && ConsoleHomeAdapter.this.strip != null && ConsoleHomeAdapter.this.strip.lines > 1
-                    ? new androidx.recyclerview.widget.GridLayoutManager(row.getContext(), ConsoleHomeAdapter.this.strip.lines, LinearLayoutManager.HORIZONTAL, false)
+                    ? new FoldGrid(row.getContext(), ConsoleHomeAdapter.this.strip.lines, ConsoleHomeAdapter.this::isFastTravel)
                     : new ShelfLayoutManager(row.getContext(), LinearLayoutManager.HORIZONTAL, () -> isFastTravel() || Motion.reduced(row.getContext()));
             layout.setRecycleChildrenOnDetach(true);
             layout.setItemPrefetchEnabled(true);

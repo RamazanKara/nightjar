@@ -11,6 +11,11 @@ import com.google.android.material.color.MaterialColors;
 public final class ChoiceWord extends GlassButton {
     public ChoiceWord(Context context, AttributeSet attrs) {
         super(context, attrs);
+        // Keep the requested size whenever it fits between the other word and the two icons.
+        int max = Math.round(getTextSize());
+        int min = Math.round(10 * getResources().getDisplayMetrics().density);
+        if (min < max) androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, min, max, 1, android.util.TypedValue.COMPLEX_UNIT_PX);
         ink();
     }
 

@@ -57,7 +57,7 @@ public final class ShellTopBar extends ViewGroup {
     }
 
     /** What of a control without a field stands past its sign or its word: with it the sign ends where the page does. */
-    static final int PICKER_PAD_DP = 12, ICON_PAD_DP = 13;
+    static final int PICKER_PAD_DP = 12, ICON_PAD_DP = 16;
 
     /** There the arrow behind the PC's name is small and close to it. Its glyph has this much air at each side. */
     private static final int ARROW_DP = 15, ARROW_GAP_DP = 4, ARROW_AIR_DP = 3;

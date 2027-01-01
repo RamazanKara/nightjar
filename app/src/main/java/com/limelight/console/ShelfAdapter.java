@@ -424,7 +424,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             } else if (env.covers != null) {
                 NvApp app = CoverLoaders.appOf(card.title, card.appId, card.source);
                 ComputerDetails pc = env.hosts.apply(card.hostUuid);
-                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText);
+                env.covers.bind(env.covers.coverHost(pc, app, card.source), app, image, imageText,
+                        env.bare ? itemView.getLayoutParams().width : 0);
                 // A small square shows the cover whole, with the name that is printed on it.
                 if (banner && !env.bare) tile = BannerTile.bind(env.covers.heroArt(), pc, app, card.source,
                         image, imageText, itemView.getLayoutParams().width, frame.getLayoutParams().height);

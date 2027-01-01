@@ -142,7 +142,7 @@ final class PluginStage {
             factText.setEllipsize(android.text.TextUtils.TruncateAt.END);
             fact.addView(factText);
             fact.setVisibility(View.GONE);
-            stage.addView(fact);
+            stage.addView(fact, stage.indexOfChild(actions));
             ((LinearLayout.LayoutParams) title.getLayoutParams()).topMargin = 0;
             stage.art().fillPage();
         } else {

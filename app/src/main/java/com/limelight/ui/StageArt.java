@@ -389,17 +389,18 @@ public final class StageArt extends View {
         int[] colors = new int[EASE + 2];
         float[] stops = new float[colors.length];
         boolean contrast = words >= .94f;
-        colors[0] = veil(contrast ? .96f : .8f);
+        colors[0] = veil(edge);
+        float under = contrast ? .92f : day ? .80f : .76f;
         for (int i = 0; i <= EASE; i++) {
             float t = i / (float) EASE;
-            stops[i + 1] = (bar * .5f + (topReach - bar * .5f) * t) / topReach;
-            colors[i + 1] = veil((contrast ? .92f : .72f) * (1 - t * t * (3 - 2 * t)));
+            stops[i + 1] = (bar + fade * t) / topReach;
+            colors[i + 1] = veil(under * (1 - t * t * (3 - 2 * t)));
         }
         topScrim.setShader(new LinearGradient(0, 0, 0, topReach, colors, stops, Shader.TileMode.CLAMP));
     }
 
     private float barEnd() {
-        return topInset + metrics.px(phone ? 44 : 64);
+        return phone ? Math.max(topInset, metrics.px(ShellFrame.PHONE_TOP_LEAST_DP)) + metrics.px(PageMetrics.TOUCH) : topInset + metrics.px(64);
     }
 
     /** From a little over the name down to the games: white words stay readable on snow, and the artwork between them is as it is. */
@@ -408,7 +409,7 @@ public final class StageArt extends View {
         boolean contrast = words >= .94f;
         float bar = barEnd(), name = said[0], play = Math.max(said[0] + 1, said[1]), end = Math.max(play + 1, said[2]);
         float over = Math.max(0f, name - Math.max(metrics.px(56), Math.min(metrics.px(120), (name - bar) * .5f)));
-        float atName = contrast ? .94f : day ? .78f : .64f, atPlay = contrast ? .96f : day ? .90f : .86f;
+        float atName = contrast ? .94f : day ? .78f : .72f, atPlay = contrast ? .96f : day ? .90f : .86f;
         int[] colors = new int[2 * EASE + 4];
         float[] stops = new float[colors.length];
         int at = 0;
