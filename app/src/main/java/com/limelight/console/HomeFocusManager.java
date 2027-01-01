@@ -266,6 +266,14 @@ final class HomeFocusManager {
         return host.shelves() != null ? host.shelves().hasStageRow() : host.adapter() != null && host.adapter().hasStageRow();
     }
 
+    /** Whether focus currently sits inside the first-row stage while that row is still on screen. */
+    boolean stageRowFocused() {
+        RecyclerView list = host.list();
+        if (!hasStageRow() || list == null) return false;
+        View focused = list.getFocusedChild();
+        return focused != null && list.getChildAdapterPosition(focused) == 0 && focused.getBottom() > 0;
+    }
+
     /** A TV's list has this height: one shelf at a time fills it. */
     void setShelfHeight(int pixels) {
         RecyclerView list = host.list();
@@ -765,6 +773,7 @@ final class HomeFocusManager {
     /** True when the list has to be laid out again for it. */
     private boolean goTo(Place place) {
         if (place.play) {
+            if (hasStageRow()) host.list().scrollToPosition(0);
             if (!focusPlay()) host.setFocusPending(true);
             return false;
         }
@@ -807,11 +816,13 @@ final class HomeFocusManager {
             list.scrollToPosition(0);
             return;
         }
+        boolean stageFocused = stageRowFocused();
         ConsoleHomeAdapter.Cursor at = shelves.focusedCard(list);
         String key = shelves.keyAt(at);
         String shelf = at == null ? null : shelves.rowKey(at.row);
         shelves.submit(model);
         if (key == null) {
+            if (stageFocused && shelves.hasStageRow()) list.scrollToPosition(0);
             // The TV stage lives outside the list. Play can keep focus across a stream or a quit,
             // so no card will bind the host's new status to the stage.
             if (host.isTelevision() && oneRow() && host.ambience() != null) {
@@ -835,11 +846,13 @@ final class HomeFocusManager {
     private void submitGridKeepingFocus(HomeModel model) {
         RecyclerView list = host.list();
         ConsoleHomeListAdapter adapter = host.adapter();
+        boolean stageFocused = stageRowFocused();
         View focused = list.getFocusedChild();
         int at = focused == null ? -1 : list.getChildAdapterPosition(focused);
         String key = at < 0 ? null : adapter.keyAt(at);
         adapter.submit(model, host.view().group);
         if (key == null) {
+            if (adapter.hasStageRow() && (host.isAtStart() || stageFocused)) list.scrollToPosition(0);
             return;
         }
         final String focusKey = key;

@@ -452,7 +452,7 @@ final class HomeChrome {
         int room = card.getVisibility() != View.VISIBLE || card.getHeight() == 0 ? 0 : card.getHeight() + metrics.px(GAP_DP);
         if (room != cardRoom) {
             // A list at its start stays there: its first row moves down with the room instead of keeping its place.
-            boolean atStart = !list.canScrollVertically(-1);
+            boolean atStart = !list.canScrollVertically(-1) || page.stageRowFocused();
             cardRoom = room;
             list.invalidateItemDecorations();
             if (atStart) list.scrollToPosition(0);
