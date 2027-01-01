@@ -1,0 +1,172 @@
+//! Showcase's Your games: the last three played, the favourites and the other recent games in one row.
+use super::*;
+
+/// Twelve games with these played, the last one first, and these starred, on Showcase's Home.
+fn showcase(played: &[u32], starred: &[u32]) -> Frames {
+    let mut f = home_with_games(12);
+    (f.l.tv, f.l.apple_tv) = (true, true);
+    f.l.input_source = crate::input_source::InputSource::Remote;
+    f.l.recents = (played.iter().zip((1..=100).rev()))
+        .map(|(n, at)| crate::config::Recent {
+            host: "Desk".into(),
+            install_id: format!("install-{n}"),
+            app_id: 1000 + n,
+            title: format!("Game {n:02}"),
+            at,
+        })
+        .collect();
+    f.l.favourites = starred.iter().map(|n| star(*n)).collect();
+    f.l.select_plugin(
+        &f.ctx,
+        nightjar_policy::plugin::Event::Use {
+            choice: choice("showcase"),
+        },
+    );
+    f.l.toast = None;
+    f.settle();
+    f.settle();
+    f
+}
+
+fn star(n: u32) -> crate::config::Favourite {
+    crate::config::Favourite {
+        host: "Desk".into(),
+        install_id: format!("install-{n}"),
+        app_id: 1000 + n,
+        title: format!("Game {n:02}"),
+    }
+}
+
+fn toggle(f: &mut Frames, n: u32) {
+    crate::config::toggle_favourite(&mut f.l.favourites, star(n));
+    f.settle();
+    f.settle();
+}
+
+fn number(key: &str) -> u32 {
+    key.rsplit(':').next().unwrap().parse::<u32>().unwrap() - 1000
+}
+
+fn order(f: &Frames) -> Vec<u32> {
+    f.l.walk.yours.iter().map(|(key, _)| number(key)).collect()
+}
+
+fn focus(f: &mut Frames, n: u32) {
+    let id = f.hosts.list[0].id;
+    f.l.restore_key = Some(format!("recent:{id}:{}", 1000 + n));
+    f.settle();
+    assert_eq!(at(f), n);
+}
+
+/// The game with the focus, which something on the page really has.
+fn at(f: &Frames) -> u32 {
+    assert!(f.ctx.memory(|m| m.focused()).is_some());
+    number(f.l.focused_key.as_deref().unwrap())
+}
+
+#[test]
+fn plugin_your_games_are_the_last_three_then_favourites_then_the_rest() {
+    let f = showcase(&[5, 1, 7, 2, 9, 3], &[11, 3, 1, 10, 9]);
+    // 1 is a favourite among the last three. 9 was played after 3, and 11 and 10 never, in their own order.
+    assert_eq!(order(&f), [5, 1, 7, 9, 3, 11, 10, 2]);
+    assert!(
+        !f.drawn.iter().any(|text| text == "Favourites"),
+        "{:?}",
+        f.drawn
+    );
+}
+
+#[test]
+fn plugin_your_games_without_favourites_are_the_recent_ones() {
+    assert_eq!(order(&showcase(&[5, 1, 7, 2, 9], &[])), [5, 1, 7, 2, 9]);
+    assert_eq!(order(&showcase(&[], &[4, 2])), [4, 2]);
+    assert_eq!(order(&showcase(&[6, 2], &[4, 2])), [6, 2, 4]);
+}
+
+#[test]
+fn plugin_a_running_game_is_the_first_of_the_last_three() {
+    let mut f = showcase(&[5, 1, 7, 2], &[3, 2]);
+    let (app, pc) = (1002, &mut f.hosts.list[0]);
+    pc.info.as_mut().unwrap().current_game = app;
+    let library = Arc::make_mut(pc.native.library.as_mut().unwrap());
+    for game in &mut library.games {
+        game.running = game.app_id == app as u32;
+    }
+    f.settle();
+    f.settle();
+    assert_eq!(order(&f), [2, 5, 1, 3, 7]);
+    assert!(f.l.walk.yours[0].0.starts_with("continue:"));
+}
+
+/// The star is said, too, and only for a favourite.
+#[test]
+fn plugin_a_favourite_in_your_games_has_its_star() {
+    let mut f = showcase(&[5, 1, 7, 2], &[1]);
+    f.ctx.enable_accesskit();
+    f.settle();
+    let said = |words: &str| read_out(&f).iter().any(|(text, _)| text == words);
+    assert!(
+        said("Game 01, Favourite") && said("Game 05"),
+        "{:?}",
+        read_out(&f)
+    );
+    focus(&mut f, 1);
+    let star = f.press(Key::Delete);
+    assert!(
+        star.iter()
+            .any(|c| matches!(c, Command::ToggleFavourite(s) if s.app_id == 1001))
+    );
+    focus(&mut f, 5);
+    let none = f.press(Key::Delete);
+    assert!(
+        !none
+            .iter()
+            .any(|c| matches!(c, Command::ToggleFavourite(_)))
+    );
+}
+
+/// A star that comes or goes moves its card, and the focus goes with it.
+#[test]
+fn plugin_the_focus_stays_with_a_game_that_moves_in_your_games() {
+    let mut f = showcase(&[5, 1, 7, 2, 9, 3], &[11, 10]);
+    assert_eq!(order(&f), [5, 1, 7, 11, 10, 2, 9, 3]);
+    focus(&mut f, 3);
+    toggle(&mut f, 3);
+    assert_eq!(order(&f), [5, 1, 7, 3, 11, 10, 2, 9]);
+    assert_eq!(at(&f), 3);
+    toggle(&mut f, 3);
+    assert_eq!(order(&f), [5, 1, 7, 11, 10, 2, 9, 3]);
+    assert_eq!(at(&f), 3);
+    // One that was never played leaves the row: the next one has the focus, after the last of them the one before.
+    focus(&mut f, 11);
+    toggle(&mut f, 11);
+    assert_eq!(order(&f), [5, 1, 7, 10, 2, 9, 3]);
+    assert_eq!(at(&f), 10);
+    let mut f = showcase(&[5], &[4]);
+    focus(&mut f, 4);
+    toggle(&mut f, 4);
+    assert_eq!(order(&f), [5]);
+    assert_eq!(at(&f), 5);
+}
+
+/// Remove from favourites in a card's menu leaves the focus on its game, or on the next one.
+#[test]
+fn plugin_the_menu_takes_a_star_off_in_your_games() {
+    for (n, then) in [(1, 1), (11, 10)] {
+        let mut f = showcase(&[5, 1, 7], &[1, 11, 10]);
+        focus(&mut f, n);
+        f.press(Key::F2);
+        assert!(shows(&f, "Remove from favourites"), "{:?}", f.drawn);
+        f.press(Key::ArrowDown);
+        let sent = f.frame(tap_key(Key::Enter).to_vec());
+        let star = sent.into_iter().find_map(|command| match command {
+            Command::ToggleFavourite(star) => Some(star),
+            _ => None,
+        });
+        crate::config::toggle_favourite(&mut f.l.favourites, star.expect("its star"));
+        f.settle();
+        f.settle();
+        assert!(f.no_dialog());
+        assert_eq!(at(&f), then, "{:?}", f.l.walk.yours);
+    }
+}

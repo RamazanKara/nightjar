@@ -350,7 +350,8 @@ impl Launcher {
                                     }
                                 }
                                 // The Favourites card goes with its star: the focus goes back to
-                                // its neighbour instead, as Delete on the card does.
+                                // its neighbour instead, as Delete on the card does. Your games
+                                // moves the focus itself.
                                 if let (
                                     GameAction::Unstar,
                                     GameTarget::Library {
@@ -358,6 +359,10 @@ impl Launcher {
                                         favourite: true,
                                     },
                                 ) = (actions[n], game)
+                                    && self
+                                        .focused_key
+                                        .as_deref()
+                                        .is_some_and(|key| key.starts_with("favourite:"))
                                 {
                                     let starred =
                                         console::favourite_games(&sources, &self.favourites);

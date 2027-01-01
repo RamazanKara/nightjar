@@ -3,6 +3,7 @@
 use super::*;
 use crate::config::Theme;
 
+mod one_row;
 mod placing;
 mod trial_pages;
 mod walking;
@@ -793,7 +794,7 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
 
     // Enter each shelf from Resume, then take only Up to the bar. No
     // pointer, Tab key or programmatic focus changes along the route.
-    for shelf in ["continue:", "favourite:", ":game:"] {
+    for shelf in ["continue:", ":game:"] {
         let mut f = scene("tv", [960., 540.], false);
         demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
         f.l.select_plugin(

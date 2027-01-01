@@ -20,6 +20,9 @@ const CAPTION_LINE: f32 = t::TYPE_SUB_LINE;
 /// The dot of a running game, and the room between it and its word.
 const DOT: f32 = 7.0;
 const DOT_GAP: f32 = 6.0;
+/// The ground of a favourite's star, and how far it is from the picture's corner.
+const STAR_SIZE: f32 = 24.0;
+const STAR_INSET: f32 = 7.0;
 
 /// A cover's height at `width`: 2:3, the same whatever it shows, so nothing moves as art arrives.
 pub(super) fn cover_height(width: f32) -> f32 {
@@ -386,6 +389,14 @@ pub(super) fn running_dot(out: &mut Vec<Shape>, cover: Rect) {
     out.push(Shape::circle_filled(center, 4.5, green));
 }
 
+/// A favourite's star on a dark disc at the cover's bottom end.
+fn star_mark(out: &mut Vec<Shape>, cover: Rect) {
+    let center = cover.right_bottom() - Vec2::splat(STAR_INSET + STAR_SIZE / 2.0);
+    out.push(Shape::circle_filled(center, STAR_SIZE / 2.0, SCRIM));
+    let glyph = Rect::from_center_size(center, Vec2::splat(14.0));
+    out.extend(icons::shapes(Icon::StarOn, glyph, Color32::WHITE));
+}
+
 /// A cover outside a grid: a line's thumbnail or a PC's running game. It takes no focus of its own.
 pub(super) fn paint_cover(
     ui: &Ui,
@@ -535,6 +546,7 @@ pub(super) fn poster(
     name: &str,
     art: Option<&Art>,
     badge: Badge,
+    starred: bool,
     caption: Caption,
     width: f32,
 ) -> Response {
@@ -542,7 +554,15 @@ pub(super) fn poster(
     let size = vec2(width, height + caption.height());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let response = ui.interact(rect, ui.scope_id().with(("slot", key)), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, badge.said(name)));
+    response.widget_info(|| {
+        let said = badge.said(name);
+        let said = if starred {
+            format!("{said}, {}", tr("Favourite"))
+        } else {
+            said
+        };
+        egui::WidgetInfo::labeled(egui::Role::Button, true, said)
+    });
     if !ui.is_rect_visible(rect.expand(glass::focus_reach(ui.ctx()))) {
         return response;
     }
@@ -585,6 +605,9 @@ pub(super) fn poster(
     } else if badge == Badge::Running && caption.lines < 2 {
         running_dot(&mut shapes, shown);
     }
+    if starred {
+        star_mark(&mut shapes, shown);
+    }
     pointed_at(&mut shapes, &ctx, shown, r, &feel);
     ui.painter().extend(shapes);
     if let Some(bounds) = focus_bounds(&ctx, shown, &response) {
@@ -592,13 +615,14 @@ pub(super) fn poster(
         glass::focus(&mut ring, &ctx, bounds, r, false);
         glass::defer_focused(ui, ring);
     }
+    let star = if starred { STAR_SIZE } else { 0. };
     let (at, width) = if over {
         (
             pos2(
                 shown.left() + 10.,
                 shown.bottom() - 8. - CAPTION_LINE * f32::from(lines),
             ),
-            shown.width() - 20.,
+            shown.width() - 20. - star,
         )
     } else {
         (pos2(rect.left(), rect.top() + height + CAPTION_GAP), width)
