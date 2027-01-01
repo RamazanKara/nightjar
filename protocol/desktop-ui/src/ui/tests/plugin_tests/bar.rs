@@ -128,3 +128,61 @@ fn plugin_one_swipe_up_never_opens_a_hidden_bar() {
     go(&mut f, Key::ArrowUp, 1, |key| key.starts_with("top-"));
     assert!(bar(&f));
 }
+
+#[test]
+fn hidden_bar_follows_spatial_focus_before_the_key_is_recorded() {
+    let mut f = keys("tv", TV, "showcase", "en", false);
+    for id in [
+        Id::unique(("nav", "PCs")),
+        Id::unique(("nav", "Settings")),
+        Id::unique("top-search-button"),
+        Id::unique("top-pc"),
+    ] {
+        focus(&mut f, "hero-play");
+        assert!(!bar(&f));
+        f.ctx.memory_mut(|m| m.request_focus(id));
+        f.frame(Vec::new());
+        assert!(bar(&f), "invisible focus at {id:?}");
+    }
+}
+
+#[test]
+fn hidden_bar_keeps_the_mark_on_a_scrolled_game_page() {
+    let mut f = keys("tv", TV, "showcase", "en", true);
+    focus(&mut f, "play");
+    let start = mark(&mut f).unwrap();
+    // The bar reads the previous frame's scroll offset before laying out the game.
+    f.l.page_scrolled = 100.;
+    f.frame(Vec::new());
+    assert_eq!(mark(&mut f), Some(start));
+}
+
+#[test]
+fn hidden_bar_gives_the_pc_the_space_of_the_words_it_hides() {
+    use crate::config::Language;
+    for language in [Language::German, Language::Russian] {
+        let mut f = keys("tv", [960. / 1.3, 540. / 1.3], "showcase", "en", false);
+        f.window = Some(egui::vec2(960., 540.));
+        f.l.settings.ui_zoom = 130;
+        f.l.settings.language = language;
+        let name = "Living room computer";
+        f.hosts.list[0].record.alias = Some(name.into());
+        f.settle();
+        focus(&mut f, "hero-play");
+        go(&mut f, Key::ArrowUp, 1, |_| true);
+        go(&mut f, Key::ArrowRight, 6, |key| key == "top-pc");
+        f.settle();
+        assert_eq!(at(&f), "top-pc");
+        assert!(says(&f, name), "{language:?}: {:?}", f.drawn);
+        go(&mut f, Key::ArrowLeft, 4, |key| key == "top-Settings");
+        f.settle();
+        assert_eq!(at(&f), "top-Settings");
+        let rect = |id| f.ctx.read_response(id).unwrap().rect;
+        let last = rect(Id::unique(("nav", "Settings")));
+        let search = rect(Id::unique("top-search-button"));
+        assert!(
+            last.right() < search.left(),
+            "{language:?} {last:?} {search:?}"
+        );
+    }
+}

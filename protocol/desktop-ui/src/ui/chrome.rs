@@ -115,28 +115,30 @@ const FIELD_FROM: f32 = 1100.0;
 /// The least of the picker: its dot and its chevron.
 pub(super) const PICKER_LEAST: f32 = 62.0;
 
+fn bar_width(parts: &Parts<'_>, fit: Fit, named: Option<usize>) -> f32 {
+    let places: f32 = (0..parts.words.len())
+        .map(|n| parts.pads + place_width(parts, fit, n, named))
+        .sum();
+    parts.mark
+        + if fit.name { parts.name } else { 0.0 }
+        + places
+        + parts.words.len().saturating_sub(1) as f32 * DEST_GAP
+        + GAP
+        + if fit.field { parts.field } else { BACK_SIZE }
+        + if fit.picker > 0.0 {
+            GAP + fit.picker
+        } else {
+            0.0
+        }
+        + parts.split
+        + parts.tools
+}
+
 /// What a bar `room` wide keeps. It drops what is said twice first: Search folds to its icon, the name
 /// beside the mark goes, the destinations give up their icons, then the picker cuts its PC's name. Only a
 /// window too narrow for all their words shows the destinations as icons.
 pub(super) fn fit(parts: &Parts<'_>, room: f32, field_offered: bool) -> Fit {
-    let used = |fit: Fit| {
-        let places: f32 = (0..parts.words.len())
-            .map(|n| parts.pads + place_width(parts, fit, n))
-            .sum();
-        parts.mark
-            + if fit.name { parts.name } else { 0.0 }
-            + places
-            + parts.words.len().saturating_sub(1) as f32 * DEST_GAP
-            + GAP
-            + if fit.field { parts.field } else { BACK_SIZE }
-            + if fit.picker > 0.0 {
-                GAP + fit.picker
-            } else {
-                0.0
-            }
-            + parts.split
-            + parts.tools
-    };
+    let used = |fit| bar_width(parts, fit, None);
     let cut_picker = |fit: Fit| {
         let over = (used(fit) - room).max(0.0);
         let least = PICKER_LEAST.min(fit.picker);
@@ -173,8 +175,8 @@ pub(super) fn fit(parts: &Parts<'_>, room: f32, field_offered: bool) -> Fit {
 }
 
 /// How wide a destination is between its sides: its icon, its word, or both.
-fn place_width(parts: &Parts<'_>, fit: Fit, n: usize) -> f32 {
-    let worded = fit.words || parts.current == Some(n);
+fn place_width(parts: &Parts<'_>, fit: Fit, n: usize, named: Option<usize>) -> f32 {
+    let worded = fit.words || parts.current == Some(n) || named == Some(n);
     let icon = if fit.icons { parts.icon } else { 0.0 };
     let width = match (fit.icons, worded) {
         (_, true) => icon + parts.words[n],
@@ -405,7 +407,19 @@ impl Launcher {
                     key.as_deref().is_some_and(|key| key.starts_with("top-"))
                 };
                 let edge = frame::bar_end(&ctx);
-                unseen = !ctx.memory(|m| m.has_focus(Place::Games.id()))
+                let focused = ctx.memory(|m| m.focused());
+                let on_control = focused.is_some_and(|id| {
+                    self.places().iter().any(|place| place.id() == id)
+                        || [
+                            Id::unique("top-pc"),
+                            Id::unique("top-search-button"),
+                            Id::unique("top-split-screen"),
+                            Id::unique(("nav", en("Help"))),
+                            Id::unique("top-power"),
+                        ]
+                        .contains(&id)
+                });
+                unseen = !on_control
                     && !on_bar(&self.restore_key)
                     && !on_bar(&self.focused_key)
                     && ctx
@@ -482,7 +496,7 @@ impl Launcher {
         let at = Rect::from_center_size(
             pos2(
                 screen.left() + frame::margins(ctx).0 + mark / 2.0,
-                screen.top() + band.center() - self.page_scrolled,
+                screen.top() + band.center() - self.bar_slid(ctx),
             ),
             Vec2::splat(mark),
         );
@@ -640,18 +654,28 @@ impl Launcher {
         // Over artwork nothing in the bar has a field, and the mark alone says whose app it is.
         let art = crate::theme::plugin::art_page();
         let field = !art && !low && pcs && ui.ctx().content_rect().width() >= FIELD_FROM;
-        let mut fit = fit(&parts, bar.width(), field);
         // A TV's hidden bar says little: its mark alone, which stays when the bar goes, and beside the current destination's
         // word only the one of the button with the focus.
         let focused = |id: Id| waits && ui.memory(|m| m.has_focus(id));
         let named = places.iter().position(|place| focused(place.id()));
-        if waits {
-            fit.name = false;
-            fit.words = false;
-            fit.icons = true;
-            if !focused(Id::unique("top-pc")) {
-                fit.picker = fit.picker.min(PICKER_LEAST);
+        let mut fit = if waits {
+            Fit {
+                name: false,
+                words: false,
+                icons: true,
+                field: false,
+                picker: if focused(Id::unique("top-pc")) {
+                    parts.picker
+                } else {
+                    parts.picker.min(PICKER_LEAST)
+                },
             }
+        } else {
+            fit(&parts, bar.width(), field)
+        };
+        if waits {
+            let excess = (bar_width(&parts, fit, named) - bar.width()).max(0.0);
+            fit.picker = (fit.picker - excess).max(fit.picker.min(PICKER_LEAST));
         } else if art {
             (fit.name, fit.icons) = (false, !fit.words);
         }
@@ -682,11 +706,7 @@ impl Launcher {
             .iter()
             .enumerate()
             .map(|(n, _)| {
-                let mut parts = parts;
-                if named == Some(n) {
-                    parts.current = named;
-                }
-                let width = parts.pads + place_width(&parts, fit, n);
+                let width = parts.pads + place_width(&parts, fit, n, named);
                 let slot = Rect::from_min_size(pos2(x, bar.top()), vec2(width, bar.height()));
                 x += width + DEST_GAP;
                 slot
