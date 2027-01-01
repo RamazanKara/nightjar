@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "nightjar-kodi"
+description = "Nightjar Kodi add-on launcher and CoreELEC/LibreELEC companion binary"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+rust-version = "1.94"
+publish = false
+
+[[bin]]
+name = "nightjar-kodi"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"
+panic = "abort"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
