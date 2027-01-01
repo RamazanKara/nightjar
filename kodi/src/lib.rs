@@ -9,3 +9,5 @@ pub mod kodi_mock;
 pub mod libreelec;
 pub mod options;
 pub mod probe;
+#[cfg(feature = "protocol")]
+pub mod session_bridge;
