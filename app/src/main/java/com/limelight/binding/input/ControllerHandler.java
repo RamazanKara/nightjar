@@ -269,8 +269,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         this.throttleInputRumble = InputRumbleThrottle.throttlesTvRumble(
                 Build.VERSION.SDK_INT,
                 packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
-                        || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
-                Build.MANUFACTURER, Build.BRAND);
+                        || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             this.deviceVibratorManager = (VibratorManager) activityContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
