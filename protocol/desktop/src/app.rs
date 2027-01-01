@@ -301,6 +301,7 @@ impl App {
 
     /// Hides the window cleanly into the system tray without ending Nightjar.
     pub(crate) fn hide_to_tray(&mut self) {
+        self.ui_feedback.suspend_for_stream();
         self.pads.stop_rumble();
         self.save_edits();
         // SAFETY: live main-thread SDL_Window.

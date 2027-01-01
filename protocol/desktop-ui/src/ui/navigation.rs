@@ -328,12 +328,21 @@ impl Launcher {
             self.walk.sent = None;
         }
         if response.has_focus() && self.focused_key.as_deref() != Some(key) {
+            // Initial and restored focus belong to the page change. Only moving
+            // between controls on the page gets a separate tick.
+            if self.focused_key.is_some()
+                && !self.focus_screen
+                && self.restore_key.is_none()
+                && !response.clicked()
+                && !response.is_pointer_button_down_on()
+            {
+                super::feedback_hook::report(
+                    &response.ctx,
+                    nightjar_policy::ui_feedback_contract::Event::FocusTick,
+                );
+            }
             self.focused_key = Some(key.to_owned());
             self.reveal(response);
-            super::feedback_hook::report(
-                &response.ctx,
-                nightjar_policy::ui_feedback_contract::Event::FocusTick,
-            );
         }
         if response.gained_focus() {
             self.reveal(response);

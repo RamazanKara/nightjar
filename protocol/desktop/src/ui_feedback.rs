@@ -11,6 +11,13 @@
 //! destroyed immediately and all sounds and menu haptics stay strictly silent so the audio device
 //! and gamepad motors belong exclusively to the running game.
 
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+mod worker;
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+pub(crate) use worker::LauncherFeedback;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+pub(crate) type LauncherFeedback = UiFeedbackPlayer;
+
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -257,6 +264,13 @@ unsafe extern "C" fn voice_get_callback(
     }
 }
 
+/// Hidden and minimized windows skip rendering, so close audio before that early return.
+pub(crate) fn window_visibility(player: &mut LauncherFeedback, shown: bool) {
+    if !shown {
+        player.suspend_for_stream();
+    }
+}
+
 /// Plays the committed interface WAV files over up to six SDL3 streams on one lazily-opened device.
 pub(crate) struct UiFeedbackPlayer {
     device: SDL_AudioDeviceID,
@@ -301,7 +315,7 @@ impl UiFeedbackPlayer {
         let audio_ready = unsafe { SDL_WasInit(SDL_INIT_AUDIO) != 0 };
         for voice in self.voices.drain(..) {
             if !voice.stream.is_null() && audio_ready {
-                // SAFETY: owned bound stream, destroyed before `SDL_CloseAudioDevice` on the main
+                // SAFETY: owned bound stream, destroyed before `SDL_CloseAudioDevice` on the owning
                 // thread; the stream callback's state Arc outlives the stream.
                 unsafe {
                     let _ = SDL_ClearAudioStream(voice.stream);
@@ -320,12 +334,14 @@ impl UiFeedbackPlayer {
 
     /// Clears any transient audio-open retry cooldown after a stream ends or the app returns
     /// to the foreground so launcher feedback can reopen immediately on the next UI action.
+    #[cfg(any(test, target_os = "ios", target_os = "tvos"))]
     pub(crate) fn resume_after_stream(&mut self) {
         self.audio_retry_after = None;
     }
 
     /// Plays a frame's drained feedback batch. Strictly no-op and releases audio when
     /// `stream_active`; also releases the audio stream immediately when `!sounds_enabled`.
+    #[cfg(any(test, target_os = "ios", target_os = "tvos"))]
     pub(crate) fn play_batch(
         &mut self,
         items: &[Feedback],
@@ -352,7 +368,7 @@ impl UiFeedbackPlayer {
         let best_haptic = items.iter().filter_map(|f| f.haptic).max();
 
         if let Some(sound) = best_sound {
-            self.play_sound(sound);
+            self.play_sound(sound, crate::theme::sound_set());
         }
         if gamepad_rumble_allowed && let Some(haptic) = best_haptic {
             pulse_connected_gamepads(haptic);
@@ -377,7 +393,7 @@ impl UiFeedbackPlayer {
         if self.should_skip_open(now) {
             return false;
         }
-        // SAFETY: lazily initializing SDL audio on the main thread; macOS/iOS defer audio init
+        // SAFETY: lazily initializing SDL audio on the owning thread; macOS/iOS defer audio init
         // until needed so launching never grabs audio sessions prematurely.
         unsafe {
             if SDL_WasInit(SDL_INIT_AUDIO) == 0 && !SDL_InitSubSystem(SDL_INIT_AUDIO) {
@@ -473,7 +489,7 @@ impl UiFeedbackPlayer {
             .unwrap_or(0)
     }
 
-    fn play_sound(&mut self, sound: Sound) {
+    fn play_sound(&mut self, sound: Sound, bank: nightjar_policy::plugin::Sounds) {
         if !self.open_device() {
             return;
         }
@@ -494,14 +510,14 @@ impl UiFeedbackPlayer {
         let state = Arc::clone(&voice.state);
         // Hold the stream lock across the voice update and SDL's gain/ratio change, matching the
         // audio thread's stream-then-voice lock order so a callback sees a whole transition.
-        // SAFETY: `stream` is live and owned by this player on the main thread.
+        // SAFETY: `stream` is live and owned by this player on its audio thread.
         let locked = unsafe { SDL_LockAudioStream(stream) };
         if !locked {
             return;
         }
         {
             let mut voice_state = state.lock().unwrap_or_else(|e| e.into_inner());
-            let data = clip(crate::theme::sound_set(), sound, self.focus_turn);
+            let data = clip(bank, sound, self.focus_turn);
             voice_state.start(data, gain, speed, started);
         }
         // SAFETY: stream lock is held on this thread; SDL's stream mutex is recursive.
@@ -649,7 +665,7 @@ mod tests {
 
     /// Serializes a test on SDL's dummy audio driver behind `TEST_LOCK`; the guard quits the
     /// subsystem and resets the driver hint after the test.
-    fn with_dummy_audio<T>(test: impl FnOnce() -> T) -> T {
+    pub(super) fn with_dummy_audio<T>(test: impl FnOnce() -> T) -> T {
         let _lock = crate::sdl::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -684,7 +700,7 @@ mod tests {
         test()
     }
 
-    fn batch(sound: Sound) -> [Feedback; 1] {
+    pub(super) fn batch(sound: Sound) -> [Feedback; 1] {
         [Feedback {
             haptic: None,
             sound: Some(sound),

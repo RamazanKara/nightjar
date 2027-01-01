@@ -107,6 +107,8 @@ mod ffi {
         pub fn nj_ios_set_hdr_brightness(ui_window: *mut c_void, boost: bool);
         pub fn nj_ios_request_orientation(ui_window: *mut c_void, mode: i32);
         pub fn nj_ios_audio_configure(with_mic: bool, allow_bluetooth: bool) -> bool;
+        #[cfg(target_os = "ios")]
+        pub fn nj_ios_secondary_audio_silenced() -> bool;
         pub fn nj_ios_audio_deactivate();
         pub fn nj_ios_audio_route_generation() -> u64;
         pub fn nj_ios_audio_is_interrupted() -> bool;
@@ -668,6 +670,13 @@ impl Drop for AudioSessionGuard {
     fn drop(&mut self) {
         self.release();
     }
+}
+
+/// Let the user's primary music or video play without menu sounds.
+#[cfg(target_os = "ios")]
+pub fn secondary_audio_silenced() -> bool {
+    // SAFETY: reads a property of the shared session without activating it.
+    unsafe { ffi::nj_ios_secondary_audio_silenced() }
 }
 
 /// Configures and activates `AVAudioSession` for low-latency playback (and optional mic capture).
@@ -1579,6 +1588,20 @@ mod tests {
         assert!(patch.contains(&format!("\"{}\"", BACK_LEAVES.to_str().unwrap())));
         assert!(include_str!("../ios-deps.sh").contains("tvos-back-leaves.patch"));
         assert!(!include_str!("../macos-deps.sh").contains("tvos-back-leaves.patch"));
+    }
+
+    #[test]
+    fn ios_audio_hint_is_read_without_activating_the_session() {
+        let bridge = include_str!("ios_bridge.m");
+        let body = bridge
+            .split_once("bool nj_ios_secondary_audio_silenced(void) {")
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(body.contains("AVAudioSession.sharedInstance.secondaryAudioShouldBeSilencedHint"));
+        assert!(!body.contains("setActive"));
     }
 
     #[test]

@@ -220,6 +220,17 @@ public class UiSoundscapeTest {
     }
 
     @Test
+    public void musicMutesClicksAndIsPolledAtMostOnceASecond() {
+        AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        Shadows.shadowOf(audio).setIsMusicActive(true);
+        assertFalse(UiSoundscape.shouldPlay(app));
+        Shadows.shadowOf(audio).setIsMusicActive(false);
+        assertFalse(UiSoundscape.shouldPlay(app));
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1));
+        assertTrue(UiSoundscape.shouldPlay(app));
+    }
+
+    @Test
     public void noInterfaceSoundsDuringACall() {
         AudioManager audio = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
         audio.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
@@ -459,6 +470,27 @@ public class UiSoundscapeTest {
             launcher.start().resume();
             UiSoundscape.flushForTest();
             assertEquals("returning to launcher preloads fresh SoundPool", 2, pools.created.size());
+        }
+    }
+
+    @Test
+    public void lastPageReleasesAndFirstPressSurvivesForegroundReload() {
+        UiSoundscape.setMainProcessForTest(true);
+        UiSoundscape.install(app);
+        try (ActivityController<Activity> page = Robolectric.buildActivity(Activity.class).setup()) {
+            UiSoundscape.flushForTest();
+            page.pause().stop();
+            UiSoundscape.flushForTest();
+            assertEquals(1, pools.only().releases());
+            pools.autoComplete = false;
+            page.start().resume();
+            UiSoundscape.play(app, Haptics.Event.FOCUS_TICK);
+            UiSoundscape.flushForTest();
+            assertEquals(2, pools.created.size());
+            pools.latest().completeAllLoads();
+            UiSoundscape.flushForTest();
+            assertEquals(1, pools.latest().plays().size());
+            assertEquals(Haptics.Event.FOCUS_TICK, pools.latest().plays().get(0).event);
         }
     }
 

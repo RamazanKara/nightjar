@@ -68,18 +68,18 @@ pub fn set_sounds_enabled(ctx: &Context, enabled: bool) {
 /// Reports `event` and returns what it answers with: [`Feedback::NONE`] while a stream is on
 /// screen, or when the same event was felt too recently.
 pub fn report(ctx: &Context, event: Event) -> Feedback {
-    queue(ctx, event, true)
+    queue(ctx, event, true, true)
 }
 
 /// Reports what a finger did that has no sound of its own: a phone answers it with a touch, and
 /// nothing else changes. Nothing with a controller, a mouse or keys.
 pub fn report_touch(ctx: &Context, event: Event) {
     if super::safe_area::mobile_context(ctx).finger {
-        queue(ctx, event, false);
+        queue(ctx, event, false, true);
     }
 }
 
-/// Reports the control a finger pressed in this pass, unless that already reported more than a focus
+/// Reports the control pressed in this pass, unless that already reported more than a focus
 /// move. Every control tells screen readers of its press, so this knows of a cover, a tab and a
 /// menu's row alike. A text field answers with its keyboard. Call it once all is drawn.
 pub fn report_taps(ctx: &Context) {
@@ -102,16 +102,23 @@ pub fn report_taps(ctx: &Context) {
         })
     });
     if let Some(event) = pressed {
-        report_touch(ctx, event);
+        // Cards and tabs may only announce their click to accessibility. Give
+        // those the same sound as a button, preserving finger-only haptics.
+        queue(
+            ctx,
+            event,
+            true,
+            super::safe_area::mobile_context(ctx).finger,
+        );
     }
 }
 
-fn queue(ctx: &Context, event: Event, heard: bool) -> Feedback {
+fn queue(ctx: &Context, event: Event, heard: bool, haptics: bool) -> Feedback {
     let now_ms = (ctx.input(|i| i.time).max(0.0) * 1000.0) as u64;
     with(ctx, |hook| {
         let gate = Gate {
             stream_active: hook.stream_active,
-            haptics: true,
+            haptics,
             sounds: heard && hook.sounds_enabled,
         };
         let feedback = hook.limiter.feedback(event, gate, now_ms);
