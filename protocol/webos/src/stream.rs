@@ -1537,6 +1537,8 @@ fn connect(
             retry: transient_start(e.stage, e.code),
         }
     })?;
+    let replaces = info.capabilities.has(Feature::ControllerPreparation);
+    session.input(|q| q.set_replaces_controllers(replaces));
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
     if info.capabilities.receives_display_caps_in_stream()

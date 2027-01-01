@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use nightjar_policy::controller::player_order;
+
 use crate::gamepad_types::{Mapping, PadSettings, Report};
 
 /// Controller glyph family reported by SDL (`SDL_GetGamepadType`).
@@ -69,12 +71,21 @@ pub type RawPadReader = Arc<dyn Fn() -> (u32, [i16; 6]) + Send + Sync>;
 /// One connected controller as the launcher UI sees it.
 #[derive(Clone)]
 pub struct PadEntry {
+    /// Which controller it is, whatever its number: the same while it is connected.
+    pub id: u32,
     pub index: u8,
     pub key: String,
     pub name: String,
     pub brand: PadBrand,
     /// Raw live `(buttons, axes)` reader for the Controllers → Controller test preview.
     pub read_raw: Option<RawPadReader>,
+}
+
+impl PadsView {
+    /// The list of players before a stream ([`player_rows`]).
+    pub fn player_rows(&self) -> Vec<PlayerRow> {
+        player_rows((self.pads.iter()).map(|pad| (pad.id, pad.index, pad.name.clone())))
+    }
 }
 
 impl std::fmt::Debug for PadEntry {
@@ -97,6 +108,59 @@ pub fn player_line(player: Option<u8>, name: &str) -> String {
     )
 }
 
+/// A controller in the list of players, where a press changes its number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRow {
+    /// [`PadEntry::id`].
+    pub id: u32,
+    /// From 0.
+    pub player: u8,
+    pub name: String,
+    /// The number a press gives it ([`player_order::change`]).
+    pub to: u8,
+}
+
+impl PlayerRow {
+    /// "Player 2: Xbox Controller".
+    pub fn title(&self) -> String {
+        player_line(Some(self.player), &self.name)
+    }
+
+    /// What a press does: "Make Player 1", "Swap with Player 2".
+    pub fn action(&self) -> String {
+        let to = self.to + 1;
+        if self.to == 0 {
+            crate::strings::trf("Make Player {}", &[&to])
+        } else {
+            crate::strings::trf("Swap with Player {}", &[&to])
+        }
+    }
+}
+
+/// The list of `controllers` (id, number from 0, name), Player 1 on top. Empty with fewer than two:
+/// then there is nobody to change with.
+pub fn player_rows(controllers: impl IntoIterator<Item = (u32, u8, String)>) -> Vec<PlayerRow> {
+    let mut all: Vec<_> = controllers.into_iter().collect();
+    all.sort_by_key(|&(_, player, _)| player);
+    let taken = all.iter().fold(0u16, |mask, &(_, player, _)| {
+        mask | 1u16.checked_shl(player.into()).unwrap_or(0)
+    });
+    if all.len() < 2 || taken.count_ones() as usize != all.len() {
+        return Vec::new();
+    }
+    all.into_iter()
+        .filter_map(|(id, player, name)| {
+            let to = player_order::change(taken, player, 0)?;
+            Some(PlayerRow {
+                id,
+                player,
+                name,
+                to,
+            })
+        })
+        .collect()
+}
+
 impl PadEntry {
     pub fn preview(&self, mapping: &Mapping, settings: impl Into<PadSettings>) -> Report {
         let (buttons, axes) = self.read_raw.as_ref().map_or((0, [0; 6]), |read| read());
@@ -114,7 +178,40 @@ pub struct PadsView {
 
 #[cfg(test)]
 mod tests {
-    use super::PadBrand;
+    use super::{PadBrand, player_rows};
+
+    #[test]
+    fn a_line_says_what_a_press_does() {
+        let list = |players: &[u8]| -> Vec<(String, String)> {
+            player_rows(
+                (1..)
+                    .zip(players)
+                    .map(|(id, &n)| (id, n, format!("Pad {id}"))),
+            )
+            .iter()
+            .map(|row| (row.title(), row.action()))
+            .collect()
+        };
+        let line = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            list(&[2, 0, 1]),
+            [
+                line("Player 1: Pad 2", "Swap with Player 2"),
+                line("Player 2: Pad 3", "Make Player 1"),
+                line("Player 3: Pad 1", "Swap with Player 2"),
+            ]
+        );
+        assert_eq!(
+            list(&[1, 2]),
+            [
+                line("Player 2: Pad 1", "Make Player 1"),
+                line("Player 3: Pad 2", "Swap with Player 2"),
+            ],
+            "Player 1 left"
+        );
+        assert!(list(&[0]).is_empty(), "nobody to change with");
+        assert!(list(&[]).is_empty());
+    }
 
     #[test]
     fn a_light_goes_back_to_what_the_controller_shows_by_itself() {

@@ -250,6 +250,40 @@ fn control_center_screenshots() {
     });
 }
 
+/// The list that says who is Player 1, with the focus on the second line.
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn player_screenshots() {
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("the folder for the screenshots");
+    const FOLD_OPEN: Place = place((786.0, 884.0, 2.0), FormFactor::Phone, InputSource::None);
+    for (at, place) in [
+        ("desktop", DESK),
+        ("handheld", DECK),
+        ("tv", TV),
+        ("phone", PHONE),
+        ("phone-side", PHONE_ON_SIDE),
+        ("fold-open", FOLD_OPEN),
+    ] {
+        let name = format!("center-players-{at}");
+        shoot(&dir, &name, place, Look::Night, true, |demo, ctx| {
+            demo.players = crate::pads_view::player_rows([
+                (1, 0, "DualSense Wireless Controller".to_owned()),
+                (2, 1, "Xbox Wireless Controller".to_owned()),
+                (3, 2, "Pro Controller".to_owned()),
+            ]);
+            demo.on(ctx, Module::Controller);
+            demo.settle(ctx);
+            if place.input != InputSource::None {
+                let second = crate::ui::players::row_id(&demo.players[1]);
+                ctx.memory_mut(|m| m.request_focus(second));
+            }
+        });
+    }
+}
+
 /// The page "USB devices" during a stream, the question over it, and the notice of a device on the PC.
 #[test]
 #[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]

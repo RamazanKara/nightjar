@@ -47,6 +47,7 @@ fn page(
     (s.ui_zoom, s.theme, s.high_contrast, s.language) = (100, theme, contrast, language);
     (s.deadzone, s.stick_outer_deadzone, s.trigger_deadzone) = (5, 4, 6);
     f.pads.pads.push(crate::pads_view::PadEntry {
+        id: 1,
         index: 0,
         key: "pad".into(),
         name: match brand {
@@ -183,6 +184,42 @@ fn choices(device: &str, size: Vec2) {
         f.shoot(&dir, &format!("{device}-preset-compared-{look}"));
         f.press(Key::Enter);
         f.shoot(&dir, &format!("{device}-preset-applied-{look}"));
+        crate::theme::own_palette();
+    }
+}
+
+/// The list that says who is Player 1, in the Controller settings with three controllers.
+#[test]
+#[ignore = "writes PNGs; set NIGHTJAR_SHOTS"]
+fn player_pages() {
+    use crate::pads_view::PadBrand::PlayStation;
+    let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    for (device, size) in [
+        ("desktop", vec2(1280., 900.)),
+        ("tv", TV),
+        ("phone", vec2(412., 915.)),
+        ("phone-side", vec2(915., 412.)),
+        ("fold-open", vec2(786., 884.)),
+    ] {
+        let (theme, language) = (Theme::Dark, Language::English);
+        let Some(mut f) = page("Controller", PlayStation, theme, false, language, size) else {
+            continue;
+        };
+        for (id, name) in [(2, "Xbox Wireless Controller"), (3, "Pro Controller")] {
+            let mut pad = f.pads.pads[0].clone();
+            (pad.id, pad.index, pad.name) = (id, id as u8 - 1, name.into());
+            f.pads.pads.push(pad);
+        }
+        f.settle();
+        let second = crate::ui::players::row_id(&f.pads.player_rows()[1]);
+        f.ctx.memory_mut(|m| m.request_focus(second));
+        for _ in 0..4 {
+            f.settle();
+        }
+        f.shoot(&dir, &format!("settings-players-{device}"));
         crate::theme::own_palette();
     }
 }

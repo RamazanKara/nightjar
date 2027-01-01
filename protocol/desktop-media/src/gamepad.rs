@@ -27,6 +27,7 @@ mod arrival;
 mod audio;
 mod controls;
 pub(crate) mod pad;
+mod players;
 mod protocol;
 mod steam_deck_grips;
 mod steam_deck_imu;
@@ -148,6 +149,10 @@ pub struct Gamepads {
     feedback_suppressed: std::cell::Cell<bool>,
     /// The last adaptive trigger effect per controller number, kept while feedback is off.
     trigger_memory: std::cell::RefCell<TriggerMemory>,
+    /// The light and the motion rates the game asked of each controller number.
+    asked: players::AskedOfAll,
+    /// Who is Player 1, as the player chose it while Nightjar runs.
+    order: nightjar_policy::controller::player_order::PlayerOrder,
     rumble_feel: nightjar_policy::rumble::RumbleFeel,
     /// How long Guide is held to open the stream menu; None: Guide always goes to the PC.
     guide_hold: Option<std::time::Duration>,
@@ -459,6 +464,7 @@ impl Gamepads {
             .map(|pad| {
                 let raw = pad.raw_physical();
                 PadEntry {
+                    id: pad.id.0,
                     index: pad.index,
                     key: pad.key.clone(),
                     name: pad.name.clone(),
@@ -506,10 +512,12 @@ impl Gamepads {
         let mut pads = Self {
             parked: true,
             mappings: self.mappings.clone(),
+            order: self.order.clone(),
             #[cfg(target_os = "macos")]
             apple_puck: self.apple_puck.for_second_side(),
             ..Self::default()
         };
+        pads.sc26.set_order(self.order.clone());
         pads.set_sc26_waker(self.sc26.waker());
         pads.leave_sc26(true);
         pads.configure(settings);
@@ -867,7 +875,7 @@ impl Gamepads {
             );
             return Ok(());
         }
-        let Some(index) = (0..MAX_PADS as u8).find(|i| !used.contains(i)) else {
+        let Some(mut index) = (0..MAX_PADS as u8).find(|i| !used.contains(i)) else {
             eprintln!(
                 "nightjar: controller {}: left out, {MAX_PADS} are already connected",
                 id.0
@@ -903,6 +911,9 @@ impl Gamepads {
         };
         let name = sdl_name.unwrap_or_else(|| crate::strings::tr(UNNAMED).to_owned());
         let mapping = self.layers.resolve(&key, self.mappings.get(&key));
+        let who = players::who(handle, &key);
+        let seat = self.seat_of(&who, &used);
+        index = seat.unwrap_or(index);
         // SAFETY: the gamepad opened above; read-only queries.
         let has_touchpad_click = unsafe {
             matches!(
@@ -917,6 +928,7 @@ impl Gamepads {
             handle,
             index,
             sent_as: sent_index(self.one_player, index),
+            who,
             key,
             name,
             mapping,
@@ -956,6 +968,11 @@ impl Gamepads {
         self.note_connected();
         self.note_opened(id);
         self.assign_slots();
+        if seat.is_some()
+            && let Some(number) = (self.pads.iter().find(|pad| pad.id == id)).and_then(Pad::slot)
+        {
+            self.light_up(number);
+        }
         Ok(())
     }
 
@@ -1004,6 +1021,7 @@ impl Gamepads {
             && !self.pads.iter().any(|pad| pad.slot() == Some(slot))
         {
             self.trigger_memory.borrow_mut().forget(slot);
+            self.remember(slot.into(), |asked| *asked = Default::default());
         }
         #[cfg(target_os = "macos")]
         if self.apple_puck.removing_duplicates {
@@ -1071,6 +1089,7 @@ impl Gamepads {
         {
             self.assign_slots_calls += 1;
         }
+        self.line_up();
         let limit = u16::from(self.controller_limit());
         if self.one_player {
             // Every controller is player 1: none is refused and every index stays.
@@ -1591,6 +1610,8 @@ impl Gamepads {
 
 #[cfg(test)]
 mod chords_tests;
+#[cfg(test)]
+mod players_tests;
 #[cfg(test)]
 mod shortcut_tests;
 #[cfg(test)]

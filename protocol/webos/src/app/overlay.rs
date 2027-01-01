@@ -16,6 +16,7 @@ use nightjar_desktop_ui::stream_overlay_widgets::{
 use nightjar_desktop_ui::theme;
 use nightjar_desktop_ui::ui::control_center as center;
 use nightjar_desktop_ui::ui::control_center_cards as cards;
+use nightjar_desktop_ui::ui::players;
 use nightjar_desktop_ui::ui::frame_generation::Control;
 use nightjar_desktop_ui::ui::{numpad, stream_hud};
 use nightjar_policy::control_center::{Gates, Module, Surface};
@@ -605,6 +606,9 @@ impl<'a> App<'a> {
             _ => None,
         };
         let back = Some(back_hint.as_str());
+        // Which controller is which player. A remote monitor sends none.
+        let player_rows = if sends { self.pads.player_rows() } else { Vec::new() };
+        let mut player_actions = Vec::new();
         let menu_focus = &mut self.overlay.menu_focus;
         let shown = match center.view() {
             _ if let Some(question) = &question => {
@@ -785,6 +789,12 @@ impl<'a> App<'a> {
                             {
                                 next = Some(MenuPage::Doctor);
                             }
+                        }
+                        if tab == Module::Controller && !player_rows.is_empty() {
+                            ui.add_space(cards::GAP);
+                            menu_style::group(ui, |ui| {
+                                player_actions = players::list(ui, &player_rows);
+                            });
                         }
                         if !rows.is_empty() {
                             ui.add_space(cards::GAP);
@@ -1021,6 +1031,7 @@ impl<'a> App<'a> {
             || audio_set.is_some()
             || generated.is_some()
             || !guest_actions.is_empty()
+            || !player_actions.is_empty()
             || row_chosen.is_some()
             || shown.scrim_clicked
             || shown.press.is_some()
@@ -1084,6 +1095,9 @@ impl<'a> App<'a> {
         }
         if let Some(request) = generated {
             self.ask_frame_generation(Some(request));
+        }
+        for action in player_actions {
+            self.player_action(action);
         }
         for action in guest_actions {
             use nightjar_desktop_ui::stream_overlay_widgets::GuestUiAction;

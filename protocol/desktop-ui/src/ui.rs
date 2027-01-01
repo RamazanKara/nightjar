@@ -50,6 +50,7 @@ pub(crate) mod pcs;
 pub mod viewport_scale;
 pub use pcs::{DvrClipSource, DvrClips};
 mod plugins;
+pub mod players;
 pub use plugins::hold_settings_key;
 mod popover;
 pub mod radial_wheel;

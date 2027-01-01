@@ -235,6 +235,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     final ControllerButtonRouter buttons = new ControllerButtonRouter(this);
     final ControllerUsbRouter usb = new ControllerUsbRouter(this);
     final ControllerPadShortcuts padShortcuts = new ControllerPadShortcuts(this);
+    final ControllerPlayers players = new ControllerPlayers(this);
     final JoyConControllerSupport joyCon = new JoyConControllerSupport(inputDeviceContexts::getInt);
 
     /** With the main button mapping alone. */
@@ -523,6 +524,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         for (InputDeviceContext context : inputDeviceContexts.values()) classifier.loadMaps(context);
         for (UsbDeviceContext context : usbDeviceContexts.values()) classifier.loadMaps(context);
     }
+
+    /** Who is Player 1, and the other players, for the Control Center. */
+    public PlayerSource players() { return players; }
 
     /** Whether rumble is enabled by the session's vibration preference. */
     public boolean isRumbleAllowed() {

@@ -242,6 +242,14 @@ final class ControlCenterPage {
         return ControlCenterCards.updateTile(context, content, label, detail, windowHeightDp());
     }
 
+    /** A tile over the page with what a press does under its name. */
+    TileGrid.Tile addWideTile(int icon, CharSequence label, CharSequence detail) {
+        TileGrid.Tile tile = addPassingTile(label, detail);
+        tile.setIconResource(icon);
+        claim(tile);
+        return tile;
+    }
+
     /** The PC's update, one press away. */
     TileGrid.Tile addUpdateTile(CharSequence label, CharSequence detail) {
         TileGrid.Tile tile = addPassingTile(label, detail);

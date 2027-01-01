@@ -186,6 +186,36 @@ public final class NightjarInputJni {
 
     public static native void slotStateDestroy(long handle);
 
+    /** The next pad that needs a number of its own gets this one while it is free; below 0 for none. */
+    public static native void preferSlot(long handle, int slot);
+
+    /** The pads on two numbers change places; nobody has to be on {@code b}. Returns the numbers in use then. */
+    public static native short exchangeSlots(long handle, short a, short b);
+
+    // The order of the players (nightjar-policy's player_order), the whole app's until it is closed.
+    // {@code models} and {@code units} say which controllers; players count from 0.
+
+    /** Whether the player changed the order since the app started. */
+    public static native boolean playersChosen();
+
+    /** The connected controllers have these numbers now. */
+    public static native void playersChoose(String[] models, String[] units, int[] numbers);
+
+    /** The number a controller had, while none of {@code taken}'s bits has it; -1 without one. */
+    public static native int playersSeat(String model, String unit, int taken);
+
+    /** The connected controllers from Player 1 on, as places in the arrays. */
+    public static native int[] playersArrange(String[] models, String[] units);
+
+    /** The number a press on the line of {@code mine} gives it, -1 for none; {@code first} is the lowest there is. */
+    public static native int playersChange(int taken, int mine, int first);
+
+    /** How a controller says hello: after how long a focus in ms, how strong, and for how long in ms. */
+    public static native int[] playersHello();
+
+    /** For tests: as if the app had just started. */
+    public static native void playersForget();
+
     public static native short activeControllerMask(
             long handle, boolean sendControllers, boolean multiController,
             boolean onscreenController, boolean layoutGamepadUsed, boolean hasBuiltInPlayerOne);

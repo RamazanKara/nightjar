@@ -553,6 +553,7 @@ final class GameMenuActions {
         options.mouseConnected = game.touchInput.hasExternalMouse();
         options.controllerMouseAvailable = game.controllerHandler != null && game.controllerHandler.hasControllers();
         options.controllerMouseOn = game.controllerHandler != null && game.controllerHandler.isMouseEmulationActive();
+        options.players = game.controllerHandler == null ? null : game.controllerHandler.players();
         options.cursorVisible = game.cursorVisible;
         options.coverAvailable = game.coverControls != null && game.coverControls.offered();
         options.coverEnabled = options.coverAvailable && game.coverControls.enabled();

@@ -30,6 +30,7 @@ pub(super) fn opened(
     let raw = Raw::default();
     let read = Arc::clone(&raw);
     f.pads.pads.push(PadEntry {
+        id: 1,
         index: 0,
         key: "pad".into(),
         name: "Pad".into(),

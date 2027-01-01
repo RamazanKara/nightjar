@@ -57,8 +57,36 @@ public final class ControllerMotionBridge {
         if (aim != null) handler.mainThreadHandler.post(aim::refresh);
     }
 
+    // What the PC last asked of each player's motion, accelerometer and gyroscope: it goes by the number, whoever has it.
+    private final short[][] askedRates = new short[ControllerHandler.MAX_GAMEPADS][2];
+
     ControllerMotionBridge(ControllerHandler handler) {
         this.handler = handler;
+    }
+
+    private static int rateIndex(byte motionType) {
+        return motionType == MoonBridge.LI_MOTION_TYPE_GYRO ? 1 : 0;
+    }
+
+    /** The pad's motion ends under the number it has; on the main thread. */
+    void letGo(ControllerHandler.GenericControllerContext pad) {
+        if (pad instanceof ControllerHandler.UsbDeviceContext) {
+            unregisterUsbDeviceMotion((ControllerHandler.UsbDeviceContext) pad);
+        } else {
+            disableInputContextSensors((ControllerHandler.InputDeviceContext) pad, true);
+        }
+    }
+
+    /** The pads on this number move as the PC last asked of it; on the main thread. */
+    void askAgain(short controllerNumber) {
+        short accel = askedRates[controllerNumber][0], gyro = askedRates[controllerNumber][1];
+        handleSetMotionEventState(controllerNumber, MoonBridge.LI_MOTION_TYPE_ACCEL, accel);
+        handleSetMotionEventState(controllerNumber, MoonBridge.LI_MOTION_TYPE_GYRO, gyro);
+    }
+
+    /** The PC takes its controller of this number away and asks anew for the next one. */
+    void forget(short controllerNumber) {
+        askedRates[controllerNumber][0] = askedRates[controllerNumber][1] = 0;
     }
 
     /**
@@ -383,6 +411,9 @@ public final class ControllerMotionBridge {
         }
         if (handler.stopped) {
             return;
+        }
+        if (controllerNumber >= 0 && controllerNumber < askedRates.length) {
+            askedRates[controllerNumber][rateIndex(motionType)] = reportRateHz;
         }
 
         for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.values()) {

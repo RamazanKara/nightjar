@@ -186,6 +186,8 @@ public final class StreamMenu {
         public String activePadPresetName;
         /** Opens the quick saved-preset switcher when on-screen controls are active and >= 1 preset exists (#302). */
         public Runnable padPresetSwitch;
+        /** The controllers as players, for Controller; null without any. */
+        public com.limelight.binding.input.PlayerSource players;
         /** Stretching can change live: local MediaCodec video without an upscaler. */
         public boolean scalingAvailable;
         /** Session-only 3D color LUT A/B toggle when a LUT-capable presenter has a LUT loaded. */

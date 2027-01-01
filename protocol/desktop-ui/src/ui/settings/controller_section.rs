@@ -105,7 +105,9 @@ fn remote_use_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
         rows,
         &["siri_remote_use"],
         en("Remote use"),
-        en("What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC."),
+        en(
+            "What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.",
+        ),
         |ui, s| {
             widgets::choice(
                 ui,
@@ -116,6 +118,49 @@ fn remote_use_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
             )
         },
     );
+}
+
+/// The controllers connected now, where a press changes who is Player 1. None with fewer than two.
+fn player_rows(
+    ui: &mut Ui,
+    players: &[crate::pads_view::PlayerRow],
+    s: &mut Settings,
+    rows: &mut Rows<'_>,
+    commands: &mut Vec<Command>,
+) {
+    use crate::ui::players;
+    let mut watch = players::Watch::default();
+    for player in players {
+        rows.action("controller_players");
+        let button = setting_row(
+            ui,
+            s,
+            rows,
+            &[],
+            &player.title(),
+            en(
+                "The two controllers change places until Nightjar closes. The selected one rumbles briefly.",
+            ),
+            |ui, _| {
+                let id = players::row_id(player);
+                let size = Size::CONTROL;
+                button_at_least(
+                    ui,
+                    Some(id),
+                    None,
+                    &player.action(),
+                    None,
+                    Tone::Quiet,
+                    size,
+                    0.0,
+                )
+            },
+        );
+        if let Some(button) = button {
+            watch.row(player, &button);
+        }
+    }
+    commands.extend(watch.end(ui.ctx()).into_iter().map(Command::Player));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -154,6 +199,12 @@ fn controller_rows(
             response
         },
     );
+    // Who is who now is no setting of a PC, game or profile.
+    if !layered
+        && Controllers::from_saved(s.controllers, s.multi_controller) == Controllers::PlayerEach
+    {
+        player_rows(ui, &pads.player_rows(), s, rows, commands);
+    }
     // A profile has no remaps of its own.
     if !matches!(screen, Screen::ProfileSettings(_)) {
         use crate::controller_layers::remaps;

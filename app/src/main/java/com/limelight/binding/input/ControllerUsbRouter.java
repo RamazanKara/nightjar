@@ -43,6 +43,8 @@ final class ControllerUsbRouter {
     private volatile boolean rumblePaused;
     private final WaveformPcmToRumbleFallback waveformFallback = new WaveformPcmToRumbleFallback();
     private final Map<Short, TriggerMemory> triggerMemory = new HashMap<>();
+    // The light the game last chose for each player, as {r, g, b}; under this.
+    private final Map<Short, byte[]> lights = new HashMap<>();
 
     ControllerUsbRouter(ControllerHandler handler) {
         this.handler = handler;
@@ -153,6 +155,33 @@ final class ControllerUsbRouter {
             mem.hasRight = true;
             mem.typeRight = typeRight;
             System.arraycopy(right, 0, mem.right, 0, TRIGGER_EFFECT_SIZE);
+        }
+    }
+
+    /** What is played on this number's pad ends, before another gets the number. */
+    synchronized void still(short controllerNumber) {
+        waveformFallback.resetSlot(controllerNumber);
+        for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.valuesSnapshot()) {
+            if (context.assignedControllerNumber && context.controllerNumber == controllerNumber
+                    && context.device instanceof DualSenseController ds) {
+                ds.stopWaveformHaptics();
+                ds.releaseAdaptiveTriggers();
+            }
+        }
+    }
+
+    /** The PC takes its controller of this number away and sets the next one's triggers and light anew. */
+    synchronized void forget(short controllerNumber) {
+        triggerMemory.remove(controllerNumber);
+        lights.remove(controllerNumber);
+    }
+
+    /** The triggers and the light the game chose for these numbers, in the pads that have them now. */
+    synchronized void giveBack(short... controllerNumbers) {
+        replayTriggerEffects();
+        for (short number : controllerNumbers) {
+            byte[] light = lights.get(number);
+            if (light != null) handleSetControllerLED(number, light[0], light[1], light[2]);
         }
     }
 
@@ -300,6 +329,9 @@ final class ControllerUsbRouter {
     void handleSetControllerLED(short controllerNumber, byte r, byte g, byte b) {
         if (handler.stopped) {
             return;
+        }
+        synchronized (this) {
+            lights.put(controllerNumber, new byte[] {r, g, b});
         }
 
         for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.valuesSnapshot()) {

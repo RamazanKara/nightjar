@@ -247,7 +247,7 @@ final class ControllerDeviceClassifier {
         if (!joyCons.isEmpty()) {
             joyConPairing.update(joyCons);
         }
-        for (InputDevice dev : joystickDevices) {
+        for (InputDevice dev : ControllerPlayers.inChosenOrder(joystickDevices)) {
             JoyConPairing.Side joyConSide = JoyConPairing.sideFor(dev.getVendorId(), dev.getProductId());
             if (joyConSide == JoyConPairing.Side.RIGHT && joyConPairing.isPaired(dev.getId())) {
                 // Combined into its paired Left Joy-Con's slot.

@@ -1075,8 +1075,10 @@ pub(crate) fn connect(
         && session.outcome().host_pen_barrel_roll;
     session.input(|q| q.set_pen_barrel_roll(pen_barrel_roll));
     let controller_identity = plan.info.capabilities.has(Feature::ControllerIdentity);
+    let replaces = plan.info.capabilities.has(Feature::ControllerPreparation);
     session.input(|q| {
         q.set_controller_identity(controller_identity);
+        q.set_replaces_controllers(replaces);
         q.set_gyro_button(settings.gyro_button);
     });
     Ok((session, facts))

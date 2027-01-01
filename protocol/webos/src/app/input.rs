@@ -9,6 +9,7 @@ use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::input_source::InputSource;
 use nightjar_desktop_ui::nav_repeat;
 use nightjar_desktop_ui::ui::control_center::View;
+use nightjar_desktop_ui::ui::players::PlayerAction;
 use nightjar_desktop_ui::ui::{Launcher, Screen};
 use rubylight_protocol::text_input::NoticeKind;
 
@@ -216,6 +217,9 @@ impl<'a> App<'a> {
     pub(super) fn restore_pads(&mut self) {
         self.pads.set_layers(Default::default());
         self.pads.configure(&self.launcher.settings);
+        if self.running.is_none() {
+            self.pads.line_up(self.sdl);
+        }
         self.pads_view = self.pads.view();
     }
 
@@ -415,6 +419,12 @@ impl<'a> App<'a> {
             }
             sdl::CONTROLLERDEVICEADDED => {
                 if let Some((name, instance_id)) = self.pads.added(self.sdl, e.controller_which()) {
+                    if self.running.is_none() {
+                        self.pads.line_up(self.sdl);
+                    }
+                    if let Some(number) = self.pads.number_of(instance_id) {
+                        self.pads.show_number(self.sdl, number);
+                    }
                     self.pads_view = self.pads.view();
                     self.controllers_changed();
                     self.toast(trf("Controller connected: {}", &[&name]));
@@ -432,6 +442,9 @@ impl<'a> App<'a> {
                     running.session.input(|q| pads.release_mouse(q, which));
                 }
                 if let Some(number) = self.pads.removed(self.sdl, which) {
+                    if self.running.is_none() {
+                        self.pads.line_up(self.sdl);
+                    }
                     self.pads_view = self.pads.view();
                     self.controllers_changed();
                     let text = controller_lost(self.running.is_some() && self.pads.misses_one());
@@ -619,6 +632,26 @@ impl<'a> App<'a> {
         if let Some(connecting) = self.connecting.as_mut() {
             connecting.view.notice =
                 super::command::controller_notice(connecting.wants_controller, misses_one);
+        }
+    }
+
+    /// The list of players asks for a controller's short rumble, or for its new place.
+    pub(super) fn player_action(&mut self, action: PlayerAction) {
+        match action {
+            PlayerAction::Hello(id) => self.pads.say_hello(self.sdl, id),
+            PlayerAction::Change(id) => {
+                let Some(both) = self.pads.places_to_change(self.sdl, id) else {
+                    return;
+                };
+                let pads = &mut self.pads;
+                match &self.running {
+                    Some(running) => running.session.input(|q| pads.hand_over(both, q)),
+                    None => pads.exchange(both),
+                }
+                pads.settle(self.sdl, both);
+                self.pads_view = self.pads.view();
+                self.dirty = true;
+            }
         }
     }
 

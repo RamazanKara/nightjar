@@ -390,6 +390,7 @@ fn dressed(scene: &Scene) -> Frames {
         f.ctx.enable_accesskit();
     }
     f.pads.pads.extend(scene.pad.map(|brand| PadEntry {
+        id: 1,
         index: 0,
         key: "scene".into(),
         name: "Controller".into(),

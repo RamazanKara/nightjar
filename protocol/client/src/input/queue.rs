@@ -239,6 +239,7 @@ pub struct InputQueue {
     touchpad_buttons: u8,
     pen_barrel_roll: bool,
     controller_identity: bool,
+    replaces_controllers: bool,
     scroll_accumulator: i32,
     /// Fractional wheel units (1/120 of a click) not yet sent, per axis: a trackpad reports a
     /// fraction of a notch per event, and each turn carries the fraction it left.
@@ -303,6 +304,7 @@ impl InputQueue {
             touchpad_buttons: 0,
             pen_barrel_roll: false,
             controller_identity: false,
+            replaces_controllers: false,
             scroll_accumulator: 0,
             wheel_units: (0.0, 0.0),
             position: (0.5, 0.5),
@@ -454,6 +456,17 @@ impl InputQueue {
     /// from a host without identities itself, as the desktop does).
     pub fn set_controller_identity(&mut self, offered: bool) {
         self.controller_identity = offered;
+    }
+
+    /// Whether a second arrival for a gamepad in use changes its type on the host
+    /// (`Feature::ControllerPreparation`). Any other host ignores one, so there the gamepad has to
+    /// leave first.
+    pub fn set_replaces_controllers(&mut self, offered: bool) {
+        self.replaces_controllers = offered;
+    }
+
+    pub fn replaces_controllers(&self) -> bool {
+        self.replaces_controllers
     }
 
     /// Lets a controller's gyro through only by this button ("Gyro button"). Set it before the

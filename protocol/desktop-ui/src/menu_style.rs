@@ -313,6 +313,18 @@ const ACTION_OVER_ROW: f32 = 8.0;
 /// Something that is done at once: a tile across the page with its icon and its name, and `detail`, what
 /// comes of it, under the name. All of it takes the press, and it grows with its words.
 fn tile_row(ui: &mut Ui, glyph: Icon, label: &str, detail: Option<&str>, ink: Color32) -> Response {
+    tile_row_as(ui, None, glyph, label, detail, ink)
+}
+
+/// [`tile_row`], known by `id` wherever it stands.
+fn tile_row_as(
+    ui: &mut Ui,
+    id: Option<egui::Id>,
+    glyph: Icon,
+    label: &str,
+    detail: Option<&str>,
+    ink: Color32,
+) -> Response {
     ui.add_space((TILE_GAP - ui.spacing().item_spacing.y).max(0.0));
     let width = ui.available_width();
     let left = cards::PAD_X + cards::ICON + cards::ICON_GAP;
@@ -327,7 +339,13 @@ fn tile_row(ui: &mut Ui, glyph: Icon, label: &str, detail: Option<&str>, ink: Co
     });
     let detail_h = detail.as_ref().map_or(0.0, |g| g.size().y + 2.0);
     let height = (name.size().y + detail_h + 2.0 * ROW_AIR).max(row_height(ui) + ACTION_OVER_ROW);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let (rect, response) = match id {
+        Some(id) => {
+            let (_, rect) = ui.allocate_space(vec2(width, height));
+            (rect, ui.interact(rect, id, Sense::click()))
+        }
+        None => ui.allocate_exact_size(vec2(width, height), Sense::click()),
+    };
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     cards::surface(ui, rect, false, &response);
     let icon = Rect::from_center_size(
@@ -378,6 +396,14 @@ pub fn action(ui: &mut Ui, glyph: Icon, label: &str, shortcut: Option<Action>) -
 pub fn explained(ui: &mut Ui, glyph: Icon, label: &str, detail: &str, ends: bool) -> Response {
     let ink = if ends { *ERROR } else { *ON_SURFACE };
     let response = tile_row(ui, glyph, label, Some(detail), ink);
+    say_button(ui, &response, label);
+    name_for_readers(ui, &response, label, detail);
+    response
+}
+
+/// [`explained`] for a line that changes its place in a list, known by `id`.
+pub fn explained_as(ui: &mut Ui, id: egui::Id, glyph: Icon, label: &str, detail: &str) -> Response {
+    let response = tile_row_as(ui, Some(id), glyph, label, Some(detail), *ON_SURFACE);
     say_button(ui, &response, label);
     name_for_readers(ui, &response, label, detail);
     response

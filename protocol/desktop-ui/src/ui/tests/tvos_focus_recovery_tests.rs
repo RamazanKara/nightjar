@@ -213,6 +213,7 @@ fn tvos_controller_disconnect_during_test_recovers_focus() {
     let mut f = apple_tv_home();
     f.l.input_source = InputSource::Pad(crate::glyphs::Style::PlayStation);
     let pad = PadEntry {
+        id: 1,
         index: 0,
         key: "dualsense".into(),
         name: "DualSense".into(),

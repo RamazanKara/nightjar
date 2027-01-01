@@ -367,6 +367,19 @@ final class ControllerContextLifecycle {
         }
     }
 
+    /** The pads on two numbers change places, with what each tells of its battery. {@code b} may have none. */
+    void exchangeNumbers(java.util.List<ControllerHandler.GenericControllerContext> onA, short a,
+                         java.util.List<ControllerHandler.GenericControllerContext> onB, short b) {
+        synchronized (batteryOwners) {
+            for (ControllerHandler.GenericControllerContext pad : onA) pad.controllerNumber = b;
+            for (ControllerHandler.GenericControllerContext pad : onB) pad.controllerNumber = a;
+            long owner = batteryOwners[a];
+            batteryOwners[a] = batteryOwners[b];
+            batteryOwners[b] = owner;
+            published[a] = published[b] = null;
+        }
+    }
+
     private boolean ownsBatterySlot(ControllerHandler.GenericControllerContext context) {
         return context.batteryOrder != 0 && context.batteryOrder == batteryOwners[context.controllerNumber];
     }
