@@ -588,7 +588,10 @@ impl Editor {
             }
             note(
                 ui,
-                "Use letters, digits, F1–F24, CTRL, SHIFT, ALT, WIN, TAB, ENTER, ESC, arrows or other key names.",
+                &trf(
+                    "Enter a key or join keys with +, for example {}.",
+                    &[&keys::chord(&["CTRL".into(), "SHIFT".into(), "Z".into()])],
+                ),
             );
         }
         if let Binding::Group { close_after_press } = &mut b.binding {

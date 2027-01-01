@@ -3995,3 +3995,4 @@
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam 컨트롤러 레이아웃을 바꾸지 못했습니다. Steam이 실행 중이고 다른 스트리밍에서 레이아웃을 사용하고 있지 않은지 확인하세요."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "게임의 Steam 레이아웃을 사용하려면 컨트롤러를 켜고 한 번에 하나의 스트림에서만 플레이하세요."]
 ["Hold down", "길게 누르기"]
+["Enter a key or join keys with +, for example {}.", "키를 입력하거나 {}처럼 +로 여러 키를 연결하세요."]

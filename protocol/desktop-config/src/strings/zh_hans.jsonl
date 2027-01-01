@@ -3995,3 +3995,4 @@
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar 无法切换 Steam 控制器布局。请确认 Steam 正在运行，且没有其他串流正在使用该布局。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "要使用游戏的 Steam 布局，请启用控制器，并且一次只玩一个串流游戏。"]
 ["Hold down", "按住"]
+["Enter a key or join keys with +, for example {}.", "输入按键或用 + 连接多个按键，例如 {}。"]

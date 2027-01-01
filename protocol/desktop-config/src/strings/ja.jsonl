@@ -3995,3 +3995,4 @@
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam のコントローラーレイアウトを切り替えられませんでした。Steam が起動していて、他の配信がレイアウトを使用していないことを確認してください。"]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "ゲームの Steam レイアウトを使うには、コントローラーを有効にし、同時に複数の配信を開かないでください。"]
 ["Hold down", "押し続ける"]
+["Enter a key or join keys with +, for example {}.", "キーを入力するか、{} のように + で複数のキーを組み合わせます。"]
