@@ -759,7 +759,12 @@ impl Streaming {
                     if cfg!(target_os = "tvos") && button == mouse_button::LEFT {
                         self.physical_left_in_mouse_down = b.down;
                         self.direct_motion.physical_click(button, b.down);
-                    } else {
+                    } else if !self
+                        .mobile
+                        .shortcuts
+                        .as_ref()
+                        .is_some_and(|p| p.holds_button(button))
+                    {
                         self.session.input(|q| {
                             let _ = q.send_mouse_button(button, b.down);
                         });
@@ -859,6 +864,23 @@ impl Streaming {
                         let px = f.x * logical_w;
                         let py = f.y * logical_h;
 
+                        if self.mobile.shortcuts.is_some() && self.captured && !self.menu_visible {
+                            use nightjar_policy::shortcut_panel::Contact;
+                            let phase = match kind {
+                                SDL_EVENT_FINGER_DOWN => Contact::Down,
+                                SDL_EVENT_FINGER_UP => Contact::Up,
+                                SDL_EVENT_FINGER_CANCELED => Contact::Cancel,
+                                _ => Contact::Move,
+                            };
+                            if self.panel_finger(
+                                f.fingerID.0,
+                                phase,
+                                [px, py],
+                                [logical_w, logical_h],
+                            ) {
+                                return;
+                            }
+                        }
                         // 1. Virtual on-screen touch gamepad consumes touches over active pad controls.
                         let osc_active = self.onscreen_pad_shown(pads);
                         if self.mobile.osc_was_active && !osc_active {
@@ -1106,6 +1128,42 @@ impl Streaming {
                 | SDL_EVENT_PEN_BUTTON_DOWN
                 | SDL_EVENT_PEN_BUTTON_UP
                 | SDL_EVENT_PEN_PROXIMITY_OUT => {
+                    if let Some(panel) = &mut self.mobile.shortcuts {
+                        let down = match kind {
+                            SDL_EVENT_PEN_DOWN => Some(true),
+                            SDL_EVENT_PEN_UP | SDL_EVENT_PEN_PROXIMITY_OUT => Some(false),
+                            _ => None,
+                        };
+                        use nightjar_policy::shortcut_panel::Contact;
+                        let now = self.started.elapsed().as_millis() as u64;
+                        panel.state.pen(down, now);
+                        let (phase, pos, size) = match kind {
+                            SDL_EVENT_PEN_DOWN | SDL_EVENT_PEN_UP => {
+                                let (mut width, mut height) = (0, 0);
+                                SDL_GetWindowSize(window, &mut width, &mut height);
+                                let scale = SDL_GetWindowDisplayScale(window);
+                                let ratio = if scale > 0. {
+                                    SDL_GetWindowPixelDensity(window).max(0.01) / scale
+                                } else {
+                                    1.
+                                } / self.mobile.ui_zoom_factor.max(0.1);
+                                (
+                                    if kind == SDL_EVENT_PEN_DOWN {
+                                        Contact::Down
+                                    } else {
+                                        Contact::Up
+                                    },
+                                    [event.ptouch.x * ratio, event.ptouch.y * ratio],
+                                    [width.max(1) as f32 * ratio, height.max(1) as f32 * ratio],
+                                )
+                            }
+                            SDL_EVENT_PEN_PROXIMITY_OUT => (Contact::Cancel, [0.; 2], [1.; 2]),
+                            _ => (Contact::Move, [0.; 2], [1.; 2]),
+                        };
+                        if self.panel_pen(phase, pos, size) {
+                            return;
+                        }
+                    }
                     if !self.facts.touch || !self.captured || !self.focused {
                         return;
                     }
@@ -1753,6 +1811,14 @@ impl Streaming {
             self.keys_down.remove(&code);
             self.direct_motion.clear_sent_key(code);
         }
+        let modifiers = if let Some(panel) = &self.mobile.shortcuts {
+            if panel.holds_key(code) {
+                return;
+            }
+            modifiers | panel.modifiers()
+        } else {
+            modifiers
+        };
         self.session.input(|q| {
             let _ = q.send_keyboard(0x8000 | code, k.down, modifiers, flags);
         });

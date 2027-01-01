@@ -48,6 +48,7 @@ pub mod mobile_runtime;
 pub mod orientation;
 pub mod party_audio;
 pub mod quick_suspend;
+pub mod shortcut_panel;
 mod touch;
 /// Touchpad passthrough: Raw Input on Windows, evdev on Linux, trackpad touches on macOS.
 mod touchpad;

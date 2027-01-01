@@ -510,7 +510,10 @@ impl Streaming {
     /// Records the window's input-focus state when the stream starts before any SDL focus event
     /// arrives (including while the Launch Curtain defers `set_capture`).
     pub fn set_focused(&mut self, focused: bool) {
-        if !focused { self.release_shortcut(); }
+        if !focused {
+            self.reset_shortcuts();
+            self.release_shortcut();
+        }
         self.focused = focused;
     }
 
@@ -901,6 +904,7 @@ impl Streaming {
     }
 
     pub(super) fn raise_all_keys_with_pad_mask(&mut self, active_pads_mask: u16) {
+        self.reset_shortcuts();
         self.close_remote_pointer();
         // Its arrows go up with the other keys.
         self.remote_keys.forget();
@@ -2147,7 +2151,7 @@ fn non_empty_clipboard_text(read: Result<String, ()>) -> Result<String, &'static
     }
 }
 
-fn modifier_bit_for_vk(vk: u16) -> u8 {
+pub(super) fn modifier_bit_for_vk(vk: u16) -> u8 {
     match vk {
         0xA0 | 0xA1 => modifier::SHIFT,
         0xA2 | 0xA3 => modifier::CTRL,
@@ -2758,6 +2762,30 @@ mod direct_motion_raise_keys_tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn shortcut_panel_retries_a_release_and_respects_the_physical_keyboard() {
+        use nightjar_policy::shortcut_panel::{Button, Panel, Press};
+        let mut panel =
+            super::super::shortcut_panel::Shortcuts::new(Panel::default(), Default::default());
+        let mut queue = InputQueue::new(&HostCapabilities::default());
+        let keyboard = HashSet::from([0xa2]);
+        let mouse = HashSet::new();
+        let key = Button::new(0, "Undo", "CTRL+SHIFT+Z", Press::Hold);
+        panel.state.engine.down(1, &key, 1);
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert_eq!(keyboard_events(&mut queue), [(0xa0, true), (90, true)]);
+        assert!(panel.holds_key(0xa2));
+        assert_eq!(panel.modifiers(), modifier::CTRL | modifier::SHIFT);
+        fill_queue_reliable(&mut queue, nightjar_core::input::queue::MAX_QUEUED);
+        panel.state.cancel();
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert!(panel.state.engine.has_pending());
+        keyboard_events(&mut queue);
+        panel.flush(&keyboard, &mouse, &mut queue);
+        assert_eq!(keyboard_events(&mut queue), [(90, false), (0xa0, false)]);
+        assert!(!panel.state.engine.has_pending());
     }
 
     #[test]

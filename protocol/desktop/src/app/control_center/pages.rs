@@ -111,7 +111,12 @@ pub(crate) fn run_action(
             }
         }
         "touch_mode" => {
-            s.settings.touch_mode = s.settings.touch_mode.next();
+            s.settings.touch_mode = if let Some(panel) = &mut s.mobile.shortcuts {
+                panel.state.set_touch(panel.state.touch.next());
+                panel.state.touch
+            } else {
+                s.settings.touch_mode.next()
+            };
             let label = ui::touch_mode_name(s.settings.touch_mode);
             s.show_toast(trf("Touch input: {}", &[&label]));
         }

@@ -178,6 +178,7 @@ fn as_controller_motion(motion: crate::ios_bridge::DeviceMotion) -> ([f32; 3], [
 
 /// Per-stream mobile touch, virtual gamepad, and audio-to-haptics state.
 pub struct MobileRuntime {
+    pub shortcuts: Option<Box<super::shortcut_panel::Shortcuts>>,
     pub touch_sm: TouchStateMachine,
     /// What a slow finger moved the pointer by less than a whole step: it goes with the next move.
     touch_move_rest: (f32, f32),
@@ -265,6 +266,7 @@ impl Default for MobileRuntime {
 impl MobileRuntime {
     pub fn new() -> Self {
         Self {
+            shortcuts: None,
             touch_sm: TouchStateMachine::new(),
             touch_move_rest: (0.0, 0.0),
             pad_runtime: OnScreenPadRuntime::new(),
@@ -561,15 +563,27 @@ impl MobileRuntime {
         settings: &Settings,
         host_supports_multi_touch: bool,
     ) -> TouchConfig {
+        let mode = self
+            .shortcuts
+            .as_ref()
+            .map_or(settings.touch_mode, |p| p.state.touch);
+        let tap_claimed = self.shortcuts.as_ref().is_some_and(|p| {
+            p.state.panel.enabled()
+                && p.state.panel.gesture == nightjar_policy::shortcut_panel::Gesture::Three
+        });
         TouchConfig {
             mode: if self.on_monitor {
-                nightjar_policy::monitor_output::touch_mode(settings.touch_mode)
+                nightjar_policy::monitor_output::touch_mode(mode)
             } else {
-                settings.touch_mode
+                mode
             },
             sensitivity: nightjar_policy::touch_modes::touch_sensitivity(settings.mouse_speed),
             pinch_to_zoom: settings.pinch_to_zoom,
-            three_finger_tap: settings.three_finger_tap,
+            three_finger_tap: if tap_claimed {
+                FingerTapAction::None
+            } else {
+                settings.three_finger_tap
+            },
             four_finger_tap: settings.four_finger_tap,
             host_supports_multi_touch,
             scroll_run_on: self.scroll_run_on,
