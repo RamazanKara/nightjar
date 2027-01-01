@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 use sdl3_sys::everything::*;
 
+use super::mic_channels::{self, ChannelPlan};
 use super::mic_dsp::{Choice, MicDsp};
 use super::pipeline::{Notice, Shared};
 use crate::config::MicEcho;
@@ -133,6 +134,10 @@ struct Capture {
     dsp: Option<MicDsp>,
     /// "Microphone gain" in percent ([`apply_gain`]).
     gain: u32,
+    /// Captured input channel count and selection plan (pre-allocated buffer for multi-input mics).
+    input_channels: usize,
+    channel_plan: ChannelPlan,
+    interleaved: Vec<f32>,
 }
 
 /// "Microphone gain" at its default: the samples go to Opus as recorded.
@@ -168,22 +173,41 @@ unsafe extern "C" fn record(userdata: *mut c_void, stream: *mut SDL_AudioStream,
         return;
     }
     let mut samples = [0f32; 480];
-    let bytes = std::mem::size_of_val(&samples) as i32;
+    let channels = capture.input_channels.max(1);
+    let bytes = (480 * channels * std::mem::size_of::<f32>()) as i32;
+    let fast_mono = channels == 1 && matches!(capture.channel_plan, ChannelPlan::Single(0));
     // SAFETY: `stream` is the live SDL audio stream passed to this callback.
     while unsafe { SDL_GetAudioStreamAvailable(stream) } >= bytes {
-        // SAFETY: `stream` is live and `samples` is a writable buffer of `bytes` bytes.
-        let result =
-            if unsafe { SDL_GetAudioStreamData(stream, samples.as_mut_ptr().cast(), bytes) }
-                != bytes
-            {
-                Err(format!(
-                    "Microphone capture failed: {}",
-                    crate::sdl::error()
-                ))
-            } else {
-                clean(&mut samples, capture.dsp.as_mut(), capture.gain)
-                    .and_then(|()| capture.encoder.encode(&samples))
-            };
+        let read_result = if fast_mono {
+            // SAFETY: `stream` is live and `samples` is a writable buffer of `bytes` bytes.
+            unsafe { SDL_GetAudioStreamData(stream, samples.as_mut_ptr().cast(), bytes) }
+        } else {
+            let needed = 480 * channels;
+            if capture.interleaved.len() != needed {
+                capture.interleaved.resize(needed, 0.0);
+            }
+            // SAFETY: `stream` is live and `capture.interleaved` holds `needed` f32 values.
+            unsafe {
+                SDL_GetAudioStreamData(stream, capture.interleaved.as_mut_ptr().cast(), bytes)
+            }
+        };
+        let result = if read_result != bytes {
+            Err(format!(
+                "Microphone capture failed: {}",
+                crate::sdl::error()
+            ))
+        } else {
+            if !fast_mono {
+                mic_channels::extract_mono(
+                    &capture.interleaved,
+                    channels,
+                    &capture.channel_plan,
+                    &mut samples,
+                );
+            }
+            clean(&mut samples, capture.dsp.as_mut(), capture.gain)
+                .and_then(|()| capture.encoder.encode(&samples))
+        };
         match result {
             Ok(packet) => {
                 if capture.sender.try_send(packet).is_ok() {
@@ -473,6 +497,81 @@ pub fn recording_device_names() -> Vec<String> {
         .collect()
 }
 
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn nj_macos_input_device_id(name_utf8: *const std::ffi::c_char) -> u32;
+    fn nj_macos_input_channel_count(device_id: u32) -> u32;
+    fn nj_macos_input_device_name(
+        device_id: u32,
+        name_buf: *mut std::ffi::c_char,
+        name_buf_len: usize,
+    ) -> bool;
+    fn nj_macos_input_channel_info(
+        device_id: u32,
+        index_1based: u32,
+        name_buf: *mut std::ffi::c_char,
+        name_buf_len: usize,
+        out_label: *mut u32,
+    ) -> bool;
+}
+
+/// CoreAudio input channels for `device_name` (empty = OS default input) on macOS; empty elsewhere.
+#[cfg(target_os = "macos")]
+pub fn recording_device_channels(device_name: &str) -> Vec<mic_channels::InputChannel> {
+    let trimmed = device_name.trim();
+    let c_name = if trimmed.is_empty() {
+        None
+    } else {
+        std::ffi::CString::new(trimmed).ok()
+    };
+    let device_ptr = c_name
+        .as_ref()
+        .map_or(std::ptr::null(), |name| name.as_ptr());
+    // SAFETY: CoreAudio bridge reads optional NUL-terminated UTF-8 name and writes into valid buffers.
+    unsafe {
+        let id = nj_macos_input_device_id(device_ptr);
+        if id == 0 {
+            return Vec::new();
+        }
+        let mut dev_buf = [0u8; 256];
+        let resolved_name = if nj_macos_input_device_name(
+            id,
+            dev_buf.as_mut_ptr().cast(),
+            dev_buf.len(),
+        ) {
+            std::ffi::CStr::from_ptr(dev_buf.as_ptr().cast())
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            trimmed.to_owned()
+        };
+        let count = nj_macos_input_channel_count(id);
+        let mut raw = Vec::with_capacity(count as usize);
+        for index in 1..=count {
+            let mut ch_buf = [0u8; 256];
+            let mut label = 0u32;
+            if nj_macos_input_channel_info(
+                id,
+                index,
+                ch_buf.as_mut_ptr().cast(),
+                ch_buf.len(),
+                &mut label,
+            ) {
+                let name = std::ffi::CStr::from_ptr(ch_buf.as_ptr().cast())
+                    .to_string_lossy()
+                    .into_owned();
+                raw.push(mic_channels::RawChannel { index, name, label });
+            }
+        }
+        mic_channels::classify_channels(&resolved_name, raw)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn recording_device_channels(_device_name: &str) -> Vec<mic_channels::InputChannel> {
+    Vec::new()
+}
+
 /// Matches a saved recording device name against `devices`.
 pub fn resolve_recording_device(
     wanted: &str,
@@ -690,9 +789,10 @@ pub struct Microphone {
     /// Noise suppression and automatic gain, for whichever capture runs: sonora's on SDL's
     /// frames, the Voice Capture DSP's own with Windows' echo cancellation.
     cleanup: Choice,
-    /// Echo cancellation mode and chosen device name, used to decide whether hotplug should reopen.
+    /// Echo cancellation mode and chosen device name/channel, used to decide whether hotplug should reopen.
     echo: MicEcho,
     input_device: String,
+    input_channel: u32,
     /// Set by `IMMNotificationClient` or SDL audio hotplug events when capture should reopen.
     reopen_requested: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -705,9 +805,10 @@ fn should_reopen_on_device_change(
     ios: bool,
     detached: bool,
     input_device: &str,
+    input_channel: u32,
     echo: MicEcho,
 ) -> bool {
-    ios || detached || !input_device.is_empty() || echo != MicEcho::Off
+    ios || detached || !input_device.is_empty() || input_channel > 0 || echo != MicEcho::Off
 }
 
 impl Microphone {
@@ -717,6 +818,7 @@ impl Microphone {
         cleanup: Choice,
         echo: MicEcho,
         input_device: &str,
+        input_channel: u32,
     ) -> Self {
         let (sender, packets) = sync_channel(4);
         Self {
@@ -735,12 +837,13 @@ impl Microphone {
             cleanup,
             echo,
             input_device: input_device.trim().to_owned(),
+            input_channel,
             reopen_requested: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
     /// Marks the microphone for reopen after an SDL audio hotplug event when it uses a named
-    /// device, `MicEcho::Auto`/AEC, or its active SDL stream became detached.
+    /// device, an explicit input channel, `MicEcho::Auto`/AEC, or its active SDL stream became detached.
     pub fn note_audio_devices_changed(&mut self) {
         #[cfg(target_os = "macos")]
         if self.permission.is_pending() {
@@ -754,6 +857,7 @@ impl Microphone {
             cfg!(target_os = "ios"),
             detached,
             &self.input_device,
+            self.input_channel,
             self.echo,
         ) {
             self.reopen_requested.store(true, Ordering::Release);
@@ -780,6 +884,7 @@ impl Microphone {
         gain: u32,
         cleanup: Choice,
         input_device: &str,
+        input_channel: u32,
     ) -> Result<Self, String> {
         let chosen = input_device.trim();
         #[cfg(target_os = "macos")]
@@ -787,7 +892,7 @@ impl Microphone {
             // macOS TCC choke point: every microphone open checks AVFoundation without blocking
             // the AppKit/SDL main thread. While a TCC prompt is pending, keep `Microphone` in
             // `MacosPermission::Pending` and open SDL capture from `Microphone::poll` once granted.
-            let mut microphone = Self::new(shared, gain, cleanup, echo, chosen);
+            let mut microphone = Self::new(shared, gain, cleanup, echo, chosen, input_channel);
             let waker = microphone.shared.waker();
             let (permission, step) = MacosPermission::begin(
                 || super::macos_activity::microphone_access().into(),
@@ -809,13 +914,20 @@ impl Microphone {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let mut microphone = Self::new(shared, gain, cleanup, echo, chosen);
+            let mut microphone = Self::new(shared, gain, cleanup, echo, chosen, input_channel);
             if microphone.try_open_named_device()? {
                 return Ok(microphone);
             }
             #[cfg(windows)]
             if echo != MicEcho::Off {
-                return Self::open_voice(microphone.shared.clone(), echo, gain, cleanup, chosen);
+                return Self::open_voice(
+                    microphone.shared.clone(),
+                    echo,
+                    gain,
+                    cleanup,
+                    chosen,
+                    input_channel,
+                );
             }
             microphone.open_default_sdl_capture()?;
             Ok(microphone)
@@ -989,8 +1101,9 @@ impl Microphone {
         gain: u32,
         cleanup: Choice,
         chosen: &str,
+        input_channel: u32,
     ) -> Result<Self, String> {
-        let mut microphone = Self::new(shared.clone(), gain, cleanup, echo, chosen);
+        let mut microphone = Self::new(shared.clone(), gain, cleanup, echo, chosen, input_channel);
         let (answer, opening) = std::sync::mpsc::channel();
         let sender = microphone.sender.clone();
         let reopen_requested = microphone.reopen_requested.clone();
@@ -1128,6 +1241,43 @@ impl Microphone {
                 super::mic_dsp::delay_samples(self.cleanup) as f64 / 48.0,
             );
         }
+        #[cfg(target_os = "macos")]
+        let (input_channels, channel_plan) = {
+            let channel_device = if device == SDL_AUDIO_DEVICE_DEFAULT_RECORDING {
+                ""
+            } else {
+                &self.input_device
+            };
+            let channels = recording_device_channels(channel_device);
+            let resolved = mic_channels::resolve_plan(self.input_channel, &channels);
+            if let Some(missing) = resolved.fell_back_from {
+                eprintln!(
+                    "nightjar: microphone input {missing} not present on active device; falling back to automatic safe selection"
+                );
+            }
+            if resolved.explicit_loopback {
+                eprintln!(
+                    "nightjar: microphone input {} is labelled as loopback and was chosen explicitly",
+                    self.input_channel
+                );
+            }
+            if matches!(resolved.plan, ChannelPlan::NoSafeInput) {
+                eprintln!(
+                    "nightjar: all inputs on this microphone device are labelled as loopback; sending silence"
+                );
+                self.shared.notify(Notice::MicrophoneFailed(
+                    tr("No microphone audio sent: all inputs on this device are labelled as loopback. Choose a microphone input in Settings if needed.").to_owned(),
+                ));
+            }
+            (channels.len().max(1), resolved.plan)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let (input_channels, channel_plan) = (1usize, ChannelPlan::Single(0));
+        let interleaved = if input_channels > 1 {
+            vec![0.0f32; 480 * input_channels]
+        } else {
+            Vec::new()
+        };
         let mut capture = Box::new(Capture {
             encoder: Encoder::new(48000)?,
             sender: self.sender.clone(),
@@ -1135,10 +1285,13 @@ impl Microphone {
             failed: false,
             dsp,
             gain: self.gain,
+            input_channels,
+            channel_plan,
+            interleaved,
         });
         let spec = SDL_AudioSpec {
             format: SDL_AUDIO_F32,
-            channels: 1,
+            channels: input_channels as i32,
             freq: 48000,
         };
         // SAFETY: `spec` is valid for the call; `capture` is heap-pinned in a `Box` stored in
@@ -1910,24 +2063,35 @@ mod tests {
             false,
             false,
             "",
+            0,
             MicEcho::Off
         ));
         assert!(should_reopen_on_device_change(
             false,
             true,
             "",
+            0,
             MicEcho::Off
         ));
         assert!(should_reopen_on_device_change(
             false,
             false,
             "USB Mic",
+            0,
             MicEcho::Off
         ));
         assert!(should_reopen_on_device_change(
             false,
             false,
             "",
+            2,
+            MicEcho::Off
+        ));
+        assert!(should_reopen_on_device_change(
+            false,
+            false,
+            "",
+            0,
             MicEcho::Auto
         ));
         // iOS recording streams do not detach on AVAudioSession route/interruption changes, so
@@ -1936,6 +2100,7 @@ mod tests {
             true,
             false,
             "",
+            0,
             MicEcho::Off
         ));
     }

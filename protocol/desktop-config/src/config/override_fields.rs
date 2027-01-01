@@ -255,6 +255,7 @@ settings_fields!(
     plain mic_echo_cancel,
     plain mic_gain,
     plain mic_input_device,
+    plain mic_input_channel,
     plain network_grace_ms,
     plain usb_auto,
     plain usb_ignored,

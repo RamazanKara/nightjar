@@ -3348,6 +3348,8 @@ mod interactive_limits_tests;
 mod interactive_shots;
 #[path = "settings_tests/interactive_tests.rs"]
 mod interactive_tests;
+#[path = "settings_tests/mac_keys_mic.rs"]
+mod mac_keys_mic;
 #[path = "settings_tests/network_and_layout_tests.rs"]
 mod network_and_layout_tests;
 #[path = "settings_tests/overrides_and_vrr_tests.rs"]

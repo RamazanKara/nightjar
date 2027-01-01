@@ -398,6 +398,7 @@ impl Streaming {
                 self.settings.mic_gain,
                 mic_dsp::Choice::of(&self.settings),
                 &self.settings.mic_input_device,
+                self.settings.mic_input_channel,
             ) {
                 Ok(microphone) => {
                     self.microphone = Some(microphone);

@@ -230,6 +230,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["play_audio_on_host"],
         &["microphone"],
         &["mic_input_device"],
+        &["mic_input_channel"],
         &["mic_allow_bluetooth"],
         &["mic_echo_cancel"],
         &["mic_noise_suppression"],
@@ -390,6 +391,8 @@ mod profile_values;
 mod profiles;
 mod row;
 mod rows;
+#[cfg(test)]
+pub(in crate::ui) use controls_sections::{draw_mac_rows_preview, mic_input_channel_label};
 mod scope;
 mod tv;
 mod video_sections;

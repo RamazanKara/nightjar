@@ -302,6 +302,8 @@ pub(in crate::ui) fn value_text_for(
         "mic_gain" => format!("{}%", s.mic_gain),
         "mic_input_device" if s.mic_input_device.is_empty() => tr("System default").to_owned(),
         "mic_input_device" => s.mic_input_device.clone(),
+        "mic_input_channel" if s.mic_input_channel == 0 => tr("Automatic").to_owned(),
+        "mic_input_channel" => trf("Input {}", &[&s.mic_input_channel]),
         "overlay" | "overlay_mode" if s.overlay => {
             tr(super::tv::overlay_mode(tv, s.overlay_mode).label()).to_owned()
         }

@@ -293,6 +293,9 @@ pub struct Settings {
     pub mic_gain: u32,
     /// Preferred SDL recording device name; empty uses the OS default microphone.
     pub mic_input_device: String,
+    /// macOS only: 1-based input channel on a multi-input microphone, or `0` for Automatic
+    /// (which excludes inputs labelled as loopback).
+    pub mic_input_channel: u32,
     /// "Noise suppression" on the microphone (Android's `checkbox_mic_noise_suppression`):
     /// WebRTC's noise suppressor before Opus (`stream::mic_dsp`), or the Windows voice DSP's own
     /// with echo cancellation. On by default, as on Android and as that DSP already runs it.

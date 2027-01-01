@@ -5619,6 +5619,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "mic_input_channel"
+search = ["mic channel", "input channel", "loopback"]
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
 key = "mic_noise_suppression"
 rust_type = "bool"
 default_expr = "true"

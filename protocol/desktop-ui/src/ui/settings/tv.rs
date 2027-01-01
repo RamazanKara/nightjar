@@ -87,6 +87,7 @@ const HIDDEN: &[&str] = &[
     "audio_output_device",
     "microphone",
     "mic_input_device",
+    "mic_input_channel",
     "mic_echo_cancel",
     "mic_noise_suppression",
     "mic_auto_gain",

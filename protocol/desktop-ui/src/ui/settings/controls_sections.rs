@@ -2,6 +2,178 @@
 
 use super::*;
 
+pub(in crate::ui) fn mac_command_key_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["macos_command_key"],
+        en("Command key"),
+        en(
+            "Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.",
+        ),
+        |ui, s| {
+            widgets::choice(
+                ui,
+                "macos-command-key",
+                &mut s.macos_command_key,
+                crate::config::MacCommandKey::ALL,
+                |v| tr(v.label()),
+            )
+        },
+    );
+}
+
+pub(in crate::ui) fn mic_input_channel_label(
+    channel: &crate::platform_hooks::AudioInputChannel,
+) -> String {
+    let base = if channel.name.trim().is_empty() {
+        let key = match channel.label {
+            1 => en("Input {} (left)"),
+            2 => en("Input {} (right)"),
+            3 => en("Input {} (center)"),
+            42 => en("Input {} (mono)"),
+            _ => en("Input {}"),
+        };
+        trf(key, &[&channel.index])
+    } else {
+        format!("{}: {}", channel.index, channel.name.trim())
+    };
+    if channel.loopback {
+        trf("{} (loopback)", &[&base])
+    } else {
+        base
+    }
+}
+
+pub(super) fn mic_input_channel_picker(
+    ui: &mut Ui,
+    selected: &mut u32,
+    channels: &[crate::platform_hooks::AudioInputChannel],
+) -> Response {
+    let shown = if *selected == 0 {
+        tr("Automatic").to_owned()
+    } else if let Some(ch) = channels.iter().find(|c| c.index == *selected) {
+        mic_input_channel_label(ch)
+    } else {
+        trf("Input {} (not on this device)", &[&*selected])
+    };
+    Combo::from_id_salt("mic-input-channel")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(selected, 0, tr("Automatic"));
+            if *selected > 0 && !channels.iter().any(|c| c.index == *selected) {
+                let saved = *selected;
+                let label = trf("Input {} (not on this device)", &[&saved]);
+                ui.selectable_value(selected, saved, label);
+            }
+            for ch in channels {
+                ui.selectable_value(selected, ch.index, mic_input_channel_label(ch));
+            }
+        })
+        .response
+}
+
+pub(in crate::ui) fn mac_mic_channel_row(
+    ui: &mut Ui,
+    s: &mut Settings,
+    rows: &mut Rows<'_>,
+    channels: &[crate::platform_hooks::AudioInputChannel],
+) {
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["mic_input_channel"],
+        en("Microphone input"),
+        en(
+            "Choose which input channel to send when a microphone has several inputs. Automatic excludes inputs labelled as loopback so game audio is never mixed in by itself.",
+        ),
+        |ui, s| mic_input_channel_picker(ui, &mut s.mic_input_channel, channels),
+    );
+}
+
+#[cfg(test)]
+pub(in crate::ui) fn draw_mac_rows_preview(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    channels: &[crate::platform_hooks::AudioInputChannel],
+    defaults: &'static Settings,
+    open_previews: &mut Vec<&'static str>,
+) {
+    let mut rows = Rows {
+        open: en("Mouse & keyboard"),
+        query: Query::default(),
+        pass: 0,
+        hits: Vec::new(),
+        at: 0,
+        also: None,
+        found: [0; SECTION_COUNT],
+        layer: None,
+        screen: Screen::Settings,
+        commands_offered: true,
+        layer_id: Id::unique("mac-keys-mic-preview"),
+        display_modes: true,
+        profile: None,
+        sources: &[],
+        own: "",
+        tv: false,
+        apple_tv: false,
+        ios: false,
+        touch_screen: false,
+        section: en("Mouse & keyboard"),
+        group: "",
+        heading: None,
+        only: &[],
+        part: None,
+        line: None,
+        above: None,
+        actions: Vec::new(),
+        shown: true,
+        more: [true; SECTION_COUNT],
+        mains: 0,
+        folded: 0,
+        fold: None,
+        fold_at: None,
+        toggled: None,
+        focus_first: false,
+        reset_drawn: Vec::new(),
+        defaults,
+        display: Display {
+            width: 1920,
+            height: 1080,
+            refresh_hz: 60.0,
+            refresh_reported: true,
+        },
+        style: crate::glyphs::Style::Xbox,
+        drawn: Vec::new(),
+        action: None,
+        note: None,
+        room: 0.0,
+        idle: None,
+        held: false,
+        defer_reset: false,
+        reset_clicked: false,
+        custom_reset: None,
+        under: None,
+        of_profile: false,
+        preview: None,
+        preview_override: None,
+        preview_matched: false,
+        open_previews,
+        customized: None,
+    };
+    rows.open = en("Mouse & keyboard");
+    rows.section = en("Mouse & keyboard");
+    mac_command_key_row(ui, settings, &mut rows);
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(12.0);
+    rows.open = en("Audio");
+    rows.section = en("Audio");
+    mac_mic_channel_row(ui, settings, &mut rows, channels);
+}
+
 pub(super) fn draw_controls_sections(
     ui: &mut Ui,
     view: &View<'_>,
@@ -467,25 +639,7 @@ pub(super) fn draw_controls_sections(
         );
     }
     if cfg!(target_os = "macos") {
-        setting_row(
-            ui,
-            s,
-            rows,
-            &["macos_command_key"],
-            en("Command key"),
-            en(
-                "Choose what the Command key sends during a stream. Pick Works as Ctrl so copy, paste and undo work as on a Mac; local shortcuts stay on this Mac outside capture.",
-            ),
-            |ui, s| {
-                widgets::choice(
-                    ui,
-                    "macos-command-key",
-                    &mut s.macos_command_key,
-                    crate::config::MacCommandKey::ALL,
-                    |v| tr(v.label()),
-                )
-            },
-        );
+        mac_command_key_row(ui, s, rows);
     }
     if cfg!(any(
         target_os = "macos",
@@ -636,6 +790,11 @@ pub(super) fn draw_controls_sections(
                 .response
         },
     );
+    if cfg!(target_os = "macos") {
+        let channels =
+            (crate::platform_hooks::hooks().audio_recording_channels)(&s.mic_input_device);
+        mac_mic_channel_row(ui, s, rows, &channels);
+    }
     if rows.ios {
         setting_row(
             ui,

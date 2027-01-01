@@ -106,6 +106,7 @@ impl Streaming {
                     settings.mic_gain,
                     mic_dsp::Choice::of(&settings),
                     &settings.mic_input_device,
+                    settings.mic_input_channel,
                 ) {
                     Ok(microphone) => Some(microphone),
                     Err(error) => {
