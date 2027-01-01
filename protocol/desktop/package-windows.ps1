@@ -169,7 +169,9 @@ $assistantDir = New-Item -ItemType Directory -Path (Join-Path $stage 'assistant'
 Copy-Item $assistant $assistantDir.FullName
 $helperBytes = (Get-Item $assistant).Length
 Write-Host "Assistant helper ($arch) $helperBytes bytes"
-if ($helperBytes -gt 15000000) { throw 'Assistant helper exceeds 15 MB' }
+# A check build links without LTO, which alone makes the helper three times as large; a release never does.
+$helperLimit = if ($env:CARGO_PROFILE_RELEASE_LTO -eq 'off') { 25000000 } else { 15000000 }
+if ($helperBytes -gt $helperLimit) { throw "Assistant helper exceeds $($helperLimit / 1000000) MB" }
 foreach ($dll in Get-Imports $assistant) {
     if (!(Test-System $dll)) { throw "Assistant helper needs a non-system library: $dll" }
 }

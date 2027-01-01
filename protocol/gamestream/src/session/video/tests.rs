@@ -841,8 +841,9 @@ fn progress_ping_uses_the_oldest_video_in_a_batch_and_skips_keepalives() {
         std::thread::sleep(Duration::from_millis(120));
         sender.send_to(&[6; 100], to).unwrap();
         let count = batch.receive(&socket).unwrap();
-        let (first, bytes) = video_datagrams(&batch, count);
+        let (first, bytes, packets) = video_datagrams(&batch, count);
         assert_eq!((first, bytes), (1, if held { 600 } else { 100 }));
+        assert_eq!(packets, if held { 6 } else { 1 });
         assert_eq!(reader.received(batch.queued_us(first)), Some(held));
     }
 }
