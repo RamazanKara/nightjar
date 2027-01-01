@@ -276,6 +276,17 @@ impl HostClient {
     }
 }
 
+/// Seed a completed page measurement without making wire snapshots depend on UDP timing.
+#[cfg(test)]
+pub(super) fn measured_for_test(pc: &HostClient, plan: &AutoRate, ticket: &str) {
+    CHECKS.lock().unwrap().push(Entry {
+        pc: pc.server_certificate_der().unwrap(),
+        plan: plan.clone(),
+        at: Instant::now(),
+        answer: Some((ticket.into(), Answer::Fits)),
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,15 +345,4 @@ mod tests {
             }
         }
     }
-}
-
-/// Seed a completed page measurement without making wire snapshots depend on UDP timing.
-#[cfg(test)]
-pub(super) fn measured_for_test(pc: &HostClient, plan: &AutoRate, ticket: &str) {
-    CHECKS.lock().unwrap().push(Entry {
-        pc: pc.server_certificate_der().unwrap(),
-        plan: plan.clone(),
-        at: Instant::now(),
-        answer: Some((ticket.into(), Answer::Fits)),
-    });
 }
