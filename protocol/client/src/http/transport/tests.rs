@@ -1289,3 +1289,6 @@ fn clipboard_download_keeps_receiving_past_the_normal_request_deadline() {
         server.join().unwrap();
     }
 }
+
+#[path = "../../../tests/gamestream/ticket.rs"]
+mod gamestream_ticket;
