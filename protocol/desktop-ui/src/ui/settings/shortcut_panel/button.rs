@@ -59,12 +59,12 @@ impl Editor {
             choices.push((b.binding.clone(), s.name.clone()));
         }
         let was_keys = matches!(b.binding, Binding::Keys(_));
-        choice(ui, "Action", &mut b.binding, choices);
+        choice(ui, en("Action"), &mut b.binding, choices);
         if let Binding::Keys(keys) = &mut b.binding {
             if !was_keys {
                 self.keys = keys::chord(keys);
             }
-            if field(ui, "Keys", &mut self.keys).changed() {
+            if field(ui, en("Keys"), &mut self.keys).changed() {
                 *keys = keys::parse(&self.keys);
             }
             note_raw(
@@ -137,12 +137,12 @@ impl Editor {
         ] {
             icons.push((icon.to_owned(), tr(name).to_owned()));
         }
-        choice(ui, "Icon", &mut b.icon, icons);
+        choice(ui, en("Icon"), &mut b.icon, icons);
 
         if let Binding::Group { close_after_press } = &mut b.binding {
-            switch(ui, "Close after one press", close_after_press);
+            switch(ui, en("Close after one press"), close_after_press);
         } else {
-            choice(ui, "Group", &mut b.group, groups);
+            choice(ui, en("Group"), &mut b.group, groups);
             section(ui, "When pressed");
             let labels = [tr("Tap"), keys::hold_label(), tr("Toggle")];
             let current = match b.press {
@@ -158,18 +158,18 @@ impl Editor {
             match b.press {
                 Press::Tap | Press::Repeat => {
                     if b.press == Press::Tap {
-                        note(ui, "Press and release once.");
+                        note(ui, en("Press and release once."));
                     }
                     ui.add_space(8.);
                     let mut repeat = b.press == Press::Repeat;
-                    switch(ui, "Repeat", &mut repeat);
+                    switch(ui, en("Repeat"), &mut repeat);
                     b.press = if repeat { Press::Repeat } else { Press::Tap };
                 }
                 Press::Hold => note_raw(
                     ui,
                     &trf("Keep {} down until you lift your finger.", &[&action]),
                 ),
-                Press::Toggle => note(ui, "Press again to release."),
+                Press::Toggle => note(ui, en("Press again to release.")),
             }
         }
         if let Some(mut group) = new_group
@@ -187,7 +187,7 @@ impl Editor {
         let mut to = before;
         choice(
             ui,
-            "Position",
+            en("Position"),
             &mut to,
             (0..ordered.len()).map(|n| (n, position(n))).collect(),
         );
@@ -209,7 +209,7 @@ impl Editor {
         let before = size;
         choice(
             ui,
-            "Size",
+            en("Size"),
             &mut size,
             options([(0, en("Small")), (1, en("Standard")), (2, en("Large"))]),
         );
@@ -219,7 +219,7 @@ impl Editor {
             b.y = b.y.min(1. - b.height);
         }
 
-        page::percent(ui, "Opacity", &mut b.opacity);
+        page::percent(ui, en("Opacity"), &mut b.opacity);
         section(ui, "Preview");
         crate::ui::shortcut_panel::preview(ui, b);
         ui.add_space(18.);

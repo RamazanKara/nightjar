@@ -12,6 +12,9 @@ use nightjar_policy::shortcuts::Shortcut;
 use nightjar_policy::touch_modes::TouchMode;
 use std::sync::{Arc, Mutex};
 
+/// The product's name, the same in every language.
+const PENCIL: &str = "Apple Pencil";
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum Page {
     Layouts,
@@ -68,7 +71,7 @@ pub(super) fn draw(
             let (mut r, pencil) = ui
                 .horizontal_wrapped(|ui| {
                     let edit = quiet_button(ui, "Edit");
-                    let pencil = quiet_button(ui, "Apple Pencil");
+                    let pencil = quiet_button(ui, PENCIL);
                     (edit | pencil.clone(), pencil.clicked())
                 })
                 .inner;
@@ -220,7 +223,7 @@ impl Editor {
             Page::Layouts => en("Shortcut layouts"),
             Page::Layout => en("Layout"),
             Page::Button(_) => en("Edit button"),
-            Page::Pencil => "Apple Pencil",
+            Page::Pencil => PENCIL,
             Page::Label(_) => en("Label"),
             Page::Action(_) => en("Action"),
         };
@@ -243,7 +246,7 @@ impl Editor {
                             .get_mut(self.editing)
                             .and_then(|l| l.buttons.get_mut(i))
                         {
-                            field(ui, "Label", &mut button.name);
+                            field(ui, en("Label"), &mut button.name);
                         } else {
                             self.page = Page::Layouts;
                         }
@@ -252,11 +255,13 @@ impl Editor {
                 }
                 if let Some(problem) = self.problem {
                     match problem {
-                        Notice::ExportFailed => note(ui, "Could not export shortcuts"),
-                        Notice::ImportFailed => note(ui, "Could not import shortcuts"),
+                        Notice::ExportFailed => note(ui, en("Could not export shortcuts")),
+                        Notice::ImportFailed => note(ui, en("Could not import shortcuts")),
                         Notice::ImportedUnshown(1) => note(
                             ui,
-                            "Imported. 1 button isn’t shown on this device and stays in the file.",
+                            en(
+                                "Imported. 1 button isn’t shown on this device and stays in the file.",
+                            ),
                         ),
                         Notice::ImportedUnshown(n) => note_raw(
                             ui,
@@ -268,7 +273,7 @@ impl Editor {
                     }
                 }
                 if !self.valid() {
-                    note(ui, "Check the layout names, button labels and keys.");
+                    note(ui, en("Check the layout names, button labels and keys."));
                 }
             },
         );
@@ -340,13 +345,13 @@ impl Editor {
                 Gesture::Off
             };
         }
-        choice(ui, "Pop-up gesture", &mut p.gesture, gestures);
+        choice(ui, en("Pop-up gesture"), &mut p.gesture, gestures);
     }
 
     fn layouts(&mut self, ui: &mut Ui, mut commands: Option<&mut Vec<Command>>) {
         let p = &mut self.panel;
         let mut enabled = p.placement != Placement::Off;
-        switch(ui, "Show buttons", &mut enabled);
+        switch(ui, en("Show buttons"), &mut enabled);
         if enabled && p.layouts.is_empty() {
             p.layouts = Layout::examples(tr);
             p.selected = 0;
@@ -365,7 +370,7 @@ impl Editor {
         let old = placement;
         choice(
             ui,
-            "Panel",
+            en("Panel"),
             &mut placement,
             options([
                 (Placement::Left, en("Pinned on the left")),
@@ -379,7 +384,7 @@ impl Editor {
         p.placement = if enabled { placement } else { Placement::Off };
         self.gesture(ui);
         let mut close = !self.panel.stay_open;
-        switch(ui, "Close after one press", &mut close);
+        switch(ui, en("Close after one press"), &mut close);
         self.panel.stay_open = !close;
         section(ui, "Layouts");
         let p = &mut self.panel;
@@ -514,8 +519,11 @@ impl Editor {
             }
         }
         if commands.is_some() {
-            note(ui, "Open a layout’s menu to edit, duplicate or export it.");
-        } else if line(ui, "Apple Pencil", "", Some(Icon::Pencil), End::Arrow)
+            note(
+                ui,
+                en("Open a layout’s menu to edit, duplicate or export it."),
+            );
+        } else if line(ui, PENCIL, "", Some(Icon::Pencil), End::Arrow)
             .0
             .clicked()
         {
@@ -559,7 +567,7 @@ impl Editor {
             self.page = Page::Layouts;
             return;
         };
-        field(ui, "Layout", &mut l.name);
+        field(ui, en("Layout"), &mut l.name);
         let mut modes = vec![(None, tr("Default").into())];
         for mode in [
             TouchMode::Trackpad,
@@ -571,7 +579,7 @@ impl Editor {
         ] {
             modes.push((Some(mode), tr(super::ios::touch_mode_name(mode)).into()));
         }
-        choice(ui, "Touch mode", &mut l.touch_mode, modes);
+        choice(ui, en("Touch mode"), &mut l.touch_mode, modes);
         section(ui, "Buttons");
 
         let mut edit = None;
@@ -630,11 +638,13 @@ impl Editor {
 
         note(
             ui,
-            "Choose an action for each gesture enabled in your iPad settings. Squeeze requires Apple Pencil Pro.",
+            en(
+                "Choose an action for each gesture enabled in your iPad settings. Squeeze requires Apple Pencil Pro.",
+            ),
         );
         section(ui, "Shortcuts");
         let mut at_pencil = !self.panel.center_popup;
-        switch(ui, "Open at the Pencil", &mut at_pencil);
+        switch(ui, en("Open at the Pencil"), &mut at_pencil);
         self.panel.center_popup = !at_pencil;
         let layouts = self
             .panel
@@ -644,7 +654,7 @@ impl Editor {
             .map(|(i, l)| (i, l.name.clone()))
             .collect();
         if !self.panel.layouts.is_empty() {
-            choice(ui, "Layout", &mut self.panel.selected, layouts);
+            choice(ui, en("Layout"), &mut self.panel.selected, layouts);
         }
         self.gesture(ui);
         let mut lines = vec![tr(

@@ -59,7 +59,7 @@ pub(in crate::ui) fn show(
                 Tone::Quiet,
                 Size::CONTROL,
             );
-            name_for_readers(&header, &arrow, "Back", "");
+            name_for_readers(&header, &arrow, en("Back"), "");
             back = arrow.clicked();
             ui.painter().galley(
                 pos2(r.left() + 56., r.center().y - text.size().y / 2.),
@@ -72,7 +72,7 @@ pub(in crate::ui) fn show(
                         .max_rect(r)
                         .layout(Layout::right_to_left(Align::Center)),
                 );
-                back |= primary_button(&mut end, "Done").clicked();
+                back |= primary_button(&mut end, en("Done")).clicked();
             }
             ui.add_space(7.);
             let height = ui.available_height().max(1.);
@@ -208,14 +208,7 @@ pub(in crate::ui) fn line(
             let button =
                 Rect::from_center_size(pos2(r.right() - 28., r.center().y), Vec2::splat(48.));
             let more_label = tr("More");
-            let more_button = quiet_icon(
-                ui,
-                button,
-                id.with("more"),
-                Icon::Dots,
-                more_label,
-                true,
-            );
+            let more_button = quiet_icon(ui, button, id.with("more"), Icon::Dots, more_label, true);
             ui.ctx().accesskit_node_builder(more_button.id, |node| {
                 node.set_label(more_label);
                 node.set_description(title);

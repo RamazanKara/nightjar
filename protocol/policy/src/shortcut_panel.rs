@@ -14,9 +14,6 @@ mod grid;
 pub use engine::{Edge, Engine, Input};
 pub use gesture::{Gesture, Tap};
 pub use grid::Grid;
-#[cfg(test)]
-mod tests;
-
 pub const MAX_LAYOUTS: usize = 32;
 pub const MAX_BUTTONS: usize = 32;
 
@@ -366,25 +363,25 @@ impl Layout {
                 "Photoshop",
                 Some(TouchMode::Off),
                 &[
-                    ("Undo", "CTRL+Z", Tap),
-                    ("Redo", "CTRL+SHIFT+Z", Tap),
-                    ("Brush −", "LEFT_BRACKET", Repeat),
-                    ("Brush +", "RIGHT_BRACKET", Repeat),
-                    ("Brush", "B", Tap),
-                    ("Eraser", "E", Tap),
-                    ("Pan", "SPACE", Hold),
-                    ("Pick color", "ALT", Hold),
-                    ("Straight line", "SHIFT", Toggle),
+                    (en("Undo"), "CTRL+Z", Tap),
+                    (en("Redo"), "CTRL+SHIFT+Z", Tap),
+                    (en("Brush −"), "LEFT_BRACKET", Repeat),
+                    (en("Brush +"), "RIGHT_BRACKET", Repeat),
+                    (en("Brush"), "B", Tap),
+                    (en("Eraser"), "E", Tap),
+                    (en("Pan"), "SPACE", Hold),
+                    (en("Pick color"), "ALT", Hold),
+                    (en("Straight line"), "SHIFT", Toggle),
                 ],
             ),
             make(
-                t("General"),
+                t(en("General")),
                 None,
                 &[
-                    ("Copy", "CTRL+C", Tap),
-                    ("Paste", "CTRL+V", Tap),
-                    ("Undo", "CTRL+Z", Tap),
-                    ("Escape", "ESC", Tap),
+                    (en("Copy"), "CTRL+C", Tap),
+                    (en("Paste"), "CTRL+V", Tap),
+                    (en("Undo"), "CTRL+Z", Tap),
+                    (en("Escape"), "ESC", Tap),
                 ],
             ),
         ];
@@ -396,3 +393,11 @@ impl Layout {
         layouts
     }
 }
+
+/// Marks an example's text for the language tables; the app translates it.
+const fn en(text: &'static str) -> &'static str {
+    text
+}
+
+#[cfg(test)]
+mod tests;

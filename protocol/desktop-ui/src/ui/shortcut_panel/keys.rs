@@ -35,10 +35,10 @@ fn name(key: &str) -> String {
         0x6d => "Num -",
         0x6e => "Num .",
         0x6f => "Num /",
-        0x90 => "Num Lock",
-        0x91 => "Scroll Lock",
+        0x90 => tr("Num Lock"),
+        0x91 => tr("Scroll Lock"),
         0x2a => "Print",
-        0x0c => "Clear",
+        0x0c => tr("Clear"),
         0xa1 | 0xa3 | 0xa5 | 0x5c => {
             return format!("{} ({})", tr(&shortcuts::key_label(key)), tr("Right"));
         }

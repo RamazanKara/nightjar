@@ -736,7 +736,7 @@ impl App {
                             let name = path
                                 .file_stem()
                                 .and_then(|v| v.to_str())
-                                .unwrap_or("Layout");
+                                .unwrap_or_default();
                             nightjar_policy::shortcut_panel::Layout::parse(&text, name)
                                 .map(Some)
                                 .ok_or(())
