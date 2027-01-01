@@ -83,6 +83,10 @@ fn moonbridge_names_the_3_0_control_messages_as_rubylight_protocol_defines_them(
                 screen_change::SCREEN_CHANGE_MESSAGE_TYPE
             ),
             (
+                "CONTROL_MESSAGE_ACCESS_NOTICE",
+                rubylight_protocol::access::ACCESS_UPDATE_MESSAGE_TYPE
+            ),
+            (
                 "CONTROL_MESSAGE_GUESTS_CHANGED",
                 guests_changed::GUESTS_CHANGED_MESSAGE_TYPE
             ),
@@ -106,6 +110,7 @@ fn moonbridge_names_the_3_0_control_messages_as_rubylight_protocol_defines_them(
                 || *id == stream_dvr::DVR_STATE_MESSAGE_TYPE
                 || *id == party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE
                 || *id == screen_change::SCREEN_CHANGE_MESSAGE_TYPE
+                || *id == rubylight_protocol::access::ACCESS_UPDATE_MESSAGE_TYPE
                 || *id == guests_changed::GUESTS_CHANGED_MESSAGE_TYPE
         })
         .collect();

@@ -40,6 +40,16 @@ final class GameTerminationFlow {
             final int portFlags, final int errorCode) {
         LimeLog.info("Stream failed");
         com.limelight.ui.UiSoundscape.releaseForStream(game);
+        if (game.conn != null && game.conn.getStartupFailureMessage() == R.string.device_access_ended) {
+            game.runOnUiThread(() -> {
+                if (game.isFinishing() || game.isDestroyed() || game.displayedFailureDialog) return;
+                conn.dismissConnecting();
+                game.displayedFailureDialog = true;
+                conn.stopConnection();
+                showAccessEnded(game);
+            });
+            return;
+        }
         conn.streamFailed = true;
         conn.setEndedWithError(true);
         final boolean packedRefused = NightjarSessionJni.isPacked444Refused(errorCode);
@@ -128,6 +138,12 @@ final class GameTerminationFlow {
         });
     }
 
+    private static void showAccessEnded(Game game) {
+        game.stoppedStreamResumeIntent = null;
+        game.autoSuspendedForSleep = false;
+        game.menuActions.showTerminalDialog(com.limelight.ui.StreamMessages.accessEndedDialog(game));
+    }
+
     static void connectionTerminated(Game game, GameConnection conn, final int toldErrorCode) {
         LimeLog.info("Stream disconnected");
         game.streamTerminated = true;
@@ -161,7 +177,7 @@ final class GameTerminationFlow {
                 reportedErrorCode, exitRequested, hostGone, endedSession, false, false, videoStarted, autoReconnect);
         final int errorCode = pre[0];
         conn.setEndedWithError(!exitRequested && errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION);
-        final boolean mayHaveMoved = !hostGone && !exitRequested
+        final boolean mayHaveMoved = !conn.accessEnded && !hostGone && !exitRequested
                 && (reportedErrorCode == MoonBridge.ML_ERROR_GRACEFUL_TERMINATION
                         || NightjarPolicyJni.recoveryTransientTermination(reportedErrorCode))
                 && pre[1] != 0 && game.conn != null;
@@ -197,6 +213,11 @@ final class GameTerminationFlow {
 
         game.runOnUiThread(() -> {
             if (game.isFinishing() || game.isDestroyed()) return;
+            if (conn.accessEnded) {
+                endTerminatedStream(game, conn, errorCode, null, null, false, false, null, false, null, 0,
+                        MoonBridge.ML_TEST_RESULT_INCONCLUSIVE);
+                return;
+            }
             if (errorCode == MoonBridge.ML_ERROR_GRACEFUL_TERMINATION && game.stoppedStreamResumeIntent != null) {
                 game.stoppedStreamResumeIntent = null;
                 game.autoSuspendedForSleep = false;
@@ -356,6 +377,10 @@ final class GameTerminationFlow {
         if (!game.displayedFailureDialog) {
             game.displayedFailureDialog = true;
             conn.stopConnection();
+            if (conn.accessEnded) {
+                showAccessEnded(game);
+                return;
+            }
             if (movedTo != null) {
                 GameMoveFlow.showMovedPrompt(game, movedTo, moveClient);
                 return;

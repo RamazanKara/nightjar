@@ -40,11 +40,17 @@ const MAX_REASON_CHARS: usize = 200;
 /// The secret that ties calls to the access the owner allowed.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct AssistToken(String);
+pub struct AssistToken(String, #[serde(skip)] Option<u64>);
 
 impl AssistToken {
     pub fn new(hex: impl Into<String>) -> Self {
-        Self(hex.into())
+        Self(hex.into(), None)
+    }
+
+    /// Only the receiving bridge can attach its connection identity. It is never on the wire.
+    pub fn on_connection(mut self, connection: Option<u64>) -> Self {
+        self.1 = connection;
+        self
     }
 
     fn well_formed(&self) -> bool {
@@ -53,7 +59,8 @@ impl AssistToken {
 
     /// Compares without stopping at the first difference.
     fn matches(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len()
+        self.1 == other.1
+            && self.0.len() == other.0.len()
             && self
                 .0
                 .bytes()
@@ -241,6 +248,7 @@ pub struct AssistGrant {
 /// What the owner sees.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AssistSnapshot {
+    pub connected: bool,
     pub enabled: bool,
     pub pending: Option<AssistPending>,
     pub grant: Option<AssistGrant>,
@@ -278,6 +286,7 @@ struct Noted {
 /// The owner's consent: off, or on and then allowed for one token at a time.
 #[derive(Default)]
 pub struct AssistGuard {
+    connected: std::collections::BTreeSet<u64>,
     enabled: bool,
     pending: Option<Pending>,
     grant: Option<Grant>,
@@ -304,9 +313,28 @@ impl AssistGuard {
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
         if !enabled {
-            self.pending = None;
-            self.grant = None;
+            self.connected.clear();
+            self.target_changed();
         }
+    }
+
+    /// Keep a connected helper connected, but drop the old question and all rights.
+    pub fn target_changed(&mut self) {
+        self.pending = None;
+        self.grant = None;
+    }
+
+    /// Drop exactly this pipe's consent. A probe cannot end somebody else's session.
+    pub fn disconnect(&mut self, connection: u64) {
+        self.connected.remove(&connection);
+        self.pending
+            .take_if(|p| p.asked.token.1 == Some(connection));
+        self.grant.take_if(|g| g.asked.token.1 == Some(connection));
+    }
+
+    pub fn in_use(&mut self, now_ms: u64) -> bool {
+        self.expire(now_ms);
+        self.pending.is_some() || self.grant.is_some()
     }
 
     fn expire(&mut self, now_ms: u64) {
@@ -358,7 +386,15 @@ impl AssistGuard {
         }
         self.requests += 1;
         self.pending = Some(Pending {
-            id: format!("ask-{}", self.requests),
+            id: match token.1 {
+                Some(connection) => {
+                    // A stale click must not match the first request after a listener restart.
+                    use std::hash::{BuildHasher, RandomState};
+                    let generation = RandomState::new().hash_one((connection, self.requests));
+                    format!("ask-{generation:016x}-{}", self.requests)
+                }
+                None => format!("ask-{}", self.requests),
+            },
             asked: Asked {
                 token: token.clone(),
                 client: shown(client, MAX_CLIENT_CHARS),
@@ -378,6 +414,11 @@ impl AssistGuard {
 
     /// Where `token` stands.
     pub fn status(&mut self, token: &AssistToken, now_ms: u64) -> AssistStatus {
+        if self.enabled
+            && let Some(connection) = token.1
+        {
+            self.connected.insert(connection);
+        }
         self.expire(now_ms);
         let left = |until: u64| Some(until.saturating_sub(now_ms).div_ceil(1000));
         let mut rights = None;
@@ -562,6 +603,7 @@ impl AssistGuard {
         self.expire(now_ms);
         let left = |until: u64| until.saturating_sub(now_ms).div_ceil(1000);
         AssistSnapshot {
+            connected: !self.connected.is_empty(),
             enabled: self.enabled,
             pending: self.pending.as_ref().map(|pending| AssistPending {
                 id: pending.id.clone(),
@@ -594,7 +636,7 @@ impl AssistGuard {
 fn off() -> McpIpcError {
     McpIpcError::new(
         McpErrorCode::Disabled,
-        "AI troubleshooting is off; the owner turns it on in Settings, Advanced",
+        "The owner can turn on Allow requests in Settings, AI assistant.",
     )
 }
 
@@ -607,7 +649,7 @@ pub fn shown(text: &str, max: usize) -> String {
             .chars()
             .filter(|c| {
                 !c.is_control()
-                    && !matches!(*c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+                    && !matches!(*c, '\u{00ad}' | '\u{061c}' | '\u{e0000}'..='\u{e007f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
             })
             .collect();
         if word.is_empty() {

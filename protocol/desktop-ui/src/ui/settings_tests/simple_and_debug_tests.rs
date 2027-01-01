@@ -1159,11 +1159,8 @@ fn row_counts_at_defaults() {
 /// "Sound buffer" and the commands on this computer; "Wait until finished" shows once a Start
 /// command is set. "Sound output delay" is for Windows and Linux. "Edit Control Center", "Plugins" and
 /// "Screen during a stream" show on all of them, and so does "Ask about USB devices". Windows and Linux come to the same number.
-const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") {
-    140
-} else {
-    142
-};
+/// The two former assistant switches now share one row in AI assistant.
+const ROWS_AT_DEFAULTS: usize = if cfg!(target_os = "macos") { 139 } else { 141 };
 
 /// Debug is listed only with "Show debug settings", while one of its settings is changed, while it
 /// is open or while a search runs; its rows keep their values and search finds them.
@@ -1556,35 +1553,28 @@ fn quick_smoothness_guide_follows_the_details_disclosure_on_phones() {
 
 #[test]
 fn inactive_computer_use_limits_remain_read_only_and_survive_reenabling() {
-    let saved = Settings {
-        mcp_require_session_approval: false,
-        mcp_human_takeover_cooldown_ms: 8500,
-        mcp_max_actions_per_sec: 17,
-        ..Settings::default()
-    };
+    let mut saved = Settings::default();
+    saved.assistant_safety.rate = 3;
+    saved.assistant_safety.cooldown_ms = 8500;
     let mut f = settings_with(saved.clone());
-    in_section(&mut f, "Expert");
-    for (row, value) in [
-        ("Require session approval", "Off"),
-        ("Human takeover cooldown", "8500 ms"),
-        ("Max agent actions per second", "17"),
-    ] {
-        assert!(shows(&f, "Turn on Computer Use."));
-        assert!(row_words(&f, row).contains(&"Reset"));
-        click_value(&mut f, row, value);
-        assert_eq!(f.l.settings, saved);
+    in_section(&mut f, "AI assistant");
+    for on in [false, true, false] {
+        f.l.settings.mcp_allow_requests = on;
+        f.settle();
+        for row in [
+            "Require session approval",
+            "Human takeover cooldown",
+            "Max agent actions per second",
+        ] {
+            assert!(!shows(&f, row));
+        }
+        let guard = f.l.settings.mcp_guard_config();
+        assert_eq!(guard.enabled, on);
+        assert!(guard.require_session_approval);
+        assert_eq!(guard.max_actions_per_sec, 3);
+        assert_eq!(guard.human_takeover_cooldown_ms, 8500);
     }
-    open_folds(&mut f);
-    f.l.settings.mcp_computer_use_enabled = true;
-    f.settle();
-    assert!(!shows(&f, "Turn on Computer Use."));
-    f.l.settings.mcp_computer_use_enabled = false;
-    f.settle();
     assert_eq!(f.l.settings, saved);
-    click_value(&mut f, "Require session approval", "Reset");
-    assert!(f.l.settings.mcp_require_session_approval);
-    assert!(!f.l.settings.mcp_computer_use_enabled);
-    assert_eq!(f.l.settings.mcp_max_actions_per_sec, 17);
 }
 
 #[test]
@@ -1703,7 +1693,6 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
         hdr_white_nits: 110,
         hdr_desktop_brightness: true,
         usb_auto_forwarding: false,
-        mcp_max_actions_per_sec: 7,
         ..Settings::default()
     });
     for (ios, tv, apple_tv) in [
@@ -1724,11 +1713,7 @@ fn inactive_search_obeys_device_eligibility_even_with_overrides() {
                 "usb_auto_forwarding",
                 !ios && !tv,
             ),
-            (
-                "Max agent actions per second",
-                "mcp_max_actions_per_sec",
-                !ios && !tv,
-            ),
+            ("Allow requests", "mcp_allow_requests", !ios && !tv),
             ("HDR format", "hdr_format", !tv || apple_tv),
         ] {
             f.l.settings_view.query = query.into();

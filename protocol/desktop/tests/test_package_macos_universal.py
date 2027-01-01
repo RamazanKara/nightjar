@@ -63,6 +63,10 @@ def _make_bundle(
     binary.write_bytes(MACHO_64_LE + arch.encode())
     binary.chmod(0o755)
 
+    assistant = contents / "Helpers" / "rubylight-mcp"
+    assistant.parent.mkdir()
+    assistant.write_bytes(MACHO_64_LE + b"assistant-" + arch.encode())
+    assistant.chmod(0o755)
     helper = contents / "MacOS" / "nightjar-usb-helper"
     helper.write_bytes(MACHO_64_LE + b"helper-" + arch.encode())
     helper.chmod(0o755)
@@ -163,7 +167,8 @@ class PackageMacosUniversalTest(unittest.TestCase):
         self.assertEqual(
             sorted(summary["universal_macho"]),
             ["Contents/Frameworks/libSDL3.0.dylib", "Contents/Frameworks/librltsnet.dylib",
-             "Contents/Frameworks/libzt.dylib", "Contents/MacOS/nightjar", "Contents/MacOS/nightjar-usb-helper"],
+             "Contents/Frameworks/libzt.dylib", "Contents/Helpers/rubylight-mcp",
+             "Contents/MacOS/nightjar", "Contents/MacOS/nightjar-usb-helper"],
         )
         self.assertEqual(
             sorted(summary["arm64_only_macho"]),
@@ -190,6 +195,8 @@ class PackageMacosUniversalTest(unittest.TestCase):
                 self.assertIn(f"{arch} inventory", notice.read_text(encoding="utf-8"))
         self.assertTrue(any(c[-1].endswith("libSDL3.0.dylib") for c in sign_cmds))
         self.assertTrue(any(c[-1].endswith("libvulkan_kosmickrisp.dylib") for c in sign_cmds))
+        self.assertEqual(Path(sign_cmds[-3][-1]).parts[-3:], ("Contents", "Helpers", "rubylight-mcp"))
+        self.assertEqual(sign_cmds[-3][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.assistant"])
         # The USB helper is signed under its own name, the last thing before the bundle.
         self.assertEqual(Path(sign_cmds[-2][-1]).parts[-3:], ("Contents", "MacOS", "nightjar-usb-helper"))
         self.assertEqual(sign_cmds[-2][-3:-1], ["--identifier", "io.github.ramazankara.nightjar.usb-helper"])

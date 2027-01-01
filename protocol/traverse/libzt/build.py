@@ -71,8 +71,9 @@ def checkout(work):
 
 
 def prepare(work):
-    if os.getenv("NETWORK_SDK_OFFLINE") == "1":
-        shutil.copytree(Path(__file__).with_name("upstream"), work, dirs_exist_ok=True)
+    cached = os.getenv("RUBYLIGHT_CI_LIBZT") if os.getenv("RUBYLIGHT_CI_LIBZT_REVISION") == REVISION else None
+    if cached or os.getenv("NETWORK_SDK_OFFLINE") == "1":
+        shutil.copytree(cached or Path(__file__).with_name("upstream"), work, dirs_exist_ok=True)
         subprocess.run(["git", "init", "--quiet"], cwd=work, check=True)
     else:
         checkout(work)

@@ -103,6 +103,22 @@ fn clearing_filters_on_an_empty_search_preserves_the_words() {
     assert!(shows(&f, "Halo Infinite"), "{:?}", f.drawn);
 }
 
+#[test]
+fn ui_sounds_start_silent_and_back_plays_once_after_focus_returns() {
+    use crate::ui::feedback_hook::drain;
+    use nightjar_policy::ui_feedback_contract::Sound;
+    let mut f = store_mix();
+    f.settle();
+    assert!(drain(&f.ctx).is_empty());
+    f.l.open(Screen::AllGames);
+    f.settle();
+    assert!(drain(&f.ctx).is_empty());
+    f.press(Key::Escape);
+    f.settle();
+    let sounds: Vec<_> = drain(&f.ctx).iter().filter_map(|item| item.sound).collect();
+    assert_eq!(sounds, [Sound::Back]);
+}
+
 /// Regression for Review Bug #2: disabling `settings.ui_sounds` suppresses all emitted `Sound`
 /// events from `Launcher::ui`, while keeping haptics intact; re-enabling restores sound output.
 #[test]

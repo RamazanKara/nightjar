@@ -97,7 +97,7 @@ if ($PyrowaveSdkDir) {
 Push-Location $workspace
 try {
     $targetArgs = if ($Target) { @('--target', $Target) } else { @() }
-    cargo build --release -p nightjar-desktop --locked --target-dir $TargetDirectory @targetArgs
+    cargo build --release -p nightjar-desktop -p nightjar-assistant --locked --target-dir $TargetDirectory @targetArgs
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 } finally { Pop-Location }
 $exe = Join-Path $TargetDirectory $(if ($Target) { "$Target\release\nightjar.exe" } else { 'release\nightjar.exe' })
@@ -118,6 +118,8 @@ function Assert-Machine([string]$path) {
     if ($machine -ne $expectedMachine) { throw ('{0} is built for machine 0x{1:X4}, not {2}' -f $path, $machine, $arch) }
 }
 Assert-Machine $exe
+$assistant = Join-Path (Split-Path -Parent $exe) 'rubylight-mcp.exe'
+Assert-Machine $assistant
 
 # build.rs embeds packaging/icons/nightjar.ico; Explorer, the taskbar and the window all take it from here.
 if (-not ('NightjarPackage.Shell' -as [type])) {
@@ -163,6 +165,16 @@ $stage = Join-Path $Out $name
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe $stage
+$assistantDir = New-Item -ItemType Directory -Path (Join-Path $stage 'assistant')
+Copy-Item $assistant $assistantDir.FullName
+$helperBytes = (Get-Item $assistant).Length
+Write-Host "Assistant helper ($arch) $helperBytes bytes"
+# A check build links without LTO, which alone makes the helper three times as large; a release never does.
+$helperLimit = if ($env:CARGO_PROFILE_RELEASE_LTO -eq 'off') { 25000000 } else { 15000000 }
+if ($helperBytes -gt $helperLimit) { throw "Assistant helper exceeds $($helperLimit / 1000000) MB" }
+foreach ($dll in Get-Imports $assistant) {
+    if (!(Test-System $dll)) { throw "Assistant helper needs a non-system library: $dll" }
+}
 foreach ($path in $found.Values) { Copy-Item $path $stage }
 if ($env:RUBYLIGHT_NETWORK_SDKS -eq '1') {
     $previousArch, $previousCC = $env:GOARCH, $env:CC
@@ -208,7 +220,7 @@ Copy-Item (Join-Path $PSScriptRoot 'assets\Figtree-OFL.txt') $nightjarLicences
 Copy-Item (Join-Path $PSScriptRoot 'assets\EguiFonts-LICENSES.txt') $nightjarLicences
 $decoderNotice = Join-Path $PSScriptRoot 'assets\NOTICE-DECODERS.txt'
 Copy-Item $decoderNotice $nightjarLicences
-foreach ($notice in 'pyrowave_notices.txt', 'NOTICE-FSR1.txt', 'NOTICE-SGSR1.txt', 'PluginFonts-OFL.txt') {
+foreach ($notice in 'pyrowave_notices.txt', 'NOTICE-FSR1.txt', 'NOTICE-SGSR1.txt', 'NOTICE-SOUNDS.txt', 'PluginFonts-OFL.txt') {
     Copy-Item (Join-Path $clientRoot "app\src\main\assets\$notice") $nightjarLicences
 }
 # The decode-only FFmpeg's (LGPL, with the source offer), dav1d's (BSD) and libde265's
@@ -252,6 +264,8 @@ if (-not $runs) {
 $unpacked = Join-Path ([IO.Path]::GetTempPath()) 'nightjar-smoke'
 if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
 Expand-Archive -Path $zip -DestinationPath $unpacked
+& (Join-Path $unpacked 'assistant/rubylight-mcp.exe') --version
+if ($LASTEXITCODE -ne 0) { throw 'The packaged assistant helper could not start' }
 if ((Get-FileHash "$unpacked\licenses-nightjar\NOTICE-DECODERS.txt").Hash -ne (Get-FileHash $decoderNotice).Hash) {
     throw 'The packaged decoder notices differ from the source.'
 }
@@ -288,6 +302,6 @@ try {
     Remove-Item -Recurse -Force $unpacked -ErrorAction SilentlyContinue
 }
 
-$bytes = (Get-ChildItem $stage -File | Measure-Object Length -Sum).Sum
+$bytes = (Get-ChildItem $stage -File -Recurse | Measure-Object Length -Sum).Sum
 Get-ChildItem $stage -File | Sort-Object Length -Descending | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.Name }
 '{0} files, {1:N1} MB unpacked, {2:N1} MB zipped: {3}' -f (Get-ChildItem $stage -File).Count, ($bytes / 1MB), ((Get-Item $zip).Length / 1MB), $zip

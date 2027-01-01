@@ -165,7 +165,8 @@ public final class GameStage extends ViewGroup {
         button.setTag(R.id.stage_actions, word);
         ((LinearLayout.LayoutParams) button.getLayoutParams()).setMarginStart(actionGap);
         actions.addView(button);
-        word(button, metrics.phone() || plugin != null && plugin.center ? null : word);
+        word(button, metrics.phone() || plugin != null && plugin.ground() ? null : word);
+        if (plugin != null && plugin.foot) button.setBare();
         return button;
     }
 
@@ -190,17 +191,21 @@ public final class GameStage extends ViewGroup {
         button.setTag(R.id.stage_actions, word);
         button.setContentDescription(description);
         // A phone's has its word only where the row under Play gave it one.
-        if ((plugin == null || !plugin.center) && (!metrics.phone() || button.length() > 0)) word(button, word);
+        if ((plugin == null || !plugin.ground()) && (!metrics.phone() || button.length() > 0)) word(button, word);
         requestLayout();
     }
 
     /** {@code dot} is a colour attribute, 0 for a line without one. */
     public void setStatus(CharSequence text, int dot) {
+        if (plugin != null && plugin.foot) {
+            plugin.fact(text, dot);
+            text = null;
+        }
         line(statusLine, status, statusDot, text, dot);
     }
 
     public void setFacts(CharSequence text, int dot) {
-        if (plugin != null && plugin.facts(text)) text = null;
+        if (plugin != null && (plugin.foot || plugin.facts(text))) text = null;
         line(factsLine, facts, factsDot, text, dot);
         if (plugin == null || !plugin.turns() || factsLine.getVisibility() != GONE) return;
         // A game without facts leaves their line empty, so what stands under it keeps its place while the stage turns.
@@ -229,7 +234,7 @@ public final class GameStage extends ViewGroup {
 
     /** The sharp cover beside the words: for a game without wide art. */
     void showCover(boolean show) {
-        if (plugin != null && plugin.center) show = false;
+        if (plugin != null && plugin.ground()) show = false;
         if (coverShown == show) return;
         coverShown = show;
         cover.setVisibility(show ? VISIBLE : GONE);

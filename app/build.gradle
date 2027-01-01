@@ -451,7 +451,7 @@ class TestShardPlanner {
     }
 }
 
-// The Facet interface sounds live once, in client/design/sounds; Gradle copies them into raw resources.
+// The interface sounds live once, in client/design/sounds; Gradle copies them into raw resources.
 abstract class PackInterfaceSounds extends DefaultTask {
     @InputFiles @PathSensitive(PathSensitivity.RELATIVE) @IgnoreEmptyDirectories
     abstract ConfigurableFileCollection getSounds()

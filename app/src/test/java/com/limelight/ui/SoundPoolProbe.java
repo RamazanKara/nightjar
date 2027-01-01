@@ -114,6 +114,9 @@ final class SoundPoolProbe implements UiSoundscape.Pool {
         this.loadStatus = loadStatus;
         this.failLoad = failLoad;
         this.failPlay = failPlay;
+        eventsByRes.put(com.limelight.R.raw.calm_focus_2, Haptics.Event.FOCUS_TICK);
+        eventsByRes.put(com.limelight.R.raw.calm_focus_3, Haptics.Event.FOCUS_TICK);
+        eventsByRes.put(com.limelight.R.raw.calm_focus_4, Haptics.Event.FOCUS_TICK);
         for (Haptics.Event event : Haptics.Event.values()) {
             eventsByRes.put(UiSoundscape.resIdFor(event), event);
         }

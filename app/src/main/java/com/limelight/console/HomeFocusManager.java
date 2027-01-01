@@ -199,6 +199,15 @@ final class HomeFocusManager {
         Activity activity = host.activity();
         com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(host.list().getContext());
         if (look == null || content <= 0) return;
+        if (oneRow()) {
+            int gap = 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+            PluginPlace.Strip strip = PluginPlace.of(look, false, content, room, HomeHints.overLine(PageMetrics.of(activity)),
+                    host.view().coverScale(activity), part).strip;
+            int columns = (content + gap) / (strip.cover + gap);
+            int spare = content + gap - columns * (strip.cover + gap);
+            host.shelves().setStrip(strip, columns * strip.lines, spare < columns ? spare : 0);
+            return;
+        }
         if (host.shelves() == null) {
             fitColumns(host.list().getWidth());
             return;
@@ -216,6 +225,11 @@ final class HomeFocusManager {
         if (host.shelves() != null) host.shelves().setApart(stage);
         else host.adapter().setApart(stage);
         return stage;
+    }
+
+    /** Whether the games are one row under a stage whose artwork is the page. */
+    boolean oneRow() {
+        return host.shelves() != null && host.shelves().oneRow();
     }
 
     void setOutside(StageAt outside) {
@@ -294,6 +308,13 @@ final class HomeFocusManager {
                 };
         HomeAmbience ambience = new HomeAmbience(fixed == null ? null : new HomeStage(fixed, listener, host::covers, host.feed()::host), turn, fast);
         host.setAmbience(ambience);
+        if (oneRow()) {
+            ambience.setNamed(host.shelves()::named);
+            if (fixed != null) {
+                host.shelves().setStageStrip(fixed.plugin.strip());
+                host.shelves().setOnChosen(ambience::refresh);
+            }
+        }
         InputSource start = InputSource.last() != null ? InputSource.last() : host.isTelevision()
                 ? (StreamMenuHint.hasGamepad() ? InputSource.PAD : InputSource.REMOTE) : InputSource.NONE;
         // A phone has no room for the line, and its page says what its keys do.
@@ -313,9 +334,11 @@ final class HomeFocusManager {
             host.onInput(InputSource.leavingTouch(StreamMenuHint.hasGamepad(),
                     activity.getResources().getConfiguration().keyboard == Configuration.KEYBOARD_QWERTY), 0);
         });
-        // Focus on the frame has nothing for the hints to say.
+        // Focus on the frame has nothing for the hints to say, and the choice of the games is no game with options.
         list.getViewTreeObserver().addOnGlobalFocusChangeListener((before, now) -> {
-            if (now == null || !isInList(list, now) && (fixed == null || !fixed.hasFocus())) hints.onFocus(null, null);
+            if (now == null || now.getParent() instanceof HomeStrip || !isInList(list, now) && (fixed == null || !fixed.hasFocus())) {
+                hints.onFocus(null, null);
+            }
         });
     }
 
@@ -382,6 +405,8 @@ final class HomeFocusManager {
         StageAt at = stageAt();
         boolean towardsEnd = right == (list.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR);
         if (at == StageAt.BESIDE) {
+            // Up and down the games of an artwork page go through the switch over them, sideways the halves lead to each other.
+            if (oneRow() && (up || down) && walkStrip(focused, null, null, up, down, towardsEnd)) return true;
             // Each half has the bar over it. What stands higher or lower in the other one is not on the way, only sideways leads across
             // and down from the stage, as everywhere, to the games.
             boolean onStage = isUnder(stage, focused);
@@ -394,6 +419,7 @@ final class HomeFocusManager {
             return next != null && next.requestFocus();
         }
         if (com.limelight.ui.PluginContext.of(list.getContext()) == null) return false;
+        if (oneRow()) return walkStrip(focused, stage, play, up, down, towardsEnd);
         if (down) {
             if (stage == null || !isUnder(stage, focused)) return false;
             View next = focused.focusSearch(View.FOCUS_DOWN);
@@ -414,6 +440,58 @@ final class HomeFocusManager {
         boolean toPlay = towardsEnd && at == StageAt.FOOT;
         if (isUnder(list, next) && (!toPlay || next.findViewById(R.id.console_cover_frame) != null)) return false;
         if (toPlay) play.requestFocus();
+        return true;
+    }
+
+    /**
+     * The keys between Play, the switch and the one row of games: up from the games to the switch where it stands over them, to Play where
+     * it stands beside it, and from both on to the bar. What a focus search finds nearest is another button for each width.
+     */
+    private boolean walkStrip(View focused, View stage, View play, boolean up, boolean down, boolean towardsEnd) {
+        ConsoleHomeAdapter shelves = host.shelves();
+        HomeStrip strip = shelves.shownStrip();
+        boolean onStrip = isUnder(strip, focused), beside = strip != null && isUnder(stage, strip);
+        boolean onStage = !onStrip && isUnder(stage, focused), onCard = shelves.focusedCard(host.list()) != null;
+        if (!onStrip && !onStage && !onCard) return false;
+        View over = play != null ? play : topRow(focused), next;
+        if (onCard) {
+            // Sideways the row itself knows its next cover.
+            if (!up && !down) return false;
+            next = shelves.inColumn(focused, up);
+            if (next == null && down) return false;
+            if (next == null) next = strip != null && !beside ? strip.entry() : over;
+        } else if (up) {
+            next = onStrip && !beside ? over : topRow(focused);
+        } else if (down) {
+            if (onStrip || beside || strip == null || stage == null) return focusNamed();
+            next = strip.entry();
+        } else if (onStrip) {
+            next = strip.beside(focused, towardsEnd);
+            if (next == null && !towardsEnd && beside) next = lastAction(stage);
+            if (next == null) return true;
+        } else {
+            if (!towardsEnd || focused != lastAction(stage)) return false;
+            if (!beside) return true;
+            next = strip.entry();
+        }
+        return next != null && next.requestFocus();
+    }
+
+    private static View lastAction(View stage) {
+        View more = stage.findViewById(R.id.hero_more);
+        return more != null && more.isShown() ? more : stage.findViewById(R.id.hero_play);
+    }
+
+    /** Down comes to the game the page names. */
+    private boolean focusNamed() {
+        ConsoleHomeAdapter shelves = host.shelves();
+        // The stage may still be waiting for a quick run of key presses to end.
+        ConsoleHomeAdapter.Cursor at = shelves.namedCard(host.ambience() == null ? null : host.ambience().current());
+        if (at == null) return false;
+        View card = shelves.cardView(host.list(), at);
+        if (card != null) return card.requestFocus(View.FOCUS_DOWN);
+        shelves.reveal(host.list(), at);
+        restoreFocus(at, 0);
         return true;
     }
 
@@ -488,7 +566,7 @@ final class HomeFocusManager {
         if (front == null && ambience != null && list.getFocusedChild() == null) ambience.refresh(start);
         if (list.isInTouchMode() || trialFocused()) return;
         host.setFocusPending(false);
-        if (front != null || start.game != null && start.game.badge != HomeModel.Badge.NONE) {
+        if (front != null || oneRow() && start.game != null || start.game != null && start.game.badge != HomeModel.Badge.NONE) {
             // The first post can beat the TV's stage frame or the layout of a handheld's stage row.
             list.post(new Runnable() {
                 private final int version = modelVersion;
@@ -720,6 +798,13 @@ final class HomeFocusManager {
         String shelf = at == null ? null : shelves.rowKey(at.row);
         shelves.submit(model);
         if (key == null) {
+            // The TV stage lives outside the list. Play can keep focus across a stream or a quit,
+            // so no card will bind the host's new status to the stage.
+            if (host.isTelevision() && oneRow() && host.ambience() != null) {
+                ConsoleHomeAdapter.Cursor named = shelves.namedCard(host.ambience().current());
+                if (named != null) host.ambience().refresh(shelves.itemAt(named));
+                else host.ambience().clear();
+            }
             return;
         }
         // A card that left (an unstarred favourite) hands focus to its neighbour instead of dropping it.

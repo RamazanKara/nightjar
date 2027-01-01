@@ -421,12 +421,10 @@ fn stage_walk(form: &str, size: [f32; 2], id: &str, game: bool) -> Vec<String> {
         }
         pad_press(&mut f, Key::ArrowRight);
     } else {
-        // Showcase reserves Up for the TV bar. Left still opens the title.
-        let hidden =
-            f.l.plugins
-                .look
-                .as_ref()
-                .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
+        // Artwork pages reserve Up for the bar. Left still opens the title.
+        let hidden = f.l.plugins.look.as_ref().is_some_and(|p| {
+            p.parts.art_is_page() || p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden
+        });
         pad_press(&mut f, if hidden { Key::ArrowLeft } else { Key::ArrowUp });
         focused(&f, other);
         pad_press(&mut f, Key::ArrowDown);
@@ -757,7 +755,7 @@ fn plugin_kept_choice_and_guard_are_on_disk_before_paint() {
 }
 
 #[test]
-fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
+fn plugin_tv_up_reaches_visible_bar_pc_and_settings() {
     let mut f = scene("tv", [960., 540.], false);
     demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
     f.l.select_plugin(
@@ -791,47 +789,44 @@ fn plugin_tv_up_reveals_bar_and_reaches_pc_and_settings() {
         f.l.focused_key
     );
 
-    // Enter each shelf from Resume, then take only Up to the bar. No
-    // pointer, Tab key or programmatic focus changes along the route.
-    for shelf in ["continue:", "favourite:", ":game:"] {
-        let mut f = scene("tv", [960., 540.], false);
-        demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
-        f.l.select_plugin(
-            &f.ctx,
-            nightjar_policy::plugin::Event::Use {
-                choice: choice("showcase"),
-            },
-        );
-        demo_page(&mut f, demo::Page::Home);
-        let on_row = |f: &Frames| {
-            f.l.focused_key
-                .as_deref()
-                .is_some_and(|k| k.contains(shelf))
-        };
-        for _ in 0..10 {
-            pad_press(&mut f, Key::ArrowDown);
-            if on_row(&f) {
+    // Both choices share one row. The remote can cross to the switch and back without a pointer.
+    for (choice, prefix) in [
+        ("home-favourites", "favourite:"),
+        ("home-all", "row:library:game:"),
+    ] {
+        for _ in 0..8 {
+            if at(&f, chrome::Place::Games.id()) {
+                break;
+            }
+            let before = f.l.focused_key.clone();
+            pad_press(&mut f, Key::ArrowLeft);
+            assert_ne!(before, f.l.focused_key);
+        }
+        pad_press(&mut f, Key::ArrowDown);
+        assert!(at(&f, Id::unique("hero-play")));
+        for _ in 0..4 {
+            pad_press(&mut f, Key::ArrowRight);
+            if at(&f, Id::unique(choice)) {
                 break;
             }
         }
-        assert!(on_row(&f), "missed {shelf}, at {:?}", f.l.focused_key);
-        for _ in 0..14 {
-            pad_press(&mut f, Key::ArrowUp);
-            if f.l
-                .focused_key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("top-"))
-            {
-                break;
-            }
-        }
+        assert!(at(&f, Id::unique(choice)), "{:?}", f.l.focused_key);
+        pad_press(&mut f, Key::Enter);
+        pad_press(&mut f, Key::ArrowDown);
         assert!(
-            f.l.focused_key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("top-")),
-            "from {shelf}, at {:?}",
+            f.l.focused_key.as_deref().unwrap().starts_with(prefix),
+            "{:?}",
             f.l.focused_key
         );
+        pad_press(&mut f, Key::ArrowRight);
+        let card = f.l.focused_key.clone();
+        pad_press(&mut f, Key::ArrowUp);
+        assert!(at(&f, Id::unique("hero-play")));
+        pad_press(&mut f, Key::ArrowDown);
+        assert_eq!(f.l.focused_key, card);
+        pad_press(&mut f, Key::ArrowUp);
+        pad_press(&mut f, Key::ArrowUp);
+        assert!(at(&f, chrome::Place::Games.id()));
     }
 }
 
@@ -852,8 +847,13 @@ fn plugin_first_shelf_leaves_the_running_caption_in_view() {
             f.l.toast = None;
             demo_page(&mut f, demo::Page::Home);
             let area = frame::page_rect(&f.ctx);
+            let status = if id == "showcase" {
+                "Running on Living-room PC"
+            } else {
+                "Running"
+            };
             assert!(
-                f.placed.iter().any(|(t, r, clip)| t == "Running"
+                f.placed.iter().any(|(t, r, clip)| t == status
                     && r.bottom() <= area.bottom()
                     && r.bottom() <= clip.bottom() + 0.5),
                 "{id} {form} at {size:?}: {:?}",

@@ -19,4 +19,7 @@
         <item quantity="one">The PC didn’t answer the start within %1$d second. Try again, or check what the PC is doing.</item>
         <item quantity="other">The PC didn’t answer the start within %1$d seconds. Try again, or check what the PC is doing.</item>
     </plurals>
+    <string name="device_access_ending">Save your game. Access to this PC ends in 5 minutes or less.</string>
+    <string name="device_access_title">Access ended</string>
+    <string name="device_access_ended">Your access to this PC has ended. Its owner can allow it again.</string>
 </resources>

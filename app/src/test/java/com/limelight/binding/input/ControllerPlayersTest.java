@@ -58,7 +58,7 @@ public class ControllerPlayersTest {
     }
 
     @Before public void start() {
-        NightjarInputJni.playersForget();
+        NightjarInputJni.playersResetForTests();
         activity = Robolectric.buildActivity(Activity.class).create();
         connection = new Connection(73) {
             @Override public void sendControllerInput(short slot, short mask, int buttons, byte lt, byte rt,
@@ -80,7 +80,7 @@ public class ControllerPlayersTest {
     @After public void end() {
         if (handler != null) handler.destroy();
         activity.close();
-        NightjarInputJni.playersForget();
+        NightjarInputJni.playersResetForTests();
     }
 
     private void stream() {

@@ -91,6 +91,7 @@ pub mod ptype {
         rubylight_protocol::launch_curtain::LAUNCH_CURTAIN_STATE_MESSAGE_TYPE;
     /// The Steam game the PC runs, for a launch that asked (host to client).
     pub const RUNNING_GAME: u16 = rubylight_protocol::running_game::RUNNING_GAME_MESSAGE_TYPE;
+    pub const ACCESS_NOTICE: u16 = rubylight_protocol::access::ACCESS_UPDATE_MESSAGE_TYPE;
     pub const GUESTS_CHANGED: u16 = rubylight_protocol::guests_changed::GUESTS_CHANGED_MESSAGE_TYPE;
     /// Rubylight's Couch Party Audio routing & spatial mix (both ways).
     pub const PARTY_AUDIO: u16 = rubylight_protocol::party_audio::PARTY_AUDIO_CONTROL_MESSAGE_TYPE;

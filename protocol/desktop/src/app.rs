@@ -158,11 +158,9 @@ impl App {
     pub(crate) fn sync_mcp_bridge(&mut self) {
         let s = &self.launcher.settings;
         let sig = (
-            s.mcp_computer_use_enabled,
-            s.mcp_require_session_approval,
-            s.mcp_human_takeover_cooldown_ms,
-            s.mcp_max_actions_per_sec,
-            s.mcp_troubleshooting_enabled,
+            s.mcp_allow_requests,
+            s.assistant_safety.cooldown_ms,
+            s.assistant_safety.rate,
         );
         if sig == self.mcp_settings_sig {
             return;
@@ -194,8 +192,12 @@ impl App {
             // Nothing keeps these current any more.
             self.launcher.assist = ui::AssistView::default();
             self.overlay.agent_hud = None;
+            self.overlay.measurement_grant = None;
             self.overlay.agent_banner_rect = None;
             let _ = self.overlay.reset_agent_banner_all();
+        }
+        if let (Some(bridge), Some(pin)) = (&self.mcp_bridge, &mut self.launcher.pin) {
+            bridge.watch_pin(pin);
         }
         self.launcher.mcp_bridge_status = status;
     }
@@ -203,14 +205,23 @@ impl App {
     /// Keeps the AI troubleshooting card current and tells the player when an assistant waits
     /// for an answer.
     pub(crate) fn sync_assist(&mut self) {
-        let view = match self.mcp_bridge.as_ref() {
-            Some(bridge) => match bridge.assist().view(self.assist_viewed) {
-                Some(view) => view,
-                None => return,
-            },
-            None => return,
+        let Some(bridge) = &self.mcp_bridge else {
+            return;
+        };
+        // A PIN screen disables requests synchronously. Unlocking allows a new
+        // question only. Focus and minimization never revoke measurements.
+        let assist = bridge.assist();
+        if self.launcher.settings.mcp_allow_requests
+            && !self.launcher.pin.as_ref().is_some_and(pin_ui::PinLock::up)
+            && !assist.enabled()
+        {
+            assist.set_enabled(true);
+        }
+        let Some(view) = assist.view(self.assist_viewed) else {
+            return;
         };
         self.assist_viewed = Some(Instant::now());
+        self.window_changed |= self.launcher.assist.access != view.access;
         let notice = view.new_since(&self.launcher.assist);
         self.launcher.assist = view;
         let Some(notice) = notice else {
@@ -222,11 +233,42 @@ impl App {
         }
     }
 
+    /// Keep the scope visible in the task switcher while the player uses another app.
+    pub(crate) fn sync_assist_title(&mut self) {
+        let title = assist::title(
+            &self.launcher.assist,
+            self.overlay
+                .agent_hud
+                .as_ref()
+                .is_some_and(|hud| hud.active),
+            self.launcher.pin.as_ref().is_some_and(pin_ui::PinLock::up),
+        );
+        if title != self.assist_title && !self.window.is_null()
+            && let Ok(text) = std::ffi::CString::new(title.unwrap_or("Nightjar"))
+            // SAFETY: this is the main thread and the window and string are live.
+            && unsafe { SDL_SetWindowTitle(self.window, text.as_ptr()) }
+        {
+            self.assist_title = title;
+        }
+    }
+
     /// The player's click on the AI troubleshooting card.
     pub(crate) fn assist_click(&mut self, click: &ui::AssistClick) {
         let Some(bridge) = self.mcp_bridge.as_ref() else {
             return;
         };
+        if matches!(
+            click,
+            ui::AssistClick::Allow(_)
+                | ui::AssistClick::Right(_, _, true)
+                | ui::AssistClick::Apply(_)
+                | ui::AssistClick::Undo(_)
+        ) && bridge.decisions_blocked()
+        {
+            self.launcher
+                .toast(tr("Pause control and wait ten seconds before deciding."));
+            return;
+        }
         let store = &self.store;
         let mut saved = None;
         let done = bridge
@@ -241,6 +283,7 @@ impl App {
             // The rest of a save: what else follows the settings.
             self.command(ui::Command::SaveSettings);
         }
+        self.sync_assist();
         match done {
             Ok(()) if matches!(click, ui::AssistClick::Apply(_) | ui::AssistClick::Undo(_)) => {
                 self.launcher
@@ -302,6 +345,7 @@ impl App {
 
     /// Hides the window cleanly into the system tray without ending Nightjar.
     pub(crate) fn hide_to_tray(&mut self) {
+        self.ui_feedback.suspend_for_stream();
         self.pads.stop_rumble();
         self.save_edits();
         // SAFETY: live main-thread SDL_Window.

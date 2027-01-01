@@ -140,6 +140,13 @@ impl HostStatus {
         })
     }
 
+    /// A known certificate whose grant ended can be renewed without a new PIN.
+    /// This is a reason to keep the pin, never a permission.
+    pub fn access_ended(&self) -> bool {
+        !self.paired
+            && self.last_failure.as_deref() == Some(rubylight_protocol::access::ENDED_REASON)
+    }
+
     /// The `appversion` quad, strict as NvHTTP.getServerAppVersionQuad: four integers, only
     /// the last may be -1 (Sunshine and its forks).
     pub fn version_quad(&self) -> Result<[i32; 4], Error> {

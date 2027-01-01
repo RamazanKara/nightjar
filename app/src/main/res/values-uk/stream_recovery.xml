@@ -18,4 +18,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Автоматичне повторне підключення зупинено. Гру не закрито; перевірте з’єднання й спробуйте ще раз.</string>
     <string name="stream_recovery_unreachable">Не вдалося зв’язатися з ПК.</string>
+    <string name="device_access_title">Доступ завершено</string>
+    <string name="device_access_ending">Збережіть гру. Доступ до цього ПК завершиться протягом 5 хвилин.</string>
+    <string name="device_access_ended">Ваш доступ до цього ПК завершено. Власник може надати його знову.</string>
 </resources>

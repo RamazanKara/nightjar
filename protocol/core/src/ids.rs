@@ -8,10 +8,11 @@
 //! for the messages it takes over from them as they are.
 
 use crate::{
-    capture_latency, clipboard_sync, control, controller_identity, cursor_shape, fec_report,
-    frame_warp, guests_changed, input_repeat, keyboard_layout, launch_curtain, motion_cover,
-    party_audio, pen, phase_lock, pipeline_rates, ps_speaker_pcm, quick_suspend, rate_change,
-    running_game, screen_change, steam_controller, stream_dvr, text_input, transport_feedback, usb,
+    access, capture_latency, clipboard_sync, control, controller_identity, cursor_shape,
+    fec_report, frame_warp, guests_changed, input_repeat, keyboard_layout, launch_curtain,
+    motion_cover, party_audio, pen, phase_lock, pipeline_rates, ps_speaker_pcm, quick_suspend,
+    rate_change, running_game, screen_change, steam_controller, stream_dvr, text_input,
+    transport_feedback, usb,
 };
 use core::ops::RangeInclusive;
 
@@ -124,6 +125,7 @@ pub const CONTROL_IDS: &[(u16, &str)] = &[
         input_repeat::INPUT_REPEAT_MESSAGE_TYPE,
         "numbered input (client to host), confirmation (host to client)",
     ),
+    (access::ACCESS_UPDATE_MESSAGE_TYPE, "device access"),
     (motion_cover::MOTION_COVER_MESSAGE_TYPE, "motion cover"),
     (
         running_game::RUNNING_GAME_MESSAGE_TYPE,
@@ -302,6 +304,7 @@ mod tests {
         // One line per id, so items that add one merge cleanly.
         let expected: &[u16] = &[
             0x5554, // numbered input
+            0x5556, // device access
             0x5559, // motion cover
             0x555D, // running game
             0x555E, // screen change

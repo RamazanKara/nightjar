@@ -619,6 +619,12 @@ impl Streaming {
             }
             ControlEvent::StreamDvrState(state) => self.dvr_state(state),
             ControlEvent::StreamDvrClip(clip) => self.dvr_clip(&clip),
+            ControlEvent::AccessNotice(notice) => match notice {
+                rubylight_protocol::access::Notice::Ending(_) => self.show_toast(tr(
+                    "Save your game. Access to this PC ends in 5 minutes or less.",
+                )),
+                rubylight_protocol::access::Notice::Ended => self.access_ended = true,
+            },
             ControlEvent::GuestsChanged => self.guests.reader.changed(),
             ControlEvent::RunningGame(app) => self.running_game = Some(app),
             ControlEvent::LaunchCurtain(state) => self.curtain_heard(state),

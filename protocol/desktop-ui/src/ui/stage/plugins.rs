@@ -6,8 +6,8 @@ use super::buttons::{Fit, Offer, Round};
 use super::*;
 use nightjar_policy::game_info::cache::Facts as Details;
 use nightjar_policy::plugin::{
-    At, Cells, Facts, Look as Recipe, Order, Page, Part, Picture as Format, Place, Room,
-    Stage as Kind, cells as page_cells, place as places,
+    At, Cells, Facts, Library, Look as Recipe, Order, Page, Part, Picture as Format, Place, Room,
+    Stage as Kind, Strip, cells as page_cells, place as places,
 };
 use std::sync::Arc;
 
@@ -21,6 +21,11 @@ pub(in crate::ui) struct Ask<'a> {
     /// It stands right over a phone's destinations, not under the bar.
     pub dock: bool,
     pub details: Option<&'a Details>,
+    /// What the choice of the games takes beside Play, and what else the page shows between its stage and the first row.
+    pub choice: f32,
+    pub between: f32,
+    /// The games are one row, which ends the page. Else a grid, a list or more rows go on below.
+    pub one_row: bool,
     /// How the page's buttons would use the width they are offered.
     pub fit: &'a dyn Fn(&Ui, Offer) -> Fit,
 }
@@ -75,6 +80,12 @@ pub(in crate::ui) fn cells(ctx: &egui::Context, look: &Recipe, cover: f32) -> Ce
     page_cells(&look.parts.home, look.spacing, &room)
 }
 
+/// The one row of games under Home's stage, where its artwork is the page (`art_is_page`).
+pub(in crate::ui) fn strip(ctx: &egui::Context, look: &Recipe, cover: f32) -> Strip {
+    let room = room(ctx, 0.0, cover, false, parted(ctx, Part::Games));
+    nightjar_policy::plugin::strip(look.parts.home.covers, &room)
+}
+
 /// Whether Home's stage stands over a phone's destinations.
 pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
     let room = room(ctx, 0.0, 1.0, false, parted(ctx, Part::Stage));
@@ -83,12 +94,12 @@ pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
 
 /// The words of a stage, laid out but not painted.
 #[derive(Default)]
-struct Words {
+pub(super) struct Words {
     parts: Vec<(Rect, Said)>,
-    size: Vec2,
+    pub(super) size: Vec2,
 }
 
-enum Said {
+pub(super) enum Said {
     Title(Arc<egui::Galley>),
     Line(Line, Arc<egui::Galley>),
     Chip(Arc<egui::Galley>),
@@ -107,7 +118,7 @@ impl Said {
 
 impl Words {
     /// `said` under what is there, `gap` down.
-    fn say(&mut self, gap: f32, said: Said) {
+    pub(super) fn say(&mut self, gap: f32, said: Said) {
         let y = self.size.y + if self.parts.is_empty() { 0.0 } else { gap };
         self.put(pos2(0.0, y), said);
     }
@@ -140,7 +151,7 @@ impl Words {
     }
 
     /// Paints everything from `at`, or each line in the middle of `width`. Returns where the title is.
-    fn paint(self, ui: &Ui, at: Pos2, width: f32, center: bool, corner: f32) -> Rect {
+    pub(super) fn paint(self, ui: &Ui, at: Pos2, width: f32, center: bool, corner: f32) -> Rect {
         let mut title = Rect::from_min_size(at, Vec2::ZERO);
         for (rect, said) in self.parts {
             let shift = if center {
@@ -172,7 +183,7 @@ impl Words {
 
 /// `words` in the title's face: as large as leaves them two lines, else as small as the look allows, and then cut after
 /// a word. A stage with room to spare has a third line for it.
-fn title(
+pub(super) fn title(
     ui: &Ui,
     words: &str,
     [large, small]: [f32; 2],
@@ -216,7 +227,7 @@ pub(in crate::ui) fn sharp_size(art: Vec2, room: Vec2, density: f32) -> Vec2 {
 
 /// Art at the top of `rect`, `size` large in its middle: it fades into the ground at its foot, and at its sides where the
 /// page goes on there.
-fn fading(art: &TextureHandle, size: Vec2, rect: Rect) -> egui::Shape {
+pub(super) fn fading(art: &TextureHandle, size: Vec2, rect: Rect, strength: f32) -> egui::Shape {
     let at = Rect::from_min_size(pos2(rect.center().x - size.x * 0.5, rect.top()), size);
     let shown = at.intersect(rect);
     let sides = at.left() > rect.left() + 0.5;
@@ -239,7 +250,7 @@ fn fading(art: &TextureHandle, size: Vec2, rect: Rect) -> egui::Shape {
                 egui::lerp(shown.y_range(), down),
             );
             let uv = ((pos - at.min) / at.size()).to_pos2();
-            let alpha = (255.0 * solid * whole).round() as u8;
+            let alpha = (255.0 * solid * whole * strength).round() as u8;
             let color = Color32::from_white_alpha(alpha);
             mesh.vertices.push(egui::epaint::Vertex { pos, uv, color });
         }
@@ -310,6 +321,20 @@ impl Stage<'_> {
                 parted(&ctx, Part::Stage),
             )
         };
+        if page.stage == Kind::Foot {
+            let room = Room {
+                height: (room.height - ask.between).max(1.0),
+                ..room
+            };
+            let mut page = page.clone();
+            page.library = if ask.one_row {
+                Library::Rows
+            } else {
+                Library::Grid
+            };
+            let place = places(&page, recipe.spacing, &room);
+            return self.at_foot(ui, &place, &room, ask);
+        }
         let upright = safe_area::duo(&ctx)
             .and_then(|duo| duo.fold)
             .filter(|fold| fold.width() <= fold.height());
@@ -704,6 +729,7 @@ impl Stage<'_> {
             offer: parts.offer,
             wide: p.wide_play,
             round: parts.round,
+            strip: None,
         }
     }
 
@@ -763,7 +789,7 @@ impl Stage<'_> {
                     ground(shapes, soft);
                     // A shop's small banner stays a colour, too.
                     if size.x >= rect.width() * 0.6 {
-                        shapes.push(fading(art, size, rect));
+                        shapes.push(fading(art, size, rect, 1.0));
                     }
                 }
             }

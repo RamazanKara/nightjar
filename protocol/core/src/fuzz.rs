@@ -744,3 +744,24 @@ proptest! {
         prop_assert_eq!(decode(&bytes), bytes.first() == Some(&1));
     }
 }
+
+proptest! {
+    #[test]
+    fn access_notice_only_accepts_a_known_warning(seconds in 1u32..=300, bytes in vec(any::<u8>(), 0..64)) {
+        use crate::access::Notice;
+        for notice in [Notice::Ending(seconds), Notice::Ended] {
+            let frame = notice.encode();
+            for len in 0..frame.len() {
+                prop_assert_eq!(Notice::decode(&frame[..len]), None);
+            }
+            let mut extended = frame.to_vec();
+            extended.extend_from_slice(&bytes);
+            prop_assert_eq!(Notice::decode(&extended), Some(notice));
+            extended[0] = 2;
+            prop_assert_eq!(Notice::decode(&extended), None);
+        }
+        if let Some(notice) = Notice::decode(&bytes) {
+            prop_assert_eq!(Notice::decode(&notice.encode()), Some(notice));
+        }
+    }
+}

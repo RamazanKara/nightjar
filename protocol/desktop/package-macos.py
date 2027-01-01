@@ -176,7 +176,7 @@ def macos_cargo_command(*, debug, triple, target_root):
         config = """target.'cfg(target_os = "macos")'.rustflags = """ + json.dumps(flags)
         command += ["--config", config]
     # nightjar-desktop-usb is the USB helper, which an administrator installs to run as root.
-    command += ["build", "--locked", "-p", "nightjar-desktop", "-p", "nightjar-desktop-usb",
+    command += ["build", "--locked", "-p", "nightjar-desktop", "-p", "nightjar-desktop-usb", "-p", "nightjar-assistant",
                 "--message-format=json-render-diagnostics"]
     if triple:
         command += ["--target", triple]
@@ -270,6 +270,9 @@ def main():
         for directory in (binary.parent, frameworks, notices):
             directory.mkdir(parents=True)
         shutil.copy2(target / "nightjar", binary)
+        assistant = contents / "Helpers" / "rubylight-mcp"
+        assistant.parent.mkdir()
+        shutil.copy2(target / assistant.name, assistant)
         # Root runs a copy of the helper from outside the bundle, where none of the bundle's
         # libraries are: it may load the system's only.
         helper = binary.with_name(USB_HELPER)
@@ -286,7 +289,7 @@ def main():
         shutil.copy2(DESKTOP / "assets/NOTICE-DECODERS.txt", notices)
         shutil.copy2(ROOT / "app/src/main/assets/pyrowave_notices.txt", notices)
         # The upscaling pass (metal/upscale.metal) carries AMD FSR 1 and Qualcomm SGSR 1 code.
-        for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "PluginFonts-OFL.txt"):
+        for notice in ("NOTICE-FSR1.txt", "NOTICE-SGSR1.txt", "NOTICE-SOUNDS.txt", "PluginFonts-OFL.txt"):
             shutil.copy2(ROOT / "app/src/main/assets" / notice, notices)
         build_icns(DESKTOP / "packaging/icons/macos", resources / "Nightjar.icns", work)
         shutil.copytree(prefix / "licenses", notices, dirs_exist_ok=True)
@@ -339,6 +342,12 @@ def main():
         if env.get("RUBYLIGHT_NETWORK_SDKS") == "1":
             subprocess.run([sys.executable, WORKSPACE / "traverse/macos_networks.py",
                             app, arch, "--refresh"], check=True)
+        subprocess.run(codesign_command(args.sign_identity, assistant,
+                                        identifier="io.github.ramazankara.nightjar.assistant"), check=True)
+        helper_bytes = assistant.stat().st_size
+        print(f"Assistant helper ({arch}): {helper_bytes} bytes")
+        if not args.debug and helper_bytes > 15_000_000:
+            raise RuntimeError("Assistant helper exceeds 15 MB")
         # Signed before the app that holds it, and under its own name: the installed copy keeps
         # this signature, without which Apple silicon runs nothing.
         subprocess.run(

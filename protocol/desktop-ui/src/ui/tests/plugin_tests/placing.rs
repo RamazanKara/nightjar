@@ -112,11 +112,29 @@ pub(super) fn in_row(f: &mut Frames, first: Rect, n: usize) -> Option<Rect> {
 }
 
 #[test]
-fn plugin_pages_stand_between_the_same_two_edges() {
+fn showcase_words_clear_the_bar_in_a_short_split_window() {
+    for size in [[640., 300.], [411., 430.], [852., 393.]] {
+        let mut f = page("phone", size, "showcase", "de", false);
+        rename(&mut f, "The Long Road Beyond the Northern Mountains");
+        f.settle();
+        let title = home::placed(&f.ctx).unwrap().title;
+        let play = part(&f, "hero-play").unwrap();
+        assert!(
+            title.top() >= frame::bar_end(&f.ctx) - 0.5,
+            "{size:?} {title:?}"
+        );
+        assert!(title.bottom() <= play.top());
+        assert!(play.bottom() <= f.size.y - frame::planned_foot(&f.ctx));
+    }
+}
+
+/// Returns how many rows of covers ended at the page's other edge. Every size is in one of the four tests:
+/// together they took one test 150 s on an Intel Mac, with a limit of 180 s.
+fn pages_stand_between_the_same_two_edges(sizes: &[(&str, [f32; 2])], game: bool) -> usize {
     let mut whole_rows = 0;
-    for (form, size) in SIZES {
+    for &(form, size) in sizes {
         for (look, _) in BUNDLED {
-            for (language, game) in [("en", false), ("de", false), ("en", true), ("de", true)] {
+            for language in ["en", "de"] {
                 let mut f = page(form, size, look, language, game);
                 let what = format!("{look} {form} {size:?} {language} game={game}");
                 let (left, right) = edges(&f);
@@ -179,7 +197,25 @@ fn plugin_pages_stand_between_the_same_two_edges() {
                     "{what}: {first:?} from {left}"
                 );
                 // Whole columns: the last cover of the row ends at the other edge, in a shelf as in a grid.
-                if recipe.library != Library::List
+                if recipe.stage == Kind::Foot {
+                    assert!(
+                        (first.height() - 1.5 * first.width()).abs() <= 1.0,
+                        "{what}: {first:?}"
+                    );
+                    assert!((play.left() - first.left()).abs() <= 1.0);
+                    let gap = covers::cover_gap(frame::Form::of(&f.ctx));
+                    let count = (right - left + gap) / (first.width() + gap);
+                    if right - left >= 560.0 {
+                        assert!((count - count.round()).abs() < 0.01, "{what}: {count}");
+                        if let Some(last) = in_row(&mut f, first, count.round() as usize) {
+                            assert!(
+                                (right - last.right()).abs() <= 1.,
+                                "{what}: {last:?} to {right}"
+                            );
+                            whole_rows += 1;
+                        }
+                    }
+                } else if recipe.library != Library::List
                     && cells.shelf == cells.width
                     && let Some(last) = in_row(&mut f, first, usize::from(cells.columns))
                 {
@@ -193,10 +229,29 @@ fn plugin_pages_stand_between_the_same_two_edges() {
             }
         }
     }
-    assert!(
-        whole_rows >= 30,
-        "{whole_rows} rows had a cover in every column"
-    );
+    whole_rows
+}
+
+#[test]
+fn plugin_start_pages_stand_between_the_same_two_edges_on_small_screens() {
+    let rows = pages_stand_between_the_same_two_edges(&SIZES[..7], false);
+    assert!(rows >= 15, "{rows} rows had a cover in every column");
+}
+
+#[test]
+fn plugin_start_pages_stand_between_the_same_two_edges_on_wide_screens() {
+    let rows = pages_stand_between_the_same_two_edges(&SIZES[7..], false);
+    assert!(rows >= 15, "{rows} rows had a cover in every column");
+}
+
+#[test]
+fn plugin_game_pages_stand_between_the_same_two_edges_on_small_screens() {
+    pages_stand_between_the_same_two_edges(&SIZES[..7], true);
+}
+
+#[test]
+fn plugin_game_pages_stand_between_the_same_two_edges_on_wide_screens() {
+    pages_stand_between_the_same_two_edges(&SIZES[7..], true);
 }
 
 #[test]
@@ -217,7 +272,10 @@ fn plugin_first_row_stands_whole_under_the_stage() {
             } else {
                 f.size.y - frame::planned_foot(&f.ctx)
             };
-            let row = f.l.look_cells(&f.ctx).unwrap().row;
+            let row = home::placed(&f.ctx).unwrap().strip.map_or_else(
+                || f.l.look_cells(&f.ctx).unwrap().row,
+                |(s, _)| s.line + s.height,
+            );
             assert!(
                 start + row <= foot + 1.0,
                 "{what}: a row of {row} between {start} and {foot}"
@@ -796,4 +854,70 @@ fn plugin_wide_art_is_never_blown_up() {
     assert_eq!(sharp_size(banner, vec2(412., 560.), 3.).y, 560.);
     // The shop's 460 pixels stay small: a stage shows them as a colour.
     assert!(sharp_size(vec2(460., 215.), vec2(3840., 1700.), 1.).x < 1000.);
+}
+
+#[test]
+fn showcase_bare_search_and_split_end_at_the_page_margin() {
+    for (form, size, last, ink) in [
+        ("phone", [412., 915.], "top-search-button", 8.),
+        ("tablet", [1024., 768.], "top-split-screen", 9.),
+    ] {
+        for lang in ["en", "de"] {
+            for zoom in [100, 130] {
+                let mut f = page(form, size, "showcase", lang, false);
+                f.l.auto_zoom = Some(zoom);
+                f.size /= zoom as f32 / 100.;
+                f.settle();
+                f.settle();
+                let (left, right) = frame::margins(&f.ctx);
+                let picker = part(&f, "top-pc").unwrap();
+                let button = part(&f, last).unwrap();
+                let pixels = |points: f32| (points * zoom as f32 / 100.).round();
+                assert_eq!(
+                    pixels(f.size.x - button.center().x - ink),
+                    pixels(right),
+                    "{form} {lang} {zoom}% {button:?}, right {right}"
+                );
+                assert!(picker.right() <= button.left());
+                if form == "phone" {
+                    assert!((picker.left() + 12. - left).abs() <= 1.);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn showcase_grouped_captions_cover_the_printed_name() {
+    // Desktop has its title printed at the foot of the demo art, just behind the caption.
+    let mut f = scene("desktop", [1280., 800.], false);
+    demo::preview_library(&mut f.hosts, &mut f.l, &f.ctx);
+    f.l.select_plugin(
+        &f.ctx,
+        Event::Use {
+            choice: choice("showcase"),
+        },
+    );
+    f.l.toast = None;
+    demo_page(&mut f, demo::Page::Home);
+    f.settle();
+    let mut view = f.l.home_view();
+    view.group = HomeGroup::Installation;
+    f.l.change_view(view, &mut Vec::new());
+    f.settle();
+    f.settle();
+    let name = f.placed.iter().find(|(t, ..)| t == "Desktop").unwrap().1;
+    let mut canvas = crate::shot::Canvas::new(1280, 800);
+    canvas.update_textures(&f.textures);
+    canvas.paint(&f.ctx.tessellate(f.shapes.clone(), 1.), 1.);
+    if let Some(dir) = std::env::var_os("NIGHTJAR_SHOTS") {
+        canvas.save(&std::path::Path::new(&dir).join("grouped.png"));
+    }
+    let y = name.top() as usize;
+    for x in name.left() as usize..name.right() as usize {
+        assert!(
+            canvas.pixel(x, y - 3)[0] < 0.01,
+            "second name above {name:?}"
+        );
+    }
 }

@@ -903,6 +903,10 @@ static void nj_ios_install_audio_observers(void) {
     });
 }
 
+bool nj_ios_secondary_audio_silenced(void) {
+    return AVAudioSession.sharedInstance.secondaryAudioShouldBeSilencedHint;
+}
+
 bool nj_ios_audio_configure(bool with_mic, bool allow_bluetooth) {
     @autoreleasepool {
         nj_ios_install_audio_observers();

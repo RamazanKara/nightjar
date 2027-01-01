@@ -133,14 +133,24 @@
  #endif
          if (renderer->output_colorspace != SDL_COLORSPACE_SRGB) {
              if (renderer->output_colorspace == SDL_COLORSPACE_SRGB_LINEAR && scRGB_supported) {
-@@ -2300,7 +2391,30 @@
+@@ -2300,7 +2391,40 @@
              CGColorSpaceRef colorspace = CGColorSpaceCreateWithName(name);
              layer.colorspace = colorspace;
              CGColorSpaceRelease(colorspace);
 +        }
 +#else
 +        if (renderer->output_colorspace == SDL_COLORSPACE_SRGB_LINEAR) {
-+            data.mtlpqpipeline = METAL_MakePQPipeline(mtldevice, MTLPixelFormatBGR10A2Unorm, &err);
++            /* Nightjar, 2027-01-01: avoid slow 10-bit presentation on older Apple TV GPUs. */
++#define NJ_PQ_FORMAT(family8, simulator) ((family8) || (simulator) ? MTLPixelFormatBGR10A2Unorm : MTLPixelFormatRGBA16Float)
++            SDL_COMPILE_TIME_ASSERT(older_tv, NJ_PQ_FORMAT(false, false) == MTLPixelFormatRGBA16Float);
++            SDL_COMPILE_TIME_ASSERT(newer_tv, NJ_PQ_FORMAT(true, false) == MTLPixelFormatBGR10A2Unorm);
++            SDL_COMPILE_TIME_ASSERT(simulator_tv, NJ_PQ_FORMAT(false, true) == MTLPixelFormatBGR10A2Unorm);
++            const bool family8 = [mtldevice supportsFamily:MTLGPUFamilyApple8];
++            const MTLPixelFormat format = NJ_PQ_FORMAT(family8, TARGET_OS_SIMULATOR);
++#undef NJ_PQ_FORMAT
++            SDL_Log("Apple TV HDR: Apple GPU family %s, %s", family8 ? "8+" : "below 8",
++                    format == MTLPixelFormatRGBA16Float ? "RGBA16Float" : "BGR10A2Unorm");
++            data.mtlpqpipeline = METAL_MakePQPipeline(mtldevice, format, &err);
 +            if (data.mtlpqpipeline == nil) {
 +                METAL_DestroyRenderer(renderer);
 +                renderer->internal = NULL;
@@ -152,7 +162,7 @@
 +                renderer->internal = NULL;
 +                return SDL_SetError("The HDR10 color space is unavailable");
 +            }
-+            layer.pixelFormat = MTLPixelFormatBGR10A2Unorm;
++            layer.pixelFormat = format;
 +            layer.colorspace = colorspace;
 +            CGColorSpaceRelease(colorspace);
 +#if __TV_OS_VERSION_MAX_ALLOWED >= 260000

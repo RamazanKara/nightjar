@@ -353,6 +353,8 @@ pub enum ControlEvent {
     LaunchCurtain(rubylight_protocol::launch_curtain::CurtainState),
     /// Read the current guest list through the authenticated native API.
     GuestsChanged,
+    /// A five-minute warning or the end of this pairing’s access.
+    AccessNotice(rubylight_protocol::access::Notice),
     /// The Steam game this stream shows (0x555D), by its number in Steam's store. None: no game,
     /// or one that Steam doesn't know.
     RunningGame(Option<u32>),
