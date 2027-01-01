@@ -27,6 +27,15 @@ impl Shortcuts {
         }
     }
 
+    /// Background, loss of focus and stream teardown all disown contacts before
+    /// the session drains the final key-up packets. Late touch events are inert.
+    pub(super) fn cancel(&mut self) {
+        self.state.cancel();
+        self.pen_captured = false;
+        self.active = false;
+        self.grid = Grid::default();
+    }
+
     /// The physical device and the panel can acquire the same key in
     /// either order. Whichever lets go last owes the release.
     pub(super) fn holds_key(&self, code: u16) -> bool {
@@ -101,11 +110,8 @@ impl Shortcuts {
 impl Streaming {
     pub(super) fn reset_shortcuts(&mut self) {
         if let Some(panel) = &mut self.mobile.shortcuts {
-            panel.state.cancel();
-            panel.pen_captured = false;
-            panel.active = false;
+            panel.cancel();
             self.needs_redraw = true;
-            panel.grid = Grid::default();
             if panel.state.engine.has_pending() {
                 self.session
                     .input(|q| panel.flush(&self.keys_down, &self.mouse_down, q));
