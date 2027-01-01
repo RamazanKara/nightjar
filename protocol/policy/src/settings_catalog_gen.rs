@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 /// Total Android settings rows documented in `settings.toml`.
 pub const ANDROID_SETTING_COUNT: usize = 243;
 /// Total Desktop `Settings` fields declared in `settings.toml`.
-pub const DESKTOP_SETTING_COUNT: usize = 215;
+pub const DESKTOP_SETTING_COUNT: usize = 216;
 
 /// Default Hold Guide to open the Control Center duration in milliseconds.
 pub const DEFAULT_GUIDE_MENU_HOLD_MS: u32 = 1000;
@@ -1382,6 +1382,7 @@ pub const DESKTOP_SEARCH_WORDS: &[(&str, &[&str])] = &[
     ("minimize_to_tray", &["background", "close to tray"]),
     ("pointer_region_lock", &["mouse leaves window", "second monitor", "confine cursor"]),
     ("floating_stream_button", &["floating button", "overlay button"]),
+    ("shortcut_panel", &["pencil", "shortcuts", "drawing"]),
     ("touch_mode", &["touchscreen", "direct touch", "trackpad"]),
     ("pinch_to_zoom", &["magnify", "small text", "zoom in"]),
     (

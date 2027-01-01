@@ -201,6 +201,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
     // Mouse & keyboard: pointer, touchpad and keyboard rows.
     &[
         &["touch_mode"],
+        &["shortcut_panel"],
         &["three_finger_tap"],
         &["four_finger_tap"],
         &["pinch_to_zoom"],
