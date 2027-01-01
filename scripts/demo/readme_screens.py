@@ -264,4 +264,3 @@ def over(name, group='over', dark='black/{}', light='white/{}'):
     alpha = np.clip(1 - (high - low).sum(2) / (above - under).sum(), 0, 1)[..., None]
     colour = np.where(alpha > 0, (low - (1 - alpha) * under) / np.maximum(alpha, 1e-3), 0)
     return Image.fromarray(np.dstack([colour.clip(0, 255), alpha * 255]).round().astype(np.uint8), 'RGBA')
-
