@@ -56,22 +56,7 @@
         android:visibility="gone" />
 
     <!-- Shown once, on the first stream: how to open the stream menu with this device's inputs. -->
-    <TextView
-        android:id="@+id/streamMenuHint"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_margin="16dp"
-        android:maxWidth="560dp"
-        android:paddingHorizontal="@dimen/space_m"
-        android:paddingVertical="@dimen/space_s"
-        android:gravity="center"
-        android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
-        android:textColor="@color/nj_surface_hud_label"
-        android:focusable="false"
-        android:importantForAccessibility="yes"
-        android:accessibilityLiveRegion="polite"
-        android:visibility="gone" />
+    <include layout="@layout/stream_menu_hint" />
 
     <!-- A call paused the sound and the microphone. The button never takes the focus: a controller button pressed for
          the game must not choose it. -->

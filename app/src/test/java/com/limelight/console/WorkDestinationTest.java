@@ -27,7 +27,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.limelight.AppView;
 import com.limelight.PcView;
@@ -40,7 +42,16 @@ import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeApiFixtures;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.DesktopGestures;
 import com.limelight.ui.ScreenShots;
+import com.limelight.nativeapi.HostEndpoint;
+import com.limelight.nativeapi.NativeApiClient;
+import com.limelight.nvstream.jni.Json;
+import com.limelight.workstation.WorkHostState;
+import com.limelight.workstation.WorkInputRouter;
+import com.limelight.workstation.WorkSessionBridge;
+import com.limelight.workstation.WorkSurfaceHost;
+import com.limelight.workstation.WorkTestBridge;
 import com.limelight.workstation.WorkspaceBindings;
 import com.limelight.workstation.WorkspacePanel;
 
@@ -53,6 +64,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
@@ -156,6 +168,425 @@ public class WorkDestinationTest extends HomeShellCase {
                     && text.contentEquals(((TextView) candidate).getText())) return candidate;
         }
         throw new AssertionError("Missing workspace action " + text);
+    }
+
+    static WorkHostState connectedWork(Context context, ComputerDetails pc, NativeApiFixtures.FakeTransport transport)
+            throws Exception {
+        return startWork(context, pc, transport, null);
+    }
+
+    private static WorkHostState startWork(Context context, ComputerDetails pc,
+                                            NativeApiFixtures.FakeTransport transport, WorkDestinationView desktop)
+            throws Exception {
+        HostEndpoint endpoint = HostEndpoint.of(pc, "unique", NativeApiFixtures.crypto());
+        NativeApiClient client = new NativeApiClient(transport, endpoint);
+        WorkHostState state = new WorkHostState(client, Runnable::run, Runnable::run);
+        state.setTextProvider((key, args) -> {
+            int resource = context.getResources().getIdentifier(key, "string", context.getPackageName());
+            assertTrue("Missing Work message " + key, resource != 0);
+            return context.getString(resource, args);
+        });
+        state.applyStatusJson(Json.parseObject("{"
+                + "\"revision\":7,\"generation\":2,\"phase\":\"active\",\"ready\":true,"
+                + "\"controller\":{\"role\":\"control\",\"device\":\"Laptop\",\"since_unix_ms\":1},"
+                + "\"caller\":{\"role\":\"control\",\"wan\":false,\"control\":true,\"terminal\":true,"
+                + "\"clipboard_read\":true,\"clipboard_write\":true,\"files_read\":true,\"files_write\":true,"
+                + "\"notifications\":true,\"approval_required\":false,\"peripherals\":[\"playback\"]},"
+                + "\"capabilities\":{\"files_download\":true,\"desktop_presentation\":true,\"browser_code_expiry\":true,"
+                + "\"clipboard_image\":true,\"multi_app\":true},\"displays\":1,\"apps\":2}"));
+        if (desktop != null) desktop.bindHostState(state);
+        String scope = desktop != null ? "desktop" : "apps";
+        transport.reply("studio", "workstation.session", NativeApiFixtures.ok(
+                "{\"result\":\"ticket\",\"request_id\":1,\"ticket\":{"
+                        + "\"attachment_token\":\"preview-token\",\"generation\":2,\"role\":\"control\","
+                        + "\"scope\":\"" + scope + "\",\"work_alpn\":\"rubylight-work/1\",\"work_port\":47991}}"));
+        state.start();
+        assertTrue(state.hasAttachment());
+        return state;
+    }
+
+    @Test @Config(qualifiers = "w393dp-h851dp-port-xhdpi")
+    public void freshDesktopOpensOnItsFirstPictureAndBackStaysOnThePage() throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            shadowOf(screen.getPackageManager()).setSystemFeature(
+                    android.content.pm.PackageManager.FEATURE_TOUCHSCREEN, true);
+            showHostsOnHome(screen, new ArrayList<>(), pc);
+            screen.findViewById(R.id.shell_work).performClick();
+            WorkDestinationView view = destinationsOf(screen).workView();
+            WorkHostState state = startWork(context, pc, new NativeApiFixtures.FakeTransport(), view);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            ScreenShots.fit(screen, 786, 1702);
+            assertFalse(view.viewport.full());
+            host.setSurfaceTarget(1, 1, 786, 1702);
+            host.setBlanked(false);
+            ScreenShots.fit(screen, 786, 1702);
+            assertTrue(view.viewport.full());
+            press(screen, KeyEvent.KEYCODE_BACK);
+            assertFalse(view.viewport.full());
+            host.setSurfaceTarget(1, 1, 1702, 786);
+            ScreenShots.fit(screen, 1702, 786);
+            assertFalse(view.viewport.full());
+            assertTrue(state.hasAttachment());
+            assertTrue(view.viewport.expandButton().performClick());
+            controller.pause();
+            assertFalse(view.viewport.full());
+        }
+    }
+
+    private static int top(View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return location[1];
+    }
+
+    private void firstPage(boolean large) throws Exception {
+        RuntimeEnvironment.setFontScale(large ? 1.3f : 1f);
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            showHostsOnHome(screen, new ArrayList<>(), pc);
+            screen.findViewById(R.id.shell_work).performClick();
+            WorkDestinationView view = destinationsOf(screen).workView();
+            view.bindHostState(connectedWork(context, pc, new NativeApiFixtures.FakeTransport()));
+            var size = screen.getResources().getDisplayMetrics();
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            host.setSurfaceTarget(1, 1, size.widthPixels, size.heightPixels);
+            host.setBlanked(false);
+            ScreenShots.fit(screen, size.widthPixels, size.heightPixels);
+
+            assertEquals(0, view.viewport.getScrollY());
+            int start = top(view.viewport), end = start + view.viewport.getHeight();
+            if (view.sessionStatusView().isShown()) assertTrue(top(view.sessionStatusView()) >= start);
+            assertTrue(top(host) >= start);
+            var bar = view.workToolbar();
+            assertTrue(top(bar) + bar.getHeight() <= end);
+            var overview = view.workSubViews().overviewView();
+            View buttons = (View) overview.primaryButton().getParent();
+            assertTrue("session actions at " + top(buttons) + "…" + (top(buttons) + buttons.getHeight())
+                    + ", page ends at " + end, top(buttons) >= end || top(buttons) + buttons.getHeight() <= end);
+            View leave = overview.primaryButton(), handoff = overview.handoffButton();
+            int gap = leave.getTop() == handoff.getTop() ? handoff.getLeft() - leave.getRight()
+                    : handoff.getTop() - leave.getBottom();
+            assertTrue(gap > 0);
+            View previous = null;
+            for (View button : List.of(bar.switcherButton(), bar.releaseInputButton(),
+                    bar.restartButton(), bar.toggleButton())) {
+                if (!button.isShown()) continue;
+                if (previous != null) assertEquals(gap, button.getLeft() - previous.getRight());
+                assertTrue(button.getRight() + gap <= view.detailsButton().getLeft());
+                previous = button;
+            }
+            assertNotNull(previous);
+        } finally {
+            RuntimeEnvironment.setFontScale(1f);
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "w393dp-h851dp-port-xhdpi")
+    public void firstPagePhone() throws Exception { firstPage(false); }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "de-w393dp-h851dp-port-xhdpi")
+    public void firstPagePhoneGerman() throws Exception { firstPage(true); }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "w737dp-h829dp-port-xhdpi")
+    public void firstPageFold() throws Exception { firstPage(false); }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "de-w737dp-h829dp-port-xhdpi")
+    public void firstPageFoldGerman() throws Exception { firstPage(true); }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void firstPageTv() throws Exception { firstPage(false); }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = 34, qualifiers = "de-w960dp-h540dp-land-television-xhdpi")
+    public void firstPageTvGerman() throws Exception { firstPage(true); }
+
+    @Test @Config(sdk = 34, qualifiers = "w393dp-h851dp-port-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void shortRowKeepsWholeActionsInPriorityOrderAndOffersTheRestInThePcMenu() throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            showHostsOnHome(screen, new ArrayList<>(), pc);
+            screen.findViewById(R.id.shell_work).performClick();
+            WorkDestinationView view = destinationsOf(screen).workView();
+            view.bindHostState(connectedWork(context, pc, new NativeApiFixtures.FakeTransport()));
+            ScreenShots.fit(screen, 786, 1702);
+            var bar = view.workToolbar();
+            assertTrue(bar.switcherButton().isShown());
+            assertFalse(bar.toggleButton().isShown());
+            assertTrue(view.detailsButton().isShown());
+            assertTrue(view.detailsButton().performClick());
+            ActionSheet options = openSheet();
+            List<String> menu = labels(options);
+            assertTrue(menu.contains(screen.getString(R.string.pc_menu_settings)));
+            boolean overflow = false;
+            for (var button : List.of(bar.switcherButton(), bar.releaseInputButton(),
+                    bar.restartButton(), bar.toggleButton())) {
+                if (button.isShown()) {
+                    assertFalse(overflow);
+                    assertTrue(button.getRight() <= view.detailsButton().getLeft());
+                    assertEquals(0, button.getLayout().getEllipsisCount(0));
+                } else {
+                    overflow = true;
+                    assertTrue(menu.contains(button.getText().toString()));
+                }
+            }
+            closeSheet(options);
+            ScreenShots.fit(screen, 2560, 1708);
+            assertTrue(bar.toggleButton().isShown());
+            assertTrue(bar.toggleButton().performClick());
+            ScreenShots.fit(screen, 2560, 1708);
+            assertFalse(bar.switcherButton().isShown());
+            assertTrue(bar.releaseInputButton().isShown());
+            assertTrue(bar.toggleButton().isShown());
+        }
+    }
+
+    private WorkDestinationView attachedPage(HomeShellTest.Home screen) throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        showHostsOnHome(screen, new ArrayList<>(), pc);
+        screen.findViewById(R.id.shell_work).performClick();
+        WorkDestinationView view = destinationsOf(screen).workView();
+        view.bindHostState(connectedWork(context, pc, new NativeApiFixtures.FakeTransport()));
+        view.primarySurfaceHost().setSurfaceTarget(1, 1, 1920, 1080);
+        view.primarySurfaceHost().setBlanked(false);
+        ScreenShots.fit(screen, 1920, 1080);
+        return view;
+    }
+
+    private static void showSystemBars(HomeShellTest.Home screen) {
+        View content = screen.findViewById(android.R.id.content);
+        WindowInsetsCompat shown = new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 52, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 96))
+                .setVisible(WindowInsetsCompat.Type.systemBars(), true).build();
+        ViewCompat.dispatchApplyWindowInsets(content, shown);
+        content.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        content.layout(0, 0, 1920, 1080);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void visibleBarsKeepTheWholeDesktopInsideTheWindow() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            shadowOf(screen).setInMultiWindowMode(true);
+            assertTrue(view.viewport.expandButton().performClick());
+            ScreenShots.fit(screen, 1920, 1080);
+            assertTrue(view.viewport.full());
+            // The window occupies half of a wider display.
+            Object config = ReflectionHelpers.getField(screen.getResources().getConfiguration(), "windowConfiguration");
+            ReflectionHelpers.callInstanceMethod(config, "setMaxBounds", from(Rect.class, new Rect(0, 0, 3840, 1080)));
+            showSystemBars(screen);
+            View picture = (View) view.primarySurfaceHost().getParent();
+            assertEquals(52, picture.getTop());
+            assertEquals(1080 - 96, picture.getBottom());
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void transientBarsLeaveTheZoomedDesktopInPlace() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            assertTrue(view.viewport.expandButton().performClick());
+            ScreenShots.fit(screen, 1920, 1080);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            DesktopGestures zoom = ReflectionHelpers.getField(host, "zoom");
+            zoom.viewport().zoom(2, 650, 310);
+            zoom.syncBounds();
+            float offset = host.surfaceView().getTranslationY();
+            showSystemBars(screen);
+            assertEquals(1080, host.getHeight());
+            assertEquals(offset, host.surfaceView().getTranslationY(), .01f);
+        }
+    }
+
+    @Test public void fullScreenShouldersStayOnTheDesktop() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            view.primarySurfaceHost().setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
+            assertTrue(view.viewport.expandButton().performClick());
+            for (int code : new int[]{KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2}) {
+                press(screen, code);
+                assertTrue(KeyEvent.keyCodeToString(code), destinationsOf(screen).workFullScreen());
+            }
+        }
+    }
+
+    @Test public void fullScreenDeliversUnhandledKeysOnlyOnce() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
+            assertTrue(view.viewport.expandButton().performClick());
+            int[] delivered = {0};
+            host.setOnKeyListener((v, code, event) -> {
+                delivered[0]++;
+                return false;
+            });
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN)));
+            assertEquals(1, delivered[0]);
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)));
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)));
+        }
+    }
+
+    @Test @Config(sdk = 29)
+    public void localShortcutsAndMediaKeysLeaveTheFullScreenRouter() throws Exception {
+        try (var controller = home()) {
+            WorkDestinationView view = attachedPage(controller.get());
+            WorkInputRouter router = new WorkInputRouter(new WorkTestBridge(), null);
+            view.primarySurfaceHost().setInputRouter(router);
+            view.viewport.expandButton().performClick();
+            assertTrue(view.primarySurfaceHost().hasFocus());
+            assertFalse(view.viewport.key(new KeyEvent(1, 2, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_ALT_ON)));
+            router.setShortcutMode(WorkInputRouter.ShortcutMode.LOCAL);
+            assertFalse(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT)));
+            assertFalse(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)));
+            assertTrue(view.viewport.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void attachedMenuNavigatesVerticallyBetweenRows() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            View menu = view.detailsButton();
+            assertTrue(menu.requestFocusFromTouch());
+            assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)));
+            assertFalse("Down should leave the toolbar", view.workToolbar().hasFocus());
+            View next = view.viewport.findFocus();
+            assertNotNull(next);
+            assertTrue(top(next) > top(menu));
+            assertEquals(view.viewport.expandButton(), menu.focusSearch(View.FOCUS_UP));
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void leavingFullScreenCancelsAnUnfinishedDrag() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            List<Integer> actions = new ArrayList<>();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge() {
+                @Override public void sendPointer(int action, long id, long incarnation,
+                        float x, float y, int buttons, float pressure) {
+                    actions.add(action);
+                }
+            }, null));
+            view.viewport.expandButton().performClick();
+            ScreenShots.fit(screen, 1920, 1080);
+            MotionEvent down = MotionEvent.obtain(0, 1, MotionEvent.ACTION_DOWN, 960, 540, 0);
+            assertTrue(host.dispatchTouchEvent(down));
+            down.recycle();
+            assertEquals(List.of(WorkSessionBridge.INPUT_DOWN), actions);
+            press(screen, KeyEvent.KEYCODE_BACK);
+            assertFalse(view.viewport.full());
+            assertEquals(List.of(WorkSessionBridge.INPUT_DOWN, WorkSessionBridge.INPUT_CANCEL), actions);
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    public void pictureTracksWindowAndAppShapeAndExitsBeforeHome() throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        HomeDestinationsTest.capabilities(pc, true, true);
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            showHostsOnHome(screen, new ArrayList<>(), pc);
+            screen.findViewById(R.id.shell_work).performClick();
+            HomeDestinations destinations = destinationsOf(screen);
+            WorkDestinationView view = destinations.workView();
+            WorkHostState state = connectedWork(context, pc, new NativeApiFixtures.FakeTransport());
+            view.bindHostState(state);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
+            host.setSurfaceTarget(1, 1, 1024, 768);
+            host.setFrameSize(1920, 1080);
+            host.setBlanked(false);
+            View output = host.surfaceView();
+            int[] detached = {0};
+            output.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) { }
+                @Override public void onViewDetachedFromWindow(View v) { detached[0]++; }
+            });
+            ScreenShots.fit(screen, 1920, 1080);
+            assertTrue(host.getHeight() <= view.viewport.getHeight() * .70 + 1);
+            assertTrue(host.getHeight() >= view.viewport.getHeight() * .50);
+            assertEquals(host.getHeight() * 4f / 3, host.getWidth(), 1);
+            host.setSurfaceTarget(1, 1, 1920, 1080);
+            ScreenShots.fit(screen, 1920, 1080);
+            assertEquals(host.getHeight() * 16f / 9, host.getWidth(), 1);
+            View expand = view.viewport.expandButton();
+            assertTrue(expand.requestFocus());
+            press(screen, KeyEvent.KEYCODE_DPAD_CENTER);
+            ScreenShots.fit(screen, 1920, 1080);
+            assertTrue(destinations.workFullScreen());
+            assertEquals(1920, host.getWidth());
+            assertEquals(1080, host.getHeight());
+            assertFalse(expand.isShown());
+            View content = screen.findViewById(android.R.id.content);
+            ViewCompat.dispatchApplyWindowInsets(content, new WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 400))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(60, 0, 0, 0)).build());
+            ScreenShots.fit(screen, 1920, 1080);
+            assertEquals(1860, host.getWidth());
+            assertEquals(680, host.getHeight());
+            assertEquals(680, output.getHeight());
+            assertEquals(1209, output.getWidth(), 1);
+            ViewCompat.dispatchApplyWindowInsets(content, new WindowInsetsCompat.Builder().build());
+            ScreenShots.fit(screen, 1920, 1080);
+            assertEquals(1920, output.getWidth());
+            assertEquals(1080, output.getHeight());
+            press(screen, KeyEvent.KEYCODE_ESCAPE);
+            assertTrue(destinations.workFullScreen());
+
+            ScreenShots.fit(screen, 1080, 1920);
+            assertEquals(1080, host.getWidth());
+            assertEquals(1920, host.getHeight());
+            assertEquals(1080, output.getWidth());
+            assertEquals(608, output.getHeight(), 1);
+            press(screen, KeyEvent.KEYCODE_BUTTON_B);
+            ScreenShots.fit(screen, 1080, 1920);
+            assertFalse(destinations.workFullScreen());
+            assertTrue(destinations.showingWork());
+            assertTrue(expand.isShown());
+            assertEquals(host.getWidth() * 9f / 16, host.getHeight(), 1);
+            assertTrue(expand.performClick());
+            press(screen, KeyEvent.KEYCODE_BACK);
+            assertFalse(destinations.workFullScreen());
+            assertTrue(destinations.showingWork());
+            assertTrue(expand.performClick());
+            screen.getOnBackPressedDispatcher().onBackPressed();
+            assertFalse(destinations.workFullScreen());
+            assertTrue(state.hasAttachment());
+            assertEquals(0, detached[0]);
+            assertFalse(host.isBlanked());
+            assertTrue(expand.performClick());
+            state.markTransportLost();
+            assertFalse(destinations.workFullScreen());
+            assertFalse(host.isShown());
+            assertTrue(destinations.showingWork());
+        }
     }
 
     @Test
