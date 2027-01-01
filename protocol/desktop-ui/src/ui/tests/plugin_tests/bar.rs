@@ -1,0 +1,84 @@
+//! A TV's hidden bar: it comes only when the focus goes up to it, and its mark is there all the time.
+use super::walking::{at, focus, go, keys};
+use super::*;
+
+const TV: [f32; 2] = [960., 540.];
+
+/// Whether the last frame had the bar.
+fn bar(f: &Frames) -> bool {
+    f.drawn.iter().any(|text| text == "Settings")
+}
+
+/// The top of Nightjar's mark in the last frame.
+fn mark(f: &mut Frames) -> Option<f32> {
+    let logo = f.l.logo(&f.ctx);
+    f.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Rect(rect) if rect.fill_texture_id() == logo => Some(rect.rect.top()),
+        egui::Shape::Mesh(mesh) if mesh.texture_id == logo => Some(mesh.calc_bounds().top()),
+        _ => None,
+    })
+}
+
+/// A press of the remote, looking at every frame of it.
+fn press_unseen(f: &mut Frames, key: Key) {
+    let events = f.l.controller_key(&f.ctx, key);
+    f.frame(events);
+    for n in 0..8 {
+        assert!(!bar(f), "{key:?}, frame {n}, at {}", at(f));
+        f.frame(Vec::new());
+    }
+}
+
+#[test]
+fn plugin_a_hidden_bar_stays_hidden_between_the_games() {
+    let mut f = keys("tv", TV, "showcase", "en", false);
+    focus(&mut f, "hero-play");
+    for key in [Key::ArrowDown; 5] {
+        press_unseen(&mut f, key);
+    }
+    press_unseen(&mut f, Key::ArrowRight);
+    let mut ups = 0;
+    while at(&f) != "hero-play" {
+        press_unseen(&mut f, Key::ArrowUp);
+        ups += 1;
+        assert!(ups < 12, "Up comes back to Play, not to {}", at(&f));
+    }
+    go(&mut f, Key::ArrowUp, 1, |_| true);
+    assert!(at(&f).starts_with("top-"), "{}", at(&f));
+    assert!(bar(&f));
+    // Along the bar and back, never to a button of the page under it.
+    for (key, last) in [(Key::ArrowRight, "top-pc"), (Key::ArrowLeft, "top-Games")] {
+        for stop in go(&mut f, key, 6, |at| at == last) {
+            assert!(stop.starts_with("top-"), "{key:?}: {stop}");
+        }
+        assert_eq!(at(&f), last);
+    }
+    pad_press(&mut f, Key::ArrowDown);
+    assert_eq!(at(&f), "hero-play");
+    assert!(!bar(&f));
+}
+
+#[test]
+fn plugin_a_hidden_bar_leaves_its_mark() {
+    for game in [false, true] {
+        let mut f = keys("tv", TV, "showcase", "en", game);
+        focus(&mut f, if game { "play" } else { "hero-play" });
+        assert!(!bar(&f));
+        let waiting = mark(&mut f).expect("the mark without the bar");
+        go(&mut f, Key::ArrowUp, 3, |key| key.starts_with("top-"));
+        assert!(bar(&f), "game {game}: {}", at(&f));
+        assert_eq!(mark(&mut f), Some(waiting), "it does not move");
+        assert!(!f.drawn.iter().any(|text| text == "Nightjar"));
+    }
+}
+
+#[test]
+fn plugin_the_mark_goes_up_with_the_page() {
+    let mut f = keys("tv", TV, "showcase", "en", false);
+    focus(&mut f, "hero-play");
+    let start = mark(&mut f).unwrap();
+    go(&mut f, Key::ArrowDown, 6, |_| false);
+    f.settle();
+    assert!(f.l.page_scrolled > 100., "{}", f.l.page_scrolled);
+    assert!(mark(&mut f).is_none_or(|top| top < start - 100.));
+}
