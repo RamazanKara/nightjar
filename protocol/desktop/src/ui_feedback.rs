@@ -641,8 +641,10 @@ mod tests {
             assert_eq!(std::fs::read(path).unwrap(), data, "{name}");
             assert_eq!(&data[8..40], &wav(Sound::Tick)[8..40], "{name}");
             let samples = data[WAV_HEADER_LEN..]
-                .chunks_exact(2)
-                .map(|pair| i16::from_le_bytes([pair[0], pair[1]]).unsigned_abs());
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| i16::from_le_bytes(*pair).unsigned_abs());
             let peak = samples.clone().max().unwrap();
             assert!(
                 peak > 1000 && samples.take(144).any(|s| s >= peak / 16),
