@@ -112,6 +112,20 @@ public class WorkHostStateTest {
     }
 
     @Test
+    public void awayBrowserKeepsItsNameAndGetsAnOfflineLabel() {
+        WorkHostState state = state();
+        state.applyStatusJson(Json.parseObject(STATUS_JSON.replace("\"device\":", "\"away\":true,\"device\":")));
+        assertTrue(state.controller().away);
+        assertTrue(state.viewers().get(0).away);
+        assertEquals("Tablet", state.viewers().get(0).device);
+        String label = WorkViewersView.memberLabel(RuntimeEnvironment.getApplication(), state.controller());
+        assertTrue(label.startsWith("Laptop · "));
+        state.applyStatusJson(Json.parseObject(STATUS_JSON));
+        assertFalse(state.controller().away);
+        assertFalse(state.viewers().get(0).away);
+    }
+
+    @Test
     public void statusProjectionKeepsUnsignedIdsGrantsMembersAndTelemetry() {
         WorkHostState state = state();
         assertTrue(transport.calls.isEmpty());

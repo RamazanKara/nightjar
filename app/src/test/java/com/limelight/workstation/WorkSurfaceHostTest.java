@@ -27,6 +27,7 @@ import android.widget.FrameLayout;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.limelight.R;
+import com.limelight.ui.DesktopGestures;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -225,6 +226,138 @@ public class WorkSurfaceHostTest {
             assertEquals(WorkSessionBridge.INPUT_DOWN, bridge.keys.get(bridge.keys.size() - 2)[0]);
             assertEquals((0x07 << 16) | 0x04,
                     bridge.keys.get(bridge.keys.size() - 2)[2]);
+        }
+    }
+
+    private static WorkSurfaceHost zoomed(TestScreen activity, WorkInputRouter router) {
+        WorkSurfaceHost host = new WorkSurfaceHost(activity);
+        activity.setContentView(host);
+        host.setInputRouter(router);
+        host.setOnShapeChanged(() -> { });
+        host.setSurfaceTarget(7, 1, 1000, 500);
+        host.setFrameSize(1000, 500);
+        host.setBlanked(false);
+        layout(host);
+        DesktopGestures zoom = ReflectionHelpers.getField(host, "zoom");
+        zoom.viewport().zoom(2, 500, 250);
+        zoom.syncBounds();
+        return host;
+    }
+
+    private static void fingers(WorkSurfaceHost host, int action, float... xs) {
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[xs.length];
+        MotionEvent.PointerCoords[] points = new MotionEvent.PointerCoords[xs.length];
+        for (int i = 0; i < xs.length; i++) {
+            props[i] = new MotionEvent.PointerProperties();
+            props[i].id = i;
+            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            points[i] = new MotionEvent.PointerCoords();
+            points[i].x = xs[i];
+            points[i].y = 250;
+        }
+        MotionEvent e = MotionEvent.obtain(100, 200, action, xs.length, props, points, 0, 0,
+                1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        assertTrue(host.dispatchTouchEvent(e));
+        e.recycle();
+    }
+
+    @Test public void parallelFingersPanAnAlreadyZoomedPicture() {
+        try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            WorkTestBridge bridge = new WorkTestBridge();
+            WorkInputRouter router = new WorkInputRouter(bridge, null);
+            WorkSurfaceHost host = zoomed(controller.get(), router);
+            float start = host.surfaceView().getTranslationX();
+            fingers(host, MotionEvent.ACTION_DOWN, 300);
+            fingers(host, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 300, 500);
+            fingers(host, MotionEvent.ACTION_MOVE, 450, 650);
+            fingers(host, MotionEvent.ACTION_MOVE, 550, 750);
+            fingers(host, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 550, 750);
+            fingers(host, MotionEvent.ACTION_UP, 550);
+            assertEquals(2, host.surfaceView().getScaleX(), .01f);
+            float moved = host.surfaceView().getTranslationX() - start;
+            assertTrue("The picture should follow the fingers", moved >= 100);
+            float[] point = new float[2];
+            assertTrue(router.mapPoint(500 + moved, 250, point));
+            assertEquals(500, point[0], .01f);
+            assertEquals(WorkSessionBridge.INPUT_CANCEL, bridge.lastPointerAction);
+        }
+    }
+
+    @Test public void pinchingBackCannotShrinkTheDesktopAndSnapsNearFit() {
+        try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            for (float span : new float[]{180, 408}) {
+                WorkSurfaceHost host = zoomed(controller.get(), new WorkInputRouter(new WorkTestBridge(), null));
+                float a = 500 - span / 2, b = 500 + span / 2;
+                fingers(host, MotionEvent.ACTION_DOWN, 100);
+                fingers(host, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 100, 900);
+                fingers(host, MotionEvent.ACTION_MOVE, a, b);
+                assertEquals(Math.max(1f, 2 * span / 800), host.surfaceView().getScaleX(), .001f);
+                fingers(host, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), a, b);
+                fingers(host, MotionEvent.ACTION_UP, a);
+                assertEquals(1, host.surfaceView().getScaleX(), .001f);
+                assertEquals(0, host.surfaceView().getTranslationX(), .001f);
+            }
+        }
+    }
+
+    @Test public void identicalVideoFramesDoNotReapplyTheTransform() {
+        try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            WorkInputRouter router = new WorkInputRouter(new WorkTestBridge(), null);
+            WorkSurfaceHost host = zoomed(controller.get(), router);
+            DesktopGestures zoom = ReflectionHelpers.getField(host, "zoom");
+            int[] updates = {0};
+            zoom.setOnTransformChanged(() -> updates[0]++);
+            for (int frame = 0; frame < 60; frame++) {
+                host.setFrameSize(1000, 500);
+                host.setSurfaceTarget(7, 1, 1000, 500);
+            }
+            assertEquals(0, updates[0]);
+            host.setSurfaceTarget(7, 2, 1000, 500);
+            assertEquals(2, router.surfaceIncarnation());
+            host.setSurfaceTarget(8, 2, 1000, 500);
+            assertEquals(8, router.surfaceId());
+            host.setFrameSize(1200, 500);
+            assertTrue(updates[0] > 0);
+        }
+    }
+
+    @Test
+    public void primaryInputFollowsTheVisibleAppInsideItsFrameAndTheLocalZoom() {
+        try (ActivityController<TestScreen> controller =
+                     Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            WorkTestBridge bridge = new WorkTestBridge();
+            WorkInputRouter router = new WorkInputRouter(bridge, null);
+            WorkSurfaceHost host = new WorkSurfaceHost(controller.get());
+            controller.get().setContentView(host);
+            host.setInputRouter(router);
+            host.setOnShapeChanged(() -> { });
+            host.setSurfaceTarget(7, 1, 800, 800);
+            host.setFrameSize(1600, 900);
+            host.setBlanked(false);
+            layout(host);
+            layout(host);
+            float[] point = new float[2];
+            assertFalse(router.mapPoint(249, 0, point));
+            assertTrue(router.mapPoint(250, 0, point));
+            assertEquals(0, point[0], .01f);
+            assertEquals(0, point[1], .01f);
+            assertTrue(router.mapPoint(749.9f, 499.9f, point));
+            assertEquals(799, point[0], 1f);
+            assertEquals(799, point[1], 1f);
+            assertFalse(router.mapPoint(750, 499, point));
+            host.setVideoTransform(2, -500, -250);
+            assertTrue(router.mapPoint(0, 0, point));
+            assertEquals(0, point[0], .01f);
+            assertEquals(200, point[1], .01f);
+            host.resetZoom();
+            assertFalse(router.mapPoint(0, 0, point));
+            host.toggleKeyboard();
+            assertTrue(host.onCheckIsTextEditor());
+            assertTrue(host.onCreateInputConnection(new android.view.inputmethod.EditorInfo())
+                    .commitText("a", 1));
+            assertEquals(2, bridge.keys.size());
+            host.closeKeyboard();
+            assertFalse(host.onCheckIsTextEditor());
         }
     }
 

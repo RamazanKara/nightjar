@@ -1,3 +1,4 @@
+/** Two-finger gestures on the game stream and Work desktop. */
 package com.limelight.ui;
 
 import android.content.Context;
@@ -172,7 +173,18 @@ public final class DesktopGestures {
 
     public boolean onTouch(MotionEvent event, float offsetX, float offsetY,
                            boolean allowRightClick, boolean allowScrollThrough) {
-        if ((!enabled && !allowScrollThrough) || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false;
+        if (!enabled && !allowScrollThrough) return false;
+        return trackTouch(event, offsetX, offsetY, allowRightClick, allowScrollThrough);
+    }
+
+    /** Work owns two-finger drags, but keeps the passive pinch limit and snap back to fit. */
+    public boolean onPanAndPinch(MotionEvent event) {
+        return trackTouch(event, 0f, 0f, false, false);
+    }
+
+    private boolean trackTouch(MotionEvent event, float offsetX, float offsetY,
+                               boolean allowRightClick, boolean allowScrollThrough) {
+        if (event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return false;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             consuming = false;

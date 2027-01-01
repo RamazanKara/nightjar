@@ -223,6 +223,14 @@ public final class AdaptiveLayout {
                 cutout.left, cutout.top, cutout.right, bottom, sideways, perMm, pixels, out);
     }
 
+    /** A free-form or pop-up window maximised to the whole display reports multi-window mode too. */
+    public static boolean windowCoversDisplay(Activity activity) {
+        androidx.window.layout.WindowMetricsCalculator calculator =
+                androidx.window.layout.WindowMetricsCalculator.getOrCreate();
+        return calculator.computeCurrentWindowMetrics(activity).getBounds()
+                .equals(calculator.computeMaximumWindowMetrics(activity).getBounds());
+    }
+
     private void update() {
         streamHinge = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode()) {
@@ -460,7 +468,7 @@ public final class AdaptiveLayout {
         return last.isEmpty() ? new Rect[] {first} : new Rect[] {first, last};
     }
 
-    static Rect usablePane(Rect available, Rect hinge, boolean vertical, boolean rtl) {
+    public static Rect usablePane(Rect available, Rect hinge, boolean vertical, boolean rtl) {
         Rect pane = new Rect(available);
         if (hinge == null) return pane;
         // Keep every control in one contiguous pane, including zero-width separating folds.
