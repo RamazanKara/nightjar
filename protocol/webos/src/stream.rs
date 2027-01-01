@@ -661,7 +661,9 @@ impl Listener for EventListener {
                     rubylight_protocol::access::Notice::Ending(_) => Event::Toast(
                         tr("Save your game. Access to this PC ends in 5 minutes or less.").into(),
                     ),
-                    rubylight_protocol::access::Notice::Ended => Event::AccessEnded { session_id: self.session_id },
+                    rubylight_protocol::access::Notice::Ended => Event::AccessEnded {
+                        session_id: self.session_id,
+                    },
                 };
                 send_event(&self.events, event);
             }
