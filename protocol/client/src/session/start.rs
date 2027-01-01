@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use aes::cipher::KeyInit;
 use rubylight_traverse::tunnel::{self, local_end};
 
-use super::shared::{Microphone, Parts, io_code, rtsp_error_code};
+use super::shared::{Parts, io_code};
+use super::{Microphone, ping};
 use super::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
     SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, audio_recv, error, net, roam, video_recv as video,
@@ -76,7 +77,7 @@ pub(super) fn microphone_wanted(
 /// Sends an immediate audio ping once RTSP PLAY has succeeded so hosts that activate the
 /// session on PLAY register the audio UDP peer right away instead of waiting out the 500 ms
 /// ping interval when the pre-PLAY ping (sent for GFE 3.22) was dropped.
-pub(super) fn ping_audio_after_play(audio_pinger: Option<&net::Pinger>) {
+pub(super) fn ping_audio_after_play(audio_pinger: Option<&ping::Pinger>) {
     if let Some(pinger) = audio_pinger {
         pinger.handle().ping_now();
     }
@@ -258,7 +259,7 @@ pub(super) fn start(
             })
             .map_err(|e| fail(Stage::RtspHandshake, io_code(&e), e.to_string()))?;
             parts.audio_pinger = Some(
-                net::Pinger::start(
+                ping::Pinger::start(
                     "AudioPing",
                     &socket,
                     audio_target,
@@ -558,7 +559,7 @@ pub(super) fn start(
         )
         .and_then(|socket| {
             socket.connect(video_target)?;
-            net::Pinger::start(
+            ping::Pinger::start(
                 "VideoPing",
                 &socket,
                 video_target,
@@ -796,7 +797,7 @@ pub(super) fn start(
             .video
             .as_ref()
             .and_then(video::VideoStream::ping_handle)
-            .or_else(|| parts.video_pinger.as_ref().map(net::Pinger::handle));
+            .or_else(|| parts.video_pinger.as_ref().map(ping::Pinger::handle));
         let paths = vec![
             roam::MediaPath {
                 qos: Qos::Video,
@@ -812,7 +813,7 @@ pub(super) fn start(
                 qos: Qos::Audio,
                 buffer: AUDIO_RECV_BUFFER,
                 target: net::media_target(remote, outcome.audio_port),
-                ping: parts.audio_pinger.as_ref().map(net::Pinger::handle),
+                ping: parts.audio_pinger.as_ref().map(ping::Pinger::handle),
                 receive: parts
                     .audio
                     .is_some()
@@ -847,4 +848,17 @@ pub(super) fn start(
 
     listener.connection_started();
     Ok(())
+}
+
+pub(super) fn rtsp_error_code(error: &RtspError) -> i32 {
+    match error {
+        RtspError::Status { code, .. } => *code,
+        RtspError::Io(e) => e.raw_os_error().unwrap_or(error::FAILED),
+        RtspError::PackedRefused(_) => error::PACKED_444_REFUSED,
+        RtspError::Interrupted => error::FAILED,
+        RtspError::Malformed(_)
+        | RtspError::Encryption(_)
+        | RtspError::Unsupported(_)
+        | RtspError::InvalidConfig(_) => error::UNUSABLE_ANSWER,
+    }
 }

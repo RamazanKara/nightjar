@@ -8,7 +8,7 @@
 //! RExt (HEVC) and High (AV1) 8-bit formats; with both settings on, HEVC RExt 4:4:4 10-bit
 //! grants both where the device and the PC have it. HDR takes priority over both.
 
-use crate::sdp::*;
+use crate::stream_settings::*;
 
 /// The 8-bit 4:4:4 formats "Prefer YUV 4:4:4" can add.
 pub const YUV444_FORMATS: u32 =

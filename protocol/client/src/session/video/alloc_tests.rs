@@ -271,7 +271,7 @@ fn batched_socket_receives_allocate_nothing_per_datagram() {
         (std::net::Ipv4Addr::LOCALHOST, 0).into(),
         1 << 17,
         crate::priority::Qos::Video,
-        crate::sdp::StreamLocation::Local,
+        crate::stream_settings::StreamLocation::Local,
         false,
         |_| {},
     )

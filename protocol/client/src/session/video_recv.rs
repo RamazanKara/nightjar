@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::net::{self, NextSocket, PingHandle, Pinger, REBIND_WAIT};
+use super::net::{self, NextSocket, REBIND_WAIT};
+use super::ping::{PingHandle, Pinger};
 use super::shared::{JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome};
 use super::trace::{PacketTrace, Stream};
 use super::{Shared, VideoDecoder, error, now_us};

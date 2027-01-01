@@ -116,7 +116,7 @@ fn native_offer(input: &Input) -> Result<u32, Why> {
     // HEVC instead, as `NvConnection.negotiateVideoFormats` and desktop's offer do.
     let mut base = input.base;
     if color::av1_given_up(base, wants, input.decodable, input.host_scm) != 0 {
-        base &= !crate::sdp::VIDEO_FORMAT_AV1_MAIN8;
+        base &= !crate::stream_settings::VIDEO_FORMAT_AV1_MAIN8;
     }
     let offer = color::offer(base, wants, input.decodable, &input.decoder_reason, input.host_scm);
     match offer.yuv444 {
@@ -345,7 +345,7 @@ pub mod json {
 mod tests {
     use super::*;
     use crate::color::{YUV444_FORMATS, SDR10_FORMATS, YUV444_10_FORMATS};
-    use crate::sdp::*;
+    use crate::stream_settings::*;
 
     const HEVC: u32 = VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265;
     const AV1: u32 = VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265 | VIDEO_FORMAT_AV1_MAIN8;

@@ -17,8 +17,9 @@ mod uro;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::thread::JoinHandle;
+use std::sync::{Condvar, Mutex, OnceLock};
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, Socket, Type};
@@ -26,7 +27,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 pub use batch::{BatchReceiver, RECEIVE_BATCH};
 
 use crate::priority::{self, Qos};
-use crate::sdp::StreamLocation;
+use crate::stream_settings::StreamLocation;
 
 /// How long a media receive waits before checking for shutdown and timeouts.
 pub const UDP_RECV_POLL_TIMEOUT: Duration = Duration::from_millis(100);
@@ -41,8 +42,6 @@ const PROBED_ADDRESSES: usize = 8;
 const PREFERENCE_WAIT: Duration = Duration::from_millis(250);
 const RCV_BUFFER_SIZE_MIN: usize = 32767;
 const RCV_BUFFER_SIZE_STEP: usize = 16384;
-const PING_INTERVAL: Duration = Duration::from_millis(500);
-const LEGACY_PING: [u8; 4] = *b"PING";
 
 /// Resolves `host` (a name or literal, IPv6 with or without brackets). With several
 /// addresses, the most preferred one that accepts a TCP connection on one of `test_ports`
@@ -593,19 +592,6 @@ impl StopSignal {
     }
 }
 
-/// The datagram of ping `count`: the RTSP ping payload and a big-endian sequence number
-/// (`SS_PING`), or the legacy "PING" without a payload.
-pub fn ping_datagram(payload: Option<[u8; 16]>, count: u32) -> Vec<u8> {
-    match payload {
-        Some(payload) if payload[0] != 0 => {
-            let mut out = payload.to_vec();
-            out.extend_from_slice(&count.to_be_bytes());
-            out
-        }
-        _ => LEGACY_PING.to_vec(),
-    }
-}
-
 /// The connected media socket only accepts datagrams from the host. A separate local
 /// socket can wake the same poll even when the old interface has disappeared.
 #[derive(Default)]
@@ -765,188 +751,6 @@ fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Re
         }
     }
     Ok((fds[0].revents != 0, fds[1].revents != 0))
-}
-
-#[derive(Default)]
-struct PingState {
-    stopped: bool,
-    /// A socket to ping from now on ([`PingHandle::rebind`]).
-    next: Option<UdpSocket>,
-    /// Ping without waiting out the interval ([`PingHandle::ping_now`]).
-    now: bool,
-    /// Optional interval for padded `RLKA` returns on the video UDP socket.
-    keepawake: Option<Duration>,
-}
-
-#[derive(Default)]
-struct PingControl {
-    state: Mutex<PingState>,
-    wake: Condvar,
-}
-
-/// Pings `target` from `socket` every 500 ms until stopped (and optionally emits padded
-/// `RLKA` Wi-Fi keep-awake datagrams in between). Send errors are ignored: the receive side
-/// handles socket failures.
-pub struct Pinger {
-    control: Arc<PingControl>,
-    thread: Option<JoinHandle<()>>,
-}
-
-/// Moves a running [`Pinger`] to another socket.
-#[derive(Clone)]
-pub struct PingHandle(Arc<PingControl>);
-
-impl PingHandle {
-    /// Pings from `socket` at once and from then on; the sequence carries on.
-    pub fn rebind(&self, socket: UdpSocket, address_changed: bool) {
-        let mut state = self.0.state.lock().unwrap_or_else(|p| p.into_inner());
-        if address_changed {
-            state.keepawake = None;
-        }
-        state.next = Some(socket);
-        self.0.wake.notify_all();
-    }
-
-    /// Pings at once, then every interval from there; the sequence carries on.
-    pub fn ping_now(&self) {
-        self.0.state.lock().unwrap_or_else(|p| p.into_inner()).now = true;
-        self.0.wake.notify_all();
-    }
-
-    /// Enables or disables uplink `RLKA` Wi-Fi keep-awake datagrams on this socket.
-    pub fn set_keepawake(&self, keepawake: Option<Duration>) {
-        self.0
-            .state
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .keepawake = keepawake;
-        self.0.wake.notify_all();
-    }
-}
-
-impl Pinger {
-    pub fn start(
-        name: &str,
-        socket: &UdpSocket,
-        target: SocketAddr,
-        payload: Option<[u8; 16]>,
-    ) -> io::Result<Self> {
-        Self::start_with_keepawake(name, socket, target, payload, None)
-    }
-
-    pub fn start_with_keepawake(
-        name: &str,
-        socket: &UdpSocket,
-        target: SocketAddr,
-        payload: Option<[u8; 16]>,
-        keepawake: Option<Duration>,
-    ) -> io::Result<Self> {
-        let mut socket = socket.try_clone()?;
-        let control = Arc::new(PingControl {
-            state: Mutex::new(PingState {
-                keepawake,
-                ..Default::default()
-            }),
-            wake: Condvar::new(),
-        });
-        let signal = control.clone();
-        let thread = std::thread::Builder::new()
-            .name(name.into())
-            .spawn(move || {
-                let mut count = 0u32;
-                let mut connected = socket.peer_addr().is_ok();
-                let mut next_ping = Instant::now();
-                let mut active_keepawake = keepawake;
-                let send = |sock: &UdpSocket, connected: bool, bytes: &[u8]| {
-                    let _ = if connected {
-                        sock.send(bytes)
-                    } else {
-                        sock.send_to(bytes, target)
-                    };
-                };
-                loop {
-                    let now = Instant::now();
-                    let next_wake = if now >= next_ping {
-                        count = count.wrapping_add(1);
-                        let datagram = ping_datagram(payload, count);
-                        send(&socket, connected, &datagram);
-                        next_ping = now + PING_INTERVAL;
-                        active_keepawake
-                            .map(|iv| (now + iv).min(next_ping))
-                            .unwrap_or(next_ping)
-                    } else if let Some(iv) = active_keepawake {
-                        send(
-                            &socket,
-                            connected,
-                            &rubylight_protocol::wifi_keepawake::UPLINK_DATAGRAM,
-                        );
-                        (now + iv).min(next_ping)
-                    } else {
-                        next_ping
-                    };
-                    let wait = next_wake.saturating_duration_since(Instant::now());
-                    let state = signal.state.lock().unwrap_or_else(|p| p.into_inner());
-                    let (mut state, _) = signal
-                        .wake
-                        .wait_timeout_while(state, wait, |s| {
-                            !s.stopped
-                                && s.next.is_none()
-                                && !s.now
-                                && s.keepawake == active_keepawake
-                        })
-                        .unwrap_or_else(|p| p.into_inner());
-                    if state.stopped {
-                        break;
-                    }
-                    active_keepawake = state.keepawake;
-                    if state.now {
-                        state.now = false;
-                        next_ping = Instant::now();
-                    }
-                    if let Some(next) = state.next.take() {
-                        connected = next.peer_addr().is_ok();
-                        socket = next;
-                        next_ping = Instant::now();
-                    }
-                }
-            })?;
-        Ok(Self {
-            control,
-            thread: Some(thread),
-        })
-    }
-
-    pub fn handle(&self) -> PingHandle {
-        PingHandle(self.control.clone())
-    }
-
-    /// Tells the thread to end and hands it over, for a join with a limit.
-    pub fn signal_stop(mut self) -> Option<JoinHandle<()>> {
-        self.signal();
-        self.thread.take()
-    }
-
-    fn signal(&self) {
-        self.control
-            .state
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .stopped = true;
-        self.control.wake.notify_all();
-    }
-
-    pub fn stop(&mut self) {
-        self.signal();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-impl Drop for Pinger {
-    fn drop(&mut self) {
-        self.stop();
-    }
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]

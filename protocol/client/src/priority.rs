@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-use crate::sdp::StreamLocation;
+use crate::stream_settings::StreamLocation;
 
 /// `SO_PRIORITY` of the sockets that carry audio and video, and of the others with
 /// "prioritize stream traffic" on.

@@ -19,6 +19,7 @@ mod audio;
 mod audio_recv;
 mod gauges;
 mod net;
+mod ping;
 mod packet_trial;
 pub use packet_trial::{PacketAction, PacketPath, PacketWrite};
 mod roam;
@@ -45,7 +46,7 @@ pub use roam_types::{NetworkChange, NetworkHint, RoamingConfig};
 pub(crate) use shared::Shared;
 pub use video::{ChunkBatch, DECODE_UNIT_QUEUE_BOUND, VideoChunk};
 
-use shared::{lost_code, HostWatch, Microphone, Parts};
+use shared::{lost_code, HostWatch, Parts};
 use start::start;
 
 use crate::audio::AudioStats;
@@ -55,10 +56,11 @@ use crate::control::ControlHandle;
 use crate::control::{
     ClientMessage, ConnectionStatus, ControlEvent, HdrMetadata, SendError,
 };
-use crate::input::microphone;
+mod microphone;
+use microphone::Microphone;
 use crate::input::InputQueue;
-use crate::rtsp::{OpusConfig, RtspOutcome};
-use crate::sdp::{AudioConfiguration, StreamConfig};
+use crate::rtsp::RtspOutcome;
+use crate::stream_settings::{AudioConfiguration, OpusConfig, StreamConfig};
 use crate::video::{Frame, VideoStats};
 
 /// Microseconds on the session's monotonic clock (`LiGetMicroseconds`). Frame receive and
@@ -768,32 +770,7 @@ impl Session {
         let mic = guard
             .as_mut()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "no microphone stream"))?;
-        let timestamp = mic.started.elapsed().as_millis() as u32;
-        if let Some(sealer) = mic.aead.as_deref_mut() {
-            if opus.is_empty() || opus.len() > 1360 {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "bad Opus packet size",
-                ));
-            }
-            sealer
-                .seal_opus(timestamp, opus, &mut mic.aead_buf)
-                .map_err(|e| io::Error::other(e.to_string()))?;
-            mic.sequence = mic.sequence.wrapping_add(1);
-            return mic.socket.send_to(&mic.aead_buf, mic.target).map(|_| ());
-        }
-        let len = microphone::build_packet_framed_into(
-            &mic.cipher,
-            mic.key_id,
-            mic.sequence,
-            timestamp,
-            opus,
-            mic.single_pkcs7,
-            &mut mic.packet,
-        )
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "bad Opus packet size"))?;
-        mic.sequence = mic.sequence.wrapping_add(1);
-        mic.socket.send_to(&mic.packet[..len], mic.target).map(|_| ())
+        mic.send(opus)
     }
 
     /// The front end's word that the network changed (Android's default network callback),

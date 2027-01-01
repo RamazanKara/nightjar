@@ -12,9 +12,9 @@ use super::{audio, error, net, roam, video_recv as video, AudioRenderer, Listene
 use crate::connect::jumbo_memory::JumboPath;
 use crate::control::{driver, ControlHandle};
 use crate::hang::HangWatch;
-use crate::input::microphone;
+use super::{Microphone, ping};
 use crate::priority;
-use crate::rtsp::{RtspError, RtspOutcome};
+use crate::rtsp::RtspOutcome;
 
 /// An audio thread, which hands its renderer back.
 type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
@@ -373,19 +373,6 @@ pub(super) fn join_bounded<T>(
     }
 }
 
-pub(super) struct Microphone {
-    pub(super) socket: UdpSocket,
-    pub(super) target: SocketAddr,
-    pub(super) cipher: aes::Aes128,
-    pub(super) key_id: u32,
-    pub(super) sequence: u16,
-    pub(super) single_pkcs7: bool,
-    pub(super) aead: Option<Box<rubylight_wire::aead_media::MicAeadSealer>>,
-    pub(super) aead_buf: Vec<u8>,
-    pub(super) started: Instant,
-    pub(super) packet: [u8; microphone::MAX_PACKET_BYTES],
-}
-
 /// Teardown trait shared by [`CleanupGuard`] across audio renderers and video decoders.
 pub(super) trait StopCleanup {
     fn stop(&mut self);
@@ -450,9 +437,9 @@ pub(super) struct Parts {
     pub(super) local: Option<SocketAddr>,
     pub(super) outcome: Option<RtspOutcome>,
     pub(super) audio_socket: Option<UdpSocket>,
-    pub(super) audio_pinger: Option<net::Pinger>,
+    pub(super) audio_pinger: Option<ping::Pinger>,
     /// An input-only session's video pings, with no receive side behind them.
-    pub(super) video_pinger: Option<net::Pinger>,
+    pub(super) video_pinger: Option<ping::Pinger>,
     pub(super) video_shared: Option<Arc<video::VideoShared>>,
     /// The video socket's receive buffer, as asked and as granted.
     pub(super) video_receive_buffer: Option<net::ReceiveBuffer>,
@@ -551,7 +538,7 @@ impl Parts {
                 self.video_decoder = Some(decoder);
             }
         }
-        if let Some(thread) = self.video_pinger.take().and_then(net::Pinger::signal_stop) {
+        if let Some(thread) = self.video_pinger.take().and_then(ping::Pinger::signal_stop) {
             let _ = join_bounded(thread, "VideoPing", deadline, &log);
         }
         // Not waited for: only an abandoned video thread could still hold the figures.
@@ -561,7 +548,7 @@ impl Parts {
         {
             path.stream_ended(outcome.config.packet_size, &stats);
         }
-        if let Some(thread) = self.audio_pinger.take().and_then(net::Pinger::signal_stop) {
+        if let Some(thread) = self.audio_pinger.take().and_then(ping::Pinger::signal_stop) {
             let _ = join_bounded(thread, "AudioPing", deadline, &log);
         }
         // Only the control thread is joined after this: it was told to stop above and ends by
@@ -602,19 +589,6 @@ impl Parts {
             }
         }
         !self.shared.video_abandoned.load(Ordering::Acquire)
-    }
-}
-
-pub(super) fn rtsp_error_code(error: &RtspError) -> i32 {
-    match error {
-        RtspError::Status { code, .. } => *code,
-        RtspError::Io(e) => e.raw_os_error().unwrap_or(error::FAILED),
-        RtspError::PackedRefused(_) => error::PACKED_444_REFUSED,
-        RtspError::Interrupted => error::FAILED,
-        RtspError::Malformed(_)
-        | RtspError::Encryption(_)
-        | RtspError::Unsupported(_)
-        | RtspError::InvalidConfig(_) => error::UNUSABLE_ANSWER,
     }
 }
 

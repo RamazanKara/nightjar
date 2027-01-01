@@ -2,7 +2,8 @@
 
 use std::sync::atomic::AtomicUsize;
 
-use super::shared::{first_outcome, rtsp_error_code};
+use super::shared::first_outcome;
+use super::start::rtsp_error_code;
 use super::start::{
     decide_location, microphone_wanted, open_microphone_socket, ping_audio_after_play,
 };
@@ -438,13 +439,13 @@ fn audio_ping_after_play_wakes_pinger_immediately() {
     let client = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let payload = Some(*b"0123456789abcdef");
     let mut pinger =
-        super::net::Pinger::start("AudioPing", &client, host.local_addr().unwrap(), payload)
+        super::ping::Pinger::start("AudioPing", &client, host.local_addr().unwrap(), payload)
             .unwrap();
     let mut buffer = [0u8; 64];
     // Pre-PLAY ping #1.
     let (n, from) = host.recv_from(&mut buffer).unwrap();
     assert_eq!(from, client.local_addr().unwrap());
-    assert_eq!(&buffer[..n], super::net::ping_datagram(payload, 1));
+    assert_eq!(&buffer[..n], super::ping::ping_datagram(payload, 1));
 
     // Post-PLAY immediate wake must send ping #2 well before the 500 ms ping interval.
     let woke = Instant::now();
@@ -456,7 +457,7 @@ fn audio_ping_after_play_wakes_pinger_immediately() {
         woke.elapsed()
     );
     assert_eq!(from, client.local_addr().unwrap());
-    assert_eq!(&buffer[..n], super::net::ping_datagram(payload, 2));
+    assert_eq!(&buffer[..n], super::ping::ping_datagram(payload, 2));
     pinger.stop();
 }
 

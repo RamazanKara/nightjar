@@ -22,13 +22,14 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::roaming::SESSION_TAG_BYTES;
 
-use super::net::{self, NextSocket, PingHandle, StopSignal};
+use super::net::{self, NextSocket, StopSignal};
+use super::ping::PingHandle;
 use super::{Microphone, Shared};
 use crate::control::driver::ControlHandle;
 use crate::crypto::Key;
 use crate::priority::Qos;
 use crate::roaming::{self, LaunchSeq};
-use crate::sdp::StreamLocation;
+use crate::stream_settings::StreamLocation;
 
 /// How often the route toward the host is looked up.
 const ROUTE_POLL: Duration = Duration::from_secs(1);
