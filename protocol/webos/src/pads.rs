@@ -732,6 +732,15 @@ impl Pads {
         self.controllers.misses_one(self.pads.len())
     }
 
+    /// The controllers the TV would also act on ([`crate::pad_grab`]), by instance id.
+    pub fn doubled_by_tv(&self) -> Vec<i32> {
+        self.pads
+            .iter()
+            .filter(|(_, pad)| crate::pad_grab::doubled_by_tv(pad.controller.vendor, pad.controller.product))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
     pub fn count(&self) -> usize {
         self.pads.len()
     }
