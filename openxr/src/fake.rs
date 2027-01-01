@@ -75,6 +75,7 @@ impl FakeOpenXrRuntime {
     pub fn quest3_like() -> Self {
         Self::with_extensions(&[
             XR_KHR_ANDROID_CREATE_INSTANCE_EXT,
+            XR_KHR_OPENGL_ES_ENABLE_EXT,
             XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT,
             XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT,
             XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT,
@@ -89,6 +90,7 @@ impl FakeOpenXrRuntime {
     pub fn steam_frame_lepton_without_surface_swapchain() -> Self {
         Self::with_extensions(&[
             XR_KHR_ANDROID_CREATE_INSTANCE_EXT,
+            XR_KHR_OPENGL_ES_ENABLE_EXT,
             XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT,
             XR_FB_DISPLAY_REFRESH_RATE_EXT,
             XR_EXT_HAND_TRACKING_EXT,
@@ -182,8 +184,34 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
             .remove(&instance);
     }
 
+    fn get_instance_properties(
+        &self,
+        _instance: XrInstance,
+    ) -> Result<(String, XrVersion), OpenXrError> {
+        Ok(("FakeOpenXR".into(), xr_make_version(1, 0, 34)))
+    }
+
     fn get_hmd_system(&self, _instance: XrInstance) -> Result<XrSystemId, OpenXrError> {
         Ok(42)
+    }
+
+    fn get_gles_graphics_requirements(
+        &self,
+        _instance: XrInstance,
+        _system_id: XrSystemId,
+    ) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn enumerate_environment_blend_modes(
+        &self,
+        _instance: XrInstance,
+        _system_id: XrSystemId,
+    ) -> Result<Vec<i32>, OpenXrError> {
+        Ok(vec![
+            XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+            XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND,
+        ])
     }
 
     fn create_session(
@@ -272,6 +300,47 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         let fake_surface = self.next_surface_addr as *mut c_void;
         self.leaks.inner.lock().expect("lock").swapchains.insert(id);
         Ok((id, fake_surface))
+    }
+
+    fn enumerate_swapchain_formats(&self, _session: XrSession) -> Result<Vec<i64>, OpenXrError> {
+        Ok(vec![0x8058, GL_SRGB8_ALPHA8])
+    }
+
+    fn create_gles_swapchain(
+        &mut self,
+        _session: XrSession,
+        width: u32,
+        height: u32,
+        _format: i64,
+    ) -> Result<XrSwapchain, OpenXrError> {
+        if width == 0 || height == 0 {
+            return Err(OpenXrError::XrCallFailed(
+                "xrCreateSwapchain",
+                XR_ERROR_VALIDATION_FAILURE,
+            ));
+        }
+        let id = self.alloc_id();
+        self.leaks.inner.lock().expect("lock").swapchains.insert(id);
+        Ok(id)
+    }
+
+    fn enumerate_gles_swapchain_images(
+        &self,
+        _swapchain: XrSwapchain,
+    ) -> Result<Vec<u32>, OpenXrError> {
+        Ok(vec![101, 102, 103])
+    }
+
+    fn acquire_swapchain_image(&mut self, _swapchain: XrSwapchain) -> Result<u32, OpenXrError> {
+        Ok(0)
+    }
+
+    fn wait_swapchain_image(&mut self, _swapchain: XrSwapchain) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn release_swapchain_image(&mut self, _swapchain: XrSwapchain) -> Result<(), OpenXrError> {
+        Ok(())
     }
 
     fn destroy_swapchain(&mut self, swapchain: XrSwapchain) {

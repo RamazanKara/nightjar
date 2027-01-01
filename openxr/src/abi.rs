@@ -34,6 +34,19 @@ pub const XR_TRUE: XrBool32 = 1;
 pub const XR_MAX_APPLICATION_NAME_SIZE: usize = 128;
 pub const XR_MAX_ENGINE_NAME_SIZE: usize = 128;
 pub const XR_MAX_EXTENSION_NAME_SIZE: usize = 128;
+pub const XR_MAX_RUNTIME_NAME_SIZE: usize = 128;
+pub const XR_INFINITE_DURATION: XrDuration = i64::MAX;
+pub const XR_MIN_COMPOSITION_LAYERS_SUPPORTED: u32 = 16;
+/// Preferred OpenGL ES swapchain format (`GL_SRGB8_ALPHA8`, matching `moonlight-android-xr` `xr_session.c:568`).
+pub const GL_SRGB8_ALPHA8: i64 = 0x8C43;
+
+pub type XrPassthroughFB = u64;
+pub type XrPassthroughLayerFB = u64;
+pub type XrPassthroughFlagsFB = XrFlags64;
+pub type XrPassthroughLayerPurposeFB = i32;
+
+pub const XR_PASSTHROUGH_IS_RUNNING_AT_CREATION_BIT_FB: XrPassthroughFlagsFB = 0x0000_0001;
+pub const XR_PASSTHROUGH_LAYER_PURPOSE_RECONSTRUCTION_FB: XrPassthroughLayerPurposeFB = 0;
 
 pub const fn xr_make_version(major: u16, minor: u16, patch: u32) -> XrVersion {
     ((major as u64 & 0xffff) << 48) | ((minor as u64 & 0xffff) << 32) | (patch as u64 & 0xffff_ffff)
@@ -71,15 +84,25 @@ pub const XR_TYPE_FRAME_END_INFO: XrStructureType = 12;
 pub const XR_TYPE_EVENT_DATA_BUFFER: XrStructureType = 16;
 pub const XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING: XrStructureType = 17;
 pub const XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: XrStructureType = 18;
+pub const XR_TYPE_INSTANCE_PROPERTIES: XrStructureType = 32;
 pub const XR_TYPE_FRAME_WAIT_INFO: XrStructureType = 33;
 pub const XR_TYPE_COMPOSITION_LAYER_QUAD: XrStructureType = 36;
 pub const XR_TYPE_REFERENCE_SPACE_CREATE_INFO: XrStructureType = 37;
 pub const XR_TYPE_FRAME_STATE: XrStructureType = 44;
 pub const XR_TYPE_FRAME_BEGIN_INFO: XrStructureType = 46;
+pub const XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO: XrStructureType = 55;
+pub const XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO: XrStructureType = 56;
+pub const XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO: XrStructureType = 57;
 pub const XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR: XrStructureType = 1_000_008_000;
 pub const XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: XrStructureType = 1_000_017_000;
+pub const XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR: XrStructureType = 1_000_024_001;
+pub const XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR: XrStructureType = 1_000_024_002;
+pub const XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR: XrStructureType = 1_000_024_003;
 pub const XR_TYPE_ANDROID_SURFACE_SWAPCHAIN_CREATE_INFO_FB: XrStructureType = 1_000_070_000;
 pub const XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR: XrStructureType = 1_000_089_000;
+pub const XR_TYPE_PASSTHROUGH_CREATE_INFO_FB: XrStructureType = 1_000_118_001;
+pub const XR_TYPE_PASSTHROUGH_LAYER_CREATE_INFO_FB: XrStructureType = 1_000_118_002;
+pub const XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB: XrStructureType = 1_000_118_003;
 
 // Form factors, views, spaces, blend modes, visibility, session states.
 pub const XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY: i32 = 1;
@@ -121,6 +144,7 @@ pub const XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT: XrCompositionLayerFlag
 // Extension names (null-terminated ASCII strings).
 pub const XR_KHR_ANDROID_CREATE_INSTANCE_EXT: &str = "XR_KHR_android_create_instance";
 pub const XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT: &str = "XR_KHR_android_surface_swapchain";
+pub const XR_KHR_OPENGL_ES_ENABLE_EXT: &str = "XR_KHR_opengl_es_enable";
 pub const XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT: &str = "XR_KHR_composition_layer_cylinder";
 pub const XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT: &str =
     "XR_FB_android_surface_swapchain_create";
@@ -271,6 +295,110 @@ pub struct XrInstanceCreateInfoAndroidKHR {
     pub next: *const c_void,
     pub application_vm: *mut c_void,
     pub application_activity: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrInstanceProperties {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub runtime_version: XrVersion,
+    pub runtime_name: [c_char; XR_MAX_RUNTIME_NAME_SIZE],
+}
+
+impl XrInstanceProperties {
+    pub fn empty() -> Self {
+        Self {
+            ty: XR_TYPE_INSTANCE_PROPERTIES,
+            next: std::ptr::null_mut(),
+            runtime_version: 0,
+            runtime_name: [0; XR_MAX_RUNTIME_NAME_SIZE],
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrGraphicsRequirementsOpenGLESKHR {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub min_api_version_supported: XrVersion,
+    pub max_api_version_supported: XrVersion,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrGraphicsBindingOpenGLESAndroidKHR {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub display: *mut c_void,
+    pub config: *mut c_void,
+    pub context: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSwapchainImageBaseHeader {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSwapchainImageOpenGLESKHR {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub image: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSwapchainImageAcquireInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSwapchainImageWaitInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub timeout: XrDuration,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSwapchainImageReleaseInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrPassthroughCreateInfoFB {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub flags: XrPassthroughFlagsFB,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrPassthroughLayerCreateInfoFB {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub passthrough: XrPassthroughFB,
+    pub flags: XrPassthroughFlagsFB,
+    pub purpose: XrPassthroughLayerPurposeFB,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrCompositionLayerPassthroughFB {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub flags: XrCompositionLayerFlags,
+    pub space: XrSpace,
+    pub layer_handle: XrPassthroughLayerFB,
 }
 
 #[repr(C)]
@@ -464,6 +592,96 @@ pub type PfnXrCreateInstance = unsafe extern "C" fn(
 ) -> XrResult;
 
 pub type PfnXrDestroyInstance = unsafe extern "C" fn(instance: XrInstance) -> XrResult;
+
+pub type PfnXrGetInstanceProperties = unsafe extern "C" fn(
+    instance: XrInstance,
+    instance_properties: *mut XrInstanceProperties,
+) -> XrResult;
+
+pub type PfnXrGetOpenGLESGraphicsRequirementsKHR = unsafe extern "C" fn(
+    instance: XrInstance,
+    system_id: XrSystemId,
+    graphics_requirements: *mut XrGraphicsRequirementsOpenGLESKHR,
+) -> XrResult;
+
+pub type PfnXrEnumerateEnvironmentBlendModes = unsafe extern "C" fn(
+    instance: XrInstance,
+    system_id: XrSystemId,
+    view_configuration_type: i32,
+    environment_blend_mode_capacity_input: u32,
+    environment_blend_mode_count_output: *mut u32,
+    environment_blend_modes: *mut i32,
+) -> XrResult;
+
+pub type PfnXrEnumerateSwapchainFormats = unsafe extern "C" fn(
+    session: XrSession,
+    format_capacity_input: u32,
+    format_count_output: *mut u32,
+    formats: *mut i64,
+) -> XrResult;
+
+pub type PfnXrCreateSwapchain = unsafe extern "C" fn(
+    session: XrSession,
+    create_info: *const XrSwapchainCreateInfo,
+    swapchain: *mut XrSwapchain,
+) -> XrResult;
+
+pub type PfnXrEnumerateSwapchainImages = unsafe extern "C" fn(
+    swapchain: XrSwapchain,
+    image_capacity_input: u32,
+    image_count_output: *mut u32,
+    images: *mut XrSwapchainImageBaseHeader,
+) -> XrResult;
+
+pub type PfnXrAcquireSwapchainImage = unsafe extern "C" fn(
+    swapchain: XrSwapchain,
+    acquire_info: *const XrSwapchainImageAcquireInfo,
+    index: *mut u32,
+) -> XrResult;
+
+pub type PfnXrWaitSwapchainImage = unsafe extern "C" fn(
+    swapchain: XrSwapchain,
+    wait_info: *const XrSwapchainImageWaitInfo,
+) -> XrResult;
+
+pub type PfnXrReleaseSwapchainImage = unsafe extern "C" fn(
+    swapchain: XrSwapchain,
+    release_info: *const XrSwapchainImageReleaseInfo,
+) -> XrResult;
+
+pub type PfnXrEnumerateDisplayRefreshRatesFB = unsafe extern "C" fn(
+    session: XrSession,
+    display_refresh_rate_capacity_input: u32,
+    display_refresh_rate_count_output: *mut u32,
+    display_refresh_rates: *mut f32,
+) -> XrResult;
+
+pub type PfnXrGetDisplayRefreshRateFB =
+    unsafe extern "C" fn(session: XrSession, display_refresh_rate: *mut f32) -> XrResult;
+
+pub type PfnXrRequestDisplayRefreshRateFB =
+    unsafe extern "C" fn(session: XrSession, display_refresh_rate: f32) -> XrResult;
+
+pub type PfnXrCreatePassthroughFB = unsafe extern "C" fn(
+    session: XrSession,
+    create_info: *const XrPassthroughCreateInfoFB,
+    out_passthrough: *mut XrPassthroughFB,
+) -> XrResult;
+
+pub type PfnXrDestroyPassthroughFB = unsafe extern "C" fn(passthrough: XrPassthroughFB) -> XrResult;
+
+pub type PfnXrPassthroughStartFB = unsafe extern "C" fn(passthrough: XrPassthroughFB) -> XrResult;
+
+pub type PfnXrPassthroughPauseFB = unsafe extern "C" fn(passthrough: XrPassthroughFB) -> XrResult;
+
+pub type PfnXrCreatePassthroughLayerFB = unsafe extern "C" fn(
+    session: XrSession,
+    create_info: *const XrPassthroughLayerCreateInfoFB,
+    out_layer: *mut XrPassthroughLayerFB,
+) -> XrResult;
+
+pub type PfnXrDestroyPassthroughLayerFB =
+    unsafe extern "C" fn(layer: XrPassthroughLayerFB) -> XrResult;
 
 pub type PfnXrGetSystem = unsafe extern "C" fn(
     instance: XrInstance,

@@ -8,6 +8,7 @@
 //! zero compile time and never link it.
 
 pub mod abi;
+pub mod gles_fallback;
 pub mod probe;
 pub mod runtime;
 pub mod screen;
@@ -19,6 +20,7 @@ pub mod jni;
 #[cfg(test)]
 mod fake;
 
+pub use gles_fallback::{GlesSwapchainFallback, choose_gles_swapchain_format};
 pub use probe::{ProbeExtensions, ProbeReport, VideoPathRecommendation, run_probe};
 pub use runtime::{DynamicOpenXrRuntime, OpenXrError, OpenXrRuntime};
 pub use screen::{
@@ -27,5 +29,5 @@ pub use screen::{
 };
 pub use session::{
     AndroidInit, FrameOutcome, NegotiatedExtensions, OpenXrScreenSession, SessionConfig,
-    SessionLifecycle,
+    SessionLifecycle, VideoSurfacePath,
 };

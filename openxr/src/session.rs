@@ -2,6 +2,7 @@
 //! ownership, event polling, and per-frame quad/cylinder layer submission.
 
 use crate::abi::*;
+use crate::gles_fallback::GlesSwapchainFallback;
 use crate::runtime::{OpenXrError, OpenXrRuntime};
 use crate::screen::{LockMode, ScreenConfig, ScreenLayer};
 use std::ffi::c_void;
@@ -36,17 +37,28 @@ impl Default for SessionConfig {
     }
 }
 
+/// Which video swapchain path the session negotiated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoSurfacePath {
+    /// Zero-copy `XR_KHR_android_surface_swapchain` (`MediaCodec` -> OpenXR `Surface`).
+    DirectAndroidSurface,
+    /// `SurfaceTexture` (GLES OES) blitted into a standard OpenXR GLES swapchain (Steam Frame / Lepton).
+    GlesSurfaceTextureFallback,
+}
+
 /// Extensions discovered and enabled on the active OpenXR instance.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NegotiatedExtensions {
     pub android_surface_swapchain: bool,
     pub fb_android_surface_swapchain_create: bool,
+    pub opengl_es_enable: bool,
     pub android_create_instance: bool,
     pub composition_layer_cylinder: bool,
     pub fb_passthrough: bool,
     pub fb_display_refresh_rate: bool,
     pub ext_hand_tracking: bool,
     pub fb_hand_tracking_aim: bool,
+    pub alpha_blend_supported: bool,
 }
 
 /// High-level session lifecycle state derived from `XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED`.
@@ -77,17 +89,49 @@ pub enum FrameOutcome {
     Exited,
 }
 
-/// Owns an OpenXR instance, session, reference spaces, and an Android `Surface` swapchain fed
-/// directly by `MediaCodecDecoderRenderer`.
+enum SwapchainBacking {
+    DirectAndroid {
+        swapchain: XrSwapchain,
+        surface: *mut c_void,
+    },
+    GlesFallback(GlesSwapchainFallback),
+}
+
+impl SwapchainBacking {
+    fn swapchain(&self) -> XrSwapchain {
+        match self {
+            Self::DirectAndroid { swapchain, .. } => *swapchain,
+            Self::GlesFallback(fb) => fb.swapchain(),
+        }
+    }
+
+    fn surface_ptr(&self) -> *mut c_void {
+        match self {
+            Self::DirectAndroid { surface, .. } => *surface,
+            Self::GlesFallback(_) => std::ptr::null_mut(),
+        }
+    }
+
+    fn path(&self) -> VideoSurfacePath {
+        match self {
+            Self::DirectAndroid { .. } => VideoSurfacePath::DirectAndroidSurface,
+            Self::GlesFallback(_) => VideoSurfacePath::GlesSurfaceTextureFallback,
+        }
+    }
+}
+
+/// Owns an OpenXR instance, session, reference spaces, and either a direct Android `Surface`
+/// swapchain or a GLES `SurfaceTexture` fallback swapchain fed by `MediaCodecDecoderRenderer`.
 pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     runtime: R,
     instance: XrInstance,
+    runtime_name: String,
+    runtime_version: XrVersion,
     system_id: XrSystemId,
     session: XrSession,
     local_space: XrSpace,
     view_space: XrSpace,
-    swapchain: XrSwapchain,
-    surface: *mut c_void,
+    backing: Option<SwapchainBacking>,
     swapchain_width: u32,
     swapchain_height: u32,
     extensions: NegotiatedExtensions,
@@ -115,14 +159,23 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         let available = runtime.enumerate_instance_extensions()?;
         let has = |name: &str| available.iter().any(|ext| ext == name);
 
-        if !has(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT) {
+        let android_surface_swapchain = has(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT);
+        let opengl_es_enable = has(XR_KHR_OPENGL_ES_ENABLE_EXT);
+        if !android_surface_swapchain && !opengl_es_enable {
             return Err(OpenXrError::ExtensionMissing(
                 XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT,
             ));
         }
 
-        let mut enabled: Vec<&str> = vec![XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT];
-        let fb_android_surface_swapchain_create = has(XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT);
+        let mut enabled: Vec<&str> = Vec::new();
+        if android_surface_swapchain {
+            enabled.push(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT);
+        }
+        if opengl_es_enable {
+            enabled.push(XR_KHR_OPENGL_ES_ENABLE_EXT);
+        }
+        let fb_android_surface_swapchain_create =
+            android_surface_swapchain && has(XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT);
         if fb_android_surface_swapchain_create {
             enabled.push(XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT);
         }
@@ -135,16 +188,17 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         if composition_layer_cylinder {
             enabled.push(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT);
         }
-        // Recorded now for probe diagnostics and Slices 3–4; only enabled when used.
-        let extensions = NegotiatedExtensions {
-            android_surface_swapchain: true,
+        let mut extensions = NegotiatedExtensions {
+            android_surface_swapchain,
             fb_android_surface_swapchain_create,
+            opengl_es_enable,
             android_create_instance,
             composition_layer_cylinder,
             fb_passthrough: has(XR_FB_PASSTHROUGH_EXT),
             fb_display_refresh_rate: has(XR_FB_DISPLAY_REFRESH_RATE_EXT),
             ext_hand_tracking: has(XR_EXT_HAND_TRACKING_EXT),
             fb_hand_tracking_aim: has(XR_FB_HAND_TRACKING_AIM_EXT),
+            alpha_blend_supported: false,
         };
         let fb_surface_flags = fb_android_surface_swapchain_create.then_some(
             XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
@@ -160,12 +214,30 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         };
 
         let instance = runtime.create_instance(config.app_name, &enabled, android_pair)?;
+        let (runtime_name, runtime_version) = runtime
+            .get_instance_properties(instance)
+            .unwrap_or_else(|_| ("unknown".into(), 0));
 
         let setup_res = (|| -> Result<
-            (XrSystemId, XrSession, XrSpace, XrSpace, XrSwapchain, *mut c_void),
+            (
+                XrSystemId,
+                XrSession,
+                XrSpace,
+                XrSpace,
+                SwapchainBacking,
+                bool,
+            ),
             OpenXrError,
         > {
             let system_id = runtime.get_hmd_system(instance)?;
+            if opengl_es_enable {
+                // Spec requires xrGetOpenGLESGraphicsRequirementsKHR before xrCreateSession.
+                runtime.get_gles_graphics_requirements(instance, system_id)?;
+            }
+            let alpha_blend_supported = runtime
+                .enumerate_environment_blend_modes(instance, system_id)
+                .map(|modes| modes.contains(&XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND))
+                .unwrap_or(false);
             let session =
                 runtime.create_session(instance, system_id, config.graphics_binding_next)?;
             let local_space =
@@ -185,40 +257,85 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                         return Err(e);
                     }
                 };
-            let (swapchain, surface) = match runtime.create_android_surface_swapchain(
+            let backing = if android_surface_swapchain {
+                match runtime.create_android_surface_swapchain(
+                    session,
+                    screen.video_width,
+                    screen.video_height,
+                    fb_surface_flags,
+                ) {
+                    Ok((swapchain, surface)) => {
+                        SwapchainBacking::DirectAndroid { swapchain, surface }
+                    }
+                    Err(_) if opengl_es_enable => {
+                        match GlesSwapchainFallback::create(
+                            &mut runtime,
+                            session,
+                            screen.video_width,
+                            screen.video_height,
+                        ) {
+                            Ok(fb) => SwapchainBacking::GlesFallback(fb),
+                            Err(fb_err) => {
+                                runtime.destroy_space(view_space);
+                                runtime.destroy_space(local_space);
+                                runtime.destroy_session(session);
+                                return Err(fb_err);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        runtime.destroy_space(view_space);
+                        runtime.destroy_space(local_space);
+                        runtime.destroy_session(session);
+                        return Err(e);
+                    }
+                }
+            } else {
+                match GlesSwapchainFallback::create(
+                    &mut runtime,
+                    session,
+                    screen.video_width,
+                    screen.video_height,
+                ) {
+                    Ok(fb) => SwapchainBacking::GlesFallback(fb),
+                    Err(e) => {
+                        runtime.destroy_space(view_space);
+                        runtime.destroy_space(local_space);
+                        runtime.destroy_session(session);
+                        return Err(e);
+                    }
+                }
+            };
+            Ok((
+                system_id,
                 session,
-                screen.video_width,
-                screen.video_height,
-                fb_surface_flags,
-            ) {
-                Ok(pair) => pair,
+                local_space,
+                view_space,
+                backing,
+                alpha_blend_supported,
+            ))
+        })();
+
+        let (system_id, session, local_space, view_space, backing, alpha_blend_supported) =
+            match setup_res {
+                Ok(v) => v,
                 Err(e) => {
-                    runtime.destroy_space(view_space);
-                    runtime.destroy_space(local_space);
-                    runtime.destroy_session(session);
+                    runtime.destroy_instance(instance);
                     return Err(e);
                 }
             };
-            Ok((system_id, session, local_space, view_space, swapchain, surface))
-        })();
-
-        let (system_id, session, local_space, view_space, swapchain, surface) = match setup_res {
-            Ok(v) => v,
-            Err(e) => {
-                runtime.destroy_instance(instance);
-                return Err(e);
-            }
-        };
+        extensions.alpha_blend_supported = alpha_blend_supported;
 
         Ok(Self {
             runtime,
             instance,
+            runtime_name,
+            runtime_version,
             system_id,
             session,
             local_space,
             view_space,
-            swapchain,
-            surface,
+            backing: Some(backing),
             swapchain_width: screen.video_width,
             swapchain_height: screen.video_height,
             extensions,
@@ -229,10 +346,28 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         })
     }
 
-    /// Raw Android `Surface` (`jobject`) created by `xrCreateSwapchainAndroidSurfaceKHR`.
-    /// Hand this directly to `MediaCodecDecoderRenderer.setRenderTarget(surface, width, height)`.
+    /// Raw Android `Surface` (`jobject`) created by `xrCreateSwapchainAndroidSurfaceKHR`, or null
+    /// when running in [`VideoSurfacePath::GlesSurfaceTextureFallback`] mode.
     pub fn surface_ptr(&self) -> *mut c_void {
-        self.surface
+        self.backing
+            .as_ref()
+            .map_or(std::ptr::null_mut(), SwapchainBacking::surface_ptr)
+    }
+
+    /// Which video swapchain path is active (`DirectAndroidSurface` vs `GlesSurfaceTextureFallback`).
+    pub fn video_surface_path(&self) -> VideoSurfacePath {
+        self.backing.as_ref().map_or(
+            VideoSurfacePath::DirectAndroidSurface,
+            SwapchainBacking::path,
+        )
+    }
+
+    pub fn runtime_name(&self) -> &str {
+        &self.runtime_name
+    }
+
+    pub fn runtime_version(&self) -> XrVersion {
+        self.runtime_version
     }
 
     pub fn system_id(&self) -> XrSystemId {
@@ -240,7 +375,26 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     }
 
     pub fn swapchain(&self) -> XrSwapchain {
-        self.swapchain
+        self.backing
+            .as_ref()
+            .map_or(XR_NULL_HANDLE, SwapchainBacking::swapchain)
+    }
+
+    /// Acquires the next OpenGL ES texture ID in `GlesSurfaceTextureFallback` mode.
+    /// Returns `Ok(0)` in `DirectAndroidSurface` mode (no GL blit required).
+    pub fn acquire_fallback_texture(&mut self) -> Result<u32, OpenXrError> {
+        match self.backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.acquire_texture(&mut self.runtime),
+            _ => Ok(0),
+        }
+    }
+
+    /// Releases the previously acquired OpenGL ES swapchain image before `tick_frame`.
+    pub fn release_fallback_texture(&mut self) -> Result<(), OpenXrError> {
+        match self.backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.release_texture(&mut self.runtime),
+            _ => Ok(()),
+        }
     }
 
     pub fn negotiated_extensions(&self) -> NegotiatedExtensions {
@@ -272,8 +426,8 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         self.screen = next.sanitized();
     }
 
-    /// Recreates the Android `Surface` swapchain when the host stream changes resolution.
-    /// Returns the new `Surface` pointer for `MediaCodecDecoderRenderer.setRenderTarget`.
+    /// Recreates the active video swapchain when the host stream changes resolution.
+    /// Returns the new `Surface` pointer in direct mode, or null in GLES fallback mode.
     pub fn reconfigure_video_size(
         &mut self,
         width: u32,
@@ -282,29 +436,42 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         let width = width.max(1);
         let height = height.max(1);
         if width == self.swapchain_width && height == self.swapchain_height {
-            return Ok(self.surface);
+            return Ok(self.surface_ptr());
         }
-        let fb_surface_flags = self
-            .extensions
-            .fb_android_surface_swapchain_create
-            .then_some(
-                XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
-                    | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
-            );
-        let (new_swapchain, new_surface) = self.runtime.create_android_surface_swapchain(
-            self.session,
-            width,
-            height,
-            fb_surface_flags,
-        )?;
-        self.runtime.destroy_swapchain(self.swapchain);
-        self.swapchain = new_swapchain;
-        self.surface = new_surface;
+        let next_backing = match self.video_surface_path() {
+            VideoSurfacePath::DirectAndroidSurface => {
+                let fb_surface_flags = self
+                    .extensions
+                    .fb_android_surface_swapchain_create
+                    .then_some(
+                        XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
+                            | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
+                    );
+                let (swapchain, surface) = self.runtime.create_android_surface_swapchain(
+                    self.session,
+                    width,
+                    height,
+                    fb_surface_flags,
+                )?;
+                SwapchainBacking::DirectAndroid { swapchain, surface }
+            }
+            VideoSurfacePath::GlesSurfaceTextureFallback => SwapchainBacking::GlesFallback(
+                GlesSwapchainFallback::create(&mut self.runtime, self.session, width, height)?,
+            ),
+        };
+        if let Some(old) = self.backing.replace(next_backing) {
+            match old {
+                SwapchainBacking::DirectAndroid { swapchain, .. } => {
+                    self.runtime.destroy_swapchain(swapchain);
+                }
+                SwapchainBacking::GlesFallback(fb) => fb.destroy(&mut self.runtime),
+            }
+        }
         self.swapchain_width = width;
         self.swapchain_height = height;
         self.screen.video_width = width;
         self.screen.video_height = height;
-        Ok(self.surface)
+        Ok(self.surface_ptr())
     }
 
     /// Drains queued OpenXR events and advances `xrBeginSession` / `xrEndSession`.
@@ -387,7 +554,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         };
         let layer = self.screen.build_layer(
             space,
-            self.swapchain,
+            self.swapchain(),
             self.extensions.composition_layer_cylinder,
         );
         let is_cylinder = matches!(layer, ScreenLayer::Cylinder(_));
@@ -418,7 +585,14 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
             let _ = self.runtime.end_session(self.session);
             self.session_running = false;
         }
-        self.runtime.destroy_swapchain(self.swapchain);
+        if let Some(backing) = self.backing.take() {
+            match backing {
+                SwapchainBacking::DirectAndroid { swapchain, .. } => {
+                    self.runtime.destroy_swapchain(swapchain);
+                }
+                SwapchainBacking::GlesFallback(fb) => fb.destroy(&mut self.runtime),
+            }
+        }
         self.runtime.destroy_space(self.view_space);
         self.runtime.destroy_space(self.local_space);
         self.runtime.destroy_session(self.session);
@@ -543,11 +717,38 @@ mod tests {
     }
 
     #[test]
-    fn rejects_runtime_missing_android_surface_swapchain() {
+    fn steam_frame_lepton_uses_gles_surface_texture_fallback_and_submits_layers() {
+        let mut fake = FakeOpenXrRuntime::steam_frame_lepton_without_surface_swapchain();
+        let leaks = fake.leak_tracker();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+
+        let mut session =
+            OpenXrScreenSession::open(fake, SessionConfig::default()).expect("open GLES fallback");
+        assert_eq!(
+            session.video_surface_path(),
+            VideoSurfacePath::GlesSurfaceTextureFallback
+        );
+        assert!(session.surface_ptr().is_null());
+        assert_eq!(session.acquire_fallback_texture().expect("tex"), 101);
+        session.release_fallback_texture().expect("release");
+        let out = session.tick_frame().expect("frame");
+        assert!(matches!(
+            out,
+            FrameOutcome::Submitted {
+                is_cylinder: true,
+                ..
+            }
+        ));
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
+    }
+
+    #[test]
+    fn rejects_runtime_missing_both_surface_swapchain_and_gles() {
         let fake = FakeOpenXrRuntime::with_extensions(&["XR_KHR_composition_layer_cylinder"]);
         let err = OpenXrScreenSession::open(fake, SessionConfig::default())
             .err()
-            .expect("should fail without android surface swapchain");
+            .expect("should fail without android surface swapchain or GLES");
         assert_eq!(
             err,
             OpenXrError::ExtensionMissing(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT)

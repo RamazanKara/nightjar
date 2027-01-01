@@ -25,6 +25,9 @@ if (hasReleaseSigning && !releaseSigning.values().every { it }) {
 def brandName = project.property('brandName').toString()
 // A build for a store that updates the app itself, such as Google Play: no in-app updater.
 def storeBuild = project.findProperty('githubUpdates') == 'false'
+// Opt-in standalone headset build (-Popenxr=true). Off in normal builds so default APKs
+// stay byte-identical and pay zero compile time for OpenXR.
+def openxrBuild = project.findProperty('openxr')?.toString()?.equalsIgnoreCase('true') ?: false
 
 // The task timeout says only that the task took too long. A test still running after 3 minutes,
 // or 3 minutes without any test running, names itself here with the test JVMs' threads.
@@ -864,6 +867,15 @@ android {
         if (storeBuild) {
             release.manifest.srcFile 'src/store/AndroidManifest.xml'
         }
+        // Opt-in OpenXR headset support (-Popenxr=true): adds Java bridge, GLES fallback, and
+        // Horizon OS / Quest / Android XR manifest overlay without affecting normal builds.
+        if (openxrBuild) {
+            main.java.srcDir 'src/openxr/java'
+            debug.manifest.srcFile 'src/openxr/AndroidManifest.xml'
+            if (!storeBuild) {
+                release.manifest.srcFile 'src/openxr/AndroidManifest.xml'
+            }
+        }
     }
 
     packaging {
@@ -1557,9 +1569,113 @@ abstract class VerifyInstallPermission extends DefaultTask {
     }
 }
 
+abstract class CargoOpenXrBuild extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE) @IgnoreEmptyDirectories
+    abstract ConfigurableFileCollection getSources()
+
+    @Input
+    abstract ListProperty<String> getAbis()
+
+    @Input
+    abstract Property<String> getCargoProfile()
+
+    @Input
+    abstract Property<String> getNdkVersion()
+
+    @Internal
+    abstract Property<String> getNdkPath()
+
+    @Internal
+    abstract DirectoryProperty getOpenXrDir()
+
+    @Internal
+    abstract DirectoryProperty getTargetDir()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void build() {
+        def windows = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('windows')
+        def host = windows ? 'windows-x86_64' :
+                System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('mac') ? 'darwin-x86_64' : 'linux-x86_64'
+        def bin = new File(ndkPath.get(), "toolchains/llvm/prebuilt/$host/bin")
+        def clang = new File(bin, windows ? 'clang.exe' : 'clang').absolutePath
+        def ar = new File(bin, windows ? 'llvm-ar.exe' : 'llvm-ar').absolutePath
+        def cargo = System.getenv('CARGO') ?: 'cargo'
+        def homeCargo = new File(System.getProperty('user.home'), ".cargo/bin/${windows ? 'cargo.exe' : 'cargo'}")
+        if (!System.getenv('CARGO') && homeCargo.exists()) cargo = homeCargo.absolutePath
+        def out = outputDir.get().asFile
+        out.deleteDir()
+        out.mkdirs()
+        def targetRoot = targetDir.get().asFile
+        targetRoot.mkdirs()
+        def releaseMode = cargoProfile.get() != 'dev'
+        def profileArgs = releaseMode ? ['--release'] : []
+        def profileDir = releaseMode ? 'release' : 'debug'
+        abis.get().each { abi ->
+            def (triple, clangTarget) = CargoAndroidBuild.TARGETS[abi]
+            def upper = triple.toUpperCase(java.util.Locale.ROOT).replace('-', '_')
+            def lower = triple.replace('-', '_')
+            def env = [
+                    ("CARGO_TARGET_${upper}_LINKER".toString())   : clang,
+                    ("CARGO_TARGET_${upper}_RUSTFLAGS".toString()): "-C link-arg=--target=$clangTarget -C link-arg=-Wl,-z,max-page-size=16384".toString(),
+                    ("CC_$lower".toString())                      : clang,
+                    ("CFLAGS_$lower".toString())                  : "--target=$clangTarget".toString(),
+                    ("AR_$lower".toString())                      : ar,
+            ]
+            def pb = new ProcessBuilder([
+                    cargo, 'build', *profileArgs, '--locked', '--jobs', '4',
+                    '--features', 'android-jni',
+                    '--target-dir', targetRoot.absolutePath,
+                    '--target', triple
+            ])
+            pb.directory(openXrDir.get().asFile)
+            pb.redirectErrorStream(true)
+            pb.environment().putAll(env)
+            def proc = pb.start()
+            def logText = proc.inputStream.getText('UTF-8')
+            int exitCode = proc.waitFor()
+            if (exitCode != 0) {
+                throw new GradleException("nightjar-openxr cargo build failed for ${abi} (${triple}) (exit ${exitCode}):\n${logText}")
+            }
+            def lib = new File(targetRoot, "$triple/$profileDir/libnightjar_openxr.so")
+            CargoAndroidBuild.checkPageAlignment(lib)
+            def abiDir = new File(out, abi)
+            abiDir.mkdirs()
+            java.nio.file.Files.copy(
+                    lib.toPath(),
+                    new File(abiDir, lib.name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+}
+
+def buildOpenXrEngine = null
+if (openxrBuild) {
+    def openxrRoot = rootProject.file('openxr')
+    buildOpenXrEngine = tasks.register('buildOpenXrEngine', CargoOpenXrBuild) {
+        sources.from(fileTree(openxrRoot) {
+            include 'Cargo.toml', 'Cargo.lock', 'src/**/*.rs'
+            exclude '**/target/**'
+        })
+        abis.set(rustAbis)
+        cargoProfile.set(rustProfile)
+        ndkVersion.set(android.ndkVersion)
+        ndkPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
+        openXrDir.set(openxrRoot)
+        targetDir.set(layout.buildDirectory.dir('openxrCargoTarget'))
+        outputDir.set(layout.buildDirectory.dir('openxrJniLibs'))
+    }
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustEngine) { it.outputDir }
+        if (openxrBuild && buildOpenXrEngine != null) {
+            variant.sources.jniLibs?.addGeneratedSourceDirectory(buildOpenXrEngine) { it.outputDir }
+        }
         variant.sources.assets?.addGeneratedSourceDirectory(packPluginPreviews) { it.assetsDir }
         variant.sources.res?.addGeneratedSourceDirectory(packInterfaceSounds) { it.resDir }
     }
@@ -1599,6 +1715,11 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.4.2'
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
+
+    if (openxrBuild) {
+        // Khronos OpenXR Android loader AAR (Apache-2.0); bundles libopenxr_loader.so per ABI.
+        implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.49'
+    }
 
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }

@@ -8,7 +8,7 @@
 use crate::abi::*;
 use crate::runtime::OpenXrRuntime;
 use crate::screen::ScreenConfig;
-use crate::session::{FrameOutcome, OpenXrScreenSession, SessionConfig};
+use crate::session::{FrameOutcome, OpenXrScreenSession, SessionConfig, VideoSurfacePath};
 use std::fmt::Write as _;
 
 /// Which video presentation path the headset supports.
@@ -16,10 +16,10 @@ use std::fmt::Write as _;
 pub enum VideoPathRecommendation {
     /// Zero-copy `MediaCodec` -> `XR_KHR_android_surface_swapchain` directly sampled by compositor.
     DirectAndroidSurfaceSwapchain,
-    /// Fallback needed (e.g., Steam Frame / Lepton without native surface swapchain):
-    /// `MediaCodec` -> `SurfaceTexture` (GLES OES) -> standard OpenXR swapchain.
-    SurfaceTextureFallbackNeeded,
-    /// No OpenXR runtime available; stay on standard Android 2D window.
+    /// Fallback active (e.g., Steam Frame / Lepton without native surface swapchain):
+    /// `MediaCodec` -> `SurfaceTexture` (GLES OES) -> standard OpenXR GLES swapchain.
+    SurfaceTextureFallbackActive,
+    /// No OpenXR runtime or usable graphics swapchain available; stay on standard Android 2D window.
     FlatWindowFallback,
 }
 
@@ -27,6 +27,7 @@ pub enum VideoPathRecommendation {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProbeExtensions {
     pub android_create_instance: bool,
+    pub opengl_es_enable: bool,
     pub android_surface_swapchain: bool,
     pub fb_android_surface_swapchain_create: bool,
     pub composition_layer_cylinder: bool,
@@ -40,6 +41,7 @@ pub struct ProbeExtensions {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProbeReport {
     pub android_api_level: u32,
+    pub runtime_name: String,
     pub extensions: ProbeExtensions,
     pub video_path: VideoPathRecommendation,
     pub quad_frames_submitted: u32,
@@ -74,11 +76,17 @@ impl ProbeReport {
             "# Nightjar OpenXR Headset Probe Report (no personal data)"
         );
         let _ = writeln!(out, "android_api_level={}", self.android_api_level);
+        let _ = writeln!(out, "runtime_name={}", self.runtime_name);
         let _ = writeln!(out, "video_path={:?}", self.video_path);
         let _ = writeln!(
             out,
             "ext_android_create_instance={}",
             self.extensions.android_create_instance
+        );
+        let _ = writeln!(
+            out,
+            "ext_opengl_es_enable={}",
+            self.extensions.opengl_es_enable
         );
         let _ = writeln!(
             out,
@@ -139,6 +147,7 @@ pub fn run_probe<R: OpenXrRuntime>(
         Err(err) => {
             return ProbeReport {
                 android_api_level,
+                runtime_name: "unavailable".into(),
                 extensions: ProbeExtensions::default(),
                 video_path: VideoPathRecommendation::FlatWindowFallback,
                 quad_frames_submitted: 0,
@@ -150,6 +159,7 @@ pub fn run_probe<R: OpenXrRuntime>(
     let has = |name: &str| available.iter().any(|ext| ext == name);
     let extensions = ProbeExtensions {
         android_create_instance: has(XR_KHR_ANDROID_CREATE_INSTANCE_EXT),
+        opengl_es_enable: has(XR_KHR_OPENGL_ES_ENABLE_EXT),
         android_surface_swapchain: has(XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT),
         fb_android_surface_swapchain_create: has(XR_FB_ANDROID_SURFACE_SWAPCHAIN_CREATE_EXT),
         composition_layer_cylinder: has(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT),
@@ -159,30 +169,27 @@ pub fn run_probe<R: OpenXrRuntime>(
         fb_hand_tracking_aim: has(XR_FB_HAND_TRACKING_AIM_EXT),
     };
 
-    if !extensions.android_surface_swapchain {
-        return ProbeReport {
-            android_api_level,
-            extensions,
-            video_path: VideoPathRecommendation::SurfaceTextureFallbackNeeded,
-            quad_frames_submitted: 0,
-            cylinder_frames_submitted: 0,
-            failure_reason: Some(
-                "XR_KHR_android_surface_swapchain absent; SurfaceTexture fallback required".into(),
-            ),
-        };
-    }
-
     let mut session = match OpenXrScreenSession::open(runtime, config) {
         Ok(s) => s,
         Err(err) => {
             return ProbeReport {
                 android_api_level,
+                runtime_name: "open_failed".into(),
                 extensions,
-                video_path: VideoPathRecommendation::SurfaceTextureFallbackNeeded,
+                video_path: VideoPathRecommendation::FlatWindowFallback,
                 quad_frames_submitted: 0,
                 cylinder_frames_submitted: 0,
                 failure_reason: Some(err.to_string()),
             };
+        }
+    };
+    let runtime_name = session.runtime_name().to_string();
+    let video_path = match session.video_surface_path() {
+        VideoSurfacePath::DirectAndroidSurface => {
+            VideoPathRecommendation::DirectAndroidSurfaceSwapchain
+        }
+        VideoSurfacePath::GlesSurfaceTextureFallback => {
+            VideoPathRecommendation::SurfaceTextureFallbackActive
         }
     };
 
@@ -234,8 +241,9 @@ pub fn run_probe<R: OpenXrRuntime>(
 
     ProbeReport {
         android_api_level,
+        runtime_name,
         extensions,
-        video_path: VideoPathRecommendation::DirectAndroidSurfaceSwapchain,
+        video_path,
         quad_frames_submitted,
         cylinder_frames_submitted,
         failure_reason,
@@ -274,16 +282,22 @@ mod tests {
     }
 
     #[test]
-    fn steam_frame_lepton_without_surface_swapchain_reports_fallback_cleanly() {
-        let fake = FakeOpenXrRuntime::steam_frame_lepton_without_surface_swapchain();
+    fn steam_frame_lepton_without_surface_swapchain_exercises_gles_fallback() {
+        let mut fake = FakeOpenXrRuntime::steam_frame_lepton_without_surface_swapchain();
+        let leaks = fake.leak_tracker();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+
         let report = run_probe(fake, SessionConfig::default(), 34, 5);
         assert_eq!(
             report.video_path,
-            VideoPathRecommendation::SurfaceTextureFallbackNeeded
+            VideoPathRecommendation::SurfaceTextureFallbackActive
         );
         assert!(report.extensions.composition_layer_cylinder);
         assert!(!report.extensions.android_surface_swapchain);
-        assert_eq!(report.quad_frames_submitted, 0);
-        assert!(report.failure_reason.is_some());
+        assert!(report.extensions.opengl_es_enable);
+        assert_eq!(report.quad_frames_submitted, 5);
+        assert_eq!(report.cylinder_frames_submitted, 5);
+        assert!(report.failure_reason.is_none());
+        assert_eq!(leaks.live_objects(), 0);
     }
 }

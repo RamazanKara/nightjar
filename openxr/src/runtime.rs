@@ -56,7 +56,24 @@ pub trait OpenXrRuntime {
 
     fn destroy_instance(&mut self, instance: XrInstance);
 
+    fn get_instance_properties(
+        &self,
+        instance: XrInstance,
+    ) -> Result<(String, XrVersion), OpenXrError>;
+
     fn get_hmd_system(&self, instance: XrInstance) -> Result<XrSystemId, OpenXrError>;
+
+    fn get_gles_graphics_requirements(
+        &self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+    ) -> Result<(), OpenXrError>;
+
+    fn enumerate_environment_blend_modes(
+        &self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+    ) -> Result<Vec<i32>, OpenXrError>;
 
     fn create_session(
         &mut self,
@@ -87,6 +104,27 @@ pub trait OpenXrRuntime {
         fb_surface_flags: Option<XrAndroidSurfaceSwapchainFlagsFB>,
     ) -> Result<(XrSwapchain, *mut c_void), OpenXrError>;
 
+    fn enumerate_swapchain_formats(&self, session: XrSession) -> Result<Vec<i64>, OpenXrError>;
+
+    fn create_gles_swapchain(
+        &mut self,
+        session: XrSession,
+        width: u32,
+        height: u32,
+        format: i64,
+    ) -> Result<XrSwapchain, OpenXrError>;
+
+    fn enumerate_gles_swapchain_images(
+        &self,
+        swapchain: XrSwapchain,
+    ) -> Result<Vec<u32>, OpenXrError>;
+
+    fn acquire_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<u32, OpenXrError>;
+
+    fn wait_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<(), OpenXrError>;
+
+    fn release_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<(), OpenXrError>;
+
     fn destroy_swapchain(&mut self, swapchain: XrSwapchain);
 
     fn poll_event(
@@ -109,7 +147,10 @@ pub trait OpenXrRuntime {
 
 struct InstanceProcs {
     destroy_instance: PfnXrDestroyInstance,
+    get_instance_properties: PfnXrGetInstanceProperties,
     get_system: PfnXrGetSystem,
+    get_gles_requirements: Option<PfnXrGetOpenGLESGraphicsRequirementsKHR>,
+    enumerate_environment_blend_modes: PfnXrEnumerateEnvironmentBlendModes,
     create_session: PfnXrCreateSession,
     destroy_session: PfnXrDestroySession,
     begin_session: PfnXrBeginSession,
@@ -117,6 +158,12 @@ struct InstanceProcs {
     create_reference_space: PfnXrCreateReferenceSpace,
     destroy_space: PfnXrDestroySpace,
     create_swapchain_android_surface: Option<PfnXrCreateSwapchainAndroidSurfaceKHR>,
+    enumerate_swapchain_formats: PfnXrEnumerateSwapchainFormats,
+    create_swapchain: PfnXrCreateSwapchain,
+    enumerate_swapchain_images: PfnXrEnumerateSwapchainImages,
+    acquire_swapchain_image: PfnXrAcquireSwapchainImage,
+    wait_swapchain_image: PfnXrWaitSwapchainImage,
+    release_swapchain_image: PfnXrReleaseSwapchainImage,
     destroy_swapchain: PfnXrDestroySwapchain,
     poll_event: PfnXrPollEvent,
     wait_frame: PfnXrWaitFrame,
@@ -314,7 +361,13 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let procs = unsafe {
             InstanceProcs {
                 destroy_instance: self.load_proc(instance, "xrDestroyInstance")?,
+                get_instance_properties: self.load_proc(instance, "xrGetInstanceProperties")?,
                 get_system: self.load_proc(instance, "xrGetSystem")?,
+                get_gles_requirements: self
+                    .load_proc(instance, "xrGetOpenGLESGraphicsRequirementsKHR")
+                    .ok(),
+                enumerate_environment_blend_modes: self
+                    .load_proc(instance, "xrEnumerateEnvironmentBlendModes")?,
                 create_session: self.load_proc(instance, "xrCreateSession")?,
                 destroy_session: self.load_proc(instance, "xrDestroySession")?,
                 begin_session: self.load_proc(instance, "xrBeginSession")?,
@@ -324,6 +377,14 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 create_swapchain_android_surface: self
                     .load_proc(instance, "xrCreateSwapchainAndroidSurfaceKHR")
                     .ok(),
+                enumerate_swapchain_formats: self
+                    .load_proc(instance, "xrEnumerateSwapchainFormats")?,
+                create_swapchain: self.load_proc(instance, "xrCreateSwapchain")?,
+                enumerate_swapchain_images: self
+                    .load_proc(instance, "xrEnumerateSwapchainImages")?,
+                acquire_swapchain_image: self.load_proc(instance, "xrAcquireSwapchainImage")?,
+                wait_swapchain_image: self.load_proc(instance, "xrWaitSwapchainImage")?,
+                release_swapchain_image: self.load_proc(instance, "xrReleaseSwapchainImage")?,
                 destroy_swapchain: self.load_proc(instance, "xrDestroySwapchain")?,
                 poll_event: self.load_proc(instance, "xrPollEvent")?,
                 wait_frame: self.load_proc(instance, "xrWaitFrame")?,
@@ -344,6 +405,18 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         }
     }
 
+    fn get_instance_properties(
+        &self,
+        instance: XrInstance,
+    ) -> Result<(String, XrVersion), OpenXrError> {
+        let procs = self.procs()?;
+        let mut props = XrInstanceProperties::empty();
+        // SAFETY: instance is valid and props is zero-initialized with XR_TYPE_INSTANCE_PROPERTIES.
+        let res = unsafe { (procs.get_instance_properties)(instance, &mut props) };
+        check_xr("xrGetInstanceProperties", res)?;
+        Ok((read_cstr_buf(&props.runtime_name), props.runtime_version))
+    }
+
     fn get_hmd_system(&self, instance: XrInstance) -> Result<XrSystemId, OpenXrError> {
         let procs = self.procs()?;
         let info = XrSystemGetInfo {
@@ -356,6 +429,67 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let res = unsafe { (procs.get_system)(instance, &info, &mut system_id) };
         check_xr("xrGetSystem", res)?;
         Ok(system_id)
+    }
+
+    fn get_gles_graphics_requirements(
+        &self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let req_fn = procs
+            .get_gles_requirements
+            .ok_or(OpenXrError::SymbolMissing(
+                "xrGetOpenGLESGraphicsRequirementsKHR",
+            ))?;
+        let mut reqs = XrGraphicsRequirementsOpenGLESKHR {
+            ty: XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR,
+            next: std::ptr::null_mut(),
+            min_api_version_supported: 0,
+            max_api_version_supported: 0,
+        };
+        // SAFETY: required by OpenXR spec before xrCreateSession with GLES binding.
+        let res = unsafe { req_fn(instance, system_id, &mut reqs) };
+        check_xr("xrGetOpenGLESGraphicsRequirementsKHR", res)
+    }
+
+    fn enumerate_environment_blend_modes(
+        &self,
+        instance: XrInstance,
+        system_id: XrSystemId,
+    ) -> Result<Vec<i32>, OpenXrError> {
+        let procs = self.procs()?;
+        let mut count = 0u32;
+        // SAFETY: two-call OpenXR enumeration idiom.
+        let res = unsafe {
+            (procs.enumerate_environment_blend_modes)(
+                instance,
+                system_id,
+                XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                0,
+                &mut count,
+                std::ptr::null_mut(),
+            )
+        };
+        check_xr("xrEnumerateEnvironmentBlendModes(count)", res)?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut modes = vec![0i32; count as usize];
+        // SAFETY: modes has `count` slots.
+        let res = unsafe {
+            (procs.enumerate_environment_blend_modes)(
+                instance,
+                system_id,
+                XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                count,
+                &mut count,
+                modes.as_mut_ptr(),
+            )
+        };
+        check_xr("xrEnumerateEnvironmentBlendModes(list)", res)?;
+        modes.truncate(count as usize);
+        Ok(modes)
     }
 
     fn create_session(
@@ -483,6 +617,127 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
             return Err(OpenXrError::NullSurface);
         }
         Ok((swapchain, surface))
+    }
+
+    fn enumerate_swapchain_formats(&self, session: XrSession) -> Result<Vec<i64>, OpenXrError> {
+        let procs = self.procs()?;
+        let mut count = 0u32;
+        // SAFETY: two-call OpenXR enumeration idiom.
+        let res = unsafe {
+            (procs.enumerate_swapchain_formats)(session, 0, &mut count, std::ptr::null_mut())
+        };
+        check_xr("xrEnumerateSwapchainFormats(count)", res)?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut formats = vec![0i64; count as usize];
+        // SAFETY: formats has `count` slots.
+        let res = unsafe {
+            (procs.enumerate_swapchain_formats)(session, count, &mut count, formats.as_mut_ptr())
+        };
+        check_xr("xrEnumerateSwapchainFormats(list)", res)?;
+        formats.truncate(count as usize);
+        Ok(formats)
+    }
+
+    fn create_gles_swapchain(
+        &mut self,
+        session: XrSession,
+        width: u32,
+        height: u32,
+        format: i64,
+    ) -> Result<XrSwapchain, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSwapchainCreateInfo {
+            ty: XR_TYPE_SWAPCHAIN_CREATE_INFO,
+            next: std::ptr::null(),
+            create_flags: 0,
+            usage_flags: XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT,
+            format,
+            sample_count: 1,
+            width,
+            height,
+            face_count: 1,
+            array_size: 1,
+            mip_count: 1,
+        };
+        let mut swapchain = XR_NULL_HANDLE;
+        // SAFETY: session is valid and info matches standard 2D GLES swapchain creation.
+        let res = unsafe { (procs.create_swapchain)(session, &info, &mut swapchain) };
+        check_xr("xrCreateSwapchain", res)?;
+        Ok(swapchain)
+    }
+
+    fn enumerate_gles_swapchain_images(
+        &self,
+        swapchain: XrSwapchain,
+    ) -> Result<Vec<u32>, OpenXrError> {
+        let procs = self.procs()?;
+        let mut count = 0u32;
+        // SAFETY: two-call OpenXR enumeration idiom.
+        let res = unsafe {
+            (procs.enumerate_swapchain_images)(swapchain, 0, &mut count, std::ptr::null_mut())
+        };
+        check_xr("xrEnumerateSwapchainImages(count)", res)?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut images = vec![
+            XrSwapchainImageOpenGLESKHR {
+                ty: XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR,
+                next: std::ptr::null_mut(),
+                image: 0,
+            };
+            count as usize
+        ];
+        // SAFETY: XrSwapchainImageOpenGLESKHR begins with XrSwapchainImageBaseHeader.
+        let res = unsafe {
+            (procs.enumerate_swapchain_images)(
+                swapchain,
+                count,
+                &mut count,
+                images.as_mut_ptr().cast(),
+            )
+        };
+        check_xr("xrEnumerateSwapchainImages(list)", res)?;
+        images.truncate(count as usize);
+        Ok(images.iter().map(|img| img.image).collect())
+    }
+
+    fn acquire_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<u32, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSwapchainImageAcquireInfo {
+            ty: XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO,
+            next: std::ptr::null(),
+        };
+        let mut index = 0u32;
+        // SAFETY: swapchain is valid.
+        let res = unsafe { (procs.acquire_swapchain_image)(swapchain, &info, &mut index) };
+        check_xr("xrAcquireSwapchainImage", res)?;
+        Ok(index)
+    }
+
+    fn wait_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSwapchainImageWaitInfo {
+            ty: XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,
+            next: std::ptr::null(),
+            timeout: XR_INFINITE_DURATION,
+        };
+        // SAFETY: swapchain is valid and image was acquired.
+        let res = unsafe { (procs.wait_swapchain_image)(swapchain, &info) };
+        check_xr("xrWaitSwapchainImage", res)
+    }
+
+    fn release_swapchain_image(&mut self, swapchain: XrSwapchain) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSwapchainImageReleaseInfo {
+            ty: XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO,
+            next: std::ptr::null(),
+        };
+        // SAFETY: swapchain is valid and image was acquired.
+        let res = unsafe { (procs.release_swapchain_image)(swapchain, &info) };
+        check_xr("xrReleaseSwapchainImage", res)
     }
 
     fn destroy_swapchain(&mut self, swapchain: XrSwapchain) {
