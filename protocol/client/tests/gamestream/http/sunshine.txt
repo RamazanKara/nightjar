@@ -11,9 +11,9 @@ features [AppUuids, WebUi]
 host "Test & PC" Unknown PC-42 Some("7.1.431.-1") Some("3.23.0.74") Sunshine
 ports 47984 47989 paired true state SUNSHINE_SERVER_BUSY game 42 Some("u 42") codecs 769 permission None
 features [AppUuids, WebUi]
-apps [App { name: "Test & Game", id: 42, hdr_supported: true, uuid: "u 42", host_index: Some(0), art_version: "", desktop: false, control: None, monitor_resume: false }]
-launch Launched { game_target: None, targeted_quit: false, desktop: false, stream_address: Some("127.0.0.1"), rtsp_session_url: Some("rtspenc://127.0.0.1:48010"), warning: None }
-resume Launched { game_target: None, targeted_quit: false, desktop: false, stream_address: Some("127.0.0.1"), rtsp_session_url: Some("rtspenc://127.0.0.1:48010"), warning: None }
+app 42 title "Test & Game" uuid "u 42" index Some(0) art "" hdr true desktop false monitor-resume false control none
+launch target "" targeted false desktop false address Some("127.0.0.1") rtsp Some("rtspenc://127.0.0.1:48010") warning none
+resume target "" targeted false desktop false address Some("127.0.0.1") rtsp Some("rtspenc://127.0.0.1:48010") warning none
 GET /serverinfo?uniqueid=0123456789abcdef&uuid=[uuid] HTTP/1.1\r
 Host: 127.0.0.1:[port]\r
 Connection: close\r

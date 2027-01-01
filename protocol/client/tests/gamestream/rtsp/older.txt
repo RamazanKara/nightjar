@@ -113,7 +113,7 @@ Host: 127.0.0.1\r
 Session: DEADBEEFCAFE\r
 \r
 
-session DEADBEEFCAFE video 47998 audio 48000 control 47999 mic 48002 On
+session DEADBEEFCAFE video 47998 audio 48000 control 47999 mic 48002 on
 codec 256 encryption 15 cipher 0 gf16 false
 control messages [5530, 5536]
 connect 305419896 audio ping Some([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]) video ping Some([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102])

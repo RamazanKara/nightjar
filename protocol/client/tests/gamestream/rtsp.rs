@@ -2,7 +2,7 @@
 //! The Windows reconnect tests exercise both transports against today's actual server.
 use super::snapshot::check;
 use nightjar_core::{
-    rtsp::{Handshake, HandshakeParams},
+    rtsp::{Handshake, HandshakeParams, MicrophoneState},
     sdp::{ENCFLG_ALL, SCM_H264, SCM_HEVC, StreamConfig, VIDEO_FORMAT_H264, VIDEO_FORMAT_H265},
 };
 use rubylight_wire::{
@@ -114,11 +114,37 @@ fn gamestream_rtsp_profiles() {
             client.handle_response(&wire).unwrap();
         }
         let out = client.finish().unwrap();
-        writeln!(trace,"session {} video {} audio {} control {} mic {} {:?}\ncodec {} encryption {} cipher {} gf16 {}\ncontrol messages {:x?}\nconnect {} audio ping {:?} video ping {:?}\npacket {} audio ms {} capture timing {}",
-            out.session_id,out.video_port,out.audio_port,out.control_port,out.mic_port,out.microphone,
-            out.negotiated_video_format,out.encryption_enabled,out.cipher_choice,out.fec_gf16,
-            out.host_control_messages,out.control_connect_data,out.audio_ping_payload,out.video_ping_payload,
-            out.config.packet_size,out.audio_packet_duration_ms,out.capture_timing).unwrap();
+        let microphone = match out.microphone {
+            MicrophoneState::Off => "off",
+            MicrophoneState::On => "on",
+            MicrophoneState::Unavailable => "unavailable",
+            MicrophoneState::NotOffered => "not offered",
+        };
+        writeln!(
+            trace,
+            "session {} video {} audio {} control {} mic {} {microphone}",
+            out.session_id, out.video_port, out.audio_port, out.control_port, out.mic_port
+        )
+        .unwrap();
+        writeln!(
+            trace,
+            "codec {} encryption {} cipher {} gf16 {}",
+            out.negotiated_video_format, out.encryption_enabled, out.cipher_choice, out.fec_gf16
+        )
+        .unwrap();
+        writeln!(trace, "control messages {:x?}", out.host_control_messages).unwrap();
+        writeln!(
+            trace,
+            "connect {} audio ping {:?} video ping {:?}",
+            out.control_connect_data, out.audio_ping_payload, out.video_ping_payload
+        )
+        .unwrap();
+        writeln!(
+            trace,
+            "packet {} audio ms {} capture timing {}",
+            out.config.packet_size, out.audio_packet_duration_ms, out.capture_timing
+        )
+        .unwrap();
         check(&format!("rtsp/{profile}"), &trace);
     }
 }
