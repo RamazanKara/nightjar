@@ -690,8 +690,7 @@ pub struct Streaming {
     pub access_ended: bool,
     /// Join requests and guests of this device's game, on a PC that offers them.
     pub guests: guests::Guests,
-    /// The number in Steam's store of the game that runs, None while none does. No answer at all
-    /// from a PC that doesn't say it.
+    /// Steam store ID from the launch until the PC reports a game or explicitly clears it.
     running_game: Option<Option<u32>>,
     /// Suspend game and Resume game, on a PC that announced Quick Suspend (0x554B).
     pub quick_suspend: quick_suspend::QuickSuspend,

@@ -663,6 +663,7 @@ impl App {
         if let Some(bridge) = self.mcp_bridge.as_mut() {
             let _ = bridge.set_stream_active(true);
         }
+        self.steam_layout.begin_stream();
         self.streaming = Some((streaming, TimerResolution::begin()));
         self.start_second_screen(&settings);
         self.split_began();

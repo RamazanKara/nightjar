@@ -590,6 +590,7 @@ pub struct WorkSessionRuntime<B: NativeWindowBackend = SdlWindowBackend> {
     pending_download_publishes: Vec<PendingDownloadPublish>,
     file_transfers: BTreeMap<u64, ManagedFileTransfer>,
     capabilities: WorkstationCapabilities,
+    desktop_notice: super::picture_note::DesktopNotice,
     mic_granted: bool,
     tablet_granted: bool,
     files_read_granted: bool,
@@ -715,6 +716,7 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
             pending_download_publishes: Vec::new(),
             file_transfers: BTreeMap::new(),
             capabilities: WorkstationCapabilities::default(),
+            desktop_notice: Default::default(),
             mic_granted: false,
             tablet_granted: false,
             files_read_granted: false,
@@ -1647,6 +1649,19 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         self.is_active() && self.layout_renewal.no_window() && !self.shows_desktop()
     }
 
+    pub(super) fn desktop_permission_note(
+        &mut self,
+        now: Instant,
+        offered: bool,
+    ) -> (bool, Option<&'static str>) {
+        let eligible = offered
+            && self.shows_desktop()
+            && self.endpoint.role == Role::Control
+            && !self.media_input.is_released_locally();
+        self.desktop_notice
+            .poll(now, eligible, self.capabilities.desktop_press_refused)
+    }
+
     /// The PC always has a desktop. Without a picture of it, the PC refused.
     fn shows_desktop(&self) -> bool {
         self.ticket.scope == "desktop"
@@ -2164,6 +2179,10 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
     ) {
         if !self.accepts_presentation_switch(mode, &ticket) {
             return;
+        }
+        if self.ticket.scope != ticket.scope {
+            self.desktop_notice = Default::default();
+            self.capabilities.desktop_press_refused = false;
         }
         self.endpoint.scope_label = ticket.scope.clone();
         self.ticket = ticket;
@@ -4402,7 +4421,13 @@ impl<B: NativeWindowBackend> WorkSessionRuntime<B> {
         if down {
             keys.press_modifiers(&mut path);
         }
-        let _ = path.send(input);
+        if path.send(input).is_ok()
+            && down
+            && self.shows_desktop()
+            && self.endpoint.role == Role::Control
+        {
+            self.desktop_notice.pressed(Instant::now());
+        }
     }
 
     /// Handles a native mouse wheel event (`SDL_EVENT_MOUSE_WHEEL`) targeting one

@@ -117,6 +117,7 @@ public class HostCapabilitiesContractTest {
             case GAMEPAD_OVERRIDE: return "gamepad_override";
             case WORKSTATION_WORKSPACES: return "workstation_workspaces";
             case WORKSTATION_CONTROL: return "workstation_control";
+            case WORKSTATION_DESKTOP_INPUT: return "workstation_desktop_input";
             case PAIRING_GUIDE: return "pairing_guide";
             case WIFI_KEEP_AWAKE: return "wifi_keep_awake";
             case PRIVACY_CURTAIN: return "privacy_curtain";

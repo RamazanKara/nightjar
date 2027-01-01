@@ -1800,6 +1800,17 @@ public final class WorkSubViews extends LinearLayout {
     private void buildPerformancePage() {
         Context context = getContext();
         performancePage.removeAllViews();
+        WorkHostState.VideoLimits active = state.pcVideoLimits();
+        if (active != null) {
+            WorkStyle.addSection(performancePage, WorkStyle.sectionTitle(context,
+                    context.getString(R.string.ws_perf_resource_profile)));
+            WorkStyle.add(performancePage, WorkStyle.supporting(context,
+                    String.format(Locale.getDefault(), "PC · %s · ≤ %d fps · %.1f Mbps",
+                            resourceProfileLabel(context, active.profile), active.fps,
+                            active.bitrateKbps / 1000.0)), R.dimen.nj_space_s);
+        }
+        WorkStyle.add(performancePage, WorkStyle.supporting(context,
+                context.getString(R.string.ws_perf_custom_hint)), R.dimen.nj_space_s);
         WorkStyle.addSection(performancePage, WorkStyle.sectionTitle(context,
                 context.getString(R.string.ws_perf_image_quality)));
         List<View> qualities = new ArrayList<>();
@@ -1832,8 +1843,6 @@ public final class WorkSubViews extends LinearLayout {
                 customGpu = state.customGpuLimitPercent();
                 customInitialized = true;
             }
-            WorkStyle.add(performancePage, WorkStyle.supporting(context,
-                    context.getString(R.string.ws_perf_custom_hint)), R.dimen.nj_space_s);
             LinearLayout limits = WorkStyle.group(context);
             WorkStyle.add(performancePage, limits, R.dimen.work_heading_gap);
             addCustomSlider(limits, context.getString(R.string.ws_perf_cpu_limit),

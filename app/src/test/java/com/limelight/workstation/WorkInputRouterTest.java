@@ -563,6 +563,96 @@ public class WorkInputRouterTest {
         }
     }
 
+    private WorkInputRouter desktop() {
+        WorkInputRouter router = new WorkInputRouter(bridge, null);
+        router.setSurface(9L, 3L, 2000, 1000);
+        router.setLetterbox(1200, 500, 1000, 500);
+        router.setNotchPixels(100f);
+        router.setDesktopTouch(() -> true);
+        return router;
+    }
+
+    private void fingers(WorkInputRouter router, int action, long time, float... xy) {
+        int count = xy.length / 2;
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
+        for (int i = 0; i < count; i++) {
+            props[i] = new MotionEvent.PointerProperties();
+            props[i].id = i;
+            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            coords[i] = new MotionEvent.PointerCoords();
+            coords[i].x = xy[i * 2];
+            coords[i].y = xy[i * 2 + 1];
+        }
+        MotionEvent e = MotionEvent.obtain(0, time, action, count, props, coords,
+                0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        assertTrue(router.handleTouch(e));
+        e.recycle();
+    }
+
+    @Test
+    public void desktopTapAndLongPressChooseOnlyOneButtonAtTheMappedPoint() {
+        WorkInputRouter router = desktop();
+        for (int button : new int[]{MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_SECONDARY}) {
+            fingers(router, MotionEvent.ACTION_DOWN, 0, 400, 50);
+            assertTrue(bridge.pointers.isEmpty());
+            fingers(router, MotionEvent.ACTION_UP, button == MotionEvent.BUTTON_PRIMARY ? 50 : 1500, 401, 51);
+            assertEquals(2, bridge.pointers.size());
+            assertEquals(WorkSessionBridge.INPUT_DOWN, (int) bridge.pointers.get(0)[0]);
+            assertEquals(WorkSessionBridge.INPUT_UP, (int) bridge.pointers.get(1)[0]);
+            for (float[] p : bridge.pointers) {
+                assertEquals(button, (int) p[4]);
+                assertEquals(600, (int) p[2]);
+                assertEquals(100, (int) p[3]);
+            }
+            bridge.pointers.clear();
+        }
+    }
+
+    @Test
+    public void desktopDragStartsOnTheTitleBarAndEndsOnceEvenOutsideThePicture() {
+        WorkInputRouter router = desktop();
+        fingers(router, MotionEvent.ACTION_DOWN, 0, 400, 50);
+        fingers(router, MotionEvent.ACTION_MOVE, 100, 550, 210);
+        fingers(router, MotionEvent.ACTION_UP, 1200, 1150, 220);
+        assertEquals(3, bridge.pointers.size());
+        assertEquals(600, (int) bridge.pointers.get(0)[2]);
+        assertEquals(WorkSessionBridge.INPUT_MOVE, (int) bridge.pointers.get(1)[0]);
+        assertEquals(900, (int) bridge.pointers.get(2)[2]);
+        assertEquals(WorkSessionBridge.INPUT_UP, (int) bridge.pointers.get(2)[0]);
+    }
+
+    @Test
+    public void twoFingersOnTheDesktopScrollWithoutClickingOrDragging() {
+        WorkInputRouter router = desktop();
+        fingers(router, MotionEvent.ACTION_DOWN, 0, 400, 200);
+        fingers(router, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                20, 400, 200, 500, 200);
+        fingers(router, MotionEvent.ACTION_MOVE, 30, 400, 100, 500, 100);
+        fingers(router, MotionEvent.ACTION_POINTER_UP, 50, 400, 100, 500, 100);
+        fingers(router, MotionEvent.ACTION_UP, 60, 500, 100);
+        assertTrue(bridge.pointers.isEmpty());
+        assertEquals(1, bridge.wheels.size());
+        assertEquals(-120, bridge.wheels.get(0)[4]);
+    }
+
+    @Test
+    public void desktopTouchCannotBecomeAClickAfterCancellationOrReplacement() {
+        WorkInputRouter router = desktop();
+        fingers(router, MotionEvent.ACTION_DOWN, 0, 50, 50);
+        fingers(router, MotionEvent.ACTION_UP, 50, 400, 50);
+        fingers(router, MotionEvent.ACTION_DOWN, 100, 400, 50);
+        fingers(router, MotionEvent.ACTION_CANCEL, 150, 400, 50);
+        fingers(router, MotionEvent.ACTION_DOWN, 200, 400, 50);
+        router.setSurface(9L, 4L, 2000, 1000);
+        fingers(router, MotionEvent.ACTION_UP, 250, 400, 50);
+        fingers(router, MotionEvent.ACTION_DOWN, 300, 400, 50);
+        router.releaseAll();
+        router.takeInput();
+        fingers(router, MotionEvent.ACTION_UP, 350, 400, 50);
+        assertTrue(bridge.pointers.isEmpty());
+    }
+
     private static MotionEvent finger(int action) {
         return event(action, MotionEvent.TOOL_TYPE_FINGER, InputDevice.SOURCE_TOUCHSCREEN,
                 500f, 250f, 1f, 0f, 0f, 0);

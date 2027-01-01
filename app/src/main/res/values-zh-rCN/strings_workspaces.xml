@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar 正在尝试恢复“工作”的画面。</string>
     <string name="ws_no_picture_not_shown">此设备无法显示“工作”的画面。</string>
     <string name="ws_no_picture_none_came">Nightjar 正在等待电脑开始显示“工作”。</string>
+    <string name="ws_desktop_apps_only">只能使用已批准的应用。请在电脑上的“第二个桌面 → 设备访问权限”中允许控制整个桌面。</string>
     <string name="ws_typing_lost">你输入或点击的部分内容可能没有传到电脑。请先检查再继续。</string>
     <string name="ws_typing_tap">你输入的内容目前无法传到此窗口。点按窗口以继续。</string>
 </resources>

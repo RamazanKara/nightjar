@@ -50,6 +50,7 @@ public final class NativeCapabilities {
     public static final String WORKSTATION_WORKSPACES = "workstation.workspaces.v1";
     /** GET /workstation/status and the /workstation/* POST routes answer for this device while this exact current listing is present. */
     public static final String WORKSTATION_CONTROL = "workstation.control.v1";
+    public static final String WORKSTATION_DESKTOP_INPUT = "workstation.desktop_input.v1";
     /** GET and POST /workstation/agent surface host AI agent HUD status and remote human-supervision controls. */
     public static final String WORKSTATION_AGENT = "workstation_agent";
 
