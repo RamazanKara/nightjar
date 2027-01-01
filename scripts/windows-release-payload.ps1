@@ -24,7 +24,7 @@ function Sync-NetworkNotices([string]$Stage, [string]$Arch, [switch]$AfterSignin
 }
 
 function Get-ReleaseBinaries([ValidateSet('x86_64', 'arm64')][string]$Arch) {
-    'nightjar.exe', 'SDL3.dll', 'avcodec-63.dll', 'avutil-61.dll', 'libdav1d-7.dll',
+    'nightjar.exe', 'assistant/rubylight-mcp.exe', 'SDL3.dll', 'avcodec-63.dll', 'avutil-61.dll', 'libdav1d-7.dll',
     'libiconv-2.dll', 'libopus-0.dll', 'libpyrowave-shared-1.dll'
     if (Test-NetworkPayload $Arch) { 'rltsnet.dll', 'libzt-shared.dll' }
     if ($Arch -eq 'arm64') { 'libc++.dll' }
@@ -90,7 +90,7 @@ function Get-UnsignedBinaries([string]$Stage, [string]$Arch) {
     foreach ($name in Get-ReleaseBinaries $Arch) {
         $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $Stage $name)
         if ($signature.Status -eq 'NotSigned') { $name }
-        elseif ($name -eq 'nightjar.exe' -or $signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode') {
+        elseif ($name -like '*.exe' -or $signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode') {
             throw "Unexpected signature on $name in $Stage ($($signature.Status))"
         }
     }

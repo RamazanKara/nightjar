@@ -814,10 +814,30 @@ pub fn agent_banner_with_rect_scoped(
     y_offset: f32,
     origin_scope: Option<Id>,
 ) -> (Option<AgentBannerAction>, Option<Rect>) {
+    supervised_banner(ctx, hud, feed_open, y_offset, origin_scope, None)
+}
+
+/// Extra context is only available to the app that owns the current stream. Paired
+/// supervision keeps its own target, request binding and wire representation.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StreamConsent {
+    pub request: u64,
+    pub reason: String,
+    pub minutes_left: u64,
+}
+
+pub fn supervised_banner(
+    ctx: &Context,
+    hud: &rubylight_native_api::mcp_ipc::AgentHudSnapshot,
+    feed_open: &mut bool,
+    y_offset: f32,
+    origin_scope: Option<Id>,
+    local: Option<&StreamConsent>,
+) -> (Option<AgentBannerAction>, Option<Rect>) {
     use rubylight_native_api::mcp_ipc::AgentState;
 
     if hud.state == AgentState::AwaitingApproval {
-        return agent_approval_banner(ctx, y_offset, origin_scope);
+        return agent_approval_banner(ctx, y_offset, origin_scope, local);
     }
     if hud.state == AgentState::Killed {
         return agent_killed_banner(ctx, y_offset, origin_scope);
@@ -826,14 +846,25 @@ pub fn agent_banner_with_rect_scoped(
         return (None, None);
     }
     let (border_color, badge_fill, badge_rim, badge_ink) = agent_hud_palette(hud.paused);
+    let hotkey = hud
+        .takeover_hotkey
+        .split('+')
+        .map(crate::shortcuts::Chord::keycap)
+        .collect::<Vec<_>>()
+        .join("+");
     let label = if hud.paused {
-        let secs = format!("{:.1}", hud.cooldown_remaining_ms as f32 / 1000.0);
-        crate::strings::trf("AI AGENT PAUSED — Human override active ({}s)", &[&secs])
-    } else {
+        let secs = hud.cooldown_remaining_ms.div_ceil(1000);
         crate::strings::trf(
-            "AI AGENT ACTIVE — Press {} to take over",
-            &[&hud.takeover_hotkey],
+            "Paused · You have control · Can ask again in {} s",
+            &[&secs],
         )
+    } else if let Some(local) = local {
+        crate::strings::trf(
+            "Using this stream · {} min left · Press {} to take over",
+            &[&local.minutes_left, &hotkey],
+        )
+    } else {
+        crate::strings::trf("AI AGENT ACTIVE — Press {} to take over", &[&hotkey])
     };
 
     let mut action = None;
@@ -891,6 +922,33 @@ pub fn agent_banner_with_rect_scoped(
     (action, Some(rect))
 }
 
+/// A peer's audit text is untrusted. It may contain a password or clipboard
+/// contents. Only translate known operations; the original audit stays intact.
+fn action_words(entry: &rubylight_native_api::mcp_ipc::AgentActionEntry) -> String {
+    use rubylight_native_api::mcp_ipc::AgentActionOutcome;
+    let action = match entry.tool.as_str() {
+        "human_override" | "panic_kill_switch" => return tr("You took over").to_owned(),
+        "keyboard_type" => tr("Typed text"),
+        "keyboard_hotkey" => tr("Pressed a shortcut"),
+        "screen_capture" => tr("Looked at the screen"),
+        "wait_for_visual_change" => tr("Waited for the picture to change"),
+        "mouse_action" => match entry.summary.split_ascii_whitespace().next() {
+            Some("Click" | "click" | "DoubleClick" | "RightClick") => tr("Clicked"),
+            Some("Scroll") => tr("Scrolled"),
+            _ => tr("Used the mouse"),
+        },
+        "session_status" => tr("Checked the connection"),
+        "clipboard_get" => tr("Read the clipboard"),
+        "clipboard_set" => tr("Changed the clipboard"),
+        _ => tr("Assistant action"),
+    };
+    if entry.outcome == AgentActionOutcome::Allowed {
+        action.to_owned()
+    } else {
+        crate::strings::trf("{} · Didn’t work", &[&action])
+    }
+}
+
 /// The last five things the agent did, newest first.
 fn agent_feed(
     ui: &mut Ui,
@@ -906,17 +964,7 @@ fn agent_feed(
     } else {
         let start = recent.len().saturating_sub(5);
         for entry in recent[start..].iter().rev() {
-            let secs = entry.timestamp_ms / 1000;
-            let outcome = match entry.outcome {
-                rubylight_native_api::mcp_ipc::AgentActionOutcome::Allowed => tr("ok"),
-                rubylight_native_api::mcp_ipc::AgentActionOutcome::Denied => tr("denied"),
-                rubylight_native_api::mcp_ipc::AgentActionOutcome::Preempted => tr("preempted"),
-                rubylight_native_api::mcp_ipc::AgentActionOutcome::RateLimited => {
-                    tr("rate-limited")
-                }
-                rubylight_native_api::mcp_ipc::AgentActionOutcome::Error => tr("error"),
-            };
-            let line = format!("{secs}s · {} — {} [{outcome}]", entry.tool, entry.summary);
+            let line = action_words(entry);
             ui.label(
                 RichText::new(line)
                     .font(regular(text::CAPTION))
@@ -990,34 +1038,156 @@ fn agent_words(ui: &mut Ui, words: &str, dot: Color32, ink: Color32) {
     }
 }
 
+/// Keeps the scope, time limit and End access visible away from Settings.
+pub fn measurement_notice(
+    ctx: &Context,
+    grant: Option<&rubylight_native_api::mcp_ipc::assist::AssistGrant>,
+    activity: Option<&[rubylight_native_api::mcp_ipc::assist::AssistActivity]>,
+    top: f32,
+) -> ((bool, bool), Rect) {
+    let (_, fill, rim, ink) = agent_hud_palette(true);
+    let mut review = false;
+    let mut end = false;
+    let area = egui::Area::new(Id::unique("measurement notice"))
+        .order(Order::Foreground)
+        .fade_in(false)
+        .anchor(Align2::RIGHT_TOP, egui::vec2(-12.0, top))
+        .show(ctx, |ui| {
+            // A new egui area first measures itself invisibly. Finish that pass
+            // before presenting the first frame, also after a surface restore.
+            if ui.is_sizing_pass() {
+                ctx.request_discard("measure the assistant notice");
+            }
+            ui.set_max_width((ctx.content_rect().width() - 36.0).clamp(200.0, 560.0));
+            egui::Frame::new()
+                .fill(fill)
+                .stroke(Stroke::new(1.0, rim))
+                .corner_radius(12)
+                .inner_margin(8)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(grant) = grant {
+                            let mut scope = crate::strings::trf(
+                                "Reading measurements · {} min left",
+                                &[&grant.remaining_seconds.div_ceil(60)],
+                            );
+                            if grant.rights.log {
+                                scope.push_str(tr(" · Filtered logs"));
+                            }
+                            if grant.rights.suggest {
+                                scope.push_str(tr(" · Suggestions"));
+                            }
+                            ui.label(RichText::new(scope).color(ink));
+                            end = agent_pill_button(
+                                ui,
+                                Id::unique("end measurements"),
+                                tr("End access"),
+                                ink,
+                                rim,
+                            )
+                            .clicked();
+                        } else {
+                            ui.label(
+                                RichText::new(tr("An AI assistant is waiting for you")).color(ink),
+                            );
+                        }
+                        review = agent_pill_button(
+                            ui,
+                            Id::unique("review measurements"),
+                            if grant.is_some() {
+                                tr("Activity")
+                            } else {
+                                tr("Review")
+                            },
+                            ink,
+                            rim,
+                        )
+                        .clicked();
+                    });
+                    if let Some(activity) = activity {
+                        let id = ui.make_persistent_id("measurement activity");
+                        let mut open = ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false));
+                        if review {
+                            open = !open;
+                            ui.data_mut(|d| d.insert_temp(id, open));
+                        }
+                        if open {
+                            let read = super::settings::assist_card::what_it_read(activity);
+                            let text = if read.is_empty() {
+                                tr("No recent agent actions.").to_owned()
+                            } else {
+                                read.join(", ")
+                            };
+                            ui.label(RichText::new(text).color(ink));
+                        }
+                    }
+                });
+        });
+    ((review, end), area.response.rect)
+}
+
 fn agent_approval_banner(
     ctx: &Context,
     y_offset: f32,
     origin_scope: Option<Id>,
+    local: Option<&StreamConsent>,
 ) -> (Option<AgentBannerAction>, Option<Rect>) {
     let (edge, fill, rim, ink) = agent_hud_palette(true);
     let (_, _, allow, _) = agent_hud_palette(false);
     let mut action = None;
     let rect = agent_badge(ctx, y_offset, (edge, fill, rim), |ui| {
+        if let Some(local) = local {
+            ui.label(
+                RichText::new(tr("Use this Nightjar stream?"))
+                    .color(ink)
+                    .strong(),
+            );
+            ui.label(
+                RichText::new(crate::strings::trf(
+                    "The assistant asks “{}”",
+                    &[&local.reason],
+                ))
+                .color(ink),
+            );
+            ui.label(RichText::new(tr("For up to one hour it can see this stream, click and type. It could open files or send messages. Pictures may go to its provider. Press Ctrl+Alt+Esc to take over.")).color(ink));
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(space::S);
-            agent_words(ui, tr("AI AGENT REQUESTING CONTROL"), edge, ink);
+            if local.is_none() {
+                agent_words(ui, tr("AI AGENT REQUESTING CONTROL"), edge, ink);
+            }
             for (id, label, color, asked) in [
                 (
                     "agent-banner-approve",
-                    tr("Approve session"),
+                    if local.is_some() {
+                        tr("Allow for one hour")
+                    } else {
+                        tr("Approve session")
+                    },
                     allow,
                     AgentBannerAction::Approve,
                 ),
                 (
                     "agent-banner-deny",
-                    tr("Deny"),
+                    if local.is_some() {
+                        tr("Don’t allow")
+                    } else {
+                        tr("Deny")
+                    },
                     rim,
                     AgentBannerAction::Deny,
                 ),
             ] {
                 let id = agent_banner_button_id(id, origin_scope);
-                if agent_pill_button(ui, id, label, ink, color).clicked() {
+                let response = agent_pill_button(ui, id, label, ink, color);
+                if local.is_some()
+                    && asked == AgentBannerAction::Deny
+                    && ui.data(|d| d.get_temp::<bool>(id).is_none())
+                {
+                    ui.data_mut(|d| d.insert_temp(id, true));
+                    response.request_focus();
+                }
+                if response.clicked() {
                     action = Some(asked);
                 }
             }
@@ -2639,6 +2809,56 @@ mod tests {
     }
 
     #[test]
+    fn agent_feed_never_echoes_a_summary_or_an_unknown_tool() {
+        use rubylight_native_api::mcp_ipc::{AgentActionEntry, AgentActionOutcome};
+        crate::strings::with_lang(crate::strings::Lang::En, || {
+            let mut item = AgentActionEntry {
+                timestamp_ms: 123,
+                tool: "keyboard_type".into(),
+                summary: "private".into(),
+                outcome: AgentActionOutcome::Allowed,
+            };
+            assert_eq!(action_words(&item), "Typed text");
+            item.tool = "mouse_action".into();
+            item.summary = "Click".into();
+            item.outcome = AgentActionOutcome::Error;
+            assert_eq!(action_words(&item), "Clicked · Didn’t work");
+            item.tool = "human_override".into();
+            item.outcome = AgentActionOutcome::Preempted;
+            assert_eq!(action_words(&item), "You took over");
+            item.tool = "unknown_private_tool".into();
+            item.outcome = AgentActionOutcome::Denied;
+            assert_eq!(action_words(&item), "Assistant action · Didn’t work");
+        });
+    }
+
+    #[test]
+    fn measurement_notice_is_above_the_curtain_on_the_first_frame() {
+        let ctx = Context::default();
+        let grant = rubylight_native_api::mcp_ipc::assist::AssistGrant {
+            id: "1".into(),
+            client: "Test".into(),
+            reason: String::new(),
+            rights: Default::default(),
+            remaining_seconds: 300,
+        };
+        let curtain = egui::Color32::from_rgb(6, 7, 8);
+        let mut frame = ctx.run_ui(Default::default(), |ui| {
+            ui.painter().rect_filled(ctx.content_rect(), 0.0, curtain);
+            measurement_notice(&ctx, Some(&grant), None, 12.0);
+        });
+        frame.textures_delta.clear();
+        let background = frame
+            .shapes
+            .iter()
+            .position(|s| matches!(&s.shape, Shape::Rect(r) if r.fill == curtain))
+            .unwrap();
+        assert!(frame.shapes[background + 1..].iter().any(|s| {
+            matches!(&s.shape, Shape::Text(t) if t.galley.text().contains("Reading measurements"))
+        }));
+    }
+
+    #[test]
     fn agent_banner_renders_only_when_active_or_paused_with_zero_blur() {
         use rubylight_native_api::mcp_ipc::{
             AgentActionEntry, AgentActionOutcome, AgentHudSnapshot, AgentState,
@@ -2679,14 +2899,23 @@ mod tests {
         let active = AgentHudSnapshot {
             active: true,
             state: AgentState::Active,
-            recent_actions: (0..6)
-                .map(|i| AgentActionEntry {
-                    timestamp_ms: (i + 1) * 1000,
-                    tool: format!("tool_{i}"),
-                    summary: format!("step {i}"),
-                    outcome: AgentActionOutcome::Allowed,
-                })
-                .collect(),
+            recent_actions: [
+                "keyboard_type",
+                "screen_capture",
+                "clipboard_get",
+                "clipboard_set",
+                "keyboard_hotkey",
+                "session_status",
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, tool)| AgentActionEntry {
+                timestamp_ms: (i as u64 + 1) * 1000,
+                tool: tool.to_owned(),
+                summary: format!("step {i}"),
+                outcome: AgentActionOutcome::Allowed,
+            })
+            .collect(),
             ..idle.clone()
         };
         let mut active_shapes = Vec::new();
@@ -2892,17 +3121,19 @@ mod tests {
             .iter()
             .for_each(|c| collect_texts(&c.shape, &mut texts));
         assert!(
-            texts.iter().any(|t| t.contains("tool_5")),
+            texts.iter().any(|t| t.contains("Checked the connection")),
             "newest action visible"
         );
         assert!(
-            texts.iter().any(|t| t.contains("tool_1")),
+            texts.iter().any(|t| t.contains("Looked at the screen")),
             "5th newest action visible"
         );
         assert!(
-            !texts.iter().any(|t| t.contains("tool_0")),
+            !texts.iter().any(|t| t.contains("Typed text")),
             "6th oldest action truncated"
         );
+
+        assert!(!texts.iter().any(|t| t.contains("step ")));
 
         let paused = AgentHudSnapshot {
             active: false,
@@ -2951,9 +3182,11 @@ mod tests {
             paused_shapes.iter().any(|c| {
                 let mut found = Vec::new();
                 collect_texts(&c.shape, &mut found);
-                found.iter().any(|t| t.contains("AI AGENT PAUSED"))
+                found
+                    .iter()
+                    .any(|t| t.contains("Paused · You have control"))
             }),
-            "paused state must draw AI AGENT PAUSED badge"
+            "paused state must name who has control"
         );
         assert!(!saw_paused_blur, "paused state must remain zero-blur");
         theme::own_palette();

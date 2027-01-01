@@ -919,6 +919,17 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.pad_rumble_support.insert(key, false);
                 }
             }
+            Command::ConnectAssistant(editor) => {
+                if self.launcher.settings.mcp_allow_requests
+                    && !editor
+                        .install_link()
+                        .is_some_and(|link| sdl::open_url(&link).is_ok())
+                {
+                    self.launcher.toast(tr(
+                        "Could not open the assistant. Check that it is installed and try again.",
+                    ));
+                }
+            }
             Command::Player(action) => {
                 let allowed = self.streaming.as_ref().map_or_else(
                     || {

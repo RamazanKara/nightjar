@@ -317,15 +317,9 @@ on phones, tablets or TVs.
 
 Stream content, input, clipboard text, files, shared-folder transfers, USB
 traffic and the microphone go only between this computer and the PC you
-stream from, as on Android. The one opt-in exception is **MCP Computer Use**
-(disabled by default): when you explicitly enable the local MCP bridge and
-connect a local MCP client, that MCP client receives screen captures and
-clipboard contents from your session and may forward them to the external AI
-provider you configure. **AI troubleshooting** (disabled by default, separate
-from MCP Computer Use) lets an AI assistant on this computer read stream
-measurements and settings for one hour each time you allow it, and the log, with
-the names, addresses and paths Nightjar recognizes removed, only if you turn that
-on for this access; it usually passes those to its provider too. Apart from your PCs, the desktop client contacts:
+stream from, as on Android. If you turn on **Settings → AI assistant → Allow requests** on desktop, an assistant on this computer can ask to read stream measurements and settings, or to see and control the current stream. Each needs separate approval for up to one hour. The assistant may send what it reads to its provider. Filtered logs and suggestions need extra permission each time. The combined profile has no clipboard tools. Older control-only entries can also access the clipboard during approved control.
+
+Apart from your PCs, the desktop client contacts:
 
 - `api.github.com` on Windows, a Mac, an iPhone, an iPad, an Apple TV and in the AppImage,
   when Nightjar starts and at most every twelve hours, to check
