@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Samsung Tizen TV widget manifest for Nightjar.
+  `tools/build.mjs` stamps `version` (strictly numeric x.y.z as Tizen requires).
+
+  WARNING: `package` (`ntjrTizen0`) and `id` (`ntjrTizen0.Nightjar`) must stay
+  fixed once released publicly: Tizen treats a different package id as a separate app.
+
+  Do NOT add `<tizen:allow-navigation>`: on Tizen it enables a strict CSP that
+  blocks inline styles used by the play UI. `<access origin="*" subdomains="true"/>`
+  lets the widget reach the host PC on the LAN. Every privilege below is public tier
+  (no Partner certificate required to sign). `use.game.mode` switches the TV into
+  Game Mode while Nightjar is running to minimize display processing latency.
+-->
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://github.com/RamazanKara/Rubylight"
+        version="0.0.1"
+        viewmodes="maximized">
+  <tizen:application id="ntjrTizen0.Nightjar" package="ntjrTizen0" required_version="8.0"/>
+  <tizen:profile name="tv-samsung"/>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <name>Nightjar</name>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+  <tizen:setting screen-orientation="landscape"
+                 context-menu="disable"
+                 background-support="disable"
+                 hwkey-event="enable"/>
+  <tizen:metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true"/>
+  <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"/>
+</widget>

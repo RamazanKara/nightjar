@@ -1,0 +1,171 @@
+// Verifies a built Samsung Tizen `.wgt` archive without requiring Tizen Studio:
+// checks ZIP central directory, CRC-32 of every entry, `config.xml` position and
+// fields, public-only privileges, `icon.png` PNG dimensions (512x423), `$WEBAPIS`
+// script injection, absence of `.map` files, and absence of root-relative `/play/`.
+
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
+import { crc32 } from './wgt.mjs';
+
+const PUBLIC_PRIVILEGES = new Set([
+  'http://tizen.org/privilege/internet',
+  'http://tizen.org/privilege/tv.inputdevice',
+  'http://developer.samsung.com/privilege/network.public',
+  'http://developer.samsung.com/privilege/productinfo',
+]);
+
+/** Minimal ZIP reader sufficient for archives produced by `wgt.mjs` or `tizen package`. */
+export function readZipEntries(buffer) {
+  let eocdOffset = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('Not a valid ZIP/WGT archive (missing EOCD record)');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const centralOffset = buffer.readUInt32LE(eocdOffset + 16);
+  const entries = [];
+  let cursor = centralOffset;
+
+  for (let i = 0; i < totalEntries; i++) {
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
+      throw new Error(`Corrupt central directory entry ${i}`);
+    }
+    const method = buffer.readUInt16LE(cursor + 10);
+    const expectedCrc = buffer.readUInt32LE(cursor + 16);
+    const compressedSize = buffer.readUInt32LE(cursor + 20);
+    const uncompressedSize = buffer.readUInt32LE(cursor + 24);
+    const nameLen = buffer.readUInt16LE(cursor + 28);
+    const extraLen = buffer.readUInt16LE(cursor + 30);
+    const commentLen = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8');
+    cursor += 46 + nameLen + extraLen + commentLen;
+
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw new Error(`Corrupt local header for "${name}"`);
+    }
+    const localNameLen = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLen = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const rawData = buffer.subarray(dataStart, dataStart + compressedSize);
+    const data = method === 0 ? rawData : method === 8 ? inflateRawSync(rawData) : null;
+    if (data === null) {
+      throw new Error(`Unsupported compression method ${method} for "${name}"`);
+    }
+    if (data.length !== uncompressedSize) {
+      throw new Error(`Size mismatch for "${name}": expected ${uncompressedSize}, got ${data.length}`);
+    }
+    const actualCrc = crc32(data);
+    if (actualCrc !== expectedCrc) {
+      throw new Error(`CRC-32 mismatch for "${name}"`);
+    }
+    entries.push({ name, data });
+  }
+  return entries;
+}
+
+export function verifyWgtBuffer(buffer) {
+  const errors = [];
+  const entries = readZipEntries(buffer);
+  const byName = new Map(entries.map((entry) => [entry.name, entry.data]));
+
+  if (entries.length === 0 || entries[0].name !== 'config.xml') {
+    errors.push('config.xml must be the first archive entry');
+  }
+  if (!byName.has('index.html')) {
+    errors.push('missing index.html');
+  }
+  if (!byName.has('icon.png')) {
+    errors.push('missing icon.png');
+  }
+
+  for (const { name } of entries) {
+    if (name.endsWith('.map')) {
+      errors.push(`source map must not be packaged: ${name}`);
+    }
+  }
+
+  const rawConfigXml = byName.get('config.xml')?.toString('utf8') ?? '';
+  const configXml = rawConfigXml.replace(/<!--[\s\S]*?-->/g, '');
+  if (rawConfigXml) {
+    if (!/<\?xml\s+version="1\.0"/.test(rawConfigXml)) {
+      errors.push('XML declaration must keep version="1.0"');
+    }
+    const versionMatch = /<widget\b[^>]*\sversion="([^"]+)"/.exec(configXml);
+    if (!versionMatch || !/^\d+\.\d+\.\d+$/.test(versionMatch[1])) {
+      errors.push(`invalid widget version: ${versionMatch?.[1] ?? 'missing'}`);
+    }
+    const appMatch = /<tizen:application\b[^>]*\sid="([^"]+)"[^>]*\spackage="([^"]+)"[^>]*\srequired_version="([^"]+)"/.exec(configXml);
+    if (!appMatch) {
+      errors.push('missing valid <tizen:application id=... package=... required_version=.../>');
+    } else {
+      const [, appId, pkgId] = appMatch;
+      if (!/^[A-Za-z0-9]{10}$/.test(pkgId)) {
+        errors.push(`package id must be 10 alphanumeric chars, got "${pkgId}"`);
+      }
+      if (!appId.startsWith(`${pkgId}.`)) {
+        errors.push(`application id "${appId}" must start with "${pkgId}."`);
+      }
+    }
+    if (!/<tizen:profile\s+name="tv-samsung"\s*\/>/.test(configXml)) {
+      errors.push('missing <tizen:profile name="tv-samsung"/>');
+    }
+    if (/<tizen:allow-navigation\b/.test(configXml)) {
+      errors.push('must not declare <tizen:allow-navigation> (breaks inline styles via strict CSP)');
+    }
+    if (!/key="http:\/\/samsung\.com\/tv\/metadata\/use\.game\.mode"\s+value="true"/.test(configXml)) {
+      errors.push('missing use.game.mode=true metadata');
+    }
+    for (const match of configXml.matchAll(/<tizen:privilege\s+name="([^"]+)"/g)) {
+      if (!PUBLIC_PRIVILEGES.has(match[1])) {
+        errors.push(`non-allowlisted privilege: ${match[1]}`);
+      }
+    }
+  }
+
+  const icon = byName.get('icon.png');
+  if (icon) {
+    const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    if (icon.length < 24 || !icon.subarray(0, 8).equals(pngSig)) {
+      errors.push('icon.png is not a valid PNG');
+    } else {
+      const w = icon.readUInt32BE(16);
+      const h = icon.readUInt32BE(20);
+      if (w !== 512 || h !== 423) {
+        errors.push(`icon.png must be 512x423, got ${w}x${h}`);
+      }
+    }
+  }
+
+  const html = byName.get('index.html')?.toString('utf8') ?? '';
+  if (html) {
+    if (!html.includes('$WEBAPIS/webapis/webapis.js')) {
+      errors.push('index.html missing $WEBAPIS/webapis/webapis.js script tag');
+    }
+    if (/["'(]\/play\//.test(html)) {
+      errors.push('index.html still contains root-relative /play/ reference');
+    }
+  }
+
+  return { ok: errors.length === 0, errors, entryNames: entries.map((e) => e.name) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const target = process.argv[2] ? resolve(process.argv[2]) : join(root, 'build', `nightjar-tizen-${pkg.version}.wgt`);
+  const result = verifyWgtBuffer(readFileSync(target));
+  if (!result.ok) {
+    console.error('verify failed:\n' + result.errors.map((e) => `  - ${e}`).join('\n'));
+    process.exit(1);
+  }
+  console.log(`ok: ${target} (${result.entryNames.length} entries)`);
+}
