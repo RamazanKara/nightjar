@@ -52,7 +52,8 @@ import java.util.concurrent.TimeUnit;
  * {@code #overlay connecting,start phone,tv dark,day en,de 1,2 wide}. {@code nocontroller} is a TV's start without a controller. A state
  * {@code cc-picture} is that module of the Control Center, {@code cc-shortcuts} and {@code cc-overlay} are pages of it, and
  * {@code cc-problems}, {@code cc-call} and {@code cc-phonecall} are Quick with something to say. {@code stats-detailed} is that style of
- * the stats, {@code stats-dialog} what sets them up, {@code stats-call} a call's notice, and {@code wheel} the quick wheel.
+ * the stats, {@code stats-access-warning} and {@code stats-access-ended} show a timed pairing,
+ * {@code stats-dialog} what sets them up, {@code stats-call} a call's notice, and {@code wheel} the quick wheel.
  * {@code touch} is the on-screen controller. The picture {@code game} is the demo's Racing Game, for pictures meant to be shown:
  * the stats stand over it without a notice.
  */
@@ -308,6 +309,23 @@ public class OverlayShotsTest {
         activity.getLayoutInflater().inflate(R.layout.activity_game, window);
         // The video itself: the picture behind.
         window.findViewById(R.id.surfaceView).setVisibility(View.GONE);
+        if (state.equals("stats-access-ended")) {
+            var dialog = StreamMessages.accessEndedDialog(activity);
+            dialog.show();
+            settle();
+            ScreenShots.capture(activity, dialog, size.widthPixels, size.heightPixels, new File(directory, name + ".png"));
+            dialog.dismiss();
+            return;
+        }
+        if (state.equals("stats-access-warning")) {
+            StreamMessages messages = new StreamMessages(activity);
+            messages.setTopNotices(window);
+            messages.alert(R.string.device_access_ending, android.widget.Toast.LENGTH_LONG);
+            settle();
+            layOut(window, size);
+            save(window, name);
+            return;
+        }
         TextView first = window.findViewById(R.id.performanceOverlay), second = window.findViewById(R.id.performanceOverlayColumn2);
         View panel = window.findViewById(R.id.performanceOverlayScroll);
         TextView hint = window.findViewById(R.id.streamMenuHint), notice = window.findViewById(R.id.notificationOverlay);

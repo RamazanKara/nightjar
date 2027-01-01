@@ -16,4 +16,7 @@
     </plurals>
     <string name="stream_recovery_stopped">A reconexão automática parou. Seu jogo não foi encerrado; verifique a conexão e tente novamente.</string>
     <string name="stream_recovery_unreachable">Não foi possível alcançar o PC.</string>
+    <string name="device_access_title">Acesso encerrado</string>
+    <string name="device_access_ending">Salve o jogo. Seu acesso a este PC termina em 5 minutos ou menos.</string>
+    <string name="device_access_ended">Seu acesso a este PC terminou. O proprietário pode permitir o acesso novamente.</string>
 </resources>

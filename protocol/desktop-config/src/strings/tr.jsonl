@@ -3918,5 +3918,8 @@
 ["Browser access · {0} h {1} min left", "Tarayıcı erişimi · {0} sa. {1} dk. kaldı"]
 ["Browser access · {} d left", "Tarayıcı erişimi · {} gün kaldı"]
 ["Browser access · {0} d {1} h left", "Tarayıcı erişimi · {0} gün {1} sa. kaldı"]
+["Access ended", "Erişim sona erdi"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "Oyununuzu kaydedin. Bu bilgisayara erişiminiz en geç 5 dakika içinde sona erecek."]
+["Your access to this PC has ended. Its owner can allow it again.", "Bu bilgisayara erişiminiz sona erdi. Bilgisayarın sahibi yeniden izin verebilir."]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Nightjar kapanana kadar geçerlidir. Yeni Oyuncu 1 kısa süre titrer."]
 ["Make Player {}", "Oyuncu {} yap"]

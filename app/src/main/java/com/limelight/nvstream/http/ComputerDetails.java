@@ -172,6 +172,12 @@ public class ComputerDetails {
      */
     public String hostLastFailure = "";
 
+    /** The owner's PC keeps this certificate so it can be allowed again. */
+    public boolean accessEnded() {
+        return pairState != PairingManager.PairState.PAIRED && ACCESS_ENDED.equals(hostLastFailure);
+    }
+    public static final String ACCESS_ENDED = "Your access to this PC has ended.";
+
     /**
      * Whether the host reports a running game. Apollo hides the game while its input-only mode is
      * on: it sends game ID 0 and a free state, but still the game's UUID.

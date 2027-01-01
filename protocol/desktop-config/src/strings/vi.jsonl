@@ -3918,5 +3918,8 @@
 ["Browser access · {0} h {1} min left", "Truy cập qua trình duyệt · còn {0} giờ {1} phút"]
 ["Browser access · {} d left", "Truy cập qua trình duyệt · còn {} ngày"]
 ["Browser access · {0} d {1} h left", "Truy cập qua trình duyệt · còn {0} ngày {1} giờ"]
+["Access ended", "Quyền truy cập đã hết hạn"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "Hãy lưu trò chơi. Quyền truy cập vào máy tính này sẽ hết hạn trong vòng 5 phút."]
+["Your access to this PC has ended. Its owner can allow it again.", "Quyền truy cập của bạn vào máy tính này đã hết hạn. Chủ máy có thể cấp lại quyền truy cập."]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi 1 mới rung nhẹ."]
 ["Make Player {}", "Đặt làm người chơi {}"]

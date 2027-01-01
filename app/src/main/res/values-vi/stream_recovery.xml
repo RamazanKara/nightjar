@@ -15,4 +15,7 @@
     </plurals>
     <string name="stream_recovery_stopped">Đã dừng tự động kết nối lại. Trò chơi của bạn chưa bị thoát; hãy kiểm tra kết nối rồi thử lại.</string>
     <string name="stream_recovery_unreachable">Không thể kết nối tới PC.</string>
+    <string name="device_access_title">Quyền truy cập đã hết hạn</string>
+    <string name="device_access_ending">Hãy lưu trò chơi. Quyền truy cập vào máy tính này sẽ hết hạn trong vòng 5 phút.</string>
+    <string name="device_access_ended">Quyền truy cập của bạn vào máy tính này đã hết hạn. Chủ máy có thể cấp lại quyền truy cập.</string>
 </resources>

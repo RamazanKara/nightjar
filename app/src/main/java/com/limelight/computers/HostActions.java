@@ -166,7 +166,10 @@ public final class HostActions {
 
     // Pairing
 
-    public void pair(ComputerDetails computer) { pair(computer, null, null, null); }
+    public void pair(ComputerDetails computer) {
+        if (computer.accessEnded()) GameAction.say(activity, R.string.device_access_ended);
+        else pair(computer, null, null, null);
+    }
     /** Says why this PC is away; one that was set up again is paired again from here. */
     public void offerPairAgain(ComputerDetails computer) {
         if (gone()) return;

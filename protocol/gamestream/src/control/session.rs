@@ -684,6 +684,17 @@ impl ControlSession {
             {
                 events::stream_dvr(p)
             }
+            ptype::ACCESS_NOTICE
+                if extensions && self.caps.supports_control_message(ptype::ACCESS_NOTICE) =>
+            {
+                if let Some(notice) = rubylight_protocol::access::Notice::decode(p) {
+                    self.events.push(ControlEvent::AccessNotice(notice));
+                    if notice == rubylight_protocol::access::Notice::Ended {
+                        self.terminate(events::termination::GRACEFUL);
+                    }
+                }
+                None
+            }
             ptype::GUESTS_CHANGED
                 if extensions && self.caps.supports_control_message(ptype::GUESTS_CHANGED) =>
             {

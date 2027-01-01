@@ -3918,5 +3918,8 @@
 ["Browser access · {0} h {1} min left", "Acceso desde el navegador · quedan {0} h {1} min"]
 ["Browser access · {} d left", "Acceso desde el navegador · quedan {} d"]
 ["Browser access · {0} d {1} h left", "Acceso desde el navegador · quedan {0} d {1} h"]
+["Access ended", "Acceso finalizado"]
+["Save your game. Access to this PC ends in 5 minutes or less.", "Guarda la partida. Tu acceso a este PC termina en 5 minutos o menos."]
+["Your access to this PC has ended. Its owner can allow it again.", "Tu acceso a este PC ha terminado. Su propietario puede volver a darte acceso."]
 ["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Dura hasta que se cierre Nightjar. El nuevo jugador 1 vibra un momento."]
 ["Make Player {}", "Convertir en jugador {}"]

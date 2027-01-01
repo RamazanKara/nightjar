@@ -1399,7 +1399,7 @@ impl Hosts {
                 // pinned host's own word counts (its HTTPS answer, or its refusal of this client).
                 if host.record.server_certificate.is_some()
                     && nightjar_policy::hosts::should_clear_cert_on_unpair(
-                        info.paired,
+                        info.paired || (path == InfoPath::Pinned && info.access_ended()),
                         path == InfoPath::Plain,
                         path != InfoPath::CertificateMismatch,
                     )
