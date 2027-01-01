@@ -3953,3 +3953,8 @@
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Щоб використовувати розкладку гри, увімкніть Steam Input, запустіть Nightjar через Steam і під’єднайте контролер."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar не вдалося змінити розкладку контролера Steam. Перевірте, чи запущено Steam і чи не використовує розкладку інша трансляція."]
 ["To use the game's Steam layout, turn on Controllers and play one stream at a time.", "Щоб використовувати розкладку Steam для гри, увімкніть контролери й грайте лише в одній трансляції одночасно."]
+["Sleep both", "Приспати обидва"]
+["Put both computers to sleep?", "Перевести обидва комп’ютери у режим сну?"]
+["This computer will sleep once {} accepts the request.", "Цей комп’ютер перейде у режим сну, щойно {} прийме запит."]
+["Putting both computers to sleep", "Переведення обох комп’ютерів у режим сну"]
+["This computer cannot be put to sleep right now.", "Зараз неможливо перевести цей комп’ютер у режим сну."]

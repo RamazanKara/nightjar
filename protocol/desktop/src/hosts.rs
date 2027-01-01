@@ -62,6 +62,7 @@ pub use host::{Host, NativeRead};
 pub use native::*;
 pub use pairing::*;
 pub(crate) use poll::poll_addresses;
+pub(crate) use power::sleep_both_local_step;
 #[cfg(test)]
 pub(crate) use poll::poll_addresses_for;
 pub use poll::{Event, WorkstationEvent};

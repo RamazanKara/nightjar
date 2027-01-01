@@ -161,12 +161,14 @@ pub enum Command {
         host: u64,
         ask: u64,
     },
-    /// Put the PC to sleep with the token it handed out at `at`.
+    /// Put the PC to sleep with the token it handed out at `at`. `both`: also put this computer
+    /// to sleep after the PC accepts.
     Sleep {
         host: u64,
         ask: u64,
         token: String,
         at: Handed,
+        both: bool,
     },
     /// Ask the PC for a Restart PC or Shut down PC token, as `SleepOffer`.
     PcPowerOffer {
@@ -828,13 +830,14 @@ pub enum Dialog {
         host: u64,
         name: String,
     },
-    /// Sleep PC: waiting for the PC's token (`offer` None), then asking to confirm. `ask` is
-    /// the number of the token request this dialog waits for.
+    /// Sleep PC (or Sleep both when `both` is true): waiting for the PC's token (`offer` None),
+    /// then asking to confirm. `ask` is the number of the token request this dialog waits for.
     ConfirmSleep {
         host: u64,
         ask: u64,
         name: String,
         offer: Option<(String, Handed)>,
+        both: bool,
     },
     /// Restart PC or Shut down PC, as `ConfirmSleep`; the offer also says whether the PC can
     /// be woken from off.

@@ -8,7 +8,7 @@
 | --- | --- |
 | `hosts` | `hosts`: the saved PCs and what they do now |
 | `games <PC> [--covers]` | `games`: the PC's games. `--covers` first loads the covers this device doesn't have yet |
-| `wake <PC>` | nothing more; the PC needs a moment to start |
+| `wake <PC> [--wait <seconds>]` | nothing more without `--wait`; with `--wait` (1–300 s), waits until the PC answers and returns `ready` and `state` |
 | `state [--watch]` | what Nightjar streams. `--watch` writes a line a second until you stop reading |
 | `disconnect` | nothing more; leaves the stream, or stops one that is starting, in every Nightjar window |
 | `quit <PC> <game>` | nothing more; quits that game on the PC, streamed or not |
@@ -38,6 +38,7 @@ One JSON object on one line of standard output. Messages for people go to standa
 | `no_identity` | This device has never paired a PC |
 | `away` | The PC doesn't answer |
 | `cannot_wake` | Nightjar knows no network card to wake the PC by |
+| `timeout` | `wake --wait` reached its time limit before the PC answered |
 | `not_running` | The PC runs no game, or none it tells this device about |
 | `other_game` | The PC runs another game than the one you named. Nothing was quit |
 | `other_device` | Another device started the game, and only that device can quit it. A Rubylight PC tells this only to a device that has streamed the game too; for any other it is `not_running` |
@@ -66,6 +67,18 @@ One JSON object on one line of standard output. Messages for people go to standa
 - `can_quit` is true for the running game when this device can quit it. Offer `quit` only then. Nightjar before 8.3.0 doesn't send it.
 - `favourite`, `hidden` and `last_played` (seconds since 1970, or null) are this device's own.
 - `cover` is a PNG or JPEG file, whatever its name ends with, or null. Read it, don't change it.
+
+## `wake`
+
+Without `--wait`, `nightjar json wake <PC>` sends Wake-on-LAN and exits 0 with `{"interface":1,"nightjar":"…","ok":true}` as before.
+
+With `--wait <seconds>` (1 to 300), it first checks whether the PC already answers. If not, it sends Wake-on-LAN once and keeps checking until the PC answers or the time limit runs out:
+
+```json
+{"interface":1,"nightjar":"…","ok":true,"ready":true,"state":"on"}
+```
+
+`state` is `on` or `playing`. If the PC answers as unpaired, you get `unpaired`. If the PC has no saved wake address and isn't already online, you get `cannot_wake`. If the time limit runs out before the PC answers, you get `timeout` (exit code 1).
 
 ## `state`
 

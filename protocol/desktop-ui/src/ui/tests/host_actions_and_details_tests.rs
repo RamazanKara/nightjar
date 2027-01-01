@@ -672,6 +672,7 @@ fn pc_menu_screenshots() {
                 ask: 1,
                 name: "Studio PC".into(),
                 offer: Some(("test".into(), Handed::now())),
+                both: false,
             });
             f.settle();
             f.settle();
@@ -1301,6 +1302,7 @@ fn sleep_pc_waits_for_the_offer_and_spends_it_only_when_confirmed() {
         ask: 1,
         name: "PC".into(),
         offer: None,
+        both: false,
     };
 
     // Cancelled while the PC is asked: its offer, or its failure, says nothing afterwards.
@@ -1342,7 +1344,7 @@ fn sleep_pc_waits_for_the_offer_and_spends_it_only_when_confirmed() {
     f.settle();
     f.press(Key::ArrowRight);
     let commands = f.press(Key::Enter);
-    assert!(commands.iter().any(|c| matches!(c, Command::Sleep { host, ask: 1, token, at: when } if *host == id && token == "tok" && *when == at)));
+    assert!(commands.iter().any(|c| matches!(c, Command::Sleep { host, ask: 1, token, at: when, both: false } if *host == id && token == "tok" && *when == at)));
     assert!(f.no_dialog());
 
     // The answers to the confirmed request are shown, the host's refusal word for word.
@@ -1464,6 +1466,7 @@ fn a_late_offer_from_a_cancelled_sleep_pc_is_not_taken_for_the_new_one() {
         ask: second,
         name: "PC".into(),
         offer: None,
+        both: false,
     };
     f.l.sleep_answered(
         id,
@@ -1524,6 +1527,179 @@ fn sleep_pc_not_allowed_is_listed_with_the_reason_and_does_nothing() {
         .unwrap()
         .frames();
     assert!(!host_options(&stock.hosts.list[0]).contains(&HostOption::Power));
+}
+
+#[test]
+fn sleep_both_sits_beside_sleep_pc_and_asks_once_with_cancel_focused() {
+    let mut f = every_state()
+        .into_iter()
+        .find(|s| s.name == "can sleep")
+        .unwrap()
+        .frames();
+    let id = f.hosts.list[0].id;
+    let name = f.hosts.list[0].display_name().to_owned();
+    // Not offered when this computer has no sleep support or on a TV.
+    f.l.power = nightjar_desktop_config::power_types::windows_offers(false);
+    assert!(
+        !f.l.menu_options(HostMenuPage::Power, &f.hosts.list[0])
+            .contains(&HostOption::SleepBoth)
+    );
+    f.l.power = nightjar_desktop_config::power_types::windows_offers(true);
+    f.l.tv = true;
+    assert!(
+        !f.l.menu_options(HostMenuPage::Power, &f.hosts.list[0])
+            .contains(&HostOption::SleepBoth)
+    );
+    f.l.tv = false;
+    // Right after Sleep PC when this computer can sleep and the PC allows sleep.
+    let options = f.l.menu_options(HostMenuPage::Power, &f.hosts.list[0]);
+    let sleep_pos = options.iter().position(|o| *o == HostOption::Sleep).unwrap();
+    assert_eq!(options.get(sleep_pos + 1), Some(&HostOption::SleepBoth));
+
+    // Not offered when the PC forbids sleep.
+    let mut locked = every_state()
+        .into_iter()
+        .find(|s| s.name == "sleep not allowed")
+        .unwrap()
+        .frames();
+    locked.l.power = nightjar_desktop_config::power_types::windows_offers(true);
+    assert!(
+        !locked
+            .l
+            .menu_options(HostMenuPage::Power, &locked.hosts.list[0])
+            .contains(&HostOption::SleepBoth)
+    );
+
+    // Selecting Sleep both emits SleepOffer and opens the confirmation with Cancel focused.
+    let mut commands = Vec::new();
+    let dialog = f
+        .l
+        .choose_host_option(&f.hosts.list[0], HostOption::SleepBoth, &mut commands)
+        .expect("Sleep both asks once");
+    let ask = match commands.as_slice() {
+        [Command::SleepOffer { host: h, ask }] if *h == id => *ask,
+        _ => panic!("expected one SleepOffer command"),
+    };
+    f.l.ask(dialog);
+    f.settle();
+    assert!(shows(&f, "Put both computers to sleep?"));
+    assert!(shows(
+        &f,
+        &trf(
+            "This computer will sleep once {} accepts the request.",
+            &[&name]
+        )
+    ));
+    assert!(!f.press(Key::Enter).iter().any(|c| matches!(c, Command::Sleep { .. })));
+    assert!(f.no_dialog(), "Enter activates Cancel");
+
+    // Reopen, deliver the offer, confirm Cancel keeps focus, then choose Sleep both.
+    let mut commands = Vec::new();
+    let dialog = f
+        .l
+        .choose_host_option(&f.hosts.list[0], HostOption::SleepBoth, &mut commands)
+        .unwrap();
+    let ask2 = match commands.as_slice() {
+        [Command::SleepOffer { host: h, ask }] if *h == id => *ask,
+        _ => panic!("expected one SleepOffer command"),
+    };
+    assert_ne!(ask, ask2);
+    f.l.ask(dialog);
+    f.settle();
+    let at = Handed::now();
+    // Late offer from the cancelled request is ignored.
+    f.l.sleep_answered(
+        id,
+        ask,
+        &name,
+        false,
+        Ok(SleepStep::Offer {
+            token: "stale".into(),
+            at,
+        }),
+    );
+    assert!(matches!(
+        f.l.dialog,
+        Dialog::ConfirmSleep {
+            offer: None,
+            both: true,
+            ..
+        }
+    ));
+    f.l.sleep_answered(
+        id,
+        ask2,
+        &name,
+        false,
+        Ok(SleepStep::Offer {
+            token: "fresh".into(),
+            at,
+        }),
+    );
+    f.settle();
+    f.press(Key::ArrowRight);
+    let commands = f.press(Key::Enter);
+    assert!(commands.iter().any(|c| matches!(
+        c,
+        Command::Sleep {
+            host: h,
+            ask: a,
+            token,
+            at: when,
+            both: true
+        } if *h == id && *a == ask2 && token == "fresh" && *when == at
+    )));
+    assert!(f.no_dialog());
+
+    // Toast wording reflects whether local sleep actually started.
+    f.l.sleep_both_answered(id, ask2, "Studio PC", Ok(SleepStep::Accepted), true);
+    assert!(matches!(
+        &f.l.toast,
+        Some((text, _)) if text == "Putting both computers to sleep"
+    ));
+    f.l.sleep_both_answered(id, ask2, "Studio PC", Ok(SleepStep::Accepted), false);
+    assert!(matches!(
+        &f.l.toast,
+        Some((text, _)) if text == "Studio PC is going to sleep"
+    ));
+    f.l.sleep_both_answered(id, ask2, "Studio PC", Err("Refused".into()), false);
+    assert!(matches!(
+        &f.l.dialog,
+        Dialog::Message { title, body } if title == "Could not put Studio PC to sleep" && body == "Refused"
+    ));
+}
+
+#[test]
+#[ignore]
+fn sleep_both_screenshots() {
+    let dir = std::path::PathBuf::from(
+        std::env::var_os("NIGHTJAR_SHOTS").expect("set NIGHTJAR_SHOTS"),
+    );
+    std::fs::create_dir_all(&dir).expect("create shots dir");
+    let mut f = every_state()
+        .into_iter()
+        .find(|s| s.name == "can sleep")
+        .unwrap()
+        .frames();
+    f.l.power = nightjar_desktop_config::power_types::windows_offers(true);
+    f.hosts.list[0].record.alias = Some("Studio PC".into());
+    let id = f.hosts.list[0].id;
+    f.press(Key::F2);
+    f.select_pc_option(HostOption::Power);
+    f.settle();
+    f.settle();
+    f.shoot(&dir, "sleep-both-menu");
+    f.l.close_dialog();
+    f.l.ask(Dialog::ConfirmSleep {
+        host: id,
+        ask: 1,
+        name: "Studio PC".into(),
+        offer: Some(("tok".into(), Handed::now())),
+        both: true,
+    });
+    f.settle();
+    f.settle();
+    f.shoot(&dir, "sleep-both-confirm");
 }
 
 #[test]

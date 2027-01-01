@@ -57,6 +57,14 @@ impl App {
         }
     }
 
+    pub(super) fn request_local_power(&mut self, offer: power::Offer) {
+        // One at a time: a second confirm while logind waits on its password is dropped.
+        if self.power_request.is_none() {
+            eprintln!("nightjar: {:?} this PC", offer.action);
+            self.power_request = Some((offer, power::request(offer, self.waker.clone())));
+        }
+    }
+
     pub(crate) fn command(&mut self, command: Command) {
         match command {
             Command::PinPassed => match self.pin_pending.take() {
@@ -142,13 +150,7 @@ impl App {
             Command::WantFacts(games) => self.hosts.want_facts(games),
             Command::StoreFacts { id, fetch } => self.hosts.store_lookup(id, fetch),
             Command::IgdbFacts(game) => self.hosts.igdb_lookup(game),
-            Command::Power(offer) => {
-                // One at a time: a second confirm while logind waits on its password is dropped.
-                if self.power_request.is_none() {
-                    eprintln!("nightjar: {:?} this PC", offer.action);
-                    self.power_request = Some((offer, power::request(offer, self.waker.clone())));
-                }
-            }
+            Command::Power(offer) => self.request_local_power(offer),
             Command::ResolveHubConflict { host, choice } => {
                 self.hosts.resolve_hub_conflict(host, choice)
             }
@@ -480,12 +482,13 @@ impl App {
                 ask,
                 token,
                 at,
+                both,
             } => {
                 let at = self
                     .pending_power_handed
                     .remove(&ask)
                     .unwrap_or_else(|| hosts::Handed::from_instant(at.0));
-                self.hosts.sleep(host, ask, token, at);
+                self.hosts.sleep(host, ask, token, at, both);
             }
             Command::PcPowerOffer { host, ask, action } => {
                 self.hosts.pc_power_offer(host, ask, action)

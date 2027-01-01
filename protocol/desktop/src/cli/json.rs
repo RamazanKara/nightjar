@@ -31,12 +31,16 @@ const INTERFACE: u32 = 1;
 
 /// How long the PCs get to answer: a connection's own limit, and a little.
 const PROBE_LIMIT: Duration = Duration::from_millis(3500);
+/// Pause between readiness probes during `json wake <host> --wait <seconds>`.
+const WAKE_POLL: Duration = Duration::from_secs(2);
+/// Upper limit for `json wake <host> --wait <seconds>`.
+const WAKE_WAIT_MAX_SECS: u64 = 300;
 /// No cover's download starts after this.
 const COVERS_LIMIT: Duration = Duration::from_secs(15);
 /// Covers loaded at once, as few as the launcher's.
 const COVER_WORKERS: usize = 4;
 
-const USAGE: &str = "json needs one of: hosts, games <host> [--covers], wake <host>, state [--watch], settings, disconnect, quit [<host> [<game>]]";
+const USAGE: &str = "json needs one of: hosts, games <host> [--covers], wake <host> [--wait <seconds>], state [--watch], settings, disconnect, quit [<host> [<game>]]";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -45,7 +49,10 @@ pub enum Request {
         host: String,
         covers: bool,
     },
-    Wake(String),
+    Wake {
+        host: String,
+        wait_secs: Option<u64>,
+    },
     State {
         watch: bool,
     },
@@ -79,6 +86,7 @@ pub(super) fn parse(args: impl Iterator<Item = OsString>) -> Result<Request, Str
     let mut words = Vec::new();
     let mut flags = Vec::new();
     let mut change = SettingsChange::default();
+    let mut wait_secs = None;
     let mut args = args;
     while let Some(arg) = args.next() {
         let arg = arg
@@ -95,6 +103,18 @@ pub(super) fn parse(args: impl Iterator<Item = OsString>) -> Result<Request, Str
                     .ok_or_else(|| format!("{flag} needs a value"))?;
                 set_value(&mut change, flag, &value)
                     .ok_or_else(|| format!("{flag} cannot be {value}"))?;
+                flags.push(flag.to_owned());
+            }
+            "--wait" => {
+                let value = inline
+                    .or_else(|| args.next().and_then(|v| v.into_string().ok()))
+                    .ok_or_else(|| "--wait needs a value in seconds".to_owned())?;
+                let secs = value
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|secs| (1..=WAKE_WAIT_MAX_SECS).contains(secs))
+                    .ok_or_else(|| format!("--wait must be 1 to {WAKE_WAIT_MAX_SECS} seconds"))?;
+                wait_secs = Some(secs);
                 flags.push(flag.to_owned());
             }
             "--hdr" | "--no-hdr" if inline.is_none() => {
@@ -116,7 +136,13 @@ pub(super) fn parse(args: impl Iterator<Item = OsString>) -> Result<Request, Str
             },
             &["--covers"],
         ),
-        ["wake", host] if !host.is_empty() => (Request::Wake((*host).to_owned()), &[]),
+        ["wake", host] if !host.is_empty() => (
+            Request::Wake {
+                host: (*host).to_owned(),
+                wait_secs,
+            },
+            &["--wait"],
+        ),
         ["state"] => (
             Request::State {
                 watch: !flags.is_empty(),
@@ -262,19 +288,37 @@ fn answer(request: &Request) -> Result<Value, Refusal> {
             Ok(json!({ "hosts": hosts }))
         }
         Request::Games { host, covers } => games(&store, host, *covers),
-        Request::Wake(host) => {
+        Request::Wake { host, wait_secs } => {
             let records = saved_pcs(&store);
             let record = named(&records, host)?;
-            if !record.can_wake() {
-                return refuse(
-                    "cannot_wake",
-                    "Nightjar knows no network card to wake this PC by",
-                );
-            }
-            match crate::wol::wake(record) {
-                Ok(()) => Ok(json!({})),
-                Err(why) => refuse("failed", why),
-            }
+            let Some(seconds) = *wait_secs else {
+                if !record.can_wake() {
+                    return refuse(
+                        "cannot_wake",
+                        "Nightjar knows no network card to wake this PC by",
+                    );
+                }
+                return match crate::wol::wake(record) {
+                    Ok(()) => Ok(json!({})),
+                    Err(why) => refuse("failed", why),
+                };
+            };
+            let identity = saved_identity(&store).or_else(|why| refuse("no_identity", why))?;
+            wake_and_wait(
+                record,
+                Duration::from_secs(seconds),
+                WAKE_POLL,
+                crate::wol::wake,
+                |r, limit| {
+                    let asking = identity.clone();
+                    probe_all(std::slice::from_ref(r), limit, move |rec, address| {
+                        ask_pc(&asking, rec, address)
+                    })
+                    .pop()
+                    .flatten()
+                },
+                std::thread::sleep,
+            )
         }
         Request::Settings(change) => {
             settings(&store, change, || ask(&Question::Settings(change.clone())))
@@ -295,6 +339,89 @@ fn locked<T>() -> Result<T, Refusal> {
 fn app_locked(store: &Store) -> bool {
     let pin = crate::pin_clock::open_store(store.dir());
     pin.has_pin() && pin.mode() == nightjar_policy::pin::Mode::App
+}
+
+/// Wakes `record` and waits up to `limit` for it to answer as ready.
+///
+/// An already-reachable PC returns immediately without sending a wake packet. If it does not
+/// answer yet, `send_wake` is called once (unless `record` has no wake card), then `probe` runs
+/// until the PC answers or `limit` expires.
+fn wake_and_wait(
+    record: &HostRecord,
+    limit: Duration,
+    poll: Duration,
+    send_wake: impl FnOnce(&HostRecord) -> Result<(), String>,
+    mut probe: impl FnMut(&HostRecord, Duration) -> Option<Seen>,
+    mut pause: impl FnMut(Duration),
+) -> Result<Value, Refusal> {
+    let ready = |seen: &Seen| -> Result<Value, Refusal> {
+        if seen.paired == Some(false) {
+            return refuse(
+                "unpaired",
+                format!(
+                    "{} no longer knows this device; pair it again in Nightjar",
+                    name_of(record)
+                ),
+            );
+        }
+        let state = if seen.info.current_game != 0 {
+            "playing"
+        } else {
+            "on"
+        };
+        Ok(json!({ "ready": true, "state": state }))
+    };
+    let timeout = || {
+        refuse(
+            "timeout",
+            format!(
+                "{} did not answer within {} seconds",
+                name_of(record),
+                limit.as_secs()
+            ),
+        )
+    };
+    let deadline = Instant::now() + limit;
+    if let Some(seen) = probe(record, PROBE_LIMIT.min(limit)) {
+        return ready(&seen);
+    }
+    if !record.can_wake() {
+        return refuse(
+            "cannot_wake",
+            "Nightjar knows no network card to wake this PC by",
+        );
+    }
+    if let Err(why) = send_wake(record) {
+        return refuse("failed", why);
+    }
+    let mut probed_after_wake = false;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            if !probed_after_wake && let Some(seen) = probe(record, PROBE_LIMIT.min(limit)) {
+                return ready(&seen);
+            }
+            return timeout();
+        }
+        // When less than one poll period remains, sleep half of it so at least one probe runs
+        // inside the deadline even for `--wait 1`.
+        let step = if !probed_after_wake && left <= poll {
+            left / 2
+        } else {
+            poll.min(left)
+        };
+        if !step.is_zero() {
+            pause(step);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() && probed_after_wake {
+            return timeout();
+        }
+        probed_after_wake = true;
+        if let Some(seen) = probe(record, PROBE_LIMIT.min(left)) {
+            return ready(&seen);
+        }
+    }
 }
 
 /// The paired PC a program names.

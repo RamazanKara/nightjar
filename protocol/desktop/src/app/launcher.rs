@@ -1951,14 +1951,41 @@ impl App {
                     ask,
                     name,
                     confirmed,
+                    both,
                     result,
-                } => self.launcher.sleep_answered(
-                    id,
-                    ask,
-                    &name,
-                    confirmed,
-                    result.map(|s| s.into_ui(&mut self.pending_power_handed, ask)),
-                ),
+                } => {
+                    let local_offer = both.then(|| self.launcher.local_sleep_offer()).flatten();
+                    let local_step = hosts::sleep_both_local_step(
+                        confirmed && both,
+                        &result,
+                        local_offer,
+                        self.power_request.is_some(),
+                        |offer| self.request_local_power(offer),
+                    );
+                    let ui_result = result.map(|s| s.into_ui(&mut self.pending_power_handed, ask));
+                    match local_step {
+                        Some(step) => {
+                            self.launcher.sleep_both_answered(
+                                id,
+                                ask,
+                                &name,
+                                ui_result,
+                                matches!(step, Ok(true)),
+                            );
+                            if let Err(why) = step {
+                                self.launcher.notify(
+                                    tr(nightjar_desktop_config::power_types::PowerAction::Sleep
+                                        .failed()),
+                                    why,
+                                );
+                            }
+                        }
+                        None => {
+                            self.launcher
+                                .sleep_answered(id, ask, &name, confirmed, ui_result);
+                        }
+                    }
+                }
                 HostEvent::PcPower {
                     id,
                     ask,

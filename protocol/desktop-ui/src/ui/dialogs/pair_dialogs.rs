@@ -26,38 +26,59 @@ impl Launcher {
                 ask,
                 name,
                 offer,
+                both,
             } => {
-                let (id, ask) = (*host, *ask);
+                let (id, ask, both) = (*host, *ask, *both);
                 let wake = view
                     .hosts
                     .get(id)
                     .map(|pc| self.wake_availability(&pc.record));
                 modal(ctx, "confirm-sleep", |ui| {
                     fit_width(ui, 440.0);
-                    dialog_title(ui, trf("Put {} to sleep?", &[&name]));
-                    if wake == Some(WakeAvailability::Ready) {
-                        ui.label(RichText::new(tr("The PC sleeps only while no app or stream runs on it. Wake it with Wake up.")).color(ON_SURFACE_VARIANT));
-                    } else {
+                    if both {
+                        dialog_title(ui, tr("Put both computers to sleep?"));
                         ui.label(
-                            RichText::new(tr(
-                                "The PC can sleep only when no app or stream is running.",
+                            RichText::new(trf(
+                                "This computer will sleep once {} accepts the request.",
+                                &[&name],
                             ))
                             .color(ON_SURFACE_VARIANT),
                         );
-                        let notice = if wake == Some(WakeAvailability::Disabled) {
-                            WAKE_DISABLED
+                        if wake != Some(WakeAvailability::Ready) {
+                            let notice = if wake == Some(WakeAvailability::Disabled) {
+                                WAKE_DISABLED
+                            } else {
+                                POWER_BUTTON
+                            };
+                            ui.label(RichText::new(tr(notice)).color(ERROR));
+                        }
+                    } else {
+                        dialog_title(ui, trf("Put {} to sleep?", &[&name]));
+                        if wake == Some(WakeAvailability::Ready) {
+                            ui.label(RichText::new(tr("The PC sleeps only while no app or stream runs on it. Wake it with Wake up.")).color(ON_SURFACE_VARIANT));
                         } else {
-                            POWER_BUTTON
-                        };
-                        ui.label(RichText::new(tr(notice)).color(ERROR));
+                            ui.label(
+                                RichText::new(tr(
+                                    "The PC can sleep only when no app or stream is running.",
+                                ))
+                                .color(ON_SURFACE_VARIANT),
+                            );
+                            let notice = if wake == Some(WakeAvailability::Disabled) {
+                                WAKE_DISABLED
+                            } else {
+                                POWER_BUTTON
+                            };
+                            ui.label(RichText::new(tr(notice)).color(ERROR));
+                        }
                     }
-                    // The asking line sits left of the buttons, and Sleep PC is there from the
-                    // start, only off: nothing moves under the pointer or the focus, so a press
-                    // meant for Cancel never lands on Sleep PC, and no empty row waits above them.
+                    // The asking line sits left of the buttons, and the action button is there
+                    // from the start, only off: nothing moves under the pointer or the focus, so
+                    // a press meant for Cancel never lands on it, and no empty row waits above them.
                     let waiting = offer.is_none();
+                    let label = if both { en("Sleep both") } else { en("Sleep PC") };
                     dialog_buttons(ui, |ui| {
                         let sleep = ui
-                            .add_enabled_ui(!waiting, |ui| primary_button(ui, "Sleep PC"))
+                            .add_enabled_ui(!waiting, |ui| primary_button(ui, label))
                             .inner;
                         if let (true, Some((token, at))) = (sleep.clicked(), offer) {
                             commands.push(Command::Sleep {
@@ -65,6 +86,7 @@ impl Launcher {
                                 ask,
                                 token: token.clone(),
                                 at: *at,
+                                both,
                             });
                             close = true;
                         }

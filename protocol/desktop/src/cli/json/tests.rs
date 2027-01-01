@@ -75,7 +75,31 @@ fn every_request_reads_from_the_command_line() {
     );
     assert_eq!(
         args(&["json", "wake", "u1"]),
-        Ok(Request::Wake("u1".into()))
+        Ok(Request::Wake {
+            host: "u1".into(),
+            wait_secs: None,
+        })
+    );
+    assert_eq!(
+        args(&["json", "wake", "u1", "--wait", "30"]),
+        Ok(Request::Wake {
+            host: "u1".into(),
+            wait_secs: Some(30),
+        })
+    );
+    assert_eq!(
+        args(&["json", "wake", "u1", "--wait=1"]),
+        Ok(Request::Wake {
+            host: "u1".into(),
+            wait_secs: Some(1),
+        })
+    );
+    assert_eq!(
+        args(&["json", "wake", "u1", "--wait", "300"]),
+        Ok(Request::Wake {
+            host: "u1".into(),
+            wait_secs: Some(300),
+        })
     );
     assert_eq!(
         args(&["json", "state", "--watch"]),
@@ -139,6 +163,12 @@ fn a_wrong_request_is_an_error_and_never_a_window() {
         &["json", "hosts", "u1"],
         &["json", "hosts", "--covers"],
         &["json", "wake", "u1", "--watch"],
+        &["json", "wake", "u1", "--wait"],
+        &["json", "wake", "u1", "--wait", "0"],
+        &["json", "wake", "u1", "--wait", "301"],
+        &["json", "wake", "u1", "--wait", "-1"],
+        &["json", "wake", "u1", "--wait", "soon"],
+        &["json", "hosts", "--wait", "5"],
         &["json", "settings", "--fps", "9000"],
         &["json", "settings", "--fps"],
         &["json", "settings", "--resolution", "0x0"],
@@ -627,4 +657,122 @@ fn settings_are_not_written_under_a_window_that_did_not_take_them() {
 
     assert!(settings(store, &change, || Ok(Vec::new())).is_ok());
     assert_eq!(store.settings().fps, 90);
+}
+
+#[test]
+fn wake_without_wait_keeps_the_existing_reply_shape() {
+    let ok = reply(Ok(json!({})));
+    assert_eq!(ok["ok"], json!(true));
+    assert!(ok.get("ready").is_none());
+    assert!(ok.get("state").is_none());
+}
+
+#[test]
+fn wake_and_wait_probes_then_wakes_once_and_reports_timeout() {
+    use std::cell::RefCell;
+    // Already ready: returns immediately without sending a wake packet.
+    let trace = RefCell::new(Vec::new());
+    let res = wake_and_wait(
+        &pc("u1"),
+        Duration::from_secs(5),
+        Duration::from_millis(10),
+        |_| {
+            trace.borrow_mut().push("wake");
+            Ok(())
+        },
+        |_, _| {
+            trace.borrow_mut().push("probe");
+            Some(seen(
+                Some(true),
+                "<state>SUNSHINE_SERVER_BUSY</state><currentgame>7</currentgame>",
+            ))
+        },
+        |_| trace.borrow_mut().push("pause"),
+    );
+    assert_eq!(*trace.borrow(), ["probe"]);
+    assert_eq!(res.unwrap(), json!({ "ready": true, "state": "playing" }));
+
+    // Already ready without a saved wake card still succeeds.
+    let mut no_mac = pc("u1");
+    no_mac.mac = None;
+    let res = wake_and_wait(
+        &no_mac,
+        Duration::from_secs(5),
+        Duration::from_millis(10),
+        |_| panic!("must not wake"),
+        |_, _| Some(seen(Some(true), "<state>SUNSHINE_SERVER_FREE</state>")),
+        |_| panic!("must not pause"),
+    );
+    assert_eq!(res.unwrap(), json!({ "ready": true, "state": "on" }));
+
+    // Asleep then wakes up: probe -> wake once -> poll -> ready.
+    let trace = RefCell::new(Vec::new());
+    let mut probes = 0;
+    let res = wake_and_wait(
+        &pc("u1"),
+        Duration::from_secs(5),
+        Duration::from_millis(1),
+        |_| {
+            trace.borrow_mut().push("wake");
+            Ok(())
+        },
+        |_, _| {
+            trace.borrow_mut().push("probe");
+            probes += 1;
+            (probes >= 3).then(|| seen(Some(true), "<state>SUNSHINE_SERVER_FREE</state>"))
+        },
+        |_| trace.borrow_mut().push("pause"),
+    );
+    assert_eq!(
+        *trace.borrow(),
+        ["probe", "wake", "pause", "probe", "pause", "probe"]
+    );
+    assert_eq!(res.unwrap(), json!({ "ready": true, "state": "on" }));
+
+    // Asleep and no wake card: refuses with cannot_wake without sending.
+    let res = wake_and_wait(
+        &no_mac,
+        Duration::from_secs(5),
+        Duration::from_millis(1),
+        |_| panic!("must not wake"),
+        |_, _| None,
+        |_| panic!("must not pause"),
+    );
+    assert_eq!(res.unwrap_err().code, "cannot_wake");
+
+    // Asleep and never answers: wakes once and returns timeout refusal.
+    let mut wakes = 0;
+    let mut probes = 0;
+    let res = wake_and_wait(
+        &pc("u1"),
+        Duration::from_millis(40),
+        Duration::from_millis(15),
+        |_| {
+            wakes += 1;
+            Ok(())
+        },
+        |_, _| {
+            probes += 1;
+            None
+        },
+        std::thread::sleep,
+    );
+    let err = res.unwrap_err();
+    assert_eq!(wakes, 1);
+    assert!(probes >= 2, "probed before and after wake: {probes}");
+    assert_eq!(err.code, "timeout");
+    let json_err = reply(Err(err));
+    assert_eq!(json_err["ok"], json!(false));
+    assert_eq!(json_err["error"]["code"], json!("timeout"));
+
+    // Wakes up as unpaired: refuses with unpaired.
+    let res = wake_and_wait(
+        &pc("u1"),
+        Duration::from_secs(5),
+        Duration::from_millis(1),
+        |_| Ok(()),
+        |_, _| Some(seen(Some(false), "<state>SUNSHINE_SERVER_FREE</state>")),
+        |_| {},
+    );
+    assert_eq!(res.unwrap_err().code, "unpaired");
 }
