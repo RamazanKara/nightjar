@@ -5,6 +5,7 @@
 //! (`slots`), a PC's and a game's remaps over the main ones (`map_layers`),
 //! the button that lets the gyro through (`gyro_button`),
 //! whether somebody is playing with one (`play`),
+//! which controller is which player (`player_order`),
 //! combos/GuideHold/mouse/menu-capture state machines (`state_machine`),
 //! controller combos that send a keyboard shortcut (`pad_shortcut`),
 //! and rumble/sensor/gyro/battery/Steam-haptics policies (`haptics_sensor`,
@@ -21,6 +22,7 @@ pub mod maps;
 pub mod menu_combo;
 pub mod pad_shortcut;
 pub mod play;
+pub mod player_order;
 pub mod slots;
 pub mod state_machine;
 pub mod steam_haptics;
