@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.view.View;
 import android.view.ViewGroup;
 
-import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 
 /**
@@ -116,7 +115,7 @@ public class TileGrid extends ViewGroup {
      * the pages; a tile too narrow for its name beside it has it under the icon. On the first page and among the modules the icon stands over
      * the words and the button in the corner ({@link #setStacked}). On, it takes the selected fill and its ink; focused, the app's ring.
      */
-    public static final class Tile extends MaterialButton {
+    public static final class Tile extends ChoiceButton {
         private static final float[] NAME_STEPS = {1f, .933f, .867f};
         /** Stacked: beside the words, and between them and the icon. */
         private static final int STACK_SIDE_DP = 2, STACK_GAP_DP = 3;

@@ -3910,3 +3910,5 @@
 ["Browser access · {0} h {1} min left", "브라우저 액세스 · {0}시간 {1}분 남음"]
 ["Browser access · {} d left", "브라우저 액세스 · {}일 남음"]
 ["Browser access · {0} d {1} h left", "브라우저 액세스 · {0}일 {1}시간 남음"]
+["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Nightjar를 닫을 때까지 유지됩니다. 새 플레이어 1이 짧게 진동합니다."]
+["Make Player {}", "플레이어 {}로 지정"]

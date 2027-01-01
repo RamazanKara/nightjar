@@ -243,6 +243,8 @@ pub struct Running {
     pub controller_game: (i32, String),
     /// What this session shows and sends: a remote monitor and an input-only one leave parts out.
     pub role: AppRole,
+    /// The host assigned this co-op player a single place.
+    pub controllers_only: bool,
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -1531,6 +1533,8 @@ fn connect(
             retry: transient_start(e.stage, e.code),
         }
     })?;
+    let replaces = info.capabilities.has(Feature::ControllerPreparation);
+    session.input(|q| q.set_replaces_controllers(replaces));
     let codec = shared.codec_name();
     let format = shared.format.load(Ordering::Relaxed);
     if info.capabilities.receives_display_caps_in_stream()
@@ -1563,6 +1567,7 @@ fn connect(
         .played(info.current_game, info.current_game_uuid.as_deref());
     Ok(Running {
         session_id,
+        controllers_only: launched.controllers_only,
         game_target: launched.game_target,
         targeted_quit: launched.targeted_quit,
         desktop: launched.desktop,

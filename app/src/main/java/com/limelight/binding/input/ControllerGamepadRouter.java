@@ -77,6 +77,18 @@ final class ControllerGamepadRouter {
         }
     }
 
+    /** Everything this one pad holds on the PC, before its number becomes another's. */
+    void letGo(ControllerHandler.GenericControllerContext pad) {
+        if (pad instanceof ControllerHandler.UsbDeviceContext) {
+            releaseUsbInput((ControllerHandler.UsbDeviceContext) pad);
+            return;
+        }
+        ControllerHandler.InputDeviceContext context = (ControllerHandler.InputDeviceContext) pad;
+        releaseInput(context);
+        cancelInputTouchpad(context);
+        clearTouchDevice(context.id);
+    }
+
     private void cancelInputTouchpad(ControllerHandler.InputDeviceContext context) {
         if (!handler.prefConfig.sendControllers || !context.assignedControllerNumber) {
             return;

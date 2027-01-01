@@ -3910,3 +3910,5 @@
 ["Browser access · {0} h {1} min left", "Truy cập qua trình duyệt · còn {0} giờ {1} phút"]
 ["Browser access · {} d left", "Truy cập qua trình duyệt · còn {} ngày"]
 ["Browser access · {0} d {1} h left", "Truy cập qua trình duyệt · còn {0} ngày {1} giờ"]
+["Stays until Nightjar closes. The new Player 1 rumbles briefly.", "Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi 1 mới rung nhẹ."]
+["Make Player {}", "Đặt làm người chơi {}"]

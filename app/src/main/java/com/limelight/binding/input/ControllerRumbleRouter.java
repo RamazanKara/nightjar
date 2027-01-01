@@ -19,6 +19,7 @@ import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -455,6 +456,86 @@ final class ControllerRumbleRouter {
         synchronized (handler.rumbleLock) {
             rumble(controllerNumber, lowFreqMotor, highFreqMotor);
         }
+    }
+
+    /** Stops every motor of this number before another pad gets it; answers what they played, for {@link #play}. */
+    short[] still(short controllerNumber) {
+        synchronized (handler.rumbleLock) {
+            short[] levels = handler.rumbleLevels.get(controllerNumber);
+            short[] before = levels == null ? new short[4] : levels.clone();
+            rumble(controllerNumber, (short) 0, (short) 0);
+            rumbleTriggers(controllerNumber, (short) 0, (short) 0);
+            for (ControllerHandler.InputDeviceContext pad : handler.inputDeviceContexts.values()) {
+                if (pad.assignedControllerNumber && pad.controllerNumber == controllerNumber) pad.adaptiveTriggers.clear();
+            }
+            for (ControllerHandler.UsbDeviceContext pad : handler.usbDeviceContexts.values()) {
+                if (pad.assignedControllerNumber && pad.controllerNumber == controllerNumber) pad.adaptiveTriggers.clear();
+            }
+            resetSlot(controllerNumber);
+            return before;
+        }
+    }
+
+    /** What {@link #still} found goes on, in the pad that has the number now. */
+    void play(short controllerNumber, short[] levels) {
+        synchronized (handler.rumbleLock) {
+            if (levels[0] != 0 || levels[1] != 0) rumble(controllerNumber, levels[0], levels[1]);
+            if (levels[2] != 0 || levels[3] != 0) rumbleTriggers(controllerNumber, levels[2], levels[3]);
+        }
+    }
+
+    // The pads that say which one they are just now; under handler.rumbleLock.
+    private List<ControllerHandler.GenericControllerContext> greeting = Collections.emptyList();
+    private int greetings;
+
+    /**
+     * These pads, one player's, vibrate for a moment, also while the menu holds the game's vibration back. Never
+     * another pad, and never this device in a pad's place.
+     */
+    void sayHello(List<ControllerHandler.GenericControllerContext> pads, short strength, long durationMs) {
+        if (!handler.rumbleAllowed) return;
+        handler.hostOutputs.postDelayed(() -> {
+            int mine;
+            synchronized (handler.rumbleLock) {
+                if (handler.stopped) return;
+                endGreeting();
+                greeting = pads;
+                mine = ++greetings;
+                for (ControllerHandler.GenericControllerContext pad : pads) greet(pad, strength);
+            }
+            handler.hostOutputs.postDelayed(() -> {
+                synchronized (handler.rumbleLock) {
+                    if (mine == greetings) endGreeting();
+                }
+            }, durationMs);
+        }, 0);
+    }
+
+    private void endGreeting() {
+        for (ControllerHandler.GenericControllerContext pad : greeting) {
+            greet(pad, (short) 0);
+            // The game's own vibration, unless the menu holds it back: then it comes with the rest.
+            short[] levels = rumblePaused ? null : handler.rumbleLevels.get(pad.controllerNumber);
+            if (levels != null) play(pad.controllerNumber, levels.clone());
+        }
+        greeting = Collections.emptyList();
+    }
+
+    private void greet(ControllerHandler.GenericControllerContext pad, short level) {
+        if (pad instanceof ControllerHandler.UsbDeviceContext) {
+            ControllerHandler.UsbDeviceContext usb = (ControllerHandler.UsbDeviceContext) pad;
+            synchronized (handler.usbRumbleLock) {
+                if (!usb.destroyed && usb.device != null) usb.device.rumble(feel(level), feel(level));
+            }
+            return;
+        }
+        ControllerHandler.InputDeviceContext input = (ControllerHandler.InputDeviceContext) pad;
+        if (input.destroyed) return;
+        UsbRumbleSink companion = handler.companionRumbleSinks.get(input.controllerNumber);
+        if (companion != null) companion.rumble(feel(level), feel(level));
+        else if (handler.throttleInputRumble && hasInputVibrator(input)) {
+            requestInputDeviceVibrator(input, level, level, (short) 0, (short) 0, false);
+        } else driveInputDeviceVibrator(input, level, level, (short) 0, (short) 0);
     }
 
     private void rumble(short controllerNumber, short lowFreqMotor, short highFreqMotor) {

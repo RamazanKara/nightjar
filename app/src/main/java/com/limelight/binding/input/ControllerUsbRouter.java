@@ -43,6 +43,8 @@ final class ControllerUsbRouter {
     private volatile boolean rumblePaused;
     private final WaveformPcmToRumbleFallback waveformFallback = new WaveformPcmToRumbleFallback();
     private final Map<Short, TriggerMemory> triggerMemory = new HashMap<>();
+    // The light the game last chose for each player, as {r, g, b}; under this.
+    private final Map<Short, byte[]> lights = new HashMap<>();
 
     ControllerUsbRouter(ControllerHandler handler) {
         this.handler = handler;
@@ -154,6 +156,72 @@ final class ControllerUsbRouter {
             mem.typeRight = typeRight;
             System.arraycopy(right, 0, mem.right, 0, TRIGGER_EFFECT_SIZE);
         }
+    }
+
+    /** What is played on this number's pad ends, before another gets the number. */
+    synchronized void still(short controllerNumber) {
+        waveformFallback.resetSlot(controllerNumber);
+        WaveformHapticsSink companion = handler.companionWaveformSinks.get(controllerNumber);
+        if (companion != null) companion.discardPlayback();
+        for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.valuesSnapshot()) {
+            if (context.assignedControllerNumber && context.controllerNumber == controllerNumber
+                    && context.device instanceof DualSenseController ds) {
+                ds.stopWaveformHaptics();
+                ds.releaseAdaptiveTriggers();
+            }
+        }
+    }
+
+    /** The PC takes its controller of this number away and sets the next one's triggers and light anew. */
+    synchronized void forget(short controllerNumber) {
+        triggerMemory.remove(controllerNumber);
+        lights.remove(controllerNumber);
+    }
+
+    /** Move already-open outputs with the device before its arrival. USB discovery runs later. */
+    synchronized void exchangeCompanions(short a, short b) {
+        exchange(handler.companionRumbleSinks, a, b);
+        exchange(handler.companionWaveformSinks, a, b);
+    }
+
+    private static <S> void exchange(Map<Short, S> sinks, short a, short b) {
+        S left = sinks.remove(a), right = sinks.remove(b);
+        if (left != null) sinks.put(b, left);
+        if (right != null) sinks.put(a, right);
+    }
+
+    /** The triggers and the light the game chose for these numbers, in the pads that have them now. */
+    synchronized void giveBack(short a, short b, boolean litA, boolean litB) {
+        replayTriggerEffects();
+        restoreLight(a, litB);
+        restoreLight(b, litA);
+    }
+
+    synchronized boolean lit(short number) { return lights.containsKey(number); }
+
+    private void restoreLight(short number, boolean wasLit) {
+        byte[] light = lights.get(number);
+        if (light != null) {
+            handleSetControllerLED(number, light[0], light[1], light[2]);
+        } else if (wasLit) {
+            // USB has no light session to close. Use the same off value as the driver's reset.
+            List<AbstractController> pads = usbPadsOf(number);
+            if (pads == null) return;
+            for (AbstractController pad : pads) pad.setLed((byte) 0, (byte) 0, (byte) 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                for (ControllerHandler.InputDeviceContext pad : handler.inputDeviceContexts.valuesSnapshot()) {
+                    if (pad.assignedControllerNumber && pad.controllerNumber == number && pad.hasRgbLed) {
+                        updateLight(pad, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    private void updateLight(ControllerHandler.InputDeviceContext pad, int color) {
+        pad.ledArgbValue = color;
+        handler.backgroundThreadHandler.removeCallbacks(pad.setLedStateRunnable);
+        handler.backgroundThreadHandler.post(pad.setLedStateRunnable);
     }
 
     private synchronized void forgetTriggerMemory(short controllerNumber) {
@@ -301,6 +369,9 @@ final class ControllerUsbRouter {
         if (handler.stopped) {
             return;
         }
+        synchronized (this) {
+            lights.put(controllerNumber, new byte[] {r, g, b});
+        }
 
         for (ControllerHandler.UsbDeviceContext context : handler.usbDeviceContexts.valuesSnapshot()) {
             if (context.assignedControllerNumber && context.controllerNumber == controllerNumber) {
@@ -314,10 +385,7 @@ final class ControllerUsbRouter {
                 // Ignore input devices without an RGB LED
                 if (deviceContext.assignedControllerNumber && deviceContext.controllerNumber == controllerNumber && deviceContext.hasRgbLed) {
                     // Convert the RGB components into the integer value that LightState uses
-                    deviceContext.ledArgbValue = 0xFF000000 | ((r << 16) & 0xFF0000) | ((g << 8) & 0xFF00) | (b & 0xFF);
-
-                    handler.backgroundThreadHandler.removeCallbacks(deviceContext.setLedStateRunnable);
-                    handler.backgroundThreadHandler.post(deviceContext.setLedStateRunnable);
+                    updateLight(deviceContext, 0xFF000000 | ((r << 16) & 0xFF0000) | ((g << 8) & 0xFF00) | (b & 0xFF));
                 }
             }
         }
@@ -842,6 +910,7 @@ final class ControllerUsbRouter {
     }
 
     void reportControllerMotion(int controllerId, byte motionType, float x, float y, float z) {
+        long generation = handler.slots.topologyGeneration();
         ControllerHandler.UsbDeviceContext context = handler.usbDeviceContexts.getInt(controllerId);
         if (!handler.stopped && handler.inputEnabled && handler.sensorsEnabled && handler.prefConfig.sendControllers
                 && handler.prefConfig.gamepadMotionSensors && context != null
@@ -865,7 +934,8 @@ final class ControllerUsbRouter {
             }
             synchronized (handler.motionSendLock) {
                 // Asked again under the lock: the menu may have opened since, and its zero must stay last.
-                if (handler.stopped || !handler.inputEnabled || !handler.sensorsEnabled) return;
+                if (handler.stopped || !handler.inputEnabled || !handler.sensorsEnabled
+                        || generation != handler.slots.topologyGeneration() || context.changingPlayer) return;
                 handler.conn.sendControllerMotionEvent((byte) context.controllerNumber, motionType, x, y, z);
             }
         }
