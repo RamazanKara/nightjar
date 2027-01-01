@@ -59,7 +59,7 @@ import java.util.concurrent.TimeUnit;
  * directory with a scenes.txt, one picture per line: {@code name device key=value ...}. The keys are the demo launcher's extras
  * and look, font, lang, keys (D-pad presses), click (a view's id), press (words on the screen, _ for a space), scroll (id:px),
  * wait (ms) and settle (ms after the last press, for a sheet that loads). open=preferences.RadialWheelActivity draws a page the
- * launcher doesn't know. camera=true gives the device one, and net=none, mobile or vpn is what it is on instead of Wi-Fi.
+ * launcher doesn't know. camera=true gives the device one the app may use, and net=none, mobile or vpn is what it is on instead of Wi-Fi.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -81,6 +81,7 @@ public class DesignShotsTest {
         DEVICES.put("foldopen", "w750dp-h832dp-port-%s-420dpi");
         DEVICES.put("foldopenland", "w832dp-h750dp-land-%s-420dpi");
         DEVICES.put("tv", "w960dp-h540dp-land-television-%s-xhdpi");
+        DEVICES.put("phoneshort", "w412dp-h780dp-port-%s-xhdpi");
     }
 
     @Test public void scenes() throws Exception {
@@ -181,8 +182,10 @@ public class DesignShotsTest {
         RuntimeEnvironment.setQualifiers((lang == null ? "en-rUS" : lang) + "-" + qualifiers);
         RuntimeEnvironment.setFontScale(Float.parseFloat(keys.getOrDefault("font", "1")));
         boolean tv = "tv".equals(device);
-        if ("true".equals(keys.get("camera"))) TestCamera.plugInAgain();
-        else TestCamera.unplug();
+        if ("true".equals(keys.get("camera"))) {
+            TestCamera.plugInAgain();
+            shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.CAMERA);
+        } else TestCamera.unplug();
         switch (keys.getOrDefault("net", "wifi")) {
             case "none" -> TestNetwork.only();
             case "mobile" -> TestNetwork.only(NetworkCapabilities.TRANSPORT_CELLULAR);

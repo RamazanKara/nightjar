@@ -862,7 +862,7 @@ fn split(current: Side) -> Demo {
 }
 
 fn show_side(demo: &mut Demo, current: Side) {
-    let sides = [("Left", "Racing"), ("Right", "Puzzle")];
+    let sides = [("Left", "Racing"), ("Right", "Space Sim")];
     demo.sides = Some((current, SideSwitch { sides, current }));
 }
 

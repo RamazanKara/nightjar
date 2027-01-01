@@ -81,7 +81,8 @@ fn shoot(
         };
         *pixel = Color32::from_rgb(lift(pixel.r()), lift(pixel.g()), lift(pixel.b()));
     }
-    let video = ctx.load_texture("video", pixels, egui::TextureOptions::LINEAR);
+    let video = crate::shot::behind(&ctx)
+        .unwrap_or_else(|| ctx.load_texture("video", pixels, egui::TextureOptions::LINEAR));
     let mut demo = Demo::new().full(Lang::En);
     (demo.size, demo.ppp) = (vec2(place.size.0, place.size.1), place.size.2);
     (demo.form, demo.input) = (place.form, place.input);

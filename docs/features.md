@@ -6,6 +6,16 @@ Nightjar streams a PC to Android phones, handhelds, tablets, Android TV and Fire
 
 This page lists every feature with a link to its guide. Features available on only one client are marked, and [Android and desktop](CLIENT-PARITY.md) compares the clients row by row. Features that need support from the PC's host name the requirement; [host feature support](PARITY-MATRIX.md) lists which hosts provide each capability. Every Moonlight-compatible host gets the stream, the controls and the diagnostics. Setting names and defaults are in the [settings reference](settings.md).
 
+## On each screen
+
+| Screen | Made for it |
+| --- | --- |
+| **Windows, macOS and Linux** | In a window, borderless or full screen, and in a Space of its own on a Mac. **Create shortcut** puts a game on the Windows desktop or in the Linux app menu. |
+| **Steam Deck and handhelds** | HDR and VRR in Game Mode, and the Deck’s own gyro, trackpads and back grips. The [Decky Loader plugin](steam-deck.md#decky-loader-plugin) brings your PCs and games to Quick Access and puts a game into your Steam library with **X**. |
+| **Android phones, tablets and foldables** | A picture that stays clear of the camera, layouts that follow the fold, **Create shortcut** for a game and a widget for your PCs. |
+| **iPhone and iPad** | ProMotion, HDR with a white level you set, and layouts for a full-screen or half-open **iPhone Duo**. |
+| **Android TV, Fire TV, Apple TV and LG webOS** | Every page works with the remote, in up to 4K, and with surround sound where the TV takes it. |
+
 ## Library
 
 - **Home.** Favourites, **Continue playing** and the games of every paired PC in one library. Cover art is cached on the device, so Home works while a PC sleeps, and an offline PC offers **Wake up**. Store shelves, Steam collections and Playnite categories, and the richer game pages need a host with the native library API (Rubylight 3.0); Home also shows the app lists of other paired hosts, such as Sunshine, Apollo or Vibepollo. On the desktop, Home opens on a stage with the lit cover of the game to continue. [Home](console.md#home)
@@ -101,6 +111,7 @@ This page lists every feature with a link to its guide. Features available on on
 - **Controller editor.** Open **Settings → Controller** for buttons, sticks, triggers, vibration, motion and live testing. On desktop, select a control on the controller picture, then press the button it should send. Choose a stick to change its directions. On Android you can also arrange on-screen controls. [The controller editor](controls.md#the-controller-editor)
 - **Controllers.** Up to 16 players, with button, stick, trigger and D-pad mapping per controller model, and **Connect as** to pick the type the PC sees. Extra buttons can press the touchpad, Share / Capture or paddles 1 to 4 on the PC. Nightjar tells a Rubylight host which controller it is, so a Switch 2 Pro Controller arrives as one, with its C button (desktop), grip buttons, motion and rumble, when the PC has usbip-win2 and a Rubylight host that supports it. [Gamepads](controls.md#gamepads)
 - **Direct USB & HID controller drivers.** DualSense over USB with adaptive triggers, the lightbar, Edge paddles, waveform haptics, and its speaker, headset jack and microphone; built-in USB drivers for Xbox and Switch Pro controllers; and direct HID support for the physical **Steam Controller (2026)** over USB and its wireless puck on both Android and desktop (dual capacitive trackpads, back grips, stick touch, gyro, haptics, settings and firmware attributes, yielding cleanly when forwarded over USB). On Windows and Linux, **USB DualSense audio and haptics** also plays a Bluetooth DualSense's speaker and haptics. [DualSense and USB](controls.md#dualsense-and-usb)
+- **A path of their own for sticks and gyro.** With a Rubylight PC, sticks, gyro, mouse and touchpad travel beside the video over **Direct-UDP**, so they never wait behind packets that are sent again.
 - **Your phone as the gyro.** **Use device motion sensors** (off by default) sends the device's own gyro for a controller without one. Android, iPhone and iPad. [Your phone as the gyro](controls.md#your-phone-as-the-gyro)
 - **Small targets and quick actions.** **Step-based controller mouse** moves the pointer in fixed steps while you hold X. **Hold Start radial wheel** runs shortcuts from the same Control Center. Assign a shortcut, key combination or menu action to any of its eight places. Both options start off. [Wheel shortcuts](controls.md#hold-start-radial-wheel)
 - **Stream menu.** The most common actions fit on one page. Open **More** for the other controls. **Leave** keeps the game running on the PC, **Pause** pauses it on a compatible PC, and **Quit game** closes it. Nightjar’s wheel opens the same menu. [Stream controls](controls.md#the-control-center)
@@ -136,6 +147,7 @@ Each needs a host that offers it (Rubylight 3.0) and allows it for this device.
 ## Interface
 
 - **Obsidian Ruby 7.0.** Smoked obsidian panels, ruby accents, pure-white TV focus rings, and isolated soft-danger Quit game buttons across phones, handhelds, TVs and desktop.
+- **Looks.** **Settings → App → Plugins** gives Nightjar another look: Showcase, Pebble, Almanac, High Score or Ledger. Try one, then choose **Keep** or **Go back**. The picture of your games stays as it is. Android needs version 11 or newer for it. [Make a look of your own](../plugins/README.md)
 - **Controller and remote first.** Every screen works with a controller or a TV remote, and with touch, mouse and keyboard; L1 and R1 switch tabs. [Menu navigation](controls.md#menu-navigation)
 - **Open straight into a game.** "Startup screen" shows your PCs, continues your last game, or starts a game chosen from its menu, after a 3-second countdown you can cancel, and only on a cold start. A start that failed skips the next one, and a running game is never replaced without asking. Windows, macOS and Linux can start Nightjar at sign-in (on Linux the entry stays when a package is removed, and the desktop skips it once the program is gone), and on Android long-pressing the app icon offers "Continue" with your last game. [Settings](settings.md#app)
 - **Readable status.** Green for good, yellow for a warning and red for poor, always with a word and a shape as well as color.
@@ -149,3 +161,35 @@ Each needs a host that offers it (Rubylight 3.0) and allows it for this device.
 - **LG webOS TVs.** A native app for webOS 4 and later, installed in Developer Mode as an `.ipk` that `protocol/build-webos.sh` builds: the desktop's interface driven by the remote, the Magic Remote's pointer and game controllers, the TV's own hardware decoder (H.264, HEVC and AV1, with HDR10; H.264 on webOS 4) and on-screen keyboard, and the Control Center over a stream. For rooted TVs there is also Nightjar Root, an app of its own with more room for high bitrates and the TV's Game mode during a stream. webOS. [LG webOS TVs](webos.md)
 - **Help and updates.** Built-in help that works offline. Update checks on Android (outside Google Play), on Windows, on a Mac and in the AppImage, with a one-click update that checks the download's size and SHA-256 before installing; a portable Windows copy, and a Mac copy that cannot replace itself, get a link to the release page. **Beta releases** (Settings → App, off by default) offers new versions sooner, about every day.
 - **Screen sleep.** On Windows, Linux and macOS, Nightjar keeps the screen awake during a stream and for 5 minutes after a stream or after controller input in its menus, and otherwise lets it sleep.
+
+## Easy to miss
+
+These settings are off until you turn them on. Type the name into **Search settings** to find them.
+
+- **Clipboard sync.** Copy on one side, paste on the other. The PC must offer it and allow it for this device.
+- **Use device motion sensors.** Aim with your phone or tablet when the controller has no gyro. Android, iPhone and iPad.
+- **Microphone forwarding.** Talk in voice chat. A Rubylight PC needs Steam installed.
+- **Input-only on any PC.** Your device as a controller, without a picture: long-press a game and choose **Input-only**. A small video stream still runs. Rubylight has **Remote Input** in the library instead, once **Remote Input app entry** is on in its console.
+- **Step-based controller mouse.** Hit small targets with a controller: hold **X** in controller mouse mode to move in fixed steps.
+- **10-bit SDR color.** Less banding in skies and gradients, for streams without HDR.
+
+And these need no setting:
+
+- **The PC takes your screen’s shape.** Nightjar asks for this screen’s own resolution. A PC with virtual displays (Rubylight on Windows 11 23H2 or later, Apollo, Vibepollo) makes one to match, ultrawide too.
+- **Take your settings along.** A **backup** with a password moves settings, PCs and profiles between Android devices, or between Windows, Linux and Mac computers.
+- **Using MoonDeck on a Steam Deck?** See [MoonDeck](steam-deck.md#moondeck).
+
+On a Rubylight PC, the launch curtain, clips and pausing a game are off until you [turn them on there](https://github.com/RamazanKara/Rubylight/blob/main/docs/features.md#turned-off-until-you-need-them).
+
+## What single features need
+
+The [README](../README.md#install) says what each device needs to run Nightjar. These features ask for a little more:
+
+- **PyroWave** needs 64-bit Android 10 or newer with Vulkan 1.1. On Windows, decoding it on the GPU needs Vulkan 1.3. Apple silicon decodes it on the GPU, with [native Metal](pyrowave-decode.md#apple-silicon-with-native-metal), and Intel Macs on the CPU.
+- **Audio passthrough** needs Android 10 or newer. **7.1.4** needs Android 12L or newer and an output with 12 channels.
+- **HDR on Windows** needs an HDR display, with HDR turned on in Windows.
+- **Hardware decoding on Linux** uses VA-API, Vulkan Video, V4L2 M2M or NVDEC. VA-API also takes 8-bit H.264 and HEVC.
+- **MetalFX, ProMotion and Own Space** come with macOS 13 or newer, on Apple silicon and Intel.
+- **Layouts for iPhone Duo**, full screen and half open, are in the same app that runs on iOS 16.
+
+Run the built-in decoder benchmark to measure your own hardware, or browse the [device results](devices.md#devices) other players sent in.
