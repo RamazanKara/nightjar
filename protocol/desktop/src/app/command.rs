@@ -896,6 +896,28 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
                     self.launcher.pad_rumble_support.insert(key, false);
                 }
             }
+            Command::Player(action) => {
+                let allowed = self.streaming.as_ref().map_or_else(
+                    || {
+                        self.launcher.settings.controllers
+                            && self.launcher.settings.multi_controller
+                    },
+                    |(stream, _)| stream.can_change_players(),
+                );
+                if !allowed {
+                    return;
+                }
+                match action {
+                    ui::players::PlayerAction::Hello(id) => self.pads.say_hello(id),
+                    ui::players::PlayerAction::Change(id) => {
+                        let input = self
+                            .streaming
+                            .as_ref()
+                            .map(|(s, _)| s.session.input_handle());
+                        self.pads.change_player(id, input.as_ref());
+                    }
+                }
+            }
             Command::OpenSource => {
                 if let Err(e) = sdl::open_url(ui::ABOUT_SOURCE) {
                     self.launcher.message(tr("No browser could open the page. Its address is below, to open on another device."), format!("{}\n\n{e}", ui::ABOUT_SOURCE));

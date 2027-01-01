@@ -607,6 +607,7 @@ impl<'a> App<'a> {
                     self.launcher.pad_rumble_support.insert(key, false);
                 }
             }
+            Command::Player(action) => self.player_action(action),
             Command::HostSettings(host) => {
                 if let Some(h) = self.model.get(host) {
                     self.launcher.open_host_settings(host, h);

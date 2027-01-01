@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::launch_curtain::{
-    CurtainState, MAX_LAUNCHER_BYTES, MAX_REASON_BYTES, MAX_TITLE_BYTES, Phase, PromptKind,
+    CurtainState, Download, DownloadState, MAX_LAUNCHER_BYTES, MAX_REASON_BYTES, MAX_TITLE_BYTES,
+    Phase, PromptKind,
 };
 
 fn text(max: usize) -> impl Strategy<Value = String> {
@@ -19,6 +20,18 @@ fn seeds() -> impl Strategy<Value = Vec<u8>> {
     (
         (any::<u8>(), any::<u8>(), any::<u8>()),
         (any::<u32>(), any::<u32>()),
+        proptest::option::of((
+            prop_oneof![
+                Just(DownloadState::Updating),
+                Just(DownloadState::Waiting),
+                Just(DownloadState::Paused)
+            ],
+            prop_oneof![
+                Just((0, 0)),
+                Just((u64::MAX, u64::MAX)),
+                (any::<u64>(), any::<u64>())
+            ],
+        )),
         (
             text(MAX_LAUNCHER_BYTES),
             text(MAX_TITLE_BYTES),
@@ -26,7 +39,12 @@ fn seeds() -> impl Strategy<Value = Vec<u8>> {
         ),
     )
         .prop_map(
-            |((phase, flags, prompt), (sequence, elapsed_ms), (launcher, title, reason))| {
+            |(
+                (phase, flags, prompt),
+                (sequence, elapsed_ms),
+                progress,
+                (launcher, title, reason),
+            )| {
                 CurtainState {
                     phase: Phase::from_u8(phase),
                     flags,
@@ -35,7 +53,16 @@ fn seeds() -> impl Strategy<Value = Vec<u8>> {
                     elapsed_ms,
                     launcher,
                     title,
-                    reason,
+                    reason: if progress.is_some() {
+                        String::new()
+                    } else {
+                        reason
+                    },
+                    download: progress.map(|(state, (a, b))| Download {
+                        state,
+                        done: a.min(b),
+                        total: a.max(b),
+                    }),
                 }
                 .encode()
                 .unwrap()

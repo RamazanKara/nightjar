@@ -442,6 +442,12 @@ impl LaunchRequest {
                 "&{}=1",
                 rubylight_protocol::launch_curtain::LAUNCH_PARAMETER
             ));
+            if caps.curtain_progress() {
+                q.push_str(&format!(
+                    "&{}=1",
+                    rubylight_protocol::launch_curtain::PROGRESS_PARAMETER
+                ));
+            }
         }
         if self.party_audio && self.role == AppRole::Stream && caps.party_audio_control() {
             q.push_str(&format!(

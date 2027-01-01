@@ -841,6 +841,13 @@ public class NvConnection {
     public NativeSession nativeSessionAction(NativeSession.ActionId action) throws IOException, XmlPullParserException { return NvConnectionActions.nativeSessionAction(this, action); }
     public boolean hasNativeSessionActions() { return hostDetails.caps.has(HostCapabilities.Feature.NATIVE_API); }
     public GameQuitTarget gameQuitTarget() { return context.gameQuitTarget; }
+    /** GameStream has no arrivals and every controller is an Xbox controller. */
+    public boolean playersNeedUnplug() {
+        ComputerDetails details = getHostDetails();
+        return (details == null || !details.caps.has(HostCapabilities.Feature.CONTROLLER_PREPARATION))
+                && com.limelight.nvstream.jni.NightjarInputJni.playersNeedUnplug(context.serverAppVersion);
+    }
+
     public boolean controllersOnly() { return context.controllersOnly; }
     public void closeGame() throws IOException, XmlPullParserException { NvConnectionActions.closeGame(this); }
     public boolean hasNativeHostControl() { return nativeHostControl; }
@@ -956,7 +963,8 @@ public class NvConnection {
     }
 
     public int sendControllerIdentityEvent(byte n, int vid, int pid) {
-        if (vid == 0 && pid == 0) return 0;
+        if (vid == 0 && pid == 0 && (hostDetails == null
+                || !hostDetails.caps.has(HostCapabilities.Feature.CONTROLLER_PREPARATION))) return 0;
         return canSendControllerInput() ? MoonBridge.sendControllerIdentityEvent(n, vid, pid) : MoonBridge.LI_ERR_UNSUPPORTED;
     }
 

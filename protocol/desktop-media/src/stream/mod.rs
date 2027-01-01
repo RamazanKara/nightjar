@@ -633,6 +633,7 @@ pub struct Streaming {
     /// What the sound settled on is in the PC's record, but not on disk yet.
     pub sound_unsaved: bool,
     pub toast: Option<(String, Instant)>,
+    pub toast_is_drop: bool,
     /// The route toward the PC is gone: the lost-network notice stays until one returns.
     pub network_lost: bool,
     /// The network moved under this stream (a roam, or a route its connection cannot follow): a
@@ -1473,6 +1474,7 @@ impl Streaming {
     }
 
     pub fn show_toast(&mut self, text: impl Into<String>) {
+        self.toast_is_drop = false;
         self.toast = Some((text.into(), Instant::now()));
         self.needs_redraw = true;
     }

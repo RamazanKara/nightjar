@@ -1265,6 +1265,7 @@ fn ux_polish_screenshots() {
     f.l.settings.deadzone = 19;
     f.l.settings.stick_outer_deadzone = 9;
     f.pads.pads.push(crate::pads_view::PadEntry {
+        id: 1,
         index: 0,
         key: "studio-pad".into(),
         name: "Xbox".into(),

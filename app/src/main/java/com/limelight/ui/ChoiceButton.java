@@ -12,8 +12,9 @@ import java.util.function.BooleanSupplier;
  * A button that can tell a screen reader whether it is on. A Material button on a background of the app's own says it cannot be
  * checked, and says so after any accessibility delegate had its turn.
  */
-public final class ChoiceButton extends MaterialButton {
+public class ChoiceButton extends MaterialButton {
     private BooleanSupplier on;
+    private boolean textOnly;
 
     public ChoiceButton(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -28,9 +29,18 @@ public final class ChoiceButton extends MaterialButton {
         this.on = on;
     }
 
+    /** A row with no action, such as the controller that is already Player 1. */
+    void announceAsText(boolean textOnly) {
+        this.textOnly = textOnly;
+    }
+
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
+        if (textOnly) {
+            info.setClassName(android.widget.TextView.class.getName());
+            return;
+        }
         if (on == null) return;
         info.setCheckable(true);
         info.setChecked(on.getAsBoolean());

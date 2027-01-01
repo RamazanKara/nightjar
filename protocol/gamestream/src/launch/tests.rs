@@ -270,6 +270,17 @@ fn launch_curtain_is_asked_only_of_a_host_that_offers_it_for_a_picture() {
             .query(&offered, false)
             .replace("&corever=1", "&rlLaunchCurtain=1&corever=1")
     );
+    let newer = ServerInfo::parse(&xml.replace("CurtainVersion>1", "CurtainVersion>2"), 47989)
+        .unwrap()
+        .capabilities;
+    assert_eq!(
+        asked.query(&newer, false),
+        asked.query(&offered, false).replace(
+            "&rlLaunchCurtain=1",
+            "&rlLaunchCurtain=1&rlCurtainProgress=1"
+        )
+    );
+    assert!(!request().query(&newer, false).contains("rlCurtainProgress"));
     // Remote Input and Remote Monitor show no game's start.
     for role in [AppRole::InputOnly, AppRole::RemoteMonitor] {
         let launch = LaunchRequest {
