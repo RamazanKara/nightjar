@@ -3060,6 +3060,7 @@
 ["Full desktop presentation is not available on this host.", "PC này không thể hiển thị toàn bộ màn hình nền."]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "Trước khi chia sẻ toàn bộ màn hình nền, hãy chọn ngắt kết nối hay cấp quyền lại cho người xem."]
 ["Work is ending on the PC. Try again in a moment.", "Máy trạm trên PC đang kết thúc. Hãy thử lại sau giây lát."]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "Windows cần mật khẩu trước. Người ở trước PC phải mở Làm việc trong bảng điều khiển Rubylight và nhập mật khẩu tại đó."]
 ["Work is ending on the PC.", "Máy trạm trên PC đang kết thúc."]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "Vì vậy tốc độ bit ở đây thấp hơn. “{}” trong Cài đặt thay đổi mức này."]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "Đầu ra này chỉ phát stereo, nên âm thanh vòm được trộn xuống còn hai kênh."]

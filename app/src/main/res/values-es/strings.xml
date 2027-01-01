@@ -1163,6 +1163,7 @@
     <string name="ws_refused_viewers_changed">Los espectadores han cambiado antes de que compartieras el escritorio completo.</string>
     <string name="ws_refused_confirm_viewers">Confirma quién puede ver tu escritorio completo antes de compartirlo.</string>
     <string name="ws_refused_ending">Se está cerrando la sesión de Trabajo en el PC.</string>
+    <string name="ws_refused_password_needed">Windows necesita primero su contraseña. Alguien en el PC tiene que abrir Trabajo en la consola de Rubylight e introducirla allí.</string>
     <string name="category_controller_shortcuts">Atajos del mando</string>
     <string name="title_controller_shortcuts_help">Centro de control desde el mando</string>
     <string name="summary_controller_shortcuts_help">De forma predeterminada: pulsa y suelta a la vez Start+Select+LB+RB, o mantén Guide (Home/PS) un segundo. Las filas de abajo lo cambian. En un mando PlayStation, Start es Options y Select es Create (Share en PS4).</string>

@@ -3060,6 +3060,7 @@
 ["Full desktop presentation is not available on this host.", "この PC ではデスクトップ全体を表示できません。"]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "デスクトップ全体を共有する前に、閲覧者を切断するか再度許可するかを選んでください。"]
 ["Work is ending on the PC. Try again in a moment.", "PC でワークステーションを終了しています。少ししてからもう一度お試しください。"]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "先に Windows のパスワードが必要です。PC の前にいる人が Rubylight コンソールで「仕事」を開き、そこで入力してください。"]
 ["Work is ending on the PC.", "PC でワークステーションを終了しています。"]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "そのため、ここではビットレートを低くしています。設定の「{}」で変更できます。"]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "この出力先はステレオのみのため、サラウンド音声は 2 チャンネルにまとめて再生されます。"]

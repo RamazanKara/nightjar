@@ -1161,6 +1161,7 @@
     <string name="ws_refused_viewers_changed">共享整个桌面前，观看者发生了变化。</string>
     <string name="ws_refused_confirm_viewers">分享整个桌面前，请确认谁可以观看。</string>
     <string name="ws_refused_ending">电脑正在退出“工作”登录。</string>
+    <string name="ws_refused_password_needed">Windows 需要先输入密码。需要有人在电脑上打开 Rubylight 控制台中的“工作”，并在那里输入。</string>
     <string name="category_controller_shortcuts">手柄快捷操作</string>
     <string name="title_controller_shortcuts_help">用手柄打开控制中心</string>
     <string name="summary_controller_shortcuts_help">默认方式：同时按下并松开 Start+Select+LB+RB，或按住 Guide（Home/PS）一秒。可用下面的选项更改。在 PlayStation 手柄上，Start 是 Options，Select 是 Create（PS4 上为 Share）。</string>

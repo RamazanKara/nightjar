@@ -1167,6 +1167,7 @@
     <string name="ws_refused_viewers_changed">Склад глядачів змінився до початку показу всього робочого столу.</string>
     <string name="ws_refused_confirm_viewers">Перед показом усього робочого столу підтвердьте, хто може його бачити.</string>
     <string name="ws_refused_ending">На ПК завершується сеанс «Робота».</string>
+    <string name="ws_refused_password_needed">Спочатку Windows потрібен пароль. Хтось за ПК має відкрити «Робота» в консолі Rubylight і ввести його там.</string>
     <string name="category_controller_shortcuts">Комбінації на контролері</string>
     <string name="title_controller_shortcuts_help">Центр керування з контролера</string>
     <string name="summary_controller_shortcuts_help">Типово: натисніть разом і відпустіть Start+Select+LB+RB або утримуйте Guide (Home/PS) одну секунду. Рядки нижче це змінюють. На контролері PlayStation Start — це Options, а Select — Create (на PS4 — Share).</string>

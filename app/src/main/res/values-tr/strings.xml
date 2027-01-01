@@ -1163,6 +1163,7 @@
     <string name="ws_refused_viewers_changed">Masaüstünün tamamı paylaşılmadan önce izleyiciler değişti.</string>
     <string name="ws_refused_confirm_viewers">Masaüstünün tamamını paylaşmadan önce kimlerin görebileceğini onayla.</string>
     <string name="ws_refused_ending">Bilgisayarda İş oturumu kapatılıyor.</string>
+    <string name="ws_refused_password_needed">Önce Windows parolası gerekiyor. Bilgisayarın başındaki birinin Rubylight konsolunda İş’i açıp parolayı orada girmesi gerekir.</string>
     <string name="category_controller_shortcuts">Kumanda kısayolları</string>
     <string name="title_controller_shortcuts_help">Kumandadan Kontrol Merkezi</string>
     <string name="summary_controller_shortcuts_help">Varsayılan olarak: Start+Select+LB+RB düğmelerine birlikte basıp bırakın veya Guide (Home/PS) düğmesini bir saniye basılı tutun. Aşağıdaki satırlar bunu değiştirir. PlayStation kumandasında Start, Options; Select ise Create’tir (PS4’te Share).</string>

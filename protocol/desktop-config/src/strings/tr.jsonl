@@ -3060,6 +3060,7 @@
 ["Full desktop presentation is not available on this host.", "Bu bilgisayar tam masaüstünü gösteremiyor."]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "Tam masaüstünü paylaşmadan önce izleyicilerin bağlantısının kesileceğini mi yoksa yeniden izin verileceğini mi seçin."]
 ["Work is ending on the PC. Try again in a moment.", "İş istasyonu bilgisayarda sonlandırılıyor. Birazdan tekrar deneyin."]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "Önce Windows parolası gerekiyor. Bilgisayarın başındaki birinin Rubylight konsolunda İş’i açıp parolayı orada girmesi gerekir."]
 ["Work is ending on the PC.", "İş istasyonu bilgisayarda sonlandırılıyor."]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "Bu yüzden bit hızı burada daha düşük. Ayarlar’daki “{}” bunu değiştirir."]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "Bu çıkış yalnızca stereo çalıyor; bu yüzden çevresel ses iki kanala indiriliyor."]

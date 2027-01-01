@@ -3060,6 +3060,7 @@
 ["Full desktop presentation is not available on this host.", "Цей ПК не може показувати весь робочий стіл."]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "Перш ніж показувати весь робочий стіл, виберіть: відключити глядачів чи дозволити їм доступ знову."]
 ["Work is ending on the PC. Try again in a moment.", "Робоча станція на ПК завершує роботу. Спробуйте ще раз трохи згодом."]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "Спочатку Windows потрібен пароль. Хтось за ПК має відкрити «Робота» в консолі Rubylight і ввести його там."]
 ["Work is ending on the PC.", "Робоча станція на ПК завершує роботу."]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "Тому бітрейт тут нижчий. Змінити його можна в налаштуваннях: «{}»."]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "Цей вихід відтворює лише стерео, тому об’ємний звук зводиться у два канали."]

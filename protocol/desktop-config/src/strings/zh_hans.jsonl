@@ -3060,6 +3060,7 @@
 ["Full desktop presentation is not available on this host.", "这台电脑无法显示完整桌面。"]
 ["Confirm whether to disconnect or reauthorize active viewers before sharing the full desktop.", "共享完整桌面前，请选择断开观看者或重新授权。"]
 ["Work is ending on the PC. Try again in a moment.", "电脑上的工作站正在结束。请稍后重试。"]
+["Windows needs its password first. Somebody at the PC has to open Work in the Rubylight console and enter it there.", "Windows 需要先输入密码。需要有人在电脑上打开 Rubylight 控制台中的“工作”，并在那里输入。"]
 ["Work is ending on the PC.", "电脑上的工作站正在结束。"]
 ["So the bitrate is lower here. “{}” in Settings changes it.", "因此这里的码率较低。可在设置的“{}”中更改。"]
 ["This output plays stereo only, so surround sound is mixed down to two channels.", "此输出仅支持立体声，因此环绕声会混合为两个声道播放。"]
