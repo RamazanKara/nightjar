@@ -168,6 +168,11 @@ public class KishiFrameHapticsTest {
             }
 
             @Override
+            public short companionWaveformSlot(WaveformHapticsSink sink) {
+                return (short) (sink == streamSink ? 0 : -1);
+            }
+
+            @Override
             public void registerCompanionRumbleSink(short controllerNumber, UsbRumbleSink sink) {
                 rumbleSink = sink;
             }
