@@ -85,7 +85,7 @@ impl ServerCertVerifier for PinnedCertificate {
 }
 
 /// TLS that presents the client certificate and trusts only `server_certificate`.
-pub(crate) fn tls_config(
+pub fn tls_config(
     server_certificate: &[u8],
     client_certificate: &[u8],
     client_key_pkcs8: &[u8],

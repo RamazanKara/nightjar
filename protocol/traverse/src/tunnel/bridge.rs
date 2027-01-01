@@ -449,6 +449,7 @@ pub(super) fn register_source(source: SocketAddr, device: &str) -> io::Result<pe
 /// before it connects, so the host's server finds the registration from its first byte. A source
 /// that can't be bound exactly (unspecified, or another family) is refused: the host would see a
 /// peer address nobody registered, and might trust it.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn connect_from(
     source: IpAddr,
     to: SocketAddr,
@@ -470,6 +471,18 @@ pub(super) fn connect_from(
     let mark = register_source(bound, device)?;
     socket.connect_timeout(&SockAddr::from(to), Duration::from_secs(3))?;
     Ok((socket.into(), mark))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn connect_from(
+    _source: IpAddr,
+    _to: SocketAddr,
+    _device: &str,
+) -> io::Result<(TcpStream, peers::Mark)> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    ))
 }
 
 /// A loopback address of its own for each name: 127.`base`.x.y from a hash of `name`. Every

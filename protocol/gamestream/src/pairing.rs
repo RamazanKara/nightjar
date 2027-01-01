@@ -14,7 +14,8 @@ fn paired(reply: &str) -> Result<(xml::Element, bool), Error> {
     Ok((root, paired))
 }
 
-pub(crate) fn pair(
+#[doc(hidden)]
+pub fn pair(
     transport: &mut impl PairingTransport,
     identity: &ClientIdentity,
     pin: &str,

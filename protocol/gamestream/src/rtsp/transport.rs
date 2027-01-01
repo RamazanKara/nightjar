@@ -4,6 +4,7 @@ use super::RtspError;
 use crate::priority::{self, Qos};
 use ring::aead;
 use rubylight_traverse::tunnel::{self, local_end};
+#[cfg(not(target_arch = "wasm32"))]
 use socket2::{Domain, Protocol, Socket, Type};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -175,6 +176,7 @@ fn is_connect_pending(error: &io::Error) -> bool {
     false
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn poll_writable(socket: &Socket, timeout: Duration) -> io::Result<bool> {
     let millis = i32::try_from(timeout.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX);
     #[cfg(windows)]
@@ -226,6 +228,7 @@ fn poll_writable(socket: &Socket, timeout: Duration) -> io::Result<bool> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn start_connect(address: SocketAddr) -> io::Result<(Socket, bool)> {
     let address = local_end(address, tunnel::Protocol::Tcp);
     let socket = Socket::new(
@@ -244,6 +247,7 @@ fn start_connect(address: SocketAddr) -> io::Result<(Socket, bool)> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn connect_interruptible(
     address: SocketAddr,
     timeout: Duration,
@@ -277,6 +281,18 @@ fn connect_interruptible(
     }
     socket.set_nonblocking(false)?;
     Ok(socket.into())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn connect_interruptible(
+    _address: SocketAddr,
+    _timeout: Duration,
+    _interrupted: &AtomicBool,
+) -> Result<TcpStream, RtspError> {
+    Err(RtspError::Io(io::Error::new(
+        ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    )))
 }
 
 /// [`transact`] for `requests` at the same time, with their answers in the same order. The first
@@ -334,6 +350,7 @@ pub fn transact(
 /// No request bytes are sent until the preceding answers have been accepted.
 pub(crate) struct Connections {
     address: SocketAddr,
+    #[cfg(not(target_arch = "wasm32"))]
     next: Option<(Instant, Socket)>,
 }
 
@@ -341,10 +358,12 @@ impl Connections {
     pub(crate) fn new(address: SocketAddr) -> Self {
         Self {
             address,
+            #[cfg(not(target_arch = "wasm32"))]
             next: None,
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn ready(&mut self) -> Option<TcpStream> {
         let (began, socket) = self.next.take()?;
         // Never wait on a speculative connection or use one near the host's read timeout.
@@ -363,6 +382,11 @@ impl Connections {
         Some(stream)
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn ready(&mut self) -> Option<TcpStream> {
+        None
+    }
+
     pub(crate) fn round(
         &mut self,
         requests: &[Vec<u8>],
@@ -379,11 +403,14 @@ impl Connections {
             Some(socket) => socket,
             None => connect(self.address, interrupted)?,
         };
+        #[cfg(not(target_arch = "wasm32"))]
         if prepare_next {
             self.next = start_connect(self.address)
                 .ok()
                 .map(|(s, _)| (Instant::now(), s));
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = prepare_next;
         exchange(socket, request, interrupted, network_priority, warn).map(|answer| vec![answer])
     }
 }

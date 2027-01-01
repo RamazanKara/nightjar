@@ -6,6 +6,8 @@ mod tls;
 mod transfer;
 
 pub(crate) use kept::{After, Kept, idle_time, learn};
+#[doc(hidden)]
+pub use tls::tls_config as pinned_tls_config;
 pub(crate) use tls::{io_tls_error, tls_config, tls_config_observe_server_cert, tls_error};
 use transfer::{CONTINUE_WAIT, ContinueBy, continue_elapsed};
 #[cfg(test)]
@@ -18,6 +20,7 @@ use rubylight_traverse::overlay::{self, Destination};
 use rubylight_traverse::tunnel::{Protocol, local_end};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
+#[cfg(not(target_arch = "wasm32"))]
 use socket2::{SockRef, TcpKeepalive};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv6Addr, Shutdown, SocketAddr, SocketAddrV6, TcpStream, ToSocketAddrs};
@@ -984,6 +987,7 @@ fn connect_in_turn(
 
 /// Non-blocking TCP connect that checks `cancels` every ~15 ms so cancelling a poll or request
 /// never blocks for the full connect timeout on a silent/blackholed address.
+#[cfg(not(target_arch = "wasm32"))]
 fn connect_timeout_cancellable(
     address: &SocketAddr,
     timeout: Duration,
@@ -1039,12 +1043,14 @@ fn connect_timeout_cancellable(
     Ok(socket.into())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 enum ConnectPoll {
     Pending,
     Ready,
     Failed,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn is_connect_in_progress(err: &std::io::Error) -> bool {
     if err.kind() == ErrorKind::WouldBlock {
         return true;
@@ -1131,13 +1137,25 @@ fn poll_connect_ready(socket: &socket2::Socket, timeout: Duration) -> std::io::R
 }
 
 // Other platforms without WinSock select or POSIX poll fall back to sleeping before retry.
-#[cfg(not(any(windows, unix)))]
+#[cfg(not(any(windows, unix, target_arch = "wasm32")))]
 fn poll_connect_ready(
     _socket: &socket2::Socket,
     timeout: Duration,
 ) -> std::io::Result<ConnectPoll> {
     std::thread::sleep(timeout);
     Ok(ConnectPoll::Ready)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn connect_timeout_cancellable(
+    _address: &SocketAddr,
+    _timeout: Duration,
+    _cancels: &[&Cancel],
+) -> std::io::Result<TcpStream> {
+    Err(std::io::Error::new(
+        ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    ))
 }
 
 /// Server name for rustls: uses `host.name` when it is a valid DNS name or IP literal, and
@@ -1369,10 +1387,15 @@ fn connect_each_with<S>(
 /// long the host itself takes. One that slept, crashed or lost its network never closes the
 /// connection, and the read would wait for ever: it now fails after about two minutes.
 fn notice_a_vanished_host(tcp: &TcpStream) {
-    let keepalive = TcpKeepalive::new()
-        .with_time(Duration::from_secs(30))
-        .with_interval(Duration::from_secs(10));
-    let _ = SockRef::from(tcp).set_tcp_keepalive(&keepalive);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let keepalive = TcpKeepalive::new()
+            .with_time(Duration::from_secs(30))
+            .with_interval(Duration::from_secs(10));
+        let _ = SockRef::from(tcp).set_tcp_keepalive(&keepalive);
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = tcp;
 }
 
 /// Sets the timeouts, completes any TLS handshake, writes `head` and arms `continue_by`.

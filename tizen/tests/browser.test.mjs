@@ -245,6 +245,95 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
     assert.equal(msg.type, 'auth-required');
     assert.equal(msg.nonce, 'test-nonce');
     assert.equal(mock.seen.protocols[0], null);
+
+    // Also run the real compiled nightjar_tizen_wasm.wasm inside headless Chromium
+    // with stubbed Samsung `window.tizentvwasm` EMSS objects and verify RTP+FEC playback.
+    const wasmPath = join(
+      HERE,
+      'wasm',
+      'target',
+      'wasm32-wasip1',
+      'release',
+      'nightjar_tizen_wasm.wasm',
+    );
+    const fixturePath = join(HERE, 'tests', 'fixtures', 'video_streams.json');
+    if (existsSync(wasmPath) && existsSync(fixturePath)) {
+      const wasmB64 = readFileSync(wasmPath).toString('base64');
+      const runtimeSrc = readFileSync(join(HERE, 'app', 'tizen-wasm-runtime.js'), 'utf8');
+      const fixtures = JSON.parse(readFileSync(fixturePath, 'utf8'));
+      const stream = fixtures.h264_1080p60;
+
+      const wasmResult = await cdp.eval(`(async () => {
+        ${runtimeSrc}
+        const recorded = { sources: [], packets: [] };
+        let nextTrackId = 1;
+        const tracks = new Map();
+        window.tizentvwasm = {
+          availableApis: [
+            { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
+            { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] }
+          ],
+          ElementaryMediaStreamSource: class {
+            constructor(latency, rendering) {
+              this.latency = latency;
+              this.rendering = rendering;
+              this.tracks = [];
+              this.closed = false;
+              recorded.sources.push(this);
+            }
+            addVideoTrack(cfg) {
+              const t = { trackId: nextTrackId++, cfg, sessionId: 1, isOpen: false };
+              this.tracks.push(t);
+              tracks.set(t.trackId, t);
+              return t;
+            }
+            open() { this.tracks.forEach(t => t.isOpen = true); return Promise.resolve(); }
+            close() { this.closed = true; this.tracks.forEach(t => t.isOpen = false); return Promise.resolve(); }
+            destroy() {}
+          },
+          SideThreadElementaryMediaTrack: {
+            appendPacketSync(trackId, pkt, data) {
+              recorded.packets.push({ trackId, pts: pkt.pts, isKeyFrame: pkt.isKeyFrame, len: data.length, head: Array.from(data.slice(0, 6)) });
+            }
+          }
+        };
+        const raw = atob(${JSON.stringify(wasmB64)});
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const mod = await globalThis.NightjarTizenWasm.instantiate(bytes, { tizentvwasm: window.tizentvwasm, isWorker: true });
+        mod.openVideo({ videoFormat: ${stream.videoFormat}, width: ${stream.width}, height: ${stream.height}, fps: ${stream.fps}, packetSize: ${stream.packetSize}, latencyMode: 2 });
+        const datagrams = ${JSON.stringify(stream.datagrams)};
+        for (const [nowUs, hex] of datagrams) {
+          const buf = new Uint8Array(hex.length / 2);
+          for (let i = 0; i < buf.length; i++) buf[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+          mod.pushVideoDatagram(buf, nowUs);
+        }
+        const stats = mod.videoStats();
+        mod.closeVideo();
+        return {
+          info: mod.engineInfo(),
+          stats,
+          sourceLatency: recorded.sources[0].latency,
+          sourceRendering: recorded.sources[0].rendering,
+          sourceClosed: recorded.sources[0].closed,
+          videoMime: recorded.sources[0].tracks[0].cfg.mimeType,
+          packets: recorded.packets,
+        };
+      })()`);
+
+      assert.equal(wasmResult.info.crate, 'nightjar-tizen-wasm');
+      assert.equal(wasmResult.sourceLatency, 'latency-mode-ultra-low');
+      assert.equal(wasmResult.sourceRendering, 'rendering-mode-media-element');
+      assert.equal(wasmResult.sourceClosed, true);
+      assert.equal(wasmResult.videoMime, stream.expectedMime);
+      assert.equal(wasmResult.stats.frames_submitted, stream.expectedFrames.length);
+      assert.equal(wasmResult.stats.fec_recovered_packets, stream.expectedFecRecovered);
+      assert.equal(wasmResult.packets.length, stream.expectedFrames.length);
+      assert.equal(wasmResult.packets[0].isKeyFrame, true);
+      assert.equal(wasmResult.packets[1].isKeyFrame, false);
+      assert.equal(wasmResult.packets[2].isKeyFrame, false);
+      assert.deepEqual(wasmResult.packets[0].head, [0, 0, 0, 1, 0x67, 0x64]);
+    }
   } finally {
     ws?.close();
     proc?.kill('SIGTERM');

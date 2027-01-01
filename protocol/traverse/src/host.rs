@@ -20,8 +20,9 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
-    time::Duration,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
 
 // A single-address listener cannot be reached from 127.78/16 on Windows.
 // Reserve a source port for Go's explicit bind and hand the permanent WAN
@@ -55,6 +56,7 @@ pub(crate) fn reserved(source: SocketAddr) -> bool {
 // Called by tsnet/pairing.go. Port zero begins a reservation. Completing
 // a failed dial cancels it immediately. A successful dial waits for accept.
 #[doc(hidden)]
+#[cfg(not(target_arch = "wasm32"))]
 pub extern "C" fn pairing_source(bind: u32, alias: u32, port: u16) -> u16 {
     use socket2::{Domain, Socket, Type};
     use std::net::Ipv4Addr;

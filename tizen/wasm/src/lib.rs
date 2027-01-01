@@ -1,0 +1,10 @@
+//! Nightjar for Samsung Tizen TVs: compiles Nightjar's own Rust streaming engine
+//! (`nightjar-core`, `nightjar-engine`, `nightjar-gamestream`, `nightjar-policy`,
+//! `rubylight-wire`, `rubylight-protocol`) to WebAssembly (`wasm32-wasip1`) with
+//! Samsung TV sockets, clock, worker threading and `ElementaryMediaStreamSource`
+//! hardware decoding behind small platform traits.
+
+pub mod emss;
+pub mod platform;
+pub mod video_pipeline;
+pub mod wasm_api;

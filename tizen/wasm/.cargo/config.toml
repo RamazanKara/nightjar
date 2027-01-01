@@ -1,0 +1,4 @@
+# Target pure WebAssembly 1.0 MVP for wasm32-wasip1 so one `.wasm` binary runs
+# across Samsung Tizen 5.5 (2020, Chromium M69) through Tizen 10.0 (2026, M130).
+[target.wasm32-wasip1]
+rustflags = ["-C", "target-cpu=mvp"]

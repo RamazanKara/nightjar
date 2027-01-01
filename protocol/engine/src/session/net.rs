@@ -24,6 +24,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_arch = "wasm32"))]
 use socket2::{Domain, Protocol, Socket, Type};
 
 pub use batch::{BatchReceiver, RECEIVE_BATCH};
@@ -389,6 +390,7 @@ impl ReceiveBuffer {
 
 /// The usable size of `socket`'s receive buffer. Linux reports twice the size asked for (the
 /// kernel doubles it for its bookkeeping, socket(7)), so it is halved there.
+#[cfg(not(target_arch = "wasm32"))]
 fn granted_receive_buffer(socket: &Socket) -> io::Result<usize> {
     let size = socket.recv_buffer_size()?;
     Ok(if cfg!(any(target_os = "linux", target_os = "android")) {
@@ -423,6 +425,7 @@ pub fn bind_udp(
 
 static TOS_REFUSED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(not(target_arch = "wasm32"))]
 fn set_recv_buffer_stepped(socket: &Socket, buffer_size: usize) {
     let _ = set_recv_buffer_with(buffer_size, |size| {
         socket.set_recv_buffer_size(size).is_ok()
@@ -468,6 +471,7 @@ fn set_recv_buffer_with(buffer_size: usize, mut try_set: impl FnMut(usize) -> bo
 /// Probes the OS-granted UDP receive buffer for `local`'s address family without binding a port,
 /// so the client can announce `x-rl-video[0].recvBufKiB` in RTSP ANNOUNCE before binding the
 /// media socket. Returns `None` if `buffer_size` is 0 or the socket/option query fails.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn probe_udp_recv_buffer(local: SocketAddr, buffer_size: usize) -> Option<ReceiveBuffer> {
     if buffer_size == 0 {
         return None;
@@ -488,6 +492,7 @@ pub fn probe_udp_recv_buffer(local: SocketAddr, buffer_size: usize) -> Option<Re
 
 /// [`bind_udp`], returning the receive buffer the OS granted instead of warning about it (None
 /// with `buffer_size` 0, or when it cannot be read back, which `warn` hears).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn bind_udp_sized(
     local: SocketAddr,
     buffer_size: usize,
@@ -531,6 +536,26 @@ pub fn bind_udp_sized(
     let socket: UdpSocket = socket.into();
     socket.set_read_timeout(Some(UDP_RECV_POLL_TIMEOUT))?;
     Ok((socket, buffer))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn probe_udp_recv_buffer(_local: SocketAddr, _buffer_size: usize) -> Option<ReceiveBuffer> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn bind_udp_sized(
+    _local: SocketAddr,
+    _buffer_size: usize,
+    _qos: Qos,
+    _location: StreamLocation,
+    _network_priority: bool,
+    _warn: impl Fn(&str),
+) -> io::Result<(UdpSocket, Option<ReceiveBuffer>)> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "OS sockets are unavailable on wasm32",
+    ))
 }
 
 /// What a failed receive means.
@@ -755,6 +780,7 @@ impl NextSocket {
     }
 }
 
+#[cfg(any(unix, windows))]
 fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Result<(bool, bool)> {
     let ms = i32::try_from(timeout.as_micros().div_ceil(1000)).unwrap_or(i32::MAX);
     // POSIX poll is shared by Linux, Android, macOS and iOS.
@@ -792,6 +818,18 @@ fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Re
         }
     }
     Ok((fds[0].revents != 0, fds[1].revents != 0))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn wait_media(
+    _socket: &UdpSocket,
+    _wake: &UdpSocket,
+    _timeout: Duration,
+) -> io::Result<(bool, bool)> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "OS socket poll is unavailable on this target",
+    ))
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]

@@ -100,6 +100,8 @@ pub use session_guests::{
     GuestRequest, GuestsAnswer, INVITED_JOINS_ONLY, InviteCreate, InviteCreated, SessionGuest,
     SessionGuests, guest_ended, guest_notice,
 };
+#[doc(hidden)]
+pub use transport::pinned_tls_config;
 pub use transport::{HostClientCanceller, set_app_version};
 pub use usb::{
     TOKEN_HEADER as USB_TOKEN_HEADER, TUNNEL_PATH as USB_TUNNEL_PATH, UPGRADE as USB_UPGRADE,

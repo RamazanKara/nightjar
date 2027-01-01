@@ -1,0 +1,596 @@
+// Thin JavaScript runtime bridging Nightjar's `nightjar_tizen_wasm.wasm` module
+// (`wasm32-wasip1`) to Samsung Tizen TV's `tizentvwasm` WebAssembly extensions
+// (`ElementaryMediaStreamSource`, `SideThreadElementaryMediaTrack`, `SocketsManager`).
+//
+// Classic script so it runs identically inside a Tizen `.wgt` over `file://`,
+// inside a dedicated Web Worker, in headless Chromium, and in Node.js.
+(function (root) {
+  'use strict';
+
+  var LATENCY_MODES = ['latency-mode-normal', 'latency-mode-low', 'latency-mode-ultra-low'];
+  var LEGACY_LATENCY_MODES = ['normal', 'low-latency', 'low-latency'];
+  var CHANNEL_LAYOUTS = {
+    2: 'ChannelLayoutStereo',
+    6: 'ChannelLayout5_1',
+    8: 'ChannelLayout7_1',
+  };
+
+  function getAvailableApis(tw) {
+    if (!tw) return [];
+    if (Array.isArray(tw.availableApis)) {
+      return tw.availableApis.map(function (info) {
+        if (Array.isArray(info.features)) return info;
+        var features = info.name === 'ElementaryMediaStreamSource' ? ['base-emss'] : [];
+        if (info.name === 'ElementaryMediaStreamSource' && Array.isArray(info.apiLevels)) {
+          if (info.apiLevels.indexOf(2) !== -1) features.push('video-texture');
+          if (info.apiLevels.indexOf(3) !== -1) features.push('software-decoding');
+        }
+        return Object.assign({}, info, { features: features });
+      });
+    }
+    var legacy = [{ name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] }];
+    if (tw.ElementaryMediaStreamSource) {
+      var hasSessionId = Boolean(
+        tw.ElementaryMediaTrack &&
+          tw.ElementaryMediaTrack.prototype &&
+          Object.prototype.hasOwnProperty.call(tw.ElementaryMediaTrack.prototype, 'sessionId'),
+      );
+      legacy.push({
+        name: 'ElementaryMediaStreamSource',
+        version: hasSessionId ? '0.9' : '0.1',
+        apiLevels: [hasSessionId ? 1 : 0],
+        features: [hasSessionId ? 'base-emss' : 'legacy-emss'],
+      });
+    }
+    return legacy;
+  }
+
+  function createEmssSource(tw, latencyIndex) {
+    var apis = getAvailableApis(tw);
+    var emssInfo = apis.find(function (a) {
+      return a && a.name === 'ElementaryMediaStreamSource';
+    });
+    if (!emssInfo || !tw.ElementaryMediaStreamSource) {
+      return null;
+    }
+    var features = Array.isArray(emssInfo.features) ? emssInfo.features : [];
+    var mode = latencyIndex;
+    if (mode === 2 && features.indexOf('ultra-low-latency') === -1) {
+      mode = 1;
+    }
+    if (features.indexOf('construct-with-modes') !== -1) {
+      return new tw.ElementaryMediaStreamSource(
+        LATENCY_MODES[mode] || 'latency-mode-low',
+        'rendering-mode-media-element',
+      );
+    }
+    return new tw.ElementaryMediaStreamSource(LEGACY_LATENCY_MODES[mode] || 'low-latency');
+  }
+
+  function mapSocketError(tw, sockFd) {
+    try {
+      var mgr = tw && tw.SocketsManager;
+      var codes = (tw && tw.ErrorCodes) || {};
+      var code = mgr ? (sockFd == null ? mgr.getErrorCode() : mgr.getErrorCode(sockFd)) : 0;
+      if (code === codes.EAGAIN || code === codes.EWOULDBLOCK) return -11;
+      if (code === codes.ETIMEDOUT) return -110;
+      if (code === codes.ECONNREFUSED) return -111;
+      if (code === codes.ECONNRESET) return -104;
+      if (code === codes.EPIPE) return -32;
+      if (code === codes.EBADF) return -9;
+      return code ? -Math.abs(code) : -22;
+    } catch (_err) {
+      return -9;
+    }
+  }
+
+  function makeWasiImports(getMemory, options) {
+    var decoder = new TextDecoder('utf-8');
+    var onLog = (options && options.onLog) || function () {};
+    var cryptoObj = (options && options.crypto) || root.crypto;
+    var perf = (options && options.performance) || root.performance;
+
+    function view() {
+      return new DataView(getMemory().buffer);
+    }
+    function bytes() {
+      return new Uint8Array(getMemory().buffer);
+    }
+
+    return {
+      args_sizes_get: function (argcPtr, argvBufSizePtr) {
+        var v = view();
+        v.setUint32(argcPtr, 0, true);
+        v.setUint32(argvBufSizePtr, 0, true);
+        return 0;
+      },
+      args_get: function () {
+        return 0;
+      },
+      environ_sizes_get: function (countPtr, bufSizePtr) {
+        var v = view();
+        v.setUint32(countPtr, 0, true);
+        v.setUint32(bufSizePtr, 0, true);
+        return 0;
+      },
+      environ_get: function () {
+        return 0;
+      },
+      clock_time_get: function (clockId, _precision, outPtr) {
+        var ns;
+        if (clockId === 0) {
+          ns = BigInt(Date.now()) * 1000000n;
+        } else {
+          var ms = perf && typeof perf.now === 'function' ? perf.now() : Date.now();
+          ns = BigInt(Math.round(ms * 1000)) * 1000n;
+        }
+        view().setBigUint64(outPtr, ns, true);
+        return 0;
+      },
+      clock_res_get: function (_clockId, outPtr) {
+        view().setBigUint64(outPtr, 1000n, true);
+        return 0;
+      },
+      random_get: function (bufPtr, bufLen) {
+        var mem = bytes();
+        var tmp = new Uint8Array(bufLen);
+        if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+          for (var off = 0; off < bufLen; off += 65536) {
+            cryptoObj.getRandomValues(tmp.subarray(off, Math.min(bufLen, off + 65536)));
+          }
+        } else {
+          for (var i = 0; i < bufLen; i++) tmp[i] = Math.floor(Math.random() * 256);
+        }
+        mem.set(tmp, bufPtr);
+        return 0;
+      },
+      fd_write: function (fd, iovsPtr, iovsLen, nwrittenPtr) {
+        var v = view();
+        var mem = bytes();
+        var total = 0;
+        var text = '';
+        for (var i = 0; i < iovsLen; i++) {
+          var ptr = v.getUint32(iovsPtr + i * 8, true);
+          var len = v.getUint32(iovsPtr + i * 8 + 4, true);
+          total += len;
+          if (fd === 1 || fd === 2) {
+            text += decoder.decode(mem.subarray(ptr, ptr + len));
+          }
+        }
+        if (text) onLog(fd === 2 ? 'stderr' : 'stdout', text);
+        v.setUint32(nwrittenPtr, total, true);
+        return 0;
+      },
+      fd_close: function () {
+        return 0;
+      },
+      fd_seek: function () {
+        return 70;
+      },
+      fd_read: function () {
+        return 8;
+      },
+      fd_fdstat_get: function (_fd, statPtr) {
+        var mem = bytes();
+        mem.fill(0, statPtr, statPtr + 24);
+        return 0;
+      },
+      fd_prestat_get: function () {
+        return 8;
+      },
+      fd_prestat_dir_name: function () {
+        return 8;
+      },
+      poll_oneoff: function () {
+        return 0;
+      },
+      sched_yield: function () {
+        return 0;
+      },
+      proc_exit: function (code) {
+        throw new Error('WASM proc_exit(' + code + ')');
+      },
+    };
+  }
+
+  function makeTizenImports(getMemory, options) {
+    var decoder = new TextDecoder('utf-8');
+    var tw = (options && options.tizentvwasm) || root.tizentvwasm;
+    var urlApi = (options && options.URL) || root.URL;
+    var videoEl = (options && options.videoElement) || null;
+    var perf = (options && options.performance) || root.performance;
+    var isWorker = Boolean(options && options.isWorker);
+    var onEvent = (options && options.onEvent) || function () {};
+
+    var activeSource = null;
+    var activeObjectUrl = null;
+    var activeTracks = new Map();
+    var sockets = new Map();
+    var nextSockId = 1;
+
+    function memU8() {
+      return new Uint8Array(getMemory().buffer);
+    }
+
+    function readStr(ptr, len) {
+      return decoder.decode(memU8().subarray(ptr, ptr + len));
+    }
+
+    function readNetAddress(family, addrPtr, addrLen, port) {
+      var addrCopy = new Uint8Array(memU8().slice(addrPtr, addrPtr + addrLen));
+      var familyName = family === 6 ? 'af_inet6' : 'af_inet';
+      return new tw.NetAddress(familyName, addrCopy, port);
+    }
+
+    return {
+      clock_monotonic_us: function () {
+        var ms = perf && typeof perf.now === 'function' ? perf.now() : Date.now();
+        return BigInt(Math.round(ms * 1000));
+      },
+      clock_unix_secs: function () {
+        return BigInt(Math.floor(Date.now() / 1000));
+      },
+      thread_is_worker: function () {
+        return isWorker ? 1 : 0;
+      },
+      thread_post_event: function (kindPtr, kindLen, payloadPtr, payloadLen) {
+        onEvent(readStr(kindPtr, kindLen), readStr(payloadPtr, payloadLen));
+      },
+
+      sock_create: function (family, kind, nonblocking) {
+        if (!tw || !tw.SocketsManager) return -38;
+        try {
+          var fam = family === 6 ? 'af_inet6' : 'af_inet';
+          var typ = kind === 2 ? 'sock_dgram' : 'sock_stream';
+          var flags = 0;
+          if (nonblocking && tw.SockFlags && tw.SockFlags.SOCK_NONBLOCK) {
+            flags |= tw.SockFlags.SOCK_NONBLOCK;
+          }
+          var sockFd = tw.SocketsManager.create(fam, typ, flags);
+          var id = nextSockId++;
+          sockets.set(id, sockFd);
+          return id;
+        } catch (_err) {
+          return mapSocketError(tw, null);
+        }
+      },
+      sock_connect: function (handle, family, addrPtr, addrLen, port) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          tw.SocketsManager.connect(sockFd, readNetAddress(family, addrPtr, addrLen, port));
+          return 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_bind: function (handle, family, addrPtr, addrLen, port) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          tw.SocketsManager.bind(sockFd, readNetAddress(family, addrPtr, addrLen, port));
+          return 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_send: function (handle, ptr, len) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var copy = new Uint8Array(memU8().slice(ptr, ptr + len));
+          return tw.SocketsManager.send(sockFd, copy, 0);
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_send_to: function (handle, ptr, len, family, addrPtr, addrLen, port) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var copy = new Uint8Array(memU8().slice(ptr, ptr + len));
+          return tw.SocketsManager.sendTo(
+            sockFd,
+            copy,
+            0,
+            readNetAddress(family, addrPtr, addrLen, port),
+          );
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_recv: function (handle, ptr, len) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var tmp = new Uint8Array(len);
+          var n = tw.SocketsManager.recv(sockFd, tmp, 0);
+          if (n > 0) memU8().set(tmp.subarray(0, n), ptr);
+          return n;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_recv_from: function (handle, ptr, len, peerOutPtr) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var tmp = new Uint8Array(len);
+          var res = tw.SocketsManager.recvFrom(sockFd, tmp, 0);
+          var n = res && typeof res.bytesRead === 'number' ? res.bytesRead : 0;
+          if (n > 0) memU8().set(tmp.subarray(0, n), ptr);
+          if (res && res.peerAddress && peerOutPtr) {
+            var out = memU8();
+            var isV6 = res.peerAddress.family === 'af_inet6';
+            out[peerOutPtr] = isV6 ? 6 : 4;
+            out[peerOutPtr + 1] = (res.peerAddress.port >> 8) & 0xff;
+            out[peerOutPtr + 2] = res.peerAddress.port & 0xff;
+            out.set(res.peerAddress.bytes.subarray(0, isV6 ? 16 : 4), peerOutPtr + 3);
+          }
+          return n;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_poll_readable: function (handle, timeoutMs) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var pollFlags = tw.PollFlags || { POLLIN: 1 };
+          var pfd = new tw.PollFd(sockFd, pollFlags.POLLIN);
+          var rc = tw.SocketsManager.poll([pfd], timeoutMs);
+          if (rc <= 0) return 0;
+          return pfd.revents & pollFlags.POLLIN ? 1 : 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_set_recv_buffer: function (handle, byteCount) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          tw.SocketsManager.setSockOpt(sockFd, 'sol_socket', 'so_rcvbuf', byteCount);
+          return 0;
+        } catch (_err) {
+          return 0;
+        }
+      },
+      sock_close: function (handle) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return 0;
+        sockets.delete(handle);
+        try {
+          tw.SocketsManager.close(sockFd);
+          return 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+
+      emss_open_video: function (
+        mimePtr,
+        mimeLen,
+        width,
+        height,
+        fpsNum,
+        fpsDen,
+        latencyMode,
+        audioChannels,
+        audioSampleRate,
+      ) {
+        if (!tw || !tw.ElementaryMediaStreamSource) return -1;
+        try {
+          if (activeSource) {
+            try {
+              activeSource.close();
+              if (typeof activeSource.destroy === 'function') activeSource.destroy();
+            } catch (_ignore) {}
+            activeSource = null;
+          }
+          activeTracks.clear();
+
+          var source = createEmssSource(tw, latencyMode);
+          if (!source) return -1;
+
+          if (videoEl && urlApi && typeof urlApi.createObjectURL === 'function') {
+            if (activeObjectUrl && typeof urlApi.revokeObjectURL === 'function') {
+              urlApi.revokeObjectURL(activeObjectUrl);
+            }
+            activeObjectUrl = urlApi.createObjectURL(source);
+            videoEl.src = activeObjectUrl;
+          }
+
+          if (audioChannels > 0 && CHANNEL_LAYOUTS[audioChannels]) {
+            source.addAudioTrack({
+              mimeType: 'audio/webm; codecs="pcm"',
+              extradata: new Uint8Array(0),
+              decodingMode: 'hardware',
+              sampleFormat: 'SampleFormatS16',
+              channelLayout: CHANNEL_LAYOUTS[audioChannels],
+              samplesPerSecond: audioSampleRate || 48000,
+            });
+          }
+
+          var mimeType = readStr(mimePtr, mimeLen);
+          var track = source.addVideoTrack({
+            mimeType: mimeType,
+            extradata: new Uint8Array(0),
+            decodingMode: 'hardware',
+            width: width,
+            height: height,
+            framerateNum: fpsNum,
+            framerateDen: fpsDen,
+          });
+          if (!track || typeof track.trackId !== 'number') {
+            return -2;
+          }
+
+          source.open();
+          if (videoEl && typeof videoEl.play === 'function') {
+            var playRes = videoEl.play();
+            if (playRes && typeof playRes.catch === 'function') playRes.catch(function () {});
+          }
+
+          activeSource = source;
+          activeTracks.set(track.trackId, track);
+          return track.trackId;
+        } catch (_err) {
+          return -2;
+        }
+      },
+
+      emss_append_video_packet: function (
+        trackHandle,
+        ptsSec,
+        dtsSec,
+        durationSec,
+        isKeyframe,
+        width,
+        height,
+        fpsNum,
+        fpsDen,
+        sessionId,
+        dataPtr,
+        dataLen,
+      ) {
+        if (!tw || !tw.SideThreadElementaryMediaTrack) return -1;
+        try {
+          // Copy into an unshared Uint8Array: Samsung's EMSS rejects SharedArrayBuffer views
+          // (`library_tizen_emss.js:542`).
+          var payload = new Uint8Array(memU8().slice(dataPtr, dataPtr + dataLen));
+          var packet = {
+            pts: ptsSec,
+            dts: dtsSec,
+            duration: durationSec,
+            isKeyFrame: Boolean(isKeyframe),
+            isEncrypted: false,
+            width: width,
+            height: height,
+            framerateNum: fpsNum,
+            framerateDen: fpsDen,
+          };
+          if (sessionId >= 0) {
+            packet.sessionId = sessionId;
+          }
+          tw.SideThreadElementaryMediaTrack.appendPacketSync(trackHandle, packet, payload);
+          return 0;
+        } catch (err) {
+          var name = err && err.name;
+          if (name === 'AppendBufferFullError') return -29;
+          if (name === 'AppendExpectsKeyframeError') return -30;
+          return -21;
+        }
+      },
+
+      emss_video_session_id: function (trackHandle) {
+        var track = activeTracks.get(trackHandle);
+        if (track && typeof track.sessionId === 'number') return track.sessionId;
+        return 0;
+      },
+
+      emss_close: function () {
+        if (activeSource) {
+          try {
+            activeSource.close();
+            if (typeof activeSource.destroy === 'function') activeSource.destroy();
+          } catch (_ignore) {}
+          activeSource = null;
+        }
+        if (activeObjectUrl && urlApi && typeof urlApi.revokeObjectURL === 'function') {
+          try {
+            urlApi.revokeObjectURL(activeObjectUrl);
+          } catch (_ignore) {}
+          activeObjectUrl = null;
+        }
+        activeTracks.clear();
+        return 0;
+      },
+    };
+  }
+
+  async function instantiate(wasmBytes, options) {
+    var instance = null;
+    function getMemory() {
+      return instance.exports.memory;
+    }
+    var imports = {
+      wasi_snapshot_preview1: makeWasiImports(getMemory, options),
+      tizen: makeTizenImports(getMemory, options),
+    };
+    var result = await WebAssembly.instantiate(wasmBytes, imports);
+    instance = result.instance || result;
+    var exp = instance.exports;
+    if (typeof exp._initialize === 'function') {
+      exp._initialize();
+    }
+
+    var decoder = new TextDecoder('utf-8');
+
+    function readStringExport(fn, cap) {
+      var size = cap || 4096;
+      var ptr = exp.nj_alloc(size);
+      try {
+        var n = fn(ptr, size);
+        return decoder.decode(new Uint8Array(exp.memory.buffer, ptr, n));
+      } finally {
+        exp.nj_dealloc(ptr, size);
+      }
+    }
+
+    function lastError() {
+      return readStringExport(exp.nj_last_error, 2048);
+    }
+
+    return {
+      exports: exp,
+      engineInfo: function () {
+        return JSON.parse(readStringExport(exp.nj_engine_info_json, 2048));
+      },
+      lastError: lastError,
+      openVideo: function (opts) {
+        var rc = exp.nj_video_open(
+          opts.videoFormat,
+          opts.width,
+          opts.height,
+          opts.fps,
+          opts.packetSize || 1024,
+          opts.latencyMode != null ? opts.latencyMode : 2,
+        );
+        if (rc !== 0) {
+          throw new Error(lastError() || 'nj_video_open failed (' + rc + ')');
+        }
+      },
+      pushVideoDatagram: function (datagramBytes, nowUs) {
+        var ptr = exp.nj_alloc(datagramBytes.length);
+        try {
+          new Uint8Array(exp.memory.buffer, ptr, datagramBytes.length).set(datagramBytes);
+          var rc = exp.nj_video_push_datagram(ptr, datagramBytes.length, BigInt(nowUs));
+          if (rc !== 0) {
+            throw new Error(lastError() || 'nj_video_push_datagram failed (' + rc + ')');
+          }
+        } finally {
+          exp.nj_dealloc(ptr, datagramBytes.length);
+        }
+      },
+      expireVideoReorder: function (nowUs) {
+        exp.nj_video_expire_reorder(BigInt(nowUs));
+      },
+      videoStats: function () {
+        var text = readStringExport(exp.nj_video_stats_json, 4096);
+        return text ? JSON.parse(text) : null;
+      },
+      closeVideo: function () {
+        var rc = exp.nj_video_close();
+        if (rc !== 0) {
+          throw new Error(lastError() || 'nj_video_close failed (' + rc + ')');
+        }
+      },
+    };
+  }
+
+  root.NightjarTizenWasm = {
+    instantiate: instantiate,
+    getAvailableApis: getAvailableApis,
+    LATENCY_MODES: LATENCY_MODES,
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

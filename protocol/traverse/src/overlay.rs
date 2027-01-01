@@ -22,8 +22,94 @@ mod keychain;
 mod lifecycle;
 mod messages;
 mod routing;
+#[cfg(not(target_arch = "wasm32"))]
 mod tailscale;
+#[cfg(not(target_arch = "wasm32"))]
 mod zerotier;
+#[cfg(target_arch = "wasm32")]
+mod tailscale {
+    use super::{Config, Destination, PacketSocket, Status};
+    use crate::record::Ports;
+    use std::io;
+    use std::net::{IpAddr, TcpStream};
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    pub(super) fn available(_path: &Path) -> bool {
+        false
+    }
+    pub(super) fn probe(_path: &Path) -> bool {
+        false
+    }
+    pub(super) fn open(
+        _config: &Config,
+        _report: &dyn Fn(Status),
+    ) -> io::Result<Arc<dyn PacketSocket>> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "overlay libraries are unavailable on wasm32",
+        ))
+    }
+    pub fn host_ports(
+        _bind: IpAddr,
+        _ports: Ports,
+        _expected: impl Fn(IpAddr) -> bool + Send + Sync + 'static,
+    ) {
+    }
+    pub fn tailscale_peer(_name: &str) -> Option<Destination> {
+        None
+    }
+    pub fn tailscale_connect(
+        _name: &str,
+        _expected: Option<&Destination>,
+        _port: u16,
+        _timeout: Duration,
+    ) -> io::Result<(Destination, TcpStream)> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "overlay libraries are unavailable on wasm32",
+        ))
+    }
+}
+#[cfg(target_arch = "wasm32")]
+mod zerotier {
+    use super::{Config, PacketSocket, Status};
+    use std::io;
+    use std::path::Path;
+    use std::sync::Arc;
+
+    pub(super) fn available(_path: &Path) -> bool {
+        false
+    }
+    pub(super) fn probe(_path: &Path) -> bool {
+        false
+    }
+    pub(super) fn check_socket_abi(_path: &Path) -> io::Result<()> {
+        Ok(())
+    }
+    pub(super) fn network_id(value: &str) -> io::Result<u64> {
+        if value.len() == 16 && value.bytes().all(|c| c.is_ascii_hexdigit()) {
+            let id = u64::from_str_radix(value, 16).unwrap();
+            if id != 0 && id >> 56 != 0xff {
+                return Ok(id);
+            }
+        }
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "ZeroTier network ID must be 16 hex digits",
+        ))
+    }
+    pub(super) fn open(
+        _config: &Config,
+        _report: &dyn Fn(Status),
+    ) -> io::Result<Arc<dyn PacketSocket>> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "overlay libraries are unavailable on wasm32",
+        ))
+    }
+}
 #[cfg(target_os = "tvos")]
 pub use keychain::register_keychain;
 pub use routing::{Destination, is_virtual, provider, route};

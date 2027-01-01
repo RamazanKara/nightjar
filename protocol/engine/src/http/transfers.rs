@@ -243,6 +243,11 @@ fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     link_and_unlink(from, to)
 }
 
+#[cfg(not(any(windows, unix)))]
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    copy_new_and_unlink(from, to)
+}
+
 /// A link fails on an existing target, so nothing is replaced. Where the filesystem or sandbox
 /// forbids hard links, falls back to creating `to` exclusively if absent (or failing `AlreadyExists`).
 // POSIX/Unix (Linux fallback, macOS, iOS, Android): atomic no-overwrite move via hard_link + unlink.
@@ -267,7 +272,7 @@ fn link_and_unlink(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Opens `from` before exclusively creating `to` so a missing source never leaves an empty target.
 // POSIX/Unix (Linux, macOS, iOS, Android) fallback when hard links are forbidden; tested everywhere.
-#[cfg(any(unix, test))]
+#[cfg(any(unix, target_arch = "wasm32", test))]
 fn copy_new_and_unlink(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut src = std::fs::File::open(from)?;
     let mut created = std::fs::OpenOptions::new()
