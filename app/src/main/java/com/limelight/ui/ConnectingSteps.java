@@ -21,7 +21,6 @@ public final class ConnectingSteps extends View {
     private final float gap, radius;
     private final int high;
     private int step;
-    private int download = -1;
 
     public ConnectingSteps(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -47,13 +46,6 @@ public final class ConnectingSteps extends View {
         invalidate();
     }
 
-    /** A single continuous bar replaces the six connection steps for a known download size. */
-    void setDownload(int perMille) {
-        if (download == perMille) return;
-        download = Math.min(1000, perMille);
-        invalidate();
-    }
-
     int step() {
         return step;
     }
@@ -65,14 +57,6 @@ public final class ConnectingSteps extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (download >= 0) {
-            float in = rest.getStyle() == Paint.Style.FILL ? 0f : rest.getStrokeWidth() / 2f;
-            canvas.drawRoundRect(in, in, getWidth() - in, getHeight() - in, radius, radius, rest);
-            float fill = getWidth() * (download / 1000f);
-            float left = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? getWidth() - fill : 0f;
-            canvas.drawRoundRect(left, 0, left + fill, getHeight(), radius, radius, done);
-            return;
-        }
         float wide = (getWidth() - gap * (STEPS - 1)) / STEPS;
         if (wide <= 0f) return;
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;

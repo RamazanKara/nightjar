@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">Hiện màn hình PC</string>
     <string name="launch_curtain_still_starting">Đang hiện màn hình PC. Trò chơi vẫn đang khởi động.</string>
     <string name="launch_curtain_failed">Trò chơi chưa khởi động được trên PC.</string>
-    <string name="launch_curtain_steam_updating">Steam đang cập nhật trò chơi này</string>
+    <string name="launch_curtain_steam_updating">Steam đang cập nhật trò chơi này trước</string>
     <string name="launch_curtain_steam_waiting">Bản cập nhật Steam đang chờ</string>
     <string name="launch_curtain_steam_paused">Bản cập nhật Steam đã tạm dừng</string>
-    <string name="launch_curtain_downloaded">%1$s / %2$s</string>
+    <string name="launch_curtain_downloaded">Đã tải %1$s trong số %2$s</string>
 </resources>

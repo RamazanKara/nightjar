@@ -33,8 +33,6 @@ pub(in crate::ui) struct Words<'a> {
     pub lines: Vec<Line<'a>>,
     /// How many of [`STEPS`] have begun.
     pub done: Option<usize>,
-    /// A reported fraction of a Steam download in place of connection steps.
-    pub download: Option<u16>,
 }
 
 /// The art under the words: the stage's own id, the game, and its picture.
@@ -170,7 +168,7 @@ impl Words<'_> {
                 .iter()
                 .map(|l| (line(l.words, l.ink, rows(l.rows), width), l.ink))
                 .collect(),
-            steps: self.done.is_some() || self.download.is_some(),
+            steps: self.done.is_some(),
             gaps,
         }
     }
@@ -244,22 +242,18 @@ impl Words<'_> {
             painter.galley(pos2(left, y), line, ink);
             y += h;
         }
-        if laid.steps {
+        if let Some(done) = self.done.filter(|_| laid.steps) {
             y += laid.gaps.steps;
             let whole = if stage::is_upright(ctx) {
                 width
             } else {
                 width.min(STEPS_W)
             };
-            let track = Rect::from_min_size(pos2(left, y), vec2(whole, STEP_H));
-            if let Some(per_mille) = self.download {
-                painter.rect_filled(track, STEP_H / 2.0, shade::TINT_TRACK_FILL.get());
-                let mut fill = track;
-                fill.set_width(whole * f32::from(per_mille) / 1000.0);
-                painter.rect_filled(fill, STEP_H / 2.0, *MOON);
-            } else if let Some(done) = self.done {
-                steps(ui, track, done);
-            }
+            steps(
+                ui,
+                Rect::from_min_size(pos2(left, y), vec2(whole, STEP_H)),
+                done,
+            );
             y += STEP_H;
         }
         Placed {

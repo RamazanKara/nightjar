@@ -160,9 +160,9 @@ public final class LaunchCurtainController {
             return;
         }
         int stage = word(state.stage);
-        String detail = state.perMille < 0 ? state.attentionTitle : downloaded(context, state.done, state.total);
+        String detail = state.done.isEmpty() ? state.attentionTitle : downloaded(context, state.done, state.total);
         screen.showCurtain(stage == 0 ? null : context.getString(stage), attentionLine(state),
-                detail, state.download, state.perMille, state.dismissible ? this::showPcScreen : null);
+                detail, state.download, state.dismissible ? this::showPcScreen : null);
         handler.removeCallbacks(watchdog);
         if (state.dueMs >= 0) handler.postDelayed(watchdog, state.dueMs);
     }
@@ -182,15 +182,22 @@ public final class LaunchCurtainController {
         if (words != null) notice.accept(words);
     }
 
-    static String downloaded(Context context, String done, String total) {
+    static String localSize(Context context, String size) {
         var locale = context.getResources().getConfiguration().getLocales().get(0);
         char decimal = java.text.DecimalFormatSymbols.getInstance(locale).getDecimalSeparator();
-        return context.getString(R.string.launch_curtain_downloaded, done.replace('.', decimal), total.replace('.', decimal));
+        return size.replace('.', decimal);
+    }
+
+    static String downloaded(Context context, String done, String total) {
+        return context.getString(R.string.launch_curtain_downloaded, localSize(context, done), localSize(context, total));
     }
 
     private CharSequence attentionLine(State state) {
         int line = word(state.attentionKey);
         if (line == 0) return null;
+        if (state.done.isEmpty() && !state.total.isEmpty()) {
+            return context.getString(line) + " · " + localSize(context, state.total);
+        }
         return state.attentionLauncher == null ? context.getString(line) : context.getString(line, state.attentionLauncher);
     }
 
@@ -251,9 +258,8 @@ public final class LaunchCurtainController {
         String attentionLauncher;
         String attentionTitle;
         boolean download;
-        String done;
-        String total;
-        int perMille = -1;
+        String done = "";
+        String total = "";
         boolean dismissible;
         boolean hostDismissible;
         long dueMs = -1;
@@ -280,7 +286,6 @@ public final class LaunchCurtainController {
                 if (s.download && progress != null) {
                     s.done = progress.optString("done", "");
                     s.total = progress.optString("total", "");
-                    s.perMille = progress.optInt("per_mille", -1);
                 }
                 s.dismissible = o.optBoolean("dismissible", false);
                 s.hostDismissible = o.optBoolean("host_dismissible", false);

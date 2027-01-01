@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">Показать экран ПК</string>
     <string name="launch_curtain_still_starting">Показан экран ПК. Игра ещё запускается.</string>
     <string name="launch_curtain_failed">Игра не запустилась на ПК.</string>
-    <string name="launch_curtain_steam_updating">Steam обновляет игру</string>
+    <string name="launch_curtain_steam_updating">Сначала Steam обновляет игру</string>
     <string name="launch_curtain_steam_waiting">Обновление в очереди Steam</string>
     <string name="launch_curtain_steam_paused">Обновление в Steam приостановлено</string>
-    <string name="launch_curtain_downloaded">%1$s из %2$s</string>
+    <string name="launch_curtain_downloaded">Загружено %1$s из %2$s</string>
 </resources>

@@ -97,10 +97,10 @@ pub(super) fn curtain_words(words: nightjar_policy::launch_curtain::Words) -> &'
         "focusing" => tr("Focusing game"),
         "updating" => tr("{} is updating"),
         "updating_any" => tr("A launcher is updating"),
-        "steam_updating" => tr("Steam is updating this game"),
+        "steam_updating" => tr("Steam is updating this game first"),
         "steam_waiting" => tr("Steam update queued"),
         "steam_paused" => tr("Steam update paused"),
-        "downloaded" => tr("{} of {}"),
+        "downloaded" => tr("{} of {} done"),
         "sign_in" => tr("{} wants you to sign in"),
         "sign_in_any" => tr("A launcher wants you to sign in"),
         "waiting" => tr("{} is waiting for you"),
@@ -430,7 +430,6 @@ impl Launcher {
             },
             title: launch.title(),
             lines: lines.into_iter().flatten().collect(),
-            download: None,
             done: (!reconnecting).then(|| words::begun(&launch.stage)),
         };
         let under = Under {

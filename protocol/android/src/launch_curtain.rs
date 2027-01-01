@@ -105,7 +105,6 @@ fn state_json(slot: &Option<Curtain>, now: Instant) -> Option<Value> {
         "progress": view.attention.as_ref().and_then(|a| a.progress.as_ref()).map(|p| json!({
             "done": p.done,
             "total": p.total,
-            "per_mille": p.per_mille,
         })),
         "attention": view.attention.map(|attention| json!({
             "key": attention.words.key,

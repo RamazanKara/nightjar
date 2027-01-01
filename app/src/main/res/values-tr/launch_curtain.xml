@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">Bilgisayar ekranını göster</string>
     <string name="launch_curtain_still_starting">Bilgisayar ekranı gösteriliyor. Oyun hâlâ başlıyor.</string>
     <string name="launch_curtain_failed">Oyun bilgisayarda başlamadı.</string>
-    <string name="launch_curtain_steam_updating">Steam bu oyunu güncelliyor</string>
+    <string name="launch_curtain_steam_updating">Steam önce bu oyunu güncelliyor</string>
     <string name="launch_curtain_steam_waiting">Steam güncellemesi sırada</string>
     <string name="launch_curtain_steam_paused">Steam güncellemesi duraklatıldı</string>
-    <string name="launch_curtain_downloaded">%1$s / %2$s</string>
+    <string name="launch_curtain_downloaded">%1$s / %2$s indirildi</string>
 </resources>

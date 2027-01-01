@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">PC の画面を表示</string>
     <string name="launch_curtain_still_starting">PC の画面を表示しています。ゲームはまだ起動中です。</string>
     <string name="launch_curtain_failed">PC でゲームが起動しませんでした。</string>
-    <string name="launch_curtain_steam_updating">Steam でこのゲームを更新中</string>
+    <string name="launch_curtain_steam_updating">Steam は先にこのゲームを更新しています</string>
     <string name="launch_curtain_steam_waiting">Steam の更新待ち</string>
     <string name="launch_curtain_steam_paused">Steam の更新を一時停止中</string>
-    <string name="launch_curtain_downloaded">%1$s / %2$s</string>
+    <string name="launch_curtain_downloaded">%2$s 中 %1$s ダウンロード済み</string>
 </resources>

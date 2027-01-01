@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">PC 화면 표시</string>
     <string name="launch_curtain_still_starting">PC 화면을 표시합니다. 게임이 아직 시작 중입니다.</string>
     <string name="launch_curtain_failed">PC에서 게임이 시작되지 않았습니다.</string>
-    <string name="launch_curtain_steam_updating">Steam에서 이 게임 업데이트 중</string>
+    <string name="launch_curtain_steam_updating">Steam에서 먼저 게임을 업데이트하는 중</string>
     <string name="launch_curtain_steam_waiting">Steam 업데이트 대기 중</string>
     <string name="launch_curtain_steam_paused">Steam 업데이트 일시 중지됨</string>
-    <string name="launch_curtain_downloaded">%1$s / %2$s</string>
+    <string name="launch_curtain_downloaded">%2$s 중 %1$s 다운로드 완료</string>
 </resources>

@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">顯示電腦畫面</string>
     <string name="launch_curtain_still_starting">正在顯示電腦畫面。遊戲仍在啟動。</string>
     <string name="launch_curtain_failed">遊戲未能在電腦上啟動。</string>
-    <string name="launch_curtain_steam_updating">Steam 正在更新此遊戲</string>
+    <string name="launch_curtain_steam_updating">Steam 正在先更新此遊戲</string>
     <string name="launch_curtain_steam_waiting">Steam 更新正在排隊</string>
     <string name="launch_curtain_steam_paused">Steam 更新已暫停</string>
-    <string name="launch_curtain_downloaded">%1$s / %2$s</string>
+    <string name="launch_curtain_downloaded">已下載 %1$s / %2$s</string>
 </resources>

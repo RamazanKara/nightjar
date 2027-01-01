@@ -142,6 +142,7 @@ pub mod flags {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Download {
     pub state: DownloadState,
+    /// Last checkpoint while paused. The host sends zero for other states.
     pub done: u64,
     pub total: u64,
 }

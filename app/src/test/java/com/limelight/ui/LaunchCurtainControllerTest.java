@@ -251,15 +251,21 @@ public class LaunchCurtainControllerTest {
     }
 
     @Test
-    public void steamShowsOnlyReportedProgressAndClearsTheBarWhenSizeIsUnknown() {
+    public void steamShowsTheTotalAndOnlyIncludesDownloadedBytesOnPause() {
         String card = "{\"key\":\"steam_updating\"}";
         engine.state = down("starting", card, true, true, 10_000).replaceFirst("\\{",
-                "{\"download\":true,\"progress\":{\"done\":\"3.2\",\"total\":\"8.1 GB\",\"per_mille\":395},");
+                "{\"download\":true,\"progress\":{\"done\":\"\",\"total\":\"8.1 GB\"},");
         curtain.hold(screen);
         ShadowLooper.idleMainLooper();
-        assertEquals(string(R.string.launch_curtain_steam_updating), text(R.id.conn_attention_line));
+        assertEquals(string(R.string.launch_curtain_steam_updating) + " · 8.1 GB", text(R.id.conn_attention_line));
+        assertEquals(View.GONE, visibility(R.id.conn_attention_title));
+        assertEquals(View.GONE, visibility(R.id.conn_steps));
+        engine.state = engine.state.replace("steam_updating", "steam_paused").replace("\"done\":\"\"", "\"done\":\"3.2\"");
+        curtain.changed();
+        ShadowLooper.idleMainLooper();
+        assertEquals(string(R.string.launch_curtain_steam_paused), text(R.id.conn_attention_line));
         assertEquals(string(R.string.launch_curtain_downloaded, "3.2", "8.1 GB"), text(R.id.conn_attention_title));
-        assertEquals(View.VISIBLE, visibility(R.id.conn_steps));
+        assertEquals(View.GONE, visibility(R.id.conn_steps));
         assertEquals(View.GONE, visibility(R.id.conn_attention_hint));
         engine.state = down("starting", card, true, true, 10_000).replaceFirst("\\{", "{\"download\":true,");
         curtain.changed();

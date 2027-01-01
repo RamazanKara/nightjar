@@ -15,8 +15,8 @@
     <string name="launch_curtain_show_screen">Show PC screen</string>
     <string name="launch_curtain_still_starting">Showing PC screen. The game is still starting.</string>
     <string name="launch_curtain_failed">The game didn’t start on the PC.</string>
-    <string name="launch_curtain_steam_updating">Steam is updating this game</string>
+    <string name="launch_curtain_steam_updating">Steam is updating this game first</string>
     <string name="launch_curtain_steam_waiting">Steam update queued</string>
     <string name="launch_curtain_steam_paused">Steam update paused</string>
-    <string name="launch_curtain_downloaded">%1$s of %2$s</string>
+    <string name="launch_curtain_downloaded">%1$s of %2$s done</string>
 </resources>

@@ -31,10 +31,10 @@ pub const FOCUSING: Words = w("focusing", "Focusing game");
 /// The action card's line, by what wants the player; `{}` is the launcher's name.
 pub const UPDATING: Words = w("updating", "{} is updating");
 pub const UPDATING_ANY: Words = w("updating_any", "A launcher is updating");
-pub const STEAM_UPDATING: Words = w("steam_updating", "Steam is updating this game");
+pub const STEAM_UPDATING: Words = w("steam_updating", "Steam is updating this game first");
 pub const STEAM_WAITING: Words = w("steam_waiting", "Steam update queued");
 pub const STEAM_PAUSED: Words = w("steam_paused", "Steam update paused");
-pub const DOWNLOADED: Words = w("downloaded", "{} of {}");
+pub const DOWNLOADED: Words = w("downloaded", "{} of {} done");
 pub const SIGN_IN: Words = w("sign_in", "{} wants you to sign in");
 pub const SIGN_IN_ANY: Words = w("sign_in_any", "A launcher wants you to sign in");
 pub const WAITING: Words = w("waiting", "{} is waiting for you");
@@ -136,12 +136,30 @@ impl Attention {
     }
 }
 
-/// Both clients fill DOWNLOADED with these values and draw the reported share, without animation.
+/// Localize the decimal separator before inserting either amount into a sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Progress {
+    /// Empty unless Steam saved a nonzero checkpoint on pause.
     pub done: String,
     pub total: String,
-    pub per_mille: u16,
+}
+
+fn size(bytes: u64) -> (String, &'static str) {
+    let mut value = bytes as f64;
+    let mut unit = "B";
+    for next in ["KB", "MB", "GB", "TB"] {
+        if value < 1024.0 {
+            break;
+        }
+        value /= 1024.0;
+        unit = next;
+    }
+    let amount = if unit == "B" {
+        bytes.to_string()
+    } else {
+        format!("{value:.1}")
+    };
+    (amount, unit)
 }
 
 fn download(sample: Download) -> Attention {
@@ -151,23 +169,20 @@ fn download(sample: Download) -> Attention {
         DownloadState::Paused => STEAM_PAUSED,
     };
     let progress = (sample.total > 0).then(|| {
-        let (scale, unit) = match sample.total {
-            1_000_000_000.. => (1_000_000_000, "GB"),
-            1_000_000.. => (1_000_000, "MB"),
-            1_000.. => (1_000, "kB"),
-            _ => (1, "B"),
-        };
-        let amount = |bytes: u64| {
-            if scale == 1 {
-                bytes.to_string()
+        let (total, unit) = size(sample.total);
+        let done = if sample.state == DownloadState::Paused && sample.done > 0 {
+            let (amount, smaller) = size(sample.done);
+            if smaller == unit {
+                amount
             } else {
-                format!("{:.1}", bytes as f64 / scale as f64)
+                format!("{amount} {smaller}")
             }
+        } else {
+            String::new()
         };
         Progress {
-            done: amount(sample.done),
-            total: format!("{} {unit}", amount(sample.total)),
-            per_mille: (u128::from(sample.done) * 1000 / u128::from(sample.total)) as u16,
+            done,
+            total: format!("{total} {unit}"),
         }
     });
     Attention {

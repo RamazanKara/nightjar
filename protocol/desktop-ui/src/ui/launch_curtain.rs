@@ -56,9 +56,22 @@ pub enum Pressed {
     Cancel,
 }
 
+fn local_size(amount: &str) -> String {
+    if crate::strings::current().decimal_comma() {
+        amount.replace('.', ",")
+    } else {
+        amount.to_owned()
+    }
+}
+
 /// The card's line in the user's language, with the launcher's name in it.
 pub fn attention_line(attention: &Attention) -> String {
     let line = curtain_words(attention.words);
+    if let Some(size) = &attention.progress
+        && size.done.is_empty()
+    {
+        return format!("{line} · {}", local_size(&size.total));
+    }
     match attention.launcher {
         Some(name) => fill(line, &[&name]),
         None => line.to_owned(),
@@ -148,15 +161,15 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         None if scene.game.trim().is_empty() => (Lead::Turning, tr("Connecting")),
         None => (Lead::Turning, scene.pc),
     };
-    let progress = asked.and_then(|a| a.progress.as_ref());
-    let amount = progress.map(|p| {
-        let line = fill(curtain_words(DOWNLOADED), &[&p.done, &p.total]);
-        if crate::strings::current().decimal_comma() {
-            line.replace('.', ",")
-        } else {
-            line
-        }
-    });
+    let amount = asked
+        .and_then(|a| a.progress.as_ref())
+        .filter(|p| !p.done.is_empty())
+        .map(|p| {
+            fill(
+                curtain_words(DOWNLOADED),
+                &[&local_size(&p.done), &local_size(&p.total)],
+            )
+        });
     let lines = match asked {
         Some(asked) if asked.is_download() => amount
             .as_deref()
@@ -179,7 +192,6 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         title: scene.title(),
         lines,
         done: None,
-        download: progress.map(|p| p.per_mille),
     };
     words.show(ui, under, actions_h)
 }
@@ -475,8 +487,10 @@ mod tests {
         assert!(has(&drawn, "A") && has(&drawn, "B"), "{:?}", drawn.texts);
     }
 
-    fn steam_view() -> View {
-        use rubylight_protocol::launch_curtain::{CurtainState, Download, DownloadState, Phase};
+    use rubylight_protocol::launch_curtain::DownloadState;
+
+    fn steam_view(state: DownloadState) -> View {
+        use rubylight_protocol::launch_curtain::{CurtainState, Download, Phase};
         let now = std::time::Instant::now();
         let mut curtain = nightjar_policy::launch_curtain::Curtain::new(now);
         curtain.picture(now);
@@ -485,9 +499,13 @@ mod tests {
             CurtainState {
                 phase: Phase::StartingApp,
                 download: Some(Download {
-                    state: DownloadState::Updating,
-                    done: 3_200_000_000,
-                    total: 8_100_000_000,
+                    state,
+                    done: if state == DownloadState::Paused {
+                        3_435_973_837
+                    } else {
+                        0
+                    },
+                    total: 8_697_308_774,
                 }),
                 ..Default::default()
             },
@@ -497,12 +515,13 @@ mod tests {
 
     #[test]
     fn steam_shows_downloaded_bytes_instead_of_prompt_instructions() {
-        let drawn = draw(&steam_view(), None);
-        assert!(has(&drawn, "Steam is updating this game"));
-        assert!(has(&drawn, "3.2 of 8.1 GB"));
+        let drawn = draw(&steam_view(DownloadState::Updating), None);
+        assert!(has(&drawn, "Steam is updating this game first · 8.1 GB"));
+        let queued = draw(&steam_view(DownloadState::Waiting), None);
+        assert!(has(&queued, "Steam update queued · 8.1 GB"));
         assert!(!has(&drawn, HINT.en));
-        let german = draw_with_hints(&steam_view(), None, &[], &[], Lang::De);
-        assert!(has(&german, "3,2 von 8,1 GB"));
+        let german = draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De);
+        assert!(has(&german, "3,2 von 8,1 GB heruntergeladen"));
     }
 
     /// The curtain's stage and its card over a white frame, for the eye:
@@ -521,7 +540,8 @@ mod tests {
             title: "Steam Guard - Computer Authorization Required".into(),
         };
         let cases = [
-            ("curtain-steam", steam_view()),
+            ("curtain-steam", steam_view(DownloadState::Updating)),
+            ("curtain-steam-queued", steam_view(DownloadState::Waiting)),
             (
                 "curtain-opening",
                 View {
@@ -560,6 +580,9 @@ mod tests {
                 },
             ),
         ];
+        draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De)
+            .canvas
+            .save(&dir.join("curtain-steam-paused-de.png"));
         for (name, view) in cases {
             draw(&view, None)
                 .canvas
