@@ -852,6 +852,7 @@ The iPhone and iPad app has the rows above that apply to it, and these in the sa
 | Device haptics fallback<br>`device_haptics_fallback` | More | On | On, Off | Play game rumble on this device’s Taptic Engine when no rumble-capable controller is connected. |
 | Use device motion sensor<br>`gamepad_motion_fallback` | More | Off | On, Off | Send this device’s gyroscope and accelerometer when a connected controller has no motion sensor. |
 | Touch mode<br>`touch_mode` | Main | Trackpad | Trackpad, Touchpad, Direct touch, Local cursor, Multi-touch, Off | How screen touches control the PC: Trackpad moves relatively with acceleration, Touchpad emulates a laptop pad, Direct touch clicks where you tap, Local cursor moves a local pointer, and Multi-touch forwards touches to Windows. |
+| Shortcut buttons<br>`shortcut_panel` | Main | Off | Off, Left, Right, Pop-up | [Shortcut layouts and Apple Pencil actions](controls.md#shortcut-buttons-on-iphone-and-ipad) for this device, profile or game. |
 | Three-finger tap<br>`three_finger_tap` | More | Control Center | Off, Control Center, Keyboard, PC keyboard, On-screen controls, On-screen menu button, Right-click, Escape | Action triggered by tapping the stream with three fingers. |
 | Four-finger tap<br>`four_finger_tap` | More | Keyboard | As Three-finger tap | Action triggered by tapping the stream with four fingers. |
 | Pinch to zoom<br>`pinch_to_zoom` | More | On | On, Off | Use a two-finger pinch gesture to zoom and pan the stream picture. |
