@@ -1,5 +1,5 @@
 //! The paired, cancellable check of the wire budget for a future Auto stream.
-use super::{HostCapabilities, HostClient, capabilities::Feature, transport, xml};
+use super::{HostCapabilities, capabilities::Feature, transport, xml};
 use nightjar_policy::rate_check::{Answer, AutoRate, Observation};
 use rubylight_native_api::auto_rate_check::{self as wire, Message, Offer};
 use std::{
@@ -28,7 +28,7 @@ fn same_route(a: &AutoRate, b: &AutoRate) -> bool {
         && a.link_mbps == b.link_mbps
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// Run on a dedicated, cancellable client while the PC's page is idle.
     /// True means a fresh answer is available, either positive or negative.
     pub fn check_auto_rate(&self, caps: &HostCapabilities, plan: &AutoRate) -> bool {
@@ -278,7 +278,7 @@ impl HostClient {
 
 /// Seed a completed page measurement without making wire snapshots depend on UDP timing.
 #[cfg(test)]
-pub(super) fn measured_for_test(pc: &HostClient, plan: &AutoRate, ticket: &str) {
+pub(super) fn measured_for_test<P>(pc: &crate::http::Client<P>, plan: &AutoRate, ticket: &str) {
     CHECKS.lock().unwrap().push(Entry {
         pc: pc.server_certificate_der().unwrap(),
         plan: plan.clone(),
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn only_a_fresh_matching_page_can_supply_one_launch() {
-        let pc = HostClient::new_unauthenticated("127.0.0.1", 47989, "test").unwrap();
+        let pc = crate::http::HostClient::new_unauthenticated("127.0.0.1", 47989, "test").unwrap();
         let cert = b"rate check fixture".to_vec();
         pc.pin_server_certificate_der(Some(cert.clone()));
         let plan = AutoRate {

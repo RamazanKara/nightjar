@@ -8,7 +8,7 @@ use super::native::{ACTION_READ_TIMEOUT, EMPTY_BODY, MAX_JSON_BYTES, error_of};
 use super::native_api::PREFIX;
 use super::native_api::usb::{UsbAttach, UsbAttachAnswer, UsbHostState, UsbSetup};
 use super::transport::{self, Request, Timeouts};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
 use rubylight_protocol::usb::{TOKEN_BYTES, UsbMessage};
 
 pub use super::transport::Upgraded as UsbTunnel;
@@ -76,7 +76,7 @@ pub fn follow_setup(
 const SETUP: &str = "usb/setup";
 const ATTACH: &str = "usb/attach";
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// Where the PC stands with USB devices. Only when its capabilities have `usb`.
     pub fn usb_setup(&self) -> Result<UsbSetup, Error> {
         self.native(SETUP, None, MAX_JSON_BYTES, READ_TIMEOUT)

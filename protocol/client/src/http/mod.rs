@@ -45,7 +45,11 @@ pub(crate) mod wire;
 mod fuzz_tests;
 
 pub use crate::gamestream::launch_warning;
-use crate::gamestream::{launch, pairing};
+use crate::gamestream::launch;
+#[doc(hidden)]
+pub mod pairing;
+mod protocol;
+pub use protocol::{LaunchVerb, Protocol};
 pub use clipboard_image::{
     ImageClipboardError, MAX_CLIPBOARD_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE,
     PNG_SIGNATURE, png_size,
@@ -73,7 +77,7 @@ pub use hub::{HubCoverResult, HubDeleteResult, HubPutResult, HubSnapshotResult};
 pub use identity::ClientIdentity;
 pub use internet_play::{InternetPlay, MAX_INTERNET_PLAY_BYTES, merge_pending_networks};
 pub use launch::{
-    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, LaunchVerb, Launched,
+    CONFIRM_REPLACE, CORE_LAUNCH_PARAMETERS, HostDisplay, LaunchRequest, Launched,
     SessionTicket, asks_to_confirm_replace, asks_to_confirm_terminate, is_role_completed,
     is_terminate_completed, parse_launch_reply, random_ri_key,
 };
@@ -226,7 +230,10 @@ struct State {
 }
 
 /// One host, reached at one address. Methods block; the client may be shared across threads.
-pub struct HostClient {
+pub type HostClient = Client<crate::gamestream::launch::GameStream>;
+
+pub struct Client<P> {
+    protocol: std::marker::PhantomData<fn() -> P>,
     pub(crate) host: Host,
     pub(crate) http_port: u16,
     identity: Option<Arc<ClientIdentity>>,
@@ -247,7 +254,7 @@ pub(crate) enum Scheme {
     Https,
 }
 
-impl HostClient {
+impl<P> Client<P> {
     /// `address` is an IP literal (IPv6 may carry a scope) or a host name.
     pub fn new(
         address: &str,
@@ -256,6 +263,7 @@ impl HostClient {
     ) -> Result<Self, Error> {
         let unique_id = identity.unique_id().to_owned();
         Ok(Self {
+            protocol: std::marker::PhantomData,
             host: Host::parse(address)?,
             http_port,
             identity: Some(identity),
@@ -276,6 +284,7 @@ impl HostClient {
         unique_id: impl Into<String>,
     ) -> Result<Self, Error> {
         Ok(Self {
+            protocol: std::marker::PhantomData,
             host: Host::parse(address)?,
             http_port,
             identity: None,
@@ -374,6 +383,7 @@ impl HostClient {
     pub fn detached(&self) -> Self {
         let state = self.state.lock().unwrap();
         Self {
+            protocol: std::marker::PhantomData,
             host: self.host.clone(),
             http_port: self.http_port,
             identity: self.identity.clone(),

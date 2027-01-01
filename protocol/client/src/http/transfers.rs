@@ -1,7 +1,6 @@
 //! File transfer local download safety (`download_into`) and `HostClient::download_to_path`.
 //! Pure queue/state logic lives in `nightjar_policy::http::transfers`.
 
-use super::HostClient;
 use super::files::{FileError, TransferCancel};
 pub use nightjar_policy::http::transfers::{
     Direction, MAX_NAME_UNITS, MAX_RUNNING_DOWNLOADS, MAX_RUNNING_UPLOADS, Problem, Start, State,
@@ -285,7 +284,7 @@ fn copy_new_and_unlink(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// Downloads the host's `name` to the file `dest` through [`download_into`], with
     /// `download_file`'s size check, progress and cancel.
     pub fn download_to_path(

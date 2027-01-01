@@ -9,7 +9,7 @@ use super::native_api::hub::{
     HEADER_CURRENT_REVISION, HubSnapshot, ProfileDeleteResult, ProfileWrite, SyncProfile,
 };
 use super::transport::{self, Body, Request, Timeouts};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
 
 const SNAPSHOT_BODY_LIMIT: usize = 8 * 1024 * 1024;
 const PROFILE_BODY_LIMIT: usize = 256 * 1024;
@@ -106,7 +106,7 @@ fn parse_conflict(response: &transport::Response) -> Option<(Box<ApiError>, Opti
     }
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     fn send_hub(
         &self,
         method: &str,
@@ -267,7 +267,7 @@ mod tests {
 
     fn loopback_https(
         replies: Vec<(&'static str, &'static str, Vec<u8>)>,
-    ) -> (HostClient, std::thread::JoinHandle<Vec<String>>) {
+    ) -> (crate::http::HostClient, std::thread::JoinHandle<Vec<String>>) {
         let host_id = crate::http::identity::tests::fixture_host();
         let client_id = Arc::new(crate::http::identity::tests::fixture());
         let cert = CertificateDer::from_pem_slice(host_id.certificate_pem().as_bytes()).unwrap();
@@ -324,7 +324,7 @@ mod tests {
             }
             seen_heads
         });
-        let client = HostClient::new("127.0.0.1", 47989, client_id)
+        let client = crate::http::HostClient::new("127.0.0.1", 47989, client_id)
             .unwrap()
             .with_https_port(port);
         client.pin_server_certificate_der(Some(cert.as_ref().to_vec()));

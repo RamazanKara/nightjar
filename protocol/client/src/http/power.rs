@@ -10,7 +10,7 @@
 
 use super::transport::{self, Body, Request, Timeouts};
 use super::xml::{self, Element};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, MAX_XML_RESPONSE_BYTES, READ_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT, MAX_XML_RESPONSE_BYTES, READ_TIMEOUT};
 
 const CAPABILITIES_PATH: &str = "power-actions/v1";
 const SLEEP_PATH: &str = "power-actions/v1/sleep";
@@ -231,7 +231,7 @@ fn decode(
     })
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     fn power(&self, target: &str, body: Option<Body<'_>>) -> Result<transport::Response, Error> {
         let request = Request {
             host: &self.host,

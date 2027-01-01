@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HostClient {
+impl<P> Client<P> {
     /// Serverinfo: over pinned HTTPS when paired, falling back to HTTP when the host does not
     /// know this client (401) or shows another certificate, so the client can pair again.
     pub fn server_info(&self, likely_online: bool) -> Result<ServerInfo, Error> {
@@ -113,6 +113,9 @@ impl HostClient {
         ServerInfo::parse(&raw, self.http_port)
     }
 
+}
+
+impl<P: Protocol> Client<P> {
     /// Pairs with the PIN the user types on the host. Blocks until the host answers, up to
     /// minutes; [`HostClient::cancel_pending_requests`] ends the wait. On success the host
     /// certificate is pinned; store it with the identity.
@@ -220,7 +223,7 @@ impl HostClient {
             client: self,
             fingerprint,
         };
-        let result = pairing::pair(&mut transport, identity, pin, passphrase);
+        let result = P::pair(&mut transport, identity, pin, passphrase);
         if !matches!(result, Ok(PairResult::Paired { .. })) {
             let paired_before = previous.is_some();
             self.pin(previous);
@@ -234,6 +237,9 @@ impl HostClient {
         result
     }
 
+}
+
+impl<P> Client<P> {
     /// The PC's own words for refusing the last pairing, once. From a PC that was paired before,
     /// only words that came over a connection that proved its certificate: anything can answer at
     /// its address. From a new PC they are only the answer to this pairing, so quote them.
@@ -648,13 +654,13 @@ fn refusal_text(body: &[u8]) -> Option<String> {
     Some(body.get("error")?.as_str()?.to_owned())
 }
 
-struct PairingClient<'a> {
-    client: &'a HostClient,
+struct PairingClient<'a, P> {
+    client: &'a Client<P>,
     /// The SHA-256 the host certificate must have (a QR pairing link's `fp`).
     fingerprint: Option<[u8; 32]>,
 }
 
-impl pairing::PairingTransport for PairingClient<'_> {
+impl<P> pairing::PairingTransport for PairingClient<'_, P> {
     fn pair_command(&mut self, query: &str, read_timeout: bool) -> Result<String, Error> {
         self.client.request_text(
             Scheme::Http,

@@ -7,9 +7,9 @@
 
 use super::native::{ACTION_READ_TIMEOUT, MAX_JSON_BYTES};
 use super::native_api::workstation_workspaces::{MAX_REQUEST_BYTES, PATH, Request, Response};
-use super::{Error, HostClient};
+use super::Error;
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `POST /workstation/workspaces`: lists, saves or deletes paired workspace entries under the
     /// caller's attached Work controller. The host checks the attachment, generation, access
     /// path and live permissions on every call. The request body is limited to
@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn an_over_limit_request_fails_before_contacting_the_host_without_leaking_its_body() {
         let identity = std::sync::Arc::new(super::super::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 1, identity).unwrap();
+        let client = crate::http::HostClient::new("127.0.0.1", 1, identity).unwrap();
         let secret = "opaque-private-attachment-";
         let request = Request {
             attachment: format!("{secret}{}", "a".repeat(MAX_REQUEST_BYTES)),

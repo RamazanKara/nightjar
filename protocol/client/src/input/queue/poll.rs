@@ -486,6 +486,7 @@ pub(super) fn code_points(text: &[u8]) -> Vec<&[u8]> {
 
 #[cfg(test)]
 mod tests {
+    use crate::input::packets::InputWire;
     use super::*;
     use crate::control::negotiation::HostCapabilities;
     use crate::input::event::mouse_button;

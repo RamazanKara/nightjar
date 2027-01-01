@@ -18,7 +18,7 @@ use super::super::native_api::dvr::{
 };
 use super::super::transport::{self, Request, Timeouts};
 use super::{
-    ACTION_READ_TIMEOUT, Error, HostClient, LONG_CONNECT_TIMEOUT, MAX_JSON_BYTES, READ_TIMEOUT,
+    ACTION_READ_TIMEOUT, Error, LONG_CONNECT_TIMEOUT, MAX_JSON_BYTES, READ_TIMEOUT,
     error_of, url_component,
 };
 
@@ -285,7 +285,7 @@ fn publish_file_unique(part: &Path, dest: &Path) -> std::io::Result<PathBuf> {
     ))
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// The DVR state for the current stream (`GET /dvr`).
     pub fn dvr_status(&self) -> Result<DvrStatus, Error> {
         self.native("dvr", None, MAX_JSON_BYTES, READ_TIMEOUT)

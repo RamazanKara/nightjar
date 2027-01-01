@@ -26,7 +26,7 @@ use super::native_api::workstation_agent::{
 use super::pc_power::{HostUpdate, PcPower, PcPowerOffer, PowerRequest};
 use super::session_guests::{GuestAction, InviteCreate, InviteCreated, SessionGuests};
 use super::transport::{self, Body, Request, Timeouts};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
 pub use nightjar_policy::http::{
     AddedGame, FilePermissions, GameExtra, MovedTo, NativeCapabilities, NativeLibrary, PlayingOn,
     StreamMove, parse_added,
@@ -87,7 +87,7 @@ pub(super) fn error_of(response: transport::Response, path: &str) -> Error {
     }
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     pub(super) fn native<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn a_native_query_and_the_identity_share_one_question_mark() {
         let identity = std::sync::Arc::new(super::super::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 47989, identity).unwrap();
+        let client = crate::http::HostClient::new("127.0.0.1", 47989, identity).unwrap();
         let cursor = url_component("1F2E3D4C-0000-4000-8000-00000000F011");
         let call = format!("dvr/clips?cursor={cursor}");
         let (path, query) = split_query(&call);
@@ -994,7 +994,7 @@ mod tests {
     #[test]
     fn only_the_native_actions_are_posted() {
         let identity = std::sync::Arc::new(super::super::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 1, identity).unwrap();
+        let client = crate::http::HostClient::new("127.0.0.1", 1, identity).unwrap();
         for action in [ActionId::Resume, ActionId::Unknown] {
             assert!(matches!(
                 client.session_action(action),

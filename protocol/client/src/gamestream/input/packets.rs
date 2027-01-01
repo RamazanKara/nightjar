@@ -14,8 +14,17 @@ fn unit_u16(value: f32) -> u16 {
     (value.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
 }
 
-impl InputEvent {
-    pub fn magic(&self) -> u32 {
+/// GameStream encoding and delivery of a queued event.
+pub trait InputWire {
+    fn magic(&self) -> u32;
+    fn encode(&self, sunshine: bool) -> Vec<u8>;
+    fn encode_into(&self, sunshine: bool, out: &mut Vec<u8>);
+    fn append_encoded(&self, sunshine: bool, out: &mut Vec<u8>);
+    fn channel(&self) -> u8;
+}
+
+impl InputWire for InputEvent {
+    fn magic(&self) -> u32 {
         match self {
             Self::EnableHaptics => magic::ENABLE_HAPTICS,
             Self::Keyboard { down: true, .. } => magic::KEY_DOWN,
@@ -48,7 +57,7 @@ impl InputEvent {
 
     /// The packet as the host parses it. `sunshine` carries the upper controller button
     /// flags, which GFE does not take.
-    pub fn encode(&self, sunshine: bool) -> Vec<u8> {
+    fn encode(&self, sunshine: bool) -> Vec<u8> {
         let mut out = Vec::with_capacity(64);
         self.encode_into(sunshine, &mut out);
         out
@@ -56,14 +65,14 @@ impl InputEvent {
 
     /// Encodes the packet into `out` (replacing its contents), avoiding a per-event allocation
     /// for callers that reuse a buffer.
-    pub fn encode_into(&self, sunshine: bool, out: &mut Vec<u8>) {
+    fn encode_into(&self, sunshine: bool, out: &mut Vec<u8>) {
         out.clear();
         self.append_encoded(sunshine, out);
     }
 
     /// Appends the encoded packet to `out`, letting callers batch multiple encoded packets into
     /// one reusable flat buffer with zero per-packet heap allocations.
-    pub(crate) fn append_encoded(&self, sunshine: bool, out: &mut Vec<u8>) {
+    fn append_encoded(&self, sunshine: bool, out: &mut Vec<u8>) {
         let start = out.len();
         out.reserve(64);
         out.extend_from_slice(&[0; 4]);
@@ -291,7 +300,7 @@ impl InputEvent {
     }
 
     /// The ENet channel the C sends it on.
-    pub fn channel(&self) -> u8 {
+    fn channel(&self) -> u8 {
         match self.group() {
             Group::Generic => channel::GENERIC,
             Group::Keyboard => channel::KEYBOARD,

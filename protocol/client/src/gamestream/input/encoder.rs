@@ -2,6 +2,7 @@
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated from scheduling on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).
 
+use super::packets::InputWire;
 use std::time::Instant;
 
 use super::repeat::Repeat;
@@ -12,7 +13,23 @@ use crate::input::queue::{InputEncoder, InputTransport, Queue, note_sent};
 use rubylight_protocol::direct_input::FLAG_ADDITIVE;
 use rubylight_protocol::input_repeat::trigger_pulled;
 
-pub type InputQueue = Queue<Moonlight>;
+/// The shared scheduler bound to GameStream's packet encoder.
+#[repr(transparent)]
+pub struct InputQueue(Queue<Moonlight>);
+
+impl std::ops::Deref for InputQueue {
+    type Target = Queue<Moonlight>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for InputQueue {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 
 pub struct Moonlight {
     pub(super) sunshine: bool,
@@ -107,13 +124,19 @@ impl InputSink for InputBatch {
     }
 }
 
-impl<S: InputSink> InputEncoder<Moonlight> for S {
+impl InputEncoder<Moonlight> for Vec<InputPacket> {
     fn encode(&mut self, transport: &mut Moonlight, event: &InputEvent, delivery: Delivery) {
         transport.put(event, event.channel(), delivery, self);
     }
 }
 
-impl Queue<Moonlight> {
+impl InputEncoder<Moonlight> for InputBatch {
+    fn encode(&mut self, transport: &mut Moonlight, event: &InputEvent, delivery: Delivery) {
+        transport.put(event, event.channel(), delivery, self);
+    }
+}
+
+impl InputQueue {
     pub fn new(caps: &HostCapabilities) -> Self {
         let transport = Moonlight {
             sunshine: caps.is_sunshine(),
@@ -122,14 +145,14 @@ impl Queue<Moonlight> {
             direct_scratch: Vec::with_capacity(64),
             repeat: caps.repeats_input().then(|| Box::new(Repeat::new())),
         };
-        let mut queue = Self::with_transport(
+        let mut queue = Queue::with_transport(
             transport,
             caps.feature_flags,
             caps.is_sunshine(),
             !caps.is_sunshine(),
         );
         let _ = queue.offer_event(InputEvent::EnableHaptics);
-        queue
+        Self(queue)
     }
 
     /// Attaches or clears the direct-UDP continuous input sender.

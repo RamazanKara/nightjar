@@ -40,10 +40,13 @@ pub use roam_types::{NetworkChange, NetworkHint, RoamingConfig};
 pub(crate) use shared::Shared;
 pub use video::{ChunkBatch, DECODE_UNIT_QUEUE_BOUND, VideoChunk};
 
-use shared::{HostWatch, Parts};
+use shared::HostWatch;
+use crate::gamestream::session::parts::Parts;
 #[cfg(test)]
 use crate::gamestream::session::audio_recv;
-use crate::gamestream::session::{microphone::Microphone, ping, roam, start, video_recv};
+use crate::gamestream::session::{start, video_recv};
+#[cfg(test)]
+use crate::gamestream::session::{ping, roam};
 use start::start;
 
 use crate::audio::AudioStats;
@@ -623,7 +626,7 @@ impl Session {
             return;
         };
         *self.parts.shared.host_watch.lock().unwrap_or_else(|p| p.into_inner()) = Some(HostWatch {
-            control,
+            said_goodbye: Arc::new(move || control.said_goodbye()),
             host: SocketAddr::new(remote.ip(), port),
             gateway: Arc::new(gateway),
         });

@@ -6,7 +6,7 @@
 //! Devices keep the reply as it came ([`InternetPlay::parse`] reads it again), so a field a
 //! newer host adds survives in the store.
 
-use super::{Error, Feature, HostApiError, HostCapabilities, HostClient};
+use super::{Error, Feature, HostApiError, HostCapabilities};
 use rubylight_traverse::{
     client::HostInfo,
     path::Known,
@@ -261,7 +261,7 @@ impl InternetPlay {
     }
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// The host's internet play reply, as text to keep and as read. `capabilities` comes from a
     /// paired serverinfo; without `Feature::InternetPlay` nothing is sent and the answer is
     /// [`HostApiError::Unavailable`].

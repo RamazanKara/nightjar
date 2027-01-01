@@ -1,20 +1,15 @@
-//! Shared session state, termination gating, thread priority reporting, microphone state and
-//! teardown ownership (`Parts`).
+//! Shared session state, termination gating, thread priority reporting and bounded teardown.
 
 use std::io;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::{audio, error, net, roam, video_recv as video, AudioRenderer, Listener, VideoDecoder};
-use crate::connect::jumbo_memory::JumboPath;
-use crate::control::{ControlHandle, model::Outcome};
+use super::{AudioRenderer, Listener, VideoDecoder, error};
 use crate::hang::HangWatch;
-use super::{Microphone, ping};
 use crate::priority;
-use crate::stream_settings::NegotiatedStream;
 
 /// An audio thread, which hands its renderer back.
 type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
@@ -23,7 +18,7 @@ type AudioThread = JoinHandle<Option<Box<dyn AudioRenderer>>>;
 pub(crate) struct Shared {
     pub(crate) packet_trial: Mutex<Option<super::packet_trial::Trial>>,
     pub(crate) listener: Arc<dyn Listener>,
-    pub(super) stopping: Arc<AtomicBool>,
+    pub(crate) stopping: Arc<AtomicBool>,
     terminated: AtomicBool,
     /// The termination is the PC's, from a long silence: the PC is asked for its reason
     /// ([`Shared::host_gave_up`]).
@@ -41,29 +36,29 @@ pub(crate) struct Shared {
     pub(crate) wire_bytes: AtomicU64,
     /// Set by [`super::Session::watch_host`]: what a connection that ended with the host's goodbye is
     /// checked with.
-    pub(super) host_watch: Mutex<Option<HostWatch>>,
+    pub(crate) host_watch: Mutex<Option<HostWatch>>,
     /// What raising the stream's threads came to so far, each said once (`raise_thread`).
-    pub(super) raise_outcomes: Mutex<Vec<String>>,
+    pub(crate) raise_outcomes: Mutex<Vec<String>>,
     /// Latched true if any video receive/decode thread had to be abandoned past the teardown
     /// deadline (including during partial `VideoStream::start` rollback in `Drop`), so callers
     /// know a live worker may still borrow the decoder / GPU device.
     pub(crate) video_abandoned: AtomicBool,
     /// Audio threads still running at the teardown deadline with a renderer that must not be
     /// [left behind](AudioRenderer::can_be_left_behind), for [`Parts::outlast_audio`].
-    pub(super) stuck_audio: Mutex<Vec<AudioThread>>,
+    pub(crate) stuck_audio: Mutex<Vec<AudioThread>>,
 }
 
 /// Where [`super::Session::watch_host`] looks for the PC.
 #[derive(Clone)]
-pub(super) struct HostWatch {
-    pub(super) control: ControlHandle,
-    pub(super) host: SocketAddr,
-    pub(super) gateway: Arc<dyn Fn(IpAddr) -> Option<IpAddr> + Send + Sync>,
+pub(crate) struct HostWatch {
+    pub(crate) host: SocketAddr,
+    pub(crate) said_goodbye: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub(crate) gateway: Arc<dyn Fn(IpAddr) -> Option<IpAddr> + Send + Sync>,
 }
 
 /// How long a reconnect waits for the PC's reason ([`Listener::host_failure`]). The network is only
 /// just back, and a PC that does not answer is reconnected to as after any lost connection.
-pub(super) const HOST_FAILURE_WAIT: Duration = Duration::from_secs(3);
+pub(crate) const HOST_FAILURE_WAIT: Duration = Duration::from_secs(3);
 
 /// The code of a stream the PC ended in a long silence, after asking the PC for its reason.
 fn code_after_silence(listener: &Arc<dyn Listener>) -> i32 {
@@ -145,7 +140,7 @@ impl Shared {
         let watch = (code == error::DISCONNECTED && !gave_up)
             .then(|| self.host_watch.lock().unwrap_or_else(|p| p.into_inner()).clone())
             .flatten()
-            .filter(|w| w.control.said_goodbye());
+            .filter(|w| (w.said_goodbye)());
         let stopping = self.stopping.clone();
         let _ = std::thread::Builder::new()
             .name("AsyncTerm".into())
@@ -178,7 +173,7 @@ impl Shared {
     }
 
     /// The start succeeded: a termination held while it ran is reported now.
-    pub(super) fn started(&self) {
+    pub(crate) fn started(&self) {
         let gate = std::mem::replace(
             &mut *self.start_gate.lock().unwrap_or_else(|p| p.into_inner()),
             StartGate::Started,
@@ -192,7 +187,7 @@ impl Shared {
 
     /// The start failed: nothing more is reported, and the termination held while it ran (if
     /// any) is returned, so the caller can log it beside the stage failure.
-    pub(super) fn start_failed(&self) -> Option<i32> {
+    pub(crate) fn start_failed(&self) -> Option<i32> {
         self.stopping.store(true, Ordering::SeqCst);
         match std::mem::replace(
             &mut *self.start_gate.lock().unwrap_or_else(|p| p.into_inner()),
@@ -245,7 +240,7 @@ impl Shared {
 }
 
 /// Whether `outcome` is new to `seen`, which keeps it from then on.
-pub(super) fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool {
+pub(crate) fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool {
     let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
     if seen.contains(&outcome) {
         return false;
@@ -263,15 +258,10 @@ pub(super) fn first_outcome(seen: &Mutex<Vec<String>>, outcome: String) -> bool 
 /// call (not a join) is named in the log here and Java's to report.
 pub(crate) const TEARDOWN_JOIN_BUDGET: Duration = Duration::from_secs(5);
 
-/// What the video threads and the pings get to end even when sound that hung used up
-/// [`TEARDOWN_JOIN_BUDGET`]: a video thread given no time counts as wedged, and that keeps the
-/// app from starting another stream.
-const TEARDOWN_VIDEO_GRACE: Duration = Duration::from_secs(2);
-
 /// Stops and cleans up the audio renderer, naming it in the log while it hangs. One that
 /// [can be left behind](AudioRenderer::can_be_left_behind) does it on a thread of its own until
 /// `deadline`: an audio service that never answers then keeps no next stream from starting.
-fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant, shared: &Arc<Shared>) {
+pub(crate) fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant, shared: &Arc<Shared>) {
     let release_here = |mut renderer: Box<dyn AudioRenderer>| {
         let warn = shared.clone();
         let watch = HangWatch::start("closing the sound output", move |line| warn.warn(line));
@@ -308,7 +298,7 @@ fn release_audio(renderer: Box<dyn AudioRenderer>, deadline: Instant, shared: &A
 
 /// Whether `handle` ends by `deadline`. Unlike [`join_bounded_outcome`] it leaves the handle to the
 /// caller, who can go on waiting.
-pub(super) fn ends_by<T>(handle: &JoinHandle<T>, deadline: Instant) -> bool {
+pub(crate) fn ends_by<T>(handle: &JoinHandle<T>, deadline: Instant) -> bool {
     while !handle.is_finished() {
         if Instant::now() >= deadline {
             return false;
@@ -406,11 +396,11 @@ impl<T: StopCleanup> CleanupGuard<T> {
         Self(Some(inner))
     }
 
-    pub(super) const fn empty() -> Self {
+    pub(crate) const fn empty() -> Self {
         Self(None)
     }
 
-    pub(super) fn is_armed(&self) -> bool {
+    pub(crate) fn is_armed(&self) -> bool {
         self.0.is_some()
     }
 
@@ -425,170 +415,6 @@ impl<T: StopCleanup> Drop for CleanupGuard<T> {
             inner.stop();
             inner.cleanup();
         }
-    }
-}
-
-/// Everything a session owns; filled stage by stage so a failed start tears down exactly
-/// what it built.
-pub(crate) struct Parts {
-    pub(crate) shared: Arc<Shared>,
-    pub(crate) remote: Option<SocketAddr>,
-    /// The local address toward the host when the session started.
-    pub(crate) local: Option<SocketAddr>,
-    pub(crate) outcome: Option<NegotiatedStream>,
-    pub(crate) audio_socket: Option<UdpSocket>,
-    pub(crate) audio_pinger: Option<ping::Pinger>,
-    /// An input-only session's video pings, with no receive side behind them.
-    pub(crate) video_pinger: Option<ping::Pinger>,
-    pub(crate) video_shared: Option<Arc<video::VideoShared>>,
-    /// The video socket's receive buffer, as asked and as granted.
-    pub(crate) video_receive_buffer: Option<net::ReceiveBuffer>,
-    pub(crate) audio_shared: Arc<audio::AudioShared>,
-    pub(crate) control: Option<ControlHandle>,
-    pub(crate) control_thread: Option<JoinHandle<Outcome>>,
-    pub(crate) video: Option<video::VideoStream>,
-    pub(crate) video_decoder: Option<Box<dyn VideoDecoder>>,
-    pub(crate) audio: Option<audio::AudioStream>,
-    pub(crate) audio_renderer: Option<Box<dyn AudioRenderer>>,
-    pub(crate) microphone: Arc<Mutex<Option<Microphone>>>,
-    /// Where a roam's rebind leaves the receive threads' next sockets.
-    pub(crate) video_next_socket: Arc<net::NextSocket>,
-    pub(crate) audio_next_socket: Arc<net::NextSocket>,
-    /// Present when both sides have roaming on.
-    pub(crate) roamer: Option<Arc<roam::Roamer>>,
-    pub(crate) roam_poll: Option<JoinHandle<()>>,
-    /// Taken by the first teardown ([`super::SessionConfig::jumbo_path`]).
-    pub(crate) jumbo_path: Option<JumboPath>,
-}
-
-impl Parts {
-    pub(crate) fn new(
-        listener: Arc<dyn Listener>,
-        network_priority: bool,
-        receive_decode_priority: bool,
-    ) -> Self {
-        Self {
-            shared: Arc::new(Shared::new(listener, network_priority, receive_decode_priority)),
-            remote: None,
-            local: None,
-            outcome: None,
-            audio_socket: None,
-            audio_pinger: None,
-            video_pinger: None,
-            video_shared: None,
-            video_receive_buffer: None,
-            audio_shared: Arc::new(audio::AudioShared::default()),
-            control: None,
-            control_thread: None,
-            video: None,
-            video_decoder: None,
-            audio: None,
-            audio_renderer: None,
-            microphone: Arc::new(Mutex::new(None)),
-            video_next_socket: Arc::default(),
-            audio_next_socket: Arc::default(),
-            roamer: None,
-            roam_poll: None,
-            jumbo_path: None,
-        }
-    }
-
-    /// Stops the session threads cleanly: signals control teardown before potentially blocking
-    /// audio/video decoder cleanup so the host hears the disconnect even if media cleanup stalls,
-    /// while still joining every thread within the teardown deadline.
-    ///
-    /// Returns `true` when the media threads stopped cleanly, or `false` if a video thread was
-    /// abandoned past the teardown deadline and may still borrow a GPU device, or an audio thread
-    /// still holds an output the next stream needs ([`Self::outlast_audio`] waits for it).
-    pub(crate) fn teardown(&mut self) -> bool {
-        // Marked dead first, so no thread reports a termination or takes new work while the
-        // joins below run (and an abandoned thread stays abandoned).
-        self.shared.stopping.store(true, Ordering::SeqCst);
-        let deadline = Instant::now() + TEARDOWN_JOIN_BUDGET;
-        let shared = self.shared.clone();
-        let log = |line: &str| shared.warn(line);
-        if let Some(roamer) = &self.roamer {
-            roamer.stop();
-        }
-        if let Some(thread) = self.roam_poll.take() {
-            let _ = join_bounded(thread, "roam poll", deadline, &log);
-        }
-        *self.microphone.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        // Signal the control thread to flush final input releases and send the disconnect
-        // before synchronous audio/video decoder cleanup runs, so a slow or hung decoder release
-        // cannot leave the host streaming to a ghost session (nightjar#366).
-        if let Some(control) = &self.control {
-            control.stop();
-        }
-        if let Some(stream) = self.audio.take()
-            && let Some(renderer) = stream.stop_until(deadline)
-        {
-            self.audio_renderer = Some(renderer);
-        }
-        if let Some(renderer) = self.audio_renderer.take() {
-            release_audio(renderer, deadline, &shared);
-        }
-        let deadline = deadline.max(Instant::now() + TEARDOWN_VIDEO_GRACE);
-        if let Some(stream) = self.video.take() {
-            let shutdown = stream.stop_until(deadline);
-            if shutdown.abandoned {
-                self.shared.video_abandoned.store(true, Ordering::Release);
-            }
-            if let Some(decoder) = shutdown.decoder {
-                self.video_decoder = Some(decoder);
-            }
-        }
-        if let Some(thread) = self.video_pinger.take().and_then(ping::Pinger::signal_stop) {
-            let _ = join_bounded(thread, "VideoPing", deadline, &log);
-        }
-        // Not waited for: only an abandoned video thread could still hold the figures.
-        if let Some(path) = self.jumbo_path.take()
-            && let (Some(video), Some(outcome)) = (&self.video_shared, &self.outcome)
-            && let Some(stats) = video.try_stats()
-        {
-            path.stream_ended(outcome.config.packet_size, &stats);
-        }
-        if let Some(thread) = self.audio_pinger.take().and_then(ping::Pinger::signal_stop) {
-            let _ = join_bounded(thread, "AudioPing", deadline, &log);
-        }
-        // Only the control thread is joined after this: it was told to stop above and ends by
-        // itself, but may wait two seconds for the host's goodbye, which the decoder need not. A
-        // driver that never gives the decoder back cannot be left behind, as it still uses the
-        // GPU device, so the log names it while it hangs.
-        if let Some(mut decoder) = self.video_decoder.take() {
-            let warn = self.shared.clone();
-            let watch = HangWatch::start("closing the video decoder", move |line| warn.warn(line));
-            decoder.stop();
-            decoder.cleanup();
-            drop(decoder);
-            drop(watch);
-        }
-        if let Some(thread) = self.control_thread.take() {
-            let _ = join_bounded(thread, "ControlRecv", deadline, &log);
-        }
-        self.audio_socket = None;
-        !self.shared.video_abandoned.load(Ordering::Acquire)
-            && self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()).is_empty()
-    }
-
-    /// After [`Self::teardown`]: waits, however long it takes, for an audio thread that was still
-    /// running at its deadline, and ends its renderer. One that was only slow lets the next
-    /// stream start; the log names one that hangs. False when a video thread was abandoned:
-    /// waiting changes nothing then.
-    pub(super) fn outlast_audio(&mut self) -> bool {
-        let threads = std::mem::take(
-            &mut *self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()),
-        );
-        for thread in threads {
-            let warn = self.shared.clone();
-            let watch = HangWatch::start("the sound thread", move |line| warn.warn(line));
-            let renderer = thread.join();
-            drop(watch);
-            if let Ok(Some(renderer)) = renderer {
-                release_audio(renderer, Instant::now() + TEARDOWN_JOIN_BUDGET, &self.shared);
-            }
-        }
-        !self.shared.video_abandoned.load(Ordering::Acquire)
     }
 }
 

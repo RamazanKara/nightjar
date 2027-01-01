@@ -12,7 +12,7 @@ use rubylight_protocol::pipeline_rates::PipelineRatesRequest;
 use rubylight_protocol::rate_change::RateChangeRequest;
 use rubylight_protocol::usb::UsbMessage;
 
-use super::haptics::Pcm;
+use super::haptics::{self, Pcm};
 use crate::session::roam_types::RoamEvent;
 use rubylight_protocol::capture_latency::CaptureClockReply;
 use rubylight_protocol::control::{ClockSyncReply, HostTiming, HostTimingExtra, LinkNotice};
@@ -417,4 +417,80 @@ pub enum Outcome {
     /// The host ended it, or the connection failed; the code is also delivered as
     /// [`ControlEvent::Terminated`].
     Terminated(i32),
+}
+
+impl ClientMessage {
+    /// Checks the payload rules `android_control.c` enforces before sending.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::ServerCommand(bytes) => matches!(bytes.len(), 1 | 4),
+            Self::InvalidateReferenceFrames { first, last } => {
+                !crate::video::is_before32(*last, *first)
+            }
+            Self::Reconfigure(request) => {
+                request.width > 0 && request.height > 0 && request.fps_millihz > 0
+            }
+            Self::ControllerMicrophone(bytes) => haptics::validate(bytes),
+            Self::ControllerAudioStatus { controller, flags } => {
+                *controller < 16 && flags & !15 == 0
+            }
+            Self::KeyboardLayout(layout) => {
+                let tag = layout.tag.as_bytes();
+                tag.len() <= rubylight_protocol::keyboard_layout::MAX_TAG_BYTES
+                    && tag.iter().all(u8::is_ascii_graphic)
+            }
+            // A change, or the query that asks for nothing.
+            Self::RateChange(request) => request.valid() || request.is_query(),
+            Self::ClipboardSync(frame) => {
+                frame.payload.len() <= rubylight_protocol::clipboard_sync::MAX_PAYLOAD_BYTES
+            }
+            Self::TransportFeedback(report) => report.is_valid(),
+            // The host echoes the id; 0 marks its own reports.
+            Self::QuickSuspend(request) => request.request_id != 0 && request.flags == 0,
+            Self::PartyAudio(command) => command.is_valid(),
+            // What the host would drop: sequence 0, or a picture without a size.
+            Self::ScreenChange(request) => {
+                rubylight_protocol::screen_change::Request::decode(&request.encode()).is_some()
+            }
+            // Only the client's kinds, and only what encodes.
+            Self::Usb(message) => match message {
+                UsbMessage::AttachRequest {
+                    request_id,
+                    busid,
+                    name,
+                    ..
+                } => {
+                    let busid = busid.as_bytes();
+                    *request_id != 0
+                        && (1..=rubylight_protocol::usb::MAX_BUSID_BYTES).contains(&busid.len())
+                        && busid.iter().all(u8::is_ascii_graphic)
+                        && name.len() <= rubylight_protocol::usb::MAX_NAME_BYTES
+                }
+                UsbMessage::Detach { request_id } => *request_id != 0,
+                _ => false,
+            },
+            _ => true,
+        }
+    }
+}
+
+impl FrameFecStatus {
+    pub const BYTES: usize = rubylight_wire::fec_status::Status::BYTES;
+
+    pub fn encode(&self) -> [u8; Self::BYTES] {
+        rubylight_wire::fec_status::Status {
+            frame: self.frame_index,
+            highest_received: self.highest_received_sequence,
+            next_contiguous: self.next_contiguous_sequence,
+            missing_before_highest: self.missing_before_highest_received,
+            data: self.total_data_packets,
+            parity: self.total_parity_packets,
+            received_data: self.received_data_packets,
+            received_parity: self.received_parity_packets,
+            percentage: self.fec_percentage,
+            block: self.multi_fec_block_index,
+            blocks: self.multi_fec_block_count,
+        }
+        .encode()
+    }
 }

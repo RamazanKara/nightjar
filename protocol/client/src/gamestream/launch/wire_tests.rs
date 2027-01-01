@@ -238,8 +238,7 @@ fn a_start_over_tailscale_asks_the_pc_first_and_launches_through_the_tunnel() {
     };
     let asked = heads(2, answer, |client| {
         let client = client.with_second_screen();
-        let over = client
-            .over_tailscale(|host_id, reply| {
+        let over = over_tailscale(&client, |host_id, reply| {
                 assert_eq!(host_id, "0123-ABCD");
                 assert_eq!(reply, InternetPlay::parse(PLAY).unwrap());
                 Ok(("127.0.0.1:47001".parse().unwrap(), https))
@@ -276,7 +275,7 @@ fn a_start_over_tailscale_asks_the_pc_first_and_launches_through_the_tunnel() {
     // No tunnel, no launch: the words for it reach the player, or the player's own Cancel does.
     for cancel in [false, true] {
         heads(2, answer, |client| {
-            let failed = client.over_tailscale(|_, _| {
+            let failed = over_tailscale(&client, |_, _| {
                 if cancel {
                     client.cancel_pending_requests();
                 }

@@ -20,7 +20,8 @@ use crate::priority::Qos;
 use crate::roaming::RoamEvent;
 use crate::rtsp::{self, Handshake, HandshakeParams, RtspError};
 use crate::sdp::{self, StreamConfig, StreamLocation};
-use crate::session::shared::{Parts, io_code};
+use super::parts::Parts;
+use crate::session::shared::io_code;
 use crate::session::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
     SessionConfig, Stage, StartError, VideoDecoder, VideoSetup, error, net,

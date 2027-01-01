@@ -161,6 +161,7 @@ impl Playback {
 
 #[cfg(test)]
 mod tests {
+    use crate::input::packets::InputWire;
     use super::*;
     use crate::input::InputQueue;
     use crate::input::InputEvent;

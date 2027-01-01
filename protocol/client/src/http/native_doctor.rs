@@ -6,9 +6,9 @@
 
 use super::native::{ACTION_READ_TIMEOUT, MAX_JSON_BYTES};
 use super::native_api::doctor::{DoctorAction, DoctorApplyRequest, DoctorSnapshot, RemedyId};
-use super::{Error, HostClient, READ_TIMEOUT};
+use super::{Error, READ_TIMEOUT};
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `GET /stream/doctor`. Needs View or Launch.
     pub fn stream_doctor(&self) -> Result<DoctorSnapshot, Error> {
         self.native("stream/doctor", None, MAX_JSON_BYTES, READ_TIMEOUT)

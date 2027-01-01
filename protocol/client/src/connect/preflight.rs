@@ -9,9 +9,9 @@ use rubylight_protocol::video_packet::{MAX_VIDEO_PACKET, STOCK_MAX_VIDEO_PACKET}
 
 use super::jumbo_memory::{JumboPath, jumbo_packets};
 use crate::http::{
-    self, HostClient, JUMBO_PROBE_FPS, JUMBO_PROBE_KBPS, jumbo_probe_passes, jumbo_probe_size,
+    self, JUMBO_PROBE_FPS, JUMBO_PROBE_KBPS, jumbo_probe_passes, jumbo_probe_size,
 };
-use crate::sdp::VIDEO_FORMAT_MASK_PYROWAVE;
+use crate::stream_settings::VIDEO_FORMAT_MASK_PYROWAVE;
 use crate::session;
 
 /// Route selection mode for preflight packet sizing (`Auto`, `Local`, `Remote`).
@@ -229,8 +229,8 @@ pub fn run_jumbo_probe(
 }
 
 /// Runs [`jumbo_packets`] directly through a [`HostClient`].
-pub fn run_jumbo_probe_with_client(
-    client: &HostClient,
+pub fn run_jumbo_probe_with_client<P>(
+    client: &crate::http::Client<P>,
     path: Option<&mut JumboPath>,
     candidate: u16,
     route_packet_size: i32,
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn android_pyrowave_fallback_keeps_a_lower_limit_and_never_uses_900_mbps() {
-        use crate::sdp::{VIDEO_FORMAT_AV1_MAIN8, VIDEO_FORMAT_H264, VIDEO_FORMAT_H265};
+        use crate::stream_settings::{VIDEO_FORMAT_AV1_MAIN8, VIDEO_FORMAT_H264, VIDEO_FORMAT_H265};
         for format in [VIDEO_FORMAT_H264, VIDEO_FORMAT_H265, VIDEO_FORMAT_AV1_MAIN8] {
             let start = |chosen, limit| {
                 pyro_wave_start_kbps(chosen, format, 900_000, false, 1920, 1080, 60, 0, limit)

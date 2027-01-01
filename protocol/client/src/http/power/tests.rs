@@ -237,7 +237,7 @@ fn unknown_answers_are_errors_not_successes() {
 fn a_bad_token_is_never_sent() {
     // Port 1 on loopback refuses connections: an Io error would mean a request went out.
     let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-    let client = HostClient::new("127.0.0.1", 1, identity)
+    let client = crate::http::HostClient::new("127.0.0.1", 1, identity)
         .unwrap()
         .with_https_port(1);
     for token in ["", "abc", &TOKEN.to_uppercase(), &format!("{TOKEN}&uuid=x")] {

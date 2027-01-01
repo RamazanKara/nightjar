@@ -387,6 +387,7 @@ impl<T: InputTransport> Queue<T> {
 
 #[cfg(test)]
 mod tests {
+    use crate::input::packets::InputWire;
     use super::*;
     use crate::control::negotiation::HostCapabilities;
     use crate::input::InputQueue;

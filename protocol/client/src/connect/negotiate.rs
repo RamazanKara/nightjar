@@ -4,7 +4,7 @@
 //! Preserves `nightjar#169` (`SharpColor` request/pick diagnostics and native
 //! 4:4:4 fallback reasons) while unifying format intersection and tie-breaking.
 
-use crate::sdp::{
+use crate::stream_settings::{
     SCM_AV1_HIGH8_444, SCM_AV1_HIGH10_444, SCM_AV1_MAIN10, SCM_H264_HIGH8_444, SCM_HEVC_MAIN10,
     SCM_HEVC_REXT8_444, SCM_HEVC_REXT10_444, SCM_PYROWAVE, SCM_PYROWAVE_444, SCM_PYROWAVE_MAIN10,
     SCM_PYROWAVE_MAIN10_444, VIDEO_FORMAT_AV1_HIGH8_444, VIDEO_FORMAT_AV1_HIGH10_444,
@@ -330,7 +330,7 @@ pub fn negotiate_two_step(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sdp::{
+    use crate::stream_settings::{
         SCM_AV1_MAIN8, SCM_H264, SCM_HEVC, VIDEO_FORMAT_AV1_MAIN8, VIDEO_FORMAT_H264,
         VIDEO_FORMAT_H265,
     };

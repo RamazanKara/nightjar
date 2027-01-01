@@ -824,7 +824,7 @@ mod tests {
         struct NoopListener;
         impl crate::session::Listener for NoopListener {}
 
-        let mut parts = crate::session::shared::Parts::new(Arc::new(NoopListener), false, false);
+        let mut parts = super::super::parts::Parts::new(Arc::new(NoopListener), false, false);
         let (release, released) = mpsc::channel::<()>();
         let (started_tx, started_rx) = mpsc::channel::<()>();
         let mut partial = VideoStream {

@@ -8,7 +8,7 @@
 //! `sendAbrFeedback`, `Session::startSunshineAbr`) and V+ Android (`NvHTTP.runNetworkProbe`).
 
 use super::transport::{self, Body, Request, Timeouts};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -318,7 +318,7 @@ fn latency_and_jitter(samples: &[f64]) -> (f64, f64) {
     (mean, jitter)
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     fn foundation_json<T: DeserializeOwned>(
         &self,
         path: &str,

@@ -478,7 +478,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("packet-write-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let open = || {
-            let parts = super::super::shared::Parts::new(std::sync::Arc::new(Quiet), false, false);
+            let parts = super::super::Parts::new(std::sync::Arc::new(Quiet), false, false);
             let mut t = Trial::start(path(&dir, "write", "a"), &mut 1392).unwrap();
             t.status = Some(Status::Watching);
             *parts.shared.packet_trial.lock().unwrap() = Some(t);
@@ -523,7 +523,7 @@ mod tests {
         impl super::super::Listener for Quiet {}
         let dir = std::env::temp_dir().join(format!("packet-poll-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let parts = super::super::shared::Parts::new(Arc::new(Quiet), false, false);
+        let parts = super::super::Parts::new(Arc::new(Quiet), false, false);
         let mut t = Trial::start(path(&dir, "poll", "a"), &mut 1392).unwrap();
         assert!(!play(&mut t, true, 20000));
         t.before = t.window.evidence();
@@ -549,7 +549,7 @@ mod tests {
         impl super::super::Listener for Quiet {}
         let dir = std::env::temp_dir().join(format!("packet-return-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let parts = super::super::shared::Parts::new(Arc::new(Quiet), false, false);
+        let parts = super::super::Parts::new(Arc::new(Quiet), false, false);
         let mut t = Trial::start(path(&dir, "return", "a"), &mut 1392).unwrap();
         assert!(!play(&mut t, true, 20000));
         t.before = t.window.evidence();

@@ -8,7 +8,7 @@ use super::files::{
 use super::native_api::PREFIX;
 use super::transfers::{discard_partial, move_partial};
 use super::transport::{self, Upload, encode_query};
-use super::{Error, HostClient, READ_TIMEOUT};
+use super::{Error, READ_TIMEOUT};
 use nightjar_policy::http::transfers::local_name;
 pub use nightjar_policy::http::{
     EntryKind, FolderAccess, FolderEntries, FolderEntry, MAX_FOLDER_DEPTH, PART_SUFFIX,
@@ -109,7 +109,7 @@ fn create_part(dir: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf, std
     ))
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `api/native/v1/folders[/{id}{route}]` and the request target with `path`.
     fn folders_target(
         &self,

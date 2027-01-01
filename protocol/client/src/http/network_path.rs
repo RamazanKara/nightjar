@@ -2,7 +2,7 @@
 //! NvHTTP.getNetworkPath and NetworkPathInfo.java do: only the current peer's route category,
 //! no peer list or addresses. Gate on `Feature::NetworkPath`.
 
-use super::{Error, Feature, HostApiError, HostCapabilities, HostClient};
+use super::{Error, Feature, HostApiError, HostCapabilities};
 use std::time::Duration;
 
 pub use nightjar_policy::http::{MAX_NETWORK_PATH_BYTES, NetworkPath};
@@ -13,7 +13,7 @@ fn invalid() -> HostApiError {
     HostApiError::Host(Error::Malformed("Invalid route response".into()))
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// The route category to the host. `capabilities` comes from a paired serverinfo; without
     /// `Feature::NetworkPath` nothing is sent and the answer is [`HostApiError::Unavailable`].
     pub fn network_path(
@@ -82,7 +82,7 @@ mod tests {
     #[test]
     fn a_host_without_the_feature_is_never_asked() {
         let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 1, identity)
+        let client = crate::http::HostClient::new("127.0.0.1", 1, identity)
             .unwrap()
             .with_https_port(1);
         client.pin(Some(client.identity().unwrap().certificate_der().to_vec()));

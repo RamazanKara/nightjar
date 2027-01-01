@@ -8,7 +8,7 @@
 
 use super::transport::{self, Request, Timeouts};
 use super::{
-    Error, Feature, HostApiError, HostCapabilities, HostClient, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT,
+    Error, Feature, HostApiError, HostCapabilities, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT,
 };
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -207,7 +207,7 @@ pub(super) fn check_head(
     Ok(())
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// The pinned TLS setup and the HTTPS port from serverinfo, without asking the host.
     pub(super) fn pinned(&self) -> Result<(u16, Arc<rustls::ClientConfig>), Error> {
         let tls = self.tls()?;
@@ -410,9 +410,9 @@ mod tests {
         ));
     }
 
-    fn client(pinned: bool, https_port: u16) -> HostClient {
+    fn client(pinned: bool, https_port: u16) -> crate::http::HostClient {
         let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 1, identity)
+        let client = crate::http::HostClient::new("127.0.0.1", 1, identity)
             .unwrap()
             .with_https_port(https_port);
         if pinned {

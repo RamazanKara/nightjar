@@ -5,12 +5,12 @@
 
 use super::native::{ACTION_READ_TIMEOUT, EMPTY_BODY, MAX_JSON_BYTES};
 use super::native_api::curtain::LaunchCurtainSnapshot;
-use super::{Error, HostClient};
+use super::Error;
 
 /// The route under the native API's prefix.
 const DISMISS: &str = "session/curtain/dismiss";
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `POST /session/curtain/dismiss` with `{}`: lifts the launch curtain for everyone and
     /// answers with its state. Needs Launch and the device that launched; another device or no
     /// session is a 409 (`not_session_owner`, `no_session`).

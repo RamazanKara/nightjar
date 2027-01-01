@@ -4,7 +4,7 @@
 use super::native::error_of;
 use super::native_api::PREFIX;
 use super::transport::{self, Request, Timeouts, Upload, encode_query};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::{Error, LONG_CONNECT_TIMEOUT, READ_TIMEOUT};
 pub use nightjar_policy::http::{
     FileError, FileList, FileRefusal, RemoteFile, TransferCancel, Uploaded,
 };
@@ -148,7 +148,7 @@ impl<W: Write> Write for Local<W> {
     }
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     pub(super) fn files_request<'a>(
         &'a self,
         target: &'a str,

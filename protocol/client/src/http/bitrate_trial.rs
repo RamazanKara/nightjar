@@ -1,11 +1,10 @@
 //! One reversible reduction on a host that offers live encoder bitrate changes. Shared by
 //! desktop and webOS, always on a worker. Undo first checks that the trial is still in effect.
 
-use super::HostClient;
 use nightjar_policy::health::{BitrateTrial, TrialRefused};
 use nightjar_policy::http::Feature;
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     pub fn bitrate_trial(&self, trial: BitrateTrial, undo: bool) -> TrialOutcome {
         let live = || {
             let info = self.server_info_https().map_err(|e| e.to_string())?;

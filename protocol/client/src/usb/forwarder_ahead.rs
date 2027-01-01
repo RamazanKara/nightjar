@@ -15,8 +15,8 @@ impl Forwarder {
     /// which names it as well (`LaunchRequest::usb_start`): a device that comes when the stream is
     /// up already belongs to that too. Hand it to the stream with [`Forwarder::join`], or drop it
     /// when none comes: that gives the devices back.
-    pub fn ahead(
-        host: Arc<HostClient>,
+    pub fn ahead<P: 'static>(
+        host: Arc<crate::http::Client<P>>,
         start: String,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Self {

@@ -2,6 +2,7 @@
 
 pub(crate) mod audio_recv;
 pub(crate) mod microphone;
+pub(crate) mod parts;
 pub(crate) mod ping;
 pub(crate) mod roam;
 pub(crate) mod start;

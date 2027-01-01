@@ -4,7 +4,7 @@
 use crate::http::transport::{Host, encode_query};
 use crate::http::{
     self, AppRole, Error, Feature, HostApiError, HostCapabilities, HostClient, HostStatus,
-    InternetPlay, LAUNCH_READ_TIMEOUT, LONG_CONNECT_TIMEOUT, Scheme, ServerInfo, der,
+    InternetPlay, LONG_CONNECT_TIMEOUT, Scheme, der,
     launch_failure, xml,
 };
 use crate::session::HostInfo;
@@ -116,53 +116,24 @@ impl SessionTicket {
     }
 }
 
-impl HostClient {
-    /// Starts an app. Waits up to [`LAUNCH_READ_TIMEOUT`] while the host prepares the session,
-    /// then fails with [`http::LaunchUnanswered`]. None when the host declined without an error status.
-    pub fn launch(
-        &self,
-        request: &LaunchRequest,
-        server_info: &ServerInfo,
-    ) -> Result<Option<Launched>, Error> {
-        self.start(LaunchVerb::Launch, request, server_info)
+/// The classic pairing and launch protocol on the shared HTTP client.
+pub struct GameStream;
+
+impl http::Protocol for GameStream {
+    type Request = LaunchRequest;
+    type Reply = Launched;
+
+    fn pair(
+        transport: &mut impl http::pairing::PairingTransport,
+        identity: &http::ClientIdentity,
+        pin: &str,
+        passphrase: Option<&str>,
+    ) -> Result<http::PairResult, Error> {
+        super::pairing::pair(transport, identity, pin, passphrase)
     }
 
-    /// Rejoins the running app.
-    pub fn resume(
-        &self,
-        request: &LaunchRequest,
-        server_info: &ServerInfo,
-    ) -> Result<Option<Launched>, Error> {
-        self.start(LaunchVerb::Resume, request, server_info)
-    }
-
-    fn start(
-        &self,
-        verb: LaunchVerb,
-        request: &LaunchRequest,
-        server_info: &ServerInfo,
-    ) -> Result<Option<Launched>, Error> {
-        self.launch_with_timeout(verb, request, server_info, LAUNCH_READ_TIMEOUT)
-    }
-
-    pub fn launch_with_timeout(
-        &self,
-        verb: LaunchVerb,
-        request: &LaunchRequest,
-        server_info: &ServerInfo,
-        read_timeout: Duration,
-    ) -> Result<Option<Launched>, Error> {
-        self.launch_with_capabilities(
-            verb,
-            request,
-            &server_info.capabilities,
-            server_info.nvidia_server(),
-            read_timeout,
-        )
-    }
-
-    pub fn launch_with_capabilities(
-        &self,
+    fn launch_with_capabilities(
+        pc: &HostClient,
         verb: LaunchVerb,
         request: &LaunchRequest,
         caps: &HostCapabilities,
@@ -185,29 +156,29 @@ impl HostClient {
         let plan = request.auto_rate.as_ref().filter(|_| {
             caps.has(Feature::AutoRateCheck)
                 && verb == LaunchVerb::Launch
-                && !self.second_screen
+                && !pc.second_screen
                 && request.role == AppRole::Stream
                 && request.pause_and_play.is_none()
                 && !request.mic_only
                 && !request.speakers_only
                 && !request.small_stream_input_only
         });
-        let requested = self.take_auto_rate(plan, &mut query);
+        let requested = pc.take_auto_rate(plan, &mut query);
         if let Some(generation) = &request.pause_and_play {
             query.push_str("&rlPauseAndPlay=");
             query.push_str(generation);
         }
         // The bootstrap TCP peer is a single-use local bridge. Launch on
         // the authenticated tunnel so RTSP and media see that same peer.
-        let _route = self.host.pin_route();
+        let _route = pc.host.pin_route();
         let tunnel;
-        let client = if let Some(peer) = self.host.launch_peer(self.http_port) {
-            tunnel = self.over_tailscale(|host_id, reply| {
-                crate::internet::tailscale_stream(host_id, reply, &peer, || self.is_cancelled())
+        let client = if let Some(peer) = pc.host.launch_peer(pc.http_port) {
+            tunnel = over_tailscale(pc, |host_id, reply| {
+                crate::internet::tailscale_stream(host_id, reply, &peer, || pc.is_cancelled())
             })?;
             &tunnel
         } else {
-            self
+            pc
         };
         let started = std::time::Instant::now();
         let (body, peer) = client
@@ -237,36 +208,8 @@ impl HostClient {
         Ok(launched)
     }
 
-    /// This host over the tunnel that `reach` opens with the host's internet play details: a client
-    /// whose launch, RTSP and media all see the same peer.
-    fn over_tailscale(
-        &self,
-        reach: impl FnOnce(&str, InternetPlay) -> Result<(std::net::SocketAddr, u16), String>,
-    ) -> Result<HostClient, Error> {
-        let info = self.server_info_https()?;
-        let (_, reply) = self
-            .internet_play(&info.capabilities)
-            .map_err(|err| match err {
-                HostApiError::Host(cause) => cause,
-                _ => Error::Io(std::io::ErrorKind::NotConnected.into()),
-            })?;
-        let (http, https) = reach(&info.unique_id, reply).map_err(|e| {
-            if self.is_cancelled() {
-                Error::Cancelled
-            } else {
-                Error::Io(std::io::Error::other(e))
-            }
-        })?;
-        let mut tunnel = self.detached();
-        tunnel.cancel = self.cancel.clone();
-        tunnel.host = Host::parse(&http.ip().to_string())?;
-        tunnel.http_port = http.port();
-        tunnel.set_https_port(https);
-        Ok(tunnel)
-    }
-
     /// Disconnects a secondary role tile (`RemoteMonitor` or `InputOnly`) via `/launch`.
-    pub fn disconnect_role(&self, role: AppRole) -> Result<bool, Error> {
+    fn disconnect_role(pc: &HostClient, role: AppRole) -> Result<bool, Error> {
         let app_id = match role {
             AppRole::RemoteMonitor => 2_147_483_502,
             AppRole::InputOnly => 2_147_483_503,
@@ -276,7 +219,7 @@ impl HostClient {
             "appid={app_id}&rikey={}&rikeyid=0&localAudioPlayMode=0",
             der::hex_encode(&random_ri_key())
         );
-        let parsed = self
+        let parsed = pc
             .request_text(
                 Scheme::Https,
                 "launch",
@@ -294,6 +237,34 @@ impl HostClient {
             Err(err) => Err(err),
         }
     }
+}
+
+/// This host over the tunnel that `reach` opens with the host's internet play details: a client
+/// whose launch, RTSP and media all see the same peer.
+fn over_tailscale(
+    pc: &HostClient,
+    reach: impl FnOnce(&str, InternetPlay) -> Result<(std::net::SocketAddr, u16), String>,
+) -> Result<HostClient, Error> {
+    let info = pc.server_info_https()?;
+    let (_, reply) = pc
+        .internet_play(&info.capabilities)
+        .map_err(|err| match err {
+            HostApiError::Host(cause) => cause,
+            _ => Error::Io(std::io::ErrorKind::NotConnected.into()),
+        })?;
+    let (http, https) = reach(&info.unique_id, reply).map_err(|e| {
+        if pc.is_cancelled() {
+            Error::Cancelled
+        } else {
+            Error::Io(std::io::Error::other(e))
+        }
+    })?;
+    let mut tunnel = pc.detached();
+    tunnel.cancel = pc.cancel.clone();
+    tunnel.host = Host::parse(&http.ip().to_string())?;
+    tunnel.http_port = http.port();
+    tunnel.set_https_port(https);
+    Ok(tunnel)
 }
 
 impl LaunchRequest {

@@ -1,7 +1,7 @@
 //! Host HTTPS serverinfo, link bandwidth, and PyroWave UDP pace probing endpoints.
 
 use super::{
-    Error, Feature, HostClient, MAX_XML_RESPONSE_BYTES, SHORT_CONNECT_TIMEOUT, ServerInfo, pace,
+    Error, Feature, MAX_XML_RESPONSE_BYTES, SHORT_CONNECT_TIMEOUT, ServerInfo, pace,
     transport, xml,
 };
 pub use nightjar_policy::bitrate::{PROBE_FLOOR_KBPS, PROBE_START_SHARE, probe_start_kbps};
@@ -77,7 +77,7 @@ pub struct Untested {
 /// How long [`HostClient::probe_path`] takes at the most.
 const PATH_WAIT: Duration = Duration::from_secs(3);
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// Why the PC ended this device's latest stream (`RustHostLastFailure`), if it says so within
     /// [`REASON_WAIT`].
     pub fn failure_reason(&self) -> Option<String> {

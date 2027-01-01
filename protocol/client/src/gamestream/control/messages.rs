@@ -7,34 +7,26 @@ use rubylight_protocol::{control::ClockSyncRequest, phase_lock};
 pub use crate::control::model::{
     ClientMessage, FrameFecStatus, CURSOR_SHAPE_MAX_EDGE, CURSOR_SHAPE_REQUEST_MAX_EDGE,
 };
+#[cfg(test)]
 use rubylight_protocol::usb::UsbMessage;
 
 use super::wire::{Delivery, channel, ptype};
+#[cfg(test)]
 use crate::control::haptics;
 
-impl FrameFecStatus {
-    pub const BYTES: usize = rubylight_wire::fec_status::Status::BYTES;
-
-    pub fn encode(&self) -> [u8; Self::BYTES] {
-        rubylight_wire::fec_status::Status {
-            frame: self.frame_index,
-            highest_received: self.highest_received_sequence,
-            next_contiguous: self.next_contiguous_sequence,
-            missing_before_highest: self.missing_before_highest_received,
-            data: self.total_data_packets,
-            parity: self.total_parity_packets,
-            received_data: self.received_data_packets,
-            received_parity: self.received_parity_packets,
-            percentage: self.fec_percentage,
-            block: self.multi_fec_block_index,
-            blocks: self.multi_fec_block_count,
-        }
-        .encode()
-    }
+/// GameStream encoding and delivery of a control command.
+pub trait MessageWire {
+    fn message_type(&self) -> u16;
+    fn encode_payload_into(&self, out: &mut Vec<u8>);
+    fn payload(&self) -> Vec<u8>;
+    fn channel(&self) -> u8;
+    fn delivery(&self) -> Delivery;
+    fn announcement(&self) -> Option<u16>;
+    fn sunshine_only(&self) -> bool;
 }
 
-impl ClientMessage {
-    pub fn message_type(&self) -> u16 {
+impl MessageWire for ClientMessage {
+    fn message_type(&self) -> u16 {
         match self {
             Self::StartA | Self::RequestIdrFrame => ptype::REQUEST_IDR_FRAME,
             Self::StartB => ptype::START_B,
@@ -73,7 +65,7 @@ impl ClientMessage {
 
     /// Encodes the message payload into `out` (replacing its contents), avoiding a per-message
     /// allocation when the caller reuses a scratch buffer.
-    pub fn encode_payload_into(&self, out: &mut Vec<u8>) {
+    fn encode_payload_into(&self, out: &mut Vec<u8>) {
         out.clear();
         match self {
             Self::StartA | Self::RequestIdrFrame => out.extend_from_slice(&[0, 0]),
@@ -165,13 +157,13 @@ impl ClientMessage {
         }
     }
 
-    pub fn payload(&self) -> Vec<u8> {
+    fn payload(&self) -> Vec<u8> {
         let mut out = Vec::new();
         self.encode_payload_into(&mut out);
         out
     }
 
-    pub fn channel(&self) -> u8 {
+    fn channel(&self) -> u8 {
         match self {
             Self::RequestIdrFrame
             | Self::InvalidateReferenceFrames { .. }
@@ -185,7 +177,7 @@ impl ClientMessage {
         }
     }
 
-    pub fn delivery(&self) -> Delivery {
+    fn delivery(&self) -> Delivery {
         match self {
             // Arrival feedback is stale once the next report is due; a late one still counts.
             Self::FrameFecStatus(_)
@@ -204,7 +196,7 @@ impl ClientMessage {
     }
 
     /// The `a=x-rl-control` id the host must have announced before this may be sent.
-    pub fn announcement(&self) -> Option<u16> {
+    fn announcement(&self) -> Option<u16> {
         match self {
             Self::PhaseLockReport(_)
             | Self::DisplayCaps(_)
@@ -241,7 +233,7 @@ impl ClientMessage {
     }
 
     /// Whether the message needs a Sunshine host on the encrypted stream.
-    pub fn sunshine_only(&self) -> bool {
+    fn sunshine_only(&self) -> bool {
         !matches!(
             self,
             Self::StartA
@@ -250,59 +242,6 @@ impl ClientMessage {
                 | Self::RequestIdrFrame
                 | Self::InvalidateReferenceFrames { .. }
         )
-    }
-
-    /// Checks the payload rules `android_control.c` enforces before sending.
-    pub fn is_valid(&self) -> bool {
-        match self {
-            Self::ServerCommand(bytes) => matches!(bytes.len(), 1 | 4),
-            Self::InvalidateReferenceFrames { first, last } => {
-                !super::session::is_before32(*last, *first)
-            }
-            Self::Reconfigure(request) => {
-                request.width > 0 && request.height > 0 && request.fps_millihz > 0
-            }
-            Self::ControllerMicrophone(bytes) => haptics::validate(bytes),
-            Self::ControllerAudioStatus { controller, flags } => {
-                *controller < 16 && flags & !15 == 0
-            }
-            Self::KeyboardLayout(layout) => {
-                let tag = layout.tag.as_bytes();
-                tag.len() <= rubylight_protocol::keyboard_layout::MAX_TAG_BYTES
-                    && tag.iter().all(u8::is_ascii_graphic)
-            }
-            // A change, or the query that asks for nothing.
-            Self::RateChange(request) => request.valid() || request.is_query(),
-            Self::ClipboardSync(frame) => {
-                frame.payload.len() <= rubylight_protocol::clipboard_sync::MAX_PAYLOAD_BYTES
-            }
-            Self::TransportFeedback(report) => report.is_valid(),
-            // The host echoes the id; 0 marks its own reports.
-            Self::QuickSuspend(request) => request.request_id != 0 && request.flags == 0,
-            Self::PartyAudio(command) => command.is_valid(),
-            // What the host would drop: sequence 0, or a picture without a size.
-            Self::ScreenChange(request) => {
-                rubylight_protocol::screen_change::Request::decode(&request.encode()).is_some()
-            }
-            // Only the client's kinds, and only what encodes.
-            Self::Usb(message) => match message {
-                UsbMessage::AttachRequest {
-                    request_id,
-                    busid,
-                    name,
-                    ..
-                } => {
-                    let busid = busid.as_bytes();
-                    *request_id != 0
-                        && (1..=rubylight_protocol::usb::MAX_BUSID_BYTES).contains(&busid.len())
-                        && busid.iter().all(u8::is_ascii_graphic)
-                        && name.len() <= rubylight_protocol::usb::MAX_NAME_BYTES
-                }
-                UsbMessage::Detach { request_id } => *request_id != 0,
-                _ => false,
-            },
-            _ => true,
-        }
     }
 }
 

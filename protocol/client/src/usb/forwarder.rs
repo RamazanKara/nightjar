@@ -11,7 +11,6 @@ use rubylight_protocol::usb::{UsbMessage, UsbReason, UsbState, TOKEN_BYTES};
 use super::server::{serve, UsbDevice};
 use super::Tunnel;
 use crate::control::{ClientMessage, SendError};
-use crate::http::HostClient;
 
 /// How many ended attachments the list keeps, newest last, so the user sees why one ended.
 const ENDED_KEPT: usize = 16;
@@ -540,8 +539,8 @@ impl Inner {
 }
 
 /// Opens tunnels to `host` until `cancel`.
-fn opener(
-    host: Arc<HostClient>,
+fn opener<P: 'static>(
+    host: Arc<crate::http::Client<P>>,
     cancel: &Arc<crate::http::transport::Cancel>,
 ) -> impl Fn(&[u8; TOKEN_BYTES]) -> Result<Arc<dyn Tunnel>, String> + Send + Sync + 'static {
     let cancel = Arc::clone(cancel);
@@ -587,8 +586,8 @@ impl Forwarder {
     }
 
     /// Opens tunnels to `host`, the host the session streams from.
-    pub fn for_host(
-        host: Arc<HostClient>,
+    pub fn for_host<P: 'static>(
+        host: Arc<crate::http::Client<P>>,
         send: impl Fn(ClientMessage) -> Result<(), SendError> + Send + Sync + 'static,
         changed: impl Fn() + Send + Sync + 'static,
     ) -> Self {

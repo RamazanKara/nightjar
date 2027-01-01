@@ -2,6 +2,7 @@
 //! their number, and every direct-UDP datagram repeats what the host has not confirmed. A press
 //! leaves as one packet: its copies follow a little later, or Wi-Fi may hold it back with them.
 
+use super::packets::InputWire;
 use std::time::{Duration, Instant};
 
 use rubylight_protocol::direct_input::{FLAG_REPEAT, StreamKey};

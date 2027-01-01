@@ -8,30 +8,7 @@ use crate::stream_settings::AudioConfiguration;
 use rubylight_protocol::fec_report::FecChoice;
 use rubylight_protocol::screen_change;
 
-/// Starts an app, or rejoins the one that runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LaunchVerb {
-    Launch,
-    Resume,
-}
-
-impl LaunchVerb {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Launch => "launch",
-            Self::Resume => "resume",
-        }
-    }
-
-    /// Reads [`Self::as_str`]; anything but a resume is a launch.
-    pub fn from_name(name: &str) -> Self {
-        if name == "resume" {
-            Self::Resume
-        } else {
-            Self::Launch
-        }
-    }
-}
+pub use crate::http::LaunchVerb;
 
 /// Everything Nightjar sends to start or resume a session.
 #[derive(Clone, Debug, PartialEq, Eq)]

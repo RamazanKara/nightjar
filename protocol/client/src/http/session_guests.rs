@@ -7,7 +7,7 @@ pub use nightjar_policy::http::{
     guest_notice,
 };
 
-use super::{HostClient, NativeCapabilities};
+use super::{Client, NativeCapabilities};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -90,10 +90,10 @@ impl GuestReader {
 
     /// The client and callback belong to one stream. Dropping the sender stops the
     /// worker without waiting for any network call still in progress.
-    pub fn request(
+    pub fn request<P: 'static>(
         &mut self,
         capabilities: bool,
-        client: impl FnOnce() -> Option<Arc<HostClient>>,
+        client: impl FnOnce() -> Option<Arc<Client<P>>>,
         send: impl Fn(GuestsAnswer) + Send + 'static,
     ) -> bool {
         if self.worker.is_none() {
@@ -130,7 +130,7 @@ impl GuestReader {
     }
 }
 
-fn read(client: &HostClient, capabilities: bool, send: impl Fn(GuestsAnswer)) -> GuestsAnswer {
+fn read<P>(client: &Client<P>, capabilities: bool, send: impl Fn(GuestsAnswer)) -> GuestsAnswer {
     if capabilities {
         match client.native_capabilities_with_files() {
             Ok(caps) => {

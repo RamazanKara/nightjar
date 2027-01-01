@@ -231,7 +231,7 @@ fn a_cancel_during_the_path_is_a_cancel_not_a_verified_host() {
 #[test]
 fn a_host_without_the_network_path_reports_why() {
     let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-    let client = HostClient::new("127.0.0.1", 1, identity)
+    let client = crate::http::HostClient::new("127.0.0.1", 1, identity)
         .unwrap()
         .with_https_port(1);
     client.pin(Some(client.identity().unwrap().certificate_der().to_vec()));
@@ -259,7 +259,7 @@ fn a_host_without_the_network_path_reports_why() {
 #[test]
 fn the_check_needs_the_pin_and_the_host_identity() {
     let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-    let client = HostClient::new("127.0.0.1", 1, identity)
+    let client = crate::http::HostClient::new("127.0.0.1", 1, identity)
         .unwrap()
         .with_https_port(1);
     assert!(matches!(
@@ -271,7 +271,7 @@ fn the_check_needs_the_pin_and_the_host_identity() {
         client.remote_check(""),
         Err(Error::InvalidArgument(_))
     ));
-    let unknown_port = HostClient::new("127.0.0.1", 1, client.identity.clone().unwrap()).unwrap();
+    let unknown_port = crate::http::HostClient::new("127.0.0.1", 1, client.identity.clone().unwrap()).unwrap();
     unknown_port.pin(Some(client.identity().unwrap().certificate_der().to_vec()));
     assert!(matches!(
         unknown_port.remote_check("0123-ABCD"),
@@ -329,7 +329,7 @@ fn http_reply(status: &str, body: &str) -> String {
 fn the_delay_probe_times_one_plain_serverinfo() {
     let (port, _stop, served) = http_pc(Some(http_reply("200 OK", RUBYLIGHT)), 1);
     let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-    let client = HostClient::new("127.0.0.1", port, identity).unwrap();
+    let client = crate::http::HostClient::new("127.0.0.1", port, identity).unwrap();
     let ms = client
         .probe_server_latency(Duration::from_secs(2))
         .expect("an answer");
@@ -348,7 +348,7 @@ fn a_delay_probe_fails_on_a_refusal_a_redirect_or_no_serverinfo() {
         http_reply("200 OK", "<html>not a PC</html>"),
     ] {
         let (port, _stop, served) = http_pc(Some(reply.clone()), 1);
-        let client = HostClient::new("127.0.0.1", port, identity.clone()).unwrap();
+        let client = crate::http::HostClient::new("127.0.0.1", port, identity.clone()).unwrap();
         assert!(
             client.probe_server_latency(Duration::from_secs(2)).is_err(),
             "{reply}"
@@ -361,7 +361,7 @@ fn a_delay_probe_fails_on_a_refusal_a_redirect_or_no_serverinfo() {
 fn a_delay_probe_the_pc_never_answers_ends_at_its_timeout() {
     let (port, stop, served) = http_pc(None, 1);
     let identity = std::sync::Arc::new(crate::http::identity::tests::fixture());
-    let client = HostClient::new("127.0.0.1", port, identity).unwrap();
+    let client = crate::http::HostClient::new("127.0.0.1", port, identity).unwrap();
     let started = Instant::now();
     assert!(
         client

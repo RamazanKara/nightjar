@@ -9,7 +9,7 @@ use rubylight_protocol::capture_latency::CaptureClockRequest;
 use rubylight_protocol::control::ClockSyncRequest;
 
 use super::events::{self, ConnectionStatus, ControlEvent, HdrMetadata};
-use super::messages::ClientMessage;
+use super::messages::{ClientMessage, MessageWire};
 use super::negotiation::HostCapabilities;
 use super::wire::{Delivery, OpenError, Opener, Sealer, channel, ptype};
 use crate::crypto::Key;

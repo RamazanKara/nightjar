@@ -13,11 +13,11 @@ use super::native_api::workstation::{
     FilesRequest, MAX_REQUEST_BYTES, Manage, ManageRequest, SessionReply, SessionRequest, Status,
     Viewers, ViewersRequest,
 };
-use super::{Error, HostClient};
+use super::Error;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `GET /workstation/status`: the workstation's phase, members and this
     /// device's effective grants. Only when the capabilities list
     /// `workstation.control.v1`; the host answers 403 without a live grant.
@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn an_over_limit_request_fails_before_contacting_the_host_without_leaking_its_body() {
         let identity = std::sync::Arc::new(super::super::identity::tests::fixture());
-        let client = HostClient::new("127.0.0.1", 1, identity).unwrap();
+        let client = crate::http::HostClient::new("127.0.0.1", 1, identity).unwrap();
         let secret = "opaque-private-attachment-";
         let request = SessionRequest {
             attachment: format!("{secret}{}", "a".repeat(MAX_REQUEST_BYTES)),

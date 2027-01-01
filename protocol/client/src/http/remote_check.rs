@@ -4,7 +4,7 @@
 
 use super::transport::{self, Request, Timeouts};
 use super::{
-    Error, HostApiError, HostClient, HostStatus, NetworkPath, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT,
+    Error, HostApiError, HostStatus, NetworkPath, READ_TIMEOUT, SHORT_CONNECT_TIMEOUT,
 };
 use std::time::{Duration, Instant};
 
@@ -72,7 +72,7 @@ fn run(
     Ok(RemoteCheck { outcome, stats })
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// One serverinfo over plain HTTP, answered within `timeout` with connecting included, as
     /// Android's `NvHTTP.probeServerLatency`: the round trip in milliseconds, parsing the answer
     /// included. The connection test's delay probe (`nightjar_policy::connection_test`): an

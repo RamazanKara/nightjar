@@ -6,9 +6,9 @@
 
 use super::native::{ACTION_READ_TIMEOUT, EMPTY_BODY, MAX_JSON_BYTES};
 use super::native_api::quick_suspend::QuickSuspendStatus;
-use super::{Error, HostClient, READ_TIMEOUT};
+use super::{Error, READ_TIMEOUT};
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     /// `GET /session/suspend`: whether the running game can be paused, is paused, and by whom.
     /// Needs View or Launch.
     pub fn quick_suspend(&self) -> Result<QuickSuspendStatus, Error> {

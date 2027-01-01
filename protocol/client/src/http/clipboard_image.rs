@@ -7,7 +7,7 @@
 //! route answers with the status alone; each one the host documents has its own error.
 
 use super::transport::{self, Request, Timeouts, Upload};
-use super::{Error, HostClient, LONG_CONNECT_TIMEOUT, TransferCancel};
+use super::{Error, LONG_CONNECT_TIMEOUT, TransferCancel};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Arc;
@@ -175,7 +175,7 @@ fn stoppable<T>(
     result
 }
 
-impl HostClient {
+impl<P> crate::http::Client<P> {
     fn clipboard_image_request(&self, png: Option<&[u8]>) -> Result<transport::Response, Error> {
         let target = self.url_target("actions/clipboard", Some("type=png"));
         let request = Request {
