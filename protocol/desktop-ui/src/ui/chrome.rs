@@ -376,7 +376,12 @@ impl Launcher {
                 Screen::Game { .. } => Some("play"),
                 _ => None,
             };
-            if !blocked
+            // One swipe out of the games ends on the stage: the bar takes a press of its own.
+            let goes_on = self.walk.up_goes_on(&ctx);
+            if !blocked && self.tv && hidden && home_action && goes_on {
+                ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp));
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            } else if !blocked
                 && (title || hidden && home_action)
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowUp))
             {

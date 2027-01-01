@@ -108,3 +108,23 @@ fn plugin_a_hidden_bar_names_only_the_button_with_the_focus() {
         pad_press(&mut f, Key::ArrowRight);
     }
 }
+
+/// A fast swipe up out of the games ends on Play. The bar takes a press of its own.
+#[test]
+fn plugin_one_swipe_up_never_opens_a_hidden_bar() {
+    let mut f = keys("tv", TV, "showcase", "en", false);
+    focus(&mut f, "hero-play");
+    for key in [Key::ArrowDown; 4] {
+        go(&mut f, key, 1, |_| true);
+    }
+    for _ in 0..12 {
+        let events = f.l.controller_key(&f.ctx, Key::ArrowUp);
+        f.frame(events);
+        f.frame(Vec::new());
+        assert!(!bar(&f), "at {}", at(&f));
+    }
+    assert_eq!(at(&f), "hero-play");
+    f.settle();
+    go(&mut f, Key::ArrowUp, 1, |key| key.starts_with("top-"));
+    assert!(bar(&f));
+}
