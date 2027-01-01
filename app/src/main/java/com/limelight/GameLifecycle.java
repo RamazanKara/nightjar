@@ -427,6 +427,9 @@ final class GameLifecycle {
         }
 
         if (!hasFocus) {
+            if (game.btRumblePermissionInFlight) {
+                game.btRumbleLeftForeground = true;
+            }
             // Android's own words about its full screen stand over the first game: the line waits until they are read.
             game.overlays.dismissStreamMenuHint(false);
             game.radialWheel.dismiss(true);
@@ -962,6 +965,16 @@ final class GameLifecycle {
         if (game.audioHapticsEngine != null) {
             game.audioHapticsEngine.setPaused(false);
         }
+        if (game.controllerHandler != null
+                && !game.usbDriverReleased
+                && game.controllerHandler.rumbleNeedsBluetoothPermission()
+                && com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasPermission(game)) {
+            com.limelight.binding.input.BluetoothRumblePermission.granted(game);
+            game.controllerHandler.bluetoothPermissionGranted();
+            if (game.btHidRumbleCompanion != null) {
+                game.btHidRumbleCompanion.start();
+            }
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) applyAudioFrontState(true);
         game.videoOutput.updatePlaybackState();
         game.videoOutput.updateHdrMaxBrightness();
@@ -1010,6 +1023,9 @@ final class GameLifecycle {
         // Shown again on the next stream unless it was read.
         game.overlays.dismissStreamMenuHint(false);
         game.foreground = false;
+        if (game.btRumblePermissionInFlight) {
+            game.btRumbleLeftForeground = true;
+        }
         if (game.keyboardInput != null) {
             game.keyboardInput.setAccessibilityKeyTargetActive(false);
         }

@@ -5,14 +5,16 @@
  */
 package com.limelight.binding.input.haptics;
 
+import android.view.InputDevice;
+
 import java.util.Collections;
 import java.util.List;
 
-final class BluetoothHidMethodLookup {
+public final class BluetoothHidMethodLookup {
     private BluetoothHidMethodLookup() {
     }
 
-    static boolean isSupported() {
+    public static boolean isSupported() {
         return false;
     }
 
@@ -21,5 +23,9 @@ final class BluetoothHidMethodLookup {
 
     static List<?> getDeclaredMethods(Class<?> cls) {
         return Collections.emptyList();
+    }
+
+    public static String getBluetoothAddress(InputDevice device) {
+        return null;
     }
 }

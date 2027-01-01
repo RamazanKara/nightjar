@@ -423,6 +423,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     final GameXboxRumbleQuestion xboxRumbleQuestion = new GameXboxRumbleQuestion(this);
     SteamControllerBleManager steamControllerBleManager;
     static final int REQUEST_BLUETOOTH_CONNECT = 0x5C26;
+    final GameBluetoothRumbleQuestion bluetoothRumbleQuestion = new GameBluetoothRumbleQuestion(this);
+    static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
+    boolean btRumblePermissionInFlight;
+    boolean btRumbleLeftForeground;
     ServiceConnection usbDriverServiceConnection = streamLoops.usbDriverServiceConnection();
     java.util.concurrent.ScheduledExecutorService nativeMenuThread;
     final Runnable hideSystemUi = streamLoops::runHideSystemUi;
@@ -527,6 +531,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // One connection to a PC at a time: a stream ends Microphone only, whose close it then waits for.
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
+        bluetoothRumbleQuestion.streamStarts();
         preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
@@ -846,21 +851,41 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     || SteamControllerBleManager.looksLikeSteamControllerName(device.getName()));
     }
 
+    /** A connected Bluetooth controller would vibrate if Android allowed nearby devices. */
+    public void askForBluetoothRumble() { bluetoothRumbleQuestion.ask(); }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_BLUETOOTH_CONNECT
+        if ((requestCode == REQUEST_BLUETOOTH_CONNECT || requestCode == REQUEST_BLUETOOTH_RUMBLE)
                 && grantResults != null
-                && grantResults.length > 0
-                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-                && !usbDriverReleased
-                && !isFinishing()
-                && !isDestroyed()) {
-            if (steamControllerBleManager != null) {
-                steamControllerBleManager.start();
+                && grantResults.length > 0) {
+            boolean dialogShown = btRumbleLeftForeground;
+            if (requestCode == REQUEST_BLUETOOTH_RUMBLE) {
+                btRumblePermissionInFlight = false;
+                btRumbleLeftForeground = false;
             }
-            if (btHidRumbleCompanion != null) {
-                btHidRumbleCompanion.start();
+            if (grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                com.limelight.binding.input.BluetoothRumblePermission.refused(this);
+                if (requestCode == REQUEST_BLUETOOTH_RUMBLE && !dialogShown) {
+                    com.limelight.binding.input.BluetoothRumblePermission.deniedWithoutPrompt(this);
+                    com.limelight.ui.StreamMessages messages =
+                            com.limelight.ui.StreamMessages.activeFor(this);
+                    if (messages != null) {
+                        messages.note(getString(R.string.bluetooth_rumble_settings_note, getString(R.string.app_label)));
+                    }
+                }
+            } else if (!usbDriverReleased && !isFinishing() && !isDestroyed()) {
+                com.limelight.binding.input.BluetoothRumblePermission.granted(this);
+                if (steamControllerBleManager != null) {
+                    steamControllerBleManager.start();
+                }
+                if (controllerHandler != null) {
+                    controllerHandler.bluetoothPermissionGranted();
+                }
+                if (btHidRumbleCompanion != null) {
+                    btHidRumbleCompanion.start();
+                }
             }
         }
     }

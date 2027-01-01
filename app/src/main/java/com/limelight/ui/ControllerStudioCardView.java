@@ -1,6 +1,8 @@
 package com.limelight.ui;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -28,10 +30,13 @@ import androidx.core.graphics.ColorUtils;
 import com.google.android.material.button.MaterialButton;
 import com.limelight.R;
 import com.limelight.preferences.ControllerMapLayers;
+import com.limelight.binding.input.BluetoothRumblePermission;
 import com.limelight.binding.input.ControllerAxisMap;
 import com.limelight.binding.input.ControllerTestModel;
 import com.limelight.binding.input.RumblePolicy;
 import com.limelight.binding.input.RumbleTest;
+import com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion;
+import com.limelight.binding.input.haptics.BluetoothRumbleTest;
 import com.limelight.nvstream.input.ControllerPacket;
 import com.limelight.preferences.PreferenceConfiguration;
 
@@ -60,27 +65,46 @@ public final class ControllerStudioCardView extends FrameLayout {
     interface RumbleBackend {
         boolean supportsRumble(@Nullable InputDevice device);
 
+        /** True when Bluetooth HID rumble fits {@code device} and only {@code BLUETOOTH_CONNECT} is missing. */
+        default boolean needsBluetoothPermission(@Nullable InputDevice device) {
+            return false;
+        }
+
         /** Plays the test with the chosen Vibration strength ({@link RumbleTest}). */
         boolean vibrate(@Nullable InputDevice device, long durationMs, RumblePolicy.Feel feel);
 
         void stop();
+
+        /** The card is no longer on the screen. */
+        default void close() {}
     }
 
     private static final class PlatformRumbleBackend implements RumbleBackend {
+        private final BluetoothRumbleTest bluetooth;
         @Nullable private VibratorManager activeManager;
         @Nullable private Vibrator activeVibrator;
+
+        PlatformRumbleBackend(Context context, Runnable changed) {
+            bluetooth = new BluetoothRumbleTest(context, changed);
+        }
 
         @Override
         public boolean supportsRumble(@Nullable InputDevice device) {
             if (device == null || device.isVirtual()) return false;
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    VibratorManager vm = device.getVibratorManager();
-                    if (vm != null && vm.getVibratorIds().length > 0) return true;
-                }
-                @SuppressWarnings("deprecation")
-                Vibrator v = device.getVibrator();
-                return v != null && v.hasVibrator();
+                bluetooth.select(device);
+                return bluetooth.androidVibrates() || bluetooth.bluetoothActive();
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
+
+        @Override
+        public boolean needsBluetoothPermission(@Nullable InputDevice device) {
+            if (device == null || device.isVirtual()) return false;
+            try {
+                bluetooth.select(device);
+                return bluetooth.needsPermission();
             } catch (RuntimeException unavailable) {
                 return false;
             }
@@ -91,6 +115,11 @@ public final class ControllerStudioCardView extends FrameLayout {
             stop();
             if (device == null || device.isVirtual() || durationMs <= 0L) return false;
             try {
+                bluetooth.select(device);
+                if (!bluetooth.androidVibrates()) {
+                    short strong = RumbleTest.STRONG_MOTOR;
+                    return bluetooth.play(strong, RumbleTest.WEAK_MOTOR, strong, strong, durationMs, feel);
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     VibratorManager vm = device.getVibratorManager();
                     if (vm != null && RumbleTest.play(vm, null, durationMs, feel)) {
@@ -111,7 +140,13 @@ public final class ControllerStudioCardView extends FrameLayout {
         }
 
         @Override
+        public void close() {
+            bluetooth.close();
+        }
+
+        @Override
         public void stop() {
+            bluetooth.stop();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activeManager != null) {
                 try {
                     activeManager.cancel();
@@ -197,11 +232,14 @@ public final class ControllerStudioCardView extends FrameLayout {
     @Nullable private GlassButton testButton;
     /** What that button is for, where a wide card has room for it beside the buttons. */
     private android.widget.TextView testWords;
-    private RumbleBackend rumbleBackend = new PlatformRumbleBackend();
+    private RumbleBackend rumbleBackend = platformRumble();
     @Nullable private InputDevice explicitRumbleDevice;
     private boolean usbSelected;
     @Nullable private Runnable usbRumble;
+    public static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
     private boolean hardwareRumbleActive;
+    private boolean btPermissionAsked;
+    private boolean btLeftForeground;
     private final Runnable stopHardwareRumbleTask = this::stopHardwareRumble;
 
     // Zero-allocation visual animation state (visual only; never alters input.output).
@@ -350,7 +388,12 @@ public final class ControllerStudioCardView extends FrameLayout {
             tile.setChecked(part == partView.part());
             tile.show(getResources().getString(part.title), partView.value(part));
         }
-        boolean vibration = partView.part() == ControllerPart.VIBRATION, tries = vibrates && !partView.vibrationOff();
+        boolean vibration = partView.part() == ControllerPart.VIBRATION;
+        InputDevice rumbleTarget = resolveRumbleDevice();
+        boolean needsBtPermission = usbRumble == null && rumbleTarget != null
+                && !rumbleBackend.supportsRumble(rumbleTarget)
+                && rumbleBackend.needsBluetoothPermission(rumbleTarget);
+        boolean tries = needsBtPermission || (vibrates && !partView.vibrationOff());
         // A remote is not left on a control that goes out of use: the platform would give the focus to another part of the page.
         View focused = findFocus();
         if (!tries && focused == rumbleButton || strengths.contains(focused) && !(vibration && vibrates)) focusChosenPart();
@@ -677,6 +720,19 @@ public final class ControllerStudioCardView extends FrameLayout {
         InputDevice target = resolveRumbleDevice();
         partView.setDevice(target);
         boolean supported = usbRumble != null || target != null && rumbleBackend.supportsRumble(target);
+        boolean needsBtPermission = !supported && usbRumble == null && target != null
+                && rumbleBackend.needsBluetoothPermission(target);
+        boolean deniedWithoutPrompt = needsBtPermission
+                && BluetoothRumblePermission.wasDeniedWithoutPrompt(getContext());
+        if (needsBtPermission) {
+            int label = deniedWithoutPrompt
+                    ? R.string.bluetooth_rumble_open_settings
+                    : R.string.bluetooth_rumble_yes;
+            rumbleButton.setText(label);
+            rumbleButton.setContentDescription(getResources().getString(label));
+            if (parts != null) updateTiles();
+            return;
+        }
         // The settings' card is short of room, and its description still says when nothing will shake.
         rumbleButton.setText(supported || parts != null
                 ? R.string.controller_studio_rumble_test
@@ -690,6 +746,42 @@ public final class ControllerStudioCardView extends FrameLayout {
             rumbleButton.setContentDescription(
                     getResources().getString(R.string.controller_studio_rumble_visual_only));
         }
+        if (parts != null) updateTiles();
+    }
+
+    /** Handles the result of Android's nearby-devices permission prompt started from this card. */
+    public void onBluetoothPermissionResult(int requestCode, int[] grantResults) {
+        if (requestCode != REQUEST_BLUETOOTH_RUMBLE) {
+            return;
+        }
+        boolean dialogShown = btLeftForeground;
+        btPermissionAsked = false;
+        btLeftForeground = false;
+        boolean granted = grantResults != null
+                && grantResults.length > 0
+                && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted || BluetoothHidRumbleCompanion.hasPermission(getContext())) {
+            BluetoothRumblePermission.granted(getContext());
+        } else {
+            BluetoothRumblePermission.refused(getContext());
+            if (!dialogShown) {
+                BluetoothRumblePermission.deniedWithoutPrompt(getContext());
+                android.widget.Toast.makeText(getContext(),
+                        getContext().getString(R.string.bluetooth_rumble_settings_note,
+                                getContext().getString(R.string.app_label)),
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
+        refreshRumbleButtonState();
+    }
+
+    @Nullable
+    private static Activity findActivity(@Nullable Context ctx) {
+        while (ctx instanceof ContextWrapper) {
+            if (ctx instanceof Activity) return (Activity) ctx;
+            ctx = ((ContextWrapper) ctx).getBaseContext();
+        }
+        return null;
     }
 
     /** Returns the real focusable, TalkBack-accessible (>=48 dp) Rumble Test button. */
@@ -697,10 +789,15 @@ public final class ControllerStudioCardView extends FrameLayout {
         return rumbleButton;
     }
 
+    private RumbleBackend platformRumble() {
+        return new PlatformRumbleBackend(getContext(), this::refreshRumbleButtonState);
+    }
+
     /** Test seam for injecting a deterministic rumble backend in JVM unit tests. */
     void setRumbleBackendForTest(RumbleBackend backend) {
         stopHardwareRumble();
-        rumbleBackend = backend != null ? backend : new PlatformRumbleBackend();
+        rumbleBackend.close();
+        rumbleBackend = backend != null ? backend : platformRumble();
         refreshRumbleButtonState();
     }
 
@@ -731,6 +828,20 @@ public final class ControllerStudioCardView extends FrameLayout {
     /** Fires the interactive visual wave and, when supported, a short bounded hardware rumble pulse. */
     public void triggerRumblePreview() {
         stopHardwareRumble();
+        InputDevice target = resolveRumbleDevice();
+        if (usbRumble == null && target != null
+                && !rumbleBackend.supportsRumble(target)
+                && rumbleBackend.needsBluetoothPermission(target)) {
+            Activity activity = findActivity(getContext());
+            if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                btLeftForeground = false;
+                btPermissionAsked = true;
+                if (!BluetoothRumblePermission.requestAgain(activity, REQUEST_BLUETOOTH_RUMBLE)) {
+                    btPermissionAsked = false;
+                }
+            }
+            return;
+        }
         // The test page still tries the motors with Vibration off, and says so; here Off is what a stream does.
         if (parts != null && (!vibrates || partView.vibrationOff())) return;
         long now = SystemClock.uptimeMillis();
@@ -738,7 +849,6 @@ public final class ControllerStudioCardView extends FrameLayout {
         rumbleEndMs = now + RUMBLE_DURATION_MS;
         partView.setTestUntil(rumbleEndMs);
         refreshRumbleButtonState();
-        InputDevice target = resolveRumbleDevice();
         if (usbRumble != null) {
             usbRumble.run();
         } else if (target != null && rumbleBackend.vibrate(target, HARDWARE_RUMBLE_MS, partView.feel())) {
@@ -808,7 +918,15 @@ public final class ControllerStudioCardView extends FrameLayout {
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
         if (!hasWindowFocus) {
+            if (btPermissionAsked) {
+                btLeftForeground = true;
+            }
             stopRumble();
+        } else {
+            if (BluetoothHidRumbleCompanion.hasPermission(getContext())) {
+                BluetoothRumblePermission.granted(getContext());
+            }
+            refreshRumbleButtonState();
         }
     }
 
@@ -821,6 +939,7 @@ public final class ControllerStudioCardView extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         clearInput();
+        rumbleBackend.close();
         super.onDetachedFromWindow();
     }
 

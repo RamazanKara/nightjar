@@ -601,6 +601,7 @@ final class GameConnection {
     private com.limelight.binding.input.driver.SteamControllerBleManager releaseUsbDriverBinder(boolean deferAwait) {
         game.usbDriverReleased = true;
         game.xboxRumbleQuestion.stop();
+        game.bluetoothRumbleQuestion.stop();
         com.limelight.binding.input.driver.SteamControllerBleManager bleManager = game.steamControllerBleManager;
         if (bleManager != null) {
             game.steamControllerBleManager = null;

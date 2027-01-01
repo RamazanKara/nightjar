@@ -683,8 +683,7 @@ final class GameStreamUiSetup {
                 if (SteamControllerBleManager.hasPermission(game)) {
                     game.steamControllerBleManager.start();
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        && (SteamControllerBleManager.hasConnectedSteamControllerInputDevice()
-                        || com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasVibrationlessSupportedBtGamepad())) {
+                        && SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
                     game.requestPermissions(
                             new String[] {SteamControllerBleManager.requiredPermission()},
                             Game.REQUEST_BLUETOOTH_CONNECT);

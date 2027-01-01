@@ -724,11 +724,47 @@ final class ControllerDeviceClassifier {
                 route = "device-vibrator";
             }
         }
-        String summary = formatVibratorDiagnostics(context.vendorId, context.productId, context.external, dev, route);
+        if (route.equals("none")
+                && !handler.stopped
+                && handler.rumbleAllowed
+                && handler.prefConfig.sendControllers) {
+            PadRumbleRoute.Way btWay = PadRumbleRoute.of(handler.activityContext, dev);
+            if (btWay == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
+                context.btNeedsPermission = true;
+                route = "bt-hid-no-permission";
+                handler.mainThreadHandler.post(() -> {
+                    if (!handler.stopped && handler.activityContext instanceof com.limelight.Game) {
+                        ((com.limelight.Game) handler.activityContext).askForBluetoothRumble();
+                    }
+                });
+            } else if (btWay == PadRumbleRoute.Way.BLUETOOTH) {
+                context.btNeedsPermission = false;
+                route = "bt-hid-waiting";
+            }
+        }
+        reportRumbleRoute(context, dev, route);
+    }
+
+    /** For the log and the problem report; a later call for the same controller replaces the entry. */
+    static void reportRumbleRoute(ControllerHandler.InputDeviceContext context, InputDevice dev, String route) {
+        recordRumbleRoute(context.vendorId, context.productId, context.external, dev, route);
+    }
+
+    /** Records privacy-safe controller vibrator diagnostics and rumble route from outside a stream (e.g. Controller test). */
+    public static void recordRumbleRoute(InputDevice dev, String route) {
+        if (dev == null) {
+            return;
+        }
+        boolean external = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || dev.isExternal();
+        recordRumbleRoute(dev.getVendorId(), dev.getProductId(), external, dev, route);
+    }
+
+    private static void recordRumbleRoute(int vendorId, int productId, boolean external, InputDevice dev, String route) {
+        String summary = formatVibratorDiagnostics(vendorId, productId, external, dev, route);
         LimeLog.info("Controller rumble: " + summary);
         com.limelight.utils.ProblemReport.recordControllerRumble(
                 String.format(java.util.Locale.ROOT, "%04x:%04x:%s",
-                        context.vendorId & 0xFFFF, context.productId & 0xFFFF, context.external ? "ext" : "int"),
+                        vendorId & 0xFFFF, productId & 0xFFFF, external ? "ext" : "int"),
                 summary);
     }
 

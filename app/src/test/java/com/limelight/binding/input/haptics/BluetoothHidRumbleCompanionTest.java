@@ -1,12 +1,14 @@
 /**
  * Unit tests for {@link BluetoothHidRumbleCompanion}: hidden {@code BluetoothHidHost} method
- * classification, transport preference and fallback ordering, and graceful degradation when
- * hidden methods or permissions are unavailable.
+ * classification, transport preference and fallback ordering, graceful degradation when hidden
+ * methods or permissions are unavailable, multi-controller ambiguity guards, and non-gamepad
+ * peripheral exclusion (TV remotes, keyboards, mice).
  */
 package com.limelight.binding.input.haptics;
 
 import android.app.Application;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 
 import com.limelight.binding.input.ControllerHandler;
@@ -16,10 +18,12 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -157,6 +161,19 @@ public class BluetoothHidRumbleCompanionTest {
         assertEquals("00:11:22:33:44:02", exact.get(c0WithMac).getAddress());
         assertEquals("00:11:22:33:44:01", exact.get(c1WithMac).getAddress());
 
+        // Direct getBluetoothAddress() MAC takes precedence even when deviceDetails omits it.
+        ControllerHandler.BtHidSlotCandidate c0DirectMac = new ControllerHandler.BtHidSlotCandidate(
+                (short) 0, 7, 0x054C, 0x09CC, "Wireless Controller", "hash-a", "InputDevice{}",
+                "00:11:22:33:44:02");
+        ControllerHandler.BtHidSlotCandidate c1DirectMac = new ControllerHandler.BtHidSlotCandidate(
+                (short) 1, 8, 0x054C, 0x05C4, "Wireless Controller", "hash-b", "InputDevice{}",
+                "00:11:22:33:44:01");
+        Map<ControllerHandler.BtHidSlotCandidate, BluetoothDevice> direct =
+                BluetoothHidRumbleCompanion.matchCandidates(
+                        Arrays.asList(c0DirectMac, c1DirectMac), Arrays.asList(padA, padB));
+        assertEquals("00:11:22:33:44:02", direct.get(c0DirectMac).getAddress());
+        assertEquals("00:11:22:33:44:01", direct.get(c1DirectMac).getAddress());
+
         // Distinct names (e.g. DS4 + DualSense on Android 13 without MAC) still match cleanly.
         BluetoothDevice ds5 = adapter.getRemoteDevice("00:11:22:33:44:03");
         Shadows.shadowOf(ds5).setName("DualSense Wireless Controller");
@@ -169,5 +186,37 @@ public class BluetoothHidRumbleCompanionTest {
         assertEquals(2, distinct.size());
         assertEquals("00:11:22:33:44:01", distinct.get(c0NoMac).getAddress());
         assertEquals("00:11:22:33:44:03", distinct.get(ds5Cand).getAddress());
+    }
+
+    @Test
+    public void passFourSkipsNonGamepadPeripheralsLikeTvRemotesAndKeyboards() {
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        BluetoothDevice tvRemote = adapter.getRemoteDevice("AA:BB:CC:DD:EE:01");
+        Shadows.shadowOf(tvRemote).setName("TCL RC902V");
+        BluetoothClass remoteClass = ReflectionHelpers.callConstructor(
+                BluetoothClass.class,
+                ReflectionHelpers.ClassParameter.from(int.class, 0x00050C)); // Peripheral / Remote Control
+        Shadows.shadowOf(tvRemote).setBluetoothClass(remoteClass);
+
+        ControllerHandler.BtHidSlotCandidate xbox = new ControllerHandler.BtHidSlotCandidate(
+                (short) 0, 5, 0x045E, 0x0B13, "Xbox Wireless Controller", "hash", "InputDevice{}", null);
+
+        Map<ControllerHandler.BtHidSlotCandidate, BluetoothDevice> matched =
+                BluetoothHidRumbleCompanion.matchCandidates(
+                        Collections.singletonList(xbox), Collections.singletonList(tvRemote));
+        assertTrue("TV remote must not be bound as a controller in Pass 4", matched.isEmpty());
+
+        // A peripheral with gamepad CoD (0x0508) and custom brand name still matches in Pass 4.
+        BluetoothDevice thirdPartyPad = adapter.getRemoteDevice("AA:BB:CC:DD:EE:02");
+        Shadows.shadowOf(thirdPartyPad).setName("Custom Pad");
+        BluetoothClass gamepadClass = ReflectionHelpers.callConstructor(
+                BluetoothClass.class,
+                ReflectionHelpers.ClassParameter.from(int.class, 0x000508)); // Peripheral / Gamepad
+        Shadows.shadowOf(thirdPartyPad).setBluetoothClass(gamepadClass);
+
+        Map<ControllerHandler.BtHidSlotCandidate, BluetoothDevice> padMatched =
+                BluetoothHidRumbleCompanion.matchCandidates(
+                        Collections.singletonList(xbox), Collections.singletonList(thirdPartyPad));
+        assertEquals(thirdPartyPad, padMatched.get(xbox));
     }
 }
