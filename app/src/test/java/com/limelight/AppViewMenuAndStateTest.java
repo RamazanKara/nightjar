@@ -50,7 +50,7 @@ public class AppViewMenuAndStateTest {
             JSONObject old = ReflectionHelpers.getStaticField(PluginSession.class, "active");
             JSONObject state = ReflectionHelpers.getStaticField(PluginSession.class, "state");
             try {
-                ReflectionHelpers.setStaticField(PluginSession.class, "active", new JSONObject().put("id", "pebble"));
+                ReflectionHelpers.setStaticField(PluginSession.class, "active", new JSONObject().put("id", "panorama"));
                 page.setLibrarySort(page.librarySort().with(HomeView.Sort.PLAYTIME));
                 assertEquals(HomeView.Sort.PLAYTIME, page.librarySort().sort);
                 ReflectionHelpers.setStaticField(PluginSession.class, "state", new JSONObject().put("trial", new JSONObject()));

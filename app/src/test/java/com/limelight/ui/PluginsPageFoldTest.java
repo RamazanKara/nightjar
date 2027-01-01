@@ -96,7 +96,7 @@ public class PluginsPageFoldTest {
 
     @Test public void aLooksOwnPageStandsInOneColumnThereAndKeepsTheChosenColour() {
         RuntimeEnvironment.setQualifiers("w750dp-h832dp-port-420dpi");
-        Intent intent = new Intent(RuntimeEnvironment.getApplication(), PluginsActivity.class).putExtra("detail", "pebble");
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), PluginsActivity.class).putExtra("detail", "panorama");
         try (ActivityController<PluginsActivity> controller = Robolectric.buildActivity(PluginsActivity.class, intent).setup().visible()) {
             PluginsActivity page = controller.get();
             lay(page);
