@@ -74,9 +74,15 @@ fn label(p: &Painter, r: Rect, name: &str, size: f32, ink: Color32, quiet: bool,
     }
 }
 
+pub(super) fn chord(keys: &[String]) -> String {
+    shortcuts::chord_label(keys)
+        .replace("LEFT_BRACKET", "[")
+        .replace("RIGHT_BRACKET", "]")
+}
+
 fn subtitle(b: &Button) -> String {
     let key = match &b.binding {
-        Binding::Keys(keys) => shortcuts::chord_label(keys).replace(" + ", "+"),
+        Binding::Keys(keys) => chord(keys).replace(" + ", "+"),
         Binding::Saved(s) => s.name.clone(),
         Binding::Group { .. } => tr("Group").into(),
         Binding::Scroll(1) => tr("Scroll up").into(),
@@ -156,7 +162,7 @@ fn toggle(p: &Painter, r: Rect, name: &str, key: &str, i: Option<Icon>, on: bool
     );
 }
 
-fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, scale: f32) {
+fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, joined: bool, scale: f32) {
     let mut p = p.clone();
     p.set_opacity(f32::from(b.opacity) / 100.);
     let switch = b.press == Press::Toggle;
@@ -168,7 +174,33 @@ fn key(p: &Painter, mut r: Rect, b: &Button, down: bool, paired: bool, scale: f3
     } else {
         Color32::from_white_alpha(30)
     };
-    p.rect_filled(r, tokens::RADIUS_CONTROL, bg);
+    if joined && !down {
+        let first = b.icon == "undo";
+        let radius = tokens::RADIUS_CONTROL as u8;
+        let corners = if first {
+            egui::CornerRadius {
+                ne: 0,
+                se: 0,
+                ..egui::CornerRadius::same(radius)
+            }
+        } else {
+            egui::CornerRadius {
+                nw: 0,
+                sw: 0,
+                ..egui::CornerRadius::same(radius)
+            }
+        };
+        p.rect_filled(r, corners, bg);
+        if first {
+            p.vline(
+                r.right(),
+                r.top() + 5. ..=r.bottom() - 5.,
+                Stroke::new(1., Color32::from_white_alpha(42)),
+            );
+        }
+    } else {
+        p.rect_filled(r, tokens::RADIUS_CONTROL, bg);
+    }
     if switch {
         if down {
             p.rect_stroke(
@@ -278,7 +310,9 @@ pub fn draw(ctx: &Context, state: &Controller, grid: &mut Grid, scale: f32) {
             Target::Button(index) => {
                 let b = &layout.buttons[index];
                 let paired = grid.brush_size.is_some_and(|s| s.y == bounds.y);
-                key(&p, r, b, state.engine.pressed(&b.id), paired, scale);
+                let joined =
+                    grid.drawing && !grid.compact && matches!(b.icon.as_str(), "undo" | "redo");
+                key(&p, r, b, state.engine.pressed(&b.id), paired, joined, scale);
             }
             Target::Move => glyph(&p, Icon::Grip, at, 21., QUIET),
             Target::Handle => {

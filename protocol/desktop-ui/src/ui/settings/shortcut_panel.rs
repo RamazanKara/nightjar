@@ -496,7 +496,7 @@ impl Editor {
 
 fn caption(binding: &Binding) -> String {
     match binding {
-        Binding::Keys(keys) => shortcuts::chord_label(keys),
+        Binding::Keys(keys) => crate::ui::shortcut_panel::chord(keys),
         Binding::Mouse(n) => format!("{} {n}", tr("Mouse button")),
         Binding::Saved(s) => s.name.clone(),
         Binding::Scroll(1) => tr("Scroll up").into(),

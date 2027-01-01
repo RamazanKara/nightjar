@@ -129,7 +129,8 @@ impl Grid {
                 &[66., 54., 78., 78., 55.]
             };
             for (&row, &h) in combos.iter().zip(heights) {
-                let w = (inner - (row.len() - 1) as f32 * gap) / row.len() as f32;
+                let gap_x = if !compact && row[0] == 0 { 0. } else { gap };
+                let w = (inner - (row.len() - 1) as f32 * gap_x) / row.len() as f32;
                 if row[0] == 2 {
                     self.brush_size = Some(Rect {
                         x: pad,
@@ -142,7 +143,7 @@ impl Grid {
                     let (x, w) = if row[0] == 2 {
                         (if col == 0 { pad } else { pad + inner - 50. }, 50.)
                     } else {
-                        (pad + col as f32 * (w + gap), w)
+                        (pad + col as f32 * (w + gap_x), w)
                     };
                     self.targets
                         .push((Rect { x, y, w, h }, Target::Button(positions[i])));
