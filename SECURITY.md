@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the latest [release](https://github.com/RamazanKara/nightjar/releases/latest) for every system Nightjar runs on, and into the daily betas before it. Older releases don't get them, so please update before reporting. An app store can be a few days behind.
+Security fixes go into the latest [release](https://github.com/RamazanKara/nightjar/releases/latest) for every system Nightjar runs on, and into the beta releases before it. Older releases don't get them, so please update before reporting. An app store can be a few days behind.
 
 ## Reporting a vulnerability
 
