@@ -79,22 +79,27 @@ pub(super) fn gap() -> f32 {
 pub(super) fn row_of_covers(
     ui: &mut Ui,
     id: Id,
-    count: usize,
-    size: Vec2,
+    (count, lines): (usize, usize),
+    (width, caption): (f32, Caption),
     gap: f32,
     pinned: &[usize],
     mut draw: impl FnMut(&mut Ui, usize),
 ) -> (Rect, usize) {
+    let cover = caption.cover(width);
+    let size = vec2(width, cover + caption.height());
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let page = ui.available_rect_before_wrap();
     let (left, right) = (page.left() - screen.left(), screen.right() - page.right());
     let row = Rect::from_min_max(
         pos2(screen.left(), page.top()),
-        pos2(screen.right(), page.top() + size.y),
+        pos2(
+            screen.right(),
+            page.top() + lines as f32 * (size.y + gap) - gap,
+        ),
     );
     let step = size.x + gap;
-    let length = left + right + (count as f32 * step - gap).max(0.0);
+    let length = left + right + (count.div_ceil(lines) as f32 * step - gap).max(0.0);
     let jump_id = id.with("jump");
     let mut inside = ui.new_child(
         UiBuilder::new()
@@ -112,10 +117,23 @@ pub(super) fn row_of_covers(
             if let Some(by) = ui.data_mut(|d| d.remove_temp::<f32>(jump_id)) {
                 ui.scroll_with_delta(vec2(-by, 0.0));
             }
-            let (_, all) = ui.allocate_space(vec2(length, size.y));
+            let (_, all) = ui.allocate_space(vec2(length, row.height()));
             let clip = ui.clip_rect();
-            for n in 0..count {
-                let at = pos2(all.left() + left + n as f32 * step, all.top());
+            // Visit only visible columns and their neighbours, plus focus targets.
+            // Keep the original order, including for off-screen accessibility nodes.
+            let origin = all.left() + left;
+            let start = (((clip.left() - origin) / step).floor() as usize).saturating_sub(2);
+            let stop = ((clip.right() - origin) / step).ceil() as usize + 2;
+            let start = (start * lines).min(count);
+            let stop = (stop * lines).min(count);
+            let before = pinned.iter().copied().take_while(|&n| n < start);
+            let after = pinned.iter().copied().filter(|&n| n >= stop && n < count);
+            for n in before.chain(start..stop).chain(after) {
+                let (column, line) = ((n / lines) as f32, (n % lines) as f32);
+                let at = pos2(
+                    all.left() + left + column * step,
+                    all.top() + line * (size.y + gap),
+                );
                 let slot = Rect::from_min_size(at, size);
                 let near = slot.right() + step >= clip.left() && slot.left() - step <= clip.right();
                 if near || pinned.contains(&n) {
@@ -136,7 +154,7 @@ pub(super) fn row_of_covers(
     ));
     let end = (out.content_size.x - out.inner_rect.width()).max(0.0);
     let offset = out.state.clamped_offset().x;
-    let cover = row.with_max_y(row.top() + cover_height(size.x));
+    let cover = row.with_max_y(row.bottom() - size.y + cover);
     let by = (row.width() - left - right - step).max(step);
     for (forward, more) in [(false, offset > 1.0), (true, offset < end - 1.0)] {
         if more && pager(ui, jump_id, cover, forward) {
@@ -154,7 +172,7 @@ pub(super) fn row_of_covers(
     } else {
         (offset / step).round()
     };
-    (row, (first as usize).min(count.saturating_sub(1)))
+    (row, (first as usize * lines).min(count.saturating_sub(1)))
 }
 
 /// The button that pages a shelf for a mouse, whose wheel moves the page: at the edge the covers run off,

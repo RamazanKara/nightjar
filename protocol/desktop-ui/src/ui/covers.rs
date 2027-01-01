@@ -377,9 +377,13 @@ pub(super) fn cover_art(
 }
 
 /// A running game's mark where no words can say it: a green dot on a dark disc at the cover's bottom
-/// start, clear of the ⋮ at the other end.
-pub(super) fn running_dot(out: &mut Vec<Shape>, cover: Rect) {
-    let center = cover.left_bottom() + vec2(16.0, -16.0);
+/// start, clear of the ⋮ at the other end. `low` is false where a tile has its name there.
+pub(super) fn running_dot(out: &mut Vec<Shape>, cover: Rect, low: bool) {
+    let center = if low {
+        cover.left_bottom() + vec2(16.0, -16.0)
+    } else {
+        cover.left_top() + vec2(16.0, 16.0)
+    };
     out.push(Shape::circle_filled(center, 9.0, SCRIM));
     // The disc is dark in every look, so by day too the dot keeps the night's light green.
     let green = if high_contrast() { *OK } else { t::COLOR_OK };
@@ -402,7 +406,7 @@ pub(super) fn paint_cover(
     let width = image.width();
     cover_art(ui, &mut shapes, image, width, r, cover_id, name, art, named);
     if running {
-        running_dot(&mut shapes, image);
+        running_dot(&mut shapes, image, true);
     }
     ui.painter().extend(shapes);
 }
@@ -495,6 +499,20 @@ pub(super) struct Caption {
 }
 
 impl Caption {
+    /// A cover without words, square where the look's covers are not tall: the page names the game the player is at, and a game without art says its name itself.
+    pub(super) const NONE: Caption = Caption { lines: 0 };
+
+    /// The height of a cover `width` wide that has these words.
+    pub(super) fn cover(self, width: f32) -> f32 {
+        use nightjar_policy::plugin::Covers;
+        let tall = crate::theme::plugin::active().is_some_and(|p| p.covers == Covers::Poster);
+        if self.lines == 0 && !tall {
+            width
+        } else {
+            cover_height(width)
+        }
+    }
+
     /// The name alone, under covers `width` wide: a look's small ones have two lines for it.
     pub(super) fn name(width: f32) -> Caption {
         let small = crate::theme::plugin::active()
@@ -514,7 +532,7 @@ impl Caption {
 
     /// The height of the words and the air over them.
     pub(super) fn height(self) -> f32 {
-        if crate::theme::plugin::active().is_some_and(|p| p.over) {
+        if self.lines == 0 || crate::theme::plugin::active().is_some_and(|p| p.over) {
             0.
         } else {
             CAPTION_GAP + f32::from(self.lines) * CAPTION_LINE
@@ -538,7 +556,7 @@ pub(super) fn poster(
     caption: Caption,
     width: f32,
 ) -> Response {
-    let height = cover_height(width);
+    let height = caption.cover(width);
     let size = vec2(width, height + caption.height());
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let response = ui.interact(rect, ui.scope_id().with(("slot", key)), Sense::click());
@@ -549,7 +567,7 @@ pub(super) fn poster(
     let ctx = ui.ctx().clone();
     let feel = glass::feel(&ctx, &response, 1.0, 1.0);
     let recipe = crate::theme::plugin::active();
-    let over = recipe.is_some_and(|p| p.over);
+    let over = recipe.is_some_and(|p| p.over) && caption.lines > 0;
     let r = recipe.map_or(t::RADIUS_COVER, |p| {
         f32::from(p.shape.cover).min(height * 0.5).min(width * 0.5)
     });
@@ -569,6 +587,10 @@ pub(super) fn poster(
         // Even a pure white cover is at most #494949 under the text. Leave
         // the top of a short tile bright when the row has a two-line sibling.
         let edge = (1. - (8. + CAPTION_LINE * f32::from(lines)) / shown.height()).max(0.);
+        // Showcase uses this caption instead of the name on the poster. A title
+        // printed near the bottom of the artwork must not show through the label.
+        let opaque = crate::theme::plugin::art_page();
+        let edge = if opaque { edge.min(0.80) } else { edge };
         let start = (edge - 0.32).max(0.);
         glass::shaded(&mut shapes, &ctx, shown, r, &[start, edge], &|p| {
             let y = (p.y - shown.top()) / shown.height();
@@ -577,13 +599,19 @@ pub(super) fn poster(
             } else {
                 ((y - start) / (edge - start)).max(0.)
             };
-            Color32::from_black_alpha((182. * strength + 32. * y.clamp(0., 1.)) as u8)
+            let alpha = if opaque {
+                255. * strength
+            } else {
+                182. * strength + 32. * y.clamp(0., 1.)
+            };
+            Color32::from_black_alpha(alpha as u8)
         });
     }
     if badge == Badge::NotInstalled {
         glass::solid(&mut shapes, &ctx, shown, r, NIGHT.gamma_multiply(0.55));
     } else if badge == Badge::Running && caption.lines < 2 {
-        running_dot(&mut shapes, shown);
+        let named = caption.lines == 0 && matches!(art, None | Some(Art::Missing));
+        running_dot(&mut shapes, shown, !named);
     }
     pointed_at(&mut shapes, &ctx, shown, r, &feel);
     ui.painter().extend(shapes);
@@ -591,6 +619,9 @@ pub(super) fn poster(
         let mut ring = Vec::new();
         glass::focus(&mut ring, &ctx, bounds, r, false);
         glass::defer_focused(ui, ring);
+    }
+    if caption.lines == 0 {
+        return response;
     }
     let (at, width) = if over {
         (

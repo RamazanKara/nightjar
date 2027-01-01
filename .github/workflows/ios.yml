@@ -56,6 +56,9 @@ jobs:
           workspaces: 'protocol -> target'
           key: ios-device-${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Keep ios-native out of the Rust restore and its post-job save.
+      - &clear-native
+        run: rm -rf target/ios-native
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: media-cache
         with:
@@ -83,6 +86,7 @@ jobs:
           name: nightjar-ios-device
           path: ${{ runner.temp }}/ios-artifacts
           retention-days: 7
+      - *clear-native
 
   ios-simulator:
     if: ${{ !inputs.network_check }}
@@ -130,6 +134,7 @@ jobs:
           workspaces: 'protocol -> target'
           key: ios-simulator-${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *clear-native
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: media-cache
         with:
@@ -158,6 +163,7 @@ jobs:
           name: nightjar-ios-simulator
           path: ${{ runner.temp }}/ios-artifacts
           retention-days: 7
+      - *clear-native
 
   tvos:
     if: ${{ !inputs.network_check }}
@@ -198,6 +204,7 @@ jobs:
           workspaces: 'protocol -> target'
           key: tvos-${{ hashFiles('protocol/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *clear-native
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: media-cache
         with:
@@ -223,7 +230,7 @@ jobs:
         with:
           path: protocol/target/ios-native/appletvos-*/prefix
           key: ${{ steps.media-cache.outputs.cache-primary-key }}
-
+      - *clear-native
 
   tvos-simulator:
     if: github.event_name == 'workflow_dispatch' && !inputs.network_check

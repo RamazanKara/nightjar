@@ -770,7 +770,7 @@ The App section is in the main settings only.
 | Quick resume<br>`quick_resume` | More | Off | On, Off | Selecting a PC that runs a game returns straight to the game. |
 | PIN lock | More |  | Set up, Change PIN lock | Asks for a PIN to open Nightjar or to start a stream. |
 | Save a backup | More | | Save backup | For moving to another computer: one file with the settings, PCs, profiles, shortcuts and controller buttons of this one, encrypted with a password of at least 8 characters. Nobody can open it without the password. **Include the pairings** adds the key your PCs know this computer by, so another computer needs no new PIN. The PIN lock, API keys, covers and logs never go in. |
-| Restore a backup | More | | Choose file | Opens a backup of Nightjar for Windows, Linux or Mac with its password and asks before it replaces anything. Nightjar closes, and has the backup's settings when you open it again. Each file it replaces is kept beside the new one as `.before-restore`. If a file can't be replaced, the others get their old contents back and Nightjar says so. **Enable MCP computer use** and **Require session approval** stay as they are on this device. Without the pairings, the PCs of another computer need a new PIN. |
+| Restore a backup | More | | Choose file | Opens a backup of Nightjar for Windows, Linux or Mac with its password and asks before it replaces anything. Nightjar closes, and has the backup's settings when you open it again. Each file it replaces is kept beside the new one as `.before-restore`. If a file can't be replaced, the others get their old contents back and Nightjar says so. Backups cannot turn on **Allow requests** or restore an assistant’s access. Without the pairings, the PCs of another computer need a new PIN. |
 | Help | Main |  | Open help | Opens the Help page: setup, pairing and common fixes. |
 | Report a problem | Main |  | Save report | Saves `nightjar-problem.txt` in the logs folder and opens the folder: this computer's system, Nightjar's version and this run's and the previous run's logs, with addresses, PC names, PINs and credentials removed. Nothing is sent. |
 | Check for updates now | Main |  | Check now | The same builds as Check for updates automatically. Asks GitHub's releases API once, at once; a newer release shows its notice, and nothing is downloaded until you choose Update now. |
@@ -790,6 +790,12 @@ The App section is in the main settings only.
 | High contrast<br>`high_contrast` | More | Off | On, Off | Black surfaces, white text, thicker outlines and focus rings. |
 | Reduce motion<br>`reduce_motion` | More | Follow system | Follow system, Reduce, Full motion | Follow system uses the Windows animation setting or macOS's Reduce motion; on Linux motion stays on. |
 
+### AI assistant
+
+| Setting | Tier | Default | Choices | Notes |
+| --- | --- | --- | --- | --- |
+| Allow requests<br>`mcp_allow_requests` | Main | Off | On, Off | Main settings only. A local assistant can ask to read measurements or control the current stream. Each needs a separate approval for up to one hour. [Setup and permissions](https://github.com/RamazanKara/Rubylight/blob/main/docs/ai-troubleshooting.md) |
+
 ### Expert
 
 | Setting | Tier | Default | Choices | Notes |
@@ -804,11 +810,6 @@ The App section is in the main settings only.
 | Display output<br>`display_output` | More | Automatic | Automatic, Desktop, Straight to the display | Linux only, main settings only, applies at the next start. Straight to the display draws through DRM/KMS without a Wayland or X11 session, with input from evdev; Automatic does that only when no desktop session is there. `--kms` and `--no-kms` override it for one start. [Without a desktop](FRONTENDS.md#without-a-desktop-linux) |
 | AMD low-latency decode<br>`amd_low_latency_decode` | More | Automatic | Automatic, On, Off | Linux only, main settings only, for the whole app, applies on next launch. Controls whether Nightjar asks AMD's Mesa drivers for `lowlatencydec` (`AMD_DEBUG` / `RADV_PERFTEST`). Automatic keeps it off on devices with a system battery (handhelds and laptops) to avoid higher GPU power draw and faster battery drain, and on for desktops without a battery. On forces it on for slightly shorter AMD decode time at the cost of higher power draw; Off keeps it off. `NIGHTJAR_AMD_LOW_LATENCY_DECODE=1` / `0` overrides it for one start. [Video and latency](video-and-latency.md) |
 | AMD stable clocks<br>`amd_stable_clocks` | More | Off | On, Off | Linux with AMD graphics and no system battery only, main settings only, for the whole app, applies from the next stream. Holds the GPU's standard clocks during 8-bit 4:2:0 HEVC streams at 1440p or 4K and 60 fps, which can shorten decode time and uses more power. `NIGHTJAR_AMD_STABLE_CLOCKS=1` / `0` overrides it. [Video and latency](video-and-latency.md) |
-| Let an AI assistant find stream problems<br>`mcp_troubleshooting_enabled` | More | Off | On, Off | An assistant on this device may ask to read stream measurements, settings, and the log, with the names and addresses Nightjar knows removed. You allow each access for one hour, and settings change only when you apply a suggestion. Off by default. |
-| Enable MCP computer use<br>`mcp_computer_use_enabled` | More | Off | On, Off | Allow a local MCP client to capture stream frames and send input to this session. Off by default; turn on only while actively supervising an agent. |
-| Require session approval<br>`mcp_require_session_approval` | More | On | On, Off | Ask for explicit approval before an MCP agent can send input to a session. Leave on unless running in a dedicated isolated sandbox. |
-| Human takeover cooldown<br>`mcp_human_takeover_cooldown_ms` | More | 5 s | 0.5–60 s | Pause agent input after you move the mouse or press a key (500 to 60000 ms). Higher values give you more time before control can resume. |
-| Max agent actions per second<br>`mcp_max_actions_per_sec` | More | 10/s | 1–60/s | Cap how many mouse or keyboard actions an MCP agent can send each second (1 to 60). Lower values make runaway scripts easier to interrupt. |
 | SteamGridDB API key | More |  |  | Fetch missing cover art from SteamGridDB (sends game names). Leave empty to use only covers from your PC. |
 | IGDB client ID | More |  |  | Fetch genres, themes, and playtimes from IGDB using a Twitch developer app (sends game names). |
 | IGDB client secret | More |  |  | Client secret paired with your IGDB client ID above. |

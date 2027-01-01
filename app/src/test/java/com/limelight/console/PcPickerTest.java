@@ -46,11 +46,11 @@ public class PcPickerTest {
             FrameLayout frame = new FrameLayout(controller.get());
             View picker = controller.get().getLayoutInflater().inflate(R.layout.view_shell_pc, frame, false);
             frame.addView(picker);
-            PcPicker.show(picker, pc("PC"), null);
+            PcPicker.show(picker, pc("PC"), false, null);
             layOut(frame);
             int before = picker.getWidth();
 
-            PcPicker.show(picker, pc("Living room"), null);
+            PcPicker.show(picker, pc("Living room"), false, null);
             layOut(frame);
             TextView name = picker.findViewById(R.id.home_pc_name);
             assertEquals("Living room", name.getText().toString());

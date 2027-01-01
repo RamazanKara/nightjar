@@ -35,6 +35,18 @@ const MAX_LINE_CHARS: usize = 400;
 /// The card's times stay true to the second, without a new view each frame.
 const VIEW_EVERY: Duration = Duration::from_secs(1);
 
+/// Measurements remain visible in the task switcher even when Nightjar is minimized.
+pub(crate) fn title(view: &AssistView, controlling: bool, locked: bool) -> Option<&'static str> {
+    use crate::strings::tr;
+    if controlling {
+        Some(tr("Nightjar · AI controls the stream"))
+    } else if !locked && view.access.as_ref().is_some_and(|a| a.grant.is_some()) {
+        Some(tr("Nightjar · AI reads measurements"))
+    } else {
+        None
+    }
+}
+
 /// What the main thread gives to one call.
 pub(crate) struct Need {
     /// The call's own answer; null for the log, which the bridge's thread reads.
@@ -53,13 +65,8 @@ pub(crate) type Ask<'a> = dyn Fn(AssistCall) -> Result<Need, McpIpcError> + 'a;
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 fn clock() -> Clock {
-    let (awake, all) = (Instant::now(), crate::pin_clock::uptime_ms());
-    Box::new(move || {
-        let awake = u64::try_from(awake.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let all = crate::pin_clock::uptime_ms().saturating_sub(all);
-        // Without a boot clock at least the time awake counts.
-        awake.max(u64::try_from(all).unwrap_or(0))
-    })
+    let clock = nightjar_core::http::native_api::mcp_ipc::clock::Clock::start();
+    Box::new(move || clock.elapsed_ms())
 }
 
 pub(crate) struct Assist {
@@ -111,6 +118,22 @@ impl Assist {
     fn close_stale(&self, now: u64) {
         let since = lock(&self.guard).suggests_since(now);
         lock(&self.proposals).keep_since(since);
+    }
+
+    pub(crate) fn target_changed(&self) {
+        lock(&self.guard).target_changed();
+        self.close_stale(self.now());
+        self.changed.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn disconnect(&self, connection: u64) {
+        lock(&self.guard).disconnect(connection);
+        self.close_stale(self.now());
+        self.changed.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn in_use(&self) -> bool {
+        lock(&self.guard).in_use(self.now())
     }
 
     /// One call of an assistant, on a bridge thread: a JSON object as text.

@@ -1030,9 +1030,6 @@ fn down_reaches_each_inactive_parent_link_in_order() {
         align_video_top: true,
         virtual_display_scale: 125,
         hdr_format: nightjar_policy::video_codec::hdr::HdrFormatChoice::Hdr10,
-        mcp_require_session_approval: false,
-        mcp_human_takeover_cooldown_ms: 8500,
-        mcp_max_actions_per_sec: 7,
         ..Settings::default()
     };
     for (tv, host) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -1075,19 +1072,13 @@ fn down_reaches_each_inactive_parent_link_in_order() {
                     "radial_wheel_slots",
                 ],
                 "Display & image" => &["frame_pacing", "align_video_top", "virtual_display_scale"],
-                _ => &[
-                    "hdr_format",
-                    "mcp_require_session_approval",
-                    "mcp_human_takeover_cooldown_ms",
-                    "mcp_max_actions_per_sec",
-                ],
+                _ => &["hdr_format"],
             };
             let expected: Vec<_> = expected
                 .iter()
                 .copied()
                 .filter(|key| match *key {
                     "radial_wheel_slots" => !host,
-                    _ if key.starts_with("mcp_") => !host && !tv,
                     _ => true,
                 })
                 .collect();

@@ -22,6 +22,20 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public class DiskAssetLoaderTest {
+    @Test public void smallPostersShareTheDiskFileButNotTheFullSizeBitmap() {
+        CachedAppAssetLoader.LoaderTuple full = tuple();
+        CachedAppAssetLoader.LoaderTuple small = new CachedAppAssetLoader.LoaderTuple(full.computer, full.app, full.cacheKey, true);
+        assertEquals(full.cacheKey, small.cacheKey);
+        assertNotEquals(full, small);
+        assertArrayEquals(new int[] {150, 225}, DiskAssetLoader.targetSize(600, 900, true));
+        assertArrayEquals(new int[] {300, 450}, DiskAssetLoader.targetSize(600, 900));
+        MemoryAssetLoader cache = new MemoryAssetLoader();
+        android.graphics.Bitmap poster = android.graphics.Bitmap.createBitmap(150, 225, android.graphics.Bitmap.Config.ARGB_8888);
+        cache.populateCache(small, new ScaledBitmap(600, 900, poster));
+        assertSame(poster, cache.loadBitmapFromCache(small));
+        assertNotSame(poster, cache.loadBitmapFromCache(full));
+    }
+
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
     private CachedAppAssetLoader.LoaderTuple tuple() {

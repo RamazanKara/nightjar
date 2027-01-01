@@ -2,9 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use nightjar_desktop_config::config::{
-    DESKTOP_OVERRIDE_KEYS, DESKTOP_SETTING_KEYS, Settings,
-};
+use nightjar_desktop_config::config::{DESKTOP_OVERRIDE_KEYS, DESKTOP_SETTING_KEYS, Settings};
 use nightjar_policy::settings_catalog_gen as cat;
 
 #[test]
@@ -29,7 +27,10 @@ fn desktop_default_serializes_every_catalog_field_except_skipped_and_retired() {
     assert_eq!(DESKTOP_SETTING_KEYS.len(), cat::DESKTOP_SETTING_COUNT);
     assert!(!DESKTOP_OVERRIDE_KEYS.is_empty());
     for key in DESKTOP_OVERRIDE_KEYS {
-        assert!(expected.contains(key), "override key {key} missing from serialized Settings");
+        assert!(
+            expected.contains(key),
+            "override key {key} missing from serialized Settings"
+        );
     }
 }
 
@@ -69,11 +70,10 @@ fn desktop_ux_control_settings_default_off_and_override_scopes_match() {
 #[test]
 fn mcp_safety_settings_default_fail_closed_and_are_global_only() {
     let defaults = Settings::default();
-    assert!(!defaults.mcp_computer_use_enabled);
-    assert!(!defaults.mcp_troubleshooting_enabled);
-    assert!(defaults.mcp_require_session_approval);
-    assert_eq!(defaults.mcp_human_takeover_cooldown_ms, 5_000);
-    assert_eq!(defaults.mcp_max_actions_per_sec, 10);
+    assert!(!defaults.mcp_allow_requests);
+    assert!(defaults.mcp_guard_config().require_session_approval);
+    assert_eq!(defaults.assistant_safety.cooldown_ms, 5_000);
+    assert_eq!(defaults.assistant_safety.rate, 10);
     assert_eq!(
         defaults.work_shortcut_mode,
         nightjar_desktop_config::config::WorkShortcutMode::Smart
@@ -81,13 +81,18 @@ fn mcp_safety_settings_default_fail_closed_and_are_global_only() {
 
     assert!(DESKTOP_OVERRIDE_KEYS.contains(&"work_shortcut_mode"));
     for key in [
+        "mcp_allow_requests",
+        "assistant_safety",
         "mcp_computer_use_enabled",
         "mcp_troubleshooting_enabled",
         "mcp_require_session_approval",
         "mcp_human_takeover_cooldown_ms",
         "mcp_max_actions_per_sec",
     ] {
-        assert!(!DESKTOP_OVERRIDE_KEYS.contains(&key), "{key} must stay global-only");
+        assert!(
+            !DESKTOP_OVERRIDE_KEYS.contains(&key),
+            "{key} must stay global-only"
+        );
     }
 
     // Retired keys fold/drop cleanly across main settings and override layers.
@@ -115,7 +120,10 @@ fn mcp_safety_settings_default_fail_closed_and_are_global_only() {
     )
     .unwrap();
     let applied = ov.apply(&Settings::default());
-    assert_eq!(applied.rumble_feel, nightjar_policy::rumble::RumbleFeel::Off);
+    assert_eq!(
+        applied.rumble_feel,
+        nightjar_policy::rumble::RumbleFeel::Off
+    );
     let ov_false: nightjar_desktop_config::config::Overrides =
         serde_json::from_str(r#"{"disable_rumble":false,"rumble_feel":"subtle"}"#).unwrap();
     assert_eq!(
@@ -138,15 +146,10 @@ fn mcp_safety_settings_default_fail_closed_and_are_global_only() {
         rubylight_native_api::mcp_ipc::AgentGuardConfig::default()
     );
 
-    // Out-of-range JSON values clamp on deserialize and in mcp_guard_config().
-    let clamped: Settings = serde_json::from_str(
-        r#"{"mcp_human_takeover_cooldown_ms":10,"mcp_max_actions_per_sec":999}"#,
-    )
-    .unwrap();
-    assert_eq!(clamped.mcp_human_takeover_cooldown_ms, 500);
-    assert_eq!(clamped.mcp_max_actions_per_sec, 60);
-    assert_eq!(clamped.mcp_guard_config().human_takeover_cooldown_ms, 500);
-    assert_eq!(clamped.mcp_guard_config().max_actions_per_sec, 60);
+    let clamped: Settings =
+        serde_json::from_str(r#"{"assistant_safety":{"cooldown_ms":10,"rate":999}}"#).unwrap();
+    assert_eq!(clamped.mcp_guard_config().human_takeover_cooldown_ms, 5000);
+    assert_eq!(clamped.mcp_guard_config().max_actions_per_sec, 10);
 }
 
 #[test]

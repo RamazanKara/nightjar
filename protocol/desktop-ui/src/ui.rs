@@ -110,7 +110,6 @@ pub use library::{
 };
 use nightjar_policy::http::PcPower;
 pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
-pub(crate) use widgets::{name_field, slider_field};
 use widgets::*;
 pub use widgets::{Combo, Tone, field_name};
 pub(crate) use widgets::{
@@ -119,6 +118,7 @@ pub(crate) use widgets::{
     pin_key, pin_slots, primary_button, quiet_button, round_button, row, section, switch_shapes,
     toggle,
 };
+pub(crate) use widgets::{name_field, slider_field};
 /// The TV's warning for a stream above what its decoder is known to keep up with.
 pub mod tv_stream {
     pub use super::settings::{
@@ -130,8 +130,8 @@ use navigation::page_area;
 #[cfg(target_os = "macos")]
 pub use types::InputMonitoringHelp;
 pub use types::{
-    AssistClick, AssistView, Command, ConnectingView, ControllerScope, Dialog, GUIDES,
-    HubConflictChoice, McpBridgeStatus, Screen, UpdateCheckStatus, View, WakeAvailability,
+    AssistClick, AssistView, AssistantEditor, Command, ConnectingView, ControllerScope, Dialog,
+    GUIDES, HubConflictChoice, McpBridgeStatus, Screen, UpdateCheckStatus, View, WakeAvailability,
     WakeRelayView, WakingView, assist_refusal,
 };
 
@@ -894,6 +894,17 @@ impl Launcher {
             && !popover_open
             && !numpad_open
             && !work_dialog_open;
+        let escape = if escape
+            && self.screen == Screen::Settings
+            && self.settings_view.section == "AI assistant"
+            && let Some(request) = self.assist.access.as_ref().and_then(|a| a.pending.as_ref())
+        {
+            ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape));
+            commands.push(Command::Assist(AssistClick::Deny(request.id.clone())));
+            false
+        } else {
+            escape
+        };
         let pad = std::mem::take(&mut self.pad_back);
         // From Play until the stream takes the window, or a failed start's card: the launch scene
         // covers the launcher whole.
@@ -1245,6 +1256,22 @@ impl Launcher {
         self.draw_toast(&ctx);
         if view.connecting.is_none() && view.waking.is_none() && !numpad::is_open(&ctx) {
             self.plugin_bar(&ctx);
+        }
+        if let Some(access) = &self.assist.access
+            && (access.grant.is_some() || access.pending.is_some())
+            && !(self.screen == Screen::Settings
+                && self.settings_view.section == "AI assistant"
+                && (!self.settings_view.stacked || self.settings_view.page_open))
+            && !self.pin.as_ref().is_some_and(crate::pin_ui::PinLock::up)
+        {
+            let (review, end) =
+                stream_hud::measurement_notice(&ctx, access.grant.as_ref(), None, 12.0).0;
+            if end {
+                commands.push(Command::Assist(AssistClick::End));
+            }
+            if review {
+                self.open_settings_section("AI assistant");
+            }
         }
         feedback_hook::report_taps(&ctx);
         commands

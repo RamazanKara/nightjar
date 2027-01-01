@@ -581,21 +581,36 @@ pub struct Settings {
     pub mic_allow_bluetooth: bool,
     /// Workstation keyboard shortcut routing (`local`, `remote`, or `smart`).
     pub work_shortcut_mode: WorkShortcutMode,
-    /// Desktop-only: master switch allowing a local MCP computer-use client to capture frames and
-    /// inject input. Disabled by default; never overridable per PC, game, or profile.
-    pub mcp_computer_use_enabled: bool,
-    /// Desktop-only: an AI assistant on this device may ask to read stream measurements, settings
-    /// and the redacted log, and to propose settings (`crate::assist`). Each access needs the
-    /// player's Allow. Apart from computer use, off by default, never overridable.
-    pub mcp_troubleshooting_enabled: bool,
-    /// Desktop-only: require explicit human approval before an MCP agent can send input.
-    pub mcp_require_session_approval: bool,
-    /// Desktop-only: cooldown after human input before an MCP agent may resume (500..=60000 ms).
-    #[serde(deserialize_with = "migrate::mcp_cooldown_ms")]
-    pub mcp_human_takeover_cooldown_ms: u32,
-    /// Desktop-only: sliding 1-second cap on MCP agent input actions (1..=60).
-    #[serde(deserialize_with = "migrate::mcp_max_actions_per_sec")]
-    pub mcp_max_actions_per_sec: u32,
+    /// Desktop-only. A local assistant can ask for one session at a time.
+    pub mcp_allow_requests: bool,
+    /// Migration data for this installation only, never an override or user-editable setting.
+    #[serde(skip_serializing_if = "AssistantSafety::is_default")]
+    pub assistant_safety: AssistantSafety,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Hash)]
+#[serde(default)]
+pub struct AssistantSafety {
+    pub cooldown_ms: u32,
+    pub rate: u32,
+    /// Bits for a single former switch and for approval having been off.
+    pub notice: u8,
+}
+
+impl Default for AssistantSafety {
+    fn default() -> Self {
+        Self {
+            cooldown_ms: 5000,
+            rate: 10,
+            notice: 0,
+        }
+    }
+}
+
+impl AssistantSafety {
+    fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 impl Default for Settings {
@@ -709,15 +724,12 @@ impl Settings {
     /// Builds the fail-closed MCP computer-use guardrail configuration from these settings.
     pub fn mcp_guard_config(&self) -> rubylight_native_api::mcp_ipc::AgentGuardConfig {
         rubylight_native_api::mcp_ipc::AgentGuardConfig {
-            enabled: self.mcp_computer_use_enabled,
-            require_session_approval: self.mcp_require_session_approval,
+            enabled: self.mcp_allow_requests,
+            require_session_approval: true,
             human_takeover_cooldown_ms: u64::from(
-                self.mcp_human_takeover_cooldown_ms.clamp(500, 60_000),
+                self.assistant_safety.cooldown_ms.clamp(5000, 60_000),
             ),
-            max_actions_per_sec: self.mcp_max_actions_per_sec.clamp(
-                rubylight_native_api::mcp_ipc::MIN_MAX_ACTIONS_PER_SEC,
-                rubylight_native_api::mcp_ipc::MAX_MAX_ACTIONS_PER_SEC,
-            ),
+            max_actions_per_sec: self.assistant_safety.rate.clamp(1, 10),
             prefer_spectator_virtual_display: true,
             ..Default::default()
         }

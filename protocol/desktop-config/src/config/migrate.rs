@@ -24,19 +24,38 @@ pub(super) fn display_scale<'de, D: serde::Deserializer<'de>>(
     })
 }
 
-pub(super) fn mcp_cooldown_ms<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<u32, D::Error> {
-    Ok(u32::deserialize(deserializer)?.clamp(500, 60_000))
-}
-
-pub(super) fn mcp_max_actions_per_sec<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<u32, D::Error> {
-    Ok(u32::deserialize(deserializer)?.clamp(
-        rubylight_native_api::mcp_ipc::MIN_MAX_ACTIONS_PER_SEC,
-        rubylight_native_api::mcp_ipc::MAX_MAX_ACTIONS_PER_SEC,
-    ))
+/// Migrate the installation only. A written choice always wins over obsolete keys.
+fn migrate_assistant(values: &mut serde_json::Map<String, serde_json::Value>) {
+    let control = values.remove("mcp_computer_use_enabled");
+    let diagnostics = values.remove("mcp_troubleshooting_enabled");
+    let approval = values.remove("mcp_require_session_approval");
+    let cooldown = values.remove("mcp_human_takeover_cooldown_ms");
+    let rate = values.remove("mcp_max_actions_per_sec");
+    if values.contains_key("mcp_allow_requests") {
+        return;
+    }
+    let control = control.and_then(|v| v.as_bool()).unwrap_or(false);
+    let diagnostics = diagnostics.and_then(|v| v.as_bool()).unwrap_or(false);
+    let bypass = approval.and_then(|v| v.as_bool()) == Some(false);
+    let mut safety = super::AssistantSafety {
+        cooldown_ms: cooldown
+            .and_then(|v| v.as_u64())
+            .unwrap_or(5000)
+            .clamp(5000, 60_000) as u32,
+        rate: rate.and_then(|v| v.as_u64()).unwrap_or(10).clamp(1, 10) as u32,
+        notice: u8::from(control != diagnostics) + 2 * u8::from(bypass),
+    };
+    if let Some(saved) = values.get("assistant_safety")
+        && let Ok(old) = serde_json::from_value::<super::AssistantSafety>(saved.clone())
+    {
+        safety.cooldown_ms = safety.cooldown_ms.max(old.cooldown_ms);
+        safety.rate = safety.rate.min(old.rate);
+        safety.notice |= old.notice;
+    }
+    values.insert("mcp_allow_requests".into(), (control && diagnostics).into());
+    if !safety.is_default() {
+        values.insert("assistant_safety".into(), serde_json::json!(safety));
+    }
 }
 
 impl Settings {
@@ -57,6 +76,7 @@ impl Settings {
 /// `settings_version`, notes a Low latency frame pacing that may only be the old default, and drops
 /// retired keys so old files load cleanly without `.bad` backups.
 pub(super) fn migrate_raw_settings(values: &mut serde_json::Map<String, serde_json::Value>) {
+    migrate_assistant(values);
     let version = values
         .get("settings_version")
         .and_then(serde_json::Value::as_u64)
@@ -469,6 +489,51 @@ pub(super) fn normalize_values(values: &mut impl Values) {
             let fixed = fix(value);
             if fixed != value {
                 values.set_u32(key, fixed);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod assistant_tests {
+    use super::*;
+    #[test]
+    fn assistant_mixed_settings_keep_the_stricter_limits() {
+        let mut saved = serde_json::json!({"assistant_safety":{"cooldown_ms":25000,"rate":2,"notice":2},"mcp_troubleshooting_enabled":true});
+        super::migrate_assistant(saved.as_object_mut().unwrap());
+        assert_eq!(
+            saved["assistant_safety"],
+            serde_json::json!({"cooldown_ms":25000,"rate":2,"notice":3})
+        );
+        assert_eq!(saved["mcp_allow_requests"], false);
+    }
+
+    #[test]
+    fn assistant_migration_requires_both_choices_and_preserves_stricter_limits_once() {
+        for control in [false, true] {
+            for diagnostics in [false, true] {
+                for approval in [false, true] {
+                    let mut value = serde_json::json!({
+                        "mcp_computer_use_enabled": control, "mcp_troubleshooting_enabled": diagnostics,
+                        "mcp_require_session_approval": approval,
+                        "mcp_max_actions_per_sec": 3, "mcp_human_takeover_cooldown_ms": 18000
+                    });
+                    migrate_raw_settings(value.as_object_mut().unwrap());
+                    let s: Settings = serde_json::from_value(value.clone()).unwrap();
+                    let guard = s.mcp_guard_config();
+                    assert_eq!(guard.enabled, control && diagnostics);
+                    assert!(guard.require_session_approval);
+                    assert_eq!(guard.max_actions_per_sec, 3);
+                    assert_eq!(guard.human_takeover_cooldown_ms, 18000);
+                    assert_eq!(
+                        s.assistant_safety.notice,
+                        u8::from(control != diagnostics) + 2 * u8::from(!approval)
+                    );
+                    value["mcp_max_actions_per_sec"] = 60.into();
+                    value["mcp_computer_use_enabled"] = true.into();
+                    migrate_raw_settings(value.as_object_mut().unwrap());
+                    assert_eq!(s, serde_json::from_value(value).unwrap());
+                }
             }
         }
     }

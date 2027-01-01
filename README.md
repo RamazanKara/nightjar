@@ -213,7 +213,7 @@ Open your editor, a terminal and shared folders on your PC from a laptop or a ta
 
 ### Let an AI agent help, and take over any time
 
-An assistant that speaks MCP can see and control Nightjar on a computer or a Rubylight PC. It is off by default, you approve every session, and you see each action. Touch the mouse, keyboard or controller and it pauses at once. **Ctrl+Alt+Esc** stops it from anywhere. [MCP Computer Use](https://github.com/RamazanKara/Rubylight/blob/main/docs/mcp-computer-use.md) · [AI troubleshooting](https://github.com/RamazanKara/Rubylight/blob/main/docs/ai-troubleshooting.md)
+Open **Settings → AI assistant** on your computer to let an assistant ask for access. Choose whether it may read stream measurements or use the current stream. Each needs its own approval. Move the mouse to interrupt control or press **Ctrl+Alt+Esc** to stop it. [Setup and permissions](https://github.com/RamazanKara/Rubylight/blob/main/docs/ai-troubleshooting.md)
 
 ## Install
 
@@ -315,7 +315,7 @@ Report bugs in the [issue tracker](https://github.com/RamazanKara/nightjar/issue
 
 ## Privacy
 
-Video, sound, input, clipboard and files travel directly between your device and your PC. The one exception is yours to switch on: with **MCP Computer Use**, an AI client on your computer receives the screen and the clipboard, and may pass them on to the provider you chose. Nightjar asks GitHub for updates (Google Play does that for its own copy), and a few public servers help it reach your PC from outside and test the connection. Problem reports stay on the device until you share them. The [privacy policy](docs/PRIVACY.md) names every server and every detail.
+Video, sound, input, clipboard and files travel directly between your device and your PC. If you approve an AI assistant on this computer, it may send the measurements or stream pictures you allow to its provider. Nightjar asks GitHub for updates (Google Play does that for its own copy), and a few public servers help it reach your PC from outside and test the connection. Problem reports stay on the device until you share them. The [privacy policy](docs/PRIVACY.md) names every server and every detail.
 
 ## License and credits
 

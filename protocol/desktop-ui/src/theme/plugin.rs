@@ -20,6 +20,8 @@ pub(crate) struct Prepared {
     pub row_height: f32,
     pub motion_rate: f32,
     sounds: nightjar_policy::plugin::Sounds,
+    /// The artwork is the page: the bar has no fields, and what is pressed is white and grey.
+    pub art_page: bool,
     menu: bool,
 }
 
@@ -115,6 +117,7 @@ impl Prepared {
                 _ => 1.,
             },
             sounds: look.parts.sounds,
+            art_page: look.parts.art_is_page(),
             menu: false,
         }
     }
@@ -323,6 +326,11 @@ pub(crate) fn control(original: f32, height: f32) -> f32 {
 
 pub(crate) fn corner(original: f32) -> f32 {
     active().map_or(original, |p| f32::from(p.shape.surface))
+}
+
+/// Whether the look's page is the game's artwork (`stage: "foot"`).
+pub(crate) fn art_page() -> bool {
+    active().is_some_and(|p| p.art_page && !p.menu)
 }
 
 /// The launcher selects a clip before handing PCM to an audio callback.

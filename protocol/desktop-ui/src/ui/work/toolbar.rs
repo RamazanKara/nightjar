@@ -1914,7 +1914,7 @@ mod agent_hud_tests {
             theme::apply(&ctx);
             theme::set_over_video(&ctx, true);
 
-            let make_active = |origin: WorkAgentOrigin, summary: &str| WorkToolbarState {
+            let make_active = |origin: WorkAgentOrigin, tool: &str| WorkToolbarState {
                 agent_hud: Some(WorkAgentHud {
                     origin,
                     snapshot: AgentHudSnapshot {
@@ -1926,8 +1926,8 @@ mod agent_hud_tests {
                         cooldown_remaining_ms: 0,
                         recent_actions: vec![AgentActionEntry {
                             timestamp_ms: 2000,
-                            tool: "mouse_click".to_owned(),
-                            summary: summary.to_owned(),
+                            tool: tool.to_owned(),
+                            summary: "private details".to_owned(),
                             outcome: AgentActionOutcome::Allowed,
                         }],
                     },
@@ -1935,8 +1935,8 @@ mod agent_hud_tests {
                 ..WorkToolbarState::default()
             };
 
-            let local_state = make_active(WorkAgentOrigin::Local, "local-only-feed-entry");
-            let remote_state = make_active(WorkAgentOrigin::Remote, "remote-only-feed-entry");
+            let local_state = make_active(WorkAgentOrigin::Local, "keyboard_type");
+            let remote_state = make_active(WorkAgentOrigin::Remote, "screen_capture");
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0));
             let mut toolbar = WorkToolbar::default();
 
@@ -2014,7 +2014,7 @@ mod agent_hud_tests {
             assert!(toolbar.agent_feed_open());
             assert!(toolbar.agent_feed_open_for(WorkAgentOrigin::Local));
             assert!(!toolbar.agent_feed_open_for(WorkAgentOrigin::Remote));
-            assert!(shapes_contain_text(&local_shapes, "local-only-feed-entry"));
+            assert!(shapes_contain_text(&local_shapes, "Typed text"));
 
             // Switch projected origin to Remote: Local's open feed MUST NOT carry over!
             let remote_shapes = pump(&mut toolbar, &remote_state, 0.20, Vec::new());
@@ -2025,13 +2025,10 @@ mod agent_hud_tests {
             assert!(toolbar.agent_feed_open_for(WorkAgentOrigin::Local));
             assert!(!toolbar.agent_feed_open_for(WorkAgentOrigin::Remote));
             assert!(
-                !shapes_contain_text(&remote_shapes, "remote-only-feed-entry"),
+                !shapes_contain_text(&remote_shapes, "Looked at the screen"),
                 "Remote feed entries must NOT render while Remote feed is closed"
             );
-            assert!(!shapes_contain_text(
-                &remote_shapes,
-                "local-only-feed-entry"
-            ));
+            assert!(!shapes_contain_text(&remote_shapes, "Typed text"));
 
             // Opening Remote's feed toggles only Remote and renders Remote entries.
             let remote_toggle_pos = ctx
@@ -2075,8 +2072,12 @@ mod agent_hud_tests {
             assert!(toolbar.agent_feed_open_for(WorkAgentOrigin::Remote));
             assert!(shapes_contain_text(
                 &remote_open_shapes,
-                "remote-only-feed-entry"
+                "Looked at the screen"
             ));
+
+            assert!(!shapes_contain_text(&remote_open_shapes, "Typed text"));
+            assert!(!shapes_contain_text(&remote_open_shapes, "private details"));
+            assert!(!shapes_contain_text(&local_shapes, "private details"));
 
             // reset_for_attachment clears both origins cleanly.
             toolbar.reset_for_attachment();

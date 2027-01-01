@@ -100,17 +100,22 @@ final class CoverLoaders {
 
     /** Shows the cover in {@code image}, or the title in {@code text} until there is one. */
     void bind(ComputerDetails host, NvApp app, ImageView image, TextView text) {
+        bind(host, app, image, text, 0);
+    }
+
+    void bind(ComputerDetails host, NvApp app, ImageView image, TextView text, int posterWidthPx) {
         if (released) return;
+        boolean small = posterWidthPx > 0 && posterWidthPx <= ART_WIDTH_PX / 2;
         image.setTag(null);
         if (host == null) {
             CachedAppAssetLoader.clearBoundView(image);
             text.setText(app.getAppName());
             text.setVisibility(android.view.View.VISIBLE);
             image.setImageDrawable(null);
-            bindInfoCover(app, image, text);
+            bindInfoCover(app, image, text, small);
             return;
         }
-        loader(host).populateImageView(app, image, text);
+        loader(host).populateImageView(app, image, text, small);
     }
 
     private String infoCoverKey(NvApp app) {
@@ -129,10 +134,10 @@ final class CoverLoaders {
      * A game the host says has no cover (or no host at all): with a SteamGridDB key set, its cover from the lookup
      * replaces the title once the file is there. Off the main thread; nothing shows when there is none.
      */
-    private void bindInfoCover(NvApp app, ImageView image, TextView text) {
+    private void bindInfoCover(NvApp app, ImageView image, TextView text, boolean small) {
         if (released || !GameInfo.coverWanted(context)) return;
-        String cacheKey = infoCoverKey(app);
-        String tag = "game-info:" + app.getAssetCacheKey();
+        String cacheKey = infoCoverKey(app) + (small ? ":small" : "");
+        String tag = "game-info:" + cacheKey;
         image.setTag(tag);
         Bitmap cached = INFO_COVER_CACHE.find(cacheKey);
         if (cached != null) {
@@ -150,7 +155,7 @@ final class CoverLoaders {
             Bitmap bitmap = INFO_COVER_CACHE.find(cacheKey);
             if (bitmap == null) {
                 // At a cover's size like the PC's own: whole, one of these takes four times the memory.
-                ScaledBitmap art = new DiskAssetLoader(appContext).decodeCover(file);
+                ScaledBitmap art = new DiskAssetLoader(appContext).decodeCover(file, small);
                 if (art == null) return;
                 bitmap = art.bitmap;
                 INFO_COVER_CACHE.put(cacheKey, bitmap);

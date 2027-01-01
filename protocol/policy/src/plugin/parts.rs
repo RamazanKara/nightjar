@@ -15,7 +15,7 @@ macro_rules! part {
     };
 }
 
-part!(Stage: Side, Center, Beside, Line);
+part!(Stage: Side, Center, Beside, Line, Foot);
 part!(Picture: Wide, Cover, Square);
 part!(At: Start, End);
 part!(Facts: Line, Chips, Tiles, Table, None);
@@ -71,6 +71,14 @@ pub struct Shape {
     pub surface: u8,
     pub cover: u8,
     pub line: u8,
+}
+
+impl Parts {
+    /// The artwork is the look's page: its bar has no fields, Play is the colour of the words, and one row of games stands
+    /// at the foot.
+    pub fn art_is_page(&self) -> bool {
+        self.home.stage == Stage::Foot
+    }
 }
 
 impl Default for Shape {

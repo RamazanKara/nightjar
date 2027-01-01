@@ -41,21 +41,23 @@ pub(super) const SETTINGS_SECTIONS: [&str; SECTION_COUNT] = [
     en("Audio"),
     en("Streaming"),
     en("App"),
+    en("AI assistant"),
     en("Expert"),
     en("Debug"),
 ];
 /// How many sections there are; Controller is the controller editor, every controller setting in one place.
-pub(super) const SECTION_COUNT: usize = 10;
+pub(super) const SECTION_COUNT: usize = 11;
 
 /// The sections the list always shows, simple first; "More settings" unfolds Profiles and the
 /// other sections under them, as Android's overview does (`StreamSettings.RAIL_FOLDED`). A PC's,
 /// game's or profile's settings list every section they have: they are the detail already.
-pub(super) const RAIL_MAIN: [&str; 5] = [
+pub(super) const RAIL_MAIN: [&str; 6] = [
     QUICK_SETTINGS,
     en("Controller"),
     en("Mouse & keyboard"),
     en("Audio"),
     en("App"),
+    en("AI assistant"),
 ];
 
 /// Whether this section's entry sits behind "More settings" on the main settings. An Apple TV
@@ -289,6 +291,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["high_contrast"],
         &["reduce_motion"],
     ],
+    &[&["mcp_allow_requests"]],
     &[
         &["codec"],
         &["graphics_card"],
@@ -300,11 +303,6 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["display_output"],
         &["amd_low_latency_decode"],
         &["amd_stable_clocks"],
-        &["mcp_troubleshooting_enabled"],
-        &["mcp_computer_use_enabled"],
-        &["mcp_require_session_approval"],
-        &["mcp_human_takeover_cooldown_ms"],
-        &["mcp_max_actions_per_sec"],
     ],
     &[&["error_correction"], &["pyrowave_decoder"], &["decoder"]],
 ];
@@ -374,7 +372,7 @@ const SIDE_ITEM_H: f32 = if cfg!(target_os = "tvos") { 72.0 } else { 48.0 };
 const TEST_PC_W: f32 = 150.0;
 
 mod advanced_sections;
-mod assist_card;
+pub(super) mod assist_card;
 mod bitrate;
 mod choices;
 mod controller_card;
@@ -427,6 +425,8 @@ pub(super) use choices::{
 #[cfg(test)]
 pub(super) use choices::{preset_value, vrr_choice_where};
 #[cfg(test)]
+pub(super) use profile_values::written_by;
+#[cfg(test)]
 pub(super) use rows::{
     ACTION_ROWS, ANDROID_KEYS, DESKTOP_MAIN, MAIN_KEYS, main_row, page_offers, value_text,
 };
@@ -440,11 +440,9 @@ pub(crate) use view::{
     SimpleRow, simple_apply, simple_apply_row, simple_caps, simple_effective_hdr,
     simple_row_custom, simple_state,
 };
-pub(super) use widgets::setting_row;
-#[cfg(test)]
-pub(super) use profile_values::written_by;
 #[cfg(test)]
 pub(super) use widgets::DrawnRow;
+pub(super) use widgets::setting_row;
 
 use choices::{
     EMULATED_CONTROLLER_BASE, EMULATED_CONTROLLER_EXTENDED, NoResults, back_button_name,
@@ -848,6 +846,7 @@ impl Launcher {
             .filter(|s| {
                 !(layered && (*s == "App" || *s == QUICK_SETTINGS)) && (debug || *s != en("Debug"))
             })
+            .filter(|s| *s != "AI assistant" || !(layered || self.tv || self.ios))
             .filter(|s| !(self.tv && tv::hides_section(self.apple_tv, s)))
             .collect();
         // The main settings keep their own section: a PC's, game's or profile's settings, which share
@@ -1525,15 +1524,13 @@ impl Launcher {
             before_wake_relay,
             before_internet_play,
             before_mcp_enabled,
-            before_troubleshooting,
             before_sharp_color,
         ) = (
             s.window_mode,
             s.windowed_launcher,
             s.wake_relay,
             s.internet_play,
-            s.mcp_computer_use_enabled,
-            s.mcp_troubleshooting_enabled,
+            s.mcp_allow_requests,
             sharp_color(s),
         );
         let before_digest = (!self.settings_dirty).then(|| s.digest());
@@ -1656,6 +1653,7 @@ impl Launcher {
                 controls_sections::draw_controls_sections(
                     ui, view, commands, s, &mut rows, &mut ctx,
                 );
+                assist_card::section(ui, commands, s, &mut rows, &mut ctx);
                 advanced_sections::draw_advanced_sections(ui, commands, s, &mut rows, &mut ctx);
                 rows.finish(ui);
             }
@@ -1725,8 +1723,7 @@ impl Launcher {
                 || s.windowed_launcher != before_windowed_launcher
                 || s.wake_relay != before_wake_relay
                 || s.internet_play != before_internet_play
-                || s.mcp_computer_use_enabled != before_mcp_enabled
-                || s.mcp_troubleshooting_enabled != before_troubleshooting)
+                || s.mcp_allow_requests != before_mcp_enabled)
         {
             commands.push(Command::SaveSettings);
         }

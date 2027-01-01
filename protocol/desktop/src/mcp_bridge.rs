@@ -1,6 +1,6 @@
 //! Hardened localhost MCP IPC bridge for Nightjar Desktop.
 //!
-//! Disabled by default unless `settings.mcp_computer_use_enabled` or
+//! Disabled by default unless `settings.mcp_allow_requests` or
 //! `--enable-mcp-bridge` is enabled, and `AgentGuard` defaults to `enabled: false`
 //! unless enabled by settings or `--mcp-allow-control`.
 //!
@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use nightjar_core::http::native_api::mcp_ipc::{
     AgentControlAction, AgentGuard, AgentGuardConfig, AgentHudSnapshot, AgentState, AssistCall,
@@ -67,9 +67,7 @@ const MAX_LOG_LIMIT: usize = 500;
 
 /// Monotonic wall-clock epoch milliseconds for `AgentGuard` timestamps.
 pub(crate) fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis().min(u64::MAX as u128) as u64)
+    nightjar_core::http::native_api::mcp_ipc::clock::unix_ms()
 }
 
 /// The end of Nightjar's log, from a line's start; empty before the first line is written.
@@ -225,6 +223,8 @@ struct BridgeShared {
     /// AI troubleshooting: its own consent, apart from `guard`'s.
     assist: Assist,
     lease_owner: Mutex<Option<u64>>,
+    /// Updated under the guard lock on stream transitions. Work is not a stream.
+    stream_active: AtomicBool,
     /// Dedicated unbounded accumulator for safety `ReleaseHeld` payloads so they can never be
     /// dropped when the 32-slot `cmd_tx` queue is saturated.
     pending_releases: Mutex<HeldRelease>,
@@ -300,6 +300,7 @@ impl BridgeShared {
         ];
         if self.assist.enabled() {
             capabilities.push("troubleshoot".to_owned());
+            capabilities.push("supervised_assistant".to_owned());
         }
         if self.allow_dev {
             capabilities.extend([
@@ -405,9 +406,23 @@ impl BridgeShared {
                 limit,
             )),
             McpOp::SessionStatus => {
-                self.dispatch_and_wait(req.id, MAIN_REPLY_TIMEOUT, |reply, _, _| {
+                let guard = self.lock_guard();
+                let state = guard.state(now);
+                if state != AgentState::Active || *self.lock_lease_owner() != conn_id {
+                    return OutgoingResponse::plain(McpIpcResponse::ok(
+                        req.id,
+                        McpResult::SessionStatus(SessionStatusResult::before_control(
+                            McpTarget::Nightjar,
+                            state,
+                        )),
+                    ));
+                }
+                let epoch = guard.preempt_epoch();
+                drop(guard);
+                let out = self.dispatch_and_wait(req.id, MAIN_REPLY_TIMEOUT, |reply, _, _| {
                     BridgeCommand::SessionStatus { id: req.id, reply }
-                })
+                });
+                self.unless_control_ended(epoch, out)
             }
             McpOp::ScreenCapture {
                 crop,
@@ -661,9 +676,28 @@ impl BridgeShared {
                 })
             }
             McpOp::Assist { token, call } => {
+                let gate = if matches!(call, AssistCall::Request { .. }) {
+                    let guard = self.lock_guard();
+                    if matches!(
+                        guard.state(now),
+                        AgentState::Active | AgentState::AwaitingApproval
+                    ) {
+                        return OutgoingResponse::plain(McpIpcResponse::err(
+                            req.id,
+                            McpErrorCode::Busy,
+                            "end screen control first",
+                        ));
+                    }
+                    Some(guard)
+                } else {
+                    None
+                };
                 let answer = self
                     .assist
-                    .handle(&token, call, &|call| self.ask_main(call));
+                    .handle(&token.on_connection(conn_id), call, &|call| {
+                        self.ask_main(call)
+                    });
+                drop(gate);
                 // The player's card and notice follow at once.
                 (self.wake)();
                 OutgoingResponse::plain(match answer {
@@ -696,6 +730,20 @@ impl BridgeShared {
         let mut guard = self.lock_guard();
         let (result, released) = match action {
             AgentControlAction::RequestControl => {
+                if !self.stream_active.load(Ordering::Acquire) {
+                    return McpIpcResponse::err(
+                        id,
+                        McpErrorCode::NoSession,
+                        "start a Nightjar stream before requesting control",
+                    );
+                }
+                if self.assist.in_use() {
+                    return McpIpcResponse::err(
+                        id,
+                        McpErrorCode::Busy,
+                        "end troubleshooting first",
+                    );
+                }
                 let mut owner = self.lock_lease_owner();
                 if !matches!(
                     guard.state(now),
@@ -774,8 +822,17 @@ impl BridgeShared {
                 (Ok(guard.state(now)), HeldRelease::default())
             }
         };
-        let hud = guard.hud_snapshot(now);
+        let approved =
+            guard.state(now) == AgentState::Active && *self.lock_lease_owner() == conn_id;
+        let hud = approved.then(|| guard.hud_snapshot(now));
         let audit = if action == AgentControlAction::AuditTail {
+            if !approved {
+                return McpIpcResponse::err(
+                    id,
+                    McpErrorCode::AwaitingApproval,
+                    "the action history requires approved control",
+                );
+            }
             Some(guard.audit_tail(limit.unwrap_or(20).clamp(1, 64)))
         } else {
             None
@@ -790,7 +847,7 @@ impl BridgeShared {
                 id,
                 McpResult::AgentControl {
                     state,
-                    hud: Some(hud),
+                    hud,
                     audit,
                     spectator_display_id: None,
                     detail: None,
@@ -945,6 +1002,7 @@ impl BridgeShared {
     }
 
     fn on_disconnect(&self, conn_id: u64) {
+        self.assist.disconnect(conn_id);
         let held = {
             let mut guard = self.lock_guard();
             let mut owner = self.lock_lease_owner();
@@ -961,6 +1019,18 @@ impl BridgeShared {
     fn approve_shown_local(&self) -> Result<AgentState, McpIpcError> {
         let res = {
             let mut guard = self.lock_guard();
+            if !self.stream_active.load(Ordering::Acquire) {
+                return Err(McpIpcError::new(
+                    McpErrorCode::NoSession,
+                    "no active Nightjar stream",
+                ));
+            }
+            if guard.decisions_blocked(now_ms()) {
+                return Err(McpIpcError::new(
+                    McpErrorCode::Preempted,
+                    "wait ten seconds after control ends",
+                ));
+            }
             if self.shown_request_seq.load(Ordering::Acquire)
                 == self.request_seq.load(Ordering::Acquire)
             {
@@ -997,6 +1067,7 @@ pub struct McpBridge {
     shared: Arc<BridgeShared>,
     cmd_rx: Receiver<QueuedCommand>,
     pending_captures: Vec<PendingCapture>,
+    work_active: bool,
     listener_thread: Option<JoinHandle<()>>,
     // Linux and macOS (unix): path and inode to verify before unlinking on Drop.
     #[cfg(unix)]
@@ -1043,6 +1114,8 @@ impl McpBridge {
             guard: Mutex::new(AgentGuard::new(guard_cfg)),
             assist: Assist::new(false),
             lease_owner: Mutex::new(None),
+            // This constructor simulates an active stream for bridge tests.
+            stream_active: AtomicBool::new(true),
             pending_releases: Mutex::new(HeldRelease::default()),
             allow_dev,
             endpoint: "test://in-process".to_owned(),
@@ -1061,6 +1134,7 @@ impl McpBridge {
             shared,
             cmd_rx,
             pending_captures: Vec::new(),
+            work_active: false,
             listener_thread: None,
             // Linux and macOS (unix): empty path skips unlink on Drop.
             #[cfg(unix)]
@@ -1116,9 +1190,10 @@ impl McpBridge {
         };
 
         let shared = Arc::new(BridgeShared {
-            guard: Mutex::new(AgentGuard::new(guard_cfg)),
+            guard: Mutex::new(AgentGuard::new(guard_cfg.supervised())),
             assist: Assist::new(false),
             lease_owner: Mutex::new(None),
+            stream_active: AtomicBool::new(false),
             pending_releases: Mutex::new(HeldRelease::default()),
             allow_dev,
             endpoint,
@@ -1145,6 +1220,7 @@ impl McpBridge {
             shared,
             cmd_rx,
             pending_captures: Vec::new(),
+            work_active: false,
             listener_thread: Some(listener_thread),
             // Linux and macOS (unix): store socket path & inode for safe unlink on Drop.
             #[cfg(unix)]
@@ -1165,10 +1241,14 @@ impl McpBridge {
             if disabled {
                 *self.shared.lock_lease_owner() = None;
             }
-            guard.update_config(config)
+            guard.update_config(config.supervised())
         };
         (self.shared.wake)();
         held
+    }
+
+    pub fn decisions_blocked(&self) -> bool {
+        self.shared.lock_guard().decisions_blocked(now_ms())
     }
 
     /// Returns the currently configured panic kill-switch hotkey spec.
@@ -1190,6 +1270,18 @@ impl McpBridge {
         self.approve_shown_session()
     }
 
+    pub(crate) fn end_unattended_control(&self) -> Option<HeldRelease> {
+        let mut guard = self.shared.lock_guard();
+        if !matches!(
+            guard.state(now_ms()),
+            AgentState::Active | AgentState::AwaitingApproval
+        ) {
+            return None;
+        }
+        *self.shared.lock_lease_owner() = None;
+        Some(guard.revoke_session(now_ms()))
+    }
+
     /// Denies a pending or active agent control session from the human UI.
     pub fn deny_session(&self) -> HeldRelease {
         self.shared.deny_local()
@@ -1205,6 +1297,15 @@ impl McpBridge {
     #[cfg(all(test, unix))]
     pub fn bridge_info(&self) -> BridgeInfo {
         self.shared.bridge_info()
+    }
+
+    pub(crate) fn watch_pin(&self, pin: &mut crate::pin_ui::PinLock) {
+        let bridge = Arc::downgrade(&self.shared);
+        pin.on_raise(move || {
+            if let Some(shared) = bridge.upgrade() {
+                shared.assist.set_enabled(false);
+            }
+        });
     }
 
     /// AI troubleshooting's consent and proposals.
@@ -1223,6 +1324,24 @@ impl McpBridge {
         let seq = self.shared.request_seq.load(Ordering::Acquire);
         self.shared.shown_request_seq.store(seq, Ordering::Release);
         guard.hud_snapshot(now_ms())
+    }
+
+    /// One lock binds the question and button identity to the request on screen.
+    pub(crate) fn stream_hud(&self) -> (AgentHudSnapshot, crate::ui::stream_hud::StreamConsent) {
+        let guard = self.shared.lock_guard();
+        let request = self.shared.request_seq.load(Ordering::Acquire);
+        self.shared
+            .shown_request_seq
+            .store(request, Ordering::Release);
+        let now = now_ms();
+        (
+            guard.hud_snapshot(now),
+            crate::ui::stream_hud::StreamConsent {
+                request,
+                reason: guard.control_reason().to_owned(),
+                minutes_left: guard.remaining_ms(now).div_ceil(60_000),
+            },
+        )
     }
 
     /// Records the last idle poll overhead in microseconds for `DevTelemetry`.
@@ -1277,12 +1396,30 @@ impl McpBridge {
         self.shared.lock_guard().sweep_watchdog(now_ms())
     }
 
-    /// Releases any active agent lease and returns held inputs when the stream ends.
-    pub fn on_stream_end(&mut self) -> HeldRelease {
-        self.fail_pending_captures(McpErrorCode::NoSession, "streaming session ended");
+    pub(crate) fn set_work_active(&mut self, work_active: bool) {
+        if self.work_active != work_active {
+            self.work_active = work_active;
+            let _ = self.on_stream_end();
+            self.shared.assist.target_changed();
+        }
+    }
+
+    /// No pending request, queued action or approved target crosses a stream boundary.
+    pub fn set_stream_active(&mut self, active: bool) -> HeldRelease {
+        if self.shared.stream_active.load(Ordering::Acquire) == active {
+            return HeldRelease::default();
+        }
+        self.shared.assist.target_changed();
+        self.fail_pending_captures(McpErrorCode::NoSession, "streaming session changed");
         let mut guard = self.shared.lock_guard();
+        self.shared.stream_active.store(active, Ordering::Release);
+        self.shared.request_seq.fetch_add(1, Ordering::AcqRel);
         *self.shared.lock_lease_owner() = None;
         guard.release_control(now_ms())
+    }
+
+    pub fn on_stream_end(&mut self) -> HeldRelease {
+        self.set_stream_active(false)
     }
 
     /// Returns `true` when at least one non-expired, non-cancelled single-frame `ScreenCapture`
@@ -1529,11 +1666,20 @@ pub(crate) fn follow(
     cli: &McpBridgeCli,
     waker: &Waker,
 ) -> (HeldRelease, McpBridgeStatus) {
+    // The local listener may be recreated while the last click is still held.
+    static DECISIONS_HELD_UNTIL: AtomicU64 = AtomicU64::new(0);
     let mut config = settings.mcp_guard_config();
     config.enabled |= cli.allow_control;
-    let troubleshooting = settings.mcp_troubleshooting_enabled;
+    let troubleshooting = settings.mcp_allow_requests;
     if !(config.enabled || troubleshooting || cli.asks_for_bridge()) {
-        let held = bridge.take().map(McpBridge::close).unwrap_or_default();
+        let held = bridge
+            .take()
+            .map(|old| {
+                let until = old.shared.lock_guard().hold_on_shutdown(now_ms());
+                DECISIONS_HELD_UNTIL.fetch_max(until, Ordering::AcqRel);
+                old.close()
+            })
+            .unwrap_or_default();
         return (held, McpBridgeStatus::Stopped);
     }
     if let Some(bridge) = bridge.as_ref() {
@@ -1547,6 +1693,10 @@ pub(crate) fn follow(
         waker.clone(),
     ) {
         Ok(started) => {
+            started
+                .shared
+                .lock_guard()
+                .hold_decisions_until(DECISIONS_HELD_UNTIL.load(Ordering::Acquire));
             started.assist().set_enabled(troubleshooting);
             *bridge = Some(started);
             McpBridgeStatus::Ready
@@ -1646,7 +1796,7 @@ fn serve_connection<R: Read, W: Write>(
                     Err(resp) => OutgoingResponse::plain(*resp),
                 }
             };
-            if !write_response(&mut writer, out, shared) {
+            if !write_response(&mut writer, out, shared, conn_id) {
                 shared.on_disconnect(conn_id);
                 return;
             }
@@ -1686,7 +1836,12 @@ fn parse_request_line(line: &[u8]) -> Result<McpIpcRequest, Box<McpIpcResponse>>
     )))
 }
 
-fn write_response<W: Write>(writer: &mut W, out: OutgoingResponse, shared: &BridgeShared) -> bool {
+fn write_response<W: Write>(
+    writer: &mut W,
+    out: OutgoingResponse,
+    shared: &BridgeShared,
+    conn_id: u64,
+) -> bool {
     let id = out.resp.id;
     let encoded_res = (|| -> Result<Vec<u8>, serde_json::Error> {
         let mut value = serde_json::to_value(&out.resp)?;
@@ -1698,7 +1853,11 @@ fn write_response<W: Write>(writer: &mut W, out: OutgoingResponse, shared: &Brid
                 Some(McpResult::SessionStatus(_)) => {
                     result_obj.insert(
                         "bridge_info".to_owned(),
-                        serde_json::to_value(shared.bridge_info())?,
+                        serde_json::to_value(shared.bridge_info().for_control_owner({
+                            let guard = shared.lock_guard();
+                            guard.state(now_ms()) == AgentState::Active
+                                && *shared.lock_lease_owner() == Some(conn_id)
+                        }))?,
                     );
                 }
                 Some(McpResult::ScreenCapture(cap)) => {
@@ -2722,6 +2881,55 @@ mod tests {
     }
 
     #[test]
+    fn control_needs_a_stream_and_consent_never_carries_over_to_the_next_one() {
+        let (_, wake) = test_waker();
+        let mut bridge = McpBridge::new_for_test(
+            AgentGuardConfig {
+                enabled: true,
+                require_session_approval: true,
+                ..Default::default()
+            },
+            wake,
+        );
+        let connection = bridge.shared.clone();
+        let ask =
+            |action| connection.handle_agent_control(Some(1), 1, now_ms(), action, None, None);
+        bridge.on_stream_end();
+        assert_eq!(
+            ask(AgentControlAction::RequestControl).error.unwrap().code,
+            McpErrorCode::NoSession
+        );
+        assert_eq!(
+            bridge.approve_shown_session().unwrap_err().code,
+            McpErrorCode::NoSession
+        );
+        assert_eq!(
+            ask(AgentControlAction::AuditTail).error.unwrap().code,
+            McpErrorCode::AwaitingApproval
+        );
+        bridge.set_stream_active(true);
+        assert!(matches!(
+            ask(AgentControlAction::RequestControl).result,
+            Some(McpResult::AgentControl { hud: None, .. })
+        ));
+        bridge.approve_session().unwrap();
+        assert!(ask(AgentControlAction::AuditTail).ok);
+        let epoch = connection.lock_guard().preempt_epoch();
+        let in_flight = bridge.action_check(epoch);
+        bridge.on_stream_end();
+        assert_eq!(in_flight().unwrap_err().0, McpErrorCode::Preempted);
+        assert!(!ask(AgentControlAction::AuditTail).ok);
+        assert_eq!(
+            ask(AgentControlAction::RequestControl).error.unwrap().code,
+            McpErrorCode::NoSession
+        );
+        bridge.set_stream_active(true);
+        assert!(bridge.check_action_epoch(epoch).is_err());
+        assert!(bridge.approve_shown_session().is_err());
+        assert!(!ask(AgentControlAction::AuditTail).ok);
+    }
+
+    #[test]
     fn approve_only_counts_for_the_request_on_the_screen() {
         let (_woken, wake) = test_waker();
         let bridge = McpBridge::new_for_test(
@@ -2981,7 +3189,7 @@ mod tests {
                 ..McpBridgeCli::default()
             };
             let on = Settings {
-                mcp_troubleshooting_enabled: true,
+                mcp_allow_requests: true,
                 ..Settings::default()
             };
             let off = Settings::default();
@@ -3023,7 +3231,8 @@ mod tests {
                 allow_dev: false,
                 socket: Some(sock.clone()),
             };
-            let bridge = McpBridge::start(&cli, wake).unwrap();
+            let mut bridge = McpBridge::start(&cli, wake).unwrap();
+            bridge.set_stream_active(true); // Reach the disabled guard in a live stream.
             assert!(sock.exists());
 
             let mut client = UnixStream::connect(&sock).unwrap();
@@ -3064,6 +3273,7 @@ mod tests {
                 ..AgentGuardConfig::default()
             };
             let mut bridge = McpBridge::start_with_config(cfg, Some(&sock), wake).unwrap();
+            bridge.set_stream_active(true);
 
             // Helper responder drains main-thread MouseAction commands concurrently.
             let shared_ref = bridge.shared.clone();
@@ -3087,7 +3297,7 @@ mod tests {
             match r1.result.unwrap() {
                 McpResult::AgentControl { state, hud, .. } => {
                     assert_eq!(state, AgentState::AwaitingApproval);
-                    assert!(!hud.unwrap().active);
+                    assert!(hud.is_none(), "no HUD before the player approves");
                 }
                 other => panic!("unexpected result: {other:?}"),
             }
@@ -3310,7 +3520,7 @@ mod tests {
             // 6. Reconnect, activate, test physical human-input preemption + cooldown
             let mut c2 = UnixStream::connect(&sock).unwrap();
             c2.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            let _ = send_req(
+            let requested = send_req(
                 &mut c2,
                 5,
                 McpProfile::ComputerUse,
@@ -3320,6 +3530,14 @@ mod tests {
                     limit: None,
                 },
             );
+            assert!(requested.ok);
+            // The real socket uses the boot clock. A reconnect cannot shorten
+            // the ten-second block on a new human decision.
+            assert_eq!(
+                bridge.approve_session().unwrap_err().code,
+                McpErrorCode::Preempted
+            );
+            std::thread::sleep(Duration::from_secs(10));
             assert_eq!(bridge.approve_session().unwrap(), AgentState::Active);
             shared_ref
                 .lock_guard()
@@ -3382,6 +3600,7 @@ mod tests {
                 ..AgentGuardConfig::default()
             };
             let mut bridge = McpBridge::start_with_config(cfg, Some(&sock), wake).unwrap();
+            bridge.set_stream_active(true);
 
             let mut owner = UnixStream::connect(&sock).unwrap();
             owner
@@ -3398,6 +3617,8 @@ mod tests {
                 },
             );
             assert!(r1.ok);
+            assert_eq!(bridge.hud_snapshot().state, AgentState::AwaitingApproval);
+            bridge.approve_shown_session().unwrap();
             assert_eq!(bridge.hud_snapshot().state, AgentState::Active);
 
             // Both Ctrl+Alt+Esc and configured Ctrl+Shift+F12 are rejected at the IPC guard.

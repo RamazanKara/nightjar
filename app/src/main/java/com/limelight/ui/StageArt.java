@@ -133,9 +133,47 @@ public final class StageArt extends View {
     private boolean bar = true;
     private float topReach;
     private boolean centered;
+    /** The artwork is the whole page: the words stand at its foot, where {@link #words} says. */
+    private boolean page;
+    /** Where the name, Play and the games start, from the top; what the scrims are painted for, and what the last layout asked for. */
+    private final int[] said = new int[3], asked = new int[3];
+    private final Runnable settleWords = this::settleWords;
+    /** The part of the artwork that matters most, in shares of it, where not all of it fits. */
+    private static final float FOCUS_X = .5f, FOCUS_Y = .35f;
+    /** A name that got longer waits this long for its game's picture: a run across the games must not paint the page anew for each. */
+    private static final long WORDS_WAIT_MS = 320;
+    private static final int EASE = 8;
+    /** How many times its own size artwork may get to reach from one side of a page that is all artwork to the other. */
+    private static final float WIDEST = 3.2f;
 
     /** Words in the middle need the scrim across the entire picture. */
     public void center() { centered = true; }
+
+    public void fillPage() { page = true; }
+
+    /** Where the name, Play and the games start, in pixels from the page's top: the scrim gets darker down to them. */
+    public void words(int name, int play, int end) {
+        asked[0] = name;
+        asked[1] = play;
+        asked[2] = end;
+        removeCallbacks(settleWords);
+        if (java.util.Arrays.equals(asked, said)) return;
+        if (said[2] != end || !isShown()) settleWords();
+        else postDelayed(settleWords, WORDS_WAIT_MS);
+    }
+
+    private void settleWords() {
+        removeCallbacks(settleWords);
+        if (java.util.Arrays.equals(asked, said)) return;
+        takeWords();
+        if (now != null) now.kept = null;
+        invalidate();
+    }
+
+    private void takeWords() {
+        System.arraycopy(asked, 0, said, 0, asked.length);
+        shadeFoot(getHeight());
+    }
 
     public StageArt(Context context) {
         this(context, null);
@@ -193,7 +231,7 @@ public final class StageArt extends View {
         if (Objects.equals(wanted, key)) return;
         wanted = key;
         // The bake depends on the box's shape, which is the same for every window of a form, and on the look.
-        String bakeKey = key + "|" + metrics.form + metrics.large + "|" + canvasColor + day;
+        String bakeKey = (page ? "page" + getResources().getConfiguration().screenHeightDp + "|" : "") + key + "|" + metrics.form + metrics.large + "|" + canvasColor + day;
         Bitmap ready = AMBIENTS.get(bakeKey);
         if (ready != null) {
             swap(new Layer(ready, wide), animate);
@@ -244,7 +282,8 @@ public final class StageArt extends View {
     }
 
     private int[] thumb() {
-        float height = phone ? metrics.stage : metrics.stage + BELOW_DP;
+        float height = page ? Math.max(1, getResources().getConfiguration().screenHeightDp)
+                : phone ? metrics.stage : metrics.stage + BELOW_DP;
         float aspect = boxWidthDp() / height;
         return aspect >= 1f ? new int[] {THUMB, Math.max(8, Math.round(THUMB / aspect))}
                 : new int[] {Math.max(8, Math.round(THUMB * aspect)), THUMB};
@@ -255,6 +294,8 @@ public final class StageArt extends View {
         boolean moves = animate && isShown() && Motion.canAnimate(getContext());
         before = moves ? now : null;
         now = next;
+        // The new picture comes with the scrim for its own name, and the old one leaves with the one it had.
+        if (page && !java.util.Arrays.equals(asked, said)) takeWords();
         shown = moves ? 0f : 1f;
         invalidate();
         if (!moves) return;
@@ -279,6 +320,7 @@ public final class StageArt extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(settleWords);
         if (fade != null) fade.cancel();
         fade = null;
         before = null;
@@ -303,6 +345,11 @@ public final class StageArt extends View {
         if (now != null) now.kept = null;
         if (before != null) before.kept = null;
         if (w <= 0 || h <= 0) return;
+        if (page) {
+            shadeTop(h);
+            shadeFoot(h);
+            return;
+        }
         float inset = topInset;
         float[] at = !bar ? new float[] {0, 12, 24} : phone ? new float[] {0, 34, 72, 112} : new float[] {0, 48, 84, 118, 150};
         float[] alpha = !bar ? new float[] {underBar, .22f, 0f} : phone ? new float[] {edge, .62f, .22f, 0f}
@@ -322,7 +369,6 @@ public final class StageArt extends View {
         int[] ground = new int[up.length];
         for (int i = 0; i < up.length; i++) ground[i] = veil(solid[i]);
         bottomScrim.setShader(new LinearGradient(0, h, 0, 0, ground, up, Shader.TileMode.CLAMP));
-
         if (phone) return;
         int steps = SMOOTH.length;
         float[] across = new float[steps + 1];
@@ -334,6 +380,57 @@ public final class StageArt extends View {
         }
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         startScrim.setShader(new LinearGradient(rtl ? w : 0, 0, rtl ? 0 : w, 0, side, across, Shader.TileMode.CLAMP));
+    }
+
+    /** Under the bar of a page that is all artwork. It ends soon after the bar, as a low page has little artwork to give. */
+    private void shadeTop(int h) {
+        float bar = barEnd(), fade = Math.max(metrics.px(28), Math.min(metrics.px(84), h * .08f));
+        topReach = bar + fade;
+        int[] colors = new int[EASE + 2];
+        float[] stops = new float[colors.length];
+        boolean contrast = words >= .94f;
+        colors[0] = veil(edge);
+        float under = contrast ? .92f : day ? .80f : .76f;
+        for (int i = 0; i <= EASE; i++) {
+            float t = i / (float) EASE;
+            stops[i + 1] = (bar + fade * t) / topReach;
+            colors[i + 1] = veil(under * (1 - t * t * (3 - 2 * t)));
+        }
+        topScrim.setShader(new LinearGradient(0, 0, 0, topReach, colors, stops, Shader.TileMode.CLAMP));
+    }
+
+    private float barEnd() {
+        return phone ? Math.max(topInset, metrics.px(ShellFrame.PHONE_TOP_LEAST_DP)) + metrics.px(PageMetrics.TOUCH) : topInset + metrics.px(64);
+    }
+
+    /** From a little over the name down to the games: white words stay readable on snow, and the artwork between them is as it is. */
+    private void shadeFoot(int h) {
+        if (h <= 0 || said[2] <= 0) return;
+        boolean contrast = words >= .94f;
+        float bar = barEnd(), name = said[0], play = Math.max(said[0] + 1, said[1]), end = Math.max(play + 1, said[2]);
+        float over = Math.max(0f, name - Math.max(metrics.px(56), Math.min(metrics.px(120), (name - bar) * .5f)));
+        float atName = contrast ? .94f : day ? .78f : .72f, atPlay = contrast ? .96f : day ? .90f : .86f;
+        int[] colors = new int[2 * EASE + 4];
+        float[] stops = new float[colors.length];
+        int at = 0;
+        stops[at] = 0f;
+        colors[at++] = veil(0f);
+        for (int i = 0; i <= EASE; i++) {
+            float t = i / (float) EASE;
+            stops[at] = (over + (name - over) * t) / h;
+            colors[at++] = veil(atName * t * t * (3 - 2 * t));
+        }
+        for (int i = 1; i <= EASE; i++) {
+            float t = i / (float) EASE;
+            stops[at] = (name + (play - name) * t) / h;
+            colors[at++] = veil(atName + (atPlay - atName) * t * t * (3 - 2 * t));
+        }
+        stops[at] = end / h;
+        // In a half of its own the artwork ends here, without an edge.
+        colors[at++] = veil(end >= h - 1 ? 1f : .94f);
+        stops[at] = Math.max(1f, end / h);
+        colors[at] = veil(1f);
+        bottomScrim.setShader(new LinearGradient(0, 0, 0, h, colors, stops, Shader.TileMode.CLAMP));
     }
 
     @Override
@@ -362,9 +459,10 @@ public final class StageArt extends View {
 
     private void drawScrims(Canvas canvas, int w, int h) {
         if (centered) canvas.drawColor(veil(.62f));
+        else if (page) canvas.drawRect(0, 0, w, h, bottomScrim);
         else if (!phone) canvas.drawRect(0, 0, w, h, startScrim);
         if (bar || topInset > 0) canvas.drawRect(0, 0, w, h, topScrim);
-        canvas.drawRect(0, h * (phone ? .56f : .52f), w, h, bottomScrim);
+        if (!page) canvas.drawRect(0, h * (phone ? .56f : .52f), w, h, bottomScrim);
     }
 
     private void draw(Canvas canvas, Layer layer, int w, int h, float alpha) {
@@ -385,10 +483,57 @@ public final class StageArt extends View {
             canvas.drawBitmap(layer.picture, null, to, bitmap);
             return;
         }
+        if (page) {
+            if (layer.masked == null) layer.masked = onPage(layer.picture, w, h, to);
+            else pagePlace(layer.picture, w, h, to);
+            if (to.width() < w * .6f) return;
+            sharp.setShader(layer.masked);
+            sharp.setAlpha(a);
+            to.intersect(0, 0, w, h);
+            canvas.drawRect(to, sharp);
+            return;
+        }
         if (layer.masked == null) layer.masked = masked(layer.picture, w, h);
         sharp.setShader(layer.masked);
         sharp.setAlpha(a);
         canvas.drawRect(pictureLeft(w, h), 0, pictureLeft(w, h) + pictureWidth(w, h), h, sharp);
+    }
+
+    /**
+     * Where the artwork stands on a page that is all artwork: over all of it, or as large as it stays sharp, at the top. No pixel of it
+     * gets larger than a point, unless it takes a little more to reach from one side to the other.
+     */
+    private boolean pagePlace(Bitmap picture, int w, int h, RectF to) {
+        float across = w / (float) picture.getWidth(), fill = Math.max(across, h / (float) picture.getHeight());
+        float scale = Math.min(fill, Math.max(1.5f, Math.max(getResources().getDisplayMetrics().density, across <= WIDEST ? across : 1.5f)));
+        float width = picture.getWidth() * scale, height = picture.getHeight() * scale;
+        boolean whole = height >= h - .5f;
+        float x = whole ? (w - width) * FOCUS_X : (w - width) / 2f, y = whole ? (h - height) * FOCUS_Y : 0f;
+        to.set(x, y, x + width, y + height);
+        return whole;
+    }
+
+    /** That picture as a shader: where it ends before the page does, it fades into its own blurred copy. */
+    private Shader onPage(Bitmap picture, int w, int h, RectF to) {
+        boolean whole = pagePlace(picture, w, h, to);
+        Matrix place = new Matrix();
+        place.setRectToRect(new RectF(0, 0, picture.getWidth(), picture.getHeight()), to, Matrix.ScaleToFit.FILL);
+        BitmapShader art = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        art.setLocalMatrix(place);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) art.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+        if (whole) return art;
+        float[] stops = new float[EASE + 1];
+        int[] colors = new int[EASE + 1];
+        for (int i = 0; i <= EASE; i++) {
+            float t = i / (float) EASE;
+            stops[i] = t;
+            colors[i] = ColorUtils.setAlphaComponent(Color.WHITE, Math.round(255 * (1 - t * t * (3 - 2 * t))));
+        }
+        Shader faded = new ComposeShader(art, new LinearGradient(0, to.centerY(), 0, to.bottom, colors, stops, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN);
+        if (to.left <= .5f) return faded;
+        float side = to.width() * .18f;
+        faded = new ComposeShader(faded, new LinearGradient(to.left + side, 0, to.left, 0, colors, stops, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN);
+        return new ComposeShader(faded, new LinearGradient(to.right - side, 0, to.right, 0, colors, stops, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN);
     }
 
     /** On a wide window the picture stands at the end side: 80% of the width, or twice its own height if that is more. */

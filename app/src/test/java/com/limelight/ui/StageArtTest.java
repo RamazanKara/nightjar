@@ -50,6 +50,42 @@ import java.time.Duration;
 public class StageArtTest {
     private static int pictures;
 
+    @Test public void theSameCoverHasDifferentSideFillsInSquareAndWideFrames() {
+        try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
+            PosterImageView poster = new PosterImageView(controller.get());
+            Bitmap cover = Bitmap.createBitmap(100, 150, Bitmap.Config.ARGB_8888);
+            poster.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            poster.setImageBitmap(cover);
+            poster.showWhole();
+            Canvas output = new Canvas(Bitmap.createBitmap(180, 100, Bitmap.Config.ARGB_8888));
+            for (int width : new int[]{100, 180, 100}) {
+                poster.layout(0, 0, width, 100);
+                poster.draw(output);
+            }
+            java.util.Map<Bitmap, ?> cache = org.robolectric.util.ReflectionHelpers.getStaticField(PosterImageView.class, "BEHIND");
+            assertEquals(2, ((java.util.Map<?, ?>) cache.get(cover)).size());
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h430dp-port-night-xhdpi")
+    public void showcaseKeepsTheWholePhoneBarLegibleOnWhite() {
+        try (var controller = Robolectric.buildActivity(MotionTest.Screen.class).setup().visible()) {
+            StageArt art = new StageArt(controller.get());
+            art.fillPage();
+            art.setTopInset(72);
+            art.layout(0, 0, 824, 860);
+            android.graphics.Paint top = org.robolectric.util.ReflectionHelpers.getField(art, "topScrim");
+            Bitmap ground = plain(Color.WHITE);
+            new Canvas(ground).drawRect(0, 0, 640, 360, top);
+            for (int y = 72; y < 168; y++) {
+                int background = ground.getPixel(320, y);
+                assertTrue("quiet text at " + y, ColorUtils.calculateContrast(0xffc7c7cf, background) >= 4.5);
+                assertTrue("icons at " + y, ColorUtils.calculateContrast(Color.WHITE, background) >= 3);
+            }
+        }
+    }
+
     @org.junit.Before
     public void setUp() {
         // Another test may have left the system's animations off.

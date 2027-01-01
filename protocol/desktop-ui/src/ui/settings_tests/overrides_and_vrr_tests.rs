@@ -66,7 +66,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         client_command_start: "echo hi".into(),
         client_roaming: true,
         dual_screen: true,
-        mcp_computer_use_enabled: true,
+        mcp_allow_requests: true,
         pyrowave_decoder: crate::config::PyroWaveDecoder::Gpu,
         decoder: DecoderPreference::Software,
         ..Settings::default()
@@ -1114,12 +1114,8 @@ fn ios_settings_hides_desktop_rows_and_shows_mobile_rows() {
     f.l.settings_view.section = "Expert";
     f.settle();
     open_folds(&mut f);
-    assert!(!shows(&f, "Enable MCP computer use"), "{:?}", f.drawn);
-    assert!(
-        !shows(&f, "Let an AI assistant find stream problems"),
-        "{:?}",
-        f.drawn
-    );
+    assert!(!shows(&f, "Allow requests"), "{:?}", f.drawn);
+    assert!(!shows(&f, "AI assistant"), "{:?}", f.drawn);
     assert!(!shows(&f, "SteamGridDB API key"), "{:?}", f.drawn);
     f.l.game_info_keys.steamgriddb = "configured".into();
     f.settle();
