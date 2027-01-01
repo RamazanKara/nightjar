@@ -1,2 +1,2 @@
 ## desktop
-- On Apple TV, in **TV remote mode**, press **Play/Pause** on the Siri Remote three times quickly to use it as the mouse, for a window that the arrow keys do not reach. Three more presses switch back.
+- On Apple TV, in **TV remote mode**, press **Play/Pause** on the Siri Remote three times quickly to use it as the mouse, for a window that the arrow keys do not reach. Three more presses switch back. As the mouse, a click into a text field on the PC opens the keyboard, and **Done** opens it for the next field. Thanks to **cliwen21** (@cliwen21, [#564](https://github.com/RamazanKara/Rubylight/pull/564)).

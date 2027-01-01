@@ -170,9 +170,10 @@ impl Streaming {
     /// Enables or disables the remote as a pointer for this stream; the saved setting stays.
     pub fn toggle_remote_pointer(&mut self) {
         if self.remote_pointer.on {
-            self.remote_pointer.on = false;
             self.close_remote_pointer();
+            self.remote_pointer.on = false;
         } else if self.remote_pointer_offered() {
+            self.leave_remote_keys();
             self.remote_pointer.on = true;
             // A field focused before Control Center opened must not bring the
             // full-screen tvOS keyboard back when the menu closes.
@@ -182,7 +183,10 @@ impl Streaming {
         }
     }
 
-    fn remote_pointer_block_reason(&self, window: *mut SDL_Window) -> Option<&'static str> {
+    pub(super) fn remote_pointer_block_reason(
+        &self,
+        window: *mut SDL_Window,
+    ) -> Option<&'static str> {
         Gate {
             on: self.remote_pointer.on,
             captured: self.captured,
@@ -213,8 +217,14 @@ impl Streaming {
         .block_reason()
     }
 
+    /// The remote is the PC's mouse no longer, or not now: what it began does nothing later.
     pub(super) fn close_remote_pointer(&mut self) {
         self.remote_pointer.close();
+        // In TV remote mode this is called in every pass with a controller as the mouse.
+        if self.remote_pointer.on {
+            self.remote_keys.start_over();
+            self.text_field.forget_chosen();
+        }
     }
 
     pub(super) fn close_remote_pointer_if_blocked(&mut self, window: *mut SDL_Window) {
@@ -237,6 +247,7 @@ impl Streaming {
         }
         if let Some(reason) = self.remote_pointer_block_reason(window) {
             self.remote_pointer.close_with_reason(reason);
+            self.text_field.forget_chosen();
             return;
         }
         if self
@@ -280,6 +291,9 @@ impl Streaming {
             return false;
         }
         let select = siri_remote::pointer_select(event);
+        if select {
+            self.remote_keys.start_over();
+        }
         let Some(capture) = self.remote_pointer.capture.as_ref() else {
             return select;
         };
@@ -319,14 +333,16 @@ impl Streaming {
         true
     }
 
-    /// Where the PC's pointer is, normalized; `None` in relative input with a PC that does not say.
+    /// Where the PC's pointer is, normalized; `None` where neither this side nor the PC says.
     fn remote_pointer_at(
         &self,
         window: *mut SDL_Window,
         renderer: *mut SDL_Renderer,
     ) -> Option<(u16, u16)> {
-        if self.absolute && !renderer.is_null() {
-            let (x, y) = self.direct_motion.tracked_pointer()?;
+        if self.absolute
+            && !renderer.is_null()
+            && let Some((x, y)) = self.direct_motion.tracked_pointer()
+        {
             let map = self.pointer_map(window, renderer);
             return Some(super::mouse_mode::sent_norm(map.reference(x, y)));
         }
@@ -342,14 +358,23 @@ impl Streaming {
     ) {
         // Both callers already checked ownership before routing motion and clicks.
         // Lost always closes the gate, including when a disconnect races suspension.
-        if matches!(event, RemoteEvent::Button { down: true }) && self.remote_keys.on() {
-            let at = self.remote_pointer_at(window, renderer);
-            self.text_field.click(at);
-        }
-        match self
+        let done = self
             .remote_pointer
-            .dispatch(true, event, || self.direct_motion.press_remote_left())
-        {
+            .dispatch(true, event, || self.direct_motion.press_remote_left());
+        if self.remote_keys.on() {
+            match done {
+                Dispatch::Button if self.remote_pointer.held() => self.text_field.remote_down(),
+                Dispatch::Button => {
+                    let at = self.remote_pointer_at(window, renderer);
+                    let playing = self.session.input(|q| q.playing(std::time::Instant::now()));
+                    self.text_field.remote_up(at, playing);
+                }
+                Dispatch::Move(dx, dy) => self.text_field.remote_moved(dx, dy),
+                Dispatch::Stop => self.text_field.forget_chosen(),
+                Dispatch::Ignore => {}
+            }
+        }
+        match done {
             Dispatch::Stop | Dispatch::Button => self.mouse_buttons_changed(window),
             Dispatch::Move(dx, dy) => {
                 self.direct_motion.note_human_motion();
