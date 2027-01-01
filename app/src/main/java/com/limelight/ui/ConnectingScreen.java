@@ -1,3 +1,4 @@
+/** Connecting, recovery and launch curtain over the stream. */
 package com.limelight.ui;
 
 import android.app.Activity;
@@ -469,6 +470,11 @@ public final class ConnectingScreen {
      * waiting window's title, and Show PC screen while {@code onShowScreen} is not null. Cancel stays as it is.
      */
     public void showCurtain(String stageWord, CharSequence attention, CharSequence windowTitle, Runnable onShowScreen) {
+        showCurtain(stageWord, attention, windowTitle, false, onShowScreen);
+    }
+
+    void showCurtain(String stageWord, CharSequence attention, CharSequence windowTitle,
+                     boolean download, Runnable onShowScreen) {
         if (dismissed || failed) return;
         if (stageWord != null && !TextUtils.equals(word.getText(), stageWord)) setStage(stageWord);
         View card = dialog.findViewById(R.id.conn_attention);
@@ -482,7 +488,7 @@ public final class ConnectingScreen {
         for (int id : new int[] {R.id.conn_status, R.id.conn_word, R.id.conn_steps}) {
             dialog.findViewById(id).setVisibility(asking ? View.GONE : View.VISIBLE);
         }
-        dialog.findViewById(R.id.conn_attention_hint).setVisibility(asking ? View.VISIBLE : View.GONE);
+        dialog.findViewById(R.id.conn_attention_hint).setVisibility(asking && !download ? View.VISIBLE : View.GONE);
         hint.setVisibility(asking || hint.getText().length() == 0 ? View.GONE : View.VISIBLE);
         TextView titleView = dialog.findViewById(R.id.conn_attention_title);
         if (asking) {

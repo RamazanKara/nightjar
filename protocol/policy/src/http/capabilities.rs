@@ -245,6 +245,13 @@ impl HostCapabilities {
             })
     }
 
+    /// Only version 2 and later understand the optional Steam progress request.
+    pub fn curtain_progress(&self) -> bool {
+        self.evidence
+            .as_ref()
+            .is_some_and(|e| e.launch_curtain_version >= 2)
+    }
+
     pub fn native_api_version(&self) -> i32 {
         self.evidence.as_ref().map_or(-1, |e| e.native_api_version)
     }
