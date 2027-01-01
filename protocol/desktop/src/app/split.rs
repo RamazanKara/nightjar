@@ -245,8 +245,8 @@ impl SplitScreen {
         (self.both_play() && self.panel == Some(self.current.other())).then_some(&self.other_pads)
     }
 
-    pub(super) fn suppresses_output_event(&self, event: &SDL_Event) -> bool {
-        self.other_pads.suppresses_output_event(event)
+    pub(super) fn other_controllers(&self) -> &Gamepads {
+        &self.other_pads
     }
 
     /// Whether the other side's player holds a controller as it is.

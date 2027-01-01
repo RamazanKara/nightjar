@@ -9,7 +9,7 @@ use sdl3_sys::everything::*;
 mod windows;
 
 impl Gamepads {
-    fn remember_output(&mut self, id: SDL_JoystickID) {
+    pub(crate) fn remember_output(&mut self, id: SDL_JoystickID) {
         if !self.local_outputs.contains(&id) {
             self.local_outputs.push(id);
         }
@@ -43,7 +43,24 @@ impl Gamepads {
         false
     }
 
-    pub fn suppresses_output_event(&self, event: &SDL_Event) -> bool {
+    /// The SDL filter already counted this as undelivered. Consume it
+    /// on the side that queued it, even when no playing pad was opened.
+    pub fn consume_output_event(
+        &self,
+        event: &SDL_Event,
+        other: Option<&Self>,
+        dispatched: impl FnOnce(&SDL_Event),
+    ) -> bool {
+        if self.suppresses_output_event(event)
+            || other.is_some_and(|pads| pads.suppresses_output_event(event))
+        {
+            dispatched(event);
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn suppresses_output_event(&self, event: &SDL_Event) -> bool {
         if self.relay_outputs || self.local_outputs.is_empty() {
             return false;
         }
