@@ -1038,6 +1038,7 @@ impl MobileRuntime {
 
 #[cfg(test)]
 mod tests {
+    use nightjar_core::input::packets::InputWire;
     use super::*;
 
     /// The Control Center opens while the phone itself steers: one zero ends the turn.

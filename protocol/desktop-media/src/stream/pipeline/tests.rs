@@ -575,8 +575,7 @@ fn every_received_frame_with_a_header_value_counts_for_the_host_processing_avera
     // No decoder is set up, so nothing is decoded or shown: the count must not depend on that.
     let (mut decoder, shared) = decoder();
     for units in [5u16, 0, 6, 4] {
-        let mut frame = Frame::default();
-        frame.host_processing_latency = units;
+        let frame = Frame { host_processing_latency: units, ..Frame::default() };
         assert!(matches!(decoder.submit(&frame), DecodeStatus::Ok));
     }
     assert_eq!(

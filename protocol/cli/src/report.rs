@@ -375,11 +375,13 @@ mod tests {
         let mut p = IdrProbe::new(1, 500_000, 0.0);
         assert!(!p.poll(1_000, 0, false));
         assert!(p.poll(1_000, 0, true));
-        let mut frame = Frame::default();
-        frame.number = 7;
-        frame.frame_type = FrameType::Idr;
-        frame.receive_time_us = 500;
-        frame.enqueue_time_us = 600;
+        let mut frame = Frame {
+            number: 7,
+            frame_type: FrameType::Idr,
+            receive_time_us: 500,
+            enqueue_time_us: 600,
+            ..Frame::default()
+        };
         p.arrived(&frame);
         frame.receive_time_us = 2_000;
         frame.enqueue_time_us = 3_000;

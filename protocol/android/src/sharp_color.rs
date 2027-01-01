@@ -1,7 +1,7 @@
 //! "Sharper colored text" for the app's `SharpColor` (`com.limelight.binding.video.SharpColor`): native
 //! 4:4:4 first, then packed full chroma, decided by nightjar-core's `sharp_color::decide`, the code
 //! desktop Nightjar runs too. One call takes a JSON request and answers JSON; the wire is
-//! `nightjar_core::sharp_color::json`, held to `client/src/sharp_color_contract.json`, which the app's
+//! `nightjar_core::sharp_color::json`, held to `engine/src/sharp_color_contract.json`, which the app's
 //! `SharpColorTest` reads as well.
 //!
 //! The device's packed modes cost a verification decode, so the first request sends `device_modes`
@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn the_jni_entry_speaks_the_shared_contract() {
         let cases: Vec<Value> =
-            serde_json::from_str(include_str!("../../client/src/sharp_color_contract.json"))
+            serde_json::from_str(include_str!("../../engine/src/sharp_color_contract.json"))
                 .unwrap();
         assert!(cases.len() >= 6);
         for case in cases {

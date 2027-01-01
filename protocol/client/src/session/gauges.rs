@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use super::{audio, video};
+use super::{audio, video_recv as video};
 
 /// A session's video figures that are safe to read from inside a decoder's submit: atomics only,
 /// never taking the receiver's or decode queue's lock ([`super::Session::video_gauges`]).

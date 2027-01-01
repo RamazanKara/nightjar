@@ -715,18 +715,10 @@ pub(crate) fn connect(
         ..Default::default()
     };
     let controllers_only = launched.controllers_only;
-    let host = HostInfo {
-        address: launched
-            .stream_address
-            .unwrap_or_else(|| plan.record.address.clone()),
-        app_version: plan
-            .info
-            .app_version
-            .clone()
-            .unwrap_or_else(|| "7.1.431.-1".into()),
-        rtsp_session_url: launched.rtsp_session_url,
-        server_codec_mode_support: if scm != 0 { scm } else { SCM_H264 },
-    };
+    let address = launched
+        .stream_address
+        .unwrap_or_else(|| plan.record.address.clone());
+    let host = launched.ticket.host_info(address, &plan.info, scm);
     let watch = roam_watch(settings, &host.address, &shared);
     let roam_shared = shared.clone();
     let usb_ask_started =
@@ -991,10 +983,7 @@ pub(crate) fn connect(
                 .store(true, std::sync::atomic::Ordering::Release);
             crate::usb::Offer::NONE
         },
-        touch: outcome.sunshine_feature_flags
-            & nightjar_core::control::negotiation::feature::PEN_TOUCH_EVENTS
-            != 0
-            && role != AppRole::RemoteMonitor,
+        touch: outcome.host_pen_touch && role != AppRole::RemoteMonitor,
         phase_lock: settings.phase_lock
             && outcome
                 .host_control_messages
@@ -1033,7 +1022,10 @@ pub(crate) fn connect(
                 .as_ref()
                 .map(|n| n.capabilities.host.version.clone())
                 .filter(|s| !s.is_empty())
-                .or_else(|| plan.info.app_version.clone().filter(|s| !s.is_empty())),
+                .or_else(|| {
+                    let app_version = &plan.info.game_stream().app_version;
+                    app_version.clone().filter(|s| !s.is_empty())
+                }),
             os: plan
                 .native
                 .as_ref()

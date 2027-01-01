@@ -4478,7 +4478,7 @@ kind = "bool"
 xml_default = "false"
 scope = "global"
 desktop_key = "beta_releases"
-advice = "Turn on to be offered new versions sooner, about every day. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
+advice = "Turn on to be offered new versions sooner. They can have bugs. You still choose whether to install each one. Turned off again, you keep the version you have until the next full release. Hidden when the app was installed from Google Play."
 
 [[android_setting]]
 key = "checkbox_small_icon_mode"

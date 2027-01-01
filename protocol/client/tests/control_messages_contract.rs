@@ -160,7 +160,7 @@ fn the_engine_hears_the_launch_curtain_under_its_registered_id() {
 /// does not name it, so it stays out of the file above. Its id is the one the host announces.
 #[test]
 fn the_engine_sends_quick_suspend_under_its_registered_id() {
-    use nightjar_core::control::messages::ClientMessage;
+    use nightjar_core::control::messages::{ClientMessage, MessageWire};
     use rubylight_protocol::ids::RUBYLIGHT_7_CONTROL_IDS;
     use rubylight_protocol::quick_suspend::{ClientRequest, Op, QUICK_SUSPEND_MESSAGE_TYPE};
     assert!(RUBYLIGHT_7_CONTROL_IDS.contains(&QUICK_SUSPEND_MESSAGE_TYPE));

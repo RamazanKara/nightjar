@@ -1,7 +1,7 @@
 //! The Rubylight native API v1 against `rubylight-native-api`'s JSON fixtures and
 //! `HostClient` talking to a mock HTTPS host that checks the pinned certificate, the client
 //! certificate, the paths and the POST content type. Hosts without the field are covered at the
-//! parse layer in `http/serverinfo.rs`.
+//! parse layer in `gamestream/serverinfo.rs`.
 use super::{
     MockHost, Reply, ServerOptions, client_identity, host_identity, other_host_identity,
     paired_client, serve_tls,

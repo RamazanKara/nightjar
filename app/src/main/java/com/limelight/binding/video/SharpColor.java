@@ -16,7 +16,7 @@ import java.util.function.IntSupplier;
  * Nightjar runs, reached through libnightjar_core (protocol/android/src/sharp_color.rs). The device's packed
  * modes cost a verification decode, so they are asked for only when the decision needs them: the first
  * answer may be {@code need_device_modes}, and the request goes again with them.
- * SharpColorTest holds this class to protocol/client/src/sharp_color_contract.json, the file
+ * SharpColorTest holds this class to protocol/engine/src/sharp_color_contract.json, the file
  * nightjar-core's test reads too.
  */
 public final class SharpColor {

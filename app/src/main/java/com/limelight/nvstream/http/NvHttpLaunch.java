@@ -57,21 +57,32 @@ final class NvHttpLaunch {
     static boolean asksClipboardSync(ConnectionContext context) {
         NvApp app = context.streamConfig.getApp();
         return app != null && app.getRole() != NvApp.Role.REMOTE_MONITOR && context.streamConfig.getClipboardSync()
-                && getLaunchQuery(context, app.getAppId(), false).contains("&rlClipboardSync=1");
+                && asks(context, app, "clipboard_sync");
     }
 
     /** Whether the launch asked the host for its launch curtain (control message 0x5548). */
     static boolean asksLaunchCurtain(ConnectionContext context) {
         NvApp app = context.streamConfig.getApp();
         return app != null && context.hostCaps != null
-                && getLaunchQuery(context, app.getAppId(), false).contains("&rlLaunchCurtain=1");
+                && asks(context, app, "launch_curtain");
     }
 
     /** Whether the launch named a foldable's other screen (control message 0x555E). */
     static boolean asksScreenChange(ConnectionContext context) {
         NvApp app = context.streamConfig.getApp();
         return app != null && context.hostCaps != null && context.streamConfig.getOtherScreen() != null
-                && getLaunchQuery(context, app.getAppId(), false).contains("&rlScreenChange=1&");
+                && asks(context, app, "screen_change");
+    }
+
+    /** One of nightjar-core's answers to what the launch asks for; its query says the same. */
+    private static boolean asks(ConnectionContext context, NvApp app, String what) {
+        try {
+            String req = buildLaunchRequestJson(context, app.getAppId(), false);
+            return NvHttpJson.unwrapOkObj(NightjarHttpJni.launchAsks(req, context.hostCaps.toJson()), false)
+                    .getBoolean(what);
+        } catch (IOException | XmlPullParserException | Json.SyntaxException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static String getLaunchQuery(ConnectionContext context, int appId, boolean enableHdr) {
