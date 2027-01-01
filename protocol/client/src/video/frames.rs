@@ -5,14 +5,13 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-pub const VIDEO_FORMAT_MASK_H264: u32 = 0x000F;
-pub const VIDEO_FORMAT_MASK_H265: u32 = 0x0F00;
-pub const VIDEO_FORMAT_MASK_AV1: u32 = 0xF000;
-pub const VIDEO_FORMAT_MASK_PYROWAVE: u32 = 0x0F_0000;
+pub use crate::stream_settings::{
+    VIDEO_FORMAT_MASK_AV1, VIDEO_FORMAT_MASK_H264, VIDEO_FORMAT_MASK_H265, VIDEO_FORMAT_MASK_PYROWAVE,
+};
 
-pub const COLORSPACE_REC_601: u8 = 0;
-pub const COLORSPACE_REC_709: u8 = 1;
-pub const COLORSPACE_REC_2020: u8 = 2;
+pub const COLORSPACE_REC_601: u8 = crate::stream_settings::COLORSPACE_REC_601 as u8;
+pub const COLORSPACE_REC_709: u8 = crate::stream_settings::COLORSPACE_REC_709 as u8;
+pub const COLORSPACE_REC_2020: u8 = crate::stream_settings::COLORSPACE_REC_2020 as u8;
 
 pub(crate) fn is_before32(x: u32, y: u32) -> bool {
     x.wrapping_sub(y) > 0x7FFF_FFFF

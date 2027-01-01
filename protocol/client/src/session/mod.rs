@@ -68,7 +68,7 @@ pub fn now_us() -> u64 {
 /// Termination codes the session itself reports, besides the host's
 /// ([`crate::control::events::termination`]) and socket errors.
 pub mod error {
-    pub use crate::control::events::termination::*;
+    pub use crate::control::model::termination::*;
     /// No video packet arrived within [`super::SessionConfig::first_video_wait`]
     /// (`ML_ERROR_NO_VIDEO_TRAFFIC`).
     pub const NO_VIDEO_TRAFFIC: i32 = -100;
@@ -513,7 +513,7 @@ impl std::error::Error for StartError {}
 /// Counters and measurements of a running session.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SessionStats {
-    /// ENet's round-trip time and its variance.
+    /// The control connection's round-trip time and its variance.
     pub rtt: Option<(Duration, Duration)>,
     pub video: VideoStats,
     pub audio: AudioStats,
@@ -834,14 +834,14 @@ impl Session {
         self.parts.video_shared.as_ref().map_or(0, |video| video.queue.len())
     }
 
-    /// The newest video frame number and its raw 90 kHz RTP timestamp, available from
+    /// The newest video frame number and its 90 kHz stream timestamp, available from
     /// the first accepted packet. Both wrap. The frame may still be incomplete or lost.
     #[cfg(any(windows, target_os = "linux"))]
     pub fn incoming_video_timestamp(&self) -> Option<(u32, u32)> {
         self.parts.video_shared.as_ref()?.incoming_video_timestamp()
     }
 
-    /// ENet's round-trip time and its variance, while connected.
+    /// The control connection's round-trip time and its variance, while connected.
     pub fn rtt(&self) -> Option<(Duration, Duration)> {
         self.control_opt().and_then(|control| control.round_trip_time())
     }

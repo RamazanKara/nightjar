@@ -249,12 +249,14 @@ mod tests {
         let key = [0xD6; 16];
         let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
         peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let connect = || DirectInputSender::new(
-            key,
-            UdpSocket::bind("127.0.0.1:0").unwrap(),
-            peer.local_addr().unwrap(),
-            Arc::new(AtomicBool::new(false)),
-        );
+        let connect = || {
+            DirectInputSender::new(
+                key,
+                UdpSocket::bind("127.0.0.1:0").unwrap(),
+                peer.local_addr().unwrap(),
+                Arc::new(AtomicBool::new(false)),
+            )
+        };
         let send = |sender: &DirectInputSender| {
             assert!(sender.try_send(&[1, 2], 0));
             let mut buf = [0; MAX_DATAGRAM_BYTES];

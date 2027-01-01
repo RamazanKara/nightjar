@@ -22,16 +22,16 @@ use crate::session::{Shared, VideoDecoder, error, now_us};
 use crate::control::driver::ControlHandle;
 use crate::video::{FrameType, ReceiveDatagram, VideoReceiver, VideoSignal, VideoStats};
 
-/// No video packet, or no complete key frame after the first packet, for this long ends the
-/// stream (`FIRST_FRAME_TIMEOUT_SEC`). [`crate::session::SessionConfig::first_video_wait`] may give the
-/// first packet longer.
-const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
-
 use crate::session::video::{
     DecoderCleanupGuard, DecoderFeedback, Direct, KeyFrameRequests, Sink, StagedChunks,
     VideoPipeline, lock, sink, start_decoder,
 };
 use crate::video::{Frame, VideoSink};
+
+/// No video packet, or no complete key frame after the first packet, for this long ends the
+/// stream (`FIRST_FRAME_TIMEOUT_SEC`). [`crate::session::SessionConfig::first_video_wait`] may give the
+/// first packet longer.
+const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) type VideoShared = VideoPipeline<VideoReceiver>;
 

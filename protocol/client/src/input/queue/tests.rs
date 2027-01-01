@@ -867,8 +867,14 @@ fn another_encoder_gets_batched_events_and_ordered_releases() {
         events.0,
         [
             InputEvent::MouseMove { dx: 5, dy: 3 },
-            InputEvent::MouseButton { button: 1, down: true },
-            InputEvent::MouseButton { button: 1, down: false },
+            InputEvent::MouseButton {
+                button: 1,
+                down: true
+            },
+            InputEvent::MouseButton {
+                button: 1,
+                down: false
+            },
         ]
     );
 }

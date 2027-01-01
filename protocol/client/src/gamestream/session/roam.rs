@@ -25,7 +25,7 @@ use rubylight_protocol::roaming::SESSION_TAG_BYTES;
 use crate::session::net::{self, NextSocket, StopSignal};
 use super::ping::PingHandle;
 use super::Microphone;
-use crate::session::Shared;
+use crate::session::{NetworkChange, NetworkHint, RoamingConfig, Shared};
 use crate::control::driver::ControlHandle;
 use crate::crypto::Key;
 use crate::priority::Qos;
@@ -62,8 +62,6 @@ pub(super) fn launch_seq(rikey: &Key) -> LaunchSeq {
     seqs.push_front((tag, seq.clone()));
     seq
 }
-
-use crate::session::{NetworkChange, NetworkHint, RoamingConfig};
 
 impl NetworkChange {
     /// Without roaming: the stream's sockets on `local`, the route toward the host now.
@@ -242,7 +240,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Roamer {
-    pub fn new(
+    pub(super) fn new(
         shared: Arc<Shared>,
         control: ControlHandle,
         start: Start,
@@ -607,13 +605,16 @@ mod tests {
         let old = control.local_addr();
         let peer = UdpSocket::bind(local).unwrap();
         let remote = peer.local_addr().unwrap();
-        let paths = [Qos::Video, Qos::Audio].into_iter().map(|qos| MediaPath {
-            qos,
-            buffer: 0,
-            target: remote,
-            ping: None,
-            receive: Some(Arc::new(NextSocket::default())),
-        }).collect();
+        let paths = [Qos::Video, Qos::Audio]
+            .into_iter()
+            .map(|qos| MediaPath {
+                qos,
+                buffer: 0,
+                target: remote,
+                ping: None,
+                receive: Some(Arc::new(NextSocket::default())),
+            })
+            .collect();
         let socket = UdpSocket::bind(local).unwrap();
         let old_mic = socket.local_addr().unwrap();
         let mic = Microphone {
@@ -631,7 +632,11 @@ mod tests {
         let roam = Roamer::new(
             Arc::new(Shared::new(Arc::new(Quiet), false, false)),
             control,
-            Start { remote, local: old, location: StreamLocation::Local },
+            Start {
+                remote,
+                local: old,
+                location: StreamLocation::Local,
+            },
             RoamingConfig::default(),
             paths,
             Arc::new(Mutex::new(Some(mic))),
@@ -639,13 +644,15 @@ mod tests {
         let mut state = lock(&roam.state);
         for fail_at in [3, 4] {
             let mut bound = 1; // Control binds first.
-            let error = roam.move_with_bind(&mut state, local, true, |_, _| {
-                bound += 1;
-                if bound == fail_at {
-                    return Err(io::ErrorKind::AddrNotAvailable.into());
-                }
-                UdpSocket::bind(local)
-            }).unwrap_err();
+            let error = roam
+                .move_with_bind(&mut state, local, true, |_, _| {
+                    bound += 1;
+                    if bound == fail_at {
+                        return Err(io::ErrorKind::AddrNotAvailable.into());
+                    }
+                    UdpSocket::bind(local)
+                })
+                .unwrap_err();
             assert_eq!(error.error.kind(), io::ErrorKind::AddrNotAvailable);
             assert!(!error.partly);
             assert_eq!(state.local, old);
@@ -654,7 +661,15 @@ mod tests {
             for path in &roam.paths {
                 assert!(path.receive.as_ref().unwrap().take().is_none());
             }
-            assert_eq!(lock(&roam.microphone).as_ref().unwrap().socket.local_addr().unwrap(), old_mic);
+            assert_eq!(
+                lock(&roam.microphone)
+                    .as_ref()
+                    .unwrap()
+                    .socket
+                    .local_addr()
+                    .unwrap(),
+                old_mic
+            );
         }
     }
 

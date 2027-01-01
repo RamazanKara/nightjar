@@ -51,7 +51,6 @@ const MAX_QUEUED: usize = 8;
 
 pub use crate::session::roam_types::{Rejections, RoamEvent, RoamTrigger};
 
-
 /// Why a roaming datagram was dropped. None is answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejected {

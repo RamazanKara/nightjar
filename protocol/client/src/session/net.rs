@@ -1,5 +1,5 @@
 //! Addresses and sockets: name resolution, the local address toward the host, the
-//! local/remote decision, the media sockets and their pings.
+//! local/remote decision, media sockets and batched reads.
 //!
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors):
 //! `PlatformSockets.c` (resolveHostName, getLocalAddressByUdpConnect, bindUdpSocket,
