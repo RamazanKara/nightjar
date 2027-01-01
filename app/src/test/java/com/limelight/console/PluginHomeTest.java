@@ -575,7 +575,6 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    /** Play and the first poster share a margin. The game has one title, and its card keeps its spoken name. */
     @Test public void showcaseKeepsAWayBackToAHiddenRunningGame() throws Exception {
         ConsoleRig rig = new ConsoleRig(temporary.newFolder());
         try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
@@ -622,6 +621,7 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
+    /** Play and the first poster share a margin. The game has one title, and its card keeps its spoken name. */
     @Test public void showcaseKeepsPlayAndThePostersWithinReach() throws Exception {
         for (String size : FLAT) {
             try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
@@ -665,7 +665,14 @@ public class PluginHomeTest extends PluginHomeCase {
             lay(home);
             assertTrue(all.isSelected());
             assertEquals(2, shown(home, all(list(home), R.id.console_cover_frame)).size());
-            strip.findViewById(R.id.home_everything).setVisibility(View.VISIBLE);
+            // The grid appears as soon as the games no longer fit, even with both labels at a large text size.
+            String[] games = new String[12];
+            games[0] = NativeApiFixtures.game("t-zelda", 12, "Zelda", null, false);
+            for (int i = 1; i < games.length; i++) games[i] = NativeApiFixtures.game("game-" + i, 20 + i, "Game " + i, null, false);
+            rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("t2", games)));
+            shelves.submit(rig.towerModel());
+            lay(home);
+            assertTrue(strip.findViewById(R.id.home_everything).isShown());
             ((TextView) all).setText("Alle Spiele");
             ((TextView) stars).setText("Favoriten");
             lay(home);
@@ -673,7 +680,8 @@ public class PluginHomeTest extends PluginHomeCase {
             int end = 0;
             for (View button : new View[]{all, stars, strip.findViewById(R.id.home_everything), strip.findViewById(R.id.console_view)}) {
                 Rect rect = bounds(home, button);
-                assertTrue(rect.toString(), rect.left >= end && rect.width() >= side && rect.right <= root(home).getWidth());
+                assertTrue(home.getResources().getResourceEntryName(button.getId()) + " " + rect + ", previous " + end + ", target " + side,
+                        rect.left >= end && rect.width() >= side && rect.right <= root(home).getWidth());
                 end = rect.right;
             }
         } finally {

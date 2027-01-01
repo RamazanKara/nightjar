@@ -333,7 +333,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         this.strip = strip;
         this.fits = fits;
         env.cardWidthPx = strip.cover + 2 * env.context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        env.coverHeightPx = strip.high;
+        // Preserve the poster ratio in device pixels. Rounding the height in dp first costs several pixels on a dense screen.
+        env.coverHeightPx = strip.lines == 1 && strip.high > strip.cover ? PluginLibrary.height(env.context, strip.cover) : strip.high;
         env.widerCards = extra;
         if (anew) notifyDataSetChanged();
         bindStageStrip();
