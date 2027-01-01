@@ -342,13 +342,12 @@ impl App {
         plan.lut_assets_dir = self.store.color_luts_dir();
         plan.display_id = self.launcher.current_display_id.clone();
         plan.display_name = self.launcher.current_display_name.clone();
-        if self.split.is_none() {
-            self.pads
-                .relay_host_controllers(nightjar_desktop_media::network::another_pc(
-                    &plan.record.address, plan.info.local_ip.as_deref(),
-                ));
-        }
-        let pads = split::connecting_pads(self.split.as_ref(), &self.pads);
+        let local = nightjar_desktop_media::network::this_pc(
+            &plan.record.address,
+            plan.info.local_ip.as_deref(),
+        );
+        let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);
+        pads.filter_host_controllers(local);
         let mask = pads.launch_mask(&plan.settings);
         if mask != plan.gamepad_mask {
             let names = pads.connected_names();
@@ -1790,13 +1789,20 @@ impl App {
             self.launcher.tearing_supported,
             packed_modes != 0,
         );
-        if self.split.is_none() {
-            self.pads
-                .relay_host_controllers(nightjar_desktop_media::network::another_pc(
-                    host.connect_address(), info.local_ip.as_deref(),
-                ));
-        }
-        let pads = split::connecting_pads(self.split.as_ref(), &self.pads);
+        let local = nightjar_desktop_media::network::this_pc(
+            host.connect_address(),
+            info.local_ip.as_deref(),
+        );
+        let pads = split::connecting_pads(self.split.as_mut(), &mut self.pads);
+        pads.filter_host_controllers(local);
+        let gamepad_mask = pads.launch_mask(&settings);
+        let launch_controllers = pads.launch_snapshot(&settings);
+        let controllers = controllers_line(
+            &settings,
+            &controllers_from,
+            &pads.connected_names(),
+            gamepad_mask,
+        );
         // Once for the stream: its start, automatic bitrate and the Control Center keep to it.
         let bitrate_limit_kbps = self.launcher.profiles.bitrate_limit(
             self.launcher
@@ -1860,8 +1866,8 @@ impl App {
             base_decodable,
             pacing,
             vrr,
-            gamepad_mask: pads.launch_mask(&settings),
-            launch_controllers: pads.launch_snapshot(&settings),
+            gamepad_mask,
+            launch_controllers,
             controllers_from,
             network: self.launcher.network.clone(),
             pace: host.record.pace.clone(),
@@ -1892,16 +1898,7 @@ impl App {
             client_commands,
             usb: self.usb.along(&settings, self.launcher.usb.once(host_id)),
         };
-        let names = pads.connected_names();
-        eprintln!(
-            "nightjar: {}",
-            controllers_line(
-                &plan.settings,
-                &plan.controllers_from,
-                &names,
-                plan.gamepad_mask
-            )
-        );
+        eprintln!("nightjar: {controllers}");
         // Warm the asynchronous AI-enhancement probe while connecting so Frame 1 never stalls.
         #[cfg(windows)]
         if plan.settings.upscaling == config::Upscaling::Ai {

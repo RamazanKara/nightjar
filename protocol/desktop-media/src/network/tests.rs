@@ -471,9 +471,11 @@ fn linux_sysfs_fallback_reads_loopback_route_without_network_manager() {
 }
 
 #[test]
-fn local_outputs_are_never_sent_to_a_loopback_or_unknown_destination() {
+fn local_outputs_are_filtered_only_for_this_pc() {
     for name in ["localhost", "127.0.0.1", "::1", "::ffff:127.0.0.1"] {
-        assert!(!super::another_pc(name, Some("192.0.2.1")));
+        assert!(super::this_pc(name, Some("192.0.2.1")));
     }
-    assert!(!super::another_pc("computer.local", None));
+    assert!(!super::this_pc("computer.local", None));
+    assert!(!super::this_pc("0.0.0.0", None));
+    assert!(!super::this_pc("192.0.2.1", Some("127.0.0.1")));
 }

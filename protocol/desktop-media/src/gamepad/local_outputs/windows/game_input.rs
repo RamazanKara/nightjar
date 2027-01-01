@@ -55,12 +55,18 @@ fn query(path: &str) -> Option<[u8; 32]> {
         let create = library.get::<Create>(b"GameInputCreate\0").ok()?;
         let mut raw = std::ptr::null_mut();
         create(&mut raw).ok().ok()?;
+        if raw.is_null() {
+            return None;
+        }
         let _input = IUnknown::from_raw(raw);
         let mut found = std::ptr::null_mut();
         let table = &**raw.cast::<*const Input>();
         (table.find)(raw, PCWSTR(wide.as_ptr()), &mut found)
             .ok()
             .ok()?;
+        if found.is_null() {
+            return None;
+        }
         let _device = IUnknown::from_raw(found);
         let info = ((**found.cast::<*const Device>()).info)(found).as_ref()?;
         (info.size >= size_of::<Info>() as u32).then_some(info.id)

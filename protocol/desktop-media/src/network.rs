@@ -365,18 +365,22 @@ pub enum LinkEvent {
     Changed { metered: bool, after_loss: bool },
 }
 
-/// A controller created on this PC can drive another PC in a nested stream.
-/// Avoid DNS on the main thread. An unresolved name is not evidence that
-/// the stream leaves this machine.
-pub fn another_pc(address: &str, advertised: Option<&str>) -> bool {
+/// Suppress host outputs only on a known route back to this computer.
+/// Never block the UI for DNS or assume an unresolved host is local.
+pub fn this_pc(address: &str, advertised: Option<&str>) -> bool {
     use nightjar_policy::hosts::literal_ip;
     if address.eq_ignore_ascii_case("localhost") {
-        return false;
+        return true;
     }
-    literal_ip(address).or_else(|| advertised.and_then(literal_ip)).is_some_and(|ip| {
-        let ip = ip.to_canonical();
-        !ip.is_loopback() && local_toward((ip, 47989).into()).is_some_and(|local| local != ip)
-    })
+    literal_ip(address)
+        .or_else(|| advertised.and_then(literal_ip))
+        .is_some_and(|ip| {
+            let ip = ip.to_canonical();
+            ip.is_loopback()
+                || (!ip.is_unspecified()
+                    && local_toward((ip, 47989).into())
+                        .is_some_and(|local| local.to_canonical() == ip))
+        })
 }
 
 /// The local address the system routes traffic for `remote` from. Connecting a UDP socket

@@ -425,6 +425,7 @@ fn controller_input_goes_to_the_lent_controllers_and_devices_stay_on_the_main_lo
 fn local_outputs_release_the_direct_path_for_the_next_physical_pad() {
     let shared = test_shared(true);
     let mut pads = Gamepads::default();
+    pads.filter_host_controllers(true);
     let output = SDL_JoystickID(81);
     pads.remember_output(output);
     for kind in [SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_AXIS_MOTION] {

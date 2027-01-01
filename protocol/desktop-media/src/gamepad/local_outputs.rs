@@ -7,6 +7,8 @@ use sdl3_sys::everything::*;
 
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub(super) use windows::Checks;
 
 impl Gamepads {
     pub(crate) fn remember_output(&mut self, id: SDL_JoystickID) {
@@ -19,13 +21,17 @@ impl Gamepads {
         if !self.local_outputs.contains(&id) && !is_steam_virtual_gamepad_id(id) {
             // SAFETY: read-only SDL query by instance id. Copy before any other SDL call.
             let path = unsafe { SDL_GetGamepadPathForID(id) };
-            if !path.is_null()
-                && host_path(&unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy())
-            {
-                self.remember_output(id);
+            if !path.is_null() {
+                let path = unsafe { std::ffi::CStr::from_ptr(path) }.to_string_lossy();
+                if host_path(&path) {
+                    self.remember_output(id);
+                } else {
+                    #[cfg(windows)]
+                    self.output_checks.start(id, &path);
+                }
             }
         }
-        !self.relay_outputs && self.local_outputs.contains(&id)
+        self.filter_outputs && self.local_outputs.contains(&id)
     }
 
     /// SDL's PS5 driver replaces the USB serial with feature report 9's reversed
@@ -37,7 +43,7 @@ impl Gamepads {
             let ptr = SDL_GetGamepadSerial(pad);
             if !ptr.is_null() && host_serial(&std::ffi::CStr::from_ptr(ptr).to_string_lossy()) {
                 self.remember_output(id);
-                return !self.relay_outputs;
+                return self.filter_outputs;
             }
         }
         false
@@ -54,6 +60,13 @@ impl Gamepads {
         if self.suppresses_output_event(event)
             || other.is_some_and(|pads| pads.suppresses_output_event(event))
         {
+            // In a split one side can be this PC and the other a relay.
+            // A pad in use by the remote side still belongs to it.
+            // SAFETY: suppression matched a joystick or gamepad event.
+            let id = unsafe { event.gdevice.which };
+            if other.is_some_and(|pads| self.pads.iter().chain(&pads.pads).any(|p| p.id == id)) {
+                return false;
+            }
             dispatched(event);
             return true;
         }
@@ -61,7 +74,7 @@ impl Gamepads {
     }
 
     pub(super) fn suppresses_output_event(&self, event: &SDL_Event) -> bool {
-        if self.relay_outputs || self.local_outputs.is_empty() {
+        if !self.filter_outputs || self.local_outputs.is_empty() {
             return false;
         }
         // SAFETY: all joystick/gamepad events start with the same instance id.
@@ -75,38 +88,72 @@ impl Gamepads {
         }
     }
 
-    /// An arrival may race the host learning the new XInput number. Check
-    /// previously open devices again before the launch list and first input.
-    pub fn check_host_controllers(&mut self) {
-        if self.relay_outputs {
-            return;
-        }
-        let open: Vec<_> = self.pads.iter().map(|pad| pad.id).collect();
-        for id in open {
-            if self.skip_output(id) {
-                self.removed(id);
-                self.remember_output(id);
-            }
+    /// SDL can announce a pad before the host learns its XInput slot.
+    /// Reconcile late answers on the window thread, outside the input lock.
+    #[cfg(windows)]
+    pub(super) fn poll_outputs(&mut self, mut removed: impl FnMut(&Self, u8)) {
+        if self.output_checks.ready(&mut self.local_outputs) && self.filter_outputs {
+            self.close_outputs(&mut removed);
         }
     }
 
-    /// In a stream *to another computer* these controllers are inputs again.
-    /// Change this before the launch snapshot and restore it on return home.
-    pub fn relay_host_controllers(&mut self, relay: bool) {
-        if !relay {
-            self.check_host_controllers();
+    fn close_outputs(&mut self, mut removed: impl FnMut(&Self, u8)) {
+        for id in self.local_outputs.clone() {
+            if let Some(slot) = self.removed(id) {
+                removed(self, slot);
+            }
+            self.remember_output(id);
         }
-        if self.relay_outputs == relay {
+    }
+
+    pub fn check_host_controllers(&mut self) {
+        if !self.filter_outputs {
             return;
         }
-        self.relay_outputs = relay;
-        for id in self.local_outputs.clone() {
-            if relay {
-                let _ = self.added(id);
-            } else {
-                self.removed(id);
-                self.remember_output(id);
+        #[cfg(windows)]
+        self.output_checks.ready(&mut self.local_outputs);
+        let open: Vec<_> = self.pads.iter().map(|pad| pad.id).collect();
+        for id in open {
+            self.skip_output(id);
+        }
+        self.close_outputs(|_, _| {});
+    }
+
+    /// Avoid looking up a route on every frame of the same host's menu.
+    pub fn launcher_host(&mut self, address: Option<&str>) {
+        let local = if let Some(address) = address {
+            match &self.launcher_target {
+                Some((last, local)) if last == address => *local,
+                _ => {
+                    let local = crate::network::this_pc(address, None);
+                    self.launcher_target = Some((address.to_owned(), local));
+                    local
+                }
             }
+        } else {
+            self.launcher_target = None;
+            false
+        };
+        if local != self.filter_outputs {
+            self.filter_host_controllers(local);
+        }
+    }
+
+    /// The launcher with no selected host and a stream to another PC
+    /// both accept the controllers of a parent stream.
+    pub fn filter_host_controllers(&mut self, local: bool) {
+        if self.filter_outputs != local {
+            self.filter_outputs = local;
+            self.sc26.filter_host_controllers(local);
+            self.sc26_rescan = true;
+            if !local {
+                for id in self.local_outputs.clone() {
+                    let _ = self.added(id);
+                }
+            }
+        }
+        if local {
+            self.check_host_controllers();
         }
     }
 }

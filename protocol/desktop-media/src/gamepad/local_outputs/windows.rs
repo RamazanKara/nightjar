@@ -13,17 +13,112 @@ mod game_input;
 const XUSB: GUID = GUID::from_u128(0xec87f1e3_c13b_4100_b5f7_8b84d54260cb);
 const HID: GUID = GUID::from_u128(0x4d1e55b2_f16f_11cf_88cb_001111000030);
 
+use sdl3_sys::everything::SDL_JoystickID;
+use std::time::{Duration, Instant};
+
 pub(super) fn host_path(path: &str) -> bool {
-    super::windows_path(path, marked, device_path)
+    super::windows_path(path, marked, owned)
 }
 
-fn device_path(path: &str) -> bool {
-    if let Some(id) = game_input::device_id(path) {
-        return interfaces(&XUSB)
-            .chain(interfaces(&HID))
-            .any(|p| owned(&p) && game_input::matches(&p, id));
+/// The host learns its XInput slot on its next poll. GameInput needs
+/// device enumeration and a DLL load, both on a worker. An unconfirmed
+/// pad remains usable. Never carry an answer across SDL attachments.
+#[derive(Default)]
+pub(in crate::gamepad) struct Checks(Vec<(SDL_JoystickID, Check)>);
+
+enum Check {
+    Slot {
+        player: u32,
+        next: Instant,
+        until: Instant,
+    },
+    Device(std::thread::JoinHandle<bool>),
+}
+
+impl Checks {
+    pub(super) fn start(&mut self, pad: SDL_JoystickID, path: &str) {
+        if self.0.iter().any(|(id, _)| *id == pad) {
+            return;
+        }
+        let check = if let Some(player) =
+            super::super::trigger_motors::player_in(path).filter(|n| *n < 4)
+        {
+            let now = Instant::now();
+            Check::Slot {
+                player,
+                next: now + Duration::from_millis(25),
+                until: now + Duration::from_secs(2),
+            }
+        } else if let Some(id) = game_input::device_id(path) {
+            let Ok(worker) = std::thread::Builder::new()
+                .name("nightjar-gameinput".into())
+                .spawn(move || {
+                    interfaces(&XUSB)
+                        .chain(interfaces(&HID))
+                        .any(|p| owned(&p) && game_input::matches(&p, id))
+                })
+            else {
+                return;
+            };
+            Check::Device(worker)
+        } else {
+            return;
+        };
+        self.0.push((pad, check));
     }
-    owned(path)
+
+    pub(in crate::gamepad) fn forget(&mut self, pad: SDL_JoystickID) {
+        self.0.retain(|(id, _)| *id != pad);
+    }
+
+    pub(super) fn ready(&mut self, outputs: &mut Vec<SDL_JoystickID>) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        self.collect(outputs, Instant::now(), marked)
+    }
+
+    fn collect(
+        &mut self,
+        outputs: &mut Vec<SDL_JoystickID>,
+        now: Instant,
+        marked: impl Fn(u32) -> bool,
+    ) -> bool {
+        let before = outputs.len();
+        for index in (0..self.0.len()).rev() {
+            match &mut self.0[index].1 {
+                Check::Slot {
+                    player,
+                    next,
+                    until,
+                } => {
+                    if now < *next {
+                        continue;
+                    }
+                    if !marked(*player) {
+                        if now < *until {
+                            *next = now + Duration::from_millis(100);
+                        } else {
+                            self.0.swap_remove(index);
+                        }
+                        continue;
+                    }
+                }
+                Check::Device(worker) if !worker.is_finished() => continue,
+                Check::Device(_) => {}
+            }
+            let (pad, check) = self.0.swap_remove(index);
+            if let Check::Device(worker) = check
+                && !worker.join().unwrap_or(false)
+            {
+                continue;
+            }
+            if !outputs.contains(&pad) {
+                outputs.push(pad);
+            }
+        }
+        outputs.len() != before
+    }
 }
 
 /// The co-op host observes the exact slot at plug time, also for a driver
@@ -137,6 +232,22 @@ fn owned(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_outputs_handle_a_late_mark_without_hiding_a_reused_slot() {
+        let mut checks = Checks::default();
+        let mut outputs = Vec::new();
+        let gone = SDL_JoystickID(19);
+        let late = SDL_JoystickID(20);
+        checks.start(gone, "XInput#2");
+        checks.start(late, "XInput#1");
+        checks.forget(gone);
+        let now = Instant::now() + Duration::from_millis(30);
+        assert!(!checks.collect(&mut outputs, now, |_| false));
+        assert!(checks.collect(&mut outputs, now + Duration::from_secs(1), |_| true));
+        assert!(outputs == [late]);
+        assert!(!checks.collect(&mut outputs, now + Duration::from_secs(2), |_| true));
+    }
+
     #[test]
     fn local_outputs_follow_the_lifetime_of_a_coop_marker() {
         use windows::Win32::{Foundation::CloseHandle, System::Threading::CreateEventW};

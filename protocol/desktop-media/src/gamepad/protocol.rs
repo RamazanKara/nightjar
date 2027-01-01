@@ -419,6 +419,12 @@ impl Gamepads {
         local_actions: bool,
         mut with_queue: impl FnMut(&mut dyn FnMut(&mut InputQueue)),
     ) -> Option<Action> {
+        #[cfg(windows)]
+        self.poll_outputs(|pads, slot| {
+            if send_live {
+                with_queue(&mut |q| pads.send_removed(slot, q));
+            }
+        });
         let back = send_live && !self.sc26_live;
         self.sc26_live = send_live;
         let was_away = back && std::mem::take(&mut self.sc26_away);
@@ -1451,6 +1457,11 @@ impl Gamepads {
 
     fn close_all_with_resume(&mut self, resume_suspend: impl FnOnce()) {
         self.forget_opened();
+        self.local_outputs.clear();
+        #[cfg(windows)]
+        {
+            self.output_checks = Default::default();
+        }
         #[cfg(target_os = "macos")]
         {
             self.release_direct_puck();

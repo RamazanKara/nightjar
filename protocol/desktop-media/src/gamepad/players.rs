@@ -48,15 +48,6 @@ impl Gamepads {
 
     /// The reconnect was cancelled or failed. A new game starts without gaps.
     pub fn back_in_launcher(&mut self) {
-        // The PC launched Nightjar itself for a remote player. Their pad must
-        // reach the launcher too. A launch back to this PC still turns it off.
-        static NESTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-            std::env::var_os("SUNSHINE_APP_ID").is_some()
-                && std::env::var_os("SUNSHINE_CLIENT_GCMAP").is_some()
-        });
-        if self.relay_outputs != *NESTED {
-            self.relay_host_controllers(*NESTED);
-        }
         if std::mem::take(&mut self.keeping_players) {
             self.assign_slots();
         }

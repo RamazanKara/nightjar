@@ -2395,6 +2395,15 @@ impl App {
         let mut commands = Vec::new();
         let previous_screen = self.launcher.screen;
         if self.streaming.is_none() && !self.stream_comes() {
+            let host = match previous_screen {
+                Screen::Apps(id)
+                | Screen::HostDetails(id)
+                | Screen::HostSettings(id)
+                | Screen::Game { host: id, .. } => self.hosts.get(id),
+                _ => None,
+            };
+            self.pads
+                .launcher_host(host.map(|host| host.connect_address()));
             self.pads.back_in_launcher();
         }
         let launcher = &mut self.launcher;

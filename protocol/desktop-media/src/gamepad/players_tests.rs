@@ -555,6 +555,7 @@ fn local_outputs_never_take_the_physical_controllers_place() {
         ..Default::default()
     };
     couch.pads.configure(&settings);
+    couch.pads.filter_host_controllers(true);
     // Two co-op players' outputs and an identical model on the desk. The second
     // output arrives during play. Stand in only for the OS identity lookup.
     let (first, one) = couch.attach(XBOX.0, XBOX.1);
@@ -592,6 +593,7 @@ fn local_outputs_never_take_the_physical_controllers_place() {
 #[test]
 fn local_outputs_can_play_on_a_different_pc_and_never_drive_the_local_menu() {
     let mut couch = Couch::new(true);
+    couch.pads.filter_host_controllers(true);
     let (id, _) = couch.attach(XBOX.0, XBOX.1);
     couch.pads.local_outputs.push(id);
     couch.pads.added(id).unwrap();
@@ -600,12 +602,36 @@ fn local_outputs_can_play_on_a_different_pc_and_never_drive_the_local_menu() {
     event.gbutton.r#type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
     event.gbutton.which = id;
     assert!(couch.pads.suppresses_output_event(&event));
-    couch.pads.relay_host_controllers(true);
+    couch.pads.filter_host_controllers(false);
     assert!(!couch.pads.suppresses_output_event(&event));
     assert_eq!(couch.pads.connected_count(), 1);
+    couch.pads.launcher_host(None);
     couch.pads.back_in_launcher();
+    assert_eq!(couch.pads.connected_count(), 1);
+    couch.pads.launcher_host(Some("localhost"));
     assert_eq!(couch.pads.connected_count(), 0);
     assert!(couch.pads.suppresses_output_event(&event));
     couch.pads.removed(id);
     assert!(couch.pads.local_outputs.is_empty());
+}
+
+#[test]
+fn local_outputs_are_rechecked_before_launch_and_can_feed_the_remote_split() {
+    let mut couch = Couch::new(true);
+    let (id, _) = couch.sit(XBOX.0, XBOX.1);
+    // The host's mark arrived after the pad. Forwarding to a second
+    // computer should work even if another side filters the same id.
+    couch.pads.remember_output(id);
+    let mut other = Gamepads::default();
+    other.filter_host_controllers(true);
+    other.remember_output(id);
+    // SAFETY: the button event is initialized before dispatch.
+    let mut event: SDL_Event = unsafe { std::mem::zeroed() };
+    event.gbutton.r#type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    event.gbutton.which = id;
+    assert!(!other.consume_output_event(&event, Some(&couch.pads), |_| panic!("remote pad")));
+    couch.pads.filter_host_controllers(true);
+    assert_eq!(couch.pads.connected_count(), 0);
+    couch.pads.launcher_host(Some("unresolved.invalid"));
+    assert_eq!(couch.pads.connected_count(), 1);
 }

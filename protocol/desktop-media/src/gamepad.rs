@@ -123,7 +123,10 @@ pub struct Gamepads {
     pub pads: Vec<Pad>,
     /// Devices made by the host here. Never feed an output back into its own stream.
     local_outputs: Vec<SDL_JoystickID>,
-    relay_outputs: bool,
+    filter_outputs: bool,
+    launcher_target: Option<(String, bool)>,
+    #[cfg(windows)]
+    output_checks: local_outputs::Checks,
     pub swap_face_buttons: bool,
     pub motion: bool,
     /// iPhone and iPad: the device's own gyro stands in for player one's ("Use device motion
@@ -1022,6 +1025,8 @@ impl Gamepads {
         #[cfg(target_os = "macos")]
         self.apple_puck.held.retain(|held| *held != id);
         self.local_outputs.retain(|held| *held != id);
+        #[cfg(windows)]
+        self.output_checks.forget(id);
         self.paused.retain(|(paused, _)| *paused != id);
         self.opened_at.retain(|(opened, _)| *opened != id);
         self.bt_audio_failed.retain(|failed| *failed != id);
