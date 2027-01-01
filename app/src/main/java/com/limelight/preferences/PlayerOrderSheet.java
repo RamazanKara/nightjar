@@ -18,16 +18,16 @@ import com.limelight.ui.ActionSheet;
 import com.limelight.ui.PlayerRows;
 
 final class PlayerOrderSheet {
-    static final String KEY = "controller_players";
+    static final String PLAYERS = "controller_players";
 
     private PlayerOrderSheet() { }
 
     /** The row is there only while two controllers can change places. */
     static void showRow(StreamSettingsFragment fragment) {
         Activity activity = fragment.getActivity();
-        android.preference.Preference row = fragment.findPreference(KEY);
+        android.preference.Preference row = fragment.findPreference(PLAYERS);
         if (row != null) row.setTitle(title(activity));
-        fragment.setShown(KEY, !new ConnectedPlayers(activity).rows().isEmpty());
+        fragment.setShown(PLAYERS, !new ConnectedPlayers(activity).rows().isEmpty());
     }
 
     static String title(Activity activity) {
