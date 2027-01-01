@@ -314,7 +314,7 @@ const fn drawing(icon: Icon) -> Drawing {
         ),
         // A separate stroke per finger avoids a 180° turn inside the outline.
         Icon::Hand => lines(
-            "M7.1 12V5.8a1.7 1.7 0 0 1 3.4 0V3.6a1.7 1.7 0 0 1 3.4 0V5.1a1.7 1.7 0 0 1 3.4 0V7.9a1.6 1.6 0 0 1 3.2 0v6.2c0 5.1-3.3 7.4-7.2 7.4-3 0-4.4-.8-6.2-3l-4.2-5.3c-1.5-2 .6-4 2.4-2.7l1.8 1.5Z M10.5 5.8V11.1 M13.9 5.1V11.1 M17.3 7.9V12.1",
+            "M7.1 12V5.8a1.7 1.7 0 0 1 3.4 0v5.3 M10.5 5.8V3.6a1.7 1.7 0 0 1 3.4 0v7.5 M13.9 5.1a1.7 1.7 0 0 1 3.4 0v7 M17.3 7.9a1.6 1.6 0 0 1 3.2 0v6.2c0 5.1-3.3 7.4-7.2 7.4-3 0-4.4-.8-6.2-3l-4.2-5.3c-1.5-2 .6-4 2.4-2.7l1.8 1.5",
         ),
         Icon::Dropper => {
             lines("m9 8 7 7M11 9.9l-7 7V20l-1 1 1-1h3l7-7m-2.5-3 6-6a2.2 2.2 0 0 1 3.1 3.1l-6 6")
@@ -748,6 +748,28 @@ mod tests {
                     rect.expand(1.0).contains_rect(bounds),
                     "{icon:?} at {size} spills out of its square: {bounds:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn pan_fingers_stay_inside_the_key_after_tessellation() {
+        let ctx = egui::Context::default();
+        for size in [18., 21.] {
+            let rect = Rect::from_min_size(Pos2::new(100., 100.), Vec2::splat(size));
+            let out = ctx.run_ui(Default::default(), |ui| {
+                paint(ui.painter(), Icon::Hand, rect, Color32::WHITE);
+            });
+            let meshes = ctx.tessellate(out.shapes, 1.);
+            assert!(!meshes.is_empty());
+            for primitive in meshes {
+                if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                    assert!(
+                        mesh.vertices
+                            .iter()
+                            .all(|v| rect.expand(1.).contains(v.pos))
+                    );
+                }
             }
         }
     }
