@@ -210,8 +210,8 @@ pub struct TextField {
     ios: ios::IosFocus,
     /// iPhone Duo: the keyboard is closing to open again for a password, or after one.
     closing: Option<Closing>,
-    /// iPhone Duo: when the keyboard was asked to open, until [`Self::look`] has seen it, and how
-    /// often it was asked again.
+    /// iPhone Duo, Apple TV: when the keyboard was asked to open, until [`Self::look`] has seen it,
+    /// and how often it was asked again.
     opened: Option<(Instant, u8)>,
 }
 
@@ -259,6 +259,10 @@ const MOVES_ON: Duration = Duration::from_millis(1000);
 
 /// How long after it was asked to open iPhone Duo's keyboard should be up, and how often to ask again.
 const UP: (Duration, u8) = (Duration::from_millis(900), 2);
+
+/// tvOS can leave its keyboard closed, mostly when asked just after the last one went. Once it opens,
+/// its field is being edited at once.
+const TV_UP: Duration = Duration::from_millis(400);
 
 /// Whether the keyboard for `props` is the one iOS keeps for passwords.
 fn secure(props: Props) -> bool {
@@ -387,26 +391,38 @@ impl TextField {
         (at.elapsed() < REFOCUS && self.started == Some(props)).then_some(props)
     }
 
-    /// iPhone Duo: once the keyboard should be up, closes it to open again when iOS left it closed.
-    /// iOS is asked, as SDL counts a keyboard as shown from the moment it was asked for.
+    /// iPhone Duo, Apple TV: once the keyboard should be up, closes it to open again when the system
+    /// left it closed. SDL counts a keyboard as shown from the moment it was asked for.
     fn look(&mut self, window: *mut SDL_Window) {
-        let Some((_, tries)) = self.opened.take_if(|opened| opened.0.elapsed() >= UP.0) else {
+        let tv = cfg!(target_os = "tvos");
+        let after = if tv { TV_UP } else { UP.0 };
+        let Some((_, tries)) = self.opened.take_if(|opened| opened.0.elapsed() >= after) else {
             return;
         };
         if self.started.is_none() {
             return;
         }
-        let up = crate::ios_bridge::keyboard_height() > 0.0;
+        let up = if tv {
+            self.seen
+        } else {
+            crate::ios_bridge::keyboard_height() > 0.0
+        };
         eprintln!(
             "nightjar: text field: the keyboard is {}",
             if up { "up" } else { "not up" }
         );
-        if !up && tries < UP.1 {
+        if up {
+            return;
+        }
+        if tries < UP.1 {
             self.started = None;
             // SAFETY: an SDL keyboard call on the main thread with a live window.
             unsafe { SDL_StopTextInput(window) };
-            self.closing = Some(Closing::new(Instant::now()));
+            self.closing = (!tv).then(|| Closing::new(Instant::now()));
             self.opened = Some((Instant::now(), tries + 1));
+        } else if tv {
+            // The next click tries again.
+            self.put_away();
         }
     }
 
@@ -520,7 +536,7 @@ impl TextField {
                 self.closed = None;
                 self.typed = None;
                 self.opened_for = self.element;
-                if crate::ios_bridge::known_foldable() {
+                if cfg!(target_os = "tvos") || crate::ios_bridge::known_foldable() {
                     let tries = self.opened.map_or(0, |(_, tries)| tries);
                     self.opened = Some((Instant::now(), tries));
                 }

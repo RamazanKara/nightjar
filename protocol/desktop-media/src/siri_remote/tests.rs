@@ -113,3 +113,85 @@ fn select_repeat_and_local_return_are_not_pointer_edges() {
     assert_eq!(select_edge(&select(SELECT_SOURCE, true, true)), None);
     assert_eq!(select_edge(&select(SDL_KeyboardID(0), true, false)), None);
 }
+
+#[test]
+fn a_click_keeps_the_pointer_where_it_is() {
+    use std::time::{Duration, Instant};
+    let t = Instant::now();
+    let ms = Duration::from_millis;
+    let button = |down| RemoteEvent::Button { down };
+    let moved = |dx, dy| RemoteEvent::Move { dx, dy };
+
+    let mut steady = Steady::default();
+    assert!(steady.passes(moved(1.0, 0.0), t), "no click");
+    assert!(steady.passes(button(true), t));
+    for at in [20, 60, 100] {
+        assert!(!steady.passes(moved(5.0, 20.0), t + ms(at)), "the press");
+    }
+    assert!(steady.passes(button(false), t + ms(120)));
+    assert!(
+        !steady.passes(moved(0.0, -8.0), t + ms(150)),
+        "it rolls back"
+    );
+    assert!(steady.passes(moved(0.0, 2.0), t + ms(120) + LET_GO));
+
+    // A finger that goes on at once after a click.
+    steady.passes(button(false), t);
+    assert!(!steady.passes(moved(20.0, 0.0), t + ms(10)));
+    assert!(steady.passes(moved(20.0, 0.0), t + ms(20)));
+    assert!(steady.passes(moved(1.0, 0.0), t + ms(30)));
+}
+
+#[test]
+fn a_held_button_still_drags() {
+    use std::time::{Duration, Instant};
+    let t = Instant::now();
+    let moved = |dx| RemoteEvent::Move { dx, dy: 0.0 };
+    for (early, drags) in [(90.0, false), (130.0, true)] {
+        let mut steady = Steady::default();
+        steady.passes(RemoteEvent::Button { down: true }, t);
+        let at = t + Duration::from_millis(100);
+        assert_eq!(steady.passes(moved(early), at), drags);
+        // What the press itself moved does not count towards a slower drag.
+        assert_eq!(steady.passes(moved(20.0), t + CLICK), drags);
+        assert!(steady.passes(moved(5.0), t + CLICK));
+        assert!(
+            steady.passes(moved(0.5), t + CLICK),
+            "from then on it follows"
+        );
+    }
+    let mut steady = Steady::default();
+    steady.passes(RemoteEvent::Button { down: true }, t);
+    assert!(steady.passes(RemoteEvent::Lost, t));
+    assert!(steady.passes(moved(1.0), t), "no remote, no button");
+}
+
+#[test]
+fn a_press_takes_back_what_the_push_moved() {
+    use std::time::{Duration, Instant};
+    let t = Instant::now();
+    let ms = Duration::from_millis;
+    let moved = |dx, dy| RemoteEvent::Move { dx, dy };
+    let mut steady = Steady::default();
+    assert_eq!(steady.back(t), None);
+    steady.passes(moved(50.0, 0.0), t);
+    steady.passes(moved(1.0, 8.0), t + ms(150));
+    steady.passes(moved(0.0, 4.0), t + ms(200));
+    assert_eq!(steady.back(t + ms(210)), Some(moved(-1.0, -12.0)));
+    assert_eq!(steady.back(t + ms(400)), None, "the finger lay still");
+    // A finger that slides onto something and clicks at once.
+    steady.passes(moved(30.0, 0.0), t + ms(205));
+    assert_eq!(steady.back(t + ms(210)), None);
+    // Pushing rolls it down, further than any other way.
+    for (dx, dy, back) in [(0.0, 32.0, true), (0.0, -32.0, false), (-29.0, 6.0, false)] {
+        let mut steady = Steady::default();
+        steady.passes(moved(dx, dy), t);
+        assert_eq!(steady.back(t).is_some(), back, "{dx} {dy}");
+        steady.passes(RemoteEvent::Button { down: false }, t);
+        assert_eq!(steady.passes(moved(dx, -dy), t), !back, "and up again");
+    }
+    // What a click held back has moved nothing.
+    steady.passes(RemoteEvent::Button { down: false }, t + ms(210));
+    steady.passes(moved(0.0, 5.0), t + ms(220));
+    assert_eq!(steady.back(t + ms(230)), None);
+}
