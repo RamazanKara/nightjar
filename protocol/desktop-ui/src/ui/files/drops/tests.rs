@@ -341,12 +341,9 @@ fn a_queued_file_replaced_by_a_pipe_does_not_wait_for_a_writer() {
     let id = p.transfers.queue_upload("one", 1);
     let start = p.transfers.start_next().pop().unwrap();
     std::fs::remove_file(&path).unwrap();
-    rustix::fs::mkfifoat(
-        rustix::fs::CWD,
-        &path,
-        rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
-    )
-    .unwrap();
+    // The command, because rustix has no mkfifoat on macOS.
+    let made = std::process::Command::new("mkfifo").arg(&path).status();
+    assert!(made.unwrap().success());
     p.spawn("pipe test", p.uploader(start, Some(path))).unwrap();
     let event = p
         .events

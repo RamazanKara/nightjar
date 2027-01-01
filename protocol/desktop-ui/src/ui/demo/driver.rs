@@ -525,6 +525,7 @@ impl Launcher {
         let vitals = center::Vitals {
             health: Health::Good,
             battery: Some(76),
+            pad_battery: Some(64),
             can_ease: false,
         };
         let bitrate_id = egui::Id::unique("demo-live-bitrate");

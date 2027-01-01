@@ -163,6 +163,7 @@ fn the_row_fits_every_screen_in_every_language() {
         for (name, demo) in screens() {
             let mut demo = demo.full(lang);
             demo.vitals.battery = Some(76);
+            demo.vitals.pad_battery = Some(64);
             let shapes = demo.settle(&ctx);
             let name = format!("{name} {lang:?}");
             check(&mut flaws, &name, &ctx, &demo, &shapes);
@@ -193,6 +194,7 @@ fn what_stands_over_the_row_fits_too() {
             demo.vitals = Vitals {
                 health: Health::Poor,
                 battery: Some(9),
+                pad_battery: Some(100),
                 can_ease: true,
             };
             let shapes = demo.settle(&ctx);

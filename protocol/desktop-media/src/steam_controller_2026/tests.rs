@@ -393,7 +393,7 @@ fn check_receiver_stream(pid: u16, report_size: usize) {
     );
 
     // The Control Center opens: its reports stop, so the last turn ends with a zero.
-    mgr.release(mgr.active_mask(), &mut q);
+    mgr.release(mgr.active_mask(), 0, &mut q);
     assert!(drain(&mut q).iter().any(|p| {
         pkt_magic(p) == magic::CONTROLLER_MOTION
             && p[9] == motion_type::GYRO

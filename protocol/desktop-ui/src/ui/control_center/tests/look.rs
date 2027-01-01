@@ -60,6 +60,7 @@ fn every_word_keeps_its_contrast_over_a_white_game() {
                     demo.vitals = Vitals {
                         health: Health::Poor,
                         battery: Some(76),
+                        pad_battery: Some(64),
                         can_ease: true,
                     };
                     demo.notice = Some("The controller’s battery is low.");

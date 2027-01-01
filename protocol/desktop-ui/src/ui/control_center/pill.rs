@@ -11,6 +11,7 @@ use nightjar_policy::stream_problems;
 use rubylight_native_api::doctor::HostProblem;
 
 use super::super::control_center_cards::{inks, line, lines};
+use super::super::icons::{self, Icon};
 use super::super::{design_tokens as tokens, focus_ring, glass, lift_shapes, space};
 use super::geometry::Room;
 use super::tile::narrowest;
@@ -24,6 +25,8 @@ pub struct Vitals {
     pub health: Health,
     /// What is left of this device's battery, in percent.
     pub battery: Option<u8>,
+    /// What is left of the first controller's, where it says so.
+    pub pad_battery: Option<u8>,
     /// The bitrate can be left to Nightjar, which is not choosing it now.
     pub can_ease: bool,
 }
@@ -33,6 +36,7 @@ impl Default for Vitals {
         Self {
             health: Health::Unknown,
             battery: None,
+            pad_battery: None,
             can_ease: false,
         }
     }
@@ -50,6 +54,7 @@ impl Vitals {
         Self {
             health: stream_problems::light(measured, problems),
             battery,
+            pad_battery: None,
             can_ease: can_ease && !stream_problems::picture_gone(problems),
         }
     }
@@ -80,6 +85,8 @@ const PAD: f32 = space::L;
 /// The battery: its body, the knob at its end and the room before its number.
 const BATTERY: egui::Vec2 = vec2(20.0, 11.0);
 const BATTERY_GAP: f32 = 8.0;
+/// The controller that stands for its battery.
+const PAD_ICON: f32 = 18.0;
 
 /// The pill's height.
 pub(super) fn height(room: &Room) -> f32 {
@@ -90,6 +97,7 @@ pub(super) fn height(room: &Room) -> f32 {
 struct Words {
     word: Option<Arc<Galley>>,
     facts: Vec<Arc<Galley>>,
+    pad_battery: Option<Arc<Galley>>,
     battery: Option<(u8, Arc<Galley>)>,
     width: f32,
 }
@@ -126,7 +134,7 @@ fn words(ui: &Ui, frame: &Frame<'_>, vitals: &Vitals, room: f32, word: bool, two
     let mut facts = facts(frame).map(laid);
     let mut shown: Vec<Arc<Galley>> = Vec::new();
     let mut next = facts.next();
-    // The rate and the delay come before the battery, and the battery before the rest.
+    // The rate and the delay come before the batteries, and those before the rest.
     while let Some(fact) = next.take_if(|_| shown.len() < 2) {
         if !take(fact.size().x, two && shown.is_empty()) {
             break;
@@ -134,10 +142,16 @@ fn words(ui: &Ui, frame: &Frame<'_>, vitals: &Vitals, room: f32, word: bool, two
         shown.push(fact);
         next = facts.next();
     }
+    // The device's own battery first: where there is room for one, it is that.
     let battery = vitals.battery.map(|left| (left, laid(&format!("{left}%"))));
     let battery = battery.filter(|(_, words)| {
         let width = BATTERY.x + 2.0 + BATTERY_GAP + words.size().x;
         take(width, two && shown.is_empty())
+    });
+    let pad_battery = vitals.pad_battery.map(|left| laid(&format!("{left}%")));
+    let pad_battery = pad_battery.filter(|words| {
+        let width = PAD_ICON + BATTERY_GAP + words.size().x;
+        take(width, two && shown.is_empty() && battery.is_none())
     });
     while let Some(fact) = next {
         if !take(fact.size().x, two && shown.is_empty()) {
@@ -150,6 +164,7 @@ fn words(ui: &Ui, frame: &Frame<'_>, vitals: &Vitals, room: f32, word: bool, two
     Words {
         word,
         facts: shown,
+        pad_battery,
         battery,
         width,
     }
@@ -190,6 +205,16 @@ impl Words {
             x += before;
             painter.galley(pos2(x, below - fact.size().y / 2.0), fact.clone(), quiet);
             x += fact.size().x;
+            before = FACT_GAP;
+        }
+        if let Some(words) = &self.pad_battery {
+            x += before;
+            let at = pos2(x + PAD_ICON / 2.0, below);
+            let icon = Rect::from_center_size(at, egui::Vec2::splat(PAD_ICON));
+            icons::paint(painter, Icon::Controller, icon, quiet);
+            x += PAD_ICON + BATTERY_GAP;
+            painter.galley(pos2(x, below - words.size().y / 2.0), words.clone(), quiet);
+            x += words.size().x;
             before = FACT_GAP;
         }
         if let Some((left, words)) = &self.battery {
@@ -241,6 +266,9 @@ fn said(frame: &Frame<'_>, vitals: &Vitals) -> String {
     for fact in facts(frame) {
         said.push_str(", ");
         said.push_str(fact);
+    }
+    if let Some(left) = vitals.pad_battery {
+        said.push_str(&format!(", {} {left}%", tr("Controller")));
     }
     if let Some(left) = vitals.battery {
         said.push_str(&format!(", {left}%"));

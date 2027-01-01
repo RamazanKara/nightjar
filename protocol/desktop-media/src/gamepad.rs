@@ -43,9 +43,9 @@ pub use protocol::LaunchControllers;
 use pad::GUIDE_TAP;
 use pad::{Guide, ShortcutRules};
 pub(crate) use protocol::{HOST_RUMBLE_MS, device_motion};
+use protocol::{battery_left, send_battery, send_state};
 #[cfg(test)]
 use protocol::{describe, trigger_effect};
-use protocol::{send_battery, send_state};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TriggerSide {
@@ -744,6 +744,18 @@ impl Gamepads {
     /// Whether one of them is Steam Input's virtual gamepad.
     pub fn has_steam_virtual(&self) -> bool {
         self.pads.iter().any(Pad::is_steam_virtual)
+    }
+
+    /// What is left of a controller's battery, in percent: the first player's whose controller says so.
+    pub fn battery_percent(&self) -> Option<u8> {
+        let left = |pad: &Pad| {
+            let mut percent = -1;
+            // SAFETY: the pad is open, and SDL only writes the number.
+            let state = unsafe { SDL_GetGamepadPowerInfo(pad.handle, &mut percent) };
+            Some((pad.index, battery_left(state, percent)?))
+        };
+        let pads = self.pads.iter().filter(|pad| !pad.refused);
+        Some(pads.filter_map(left).min_by_key(|(index, _)| *index)?.1)
     }
 
     /// Total number of connected controllers (SDL gamepads and linked physical SC26).

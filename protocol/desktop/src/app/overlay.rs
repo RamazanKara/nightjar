@@ -601,6 +601,8 @@ pub(crate) struct StreamOverlay {
     pub(crate) leaving: Leaving,
     /// The held buttons while the menu is open, for its show/hide combo (`menu_combo::Gate`).
     pub(crate) menu_gate: nightjar_policy::controller::menu_combo::Gate,
+    /// Guide held while the menu is open, which closes it.
+    pub(crate) menu_hold: super::session::MenuHold,
     /// The game's cover from the launcher's PC, while the launch curtain is down.
     pub(crate) curtain_art: Option<nightjar_desktop_ui::hosts::Art>,
     /// Whether the previous overlay pass had the Control Center open, so closing it flushes
@@ -1080,6 +1082,7 @@ impl StreamOverlay {
             self.pending_exit = None;
             self.session_page_requested = false;
             self.menu_gate = Default::default();
+            self.menu_hold = Default::default();
             streaming.pending_command = None;
             self.command_focus = None;
             self.controller_audio.on_fold_closed();
