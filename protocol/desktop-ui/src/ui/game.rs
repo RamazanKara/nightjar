@@ -102,6 +102,9 @@ impl GameRow {
     }
 }
 
+/// The focus key of Quit game beside a round Play.
+pub(super) const QUIT: &str = "game-quit";
+
 /// Under this width the two columns stand under each other.
 const COLUMNS_FROM: f32 = 680.0;
 /// The widest the rows get when nothing stands beside them.
@@ -205,6 +208,12 @@ impl Launcher {
         let picture = self.stage_picture(ui, view, host, app_id, &game.title, Some(game), commands);
         let monitor = self.monitor_pill(ui, host, game, &state);
         let monitor = monitor.as_ref();
+        let target = GameTarget::Library {
+            app: app_id,
+            favourite: false,
+        };
+        let quit = self.end_game_prompt(host, target);
+        let quits = quit.is_some();
         let placed = Stage {
             id: Id::unique("game-stage"),
             game: Id::unique(("stage", host_id, app_id)),
@@ -228,8 +237,10 @@ impl Launcher {
                 one_row: false,
                 fit: &|ui, offer| {
                     let problem = problem.is_some();
-                    self.game_buttons(ui, host, source, game, &state, problem, monitor, offer)
-                        .1
+                    self.game_buttons(
+                        ui, host, source, game, &state, problem, monitor, quits, offer,
+                    )
+                    .1
                 },
             },
         );
@@ -245,6 +256,7 @@ impl Launcher {
             &state,
             problem.is_some(),
             monitor,
+            quit,
             &placed,
             commands,
         );
@@ -436,8 +448,9 @@ impl Launcher {
     }
 
     /// Resume or Play, or what the PC needs first, then the monitor it starts on where there is a
-    /// choice, Favourite and Options. Where there is no room for their words these are icons, and on
-    /// a phone they go under a main button that needs the width.
+    /// choice, Favourite and Options, and beside a round Play Quit game while it runs. Where there is
+    /// no room for their words these are icons, and on a phone they go under a main button that needs
+    /// the width.
     #[allow(clippy::too_many_arguments)]
     fn game_actions(
         &mut self,
@@ -448,6 +461,7 @@ impl Launcher {
         state: &PlayState,
         problem: bool,
         monitor: Option<&monitor::Pill>,
+        quit: Option<Dialog>,
         placed: &Placed,
         commands: &mut Vec<Command>,
     ) {
@@ -465,8 +479,11 @@ impl Launcher {
             favourite: false,
         };
         let offer = placed.offer();
-        let (main, fit, way, retry_word) =
-            self.game_buttons(ui, host, source, game, state, problem, monitor, offer);
+        let quit = quit.filter(|_| offer.round);
+        let quits = quit.is_some();
+        let (main, fit, way, retry_word) = self.game_buttons(
+            ui, host, source, game, state, problem, monitor, quits, offer,
+        );
         let (worded, star_word, options_word) = way.words();
         let retry = quiet(Icon::Refresh, retry_word, tr("Try again"), placed);
         let (play_rect, rest) = placed.buttons(&fit);
@@ -480,6 +497,11 @@ impl Launcher {
             main.stage_face(ui, placed, play_rect),
             main.enabled,
         );
+        // A game that ended takes Quit game along: the focus goes to Play.
+        let wanted = self.restore_key.as_ref().or(self.focused_key.as_ref());
+        if !quits && matches!(self.dialog, Dialog::None) && wanted.is_some_and(|key| key == QUIT) {
+            self.restore_key = Some("play".into());
+        }
         if !main.enabled && self.restore_key.as_deref() == Some("play") {
             self.restore_key = None;
             self.focus_screen = true;
@@ -554,6 +576,19 @@ impl Launcher {
         if r.clicked() {
             self.open_menu(options(), Anchor::Below(rect), "options".into());
         }
+        if let Some(asks) = quit {
+            let face = Face::new(Some(Icon::Power), "", Tone::Danger, Size::STAGE)
+                .said(tr("Quit game"))
+                .on_art(placed.over_art);
+            let r =
+                button_in(ui, place(), Id::unique(QUIT), face, true).on_hover_text(tr("Quit game"));
+            self.focus_item(&r, QUIT, false);
+            if r.clicked() {
+                self.focused_key = Some(QUIT.into());
+                self.dialog = asks;
+                self.focus_dialog = true;
+            }
+        }
         if fit.under.is_some() {
             ui.advance_cursor_after_rect(play_rect.union(last));
         }
@@ -591,6 +626,7 @@ impl Launcher {
         state: &PlayState,
         problem: bool,
         monitor: Option<&monitor::Pill>,
+        quits: bool,
         offer: Offer,
     ) -> (MainAction, Fit, Way, &'static str) {
         let (gap, height) = (action_gap(), Size::STAGE.height);
@@ -667,6 +703,9 @@ impl Launcher {
         };
         if let Some(retry) = retry {
             rest.insert(0, if below > 0 { share } else { retry });
+        }
+        if quits && offer.round {
+            rest.push(height);
         }
         let fit = Fit {
             main: main_w,

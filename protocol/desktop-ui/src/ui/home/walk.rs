@@ -104,6 +104,7 @@ impl Launcher {
                 "game-monitor",
                 "game-star",
                 "game-options",
+                crate::ui::game::QUIT,
             ];
             let over = rect(focused).zip(rect(Id::unique("game-play")));
             if self.plugins.look.is_none()
