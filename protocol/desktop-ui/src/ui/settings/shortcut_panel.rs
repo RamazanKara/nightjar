@@ -59,10 +59,14 @@ pub(super) fn draw(
                 })
                 .inner;
             let state = if r.clicked() {
-                let mut panel = s.shortcut_panel.as_deref().cloned().unwrap_or_default();
-                if panel.layouts.is_empty() {
-                    panel.layouts = Layout::examples(tr);
-                }
+                let panel = s
+                    .shortcut_panel
+                    .as_deref()
+                    .cloned()
+                    .unwrap_or_else(|| Panel {
+                        layouts: Layout::examples(tr),
+                        ..Default::default()
+                    });
                 let mut editor = Editor::new(panel, None);
                 if pencil {
                     editor.page = Page::Pencil;
@@ -111,11 +115,15 @@ fn field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
 
 fn note(ui: &mut Ui, text: &str) {
     ui.add_space(8.);
-    ui.label(
-        egui::RichText::new(tr(text))
-            .font(regular(text::LABEL))
-            .color(*ON_SURFACE_VARIANT),
-    );
+    Frame::new()
+        .inner_margin(egui::Margin::symmetric(5, 0))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(tr(text))
+                    .font(regular(text::LABEL))
+                    .color(*ON_SURFACE_VARIANT),
+            );
+        });
 }
 
 impl Editor {
@@ -362,9 +370,7 @@ impl Editor {
                     self.page = Page::Layout;
                 }
                 "Duplicate" => {
-                    let mut layout = p.layouts[i].clone();
-                    layout.name = p.available_name(&layout.name);
-                    p.add(layout);
+                    p.duplicate(i, p.available_name(&p.layouts[i].name));
                 }
                 "Delete" => self.deleting = Some(i),
                 "Export" =>
@@ -538,6 +544,10 @@ impl Editor {
             let was_popup = *action == Pencil::Popup;
             choice(ui, name, action, choices);
             if !was_popup && *action == Pencil::Popup && self.panel.placement == Placement::Off {
+                if self.panel.layouts.is_empty() {
+                    self.panel.layouts = Layout::examples(tr);
+                    self.panel.selected = 0;
+                }
                 self.panel.placement = Placement::Popup;
             }
         }
@@ -557,19 +567,22 @@ impl Editor {
             .enumerate()
             .map(|(i, l)| (i, l.name.clone()))
             .collect();
-        choice(ui, "Layout", &mut self.panel.selected, layouts);
+        if !self.panel.layouts.is_empty() {
+            choice(ui, "Layout", &mut self.panel.selected, layouts);
+        }
         self.gesture(ui);
-        note(
-            ui,
+        let mut lines = vec![tr(
             "With Only the Pencil draws on, fingers work the buttons.",
-        );
-        if self.panel.gesture == Gesture::Three {
-            note(ui, "Tap with three fingers together, away from the Pencil.");
+        )];
+        match self.panel.gesture {
+            Gesture::Three => {
+                lines.push(tr("Tap with three fingers together, away from the Pencil."))
+            }
+            Gesture::Two => lines.push(tr("Tap with two fingers together, away from the Pencil.")),
+            _ => {}
         }
-        if self.panel.gesture == Gesture::Two {
-            note(ui, "Tap with two fingers together, away from the Pencil.");
-        }
-        note(ui, "Long press is off in this mode.");
+        lines.push(tr("Long press is off in this mode."));
+        note(ui, &lines.join("\n"));
     }
 }
 

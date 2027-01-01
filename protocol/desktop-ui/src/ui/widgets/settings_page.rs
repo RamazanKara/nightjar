@@ -74,7 +74,7 @@ pub(in crate::ui) fn show(
                 );
                 back |= primary_button(&mut end, "Done").clicked();
             }
-            ui.add_space(12.);
+            ui.add_space(7.);
             let height = ui.available_height().max(1.);
             egui::ScrollArea::vertical()
                 .id_salt(id)
@@ -84,6 +84,7 @@ pub(in crate::ui) fn show(
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 0.;
                     content(ui);
+                    flush_group_run(ui.ctx());
                     ui.add_space(16.);
                 });
         });
@@ -283,7 +284,7 @@ pub(in crate::ui) fn choice<T: PartialEq>(
 }
 
 pub(in crate::ui) fn percent(ui: &mut Ui, title: &str, value: &mut u8) {
-    let r = surface_row(ui, 96., 16.);
+    let r = surface_row(ui, 108., 16.);
     let inner = r.shrink2(vec2(16., 4.));
     let p = ui.painter();
     p.text(
@@ -302,14 +303,10 @@ pub(in crate::ui) fn percent(ui: &mut Ui, title: &str, value: &mut u8) {
     );
     let mut ui = ui.new_child(
         UiBuilder::new()
-            .max_rect(Rect::from_min_max(inner.min + vec2(0., 40.), inner.max))
+            .max_rect(Rect::from_min_max(inner.min + vec2(0., 38.), inner.max))
             .layout(Layout::left_to_right(Align::Center)),
     );
-    ui.spacing_mut().slider_width = inner.width();
-    let response = ui.add(
-        egui::Slider::new(value, 10..=100)
-            .show_value(false)
-            .trailing_fill(true),
-    );
+    let id = ui.scope_id().with(title);
+    let response = bare_slider(&mut ui, id, value, 10..=100, 1., inner.width(), true);
     name_for_readers(&ui, &response, title, "");
 }

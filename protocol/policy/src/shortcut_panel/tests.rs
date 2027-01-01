@@ -69,8 +69,8 @@ fn layout_selection_and_duplicate_are_independent() {
     assert!(p.add(sample()));
     p.placement = Placement::Left;
     assert!(p.enabled());
-    assert!(p.duplicate("Sketch".into()));
-    assert!(!p.duplicate("Sketch".into()));
+    assert!(p.duplicate(0, "Sketch".into()));
+    assert!(!p.duplicate(0, "Sketch".into()));
     p.layouts[1].buttons[0].name = "Edited".into();
     assert_eq!(p.layouts[0], sample());
     assert_eq!(
@@ -437,7 +437,7 @@ fn edit_copy_move_remove_and_reuse_a_slot_without_losing_children() {
     let mut panel = session().panel;
     let name = panel.available_name("Photoshop");
     assert_eq!(name, "Photoshop (2)");
-    assert!(panel.duplicate(name));
+    assert!(panel.duplicate(panel.selected, name));
     let l = &mut panel.layouts[panel.selected];
     let mut group = l.new_button("Tools").unwrap();
     group.binding = Binding::Group {

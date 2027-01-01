@@ -91,6 +91,10 @@ impl Editor {
                 .filter(|b| matches!(b.binding, Binding::Group { .. }))
                 .map(|b| (b.id.clone(), b.name.clone())),
         );
+        let new_group = l.new_button(&format!("{} {}", tr("Group"), groups.len()));
+        if let Some(group) = &new_group {
+            groups.push((group.id.clone(), tr("New group").to_owned()));
+        }
         let b = &mut l.buttons[index];
         if line(ui, tr("Label"), &b.name, None, End::Value).0.clicked() {
             self.page = Page::Label(index);
@@ -139,7 +143,9 @@ impl Editor {
             }
             match b.press {
                 Press::Tap | Press::Repeat => {
-                    note(ui, "Press and release once.");
+                    if b.press == Press::Tap {
+                        note(ui, "Press and release once.");
+                    }
                     ui.add_space(8.);
                     let mut repeat = b.press == Press::Repeat;
                     switch(ui, "Repeat", &mut repeat);
@@ -151,6 +157,15 @@ impl Editor {
                 ),
                 Press::Toggle => note(ui, "Press again to release."),
             }
+        }
+        if let Some(mut group) = new_group
+            && group.id == b.group
+        {
+            group.binding = Binding::Group {
+                close_after_press: true,
+            };
+            group.icon = "group".into();
+            l.buttons.push(group);
         }
         ui.add_space(16.);
         let ordered = l.positions(&l.buttons[index].group);

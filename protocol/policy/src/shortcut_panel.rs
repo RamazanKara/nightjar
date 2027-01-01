@@ -95,8 +95,8 @@ impl Panel {
         unreachable!("layouts are bounded")
     }
 
-    pub fn duplicate(&mut self, name: String) -> bool {
-        let Some(mut layout) = self.active().cloned() else {
+    pub fn duplicate(&mut self, index: usize, name: String) -> bool {
+        let Some(mut layout) = self.layouts.get(index).cloned() else {
             return false;
         };
         layout.name = name;
