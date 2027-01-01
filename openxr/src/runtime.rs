@@ -136,11 +136,33 @@ pub trait OpenXrRuntime {
 
     fn begin_frame(&mut self, session: XrSession) -> Result<(), OpenXrError>;
 
+    fn enumerate_display_refresh_rates(&self, session: XrSession) -> Result<Vec<f32>, OpenXrError>;
+
+    fn get_display_refresh_rate(&self, session: XrSession) -> Result<f32, OpenXrError>;
+
+    fn request_display_refresh_rate(
+        &mut self,
+        session: XrSession,
+        refresh_rate: f32,
+    ) -> Result<(), OpenXrError>;
+
+    fn create_passthrough_fb(
+        &mut self,
+        session: XrSession,
+    ) -> Result<(XrPassthroughFB, XrPassthroughLayerFB), OpenXrError>;
+
+    fn start_passthrough_fb(&mut self, passthrough: XrPassthroughFB) -> Result<(), OpenXrError>;
+
+    fn pause_passthrough_fb(&mut self, passthrough: XrPassthroughFB) -> Result<(), OpenXrError>;
+
+    fn destroy_passthrough_fb(&mut self, passthrough: XrPassthroughFB, layer: XrPassthroughLayerFB);
+
     fn end_frame(
         &mut self,
         session: XrSession,
         display_time: XrTime,
         blend_mode: BlendMode,
+        underlay: Option<*const XrCompositionLayerBaseHeader>,
         layer: Option<&ScreenLayer>,
     ) -> Result<(), OpenXrError>;
 }
@@ -169,6 +191,15 @@ struct InstanceProcs {
     wait_frame: PfnXrWaitFrame,
     begin_frame: PfnXrBeginFrame,
     end_frame: PfnXrEndFrame,
+    enumerate_display_refresh_rates: Option<PfnXrEnumerateDisplayRefreshRatesFB>,
+    get_display_refresh_rate: Option<PfnXrGetDisplayRefreshRateFB>,
+    request_display_refresh_rate: Option<PfnXrRequestDisplayRefreshRateFB>,
+    create_passthrough_fb: Option<PfnXrCreatePassthroughFB>,
+    destroy_passthrough_fb: Option<PfnXrDestroyPassthroughFB>,
+    passthrough_start_fb: Option<PfnXrPassthroughStartFB>,
+    passthrough_pause_fb: Option<PfnXrPassthroughPauseFB>,
+    create_passthrough_layer_fb: Option<PfnXrCreatePassthroughLayerFB>,
+    destroy_passthrough_layer_fb: Option<PfnXrDestroyPassthroughLayerFB>,
 }
 
 /// Runtime-loaded OpenXR client using `libopenxr_loader.so`.
@@ -390,6 +421,25 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 wait_frame: self.load_proc(instance, "xrWaitFrame")?,
                 begin_frame: self.load_proc(instance, "xrBeginFrame")?,
                 end_frame: self.load_proc(instance, "xrEndFrame")?,
+                enumerate_display_refresh_rates: self
+                    .load_proc(instance, "xrEnumerateDisplayRefreshRatesFB")
+                    .ok(),
+                get_display_refresh_rate: self
+                    .load_proc(instance, "xrGetDisplayRefreshRateFB")
+                    .ok(),
+                request_display_refresh_rate: self
+                    .load_proc(instance, "xrRequestDisplayRefreshRateFB")
+                    .ok(),
+                create_passthrough_fb: self.load_proc(instance, "xrCreatePassthroughFB").ok(),
+                destroy_passthrough_fb: self.load_proc(instance, "xrDestroyPassthroughFB").ok(),
+                passthrough_start_fb: self.load_proc(instance, "xrPassthroughStartFB").ok(),
+                passthrough_pause_fb: self.load_proc(instance, "xrPassthroughPauseFB").ok(),
+                create_passthrough_layer_fb: self
+                    .load_proc(instance, "xrCreatePassthroughLayerFB")
+                    .ok(),
+                destroy_passthrough_layer_fb: self
+                    .load_proc(instance, "xrDestroyPassthroughLayerFB")
+                    .ok(),
             }
         };
         self.procs = Some(procs);
@@ -794,25 +844,174 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         check_xr("xrBeginFrame", res)
     }
 
+    fn enumerate_display_refresh_rates(&self, session: XrSession) -> Result<Vec<f32>, OpenXrError> {
+        let procs = self.procs()?;
+        let Some(enum_fn) = procs.enumerate_display_refresh_rates else {
+            return Ok(Vec::new());
+        };
+        let mut count = 0u32;
+        // SAFETY: two-call OpenXR enumeration idiom.
+        let res = unsafe { enum_fn(session, 0, &mut count, std::ptr::null_mut()) };
+        check_xr("xrEnumerateDisplayRefreshRatesFB(count)", res)?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut rates = vec![0.0f32; count as usize];
+        // SAFETY: rates has `count` slots.
+        let res = unsafe { enum_fn(session, count, &mut count, rates.as_mut_ptr()) };
+        check_xr("xrEnumerateDisplayRefreshRatesFB(list)", res)?;
+        rates.truncate(count as usize);
+        Ok(rates)
+    }
+
+    fn get_display_refresh_rate(&self, session: XrSession) -> Result<f32, OpenXrError> {
+        let procs = self.procs()?;
+        let get_fn = procs
+            .get_display_refresh_rate
+            .ok_or(OpenXrError::SymbolMissing("xrGetDisplayRefreshRateFB"))?;
+        let mut hz = 0.0f32;
+        // SAFETY: session is valid.
+        let res = unsafe { get_fn(session, &mut hz) };
+        check_xr("xrGetDisplayRefreshRateFB", res)?;
+        Ok(hz)
+    }
+
+    fn request_display_refresh_rate(
+        &mut self,
+        session: XrSession,
+        refresh_rate: f32,
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let req_fn = procs
+            .request_display_refresh_rate
+            .ok_or(OpenXrError::SymbolMissing("xrRequestDisplayRefreshRateFB"))?;
+        // SAFETY: session is valid.
+        let res = unsafe { req_fn(session, refresh_rate) };
+        check_xr("xrRequestDisplayRefreshRateFB", res)
+    }
+
+    fn create_passthrough_fb(
+        &mut self,
+        session: XrSession,
+    ) -> Result<(XrPassthroughFB, XrPassthroughLayerFB), OpenXrError> {
+        let procs = self.procs()?;
+        let create_pt = procs
+            .create_passthrough_fb
+            .ok_or(OpenXrError::SymbolMissing("xrCreatePassthroughFB"))?;
+        let create_layer = procs
+            .create_passthrough_layer_fb
+            .ok_or(OpenXrError::SymbolMissing("xrCreatePassthroughLayerFB"))?;
+        let destroy_pt = procs.destroy_passthrough_fb;
+
+        let pt_info = XrPassthroughCreateInfoFB {
+            ty: XR_TYPE_PASSTHROUGH_CREATE_INFO_FB,
+            next: std::ptr::null(),
+            flags: XR_PASSTHROUGH_IS_RUNNING_AT_CREATION_BIT_FB,
+        };
+        let mut pt = XR_NULL_HANDLE;
+        // SAFETY: session is valid and pt_info follows XR_FB_passthrough.
+        let res = unsafe { create_pt(session, &pt_info, &mut pt) };
+        check_xr("xrCreatePassthroughFB", res)?;
+
+        let layer_info = XrPassthroughLayerCreateInfoFB {
+            ty: XR_TYPE_PASSTHROUGH_LAYER_CREATE_INFO_FB,
+            next: std::ptr::null(),
+            passthrough: pt,
+            flags: XR_PASSTHROUGH_IS_RUNNING_AT_CREATION_BIT_FB,
+            purpose: XR_PASSTHROUGH_LAYER_PURPOSE_RECONSTRUCTION_FB,
+        };
+        let mut layer = XR_NULL_HANDLE;
+        // SAFETY: session and pt are valid.
+        let res = unsafe { create_layer(session, &layer_info, &mut layer) };
+        if let Err(err) = check_xr("xrCreatePassthroughLayerFB", res) {
+            if let Some(destroy) = destroy_pt {
+                // SAFETY: clean up pt on layer creation error.
+                unsafe {
+                    let _ = destroy(pt);
+                }
+            }
+            return Err(err);
+        }
+        Ok((pt, layer))
+    }
+
+    fn start_passthrough_fb(&mut self, passthrough: XrPassthroughFB) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let start_fn = procs
+            .passthrough_start_fb
+            .ok_or(OpenXrError::SymbolMissing("xrPassthroughStartFB"))?;
+        // SAFETY: passthrough is a valid handle.
+        let res = unsafe { start_fn(passthrough) };
+        check_xr("xrPassthroughStartFB", res)
+    }
+
+    fn pause_passthrough_fb(&mut self, passthrough: XrPassthroughFB) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let pause_fn = procs
+            .passthrough_pause_fb
+            .ok_or(OpenXrError::SymbolMissing("xrPassthroughPauseFB"))?;
+        // SAFETY: passthrough is a valid handle.
+        let res = unsafe { pause_fn(passthrough) };
+        check_xr("xrPassthroughPauseFB", res)
+    }
+
+    fn destroy_passthrough_fb(
+        &mut self,
+        passthrough: XrPassthroughFB,
+        layer: XrPassthroughLayerFB,
+    ) {
+        if let Ok(procs) = self.procs() {
+            if layer != XR_NULL_HANDLE
+                && let Some(destroy_layer) = procs.destroy_passthrough_layer_fb
+            {
+                // SAFETY: layer is destroyed before its parent passthrough handle.
+                unsafe {
+                    let _ = destroy_layer(layer);
+                }
+            }
+            if passthrough != XR_NULL_HANDLE
+                && let Some(destroy_pt) = procs.destroy_passthrough_fb
+            {
+                // SAFETY: passthrough is owned and destroyed once.
+                unsafe {
+                    let _ = destroy_pt(passthrough);
+                }
+            }
+        }
+    }
+
     fn end_frame(
         &mut self,
         session: XrSession,
         display_time: XrTime,
         blend_mode: BlendMode,
+        underlay: Option<*const XrCompositionLayerBaseHeader>,
         layer: Option<&ScreenLayer>,
     ) -> Result<(), OpenXrError> {
         let procs = self.procs()?;
-        let header_ptr = layer.map(ScreenLayer::as_base_header);
-        let layers_slice = header_ptr.as_ref().map(std::slice::from_ref);
+        let mut headers: [*const XrCompositionLayerBaseHeader; 2] = [std::ptr::null(); 2];
+        let mut count = 0usize;
+        if let Some(u) = underlay {
+            headers[count] = u;
+            count += 1;
+        }
+        if let Some(l) = layer {
+            headers[count] = l.as_base_header();
+            count += 1;
+        }
         let info = XrFrameEndInfo {
             ty: XR_TYPE_FRAME_END_INFO,
             next: std::ptr::null(),
             display_time,
             environment_blend_mode: blend_mode.xr_environment_blend_mode(),
-            layer_count: layers_slice.map_or(0, |s| s.len() as u32),
-            layers: layers_slice.map_or(std::ptr::null(), |s| s.as_ptr()),
+            layer_count: count as u32,
+            layers: if count == 0 {
+                std::ptr::null()
+            } else {
+                headers.as_ptr()
+            },
         };
-        // SAFETY: `layer` and `header_ptr` remain alive across xrEndFrame.
+        // SAFETY: `underlay` and `layer` remain alive across xrEndFrame.
         let res = unsafe { (procs.end_frame)(session, &info) };
         check_xr("xrEndFrame", res)
     }

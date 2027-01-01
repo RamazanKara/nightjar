@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 pub struct RecordedFrame {
     pub display_time: XrTime,
     pub blend_mode: BlendMode,
+    pub has_passthrough_underlay: bool,
     pub layer: Option<ScreenLayer>,
 }
 
@@ -25,12 +26,19 @@ struct LiveCounts {
     sessions: HashSet<XrSession>,
     spaces: HashSet<XrSpace>,
     swapchains: HashSet<XrSwapchain>,
+    passthroughs: HashSet<XrPassthroughFB>,
+    passthrough_layers: HashSet<XrPassthroughLayerFB>,
 }
 
 impl LeakTracker {
     pub fn live_objects(&self) -> usize {
         let g = self.inner.lock().expect("lock");
-        g.instances.len() + g.sessions.len() + g.spaces.len() + g.swapchains.len()
+        g.instances.len()
+            + g.sessions.len()
+            + g.spaces.len()
+            + g.swapchains.len()
+            + g.passthroughs.len()
+            + g.passthrough_layers.len()
     }
 }
 
@@ -49,6 +57,8 @@ pub struct FakeOpenXrRuntime {
     events: VecDeque<XrEventDataBuffer>,
     pub submitted_frames: Vec<RecordedFrame>,
     leaks: LeakTracker,
+    current_refresh_hz: f32,
+    requested_rates: Arc<Mutex<Vec<f32>>>,
 }
 
 impl FakeOpenXrRuntime {
@@ -68,7 +78,13 @@ impl FakeOpenXrRuntime {
             events: VecDeque::new(),
             submitted_frames: Vec::new(),
             leaks: LeakTracker::default(),
+            current_refresh_hz: 72.0,
+            requested_rates: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    pub fn rate_log(&self) -> Arc<Mutex<Vec<f32>>> {
+        self.requested_rates.clone()
     }
 
     /// Simulates a Meta Quest 3 / Steam Frame Lepton runtime advertising all relevant extensions.
@@ -405,11 +421,66 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         Ok(())
     }
 
+    fn enumerate_display_refresh_rates(
+        &self,
+        _session: XrSession,
+    ) -> Result<Vec<f32>, OpenXrError> {
+        Ok(vec![72.0, 80.0, 90.0, 120.0])
+    }
+
+    fn get_display_refresh_rate(&self, _session: XrSession) -> Result<f32, OpenXrError> {
+        Ok(self.current_refresh_hz)
+    }
+
+    fn request_display_refresh_rate(
+        &mut self,
+        _session: XrSession,
+        refresh_rate: f32,
+    ) -> Result<(), OpenXrError> {
+        self.current_refresh_hz = refresh_rate;
+        self.requested_rates
+            .lock()
+            .expect("lock")
+            .push(refresh_rate);
+        Ok(())
+    }
+
+    fn create_passthrough_fb(
+        &mut self,
+        _session: XrSession,
+    ) -> Result<(XrPassthroughFB, XrPassthroughLayerFB), OpenXrError> {
+        let pt = self.alloc_id();
+        let layer = self.alloc_id();
+        let mut g = self.leaks.inner.lock().expect("lock");
+        g.passthroughs.insert(pt);
+        g.passthrough_layers.insert(layer);
+        Ok((pt, layer))
+    }
+
+    fn start_passthrough_fb(&mut self, _passthrough: XrPassthroughFB) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn pause_passthrough_fb(&mut self, _passthrough: XrPassthroughFB) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn destroy_passthrough_fb(
+        &mut self,
+        passthrough: XrPassthroughFB,
+        layer: XrPassthroughLayerFB,
+    ) {
+        let mut g = self.leaks.inner.lock().expect("lock");
+        g.passthrough_layers.remove(&layer);
+        g.passthroughs.remove(&passthrough);
+    }
+
     fn end_frame(
         &mut self,
         _session: XrSession,
         display_time: XrTime,
         blend_mode: BlendMode,
+        underlay: Option<*const XrCompositionLayerBaseHeader>,
         layer: Option<&ScreenLayer>,
     ) -> Result<(), OpenXrError> {
         if !self.frame_begun {
@@ -422,6 +493,7 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         self.submitted_frames.push(RecordedFrame {
             display_time,
             blend_mode,
+            has_passthrough_underlay: underlay.is_some(),
             layer: layer.copied(),
         });
         Ok(())

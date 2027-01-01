@@ -6,11 +6,13 @@
 use crate::abi::{
     XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR, XrGraphicsBindingOpenGLESAndroidKHR,
 };
+use crate::input::{ControllerHand, InputMode};
 use crate::probe::run_probe;
 use crate::runtime::DynamicOpenXrRuntime;
-use crate::screen::{BlendMode, LockMode, ScreenConfig};
+use crate::screen::{LockMode, ScreenConfig, Vec3};
 use crate::session::{
-    AndroidInit, FrameOutcome, OpenXrScreenSession, SessionConfig, VideoSurfacePath,
+    AndroidInit, FrameOutcome, OpenXrScreenSession, SessionConfig, SessionLifecycle,
+    VideoSurfacePath,
 };
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -322,13 +324,138 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeSetLayou
         } else {
             LockMode::RoomLocal
         };
-        next.blend_mode = if passthrough != 0 {
-            BlendMode::PassthroughAlpha
-        } else {
-            BlendMode::Opaque
-        };
         session.set_screen(next);
+        let _ = session.set_passthrough_enabled(passthrough != 0);
     }));
+}
+
+/// Requests the closest headset display refresh rate for `stream_fps` (restored on destroy).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRequestRefreshRate(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    stream_fps: JFloat,
+    passthrough: JBoolean,
+) -> JFloat {
+    if handle == 0 {
+        return 0.0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        session
+            .request_stream_refresh_rate(stream_fps, passthrough != 0)
+            .ok()
+            .flatten()
+            .unwrap_or(0.0)
+    }))
+    .unwrap_or(0.0)
+}
+
+/// Returns `1` when the OpenXR session is in `STOPPING` (caller should detach/flush `MediaCodec`).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsStopping(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JBoolean {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &*(handle as usize as *const LiveSession) };
+        u8::from(session.lifecycle() == SessionLifecycle::Stopping)
+    }))
+    .unwrap_or(0)
+}
+
+/// Routes one frame of controller/hand input into a 14-element packed `int[]` buffer
+/// (`out_buf` must have length >= 14). Returns `1` on success, `0` on invalid arguments.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle; `out_buf` must be null or point to 14 writable `i32`s.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeStepInputPacked(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    l_trigger: JFloat,
+    l_grip: JFloat,
+    l_sx: JFloat,
+    l_sy: JFloat,
+    l_btn_mask: JInt,
+    r_trigger: JFloat,
+    r_grip: JFloat,
+    r_sx: JFloat,
+    r_sy: JFloat,
+    r_btn_mask: JInt,
+    aim_ox: JFloat,
+    aim_oy: JFloat,
+    aim_oz: JFloat,
+    aim_dx: JFloat,
+    aim_dy: JFloat,
+    aim_dz: JFloat,
+    aim_valid: JBoolean,
+    hand_pinch: JBoolean,
+    now_ns: JLong,
+) -> JLong {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &mut *(handle as usize as *mut LiveSession) };
+        let left = ControllerHand {
+            trigger: l_trigger,
+            grip: l_grip,
+            stick_x: l_sx,
+            stick_y: l_sy,
+            stick_click: (l_btn_mask & 1) != 0,
+            lower: (l_btn_mask & 2) != 0,
+            upper: (l_btn_mask & 4) != 0,
+            menu: (l_btn_mask & 8) != 0,
+            aim_origin: Vec3::new(aim_ox, aim_oy, aim_oz),
+            aim_direction: Vec3::new(aim_dx, aim_dy, aim_dz),
+            aim_valid: false,
+        };
+        let right = ControllerHand {
+            trigger: r_trigger,
+            grip: r_grip,
+            stick_x: r_sx,
+            stick_y: r_sy,
+            stick_click: (r_btn_mask & 1) != 0,
+            lower: (r_btn_mask & 2) != 0,
+            upper: (r_btn_mask & 4) != 0,
+            menu: false,
+            aim_origin: Vec3::new(aim_ox, aim_oy, aim_oz),
+            aim_direction: Vec3::new(aim_dx, aim_dy, aim_dz),
+            aim_valid: aim_valid != 0,
+        };
+        let res = session.step_input(left, right, hand_pinch != 0, now_ns);
+        // Pack mode + toggled flag + pointer pixel/buttons or gamepad buttons into a lock-free
+        // return code; Java reads the full 14-slot array via `OpenXrScreenBridge.stepInput`.
+        let mode_bit = i64::from(res.mode == InputMode::Gamepad);
+        let toggled_bit = i64::from(res.mode_toggled) << 1;
+        let on_screen_bit = i64::from(res.pointer.on_screen) << 2;
+        let mouse_bits = (i64::from(res.pointer.left_down)
+            | (i64::from(res.pointer.right_down) << 1)
+            | (i64::from(res.pointer.middle_down) << 2))
+            << 3;
+        let px_bits = (i64::from(res.pointer.pixel_x as u16)) << 16;
+        let py_bits = (i64::from(res.pointer.pixel_y as u16)) << 32;
+        let pad_bits = (i64::from(res.gamepad.buttons as u16)) << 48;
+        mode_bit | toggled_bit | on_screen_bit | mouse_bits | px_bits | py_bits | pad_bits
+    }))
+    .unwrap_or(0)
 }
 
 /// Recreates the active video swapchain for a new stream resolution and returns the new `Surface`

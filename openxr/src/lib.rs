@@ -9,7 +9,10 @@
 
 pub mod abi;
 pub mod gles_fallback;
+pub mod input;
+pub mod passthrough;
 pub mod probe;
+pub mod rate;
 pub mod runtime;
 pub mod screen;
 pub mod session;
@@ -21,7 +24,13 @@ pub mod jni;
 mod fake;
 
 pub use gles_fallback::{GlesSwapchainFallback, choose_gles_swapchain_format};
+pub use input::{
+    ControllerHand, GamepadState, HeadsetInputRouter, InputFrameResult, InputMode, PinchSource,
+    PointerState,
+};
+pub use passthrough::{PassthroughController, PassthroughMode};
 pub use probe::{ProbeExtensions, ProbeReport, VideoPathRecommendation, run_probe};
+pub use rate::{DisplayRateGuard, rate_for_stream, rate_offered, rate_step_down};
 pub use runtime::{DynamicOpenXrRuntime, OpenXrError, OpenXrRuntime};
 pub use screen::{
     BlendMode, CylinderParams, LockMode, QuadParams, RayHit, ScreenConfig, ScreenLayer,

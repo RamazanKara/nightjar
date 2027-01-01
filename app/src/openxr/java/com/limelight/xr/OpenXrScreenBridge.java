@@ -132,6 +132,64 @@ public final class OpenXrScreenBridge implements AutoCloseable {
         return handle == 0L ? null : nativeReconfigureVideoSize(handle, videoWidth, videoHeight);
     }
 
+    /** Requests the best headset display refresh rate for {@code streamFps} (restored on close). */
+    public float requestStreamRefreshRate(float streamFps, boolean passthrough) {
+        long handle = nativeHandle;
+        return handle == 0L ? 0.0f : nativeRequestRefreshRate(handle, streamFps, passthrough);
+    }
+
+    /** Returns {@code true} when the runtime entered {@code STOPPING} (detach/flush MediaCodec). */
+    public boolean isStopping() {
+        long handle = nativeHandle;
+        return handle != 0L && nativeIsStopping(handle);
+    }
+
+    /**
+     * Routes one frame of left/right controller and hand-pinch input into a 14-element packed
+     * array for {@link OpenXrScreenHost#dispatchRoutedInput}.
+     */
+    public int[] stepInput(
+            float lTrigger, float lGrip, float lStickX, float lStickY, int lBtnMask,
+            float rTrigger, float rGrip, float rStickX, float rStickY, int rBtnMask,
+            float aimOx, float aimOy, float aimOz,
+            float aimDx, float aimDy, float aimDz,
+            boolean aimValid, boolean handPinch, long nowNs) {
+        int[] out = new int[14];
+        long handle = nativeHandle;
+        if (handle == 0L) {
+            return out;
+        }
+        long packed = nativeStepInputPacked(
+                handle,
+                lTrigger, lGrip, lStickX, lStickY, lBtnMask,
+                rTrigger, rGrip, rStickX, rStickY, rBtnMask,
+                aimOx, aimOy, aimOz, aimDx, aimDy, aimDz,
+                aimValid, handPinch, nowNs);
+        out[0] = (int) (packed & 1L);
+        out[1] = (int) ((packed >>> 1) & 1L);
+        out[2] = (int) ((packed >>> 48) & 0xFFFFL);
+        out[3] = clampTrigger(lTrigger);
+        out[4] = clampTrigger(rTrigger);
+        out[5] = clampStick(lStickX);
+        out[6] = clampStick(lStickY);
+        out[7] = clampStick(rStickX);
+        out[8] = clampStick(rStickY);
+        out[9] = (int) ((packed >>> 2) & 1L);
+        out[10] = (short) ((packed >>> 16) & 0xFFFFL);
+        out[11] = (short) ((packed >>> 32) & 0xFFFFL);
+        out[12] = (int) ((packed >>> 3) & 0x7L);
+        out[13] = Math.abs(rStickY) > 0.2f ? (int) (Math.max(-1.0f, Math.min(1.0f, rStickY)) * 120.0f) : 0;
+        return out;
+    }
+
+    private static int clampTrigger(float v) {
+        return v <= 0.13f ? 0 : (int) (Math.min(1.0f, v) * 255.0f);
+    }
+
+    private static int clampStick(float v) {
+        return Math.abs(v) <= 0.07f ? 0 : (int) (Math.max(-1.0f, Math.min(1.0f, v)) * 32766.0f);
+    }
+
     /**
      * Advances one OpenXR frame loop iteration. Returns {@code false} once the session exits.
      */
@@ -195,6 +253,19 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             long handle,
             int videoWidth,
             int videoHeight);
+
+    private static native float nativeRequestRefreshRate(
+            long handle, float streamFps, boolean passthrough);
+
+    private static native boolean nativeIsStopping(long handle);
+
+    private static native long nativeStepInputPacked(
+            long handle,
+            float lTrigger, float lGrip, float lStickX, float lStickY, int lBtnMask,
+            float rTrigger, float rGrip, float rStickX, float rStickY, int rBtnMask,
+            float aimOx, float aimOy, float aimOz,
+            float aimDx, float aimDy, float aimDz,
+            boolean aimValid, boolean handPinch, long nowNs);
 
     private static native boolean nativeTickFrame(long handle);
 

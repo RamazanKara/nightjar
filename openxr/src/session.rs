@@ -3,8 +3,11 @@
 
 use crate::abi::*;
 use crate::gles_fallback::GlesSwapchainFallback;
+use crate::input::{ControllerHand, HeadsetInputRouter, InputFrameResult, InputMode};
+use crate::passthrough::{PassthroughController, PassthroughMode};
+use crate::rate::DisplayRateGuard;
 use crate::runtime::{OpenXrError, OpenXrRuntime};
-use crate::screen::{LockMode, ScreenConfig, ScreenLayer};
+use crate::screen::{BlendMode, LockMode, ScreenConfig, ScreenLayer};
 use std::ffi::c_void;
 
 /// Android JVM and Activity/Context pointers passed to `xrInitializeLoaderKHR` and
@@ -136,6 +139,9 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     swapchain_height: u32,
     extensions: NegotiatedExtensions,
     screen: ScreenConfig,
+    rate_guard: DisplayRateGuard,
+    passthrough: PassthroughController,
+    input_router: HeadsetInputRouter,
     session_state: i32,
     session_running: bool,
     exiting: bool,
@@ -188,14 +194,22 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         if composition_layer_cylinder {
             enabled.push(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT);
         }
+        let fb_passthrough = has(XR_FB_PASSTHROUGH_EXT);
+        if fb_passthrough {
+            enabled.push(XR_FB_PASSTHROUGH_EXT);
+        }
+        let fb_display_refresh_rate = has(XR_FB_DISPLAY_REFRESH_RATE_EXT);
+        if fb_display_refresh_rate {
+            enabled.push(XR_FB_DISPLAY_REFRESH_RATE_EXT);
+        }
         let mut extensions = NegotiatedExtensions {
             android_surface_swapchain,
             fb_android_surface_swapchain_create,
             opengl_es_enable,
             android_create_instance,
             composition_layer_cylinder,
-            fb_passthrough: has(XR_FB_PASSTHROUGH_EXT),
-            fb_display_refresh_rate: has(XR_FB_DISPLAY_REFRESH_RATE_EXT),
+            fb_passthrough,
+            fb_display_refresh_rate,
             ext_hand_tracking: has(XR_EXT_HAND_TRACKING_EXT),
             fb_hand_tracking_aim: has(XR_FB_HAND_TRACKING_AIM_EXT),
             alpha_blend_supported: false,
@@ -326,6 +340,14 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             };
         extensions.alpha_blend_supported = alpha_blend_supported;
 
+        let rate_guard = if extensions.fb_display_refresh_rate {
+            DisplayRateGuard::probe(&runtime, session)
+        } else {
+            DisplayRateGuard::default()
+        };
+        let passthrough =
+            PassthroughController::new(extensions.fb_passthrough, extensions.alpha_blend_supported);
+
         Ok(Self {
             runtime,
             instance,
@@ -340,6 +362,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             swapchain_height: screen.video_height,
             extensions,
             screen,
+            rate_guard,
+            passthrough,
+            input_router: HeadsetInputRouter::default(),
             session_state: XR_SESSION_STATE_IDLE,
             session_running: false,
             exiting: false,
@@ -415,6 +440,69 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         } else {
             SessionLifecycle::Idle
         }
+    }
+
+    /// Requests the best headset display refresh rate for `stream_fps` (and remembers the
+    /// original headset rate so `Drop` always restores it).
+    pub fn request_stream_refresh_rate(
+        &mut self,
+        stream_fps: f32,
+        passthrough_active: bool,
+    ) -> Result<Option<f32>, OpenXrError> {
+        self.rate_guard.apply_for_stream(
+            &mut self.runtime,
+            self.session,
+            stream_fps,
+            passthrough_active,
+        )
+    }
+
+    pub fn display_refresh_rate_hz(&self) -> Option<f32> {
+        self.rate_guard.current_hz()
+    }
+
+    /// Toggles room passthrough (`XR_FB_passthrough` underlay on Quest 3, `ALPHA_BLEND` on
+    /// Steam Frame / Android XR).
+    pub fn set_passthrough_enabled(&mut self, want: bool) -> Result<bool, OpenXrError> {
+        let on = self
+            .passthrough
+            .set_enabled(&mut self.runtime, self.session, want)?;
+        self.screen.blend_mode = if self.passthrough.wants_alpha_blend_mode() {
+            BlendMode::PassthroughAlpha
+        } else {
+            BlendMode::Opaque
+        };
+        Ok(on)
+    }
+
+    pub fn passthrough_mode(&self) -> PassthroughMode {
+        self.passthrough.mode()
+    }
+
+    pub fn input_mode(&self) -> InputMode {
+        self.input_router.mode()
+    }
+
+    pub fn set_input_mode(&mut self, mode: InputMode) {
+        self.input_router.set_mode(mode);
+    }
+
+    /// Routes one frame of left/right controller + hand pinch state into gamepad or pointer output.
+    pub fn step_input(
+        &mut self,
+        left: ControllerHand,
+        right: ControllerHand,
+        hand_pinch: bool,
+        now_ns: i64,
+    ) -> InputFrameResult {
+        self.input_router.step(
+            left,
+            right,
+            hand_pinch,
+            self.screen,
+            self.extensions.composition_layer_cylinder,
+            now_ns,
+        )
     }
 
     /// Updates virtual screen size, distance, curvature, orientation, lock mode, and blend mode.
@@ -542,6 +630,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 frame_state.predicted_display_time,
                 self.screen.blend_mode,
                 None,
+                None,
             )?;
             return Ok(FrameOutcome::SkippedRender {
                 predicted_display_time: frame_state.predicted_display_time,
@@ -558,11 +647,13 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             self.extensions.composition_layer_cylinder,
         );
         let is_cylinder = matches!(layer, ScreenLayer::Cylinder(_));
+        let underlay = self.passthrough.underlay_header();
 
         self.runtime.end_frame(
             self.session,
             frame_state.predicted_display_time,
             self.screen.blend_mode,
+            underlay,
             Some(&layer),
         )?;
 
@@ -581,6 +672,8 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
 
 impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
     fn drop(&mut self) {
+        self.rate_guard.restore(&mut self.runtime, self.session);
+        self.passthrough.destroy(&mut self.runtime);
         if self.session_running {
             let _ = self.runtime.end_session(self.session);
             self.session_running = false;
@@ -741,6 +834,34 @@ mod tests {
         ));
         drop(session);
         assert_eq!(leaks.live_objects(), 0);
+    }
+
+    #[test]
+    fn passthrough_and_refresh_rate_submit_underlay_and_restore_on_drop() {
+        let mut fake = FakeOpenXrRuntime::quest3_like();
+        let leaks = fake.leak_tracker();
+        let rate_log = fake.rate_log();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+
+        let mut session =
+            OpenXrScreenSession::open(fake, SessionConfig::default()).expect("open quest3");
+        assert_eq!(session.passthrough_mode(), PassthroughMode::FbLayer);
+        assert!(session.set_passthrough_enabled(true).expect("enable pt"));
+        assert_eq!(
+            session
+                .request_stream_refresh_rate(90.0, true)
+                .expect("request 90Hz"),
+            Some(90.0)
+        );
+        let out = session.tick_frame().expect("frame with pt");
+        assert!(matches!(out, FrameOutcome::Submitted { .. }));
+        assert!(session.runtime_mut().submitted_frames[0].has_passthrough_underlay);
+
+        // Dropping restores the original 72 Hz rate and frees all passthrough/swapchain handles.
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
+        let rates = rate_log.lock().expect("lock").clone();
+        assert_eq!(rates, vec![90.0, 72.0]);
     }
 
     #[test]
