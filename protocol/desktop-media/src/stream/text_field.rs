@@ -196,8 +196,14 @@ pub struct TextField {
     leaving: Option<Instant>,
     /// Apple TV: the player left the keyboard with the focus in another field already.
     next: bool,
-    /// Apple TV: the rest of a password that is being cleared on the PC.
+    /// Apple TV: a password is being cleared on the PC.
     clearing: Option<clearing::Clearing>,
+    /// Apple TV: what goes to the PC in portions because of that, in order.
+    out: std::collections::VecDeque<Out>,
+    /// Apple TV: when the keyboard closed in the field it was for. Its Done may still arrive.
+    closed: Option<Instant>,
+    /// When the system's keyboard last typed or deleted something, until its Done.
+    typed: Option<Instant>,
     /// iPhone Duo: when the host lowered the field the keyboard is still up for.
     lowered: Option<(Props, Instant)>,
     #[cfg(any(target_os = "ios", test))]
@@ -244,6 +250,12 @@ impl Closing {
 /// How long tvOS's keyboard takes to leave the screen. Asked for another one before that, tvOS gives
 /// the field the focus and shows nothing, and the remote types on a keyboard that is not there.
 const TV_LEAVES: Duration = Duration::from_millis(1000);
+
+/// How long after the keyboard closed its Done may still arrive. Back sends none.
+const DONE_ARRIVES: Duration = Duration::from_millis(500);
+
+/// How long after something was typed the PC's focus moves because of it.
+const MOVES_ON: Duration = Duration::from_millis(1000);
 
 /// How long after it was asked to open iPhone Duo's keyboard should be up, and how often to ask again.
 const UP: (Duration, u8) = (Duration::from_millis(900), 2);
@@ -292,6 +304,10 @@ impl TextField {
         }
         self.away = false;
         self.element = notice.element;
+        // The boxes of a code: typing in one moves on to the next, which the keyboard is for then.
+        if other && self.started.is_some() && self.typed.is_some_and(|at| at.elapsed() < MOVES_ON) {
+            self.opened_for = self.element;
+        }
         if self.keeps_closed(notice, playing) {
             return;
         }
@@ -323,6 +339,11 @@ impl TextField {
             self.at_desk = !by_hand;
             if key && !by_hand {
                 self.forget_chosen();
+                // Apple TV: the next field's keyboard would cover what is typed.
+                if self.next_waits() {
+                    self.focused = None;
+                    self.refused = Some(self.element);
+                }
             }
         }
     }
@@ -496,6 +517,8 @@ impl TextField {
                 self.started = Some(props);
                 self.key_typed = false;
                 self.seen = false;
+                self.closed = None;
+                self.typed = None;
                 self.opened_for = self.element;
                 if crate::ios_bridge::known_foldable() {
                     let tries = self.opened.map_or(0, |(_, tries)| tries);
@@ -546,9 +569,11 @@ impl TextField {
             } else {
                 // Its Done may have arrived already.
                 let (clearing, chosen) = (self.clearing.take(), self.chosen.take());
+                let out = std::mem::take(&mut self.out);
                 self.put_away();
                 self.chosen = chosen;
-                self.clearing = clearing.map(|clearing| clearing.closed(Instant::now()));
+                self.closed = Some(Instant::now());
+                (self.clearing, self.out) = (clearing, out);
             }
         }
     }
@@ -601,7 +626,8 @@ impl TextField {
         self.closing = None;
         self.opened = None;
         self.next = false;
-        self.clearing = None;
+        self.drop_clearing();
+        self.closed = None;
         self.forget_chosen();
         self.away = true;
     }
@@ -622,8 +648,32 @@ impl TextField {
     /// and only text no key typed already.
     pub fn text<'a>(&mut self, text: &'a str) -> Option<&'a str> {
         let echo = std::mem::take(&mut self.key_typed);
-        (self.started.is_some() && !echo && !text.is_empty() && !text.chars().any(char::is_control))
-            .then_some(text)
+        let goes = self.started.is_some()
+            && !echo
+            && !text.is_empty()
+            && !text.chars().any(char::is_control);
+        if goes {
+            self.typed = Some(Instant::now());
+            // What is typed is in this field now, so Delete and Done are for it too.
+            self.opened_for = self.element;
+        }
+        goes.then_some(text)
+    }
+
+    /// Whether `key` of tvOS's keyboard goes to the PC: only in the field that keyboard was for.
+    /// Done also just after the keyboard closed.
+    pub fn takes_key(&mut self, key: u16, now: Instant) -> bool {
+        let here =
+            self.started.is_some() && self.focused.is_some() && self.element == self.opened_for;
+        if key != clearing::ENTER {
+            if here {
+                self.typed = Some(now);
+            }
+            return here;
+        }
+        self.typed = None;
+        let closed = self.closed.take();
+        here || closed.is_some_and(|at| now.duration_since(at) < DONE_ARRIVES)
     }
 }
 
@@ -1101,6 +1151,79 @@ mod tests {
         field.left(true);
         field.left(false);
         assert!(!field.is_focused() && !field.next);
+    }
+
+    /// The keyboard is up in field 5.
+    fn up() -> (TextField, impl Fn(NoticeKind, u32) -> TextInputNotice) {
+        let in_element = |kind, element| TextInputNotice {
+            element,
+            ..notice(kind, InputType::Text)
+        };
+        let mut field = TextField::default();
+        field.notice(&in_element(NoticeKind::Raise, 5), false);
+        (field.started, field.opened_for) = (field.focused, 5);
+        field.left(true);
+        (field, in_element)
+    }
+
+    #[test]
+    fn delete_and_done_stay_in_the_field_the_keyboard_was_for() {
+        const BACKSPACE: u16 = 0x08;
+        const ENTER: u16 = 0x0D;
+        let now = Instant::now();
+        let (mut field, _) = up();
+        assert!(field.takes_key(BACKSPACE, now) && field.takes_key(ENTER, now));
+        for (kind, element) in [(NoticeKind::Lower, 5), (NoticeKind::Update, 7)] {
+            for key in [BACKSPACE, ENTER] {
+                let (mut field, in_element) = up();
+                field.notice(&in_element(kind, element), false);
+                assert!(!field.takes_key(key, now), "{kind:?} {key:#x}, still up");
+                let (mut field, in_element) = up();
+                field.left(false);
+                field.notice(&in_element(kind, element), false);
+                assert!(!field.takes_key(key, now), "{kind:?} {key:#x}, closed");
+            }
+        }
+        // tvOS closes the keyboard before its Done arrives.
+        let (mut field, in_element) = up();
+        field.left(false);
+        field.notice(&in_element(NoticeKind::Update, 5), false);
+        assert!(!field.takes_key(BACKSPACE, Instant::now()));
+        assert!(field.takes_key(ENTER, Instant::now()));
+        assert!(!field.takes_key(ENTER, Instant::now()), "once");
+        let (mut field, _) = up();
+        field.left(false);
+        assert!(!field.takes_key(ENTER, Instant::now() + DONE_ARRIVES));
+    }
+
+    /// A code with a box for each digit: the page moves the focus while the keyboard stays up.
+    #[test]
+    fn delete_and_done_follow_what_is_typed() {
+        const ENTER: u16 = 0x0D;
+        let (mut field, in_element) = up();
+        assert!(field.text("1").is_some());
+        field.notice(&in_element(NoticeKind::Update, 6), false);
+        assert!(field.takes_key(0x08, Instant::now()), "moved by typing");
+        assert!(field.takes_key(ENTER, Instant::now()));
+        // Done moves on too: the next field is not the one it was for.
+        field.notice(&in_element(NoticeKind::Update, 7), false);
+        assert!(!field.takes_key(ENTER, Instant::now()));
+        assert!(field.text("2").is_some());
+        assert!(field.takes_key(ENTER, Instant::now()), "typed there");
+    }
+
+    #[test]
+    fn a_paired_keyboard_keeps_the_next_fields_keyboard_closed() {
+        for by_hand in [false, true] {
+            let (mut field, in_element) = up();
+            field.notice(&in_element(NoticeKind::Update, 7), false);
+            field.left(false);
+            assert!(field.leaves_first(Instant::now()) && field.next_waits());
+            field.used(by_hand, true);
+            assert_eq!(field.wanted(false, true).is_some(), by_hand);
+            field.notice(&in_element(NoticeKind::Update, 7), false);
+            assert_eq!(field.is_focused(), by_hand, "nor later");
+        }
     }
 
     #[test]

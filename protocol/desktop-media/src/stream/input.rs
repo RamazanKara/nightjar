@@ -1447,7 +1447,11 @@ impl Streaming {
                 // What tvOS's keyboard types also comes as this keyboard's keys.
                 let active = self.text_field.active();
                 match text_field::typed(k.scancode, k.down, k.raw, active) {
-                    text_field::Typed::Key(key) if self.captured && self.focused => {
+                    text_field::Typed::Key(key)
+                        if self.captured
+                            && self.focused
+                            && self.text_field.takes_key(key, Instant::now()) =>
+                    {
                         self.send_typed(text_field::Out::Key(key));
                         if k.scancode == SDL_SCANCODE_RETURN
                             && self.remote_keys.on()
@@ -1747,8 +1751,9 @@ impl Streaming {
     fn send_out(&mut self, out: text_field::Out) {
         match out {
             text_field::Out::Key(key) => {
-                self.send_pc_keys(&[(key, true, 0, 0), (key, false, 0, 0)]);
+                self.send_keys_now(&[(key, true, 0, 0), (key, false, 0, 0)]);
             }
+            text_field::Out::Keys(events) => self.send_keys_now(&events),
             text_field::Out::Text(text) => self.session.input(|q| {
                 if let Err(error) = q.send_text(&text) {
                     eprintln!("nightjar: text field: could not send text: {error}");
@@ -1759,7 +1764,7 @@ impl Streaming {
 
     /// Apple TV: the next portion of a password that is being cleared, once per pass.
     pub(super) fn clear_password_on(&mut self) {
-        if !self.text_field.is_clearing() {
+        if !self.text_field.is_sending() {
             return;
         }
         let waiting = self.session.input(|q| q.len());

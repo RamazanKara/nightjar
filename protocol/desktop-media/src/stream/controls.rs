@@ -853,6 +853,7 @@ impl Streaming {
         self.close_remote_pointer();
         // Its arrows go up with the other keys.
         self.remote_keys.forget();
+        self.text_field.forget_keys();
         self.release_shortcut();
         self.lone_modifier = None;
         if cfg!(target_os = "tvos") && std::mem::take(&mut self.physical_left_in_mouse_down) {
@@ -950,6 +951,16 @@ impl Streaming {
                 self.keys_down.remove(&vk);
             }
         }
+        // Not ahead of a password that is still being cleared, and its Done.
+        if self.text_field.is_sending() {
+            self.text_field
+                .behind_clearing(super::text_field::Out::Keys(events.to_vec()));
+        } else {
+            self.send_keys_now(events);
+        }
+    }
+
+    pub(super) fn send_keys_now(&self, events: &[(u16, bool, u8, u8)]) {
         self.session.input(|q| {
             for &(vk, down, modifiers, flags) in events {
                 let _ = q.send_keyboard(0x8000 | vk, down, modifiers, flags);

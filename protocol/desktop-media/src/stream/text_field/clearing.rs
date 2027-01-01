@@ -2,17 +2,17 @@
 //!
 //! Backspace and Delete both, as the PC's cursor may be anywhere in it. They go in portions, one
 //! for each pass of the main loop, so they never fill the input queue. What is typed meanwhile
-//! waits behind them. The rest is dropped as soon as another field has the focus.
+//! waits behind them, the remote's keys too. The rest is dropped as soon as another field has the
+//! focus.
 
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rubylight_protocol::text_input::{InputType, NoticeKind, TextInputNotice};
 
-use super::{TextField, secure};
+use super::{DONE_ARRIVES, TextField, secure};
 
 const BACKSPACE: u16 = 0x08;
-const ENTER: u16 = 0x0D;
+pub(super) const ENTER: u16 = 0x0D;
 const DELETE: u16 = 0x2E;
 
 /// The presses of each of the two keys.
@@ -20,9 +20,6 @@ const EACH: usize = 64;
 /// The most packets of one portion, two for a key. With as many still waiting in the queue, the next
 /// portion waits too.
 const PORTION: usize = 32;
-/// How long after the keyboard closed its Done may still arrive. Back sends none.
-const DONE_ARRIVES: Duration = Duration::from_millis(500);
-
 /// What goes to the PC.
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
@@ -30,22 +27,25 @@ pub enum Out {
     /// A Windows key, down and up.
     Key(u16),
     Text(String),
+    /// Keys of something else than tvOS's keyboard, as [`super::super::Streaming::send_pc_keys`]
+    /// takes them.
+    Keys(Vec<(u16, bool, u8, u8)>),
 }
 
-/// A password that is being cleared, and what was typed since.
+impl Out {
+    fn packets(&self) -> usize {
+        match self {
+            Self::Key(_) => 2,
+            Self::Text(_) => 1,
+            Self::Keys(events) => events.len(),
+        }
+    }
+}
+
+/// A password that is being cleared. Its keys and what was typed since are in [`TextField::out`].
 pub(super) struct Clearing {
-    out: VecDeque<Out>,
     /// The player pressed Done: the rest goes out though the keyboard is closed.
     done: bool,
-    /// When the keyboard closed.
-    closed: Option<Instant>,
-}
-
-impl Clearing {
-    pub(super) fn closed(mut self, now: Instant) -> Self {
-        self.closed = Some(now);
-        self
-    }
 }
 
 impl TextField {
@@ -60,33 +60,43 @@ impl TextField {
     pub fn clear_password(&mut self) {
         if self.in_password() && self.clearing.is_none() {
             let keys = [BACKSPACE, DELETE].map(|key| std::iter::repeat_n(Out::Key(key), EACH));
-            self.clearing = Some(Clearing {
-                out: keys.into_iter().flatten().collect(),
-                done: false,
-                closed: None,
-            });
+            self.out.extend(keys.into_iter().flatten());
+            self.clearing = Some(Clearing { done: false });
         }
     }
 
-    /// Puts what was typed behind a password that is still being cleared. Gives it back when it can
-    /// go out at once.
+    /// Puts `out` behind what still waits. Gives it back when it can go out at once.
     pub fn behind_clearing(&mut self, out: Out) -> Option<Out> {
-        let Some(clearing) = &mut self.clearing else {
+        if !self.is_sending() {
             return Some(out);
-        };
-        clearing.done |= out == Out::Key(ENTER);
-        clearing.out.push_back(out);
+        }
+        if let Some(clearing) = &mut self.clearing {
+            clearing.done |= out == Out::Key(ENTER);
+        }
+        self.out.push_back(out);
         None
     }
 
-    pub fn is_clearing(&self) -> bool {
-        self.clearing.is_some()
+    /// Whether something waits for its portion.
+    pub fn is_sending(&self) -> bool {
+        self.clearing.is_some() || !self.out.is_empty()
     }
 
-    /// Drops the rest unless the host still speaks of the same password field.
+    /// The password is not cleared any further, and what was typed for it is dropped. The other keys
+    /// were not for the field: they still go.
+    pub(super) fn drop_clearing(&mut self) {
+        self.clearing = None;
+        self.out.retain(|out| matches!(out, Out::Keys(_)));
+    }
+
+    /// All keys were let go of: a press that still waits would be held for good.
+    pub fn forget_keys(&mut self) {
+        self.out.retain(|out| !matches!(out, Out::Keys(_)));
+    }
+
+    /// Drops the rest, and a Done to come, unless the host still speaks of the same field.
     pub(super) fn clearing_follows(&mut self, notice: &TextInputNotice) {
-        let same = notice.input_type == InputType::Password
-            && notice.element == self.opened_for
+        let same = notice.element == self.opened_for
             && match notice.kind {
                 NoticeKind::Lower => false,
                 NoticeKind::Update => true,
@@ -94,32 +104,45 @@ impl TextField {
                 NoticeKind::Raise => notice.element != 0,
             };
         if !same {
-            self.clearing = None;
+            self.closed = None;
+        }
+        if !same || notice.input_type != InputType::Password {
+            self.drop_clearing();
         }
     }
 
     /// The next portion, with `waiting` packets in the input queue. `takes`: the PC gets the input
     /// now; otherwise the rest is dropped.
     pub fn portion(&mut self, waiting: usize, takes: bool, now: Instant) -> Vec<Out> {
-        let up = self.in_password();
-        let mut portion = Vec::new();
-        let Some(clearing) = &mut self.clearing else {
-            return portion;
-        };
-        let goes = up || clearing.done;
-        let may_come = clearing
-            .closed
-            .is_some_and(|at| now.duration_since(at) < DONE_ARRIVES);
-        if !takes || !(goes || may_come) {
+        if !takes {
             self.clearing = None;
-            return portion;
+            self.out.clear();
         }
-        if goes && waiting < PORTION {
-            let count = clearing.out.len().min(PORTION / 2);
-            portion.extend(clearing.out.drain(..count));
-            if clearing.out.is_empty() {
-                self.clearing = None;
+        if let Some(clearing) = &self.clearing
+            && !self.in_password()
+            && !clearing.done
+        {
+            let done_may_come = self
+                .closed
+                .is_some_and(|at| now.duration_since(at) < DONE_ARRIVES);
+            if done_may_come {
+                return Vec::new();
             }
+            self.drop_clearing();
+        }
+        let mut portion = Vec::new();
+        if waiting < PORTION {
+            let mut packets = 0;
+            while let Some(out) = self.out.front() {
+                packets += out.packets();
+                if packets > PORTION && !portion.is_empty() {
+                    break;
+                }
+                portion.extend(self.out.pop_front());
+            }
+        }
+        if self.out.is_empty() {
+            self.clearing = None;
         }
         portion
     }
@@ -144,14 +167,14 @@ mod tests {
         (field.started, field.opened_for) = (field.focused, 5);
         field.left(true);
         field.clear_password();
-        assert!(field.is_clearing());
+        assert!(field.is_sending());
         field
     }
 
     /// All that still goes out, in portions.
     fn rest(field: &mut TextField) -> Vec<Out> {
         let mut all = Vec::new();
-        while field.is_clearing() {
+        while field.is_sending() {
             let portion = field.portion(0, true, Instant::now());
             assert!(!portion.is_empty() && portion.len() <= 16);
             all.extend(portion);
@@ -204,25 +227,52 @@ mod tests {
         ] {
             let mut field = clearing();
             field.notice(&other, false);
-            assert!(!field.is_clearing(), "{other:?}");
+            assert!(!field.is_sending(), "{other:?}");
             // Also after Done.
             let mut field = clearing();
             field.behind_clearing(Out::Key(ENTER));
             field.left(false);
             field.notice_from_host(&other, false, true);
-            assert!(!field.is_clearing(), "{other:?} after Done");
+            assert!(!field.is_sending(), "{other:?} after Done");
         }
         let mut field = clearing();
         assert!(field.portion(0, false, Instant::now()).is_empty());
-        assert!(!field.is_clearing(), "the menu is open");
+        assert!(!field.is_sending(), "the menu is open");
         let mut field = clearing();
         field.put_away();
-        assert!(!field.is_clearing(), "the stream ends");
+        assert!(!field.is_sending(), "the stream ends");
         let mut field = clearing();
         field.left(false);
         let later = Instant::now() + DONE_ARRIVES;
         assert!(field.portion(0, true, later).is_empty());
-        assert!(!field.is_clearing(), "left with Back");
+        assert!(!field.is_sending(), "left with Back");
+    }
+
+    #[test]
+    fn the_remotes_keys_wait_for_the_password_and_outlive_it() {
+        const DOWN: u16 = 0x28;
+        let keys = || Out::Keys(vec![(DOWN, true, 0, 0), (DOWN, false, 0, 0)]);
+        let done = || {
+            let mut field = clearing();
+            field.behind_clearing(Out::Text("new".into()));
+            field.left(false);
+            field.behind_clearing(Out::Key(ENTER));
+            field.portion(0, true, Instant::now());
+            assert_eq!(field.behind_clearing(keys()), None, "not ahead of Done");
+            field
+        };
+        let all = rest(&mut done());
+        assert_eq!(all[all.len() - 2..], [Out::Key(ENTER), keys()]);
+        // The focus moves on: nothing of the password, but the key still goes.
+        let mut field = done();
+        field.notice(&password(NoticeKind::Update, 7), false);
+        assert_eq!(field.behind_clearing(keys()), None, "in order");
+        assert_eq!(rest(&mut field), [keys(), keys()]);
+        assert_eq!(field.behind_clearing(keys()), Some(keys()));
+        // All keys were let go of, as the menu opens.
+        let mut field = done();
+        field.forget_keys();
+        assert!(!rest(&mut field).contains(&keys()));
     }
 
     #[test]
@@ -230,11 +280,11 @@ mod tests {
         let mut field = clearing();
         field.notice(&password(NoticeKind::Update, 7), false);
         field.clear_password();
-        assert!(!field.is_clearing(), "the keyboard is the last field's");
+        assert!(!field.is_sending(), "the keyboard is the last field's");
         let mut field = TextField::default();
         field.notice(&notice(NoticeKind::Raise, InputType::Text), false);
         field.started = field.focused;
         field.clear_password();
-        assert!(!field.is_clearing(), "no password");
+        assert!(!field.is_sending(), "no password");
     }
 }
