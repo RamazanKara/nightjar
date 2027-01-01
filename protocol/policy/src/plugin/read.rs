@@ -327,7 +327,7 @@ fn the_five_files_and_the_tv_override() {
         assert!(bundled(id).unwrap().card(Form::Desktop, "en").available);
     }
     let showcase = bundled("showcase").unwrap();
-    assert_eq!(showcase.version, 3);
+    assert_eq!(showcase.version, 4);
     assert_eq!(showcase.parts(Form::Tv).home.bar, Bar::Hidden);
     assert_eq!(showcase.parts(Form::Tv).game.bar, Bar::Hidden);
     assert_eq!(showcase.parts(Form::Tv).home.stage, Stage::Center);

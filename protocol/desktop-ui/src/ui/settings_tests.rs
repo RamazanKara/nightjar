@@ -2986,7 +2986,7 @@ fn the_search_on_a_tv_finds_no_setting_the_tv_ignores() {
     let dead = [
         ("mcp", "mcp_allow_requests"),
         ("fractional", "fractional_vsync"),
-        ("work shortcut", "work_shortcut_mode"),
+        ("second desktop shortcut", "work_shortcut_mode"),
         ("radial wheel", "gamepad_radial_wheel"),
         ("control center size", "control_center_scale"),
         ("interface sounds", "ui_sounds"),
