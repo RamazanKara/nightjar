@@ -2,12 +2,13 @@
 //! TLS, sockets, or crypto dependencies.
 
 mod apps;
-mod capabilities;
+pub(crate) mod capabilities;
 mod capabilities_json;
 mod coop;
 mod device_approval;
 mod files_types;
 mod folders_types;
+mod host_status;
 mod launch_types;
 mod library_json;
 mod luminance;
@@ -15,15 +16,14 @@ mod native_types;
 mod network_path_types;
 mod pc_power;
 mod remote_check_types;
-pub mod serverinfo;
 mod session_guests;
 pub mod transfers;
-pub mod xml;
 
-pub use apps::{
-    App, AppControl, AppRole, LEGACY_ORDERING, app_control, parse_app_list,
-    parse_app_list_with_uuid,
+pub use crate::gamestream::{
+    LEGACY_ORDERING, parse_app_list, parse_app_list_with_uuid, serverinfo, xml,
 };
+pub use apps::{App, AppControl, AppRole, app_control};
+pub(crate) use capabilities::video_packet_offer;
 pub use capabilities::{
     Availability, Evidence, Family, Feature, HostCapabilities, PERMISSION_CLIPBOARD_READ,
     PERMISSION_CLIPBOARD_SET, PERMISSION_CONTROLLER, PERMISSION_INPUT, PERMISSION_LAUNCH,
@@ -44,6 +44,7 @@ pub use folders_types::{
     SharedFolder, check_id, check_path, child_path, collision_name, file_name, has_part_suffix,
     parent_path,
 };
+pub use host_status::{GameStreamHost, HostPlatform, HostProtocol, HostStatus};
 pub use launch_types::HostDisplay;
 pub use luminance::DisplayLuminance;
 pub use native_types::{
@@ -60,7 +61,7 @@ pub use pc_power::{
 pub use remote_check_types::{
     ConnectionTestStats, REMOTE_CHECK_PROBES, RemoteCheck, RemoteOutcome, verification_problem,
 };
-pub use serverinfo::{HostPlatform, ServerInfo, parse_version_quad};
+pub use serverinfo::{ServerInfo, parse_version_quad};
 pub use session_guests::{
     EXPIRED, FEATURE_GUEST_INVITES, FEATURE_SESSION_GUESTS, GAME_OVER, GUEST_CONTROLLER,
     GUEST_KEYBOARD_MOUSE, GUEST_PERMISSIONS, GUEST_VIEW, GUESTS_POLL_MS, GuestAction, GuestNotice,

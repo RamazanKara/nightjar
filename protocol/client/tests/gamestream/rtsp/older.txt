@@ -1,0 +1,120 @@
+encrypted 1
+OPTIONS rtspenc://127.0.0.1:48010 RTSP/1.0\r
+CSeq: 1\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+\r
+
+encrypted 2
+DESCRIBE rtspenc://127.0.0.1:48010 RTSP/1.0\r
+CSeq: 2\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Accept: application/sdp\r
+If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r
+\r
+
+encrypted 3
+SETUP streamid=audio/0/0 RTSP/1.0\r
+CSeq: 3\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Transport: unicast;X-GS-ClientPort=50000-50001\r
+If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r
+\r
+
+encrypted 4
+SETUP streamid=video/0/0 RTSP/1.0\r
+CSeq: 4\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Session: DEADBEEFCAFE\r
+Transport: unicast;X-GS-ClientPort=50000-50001\r
+If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r
+\r
+
+encrypted 5
+SETUP streamid=control/13/0 RTSP/1.0\r
+CSeq: 5\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Session: DEADBEEFCAFE\r
+Transport: unicast;X-GS-ClientPort=50000-50001\r
+If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r
+\r
+
+encrypted 6
+SETUP streamid=mic/0/0 RTSP/1.0\r
+CSeq: 6\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Session: DEADBEEFCAFE\r
+Transport: unicast;X-GS-ClientPort=50000-50001\r
+If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r
+\r
+
+encrypted 7
+ANNOUNCE streamid=control/13/0 RTSP/1.0\r
+CSeq: 7\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Session: DEADBEEFCAFE\r
+Content-type: application/sdp\r
+Content-length: 1498\r
+\r
+v=0\r
+o=android 0 14 IN IPv4 127.0.0.1\r
+s=NVIDIA Streaming Client\r
+a=x-ml-general.featureFlags:3 \r
+a=x-ss-general.encryptionEnabled:15 \r
+a=x-ss-video[0].chromaSamplingType:0 \r
+a=x-nv-video[0].clientViewportWd:1920 \r
+a=x-nv-video[0].clientViewportHt:1080 \r
+a=x-nv-video[0].maxFPS:60 \r
+a=x-nv-video[0].packetSize:1360 \r
+a=x-nv-video[0].rateControlMode:4 \r
+a=x-nv-video[0].timeoutLengthMs:7000 \r
+a=x-nv-video[0].framesWithInvalidRefThreshold:0 \r
+a=x-nv-video[0].initialBitrateKbps:16000 \r
+a=x-nv-video[0].initialPeakBitrateKbps:16000 \r
+a=x-nv-vqos[0].bw.minimumBitrateKbps:16000 \r
+a=x-nv-vqos[0].bw.maximumBitrateKbps:16000 \r
+a=x-ml-video.configuredBitrateKbps:20000 \r
+a=x-nv-vqos[0].fec.enable:1 \r
+a=x-nv-vqos[0].videoQualityScoreUpdateTime:5000 \r
+a=x-nv-vqos[0].qosTrafficType:5 \r
+a=x-nv-aqos.qosTrafficType:4 \r
+a=x-nv-general.featureFlags:167 \r
+a=x-nv-general.useReliableUdp:13 \r
+a=x-nv-vqos[0].fec.minRequiredFecPackets:2 \r
+a=x-nv-vqos[0].bllFec.enable:0 \r
+a=x-nv-vqos[0].drc.enable:0 \r
+a=x-nv-general.enableRecoveryMode:0 \r
+a=x-nv-video[0].videoEncoderSlicesPerFrame:1 \r
+a=x-nv-clientSupportHevc:1 \r
+a=x-nv-vqos[0].bitStreamFormat:1 \r
+a=x-nv-video[0].dynamicRangeMode:0 \r
+a=x-nv-video[0].maxNumReferenceFrames:1 \r
+a=x-nv-video[0].clientRefreshRateX100:5994 \r
+a=x-nv-audio.surround.numChannels:2 \r
+a=x-nv-audio.surround.channelMask:3 \r
+a=x-nv-audio.surround.enable:0 \r
+a=x-nv-audio.surround.AudioQuality:0 \r
+a=x-nv-aqos.packetDuration:5 \r
+a=x-nv-video[0].encoderCscMode:2 \r
+t=0 0\r
+m=video 47998  \r
+
+encrypted 8
+PLAY / RTSP/1.0\r
+CSeq: 8\r
+X-GS-ClientVersion: 14\r
+Host: 127.0.0.1\r
+Session: DEADBEEFCAFE\r
+\r
+
+session DEADBEEFCAFE video 47998 audio 48000 control 47999 mic 48002 on
+codec 256 encryption 15 cipher 0 gf16 false
+control messages [5530, 5536]
+connect 305419896 audio ping Some([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]) video ping Some([48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102])
+packet 1360 audio ms 5 capture timing false

@@ -65,12 +65,14 @@ fn statistics_own_clock_probes_reports_and_frame_samples_only_while_visible() {
         1_000_400,
     );
 
-    let mut frame = Frame::default();
-    frame.number = 1;
-    frame.rtp_timestamp = 9_000; // 100_000 us on host clock -> 1_100_000 us client clock
-    frame.capture_start_host_us = 60_100_000; // different epoch, ignored under ClockSync
-    frame.receive_time_us = 1_104_000;
-    frame.enqueue_time_us = 1_108_600;
+    let frame = Frame {
+        number: 1,
+        rtp_timestamp: 9_000, // 100_000 us on host clock -> 1_100_000 us client clock
+        capture_start_host_us: 60_100_000, // different epoch, ignored under ClockSync
+        receive_time_us: 1_104_000,
+        enqueue_time_us: 1_108_600,
+        ..Frame::default()
+    };
     shared.record_frame(&frame, 1_108_900, 1_109_000);
 
     {

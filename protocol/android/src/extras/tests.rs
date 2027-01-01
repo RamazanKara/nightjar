@@ -1,3 +1,5 @@
+//! Android cursor wire compatibility and control tests.
+use nightjar_core::control::{events::CursorWire, messages::MessageWire};
 use super::*;
 
 #[test]

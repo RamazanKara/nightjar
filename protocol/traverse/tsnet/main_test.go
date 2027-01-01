@@ -379,7 +379,7 @@ func TestPairedInternetPlay(t *testing.T) {
 	exe := os.Getenv("TSNET_TRAVERSE_TEST")
 	test := "paired"
 	if pairing := os.Getenv("TSNET_PAIRING_TEST"); pairing != "" {
-		exe, test = pairing, "http::pairing::tests::direct_tailnet_pairing"
+		exe, test = pairing, "gamestream::pairing::tests::direct_tailnet_pairing"
 	}
 	if exe == "" {
 		t.Skip("set TSNET_TRAVERSE_TEST to the isolated Rust test executable")

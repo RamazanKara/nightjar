@@ -39,7 +39,7 @@ constexpr int64_t kMs = 1'000'000;
 constexpr int64_t kPeriod60 = 16'666'667;
 constexpr int64_t kRefresh120 = 8'333'333;
 
-// As the contract in Rust (client/protocol/client/src/frame_gen.rs), whose own tests hold it
+// As the contract in Rust (client/protocol/engine/src/frame_gen.rs), whose own tests hold it
 float phase(int64_t sinceNs, int64_t periodNs) {
     if (periodNs <= 0) return 0.0f;
     const float p = static_cast<float>(sinceNs) / static_cast<float>(periodNs);

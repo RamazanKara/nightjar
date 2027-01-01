@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
 // Foundation Sunshine's /api/abr shapes (src/nvhttp/abr_api.cpp), as Moonlight V+ sends them;
-// the same as protocol/client/src/http/foundation.rs on desktop.
+// the same as protocol/engine/src/http/foundation.rs on desktop.
 public class FoundationAbrTest {
     @Test
     public void requestsAreVPlusBodies() throws Exception {
