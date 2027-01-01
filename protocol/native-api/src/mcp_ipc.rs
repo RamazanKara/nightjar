@@ -10,6 +10,8 @@
 
 pub mod assist;
 pub mod guard;
+#[cfg(feature = "assistant-setup")]
+pub mod setup;
 
 use std::fmt;
 

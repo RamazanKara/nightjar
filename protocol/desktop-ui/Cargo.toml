@@ -18,7 +18,7 @@ test-support = ["nightjar-desktop-config/test-support", "image/bmp", "image/png"
 [dependencies]
 nightjar-desktop-config = { path = "../desktop-config" }
 nightjar-policy = { path = "../policy" }
-rubylight-native-api = { path = "../native-api" }
+rubylight-native-api = { path = "../native-api", features = ["assistant-setup"] }
 rubylight-protocol = { path = "../core" }
 egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
 image = { version = "0.25", default-features = false, features = ["webp"] }

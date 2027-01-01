@@ -10,10 +10,13 @@ repository = "https://github.com/RamazanKara/Rubylight"
 description = "Wire types of the Rubylight native API v1 (host and Nightjar)"
 
 [features]
+assistant-setup = ["dep:base64", "dep:serde_json"]
 # Only test harnesses that simulate an already approved session use this.
 test-control-fixtures = []
 
 [dependencies]
+base64 = { version = "0.23", optional = true }
+serde_json = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
