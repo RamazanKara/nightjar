@@ -52,7 +52,6 @@ public final class WorkSurfaceHost extends StreamView {
     @Nullable private Listener listener;
     @Nullable private Runnable userInteractionListener;
     @Nullable private Surface currentSurface;
-    private boolean surfaceAvailable;
     private long surfaceId;
     private long surfaceIncarnation;
     private int surfaceWidth;
@@ -105,7 +104,6 @@ public final class WorkSurfaceHost extends StreamView {
                 Surface surface = holder.getSurface();
                 if (surface == null) return;
                 currentSurface = surface;
-                surfaceAvailable = true;
                 if (listener != null) listener.onSurfaceAvailable(surface);
             }
 
@@ -118,7 +116,6 @@ public final class WorkSurfaceHost extends StreamView {
             @Override
             public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
                 currentSurface = null;
-                surfaceAvailable = false;
                 if (listener != null) listener.onSurfaceDestroyed();
                 setBlanked(true);
             }
@@ -184,7 +181,7 @@ public final class WorkSurfaceHost extends StreamView {
     /** Registers the decoder surface lifecycle listener. */
     public void setListener(@Nullable Listener listener) {
         this.listener = listener;
-        if (listener != null && surfaceAvailable && currentSurface != null) {
+        if (listener != null && currentSurface != null) {
             listener.onSurfaceAvailable(currentSurface);
         }
     }
@@ -237,7 +234,6 @@ public final class WorkSurfaceHost extends StreamView {
         zoom = new DesktopGestures(getContext(), this, () -> {
             if (inputRouter != null) inputRouter.cancelTouch();
         }, () -> { });
-        zoom.setEnabled(true);
         setInputCallbacks(new InputCallbacks() {
             @Override public boolean handleKeyDown(KeyEvent event) { return false; }
             @Override public boolean handleKeyUp(KeyEvent event) { return false; }
@@ -300,11 +296,6 @@ public final class WorkSurfaceHost extends StreamView {
 
     public long surfaceIncarnation() {
         return surfaceIncarnation;
-    }
-
-    @Nullable
-    public Surface currentSurface() {
-        return surfaceAvailable ? currentSurface : null;
     }
 
     /**
@@ -441,7 +432,6 @@ public final class WorkSurfaceHost extends StreamView {
             localGesture = false;
             fingers.reset();
         } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (!localGesture && inputRouter != null) inputRouter.cancelTouch();
             localGesture = true;
             getParent().requestDisallowInterceptTouchEvent(true);
             if (event.getPointerCount() == 3 && !fingers.isStarted()) {
@@ -459,7 +449,7 @@ public final class WorkSurfaceHost extends StreamView {
             }
         }
         zoom.holdPicture(fingers.isPossible(event.getEventTime(), slop));
-        return zoom.onTouch(event, false) || localGesture;
+        return zoom.onPanAndPinch(event) || localGesture;
     }
 
     @Override

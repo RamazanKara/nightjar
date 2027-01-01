@@ -75,9 +75,14 @@ final class WorkScreen extends ScrollView {
             // Home consumes insets at the root. Follow its dispatch just as Game does.
             AdaptiveLayout.attach(activity, activity.findViewById(android.R.id.content))
                     .setInsetsObserver(window -> {
-                        safe = window.getInsets(WindowInsetsCompat.Type.displayCutout()
-                                | WindowInsetsCompat.Type.ime() | WindowInsetsCompat.Type.systemBars());
-                        if (full()) stage.requestLayout();
+                        int types = WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime();
+                        // A swipe overlays immersive video. Only a smaller window keeps the bars.
+                        if (activity.isInMultiWindowMode() && !AdaptiveLayout.windowCoversDisplay(activity)) {
+                            types |= WindowInsetsCompat.Type.systemBars();
+                        }
+                        Insets next = window.getInsets(types);
+                        if (full() && !safe.equals(next)) stage.requestLayout();
+                        safe = next;
                     });
         }
     }
@@ -273,10 +278,7 @@ final class WorkScreen extends ScrollView {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) leave();
             return true;
         }
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
-                || code == KeyEvent.KEYCODE_VOLUME_MUTE
-                || android.os.Build.VERSION.SDK_INT >= 31 && KeyEvent.isMediaSessionKey(code)) return false;
-        return surface.dispatchKeyEvent(event);
+        return surface.dispatchKeyEvent(event) || KeyEvent.isGamepadButton(code);
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {

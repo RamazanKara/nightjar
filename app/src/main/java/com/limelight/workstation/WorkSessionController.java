@@ -425,6 +425,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
             new WorkSurfaceHost.Listener() {
                 @Override
                 public void onSurfaceAvailable(@NonNull android.view.Surface surface) {
+                    presented = null;
                     videoDecoder.setSurface(0L, surface);
                 }
 
@@ -658,6 +659,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 @Override
                 public void onSurfaceAvailable(@NonNull WorkHostState.Display display,
                                                @NonNull android.view.Surface surface) {
+                    presented = null;
                     WorkSessionController.this.videoDecoder.setSurface(display.id, surface);
                 }
 
@@ -872,11 +874,9 @@ public final class WorkSessionController implements WorkHostState.Listener {
         surfaceHost.setInputRouter(inputRouter);
         surfaceHost.setUserInteractionListener(this::onUserSurfaceInteraction);
         surfaceHost.setBlanked(true);
+        // Even a steady frame must uncover this new host. setListener also reports any live surface.
+        presented = null;
         surfaceHost.setListener(primarySurfaceListener);
-        android.view.Surface live = surfaceHost.currentSurface();
-        if (live != null && live.isValid()) {
-            videoDecoder.setSurface(0L, live);
-        }
     }
 
     private static final class PresentationSwitch {
@@ -937,8 +937,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         if (released || !state.matchesAttachment(change.identity)) return;
         // A kind 5 reply is valid only when we requested kind 5. A fallback from kind 6
         // still fails closed, even if the registration changed before the UI ran.
-        if (!bridge.isVideoLive() || workspace != change.workspace
-                || bridge.isVideoWorkspace() != change.workspace) {
+        if (!bridge.isVideoLive() || workspace != change.workspace) {
             state.failPresentationTransition(change.identity,
                     str("ws_err_full_desktop_refused", "Couldn’t switch views. Try again."));
             return;
@@ -3256,7 +3255,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
         }
 
         // 1. Video negotiation (RWBN kind 5/6) — serialized, sets flag only on success.
-        if (attached && pendingSwitch != null) {
+        if (attached && !inputReleased && pendingSwitch != null) {
             if (pendingSwitch.request == 0 && !tryPresentationVideo(pendingSwitch)) {
                 failPendingPresentationOnInterruption();
             }

@@ -42,6 +42,7 @@ import com.limelight.nativeapi.KnownCapabilities;
 import com.limelight.nativeapi.NativeApiFixtures;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.ui.ActionSheet;
+import com.limelight.ui.DesktopGestures;
 import com.limelight.ui.ScreenShots;
 import com.limelight.nativeapi.HostEndpoint;
 import com.limelight.nativeapi.NativeApiClient;
@@ -365,28 +366,85 @@ public class WorkDestinationTest extends HomeShellCase {
         return view;
     }
 
+    private static void showSystemBars(HomeShellTest.Home screen) {
+        View content = screen.findViewById(android.R.id.content);
+        WindowInsetsCompat shown = new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 52, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 96))
+                .setVisible(WindowInsetsCompat.Type.systemBars(), true).build();
+        ViewCompat.dispatchApplyWindowInsets(content, shown);
+        content.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        content.layout(0, 0, 1920, 1080);
+    }
+
     @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
     public void visibleBarsKeepTheWholeDesktopInsideTheWindow() throws Exception {
         try (var controller = home()) {
             HomeShellTest.Home screen = controller.get();
             WorkDestinationView view = attachedPage(screen);
+            shadowOf(screen).setInMultiWindowMode(true);
             assertTrue(view.viewport.expandButton().performClick());
-            // Complete the asynchronous hide request first. A window manager keeping both
-            // bars visible then supplies these insets for the very next layout pass.
             ScreenShots.fit(screen, 1920, 1080);
             assertTrue(view.viewport.full());
-            View content = screen.findViewById(android.R.id.content);
-            WindowInsetsCompat shown = new WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 52, 0, 0))
-                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 96))
-                    .setVisible(WindowInsetsCompat.Type.systemBars(), true).build();
-            ViewCompat.dispatchApplyWindowInsets(content, shown);
-            content.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
-            content.layout(0, 0, 1920, 1080);
+            // The window occupies half of a wider display.
+            Object config = ReflectionHelpers.getField(screen.getResources().getConfiguration(), "windowConfiguration");
+            ReflectionHelpers.callInstanceMethod(config, "setMaxBounds", from(Rect.class, new Rect(0, 0, 3840, 1080)));
+            showSystemBars(screen);
             View picture = (View) view.primarySurfaceHost().getParent();
             assertEquals(52, picture.getTop());
             assertEquals(1080 - 96, picture.getBottom());
+        }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-xhdpi")
+    public void transientBarsLeaveTheZoomedDesktopInPlace() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            assertTrue(view.viewport.expandButton().performClick());
+            ScreenShots.fit(screen, 1920, 1080);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            DesktopGestures zoom = ReflectionHelpers.getField(host, "zoom");
+            zoom.viewport().zoom(2, 650, 310);
+            zoom.syncBounds();
+            float offset = host.surfaceView().getTranslationY();
+            showSystemBars(screen);
+            assertEquals(1080, host.getHeight());
+            assertEquals(offset, host.surfaceView().getTranslationY(), .01f);
+        }
+    }
+
+    @Test public void fullScreenShouldersStayOnTheDesktop() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            view.primarySurfaceHost().setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
+            assertTrue(view.viewport.expandButton().performClick());
+            for (int code : new int[]{KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2}) {
+                press(screen, code);
+                assertTrue(KeyEvent.keyCodeToString(code), destinationsOf(screen).workFullScreen());
+            }
+        }
+    }
+
+    @Test public void fullScreenDeliversUnhandledKeysOnlyOnce() throws Exception {
+        try (var controller = home()) {
+            HomeShellTest.Home screen = controller.get();
+            WorkDestinationView view = attachedPage(screen);
+            WorkSurfaceHost host = view.primarySurfaceHost();
+            host.setInputRouter(new WorkInputRouter(new WorkTestBridge(), null));
+            assertTrue(view.viewport.expandButton().performClick());
+            int[] delivered = {0};
+            host.setOnKeyListener((v, code, event) -> {
+                delivered[0]++;
+                return false;
+            });
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN)));
+            assertEquals(1, delivered[0]);
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)));
+            assertFalse(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)));
         }
     }
 

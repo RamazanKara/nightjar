@@ -1,3 +1,4 @@
+/** Home, its pages and their shared input handling. */
 package com.limelight.console;
 
 import android.app.Activity;
@@ -612,7 +613,8 @@ public class ConsoleHomeActivity extends LibraryActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (destinations != null && destinations.workFullScreen()) {
-            return destinations.workView().viewport.key(event) || super.dispatchKeyEvent(event);
+            // Work already dispatches to the focused surface. Leave unhandled keys to Android.
+            return destinations.workView().viewport.key(event);
         }
         rateInput();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {

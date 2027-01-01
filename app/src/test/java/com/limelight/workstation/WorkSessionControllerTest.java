@@ -1666,6 +1666,23 @@ public class WorkSessionControllerTest {
         controller.release();
     }
 
+    @Test public void releasingInputKeepsAQueuedDesktopSwitchFromNegotiating() {
+        StandardVideo standard = new StandardVideo();
+        WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);
+        startInApps(controller, standard);
+        standard.negotiationInFlight = true;
+        switchToDesktop(controller);
+        assertTrue(controller.state().isPresentationTransitionPending());
+        controller.releaseLocalInput();
+        standard.negotiationInFlight = false;
+        controller.pollLive();
+        assertTrue(standard.videoBegins.isEmpty());
+        controller.takeInput();
+        controller.pollLive();
+        assertEquals(List.of(false), standard.videoBegins);
+        controller.release();
+    }
+
     @Test public void desktopWaitsForAnUnrelatedBindThenRequestsItsOwnVideoOnce() {
         StandardVideo standard = new StandardVideo();
         WorkSessionController controller = controllerEchoingSwitchRequestIds(standard);

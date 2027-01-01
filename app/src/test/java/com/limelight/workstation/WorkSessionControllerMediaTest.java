@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.app.Application;
 import android.graphics.SurfaceTexture;
 import android.view.InputDevice;
@@ -35,6 +36,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -349,6 +351,8 @@ public class WorkSessionControllerMediaTest {
     }
 
     private static final class RecordingHost implements WorkSessionController.Host {
+        @Nullable Activity activity;
+        @Override public Activity context() { return activity; }
         @Nullable WorkWindowSwitcher switcher;
         final List<String> errors = new ArrayList<>();
 
@@ -388,10 +392,15 @@ public class WorkSessionControllerMediaTest {
     }
 
     private Fixture createController(@NonNull java.util.concurrent.Executor mainExecutor) {
+        return createController(mainExecutor, null);
+    }
+
+    private Fixture createController(@NonNull java.util.concurrent.Executor mainExecutor, @Nullable Activity activity) {
         ComputerDetails host = NativeApiFixtures.nativeHost("pc", "PC", true);
         HostEndpoint endpoint = HostEndpoint.of(host, "unique", NativeApiFixtures.crypto());
         NativeApiClient client = new NativeApiClient(transport, endpoint);
         Fixture fixture = new Fixture();
+        fixture.host.activity = activity;
         AtomicReference<WorkSessionController> ref = new AtomicReference<>();
         fixture.decoder = new WorkVideoDecoder(videoFactory, () -> {
             WorkSessionController current = ref.get();
@@ -531,6 +540,48 @@ public class WorkSessionControllerMediaTest {
         while (!main.isEmpty()) main.removeFirst().run();
         assertTrue(fixture.controller.isConnected());
         return fixture;
+    }
+
+    @Test public void anUnchangedFrameUnblanksAReplacementPrimaryHost() {
+        try (var screen = Robolectric.buildActivity(WorkSurfaceHostTest.TestScreen.class).setup()) {
+            Fixture fixture = createController();
+            attach(fixture);
+            fixture.controller.bindPrimarySurfaceHost(new WorkSurfaceHost(screen.get()));
+            fixture.decoder.setSurface(7, surface());
+            fixture.decoder.decode(frame(true, 1, "idr"));
+            WorkSurfaceHost replacement = new WorkSurfaceHost(screen.get());
+            fixture.controller.bindPrimarySurfaceHost(replacement);
+            assertTrue(replacement.isBlanked());
+            fixture.decoder.decode(frame(false, 2, "next"));
+            assertFalse(replacement.isBlanked());
+            assertEquals(7, replacement.surfaceId());
+            fixture.controller.release();
+        }
+    }
+
+    @Test public void anUnchangedFrameUnblanksANewExternalPresentation() {
+        try (var screen = Robolectric.buildActivity(WorkSurfaceHostTest.TestScreen.class).setup()) {
+            Activity activity = screen.get();
+            Fixture fixture = createController(Runnable::run, activity);
+            attach(fixture);
+            Surface output = surface();
+            fixture.decoder.setSurface(7, output);
+            fixture.decoder.decode(frame(true, 1, "idr"));
+            // Map the live decoder output to a freshly blanked presentation without changing the codec.
+            WorkPresentation manager = fixture.controller.presentation();
+            WorkHostState.Display display = new WorkHostState.Display(7, 0, 0, 1280, 720, 100, "landscape", false);
+            var external = new WorkPresentation.WorkDisplayPresentation(activity,
+                    activity.getWindowManager().getDefaultDisplay(), display, 2);
+            java.util.Map<Integer, WorkPresentation.WorkDisplayPresentation> displays =
+                    ReflectionHelpers.getField(manager, "presentations");
+            displays.put(2, external);
+            WorkPresentation.SurfaceListener listener = ReflectionHelpers.getField(manager, "surfaceListener");
+            listener.onSurfaceAvailable(display, output);
+            assertTrue(external.isBlanked());
+            fixture.decoder.decode(frame(false, 2, "next"));
+            assertFalse(external.isBlanked());
+            fixture.controller.release();
+        }
     }
 
     @Test public void stableFramesKeepConfirmingWithoutPostingUiWork() {

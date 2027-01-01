@@ -655,7 +655,7 @@ public final class HomeDestinations {
             return false;
         }
         return ShellFocus.downFromTopRow(event, header, workView().firstFocusable(), area)
-                || workView().detailsButton().hasFocus()
-                && ShellFocus.downFromTopRow(event, workView().detailsButton(), workView().belowMenu());
+                || workView().menuInHeader() && workView().detailsButton().hasFocus()
+                && ShellFocus.downFromTopRow(event, workView().detailsButton(), workView().firstContentControl());
     }
 }

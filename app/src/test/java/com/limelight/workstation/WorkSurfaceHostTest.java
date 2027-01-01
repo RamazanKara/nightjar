@@ -283,6 +283,23 @@ public class WorkSurfaceHostTest {
         }
     }
 
+    @Test public void pinchingBackCannotShrinkTheDesktopAndSnapsNearFit() {
+        try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
+            for (float span : new float[]{180, 408}) {
+                WorkSurfaceHost host = zoomed(controller.get(), new WorkInputRouter(new WorkTestBridge(), null));
+                float a = 500 - span / 2, b = 500 + span / 2;
+                fingers(host, MotionEvent.ACTION_DOWN, 100);
+                fingers(host, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 100, 900);
+                fingers(host, MotionEvent.ACTION_MOVE, a, b);
+                assertEquals(Math.max(1f, 2 * span / 800), host.surfaceView().getScaleX(), .001f);
+                fingers(host, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), a, b);
+                fingers(host, MotionEvent.ACTION_UP, a);
+                assertEquals(1, host.surfaceView().getScaleX(), .001f);
+                assertEquals(0, host.surfaceView().getTranslationX(), .001f);
+            }
+        }
+    }
+
     @Test public void identicalVideoFramesDoNotReapplyTheTransform() {
         try (var controller = Robolectric.buildActivity(TestScreen.class).setup().visible()) {
             WorkInputRouter router = new WorkInputRouter(new WorkTestBridge(), null);
