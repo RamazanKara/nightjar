@@ -19,14 +19,15 @@ final class PluginPlace {
 
     /** The one row of covers under a stage at the foot of its artwork, in pixels. */
     static final class Strip {
-        /** A cover's side, how high all rows are with the air under them, and the line of the switch over them: 0 beside Play. */
-        final int cover, height, line;
+        /** A cover's width and height, how high all rows are with the air under them, and the line of the switch over them: 0 beside Play. */
+        final int cover, high, height, line;
         final int lines;
         /** What is known of the game stands beside Play, else under its name. */
         final boolean facts;
 
         private Strip(JSONObject strip, PageMetrics m) throws JSONException {
             cover = (int) Math.floor(strip.getDouble("cover") * unit(m) + .02);
+            high = (int) Math.floor(strip.getDouble("high") * unit(m) + .02);
             height = px(m, strip.getDouble("height"));
             line = px(m, strip.getDouble("line"));
             lines = strip.getInt("lines");

@@ -1,6 +1,7 @@
 package com.limelight.ui;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.text.TextPaint;
 import android.util.AttributeSet;
 import android.util.TypedValue;
@@ -9,6 +10,7 @@ import android.view.Gravity;
 import androidx.core.widget.TextViewCompat;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
 
 /**
@@ -22,6 +24,8 @@ public final class ShellItem extends MaterialButton {
     private static final int STACKED_ICON_DP = 23;
     /** Over the pill and under the word. */
     private static final int STACKED_ROOM_DP = 6;
+    /** What is left of the other destinations' ink on artwork. */
+    private static final float CALM = .68f;
     private boolean stacked;
     private float wordSize;
 
@@ -55,6 +59,14 @@ public final class ShellItem extends MaterialButton {
         setPadding(0, Math.round((PILL_HEIGHT_DP - STACKED_ICON_DP) / 2f * density), 0, 0);
         setMaxLines(1);
         setIncludeFontPadding(false);
+        PluginContext look = PluginContext.of(getContext());
+        if (look == null || !look.artPage) return;
+        // Without the pill a line under the word marks the page, and the others stand back further.
+        int quiet = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {android.R.attr.state_focused}, {}},
+                new int[] {MaterialColors.getColor(this, R.attr.glassOnSelected), MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface),
+                        MaterialColors.compositeARGBWithAlpha(quiet, Math.round(255 * CALM))}));
+        setIconTint(getTextColors());
     }
 
     /** The least height of a bar that holds a stacked item in this font size. */

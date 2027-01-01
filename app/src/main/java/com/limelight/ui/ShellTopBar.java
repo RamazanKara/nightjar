@@ -59,7 +59,10 @@ public final class ShellTopBar extends ViewGroup {
     /** What of a control without a field stands past its sign or its word: with it the sign ends where the page does. */
     static final int PICKER_PAD_DP = 12, ICON_PAD_DP = 13;
 
-    /** Takes the fields of the controls that stand right on artwork, and the sign behind the PC's name. */
+    /** There the arrow behind the PC's name is small and close to it. Its glyph has this much air at each side. */
+    private static final int ARROW_DP = 15, ARROW_GAP_DP = 4, ARROW_AIR_DP = 3;
+
+    /** Takes the fields of the controls that stand right on artwork. */
     static void bare(View... controls) {
         for (View control : controls) {
             if (!(control instanceof GlassSurface)) continue;
@@ -68,9 +71,26 @@ public final class ShellTopBar extends ViewGroup {
             ViewGroup line = (ViewGroup) ((ViewGroup) control).getChildAt(0);
             int pad = Math.round(PICKER_PAD_DP * control.getResources().getDisplayMetrics().density);
             line.setPaddingRelative(pad, 0, pad, 0);
-            line.getChildAt(line.getChildCount() - 1).setVisibility(GONE);
-            ((MarginLayoutParams) line.findViewById(R.id.home_pc_name).getLayoutParams()).setMarginEnd(0);
+            ViewGroup.LayoutParams arrow = line.getChildAt(line.getChildCount() - 1).getLayoutParams();
+            arrow.width = arrow.height = Math.round(ARROW_DP * control.getResources().getDisplayMetrics().density);
+            markChoice(control, false);
         }
+    }
+
+    /** On artwork the PC's name has an arrow only where it opens a choice. Elsewhere its field says that it can be pressed. */
+    public static void markChoice(View picker, boolean choice) {
+        PluginContext look = PluginContext.of(picker.getContext());
+        if (look == null || !look.artPage) return;
+        ViewGroup line = (ViewGroup) ((ViewGroup) picker).getChildAt(0);
+        View arrow = line.getChildAt(line.getChildCount() - 1);
+        float density = picker.getResources().getDisplayMetrics().density;
+        arrow.setVisibility(choice ? VISIBLE : GONE);
+        line.setPaddingRelative(line.getPaddingStart(), 0, Math.round((PICKER_PAD_DP - (choice ? ARROW_AIR_DP : 0)) * density), 0);
+        View name = line.findViewById(R.id.home_pc_name);
+        MarginLayoutParams place = (MarginLayoutParams) name.getLayoutParams();
+        place.setMarginEnd(choice ? Math.round(ARROW_GAP_DP * density) : 0);
+        // Set anew: only so does the margin count in the next layout already.
+        name.setLayoutParams(place);
     }
 
     /** The page's side margin; a window wider than the page centres it. */

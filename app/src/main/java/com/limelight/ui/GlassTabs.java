@@ -201,7 +201,7 @@ public class GlassTabs extends LinearLayout {
             }
         }
         super.dispatchDraw(canvas);
-        if (bare && current instanceof ShellItem && !stacked(current)) {
+        if (bare && current instanceof ShellItem) {
             int saved = canvas.save();
             canvas.translate(current.getLeft(), current.getTop());
             ChosenLine.draw(canvas, (ShellItem) current);

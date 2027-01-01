@@ -328,12 +328,12 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
 
     /** The places of that row, and how many covers are in sight at once. */
     void setStrip(PluginPlace.Strip strip, int fits) {
-        boolean anew = this.strip == null || this.strip.cover != strip.cover || this.strip.lines != strip.lines
+        boolean anew = this.strip == null || this.strip.cover != strip.cover || this.strip.high != strip.high || this.strip.lines != strip.lines
                 || this.strip.line != strip.line || this.strip.height != strip.height;
         this.strip = strip;
         this.fits = fits;
         env.cardWidthPx = strip.cover + 2 * env.context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-        env.coverHeightPx = strip.cover;
+        env.coverHeightPx = strip.high;
         env.widerCards = 0;
         if (anew) notifyDataSetChanged();
         bindStageStrip();
@@ -963,7 +963,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             itemView.setPadding(0, television ? metrics.px(PluginStage.OVER_COVERS_DP) : 0, 0, 0);
             if (at == null) return;
             int gap = 2 * itemView.getResources().getDimensionPixelSize(R.dimen.cover_inset);
-            int high = at.lines > 1 ? at.lines * (at.cover + gap) : ViewGroup.LayoutParams.WRAP_CONTENT;
+            int high = at.lines > 1 ? at.lines * (at.high + gap) : ViewGroup.LayoutParams.WRAP_CONTENT;
             if (cards.getLayoutParams().height == high) return;
             cards.getLayoutParams().height = high;
             cards.requestLayout();

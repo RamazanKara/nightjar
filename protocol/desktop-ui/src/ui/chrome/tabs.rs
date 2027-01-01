@@ -13,6 +13,8 @@ impl Launcher {
         const PILL: Vec2 = vec2(58.0, 32.0);
         const ICON: f32 = 23.0;
         const SIDE: f32 = 8.0;
+        /// What is left of the other destinations' ink where the page's own has a line and no pill.
+        const CALM: f32 = 0.68;
         let ctx = page.ctx();
         let screen = ctx.content_rect();
         let bar = screen.with_min_y(screen.bottom() - frame::foot(ctx));
@@ -65,7 +67,12 @@ impl Launcher {
                     let on = place == Some(*place_here);
                     let cell = cell(n);
                     let pill = pill(cell);
-                    let ink = if on { *ON_SURFACE } else { *ON_SURFACE_VARIANT };
+                    // Without the pill the line under the word marks the page, and the others stand back further.
+                    let ink = match on {
+                        true => *ON_SURFACE,
+                        false if bare => ON_SURFACE_VARIANT.gamma_multiply(CALM),
+                        false => *ON_SURFACE_VARIANT,
+                    };
                     let word = tab_word(
                         ui,
                         tr(place_here.name()),
@@ -83,6 +90,9 @@ impl Launcher {
                                 pill.bottom() + 3.0 + (t::TYPE_TAB_LINE - word.size().y) / 2.0,
                             );
                             ui.painter().galley(at, word.clone(), ink);
+                            if on && bare {
+                                underline(ui, at, word.size(), ink);
+                            }
                         });
                     // Around what it shows, so the ring stays clear of the window's edge.
                     let shown = Rect::from_center_size(

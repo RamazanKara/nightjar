@@ -499,12 +499,14 @@ pub(super) struct Caption {
 }
 
 impl Caption {
-    /// A square cover without words: the page names the game the player is at, and a game without art says its name itself.
+    /// A cover without words, square where the look's covers are not tall: the page names the game the player is at, and a game without art says its name itself.
     pub(super) const NONE: Caption = Caption { lines: 0 };
 
     /// The height of a cover `width` wide that has these words.
     pub(super) fn cover(self, width: f32) -> f32 {
-        if self.lines == 0 {
+        use nightjar_policy::plugin::Covers;
+        let tall = crate::theme::plugin::active().is_some_and(|p| p.covers == Covers::Poster);
+        if self.lines == 0 && !tall {
             width
         } else {
             cover_height(width)

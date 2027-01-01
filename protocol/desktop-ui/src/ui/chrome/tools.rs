@@ -11,6 +11,10 @@ const DOT: f32 = 8.0;
 const CHEVRON: f32 = 17.0;
 /// The picker's sides where it has no field.
 pub(super) const BARE_PAD: f32 = 12.0;
+/// There the chevron is small and close to the name. Its glyph has this much air at each side.
+const BARE_CHEVRON: f32 = 15.0;
+const BARE_CHEVRON_GAP: f32 = 4.0;
+const BARE_CHEVRON_AIR: f32 = 3.0;
 /// How much closer to its edge a chevron stands than words.
 const CHEVRON_INSET: f32 = 4.0;
 /// A PC's name is cut here however much room there is.
@@ -132,12 +136,23 @@ impl Launcher {
             .or_else(|| view.hosts.list.iter().find(|h| self.in_library(h)))
     }
 
+    /// Whether the picker opens a choice of PCs. With one it opens that PC's options.
+    fn has_choice(&self, view: &View<'_>) -> bool {
+        let pcs = view.hosts.list.iter().filter(|h| self.in_library(h));
+        pcs.take(2).count() > 1
+    }
+
     /// The picker's width with the whole of its PC's name.
     pub(super) fn picker_width(&self, ui: &Ui, view: &View<'_>) -> f32 {
         let name = self.capsule_host(view).map_or("", |h| h.display_name());
         let name = measure(ui, name, semibold(text::CONTROL)).min(NAME_MOST);
         if crate::theme::plugin::art_page() {
-            return 2.0 * BARE_PAD + DOT + PICKER_GAP + name + 1.0;
+            let choice = if self.has_choice(view) {
+                BARE_CHEVRON_GAP + BARE_CHEVRON - BARE_CHEVRON_AIR
+            } else {
+                0.0
+            };
+            return 2.0 * BARE_PAD + DOT + PICKER_GAP + name + 1.0 + choice;
         }
         2.0 * PICKER_PAD - CHEVRON_INSET + DOT + CHEVRON + 2.0 * PICKER_GAP + name
     }
@@ -162,6 +177,7 @@ impl Launcher {
         });
         let mut out = Vec::new();
         let bare = crate::theme::plugin::art_page();
+        let many = self.has_choice(view);
         if !bare {
             glass::control(&mut out, &ctx, shown, r);
         }
@@ -174,21 +190,28 @@ impl Launcher {
         };
         let dot = pos2(shown.left() + pad + DOT / 2.0, shown.center().y);
         pc_dot(&mut out, dot, host);
+        // On artwork it is small, and there only where there is something to choose. Its glyph ends where the page does.
+        let (side, near, overhang) = if bare {
+            (BARE_CHEVRON, BARE_CHEVRON_GAP, BARE_CHEVRON_AIR)
+        } else {
+            (CHEVRON, PICKER_GAP, CHEVRON_INSET)
+        };
         let chevron = Rect::from_min_size(
             pos2(
-                shown.right() - pad + CHEVRON_INSET - CHEVRON,
-                shown.center().y - CHEVRON / 2.0,
+                shown.right() - pad + overhang - side,
+                shown.center().y - side / 2.0,
             ),
-            Vec2::splat(CHEVRON),
+            Vec2::splat(side),
         );
-        if !bare {
+        let arrow = !bare || many;
+        if arrow {
             out.extend(icons::shapes(Icon::Down, chevron, *ON_SURFACE));
         }
         let left = dot.x + DOT / 2.0 + PICKER_GAP;
-        let room = if bare {
-            shown.right() - pad - left
+        let room = if arrow {
+            chevron.left() - near - left
         } else {
-            chevron.left() - PICKER_GAP - left
+            shown.right() - pad - left
         };
         let mut whole = false;
         if room >= 24.0 {
@@ -218,13 +241,6 @@ impl Launcher {
         let id = host.id;
         self.focus_chrome(&response, "top-pc");
         if response.clicked() {
-            let many = view
-                .hosts
-                .list
-                .iter()
-                .filter(|h| self.in_library(h))
-                .nth(1)
-                .is_some();
             let dialog = if many {
                 Dialog::PcSheet { current: id }
             } else {
