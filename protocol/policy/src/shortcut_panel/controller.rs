@@ -8,6 +8,7 @@ pub enum Target {
     Button(usize),
     Layout(usize),
     Layouts,
+    Edit,
     Handle,
     Close,
     Move,
@@ -34,11 +35,15 @@ pub struct Controller {
     pub popup: Option<[f32; 2]>,
     pub group: Option<usize>,
     pub page: usize,
+    pub pinned_y: f32,
+    pub edit: Option<Option<usize>>,
     pub revision: u64,
     pub touch: TouchMode,
     base: TouchMode,
     normal: TouchMode,
     captured: Vec<(u64, Target)>,
+    grip: Option<(u64, [f32; 2], bool)>,
+    waiting: Vec<(u64, usize, u64)>,
     gesture: Tap,
     pen_down: bool,
     near_until: u64,
@@ -62,6 +67,10 @@ impl Controller {
             popup: None,
             group: None,
             page: 0,
+            pinned_y: 0.5,
+            edit: None,
+            grip: None,
+            waiting: vec![],
             revision: 1,
             touch: base,
             base,
@@ -99,6 +108,8 @@ impl Controller {
 
     fn clear(&mut self) {
         self.engine.reset();
+        self.grip = None;
+        self.waiting.clear();
         self.close_when_done = false;
         self.gesture = Tap::default();
         self.page = 0;
@@ -113,6 +124,7 @@ impl Controller {
 
     pub fn cancel(&mut self) {
         self.clear();
+        self.edit = None;
         self.captured.clear();
         self.popup = None;
         self.pen_down = false;
@@ -125,6 +137,19 @@ impl Controller {
             self.panel.selected = index;
             self.apply_touch();
         }
+    }
+
+    pub fn edited(&mut self, panel: Panel) {
+        self.cancel();
+        self.panel = panel;
+        self.folded = false;
+        self.apply_touch();
+    }
+
+    fn edit(&mut self, button: Option<usize>) {
+        self.clear();
+        self.popup = None;
+        self.edit = Some(button);
     }
 
     fn open(&mut self, point: [f32; 2]) {
@@ -210,8 +235,48 @@ impl Controller {
             return captured.is_some() || self.touch == TouchMode::Off;
         }
         if let Some(i) = captured {
+            if let Some((finger, start, dragged)) = self.grip
+                && finger == id
+            {
+                let moved = dragged || (start[0] - pos[0]).hypot(start[1] - pos[1]) > 7.;
+                if moved {
+                    self.grip = Some((id, start, true));
+                    if self.popup.is_some() {
+                        self.popup = Some([pos[0] / size[0], pos[1] / size[1]]);
+                    } else {
+                        self.panel.placement = if pos[0] > size[0] / 2. {
+                            Placement::Right
+                        } else {
+                            Placement::Left
+                        };
+                        self.pinned_y = (pos[1] / size[1]).clamp(0., 1.);
+                    }
+                    self.revision = self.revision.wrapping_add(1);
+                } else if phase == Contact::Up && self.popup.is_none() {
+                    self.panel.placement = if self.panel.placement == Placement::Right {
+                        Placement::Left
+                    } else {
+                        Placement::Right
+                    };
+                }
+                if phase == Contact::Up {
+                    self.grip = None;
+                }
+            }
             if phase == Contact::Up {
                 let (_, target) = self.captured.swap_remove(i);
+                let mut deferred = false;
+                if let Some(i) = self.waiting.iter().position(|(fid, _, _)| *fid == id) {
+                    let (_, index, start) = self.waiting.swap_remove(i);
+                    if now.saturating_sub(start) >= 650 {
+                        self.edit(Some(index));
+                        return true;
+                    }
+                    if let Some(b) = self.panel.active().and_then(|l| l.buttons.get(index)) {
+                        self.engine.down(id, b, now);
+                        deferred = true;
+                    }
+                }
                 self.engine.up(id);
                 self.revision = self.revision.wrapping_add(1);
                 if matches!(target, Button(_)) {
@@ -229,7 +294,7 @@ impl Controller {
                     if close
                         || self.group.is_none() && self.popup.is_some() && !self.panel.stay_open
                     {
-                        if self.engine.playing_macro() {
+                        if deferred || self.engine.playing_macro() {
                             self.close_when_done = true;
                         } else {
                             self.dismiss();
@@ -258,11 +323,18 @@ impl Controller {
                         self.clear();
                         self.group = Some(index);
                     } else {
-                        self.engine.down(id, b, now);
+                        // Hold and repeat start immediately, including while drawing.
+                        // A sustained tap or toggle opens Edit without sending a command.
+                        if matches!(b.press, Press::Tap | Press::Toggle) {
+                            self.waiting.push((id, index, now));
+                        } else {
+                            self.engine.down(id, b, now);
+                        }
                         self.captured.last_mut().unwrap().1 = hit;
                     }
                 }
                 Layout(index) => self.select(index),
+                Edit => self.edit(None),
                 Layouts => {
                     self.clear();
                     self.layouts = true;
@@ -271,13 +343,7 @@ impl Controller {
                     self.clear();
                     self.folded = false;
                 }
-                Move => {
-                    self.panel.placement = if self.panel.placement == Placement::Right {
-                        Placement::Left
-                    } else {
-                        Placement::Right
-                    }
-                }
+                Move => self.grip = Some((id, pos, false)),
                 PencilOnly => self.toggle_touch(),
                 Next => {
                     self.engine.reset();
@@ -319,6 +385,13 @@ impl Controller {
     }
 
     pub fn tick(&mut self, now: u64, size: [f32; 2]) {
+        if let Some(&(_, index, _)) = self
+            .waiting
+            .iter()
+            .find(|(_, _, start)| now.saturating_sub(*start) >= 650)
+        {
+            self.edit(Some(index));
+        }
         if self.panel.enabled()
             && self.panel.gesture == Gesture::LongPress
             && let Some(at) = self.gesture.long_press(now, self.touch == TouchMode::Off)

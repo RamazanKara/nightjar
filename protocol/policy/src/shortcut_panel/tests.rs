@@ -389,7 +389,7 @@ fn hit_grid_respects_notch_home_indicator_and_hover_at_all_corners() {
                         && r.y + r.h <= height - bottom + 0.001,
                     "{r:?} outside {safe:?}"
                 );
-                assert!(r.w >= 48. && r.h >= 48.);
+                assert!(r.w >= 44. && r.h >= 44.);
                 assert_eq!(grid.hit([r.x + r.w / 2., r.y + r.h / 2.]), t);
             }
             assert_eq!(grid.hit([0., 0.]), Target::Outside);

@@ -315,7 +315,7 @@ impl Layout {
                 .collect(),
             gamepad: vec![],
         };
-        vec![
+        let mut layouts = vec![
             make(
                 "Photoshop",
                 Some(TouchMode::Off),
@@ -341,6 +341,12 @@ impl Layout {
                     ("Escape", "ESC", Tap),
                 ],
             ),
-        ]
+        ];
+        for (button, icon) in layouts[0].buttons.iter_mut().zip([
+            "undo", "redo", "minus", "plus", "brush", "eraser", "hand", "dropper", "line",
+        ]) {
+            button.icon = icon.into();
+        }
+        layouts
     }
 }

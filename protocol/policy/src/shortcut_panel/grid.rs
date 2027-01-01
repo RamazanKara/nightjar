@@ -8,6 +8,9 @@ pub struct Grid {
     pub bounds: Rect,
     pub targets: Vec<(Rect, Target)>,
     viewport: Option<([f32; 2], Rect, u64)>,
+    pub drawing: bool,
+    pub compact: bool,
+    pub brush_size: Option<Rect>,
 }
 
 impl Grid {
@@ -38,112 +41,185 @@ impl Grid {
         self.viewport = Some((screen, safe, state.revision));
         self.targets.clear();
         self.bounds = Rect::default();
-        if !state.visible() || safe.w < 160. || safe.h < 160. {
+        self.brush_size = None;
+        self.drawing = false;
+        if !state.visible() || safe.w < 158. || safe.h < 160. {
             return;
         }
         let Some(layout) = state.panel.active() else {
             return;
         };
-        let right = state.panel.placement == Placement::Right;
         let popup = state.popup.is_some();
         let short = safe.h < 520.;
-        let margin = if short { 6. } else { 10. };
-        let gap = if short { 4. } else { 6. };
+        let margin = if short { 4. } else { 14. };
         let side = |w| {
-            if right {
+            if state.panel.placement == Placement::Right {
                 safe.x + safe.w - margin - w
             } else {
                 safe.x + margin
             }
         };
+        let pinned = |h: f32| {
+            (safe.y + safe.h * state.pinned_y - h / 2.)
+                .clamp(safe.y, (safe.y + safe.h - h).max(safe.y))
+        };
         if state.folded && !popup {
             self.bounds = Rect {
                 x: side(48.),
-                y: safe.y + (safe.h - 60.) * 0.5,
+                y: pinned(64.),
                 w: 48.,
-                h: 60.,
+                h: 64.,
             };
             self.targets.push((self.bounds, Target::Handle));
             return;
         }
-        let max_width = (safe.w - 2. * margin).max(144.);
-        let width = (if state.layouts || popup {
-            284_f32
-        } else if short {
-            244.
+        self.compact = short || popup || safe.w < 520.;
+        let compact = self.compact;
+        let width = (if popup && !short {
+            288_f32
+        } else if compact {
+            262.
         } else {
             212.
         })
-        .min(max_width);
-        let inner = width - 2. * gap;
-        let columns = if state.layouts {
-            1
-        } else if (short || popup) && inner >= 3. * 48. + 2. * gap {
-            3
-        } else {
-            2
-        };
-        let cell = (inner - (columns - 1) as f32 * gap) / columns as f32;
+        .min(safe.w - 2. * margin);
+        let gap = if short { 4. } else { 6. };
+        let pad = if short { 6. } else { 8. };
+        let inner = width - 2. * pad;
         let group = state
             .group
             .and_then(|i| layout.buttons.get(i))
             .map_or("", |b| b.id.as_str());
-        let mut items: Vec<_> = if state.layouts {
-            (0..state.panel.layouts.len()).map(Target::Layout).collect()
-        } else {
-            layout
-                .positions(group)
-                .into_iter()
-                .map(Target::Button)
-                .collect()
-        };
-        let row_height = if short { 48. } else { 60. };
-        let room = safe.h - 2. * margin - 96. - gap;
-        let mut pages = vec![Vec::new()];
-        let mut col = 0;
-        let mut y = 0.;
-        let mut row_h = 48_f32;
-        for target in items.drain(..) {
-            let (span, h) = match target {
-                Target::Button(i) => {
+        let positions = layout.positions(group);
+        let mut y = if short { 44. } else { 48. };
+        let footer = if short { 48. } else { 58. };
+        let room = safe.h - 2. * margin - y - footer;
+        self.drawing = !state.layouts
+            && positions.len() == 9
+            && inner >= 200. - 4.
+            && room
+                >= if short {
+                    212.
+                } else if compact {
+                    258.
+                } else {
+                    368.
+                }
+            && positions
+                .iter()
+                .zip([
+                    "undo", "redo", "minus", "plus", "brush", "eraser", "hand", "dropper", "line",
+                ])
+                .all(|(&i, icon)| {
                     let b = &layout.buttons[i];
-                    let span = if b.width >= 0.15 { 2 } else { 1 };
-                    let h = (row_height * b.height / 0.055).clamp(48., room.clamp(48., 96.));
-                    (span.min(columns), h)
-                }
-                _ => (1, 48.),
+                    b.icon == icon && b.width == 0.10 && b.height == 0.055
+                });
+        let mut pages = 1;
+        if self.drawing {
+            let combos: &[&[usize]] = if compact {
+                &[&[0, 1, 6], &[2, 3], &[4, 5, 7], &[8]]
+            } else {
+                &[&[0, 1], &[2, 3], &[4, 5], &[6, 7], &[8]]
             };
-            if col + span > columns {
-                col = 0;
-                y += row_h + gap;
-                row_h = 48.;
+            let heights: &[f32] = if short {
+                &[56., 44., 56., 44.]
+            } else if compact {
+                &[68., 48., 68., 48.]
+            } else {
+                &[66., 54., 78., 78., 55.]
+            };
+            for (&row, &h) in combos.iter().zip(heights) {
+                let w = (inner - (row.len() - 1) as f32 * gap) / row.len() as f32;
+                if row[0] == 2 {
+                    self.brush_size = Some(Rect {
+                        x: pad,
+                        y,
+                        w: inner,
+                        h,
+                    });
+                }
+                for (col, &i) in row.iter().enumerate() {
+                    let (x, w) = if row[0] == 2 {
+                        (if col == 0 { pad } else { pad + inner - 50. }, 50.)
+                    } else {
+                        (pad + col as f32 * (w + gap), w)
+                    };
+                    self.targets
+                        .push((Rect { x, y, w, h }, Target::Button(positions[i])));
+                }
+                y += h + gap;
             }
-            if y + h > room && y > 0. {
-                if col != 0 {
-                    // A tall neighbour starts a fresh page rather than overlap the footer.
+        } else {
+            let items = if state.layouts {
+                std::iter::once(Target::Edit)
+                    .chain((0..state.panel.layouts.len()).map(Target::Layout))
+                    .collect::<Vec<_>>()
+            } else {
+                positions.into_iter().map(Target::Button).collect()
+            };
+            let cols = if state.layouts {
+                1
+            } else if compact && inner >= 3. * 48. + 2. * gap {
+                3
+            } else {
+                2
+            };
+            let cell = (inner - (cols - 1) as f32 * gap) / cols as f32;
+            let mut rows = vec![Vec::new()];
+            let start = y;
+            let mut col = 0;
+            let mut row_h = 48_f32;
+            for target in items {
+                let (span, h) = if let Target::Button(i) = target {
+                    let b = &layout.buttons[i];
+                    let natural = if short {
+                        48.
+                    } else if b.icon.is_empty() {
+                        50.
+                    } else {
+                        74.
+                    };
+                    (
+                        (if b.width >= 0.15 { 2 } else { 1 }).min(cols),
+                        (natural * b.height / 0.055).clamp(48., room.clamp(48., 96.)),
+                    )
+                } else {
+                    (1, 48.)
+                };
+                if col + span > cols {
                     col = 0;
+                    y += row_h + gap;
+                    row_h = 48.;
                 }
-                pages.push(vec![]);
-                y = 0.;
-                row_h = 48.;
+                if y + h > start + room && y > start {
+                    rows.push(Vec::new());
+                    col = 0;
+                    y = start;
+                    row_h = 48.;
+                }
+                row_h = row_h.max(h);
+                let r = Rect {
+                    x: pad + col as f32 * (cell + gap),
+                    y,
+                    w: span as f32 * (cell + gap) - gap,
+                    h,
+                };
+                rows.last_mut().unwrap().push((r, target));
+                col += span;
             }
-            row_h = row_h.max(h);
-            let r = Rect {
-                x: gap + col as f32 * (cell + gap),
-                y: 48. + y,
-                w: span as f32 * (cell + gap) - gap,
-                h,
-            };
-            pages.last_mut().unwrap().push((r, target));
-            col += span;
+            pages = rows.len();
+            let page = &rows[state.page % pages];
+            y = page
+                .iter()
+                .map(|(r, _)| r.y + r.h + gap)
+                .fold(start, f32::max);
+            self.targets.extend_from_slice(page);
         }
-        let page = &pages[state.page % pages.len()];
-        let content = page.iter().map(|(r, _)| r.y + r.h).fold(48_f32, f32::max);
-        let height = content + gap + 48.;
-        let (x, y) = if let Some([nx, ny]) = state.popup {
-            let x = nx * screen[0] + 12.;
-            let x = if x + width <= safe.x + safe.w {
-                x
+        let height = y + footer;
+        let (x, top) = if let Some([nx, ny]) = state.popup {
+            let right = nx * screen[0] + 12.;
+            let x = if right + width <= safe.x + safe.w {
+                right
             } else {
                 nx * screen[0] - width - 12.
             };
@@ -153,42 +229,31 @@ impl Grid {
                     .clamp(safe.y, (safe.y + safe.h - height).max(safe.y)),
             )
         } else {
-            (side(width), safe.y + (safe.h - height) / 2.)
+            (side(width), pinned(height))
         };
         self.bounds = Rect {
             x,
-            y,
+            y: top,
             w: width,
             h: height,
         };
-        self.targets.extend(page.iter().map(|&(mut r, t)| {
+        let mut add = |x, y, w, h, target| self.targets.push((Rect { x, y, w, h }, target));
+        add(0., 0., 44., 44., Target::Move);
+        add(44., 0., width - 88., 44., Target::Layouts);
+        add(width - 44., 0., 44., 44., Target::Close);
+        let next = if pages > 1 { 48. } else { 0. };
+        if pages > 1 {
+            add(width - next, y, next, 48., Target::Next);
+        }
+        add(0., y, width - next, footer, Target::PencilOnly);
+        for r in self
+            .targets
+            .iter_mut()
+            .map(|(r, _)| r)
+            .chain(self.brush_size.iter_mut())
+        {
             r.x += x;
-            r.y += y;
-            (r, t)
-        }));
-        let mut bar = |offset, w, y, target| {
-            self.targets.push((
-                Rect {
-                    x: x + offset,
-                    y,
-                    w,
-                    h: 48.,
-                },
-                target,
-            ))
-        };
-        bar(0., width - 48., y, Target::Layouts);
-        bar(width - 48., 48., y, Target::Close);
-        let footer = y + height - 48.;
-        let mut available = width;
-        if pages.len() > 1 {
-            available -= 48.;
-            bar(available, 48., footer, Target::Next);
+            r.y += top;
         }
-        if !popup {
-            available -= 48.;
-            bar(available, 48., footer, Target::Move);
-        }
-        bar(0., available, footer, Target::PencilOnly);
     }
 }
