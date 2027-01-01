@@ -15,7 +15,7 @@ use rubylight_protocol::control::Reconfigure;
 use rubylight_protocol::roaming::{is_roaming, Datagram, Header, Kind, Payload};
 use rusty_enet::{PacketReceived, MTU_MAX};
 
-use crate::host::{caps, TestHost, CONNECT_DATA, KEY};
+use super::host::{caps, TestHost, CONNECT_DATA, KEY};
 
 /// A host socket that sets roaming datagrams aside, as the Rubylight host does, and hands
 /// the rest to ENet.

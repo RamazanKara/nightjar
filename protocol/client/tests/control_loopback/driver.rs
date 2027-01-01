@@ -12,7 +12,7 @@ use rubylight_protocol::control::{ClockSyncReply, Reconfigure};
 use rubylight_wire::input::{decode, Input};
 use rusty_enet::{PacketReceived, MTU_MAX};
 
-use crate::host::{caps, config, connect_to, Measured, TestHost, CONNECT_DATA, KEY};
+use super::host::{caps, config, connect_to, Measured, TestHost, CONNECT_DATA, KEY};
 
 #[test]
 fn messages_flow_both_ways_and_stop_disconnects_gracefully() {

@@ -5,6 +5,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+autotests = false
+
+[[test]]
+name = "contracts"
+path = "tests/contracts.rs"
+
+[[test]]
+name = "loopback"
+path = "tests/loopback.rs"
+
+[[test]]
+name = "session_loopback"
+path = "tests/session_loopback.rs"
 
 [dependencies]
 nightjar-engine = { path = "../engine" }
