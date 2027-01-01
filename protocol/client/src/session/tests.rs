@@ -325,6 +325,50 @@ impl AudioRenderer for TrackedAudio {
 }
 
 #[test]
+fn another_source_plays_audio_and_loss_in_order_directly_and_on_the_renderer_thread() {
+    use super::audio::{AudioPipeline, AudioShared, AudioStream};
+    use crate::audio::AudioOutput::{Lost, Packet};
+
+    struct Output(std::sync::mpsc::Sender<Option<Vec<u8>>>);
+    impl AudioRenderer for Output {
+        fn init(&mut self, _: &AudioSetup) -> Result<(), i32> {
+            Ok(())
+        }
+        fn play(&mut self, data: Option<&[u8]>) {
+            self.0.send(data.map(<[u8]>::to_vec)).unwrap();
+        }
+    }
+
+    for direct in [true, false] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let audio = Arc::new(AudioShared::default());
+        audio.set_timing(5, 5000, None);
+        let stream = AudioStream::start(
+            || {
+                Ok(
+                    |pipeline: &mut AudioPipeline, session: &Arc<Shared>, _: &AtomicBool| {
+                        pipeline.play(session, 5_000, Packet(b"one"));
+                        pipeline.play(session, 10_000, Lost);
+                        pipeline.play(session, 15_000, Packet(b"three"));
+                    },
+                )
+            },
+            Box::new(Output(tx)),
+            direct,
+            audio.clone(),
+            Arc::new(Shared::new(heard().0, false, false)),
+        )
+        .unwrap();
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next().as_deref(), Some(b"one".as_slice()));
+        assert_eq!(next(), None);
+        assert_eq!(next().as_deref(), Some(b"three".as_slice()));
+        drop(stream);
+        assert_eq!(audio.packets.load(Ordering::Relaxed), 3);
+    }
+}
+
+#[test]
 fn dropping_audio_stream_stops_and_cleans_up_renderer() {
     use crate::audio::{AudioConfig, AudioReceiver};
     for direct_submit in [false, true] {
