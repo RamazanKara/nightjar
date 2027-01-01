@@ -22,7 +22,7 @@ use super::{
     error_of, url_component,
 };
 
-/// Most clips one page of [`HostClient::dvr_clips`] asks for.
+/// Most clips one page of [`crate::http::Client::dvr_clips`] asks for.
 pub const MAX_CLIPS_PAGE: u32 = 200;
 
 /// Read timeout for saving a replay clip or starting/stopping a recording: exceeds the host's

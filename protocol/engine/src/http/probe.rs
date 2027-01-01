@@ -10,7 +10,7 @@ use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// How long [`HostClient::failure_reason`] waits: a stream's end waits for it.
+/// How long [`crate::http::Client::failure_reason`] waits: a stream's end waits for it.
 const REASON_WAIT: Duration = Duration::from_secs(3);
 
 /// What a download carries while it runs: the middle one of its slices' speeds, so neither its start
@@ -66,7 +66,7 @@ pub struct Bandwidth {
     pub path_mbps: Option<f64>,
 }
 
-/// Why [`HostClient::probe_path`] tells no speed: it ended before enough had come.
+/// Why [`crate::http::Client::probe_path`] tells no speed: it ended before enough had come.
 #[derive(Debug)]
 pub struct Untested {
     pub err: Error,
@@ -74,7 +74,7 @@ pub struct Untested {
     pub began: bool,
 }
 
-/// How long [`HostClient::probe_path`] takes at the most.
+/// How long [`crate::http::Client::probe_path`] takes at the most.
 const PATH_WAIT: Duration = Duration::from_secs(3);
 
 impl<P> crate::http::Client<P> {
@@ -507,7 +507,7 @@ fn open_probe_udp_socket() -> std::io::Result<(UdpSocket, bool)> {
     Ok((socket, dual))
 }
 
-/// What [`HostClient::probe_link`] asks for: the host's largest probe, so a fast link is past TCP's
+/// What [`crate::http::Client::probe_link`] asks for: the host's largest probe, so a fast link is past TCP's
 /// slow start for most of it.
 pub const LINK_PROBE_BYTES: u32 = 4 * 1024 * 1024;
 

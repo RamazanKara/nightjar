@@ -54,12 +54,12 @@ pub struct DriverConfig {
     /// host is silent. Up to [`CONTROL_PEER_TIMEOUT`] changes nothing.
     pub network_grace: Duration,
     pub connect_timeout: Duration,
-    /// The stream comes from outside the home network: keep to [`OUTSIDE_DATAGRAM`].
+    /// The stream comes from outside the home network: keep to `OUTSIDE_DATAGRAM`.
     pub outside: bool,
     pub linger: Duration,
-    /// Send mouse and pen motion at once ([`InputQueue::set_unbatched`]).
+    /// Send mouse and pen motion at once ([`InputQueue::set_unbatched`](nightjar_engine::input::queue::Queue::set_unbatched)).
     pub unbatched_input: bool,
-    /// Never send input ([`InputQueue::disable`]), for remote monitor sessions.
+    /// Never send input ([`InputQueue::disable`](nightjar_engine::input::queue::Queue::disable)), for remote monitor sessions.
     pub input_disabled: bool,
     /// The ANNOUNCE asked for controller speaker PCM (0x5602): the input queue binds
     /// PlayStation controllers and the session takes their blocks.

@@ -151,14 +151,14 @@ impl<P> crate::http::Client<P> {
         self.native("capabilities", None, MAX_JSON_BYTES, READ_TIMEOUT)
     }
 
-    /// [`HostClient::native_capabilities`] with the file permissions; feed it to
+    /// [`crate::http::Client::native_capabilities`] with the file permissions; feed it to
     /// `HostCapabilities::with_native` for `Feature::FileUpload` and `Feature::FileDownload`.
     pub fn native_capabilities_with_files(&self) -> Result<NativeCapabilities, Error> {
         self.native("capabilities", None, MAX_JSON_BYTES, READ_TIMEOUT)
     }
 
     /// The host's games with their cover versions. Fetch covers with
-    /// [`HostClient::box_art`] when an artwork `version` changes.
+    /// [`crate::http::Client::box_art`] when an artwork `version` changes.
     pub fn library(&self) -> Result<NativeLibrary, Error> {
         self.library_with_unadded(false)
     }
@@ -260,7 +260,7 @@ impl<P> crate::http::Client<P> {
     }
 
     /// Runs `Disconnect`, `End` or `CloseGame` and returns the session afterwards. `Resume`
-    /// is [`HostClient::resume`]: it starts the stream, which this API never carries.
+    /// is [`crate::http::Client::resume`]: it starts the stream, which this API never carries.
     pub fn session_action(&self, action: ActionId) -> Result<Session, Error> {
         self.session_action_for(action, None)
     }
@@ -486,7 +486,7 @@ impl<P> crate::http::Client<P> {
         self.native("power", None, MAX_JSON_BYTES, READ_TIMEOUT)
     }
 
-    /// Restarts or shuts down the PC with a token from [`HostClient::pc_power`]. Ok means the
+    /// Restarts or shuts down the PC with a token from [`crate::http::Client::pc_power`]. Ok means the
     /// PC took the request (202); [`host_words`](super::host_words) gives a refusal's reason.
     pub fn power_pc(&self, action: PcPower, token: &str) -> Result<(), Error> {
         let body = serde_json::to_vec(&PowerRequest {
@@ -668,7 +668,7 @@ impl<P> crate::http::Client<P> {
     }
 }
 
-/// `path?query` as the path and its query, for [`HostClient::url_target`] to join with the
+/// `path?query` as the path and its query, for [`crate::http::Client::url_target`] to join with the
 /// identity's parameters.
 fn split_query(path: &str) -> (&str, Option<&str>) {
     match path.split_once('?') {

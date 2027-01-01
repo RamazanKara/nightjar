@@ -1,4 +1,4 @@
-//! Endpoint operations on [`HostClient`]: serverinfo, pairing, app list, cancel, clipboard, and bitrate.
+//! Endpoint operations on [`crate::http::Client`]: serverinfo, pairing, app list, cancel, clipboard, and bitrate.
 
 use super::*;
 
@@ -10,7 +10,7 @@ impl<P> Client<P> {
             .map(|(info, _)| info)
     }
 
-    /// Serverinfo like [`HostClient::server_info`], also reporting [`InfoPath::CertificateMismatch`]
+    /// Serverinfo like [`crate::http::Client::server_info`], also reporting [`InfoPath::CertificateMismatch`]
     /// when it fell back to HTTP after another certificate answered at the pinned HTTPS port.
     pub fn server_info_with_cert_check(
         &self,
@@ -67,7 +67,7 @@ impl<P> Client<P> {
             .map(|info| (info, InfoPath::Plain))
     }
 
-    /// [`HostClient::server_info_checked`] for a poll. A bare 401 is not the PC's GameStream
+    /// [`crate::http::Client::server_info_checked`] for a poll. A bare 401 is not the PC's GameStream
     /// service, so the address failed: it must neither end the pairing nor become the PC's.
     pub fn server_info_polled(&self, likely_online: bool) -> Result<(ServerInfo, InfoPath), Error> {
         match self.server_info_checked(likely_online)? {
@@ -117,7 +117,7 @@ impl<P> Client<P> {
 
 impl<P: Protocol> Client<P> {
     /// Pairs with the PIN the user types on the host. Blocks until the host answers, up to
-    /// minutes; [`HostClient::cancel_pending_requests`] ends the wait. On success the host
+    /// minutes; [`crate::http::Client::cancel_pending_requests`] ends the wait. On success the host
     /// certificate is pinned; store it with the identity.
     pub fn pair(&self, server_info: &ServerInfo, pin: &str) -> Result<PairResult, Error> {
         self.pair_with(server_info, pin, None)

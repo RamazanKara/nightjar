@@ -106,7 +106,7 @@ impl<P> crate::http::Client<P> {
 
     /// Checks that this address reaches the paired host whose serverinfo `uniqueid` is
     /// `expected_unique_id`: five pinned HTTPS probes 150 ms apart, then the network path.
-    /// Blocks for up to about 20 s; [`HostClient::cancel_pending_requests`] ends it with
+    /// Blocks for up to about 20 s; [`crate::http::Client::cancel_pending_requests`] ends it with
     /// [`Error::Cancelled`]. Needs the pinned certificate and the HTTPS port, and never
     /// discovers either.
     pub fn remote_check(&self, expected_unique_id: &str) -> Result<RemoteCheck, Error> {

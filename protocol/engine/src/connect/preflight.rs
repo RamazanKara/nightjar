@@ -228,7 +228,7 @@ pub fn run_jumbo_probe(
     }
 }
 
-/// Runs [`jumbo_packets`] directly through a [`HostClient`].
+/// Runs [`jumbo_packets`] directly through a [`crate::http::Client`].
 pub fn run_jumbo_probe_with_client<P>(
     client: &crate::http::Client<P>,
     path: Option<&mut JumboPath>,

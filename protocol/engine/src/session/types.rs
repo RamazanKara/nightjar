@@ -20,7 +20,7 @@ pub fn now_us() -> u64 {
 }
 
 /// Termination codes the session itself reports, besides the host's
-/// ([`crate::control::events::termination`]) and socket errors.
+/// (`control::events::termination`) and socket errors.
 pub mod error {
     pub use crate::control::model::termination::*;
     /// No video packet arrived within [`super::SessionConfig::first_video_wait`]
@@ -28,7 +28,7 @@ pub mod error {
     pub const NO_VIDEO_TRAFFIC: i32 = -100;
     /// Video arrived but no complete key frame within 10 seconds (`ML_ERROR_NO_VIDEO_FRAME`).
     pub const NO_VIDEO_FRAME: i32 = -101;
-    /// Packed 4:4:4 cannot be streamed with this host ([`crate::rtsp::RtspError::PackedRefused`],
+    /// Packed 4:4:4 cannot be streamed with this host (`rtsp::RtspError::PackedRefused`,
     /// Java's `CLIENT_ERROR_PACKED_444_REFUSED`): the client may reconnect without it.
     pub const PACKED_444_REFUSED: i32 = nightjar_policy::full_chroma::PACKED_444_REFUSED;
     /// The PC is gone: its host said goodbye and closed its server (the PC shuts down, the host
@@ -107,7 +107,7 @@ pub struct SessionConfig {
     pub stream: StreamConfig,
     pub location: Location,
     /// Nightjar's network grace period (`LiSetNetworkGracePeriodMs`); see
-    /// [`crate::control::driver::DriverConfig::network_grace`].
+    /// `control::driver::DriverConfig::network_grace`.
     pub network_grace: Duration,
     /// Control and input only: no video or audio threads, decoders or timeouts
     /// (Nightjar's input-only sessions).
@@ -138,7 +138,7 @@ pub struct SessionConfig {
     /// Nightjar's "Frames waiting for the decoder": complete frames that may wait for a decoder
     /// without direct submission before the queue overflows, is flushed and a key frame is
     /// requested. 0 (the default) keeps moonlight-common-c's 15, and so does anything larger
-    /// ([`video::decode_queue_bound`]). A direct-submit decoder has no queue.
+    /// ([`super::video::queue::decode_queue_bound`]). A direct-submit decoder has no queue.
     pub decode_queue_bound: usize,
     /// Minimum interval between outbound `REQUEST_IDR_FRAME` (`0x0302`) control messages, and
     /// floor for decoder-driven key-frame refresh pacing. `Duration::ZERO` (the default) keeps
@@ -265,7 +265,7 @@ pub trait VideoDecoder: Send {
     /// Whether the decoder now decoding recovers with reference frame invalidation. Asked
     /// after each frame: a decoder replaced mid-stream by one that never asked for it answers
     /// false, and the rest of the stream recovers from losses with key frames only
-    /// ([`crate::video::VideoReceiver::recover_with_idr_only`]).
+    /// (`video::VideoReceiver::recover_with_idr_only`).
     fn recovers_with_rfi(&self) -> bool {
         true
     }
@@ -353,14 +353,14 @@ pub trait Listener: Send + Sync {
     /// Called alongside [`Listener::host_control_messages`] when RTSP negotiated capture-start
     /// timestamps (`x-ss-video.captureTiming:1` / `x-ml-video.captureTiming:1`).
     fn capture_timing(&self, _enabled: bool) {}
-    /// The stream ended without [`Session::stop`]: the host's reason, a control stream
+    /// The stream ended without `Session::stop`: the host's reason, a control stream
     /// failure, a video timeout or a socket error. Called once, on its own thread, so it may
     /// stop the session.
     fn connection_terminated(&self, _error: i32) {}
     /// Why the PC says this device's last stream failed (`RustHostLastFailure`), asked of the PC
     /// now; None without an answer. Called before [`Listener::connection_terminated`], on its
     /// thread's behalf, when the PC ended the stream in a long silence
-    /// ([`Session::host_gave_up`]): only it knows whether it merely lost this device. May block; a
+    /// (`Session::host_gave_up`): only it knows whether it merely lost this device. May block; a
     /// late answer is not waited for.
     fn host_failure(&self) -> Option<String> {
         None
@@ -380,7 +380,7 @@ pub trait Listener: Send + Sync {
 
 type InterruptWake = Arc<Mutex<Option<Box<dyn Fn() + Send + Sync>>>>;
 
-/// Aborts a [`Session::start`] in progress from another thread (`LiInterruptConnection`).
+/// Aborts a `Session::start` in progress from another thread (`LiInterruptConnection`).
 #[derive(Clone, Default)]
 pub struct Interrupt {
     #[doc(hidden)]
@@ -442,7 +442,7 @@ impl Interrupt {
     }
 }
 
-/// Why [`Session::start`] failed: the stage and its error code, as `stageFailed` reports.
+/// Why `Session::start` failed: the stage and its error code, as `stageFailed` reports.
 #[derive(Debug)]
 pub struct StartError {
     pub stage: Stage,

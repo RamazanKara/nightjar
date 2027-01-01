@@ -107,13 +107,13 @@ pub enum ClientMessage {
     PipelineRatesRequest(PipelineRatesRequest),
     /// Asks the host for a new video bitrate, frame rate or both (0x553C), on a stream
     /// launched with `rlRateChange=1`. The host answers each with a
-    /// [`ControlEvent::RateChange`](super::events::ControlEvent).
+    /// [`ControlEvent::RateChange`](ControlEvent).
     RateChange(RateChangeRequest),
     /// Asks the host to send its cursor image (0x5541) and leave it out of the video, or to
     /// stop. When `want_position` is set (on a host announcing `0x5542`), sends a v2 request so
     /// the host also streams normalized cursor positions (`0x5542`); with `want_state` as well,
     /// on a host with `CursorShapeVersion` 3, `0x5542` carries the cursor's whole state
-    /// ([`ControlEvent::CursorState`](super::events::ControlEvent)) for automatic mouse mode.
+    /// ([`ControlEvent::CursorState`](ControlEvent)) for automatic mouse mode.
     CursorShapeRequest {
         enabled: bool,
         want_position: bool,
@@ -144,19 +144,19 @@ pub enum ClientMessage {
     /// When each video packet arrived, for the host's congestion control (0x5547).
     TransportFeedback(rubylight_protocol::transport_feedback::TransportFeedback),
     /// Asks the host to pause or resume the running game, or for its state (0x554B). The host
-    /// answers each with a [`ControlEvent::QuickSuspend`](super::events::ControlEvent) of the
+    /// answers each with a [`ControlEvent::QuickSuspend`](ControlEvent) of the
     /// same request id, and from then on also says when the state changes.
     QuickSuspend(rubylight_protocol::quick_suspend::ClientRequest),
     /// A Stream DVR request (0x554A): the host's state, a clip, or a recording started or
     /// stopped. The host answers with a state or a clip result
-    /// ([`ControlEvent`](super::events::ControlEvent)) carrying the same request id.
+    /// ([`ControlEvent`](ControlEvent)) carrying the same request id.
     StreamDvr(rubylight_protocol::stream_dvr::Request),
     /// A Couch Party Audio control command (0x554C): own mix, per-guest slot override, or
     /// owner-only PC speaker mirror toggle.
     PartyAudio(rubylight_protocol::party_audio::PartyAudioCommand),
     /// Says which of a foldable's two screens is in use, or takes that back (0x555E), on a stream
     /// launched with `rlScreenChange=1`. The host answers a selection with a
-    /// [`ControlEvent::ScreenChange`](super::events::ControlEvent) of the same sequence. Only
+    /// [`ControlEvent::ScreenChange`](ControlEvent) of the same sequence. Only
     /// Android sends it.
     ScreenChange(rubylight_protocol::screen_change::Request),
 }
@@ -296,15 +296,15 @@ pub enum ControlEvent {
         received: Instant,
     },
     /// The host lowered, raised or restored the video bitrate for the network (0x5538), sent
-    /// only after a [`ClientMessage::LinkNoticeRequest`](super::messages::ClientMessage).
+    /// only after a [`ClientMessage::LinkNoticeRequest`](ClientMessage).
     LinkNotice(LinkNotice),
     /// A host text field took or lost focus (0x553B), sent only after a
-    /// [`ClientMessage::TextInputRequest`](super::messages::ClientMessage).
+    /// [`ClientMessage::TextInputRequest`](ClientMessage).
     TextInput(rubylight_protocol::text_input::TextInputNotice),
     /// The host's pipeline frame rates (0x553D), sent only after a
-    /// [`ClientMessage::PipelineRatesRequest`](super::messages::ClientMessage).
+    /// [`ClientMessage::PipelineRatesRequest`](ClientMessage).
     PipelineRates(PipelineRatesReport),
-    /// What became of a [`ClientMessage::RateChange`](super::messages::ClientMessage) (0x553C),
+    /// What became of a [`ClientMessage::RateChange`](ClientMessage) (0x553C),
     /// one answer per request, matched by its serial.
     RateChange(RateChangeResult),
     /// A cursor shape (0x5541), while shapes are requested.
@@ -339,11 +339,11 @@ pub enum ControlEvent {
     /// A 0x5508 payload of this many bytes that is not a v1 frame.
     ClipboardSyncRejected(usize),
     /// The host's Quick Suspend state (0x554B): the answer to a
-    /// [`ClientMessage::QuickSuspend`](super::messages::ClientMessage) with its request id, or a
+    /// [`ClientMessage::QuickSuspend`](ClientMessage) with its request id, or a
     /// change with id 0 (another device or the PC paused or resumed the game). Never coalesced.
     QuickSuspend(rubylight_protocol::quick_suspend::HostState),
     /// The host's Stream DVR state (0x554A): its answer to a
-    /// [`ClientMessage::StreamDvr`](super::messages::ClientMessage) (the request's id), or a
+    /// [`ClientMessage::StreamDvr`](ClientMessage) (the request's id), or a
     /// change or refresh it sends on its own (id 0).
     StreamDvrState(rubylight_protocol::stream_dvr::HostState),
     /// How a clip or a recording ended (0x554A), with the request's id.
@@ -358,7 +358,7 @@ pub enum ControlEvent {
     RunningGame(Option<u32>),
     /// The host's Couch Party Audio authoritative state sync (0x554C).
     PartyAudio(rubylight_protocol::party_audio::PartyAudioState),
-    /// What became of a [`ClientMessage::ScreenChange`](super::messages::ClientMessage)
+    /// What became of a [`ClientMessage::ScreenChange`](ClientMessage)
     /// (0x555E), matched by its sequence. It never says anything about the video.
     ScreenChange(rubylight_protocol::screen_change::Outcome),
     ConnectionStatus(ConnectionStatus),
@@ -413,7 +413,7 @@ pub fn coalesce(events: &mut Vec<ControlEvent>) {
 /// How the control loop ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// [`super::ControlHandle::stop`] ended it.
+    /// `ControlHandle::stop` ended it.
     Stopped,
     /// The host ended it, or the connection failed; the code is also delivered as
     /// [`ControlEvent::Terminated`].

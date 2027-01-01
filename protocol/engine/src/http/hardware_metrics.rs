@@ -2,7 +2,7 @@
 //! and HardwareMetrics.java do. Gate on `Feature::HardwareMetrics`; the poll belongs on a worker
 //! thread, never the frame path.
 //!
-//! Optional host APIs share [`HostClient::pinned_get`]: pinned HTTPS to a port already known
+//! Optional host APIs share [`crate::http::Client::pinned_get`]: pinned HTTPS to a port already known
 //! from serverinfo, so a poll never discovers the port over plain HTTP or reaches an unpinned
 //! host.
 

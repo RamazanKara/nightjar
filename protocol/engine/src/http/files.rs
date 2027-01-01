@@ -261,7 +261,7 @@ impl Write for Listed<'_> {
 }
 
 /// Runs the download `request` of `path`, listed at `listed` bytes, into `sink`: what
-/// [`HostClient::download_file`] and `download_folder_file` share.
+/// [`crate::http::Client::download_file`] and `download_folder_file` share.
 pub(super) fn download_listed(
     request: &Request<'_>,
     cancel: &transport::Cancel,

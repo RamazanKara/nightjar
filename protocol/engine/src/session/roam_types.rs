@@ -12,7 +12,7 @@ pub struct RoamingConfig {
     pub enabled: bool,
     /// "Continue on mobile data": roam onto a metered network, default off.
     pub metered: bool,
-    /// The front end reports every network change with [`super::Session::network_changed`]
+    /// The front end reports every network change with `Session::network_changed`
     /// and whether it is metered (Android). The route poll then moves only within a few
     /// seconds of a hint that allowed roaming, never onto a network not reported yet.
     pub platform_hints: bool,
@@ -35,7 +35,7 @@ pub struct NetworkHint {
     pub metered: bool,
 }
 
-/// What a network change means for the stream ([`super::Session::network_changed`]).
+/// What a network change means for the stream (`Session::network_changed`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkChange {
     /// A roam started: the stream moves onto the new network.

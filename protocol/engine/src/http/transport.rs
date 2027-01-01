@@ -306,7 +306,7 @@ pub struct Cancel {
     sockets: Mutex<Vec<(u64, Arc<Abort>)>>,
 }
 
-/// Thread-safe handle for cancelling a [`super::HostClient`]'s pending or future requests.
+/// Thread-safe handle for cancelling a [`crate::http::Client`]'s pending or future requests.
 #[derive(Clone)]
 pub struct HostClientCanceller(pub(super) Arc<Cancel>);
 
@@ -323,7 +323,7 @@ impl HostClientCanceller {
         self.0.cancelled.store(true, Ordering::SeqCst);
     }
 
-    /// Whether [`Self::cancel`], [`Self::cancel_nowait`] or [`super::HostClient::cancel_pending_requests`] was triggered.
+    /// Whether [`Self::cancel`], [`Self::cancel_nowait`] or [`crate::http::Client::cancel_pending_requests`] was triggered.
     pub fn is_cancelled(&self) -> bool {
         self.0.is_cancelled()
     }

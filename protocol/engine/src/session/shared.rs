@@ -24,7 +24,7 @@ pub struct Shared {
     /// The termination is the PC's, from a long silence: the PC is asked for its reason
     /// ([`Shared::host_gave_up`]).
     gave_up: AtomicBool,
-    /// A termination that came while [`super::Session::start`] still ran, held until it returns: a
+    /// A termination that came while `Session::start` still ran, held until it returns: a
     /// failed start reports only its stage failure, a started one reports the termination
     /// after [`Listener::connection_started`].
     start_gate: Mutex<StartGate>,
@@ -33,9 +33,9 @@ pub struct Shared {
     /// The decode priority switch ([`priority::decode_priority_switch`]), read once per session.
     pub decode_priority: bool,
     /// Bytes of every video and audio datagram received, FEC parity included: what the stream
-    /// takes on the wire ([`super::Session::wire_bytes`]).
+    /// takes on the wire (`Session::wire_bytes`).
     pub wire_bytes: AtomicU64,
-    /// Set by [`super::Session::watch_host`]: what a connection that ended with the host's goodbye is
+    /// Set by `Session::watch_host`: what a connection that ended with the host's goodbye is
     /// checked with.
     pub host_watch: Mutex<Option<HostWatch>>,
     /// What raising the stream's threads came to so far, each said once (`raise_thread`).
@@ -45,11 +45,11 @@ pub struct Shared {
     /// know a live worker may still borrow the decoder / GPU device.
     pub video_abandoned: AtomicBool,
     /// Audio threads still running at the teardown deadline with a renderer that must not be
-    /// [left behind](AudioRenderer::can_be_left_behind), for [`Parts::outlast_audio`].
+    /// [left behind](AudioRenderer::can_be_left_behind), for `Parts::outlast_audio`.
     pub stuck_audio: Mutex<Vec<AudioThread>>,
 }
 
-/// Where [`super::Session::watch_host`] looks for the PC.
+/// Where `Session::watch_host` looks for the PC.
 #[derive(Clone)]
 pub struct HostWatch {
     pub host: SocketAddr,
@@ -106,7 +106,7 @@ impl Shared {
         }
     }
 
-    /// Counts a received video or audio datagram toward [`super::Session::wire_bytes`].
+    /// Counts a received video or audio datagram toward `Session::wire_bytes`.
     #[inline]
     pub fn received(&self, bytes: usize) {
         self.wire_bytes.fetch_add(bytes as u64, Ordering::Relaxed);

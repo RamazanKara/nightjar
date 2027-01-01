@@ -248,7 +248,7 @@ impl<P> crate::http::Client<P> {
     }
 
     /// The host's sleep offer for this client. `token` is set only when sleep is supported,
-    /// allowed and the host is idle; spend it with [`HostClient::sleep`] within
+    /// allowed and the host is idle; spend it with [`crate::http::Client::sleep`] within
     /// `token_lifetime_seconds`.
     pub fn power_capabilities(&self) -> Result<PowerReply, PowerError> {
         // No uniqueid or uuid: the routes need nothing but the client certificate.

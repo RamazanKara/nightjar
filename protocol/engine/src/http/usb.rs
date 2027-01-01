@@ -72,7 +72,7 @@ pub fn follow_setup(
     }
 }
 
-/// The paths as [`HostClient`]'s calls name theirs.
+/// The paths as [`crate::http::Client`]'s calls name theirs.
 const SETUP: &str = "usb/setup";
 const ATTACH: &str = "usb/attach";
 
@@ -83,7 +83,7 @@ impl<P> crate::http::Client<P> {
     }
 
     /// Presses Set up on the PC: it turns USB devices on, and installs its driver first where
-    /// that is missing. Answers at once; [`HostClient::usb_setup`] follows an installation.
+    /// that is missing. Answers at once; [`crate::http::Client::usb_setup`] follows an installation.
     pub fn set_up_usb(&self) -> Result<UsbSetup, Error> {
         self.native(SETUP, Some(EMPTY_BODY), MAX_JSON_BYTES, ACTION_READ_TIMEOUT)
     }

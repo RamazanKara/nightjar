@@ -30,7 +30,7 @@ const RELEASE_RESERVE: usize = 8;
 /// Mouse and pen motion closer together than this waits to be batched with the next.
 pub const MOTION_BATCHING_INTERVAL: Duration = Duration::from_millis(1);
 /// A relative motion floor that a 1 kHz mouse's reports, jitter included, stay clear of, while
-/// a 4 or 8 kHz mouse is merged ([`InputQueue::set_relative_motion_floor`]).
+/// a 4 or 8 kHz mouse is merged ([`Queue::set_relative_motion_floor`]).
 pub const FAST_MOUSE_FLOOR: Duration = Duration::from_micros(500);
 /// Text waits this long after earlier input so Windows has processed key events first.
 pub const TEXT_SETTLE: Duration = Duration::from_millis(10);

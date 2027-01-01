@@ -180,7 +180,7 @@ pub fn is_placeholder_box_art(bytes: &[u8]) -> bool {
     })
 }
 
-/// How a serverinfo answer was reached ([`HostClient::server_info_checked`]), which says what
+/// How a serverinfo answer was reached ([`crate::http::Client::server_info_checked`]), which says what
 /// its `PairStatus` is worth: hosts report 0 over plain HTTP whatever they hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InfoPath {
@@ -224,9 +224,9 @@ struct State {
     https_port: u16,
     server_certificate: Option<Vec<u8>>,
     tls: Option<Arc<rustls::ClientConfig>>,
-    /// [`HostClient::take_pairing_refusal`].
+    /// [`crate::http::Client::take_pairing_refusal`].
     pairing_refusal: Option<String>,
-    /// [`HostClient::pair_only_by_pake`].
+    /// [`crate::http::Client::pair_only_by_pake`].
     only_pake: bool,
     /// The library this PC sent last, for a request that only asks whether it changed.
     library: Option<native::KeptLibrary>,
@@ -376,7 +376,7 @@ impl<P> Client<P> {
         self.cancel.cancel();
     }
 
-    /// Whether [`HostClient::cancel_pending_requests`] has been called on this client.
+    /// Whether [`crate::http::Client::cancel_pending_requests`] has been called on this client.
     pub fn is_cancelled(&self) -> bool {
         self.cancel.is_cancelled()
     }
@@ -386,7 +386,7 @@ impl<P> Client<P> {
         HostClientCanceller(Arc::clone(&self.cancel))
     }
 
-    /// The same host and pairing, untouched by this client's [`HostClient::cancel_pending_requests`]:
+    /// The same host and pairing, untouched by this client's [`crate::http::Client::cancel_pending_requests`]:
     /// for a request that must still go after the stream ends, such as turning a PC's own bitrate
     /// controller off again.
     pub fn detached(&self) -> Self {

@@ -17,10 +17,8 @@ use crate::video::VideoSignal;
 /// next frame or, without one (a still picture the host does not resend), from the decoder
 /// thread's timed wait or the receive thread's poll, so a decoder replaced meanwhile still gets
 /// its key frame. This paces only decoder requests. The control session can also limit requests
-/// from packet loss. The receiver ([`VideoReceiver::request_decoder_refresh`]) stays as the C
+/// from packet loss. The receiver (`VideoReceiver::request_decoder_refresh`) stays as the C
 /// core's, which the differential tests compare it with.
-///
-/// [`VideoReceiver::request_decoder_refresh`]: crate::video::VideoReceiver::request_decoder_refresh
 pub struct KeyFrameRequests {
     pub window_us: u64,
     /// When the request not yet answered by a decoded key frame went out.

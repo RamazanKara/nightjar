@@ -71,7 +71,7 @@ pub struct LaunchRequest {
     /// offers them before the launch, and every host ignores a parameter it does not know,
     /// so this goes to any host; the stream's DESCRIBE says whether it took it.
     pub rate_change: bool,
-    /// The user confirmed closing the running app for this launch ([`CONFIRM_REPLACE`]).
+    /// The user confirmed closing the running app for this launch ([`crate::http::CONFIRM_REPLACE`]).
     pub confirm_replace: bool,
     /// Present only on the explicit Pause and play action, from this PC's latest status.
     pub pause_and_play: Option<String>,
