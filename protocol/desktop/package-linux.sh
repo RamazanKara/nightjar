@@ -78,7 +78,7 @@ if [[ -n $sdk ]]; then
 		{ echo "error: libpyrowave-shared.so is $sha, build-info.txt recorded $(value "$sdk/build-info.txt" so_sha256): it is not the library that was built" >&2; exit 1; }
 fi
 
-(cd "$workspace" && cargo build --release -p nightjar-desktop --locked --target-dir "$target")
+(cd "$workspace" && cargo build --release -p nightjar-desktop -p nightjar-assistant --locked --target-dir "$target")
 exe=$target/release/nightjar
 
 [[ -n $version ]] || version=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$workspace/Cargo.toml" | head -n1)
@@ -89,6 +89,11 @@ rm -rf "$stage"
 mkdir -p "$stage"
 cp "$exe" "$stage/nightjar"
 strip "$stage/nightjar"
+install -Dm755 "$target/release/rubylight-mcp" "$stage/assistant/rubylight-mcp"
+strip "$stage/assistant/rubylight-mcp"
+size=$(stat -c %s "$stage/assistant/rubylight-mcp")
+echo "Assistant helper ($arch): $size bytes"
+((size <= 15000000)) || { echo "Assistant helper exceeds 15 MB" >&2; exit 1; }
 runtime=("$stage/nightjar")
 if [[ ${RUBYLIGHT_NETWORK_SDKS:-} == 1 ]]; then
 	python3 "$workspace/traverse/build_networks.py" "$stage"
@@ -199,6 +204,7 @@ if [[ ${RUBYLIGHT_NETWORK_SDKS:-} == 1 ]]; then
 	(cd "$stage" && sha256sum lib{rltsnet,zt}.so{,.notices.txt}) |
 		bash "$here/packaging/linux/check-networks.sh" "$unpacked/$name"
 fi
+"$unpacked/$name/assistant/rubylight-mcp" --version
 resolved=$(ldd "$unpacked/$name/nightjar")
 if grep -q 'not found' <<<"$resolved"; then
 	echo "error: nightjar from the archive has libraries that are not found:" >&2

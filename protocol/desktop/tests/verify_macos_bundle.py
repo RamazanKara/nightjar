@@ -260,6 +260,10 @@ def verify_app(app_source, *, arch, kosmickrisp, pyrowave_metal, inspect_only, r
                     check_links(item, frameworks, executable=is_exec, arch_slice=arch_slice)
             else:
                 check_links(item, frameworks, executable=is_exec)
+        assistant = contents / "Helpers" / "rubylight-mcp"
+        check_usb_helper(assistant, arch=arch)
+        check_codesign_identity(assistant, "io.github.ramazankara.nightjar.assistant",
+                                require_notarization_ready=require_notarization_ready)
         helper = binary.with_name(USB_HELPER)
         check_usb_helper(helper, arch=arch)
         check_codesign_identity(
