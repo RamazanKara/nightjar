@@ -125,7 +125,10 @@ final class GameDetailRows {
 
     String profileStableId(GameDetailModel m) {
         String stable = m.source == null ? activity.stableId : m.source.stableId();
-        return android.text.TextUtils.isEmpty(stable) ? activity.listedUuid : stable;
+        // The PC's app list owns the spelling of a native UUID. A stale list for a
+        // different game must never divert this game's choices to that other entry.
+        if (TextUtils.isEmpty(stable) || stable.equalsIgnoreCase(activity.listedUuid)) return activity.listedUuid;
+        return stable;
     }
 
     void render(GameDetailModel m, ComputerDetails computer, boolean configurable, boolean hidden) {
