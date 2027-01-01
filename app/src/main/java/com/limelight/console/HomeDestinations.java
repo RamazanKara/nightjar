@@ -301,6 +301,10 @@ public final class HomeDestinations {
 
     /** True when the PC advertises the live Work controller feature; status still gates the view. */
     static boolean controlOffered(ComputerDetails pc) {
+        return workOffered(pc, HostCapabilities.Feature.WORKSTATION_CONTROL);
+    }
+
+    private static boolean workOffered(ComputerDetails pc, HostCapabilities.Feature feature) {
         if (pc == null || pc.uuid == null || pc.uuid.isEmpty() || pc.caps == null
                 || pc.state != ComputerDetails.State.ONLINE || pc.pairState != PairingManager.PairState.PAIRED
                 || pc.activeAddress == null || pc.serverCert == null
@@ -308,7 +312,7 @@ public final class HomeDestinations {
         String listing = KnownCapabilities.current(pc.uuid);
         if (listing == null) return false;
         try {
-            return pc.caps.withNativeCapabilities(listing).has(HostCapabilities.Feature.WORKSTATION_CONTROL);
+            return pc.caps.withNativeCapabilities(listing).has(feature);
         } catch (JSONException invalid) {
             return false;
         }
@@ -466,6 +470,7 @@ public final class HomeDestinations {
             controllerUuid = hostUuid;
             force = true;
         }
+        controller.setDesktopInputOffered(workOffered(pc, HostCapabilities.Feature.WORKSTATION_DESKTOP_INPUT));
         controller.setAgentControlAllowed(agent && agentControlAllowed(pc));
         if (force || !controller.isProjected()) {
             controller.refresh(true, agent);

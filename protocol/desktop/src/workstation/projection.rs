@@ -210,11 +210,20 @@ pub fn project_work_host_state(
 
     let locked = status.disconnected == Some(Disconnected::PcLocked);
     let ending = en("Work is ending on the PC.");
+    let apps_only = en(
+        "Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.",
+    );
     let status_notice = extras
         .status_notice
         .clone()
         .or_else(|| status.ending.then(|| ending.to_owned()))
         .or_else(|| locked.then(|| en("The PC was locked.").to_owned()))
+        .or_else(|| {
+            status
+                .capabilities
+                .desktop_press_refused
+                .then(|| apps_only.to_owned())
+        })
         .or_else(|| {
             previous
                 .filter(|prev| {
@@ -222,7 +231,7 @@ pub fn project_work_host_state(
                 })
                 .and_then(|prev| prev.status_notice.clone())
                 // Over once the PC no longer says so.
-                .filter(|notice| notice != ending)
+                .filter(|notice| notice != ending && notice != apps_only)
         });
 
     let recording_active = peripherals.iter().any(|p| {

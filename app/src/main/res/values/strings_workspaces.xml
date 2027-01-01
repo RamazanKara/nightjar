@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar is trying to restore the picture for Work.</string>
     <string name="ws_no_picture_not_shown">This device can’t show the picture from Work.</string>
     <string name="ws_no_picture_none_came">Nightjar is waiting for the PC to start showing Work.</string>
+    <string name="ws_desktop_apps_only">Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.</string>
     <string name="ws_typing_lost">Some of what you typed or clicked may not have reached the PC. Check it before you go on.</string>
     <string name="ws_typing_tap">Your typing doesn’t reach this window right now. Tap it to go on.</string>
 </resources>

@@ -117,6 +117,7 @@ public final class HostCapabilities {
         GAMEPAD_OVERRIDE(0),
         WORKSTATION_WORKSPACES(0),
         WORKSTATION_CONTROL(0),
+        WORKSTATION_DESKTOP_INPUT(0),
         /** Pre-pairing guidance copy from this host's console: informational only, never authority. */
         PAIRING_GUIDE(0),
         WIFI_KEEP_AWAKE(0),

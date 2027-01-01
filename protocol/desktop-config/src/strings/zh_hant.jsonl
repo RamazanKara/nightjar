@@ -1617,6 +1617,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "電腦上正在執行反作弊程式（{}），因此不會暫停遊戲。"]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "有受保護的程式或系統程式與此遊戲一起執行，因此電腦不會暫停它。"]
 ["Others are playing or watching, so the PC won’t pause the game.", "有其他人正在遊玩或觀看，因此電腦不會暫停遊戲。"]
+["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "只能使用已核准的應用程式。請在電腦的「工作 → 裝置存取權」中允許控制整個桌面。"]
 ["Only the device that started the game, or one with host control, can pause it.", "只有啟動遊戲的裝置，或擁有「主機控制」權限的裝置，才能暫停遊戲。"]
 ["The game is starting or stopping. Try again in a moment.", "遊戲正在啟動或結束。請稍後再試。"]
 ["There is no game the PC can pause right now.", "目前沒有電腦可以暫停的遊戲。"]

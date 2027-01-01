@@ -284,6 +284,9 @@ pub struct WorkstationCapabilities {
     /// the code stays good until the visit's end, so a device asks for an hour at most.
     #[serde(default, skip_serializing_if = "is_false")]
     pub browser_code_expiry: bool,
+    /// This controller pressed outside the apps it may control on this visit.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub desktop_press_refused: bool,
 }
 
 impl WorkstationCapabilities {
@@ -300,6 +303,7 @@ impl WorkstationCapabilities {
             && !self.window_end
             && !self.match_screen
             && !self.browser_code_expiry
+            && !self.desktop_press_refused
     }
 }
 
@@ -1626,7 +1630,8 @@ mod tests {
             "desktop_presentation": true,
             "window_end": true,
             "match_screen": true,
-            "browser_code_expiry": true
+            "browser_code_expiry": true,
+            "desktop_press_refused": true
         });
         let full: Status = serde_json::from_value(value.clone()).unwrap();
         assert!(!full.capabilities.security_key);
@@ -1638,6 +1643,8 @@ mod tests {
         assert!(full.capabilities.microphone);
         assert!(full.capabilities.desktop_presentation);
         assert!(full.capabilities.window_end);
+        assert!(full.capabilities.desktop_press_refused);
+        assert!(!upgraded.capabilities.desktop_press_refused);
         assert!(full.capabilities.match_screen);
         assert!(
             full.capabilities.browser_code_expiry && !upgraded.capabilities.browser_code_expiry

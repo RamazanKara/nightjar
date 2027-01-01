@@ -184,6 +184,8 @@ impl HostCapabilities {
             && listed(rubylight_native_api::feature::WORKSTATION_WORKSPACES);
         evidence.workstation_control_offered = native.capabilities.api_version == 1
             && listed(rubylight_native_api::feature::WORKSTATION_CONTROL);
+        evidence.workstation_desktop_input_offered = evidence.workstation_control_offered
+            && listed(rubylight_native_api::feature::WORKSTATION_DESKTOP_INPUT);
         evidence.privacy_curtain_offered = listed(rubylight_native_api::feature::PRIVACY_CURTAIN)
             && (permissions.view || permissions.launch);
         evidence.monitor_switch_offered = listed(rubylight_native_api::feature::MONITOR_SWITCH)

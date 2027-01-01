@@ -773,6 +773,31 @@ public class WorkSessionControllerTest {
     }
 
     @Test
+    public void desktopNoticeWaitsForAPressAndTheSamePcToReportItsRefusal() {
+        host.context = RuntimeEnvironment.getApplication();
+        host.primarySurfaceHost = new WorkSurfaceHost(host.context);
+        WorkSessionController controller = controller();
+        String status = STATUS_ACTIVE.replace("\"displays\":2",
+                "\"capabilities\":{\"desktop_presentation\":true},\"displays\":2");
+        transport.reply("pc", "workstation.status", NativeApiFixtures.ok(status));
+        controller.refresh(true);
+        transport.reply("pc", "workstation.session", NativeApiFixtures.ok(
+                TICKET_JSON.replace("e3f9c2a1b6d548e0", "desktop")));
+        controller.start();
+        controller.setDesktopInputOffered(true);
+        android.widget.TextView note = host.primarySurfaceHost.typingNote();
+        assertEquals(android.view.View.GONE, note.getVisibility());
+        controller.desktopPressed();
+        assertEquals(android.view.View.GONE, note.getVisibility());
+        controller.applyStatusJson(Json.parseObject(status.replace("\"desktop_presentation\":true",
+                "\"desktop_presentation\":true,\"desktop_press_refused\":true")));
+        controller.pollTickOffMainForTest();
+        assertTrue(note.getText().toString().contains("approved apps"));
+        controller.releaseLocalInput();
+        assertEquals(android.view.View.GONE, note.getVisibility());
+    }
+
+    @Test
     public void whoTypesIntoAGapHearsOfItAtOnceAndOnlyWhileTheyHaveTheKeyboard() {
         Application app = RuntimeEnvironment.getApplication();
         host.context = app;

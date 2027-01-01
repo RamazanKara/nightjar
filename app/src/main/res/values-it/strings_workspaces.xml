@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar sta cercando di ripristinare l’immagine di Lavoro.</string>
     <string name="ws_no_picture_not_shown">Questo dispositivo non può mostrare l’immagine di Lavoro.</string>
     <string name="ws_no_picture_none_came">Nightjar attende che il PC inizi a mostrare Lavoro.</string>
+    <string name="ws_desktop_apps_only">Puoi usare solo le app autorizzate. Sul PC consenti l’intero desktop in Lavoro → Accesso dei dispositivi.</string>
     <string name="ws_typing_lost">Una parte di ciò che hai scritto o cliccato potrebbe non essere arrivata al PC. Controlla prima di continuare.</string>
     <string name="ws_typing_tap">Quello che scrivi non arriva a questa finestra in questo momento. Toccala per continuare.</string>
 </resources>

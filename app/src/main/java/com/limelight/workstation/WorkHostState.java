@@ -1121,6 +1121,7 @@ public final class WorkHostState {
     public boolean supportsDesktopPresentation() { return capabilities.desktopPresentation; }
     public boolean supportsWindowEnd() { return capabilities.windowEnd; }
     public boolean matchesScreen() { return capabilities.matchScreen; }
+    boolean desktopPressRefused() { return capabilities.desktopPressRefused; }
     public boolean browserCodesExpire() { return capabilities.browserCodeExpiry; }
 
     public boolean securityKeyEnabled() {

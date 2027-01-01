@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar próbuje przywrócić obraz trybu „Praca”.</string>
     <string name="ws_no_picture_not_shown">To urządzenie nie może wyświetlić obrazu trybu „Praca”.</string>
     <string name="ws_no_picture_none_came">Nightjar czeka, aż komputer wyświetli tryb „Praca”.</string>
+    <string name="ws_desktop_apps_only">Dostępne są tylko zatwierdzone aplikacje. Na komputerze zezwól na cały pulpit w sekcji Praca → Dostęp urządzeń.</string>
     <string name="ws_typing_lost">Część tego, co wpisano lub kliknięto, mogła nie dotrzeć do komputera. Sprawdź to, zanim przejdziesz dalej.</string>
     <string name="ws_typing_tap">To, co piszesz, nie dociera teraz do tego okna. Dotknij go, aby kontynuować.</string>
 </resources>

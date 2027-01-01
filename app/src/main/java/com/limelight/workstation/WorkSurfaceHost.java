@@ -185,6 +185,7 @@ public final class WorkSurfaceHost extends FrameLayout {
     public void setInputRouter(@Nullable WorkInputRouter router) {
         this.inputRouter = router;
         if (router != null) {
+            router.setTouchSlop(ViewConfiguration.get(getContext()).getScaledTouchSlop());
             router.setNotchPixels(ViewConfigurationCompat.getScaledVerticalScrollFactor(
                     ViewConfiguration.get(getContext()), getContext()));
         }
@@ -351,6 +352,10 @@ public final class WorkSurfaceHost extends FrameLayout {
             handled = router.handlePointerMotion(event);
         } else {
             handled = router.handleTouch(event);
+            if (handled && router.usesDesktopTouch() && event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
         }
         return handled || super.dispatchTouchEvent(event);
     }

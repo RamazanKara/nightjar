@@ -651,6 +651,8 @@ public final class WorkSessionController implements WorkHostState.Listener {
             if (!state.isInputReleased()) state.releaseLocalInput();
             onLocalInputReleased();
         });
+        inputRouter.setDesktopTouch(() -> state.presentationKind() == WorkHostState.PresentationKind.FULL_DESKTOP);
+        inputRouter.onDesktopPress(this::desktopPressed);
         syncShortcutModeFromPreferences();
         this.presentation = context instanceof Activity
                 ? new WorkPresentation((Activity) context) : null;
@@ -3225,6 +3227,48 @@ public final class WorkSessionController implements WorkHostState.Listener {
                 ? str("ws_typing_tap", "Your typing doesn’t reach this window right now.") : null;
     }
 
+    private boolean desktopInputOffered;
+    private boolean askedAboutPress;
+    private boolean desktopPressed;
+    private boolean noticeShown;
+    private long noticeUntil;
+
+    public void setDesktopInputOffered(boolean offered) { desktopInputOffered = offered; }
+
+    void desktopPressed() {
+        if (!desktopInputOffered || noticeShown || boundPrimarySurface == null) return;
+        desktopPressed = true;
+        if (askedAboutPress || state.desktopPressRefused()) return;
+        askedAboutPress = true;
+        WorkSurfaceHost surface = boundPrimarySurface;
+        WorkHostState.AttachmentIdentity owner = state.currentAttachmentIdentity();
+        // A press travels on the input stream. Ask for the host's decision
+        // after it has arrived and coalesce the clicks in a double click.
+        surface.postDelayed(() -> {
+            askedAboutPress = false;
+            if (released || paused || surface != boundPrimarySurface || !desktopPressed
+                    || !java.util.Objects.equals(owner, state.currentAttachmentIdentity())
+                    || !inputRouter.usesDesktopTouch() || state.isStatusAsked()) return;
+            state.refreshStatus();
+        }, 400);
+    }
+
+    @Nullable private String inputNotice(boolean types) {
+        if (!types || !inputRouter.usesDesktopTouch()) {
+            desktopPressed = false;
+            noticeUntil = 0;
+            if (!state.hasAttachment() || !inputRouter.usesDesktopTouch()) noticeShown = false;
+        } else if (desktopInputOffered && desktopPressed && state.desktopPressRefused()) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (!noticeShown) {
+                noticeShown = true;
+                noticeUntil = now + 8000;
+            }
+            if (now < noticeUntil) return str("ws_desktop_apps_only", "Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.");
+        }
+        return types ? whatWasLost(bridge.typingNote()) : null;
+    }
+
     private void syncLiveMediaGrants() {
         if (released || paused) return;
         boolean attached = bridge.isConnected() && state.hasAttachment()
@@ -3234,7 +3278,7 @@ public final class WorkSessionController implements WorkHostState.Listener {
             boundPrimarySurface.setBlankMessage(attached ? whyBlank(bridge.noPicture(), noWindow)
                     : null);
             boolean types = attached && state.grants().control && !state.isInputReleased();
-            boundPrimarySurface.setTypingNote(types ? whatWasLost(bridge.typingNote()) : null);
+            boundPrimarySurface.setTypingNote(inputNotice(types));
         }
         WorkWindowSwitcher switcher = host.windowSwitcher();
         if (switcher != null) {

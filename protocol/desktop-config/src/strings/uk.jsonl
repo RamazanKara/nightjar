@@ -1617,6 +1617,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "На ПК працює античит ({}), тому він не призупинить гру."]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "Разом із цією грою працює захищена або системна програма, тому ПК не призупинить її."]
 ["Others are playing or watching, so the PC won’t pause the game.", "Інші грають або дивляться, тому ПК не призупинить гру."]
+["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "Доступні лише дозволені застосунки. На ПК дозвольте доступ до всього робочого столу в розділі «Робота → Доступ пристроїв»."]
 ["Only the device that started the game, or one with host control, can pause it.", "Призупинити гру може лише пристрій, який її запустив, або пристрій із керуванням хостом."]
 ["The game is starting or stopping. Try again in a moment.", "Гра запускається або закривається. Спробуйте ще раз трохи згодом."]
 ["There is no game the PC can pause right now.", "Зараз немає гри, яку ПК може призупинити."]

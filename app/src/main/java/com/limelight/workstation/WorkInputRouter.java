@@ -7,6 +7,7 @@ import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Translates Android input events into the native Work session's surface-scoped events. Letterbox
@@ -128,6 +130,10 @@ public final class WorkInputRouter {
 
     /** Sets the target 64-bit surface id, incarnation, and client coordinate space. */
     public void setSurface(long surfaceId, long incarnation, int surfaceWidth, int surfaceHeight) {
+        if (this.surfaceId != surfaceId || surfaceIncarnation != incarnation
+                || this.surfaceWidth != surfaceWidth || this.surfaceHeight != surfaceHeight) {
+            cancelDesktopTouch();
+        }
         this.surfaceId = surfaceId;
         this.surfaceIncarnation = incarnation;
         this.surfaceWidth = Math.max(0, surfaceWidth);
@@ -399,6 +405,97 @@ public final class WorkInputRouter {
         }
     }
 
+    private BooleanSupplier desktopTouch = () -> false;
+    private Runnable desktopPress = () -> {};
+    private int slop = 8;
+    private boolean fingerDown;
+    private boolean twoFingers;
+    private float startX, startY;
+
+    boolean usesDesktopTouch() { return desktopTouch.getAsBoolean(); }
+    void setDesktopTouch(BooleanSupplier enabled) { desktopTouch = enabled; }
+    void onDesktopPress(Runnable callback) { desktopPress = callback; }
+    void setTouchSlop(int pixels) { slop = pixels; }
+
+    private void cancelDesktopTouch() {
+        if (fingerDown && touchActive) {
+            sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
+            touchActive = false;
+        }
+        fingerDown = false;
+        twoFingers = false;
+    }
+
+    /** Delay the first press until we know whether this is a click, a drag or scrolling. */
+    private void desktopFinger(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelDesktopTouch();
+            startX = event.getX();
+            startY = event.getY();
+            fingerDown = mapPoint(startX, startY, pointScratch);
+            if (fingerDown) {
+                lastTouchX = pointScratch[0];
+                lastTouchY = pointScratch[1];
+            }
+            return;
+        }
+        if (!fingerDown) return;
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_UP
+                || event.getPointerCount() > 2) {
+            cancelDesktopTouch();
+            return;
+        }
+        if (event.getPointerCount() == 2) {
+            if (touchActive) {
+                cancelDesktopTouch();
+                return;
+            }
+            float x = (event.getX(0) + event.getX(1)) / 2f;
+            float y = (event.getY(0) + event.getY(1)) / 2f;
+            if (!twoFingers) {
+                twoFingers = mapPoint(x, y, scrollPoint);
+                if (!twoFingers) cancelDesktopTouch();
+            } else {
+                sendNotches((scrolledX - x) / notchPixels, (y - scrolledY) / notchPixels, scrollPoint);
+            }
+            scrolledX = x;
+            scrolledY = y;
+            return;
+        }
+        float x = event.getX(), y = event.getY();
+        if (twoFingers || (!touchActive && !mapPoint(x, y, pointScratch))) {
+            cancelDesktopTouch();
+            return;
+        }
+        int button = MotionEvent.BUTTON_PRIMARY;
+        if (!touchActive) {
+            boolean moved = Math.hypot(x - startX, y - startY) > slop;
+            if (!moved && action != MotionEvent.ACTION_UP) return;
+            if (!moved && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+                button = MotionEvent.BUTTON_SECONDARY;
+            }
+            sendPointer(WorkSessionBridge.INPUT_DOWN, lastTouchX, lastTouchY, button, 1f);
+            touchActive = true;
+            if (!moved) {
+                sendPointer(WorkSessionBridge.INPUT_UP, lastTouchX, lastTouchY, button, 0f);
+                touchActive = fingerDown = false;
+                return;
+            }
+        }
+        boolean inside = mapPoint(x, y, pointScratch);
+        if (inside) {
+            lastTouchX = pointScratch[0];
+            lastTouchY = pointScratch[1];
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            sendPointer(WorkSessionBridge.INPUT_UP, lastTouchX, lastTouchY, button, 0f);
+            touchActive = fingerDown = false;
+        } else if (inside) {
+            sendPointer(WorkSessionBridge.INPUT_MOVE, lastTouchX, lastTouchY, button, 1f);
+        }
+    }
+
     /** Maps a finger touch on the mapped surface to a pointer event. */
     public boolean handleTouch(@NonNull MotionEvent event) {
         if (event.getPointerCount() < 1) return false;
@@ -408,6 +505,14 @@ public final class WorkInputRouter {
             return handleStylus(event);
         }
         int masked = event.getActionMasked();
+        if (desktopTouch.getAsBoolean()) {
+            if (!inputReleased) desktopFinger(event);
+            return true;
+        }
+        if (fingerDown) {
+            cancelDesktopTouch();
+            return true;
+        }
         if (masked == MotionEvent.ACTION_CANCEL) {
             if (touchActive && !inputReleased) {
                 sendPointer(WorkSessionBridge.INPUT_CANCEL, lastTouchX, lastTouchY, 0, 0f);
@@ -453,6 +558,8 @@ public final class WorkInputRouter {
         boolean before = held && ends;
         bridge.sendPointer(action, before ? pressedSurface : surfaceId,
                 before ? pressedIncarnation : surfaceIncarnation, x, y, buttons, pressure);
+        if ((action == WorkSessionBridge.INPUT_DOWN || action == WorkSessionBridge.INPUT_BUTTON_PRESS)
+                && desktopTouch.getAsBoolean()) desktopPress.run();
         inputSent.run();
     }
 
@@ -767,6 +874,7 @@ public final class WorkInputRouter {
         penHeld = false;
         penInRange = false;
         heldButtons = 0;
+        fingerDown = twoFingers = false;
         touchActive = false;
         scrollRemainderX = 0f;
         scrollRemainderY = 0f;
@@ -783,6 +891,7 @@ public final class WorkInputRouter {
         penHeld = false;
         penInRange = false;
         heldButtons = 0;
+        fingerDown = twoFingers = false;
         touchActive = false;
         scrollRemainderX = 0f;
         scrollRemainderY = 0f;
@@ -806,6 +915,7 @@ public final class WorkInputRouter {
         penHeld = false;
         penInRange = false;
         heldButtons = 0;
+        fingerDown = twoFingers = false;
         touchActive = false;
         scrollRemainderX = 0f;
         scrollRemainderY = 0f;

@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar が「仕事」の映像を復旧しようとしています。</string>
     <string name="ws_no_picture_not_shown">このデバイスでは「仕事」の映像を表示できません。</string>
     <string name="ws_no_picture_none_came">Nightjar は PC が「仕事」の表示を開始するのを待っています。</string>
+    <string name="ws_desktop_apps_only">許可されたアプリだけが使えます。PC の「仕事 → デバイスのアクセス」でデスクトップ全体の操作を許可してください。</string>
     <string name="ws_typing_lost">入力やクリックの一部が PC に届いていない可能性があります。確認してから続けてください。</string>
     <string name="ws_typing_tap">現在、入力した文字がこのウィンドウに届いていません。続けるには、ウィンドウをタップしてください。</string>
 </resources>

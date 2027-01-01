@@ -1617,6 +1617,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "На ПК работает античит ({}), поэтому он не приостановит игру."]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "Вместе с этой игрой работает защищённая или системная программа, поэтому ПК не приостановит её."]
 ["Others are playing or watching, so the PC won’t pause the game.", "Другие играют или смотрят, поэтому ПК не приостановит игру."]
+["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "Доступны только разрешённые приложения. Разрешите доступ ко всему рабочему столу на ПК в разделе «Работа → Доступ устройств»."]
 ["Only the device that started the game, or one with host control, can pause it.", "Приостановить игру может только устройство, которое её запустило, или устройство с разрешением «Управление хостом»."]
 ["The game is starting or stopping. Try again in a moment.", "Игра запускается или закрывается. Повторите попытку чуть позже."]
 ["There is no game the PC can pause right now.", "Сейчас нет игры, которую ПК может приостановить."]

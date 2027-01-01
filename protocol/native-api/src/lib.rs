@@ -155,6 +155,8 @@ pub mod feature {
     /// while a verified Work provider is registered and the caller holds a
     /// live Work grant (view or control) on its access path.
     pub const WORKSTATION_CONTROL: &str = "workstation.control.v1";
+    /// Explicit device permission and feedback for Windows desktop input.
+    pub const WORKSTATION_DESKTOP_INPUT: &str = "workstation.desktop_input.v1";
     /// [`crate::hub`]: `GET /hub/snapshot`, `PUT`/`DELETE /hub/profiles/{id}`, and
     /// `GET /hub/covers/{app_id}` sync covers, stream profiles, and override visibility.
     pub const HUB_SYNC: &str = "hub.sync";

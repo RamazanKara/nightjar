@@ -1617,6 +1617,7 @@
 ["Anti-cheat ({}) runs on the PC, so it won’t pause the game.", "PC でチート対策ソフト（{}）が動作しているため、ゲームを一時停止しません。"]
 ["A protected or system program runs with this game, so the PC won’t pause it.", "保護されたプログラムまたはシステムプログラムがこのゲームと一緒に動作しているため、PC は一時停止しません。"]
 ["Others are playing or watching, so the PC won’t pause the game.", "ほかの人がプレイまたは視聴しているため、PC はゲームを一時停止しません。"]
+["Only approved apps are available. On your PC, allow the whole desktop in Work → Device access.", "許可されたアプリだけが使えます。PC の「仕事 → デバイスのアクセス」でデスクトップ全体の操作を許可してください。"]
 ["Only the device that started the game, or one with host control, can pause it.", "ゲームを一時停止できるのは、ゲームを起動したデバイスか、「ホストの管理」が許可されたデバイスだけです。"]
 ["The game is starting or stopping. Try again in a moment.", "ゲームの起動中または終了中です。しばらくしてからもう一度お試しください。"]
 ["There is no game the PC can pause right now.", "いま PC が一時停止できるゲームはありません。"]

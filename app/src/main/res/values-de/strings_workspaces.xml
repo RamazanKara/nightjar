@@ -56,6 +56,7 @@
     <string name="ws_no_picture_answer">Nightjar versucht, das Bild von „Arbeit“ wiederherzustellen.</string>
     <string name="ws_no_picture_not_shown">Dieses Gerät kann das Bild von „Arbeit“ nicht anzeigen.</string>
     <string name="ws_no_picture_none_came">Nightjar wartet, bis der PC „Arbeit“ zeigt.</string>
+    <string name="ws_desktop_apps_only">Nur freigegebene Apps sind verfügbar. Erlaube den gesamten Desktop auf dem PC unter Arbeit → Gerätezugriff.</string>
     <string name="ws_typing_lost">Vielleicht ist nicht alles, was du getippt oder angeklickt hast, beim PC angekommen. Prüfe es, bevor du weitermachst.</string>
     <string name="ws_typing_tap">Was du tippst, kommt gerade nicht in diesem Fenster an. Tippe hinein, um weiterzumachen.</string>
 </resources>
