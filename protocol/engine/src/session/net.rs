@@ -8,6 +8,7 @@
 //! isNat64SynthesizedAddress) and the ping threads of `VideoStream.c` and `AudioStream.c`.
 //! Modified 2026-12-21 for [Rubylight](https://github.com/RamazanKara/Rubylight) by
 //! RamazanKara and contributors: use the padded Wi-Fi sentinel between video pings.
+//! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
 
 mod batch;
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -625,6 +626,20 @@ impl NextSocket {
     pub fn set(&self, socket: UdpSocket) {
         let mut slot = self.socket.lock().unwrap_or_else(|p| p.into_inner());
         let signal = slot.replace(socket).is_none();
+        self.notify_reader(signal);
+    }
+
+    /// After setting the reader's stop flag, interrupt either a media poll or a
+    /// wait for a replacement socket. Hold the slot lock across the notification
+    /// so the latter cannot miss it between checking the flag and going to sleep.
+    pub fn wake_for_stop(&self) {
+        let _slot = self.socket.lock().unwrap_or_else(|p| p.into_inner());
+        self.notify_reader(true);
+    }
+
+    fn notify_reader(&self, signal: bool) {
+        // A wake byte alone can be stale. Publish pending work even for a stop
+        // without a replacement socket, including when the poll hasn't begun.
         self.pending.store(true, Ordering::Release);
         if signal && let Some((_, writer)) = self.wake.get() {
             let _ = writer.send(&[1]);
@@ -765,6 +780,28 @@ mod tests;
 #[cfg(test)]
 mod deadline_tests {
     use super::*;
+
+    #[test]
+    fn teardown_wakes_a_receiver_waiting_for_a_rebind() {
+        let next = NextSocket::default();
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let (ready, waiting) = std::sync::mpsc::channel();
+            let (next, stop) = (&next, &stop);
+            let reader = scope.spawn(move || {
+                ready.send(()).unwrap();
+                assert!(next.wait(REBIND_WAIT, stop).is_none());
+                Instant::now()
+            });
+            waiting.recv().unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+            let start = Instant::now();
+            stop.store(true, Ordering::Release);
+            next.wake_for_stop();
+            let delay = reader.join().unwrap().duration_since(start);
+            assert!(delay <= Duration::from_millis(20), "{delay:?}");
+        });
+    }
 
     #[test]
     fn next_socket_receive_returns_timeout_despite_spurious_wake_bytes() {

@@ -2,6 +2,7 @@
 //! GameStream session resources, acquired by start and released in shutdown order.
 //! Ported from moonlight-common-c (GPL-3.0, Cameron Gutman and contributors).
 //! Separated from shared state on 2027-01-01 for [Rubylight](https://github.com/RamazanKara/Rubylight).
+//! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
 
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::Ordering;
@@ -114,6 +115,16 @@ impl Parts {
         if let Some(control) = &self.control {
             control.stop();
         }
+        // Wake both readers before either join or the release of the sound output.
+        // On a lost connection neither socket has another packet to end its poll.
+        if let Some(stream) = &self.audio {
+            stream.stop_receiving();
+            self.audio_next_socket.wake_for_stop();
+        }
+        if let Some(stream) = &self.video {
+            stream.stop_receiving();
+            self.video_next_socket.wake_for_stop();
+        }
         if let Some(stream) = self.audio.take()
             && let Some(renderer) = stream.stop_until(deadline)
         {
@@ -183,5 +194,91 @@ impl Parts {
             }
         }
         !self.shared.video_abandoned.load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::{AudioConfig, AudioReceiver};
+    use crate::control::driver::test_handle;
+    use crate::session::{SilentAudio, audio_recv};
+    use crate::video::tests::early_chunks::records;
+
+    struct Quiet;
+    impl Listener for Quiet {}
+
+    /// Both readers have received a packet, then the host goes silent. Stop at
+    /// different points in the 100 ms media poll, with no more traffic to end it.
+    #[test]
+    fn teardown_wakes_silent_media_receivers() {
+        let times = [0, 25, 50, 75].map(|phase| {
+            let mut parts = Parts::new(Arc::new(Quiet), false, false);
+            let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+            let target = host.local_addr().unwrap();
+            let media = || {
+                let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+                socket.connect(target).unwrap();
+                socket
+            };
+            let picture = media();
+            let picture_addr = picture.local_addr().unwrap();
+            let control = test_handle("127.0.0.1:0").unwrap();
+            let (stream, _pending) = video::VideoStream::listen(
+                video::VideoStart {
+                    socket: picture,
+                    target,
+                    ping_payload: None,
+                    direct_submit: false,
+                    receive_coalescing: false,
+                    next_socket: parts.video_next_socket.clone(),
+                    fps: 60,
+                    idr_request_interval: Duration::ZERO,
+                    uplink_keepawake: None,
+                    first_video_wait: Duration::ZERO,
+                },
+                Arc::new(video::VideoShared::new(records(false))),
+                parts.shared.clone(),
+                control.clone(),
+            )
+            .unwrap();
+            parts.control = Some(control.into());
+            parts.video = Some(stream);
+            let sound = media();
+            parts.audio = Some(
+                audio_recv::start(
+                    &sound,
+                    parts.audio_next_socket.clone(),
+                    AudioReceiver::new(AudioConfig {
+                        packet_duration_ms: 5,
+                        encryption: None,
+                    }),
+                    Box::new(SilentAudio),
+                    true,
+                    parts.audio_shared.clone(),
+                    parts.shared.clone(),
+                )
+                .unwrap(),
+            );
+
+            // Short packets count on the wire without starting either codec.
+            host.send_to(&[1], picture_addr).unwrap();
+            host.send_to(&[1], sound.local_addr().unwrap()).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while parts.shared.wire_bytes.load(Ordering::Relaxed) != 2 {
+                assert!(Instant::now() < deadline, "both readers received a packet");
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_millis(phase));
+            let start = Instant::now();
+            assert!(parts.teardown());
+            let elapsed = start.elapsed();
+            eprintln!("after {phase} ms of silence, teardown took {elapsed:?}");
+            elapsed
+        });
+        assert!(
+            times.iter().all(|&t| t <= Duration::from_millis(20)),
+            "{times:?}"
+        );
     }
 }
