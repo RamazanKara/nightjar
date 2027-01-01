@@ -3492,6 +3492,7 @@
 ["Remote use", "遙控器用途"]
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Siri Remote 在串流中的用途。預設：只控制 Nightjar，不傳給電腦。滑鼠：用觸控板移動電腦的指標。電視遙控模式：把方向、選取、返回和播放鍵傳給電腦上的應用程式。"]
 ["TV remote mode", "電視遙控模式"]
+["Mouse mode. Press Play/Pause three times to switch back.", "滑鼠模式。再按三下播放/暫停鍵返回。"]
 ["Host processing", "主機處理"]
 ["Host to network", "主機到網路"]
 ["Display wait", "顯示等待"]

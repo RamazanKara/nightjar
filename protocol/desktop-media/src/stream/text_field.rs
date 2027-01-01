@@ -183,6 +183,13 @@ pub struct TextField {
     at_desk: bool,
     /// The field no keyboard opened for by itself: its element id, 0 when unknown.
     refused: Option<u32>,
+    /// The Siri Remote as the mouse clicked, or left its keyboard with Done, in a stream that has
+    /// the TV remote mode: the field the PC tells of next is one the player wants to type in.
+    expected: Option<Instant>,
+    /// Such a click, until it is known whether it was on the field that has the focus already.
+    clicked: Option<Instant>,
+    /// What the host last told of the field that has the focus there, also where no keyboard opened.
+    host: Option<TextInputNotice>,
     /// Apple TV: the keyboard was seen up since it was started.
     seen: bool,
     /// Apple TV: the field the keyboard was started for, as [`Self::element`].
@@ -252,9 +259,17 @@ fn secure(props: Props) -> bool {
 /// at each touch and gives it back 0.5 to 0.8 s later, and the keyboard dropped and rose with it.
 const REFOCUS: Duration = Duration::from_millis(1200);
 
+/// How long after a click of the Siri Remote the field it chose may come. A page can bring up its
+/// next field only once it has loaded.
+const EXPECTED: Duration = Duration::from_millis(3000);
+
+/// How long after a click anywhere else the host has told that the field lost the focus.
+const CLICK_SETTLES: Duration = Duration::from_millis(600);
+
 impl TextField {
     /// The Siri Remote is a mouse for the whole enabled session, including while
-    /// an overlay pauses capture. A manual keyboard can still follow field changes.
+    /// an overlay pauses capture. A manual keyboard can still follow field changes, and one opens
+    /// for a field the remote just clicked ([`Self::click`]).
     #[cfg(any(not(target_os = "ios"), test))]
     pub fn notice_from_host(
         &mut self,
@@ -263,9 +278,17 @@ impl TextField {
         remote_pointer: bool,
     ) {
         self.clearing_follows(notice);
+        self.host = (notice.kind != NoticeKind::Lower).then(|| notice.clone());
         if remote_pointer && self.focused.is_none() && notice.kind != NoticeKind::Lower {
-            self.refused = Some(notice.element);
-            return;
+            if self
+                .expected
+                .take()
+                .is_none_or(|at| at.elapsed() >= EXPECTED)
+            {
+                self.refused = Some(notice.element);
+                return;
+            }
+            self.accept();
         }
         self.notice(notice, playing);
     }
@@ -301,6 +324,59 @@ impl TextField {
                 self.lowered = None;
             }
         }
+    }
+
+    /// See [`TextField::expected`].
+    pub(super) fn expect_next(&mut self) {
+        self.expected = Some(Instant::now());
+    }
+
+    /// The Siri Remote as the mouse clicked at `at`, normalized as a field's rectangle, where that is
+    /// known. The host says nothing new of a click on the field that has the focus already.
+    pub(super) fn click(&mut self, at: Option<(u16, u16)>) {
+        self.expect_next();
+        let Some(host) = self.host.as_ref().filter(|_| self.focused.is_none()) else {
+            return;
+        };
+        match at.zip(host.rect.filter(|rect| rect.is_valid())) {
+            Some(((x, y), rect)) => {
+                if (rect.left..=rect.right).contains(&x) && (rect.top..=rect.bottom).contains(&y) {
+                    self.open_host_field();
+                }
+            }
+            None => self.clicked = Some(Instant::now()),
+        }
+    }
+
+    /// A host that does not tell where its field or its pointer is: the click was on the field when
+    /// that still has the focus a moment later.
+    pub(super) fn follow_click(&mut self) {
+        if self
+            .clicked
+            .take_if(|at| at.elapsed() >= CLICK_SETTLES)
+            .is_some()
+            && self.focused.is_none()
+        {
+            self.open_host_field();
+        }
+    }
+
+    fn open_host_field(&mut self) {
+        let Some(mut host) = self.host.clone() else {
+            return;
+        };
+        host.kind = NoticeKind::Raise;
+        self.accept();
+        self.notice(&host, false);
+    }
+
+    /// The next field may open its keyboard, also the one it was put away for or never opened for.
+    fn accept(&mut self) {
+        (self.expected, self.clicked) = (None, None);
+        self.away = false;
+        self.refused = None;
+        // tvOS makes mouse events of its own from the finger on the clickpad.
+        self.at_desk = false;
     }
 
     /// What the player used last: `by_hand` for a finger, a pen, a controller or a remote, not for a
@@ -913,6 +989,80 @@ mod tests {
         assert!(field.wanted(false, true).is_some());
         field.notice_from_host(&notice(NoticeKind::Lower, InputType::Search), false, true);
         assert!(!field.is_focused());
+    }
+
+    #[test]
+    fn a_click_of_the_remote_as_the_mouse_opens_the_keyboard_for_its_field() {
+        let raise = notice(NoticeKind::Raise, InputType::Search);
+        let update = notice(NoticeKind::Update, InputType::Search);
+        let mut field = TextField::default();
+        field.notice_from_host(&raise, false, true);
+        assert!(!field.is_focused(), "the page moved the focus");
+        for again in [&update, &raise] {
+            field.expect_next();
+            field.used(false, false);
+            field.notice_from_host(again, false, true);
+            assert!(field.is_focused(), "also the same field");
+            field.put_away();
+            field.notice_from_host(again, false, true);
+            assert!(!field.is_focused(), "one click, one keyboard");
+        }
+        field.expected = Instant::now().checked_sub(EXPECTED);
+        field.notice_from_host(&raise, false, true);
+        assert!(!field.is_focused(), "too long ago");
+    }
+
+    /// The host is silent then: its field had the focus already.
+    #[test]
+    fn a_click_of_the_remote_on_the_focused_field_opens_the_keyboard_again() {
+        let mut raise = notice(NoticeKind::Raise, InputType::Email);
+        raise.rect = Some(rubylight_protocol::text_input::FieldRect {
+            left: 100,
+            top: 100,
+            right: 300,
+            bottom: 200,
+        });
+        let mut field = TextField::default();
+        field.notice_from_host(&raise, false, true);
+        for _ in 0..2 {
+            field.click(Some((50, 150)));
+            field.follow_click();
+            assert!(!field.is_focused(), "beside it");
+            field.click(Some((200, 150)));
+            assert!(field.is_focused());
+            field.put_away();
+        }
+        field.notice_from_host(&notice(NoticeKind::Lower, InputType::Email), false, true);
+        field.click(Some((200, 150)));
+        assert!(!field.is_focused(), "it lost the focus");
+
+        let settled = || Instant::now().checked_sub(CLICK_SETTLES);
+        // A host that does not say where its pointer is.
+        field.expected = None;
+        field.notice_from_host(&raise, false, true);
+        field.click(None);
+        assert!(!field.is_focused());
+        field.clicked = settled();
+        field.follow_click();
+        assert!(field.is_focused());
+        field.put_away();
+
+        // A host that does not say where the field is.
+        raise.rect = None;
+        field.expected = None;
+        field.notice_from_host(&raise, false, true);
+        field.click(Some((0, 0)));
+        field.follow_click();
+        assert!(!field.is_focused(), "the click may have been elsewhere");
+        field.clicked = settled();
+        field.follow_click();
+        assert!(field.is_focused());
+        field.put_away();
+        field.click(Some((0, 0)));
+        field.notice_from_host(&notice(NoticeKind::Lower, InputType::Email), false, true);
+        field.clicked = settled();
+        field.follow_click();
+        assert!(!field.is_focused(), "it was elsewhere");
     }
 
     #[test]

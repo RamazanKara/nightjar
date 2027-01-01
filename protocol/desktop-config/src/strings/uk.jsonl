@@ -3492,6 +3492,7 @@
 ["Remote use", "Призначення пульта"]
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Що робить Siri Remote під час трансляції. За замовчуванням керує лише Nightjar і нічого не надсилає на ПК. Миша рухає вказівник ПК сенсорною панеллю. Телепульт надсилає напрямки, вибір, «Назад» і відтворення застосунку на ПК."]
 ["TV remote mode", "Телепульт"]
+["Mouse mode. Press Play/Pause three times to switch back.", "Режим миші. Натисніть «Відтворення/Пауза» тричі, щоб повернутися."]
 ["Host processing", "Обробка на хості"]
 ["Host to network", "Від хоста до мережі"]
 ["Display wait", "Очікування показу"]

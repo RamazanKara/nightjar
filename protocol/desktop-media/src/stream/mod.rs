@@ -1205,6 +1205,7 @@ impl Streaming {
             self.text_field.left(editing);
         }
         self.clear_password_on();
+        self.text_field.follow_click();
         self.text_field.apply(window, self.menu_visible);
         #[cfg(target_os = "ios")]
         {

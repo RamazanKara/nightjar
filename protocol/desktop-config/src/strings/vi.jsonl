@@ -3492,6 +3492,7 @@
 ["Remote use", "Công dụng điều khiển"]
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Siri Remote làm gì trong luồng. Mặc định chỉ điều khiển Nightjar và không gửi gì đến PC. Chuột di chuyển con trỏ của PC bằng bàn di bấm. Điều khiển TV gửi hướng, Chọn, Quay lại và Phát đến ứng dụng trên PC."]
 ["TV remote mode", "Điều khiển TV"]
+["Mouse mode. Press Play/Pause three times to switch back.", "Chế độ chuột. Nhấn Phát/Tạm dừng ba lần để quay lại."]
 ["Host processing", "Xử lý trên PC"]
 ["Host to network", "Máy chủ đến mạng"]
 ["Display wait", "Chờ hiển thị"]

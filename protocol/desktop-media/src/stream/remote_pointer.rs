@@ -319,6 +319,21 @@ impl Streaming {
         true
     }
 
+    /// Where the PC's pointer is, normalized; `None` in relative input with a PC that does not say.
+    fn remote_pointer_at(
+        &self,
+        window: *mut SDL_Window,
+        renderer: *mut SDL_Renderer,
+    ) -> Option<(u16, u16)> {
+        if self.absolute && !renderer.is_null() {
+            let (x, y) = self.direct_motion.tracked_pointer()?;
+            let map = self.pointer_map(window, renderer);
+            return Some(super::mouse_mode::sent_norm(map.reference(x, y)));
+        }
+        let at = self.cursor.host_position.filter(|at| at.visible)?;
+        Some((at.x_norm, at.y_norm))
+    }
+
     fn apply_remote_pointer(
         &mut self,
         window: *mut SDL_Window,
@@ -327,6 +342,10 @@ impl Streaming {
     ) {
         // Both callers already checked ownership before routing motion and clicks.
         // Lost always closes the gate, including when a disconnect races suspension.
+        if matches!(event, RemoteEvent::Button { down: true }) && self.remote_keys.on() {
+            let at = self.remote_pointer_at(window, renderer);
+            self.text_field.click(at);
+        }
         match self
             .remote_pointer
             .dispatch(true, event, || self.direct_motion.press_remote_left())

@@ -3,12 +3,16 @@
 use super::Streaming;
 use super::text_field::REMOTE_BUTTON;
 use crate::gamepad::Gamepads;
+use crate::strings::tr;
 use nightjar_policy::siri_remote::Use;
 use sdl3_sys::everything::*;
 use std::time::{Duration, Instant};
 
 /// How long a button is held before it is no short press any more.
 const HOLD: Duration = Duration::from_millis(500);
+
+/// How soon Play/Pause is pressed again when it is pressed three times to switch to the mouse.
+const AGAIN: Duration = Duration::from_millis(400);
 
 /// What `tvos-remote-swipe.patch` puts in the raw code of an arrow made by a swipe.
 pub(super) const SWIPE: u16 = 1;
@@ -46,6 +50,8 @@ pub(super) struct RemoteKeys {
     on: bool,
     /// Select, Back or Play/Pause, when it went down, while it has done nothing yet.
     pending: Option<(SDL_Scancode, Instant)>,
+    /// How often Play/Pause was pressed in a row, and when last.
+    presses: Option<(u8, Instant)>,
     /// The arrows that are down on the PC.
     arrows: Vec<u16>,
     /// A mouse or a controller moved the PC's pointer after the remote's last press.
@@ -158,6 +164,8 @@ pub(super) enum Press {
     Tap(u16),
     /// This arrow goes to the PC with Shift, so that the app can tell a swipe from a press.
     Swipe(u16),
+    /// The remote becomes the mouse.
+    Mouse,
     Nothing,
 }
 
@@ -233,10 +241,32 @@ impl RemoteKeys {
             Press::Nothing
         } else if self.pending.take_if(|(held, _)| *held == key).is_some() && raw != REMOTE_CANCELED
         {
-            Press::Tap(tap)
+            // The app got the first two, which undo each other, so none has to wait for the next.
+            if tap == SPACE && self.third(now) {
+                Press::Mouse
+            } else {
+                Press::Tap(tap)
+            }
         } else {
             Press::Nothing
         }
+    }
+
+    /// Counts a press of Play/Pause; true for the third in a row.
+    fn third(&mut self, now: Instant) -> bool {
+        let before = self
+            .presses
+            .take_if(|(_, last)| now.duration_since(*last) < AGAIN)
+            .map_or(0, |(count, _)| count);
+        self.presses = (before < 2).then_some((before + 1, now));
+        before == 2
+    }
+
+    /// Whether Play/Pause was pressed, but not three times: once, when no other press can follow.
+    fn no_third(&mut self, now: Instant) -> bool {
+        self.presses
+            .take_if(|(_, last)| now.duration_since(*last) >= AGAIN)
+            .is_some()
     }
 
     /// What a button held long enough does, once for each press.
@@ -345,10 +375,36 @@ impl Streaming {
             Press::Tap(ENTER) if self.text_field.next_waits() => {}
             Press::Tap(key) => self.remote_tap(key),
             Press::Swipe(arrow) => self.send_pc_keys(&swipe(arrow, |key| self.pc_key_held(key))),
+            Press::Mouse if self.remote_pointer_offered() => {
+                self.toggle_remote_pointer();
+                self.show_toast(tr(
+                    "Mouse mode. Press Play/Pause three times to switch back.",
+                ));
+            }
+            Press::Mouse => self.remote_tap(SPACE),
             Press::Nothing => {}
         }
         if k.down {
             self.remote_keys.pointer_moved = false;
+        }
+        true
+    }
+
+    /// Play/Pause while the remote is the mouse in a stream that has the TV remote mode: three
+    /// presses go back to it. One opens the Control Center, once no other follows.
+    pub(super) fn remote_pointer_press(&mut self, k: &SDL_KeyboardEvent) -> bool {
+        if !self.remote_keys.on()
+            || !self.remote_pointer_on()
+            || self.menu_visible
+            || k.scancode != SDL_SCANCODE_PAUSE
+            || k.raw != REMOTE_BUTTON
+        {
+            return false;
+        }
+        if k.down && !k.repeat && self.remote_keys.third(Instant::now()) {
+            self.toggle_remote_pointer();
+            self.remote_keys.pointer_moved = false;
+            self.show_toast(tr("TV remote mode"));
         }
         true
     }
@@ -405,6 +461,12 @@ impl Streaming {
             .follow_mouse(self.direct_motion.mouse_motions());
         if self.cursor.remote_hides(self.remote_hides_pointer()) {
             self.needs_redraw = true;
+        }
+        if self.remote_keys.no_third(Instant::now())
+            && self.remote_pointer_on()
+            && !self.menu_visible
+        {
+            self.toggle_menu(window, pads);
         }
         if !self.remote_keys_go_out() {
             return self.leave_remote_keys();
@@ -628,6 +690,43 @@ mod tests {
             keys.forget();
             assert_eq!(keys.press(key, false, BUTTON, t, none), Press::Nothing);
         }
+    }
+
+    #[test]
+    fn the_third_quick_play_pause_is_the_mouse_and_the_app_gets_two() {
+        let t = Instant::now();
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        let mut play = |at: u64| {
+            let at = t + Duration::from_millis(at);
+            keys.press(SDL_SCANCODE_PAUSE, true, BUTTON, at, none);
+            keys.press(SDL_SCANCODE_PAUSE, false, BUTTON, at, none)
+        };
+        for (at, does) in [
+            (0, Press::Tap(SPACE)),
+            (300, Press::Tap(SPACE)),
+            (600, Press::Mouse),
+            (900, Press::Tap(SPACE)),
+            (1200, Press::Tap(SPACE)),
+            // Too late for a third: it is a first one.
+            (1700, Press::Tap(SPACE)),
+            (2000, Press::Tap(SPACE)),
+            (2300, Press::Mouse),
+        ] {
+            assert_eq!(play(at), does, "{at}");
+        }
+    }
+
+    #[test]
+    fn one_play_pause_of_the_mouse_opens_the_control_center_once_no_other_follows() {
+        let t = Instant::now();
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        assert!(!keys.no_third(t));
+        assert!(!keys.third(t));
+        assert!(!keys.no_third(t + AGAIN / 2));
+        assert!(keys.no_third(t + AGAIN));
+        assert!(!keys.no_third(t + AGAIN * 2), "once");
+        assert!(!keys.third(t) && !keys.third(t) && keys.third(t));
+        assert!(!keys.no_third(t + AGAIN), "it went back to the remote");
     }
 
     #[test]
