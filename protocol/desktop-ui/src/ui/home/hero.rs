@@ -579,7 +579,14 @@ impl Launcher {
         self.focus_item(&play, "hero-play", takes);
         let options = Id::unique("hero-options");
         placed.sideways(&play, None, options);
-        fit.down(&play, options);
+        fit.down(
+            &play,
+            if fit.under == Some(1) {
+                Id::unique("hero-profile")
+            } else {
+                options
+            },
+        );
         if game_action_clicked(&play, host, game, main.label, main.working) {
             self.press_main(ui.ctx(), host, game, state, &main, commands);
         }
@@ -596,7 +603,12 @@ impl Launcher {
             self.open_menu(menu(), anchor, "hero-play".into());
         }
         if let Some((app, name)) = self.home_profile(host, state) {
-            let rect = rest.next().expect("the place of the profile");
+            let rect = if fit.under == Some(1) {
+                rest.next_back()
+            } else {
+                rest.next()
+            }
+            .expect("the place of the profile");
             let said = format!("{}, {}", tr("Profiles"), name);
             let mut face = Face::new(Some(Icon::Down), name, Tone::Quiet, Size::STAGE).trailing();
             if name == tr("Automatic") {
@@ -719,7 +731,28 @@ impl Launcher {
             } else {
                 MainAction::least_width(ui, main.label)
             };
-            rest.insert(0, face.width(ui).min((free - keep).max(height)));
+            let room = (free - keep).max(height);
+            // At high zoom keep Play and More on top. Give the profile the full row below,
+            // even after a selection, so changing back to Automatic never moves the button.
+            if offer.wide
+                && !problem
+                && !Face::new(Some(Icon::Down), tr("Automatic"), Tone::Quiet, Size::STAGE)
+                    .trailing()
+                    .fit_label(ui, room)
+            {
+                let width = offer.width - height - action_gap();
+                let main = self.main_action(ui, host, game, state, width);
+                return (
+                    main,
+                    Fit {
+                        main: width,
+                        rest: vec![height, offer.width],
+                        under: Some(1),
+                        between,
+                    },
+                );
+            }
+            rest.insert(0, face.width(ui).min(room));
         }
         let left = offer.width - rest.iter().map(|width| width + gap).sum::<f32>();
         let main = self.main_action(ui, host, game, state, left);

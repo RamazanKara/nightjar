@@ -183,11 +183,14 @@ impl<'a> Face<'a> {
     }
 
     /// Keep a short default label whole in the space beside Play on a phone.
-    pub(crate) fn fit_label(&mut self, ui: &Ui, width: f32) {
+    /// Returns false if even the smallest step needs its own row.
+    pub(crate) fn fit_label(&mut self, ui: &Ui, width: f32) -> bool {
         let fixed = self.glyph() + ICON_GAP - ICON_INSET;
         let words = self.width(ui) - 2. * self.size.pad - fixed;
         let available = width - 2. * self.size.pad.min(10.) - fixed;
-        self.size.font *= (available / words).clamp(0.7, 1.);
+        let scale = available / words;
+        self.size.font *= scale.clamp(0.7, 1.);
+        scale >= 0.7
     }
 
     /// The width it asks for: a square without words.

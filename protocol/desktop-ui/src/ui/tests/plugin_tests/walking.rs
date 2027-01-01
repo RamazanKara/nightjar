@@ -685,3 +685,26 @@ fn showcase_game_profile_starts_at_play_and_returns_there() {
         assert_eq!(at(&f), "hero-play");
     }
 }
+
+#[test]
+fn showcase_game_profile_gets_a_row_at_large_zoom() {
+    use crate::config::{Overrides, Profile};
+    let mut f = keys("phone", [360. / 1.3, 780. / 1.3], "showcase", "en", false);
+    f.l.auto_zoom = Some(130);
+    f.l.profiles.entries = vec![
+        Profile::new(1, "Couch", Overrides::default()),
+        Profile::new(2, "Desk", Overrides::default()),
+    ];
+    rest(&mut f);
+    let play = part(&f, "hero-play").unwrap();
+    let button = part(&f, "hero-profile").unwrap();
+    let options = part(&f, "hero-options").unwrap();
+    assert!(f.drawn.iter().any(|s| s == "Automatic"));
+    assert!(button.top() > play.bottom());
+    assert_eq!(button.height(), play.height());
+    assert_eq!(button.left(), play.left());
+    assert_eq!(button.right(), options.right());
+    focus(&mut f, "hero-play");
+    pad_press(&mut f, Key::ArrowRight);
+    assert_eq!(at(&f), "hero-profile");
+}
