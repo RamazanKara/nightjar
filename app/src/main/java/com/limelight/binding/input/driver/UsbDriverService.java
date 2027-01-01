@@ -236,8 +236,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         }
     }
 
-    // A keyboard can appear before the kernel registers the gamepad. End the grace period
-    // early only once Android sees the pad, or when the user explicitly chose the USB driver.
+    // A keyboard can appear before the kernel registers the gamepad.
+    private static final long RECEIVER_POLL_MS = 100;
+
     static boolean waitForGamepad(UsbDevice device, PreferenceConfiguration prefs) {
         return !(prefs.usbDriver && prefs.bindAllUsb) && !isRecognizedInputDevice(device);
     }
@@ -245,9 +246,16 @@ public class UsbDriverService extends Service implements UsbDriverListener {
     private void checkReceiver(UsbDevice device, long deadline) {
         if (!started) return;
         long left = deadline - android.os.SystemClock.uptimeMillis();
-        if (left > 0 && waitForGamepad(device, prefConfig)
+        // The attach broadcast precedes Android's automatic grant. Give it one tick. Without a grant
+        // the non-forcing probe below cannot run, and waiting its full second leaves ~70 ms to answer.
+        boolean wait = waitForGamepad(device, prefConfig);
+        // Android can remove the InputDevice before the USB detach broadcast.
+        if (!wait) receivers.stopWaiting(device);
+        boolean askEarly = left <= 1000 - RECEIVER_POLL_MS && EightBitDoReceiver.shouldAskEarly(device)
+                && !usbManager.hasPermission(device);
+        if (!askEarly && left > 0 && wait
                 && !(left <= 1000 - EightBitDoReceiver.ANDROID_FIRST_MS && isLeftToUs(device))) {
-            handler.postDelayed(() -> checkReceiver(device, deadline), Math.min(left, 100));
+            handler.postDelayed(() -> checkReceiver(device, deadline), Math.min(left, RECEIVER_POLL_MS));
         } else {
             handleUsbDeviceState(device);
         }
@@ -287,6 +295,20 @@ public class UsbDriverService extends Service implements UsbDriverListener {
         return free;
     }
 
+    // Android can grant access through its USB attach chooser independently of our PendingIntent.
+    // Use the grant straight away, even if the answer to our own request hasn't arrived yet.
+    private void checkReceiverGrant(UsbDevice device, long deadline) {
+        if (!started || !pendingPermissions.contains(device.getDeviceId())) return;
+        if (usbManager.hasPermission(device)) {
+            pendingPermissions.remove(device.getDeviceId());
+            if (stateListener != null) stateListener.onUsbPermissionPromptCompleted();
+            EightBitDoReceiver.record(device, "permission granted before callback");
+            handleUsbDeviceState(device);
+        } else if (android.os.SystemClock.uptimeMillis() < deadline) {
+            handler.postDelayed(() -> checkReceiverGrant(device, deadline), 50);
+        }
+    }
+
     public class UsbEventReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -317,8 +339,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 String key = deviceKey(device);
                 forwardedDevices.remove(key);
                 waveformPermittedDevices.remove(key);
-                if (pendingPermissions.remove(device.getDeviceId()) && stateListener != null) {
-                    stateListener.onUsbPermissionPromptCompleted();
+                if (pendingPermissions.remove(device.getDeviceId())) {
+                    EightBitDoReceiver.record(device, "detached with permission request pending");
+                    if (stateListener != null) stateListener.onUsbPermissionPromptCompleted();
                 }
                 for (AbstractController controller : controllers) {
                     if (isControllerForDevice(controller, device)) {
@@ -340,7 +363,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 }
 
                 // If we got this far, we've already found we're able to handle this device
-                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                boolean granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
+                EightBitDoReceiver.record(device, granted ? "permission granted" : "permission refused");
+                if (granted) {
                     handleUsbDeviceState(device);
                 }
                 else if (DualSenseController.canClaimDevice(device)) {
@@ -700,9 +725,14 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                     Intent i = new Intent(ACTION_USB_PERMISSION);
                     i.setPackage(getPackageName());
 
+                    EightBitDoReceiver.record(device, "permission requested");
                     usbManager.requestPermission(device, PendingIntent.getBroadcast(UsbDriverService.this,
                             device.getDeviceId(), i, intentFlags));
+                    if (EightBitDoReceiver.isComposite310b(device)) {
+                        checkReceiverGrant(device, android.os.SystemClock.uptimeMillis() + 1000);
+                    }
                 } catch (SecurityException e) {
+                    EightBitDoReceiver.record(device, "permission request blocked");
                     pendingPermissions.remove(device.getDeviceId());
                     showDenied(this.getText(R.string.error_usb_prohibited).toString());
                     if (stateListener != null) {
@@ -730,7 +760,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             }
 
             // Open the device
+            EightBitDoReceiver.record(device, "permission available");
             UsbDeviceConnection connection = openDevice(device);
+            EightBitDoReceiver.record(device, connection == null ? "open failed" : "opened");
             if (connection == null) {
                 reportStartFailed(device.getDeviceId());
                 return;
@@ -774,6 +806,9 @@ public class UsbDriverService extends Service implements UsbDriverListener {
                 takenForRumble.add(controller);
             }
             claimAndStart(controller, device);
+        } else if (EightBitDoReceiver.isComposite310b(device)) {
+            EightBitDoReceiver.record(device, isRecognizedInputDevice(device)
+                    ? "Android gamepad present" : "USB driver disabled or reserved for forwarding");
         }
     }
 
