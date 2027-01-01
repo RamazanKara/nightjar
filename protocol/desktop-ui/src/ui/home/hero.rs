@@ -20,6 +20,8 @@ pub(in crate::ui) struct Follow {
     pub shown: Option<Hero>,
     /// The first whole cover of the shelf a finger moved last, by its focus key.
     pub swiped: Option<String>,
+    /// The row under a stage at the foot of its artwork shows the favourites.
+    pub favourites: bool,
     /// The player is at a game in this frame.
     here: bool,
 }
@@ -169,10 +171,10 @@ impl Launcher {
     }
 
     fn stage_is_ground(&self) -> bool {
-        self.plugins
-            .look
-            .as_ref()
-            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+        self.plugins.look.as_ref().is_some_and(|look| {
+            look.parts.home.stage == nightjar_policy::plugin::Stage::Center
+                || look.parts.art_is_page()
+        })
     }
 
     /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
@@ -349,12 +351,19 @@ impl Launcher {
         let hero = home.hero.as_ref()?;
         let host = view.hosts.get(hero.host)?;
         let source = sources.iter().find(|s| s.id == hero.host)?;
-        let game = source
-            .library
-            .and_then(|l| l.games.iter().find(|g| g.app_id == hero.app))?;
+        let entry = home.library.shown_entry_for(hero.host, hero.app);
+        let games = &source.library?.games;
+        let game = entry
+            .and_then(|e| {
+                e.copies
+                    .iter()
+                    .find(|c| c.host == hero.host && c.app_id == hero.app)
+            })
+            .and_then(|copy| games.get(copy.index))
+            .filter(|game| game.app_id == hero.app)
+            .or_else(|| games.iter().find(|g| g.app_id == hero.app))?;
         let state = self.play_state(host, source, game);
         let running = live_running(host, &state);
-        let entry = home.library.shown_entry_for(hero.host, hero.app);
         let details = Known::details(game, view.hosts);
         let known = Known::with_facts(game, played_minutes(entry, sources, source, game), details);
         let recency = entry.map_or_else(String::new, |e| {
@@ -372,6 +381,12 @@ impl Launcher {
         };
         let (status, facts) = game_lines(host, &state, running, known, recency);
         let problem = state.list_problem(host);
+        let on_art = self.art_is_page();
+        let fact = if on_art && status.is_none() {
+            facts.clone()
+        } else {
+            None
+        };
         let mut lines: Vec<Line> = facts.into_iter().collect();
         if let Some(why) = &problem {
             lines.push(Line::new(why.clone(), *ERROR).rows(3));
@@ -383,6 +398,7 @@ impl Launcher {
         };
         let limit =
             shelves::low_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
+        let choice = self.choice_width(ui, home);
         let placed = Stage {
             id: Id::unique("home-stage"),
             game: Id::unique(("stage", hero.host, hero.app)),
@@ -401,6 +417,9 @@ impl Launcher {
                 cover: self.home_view().size.scale(),
                 dock,
                 details,
+                choice,
+                between: self.walk.cards,
+                one_row: self.one_row(),
                 fit: &|ui, offer| {
                     self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
                         .1
@@ -408,6 +427,9 @@ impl Launcher {
             },
         );
 
+        if on_art {
+            self.stage_title(ui, hero, status.as_ref().or(fact.as_ref()), &placed);
+        }
         self.stage_actions(
             ui,
             host,
@@ -418,7 +440,12 @@ impl Launcher {
             first,
             commands,
         );
-        self.stage_title(ui, hero, status.as_ref(), &placed);
+        if let Some((_, place)) = placed.strip.filter(|(strip, _)| strip.line == 0.0) {
+            self.choice(ui, place, home);
+        }
+        if !on_art {
+            self.stage_title(ui, hero, status.as_ref(), &placed);
+        }
         #[cfg(test)]
         ui.ctx().data_mut(|d| d.insert_temp(placed_id(), placed));
         Some(placed)
@@ -514,7 +541,7 @@ impl Launcher {
                 .look
                 .as_ref()
                 .is_some_and(|p| p.parts.home.bar == nightjar_policy::plugin::Bar::Hidden);
-            let key = if at_play && hidden {
+            let key = if at_play && (hidden || self.art_is_page()) {
                 Key::ArrowLeft
             } else if at_play {
                 Key::ArrowUp
@@ -571,7 +598,12 @@ impl Launcher {
             }
         }
         let rect = rest.next().expect("the place of Options");
-        let face = Face::new(Some(Icon::Dots), "", Tone::Quiet, Size::STAGE)
+        let tone = if placed.strip.is_some() {
+            Tone::Bare
+        } else {
+            Tone::Quiet
+        };
+        let face = Face::new(Some(Icon::Dots), "", tone, Size::STAGE)
             .said(tr("Options"))
             .on_art(placed.over_art);
         let options = button_in(ui, rect, Id::unique("hero-options"), face, true)

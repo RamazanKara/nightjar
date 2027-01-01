@@ -34,6 +34,8 @@ public class GlassTabs extends LinearLayout {
     private final int pillAlpha;
     private final float radius;
     private final float density;
+    /** On artwork the current one has a line under its word instead of the pill. */
+    private final boolean bare;
     private final RectF rect = new RectF();
     private float left = -1f;
     private float right;
@@ -52,6 +54,8 @@ public class GlassTabs extends LinearLayout {
         setClipToPadding(false);
         setBaselineAligned(false);
         density = context.getResources().getDisplayMetrics().density;
+        PluginContext look = PluginContext.of(context);
+        bare = look != null && look.artPage;
         radius = context.getResources().getDimension(R.dimen.nj_radius_control);
         pill.setColor(MaterialColors.getColor(context, R.attr.glassSelectedFill, 0));
         pillAlpha = pill.getAlpha();
@@ -180,7 +184,7 @@ public class GlassTabs extends LinearLayout {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         View current = selectedTab();
-        if (left >= 0f && current != null) {
+        if (left >= 0f && current != null && !bare) {
             float top = current.getTop(), bottom = current.getBottom();
             if (stacked(current)) {
                 float middle = top + ((ShellItem) current).iconMiddle();
@@ -197,6 +201,12 @@ public class GlassTabs extends LinearLayout {
             }
         }
         super.dispatchDraw(canvas);
+        if (bare && current instanceof ShellItem) {
+            int saved = canvas.save();
+            canvas.translate(current.getLeft(), current.getTop());
+            ChosenLine.draw(canvas, (ShellItem) current);
+            canvas.restoreToCount(saved);
+        }
         View focused = getFocusedChild();
         if (focused == null) return;
         if (ring == null) ring = new FocusRing(getContext());

@@ -65,7 +65,7 @@ public class NoArtTile extends AppCompatTextView {
     private final float titleMinScale;
     private final float insetScale;
     private Drawable glyph;
-    private boolean besideName;
+    private boolean besideName, captioned;
     private int shapedW;
     private int shapedH;
     private String shapedTitle;
@@ -111,9 +111,16 @@ public class NoArtTile extends AppCompatTextView {
         requestLayout();
     }
 
-    /** False while the symbol alone stands for {@code title}. */
+    /** A caption painted over this tile already supplies its name. */
+    public void setCaptioned(boolean captioned) {
+        if (this.captioned == captioned) return;
+        this.captioned = captioned;
+        shapedTitle = null;
+        invalidate();
+    }
+
     boolean writes(String title) {
-        return !besideName || glyphOf(title) == 0;
+        return !captioned && (!besideName || glyphOf(title) == 0);
     }
 
     /** FNV-1a over the lowercase title's UTF-8. */
@@ -238,8 +245,9 @@ public class NoArtTile extends AppCompatTextView {
         if (glyph == null) return;
         glyph = glyph.mutate();
         glyph.setTint(Color.WHITE);
-        int size = Math.round(w * (besideName ? GLYPH_ALONE : GLYPH_WIDTH));
-        int top = besideName ? (h - size) / 2 : Math.round(h * GLYPH_TOP);
+        boolean alone = !writes(title);
+        int size = Math.round(w * (alone ? GLYPH_ALONE : GLYPH_WIDTH));
+        int top = alone ? (h - size) / 2 : Math.round(h * GLYPH_TOP);
         glyph.setBounds((w - size) / 2, top, (w + size) / 2, top + size);
     }
 

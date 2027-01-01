@@ -453,8 +453,14 @@ impl Launcher {
 
 impl Launcher {
     pub(super) fn home_view(&self) -> crate::config::PluginView {
-        use crate::config::PluginView;
+        use crate::config::{HomeSort, PluginView};
         if let Some(look) = &self.plugins.look {
+            // The one row under a page of artwork starts with the game that page shows.
+            let (sort, order) = if look.parts.art_is_page() {
+                (HomeSort::LastPlayed, HomeOrder::Descending)
+            } else {
+                Default::default()
+            };
             return self.plugins.view.unwrap_or_else(|| PluginView {
                 layout: match look.parts.home.library {
                     p::Library::Rows => HomeLayout::Rows,
@@ -466,6 +472,8 @@ impl Launcher {
                 } else {
                     HomeGroup::None
                 },
+                sort,
+                order,
                 ..PluginView::default()
             });
         }

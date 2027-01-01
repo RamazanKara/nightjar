@@ -8,6 +8,7 @@ use super::*;
 
 mod art;
 mod buttons;
+mod foot;
 mod movement;
 mod plugins;
 #[cfg(test)]
@@ -18,7 +19,7 @@ pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;
 #[cfg(test)]
 pub(super) use plugins::sharp_size;
-pub(super) use plugins::{Ask, cells, docks};
+pub(super) use plugins::{Ask, cells, docks, strip};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.
 pub(super) const ACTION_GAP: f32 = 12.0;
@@ -128,6 +129,8 @@ pub(super) struct Placed {
     pub wide: bool,
     /// Play is round and in the middle.
     pub round: Option<Round>,
+    /// The row of games under a stage at the foot of its artwork, and where the choice of it stands.
+    pub strip: Option<(nightjar_policy::plugin::Strip, Rect)>,
 }
 
 /// One size of a title: its font, line and track.
@@ -747,6 +750,7 @@ impl Stage<'_> {
             offer: actions.width(),
             wide: form == Form::Phone,
             round: None,
+            strip: None,
         }
     }
 }

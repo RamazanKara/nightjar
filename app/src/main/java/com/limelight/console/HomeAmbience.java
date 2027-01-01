@@ -19,6 +19,7 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
     private final HomeStage stage;
     private final Consumer<HomeModel.GameCard> turn;
     private final BooleanSupplier fast;
+    private Consumer<String> named = key -> { };
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable settle = this::settle;
     private ShelfAdapter.Item pending;
@@ -34,6 +35,11 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
         this.stage = stage;
         this.turn = turn;
         this.fast = fast;
+    }
+
+    /** Who marks the card of the game a TV's stage shows. */
+    void setNamed(Consumer<String> named) {
+        this.named = named;
     }
 
     /** The picture's key for a game on a host: Home and the game's page use the same one, so the page opens on Home's picture. */
@@ -97,6 +103,7 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
         boolean first = shown == null && settled == null;
         shown = item.key;
         main.removeCallbacks(settle);
+        named.accept(item.key);
         if (item.host != null) stage.show(item.host, true);
         else stage.show(item.game, first, !first);
         if (first) settled = item.key;

@@ -13,7 +13,7 @@ public class MemoryAssetLoader {
     }
 
     public Bitmap loadBitmapFromCache(CachedAppAssetLoader.LoaderTuple tuple) {
-        return find(tuple.computer.uuid, tuple.cacheKey);
+        return COVERS.find(memoryKey(tuple));
     }
 
     Bitmap find(String host, String key) {
@@ -22,7 +22,12 @@ public class MemoryAssetLoader {
     }
 
     public void populateCache(CachedAppAssetLoader.LoaderTuple tuple, ScaledBitmap bitmap) {
-        COVERS.put(constructKey(tuple.computer.uuid, tuple.cacheKey), bitmap.bitmap);
+        COVERS.put(memoryKey(tuple), bitmap.bitmap);
+    }
+
+    private static String memoryKey(CachedAppAssetLoader.LoaderTuple tuple) {
+        String key = constructKey(tuple.computer.uuid, tuple.cacheKey);
+        return tuple.small ? "small:" + key : key;
     }
 
     public void clearCache() {

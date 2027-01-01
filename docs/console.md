@@ -31,6 +31,12 @@ To go straight to your game library on a Windows PC, open the menu for **Playnit
 
 **Settings → App → Startup screen** defaults to **Home**. Choose **Show my PCs** to start with the PC list. **Continue my last game** and **A chosen game** start a game after a three-second countdown. These explicit choices take priority over the last Games or Work view. Switching views on its own never starts a stream. See the [settings reference](settings.md#app).
 
+### Showcase
+
+Choose **Showcase** in **Settings → App → Plugins**. **Play** or **Resume** is selected at the lower left. Move along the tall covers to see the artwork and name of each game. A game without artwork shows its name on the tile.
+
+Once you star a game, switch between **All games** and **Favourites** above the covers. When the row runs off the screen, the grid button opens the full library. Use **View** beside it to change the order or layout. On a TV, press Up from a cover to reach Play and Up again for the bar. Down takes you back to the same cover.
+
 ### View
 
 **View**, the button at the first library row on Home, sets how the library is laid out, on Android and on Windows and Linux:
