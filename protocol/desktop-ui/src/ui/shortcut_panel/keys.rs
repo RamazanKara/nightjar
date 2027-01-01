@@ -103,7 +103,11 @@ mod tests {
             with_lang(lang, || {
                 for key in (0..=0xde).filter_map(shortcuts::try_key_name) {
                     let caption = name(&key);
-                    assert_eq!(parse(&caption), [key.clone()], "{lang:?} {key} {caption}");
+                    assert_eq!(
+                        parse(&caption),
+                        std::slice::from_ref(&key),
+                        "{lang:?} {key} {caption}"
+                    );
                     assert_eq!(parse(&key), [key]);
                 }
             });
