@@ -18,19 +18,6 @@ pub mod demo;
 )]
 pub(crate) mod design_tokens {
     include!(concat!(env!("OUT_DIR"), "/design_tokens.rs"));
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn generated_tokens_cover_colors_scalars_and_mark() {
-            assert_eq!(COLOR_MOON, egui::Color32::from_rgb(245, 176, 65));
-            assert_eq!(MOTION_FADE_MS, 120u32);
-            assert!(RADIUS_PANEL > 0.0f32);
-            assert!(!NIGHTJAR.is_empty());
-        }
-    }
 }
 mod destinations;
 mod dialogs;
@@ -1372,6 +1359,21 @@ pub fn inherited_from(
     pc.into_iter().chain(profile).collect()
 }
 
+#[cfg(test)]
+mod design_tokens_tests {
+    use super::design_tokens;
+
+    #[test]
+    fn generated_tokens_cover_colors_scalars_and_mark() {
+        assert_eq!(
+            design_tokens::COLOR_MOON,
+            egui::Color32::from_rgb(245, 176, 65)
+        );
+        assert_eq!(design_tokens::MOTION_FADE_MS, 120u32);
+        assert_eq!(design_tokens::RADIUS_PANEL, 28.0f32);
+        assert!(!design_tokens::NIGHTJAR.is_empty());
+    }
+}
 #[cfg(test)]
 mod glass_shots;
 #[cfg(test)]

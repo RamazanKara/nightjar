@@ -4,7 +4,9 @@
 
 mod art;
 pub mod backup;
-mod defaults_gen;
+mod defaults_gen {
+    include!(concat!(env!("OUT_DIR"), "/defaults_gen.rs"));
+}
 mod enums;
 mod files;
 mod host;

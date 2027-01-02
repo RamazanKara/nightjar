@@ -118,10 +118,6 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
 
             self.assertEqual(GEN.run(check=True, root=root), [])
 
-            tampered_rs = root / GEN.TARGET_POLICY_RS
-            bad_rs = tampered_rs.read_text(encoding="utf-8") + "// drift\n"
-            tampered_rs.write_text(bad_rs, encoding="utf-8", newline="\n")
-
             tampered_java = root / GEN.TARGET_ANDROID_JAVA
             bad_java = tampered_java.read_text(encoding="utf-8") + "// drift\n"
             tampered_java.write_text(bad_java, encoding="utf-8", newline="\n")
@@ -130,10 +126,9 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
             bad_md = tampered_md.read_text(encoding="utf-8").replace("## Presets", "## Stale Presets", 1)
             tampered_md.write_text(bad_md, encoding="utf-8", newline="\n")
 
-            expected_stale = sorted([GEN.TARGET_POLICY_RS, GEN.TARGET_ANDROID_JAVA, GEN.TARGET_SETTINGS_MD])
+            expected_stale = sorted([GEN.TARGET_ANDROID_JAVA, GEN.TARGET_SETTINGS_MD])
             self.assertEqual(sorted(GEN.run(check=True, root=root)), expected_stale)
             # --check must not modify files on disk.
-            self.assertEqual(tampered_rs.read_text(encoding="utf-8"), bad_rs)
             self.assertEqual(tampered_java.read_text(encoding="utf-8"), bad_java)
             self.assertEqual(tampered_md.read_text(encoding="utf-8"), bad_md)
 

@@ -1,6 +1,7 @@
 [package]
 name = "nightjar-policy"
 description = "Nightjar's stream policies (recovery, bitrate, quality, health), shared by its clients"
+links = "nightjar-policy-catalog"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,6 +21,9 @@ sha2 = "0.10"
 # Exact float parsing, so a trace's expected f32 values (written shortest, as ryu prints them)
 # read back to the same number the policy returns.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[build-dependencies]
+toml = { version = "1", default-features = false, features = ["parse", "preserve_order", "serde"] }
 
 [lints]
 workspace = true
