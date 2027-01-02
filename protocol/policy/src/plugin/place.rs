@@ -287,9 +287,11 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
             10.0 + f32::from(lines.max(1 + u8::from(state))) * line(20.0)
         }
     };
-    // A shelf's heading stands closer to its covers than the one of a grid's or a list's section. On a phone held sideways the one
-    // of Your games is no button, and needs no room for a focus ring.
-    let plain = slim && page.rows.first() == Some(&Row::Yours);
+    // A shelf's heading stands closer to its covers than the one of a grid's or a list's section. On a TV and on a phone held
+    // sideways the one of Your games is no button, and needs no room for a focus ring.
+    let yours_first =
+        room.beside && page.stage == Stage::Center && page.rows.first() == Some(&Row::Yours);
+    let plain = (room.tv || slim) && yours_first;
     let head = if plain { 24.0 - PLAIN_HEAD } else { 24.0 }
         + line(24.0)
         + if page.library == Library::Rows {
@@ -315,7 +317,8 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
         let row = if page.library == Library::List {
             head + 3.0 * line(52.0)
         } else {
-            let cover = if page.library == Library::Grid {
+            // Your games are a shelf, also over a grid.
+            let cover = if page.library == Library::Grid && !yours_first {
                 width
             } else {
                 shelf

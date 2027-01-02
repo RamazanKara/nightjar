@@ -295,6 +295,8 @@ impl Launcher {
                     .map(|game| game.rect.x_range());
                 let over = [format!("heading:{}", line.heading), "home-view".to_owned()]
                     .into_iter()
+                    // On a TV Showcase has View beside the heading alone: a swipe up does not end on it.
+                    .filter(|key| !(self.tv && self.stage_is_center()) || key != "home-view")
                     .find(|key| {
                         let button = ui.ctx().read_response(Id::unique(key.as_str()));
                         button.zip(from).is_some_and(|(button, from)| {

@@ -253,3 +253,20 @@ fn plugin_all_games_come_to_the_top_of_a_tv() {
         assert_eq!(f.l.page_scrolled, before);
     }
 }
+
+/// On a TV the heading of Your games is no stop: Up from any card goes to Play. View is beside All games.
+#[test]
+fn plugin_a_tvs_your_games_has_a_plain_heading() {
+    let mut f = on_first_card("tv", [960., 540.]);
+    let there = |f: &Frames, key: &str| f.ctx.read_response(Id::unique(key)).map(|r| r.rect);
+    assert!(there(&f, "heading:recent").is_none());
+    assert!(there(&f, "home-view").is_none_or(|view| view.top() > 539.0));
+    for _ in 0..4 {
+        let card = at(&f);
+        assert_eq!(go(&mut f, Key::ArrowUp, 1, |_| true), ["hero-play"]);
+        assert_eq!(go(&mut f, Key::ArrowDown, 1, |_| true), [card]);
+        go(&mut f, Key::ArrowRight, 1, |_| true);
+    }
+    focus(&mut f, "heading:row:library");
+    assert_eq!(go(&mut f, Key::ArrowRight, 1, |_| true), ["home-view"]);
+}

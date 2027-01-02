@@ -616,8 +616,8 @@ impl Launcher {
             if items.is_empty() {
                 continue;
             }
-            // On a phone held sideways the heading is no button, and View is at the next one.
-            let plain = slim && *kind == Row::Yours;
+            // On a TV and a phone held sideways all games stand right under it, with a heading that opens them and has View.
+            let plain = (self.tv && self.stage_is_center() || slim) && *kind == Row::Yours;
             let heading = Heading {
                 key,
                 name,
