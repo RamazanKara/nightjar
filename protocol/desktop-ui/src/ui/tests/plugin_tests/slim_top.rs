@@ -77,7 +77,12 @@ fn whole(f: &mut Frames, buttons: &[&str], what: &str) {
     let (left, right) = frame::margins(&f.ctx);
     let (left, right) = (left, f.size.x - right);
     let stage = home::placed(&f.ctx).unwrap().stage;
-    let words = words(f);
+    // The profile's button has its name in it.
+    let in_button = |at: &Rect| {
+        let mut buttons = buttons.iter().filter_map(|id| part(f, id));
+        buttons.any(|button| button.contains_rect(*at))
+    };
+    let words: Vec<Rect> = words(f).into_iter().filter(|at| !in_button(at)).collect();
     assert_eq!(words.len(), 2, "{what}: {words:?}");
     let mut end = left;
     for at in &words {
@@ -265,6 +270,37 @@ fn plugin_only_a_flat_window_has_the_slim_line() {
         assert_eq!(placed.is_strip(), strip, "{form} {size:?}");
         if strip {
             whole(&mut f, &BUTTONS, &format!("{size:?}"));
+        }
+    }
+}
+
+#[test]
+fn plugin_the_slim_line_has_the_whole_profile_button() {
+    use crate::config::Profile;
+    const LINE: [&str; 4] = ["hero-star", "hero-profile", "hero-options", "hero-play"];
+    for size in FLAT {
+        let mut f = flat(size);
+        f.l.input_source = InputSource::Keyboard;
+        f.l.profiles.entries = vec![
+            Profile::new(1, "Living room, 120 fps", Default::default()),
+            Profile::new(2, "Desk", Default::default()),
+        ];
+        rest(&mut f);
+        assert!(home::placed(&f.ctx).unwrap().is_strip(), "{size:?}");
+        whole(&mut f, &LINE, &format!("{size:?}"));
+        assert!(
+            part(&f, "hero-profile").unwrap().width() >= 168.,
+            "{size:?}"
+        );
+        focus(&mut f, LINE[0]);
+        for to in &LINE[1..] {
+            pad_press(&mut f, Key::ArrowRight);
+            assert_eq!(at(&f), *to, "{size:?}");
+        }
+        for from in LINE {
+            focus(&mut f, from);
+            pad_press(&mut f, Key::ArrowDown);
+            assert!(at(&f).starts_with("continue:"), "{size:?}: {}", at(&f));
         }
     }
 }
