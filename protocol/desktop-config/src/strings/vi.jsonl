@@ -3477,6 +3477,8 @@
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Siri Remote làm gì trong luồng. Mặc định chỉ điều khiển Nightjar và không gửi gì đến PC. Chuột di chuyển con trỏ của PC bằng bàn di bấm. Điều khiển TV gửi hướng, Chọn, Quay lại và Phát đến ứng dụng trên PC."]
 ["TV remote mode", "Điều khiển TV"]
 ["Mouse mode. Press Play/Pause three times to switch back.", "Chế độ chuột. Nhấn Phát/Tạm dừng ba lần để quay lại."]
+["If the PC already has a password here, Delete clears it", "Nếu máy tính đã có mật khẩu ở đây, Xóa sẽ xóa sạch"]
+["The password on the PC is empty now", "Ô mật khẩu trên máy tính giờ đã trống"]
 ["Host processing", "Xử lý trên PC"]
 ["Host to network", "Máy chủ đến mạng"]
 ["Display wait", "Chờ hiển thị"]

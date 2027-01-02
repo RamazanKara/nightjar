@@ -3477,6 +3477,8 @@
 ["What the Siri Remote does in a stream. Default controls only Nightjar and sends nothing to the PC. Mouse moves the PC’s pointer with the clickpad. TV remote mode sends directions, Select, Back and Play to the app on the PC.", "Siri Remote’un yayında ne yaptığı. Varsayılan yalnızca Nightjar’ı denetler ve bilgisayara bir şey göndermez. Fare, tıklama yüzeyiyle bilgisayarın imlecini hareket ettirir. TV kumandası yönleri, Seç, Geri ve Oynat’ı bilgisayardaki uygulamaya gönderir."]
 ["TV remote mode", "TV kumandası"]
 ["Mouse mode. Press Play/Pause three times to switch back.", "Fare modu. Geri dönmek için Oynat/Duraklat’a üç kez basın."]
+["If the PC already has a password here, Delete clears it", "Bilgisayarda zaten bir parola varsa Sil onu temizler"]
+["The password on the PC is empty now", "Bilgisayardaki parola alanı artık boş"]
 ["Host processing", "Ana bilgisayar işleme süresi"]
 ["Host to network", "Ana bilgisayardan ağa"]
 ["Display wait", "Gösterimi bekleme"]
