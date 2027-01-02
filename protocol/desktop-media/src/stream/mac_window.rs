@@ -32,6 +32,52 @@ pub(super) struct Watch {
     checked: Option<Instant>,
 }
 
+/// Action for the periodic macOS system-keys check in `follow_mac_window`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum SystemKeysAction {
+    Take,
+    Release,
+    Leave,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+struct SystemKeysInput {
+    sdl_focus: bool,
+    captured: bool,
+    system_keys: bool,
+    input: bool,
+    session_locked: bool,
+    shown: bool,
+    front: bool,
+    grab: bool,
+    wanted: bool,
+}
+
+/// The periodic check may TAKE system keys back only when everything is ready (`front && grab`),
+/// and may RELEASE them only for certain reasons (SDL focus lost, capture or setting off,
+/// overlay/menu/curtain open, session locked, or window hidden/minimized). AppKit-only glitches
+/// (`isActive`, `isOnActiveSpace`, `inLiveResize`, `attachedSheet`, `modalWindow`, `isKeyWindow`)
+/// alone leave the current state untouched; `FOCUS_LOST` still releases unconditionally.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn system_keys_action(s: SystemKeysInput) -> SystemKeysAction {
+    let certain_release =
+        !s.sdl_focus || !s.captured || !s.system_keys || !s.input || s.session_locked || !s.shown;
+    if certain_release {
+        return if s.wanted {
+            SystemKeysAction::Release
+        } else {
+            SystemKeysAction::Leave
+        };
+    }
+    if s.front && s.grab && !s.wanted {
+        SystemKeysAction::Take
+    } else {
+        SystemKeysAction::Leave
+    }
+}
+
 /// Whether a frontmost borderless stream that expects keyboard capture lost its SDL grab.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn needs_grab_restore(
@@ -143,7 +189,7 @@ impl Watch {
 }
 
 #[cfg(target_os = "macos")]
-mod cocoa {
+pub(super) mod cocoa {
     use super::*;
     use crate::stream::{Streaming, system_keys};
     use objc2_app_kit::{
@@ -151,6 +197,40 @@ mod cocoa {
     };
     use objc2_foundation::{MainThreadMarker, NSRect};
     use sdl3_sys::everything::*;
+
+    /// Activates the app and makes `window` key when a mouse press arrives while SDL reports no
+    /// input focus, so the normal focus path raises a lowered borderless stream back above the
+    /// menu bar. `SDL3Window.canBecomeKeyWindow` already returns `YES` for borderless windows;
+    /// `SDL3View.acceptsFirstMouse:` defaults to `NO`, so this handles clickthrough / stale focus.
+    pub(in crate::stream) fn activate_window(window: *mut SDL_Window) {
+        if window.is_null() {
+            return;
+        }
+        // SAFETY: SDL owns the window on the main thread; check focus before activating.
+        let flags = unsafe { SDL_GetWindowFlags(window) };
+        if flags & SDL_WINDOW_INPUT_FOCUS != 0 {
+            return;
+        }
+        let Some(main) = MainThreadMarker::new() else {
+            return;
+        };
+        let win = unsafe {
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(window),
+                SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+                std::ptr::null_mut(),
+            )
+            .cast::<NSWindow>()
+            .as_ref()
+        };
+        let Some(win) = win else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(main);
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+        win.makeKeyAndOrderFront(None);
+    }
 
     struct Cocoa<'a>(&'a NSWindow, NSRect);
 
@@ -226,15 +306,16 @@ mod cocoa {
             let app = NSApplication::sharedApplication(main);
             let spaces = crate::sdl::fullscreen_spaces_on();
             // SAFETY: read-only SDL and AppKit queries on the main thread.
-            let (exclusive, topmost, grab, ready) = unsafe {
+            let (exclusive, topmost, grab, shown, ready) = unsafe {
+                let shown = win.isVisible() && !win.isMiniaturized();
                 (
                     !SDL_GetWindowFullscreenMode(window).is_null(),
                     SDL_GetHintBoolean(SDL_HINT_WINDOW_ALLOW_TOPMOST, true),
                     SDL_GetWindowKeyboardGrab(window),
+                    shown,
                     app.isActive()
                         && !self.session_locked
-                        && win.isVisible()
-                        && !win.isMiniaturized()
+                        && shown
                         && win.isOnActiveSpace()
                         && !win.inLiveResize()
                         && win.attachedSheet().is_none()
@@ -283,9 +364,25 @@ mod cocoa {
                     }
                     // SAFETY: read-only SDL query on the main thread after any re-grab.
                     let grab_now = unsafe { SDL_GetWindowKeyboardGrab(window) };
-                    let hold = front && input && self.captured && grab_now && self.system_keys();
-                    if hold != system_keys::macos::wanted() {
-                        self.direct_motion.set_mac_system_keys(window, hold);
+                    let action = system_keys_action(SystemKeysInput {
+                        sdl_focus: focus,
+                        captured: self.captured,
+                        system_keys: self.system_keys(),
+                        input,
+                        session_locked: self.session_locked,
+                        shown,
+                        front,
+                        grab: grab_now,
+                        wanted: system_keys::macos::wanted(),
+                    });
+                    match action {
+                        SystemKeysAction::Take => {
+                            self.direct_motion.set_mac_system_keys(window, true);
+                        }
+                        SystemKeysAction::Release => {
+                            self.direct_motion.set_mac_system_keys(window, false);
+                        }
+                        SystemKeysAction::Leave => {}
                     }
                 }
                 if moved && input && self.focused && self.captured && self.absolute {
@@ -474,5 +571,89 @@ mod tests {
         assert!(watch.take_grab_restore(true));
         assert!(!watch.take_grab_restore(false));
         assert_eq!(watch.grab_attempts, 0);
+    }
+
+    #[test]
+    fn periodic_system_keys_only_release_for_certain_reasons() {
+        let base = SystemKeysInput {
+            sdl_focus: true,
+            captured: true,
+            system_keys: true,
+            input: true,
+            session_locked: false,
+            shown: true,
+            front: true,
+            grab: true,
+            wanted: true,
+        };
+        // Reporter's case: SDL focus, grab, capture, system_keys, input and visibility are all
+        // on, while an AppKit-only predicate made `front` false. Never release on that alone.
+        let appkit_false = SystemKeysInput {
+            front: false,
+            ..base
+        };
+        assert_eq!(system_keys_action(appkit_false), SystemKeysAction::Leave);
+        // Also never take while `front` is false.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                ..appkit_false
+            }),
+            SystemKeysAction::Leave
+        );
+        // Take back when fully frontmost and grabbed.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                ..base
+            }),
+            SystemKeysAction::Take
+        );
+        // Do not take if grab is missing.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                grab: false,
+                ..base
+            }),
+            SystemKeysAction::Leave
+        );
+        // Certain releases drop wanted keys, and leave already-released keys alone.
+        let releases = [
+            SystemKeysInput {
+                sdl_focus: false,
+                ..base
+            },
+            SystemKeysInput {
+                captured: false,
+                ..base
+            },
+            SystemKeysInput {
+                system_keys: false,
+                ..base
+            },
+            SystemKeysInput {
+                input: false,
+                ..base
+            },
+            SystemKeysInput {
+                session_locked: true,
+                ..base
+            },
+            SystemKeysInput {
+                shown: false,
+                ..base
+            },
+        ];
+        for case in releases {
+            assert_eq!(system_keys_action(case), SystemKeysAction::Release);
+            assert_eq!(
+                system_keys_action(SystemKeysInput {
+                    wanted: false,
+                    ..case
+                }),
+                SystemKeysAction::Leave
+            );
+        }
     }
 }
