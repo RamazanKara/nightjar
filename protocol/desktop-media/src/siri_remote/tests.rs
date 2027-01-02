@@ -236,4 +236,16 @@ fn a_slow_finger_aims_and_a_fast_one_goes_all_the_way() {
     assert!(went(40.0)[2..].iter().all(|dx| *dx == 40.0));
     let middle = went(8.0)[19] / 8.0;
     assert!(AIMS < middle && middle < 1.0);
+
+    // Suppressed click-release roll does not spike Aim's speed right after LET_GO.
+    let mut steady = Steady::default();
+    steady.passes(RemoteEvent::Button { down: false }, t);
+    let ms = Duration::from_millis;
+    assert!(steady.passes(RemoteEvent::Move { dx: 0.0, dy: -30.0 }, t + ms(320)).is_none());
+    let Some(RemoteEvent::Move { dx, .. }) =
+        steady.passes(RemoteEvent::Move { dx: 2.0, dy: 0.0 }, t + LET_GO)
+    else {
+        panic!("after LET_GO");
+    };
+    assert!((dx / 2.0 - AIMS).abs() < 0.01, "got {dx}");
 }

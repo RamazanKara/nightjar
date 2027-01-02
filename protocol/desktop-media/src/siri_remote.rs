@@ -196,10 +196,10 @@ impl Steady {
     /// What `event` does to the pointer, if anything. What the finger did before it meant to move is
     /// left out, so that the pointer doesn't jump.
     pub(crate) fn passes(&mut self, event: RemoteEvent, now: Instant) -> Option<RemoteEvent> {
-        let goes = self.aim.at(event, now);
         if !self.follow(event, now) {
             return None;
         }
+        let goes = self.aim.at(event, now);
         if let (RemoteEvent::Move { dx, dy }, RemoteEvent::Move { dx: x, dy: y }) = (event, goes) {
             self.recent
                 .retain(|(at, ..)| now.duration_since(*at) < PUSHES);
