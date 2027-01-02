@@ -1476,6 +1476,7 @@ impl App {
         };
         other.split_follow_focus(focused, other_pads);
         other.drain_notices(other_pads, away, false);
+        let other_guide_waiting = other_pads.guide_waiting();
         let sc26_events = other_pads.take_sc26_events();
         let sc26_pointer = other_pads.take_sc26_pointer_events();
         other.pump();
@@ -1497,6 +1498,9 @@ impl App {
         }
         // Drain deferred Guide presses and join requests on both halves, just as stream_frame does.
         let join = other.open_guide_menu(window, other_pads);
+        if let Some((streaming, _)) = self.streaming.as_mut() {
+            streaming.note_peer_guide_waiting(other_guide_waiting);
+        }
         let taken = self.streaming.as_ref().is_some_and(|(s, _)| s.menu_visible) || split.selector;
         if other_takes_panel(other.menu_visible, join.is_some(), taken) {
             self.split_open_panel_for_other();

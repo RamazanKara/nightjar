@@ -12,12 +12,12 @@ fn rule(buttons: u32, target: u32) -> Rule {
 
 #[test]
 fn sdl_and_moonlight_masks_round_trip() {
-    for btn in ComboButton::ALL {
+    for btn in ComboButton::DISPLAY_ORDER {
         let ml = sdl_mask_to_moonlight(btn.sdl_bit());
         assert_eq!(ml, btn.flag(), "{btn:?}");
         assert_eq!(moonlight_mask_to_sdl(ml), btn.sdl_bit(), "{btn:?}");
     }
-    let all_sdl = (1u32 << ComboButton::ALL.len()) - 1;
+    let all_sdl = (1u32 << ComboButton::DISPLAY_ORDER.len()) - 1;
     assert_eq!(sdl_mask_to_moonlight(all_sdl), ALL_BUTTONS);
     assert_eq!(moonlight_mask_to_sdl(ALL_BUTTONS), all_sdl);
 }
@@ -513,41 +513,41 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
     };
 
     assert_eq!(
-        list.add(PADDLE1, Target::Guide, reserved),
+        list.add(PADDLE1, Target::GUIDE, reserved),
         Err(Refusal::TooFewButtons)
     );
     assert_eq!(
-        list.add(A | B | X | Y | LB, Target::Guide, reserved),
+        list.add(A | B | X | Y | LB, Target::GUIDE, reserved),
         Err(Refusal::TooManyButtons)
     );
     assert_eq!(
-        list.add(PLAY | BACK, Target::Guide, reserved),
+        list.add(PLAY | BACK, Target::GUIDE, reserved),
         Err(Refusal::MenuCombo)
     );
     assert_eq!(
-        list.add(PLAY | BACK | LB | RB, Target::Guide, reserved),
+        list.add(PLAY | BACK | LB | RB, Target::GUIDE, reserved),
         Err(Refusal::MenuCombo)
     );
     // Subsets of the active Control Center or Quit combo are also refused so a player can never
     // lock themselves out of Nightjar's own escape shortcuts.
     assert_eq!(
-        list.add(PLAY | BACK | LB, Target::Guide, reserved),
+        list.add(PLAY | BACK | LB, Target::GUIDE, reserved),
         Err(Refusal::MenuCombo)
     );
     assert_eq!(
-        list.add(BACK | LB | Y, Target::Guide, reserved),
+        list.add(BACK | LB | Y, Target::GUIDE, reserved),
         Err(Refusal::QuitCombo)
     );
     assert_eq!(
-        list.add(BACK | LB | RB | Y, Target::Guide, reserved),
+        list.add(BACK | LB | RB | Y, Target::GUIDE, reserved),
         Err(Refusal::QuitCombo)
     );
     assert_eq!(
-        list.add(BACK | X, Target::Guide, reserved),
+        list.add(BACK | X, Target::GUIDE, reserved),
         Err(Refusal::KeyboardShortcut)
     );
 
-    assert_eq!(list.add(PADDLE1 | PADDLE2, Target::Guide, reserved), Ok(()));
+    assert_eq!(list.add(PADDLE1 | PADDLE2, Target::GUIDE, reserved), Ok(()));
     assert_eq!(
         list.add(PADDLE1 | PADDLE2, Target::QuickAccess, reserved),
         Err(Refusal::Duplicate)
@@ -564,11 +564,11 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
     assert_eq!(parsed.entries()[1].target, Target::QuickAccess);
     assert_eq!(parsed.entries()[1].target.wire_flag(), MISC);
     assert!(parsed.entries()[1].target.needs_steam_controller());
-    assert!(!Target::Misc.needs_steam_controller());
+    assert!(!Target::Button(ComboButton::Misc).needs_steam_controller());
 
     // Formatting uses spaces around "+" and controller-specific back-paddle names when known.
     assert_eq!(
-        format_buttons(PADDLE1 | PADDLE2, Style::Xbox),
+        format_buttons_for(PADDLE1 | PADDLE2, Style::Xbox, PaddleNames::Neutral),
         "Paddle 1 + Paddle 2"
     );
     assert_eq!(
@@ -587,14 +587,17 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
         ),
         "L5 + R5"
     );
-    assert_eq!(
-        format_buttons_for(
-            PADDLE1 | PADDLE2,
-            Style::Xbox,
-            PaddleNames::detect(0x045E, 0x0B05, "Xbox Elite Wireless Controller Series 2")
-        ),
-        "P1 + P2"
-    );
+    // Xbox Elite printed paddles: P1=upper right (PADDLE1), P2=lower right (PADDLE3),
+    // P3=upper left (PADDLE2), P4=lower left (PADDLE4).
+    let elite = PaddleNames::detect(0x045E, 0x0B05, "Xbox Elite Wireless Controller Series 2");
+    assert_eq!(format_buttons_for(PADDLE1 | PADDLE2, Style::Xbox, elite), "P1 + P3");
+    assert_eq!(format_buttons_for(PADDLE1 | PADDLE3, Style::Xbox, elite), "P1 + P2");
+    assert_eq!(format_buttons_for(PADDLE3 | PADDLE4, Style::Xbox, elite), "P2 + P4");
+    let elite_order: Vec<&str> = ComboButton::display_order(elite)[..4]
+        .iter()
+        .map(|b| b.label_for(Style::Xbox, elite))
+        .collect();
+    assert_eq!(elite_order, ["P1", "P2", "P3", "P4"]);
     assert_eq!(
         PaddleNames::of_key_and_name("usb:28de:1302", "Controller"),
         PaddleNames::Steam
@@ -608,14 +611,25 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
         PaddleNames::Neutral
     );
     assert_eq!(
-        Target::Paddle2.label_for(Style::Xbox, PaddleNames::Steam),
+        Target::Button(ComboButton::Paddle2).label_for(Style::Xbox, PaddleNames::Steam),
         "L4"
     );
     assert_eq!(
-        Target::Paddle1.label_for(Style::Xbox, PaddleNames::XboxElite),
+        Target::Button(ComboButton::Paddle1).label_for(Style::Xbox, PaddleNames::XboxElite),
         "P1"
     );
-    assert_eq!(format_buttons(BACK | A, Style::PlayStation), "Share + ×");
+    assert_eq!(
+        Target::Button(ComboButton::Paddle2).label_for(Style::Xbox, PaddleNames::XboxElite),
+        "P3"
+    );
+    assert_eq!(
+        Target::Button(ComboButton::Paddle3).label_for(Style::Xbox, PaddleNames::XboxElite),
+        "P2"
+    );
+    assert_eq!(
+        format_buttons_for(BACK | A, Style::PlayStation, PaddleNames::Neutral),
+        "Share + ×"
+    );
 
     // Unknown entries from a newer version survive round-trip.
     let newer = r#"{"version":1,"data":[{"buttons":["paddle1","paddle2"],"target":"guide"},{"buttons":["future_btn","a"],"target":"guide"}]}"#;
@@ -646,7 +660,7 @@ fn add_refuses_when_unknown_entries_would_exceed_max_bytes() {
     assert!(raw.len() <= MAX_BYTES);
     let mut combos = PadCombos::parse(&raw).unwrap();
     assert_eq!(
-        combos.add(PADDLE1 | PADDLE2, Target::Guide, Reserved::default()),
+        combos.add(PADDLE1 | PADDLE2, Target::GUIDE, Reserved::default()),
         Err(Refusal::ListFull)
     );
     let encoded = combos.encode();
@@ -677,7 +691,7 @@ fn max_combos_limit_enforced_at_sixteen() {
         (PADDLE3, X),
     ];
     for (i, (a, b)) in pairs.into_iter().enumerate() {
-        let res = combos.add(a | b, Target::Guide, Reserved::default());
+        let res = combos.add(a | b, Target::GUIDE, Reserved::default());
         if i < MAX_COMBOS {
             assert_eq!(res, Ok(()), "slot {i}");
         } else {

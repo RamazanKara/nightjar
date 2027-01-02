@@ -47,6 +47,8 @@ import static org.robolectric.Shadows.shadowOf;
 public class PadCombosTest {
     private static final int P1 = ControllerPacket.PADDLE1_FLAG;
     private static final int P2 = ControllerPacket.PADDLE2_FLAG;
+    private static final int P3 = ControllerPacket.PADDLE3_FLAG;
+    private static final int P4 = ControllerPacket.PADDLE4_FLAG;
     private static final int UP = ControllerPacket.UP_FLAG;
     private static final int LEFT = ControllerPacket.LEFT_FLAG;
     private static final int A = ControllerPacket.A_FLAG;
@@ -143,29 +145,77 @@ public class PadCombosTest {
 
     @Test
     public void emptyListLeavesStreamUntouchedWithZeroGate() {
-        begin(new PreferenceConfiguration());
+        PreferenceConfiguration prefs = new PreferenceConfiguration();
+        prefs.gamepadMenuCombo = "start_select";
+        begin(prefs);
+        // I1: With Hold-Start Radial Wheel enabled and Start+Select menu combo, empty list must run
+        // the exact release path (no padComboButtonFlag / physicalKeys tracking, no premature pendingExit
+        // before wheel handling).
+        List<String> wheelEvents = new ArrayList<>();
+        handler.setRadialWheelHost(new ControllerHandler.RadialWheelHost() {
+            @Override public boolean isOverlayVisible() { return false; }
+            @Override public boolean isWheelOpen() { return false; }
+            @Override public StartRadialWheelState.StartDownAction onStartDown(Object owner, boolean repeat) {
+                wheelEvents.add("hold");
+                return StartRadialWheelState.StartDownAction.HOLD_START;
+            }
+            @Override public StartRadialWheelState.StartUpAction onStartUp(Object owner) {
+                wheelEvents.add("up");
+                return StartRadialWheelState.StartUpAction.TAP;
+            }
+            @Override public boolean onChord(Object owner) {
+                wheelEvents.add("chord");
+                return true;
+            }
+            @Override public void onStickInput(float x, float y) { }
+            @Override public void onHatInput(float hatX, float hatY) { }
+            @Override public boolean onButtonWhileOverlayVisible(int keyCode, boolean down) { return false; }
+            @Override public void dismiss(boolean keepSwallowingIfHeld) { }
+            @Override public void onOwnerGone(Object owner) { }
+        });
+
         assertFalse(handler.padCombos.watches(pad));
-        assertTrue(handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)));
-        assertTrue(handler.handleButtonUp(padKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_A)));
+        assertTrue(handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_START)));
+        assertEquals("zero-combo path must never populate physicalKeys", 0, pad.physicalKeys);
+        assertEquals(Collections.singletonList("hold"), wheelEvents);
+        // Pressing Select chords with held Start cleanly via Radial Wheel (not swallowed before wheel).
+        assertTrue(handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT)));
+        assertTrue("wheel.onChord must be notified cleanly on empty list", wheelEvents.contains("chord"));
+        assertEquals(0, pad.physicalKeys);
         assertNull(pad.comboGate);
-        assertEquals(0, pad.comboButtons);
-        assertEquals(ControllerPacket.A_FLAG, (int) connection.buttons.get(0));
+        handler.handleButtonUp(padKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT));
+        handler.handleButtonUp(padKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_START));
+        idle(60);
+
+        // Hat and USB paths also stay gate-free with empty list.
+        connection.buttons.clear();
+        hatMotion(0f, -1f);
+        assertEquals(UP, (int) connection.buttons.get(connection.buttons.size() - 1));
+        hatMotion(0f, 0f);
+        assertEquals(0, pad.physicalHat);
+        assertNull(pad.comboGate);
+
+        ControllerHandler.UsbDeviceContext usb = usbPad(5);
+        connection.buttons.clear();
+        handler.usb.reportControllerState(5, A, 0, 0, 0, 0, 0, 0);
+        assertNull(usb.comboGate);
+        assertEquals(A, (int) connection.buttons.get(connection.buttons.size() - 1));
     }
 
     @Test
     public void editApiValidatesReservedAndSubsetCombosAddsAndRemoves() {
         // Default Android menu combo is Start+Select+LB+RB; both exact AND subset must be refused.
         int menuMask = PLAY | BACK | LB | RB;
-        PadCombos.EditResult refused = PadCombos.add(app, menuMask, 0, 0);
+        PadCombos.EditResult refused = PadCombos.add(app, menuMask, 0, 0, 0);
         assertFalse(refused.ok);
         assertEquals("Already used to open the Control Center.", refused.error);
 
-        PadCombos.EditResult subsetRefused = PadCombos.add(app, PLAY | BACK | LB, 0, 0);
+        PadCombos.EditResult subsetRefused = PadCombos.add(app, PLAY | BACK | LB, 0, 0, 0);
         assertFalse(subsetRefused.ok);
         assertEquals("Already used to open the Control Center.", subsetRefused.error);
 
         // Add Paddle 1 + Paddle 2 -> Quick Access (index 1).
-        PadCombos.EditResult added = PadCombos.add(app, P1 | P2, 1, 0);
+        PadCombos.EditResult added = PadCombos.add(app, P1 | P2, 1, 0, 0);
         assertTrue(added.ok);
         assertEquals(1, added.entries.size());
         assertEquals("Paddle 1 + Paddle 2", added.entries.get(0).buttonsLabel);
@@ -174,19 +224,29 @@ public class PadCombosTest {
         assertTrue(added.entries.get(0).needsSteam);
 
         // Duplicate is refused.
-        PadCombos.EditResult dup = PadCombos.add(app, P1 | P2, 0, 0);
+        PadCombos.EditResult dup = PadCombos.add(app, P1 | P2, 0, 0, 0);
         assertFalse(dup.ok);
         assertEquals("That combination is already in the list.", dup.error);
 
         // Remove leaves empty list.
-        PadCombos.EditResult removed = PadCombos.remove(app, 0, 0);
+        PadCombos.EditResult removed = PadCombos.remove(app, 0, 0, 0);
         assertTrue(removed.ok);
         assertTrue(removed.entries.isEmpty());
+
+        // I5: Controller-specific paddle names match printed hardware labels (Xbox Elite P1-P4, Steam L4/R4/L5/R5).
+        assertEquals("Paddle 1 + Paddle 2", PadCombos.formatButtons(P1 | P2, 0, 0));
+        int steam = PadCombos.paddleStyle(0x28DE, 0x1302, "Steam Controller");
+        assertEquals("L4 + R4", PadCombos.formatButtons(P1 | P2, 0x28DE, steam));
+        assertEquals("L5 + R5", PadCombos.formatButtons(P3 | P4, 0x28DE, steam));
+        int elite = PadCombos.paddleStyle(0x045E, 0x0B05, "Xbox Elite Wireless Controller Series 2");
+        assertEquals("P1 + P3", PadCombos.formatButtons(P1 | P2, 0x045E, elite));
+        assertEquals("P1 + P2", PadCombos.formatButtons(P1 | P3, 0x045E, elite));
+        assertEquals("P2 + P4", PadCombos.formatButtons(P3 | P4, 0x045E, elite));
     }
 
     @Test
     public void twoPaddlesHoldGuideSoloHoldTriggerFlushAndReleaseOnMenuOrDisconnect() {
-        assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 0, 0, 0).ok);
         begin(new PreferenceConfiguration());
 
         // Paddle 1 (scan 0x2c4) waits inside 80 ms window.
@@ -221,20 +281,40 @@ public class PadCombosTest {
         handler.handleButtonUp(paddleKey(KeyEvent.ACTION_UP, 0x2c4));
         rightTrigger(0f);
 
-        // Focus lost / menu opened while held always releases Guide.
+        // Focus lost / menu opened while held always releases Guide, and B4: returning to the stream
+        // must immediately recognize the very next press without swallowing it.
         handler.handleButtonDown(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4));
         handler.handleButtonDown(paddleKey(KeyEvent.ACTION_DOWN, 0x2c5));
         assertEquals(GUIDE, (int) connection.buttons.get(connection.buttons.size() - 1));
         handler.setInputEnabled(false);
         assertEquals(0, pad.comboButtons);
         assertEquals(0, (int) connection.buttons.get(connection.buttons.size() - 1));
+
+        // Player releases paddles while Control Center is open, then closes Control Center and presses P1+P2 again.
+        handler.setInputEnabled(true);
+        connection.buttons.clear();
+        handler.handleButtonDown(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4));
+        handler.handleButtonDown(paddleKey(KeyEvent.ACTION_DOWN, 0x2c5));
+        assertEquals("B4: first combo after returning from Control Center must trigger Guide immediately",
+                GUIDE, (int) connection.buttons.get(connection.buttons.size() - 1));
+        handler.handleButtonUp(paddleKey(KeyEvent.ACTION_UP, 0x2c4));
+        handler.handleButtonUp(paddleKey(KeyEvent.ACTION_UP, 0x2c5));
     }
 
-    /** Review Finding #1: Hat D-pad directions in a combination work on solo hold, quick tap, combo, and flush. */
+    /** Review Finding #1 + B3: Hat D-pad directions in a combination work AND opposite direction on same axis still works! */
     @Test
     public void hatDpadInComboSupportsSoloHoldQuickTapComboAndFlush() {
-        assertTrue(PadCombos.add(app, UP | A, 0, 0).ok);
+        assertTrue(PadCombos.add(app, UP | A, 0, 0, 0).ok);
         begin(new PreferenceConfiguration());
+
+        // B3: D-pad DOWN is NOT in any combination and MUST still work when UP is in a combination!
+        connection.buttons.clear();
+        hatMotion(0f, 1f);
+        assertEquals("B3: opposite hat direction DOWN must not be killed by UP combo",
+                ControllerPacket.DOWN_FLAG, (int) connection.buttons.get(connection.buttons.size() - 1));
+        hatMotion(0f, 0f);
+        assertEquals(0, (int) connection.buttons.get(connection.buttons.size() - 1));
+        connection.buttons.clear();
 
         // 1. Solo hold (>= 80 ms) delivers UP cleanly.
         hatMotion(0f, -1f);
@@ -312,12 +392,19 @@ public class PadCombosTest {
         handler.usb.reportControllerState(7, 0, 0, 0, 0, 0, 0, 0);
         idle(10);
         assertEquals("USB Control Center opened", 2, game.menuCount);
+
+        // B4 on USB: next combo press after USB menu closes must work immediately (not swallowed).
+        connection.buttons.clear();
+        handler.usb.reportControllerState(7, PLAY | BACK | LB, 0, 0, 0, 0, 0, 0);
+        assertEquals("B4: USB combo works immediately after menu closes",
+                GUIDE, (int) connection.buttons.get(connection.buttons.size() - 1));
+        handler.usb.reportControllerState(7, 0, 0, 0, 0, 0, 0, 0);
     }
 
     /** Review Finding #5: Diagonal D-pad KeyEvents work normally when combinations are saved. */
     @Test
     public void diagonalDpadKeyWorksWhenCombosAreSaved() {
-        assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 0, 0, 0).ok);
         begin(new PreferenceConfiguration());
         pad.hatXAxisUsed = false;
         pad.hatYAxisUsed = false;
@@ -332,7 +419,7 @@ public class PadCombosTest {
     /** Review Finding #6: Quick double-tap of a combo member followed by partner does not leak member alongside target. */
     @Test
     public void quickDoubleTapOfComboMemberDoesNotLeakIntoFollowingCombo() {
-        assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 0, 0, 0).ok);
         begin(new PreferenceConfiguration());
 
         // Tap P1 quickly (< 80 ms) -> starts 50 ms tap on PC.
@@ -358,7 +445,7 @@ public class PadCombosTest {
     @Test
     public void mouseModeToggleReleasesActiveComboTargetBeforeSwitching() {
         // Target = A (index 2) so a leak into mouse mode would also fire a stuck left mouse button.
-        assertTrue(PadCombos.add(app, P1 | P2, 2, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 2, 0, 0).ok);
         PreferenceConfiguration prefs = new PreferenceConfiguration();
         prefs.mouseEmulation = true;
         begin(prefs);
@@ -374,10 +461,10 @@ public class PadCombosTest {
         assertTrue("mouse left button must not be pressed by released combo target", connection.mouseDowns.isEmpty());
     }
 
-    /** Review Finding #12: Deleting all combos mid-stream clears gates; USB timer tick respects padShortcuts. */
+    /** Review Finding #12 + I2: Deleting all combos clears gates; KeyEvent & USB route post-combo mask through padShortcuts. */
     @Test
     public void reloadClearingAllCombosDestroysGatesAndUsbTickRespectsPadShortcuts() {
-        assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 0, 0, 0).ok);
         begin(new PreferenceConfiguration());
 
         handler.handleButtonDown(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4));
@@ -385,13 +472,14 @@ public class PadCombosTest {
         assertNotNull(pad.comboGate);
 
         // Remove last combo mid-stream and reload -> gate destroyed and watches() returns false.
-        assertTrue(PadCombos.remove(app, 0, 0).ok);
+        assertTrue(PadCombos.remove(app, 0, 0, 0).ok);
         handler.padCombos.reload();
         assertNull("comboGate destroyed when list emptied", pad.comboGate);
         assertFalse(handler.padCombos.watches(pad));
 
-        // USB combo timer tick routes through padShortcuts so Select does not leak before 250 ms shortcut window.
-        assertTrue(PadCombos.add(app, BACK | P1, 0, 0).ok);
+        // I2 (KeyEvent & USB): Select+P1->Guide AND Select+X keyboard shortcut share one order everywhere:
+        // padShortcuts evaluates on the post-combo mask!
+        assertTrue(PadCombos.add(app, BACK | P1, 0, 0, 0).ok);
         KeyboardShortcuts.save(app, Collections.singletonList(
                 new KeyboardShortcuts.Shortcut("s1", "Win", KeyboardShortcuts.parseChord("WIN"))));
         assertTrue(PadShortcuts.assign(app, "s1", 0)); // Select + X
@@ -401,29 +489,45 @@ public class PadCombosTest {
             @Override public boolean takesPadShortcuts() { return true; }
             @Override public void sendPadShortcut(int[] keys) { fired.add(keys); }
         });
+
+        // KeyEvent path: hold Select 90 ms (combo gate releases Select -> padShortcuts MUST withhold it),
+        // then press X -> fires Select+X keyboard shortcut without leaking Select or X!
+        connection.buttons.clear();
+        handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_SELECT));
+        idle(90);
+        assertTrue("I2: Select must stay hidden in padShortcuts on KeyEvent pad after 80 ms combo tick",
+                connection.buttons.stream().allMatch(b -> (b & BACK) == 0));
+        handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_X));
+        assertEquals("I2: Select+X shortcut must fire on KeyEvent pad even when Select is in a button combo",
+                1, fired.size());
+        assertTrue("I2: neither Select nor X leaks to PC when shortcut fires",
+                connection.buttons.stream().allMatch(b -> (b & (BACK | X)) == 0));
+        handler.handleButtonUp(padKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_X));
+        handler.handleButtonUp(padKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_SELECT));
+
+        // USB combo timer tick routes through padShortcuts so Select does not leak before 250 ms shortcut window.
         usbPad(9);
         connection.buttons.clear();
         handler.usb.reportControllerState(9, BACK, 0, 0, 0, 0, 0, 0);
-        // After 90 ms, comboGate ticks BACK through; padShortcuts MUST hold BACK (not leak to PC).
         idle(90);
         assertTrue("Select must stay hidden in padShortcuts after 80 ms combo tick",
                 connection.buttons.stream().allMatch(b -> (b & BACK) == 0));
         handler.usb.reportControllerState(9, BACK | X, 0, 0, 0, 0, 0, 0);
-        assertEquals(1, fired.size());
+        assertEquals(2, fired.size());
     }
 
     @Test
     public void activityShowsSavedEntriesAndUpdatesTestLine() {
-        assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
+        assertTrue(PadCombos.add(app, P1 | P2, 0, 0, 0).ok);
         try (ActivityController<ControllerButtonCombosActivity> ctrl =
-                     Robolectric.buildActivity(ControllerButtonCombosActivity.class).setup()) {
+                     Robolectric.buildActivity(ControllerButtonCombosActivity.class).setup().visible()) {
             ControllerButtonCombosActivity activity = ctrl.get();
             assertNotNull(activity);
             activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4));
             assertTrue(activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_DOWN, 0x2c5)));
             String line = activity.getTestLineText().toString();
-            assertTrue("expected recognised test line, got: " + line,
-                    line.contains("Recognised") && line.contains("Guide"));
+            assertTrue("expected Recognized test line, got: " + line,
+                    line.contains("Recognized") && line.contains("Guide"));
             activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c4));
             activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c5));
         }

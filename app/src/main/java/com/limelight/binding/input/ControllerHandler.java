@@ -1307,6 +1307,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         volatile ControllerPadCombos.Gate comboGate;
         /** Wire button flags produced by {@link ControllerPadCombos} (mapped physical combo members + injected targets). */
         volatile int comboButtons;
+        /** Mapped button flags temporarily withheld by {@link ControllerPadShortcuts} when running after {@link ControllerPadCombos}. */
+        volatile int shortcutHidden;
         /** Raw physical key flags held on this controller (Moonlight bits, including paddles and diagonals). */
         int physicalKeys;
         /** Raw physical hat D-pad flags held on this controller (Moonlight bits). */

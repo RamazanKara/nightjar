@@ -55,16 +55,7 @@ pub const fn sc26_joystick_id(index: u8) -> SDL_JoystickID {
 
 /// Converts Moonlight button flags into SDL `1 << SDL_GamepadButton` bitmask (`0..BUTTON_MAP.len()`).
 pub(crate) fn moonlight_buttons_to_sdl_mask(buttons: u32) -> u32 {
-    if buttons == 0 {
-        return 0;
-    }
-    let mut sdl = 0u32;
-    for (idx, &flag) in BUTTON_MAP.iter().enumerate() {
-        if buttons & flag != 0 {
-            sdl |= 1u32 << idx;
-        }
-    }
-    sdl
+    nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(buttons)
 }
 
 /// Converts a single SDL button mask (`1 << SDL_GamepadButton`) back to its Moonlight button bit.

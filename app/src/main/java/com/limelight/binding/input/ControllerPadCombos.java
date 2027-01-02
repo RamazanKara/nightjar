@@ -110,9 +110,33 @@ final class ControllerPadCombos {
         gate.held = held;
     }
 
-    /** Releases any active combination target or tap and hides held combo buttons until physically lifted. */
+    /**
+     * Releases any active combination target or tap when input is lost (menu open, focus loss, mouse mode on)
+     * and {@code context.physicalKeys}/{@code physicalHat} were cleared to 0, resetting {@code gate.held} and
+     * {@code gate.hidden} to 0 so the next press after returning to the stream is never swallowed.
+     */
     void release(ControllerHandler.GenericControllerContext context) {
         context.comboButtons = 0;
+        context.shortcutHidden = 0;
+        Gate gate = context.comboGate;
+        if (gate == null) return;
+        synchronized (gate) {
+            cancelTimer(gate);
+            run(gate, NightjarInputJni.PAD_SHORTCUT_OFF, 0);
+            gate.visible = 0;
+            gate.injected = 0;
+            gate.ownedMask = 0;
+        }
+    }
+
+    /**
+     * Releases any active combination target or tap while physical buttons remain held (e.g. when a Control
+     * Center or Quit combo arms before release), keeping {@code gate.ownedMask} intact so lifting those buttons
+     * clears {@code gate.hidden}.
+     */
+    void releaseInPlace(ControllerHandler.GenericControllerContext context) {
+        context.comboButtons = 0;
+        context.shortcutHidden = 0;
         Gate gate = context.comboGate;
         if (gate == null) return;
         synchronized (gate) {
@@ -120,13 +144,16 @@ final class ControllerPadCombos {
             run(gate, NightjarInputJni.PAD_SHORTCUT_OFF, gate.held);
             gate.visible = gate.out[0];
             gate.injected = 0;
-            gate.ownedMask = 0;
+            if (gate.state[1] == 0) {
+                gate.ownedMask = 0;
+            }
         }
     }
 
     void destroy(ControllerHandler.GenericControllerContext context) {
         if (context == null) return;
         context.comboButtons = 0;
+        context.shortcutHidden = 0;
         Gate gate = context.comboGate;
         context.comboGate = null;
         if (gate != null) synchronized (gate) { cancelTimer(gate); }
@@ -182,7 +209,12 @@ final class ControllerPadCombos {
         int prevHeld = (context.physicalKeys & ~flag) | context.physicalHat;
         int held = context.physicalKeys | context.physicalHat;
         if (flag == 0 || (flag & members) == 0) {
-            if (event.getRepeatCount() == 0) passPendingOn(context);
+            if (event.getRepeatCount() == 0) {
+                passPendingOn(context);
+                if (handler.padShortcuts.watches(context)) {
+                    syncNonMemberShortcuts(context, held);
+                }
+            }
             return false;
         }
         if (event.getRepeatCount() > 0) return true;
@@ -197,11 +229,16 @@ final class ControllerPadCombos {
      * Returns {@code true} when this key was owned by {@code comboGate}.
      */
     boolean keyUp(ControllerHandler.InputDeviceContext context, int flag) {
-        Gate gate = context.comboGate;
-        if (gate == null || flag == 0 || (gate.ownedMask & flag) == 0) return false;
         int held = context.physicalKeys | context.physicalHat;
+        Gate gate = context.comboGate;
+        if (gate == null || flag == 0 || (gate.ownedMask & flag) == 0) {
+            if (handler.padShortcuts.watches(context)) {
+                syncNonMemberShortcuts(context, held);
+            }
+            return false;
+        }
         stepMask(context, gate, held);
-        if ((gate.held & flag) == 0 && (gate.visible & flag) == 0) {
+        if ((gate.held & flag) == 0 && (gate.visible & flag) == 0 && (gate.state[1] & flag) == 0) {
             gate.ownedMask &= ~flag;
         }
         return true;
@@ -216,31 +253,66 @@ final class ControllerPadCombos {
     void triggers(ControllerHandler.InputDeviceContext context, int left, int right) {
         Gate gate = context.comboGate;
         if (gate != null && pulls(context, gate, left, right)) passPendingOn(context);
+        if (handler.padShortcuts.watches(context)
+                && (NightjarInputJni.padShortcutTrigger(context.leftTrigger & 0xff, left)
+                || NightjarInputJni.padShortcutTrigger(context.rightTrigger & 0xff, right))) {
+            int shortcutVis = handler.padShortcuts.passFromCombos(context);
+            applyShortcutResult(context, gate, gate == null ? (context.physicalKeys | context.physicalHat) : gate.visible,
+                    gate == null ? 0 : gate.injected, shortcutVis);
+        }
     }
 
     /**
      * Handles hat D-pad motion (after {@code context.physicalHat} was updated from {@code hatX}/{@code hatY}).
-     * Returns the hat flag bits owned by {@code padCombos} (which {@code handleAxisSet} must omit from {@code inputMap}).
+     * Returns only the active hat bits owned by {@code padCombos} so opposite directions on the same axis
+     * (e.g. D-pad Down when only D-pad Up is in a combination) keep working normally.
      */
     int hat(ControllerHandler.InputDeviceContext context, int prevHat, int newHat) {
         int members = memberMask;
         int ownedHat = HAT & members;
+        if (ownedHat != 0) {
+            context.inputMap &= ~ownedHat;
+        }
+        int held = context.physicalKeys | newHat;
         if (ownedHat == 0) {
             if (newHat != 0 && newHat != prevHat) passPendingOn(context);
+            if (newHat != prevHat && handler.padShortcuts.watches(context)) {
+                syncNonMemberShortcuts(context, held);
+            }
             return 0;
         }
         int prevOwned = prevHat & ownedHat;
         int newOwned = newHat & ownedHat;
         if (newOwned == prevOwned) {
             if (newHat != 0 && newHat != prevHat) passPendingOn(context);
-            return ownedHat;
+            if (newHat != prevHat && handler.padShortcuts.watches(context)) {
+                syncNonMemberShortcuts(context, held);
+            }
+            return ownedHat & newHat;
         }
         int prevHeld = context.physicalKeys | prevHat;
-        int held = context.physicalKeys | newHat;
         Gate gate = ensureGate(context, prevHeld);
         gate.ownedMask |= ownedHat;
         stepMask(context, gate, held);
-        return ownedHat;
+        return ownedHat & newHat;
+    }
+
+    /** Called by {@link ControllerPadShortcuts} when its 250 ms / 50 ms timer expires on a combo-watched pad. */
+    void syncAfterShortcutTick(ControllerHandler.InputDeviceContext context, ControllerPadShortcuts.Gate scGate) {
+        int shortcutVis = handler.padShortcuts.tickFromCombos(context, scGate);
+        Gate gate = context.comboGate;
+        int phys = gate != null ? gate.visible : (context.physicalKeys | context.physicalHat);
+        int inj = gate != null ? gate.injected : 0;
+        applyShortcutResult(context, gate, phys, inj, shortcutVis);
+    }
+
+    private void syncNonMemberShortcuts(ControllerHandler.InputDeviceContext context, int rawHeld) {
+        Gate gate = context.comboGate;
+        int owned = gate != null ? (memberMask | gate.ownedMask) : memberMask;
+        int postCombo = gate != null ? ((gate.visible & owned) | (rawHeld & ~owned)) : rawHeld;
+        int shortcutVis = handler.padShortcuts.stepFromCombos(context, postCombo);
+        applyShortcutResult(context, gate, gate != null ? gate.visible : rawHeld,
+                gate != null ? gate.injected : 0, shortcutVis);
     }
 
     private void stepMask(ControllerHandler.InputDeviceContext context, Gate gate, int held) {
@@ -266,11 +338,40 @@ final class ControllerPadCombos {
     }
 
     private void syncOutput(ControllerHandler.InputDeviceContext context, Gate gate, int targetPhys, int targetInj) {
-        int ownedVisible = targetPhys & (memberMask | gate.ownedMask);
+        int owned = memberMask | gate.ownedMask;
+        if (handler.padShortcuts.watches(context)) {
+            int rawHeld = context.physicalKeys | context.physicalHat;
+            int postCombo = (targetPhys & owned) | (rawHeld & ~owned);
+            int shortcutVis = handler.padShortcuts.stepFromCombos(context, postCombo);
+            applyShortcutResult(context, gate, targetPhys, targetInj, shortcutVis);
+            return;
+        }
+        context.shortcutHidden = 0;
+        int ownedVisible = targetPhys & owned;
         int mapped = context.buttonMap.mapButtonFlags(ownedVisible, handler.prefConfig.flipFaceButtons);
         int nextButtons = mapped | targetInj;
         if (context.comboButtons != nextButtons) {
             context.comboButtons = nextButtons;
+            handler.sendControllerInputPacket(context);
+        }
+    }
+
+    private void applyShortcutResult(ControllerHandler.InputDeviceContext context, Gate gate,
+                                     int targetPhys, int targetInj, int shortcutVis) {
+        int owned = gate != null ? (memberMask | gate.ownedMask) : memberMask;
+        int rawHeld = context.physicalKeys | context.physicalHat;
+        int postCombo = gate != null ? ((targetPhys & owned) | (rawHeld & ~owned)) : rawHeld;
+        int hiddenRaw = postCombo & ~shortcutVis;
+        int hiddenMapped = hiddenRaw == 0 ? 0
+                : context.buttonMap.mapButtonFlags(hiddenRaw, handler.prefConfig.flipFaceButtons);
+        int tapExtra = shortcutVis & ~postCombo;
+        int ownedVisible = (targetPhys & owned & shortcutVis) | tapExtra;
+        int mapped = ownedVisible == 0 ? 0
+                : context.buttonMap.mapButtonFlags(ownedVisible, handler.prefConfig.flipFaceButtons);
+        int nextButtons = mapped | targetInj;
+        if (context.comboButtons != nextButtons || context.shortcutHidden != hiddenMapped) {
+            context.comboButtons = nextButtons;
+            context.shortcutHidden = hiddenMapped;
             handler.sendControllerInputPacket(context);
         }
     }

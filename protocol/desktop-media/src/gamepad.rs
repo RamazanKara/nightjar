@@ -145,6 +145,8 @@ pub struct Gamepads {
     shortcuts: Vec<(Combo, crate::shortcuts::Shortcut)>,
     /// User-defined button combinations that hold a PC button (`nightjar#471`). Empty by default.
     button_combos: Vec<nightjar_policy::controller::pad_combo::Rule>,
+    /// Keyboard shortcut fired when a pending button combination expires in `guide_tick_mode`.
+    pending_tick_shortcut: Option<Combo>,
     /// Something of Nightjar's own is over the game, so no combo runs ([`Self::pause_shortcuts`]).
     shortcuts_paused: bool,
     mouse_emulation: bool,
@@ -1587,14 +1589,26 @@ impl Gamepads {
                     if pad.refused {
                         return None;
                     }
+                    let mut mouse_report = pad.report();
+                    if !pad.mouse.active && injected != 0 {
+                        // Do not let an active combo target (e.g. A/B) fire a stray click on the
+                        // frame Start-hold toggles controller mouse mode on.
+                        mouse_report.buttons &= !injected;
+                    }
                     let action = pad.mouse.update_with_toggle(
-                        pad.report(),
+                        mouse_report,
                         mouse_emulation,
                         local_actions,
                         precision,
                         std::time::Instant::now(),
                         queue,
                     );
+                    if action == Some(true)
+                        && let Some(gate) = &mut pad.combo_gate
+                    {
+                        gate.off_sdl(raw_all);
+                        pad.update_with(pad_settings, forced_ctype);
+                    }
                     send_state(pad, peers, mask, queue);
                     return fired_before
                         .or(fired)

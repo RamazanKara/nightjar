@@ -125,6 +125,7 @@ final class ControllerPadShortcuts {
      * released. The caller tells the PC that nothing is held.
      */
     void release(ControllerHandler.GenericControllerContext context) {
+        context.shortcutHidden = 0;
         Gate gate = context.shortcutGate;
         if (gate == null) return;
         synchronized (gate) {
@@ -141,6 +142,7 @@ final class ControllerPadShortcuts {
     }
 
     void destroy(ControllerHandler.GenericControllerContext context) {
+        context.shortcutHidden = 0;
         Gate gate = context.shortcutGate;
         context.shortcutGate = null;
         if (gate != null) synchronized (gate) { cancelTimer(gate); }
@@ -174,6 +176,8 @@ final class ControllerPadShortcuts {
                 if (context.shortcutGate != gate || handler.stopped) return;
                 if (context instanceof ControllerHandler.UsbDeviceContext) {
                     handler.usb.resendWithShortcuts((ControllerHandler.UsbDeviceContext) context);
+                } else if (handler.padCombos.watches(context)) {
+                    handler.padCombos.syncAfterShortcutTick((ControllerHandler.InputDeviceContext) context, gate);
                 } else {
                     applyKeys((ControllerHandler.InputDeviceContext) context, gate, NightjarInputJni.PAD_SHORTCUT_TICK);
                 }
@@ -184,6 +188,43 @@ final class ControllerPadShortcuts {
     }
 
     // Android's key and motion events, all on the main thread.
+
+    /**
+     * Pure-mask entry point used when {@link ControllerPadCombos} is active on an {@code InputDeviceContext}
+     * so shortcuts always evaluate on the post-combo mask (identical order to desktop and Android USB).
+     * Returns the visible physical mask after shortcut withholding/taps.
+     */
+    int stepFromCombos(ControllerHandler.InputDeviceContext context, int postComboMask) {
+        Gate gate = context.shortcutGate;
+        if (gate == null) {
+            gate = new Gate(0);
+            context.shortcutGate = gate;
+        }
+        run(gate, available(context) ? NightjarInputJni.PAD_SHORTCUT_STEP : NightjarInputJni.PAD_SHORTCUT_OFF, postComboMask);
+        int combo = gate.out[3];
+        gate.visible = gate.out[0];
+        schedule(context, gate);
+        fired(combo);
+        return gate.visible;
+    }
+
+    /** Timer tick entry point for the mask-driven post-combo shortcut path. */
+    int tickFromCombos(ControllerHandler.InputDeviceContext context, Gate gate) {
+        run(gate, NightjarInputJni.PAD_SHORTCUT_TICK, gate.held);
+        gate.visible = gate.out[0];
+        schedule(context, gate);
+        return gate.visible;
+    }
+
+    /** Pass-on entry point (trigger pull / unmapped press) for the mask-driven post-combo shortcut path. */
+    int passFromCombos(ControllerHandler.InputDeviceContext context) {
+        Gate gate = context.shortcutGate;
+        if (gate == null || gate.state[2] != WAITING) return gate == null ? 0 : gate.visible;
+        run(gate, available(context) ? NightjarInputJni.PAD_SHORTCUT_PASS : NightjarInputJni.PAD_SHORTCUT_OFF, gate.held);
+        gate.visible = gate.out[0];
+        schedule(context, gate);
+        return gate.visible;
+    }
 
     /** A press of {@code button} (its flag by its place on the controller, 0 for one without); true when it goes no further. */
     boolean keyDown(ControllerHandler.InputDeviceContext context, KeyEvent event, int button) {

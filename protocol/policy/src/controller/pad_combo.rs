@@ -147,13 +147,6 @@ impl ComboButton {
         (Self::Touchpad, button::TOUCHPAD, "touchpad"),
     ];
 
-    /// All 21 physical buttons in SDL3 `SDL_GamepadButton` index order.
-    pub const ALL: [Self; 21] = [
-        Self::A, Self::B, Self::X, Self::Y, Self::Back, Self::Guide, Self::Start,
-        Self::Ls, Self::Rs, Self::Lb, Self::Rb, Self::Up, Self::Down, Self::Left, Self::Right,
-        Self::Misc, Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4, Self::Touchpad,
-    ];
-
     /// Display order when formatting a chord (`Paddle 1 + Paddle 2`, `LB + RB`, ...).
     pub const DISPLAY_ORDER: [Self; 21] = [
         Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4,
@@ -171,26 +164,36 @@ impl ComboButton {
     /// Stable JSON key for this button.
     pub const fn key(self) -> &'static str { Self::SPECS[self as usize].2 }
 
-    pub fn from_key(key: &str) -> Option<Self> { Self::ALL.into_iter().find(|b| b.key() == key) }
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::SPECS.into_iter().find_map(|(b, _, k)| (k == key).then_some(b))
+    }
 
-    pub fn from_flag(flag: u32) -> Option<Self> { Self::ALL.into_iter().find(|b| b.flag() == flag) }
+    pub fn from_flag(flag: u32) -> Option<Self> {
+        Self::SPECS.into_iter().find_map(|(b, f, _)| (f == flag).then_some(b))
+    }
 
     /// Display order in formatted combinations and button pickers for `paddles`.
     pub const fn display_order(paddles: PaddleNames) -> [Self; 21] {
         let mut order = Self::DISPLAY_ORDER;
-        if matches!(paddles, PaddleNames::Steam) {
-            // L4, R4, L5, R5 order on Steam Controller / Steam Deck.
-            order[0] = Self::Paddle2;
-            order[1] = Self::Paddle1;
-            order[2] = Self::Paddle4;
-            order[3] = Self::Paddle3;
+        match paddles {
+            PaddleNames::Steam => {
+                // L4 (PADDLE2), R4 (PADDLE1), L5 (PADDLE4), R5 (PADDLE3).
+                order[0] = Self::Paddle2;
+                order[1] = Self::Paddle1;
+                order[2] = Self::Paddle4;
+                order[3] = Self::Paddle3;
+            }
+            PaddleNames::XboxElite => {
+                // P1 (upper right = PADDLE1), P2 (lower right = PADDLE3),
+                // P3 (upper left = PADDLE2), P4 (lower left = PADDLE4).
+                order[0] = Self::Paddle1;
+                order[1] = Self::Paddle3;
+                order[2] = Self::Paddle2;
+                order[3] = Self::Paddle4;
+            }
+            PaddleNames::Neutral => {}
         }
         order
-    }
-
-    /// Controller-aware button name using neutral paddle names.
-    pub fn label(self, style: Style) -> &'static str {
-        self.label_for(style, PaddleNames::Neutral)
     }
 
     /// Controller-aware button name using `paddles` for back-paddle labels.
@@ -219,12 +222,12 @@ impl ComboButton {
             },
             Self::Paddle2 => match paddles {
                 PaddleNames::Steam => "L4",
-                PaddleNames::XboxElite => "P2",
+                PaddleNames::XboxElite => "P3",
                 PaddleNames::Neutral => "Paddle 2",
             },
             Self::Paddle3 => match paddles {
                 PaddleNames::Steam => "R5",
-                PaddleNames::XboxElite => "P3",
+                PaddleNames::XboxElite => "P2",
                 PaddleNames::Neutral => "Paddle 3",
             },
             Self::Paddle4 => match paddles {
@@ -249,9 +252,9 @@ pub fn sdl_mask_to_moonlight(sdl: u32) -> u32 {
         return 0;
     }
     let mut out = 0u32;
-    for btn in ComboButton::ALL {
+    for (btn, flag, _) in ComboButton::SPECS {
         if sdl & btn.sdl_bit() != 0 {
-            out |= btn.flag();
+            out |= flag;
         }
     }
     out
@@ -263,21 +266,16 @@ pub fn moonlight_mask_to_sdl(moonlight: u32) -> u32 {
         return 0;
     }
     let mut out = 0u32;
-    for btn in ComboButton::ALL {
-        if moonlight & btn.flag() != 0 {
+    for (btn, flag, _) in ComboButton::SPECS {
+        if moonlight & flag != 0 {
             out |= btn.sdl_bit();
         }
     }
     out
 }
 
-/// Formats a Moonlight button mask as a human-readable chord using neutral paddle names.
-pub fn format_buttons(mask: u32, style: Style) -> String {
-    format_buttons_for(mask, style, PaddleNames::Neutral)
-}
-
 /// Formats a Moonlight button mask as a human-readable chord (`"Paddle 1 + Paddle 2"`, `"L4 + R4"`,
-/// `"P1 + P2"`) using the connected controller's style and back-paddle names.
+/// `"P1 + P3"`) using the connected controller's style and back-paddle names.
 pub fn format_buttons_for(mask: u32, style: Style, paddles: PaddleNames) -> String {
     let parts: Vec<&str> = ComboButton::display_order(paddles)
         .into_iter()
@@ -290,65 +288,52 @@ pub fn format_buttons_for(mask: u32, style: Style, paddles: PaddleNames) -> Stri
 /// What the PC receives when a combination is held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
-    Guide,
     QuickAccess,
-    A,
-    B,
-    X,
-    Y,
-    Lb,
-    Rb,
-    Ls,
-    Rs,
-    Start,
-    Back,
-    Up,
-    Down,
-    Left,
-    Right,
-    Touchpad,
-    Misc,
-    Paddle1,
-    Paddle2,
-    Paddle3,
-    Paddle4,
+    Button(ComboButton),
 }
 
 impl Target {
+    pub const GUIDE: Self = Self::Button(ComboButton::Guide);
+
     /// Display order in the target picker: Guide and Quick Access first, then today's remap list.
     pub const ALL: [Self; 22] = [
-        Self::Guide, Self::QuickAccess, Self::A, Self::B, Self::X, Self::Y,
-        Self::Lb, Self::Rb, Self::Ls, Self::Rs, Self::Start, Self::Back,
-        Self::Up, Self::Down, Self::Left, Self::Right, Self::Touchpad, Self::Misc,
-        Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4,
+        Self::Button(ComboButton::Guide),
+        Self::QuickAccess,
+        Self::Button(ComboButton::A),
+        Self::Button(ComboButton::B),
+        Self::Button(ComboButton::X),
+        Self::Button(ComboButton::Y),
+        Self::Button(ComboButton::Lb),
+        Self::Button(ComboButton::Rb),
+        Self::Button(ComboButton::Ls),
+        Self::Button(ComboButton::Rs),
+        Self::Button(ComboButton::Start),
+        Self::Button(ComboButton::Back),
+        Self::Button(ComboButton::Up),
+        Self::Button(ComboButton::Down),
+        Self::Button(ComboButton::Left),
+        Self::Button(ComboButton::Right),
+        Self::Button(ComboButton::Touchpad),
+        Self::Button(ComboButton::Misc),
+        Self::Button(ComboButton::Paddle1),
+        Self::Button(ComboButton::Paddle2),
+        Self::Button(ComboButton::Paddle3),
+        Self::Button(ComboButton::Paddle4),
     ];
-
-    /// Corresponding physical button, or `None` for Quick Access (`button::MISC` with Steam hint).
-    pub const fn button(self) -> Option<ComboButton> {
-        const MAP: [Option<ComboButton>; 22] = [
-            Some(ComboButton::Guide), None, Some(ComboButton::A), Some(ComboButton::B),
-            Some(ComboButton::X), Some(ComboButton::Y), Some(ComboButton::Lb), Some(ComboButton::Rb),
-            Some(ComboButton::Ls), Some(ComboButton::Rs), Some(ComboButton::Start), Some(ComboButton::Back),
-            Some(ComboButton::Up), Some(ComboButton::Down), Some(ComboButton::Left), Some(ComboButton::Right),
-            Some(ComboButton::Touchpad), Some(ComboButton::Misc), Some(ComboButton::Paddle1),
-            Some(ComboButton::Paddle2), Some(ComboButton::Paddle3), Some(ComboButton::Paddle4),
-        ];
-        MAP[self as usize]
-    }
 
     /// Canonical Moonlight wire flag sent to the PC for this target.
     pub const fn wire_flag(self) -> u32 {
-        match self.button() {
-            Some(b) => b.flag(),
-            None => button::MISC,
+        match self {
+            Self::QuickAccess => button::MISC,
+            Self::Button(b) => b.flag(),
         }
     }
 
     /// Stable JSON key for this target.
     pub const fn key(self) -> &'static str {
-        match self.button() {
-            Some(b) => b.key(),
-            None => "quick_access",
+        match self {
+            Self::QuickAccess => "quick_access",
+            Self::Button(b) => b.key(),
         }
     }
 
@@ -356,8 +341,8 @@ impl Target {
         Self::ALL.into_iter().find(|t| t.key() == key)
     }
 
-    pub const fn index(self) -> usize {
-        self as usize
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&t| t == self).unwrap_or(0)
     }
 
     pub fn from_index(index: usize) -> Option<Self> {
@@ -369,20 +354,12 @@ impl Target {
         matches!(self, Self::QuickAccess)
     }
 
-    /// Human-readable target label in the controller's style using neutral paddle names.
-    pub fn label(self, style: Style) -> &'static str {
-        self.label_for(style, PaddleNames::Neutral)
-    }
-
     /// Human-readable target label using `paddles` for back-paddle names.
     pub fn label_for(self, style: Style, paddles: PaddleNames) -> &'static str {
         match self {
-            Self::Guide => "Guide",
             Self::QuickAccess => "Quick Access",
-            other => other
-                .button()
-                .expect("non-QuickAccess target has button")
-                .label_for(style, paddles),
+            Self::Button(ComboButton::Guide) => "Guide",
+            Self::Button(b) => b.label_for(style, paddles),
         }
     }
 }
@@ -438,6 +415,19 @@ pub enum Refusal {
 }
 
 impl Refusal {
+    /// Stable short key used over JNI so Android can map refusals to localized strings.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::TooFewButtons => "too_few",
+            Self::TooManyButtons => "too_many",
+            Self::ListFull => "list_full",
+            Self::Duplicate => "duplicate",
+            Self::MenuCombo => "menu_combo",
+            Self::QuitCombo => "quit_combo",
+            Self::KeyboardShortcut => "keyboard_shortcut",
+        }
+    }
+
     /// Plain-English explanation shown to the player.
     pub const fn message(self) -> &'static str {
         match self {

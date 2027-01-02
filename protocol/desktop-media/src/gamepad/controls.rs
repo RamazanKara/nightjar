@@ -119,6 +119,21 @@ impl Gamepads {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn local_steam_buttons_enabled(&self) -> bool {
+        self.local_steam_buttons
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn local_steam_buttons_enabled(&self) -> bool {
+        false
+    }
+
+    /// Returns and clears any keyboard shortcut fired by a pending combo expiring in `guide_tick_mode`.
+    pub fn take_tick_shortcut(&mut self) -> Option<super::Combo> {
+        self.pending_tick_shortcut.take()
+    }
+
     /// Releases any active or tapped button-combination target or physical tap on focus loss or
     /// local overlay open, sending updated reports whenever visible output changed.
     pub fn release_active_combos(&mut self, queue: &mut InputQueue) {
@@ -145,19 +160,13 @@ impl Gamepads {
                 );
             }
         }
+        let local_steam = self.local_steam_buttons_enabled();
         let mut sc26_release: Vec<(u8, u32)> = Vec::new();
         for sc in self.sc26.controllers_mut() {
             let changed = sc.chord.pause_combos();
             if changed && sc.announced && !sc.refused {
-                let mut buttons = sc.last_input.buttons;
-                #[cfg(target_os = "linux")]
-                if self.local_steam_buttons {
-                    use nightjar_core::input::packets::button;
-                    buttons &= !(button::SPECIAL | button::MISC);
-                }
-                if self.back_opens_menu {
-                    buttons &= !nightjar_core::input::packets::button::BACK;
-                }
+                let buttons =
+                    sc26_post_escape(sc.last_input.buttons, local_steam, self.back_opens_menu);
                 sc26_release.push((sc.index, sc.chord.visible_buttons(buttons)));
             }
         }
@@ -275,7 +284,10 @@ impl Gamepads {
                 && !suppress_host
             {
                 let (visible_sdl, _) = pad.combo_visible_sdl(pad.raw_all_buttons());
-                let _ = pad.step_shortcuts(visible_sdl, rules, now);
+                let (fired, _) = pad.step_shortcuts(visible_sdl, rules, now);
+                if let Some(combo) = fired {
+                    self.pending_tick_shortcut = Some(combo);
+                }
                 pad.update_with(pad_settings, forced_ctype);
                 changed = true;
             }
@@ -298,6 +310,7 @@ impl Gamepads {
                 );
             }
         }
+        let local_steam = self.local_steam_buttons_enabled();
         let mut sc26_release: Vec<(u8, u32)> = Vec::new();
         for sc in self.sc26.controllers_mut() {
             match sc.chord.guide {
@@ -339,15 +352,8 @@ impl Gamepads {
             }
             let combo_ticked = sc.chord.tick_combos(&self.button_combos, gate_ms(now));
             if combo_ticked && !suppress_host {
-                let mut raw = sc.last_input.buttons;
-                #[cfg(target_os = "linux")]
-                if self.local_steam_buttons {
-                    use nightjar_core::input::packets::button;
-                    raw &= !(button::SPECIAL | button::MISC);
-                }
-                if self.back_opens_menu {
-                    raw &= !nightjar_core::input::packets::button::BACK;
-                }
+                let raw =
+                    sc26_post_escape(sc.last_input.buttons, local_steam, self.back_opens_menu);
                 let post_combo_ml = sc
                     .chord
                     .combo_gate
@@ -355,22 +361,17 @@ impl Gamepads {
                     .map_or(raw, |g| g.output(raw).physical);
                 let post_combo_sdl =
                     nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(post_combo_ml);
-                if let Some(sc_gate) = &mut sc.chord.shortcut_gate {
-                    let _ = sc_gate.step(post_combo_sdl, rules.assigned, gate_ms(now));
+                if let Some(sc_gate) = &mut sc.chord.shortcut_gate
+                    && let Some(combo) = sc_gate.step(post_combo_sdl, rules.assigned, gate_ms(now)).fired
+                {
+                    self.pending_tick_shortcut = Some(combo);
                 }
             }
             if (combo_ticked || sc.chord.tick_shortcuts(gate_ms(now)) || tap_ended)
                 && !suppress_host
             {
-                let mut buttons = sc.last_input.buttons;
-                #[cfg(target_os = "linux")]
-                if self.local_steam_buttons {
-                    use nightjar_core::input::packets::button;
-                    buttons &= !(button::SPECIAL | button::MISC);
-                }
-                if self.back_opens_menu {
-                    buttons &= !nightjar_core::input::packets::button::BACK;
-                }
+                let mut buttons =
+                    sc26_post_escape(sc.last_input.buttons, local_steam, self.back_opens_menu);
                 if matches!(sc.chord.guide, Guide::Held(_) | Guide::Opened) {
                     buttons &= !crate::steam_controller_2026::sdl_button_bit_to_moonlight(
                         sc.chord.guide_bit,
@@ -739,4 +740,16 @@ fn step_curtain_chord(
         });
     }
     None
+}
+
+fn sc26_post_escape(mut buttons: u32, _local_steam_buttons: bool, back_opens_menu: bool) -> u32 {
+    #[cfg(target_os = "linux")]
+    if _local_steam_buttons {
+        use nightjar_core::input::packets::button;
+        buttons &= !(button::SPECIAL | button::MISC);
+    }
+    if back_opens_menu {
+        buttons &= !nightjar_core::input::packets::button::BACK;
+    }
+    buttons
 }

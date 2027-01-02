@@ -443,17 +443,6 @@ Your buttons are cards under **More → Quick** in the Control Center and on its
 - Combos rest while the controller is the mouse and while the Control Center, the Hold Start wheel, an on-screen keyboard or the touch layout editor is open. If Back is Guide, or opens the Control Center on desktop, it is no Select, and no combo runs.
 - A combo stays on this device: it is not in an exported shortcut file, and importing one removes the combos here. Changing a shortcut's keys or deleting it removes its combo; renaming and moving keep it.
 
-<a id="button-combinations"></a>
-
-#### Button combinations
-
-**Settings → Controller → Controller shortcuts → Button combinations** maps 2 to 4 controller buttons (including back paddles) pressed together to press and hold **Guide**, **Quick Access** (which sends **Share / Misc** and needs a Steam Controller on the PC), or any other remappable controller button. It is empty by default.
-
-- Press the combination's buttons together (within 80 ms) to hold the chosen button on the PC until you let go of any of them (so holding Guide and Steam Guide chords work). None of the combination's buttons reaches the PC until all of them are up.
-- Buttons not in any combination are never delayed. A button in a combination pressed alone waits up to 80 ms, or sends immediately on release (as a 50 ms tap) or when you press another button or pull a trigger.
-- Inputs match physical buttons even when remapped or disabled, and the target goes straight to the PC after single-button remapping and **Keep Steam buttons on this device**, so two back paddles can open Steam or Quick Access on the PC while the physical Steam and **…** buttons stay on your Steam Machine or handheld.
-- Combinations equal to or part of the active Control Center combo or Stream exit shortcut, or equal to an assigned Select keyboard shortcut, are refused; Nightjar's own Control Center, Guide-hold, Back-menu and exit shortcuts always look at the raw buttons first and win. Combinations stay on this device (never carried by backups), pause while controller mouse mode, the Control Center, the Hold Start wheel, an on-screen keyboard or the touch layout editor is open, and always release any held target if focus is lost or the controller disconnects.
-
 Key names are case-insensitive. Use letters `A`–`Z`, digits `0`–`9`, `F1`–`F24`, modifiers `CTRL`, `SHIFT`, `ALT`, `WIN`, and names such as `ESC`, `TAB`, `ENTER`, `BACKSPACE`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `LEFT`, `RIGHT`, `UP`, `DOWN` and `SPACE`. `CTRL_RIGHT`, `SHIFT_RIGHT`, `ALT_RIGHT` and `META_RIGHT` select right-hand modifiers; `NUMPAD_0`–`NUMPAD_9` select number-pad keys. Other Android key names are accepted only when Nightjar can forward them to the host.
 
 Choose **Export shortcuts** to save a UTF-8 JSON file through Android's file picker. **Import shortcuts** validates a selected file and asks before replacing the entire saved list; canceling keeps your current buttons. Files can contain at most 32 shortcuts and must be at most 64 KiB. Each shortcut has a unique ID containing 1–64 letters, digits, underscores or hyphens, a nonblank name of at most 80 characters without control characters, and either a single chord in `keys` or a sequence in `steps`. Each chord has 1–8 supported keys without duplicates. A step takes `keys` and optional `hold_ms` and `delay_ms` values (defaults 40 and 0). The Settings editor accepts at most 256 characters for a chord.
@@ -473,6 +462,17 @@ Choose **Export shortcuts** to save a UTF-8 JSON file through Android's file pic
 ```
 
 The importer also accepts this format without `version`, common Windows names such as `VK_LCONTROL` and `VK_C`, and supported Windows virtual-key values such as `0x41` for A. Exported files may use `ANDROID_KEYCODE_<number>` when the Android version lacks a symbolic label; this explicit form keeps Android codes distinct from digit keys. Empty `data` is valid and clears the list after confirmation.
+
+<a id="button-combinations"></a>
+
+#### Button combinations
+
+**Settings → Controller → Controller shortcuts → Button combinations** maps 2 to 4 controller buttons (including back paddles) pressed together to press and hold **Guide**, **Quick Access** (which sends **Share / Misc** and needs a Steam Controller on the PC), or any other remappable controller button. It is empty by default.
+
+- Press the combination's buttons together (within 80 ms) to hold the chosen button on the PC until you let go of any of them (so holding Guide and Steam Guide chords work). None of the combination's buttons reaches the PC until all of them are up.
+- Buttons not in any combination are never delayed. A button in a combination pressed alone waits up to 80 ms, or sends immediately on release (as a 50 ms tap) or when you press another button or pull a trigger.
+- Inputs match physical buttons even when remapped or disabled, and the target goes straight to the PC after single-button remapping and **Keep Steam buttons on this device**, so two back paddles can open Steam or Quick Access on the PC while the physical Steam and **…** buttons stay on your Steam Machine or handheld.
+- Combinations equal to or part of the active Control Center combo or Stream exit shortcut, or equal to an assigned Select keyboard shortcut, are refused; Nightjar's own Control Center, Guide-hold, Back-menu and exit shortcuts always look at the raw buttons first and win. Combinations stay on this device (never carried by backups), pause while controller mouse mode, the Control Center, the Hold Start wheel, an on-screen keyboard or the touch layout editor is open, and always release any held target if focus is lost or the controller disconnects.
 
 ## Display arrangement and administration
 

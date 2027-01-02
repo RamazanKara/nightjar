@@ -159,22 +159,25 @@ fn edit_json(
     let mut combos = read.unwrap_or_default();
     let mut ok = true;
     let mut error: Option<&'static str> = None;
+    let mut error_code: Option<&'static str> = None;
 
     match op {
         "validate" => {
             if let Err(reason) = combos.validate(buttons, reserved) {
                 ok = false;
                 error = Some(reason.message());
+                error_code = Some(reason.code());
             }
         }
         "add" => {
             let target = usize::try_from(target_idx)
                 .ok()
                 .and_then(Target::from_index)
-                .unwrap_or(Target::Guide);
+                .unwrap_or(Target::GUIDE);
             if let Err(reason) = combos.add(buttons, target, reserved) {
                 ok = false;
                 error = Some(reason.message());
+                error_code = Some(reason.code());
             }
         }
         "remove" => {
@@ -208,36 +211,38 @@ fn edit_json(
         })
         .collect();
 
-    let targets: Vec<serde_json::Value> = Target::ALL
-        .iter()
-        .map(|target| {
-            serde_json::json!({
-                "index": target.index(),
-                "label": target.label_for(style, paddles),
-                "needsSteam": target.needs_steam_controller(),
-            })
-        })
-        .collect();
-
-    let pickable: Vec<serde_json::Value> = ComboButton::display_order(paddles)
-        .into_iter()
-        .map(|button| {
-            serde_json::json!({
-                "flag": button.flag() as i32,
-                "label": button.label_for(style, paddles),
-            })
-        })
-        .collect();
-
-    serde_json::json!({
+    let mut result = serde_json::json!({
         "ok": ok,
         "error": error,
+        "errorCode": error_code,
         "text": encoded,
         "buttonsLabel": format_buttons_for(buttons, style, paddles),
         "entries": entries,
-        "targets": targets,
-        "pickable": pickable,
-    })
+    });
+    if op == "list" {
+        let targets: Vec<serde_json::Value> = Target::ALL
+            .iter()
+            .map(|target| {
+                serde_json::json!({
+                    "index": target.index(),
+                    "label": target.label_for(style, paddles),
+                    "needsSteam": target.needs_steam_controller(),
+                })
+            })
+            .collect();
+        let pickable: Vec<serde_json::Value> = ComboButton::display_order(paddles)
+            .into_iter()
+            .map(|button| {
+                serde_json::json!({
+                    "flag": button.flag() as i32,
+                    "label": button.label_for(style, paddles),
+                })
+            })
+            .collect();
+        result["targets"] = serde_json::Value::Array(targets);
+        result["pickable"] = serde_json::Value::Array(pickable);
+    }
+    result
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -383,8 +388,9 @@ mod tests {
         assert_eq!(steam_list["entries"][0]["buttonsLabel"], "L4 + R4");
         assert_eq!(steam_list["pickable"][0]["label"], "L4");
         let elite_list = edit_json(text, "list", 0, 0, -1, reserved, 0x045E, 2);
-        assert_eq!(elite_list["entries"][0]["buttonsLabel"], "P1 + P2");
+        assert_eq!(elite_list["entries"][0]["buttonsLabel"], "P1 + P3");
         assert_eq!(elite_list["pickable"][0]["label"], "P1");
+        assert_eq!(elite_list["pickable"][1]["label"], "P2");
 
         let removed = edit_json(text, "remove", 0, 0, 0, reserved, 0, 0);
         assert_eq!(removed["ok"], true);

@@ -151,7 +151,7 @@ fn paddles_hold_guide_and_quick_access_even_with_local_steam_buttons_and_remaps(
     combos
         .add(
             button::PADDLE1 | button::PADDLE2,
-            Target::Guide,
+            Target::GUIDE,
             Reserved::default(),
         )
         .unwrap();
@@ -483,42 +483,276 @@ fn sdl_combo_and_select_shortcut_interaction_fires_shortcut_and_flushes_both_on_
     );
 }
 
-/// Finding #4: Steam Deck Game Mode hidraw extra buttons (`L4/R4/L5/R5`) merge into the controller's
-/// physical mask and trigger combinations through `combo_gate` without leaking raw paddles.
+/// B1 (zero combos): holding a Steam Deck hidraw grip, moving a stick / pressing an SDL button,
+/// and releasing the grip must release it cleanly through `send_state` with a real `DeckImu`
+/// (identical bytes to release, never baking `deck_extra_sdl` into `pad.buttons`).
+#[test]
+fn steam_deck_hidraw_zero_combos_never_sticks_grip_on_release() {
+    let mut s = Stream::new(vec![]);
+    let imu = super::steam_deck_imu::DeckImu::new(std::path::PathBuf::new());
+    s.pads.pads[0].deck_imu = Some(imu);
+
+    // 1. Hold L4 via real DeckImu hidraw reader and settle past DeckGrips' 40 ms HOLD_US -> PC.
+    s.pads.pads[0]
+        .deck_imu
+        .as_ref()
+        .unwrap()
+        .push_test_extra_at(button::PADDLE2, 1_000_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_000_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_050_000);
+    assert_eq!(s.sent_buttons().last().copied(), Some(button::PADDLE2));
+    assert!(s.pads.pads[0].combo_gate.is_none());
+    assert_eq!(s.pads.pads[0].deck_extra_sdl, 0);
+
+    // 2. While L4 is held, press A and move a stick via SDL.
+    s.down(A_BTN);
+    s.axis(SDL_GAMEPAD_AXIS_LEFTX, 16_000);
+    assert_eq!(
+        s.sent_buttons().last().copied(),
+        Some(button::A | button::PADDLE2)
+    );
+
+    // 3. Release L4 via hidraw: must release PADDLE2 immediately, leaving only A!
+    s.pads.pads[0]
+        .deck_imu
+        .as_ref()
+        .unwrap()
+        .push_test_extra_at(0, 1_100_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_100_000);
+    assert_eq!(
+        s.sent_buttons().last().copied(),
+        Some(button::A),
+        "releasing hidraw L4 after SDL input must not leave PADDLE2 stuck"
+    );
+    s.axis(SDL_GAMEPAD_AXIS_LEFTX, 0);
+    assert_eq!(s.sent_buttons().last().copied(), Some(button::A));
+    assert_eq!(s.pads.pads[0].deck_extra_sdl, 0);
+}
+
+/// B2 (Finding #4 through real `DeckImu` + `send_state`): Steam Deck Game Mode hidraw grips
+/// (`L4/R4/L5/R5`) trigger combinations through `flush_deck_extra_buttons` -> `protocol::send_state`
+/// without leaking raw paddles via `send_state`'s `deck_imu.extra_buttons()`.
 #[test]
 fn steam_deck_hidraw_extra_buttons_trigger_combos_without_leaking() {
     let mut s = Stream::new(vec![Rule {
         buttons: button::PADDLE1 | button::PADDLE2,
         target: button::MISC,
     }]);
-    let pad_settings = s.pads.pad_settings();
-    let forced_ctype = s.pads.forced_ctype;
-    let now = Instant::now();
+    let imu = super::steam_deck_imu::DeckImu::new(std::path::PathBuf::new());
+    s.pads.pads[0].deck_imu = Some(imu);
 
-    // Simulate hidraw DeckImu reporting R4 (PADDLE1), then R4 | L4 (PADDLE1 | PADDLE2).
-    nightjar_policy::controller::pad_combo::SdlGate::watch(&mut s.pads.pads[0].combo_gate, true, 0);
-    s.pads.pads[0].deck_extra_sdl =
-        nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(button::PADDLE1);
-    let all = s.pads.pads[0].raw_all_buttons();
-    s.pads.pads[0].step_combos(all, &s.pads.button_combos, true, now);
-    s.pads.pads[0].update_with(pad_settings, forced_ctype);
-    assert_eq!(s.pads.pads[0].report().buttons, 0, "R4 alone waits in gate");
-
-    s.pads.pads[0].deck_extra_sdl = nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
-        button::PADDLE1 | button::PADDLE2,
-    );
-    let all = s.pads.pads[0].raw_all_buttons();
-    s.pads.pads[0].step_combos(
-        all,
-        &s.pads.button_combos,
-        true,
-        now + Duration::from_millis(20),
-    );
-    s.pads.pads[0].update_with(pad_settings, forced_ctype);
+    // 1. L4 alone via real DeckImu (settled past DeckGrips HOLD_US) -> withheld inside 80 ms
+    // combo window, send_state MUST send 0 (never OR raw deck_imu.extra_buttons()).
+    s.pads.pads[0]
+        .deck_imu
+        .as_ref()
+        .unwrap()
+        .push_test_extra_at(button::PADDLE2, 1_000_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_000_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_050_000);
     assert_eq!(
-        s.pads.pads[0].report().buttons,
-        button::MISC,
-        "R4+L4 from hidraw injects Quick Access without leaking R4/L4"
+        s.pads.pads[0].deck_imu.as_ref().unwrap().extra_buttons(),
+        button::PADDLE2
+    );
+    assert_eq!(
+        s.sent_buttons().last().copied(),
+        Some(0),
+        "L4 alone must wait in gate and send_state must not OR raw deck_imu.extra_buttons()"
+    );
+
+    // 2. R4 joins -> Quick Access (MISC) ONLY, never MISC | PADDLE1 | PADDLE2!
+    s.pads.pads[0]
+        .deck_imu
+        .as_ref()
+        .unwrap()
+        .push_test_extra_at(button::PADDLE1 | button::PADDLE2, 1_060_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_060_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_110_000);
+    assert_eq!(
+        s.sent_buttons().last().copied(),
+        Some(button::MISC),
+        "L4+R4 from real DeckImu must send Quick Access ONLY without leaking raw paddles"
+    );
+
+    // 3. Release L4 -> Quick Access clears immediately and R4 remains hidden.
+    s.pads.pads[0]
+        .deck_imu
+        .as_ref()
+        .unwrap()
+        .push_test_extra_at(button::PADDLE1, 1_120_000);
+    s.pads.flush_deck_extra_buttons_at(&mut s.queue, 1_120_000);
+    assert_eq!(s.sent_buttons().last().copied(), Some(0));
+}
+
+/// S1 + SC26 empty-list byte-exactness: Direct SC26 releasing a pending combo button and pulling a
+/// trigger in the exact same 1 ms HID report must still flush that button in the leading `passed`
+/// report before the trigger; with an empty list, no combo gate is created and bytes stay identical.
+#[test]
+fn direct_sc26_simultaneous_release_and_trigger_flushes_pending_button() {
+    use crate::steam_controller_2026::{HidBackend, HidDevice, HidDeviceInfo, Sc26Manager};
+    use nightjar_policy::sc26_hid::{INPUT_REPORT_ID, INPUT_REPORT_SIZE, sc26_btn};
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    type Reports = Arc<Mutex<VecDeque<Vec<u8>>>>;
+    struct Dev(Reports);
+    impl HidDevice for Dev {
+        fn read_timeout(&mut self, buf: &mut [u8], _timeout_ms: i32) -> Result<usize, String> {
+            let Some(report) = self.0.lock().unwrap().pop_front() else {
+                return Ok(0);
+            };
+            let n = report.len().min(buf.len());
+            buf[..n].copy_from_slice(&report[..n]);
+            Ok(n)
+        }
+        fn write_output(&mut self, report: &[u8]) -> Result<usize, String> { Ok(report.len()) }
+        fn send_feature_report(&mut self, report: &[u8]) -> Result<usize, String> { Ok(report.len()) }
+        fn get_feature_report(&mut self, _buf: &mut [u8]) -> Result<usize, String> { Ok(0) }
+    }
+    struct Backend(Reports);
+    impl HidBackend for Backend {
+        fn enumerate_sc26(&self) -> Vec<HidDeviceInfo> {
+            vec![HidDeviceInfo {
+                path: "sc26-s1-0".into(),
+                vid: 0x28DE,
+                pid: 0x1302,
+                usage_page: 0xFF00,
+                interface_number: 2,
+                busid: None,
+            }]
+        }
+        fn open(&self, _path: &str) -> Result<Box<dyn HidDevice>, String> {
+            Ok(crate::steam_controller_2026::reporting_for_test(Dev(Arc::clone(&self.0))))
+        }
+    }
+
+    let make_sc = |rules: Vec<Rule>| {
+        let reports = Reports::default();
+        let mut s = Stream::new(rules);
+        s.pads.pads.clear();
+        s.pads.sc26 = Sc26Manager::with_backend(Arc::new(Backend(Arc::clone(&reports))));
+        s.pads.prepare_sc26_announce();
+        s.pads.announce_all(&mut s.queue);
+        s.raw_packets();
+        (s, reports)
+    };
+    let send_hid = |s: &mut Stream, reports: &Reports, seq: u8, buttons: u32, rt: i16| {
+        let mut data = vec![0u8; INPUT_REPORT_SIZE];
+        data[0] = INPUT_REPORT_ID;
+        data[1] = seq;
+        data[2..6].copy_from_slice(&buttons.to_le_bytes());
+        data[8..10].copy_from_slice(&rt.to_le_bytes());
+        reports.lock().unwrap().push_back(data);
+        s.pads.poll_sc26_with_local_actions(Some(&mut s.queue), true, true);
+    };
+
+    // Empty list: zero combo_gate created and immediate raw paddles pass through unchanged.
+    let (mut empty_s, empty_r) = make_sc(vec![]);
+    send_hid(&mut empty_s, &empty_r, 1, sc26_btn::R4, 0);
+    assert_eq!(empty_s.sent_buttons(), [button::PADDLE1]);
+    assert!(
+        empty_s
+            .pads
+            .sc26
+            .controllers_mut()
+            .iter()
+            .all(|c| c.chord.combo_gate.is_none())
+    );
+
+    // S1: hold R4 (PADDLE1, pending inside 80 ms), then release R4 and pull RT in the SAME 1 ms report.
+    let (mut s, reports) = make_sc(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::SPECIAL,
+    }]);
+    send_hid(&mut s, &reports, 1, sc26_btn::R4, 0);
+    assert_eq!(s.sent_buttons(), [0]);
+    send_hid(&mut s, &reports, 2, 0, i16::MAX);
+    let sent = s.sent_buttons();
+    assert!(
+        sent.contains(&button::PADDLE1),
+        "simultaneous release+trigger on SC26 must flush PADDLE1 in leading report, got {sent:?}"
+    );
+}
+
+/// S2: `guide_tick_mode` expiring a pending button combo that completes a `Select + X` keyboard
+/// shortcut must surface the shortcut via `take_tick_shortcut()` instead of discarding it.
+#[test]
+fn guide_tick_surfaces_shortcut_fired_when_pending_combo_expires() {
+    use nightjar_policy::controller::pad_shortcut::Combo as ShortcutCombo;
+
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::X,
+        target: button::SPECIAL,
+    }]);
+    s.pads.set_shortcuts(vec![(
+        ShortcutCombo::X,
+        crate::shortcuts::Shortcut {
+            id: "s1".into(),
+            name: "Win".into(),
+            keys: vec!["WIN".into()],
+            steps: vec![],
+        },
+    )]);
+    let x_btn = SDL_GAMEPAD_BUTTON_WEST.0;
+
+    assert_eq!(s.down(SELECT), None);
+    assert_eq!(s.down(x_btn), None);
+    // Wait 90 ms for X's combo chord window to expire while Select is still waiting in shortcut_gate.
+    s.tick(90);
+    assert_eq!(
+        s.pads.take_tick_shortcut(),
+        Some(ShortcutCombo::X),
+        "combo timeout releasing X while Select waits must fire Select+X shortcut"
+    );
+}
+
+/// S3: Toggling controller mouse mode on via 750 ms Start-hold while a combination targeting `A` is
+/// active must release the combo target and send zero stray left-mouse clicks.
+#[test]
+fn start_hold_mouse_toggle_releases_combo_target_without_stray_click() {
+    use nightjar_policy::controller::pad_combo::ComboButton;
+
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::A,
+    }]);
+    let mut saved = PadCombos::default();
+    saved
+        .add(
+            button::PADDLE1 | button::PADDLE2,
+            Target::Button(ComboButton::A),
+            Reserved::default(),
+        )
+        .unwrap();
+    let cfg = crate::config::Settings {
+        controller_mouse: true,
+        controller_button_combos: saved.encode(),
+        ..Default::default()
+    };
+    s.pads.configure(&cfg);
+
+    // Hold P1 + P2 -> injects A.
+    s.down(P1);
+    s.down(P2);
+    assert_eq!(s.sent_buttons().last().copied(), Some(button::A));
+
+    // Hold Start for 750 ms (simulate elapsed start time directly on pad.mouse) and release Start.
+    s.down(START);
+    s.pads.pads[0]
+        .mouse
+        .backdate_start_for_test(Duration::from_millis(800));
+    s.raw_packets();
+    let act = s.up(START);
+    assert_eq!(act, Some(Action::Mouse(true)));
+    let packets = s.raw_packets();
+    // Ensure zero mouse button press packets were sent on the toggle-on frame!
+    let mouse_clicks = packets.iter().filter(|p| {
+        p.len() >= 8 && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 0x0000_0008
+    });
+    assert_eq!(
+        mouse_clicks.count(),
+        0,
+        "toggling mouse mode on while P1+P2->A is held must not send a stray left click"
     );
 }
 
@@ -539,5 +773,34 @@ fn two_controllers_never_cross_combine() {
     assert!(
         s.sent_buttons().iter().all(|b| (*b & button::SPECIAL) == 0),
         "Pad 1 holding P1 + Pad 2 holding P2 must never cross-combine"
+    );
+}
+
+/// I6: A Split Screen second side (`Gamepads::for_second_side`) with a pending combo or tap reports
+/// `guide_waiting() == true` so the presenting side wakes on time instead of sleeping 500 ms.
+#[test]
+fn split_screen_second_side_pending_combo_reports_guide_waiting() {
+    let mut saved = PadCombos::default();
+    saved
+        .add(button::PADDLE1 | button::PADDLE2, Target::GUIDE, Reserved::default())
+        .unwrap();
+    let cfg = crate::config::Settings {
+        controller_button_combos: saved.encode(),
+        ..Default::default()
+    };
+    let primary = Gamepads::default();
+    let mut second = primary.for_second_side(&cfg);
+    second.push_test_mouse_pad((0, 0), (0, 0));
+    second.pads[0].mouse.active = false;
+    let mut queue = InputQueue::new(&HostCapabilities {
+        app_version: [7, 1, 431, -1],
+        feature_flags: 0x03,
+        ..Default::default()
+    });
+    assert!(!second.guide_waiting());
+    second.handle(&press(1, P1, true), &mut queue);
+    assert!(
+        second.guide_waiting(),
+        "I6: Split Screen second side holding a combo member must report guide_waiting"
     );
 }

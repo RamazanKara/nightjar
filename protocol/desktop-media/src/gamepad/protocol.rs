@@ -837,7 +837,8 @@ impl Gamepads {
                     ),
                 ));
             }
-            let changed = sdl_buttons ^ c.chord.prev_live_buttons;
+            let prev_live_sdl = c.chord.prev_live_buttons;
+            let changed = sdl_buttons ^ prev_live_sdl;
             c.chord.prev_live_buttons = sdl_buttons;
             let triggers = (decoded.left_trigger, decoded.right_trigger);
             let old_triggers = std::mem::replace(&mut c.chord.prev_triggers, triggers);
@@ -1004,11 +1005,19 @@ impl Gamepads {
                 let pulled = trigger_pulled(old_triggers.0, triggers.0)
                     || trigger_pulled(old_triggers.1, triggers.1);
                 if let Some(gate) = &mut c.chord.combo_gate {
-                    let ml_prev = nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
-                        post_escape_sdl & !changed,
-                    );
+                    let mut prev_ml =
+                        nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                            prev_live_sdl,
+                        );
+                    #[cfg(target_os = "linux")]
+                    if self.local_steam_buttons {
+                        prev_ml &= !(button::SPECIAL | button::MISC);
+                    }
+                    if self.back_opens_menu {
+                        prev_ml &= !button::BACK;
+                    }
                     let passed = (rules.here && pulled && gate.pass_on(&self.button_combos, ms))
-                        .then(|| gate.output(ml_prev));
+                        .then(|| gate.output(prev_ml));
                     let step = if rules.here {
                         gate.step(post_escape_ml, &self.button_combos, ms)
                     } else {
@@ -1668,7 +1677,11 @@ fn sdl_report(pads: &[Pad], identity: bool) -> Report {
 }
 
 pub(super) fn send_state(pad: &Pad, peers: Option<[Report; 2]>, mask: u16, queue: &mut InputQueue) {
-    let deck_extra = pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
+    let deck_extra = if pad.combo_gate.is_some() {
+        0
+    } else {
+        pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons())
+    };
     send_state_with_extra(pad, peers, deck_extra, mask, queue);
 }
 

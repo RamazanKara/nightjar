@@ -123,6 +123,9 @@ impl Launcher {
             self.controller_test.finish();
             self.controller_editor.cancel();
         }
+        if screen != self.screen && self.screen == Screen::ButtonCombos {
+            self.button_combos_editor.reset();
+        }
         if matches!(
             screen,
             Screen::HostSettings(_) | Screen::AppSettings(_) | Screen::ProfileSettings(_)
@@ -176,11 +179,13 @@ impl Launcher {
     /// Ends the controller test when the app goes behind another. What is held moves nothing yet.
     pub fn end_controller_test(&mut self) {
         self.controller_test.finish();
+        self.button_combos_editor.cancel();
     }
 
     /// A stream begins: it has the controllers from here on, with what is held on them.
     pub fn stream_takes_controllers(&mut self) {
         self.controller_test.cancel();
+        self.button_combos_editor.cancel();
     }
 
     pub(super) fn follow_controller_test(&mut self, ctx: &egui::Context, view: &View<'_>) {

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use nightjar_policy::controller::pad_combo::{
     ComboButton, Gate, MAX_BUTTONS, MAX_COMBOS, MIN_BUTTONS, PadCombos, PaddleNames, Reserved,
-    Target, format_buttons_for, sdl_mask_to_moonlight,
+    Target, sdl_mask_to_moonlight,
 };
 use nightjar_policy::gamepad_constants::button as ml_button;
 
@@ -27,8 +27,32 @@ const HOLD_PROMPT: &str =
     en("Hold 2 to 4 buttons together on your controller, or pick buttons below.");
 const LISTENING_PROMPT: &str =
     en("Listening on your controller: hold 2 to 4 buttons together, then let go.");
+const HOLD_B_STOP: &str = en("Hold B to stop");
 const QUICK_ACCESS_NOTE: &str = en("Quick Access needs a Steam Controller on the PC.");
 const TEST_IDLE: &str = en("Press a saved combination on your controller to test it.");
+
+/// Catalog markers for strings coming from `nightjar-policy` (`pad_combo.rs`) so `strings/tests.rs`
+/// tracks every refusal and button/target label across all 14 languages.
+const _POLICY_STRINGS: &[&str] = &[
+    en("Quick Access"),
+    en("D-pad up"),
+    en("D-pad down"),
+    en("D-pad left"),
+    en("D-pad right"),
+    en("Share / Misc"),
+    en("Touchpad click"),
+    en("Paddle 1"),
+    en("Paddle 2"),
+    en("Paddle 3"),
+    en("Paddle 4"),
+    en("Hold at least 2 buttons together."),
+    en("Use at most 4 buttons in one combination."),
+    en("You can save up to 16 button combinations."),
+    en("That combination is already in the list."),
+    en("Already used to open the Control Center."),
+    en("Already used for the stream exit shortcut."),
+    en("Already used by a keyboard shortcut."),
+];
 
 /// Buttons used for menu navigation on a controller (D-pad + South/East). When not in explicit
 /// listening mode, holding 2+ non-navigation buttons (e.g. back paddles or bumpers) still captures
@@ -40,8 +64,10 @@ const NAV_BUTTONS_ML: u32 = ml_button::UP
     | ml_button::A
     | ml_button::B;
 
-/// How long the last recognised combination stays highlighted after the buttons are let go.
-const RECOGNISED_HOLD: Duration = Duration::from_millis(2500);
+/// How long the last recognized combination stays highlighted after the buttons are let go.
+const RECOGNIZED_HOLD: Duration = Duration::from_millis(2500);
+/// How long solo B is held to stop controller capture or live testing (matches `ControllerTest`).
+const HOLD_B_TO_STOP: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -75,10 +101,12 @@ pub(super) struct Editor {
     /// True while testing saved combinations with a controller so tested buttons (including A/B/D-pad)
     /// never navigate away from the page or click Remove.
     testing: bool,
+    /// When solo B went down during `testing` or `listening`, so a 1 s hold exits cleanly.
+    hold_b_since: Option<Instant>,
     /// Live recognition gate for the test line at the bottom of the page.
     test_gate: Gate,
-    /// Last recognised combination: `(buttons_mask, target, still_held, at)`.
-    last_recognised: Option<(u32, Target, bool, Instant)>,
+    /// Last recognized combination: `(buttons_mask, target, still_held, at)`.
+    last_recognized: Option<(u32, Target, bool, Instant)>,
     /// Epoch for converting `Instant` into `Gate` milliseconds.
     clock_start: Instant,
 }
@@ -88,8 +116,9 @@ impl Default for Editor {
         Self {
             step: Step::Idle,
             testing: false,
+            hold_b_since: None,
             test_gate: Gate::new(),
-            last_recognised: None,
+            last_recognized: None,
             clock_start: Instant::now(),
         }
     }
@@ -111,6 +140,7 @@ impl Editor {
 
     /// Cancels an in-progress Add flow or live test capture; returns true if either was active.
     pub(super) fn cancel(&mut self) -> bool {
+        self.hold_b_since = None;
         if self.testing {
             self.testing = false;
             return true;
@@ -126,25 +156,23 @@ impl Editor {
     pub(super) fn reset(&mut self) {
         self.step = Step::Idle;
         self.testing = false;
+        self.hold_b_since = None;
         self.test_gate = Gate::new();
-        self.last_recognised = None;
+        self.last_recognized = None;
     }
 
-    #[cfg(test)]
-    pub(super) fn demo_recognise(&mut self, buttons: u32, target: Target) {
-        self.last_recognised = Some((buttons, target, true, Instant::now()));
-    }
-
-    #[cfg(test)]
-    pub(super) fn demo_start_add(&mut self, picked: u32) {
-        self.step = Step::Capture {
-            listening: false,
-            peak: 0,
-            saw_down: false,
-            picked,
-            baseline: 0,
-            error: None,
-        };
+    /// Tracks a 1-second solo B hold while capturing or testing; returns true once it finishes.
+    fn step_hold_b(&mut self, live_ml: u32, active: bool, now: Instant) -> bool {
+        if !active || live_ml != ml_button::B {
+            self.hold_b_since = None;
+            return false;
+        }
+        let since = *self.hold_b_since.get_or_insert(now);
+        if now.saturating_duration_since(since) >= HOLD_B_TO_STOP {
+            self.hold_b_since = None;
+            return true;
+        }
+        false
     }
 
     fn now_ms(&self, now: Instant) -> u64 {
@@ -172,6 +200,20 @@ fn live_buttons_ml(pads: &PadsView) -> u32 {
     sdl_mask_to_moonlight(sdl)
 }
 
+/// Formats a Moonlight button mask with translated button labels joined by `" + "`.
+fn format_buttons_tr(
+    mask: u32,
+    style: nightjar_policy::input_glyphs::Style,
+    paddles: PaddleNames,
+) -> String {
+    ComboButton::display_order(paddles)
+        .into_iter()
+        .filter(|b| mask & b.flag() != 0)
+        .map(|b| tr(b.label_for(style, paddles)))
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
 /// Formats `Target` in the controller's style and back-paddle names, translating English labels.
 fn target_label(
     target: Target,
@@ -179,6 +221,24 @@ fn target_label(
     paddles: PaddleNames,
 ) -> &'static str {
     tr(target.label_for(style, paddles))
+}
+
+fn show_error(ui: &mut Ui, error: Option<&'static str>) {
+    if let Some(msg) = error {
+        ui.add_space(space::XS);
+        ui.label(RichText::new(tr(msg)).font(semibold(text::CAPTION)).color(*ERROR));
+    }
+}
+
+fn validate_step(combos: &PadCombos, candidate: u32, reserved: Reserved) -> Result<Step, &'static str> {
+    combos
+        .validate(candidate, reserved)
+        .map(|buttons| Step::ChooseTarget {
+            buttons,
+            target: Target::GUIDE,
+            error: None,
+        })
+        .map_err(|reason| reason.message())
 }
 
 /// Framed surface panel used for empty state, inline editor cards, and live test strip.
@@ -249,6 +309,41 @@ impl Launcher {
         let now = Instant::now();
         let mut focus_after: Option<String> = None;
 
+        let listening_now = matches!(
+            self.button_combos_editor.step,
+            Step::Capture {
+                listening: true,
+                ..
+            }
+        );
+        if self
+            .button_combos_editor
+            .step_hold_b(live_ml, self.button_combos_editor.testing || listening_now, now)
+        {
+            if self.button_combos_editor.testing {
+                self.button_combos_editor.testing = false;
+                focus_after = Some("combo-test-toggle".into());
+            } else if let Step::Capture {
+                listening,
+                peak,
+                saw_down,
+                baseline,
+                error,
+                ..
+            } = &mut self.button_combos_editor.step
+            {
+                *listening = false;
+                *peak = 0;
+                *saw_down = false;
+                *baseline = live_ml;
+                *error = None;
+                focus_after = Some("combo-listen".into());
+            }
+            ui.ctx().request_repaint();
+        } else if self.button_combos_editor.hold_b_since.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(50));
+        }
+
         // Advance live capture or live test gate from connected controllers.
         match &mut self.button_combos_editor.step {
             Step::Capture {
@@ -276,19 +371,15 @@ impl Launcher {
                     ui.ctx().request_repaint();
                 } else if *saw_down && *peak != 0 {
                     let captured = *peak;
-                    match combos.validate(captured, reserved) {
-                        Ok(mask) => {
-                            self.button_combos_editor.step = Step::ChooseTarget {
-                                buttons: mask,
-                                target: Target::Guide,
-                                error: None,
-                            };
-                            focus_after = Some("combo-quick-target:0".into());
+                    match validate_step(&combos, captured, reserved) {
+                        Ok(step) => {
+                            self.button_combos_editor.step = step;
+                            focus_after = Some("combo-target-picker".into());
                         }
-                        Err(reason) => {
+                        Err(msg) => {
                             *peak = 0;
                             *saw_down = false;
-                            *error = Some(reason.message());
+                            *error = Some(msg);
                         }
                     }
                     ui.ctx().request_repaint();
@@ -310,10 +401,10 @@ impl Launcher {
                                 && ((live_ml & e.buttons) == e.buttons || out.injected == flag)
                         })
                     {
-                        self.button_combos_editor.last_recognised =
+                        self.button_combos_editor.last_recognized =
                             Some((entry.buttons, entry.target, out.injected != 0, now));
                     } else if let Some((_, target, held, at)) =
-                        &mut self.button_combos_editor.last_recognised
+                        &mut self.button_combos_editor.last_recognized
                     {
                         *held = (out.injected & target.wire_flag()) != 0;
                         if *held {
@@ -325,7 +416,7 @@ impl Launcher {
                     }
                 } else {
                     self.button_combos_editor.test_gate = Gate::new();
-                    self.button_combos_editor.last_recognised = None;
+                    self.button_combos_editor.last_recognized = None;
                 }
             }
             Step::ChooseTarget { .. } => {}
@@ -350,7 +441,7 @@ impl Launcher {
                 });
             } else {
                 for (index, entry) in combos.entries().iter().enumerate() {
-                    let chord = format_buttons_for(entry.buttons, style, paddles);
+                    let chord = format_buttons_tr(entry.buttons, style, paddles);
                     let target = target_label(entry.target, style, paddles);
                     let title = format!("{chord} → {target}");
                     let hint = if entry.target.needs_steam_controller() {
@@ -405,7 +496,7 @@ impl Launcher {
                         ui.label(RichText::new(tr("Add combination")).font(semibold(text::TITLE)).color(*ON_SURFACE));
                         ui.add_space(space::XS);
                         ui.label(
-                            RichText::new(tr(if listening { LISTENING_PROMPT } else { HOLD_PROMPT }))
+                            RichText::new(if listening { tr(LISTENING_PROMPT) } else { tr(HOLD_PROMPT) })
                                 .font(regular(text::BODY))
                                 .color(*ON_SURFACE_VARIANT),
                         );
@@ -417,10 +508,14 @@ impl Launcher {
                             if shown_mask == 0 {
                                 chord_pill(ui, tr("Waiting for buttons…"), *SURFACE_HIGHEST, *ON_SURFACE_VARIANT);
                             } else {
-                                let label = format_buttons_for(shown_mask, style, paddles);
+                                let label = format_buttons_tr(shown_mask, style, paddles);
                                 chord_pill(ui, &label, *MOON_CONTAINER, *ON_MOON_CONTAINER);
                             }
-                            let listen_label = tr(if listening { "Stop holding" } else { "Hold on controller" });
+                            let listen_label = if listening {
+                                tr("Stop holding")
+                            } else {
+                                tr("Hold on controller")
+                            };
                             let listen_btn = chip_btn(ui, Id::unique("combo-listen"), listen_label, listening);
                             self.focus_item(&listen_btn, "combo-listen", false);
                             if listen_btn.clicked() {
@@ -431,11 +526,16 @@ impl Launcher {
                                 error = None;
                             }
                         });
-
-                        if let Some(msg) = error {
+                        if listening {
                             ui.add_space(space::XS);
-                            ui.label(RichText::new(tr(msg)).font(semibold(text::CAPTION)).color(*ERROR));
+                            ui.label(
+                                RichText::new(tr(HOLD_B_STOP))
+                                    .font(regular(text::CAPTION))
+                                    .color(*ON_SURFACE_VARIANT),
+                            );
                         }
+
+                        show_error(ui, error);
 
                         ui.add_space(space::S);
                         ui.label(RichText::new(tr("Or pick buttons")).font(semibold(text::CAPTION)).color(*ON_SURFACE_VARIANT));
@@ -472,12 +572,12 @@ impl Launcher {
                                 .inner;
                             self.focus_item(&next, "combo-next", false);
                             if next.clicked() {
-                                match combos.validate(candidate, reserved) {
-                                    Ok(mask) => {
-                                        next_step = Some(Step::ChooseTarget { buttons: mask, target: Target::Guide, error: None });
-                                        focus_after = Some("combo-quick-target:0".into());
+                                match validate_step(&combos, candidate, reserved) {
+                                    Ok(step) => {
+                                        next_step = Some(step);
+                                        focus_after = Some("combo-target-picker".into());
                                     }
-                                    Err(reason) => error = Some(reason.message()),
+                                    Err(msg) => error = Some(msg),
                                 }
                             }
                             let cancel = quiet_button(ui, "Cancel");
@@ -492,9 +592,9 @@ impl Launcher {
                         next_step = Some(Step::Capture { listening, peak, saw_down, picked, baseline, error });
                     }
                 }
-                Step::ChooseTarget { buttons, mut target, mut error } => {
+                Step::ChooseTarget { buttons, mut target, error } => {
                     panel(ui, *SURFACE_HIGH, |ui| {
-                        let chord = format_buttons_for(buttons, style, paddles);
+                        let chord = format_buttons_tr(buttons, style, paddles);
                         ui.horizontal_wrapped(|ui| {
                             chord_pill(ui, &chord, *MOON_CONTAINER, *ON_MOON_CONTAINER);
                             ui.label(RichText::new("→").font(semibold(text::TITLE)).color(*ON_SURFACE_VARIANT));
@@ -502,31 +602,14 @@ impl Launcher {
                         });
                         ui.add_space(space::S);
 
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-                            for (idx, quick) in [Target::Guide, Target::QuickAccess].into_iter().enumerate() {
-                                let chip = chip_btn(
-                                    ui,
-                                    Id::unique(("combo-quick-target", idx)),
-                                    target_label(quick, style, paddles),
-                                    target == quick,
-                                );
-                                self.focus_item(&chip, &format!("combo-quick-target:{idx}"), idx == 0);
-                                if chip.clicked() {
-                                    target = quick;
-                                    error = None;
-                                }
-                            }
-                        });
-                        ui.add_space(space::S);
-
+                        let picker_w = 220.0_f32.min(ui.available_width() * 0.55);
                         let picker = row(
                             ui,
                             "What the PC gets",
                             if target.needs_steam_controller() { QUICK_ACCESS_NOTE } else { "" },
                             |ui| {
                                 Combo::from_id_salt("combo-target-picker")
-                                    .width(220.0)
+                                    .width(picker_w)
                                     .selected_text(target_label(target, style, paddles))
                                     .show_ui(ui, |ui| {
                                         for option in Target::ALL {
@@ -536,12 +619,9 @@ impl Launcher {
                                     .response
                             },
                         );
-                        self.focus_item(&picker, "combo-target-picker", false);
+                        self.focus_item(&picker, "combo-target-picker", true);
 
-                        if let Some(msg) = error {
-                            ui.add_space(space::XS);
-                            ui.label(RichText::new(tr(msg)).font(semibold(text::CAPTION)).color(*ERROR));
-                        }
+                        show_error(ui, error);
 
                         ui.add_space(space::M);
                         button_line(ui, |ui| {
@@ -568,32 +648,46 @@ impl Launcher {
                 if combos.entries().is_empty() {
                     self.button_combos_editor.testing = false;
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tr("Test combinations")).font(semibold(text::CAPTION)).color(*ON_SURFACE_VARIANT));
                     if !combos.entries().is_empty() {
                         ui.add_space(space::S);
                         let testing = self.button_combos_editor.testing;
+                        let toggle_label = if testing {
+                            tr("Stop testing")
+                        } else {
+                            tr("Test on controller")
+                        };
                         let toggle = chip_btn(
                             ui,
                             Id::unique("combo-test-toggle"),
-                            tr(if testing { "Stop testing" } else { "Test on controller" }),
+                            toggle_label,
                             testing,
                         );
                         self.focus_item(&toggle, "combo-test-toggle", false);
                         if toggle.clicked() {
                             self.button_combos_editor.testing = !testing;
+                            self.button_combos_editor.hold_b_since = None;
                             if !testing { self.button_combos_editor.step = Step::Idle; }
                         }
                     }
                 });
+                if self.button_combos_editor.testing {
+                    ui.add_space(space::XS);
+                    ui.label(
+                        RichText::new(tr(HOLD_B_STOP))
+                            .font(regular(text::CAPTION))
+                            .color(*ON_SURFACE_VARIANT),
+                    );
+                }
                 ui.add_space(space::XS);
-                let recent = self.button_combos_editor.last_recognised.filter(|(_, _, held, at)| {
-                    *held || now.saturating_duration_since(*at) < RECOGNISED_HOLD
+                let recent = self.button_combos_editor.last_recognized.filter(|(_, _, held, at)| {
+                    *held || now.saturating_duration_since(*at) < RECOGNIZED_HOLD
                 });
                 ui.horizontal_wrapped(|ui| {
                     if let Some((buttons, target, _, _)) = recent {
-                        let chord = format_buttons_for(buttons, style, paddles);
-                        let line = trf("Recognised: {} → {}", &[&chord, &target_label(target, style, paddles)]);
+                        let chord = format_buttons_tr(buttons, style, paddles);
+                        let line = trf("Recognized: {0} → {1}", &[&chord, &target_label(target, style, paddles)]);
                         ui.label(RichText::new("●").font(semibold(text::BODY)).color(*OK));
                         ui.label(RichText::new(&line).font(semibold(text::BODY)).color(*ON_SURFACE));
                     } else {
@@ -606,7 +700,7 @@ impl Launcher {
 
         if let Some(index) = remove_index {
             combos.remove(index);
-            self.button_combos_editor.last_recognised = None;
+            self.button_combos_editor.last_recognized = None;
             if combos.entries().is_empty() {
                 focus_after = Some("combo-add".into());
             } else {
@@ -702,7 +796,14 @@ mod tests {
     #[test]
     fn hold_two_paddles_captures_and_advances_to_target_picker() {
         let mut l = launcher_on_page();
-        l.button_combos_editor.demo_start_add(0);
+        l.button_combos_editor.step = Step::Capture {
+            listening: false,
+            peak: 0,
+            saw_down: false,
+            picked: 0,
+            baseline: 0,
+            error: None,
+        };
         // Before pressing buttons, chips remain reachable via controller & remote navigation.
         assert!(!l.button_combos_capturing());
         let p1_p2 = ComboButton::Paddle1.sdl_bit() | ComboButton::Paddle2.sdl_bit();
@@ -714,11 +815,11 @@ mod tests {
             l.button_combos_editor.step,
             Step::ChooseTarget {
                 buttons: PADDLE1 | PADDLE2,
-                target: Target::Guide,
+                target: Target::GUIDE,
                 error: None,
             }
         );
-        assert_eq!(l.restore_key.as_deref(), Some("combo-quick-target:0"));
+        assert_eq!(l.restore_key.as_deref(), Some("combo-target-picker"));
     }
 
     #[test]
@@ -755,17 +856,45 @@ mod tests {
         l.settings.controller_button_combos = saved.encode();
         let p1_p2 = ComboButton::Paddle1.sdl_bit() | ComboButton::Paddle2.sdl_bit();
         run_frame(&mut l, &pads_holding(p1_p2));
-        let recognised = l.button_combos_editor.last_recognised.expect("recognised");
-        assert_eq!(recognised.0, PADDLE1 | PADDLE2);
-        assert_eq!(recognised.1, Target::QuickAccess);
-        assert!(recognised.2, "currently held");
+        let recognized = l.button_combos_editor.last_recognized.expect("recognized");
+        assert_eq!(recognized.0, PADDLE1 | PADDLE2);
+        assert_eq!(recognized.1, Target::QuickAccess);
+        assert!(recognized.2, "currently held");
 
-        // Testing mode captures controller buttons so testing face/D-pad combos never navigates.
+        // B5: Testing mode captures controller buttons, and holding solo B for 1 s exits cleanly
+        // and restores focus to the test toggle (controller-only players are never trapped).
         assert!(!l.controllers_captured());
         l.button_combos_editor.testing = true;
         assert!(l.controllers_captured());
-        assert!(l.button_combos_editor.cancel());
-        assert!(!l.controllers_captured());
+        let b_only = ComboButton::B.sdl_bit();
+        run_frame(&mut l, &pads_holding(b_only));
+        assert!(l.controllers_captured(), "short B press must not exit yet");
+        l.button_combos_editor.hold_b_since = Some(Instant::now() - Duration::from_millis(1100));
+        run_frame(&mut l, &pads_holding(b_only));
+        assert!(!l.controllers_captured(), "1 s B hold must end testing");
+        assert_eq!(l.restore_key.as_deref(), Some("combo-test-toggle"));
+
+        // B5: Listening mode also exits cleanly on 1 s solo B hold without failing validation.
+        l.button_combos_editor.step = Step::Capture {
+            listening: true,
+            peak: 0,
+            saw_down: false,
+            picked: 0,
+            baseline: 0,
+            error: None,
+        };
+        assert!(l.controllers_captured());
+        run_frame(&mut l, &pads_holding(b_only));
+        l.button_combos_editor.hold_b_since = Some(Instant::now() - Duration::from_millis(1100));
+        run_frame(&mut l, &pads_holding(b_only));
+        assert!(!l.controllers_captured(), "1 s B hold must end listening");
+        assert_eq!(l.restore_key.as_deref(), Some("combo-listen"));
+
+        // S5: Leaving Screen::ButtonCombos resets transient capture/testing state.
+        l.button_combos_editor.testing = true;
+        l.go(Screen::Settings);
+        assert!(!l.button_combos_editor.testing);
+        assert_eq!(l.button_combos_editor.step, Step::Idle);
     }
 
     #[test]
@@ -789,7 +918,7 @@ mod tests {
     fn remove_moves_focus_to_next_row_and_last_remove_focuses_add() {
         let mut saved = PadCombos::default();
         saved
-            .add(PADDLE1 | PADDLE2, Target::Guide, Reserved::default())
+            .add(PADDLE1 | PADDLE2, Target::GUIDE, Reserved::default())
             .unwrap();
         saved
             .add(PADDLE3 | PADDLE4, Target::QuickAccess, Reserved::default())
@@ -869,5 +998,36 @@ mod tests {
                 .entries()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn narrow_iphone_393pt_choose_target_fits_without_overflow() {
+        let mut l = launcher_on_page();
+        l.button_combos_editor.step = Step::ChooseTarget {
+            buttons: PADDLE1 | PADDLE2,
+            target: Target::QuickAccess,
+            error: None,
+        };
+        let ctx = egui::Context::default();
+        let pads = PadsView::default();
+        let mut cmds = Vec::new();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(393.0, 852.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                l.button_combos_page(ui, &pads, &mut cmds);
+                assert!(
+                    ui.min_rect().right() <= 394.0,
+                    "ChooseTarget overflowed 393 pt width: right={}",
+                    ui.min_rect().right()
+                );
+            });
+        });
+        out.textures_delta.clear();
     }
 }

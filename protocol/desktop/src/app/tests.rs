@@ -690,7 +690,7 @@ fn gamepad_activity_ignores_stick_jitter_and_passive_sensors() {
     );
     assert!(
         App::stream_wake_after_dispatch(SDL_EVENT_GAMEPAD_BUTTON_DOWN, true, true, false, false),
-        "Guide press/hold must wake wait loop so guide_tick_mode shortens wait instead of sleeping 500 ms"
+        "Guide press/hold or Split Screen second-side pending combo must wake wait loop instead of sleeping 500 ms"
     );
 
     // PadActivity uses per-axis delta so a resting tilted stick with 1-LSB ADC jitter goes idle.

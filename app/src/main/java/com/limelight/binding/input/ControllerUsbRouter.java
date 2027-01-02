@@ -485,7 +485,11 @@ final class ControllerUsbRouter {
                         && ControllerHandler.shouldArmMenuComboWith(buttons, menuMask);
                 boolean quitArmed = !tapping && quitMask != 0 && buttons == quitMask;
                 if (menuArmed || quitArmed || context.menuComboPending || context.quitComboPending) {
-                    handler.padCombos.release(context);
+                    if (buttons == 0) {
+                        handler.padCombos.release(context);
+                    } else {
+                        handler.padCombos.releaseInPlace(context);
+                    }
                     handler.padShortcuts.release(context);
                     sendControllerState(context, controllerId, buttonFlags, leftStickX, leftStickY,
                             rightStickX, rightStickY, leftTrigger, rightTrigger);
@@ -509,23 +513,27 @@ final class ControllerUsbRouter {
                 boolean lastCombo = c == comboCount - 1;
                 int comboButtons = context.comboPhysicalReports[c];
                 context.comboButtons = context.comboInjectedReports[c];
-                float sendLeft = lastCombo ? leftTrigger : oldLeft;
-                float sendRight = lastCombo ? rightTrigger : oldRight;
-                if (!watchShortcuts) {
-                    sendControllerState(context, controllerId, comboButtons, leftStickX, leftStickY,
-                            rightStickX, rightStickY, sendLeft, sendRight);
-                } else {
-                    int cButtons = chordButtonMask(context, comboButtons);
-                    int count = handler.padShortcuts.report(context, cButtons, comboButtons & ~cButtons,
-                            lastCombo ? ltByte : triggerByte(context, oldLeft),
-                            lastCombo ? rtByte : triggerByte(context, oldRight), context.shortcutReports);
-                    for (int i = 0; i < count; i++) {
-                        boolean last = lastCombo && i == count - 1;
-                        sendControllerState(context, controllerId, context.shortcutReports[i], leftStickX, leftStickY,
-                                rightStickX, rightStickY, last ? leftTrigger : oldLeft, last ? rightTrigger : oldRight);
-                    }
-                }
+                sendWithShortcuts(context, controllerId, comboButtons, leftStickX, leftStickY,
+                        rightStickX, rightStickY, lastCombo ? leftTrigger : oldLeft,
+                        lastCombo ? rightTrigger : oldRight, oldLeft, oldRight, watchShortcuts);
             }
+        }
+    }
+
+    private void sendWithShortcuts(ControllerHandler.UsbDeviceContext context, int controllerId,
+                                   int buttons, float lsX, float lsY, float rsX, float rsY,
+                                   float lt, float rt, float oldLt, float oldRt, boolean watchShortcuts) {
+        if (!watchShortcuts) {
+            sendControllerState(context, controllerId, buttons, lsX, lsY, rsX, rsY, lt, rt);
+            return;
+        }
+        int cButtons = chordButtonMask(context, buttons);
+        int count = handler.padShortcuts.report(context, cButtons, buttons & ~cButtons,
+                triggerByte(context, lt), triggerByte(context, rt), context.shortcutReports);
+        for (int i = 0; i < count; i++) {
+            boolean last = i == count - 1;
+            sendControllerState(context, controllerId, context.shortcutReports[i], lsX, lsY,
+                    rsX, rsY, last ? lt : oldLt, last ? rt : oldRt);
         }
     }
 
@@ -553,16 +561,8 @@ final class ControllerUsbRouter {
                 rt = context.lastRawRightTrigger;
             }
             int phys = handler.padCombos.tickReport(context, gate);
-            if (!handler.padShortcuts.watches(context)) {
-                sendControllerState(context, controllerId, phys, lsX, lsY, rsX, rsY, lt, rt);
-            } else {
-                int pButtons = chordButtonMask(context, phys);
-                int count = handler.padShortcuts.report(context, pButtons, phys & ~pButtons,
-                        triggerByte(context, lt), triggerByte(context, rt), context.shortcutReports);
-                for (int i = 0; i < count; i++) {
-                    sendControllerState(context, controllerId, context.shortcutReports[i], lsX, lsY, rsX, rsY, lt, rt);
-                }
-            }
+            sendWithShortcuts(context, controllerId, phys, lsX, lsY, rsX, rsY, lt, rt, lt, rt,
+                    handler.padShortcuts.watches(context));
         }
     }
 

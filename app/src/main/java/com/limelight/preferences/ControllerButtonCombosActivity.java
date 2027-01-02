@@ -2,6 +2,8 @@ package com.limelight.preferences;
 
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.InputDevice;
@@ -9,6 +11,8 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -43,11 +47,16 @@ import java.util.List;
 public final class ControllerButtonCombosActivity extends NightjarActivity {
     private static final int FOCUS_INITIAL = -2;
     private static final int FOCUS_ADD = -1;
+    private static final int FOCUS_TEST_TOGGLE = -3;
+    private static final long HOLD_B_STOP_MS = 1000L;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable holdBRunnable;
     private LinearLayout content;
     private GlassButton addButton;
     private ImageView testDot;
     private TextView testLine;
+    private TextView testStopHint;
     private TextView emptyTextView;
     private final List<View> removeButtons = new ArrayList<>();
     private AlertDialog activeDialog;
@@ -59,8 +68,10 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     // Capture dialog state when waiting for a controller chord.
     private boolean capturing;
     private int captureHeld;
+    private int captureHat;
     private int capturePeak;
     private TextView captureStatus;
+    private TextView captureStopHint;
     private TextView captureError;
     private View captureNext;
 
@@ -97,11 +108,29 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     }
 
     private void dismissDialog() {
+        cancelHoldB();
         capturing = false;
+        captureHat = 0;
         if (activeDialog != null) {
             activeDialog.dismiss();
             activeDialog = null;
         }
+    }
+
+    private void cancelHoldB() {
+        if (holdBRunnable != null) {
+            mainHandler.removeCallbacks(holdBRunnable);
+            holdBRunnable = null;
+        }
+    }
+
+    private void armHoldB(Runnable onComplete) {
+        cancelHoldB();
+        holdBRunnable = () -> {
+            holdBRunnable = null;
+            onComplete.run();
+        };
+        mainHandler.postDelayed(holdBRunnable, HOLD_B_STOP_MS);
     }
 
     private void reload(int focusAfter) {
@@ -146,11 +175,13 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
             testToggle = page.button(actions,
                     testing ? R.string.pad_combos_stop_testing : R.string.pad_combos_test_on_controller,
                     false, () -> {
+                        cancelHoldB();
                         testing = !testing;
                         testSwallowed = 0;
-                        reload(FOCUS_ADD);
+                        reload(FOCUS_TEST_TOGGLE);
                     });
         } else {
+            cancelHoldB();
             testing = false;
         }
         if (!removeButtons.isEmpty()) {
@@ -162,6 +193,8 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
 
         if (focusAfter == FOCUS_INITIAL) {
             SubPageFocus.apply(this, findViewById(R.id.page_content));
+        } else if (focusAfter == FOCUS_TEST_TOGGLE && testToggle != null) {
+            testToggle.requestFocus();
         } else if (removeButtons.isEmpty() || focusAfter == FOCUS_ADD) {
             addButton.requestFocus();
         } else {
@@ -171,12 +204,15 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     }
 
     private void buildTestRow(RowGroup group) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int inset = getResources().getDimensionPixelSize(R.dimen.settings_row_inset);
+        int padV = getResources().getDimensionPixelSize(R.dimen.settings_line_padding);
+        container.setPaddingRelative(inset, padV, inset, padV);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        int inset = getResources().getDimensionPixelSize(R.dimen.settings_row_inset);
-        int padV = getResources().getDimensionPixelSize(R.dimen.settings_line_padding);
-        row.setPaddingRelative(inset, padV, inset, padV);
         row.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.settings_line_height));
 
         testDot = new ImageView(this);
@@ -189,8 +225,17 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(testLine, textParams);
+        container.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        group.addView(row, new LinearLayout.LayoutParams(
+        testStopHint = new TextView(this);
+        testStopHint.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
+        testStopHint.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface_variant));
+        testStopHint.setText(R.string.pad_combos_hold_b_stop);
+        testStopHint.setVisibility(testing ? View.VISIBLE : View.GONE);
+        container.addView(testStopHint);
+
+        group.addView(container, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         renderTestLine();
     }
@@ -255,14 +300,15 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         dismissDialog();
         capturing = true;
         captureHeld = 0;
+        captureHat = 0;
         capturePeak = initialMask;
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        int padH = getResources().getDimensionPixelSize(R.dimen.space_l);
+        int edge = getResources().getDimensionPixelSize(R.dimen.space_l);
         int padTop = getResources().getDimensionPixelSize(R.dimen.space_s);
         int padGap = getResources().getDimensionPixelSize(R.dimen.space_m);
-        body.setPaddingRelative(padH, padTop, padH, padTop);
+        body.setPaddingRelative(edge, padTop, edge, padTop);
 
         TextView prompt = new TextView(this);
         prompt.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
@@ -275,12 +321,20 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         captureStatus.setTextAppearance(this, R.style.TextAppearance_Nightjar_RowName);
         captureStatus.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface));
         if (initialMask != 0) {
-            String formatted = PadCombos.formatButtons(initialMask, vendor, paddleStyle);
+            String formatted = PadCombos.localizeLabel(this, PadCombos.formatButtons(initialMask, vendor, paddleStyle));
             captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
         } else {
             captureStatus.setText(R.string.pad_combos_waiting_buttons);
         }
         body.addView(captureStatus);
+
+        captureStopHint = new TextView(this);
+        captureStopHint.setPadding(0, padTop, 0, 0);
+        captureStopHint.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
+        captureStopHint.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface_variant));
+        captureStopHint.setText(R.string.pad_combos_hold_b_stop);
+        captureStopHint.setVisibility(View.VISIBLE);
+        body.addView(captureStopHint);
 
         captureError = new TextView(this);
         captureError.setPadding(0, padTop, 0, 0);
@@ -293,20 +347,92 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 .setTitle(R.string.pad_combos_add)
                 .setView(body)
                 .setNeutralButton(R.string.pad_combos_pick_buttons, (d, w) -> {
+                    cancelHoldB();
                     capturing = false;
                     openButtonPicker();
                 })
                 .setPositiveButton(R.string.pad_combos_next, null)
-                .setNegativeButton(android.R.string.cancel, (d, w) -> capturing = false)
+                .setNegativeButton(android.R.string.cancel, (d, w) -> {
+                    cancelHoldB();
+                    capturing = false;
+                })
                 .create();
         dialog.setOnKeyListener((d, keyCode, event) -> handleCaptureKey(event));
-        dialog.setOnDismissListener(d -> capturing = false);
+        dialog.setOnDismissListener(d -> {
+            cancelHoldB();
+            capturing = false;
+        });
         activeDialog = dialog;
         UiHelper.showDialog(this, dialog);
+        alignAddDialogEdges(dialog, edge);
+        installCaptureMotionCallback(dialog);
         captureNext = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if (captureNext != null) {
             captureNext.setEnabled(Integer.bitCount(capturePeak) >= 2);
             captureNext.setOnClickListener(v -> validateAndPickTarget(capturePeak));
+        }
+    }
+
+    /** Aligns title, prompt text, "Holding" line, and first button to one shared left edge ({@code edge}). */
+    private void alignAddDialogEdges(AlertDialog dialog, int edge) {
+        View titleTemplate = dialog.findViewById(androidx.appcompat.R.id.title_template);
+        if (titleTemplate != null) {
+            titleTemplate.setPaddingRelative(edge, titleTemplate.getPaddingTop(), edge, titleTemplate.getPaddingBottom());
+        }
+        View alertTitle = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
+        if (alertTitle != null) {
+            alertTitle.setPaddingRelative(0, alertTitle.getPaddingTop(), 0, alertTitle.getPaddingBottom());
+        }
+        Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (neutral != null && neutral.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) neutral.getLayoutParams();
+            lp.setMarginStart(0);
+            neutral.setLayoutParams(lp);
+        }
+    }
+
+    /** Forwards joystick hat D-pad motion into capture state while the Add dialog is listening (I3). */
+    private void installCaptureMotionCallback(AlertDialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        Window.Callback base = window.getCallback();
+        if (base == null) return;
+        window.setCallback(new androidx.appcompat.view.WindowCallbackWrapper(base) {
+            @Override
+            public boolean dispatchGenericMotionEvent(MotionEvent event) {
+                if (capturing && handleCaptureMotion(event)) {
+                    return true;
+                }
+                return super.dispatchGenericMotionEvent(event);
+            }
+        });
+    }
+
+    boolean handleCaptureMotion(MotionEvent event) {
+        if (!capturing || (event.getSource() & InputDevice.SOURCE_JOYSTICK) == 0) return false;
+        int hat = hatFlagsOf(event);
+        if (hat == captureHat) return false;
+        int added = hat & ~captureHat;
+        captureHat = hat;
+        int allHeld = captureHeld | captureHat;
+        if (added != 0) {
+            cancelHoldB();
+            capturePeak |= added;
+            updateCaptureStatusUi();
+        } else if (allHeld == 0 && capturePeak != 0) {
+            validateAndPickTarget(capturePeak);
+        }
+        return true;
+    }
+
+    private void updateCaptureStatusUi() {
+        if (captureError != null) captureError.setVisibility(View.GONE);
+        String formatted = PadCombos.localizeLabel(this, PadCombos.formatButtons(capturePeak, vendor, paddleStyle));
+        if (captureStatus != null) {
+            captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
+        }
+        if (captureNext != null) {
+            captureNext.setEnabled(Integer.bitCount(capturePeak) >= 2);
         }
     }
 
@@ -353,7 +479,10 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
             }
             return;
         }
-        chooseTarget(mask, check.buttonsLabel, check.targets);
+        List<PadCombos.TargetOption> targets = current != null && !current.targets.isEmpty()
+                ? current.targets
+                : PadCombos.list(this, vendor, paddleStyle).targets;
+        chooseTarget(mask, check.buttonsLabel, targets);
     }
 
     private void chooseTarget(int buttonsMask, String buttonsLabel, List<PadCombos.TargetOption> targets) {
@@ -393,26 +522,42 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             if (event.getRepeatCount() == 0) {
                 captureHeld |= flag;
+                int allHeld = captureHeld | captureHat;
+                if (allHeld == ControllerPacket.B_FLAG && capturePeak == 0) {
+                    armHoldB(this::stopCaptureByHoldB);
+                } else {
+                    cancelHoldB();
+                }
                 capturePeak |= flag;
-                if (captureError != null) captureError.setVisibility(View.GONE);
-                String formatted = PadCombos.formatButtons(capturePeak, vendor, paddleStyle);
-                if (captureStatus != null) {
-                    captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
-                }
-                if (captureNext != null) {
-                    captureNext.setEnabled(Integer.bitCount(capturePeak) >= 2);
-                }
+                updateCaptureStatusUi();
             }
             return true;
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
             captureHeld &= ~flag;
-            if (captureHeld == 0 && capturePeak != 0) {
+            if ((captureHeld | captureHat) != ControllerPacket.B_FLAG) {
+                cancelHoldB();
+            }
+            if ((captureHeld | captureHat) == 0 && capturePeak != 0) {
                 int captured = capturePeak;
                 validateAndPickTarget(captured);
             }
             return true;
         }
         return false;
+    }
+
+    private void stopCaptureByHoldB() {
+        capturing = false;
+        captureHeld = 0;
+        captureHat = 0;
+        capturePeak = 0;
+        if (captureStopHint != null) captureStopHint.setVisibility(View.GONE);
+        if (captureStatus != null) captureStatus.setText(R.string.pad_combos_waiting_buttons);
+        if (captureNext != null) captureNext.setEnabled(false);
+        if (activeDialog != null) {
+            Button pick = activeDialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (pick != null) pick.requestFocus();
+        }
     }
 
     private static final int NAV_FLAGS = ControllerPacket.A_FLAG | ControllerPacket.B_FLAG
@@ -430,7 +575,17 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 boolean eat = testing || (inCombo && (flag & NAV_FLAGS) == 0);
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     if (event.getRepeatCount() == 0) {
-                        boolean recognised = stepTest(testHeld | flag);
+                        int nextHeld = testHeld | flag;
+                        if (testing && nextHeld == ControllerPacket.B_FLAG) {
+                            armHoldB(() -> {
+                                testing = false;
+                                testSwallowed = 0;
+                                reload(FOCUS_TEST_TOGGLE);
+                            });
+                        } else {
+                            cancelHoldB();
+                        }
+                        boolean recognised = stepTest(nextHeld);
                         if (recognised || eat) {
                             testSwallowed |= flag;
                             return true;
@@ -439,7 +594,11 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                         return true;
                     }
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                    stepTest(testHeld & ~flag);
+                    int nextHeld = testHeld & ~flag;
+                    if (nextHeld != ControllerPacket.B_FLAG) {
+                        cancelHoldB();
+                    }
+                    stepTest(nextHeld);
                     boolean wasSwallowed = (testSwallowed & flag) != 0;
                     testSwallowed &= ~flag;
                     if (wasSwallowed || eat) return true;
@@ -451,17 +610,24 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (capturing && handleCaptureMotion(event)) {
+            return true;
+        }
         if (!capturing && testRules.length > 0 && (event.getSource() & InputDevice.SOURCE_JOYSTICK) != 0) {
-            float hx = event.getAxisValue(MotionEvent.AXIS_HAT_X);
-            float hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
-            int hat = (hx < -0.5f ? ControllerPacket.LEFT_FLAG : hx > 0.5f ? ControllerPacket.RIGHT_FLAG : 0)
-                    | (hy < -0.5f ? ControllerPacket.UP_FLAG : hy > 0.5f ? ControllerPacket.DOWN_FLAG : 0);
+            int hat = hatFlagsOf(event);
             int hatMask = ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG
                     | ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG;
             int next = (testHeld & ~hatMask) | hat;
             if (next != testHeld) stepTest(next);
         }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    private static int hatFlagsOf(MotionEvent event) {
+        float hx = event.getAxisValue(MotionEvent.AXIS_HAT_X);
+        float hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        return (hx < -0.5f ? ControllerPacket.LEFT_FLAG : hx > 0.5f ? ControllerPacket.RIGHT_FLAG : 0)
+                | (hy < -0.5f ? ControllerPacket.UP_FLAG : hy > 0.5f ? ControllerPacket.DOWN_FLAG : 0);
     }
 
     private boolean stepTest(int held) {
@@ -481,18 +647,10 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         return false;
     }
 
-    /** Updates the live test line with the green online dot (package-private for UI/screenshot tests). */
-    void showRecognised(String buttonsLabel, String targetLabel) {
+    private void showRecognised(String buttonsLabel, String targetLabel) {
         lastRecognisedButtons = buttonsLabel;
         lastRecognisedTarget = targetLabel;
         renderTestLine();
-    }
-
-    /** Sets a simulated controller identity and reloads labels (for unit and screenshot tests). */
-    void setControllerIdentityForTest(int vendorId, int productId, String name) {
-        vendor = vendorId;
-        paddleStyle = PadCombos.paddleStyle(vendorId, productId, name);
-        reload(FOCUS_INITIAL);
     }
 
     AlertDialog activeDialogForTest() {

@@ -1100,19 +1100,25 @@ impl Pads {
             self.send(queue, instance_id);
             return Some(action);
         }
-        ComboGate::watch(
-            &mut pad.combo_gate,
-            !self.button_combos.is_empty(),
-            pad.raw_buttons & !if down { flag } else { 0 },
-        );
-        let now_combo = Instant::now();
-        let leading = pad.combo_gate.as_mut().and_then(|gate| {
-            gate.step_sdl(pad.raw_buttons, &self.button_combos, sends && !pad.mouse.active, now_combo)
-        });
-        if let Some((before_sdl, before_inj)) = leading {
-            pad.update_from_injected(before_sdl, before_inj, settings);
-            self.send(queue, instance_id);
-            pad = self.pads.get_mut(&instance_id)?;
+        let mut combo_injected = 0u32;
+        if !self.button_combos.is_empty() || pad.combo_gate.is_some() {
+            ComboGate::watch(
+                &mut pad.combo_gate,
+                !self.button_combos.is_empty(),
+                pad.raw_buttons & !if down { flag } else { 0 },
+            );
+            let now_combo = Instant::now();
+            let leading = pad.combo_gate.as_mut().and_then(|gate| {
+                gate.step_sdl(pad.raw_buttons, &self.button_combos, sends && !pad.mouse.active, now_combo)
+            });
+            if let Some((before_sdl, before_inj)) = leading {
+                pad.update_from_injected(before_sdl, before_inj, settings);
+                self.send(queue, instance_id);
+                pad = self.pads.get_mut(&instance_id)?;
+            }
+            if let Some(gate) = &pad.combo_gate {
+                combo_injected = gate.visible_sdl(pad.raw_buttons).1;
+            }
         }
         pad.update(settings);
         if !sends {
@@ -1121,11 +1127,16 @@ impl Pads {
             self.sync_mouse_buttons(queue);
             return None;
         }
-        let action = pad.mouse.update(pad.report, mouse_emulation, precision, Instant::now(), queue);
+        let mut mouse_report = pad.report;
+        if !pad.mouse.active && combo_injected != 0 {
+            mouse_report.buttons &= !combo_injected;
+        }
+        let action = pad.mouse.update(mouse_report, mouse_emulation, precision, Instant::now(), queue);
         if action == Some(true)
             && let Some(gate) = &mut pad.combo_gate
         {
             gate.off_sdl(pad.raw_buttons);
+            pad.update(settings);
         }
         self.sync_mouse_buttons(queue);
         self.send(queue, instance_id);
@@ -2599,7 +2610,7 @@ mod tests {
         // Configure LB + RB -> Guide: first button arms combo_due_in (<= 80 ms), second injects Guide.
         let mut saved = PadCombos::default();
         saved
-            .add(button::LB | button::RB, Target::Guide, Reserved::default())
+            .add(button::LB | button::RB, Target::GUIDE, Reserved::default())
             .unwrap();
         let mut cfg = Settings::default();
         cfg.controller_button_combos = saved.encode();
@@ -2634,5 +2645,76 @@ mod tests {
         last_btn(&mut queue);
         pads.axis(&mut queue, 1, pad::AXIS_TRIGGERRIGHT, 24_000);
         assert_eq!(last_btn(&mut queue), Some(button::LB));
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
+        pads.axis(&mut queue, 1, pad::AXIS_TRIGGERRIGHT, 0);
+        last_btn(&mut queue);
+
+        // S3: Start-hold mouse toggle while LB+RB->A is active releases target without stray click.
+        let mut saved_a = PadCombos::default();
+        saved_a
+            .add(
+                button::LB | button::RB,
+                Target::Button(nightjar_policy::controller::pad_combo::ComboButton::A),
+                Reserved::default(),
+            )
+            .unwrap();
+        let cfg_m = Settings {
+            controller_mouse: true,
+            controller_button_combos: saved_a.encode(),
+            ..Default::default()
+        };
+        pads.configure(&cfg_m);
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        pads.button(&mut queue, 1, pad::RIGHTSHOULDER, true);
+        assert_eq!(last_btn(&mut queue), Some(button::A));
+        pads.button(&mut queue, 1, pad::START, true);
+        pads.pads.get_mut(&1).unwrap().mouse.start =
+            Some(Instant::now() - Duration::from_millis(800));
+        drain_controller_reports(&mut queue);
+        let toggled = pads.button(&mut queue, 1, pad::START, false);
+        assert_eq!(toggled, Some(Action::Mouse(true)));
+        let mut pkts = Vec::new();
+        queue.drain(Instant::now(), false, &mut pkts);
+        let left_clicks = pkts
+            .iter()
+            .filter(|p| {
+                p.len() >= 8
+                    && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 0x0000_0008
+            })
+            .count();
+        assert_eq!(left_clicks, 0, "webOS mouse toggle must not send stray A click");
+    }
+
+    #[test]
+    fn button_combos_empty_sends_exact_same_bytes_as_unconfigured() {
+        let caps = HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        };
+        let run = |cfg: Settings| {
+            let mut q = InputQueue::new(&caps);
+            let mut pads = Pads::default();
+            pads.configure(&cfg);
+            pads.pads.insert(1, test_pad(1, 0, 0));
+            for (btn, down) in [
+                (pad::LEFTSHOULDER, true),
+                (pad::RIGHTSHOULDER, true),
+                (pad::LEFTSHOULDER, false),
+                (pad::A, true),
+                (pad::A, false),
+                (pad::RIGHTSHOULDER, false),
+            ] {
+                pads.button(&mut q, 1, btn, down);
+            }
+            assert!(pads.pads[&1].combo_gate.is_none());
+            let mut pkts = Vec::new();
+            q.drain(Instant::now(), false, &mut pkts);
+            pkts.into_iter().map(|p| p.data).collect::<Vec<_>>()
+        };
+        let baseline = run(Settings::default());
+        let mut explicit_empty = Settings::default();
+        explicit_empty.controller_button_combos = String::new();
+        assert_eq!(run(explicit_empty), baseline);
     }
 }

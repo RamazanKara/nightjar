@@ -261,9 +261,14 @@ impl Pad {
         }
     }
 
-    /// Combined raw physical SDL button mask including Steam Deck hidraw extra grips.
+    /// Combined raw physical SDL button mask including Steam Deck hidraw extra grips while a
+    /// button-combination gate is active (never mixed into `pad.buttons` when no combos are saved).
     pub(super) fn raw_all_buttons(&self) -> u32 {
-        self.raw_buttons | self.deck_extra_sdl
+        if self.combo_gate.is_some() {
+            self.raw_buttons | self.deck_extra_sdl
+        } else {
+            self.raw_buttons
+        }
     }
 
     /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread),
