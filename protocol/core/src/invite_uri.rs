@@ -361,7 +361,7 @@ impl InviteUriV2 {
         Self::scan_tokens(text, Self::is_link)
     }
 
-    fn scan_tokens<'a>(text: &'a str, mut accept: impl FnMut(&str) -> bool) -> Option<&'a str> {
+    fn scan_tokens(text: &str, mut accept: impl FnMut(&str) -> bool) -> Option<&str> {
         for stem in ["https://rubylight.de/invite", "rubylight://invite"] {
             let mut offset = 0;
             let mut ws_end = 0;
@@ -773,7 +773,7 @@ impl InviteUri {
         Self::scan_tokens(text, Self::is_link)
     }
 
-    fn scan_tokens<'a>(text: &'a str, mut accept: impl FnMut(&str) -> bool) -> Option<&'a str> {
+    fn scan_tokens(text: &str, mut accept: impl FnMut(&str) -> bool) -> Option<&str> {
         const STEM: &str = "rubylight://invite";
         let mut offset = 0;
         let mut ws_end = 0;
