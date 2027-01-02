@@ -160,10 +160,10 @@ impl Placed {
         self.round.is_some_and(|round| !round.below)
     }
 
-    /// `words` under `button`, in the line under a round Play.
-    pub(in crate::ui) fn say(&self, ui: &Ui, button: Rect, words: &str) {
+    /// `words` under `button`, in the line under a round Play. Returns where that line ends.
+    pub(in crate::ui) fn say(&self, ui: &Ui, button: Rect, words: &str) -> f32 {
         let Some(round) = self.round else {
-            return;
+            return self.actions.bottom();
         };
         let mut job = egui::text::LayoutJob::simple_singleline(
             words.to_owned(),
@@ -176,6 +176,7 @@ impl Placed {
         let x = (button.center().x - word.size().x / 2.0).clamp(self.actions.left(), most);
         let y = (self.actions.top() + round.play).max(button.bottom()) + WORD_GAP;
         ui.painter().galley(pos2(x, y), word, Color32::WHITE);
+        y + WORD_LINE
     }
 
     /// Where Play stands, and each of the others.

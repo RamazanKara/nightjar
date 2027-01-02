@@ -8,6 +8,7 @@ use super::glass;
 use super::home::{Known, MainAction, game_lines, live_running};
 use super::stage::{Ask, Fit, Line, Offer, Picture, Placed, Stage, action_gap, icon_row};
 use super::*;
+use crate::ui::launch_scene::front::Before;
 use egui::Shape;
 
 mod about;
@@ -213,6 +214,9 @@ impl Launcher {
             favourite: false,
         };
         let quit = self.end_game_prompt(host, target);
+        let facts = lines.iter().filter(|l| l.rows == 1).cloned().collect();
+        let room = ui.available_rect_before_wrap();
+        let rest = std::cell::RefCell::default();
         let placed = Stage {
             id: Id::unique("game-stage"),
             game: Id::unique(("stage", host_id, app_id)),
@@ -238,21 +242,36 @@ impl Launcher {
                 fit: &|ui, offer| {
                     // Decide whether the icons wrap with room for Quit, so Play stays
                     // put when the game starts or ends. Only draw the actions available now.
-                    self.game_buttons(
-                        ui,
-                        host,
-                        source,
-                        game,
-                        &state,
-                        problem.is_some(),
-                        monitor,
-                        offer.round,
-                        offer,
-                    )
-                    .1
+                    let fit = self
+                        .game_buttons(
+                            ui,
+                            host,
+                            source,
+                            game,
+                            &state,
+                            problem.is_some(),
+                            monitor,
+                            offer.round,
+                            offer,
+                        )
+                        .1;
+                    rest.replace(fit.rest.clone());
+                    fit
                 },
             },
         );
+        self.before_start = placed.round.map(|_| Before {
+            host: host_id,
+            app: app_id,
+            page: true,
+            room: Before::room(ui.ctx(), room, &placed, self.page_scrolled),
+            window: ui.ctx().content_rect().size(),
+            over: self.over_stage(ui.ctx()),
+            cover: 1.0,
+            dock: false,
+            facts,
+            rest: rest.take(),
+        });
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
         self.way_back(ui, view, placed.stage.top());

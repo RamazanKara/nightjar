@@ -9,10 +9,11 @@
 
 use nightjar_policy::launch_curtain::{Attention, DOWNLOADED, HINT, SHOW_SCREEN, View};
 
+use super::launch_scene::front;
 use super::launch_scene::{
     Lead, Line, Placed, Under, Words, curtain_words, stage_button, words_column,
 };
-use super::stage::{Picture, Sharp};
+use super::stage::{self, Picture, Sharp};
 use super::*;
 use crate::strings::fill;
 
@@ -32,6 +33,9 @@ pub struct Scene<'a> {
     pub app_id: i32,
     /// The cover, when the launcher has it; the game's tile otherwise.
     pub art: Option<&'a Art>,
+    /// The launcher's start kept its stage: the curtain goes on the same way, with the game's wide art if there is some.
+    pub kept: Option<&'a KeptStart>,
+    pub wide: Option<&'a Art>,
     pub view: &'a View,
     /// Active input-device hints for Show PC screen and Cancel (`InputSource::go` / `back`).
     pub go_hint: &'a [crate::glyphs::Piece],
@@ -78,6 +82,17 @@ pub fn attention_line(attention: &Attention) -> String {
     }
 }
 
+/// How much of an update is here, where the launcher says so.
+fn downloaded(attention: &Attention) -> Option<String> {
+    let size = attention.progress.as_ref()?;
+    (!size.done.is_empty()).then(|| {
+        fill(
+            curtain_words(DOWNLOADED),
+            &[&local_size(&size.done), &local_size(&size.total)],
+        )
+    })
+}
+
 /// The stage word under the game's name: the host's, or the connection's own before its first.
 pub fn stage_word(view: &View) -> &'static str {
     view.stage.map_or_else(|| tr("Connecting"), curtain_words)
@@ -87,6 +102,9 @@ pub fn stage_word(view: &View) -> &'static str {
 pub fn show(ui: &mut Ui, scene: &Scene<'_>) -> Option<Pressed> {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
+    if let Some(kept) = scene.kept {
+        return kept.draw(|| on_stage(ui, scene, kept));
+    }
     ui.painter().add(ground(screen));
     let faces = faces(scene);
     let (across, _) = words_column(&ctx);
@@ -117,6 +135,84 @@ pub fn show(ui: &mut Ui, scene: &Scene<'_>) -> Option<Pressed> {
         }
     }
     pressed
+}
+
+/// The curtain as [`front`] shows a start. The app does what the keys say, a pointer presses them here.
+fn on_stage(ui: &mut Ui, scene: &Scene<'_>, kept: &KeptStart) -> Option<Pressed> {
+    let ctx = ui.ctx().clone();
+    ui.painter().add(ground(ctx.content_rect()));
+    let id = Id::unique(("cover-in", scene.host_id, scene.app_id as u32));
+    let picture = match scene.wide {
+        Some(Art::Ready(art)) => Picture::Wide {
+            art: art.clone(),
+            soft: crate::ambient::soft_texture(&ctx, art.id()),
+        },
+        _ => picture(&ctx, scene, id),
+    };
+    let asked = scene.view.attention.as_ref();
+    let asks = asked.map(attention_line);
+    let starting = if scene.game.trim().is_empty() {
+        tr("Connecting")
+    } else {
+        tr("Starting game")
+    };
+    let word = asks.as_deref().unwrap_or(starting);
+    let line = |words, rows| front::Under {
+        words,
+        ink: *ON_SURFACE_VARIANT,
+        rows,
+    };
+    let amount = asked.and_then(downloaded);
+    let lines = match asked {
+        Some(asked) if asked.is_download() => vec![line(amount.as_deref().unwrap_or(""), 2)],
+        Some(asked) => vec![line(asked.title.as_str(), 1), line(curtain_words(HINT), 3)],
+        None => vec![line(stage_word(scene.view), 1)],
+    };
+    let show = front::KeyHint {
+        id: Id::unique("curtain-show-screen"),
+        pieces: scene.go_hint,
+        does: curtain_words(SHOW_SCREEN),
+    };
+    let cancel = front::KeyHint {
+        id: Id::unique("curtain-cancel"),
+        pieces: scene.cancel_hint,
+        does: tr("Cancel"),
+    };
+    let (shows, cancels) = (show.id, cancel.id);
+    let keys: Vec<_> = scene
+        .view
+        .dismissible
+        .then_some(show)
+        .into_iter()
+        .chain([cancel])
+        .collect();
+    let ink = if asked.is_some() { *WARN } else { *OK };
+    let pressed = front::Start {
+        look: &kept.look,
+        before: kept.before.as_ref(),
+        host: scene.host_id,
+        app: scene.app_id as u32,
+        picture,
+        status: stage::Line::new(scene.pc, Color32::from_gray(230)).dot(ink),
+        title: scene.title(),
+        word,
+        lines: lines
+            .into_iter()
+            .filter(|line| !line.words.is_empty() && line.words != word)
+            .collect(),
+        ring: if asked.is_some() {
+            front::Ring::Waits
+        } else {
+            front::Ring::Turning(None)
+        },
+        keys: &keys,
+    }
+    .show(ui);
+    match pressed {
+        Some(id) if id == shows => Some(Pressed::ShowScreen),
+        Some(id) if id == cancels => Some(Pressed::Cancel),
+        _ => None,
+    }
 }
 
 /// A solid ground keeps all video behind the curtain until the user can see it.
@@ -161,15 +257,7 @@ fn words(scene: &Scene<'_>, ui: &Ui, under: Under, actions_h: f32) -> Placed {
         None if scene.game.trim().is_empty() => (Lead::Turning, tr("Connecting")),
         None => (Lead::Turning, scene.pc),
     };
-    let amount = asked
-        .and_then(|a| a.progress.as_ref())
-        .filter(|p| !p.done.is_empty())
-        .map(|p| {
-            fill(
-                curtain_words(DOWNLOADED),
-                &[&local_size(&p.done), &local_size(&p.total)],
-            )
-        });
+    let amount = asked.and_then(downloaded);
     let lines = match asked {
         Some(asked) if asked.is_download() => amount
             .as_deref()
@@ -257,7 +345,7 @@ mod tests {
     /// The curtain over a white frame for a few frames at 1280×800, as the stream's overlay draws
     /// it; `click` names a button to press and release on the way.
     fn draw(view: &View, click: Option<&str>) -> Drawn {
-        draw_with_hints(view, click, &[], &[], Lang::En)
+        draw_with_hints(view, click, &[], &[], Lang::En, None)
     }
 
     fn draw_with_hints(
@@ -266,6 +354,7 @@ mod tests {
         go_hint: &[crate::glyphs::Piece],
         cancel_hint: &[crate::glyphs::Piece],
         lang: Lang,
+        kept: Option<KeptStart>,
     ) -> Drawn {
         theme::own_look(Look::Night);
         let ctx = egui::Context::default();
@@ -278,6 +367,8 @@ mod tests {
             host_id: 7,
             app_id: 3,
             art: None,
+            kept: kept.as_ref(),
+            wide: None,
             view,
             go_hint,
             cancel_hint,
@@ -482,7 +573,7 @@ mod tests {
         };
         let go = [Piece::Face("A")];
         let back = [Piece::Face("B")];
-        let drawn = draw_with_hints(&view, None, &go, &back, Lang::En);
+        let drawn = draw_with_hints(&view, None, &go, &back, Lang::En, None);
         assert!(has(&drawn, "Show PC screen") && has(&drawn, "Cancel"));
         assert!(has(&drawn, "A") && has(&drawn, "B"), "{:?}", drawn.texts);
     }
@@ -520,8 +611,69 @@ mod tests {
         let queued = draw(&steam_view(DownloadState::Waiting), None);
         assert!(has(&queued, "Steam update queued · 8.1 GB"));
         assert!(!has(&drawn, HINT.en));
-        let german = draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De);
+        let german = draw_with_hints(
+            &steam_view(DownloadState::Paused),
+            None,
+            &[],
+            &[],
+            Lang::De,
+            None,
+        );
         assert!(has(&german, "3,2 von 8,1 GB heruntergeladen"));
+    }
+
+    /// On a look whose start keeps its stage the curtain hides the picture as well, and says and does the same.
+    #[test]
+    fn a_kept_stages_curtain_says_and_does_what_the_other_one_does() {
+        let kept = || Some(KeptStart::showcase());
+        let mut view = View {
+            stage: Some(OPENING),
+            attention: None,
+            dismissible: false,
+        };
+        let drawn = draw_with_hints(&view, Some("curtain-cancel"), &[], &[], Lang::En, kept());
+        for text in [
+            "Open World",
+            "Living Room PC",
+            "Starting game",
+            "Opening window",
+            "Cancel",
+        ] {
+            assert!(has(&drawn, text), "{text} in {:?}", drawn.texts);
+        }
+        assert!(!has(&drawn, "Show PC screen"));
+        assert_eq!(drawn.pressed, Some(Pressed::Cancel));
+        for (x, y) in [(2, 2), (1277, 797), (640, 40), (900, 790)] {
+            let seen = drawn.canvas.pixel(x, y);
+            assert!(seen[..3].iter().all(|c| *c < 0.6) && seen[3] > 0.99);
+        }
+
+        view.dismissible = true;
+        view.attention = Some(Attention {
+            progress: None,
+            words: SIGN_IN,
+            launcher: Some("Steam"),
+            title: "Steam Guard".into(),
+        });
+        let drawn = draw_with_hints(
+            &view,
+            Some("curtain-show-screen"),
+            &[],
+            &[],
+            Lang::En,
+            kept(),
+        );
+        for text in ["Steam wants you to sign in", "Steam Guard", HINT.en] {
+            assert!(has(&drawn, text), "{text} in {:?}", drawn.texts);
+        }
+        assert_eq!(drawn.pressed, Some(Pressed::ShowScreen));
+        let paused = steam_view(DownloadState::Paused);
+        let drawn = draw_with_hints(&paused, None, &[], &[], Lang::De, kept());
+        assert!(has(&drawn, "3,2 von 8,1 GB heruntergeladen"));
+        assert!(
+            crate::theme::plugin::active().is_none(),
+            "the stream keeps its own look"
+        );
     }
 
     /// The curtain's stage and its card over a white frame, for the eye:
@@ -580,13 +732,25 @@ mod tests {
                 },
             ),
         ];
-        draw_with_hints(&steam_view(DownloadState::Paused), None, &[], &[], Lang::De)
-            .canvas
-            .save(&dir.join("curtain-steam-paused-de.png"));
+        draw_with_hints(
+            &steam_view(DownloadState::Paused),
+            None,
+            &[],
+            &[],
+            Lang::De,
+            None,
+        )
+        .canvas
+        .save(&dir.join("curtain-steam-paused-de.png"));
         for (name, view) in cases {
             draw(&view, None)
                 .canvas
                 .save(&dir.join(format!("{name}.png")));
+            let key = |name: &str| [crate::glyphs::Piece::Key(name.into())];
+            let kept = Some(KeptStart::showcase());
+            draw_with_hints(&view, None, &key("OK"), &key("Back"), Lang::En, kept)
+                .canvas
+                .save(&dir.join(format!("{name}-kept.png")));
         }
     }
 }

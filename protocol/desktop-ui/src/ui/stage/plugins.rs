@@ -136,6 +136,8 @@ pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
 pub(super) struct Words {
     parts: Vec<(Rect, Said)>,
     pub(super) size: Vec2,
+    /// In the middle of a page each row of a longer text is, too.
+    rows_in_middle: bool,
 }
 
 pub(super) enum Said {
@@ -200,6 +202,7 @@ impl Words {
     /// Paints everything from `at`, or each line in the middle of `width`. Returns where the title is.
     pub(super) fn paint(self, ui: &Ui, at: Pos2, width: f32, center: bool, corner: f32) -> Rect {
         let mut title = Rect::from_min_size(at, Vec2::ZERO);
+        let middle = center && self.rows_in_middle;
         for (rect, said) in self.parts {
             let shift = if center {
                 (width - rect.width()) * 0.5
@@ -209,8 +212,13 @@ impl Words {
             let rect = rect.translate(at.to_vec2() + vec2(shift, 0.0));
             match said {
                 Said::Title(galley) => {
-                    ui.painter().galley(rect.min, galley, *ON_SURFACE);
+                    let (at, galley) = in_rows(ui, rect, galley, middle);
+                    ui.painter().galley(at, galley, *ON_SURFACE);
                     title = rect;
+                }
+                Said::Line(line, galley) if middle && line.dot.is_none() => {
+                    let (at, galley) = in_rows(ui, rect, galley, middle);
+                    ui.painter().galley(at, galley, line.ink);
                 }
                 Said::Line(line, galley) => paint_line(ui.painter(), rect.min, &line, galley),
                 Said::Chip(galley) => {
@@ -226,6 +234,21 @@ impl Words {
         }
         title
     }
+}
+
+/// `galley` and where it goes in `rect`, in whose `middle` each of its rows can be.
+fn in_rows(
+    ui: &Ui,
+    rect: Rect,
+    galley: Arc<egui::Galley>,
+    middle: bool,
+) -> (Pos2, Arc<egui::Galley>) {
+    if !middle || galley.rows.len() < 2 {
+        return (rect.min, galley);
+    }
+    let mut job = (*galley.job).clone();
+    job.halign = Align::Center;
+    (rect.center_top(), ui.painter().layout_job(job))
 }
 
 /// `words` in the title's face: as large as leaves them two lines, else as small as the look allows, and then cut after
@@ -771,7 +794,10 @@ impl Stage<'_> {
         };
         ui.painter().set(slot, egui::Shape::Vec(background));
         let corner = f32::from(edge.control);
-        let words = parts.words;
+        let words = Words {
+            rows_in_middle: recipe.parts.home.stage == Kind::Center,
+            ..parts.words
+        };
         let title = ui
             .scope(|ui| {
                 ui.multiply_opacity(1.0 - setting.ask.bar);

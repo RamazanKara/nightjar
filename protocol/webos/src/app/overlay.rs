@@ -296,6 +296,7 @@ impl<'a> App<'a> {
         let swap = self.pads.swap_face_buttons();
         let go_hint = self.input_source.go(swap);
         let cancel_hint = self.input_source.back(swap);
+        let kept = self.launcher.kept_start();
         let pressed = nightjar_desktop_ui::ui::launch_curtain::show(
             ui,
             &nightjar_desktop_ui::ui::launch_curtain::Scene {
@@ -304,6 +305,8 @@ impl<'a> App<'a> {
                 host_id,
                 app_id,
                 art: host.and_then(|h| h.art.get(&app_id)),
+                kept: kept.as_ref(),
+                wide: host.and_then(|h| h.hero_art.get(&app_id)),
                 view: &view,
                 go_hint: &go_hint,
                 cancel_hint: &cancel_hint,
@@ -601,9 +604,7 @@ impl<'a> App<'a> {
         };
         let question = match page {
             MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(leaving),
-            MenuPage::ConfirmDisconnect => {
-                stream_menu::Page::ConfirmDisconnect.question(leaving)
-            }
+            MenuPage::ConfirmDisconnect => stream_menu::Page::ConfirmDisconnect.question(leaving),
             _ => None,
         };
         let back = Some(back_hint.as_str());

@@ -8,6 +8,7 @@ mod cover_play;
 mod grid;
 mod one_row;
 mod placing;
+mod starting;
 mod trial_pages;
 mod walking;
 

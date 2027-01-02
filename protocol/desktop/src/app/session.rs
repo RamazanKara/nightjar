@@ -1821,10 +1821,20 @@ impl App {
             if streaming.menu_visible || self.overlay.session_page_requested {
                 self.overlay.session_snapshot.update(host);
             }
-            self.overlay.curtain_art = streaming
-                .curtain_down()
+            let down = streaming.curtain_down();
+            self.overlay.curtain_art = down
                 .then(|| host.art.get(&streaming.app().id).cloned())
                 .flatten();
+            if !down {
+                self.overlay.curtain_kept = None;
+            } else if self.overlay.curtain_kept.is_none() {
+                self.overlay.curtain_kept = self.launcher.kept_start();
+            }
+            self.overlay.curtain_wide = self
+                .overlay
+                .curtain_kept
+                .as_ref()
+                .and_then(|_| host.hero_art.get(&streaming.app().id).cloned());
         } else {
             self.overlay.session_snapshot = Default::default();
         }

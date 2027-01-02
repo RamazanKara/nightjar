@@ -105,7 +105,7 @@ pub use from_moonlight::FromMoonlight;
 pub use hdr_calibration::{HdrCalibrationNotice, calibration_notice};
 pub use home::tip::{TipAction, TipSays, TipView};
 pub use home::tip_flow::{TipPc, TipStream};
-pub use launch_scene::{Failure, settings_line};
+pub use launch_scene::{Failure, front::Kept as KeptStart, settings_line};
 use library::*;
 pub use library::{
     asked_start, at_sentence_start, join_target, playing_elsewhere, policy_role, quit_question,
@@ -341,6 +341,8 @@ pub struct Launcher {
     scroll_inset: f32,
     /// How far the page has scrolled, for the ground under the bar.
     page_scrolled: f32,
+    /// The stage with a round Play that was drawn last, for a start that keeps it.
+    before_start: Option<launch_scene::front::Before>,
     /// The stream menu's demo page, over its still.
     #[cfg(any(test, feature = "demo-library"))]
     pub demo_menu: Option<demo::DemoMenu>,
@@ -632,6 +634,7 @@ impl Launcher {
             library_query: String::new(),
             scroll_inset: 0.0,
             page_scrolled: 0.0,
+            before_start: None,
             #[cfg(any(test, feature = "demo-library"))]
             demo_menu: None,
             #[cfg(any(test, feature = "demo-library"))]
