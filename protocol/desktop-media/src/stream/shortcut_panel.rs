@@ -679,6 +679,7 @@ mod fix_tests {
                 system_keys: true,
                 right_alt_as_meta: false,
                 swap_macos_modifiers: false,
+                command_as_ctrl: false,
             }),
             clicks: Some(ClickRules {
                 nav_buttons: true,

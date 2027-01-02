@@ -547,7 +547,8 @@ pub(crate) fn log_display(window: *mut SDL_Window, display: Display) {
     // Own Space's Native stops below a MacBook's notch (`space_notch_rows`).
     let notch = match panel_pixels(id)
         .filter(|&(w, h)| space_notch_rows(window, id, w, h) > 0)
-        .map(|(_, h)| h.saturating_sub(display.height)) {
+        .map(|(_, h)| h.saturating_sub(display.height))
+    {
         Some(rows) if rows > 0 => format!(", {rows} rows beside the notch left out for Own Space"),
         _ => String::new(),
     };
@@ -811,12 +812,14 @@ pub(crate) fn register_hooks() {
         audio_recording_channels: |device| {
             stream::audio_recording_channels(device)
                 .into_iter()
-                .map(|ch| desktop_ui::platform_hooks::AudioInputChannel {
-                    index: ch.index,
-                    name: ch.name,
-                    label: ch.label,
-                    loopback: ch.is_loopback,
-                })
+                .map(
+                    |ch| nightjar_desktop_ui::platform_hooks::AudioInputChannel {
+                        index: ch.index,
+                        name: ch.name,
+                        label: ch.label,
+                        loopback: ch.is_loopback,
+                    },
+                )
                 .collect()
         },
         self_update_checks: || self_update::current().checks(),
@@ -989,7 +992,9 @@ pub(crate) fn saved_amd_low_latency_decode() -> config::AmdLowLatencyDecode {
 }
 
 #[cfg(any(target_os = "linux", test))]
-pub(crate) fn saved_amd_low_latency_decode_in(dir: &std::path::Path) -> config::AmdLowLatencyDecode {
+pub(crate) fn saved_amd_low_latency_decode_in(
+    dir: &std::path::Path,
+) -> config::AmdLowLatencyDecode {
     #[derive(serde::Deserialize)]
     struct SavedAmdDecode {
         #[serde(default)]
