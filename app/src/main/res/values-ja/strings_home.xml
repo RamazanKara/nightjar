@@ -21,7 +21,7 @@
     <string name="first_run_pair">「ペアリング」を選びます。次に PC で PIN を入力します。入力は最初の 1 回だけです。</string>
     <string name="first_run_offline">このデバイスはネットワークに接続されていません。ケーブルまたは Wi-Fi で、PC と同じルーターに接続してください。</string>
     <string name="first_run_mobile_data">このデバイスはモバイルデータ通信のみを使用しています。PC が使っているルーターの Wi-Fi に接続してください。</string>
-    <string name="first_run_vpn">VPN がオンのため、PC が見つからないことがあります。PC が表示されるまで VPN を一時停止してください。</string>
+    <string name="first_run_vpn">VPN がオンのため、自宅ネットワーク上の PC が見つからないことがあります。ローカル PC を探すには一時停止するか、「PC を追加」から Tailscale または VPN のアドレスを入力してください。</string>
     <string name="first_run_wifi_settings">Wi-Fi 設定</string>
     <string name="first_run_vpn_settings">VPN 設定</string>
     <string name="home_setup_line">ゲームを選ぶとプレイできます。設定は Nightjar がこのデバイスと %1$s に合わせて選んであるので、何も変更する必要はありません。</string>

@@ -1418,6 +1418,7 @@ impl Hosts {
                         host.record.last_home_work = false;
                         host.record.launch_monitor = None;
                         host.record.other_http_ports.clear();
+                        host.record.host_vpn_addresses.clear();
                         host.record.mac = None;
                         host.record.wake_macs.clear();
                         host.record.wake_broadcasts.clear();
@@ -1449,6 +1450,15 @@ impl Hosts {
                 {
                     changed |= !std::mem::replace(&mut host.record.pairs_by_pake, true);
                 }
+                if path == InfoPath::Pinned
+                    && info.paired
+                    && info.capabilities.has(Feature::VpnAddresses)
+                    && let Some(ref vpns) = info.vpn_addresses
+                    && host.record.host_vpn_addresses != *vpns
+                {
+                    host.record.host_vpn_addresses = vpns.clone();
+                    changed = true;
+                }
                 changed |= nightjar_policy::wol::remember_mac(
                     &mut host.record.mac,
                     info.mac_address.as_deref(),
@@ -1478,6 +1488,7 @@ impl Hosts {
                     }
                     host.record.server_certificate = None;
                     host.record.internet_play = None;
+                    host.record.host_vpn_addresses.clear();
                     host.apps = Apps::NotLoaded;
                     // Its grants (folders, files, USB, co-op) went with the pairing; a read in flight is dropped.
                     host.native = Native::default();

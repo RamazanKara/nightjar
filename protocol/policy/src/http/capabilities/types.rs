@@ -240,10 +240,12 @@ pub enum Feature {
     /// GuestLaunchVersion 1 applies the guest policy to the resolved app,
     /// including a launch that supplies only the app UUID.
     GuestLaunch,
+    /// Host reports its system VPN addresses (`VpnAddresses`) in paired `/serverinfo`.
+    VpnAddresses,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 94] = [
+    pub const ALL: [Feature; 95] = [
         Feature::Permissions,
         Feature::OtpPairing,
         Feature::Clipboard,
@@ -338,6 +340,7 @@ impl Feature {
         Feature::GuestsChanged,
         Feature::HeadphoneSurround,
         Feature::GuestLaunch,
+        Feature::VpnAddresses,
     ];
 }
 
@@ -616,4 +619,6 @@ pub struct Evidence {
     pub access_notice_version: i32,
     pub guests_changed_version: i32,
     pub guest_launch_version: i32,
+    /// `VpnAddresses` element present in paired `/serverinfo`.
+    pub vpn_addresses_offered: bool,
 }
