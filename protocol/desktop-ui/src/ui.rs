@@ -1,6 +1,7 @@
 //! The launcher: PCs, pairing, apps, settings, and launch card. Collects [`Command`]s for `App::command`.
 
 mod about;
+mod button_combos_page;
 mod cards;
 mod chrome;
 mod coast;
@@ -220,6 +221,7 @@ pub struct Launcher {
     controller_find: Option<(String, usize)>,
     /// Two presses on the controller picture, scoped to this page and model.
     controller_editor: controller_remaps::Editor,
+    button_combos_editor: button_combos_page::Editor,
     /// The device in the hand: what the button hints name.
     pub input_source: crate::input_source::InputSource,
     /// A controller's button went down since the last frame, whatever it does here.
@@ -555,6 +557,7 @@ impl Launcher {
             controller_held: Default::default(),
             controller_find: None,
             controller_editor: Default::default(),
+            button_combos_editor: Default::default(),
             // The remote is in the hand before its first press, whose hints would resize Home.
             input_source: if cfg!(target_os = "tvos") {
                 crate::input_source::InputSource::Remote
@@ -1143,6 +1146,9 @@ impl Launcher {
                                     self.stream_hotkeys_page(ui, &mut commands)
                                 }
                                 Screen::WheelPlaces => self.wheel_page(ui, &mut commands),
+                                Screen::ButtonCombos => {
+                                    self.button_combos_page(ui, view.pads, &mut commands)
+                                }
                                 Screen::Help => self.help_page(ui, &view, &mut commands),
                                 Screen::About => self.about_page(ui, &mut commands),
                                 Screen::Plugins | Screen::Plugin(_) => self.plugin_pages(ui),

@@ -113,6 +113,7 @@ public class SettingsRowCountTest {
             "checkbox_wifi_keepawake",
             "color_lut",
             "control_center_favorites",
+            "controller_button_combos",
             "controller_button_mapping",
             "controller_shortcut_combos",
             "controller_shortcuts_help",

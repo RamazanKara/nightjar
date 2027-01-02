@@ -499,6 +499,7 @@ impl Streaming {
             self.session.input(|q| pads.release(q));
             pads.leave_out_triggers();
         } else {
+            self.session.input(|q| pads.release_active_combos(q));
             pads.clear_local_chords(self.curtain_down());
         }
         self.guide_waiting = pads.guide_waiting();

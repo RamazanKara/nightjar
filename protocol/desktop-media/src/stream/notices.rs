@@ -447,6 +447,9 @@ impl Streaming {
                 self.session
                     .input(|q| triggered = pads.guide_tick_mode(now, suppress_host, q));
                 self.guide_menu |= local_guide_menu_allowed(triggered, self.pads_focused());
+                if let Some(combo) = pads.take_tick_shortcut() {
+                    self.send_pad_shortcut(pads, combo);
+                }
             }
             self.guide_waiting = pads.guide_waiting();
         } else {
@@ -511,6 +514,12 @@ impl Streaming {
             self.remote_keys.pointer_moved = true;
         }
         self.note_stick_moves(self.controller_mouse_active.then_some(moved));
+    }
+
+    /// Keeps the presenting side's idle wait loop awake (20 ms cap) when Split Screen's second side
+    /// has a pending Guide hold, keyboard shortcut, or button combination timer.
+    pub fn note_peer_guide_waiting(&mut self, waiting: bool) {
+        self.guide_waiting |= waiting;
     }
 
     pub(super) fn control_event(&mut self, event: ControlEvent, pads: &mut Gamepads) {

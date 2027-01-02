@@ -141,7 +141,8 @@ public final class ClientBackupManager {
     private static final Set<String> EXCLUDED_DEFAULT_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "settings_last_section",
             com.limelight.preferences.SettingsCatalogGen.WAKE_RELAY_PREF_STRING,
-            com.limelight.binding.input.PadShortcuts.PREF
+            com.limelight.binding.input.PadShortcuts.PREF,
+            com.limelight.binding.input.PadCombos.PREF
     )));
 
     /** Default settings read before any row of them has stored a value; the other keys' types are those stored here. */

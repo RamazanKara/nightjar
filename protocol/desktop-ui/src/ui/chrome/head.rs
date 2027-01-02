@@ -102,6 +102,7 @@ impl Launcher {
             Screen::Shortcuts => tr("Keyboard shortcuts"),
             Screen::StreamHotkeys => tr("Stream hotkeys"),
             Screen::WheelPlaces => tr("Places on the wheel"),
+            Screen::ButtonCombos => tr("Button combinations"),
             Screen::About => tr("About"),
             Screen::Plugins => tr(plugins::TITLE),
             Screen::Plugin(_) => "",
@@ -127,6 +128,7 @@ impl Launcher {
             | Screen::Shortcuts
             | Screen::StreamHotkeys
             | Screen::WheelPlaces
+            | Screen::ButtonCombos
             | Screen::About
             | Screen::LatencyBenchmark
             | Screen::HdrCalibration => tr("Back to Settings"),

@@ -1590,11 +1590,15 @@ impl App {
                 .direct_motion
                 .keep_pads_in_use(|| self.pads.held());
         }
-        self.pads.pause_shortcuts(
-            self.overlay.osc_editor.active
-                || self.overlay.pc_keyboard.visible
-                || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle,
-        );
+        let pause_combos = self.overlay.osc_editor.active
+            || self.overlay.pc_keyboard.visible
+            || self.overlay.radial_wheel.phase() != nightjar_policy::radial_wheel::Phase::Idle;
+        if pause_combos && !self.pads.shortcuts_paused() {
+            streaming
+                .session
+                .input(|q| self.pads.release_active_combos(q));
+        }
+        self.pads.pause_shortcuts(pause_combos);
         self.stream_screen.step(
             streaming.settings.screen_timeout_minutes,
             Instant::now(),

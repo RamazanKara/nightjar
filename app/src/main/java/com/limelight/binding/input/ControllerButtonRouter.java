@@ -263,9 +263,10 @@ final class ControllerButtonRouter {
 
         handler.sendControllerInputPacket(context);
 
-        // pressedButtons too: after a clickpad press, a Select or LB still held is not in inputMap.
-        if (ControllerHandler.shouldOpenMenuOnRelease(
-                context.pendingExit, context.inputMap, context.pressedButtons.isEmpty())) {
+        // When button combinations are active, raw menu-combo buttons stay held in physicalKeys/Hat until lifted.
+        if ((!handler.padCombos.watches(context) || (context.physicalKeys | context.physicalHat) == 0)
+                && ControllerHandler.shouldOpenMenuOnRelease(
+                        context.pendingExit, context.inputMap, context.pressedButtons.isEmpty())) {
             context.pendingExit = false;
             if (handler.activityContext instanceof Game) {
                 ((Game) handler.activityContext).showStreamMenuFromController();
@@ -423,24 +424,80 @@ final class ControllerButtonRouter {
     }
 
     /**
-     * A button by its place on the controller, before the player's mapping: the quit combo counts it, and a combo that
-     * sends a keyboard shortcut may keep it from the PC. True when it goes no further.
+     * A button by its place on the controller, before the player's mapping.
+     *
+     * <p>With NO button combinations saved ({@code !watchesComboPress(context)}), runs the exact release
+     * code path (no {@code padComboButtonFlag} JNI call, no {@code physicalKeys} tracking, no moved
+     * menu/quit check). When combinations are saved, Control Center and Quit shortcuts inspect the full
+     * raw physical mask first and always win, then {@link ControllerPadCombos}, then {@link ControllerPadShortcuts}
+     * on the post-combo mask (identical order to desktop and Android USB).
      */
     private boolean physicalButtonDown(ControllerHandler.InputDeviceContext context, KeyEvent event, int keyCode) {
-        // A replayed Select was counted when it came.
         if (context.shortcutReplaying) return false;
         int button = ControllerHandler.quitButton(keyCode);
         context.quitButtons |= button;
-        holdQuitCombo(context, context.quitButtons);
-        return watchesPress(context) && handler.padShortcuts.keyDown(context, event, button);
+        if (!watchesComboPress(context)) {
+            holdQuitCombo(context, context.quitButtons);
+            return watchesPress(context) && handler.padShortcuts.keyDown(context, event, button);
+        }
+        int rawFlag = NightjarInputJni.padComboButtonFlag(keyCode, event.getScanCode(), context.hasPaddles);
+        context.physicalKeys |= rawFlag;
+        int rawMask = context.physicalKeys | context.physicalHat;
+        holdQuitCombo(context, rawMask != 0 ? rawMask : context.quitButtons);
+        boolean tapping = handler.padShortcuts.tapping(context);
+        int menuMask = handler.effectiveMenuComboMask();
+        boolean menuArmed = !tapping && rawMask != 0
+                && ControllerHandler.shouldArmMenuComboWith(rawMask, menuMask);
+        if (menuArmed) {
+            context.pendingExit = true;
+        }
+        if (menuArmed || context.quitComboPending) {
+            cancelHeldWheelAndGuide(context);
+            handler.padCombos.releaseInPlace(context);
+            handler.padShortcuts.release(context);
+            handler.sendControllerInputPacket(context);
+            return true;
+        }
+        return handler.padCombos.keyDown(context, event, rawFlag);
     }
 
     private boolean physicalButtonUp(ControllerHandler.InputDeviceContext context, KeyEvent event, int keyCode) {
         if (context.shortcutReplaying) return false;
         int button = ControllerHandler.quitButton(keyCode);
         context.quitButtons &= ~button;
-        releaseQuitCombo(context, context.quitButtons);
-        return watchesPress(context) && handler.padShortcuts.keyUp(context, event, button);
+        if (!watchesComboPress(context)) {
+            releaseQuitCombo(context, context.quitButtons);
+            return watchesPress(context) && handler.padShortcuts.keyUp(context, event, button);
+        }
+        int rawFlag = NightjarInputJni.padComboButtonFlag(keyCode, event.getScanCode(), context.hasPaddles);
+        context.physicalKeys &= ~rawFlag;
+        int rawMask = context.physicalKeys | context.physicalHat;
+        releaseQuitCombo(context, rawMask | context.quitButtons);
+        if (context.pendingExit && rawMask == 0 && context.inputMap == 0 && context.pressedButtons.isEmpty()) {
+            context.pendingExit = false;
+            handler.padCombos.release(context);
+            if (handler.activityContext instanceof Game) {
+                ((Game) handler.activityContext).showStreamMenuFromController();
+            }
+            return true;
+        }
+        return handler.padCombos.keyUp(context, rawFlag);
+    }
+
+    private void cancelHeldWheelAndGuide(ControllerHandler.InputDeviceContext context) {
+        ControllerHandler.RadialWheelHost wheel = handler.radialWheelHost;
+        if (wheel != null) {
+            wheel.onChord(context);
+        }
+        context.startHeldDown = null;
+        if (context.guideHold.cancelPending()) {
+            handler.mainThreadHandler.removeCallbacks(context.guideHoldRunnable);
+        }
+        context.guideHeldDown = null;
+    }
+
+    private boolean watchesComboPress(ControllerHandler.InputDeviceContext context) {
+        return handler.padCombos.watches(context) && !context.guideTapping && !context.startTapping;
     }
 
     // A Guide or Start replayed after its own hold was the combos' already when it was pressed.

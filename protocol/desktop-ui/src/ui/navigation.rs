@@ -123,6 +123,9 @@ impl Launcher {
             self.controller_test.finish();
             self.controller_editor.cancel();
         }
+        if screen != self.screen && self.screen == Screen::ButtonCombos {
+            self.button_combos_editor.reset();
+        }
         if matches!(
             screen,
             Screen::HostSettings(_) | Screen::AppSettings(_) | Screen::ProfileSettings(_)
@@ -170,17 +173,19 @@ impl Launcher {
     /// Whether a controller test keeps the controllers from the menus: what they send is only shown.
     /// Mouse, touch, keyboard and a remote go on as ever.
     pub fn controllers_captured(&self) -> bool {
-        self.controller_test.captures()
+        self.controller_test.captures() || self.button_combos_capturing()
     }
 
     /// Ends the controller test when the app goes behind another. What is held moves nothing yet.
     pub fn end_controller_test(&mut self) {
         self.controller_test.finish();
+        self.button_combos_editor.cancel();
     }
 
     /// A stream begins: it has the controllers from here on, with what is held on them.
     pub fn stream_takes_controllers(&mut self) {
         self.controller_test.cancel();
+        self.button_combos_editor.cancel();
     }
 
     pub(super) fn follow_controller_test(&mut self, ctx: &egui::Context, view: &View<'_>) {
@@ -211,6 +216,7 @@ impl Launcher {
             | Screen::Shortcuts
             | Screen::StreamHotkeys
             | Screen::WheelPlaces
+            | Screen::ButtonCombos
             | Screen::Plugins
             | Screen::Plugin(_)
             | Screen::About
@@ -904,6 +910,13 @@ impl Launcher {
                 | Screen::About
                 | Screen::LatencyBenchmark
                 | Screen::HdrCalibration => self.leave_subpage(),
+                Screen::ButtonCombos => {
+                    if self.button_combos_editor.cancel() {
+                        return;
+                    }
+                    self.button_combos_editor.reset();
+                    self.leave_subpage();
+                }
                 Screen::Controllers => {
                     if self.controller_editor.cancel() {
                         return;
@@ -1114,6 +1127,7 @@ pub(super) fn page_area(screen: Screen) -> Id {
         Screen::Shortcuts => Id::unique("shortcuts"),
         Screen::StreamHotkeys => Id::unique("stream-hotkeys"),
         Screen::WheelPlaces => Id::unique("wheel-places"),
+        Screen::ButtonCombos => Id::unique("button-combos"),
         Screen::Help => Id::unique("help"),
         Screen::About => Id::unique("about"),
         Screen::Plugins | Screen::Plugin(_) => Id::unique(screen),

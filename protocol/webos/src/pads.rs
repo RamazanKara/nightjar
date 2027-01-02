@@ -23,6 +23,8 @@ use nightjar_desktop_config::pads_view::{PadBrand, PadEntry, PadsView};
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::nav_repeat;
 use nightjar_policy::controller::gyro_button::GyroButton;
+use nightjar_policy::controller::pad_combo::{PadCombos, Rule as ComboRule, SdlGate as ComboGate};
+use nightjar_policy::controller::pad_shortcut::trigger_pulled;
 use nightjar_policy::controller::player_order::{PlayerOrder, Who};
 use nightjar_policy::controller::resolve_emulated_controller;
 use nightjar_policy::controller::state_machine::{
@@ -358,6 +360,7 @@ struct Pad {
     back_waiting: bool,
     guide: Guide,
     guide_bit: u32,
+    combo_gate: Option<ComboGate>,
     mouse: Mouse,
     touchpad: Touchpad,
     contacts: Vec<(u8, u32)>,
@@ -447,12 +450,18 @@ impl Pad {
     }
 
     fn update(&mut self, settings: PadSettings) {
+        let (visible, injected) = match &self.combo_gate {
+            Some(gate) => gate.visible_sdl(self.raw_buttons),
+            None => (self.raw_buttons, 0),
+        };
+        self.update_from_injected(visible, injected, settings);
+    }
+
+    fn update_from_injected(&mut self, visible_sdl: u32, injected: u32, settings: PadSettings) {
         if let Ok(mut raw) = self.raw.lock() {
             *raw = (self.raw_buttons, self.raw_axes);
         }
-        let state = self
-            .mapping
-            .apply(self.raw_buttons, self.raw_axes, settings);
+        let state = self.mapping.apply(visible_sdl, self.raw_axes, settings);
         let buttons = if self
             .mapping
             .emulates_clickpad_for(self.has_touchpad_click(), self.connect_as)
@@ -460,7 +469,7 @@ impl Pad {
             clickpad(state.buttons, &mut self.clickpad_swallowed)
         } else {
             state.buttons
-        };
+        } | injected;
         self.report = Report { buttons, ..state };
         if self.mouse.active && !self.sticks_moving() {
             // The first movement after a pause starts with one tick, never the idle time.
@@ -509,6 +518,7 @@ impl Pad {
         self.release_mouse_and_touch(queue);
         self.raw_buttons = 0;
         self.raw_axes = [0; 6];
+        self.combo_gate = None;
         self.clickpad_swallowed = 0;
         self.back_waiting = false;
         self.guide = Guide::Up;
@@ -534,6 +544,7 @@ pub struct Pads {
     menu_combo: GamepadMenuCombo,
     back_opens_menu: bool,
     guide_hold: Option<Duration>,
+    button_combos: Vec<ComboRule>,
     mouse_emulation: bool,
     analog_scrolling: AnalogScrolling,
     precision: bool,
@@ -571,6 +582,7 @@ impl Default for Pads {
             menu_combo: GamepadMenuCombo::default(),
             back_opens_menu: false,
             guide_hold: None,
+            button_combos: Vec::new(),
             mouse_emulation: true,
             analog_scrolling: AnalogScrolling::default(),
             precision: false,
@@ -600,6 +612,7 @@ impl Pads {
         self.back_opens_menu = settings.back_opens_menu;
         self.guide_hold = (settings.guide_hold_ms > 0)
             .then(|| Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.button_combos = PadCombos::parse_lenient(&settings.controller_button_combos).rules();
         self.mouse_emulation = settings.controller_mouse;
         self.analog_scrolling = settings.analog_scrolling;
         self.precision = settings.mouse_fixed_step;
@@ -619,6 +632,9 @@ impl Pads {
             pad.connect_as = pad.mapping.effective_connect_as(self.forced_ctype);
             if self.guide_hold.is_none() && matches!(pad.guide, Guide::Held(_) | Guide::Opened) {
                 pad.guide = Guide::Up;
+            }
+            if self.button_combos.is_empty() {
+                pad.combo_gate = None;
             }
         }
         self.sync_dualsense_hub();
@@ -799,6 +815,7 @@ impl Pads {
                 back_waiting: false,
                 guide: Guide::Up,
                 guide_bit: 1 << pad::GUIDE,
+                combo_gate: None,
                 mouse: Mouse::default(),
                 touchpad: Touchpad::default(),
                 contacts: Vec::new(),
@@ -1239,6 +1256,7 @@ impl Pads {
             };
             pad.raw_buttons = 0;
             pad.back_waiting = false;
+            pad.combo_gate = None;
             pad.raw_axes = [0; 6];
             pad.mouse.release();
             pad.touchpad.release();
@@ -1247,6 +1265,31 @@ impl Pads {
             self.send(queue, instance_id);
             return Some(action);
         }
+        let mut combo_injected = 0u32;
+        if !self.button_combos.is_empty() || pad.combo_gate.is_some() {
+            ComboGate::watch(
+                &mut pad.combo_gate,
+                !self.button_combos.is_empty(),
+                pad.raw_buttons & !if down { flag } else { 0 },
+            );
+            let now_combo = Instant::now();
+            let leading = pad.combo_gate.as_mut().and_then(|gate| {
+                gate.step_sdl(
+                    pad.raw_buttons,
+                    &self.button_combos,
+                    sends && !pad.mouse.active,
+                    now_combo,
+                )
+            });
+            if let Some((before_sdl, before_inj)) = leading {
+                pad.update_from_injected(before_sdl, before_inj, settings);
+                self.send(queue, instance_id);
+                pad = self.pads.get_mut(&instance_id)?;
+            }
+            if let Some(gate) = &pad.combo_gate {
+                combo_injected = gate.visible_sdl(pad.raw_buttons).1;
+            }
+        }
         pad.update(settings);
         if !sends {
             // Controllers Off keeps the controller mouse here too; the buttons above stay Nightjar's.
@@ -1254,27 +1297,60 @@ impl Pads {
             self.sync_mouse_buttons(queue);
             return None;
         }
+        let mut mouse_report = pad.report;
+        if !pad.mouse.active && combo_injected != 0 {
+            mouse_report.buttons &= !combo_injected;
+        }
         let action = pad.mouse.update(
-            pad.report,
+            mouse_report,
             mouse_emulation,
             precision,
             Instant::now(),
             queue,
         );
+        if action == Some(true)
+            && let Some(gate) = &mut pad.combo_gate
+        {
+            gate.off_sdl(pad.raw_buttons);
+            pad.update(settings);
+        }
         self.sync_mouse_buttons(queue);
         self.send(queue, instance_id);
         action.map(Action::Mouse)
     }
 
     pub fn axis(&mut self, queue: &mut InputQueue, instance_id: i32, axis: u8, value: i16) {
-        let settings = self.settings;
+        let (settings, sends) = (self.settings, self.sends());
         let Some(pad) = self.pads.get_mut(&instance_id) else {
             return;
         };
-        let Some(slot) = pad.raw_axes.get_mut(usize::from(axis)) else {
+        let Some(&before) = pad.raw_axes.get(usize::from(axis)) else {
             return;
         };
-        *slot = value;
+        let is_trigger = matches!(axis, pad::AXIS_TRIGGERLEFT | pad::AXIS_TRIGGERRIGHT);
+        if is_trigger
+            && trigger_pulled(
+                (before.max(0) as u32 * 255 / 32767) as u8,
+                (value.max(0) as u32 * 255 / 32767) as u8,
+            )
+            && pad.combo_gate.as_mut().is_some_and(|g| {
+                g.pass_on(
+                    &self.button_combos,
+                    sends && !pad.mouse.active,
+                    Instant::now(),
+                )
+            })
+        {
+            pad.update(settings);
+            self.send(queue, instance_id);
+            if let Some(pad) = self.pads.get_mut(&instance_id) {
+                pad.raw_axes[usize::from(axis)] = value;
+                pad.update(settings);
+                self.send(queue, instance_id);
+            }
+            return;
+        }
+        pad.raw_axes[usize::from(axis)] = value;
         pad.update(settings);
         self.send(queue, instance_id);
     }
@@ -1405,6 +1481,7 @@ impl Pads {
         let mut open = false;
         let mut let_go = Vec::new();
         for (&id, pad) in &mut self.pads {
+            let mut changed = false;
             match pad.guide {
                 Guide::Held(at)
                     if self
@@ -1417,16 +1494,37 @@ impl Pads {
                 Guide::Tapped(at) if now.duration_since(at) >= GUIDE_TAP => {
                     pad.raw_buttons &= !pad.guide_bit;
                     pad.guide = Guide::Up;
-                    pad.update(settings);
-                    let_go.push(id);
+                    changed = true;
                 }
                 _ => {}
+            }
+            if pad
+                .combo_gate
+                .as_mut()
+                .is_some_and(|gate| gate.tick(&self.button_combos, now))
+            {
+                changed = true;
+            }
+            if changed {
+                pad.update(settings);
+                let_go.push(id);
             }
         }
         for id in let_go {
             self.send(queue, id);
         }
         open
+    }
+
+    /// Remaining time until a pending button-combination window or tap expires, or `None`.
+    pub fn combo_due_in(&self, now: Instant) -> Option<Duration> {
+        if !self.sends() {
+            return None;
+        }
+        self.pads
+            .values()
+            .filter_map(|pad| pad.combo_gate.as_ref()?.due_in(now))
+            .min()
     }
 
     pub fn mouse_active(&self) -> bool {
@@ -1463,6 +1561,9 @@ impl Pads {
             return false;
         };
         pad.mouse.set(true);
+        if let Some(gate) = &mut pad.combo_gate {
+            gate.off_sdl(pad.raw_buttons);
+        }
         self.sync_mouse_buttons(queue);
         self.send(queue, id);
         true
@@ -1760,6 +1861,7 @@ mod tests {
             back_waiting: false,
             guide: Guide::Up,
             guide_bit: 1 << pad::GUIDE,
+            combo_gate: None,
             mouse: Mouse::default(),
             touchpad: Touchpad::default(),
             contacts: Vec::new(),
@@ -2926,5 +3028,141 @@ mod tests {
         if let Some(ds) = pads.pads.remove(&1).and_then(|mut p| p.dualsense.take()) {
             ds.close_and_join(false);
         }
+    }
+
+    #[test]
+    fn button_combos_empty_creates_no_gate_and_nonempty_holds_guide_and_wakes_loop() {
+        use nightjar_policy::controller::pad_combo::{PadCombos, Reserved, Target};
+        let mut queue = InputQueue::new(&HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        });
+
+        let last_btn =
+            |q: &mut InputQueue| drain_controller_reports(q).last().map(|r| u32::from(r.2));
+
+        // Empty list: zero gate, no timer deadline.
+        let mut pads = Pads::default();
+        pads.configure(&Settings::default());
+        pads.pads.insert(1, test_pad(1, 0, 0));
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        assert!(pads.pads[&1].combo_gate.is_none());
+        assert_eq!(pads.combo_due_in(Instant::now()), None);
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
+
+        // Configure LB + RB -> Guide: first button arms combo_due_in (<= 80 ms), second injects Guide.
+        let mut saved = PadCombos::default();
+        saved
+            .add(button::LB | button::RB, Target::GUIDE, Reserved::default())
+            .unwrap();
+        let mut cfg = Settings::default();
+        cfg.controller_button_combos = saved.encode();
+        pads.configure(&cfg);
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
+        last_btn(&mut queue);
+
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        assert_eq!(last_btn(&mut queue), Some(0));
+        let due = pads
+            .combo_due_in(Instant::now())
+            .expect("combo timer armed");
+        assert!(due <= Duration::from_millis(80));
+
+        // Solo hold expires on guide_tick after 80 ms, passing LB through.
+        let after = Instant::now() + Duration::from_millis(90);
+        pads.guide_tick(&mut queue, after);
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
+        last_btn(&mut queue);
+
+        // LB + RB held together injects Guide without leaking LB or RB.
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        pads.button(&mut queue, 1, pad::RIGHTSHOULDER, true);
+        assert_eq!(last_btn(&mut queue), Some(button::SPECIAL));
+        // Lifting first button lifts Guide while keeping the second hidden.
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
+        assert_eq!(last_btn(&mut queue), Some(0));
+        pads.button(&mut queue, 1, pad::RIGHTSHOULDER, false);
+        last_btn(&mut queue);
+
+        // Trigger pull flushes pending LB before trigger report.
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        last_btn(&mut queue);
+        pads.axis(&mut queue, 1, pad::AXIS_TRIGGERRIGHT, 24_000);
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
+        pads.axis(&mut queue, 1, pad::AXIS_TRIGGERRIGHT, 0);
+        last_btn(&mut queue);
+
+        // S3: Start-hold mouse toggle while LB+RB->A is active releases target without stray click.
+        let mut saved_a = PadCombos::default();
+        saved_a
+            .add(
+                button::LB | button::RB,
+                Target::Button(nightjar_policy::controller::pad_combo::ComboButton::A),
+                Reserved::default(),
+            )
+            .unwrap();
+        let cfg_m = Settings {
+            controller_mouse: true,
+            controller_button_combos: saved_a.encode(),
+            ..Default::default()
+        };
+        pads.configure(&cfg_m);
+        pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
+        pads.button(&mut queue, 1, pad::RIGHTSHOULDER, true);
+        assert_eq!(last_btn(&mut queue), Some(button::A));
+        pads.button(&mut queue, 1, pad::START, true);
+        pads.pads.get_mut(&1).unwrap().mouse.start =
+            Some(Instant::now() - Duration::from_millis(800));
+        drain_controller_reports(&mut queue);
+        let toggled = pads.button(&mut queue, 1, pad::START, false);
+        assert_eq!(toggled, Some(Action::Mouse(true)));
+        let mut pkts = Vec::new();
+        queue.drain(Instant::now(), false, &mut pkts);
+        let left_clicks = pkts
+            .iter()
+            .filter(|p| {
+                p.len() >= 8 && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 0x0000_0008
+            })
+            .count();
+        assert_eq!(
+            left_clicks, 0,
+            "webOS mouse toggle must not send stray A click"
+        );
+    }
+
+    #[test]
+    fn button_combos_empty_sends_exact_same_bytes_as_unconfigured() {
+        let caps = HostCapabilities {
+            app_version: [7, 1, 431, -1],
+            feature_flags: 0x03,
+            ..Default::default()
+        };
+        let run = |cfg: Settings| {
+            let mut q = InputQueue::new(&caps);
+            let mut pads = Pads::default();
+            pads.configure(&cfg);
+            pads.pads.insert(1, test_pad(1, 0, 0));
+            for (btn, down) in [
+                (pad::LEFTSHOULDER, true),
+                (pad::RIGHTSHOULDER, true),
+                (pad::LEFTSHOULDER, false),
+                (pad::A, true),
+                (pad::A, false),
+                (pad::RIGHTSHOULDER, false),
+            ] {
+                pads.button(&mut q, 1, btn, down);
+            }
+            assert!(pads.pads[&1].combo_gate.is_none());
+            let mut pkts = Vec::new();
+            q.drain(Instant::now(), false, &mut pkts);
+            pkts.into_iter().map(|p| p.data).collect::<Vec<_>>()
+        };
+        let baseline = run(Settings::default());
+        let mut explicit_empty = Settings::default();
+        explicit_empty.controller_button_combos = String::new();
+        assert_eq!(run(explicit_empty), baseline);
     }
 }

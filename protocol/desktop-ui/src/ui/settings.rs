@@ -173,6 +173,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["gamepad_radial_wheel"],
         &["gamepad_radial_wheel_button"],
         &["radial_wheel_slots"],
+        &["controller_button_combos"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
         &["osc_below"],

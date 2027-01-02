@@ -829,6 +829,22 @@ impl DeckImu {
         grips.steam(trigger, pulled, event_us(event_ns));
     }
 
+    #[cfg(test)]
+    pub(super) fn push_test_extra_at(&self, buttons: u32, at_us: u64) {
+        let prev = self.shared.extra_buttons.swap(buttons, Ordering::AcqRel);
+        if prev != buttons {
+            let mut queue = self
+                .shared
+                .extra_transitions
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if queue.back().map(|&(_, last)| last) != Some(buttons) {
+                queue.push_back((at_us, buttons));
+            }
+            self.shared.buttons_dirty.store(true, Ordering::Release);
+        }
+    }
+
     /// Takes in what the reader saw since the last call and decides which grips go out. Returns
     /// each change of [`Self::extra_buttons`] in order.
     pub(super) fn step_extra(&self, now_us: u64) -> Vec<u32> {
@@ -1362,12 +1378,33 @@ impl Gamepads {
 
     /// Sends merged controller state for each discrete back-grip or right-trackpad-click
     /// transition reported by a direct Steam Deck hidraw reader since the last frame.
+    /// When user button combinations are configured, routes these physical grips through the same
+    /// `combo_gate` as SDL buttons so Steam Deck Game Mode grips trigger combinations without leaking.
     /// Lock-free when unchanged.
-    pub(crate) fn flush_deck_extra_buttons(&self, input: &InputHandle) {
+    pub(crate) fn flush_deck_extra_buttons(&mut self, input: &InputHandle) {
         if !self.deck_imu_sending {
             return;
         }
-        let now = now_us();
+        let updates = self.collect_deck_extra_updates();
+        if updates.is_empty() {
+            return;
+        }
+        input.input(|q| self.apply_deck_extra_updates(updates, q));
+    }
+
+    #[cfg(test)]
+    pub(super) fn flush_deck_extra_buttons_at(&mut self, q: &mut InputQueue, now: u64) {
+        let updates = self.collect_deck_extra_updates_at(now);
+        if !updates.is_empty() {
+            self.apply_deck_extra_updates(updates, q);
+        }
+    }
+
+    fn collect_deck_extra_updates(&self) -> Vec<(usize, Vec<u32>)> {
+        self.collect_deck_extra_updates_at(now_us())
+    }
+
+    fn collect_deck_extra_updates_at(&self, now: u64) -> Vec<(usize, Vec<u32>)> {
         let mut updates: Vec<(usize, Vec<u32>)> = Vec::new();
         for (idx, pad) in self.pads.iter().enumerate() {
             if !pad.refused
@@ -1380,14 +1417,20 @@ impl Gamepads {
                 }
             }
         }
-        if updates.is_empty() {
-            return;
-        }
+        updates
+    }
+
+    fn apply_deck_extra_updates(&mut self, updates: Vec<(usize, Vec<u32>)>, q: &mut InputQueue) {
         let mask = self.active_mask();
-        input.input(|q| {
-            for (idx, transitions) in updates {
-                let pad = &self.pads[idx];
-                for extra in transitions {
+        let pad_settings = self.pad_settings();
+        let forced_ctype = self.forced_ctype;
+        let has_combos = !self.button_combos.is_empty();
+        let here = !self.shortcuts_paused;
+        let now_inst = std::time::Instant::now();
+        for (idx, transitions) in updates {
+            for extra in transitions {
+                if !has_combos && self.pads[idx].combo_gate.is_none() {
+                    let pad = &self.pads[idx];
                     super::protocol::send_state_with_extra(
                         pad,
                         self.peers(pad.id, q.controller_identity()),
@@ -1395,9 +1438,45 @@ impl Gamepads {
                         mask,
                         q,
                     );
+                    continue;
                 }
+                let extra_sdl =
+                    nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(extra);
+                let prev_all = self.pads[idx].raw_all_buttons();
+                nightjar_policy::controller::pad_combo::SdlGate::watch(
+                    &mut self.pads[idx].combo_gate,
+                    has_combos,
+                    prev_all,
+                );
+                self.pads[idx].deck_extra_sdl = extra_sdl;
+                let all_sdl = self.pads[idx].raw_all_buttons();
+                if let Some((before_sdl, before_inj)) =
+                    self.pads[idx].step_combos(all_sdl, &self.button_combos, here, now_inst)
+                {
+                    self.pads[idx].update_from_injected(
+                        before_sdl,
+                        before_inj,
+                        pad_settings,
+                        forced_ctype,
+                    );
+                    let pad = &self.pads[idx];
+                    super::protocol::send_state(
+                        pad,
+                        self.peers(pad.id, q.controller_identity()),
+                        mask,
+                        q,
+                    );
+                }
+                self.pads[idx].update_with(pad_settings, forced_ctype);
+                let pad = &self.pads[idx];
+                super::protocol::send_state(
+                    pad,
+                    self.peers(pad.id, q.controller_identity()),
+                    mask,
+                    q,
+                );
             }
-        });
+        }
     }
 
     pub fn apply_pad_mapping(&mut self, key: &str, mapping: &Mapping) {

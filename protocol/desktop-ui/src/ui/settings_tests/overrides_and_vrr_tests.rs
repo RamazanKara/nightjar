@@ -991,6 +991,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "gamepad_radial_wheel",
             "gamepad_radial_wheel_button",
             "radial_wheel_slots",
+            "controller_button_combos",
             "stream_menu_buttons",
             "emulated_controller",
             "deadzone",
@@ -1032,6 +1033,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             && !d.mouse_fixed_step
             && !d.gamepad_radial_wheel
             && d.radial_wheel_slots.is_empty()
+            && d.controller_button_combos.is_empty()
             && !d.gamepad_touchpad_as_mouse
     );
     assert!(

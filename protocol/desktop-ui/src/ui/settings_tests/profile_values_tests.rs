@@ -562,8 +562,9 @@ fn try_rows(sections: &[&'static str], place: Place) -> (usize, Vec<&'static str
 }
 
 /// Rows that no click changes: text fields, editors, and lists that hold the one device of this system.
-const NO_CLICK: [&str; 7] = [
+const NO_CLICK: [&str; 8] = [
     "radial_wheel_slots",
+    "controller_button_combos",
     "control_center_favorites",
     "mic_input_device",
     "mic_input_channel",

@@ -5,6 +5,9 @@ use crate::gamepad_types::{
 };
 use crate::pads_view::PadBrand;
 use nightjar_core::input::packets::button;
+use nightjar_policy::controller::pad_combo::{
+    Rule as ComboRule, SdlGate as ComboGate, gate_ms, moonlight_mask_to_sdl,
+};
 use nightjar_policy::controller::pad_shortcut::{Combo, Gate, SDL, trigger_pulled};
 use sdl3_sys::everything::*;
 
@@ -26,6 +29,8 @@ pub struct Pad {
     pub name: String,
     pub mapping: Mapping,
     pub(super) raw_buttons: u32,
+    /// Extra back-grip / right-pad-click buttons from Steam Deck hidraw (`DeckImu`), in SDL bits.
+    pub(super) deck_extra_sdl: u32,
     pub(super) raw_axes: [i16; 6],
     /// The left and right trigger as Steam's menu, another window or Nightjar's menu left them.
     pub(super) triggers_elsewhere: [TriggerElsewhere; 2],
@@ -73,6 +78,8 @@ pub struct Pad {
     /// The combos that send a keyboard shortcut follow Select here, from this controller's first
     /// button with one assigned. `raw_buttons` stays what is held; the PC sees the gate's share.
     pub(super) shortcut_gate: Option<Gate>,
+    /// User-defined button combinations that hold a PC button (`nightjar#471`). None when empty.
+    pub(super) combo_gate: Option<ComboGate>,
     /// Active physical controller touchpad contacts `(touchpad, finger)` sent to the host,
     /// cancelled on menu open, release or controller disconnect.
     pub(super) touchpad_contacts: Vec<(u8, u32)>,
@@ -102,19 +109,11 @@ pub(crate) enum Guide {
     Opened,
 }
 
-/// `at` as the gate's clock: milliseconds since this first ran.
-pub(super) fn gate_ms(at: std::time::Instant) -> u64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let start = *START.get_or_init(std::time::Instant::now);
-    at.saturating_duration_since(start).as_millis() as u64
-}
-
-/// The combos a stream listens for, and whether a controller's buttons are the game's now.
-#[derive(Clone, Copy, Debug)]
+/// Which shortcut combos the player has set, and whether the stream is currently taking them.
+#[derive(Clone, Copy)]
 pub(super) struct ShortcutRules {
-    /// [`Combo::bit`]s.
-    pub assigned: u8,
-    pub here: bool,
+    pub(super) assigned: u8,
+    pub(super) here: bool,
 }
 
 /// Makes the gate when a combo is in use and there is none yet: `held` is what the PC has.
@@ -262,13 +261,28 @@ impl Pad {
         }
     }
 
-    /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread).
+    /// Combined raw physical SDL button mask including Steam Deck hidraw extra grips while a
+    /// button-combination gate is active (never mixed into `pad.buttons` when no combos are saved).
+    pub(super) fn raw_all_buttons(&self) -> u32 {
+        if self.combo_gate.is_some() {
+            self.raw_buttons | self.deck_extra_sdl
+        } else {
+            self.raw_buttons
+        }
+    }
+
+    /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread),
+    /// including Steam Deck hidraw back grips when attached.
     pub fn raw_physical(&self) -> (u32, [i16; 6]) {
         // Read physical state so the test view works without sending input to a PC.
+        let extra = self
+            .deck_imu
+            .as_ref()
+            .map_or(0, |imu| moonlight_mask_to_sdl(imu.extra_buttons()));
         unsafe {
             let buttons = (0..21)
                 .filter(|i| SDL_GetGamepadButton(self.handle, SDL_GamepadButton(*i)))
-                .fold(0, |bits, i| bits | (1 << i));
+                .fold(extra, |bits, i| bits | (1 << i));
             let axes =
                 std::array::from_fn(|i| SDL_GetGamepadAxis(self.handle, SDL_GamepadAxis(i as i32)));
             (buttons, axes)
@@ -316,11 +330,53 @@ impl Pad {
     }
 
     pub(super) fn update_with(&mut self, settings: PadSettings, forced_ctype: u8) {
-        let visible = match &self.shortcut_gate {
-            Some(gate) => gate.visible(self.raw_buttons),
-            None => self.raw_buttons,
-        };
-        self.update_from(visible, settings, forced_ctype);
+        let (mut visible, injected) = self.combo_visible_sdl(self.raw_all_buttons());
+        if let Some(gate) = &self.shortcut_gate {
+            visible = gate.visible(visible);
+        }
+        self.update_from_injected(visible, injected, settings, forced_ctype);
+    }
+
+    /// Physical SDL buttons that pass through the button-combination gate, plus injected wire flags.
+    pub(super) fn combo_visible_sdl(&self, held_sdl: u32) -> (u32, u32) {
+        match &self.combo_gate {
+            Some(gate) => gate.visible_sdl(held_sdl),
+            None => (held_sdl, 0),
+        }
+    }
+
+    /// Advances the button-combination gate; returns any leading `(physical_sdl, injected_ml)`
+    /// report to send before the current one.
+    pub(super) fn step_combos(
+        &mut self,
+        held_sdl: u32,
+        combos: &[ComboRule],
+        here: bool,
+        now: std::time::Instant,
+    ) -> Option<(u32, u32)> {
+        let here = here && !self.mouse.active && !self.refused;
+        self.combo_gate
+            .as_mut()?
+            .step_sdl(held_sdl, combos, here, now)
+    }
+
+    /// Settles a pending button combination before a trigger pull or extra button.
+    pub(super) fn pass_combos_on(
+        &mut self,
+        combos: &[ComboRule],
+        here: bool,
+        now: std::time::Instant,
+    ) -> bool {
+        let here = here && !self.mouse.active && !self.refused;
+        let raw = self.raw_all_buttons();
+        match &mut self.combo_gate {
+            Some(gate) if here => gate.pass_on(combos, true, now),
+            Some(gate) => {
+                gate.off_sdl(raw);
+                false
+            }
+            None => false,
+        }
     }
 
     /// Tells the gate which buttons are held now. The combo that fired, and the buttons to send
@@ -357,23 +413,25 @@ impl Pad {
         }
     }
 
-    /// The controller's state for the PC with `raw_buttons` held.
-    pub(super) fn update_from(
+    /// The controller's state for the PC with `raw_buttons` held and `injected` target wire flags.
+    pub(super) fn update_from_injected(
         &mut self,
         raw_buttons: u32,
+        injected: u32,
         settings: PadSettings,
         forced_ctype: u8,
     ) {
         let state = self.mapping.apply(raw_buttons, self.raw_axes, settings);
         let effective = self.mapping.effective_connect_as(forced_ctype);
-        self.buttons = if self
+        self.buttons = (if self
             .mapping
             .emulates_clickpad_for(self.has_touchpad_click, effective)
         {
             clickpad(state.buttons, &mut self.clickpad_swallowed)
         } else {
             state.buttons
-        } | if self.c_down { button::C } else { 0 };
+        }) | injected
+            | if self.c_down { button::C } else { 0 };
         self.lt = state.lt;
         self.rt = state.rt;
         self.ls = state.ls;
@@ -412,7 +470,13 @@ impl Pad {
     }
 
     pub(super) fn report(&self) -> Report {
-        let deck_extra = self.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
+        // When combo_gate is active, Steam Deck hidraw grips are already merged into `self.buttons`
+        // through `self.deck_extra_sdl` -> `combo_gate` -> `mapping`, so never OR them raw again.
+        let deck_extra = if self.combo_gate.is_some() {
+            0
+        } else {
+            self.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons())
+        };
         self.report_with_extra(deck_extra)
     }
 
