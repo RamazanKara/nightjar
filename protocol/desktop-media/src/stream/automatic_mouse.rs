@@ -872,7 +872,7 @@ impl Streaming {
             }
             return;
         }
-        if let Some((x, y)) = recapture_position_split(
+        if let Some((x, y)) = recapture_position(
             window,
             self.camera_drag_enabled(),
             super::input::suppress_touch_mouse(self.facts.touch),
@@ -934,17 +934,7 @@ impl Streaming {
 
 /// SDL's current pointer can be ahead of the first input after recapture.
 /// A move positions itself. A click or wheel turn needs its own point first.
-#[cfg(test)]
 pub(super) fn recapture_position(
-    window: *mut SDL_Window,
-    camera: bool,
-    touch: bool,
-    nav_buttons: bool,
-) -> Option<(f32, f32)> {
-    recapture_position_split(window, camera, touch, touch, nav_buttons)
-}
-
-fn recapture_position_split(
     window: *mut SDL_Window,
     camera: bool,
     suppress_touch: bool,

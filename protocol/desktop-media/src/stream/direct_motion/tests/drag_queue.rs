@@ -587,11 +587,11 @@ fn focus_regain(before_move: &[SDL_Event], expected: Option<f32>) {
                     let mut current = (0.0, 0.0);
                     SDL_GetMouseState(&mut current.0, &mut current.1);
                     assert_eq!(
-                        recapture_position(window, false, true, false),
+                        recapture_position(window, false, true, true, false),
                         Some(current)
                     );
                     // Native touch and pen are on. Mouse navigation buttons are off.
-                    position = Some(recapture_position(window, true, true, false));
+                    position = Some(recapture_position(window, true, true, true, false));
                 }
                 SDL_EVENT_MOUSE_MOTION | SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_WHEEL => {
                     seen.push(point(&event));
