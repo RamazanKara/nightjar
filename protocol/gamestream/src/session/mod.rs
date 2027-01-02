@@ -6,6 +6,7 @@ pub mod microphone;
 pub mod parts;
 pub mod ping;
 pub mod roam;
+pub mod source_recovery;
 pub mod start;
 mod trace;
 pub mod video_recv;

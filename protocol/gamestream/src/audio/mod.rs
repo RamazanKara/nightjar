@@ -18,7 +18,7 @@ use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockDecryptMut, KeyInit};
 use cbc::cipher::InnerIvInit;
 
-use queue::{AddResult, AudioQueue, Queued, RtpHeader, RTP_PAYLOAD_TYPE_AUDIO};
+use queue::{AddResult, AudioQueue, Queued, RTP_PAYLOAD_TYPE_AUDIO, RtpHeader};
 
 /// Datagrams are read into a buffer of this size, as in the C core.
 pub const MAX_PACKET_SIZE: usize = 1400;
@@ -44,7 +44,6 @@ pub struct AudioConfig {
     pub packet_duration_ms: u32,
     pub encryption: Option<AudioEncryption>,
 }
-
 
 /// How an encrypted audio stream's packets are opened: legacy Moonlight AES-128-CBC or
 /// authenticated AEAD (`x-rl-audio.aead:1`) with sliding replay protection.
@@ -148,6 +147,21 @@ impl AudioReceiver {
     /// The longest datagram `receive` reads whole; the socket's reads should take as much.
     pub fn max_packet_size(&self) -> usize {
         self.max_packet
+    }
+
+    /// Read-only cryptographic verification of an AEAD audio RTP datagram under this stream's
+    /// key. Returns `false` for unencrypted or legacy CBC streams, parity packets, replays, or
+    /// any tampered/wrong-key datagram without mutating receiver state or statistics.
+    pub(crate) fn authenticate_datagram(&self, datagram: &[u8]) -> bool {
+        let Some(AudioDecryptor::Aead(opener)) = &self.decryptor else {
+            return false;
+        };
+        let datagram = &datagram[..datagram.len().min(self.max_packet)];
+        if datagram.len() < 12 {
+            return false;
+        }
+        let header = RtpHeader::parse(datagram);
+        header.packet_type == RTP_PAYLOAD_TYPE_AUDIO && opener.verify_rtp(datagram)
     }
 
     /// Processes one datagram received at `now_us` (monotonic microseconds) and passes the
@@ -365,7 +379,8 @@ impl AudioReceiver {
                 iv[..4].copy_from_slice(&key_id.wrapping_add(u32::from(seq)).to_be_bytes());
                 plain.clear();
                 plain.extend_from_slice(payload);
-                let cipher = cbc::Decryptor::<&aes::Aes128>::inner_iv_init(cipher.as_ref(), &iv.into());
+                let cipher =
+                    cbc::Decryptor::<&aes::Aes128>::inner_iv_init(cipher.as_ref(), &iv.into());
                 match cipher.decrypt_padded_mut::<Pkcs7>(plain) {
                     Ok(opus) if !opus.is_empty() => out(AudioOutput::Packet(opus)),
                     // Decrypted padding alone: a zero-byte packet (moonlight-common-c 4757559).

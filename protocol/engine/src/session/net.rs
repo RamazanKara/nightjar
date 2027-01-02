@@ -18,10 +18,10 @@ mod uro;
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, OnceLock};
 #[cfg(test)]
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -135,7 +135,10 @@ fn probe(
     let mut waiting_for_earlier = false;
     loop {
         let best = answered.iter().position(|&a| a);
-        if !trying[..best.unwrap_or(addresses.len())].iter().any(|&t| t > 0) {
+        if !trying[..best.unwrap_or(addresses.len())]
+            .iter()
+            .any(|&t| t > 0)
+        {
             return best.map(|i| addresses[i]);
         }
         if best.is_some() && !waiting_for_earlier {
@@ -188,7 +191,9 @@ fn mtu(socket: &UdpSocket, remote: SocketAddr) -> Option<u32> {
             &mut length,
         )
     };
-    u32::try_from(mtu).ok().filter(|mtu| result == 0 && *mtu > 0)
+    u32::try_from(mtu)
+        .ok()
+        .filter(|mtu| result == 0 && *mtu > 0)
 }
 
 #[cfg(windows)]
@@ -235,7 +240,7 @@ fn connected_toward(remote: SocketAddr) -> io::Result<UdpSocket> {
 /// Where the media of `host`'s `port` go: over a direct path the PC's port may have another number on
 /// this device.
 pub fn media_target(host: SocketAddr, port: u16) -> SocketAddr {
-    use rubylight_traverse::tunnel::{local_end, Protocol};
+    use rubylight_traverse::tunnel::{Protocol, local_end};
     local_end(with_port(host, port), Protocol::Udp)
 }
 
@@ -376,7 +381,10 @@ impl ReceiveBuffer {
             return format!("{what} receive buffer: {} KiB, as asked", kib(self.granted));
         }
         let raise = if cfg!(any(target_os = "linux", target_os = "android")) {
-            format!(" (the system's cap: raise it with `sudo sysctl -w net.core.rmem_max={}`)", self.asked)
+            format!(
+                " (the system's cap: raise it with `sudo sysctl -w net.core.rmem_max={}`)",
+                self.asked
+            )
         } else {
             String::new()
         };
@@ -476,12 +484,7 @@ pub fn probe_udp_recv_buffer(local: SocketAddr, buffer_size: usize) -> Option<Re
     if buffer_size == 0 {
         return None;
     }
-    let socket = Socket::new(
-        Domain::for_address(local),
-        Type::DGRAM,
-        Some(Protocol::UDP),
-    )
-    .ok()?;
+    let socket = Socket::new(Domain::for_address(local), Type::DGRAM, Some(Protocol::UDP)).ok()?;
     set_recv_buffer_stepped(&socket, buffer_size);
     let granted = granted_receive_buffer(&socket).ok()?;
     Some(ReceiveBuffer {
@@ -528,7 +531,9 @@ pub fn bind_udp_sized(
         asked => match granted_receive_buffer(&socket) {
             Ok(granted) => Some(ReceiveBuffer { asked, granted }),
             Err(e) => {
-                warn(&format!("Could not read the {qos:?} receive buffer size back: {e}"));
+                warn(&format!(
+                    "Could not read the {qos:?} receive buffer size back: {e}"
+                ));
                 None
             }
         },
@@ -748,6 +753,67 @@ impl NextSocket {
         }
     }
 
+    /// Waits up to `timeout` for one datagram with its sender address on an unconnected socket,
+    /// waking immediately on [`Self::set`] or [`Self::wake_for_stop`]. Returns `Ok(None)` on
+    /// timeout or a pending replacement/stop.
+    pub fn receive_from(
+        &self,
+        socket: &UdpSocket,
+        buf: &mut [u8],
+        timeout: Duration,
+    ) -> io::Result<Option<(usize, SocketAddr)>> {
+        if self.pending.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        loop {
+            match socket.recv_from(buf).map_err(failure) {
+                Ok(packet) => return Ok(Some(packet)),
+                Err(Failure::Timeout) => break,
+                Err(Failure::Retry) => {}
+                Err(Failure::Fatal(e)) => return Err(e),
+            }
+        }
+        if timeout.is_zero() {
+            return Ok(None);
+        }
+        let (reader, _) = self
+            .wake
+            .get()
+            .expect("prepared before starting the reader");
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            #[cfg(feature = "test-support")]
+            if let Some(events) = self.poll_events.get() {
+                let _ = events.send(PollEvent::Waiting);
+            }
+            let (media, wake) = wait_media(socket, reader, left)?;
+            if wake {
+                let _ = reader.recv(&mut [0]);
+            }
+            if self.pending.load(Ordering::Acquire) || (!wake && !media) {
+                #[cfg(feature = "test-support")]
+                if wake && let Some(events) = self.poll_events.get() {
+                    let _ = events.send(PollEvent::Woken);
+                }
+                return Ok(None);
+            }
+            if media {
+                loop {
+                    match socket.recv_from(buf).map_err(failure) {
+                        Ok(packet) => return Ok(Some(packet)),
+                        Err(Failure::Timeout) => break,
+                        Err(Failure::Retry) => {}
+                        Err(Failure::Fatal(e)) => return Err(e),
+                    }
+                }
+            }
+        }
+    }
+
     fn take_locked(&self, slot: &mut Option<UdpSocket>) -> Option<UdpSocket> {
         let socket = slot.take()?;
         self.pending.store(false, Ordering::Release);
@@ -834,10 +900,13 @@ fn wait_media(
     ))
 }
 
+#[cfg(all(
+    any(test, feature = "test-support"),
+    any(target_os = "linux", target_os = "android", windows)
+))]
+pub mod cpu;
 #[cfg(all(test, any(target_os = "linux", target_os = "android", windows)))]
 pub mod receive_bench;
-#[cfg(all(any(test, feature = "test-support"), any(target_os = "linux", target_os = "android", windows)))]
-pub mod cpu;
 
 #[cfg(test)]
 mod tests;

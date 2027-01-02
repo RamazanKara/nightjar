@@ -539,6 +539,25 @@ impl VideoReceiver {
         self.gf16.is_some() && self.decryptor.is_some()
     }
 
+    /// Read-only cryptographic verification of a video datagram under this stream's AEAD key.
+    /// Returns `false` for unencrypted streams, Wi-Fi keep-awake sentinels, short packets, or
+    /// any tampered/wrong-key datagram without mutating receiver state or statistics.
+    pub(crate) fn authenticate_datagram(&self, datagram: &[u8]) -> bool {
+        let Some(decryptor) = &self.decryptor else {
+            return false;
+        };
+        if rubylight_protocol::wifi_keepawake::is_datagram(datagram) {
+            return false;
+        }
+        let datagram = &datagram[..datagram.len().min(self.max_datagram_size())];
+        if datagram.len() < 12 + ENC_VIDEO_HEADER_SIZE {
+            return false;
+        }
+        let (prefix, body) = datagram.split_at(ENC_VIDEO_HEADER_SIZE);
+        let mut plain = body.to_vec();
+        decryptor.open(prefix, &mut plain).is_some()
+    }
+
     fn receive_packet(
         &mut self,
         incoming: ReceiveDatagram<'_>,

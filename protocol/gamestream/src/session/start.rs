@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use aes::cipher::KeyInit;
 use rubylight_traverse::tunnel::{self, local_end};
 
+use super::parts::Parts;
 use super::{Microphone, audio_recv, ping, roam, video_recv as video};
 use crate::audio::{AudioConfig, AudioEncryption, AudioReceiver};
 use crate::control::driver::{self, DriverConfig};
@@ -21,7 +22,6 @@ use crate::priority::Qos;
 use crate::roaming::RoamEvent;
 use crate::rtsp::{self, Handshake, HandshakeParams, RtspError};
 use crate::sdp::{self, StreamConfig, StreamLocation};
-use super::parts::Parts;
 use crate::session::shared::io_code;
 use crate::session::{
     AudioRenderer, AudioSetup, DECODE_UNIT_QUEUE_BOUND, HostInfo, Interrupt, Listener, Location,
@@ -638,6 +638,17 @@ pub fn start(
             uplink_keepawake: (outcome.wifi_keepawake_ms > 0).then_some(Duration::from_millis(
                 u64::from(rubylight_protocol::wifi_keepawake::UPLINK_INTERVAL_MS),
             )),
+            recovery: Some(super::source_recovery::MediaSourceRecovery {
+                target: video_target,
+                local,
+                buffer: video_buffer,
+                qos: Qos::Video,
+                location: stream.location,
+                network_priority: config.network_priority,
+                control: control.clone(),
+                ping: None,
+                after: super::source_recovery::SILENT_MEDIA_RECOVERY_AFTER,
+            }),
         };
         let (mut video, pending) =
             video::VideoStream::listen(start, video_shared, parts.shared.clone(), control.clone())
@@ -735,8 +746,9 @@ pub fn start(
                 "no audio port was negotiated".into(),
             ));
         };
+        let audio_target = net::media_target(remote, outcome.audio_port);
         parts.audio = Some(
-            audio_recv::start(
+            audio_recv::start_with_recovery(
                 socket,
                 parts.audio_next_socket.clone(),
                 receiver,
@@ -744,6 +756,17 @@ pub fn start(
                 stream.audio_capabilities & sdp::CAPABILITY_DIRECT_SUBMIT != 0,
                 parts.audio_shared.clone(),
                 parts.shared.clone(),
+                Some(super::source_recovery::MediaSourceRecovery {
+                    target: audio_target,
+                    local,
+                    buffer: AUDIO_RECV_BUFFER,
+                    qos: Qos::Audio,
+                    location: stream.location,
+                    network_priority: config.network_priority,
+                    control: control.clone(),
+                    ping: parts.audio_pinger.as_ref().map(ping::Pinger::handle),
+                    after: super::source_recovery::SILENT_MEDIA_RECOVERY_AFTER,
+                }),
             )
             .map_err(|e| audio_fail(io_code(&e), e.to_string()))?,
         );

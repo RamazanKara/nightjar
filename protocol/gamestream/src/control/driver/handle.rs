@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::roaming::PROBE_FLAG_MEDIA_REBOUND;
 
-use super::waker::Waker;
-use super::CONTROL_PEER_TIMEOUT;
 use super::super::messages::ClientMessage;
 use super::super::session::{ControlSession, SendError};
+use super::CONTROL_PEER_TIMEOUT;
+use super::waker::Waker;
 use crate::input::InputQueue;
 use crate::roaming::LaunchSeq;
 
@@ -171,6 +171,9 @@ pub(super) struct Shared {
     pub(super) next_socket: Mutex<Option<UdpSocket>>,
     /// Where the control socket is bound, or moving to.
     pub(super) local: Mutex<SocketAddr>,
+    /// A host address that proved possession of this session's AEAD keys (through decrypted
+    /// control messages or AEAD media), allowing sibling media streams to admit replies from it.
+    pub(super) authenticated_host_ip: Mutex<Option<IpAddr>>,
     pub(super) waker: Waker,
 }
 
@@ -299,6 +302,24 @@ impl ControlHandle {
         self.shared.contact_lost.load(Ordering::Relaxed)
     }
 
+    /// Whether the control stream is still connected and receiving from the host.
+    pub fn is_alive(&self) -> bool {
+        !self.shared.stop.load(Ordering::Acquire)
+            && !self.shared.contact_lost.load(Ordering::Relaxed)
+            && !self.shared.goodbye.load(Ordering::SeqCst)
+            && !self.shared.gave_up.load(Ordering::SeqCst)
+    }
+
+    /// The host IP most recently proved to hold this session's AEAD keys, if any.
+    pub(crate) fn authenticated_host_ip(&self) -> Option<IpAddr> {
+        *lock(&self.shared.authenticated_host_ip)
+    }
+
+    /// Records a host IP that just passed cryptographic AEAD verification for this session.
+    pub(crate) fn note_authenticated_host_ip(&self, ip: IpAddr) {
+        *lock(&self.shared.authenticated_host_ip) = Some(ip.to_canonical());
+    }
+
     /// The network toward the host changed: starts a roaming attempt, or restarts the
     /// running one. `media_rebound` says the media sockets moved to new ports. Returns false,
     /// and sends nothing, unless both the host and the client have roaming on.
@@ -410,7 +431,7 @@ impl ControlHandle {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::control::negotiation::{encryption, HostCapabilities};
+    use crate::control::negotiation::{HostCapabilities, encryption};
     use crate::control::session::SessionOptions;
 
     pub(crate) fn test_handle(bind: &str) -> io::Result<ControlHandle> {
@@ -448,6 +469,7 @@ pub(crate) mod tests {
                 rebind_wanted: AtomicBool::new(false),
                 next_socket: Mutex::new(None),
                 local: Mutex::new(bound),
+                authenticated_host_ip: Mutex::new(None),
                 waker,
             }),
         })
