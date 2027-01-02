@@ -184,7 +184,7 @@ impl Editor {
                 options([
                     (KeepOpen::Panel, en("As the panel says")),
                     (KeepOpen::Close, en("Always close")),
-                    (KeepOpen::Stay, en("Always stay")),
+                    (KeepOpen::Stay, en("Always stay open")),
                 ]),
             );
         }
