@@ -470,7 +470,7 @@ impl Launcher {
                     let add = ui
                         .add_enabled_ui(can_add, |ui| primary_button(ui, "Add combination"))
                         .inner;
-                    name_for_readers(ui, &add, "Add combination", "");
+                    name_for_readers(ui, &add, en("Add combination"), "");
                     self.focus_item(&add, "combo-add", combos.entries().is_empty());
                     if add.clicked() {
                         next_step = Some(Step::Capture {
