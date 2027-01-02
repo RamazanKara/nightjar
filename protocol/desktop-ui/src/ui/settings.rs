@@ -173,6 +173,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["gamepad_radial_wheel"],
         &["gamepad_radial_wheel_button"],
         &["radial_wheel_slots"],
+        &["controller_button_combos"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
         &["osc_below"],
@@ -1508,12 +1509,14 @@ impl Launcher {
                     .as_ref()
                     .is_some_and(|i| i.capabilities.max_video_packet() > 0)
             });
-        // Sound quality (>48 kHz) is offered only when the relevant PC advertises a rate above
-        // 48 kHz in serverinfo (`AudioHiResPcmMaxRate`), never on baseline `AudioHiResPcmVersion`.
+        // Sound quality (>48 kHz) is offered only when the relevant PC supports wire v2 (1152 B,
+        // Traverse IPv6 safe) and advertises a rate above 48 kHz in serverinfo.
         let host_offers_hires = |h: &Host| {
-            h.info
-                .as_ref()
-                .is_some_and(|i| i.capabilities.audio_hires_max_rate() > 48_000)
+            h.info.as_ref().is_some_and(|i| {
+                i.capabilities.audio_hires_pcm_version()
+                    >= i32::from(rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION)
+                    && i.capabilities.audio_hires_max_rate() > 48_000
+            })
         };
         let hires_offered = match screen {
             Screen::HostSettings(id) | Screen::AppSettings(id) => view

@@ -34,7 +34,7 @@
     <string name="app_hidden">숨김</string>
     <string name="app_running_hidden">실행 중 · 숨김</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">PC의 주소를 입력하세요. PC의 Rubylight에 표시됩니다.</string>
+    <string name="add_pc_hint">PC의 주소를 입력하세요. VPN으로 연결할 때는 Tailscale 또는 VPN 주소를 입력합니다. PC의 Rubylight에 표시됩니다.</string>
 
 <string name="add_pc_address_error">IP 주소 또는 PC 이름을 입력하세요. 포트를 덧붙일 수도 있습니다(예: 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">연결 중…</string>

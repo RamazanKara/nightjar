@@ -1437,7 +1437,11 @@ impl App {
         self.dispatch_stream_event(event);
         Self::stream_wake_after_dispatch(
             kind,
-            self.pads.guide_waiting(),
+            self.pads.guide_waiting()
+                || self
+                    .split
+                    .as_ref()
+                    .is_some_and(|s| s.other_controllers().guide_waiting()),
             self.running,
             self.screenshot_requested,
             self.streaming

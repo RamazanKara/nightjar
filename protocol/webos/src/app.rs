@@ -297,6 +297,16 @@ pub enum Event {
         controller: u16,
         rgb: [u8; 3],
     },
+    /// Adaptive trigger effect for a DualSense controller.
+    AdaptiveTriggers {
+        session_id: u64,
+        controller: u16,
+        event_flags: u8,
+        type_left: u8,
+        type_right: u8,
+        left: [u8; 10],
+        right: [u8; 10],
+    },
     ConnectionPoor {
         session_id: u64,
         poor: bool,
@@ -400,6 +410,7 @@ impl Event {
             | Event::Rumble { session_id, .. }
             | Event::TriggerRumble { session_id, .. }
             | Event::Led { session_id, .. }
+            | Event::AdaptiveTriggers { session_id, .. }
             | Event::Motion { session_id, .. }
             | Event::ConnectionPoor { session_id, .. }
             | Event::Bitrate { session_id, .. }

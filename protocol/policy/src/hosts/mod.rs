@@ -42,7 +42,7 @@ pub use poll::{
     SERVERINFO_POLL_PERIOD_MS, Whereabouts, accept_applist_response, filter_probe_plan_for_vpn,
     has_non_wan_candidate, is_internet_play_read_due, is_internet_play_read_due_with_pending,
     is_wan_candidate, next_applist_interval_ms, path_plan, port_matches_active_address, probe_plan,
-    probe_plan_with_extras, should_clear_cert_on_unpair,
+    probe_plan_with_extras, probe_plan_with_host_vpn, should_clear_cert_on_unpair,
 };
 pub use power::{
     PC_POWER_REFUSAL_POLL_MS, PC_POWER_REFUSAL_READS, PcPowerStepAction, PowerFailureKind,

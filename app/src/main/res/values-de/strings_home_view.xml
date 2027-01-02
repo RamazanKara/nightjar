@@ -21,6 +21,12 @@
         <item quantity="one">Vor %d Tag gespielt</item>
         <item quantity="other">Vor %d Tagen gespielt</item>
     </plurals>
+    <string name="console_day_today">Heute</string>
+    <string name="console_day_yesterday">Gestern</string>
+    <plurals name="console_day_days_ago">
+        <item quantity="one">Vor %d Tag</item>
+        <item quantity="other">Vor %d Tagen</item>
+    </plurals>
     <string name="home_view_group_collection">Sammlung</string>
     <string name="console_row_no_collection">Keine Sammlung</string>
     <string name="console_filter_hidden">Ausgeblendet</string>

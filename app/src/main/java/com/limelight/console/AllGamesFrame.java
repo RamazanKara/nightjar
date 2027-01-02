@@ -158,7 +158,7 @@ final class AllGamesFrame {
         int columns = PluginLibrary.columns(list.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
         env.nameLines = PluginLibrary.nameLines(list.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
         env.cardWidthPx = width / columns;
-        env.coverHeightPx = ShelfAdapter.coverHeight(list.getContext(), television, env.cardWidthPx);
+        env.coverHeightPx = ShelfAdapter.coverHeight(list.getContext(), television, env.cardWidthPx, env.gridCovers);
         grid.setSpanCount(columns);
         ShelfAdapter.keepRows(list, ShelfAdapter.COVER_GAME, columns);
         adapter.notifyDataSetChanged();

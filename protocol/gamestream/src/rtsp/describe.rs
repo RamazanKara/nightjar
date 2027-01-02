@@ -76,6 +76,9 @@ pub struct DescribeInfo {
     /// `a=x-rl-audio.pcmFormats:<maxHz>,<maxBits>`: highest legacy-safe Hi-Res PCM format offered
     /// (and loss-gated audio redundancy support).
     pub hires_pcm: Option<audio_ext::PcmFormat>,
+    /// `a=x-rl-audio.pcmVersion:<n>`: Hi-Res PCM wire version (`2` = 1152 B and rates > 48 kHz;
+    /// absent/`1` = legacy 1200 B).
+    pub hires_pcm_version: u8,
     /// `a=x-rl-audio.pcmRates:<hz,...>`: exact allowed sample-rate bitmask (`audio_ext::pcm_rates_mask`),
     /// `0` when absent (older hosts).
     pub hires_pcm_rates: u8,
@@ -289,6 +292,12 @@ impl DescribeInfo {
                 .is_some_and(wifi_keepawake::parse_describe),
             hires_pcm: attribute(sdp, audio_ext::HIRES_PCM_DESCRIBE_ATTRIBUTE)
                 .and_then(audio_ext::PcmFormat::parse),
+            hires_pcm_version: attribute(sdp, audio_ext::HIRES_PCM_VERSION_DESCRIBE_ATTRIBUTE)
+                .and_then(|v| v.parse::<u8>().ok())
+                .filter(|&v| v >= audio_ext::HIRES_PCM_SERVERINFO_VERSION)
+                .map_or(audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1, |v| {
+                    v.min(audio_ext::HIRES_PCM_SERVERINFO_VERSION)
+                }),
             hires_pcm_rates: attribute(sdp, audio_ext::HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE)
                 .map(audio_ext::parse_pcm_rates)
                 .unwrap_or(0),

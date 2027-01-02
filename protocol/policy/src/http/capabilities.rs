@@ -423,6 +423,14 @@ impl HostCapabilities {
         self.evidence.as_ref().map_or(0, |e| e.max_video_packet)
     }
 
+    /// `AudioHiResPcmVersion`: highest Hi-Res PCM wire version (`1` = 1200 B, `2` = 1152 B and
+    /// rates above 48 kHz), or `-1` when absent.
+    pub fn audio_hires_pcm_version(&self) -> i32 {
+        self.evidence
+            .as_ref()
+            .map_or(-1, |e| e.audio_hires_pcm_version)
+    }
+
     /// `AudioHiResPcmMaxRate`: highest native Hi-Res PCM sample rate (> 48 kHz) offered in
     /// `/serverinfo`, or `0` when absent (Windows, macOS, old hosts, or 48 kHz-only Linux).
     pub fn audio_hires_max_rate(&self) -> u32 {

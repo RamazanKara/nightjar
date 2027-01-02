@@ -1536,3 +1536,89 @@ fn polls_count_one_missed_day_and_an_answer_takes_them_all_back() {
     mgr.stop_polling();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn host_vpn_addresses_update_and_clear_without_dropping_typed_addresses() {
+    use super::manager::HostSnapshot;
+    use super::manager_ops::apply_server_info;
+    use crate::http::HostStatus;
+    use nightjar_policy::hosts::{CandidateSlot, EndpointSlot, HostReachState, ProbeCandidate};
+
+    let mut entry = HostEntry::default();
+    entry.shared.unique_id = "pc-vpn".into();
+    entry.local_endpoint = EndpointSlot::new("192.168.1.20", 47989);
+    entry.manual_endpoint = EndpointSlot::new("100.64.9.9", 47989);
+    entry.shared.other_addresses = vec!["10.0.0.5".into()];
+    entry.sync_shared_from_slots();
+
+    let mut snap = HostSnapshot {
+        entry,
+        state: HostReachState::Online,
+        active_endpoint: None,
+        paired: true,
+        another_certificate: false,
+        running_game_id: 0,
+        running_game_uuid: None,
+        external_port: 47989,
+        unreachable: None,
+        capabilities_json: None,
+        alias: None,
+        pinned_endpoint: None,
+        internet_path: None,
+        needs_vpn_stun: false,
+        server_info: None,
+    };
+    let candidate = ProbeCandidate {
+        slot: CandidateSlot::Local,
+        address: "192.168.1.20".into(),
+        port: 47989,
+        https_port: 47984,
+    };
+
+    let base_xml = |extra: &str| {
+        format!(
+            "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>pc-vpn</uniqueid>\
+             <state>SUNSHINE_SERVER_FREE</state><PairStatus>1</PairStatus>{extra}</root>"
+        )
+    };
+
+    // 1. Paired host reports a Tailscale IP -> stored in host_vpn_addresses.
+    let info_with_vpn =
+        HostStatus::parse(&base_xml("<VpnAddresses>100.64.0.10</VpnAddresses>"), 47989).unwrap();
+    apply_server_info(&mut snap, &info_with_vpn, 47989, &candidate, false);
+    assert_eq!(snap.entry.shared.host_vpn_addresses, vec!["100.64.0.10"]);
+    assert_eq!(
+        snap.entry
+            .manual_endpoint
+            .as_ref()
+            .map(|e| e.address.as_str()),
+        Some("100.64.9.9")
+    );
+    assert_eq!(
+        snap.entry.shared.other_addresses,
+        vec!["10.0.0.5", "100.64.9.9"]
+    );
+
+    // 2. Older host (no <VpnAddresses> tag) -> keeps working without clobbering.
+    let older_info = HostStatus::parse(&base_xml(""), 47989).unwrap();
+    apply_server_info(&mut snap, &older_info, 47989, &candidate, false);
+    assert_eq!(snap.entry.shared.host_vpn_addresses, vec!["100.64.0.10"]);
+
+    // 3. Host reports empty <VpnAddresses></VpnAddresses> -> vanished address goes away,
+    //    typed manual_endpoint and other_addresses stay untouched.
+    let cleared_info =
+        HostStatus::parse(&base_xml("<VpnAddresses></VpnAddresses>"), 47989).unwrap();
+    apply_server_info(&mut snap, &cleared_info, 47989, &candidate, false);
+    assert!(snap.entry.shared.host_vpn_addresses.is_empty());
+    assert_eq!(
+        snap.entry
+            .manual_endpoint
+            .as_ref()
+            .map(|e| e.address.as_str()),
+        Some("100.64.9.9")
+    );
+    assert_eq!(
+        snap.entry.shared.other_addresses,
+        vec!["10.0.0.5", "100.64.9.9"]
+    );
+}

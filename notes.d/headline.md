@@ -1,9 +1,7 @@
-**Showcase gets a grid and a calm start, Android sets itself up faster, and Apple devices are easier to control.**
+**Showcase comes to Android in full, your controller gets its own button combinations, and a DualSense feels right on LG TVs.**
 
-- **Showcase, tidied up.** All games stand in a grid of covers, a press brings Play right onto the cover, and the picture stays calm while a game starts. Thanks to freender. This is in the apps for computers and Apple devices.
-- **A new Android device is ready sooner.** Bring your PCs and settings over from another device on the first screen. One card asks for what a Bluetooth controller needs, and plugging in a DualSense or Switch Pro offers its full features.
-- **Choose where the sound plays:** on this device, on the PC, or both.
-- **Better with the Siri Remote.** On Apple TV the pointer stays steady when you click, moves finely when you move slowly, and the keyboard opens reliably. Thanks to cliwen21.
-- **iPhone and iPad.** Hold a finger still to drag, and leave a stream from the Dynamic Island or the Lock Screen. On iPad you can hold a shortcut button while you draw, and the Pencil's first press lands where you put it.
-- **On a Mac,** the Command key can act as Ctrl or the Windows key, you can pick the microphone's input, and Real VRR stays even. Thanks to Jason.
-- **Touch on Linux and the Steam Deck.** Drag to scroll in Game Mode, and tap to click in games that don't take touch.
+- **Showcase on Android.** All games in a grid, Play right on the cover, and a calm picture while a game starts. Thanks to freender.
+- **Button combinations.** Press two to four buttons together for Guide, Quick Access or another button, so the back paddles of any controller can open Steam's menus. Thanks to ObsoleteSavior.
+- **DualSense on LG TVs.** Adaptive triggers, fine vibration, the light bar and the controller's speaker. Thanks to PeterVive.
+- **Your PC away from home.** Once paired at home, Nightjar finds it over Tailscale, WireGuard or ZeroTier by itself. It needs the new Rubylight on the PC. Thanks to mrtnvgr.
+- **Joining a friend takes one tap** on the link they sent you.

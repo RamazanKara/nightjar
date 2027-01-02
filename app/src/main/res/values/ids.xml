@@ -29,12 +29,15 @@
     <item name="page_count" type="id" />
     <item name="page_name" type="id" />
     <item name="home_stage" type="id" />
+    <item name="hero_favourite" type="id" />
     <item name="hero_profile" type="id" />
     <item name="hero_more" type="id" />
     <item name="console_view" type="id" />
     <!-- A game's page: the stage's quiet actions and the rows under it, which only code creates. -->
     <item name="detail_check" type="id" />
     <item name="detail_more" type="id" />
+    <item name="detail_front_facts" type="id" />
+    <item name="detail_front_more" type="id" />
     <item name="detail_update" type="id" />
     <item name="detail_copy_link" type="id" />
     <item name="detail_create_shortcut" type="id" />

@@ -8,8 +8,14 @@ use std::sync::OnceLock;
 use libloading::Library;
 use nightjar_core::rtsp::OpusConfig;
 
+/// `OPUS_APPLICATION_AUDIO` from `opus_defines.h` (used for DualSense Bluetooth speaker).
+const OPUS_APPLICATION_AUDIO: c_int = 2049;
 /// `OPUS_APPLICATION_RESTRICTED_LOWDELAY` from `opus_defines.h`.
 const OPUS_APPLICATION_RESTRICTED_LOWDELAY: c_int = 2051;
+/// Standard `opus_encoder_ctl` request constants from `opus_defines.h`.
+const OPUS_SET_BITRATE_REQUEST: c_int = 4002;
+const OPUS_SET_VBR_REQUEST: c_int = 4006;
+const OPUS_SET_COMPLEXITY_REQUEST: c_int = 4010;
 
 /// Standard 5.1 surround Opus multistream layout expected by webOS NDL's hardware Opus decoder
 /// (`ss4s/modules/webos/ndl/webos5/ndl_audio.c`): 4 streams, 2 coupled `(FL,FR)` + `(RL,RR)`,
@@ -38,6 +44,11 @@ struct Api {
     >,
     enc_encode: Option<unsafe extern "C" fn(*mut c_void, *const i16, c_int, *mut u8, i32) -> i32>,
     enc_destroy: Option<unsafe extern "C" fn(*mut c_void)>,
+    stereo_enc_create: Option<unsafe extern "C" fn(i32, c_int, c_int, *mut c_int) -> *mut c_void>,
+    stereo_enc_ctl: Option<unsafe extern "C" fn(*mut c_void, c_int, ...) -> c_int>,
+    stereo_enc_encode:
+        Option<unsafe extern "C" fn(*mut c_void, *const i16, c_int, *mut u8, i32) -> i32>,
+    stereo_enc_destroy: Option<unsafe extern "C" fn(*mut c_void)>,
 }
 
 /// Where libopus is looked for. The TV's own comes first, tuned for its chip.
@@ -68,17 +79,48 @@ fn api() -> Result<&'static Api, String> {
                 let create = lib.get(b"opus_multistream_decoder_create\0").map(|f| *f);
                 let decode = lib.get(b"opus_multistream_decode\0").map(|f| *f);
                 let destroy = lib.get(b"opus_multistream_decoder_destroy\0").map(|f| *f);
-                let enc_create = lib.get(b"opus_multistream_encoder_create\0").ok().map(|f| *f);
+                let enc_create = lib
+                    .get(b"opus_multistream_encoder_create\0")
+                    .ok()
+                    .map(|f| *f);
                 let enc_encode = lib.get(b"opus_multistream_encode\0").ok().map(|f| *f);
-                let enc_destroy = lib.get(b"opus_multistream_encoder_destroy\0").ok().map(|f| *f);
+                let enc_destroy = lib
+                    .get(b"opus_multistream_encoder_destroy\0")
+                    .ok()
+                    .map(|f| *f);
+                let stereo_enc_create = lib.get(b"opus_encoder_create\0").ok().map(|f| *f);
+                let stereo_enc_ctl = lib.get(b"opus_encoder_ctl\0").ok().map(|f| *f);
+                let stereo_enc_encode = lib.get(b"opus_encode\0").ok().map(|f| *f);
+                let stereo_enc_destroy = lib.get(b"opus_encoder_destroy\0").ok().map(|f| *f);
                 match (create, decode, destroy) {
-                    (Ok(create), Ok(decode), Ok(destroy)) => {
-                        Some((create, decode, destroy, enc_create, enc_encode, enc_destroy))
-                    }
+                    (Ok(create), Ok(decode), Ok(destroy)) => Some((
+                        create,
+                        decode,
+                        destroy,
+                        enc_create,
+                        enc_encode,
+                        enc_destroy,
+                        stereo_enc_create,
+                        stereo_enc_ctl,
+                        stereo_enc_encode,
+                        stereo_enc_destroy,
+                    )),
                     _ => None,
                 }
             };
-            if let Some((create, decode, destroy, enc_create, enc_encode, enc_destroy)) = bound {
+            if let Some((
+                create,
+                decode,
+                destroy,
+                enc_create,
+                enc_encode,
+                enc_destroy,
+                stereo_enc_create,
+                stereo_enc_ctl,
+                stereo_enc_encode,
+                stereo_enc_destroy,
+            )) = bound
+            {
                 crate::log::line(&format!("audio: libopus from {}", candidate.display()));
                 return Ok(Api {
                     _lib: lib,
@@ -88,6 +130,10 @@ fn api() -> Result<&'static Api, String> {
                     enc_create,
                     enc_encode,
                     enc_destroy,
+                    stereo_enc_create,
+                    stereo_enc_ctl,
+                    stereo_enc_encode,
+                    stereo_enc_destroy,
                 });
             }
         }
@@ -109,7 +155,10 @@ pub struct Decoder {
 unsafe impl Send for Decoder {}
 
 fn validate_decoder_config(config: &OpusConfig) -> Result<(), String> {
-    if !matches!(config.sample_rate, 8_000 | 12_000 | 16_000 | 24_000 | 48_000) {
+    if !matches!(
+        config.sample_rate,
+        8_000 | 12_000 | 16_000 | 24_000 | 48_000
+    ) {
         return Err(format!(
             "opus decoder requires a valid Opus sample rate (got {} Hz)",
             config.sample_rate
@@ -140,7 +189,9 @@ impl Decoder {
                 .checked_mul(usize::from(config.channel_count))
                 .is_none()
         {
-            return Err(format!("opus decoder got invalid samples_per_frame ({samples_per_frame})"));
+            return Err(format!(
+                "opus decoder got invalid samples_per_frame ({samples_per_frame})"
+            ));
         }
         let api = api()?;
         let mut error = 0;
@@ -234,9 +285,12 @@ impl Repacker {
             ));
         }
         let api = api()?;
-        let (Some(enc_create), Some(_), Some(_)) = (api.enc_create, api.enc_encode, api.enc_destroy)
+        let (Some(enc_create), Some(_), Some(_)) =
+            (api.enc_create, api.enc_encode, api.enc_destroy)
         else {
-            return Err("libopus lacks multistream encoder symbols for 5.1 layout repacking".into());
+            return Err(
+                "libopus lacks multistream encoder symbols for 5.1 layout repacking".into(),
+            );
         };
         let decoder = Decoder::new(config, samples_per_frame)?;
         let mut error = 0;
@@ -299,6 +353,71 @@ impl Drop for Repacker {
     }
 }
 
+/// Stereo Opus encoder for DualSense Bluetooth speaker packets: 48 kHz stereo, 160 kbps CBR,
+/// VBR off, complexity 0 (480 stereo frames -> 200-byte packet).
+pub struct StereoEncoder {
+    api: &'static Api,
+    state: *mut c_void,
+}
+
+// SAFETY: an Opus encoder is plain memory owned by one Bluetooth controller worker at a time.
+unsafe impl Send for StereoEncoder {}
+
+impl StereoEncoder {
+    pub fn new_dualsense() -> Result<Self, String> {
+        let api = api()?;
+        let (Some(create), Some(ctl), Some(_), Some(destroy)) = (
+            api.stereo_enc_create,
+            api.stereo_enc_ctl,
+            api.stereo_enc_encode,
+            api.stereo_enc_destroy,
+        ) else {
+            return Err("libopus lacks stereo encoder symbols".into());
+        };
+        let mut error = 0;
+        // SAFETY: valid 48 kHz stereo Opus parameters; error code checked below.
+        let state = unsafe { create(48_000, 2, OPUS_APPLICATION_AUDIO, &mut error) };
+        if state.is_null() || error != 0 {
+            if !state.is_null() {
+                // SAFETY: allocated by `opus_encoder_create`.
+                unsafe { destroy(state) };
+            }
+            return Err(format!("opus stereo encoder create failed ({error})"));
+        }
+        let encoder = Self { api, state };
+        for (req, value) in [
+            (OPUS_SET_BITRATE_REQUEST, 160_000 as c_int),
+            (OPUS_SET_VBR_REQUEST, 0 as c_int),
+            (OPUS_SET_COMPLEXITY_REQUEST, 0 as c_int),
+        ] {
+            // SAFETY: live encoder; each request takes one `c_int`.
+            let rc = unsafe { ctl(encoder.state, req, value) };
+            if rc != 0 {
+                return Err(format!("opus_encoder_ctl({req}) failed ({rc})"));
+            }
+        }
+        Ok(encoder)
+    }
+
+    /// Encodes 480 interleaved stereo frames into a fixed 200-byte CBR Opus frame.
+    pub fn encode_480(&mut self, pcm: &[i16; 960]) -> Option<[u8; 200]> {
+        let encode = self.api.stereo_enc_encode?;
+        let mut out = [0u8; 200];
+        // SAFETY: `pcm` has 480 stereo frames (960 i16s), `out` has 200 bytes.
+        let n = unsafe { encode(self.state, pcm.as_ptr(), 480, out.as_mut_ptr(), 200) };
+        (n > 0).then_some(out)
+    }
+}
+
+impl Drop for StereoEncoder {
+    fn drop(&mut self) {
+        if let Some(destroy) = self.api.stereo_enc_destroy {
+            // SAFETY: allocated by `opus_encoder_create`, destroyed once.
+            unsafe { destroy(self.state) };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,7 +443,11 @@ mod tests {
         };
         assert!(is_ndl_51_passthrough(&standard));
 
-        let uncoupled_hq = OpusConfig { streams: 6, coupled_streams: 0, ..standard };
+        let uncoupled_hq = OpusConfig {
+            streams: 6,
+            coupled_streams: 0,
+            ..standard
+        };
         assert!(!is_ndl_51_passthrough(&uncoupled_hq));
 
         let stereo = OpusConfig {
@@ -336,7 +459,10 @@ mod tests {
         };
         assert!(!is_ndl_51_passthrough(&stereo));
 
-        let wrong_rate = OpusConfig { sample_rate: 44_100, ..standard };
+        let wrong_rate = OpusConfig {
+            sample_rate: 44_100,
+            ..standard
+        };
         assert!(!is_ndl_51_passthrough(&wrong_rate));
         assert!(Repacker::new(&stereo, 240).is_err());
         assert!(Repacker::new(&wrong_rate, 240).is_err());
@@ -451,8 +577,42 @@ mod tests {
         };
         assert!(validate_decoder_config(&surround_71).is_ok());
 
-        assert!(validate_decoder_config(&OpusConfig { sample_rate: 44_100, ..stereo }).is_err());
-        assert!(validate_decoder_config(&OpusConfig { channel_count: 0, ..stereo }).is_err());
-        assert!(validate_decoder_config(&OpusConfig { coupled_streams: 2, ..stereo }).is_err());
+        assert!(
+            validate_decoder_config(&OpusConfig {
+                sample_rate: 44_100,
+                ..stereo
+            })
+            .is_err()
+        );
+        assert!(
+            validate_decoder_config(&OpusConfig {
+                channel_count: 0,
+                ..stereo
+            })
+            .is_err()
+        );
+        assert!(
+            validate_decoder_config(&OpusConfig {
+                coupled_streams: 2,
+                ..stereo
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn dualsense_stereo_encoder_produces_200_byte_cbr_packet() {
+        let Ok(mut enc) = StereoEncoder::new_dualsense() else {
+            eprintln!("skipped: no libopus stereo encoder here");
+            return;
+        };
+        let mut pcm = [0i16; 960];
+        for i in 0..480 {
+            let v = (4_000.0 * (std::f64::consts::TAU * 440.0 * i as f64 / 48_000.0).sin()) as i16;
+            pcm[i * 2] = v;
+            pcm[i * 2 + 1] = v;
+        }
+        let packet = enc.encode_480(&pcm).expect("200-byte CBR Opus packet");
+        assert!(packet.iter().any(|&b| b != 0));
     }
 }

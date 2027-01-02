@@ -881,6 +881,7 @@ final class ControllerContextLifecycle {
         boolean oldGuideTapPending = oldContext.guideTapEnd != null;
         oldContext.guideHeldDown = null;
         handler.padShortcuts.move(oldContext, target);
+        handler.padCombos.move(oldContext, target);
 
         target.lowFreqMotor = oldContext.lowFreqMotor;
         target.highFreqMotor = oldContext.highFreqMotor;

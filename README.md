@@ -18,6 +18,10 @@
   <a href="#install"><img src="docs/assets/readme/get-linux.webp" width="135" alt="Get Nightjar for Linux"></a>
   <a href="docs/steam-deck.md"><img src="docs/assets/readme/get-steam-deck.webp" width="135" alt="Get Nightjar for the Steam Deck"></a>
 </p>
+<p align="center">
+  <a href="https://github.com/RamazanKara/nightjar/releases"><img src="https://img.shields.io/github/v/release/RamazanKara/nightjar?include_prereleases&amp;filter=*beta*&amp;label=Newest%20beta&amp;color=c8193f&amp;labelColor=34303d&amp;style=flat" height="26" alt="Newest beta"></a><br>
+  <sub>New features first, for players who like to try things. You only get betas if you choose them.</sub>
+</p>
 
 <p align="center">
   <picture>

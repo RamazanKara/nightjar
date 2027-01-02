@@ -565,6 +565,7 @@ fn every_settings_page_fits(mut f: Frames) {
         Screen::Controllers,
         Screen::Shortcuts,
         Screen::WheelPlaces,
+        Screen::ButtonCombos,
     ] {
         f.l.go(screen);
         f.settle();

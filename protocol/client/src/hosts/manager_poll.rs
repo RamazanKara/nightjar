@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use nightjar_policy::hosts::poll::{filter_probe_plan_for_vpn_with_failures, vpn_wan_re_admitted};
 use nightjar_policy::hosts::{
     CandidateSlot, HostReachState, ProbeCandidate, Whereabouts, has_non_wan_candidate,
-    is_internet_play_read_due_with_pending, path_plan, probe_plan_with_extras,
+    is_internet_play_read_due_with_pending, path_plan, probe_plan_with_host_vpn,
 };
 
 use crate::http::{Error, HostApiError};
@@ -206,9 +206,10 @@ impl HostManager {
         // lets the internet-play fallback below run despite it.
         let wan_re_admitted = vpn_wan_re_admitted(consecutive_poll_failures);
         let mut candidates = filter_probe_plan_for_vpn_with_failures(
-            probe_plan_with_extras(
+            probe_plan_with_host_vpn(
                 &slots,
                 &snap_before.entry.shared.other_addresses,
+                &snap_before.entry.shared.host_vpn_addresses,
                 snap_before.entry.shared.http_port,
                 initial_state == HostReachState::Online,
                 active_port,

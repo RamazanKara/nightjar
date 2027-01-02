@@ -21,7 +21,7 @@ public final class PageScroll extends ScrollView {
     /** What stays in view while the page gets another height, and how far under its head it stood; until the player scrolls. */
     private View held;
     private int heldAt;
-    private boolean fromStart, placing;
+    private boolean fromStart, keepFocus = true, placing;
     private final int reach;
     private IntConsumer listener;
 
@@ -67,13 +67,19 @@ public final class PageScroll extends ScrollView {
      * stood {@code at} pixels under the head. A page that was at its start scrolls no further than it takes to show the row.
      */
     public void hold(View row, int at, boolean fromStart) {
+        hold(row, at, fromStart, true);
+    }
+
+    /** With {@code keepFocus} off, {@code row} counts although something else on the page has the focus. Without a row nothing is held. */
+    public void hold(View row, int at, boolean fromStart, boolean keepFocus) {
         held = row;
         heldAt = at;
         this.fromStart = fromStart;
+        this.keepFocus = keepFocus;
     }
 
     private void showHeld() {
-        View focused = findFocus();
+        View focused = keepFocus ? findFocus() : null;
         if (focused != null && focused != this) scrollBy(0, computeScrollDeltaToGetChildRectOnScreen(in(focused)));
         else if (!fromStart) scrollTo(0, Math.max(0, Math.min(in(held).top - heldAt - over, most())));
         else {
@@ -118,14 +124,36 @@ public final class PageScroll extends ScrollView {
         return getChildCount() == 0 ? 0 : Math.max(0, getChildAt(0).getHeight() - (getHeight() - getPaddingTop() - getPaddingBottom()));
     }
 
+    /**
+     * After a layout Android gives the focus back by itself, to the stage's button, and scrolls up to it. That is not the player's move:
+     * what is held stays in sight.
+     */
+    @Override
+    @androidx.annotation.RequiresApi(26)
+    public boolean restoreDefaultFocus() {
+        if (held == null) return super.restoreDefaultFocus();
+        boolean before = placing;
+        placing = true;
+        setSmoothScrollingEnabled(false);
+        boolean found = super.restoreDefaultFocus();
+        showHeld();
+        setSmoothScrollingEnabled(!Motion.reduced(getContext()));
+        placing = before;
+        return found;
+    }
+
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         placing = held != null && held.getRootView() == getRootView();
+        if (placing) setSmoothScrollingEnabled(false);
         super.onLayout(changed, l, t, r, b);
-        if (placing) showHeld();
+        if (placing) {
+            showHeld();
+            setSmoothScrollingEnabled(!Motion.reduced(getContext()));
+        }
         placing = false;
         // It had the focus while nothing in sight could be pressed. What has come into sight since takes it over.
-        if (isFocused()) requestFocus(FOCUS_DOWN);
+        if (isFocused() && (held == null || keepFocus)) requestFocus(FOCUS_DOWN);
         // Android makes a scroll focusable whatever its layout says: around words that all show, a stop with a grey box (nightjar#448).
         setFocusable(most() > 0);
     }

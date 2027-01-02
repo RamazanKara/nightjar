@@ -173,6 +173,7 @@ fn the_apps_read_every_negotiated_value_without_rtsp() {
     outcome.microphone = MicrophoneState::Unavailable;
     outcome.audio_codec = 4;
     outcome.audio_pcm_format = Some(rubylight_protocol::audio_ext::PcmFormat::MAX);
+    outcome.audio_pcm_version = rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION;
     outcome.host_packed444_modes = 9;
     outcome.wifi_keepawake_ms = 7;
     let flags = |o: &NegotiatedStream| {
@@ -213,6 +214,7 @@ fn the_apps_read_every_negotiated_value_without_rtsp() {
     assert_eq!(stream.microphone, MicrophoneState::Unavailable);
     assert_eq!(stream.audio_codec, 4);
     assert_eq!(stream.audio_pcm_format, outcome.audio_pcm_format);
+    assert_eq!(stream.audio_pcm_version, outcome.audio_pcm_version);
     assert_eq!(stream.host_packed444_modes, 9);
     assert_eq!(stream.wifi_keepawake_ms, 7);
 }

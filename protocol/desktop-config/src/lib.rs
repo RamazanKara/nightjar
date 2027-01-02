@@ -9,6 +9,7 @@ pub mod assist;
 pub mod clips;
 pub mod config;
 pub mod controller_layers;
+pub mod dualsense_reports;
 pub mod failure_text;
 pub mod gamepad_types;
 pub mod host_error;

@@ -783,9 +783,14 @@ impl Gamepads {
         for ev in &drained.events {
             if let Sc26QueuedEvent::Input { index, decoded, .. } = ev
                 && let Some(c) = self.sc26.find_by_index_mut(*index)
-                && let Some(gate) = &mut c.chord.shortcut_gate
             {
-                gate.off(moonlight_buttons_to_sdl_mask(decoded.buttons));
+                let sdl = moonlight_buttons_to_sdl_mask(decoded.buttons);
+                if let Some(gate) = &mut c.chord.combo_gate {
+                    gate.off(nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(sdl));
+                }
+                if let Some(gate) = &mut c.chord.shortcut_gate {
+                    gate.off(sdl);
+                }
             }
         }
     }
@@ -825,7 +830,15 @@ impl Gamepads {
             };
             let sdl_buttons = moonlight_buttons_to_sdl_mask(decoded.buttons);
             super::pad::watch(&mut c.chord.shortcut_gate, rules, c.chord.prev_live_buttons);
-            let changed = sdl_buttons ^ c.chord.prev_live_buttons;
+            if !self.button_combos.is_empty() && c.chord.combo_gate.is_none() {
+                c.chord.combo_gate = Some(nightjar_policy::controller::pad_combo::Gate::holding(
+                    nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                        c.chord.prev_live_buttons,
+                    ),
+                ));
+            }
+            let prev_live_sdl = c.chord.prev_live_buttons;
+            let changed = sdl_buttons ^ prev_live_sdl;
             c.chord.prev_live_buttons = sdl_buttons;
             let triggers = (decoded.left_trigger, decoded.right_trigger);
             let old_triggers = std::mem::replace(&mut c.chord.prev_triggers, triggers);
@@ -982,25 +995,103 @@ impl Gamepads {
                     };
                     decoded.buttons |= tapped;
                 }
-                if let Some(gate) = &mut c.chord.shortcut_gate {
-                    let ms = super::pad::gate_ms(now);
-                    let pulled = trigger_pulled(old_triggers.0, triggers.0)
-                        || trigger_pulled(old_triggers.1, triggers.1);
-                    let passed = (rules.here && pulled && gate.pass_on(ms))
-                        .then(|| gate.visible(sdl_buttons & !changed));
+                // Step button combinations on the post-escape-shortcut Moonlight button mask (after
+                // `back_opens_menu` and held `Guide` stripping) so stripped buttons never leak via tap.
+                let post_escape_ml = decoded.buttons & !*radial_tap;
+                let post_escape_sdl = moonlight_buttons_to_sdl_mask(post_escape_ml);
+                let mut combo_sdl = post_escape_sdl;
+                let mut combo_injected = 0u32;
+                let ms = nightjar_policy::controller::pad_combo::gate_ms(now);
+                let pulled = trigger_pulled(old_triggers.0, triggers.0)
+                    || trigger_pulled(old_triggers.1, triggers.1);
+                if let Some(gate) = &mut c.chord.combo_gate {
+                    let mut prev_ml =
+                        nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                            prev_live_sdl,
+                        );
+                    #[cfg(target_os = "linux")]
+                    if self.local_steam_buttons {
+                        prev_ml &= !(button::SPECIAL | button::MISC);
+                    }
+                    if self.back_opens_menu {
+                        prev_ml &= !button::BACK;
+                    }
+                    let passed = (rules.here && pulled && gate.pass_on(&self.button_combos, ms))
+                        .then(|| gate.output(prev_ml));
                     let step = if rules.here {
-                        gate.step(sdl_buttons, rules.assigned, ms)
+                        gate.step(post_escape_ml, &self.button_combos, ms)
                     } else {
-                        gate.off(sdl_buttons);
+                        gate.off(post_escape_ml);
                         Default::default()
                     };
-                    let visible = gate.visible(sdl_buttons);
-                    if let Some(before) = passed.or(step.before) {
+                    let current = gate.output(post_escape_ml);
+                    // Emit both `passed` and `step.before` in order when both occurred in one report,
+                    // routing each leading report through `shortcut_gate` too so Select never leaks.
+                    for before in [passed, step.before].into_iter().flatten() {
+                        let before_sdl =
+                            nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
+                                before.physical,
+                            );
+                        let sc_leads = if let Some(sc_gate) = &mut c.chord.shortcut_gate {
+                            let sc_step = if rules.here {
+                                sc_gate.step(before_sdl, rules.assigned, ms)
+                            } else {
+                                sc_gate.off(before_sdl);
+                                Default::default()
+                            };
+                            if let Some(combo) = sc_step.fired {
+                                action = Some(Action::Shortcut(combo));
+                            }
+                            [sc_step.before, Some(sc_gate.visible(before_sdl))]
+                        } else {
+                            [Some(before_sdl), None]
+                        };
+                        for sdl_mask in sc_leads.into_iter().flatten() {
+                            let mut first = *decoded;
+                            (first.left_trigger, first.right_trigger) = old_triggers;
+                            first.buttons =
+                                with_sdl_buttons(first.buttons, post_escape_sdl, sdl_mask);
+                            first.buttons |= *radial_tap;
+                            c.map_input(&mut first);
+                            first.buttons |= before.injected;
+                            leading.push((
+                                place,
+                                Sc26QueuedEvent::Input {
+                                    connect_as: *connect_as,
+                                    index: *index,
+                                    slot: *slot,
+                                    decoded: first,
+                                    radial_tap: 0,
+                                    touches: [None, None],
+                                    send_accel: false,
+                                    send_gyro: false,
+                                },
+                            ));
+                        }
+                    }
+                    combo_sdl = nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
+                        current.physical,
+                    );
+                    combo_injected = current.injected;
+                    decoded.buttons = with_sdl_buttons(decoded.buttons, post_escape_sdl, combo_sdl);
+                }
+                if let Some(gate) = &mut c.chord.shortcut_gate {
+                    let passed = (rules.here && pulled && gate.pass_on(ms))
+                        .then(|| gate.visible(combo_sdl & !changed));
+                    let step = if rules.here {
+                        gate.step(combo_sdl, rules.assigned, ms)
+                    } else {
+                        gate.off(combo_sdl);
+                        Default::default()
+                    };
+                    let visible = gate.visible(combo_sdl);
+                    for before in [passed, step.before].into_iter().flatten() {
                         let mut first = *decoded;
                         (first.left_trigger, first.right_trigger) = old_triggers;
-                        first.buttons = with_sdl_buttons(first.buttons, sdl_buttons, before);
+                        first.buttons = with_sdl_buttons(first.buttons, combo_sdl, before);
                         first.buttons |= *radial_tap;
                         c.map_input(&mut first);
+                        first.buttons |= combo_injected;
                         leading.push((
                             place,
                             Sc26QueuedEvent::Input {
@@ -1015,13 +1106,14 @@ impl Gamepads {
                             },
                         ));
                     }
-                    decoded.buttons = with_sdl_buttons(decoded.buttons, sdl_buttons, visible);
+                    decoded.buttons = with_sdl_buttons(decoded.buttons, combo_sdl, visible);
                     if let Some(combo) = step.fired {
                         action = Some(Action::Shortcut(combo));
                     }
                 }
                 decoded.buttons |= *radial_tap;
                 c.map_input(decoded);
+                decoded.buttons |= combo_injected;
             }
         }
         for (place, first) in leading.into_iter().rev() {
@@ -1503,13 +1595,9 @@ pub(super) fn trigger_effect(
     left: &[u8; 10],
     right: &[u8; 10],
 ) -> [u8; 47] {
-    let mut effect = [0; 47];
-    effect[0] = flags & 0x0C;
-    effect[10] = type_right;
-    effect[11..21].copy_from_slice(right);
-    effect[21] = type_left;
-    effect[22..32].copy_from_slice(left);
-    effect
+    nightjar_desktop_config::dualsense_reports::trigger_effect(
+        flags, type_left, type_right, left, right,
+    )
 }
 
 /// The host's adaptive trigger effect, on a DualSense.
@@ -1585,7 +1673,11 @@ fn sdl_report(pads: &[Pad], identity: bool) -> Report {
 }
 
 pub(super) fn send_state(pad: &Pad, peers: Option<[Report; 2]>, mask: u16, queue: &mut InputQueue) {
-    let deck_extra = pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
+    let deck_extra = if pad.combo_gate.is_some() {
+        0
+    } else {
+        pad.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons())
+    };
     send_state_with_extra(pad, peers, deck_extra, mask, queue);
 }
 
@@ -2658,7 +2750,8 @@ mod tests {
             poll(&mut pads, true, sc26_btn::STEAM, 0);
             pads.release(&mut InputQueue::new(&HostCapabilities::default()));
             for _ in 0..2 {
-                let (buttons, ..) = poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
+                let (buttons, ..) =
+                    poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
                 assert_eq!(buttons, button::A | special, "hold {hold}");
             }
             poll(&mut pads, true, 0, 0);

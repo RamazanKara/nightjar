@@ -10,7 +10,7 @@ use std::sync::Mutex;
 pub(super) type Raw = Arc<Mutex<(u32, [i16; 6])>>;
 
 pub(super) const DESK: Vec2 = vec2(1280.0, 1800.0);
-pub(super) const PHONE: Vec2 = vec2(412.0, 2600.0);
+pub(super) const PHONE: Vec2 = vec2(412.0, 2700.0);
 pub(super) const TV: Vec2 = vec2(1920.0, 1080.0);
 
 /// The main settings with one controller, open on `section`, read out for a screen reader.

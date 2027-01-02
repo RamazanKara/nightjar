@@ -218,6 +218,7 @@ impl Handshake {
                 fec_gf16: false,
                 wifi_keepawake_ms: 0,
                 audio_pcm_format: None,
+                audio_pcm_version: 0,
                 audio_redundancy: false,
                 cipher_choice: 0,
                 audio_aead: false,
@@ -442,6 +443,7 @@ impl Handshake {
             fec_gf16_offered: describe.fec_gf16,
             wifi_keepawake_offered: describe.wifi_keepawake,
             hires_pcm_offered: describe.hires_pcm,
+            hires_pcm_version_offered: describe.hires_pcm_version,
             hires_pcm_rates_offered: describe.hires_pcm_rates,
             cipher_mask_offered: describe.cipher_mask,
         });
@@ -460,6 +462,7 @@ impl Handshake {
         self.out.fec_gf16 = sdp.fec_gf16;
         self.out.wifi_keepawake_ms = sdp.wifi_keepawake_ms;
         self.out.audio_pcm_format = sdp.audio_pcm_format;
+        self.out.audio_pcm_version = sdp.audio_pcm_version;
         self.out.audio_redundancy = sdp.audio_redundancy;
         self.out.cipher_choice = sdp.cipher_choice;
         self.out.audio_aead = sdp.audio_aead;

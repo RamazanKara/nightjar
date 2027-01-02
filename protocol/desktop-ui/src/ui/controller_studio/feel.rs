@@ -417,6 +417,14 @@ pub(in crate::ui) fn vibration(
     let response = button_in(ui, button_at, id.with("test"), face.said(&said), on);
     let clicked = response.clicked();
     links.push(("controller-vibration-test", response));
+    if let Some(route) = shown.feedback_route.as_deref() {
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
+        ui.label(
+            egui::RichText::new(route)
+                .font(regular(text::LABEL))
+                .color(*ON_SURFACE_VARIANT),
+        );
+    }
     if !clicked {
         return None;
     }

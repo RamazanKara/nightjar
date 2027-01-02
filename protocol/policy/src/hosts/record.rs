@@ -93,6 +93,11 @@ pub struct SharedHostFields {
     pub http_port: u16,
     pub https_port: u16,
     pub other_addresses: Vec<String>,
+    /// System VPN addresses reported by a paired host in `/serverinfo` (e.g. Tailscale,
+    /// WireGuard, ZeroTier). Kept separate from typed/manual addresses and `other_addresses`
+    /// so vanished host VPN addresses disappear without ever dropping user-entered ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub host_vpn_addresses: Vec<String>,
     pub other_http_ports: Vec<u16>,
     pub pinned_address: Option<String>,
     pub remote_address: Option<String>,

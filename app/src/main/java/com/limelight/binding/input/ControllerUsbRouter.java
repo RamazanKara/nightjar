@@ -463,31 +463,107 @@ final class ControllerUsbRouter {
                 rightStickY, leftTrigger, rightTrigger)) {
             handler.gestures.onControllerInput();
         }
-        if (!handler.padShortcuts.watches(context)) {
+        boolean watchCombos = handler.padCombos.watches(context);
+        boolean watchShortcuts = handler.padShortcuts.watches(context);
+        if (!watchCombos && !watchShortcuts) {
             sendControllerState(context, controllerId, buttonFlags, leftStickX, leftStickY, rightStickX, rightStickY,
                     leftTrigger, rightTrigger);
             return;
         }
         synchronized (context.usbSendLock) {
             int buttons = chordButtonMask(context, buttonFlags);
-            int count = handler.padShortcuts.report(context, buttons, buttonFlags & ~buttons,
-                    triggerByte(context, leftTrigger), triggerByte(context, rightTrigger), context.shortcutReports);
+            int touches = buttonFlags & ~buttons;
+            int ltByte = triggerByte(context, leftTrigger);
+            int rtByte = triggerByte(context, rightTrigger);
+            // Nightjar's own Control Center and Quit shortcuts inspect raw physical buttons first
+            // and always win over user button combinations, releasing any held combo target.
+            if (watchCombos) {
+                boolean tapping = handler.padShortcuts.tapping(context);
+                int menuMask = handler.effectiveMenuComboMask();
+                int quitMask = handler.effectiveQuitComboMask();
+                boolean menuArmed = !tapping && buttons != 0
+                        && ControllerHandler.shouldArmMenuComboWith(buttons, menuMask);
+                boolean quitArmed = !tapping && quitMask != 0 && buttons == quitMask;
+                if (menuArmed || quitArmed || context.menuComboPending || context.quitComboPending) {
+                    if (buttons == 0) {
+                        handler.padCombos.release(context);
+                    } else {
+                        handler.padCombos.releaseInPlace(context);
+                    }
+                    handler.padShortcuts.release(context);
+                    sendControllerState(context, controllerId, buttonFlags, leftStickX, leftStickY,
+                            rightStickX, rightStickY, leftTrigger, rightTrigger);
+                    return;
+                }
+            }
             float oldLeft, oldRight;
             synchronized (context) {
                 oldLeft = context.lastRawLeftTrigger;
                 oldRight = context.lastRawRightTrigger;
             }
-            for (int i = 0; i < count; i++) {
-                boolean last = i == count - 1;
-                sendControllerState(context, controllerId, context.shortcutReports[i], leftStickX, leftStickY,
-                        rightStickX, rightStickY, last ? leftTrigger : oldLeft, last ? rightTrigger : oldRight);
+            int comboCount = 1;
+            if (watchCombos) {
+                comboCount = handler.padCombos.report(context, buttons, touches, ltByte, rtByte,
+                        context.comboPhysicalReports, context.comboInjectedReports);
+            } else {
+                context.comboPhysicalReports[0] = buttonFlags;
+                context.comboInjectedReports[0] = 0;
             }
+            for (int c = 0; c < comboCount; c++) {
+                boolean lastCombo = c == comboCount - 1;
+                int comboButtons = context.comboPhysicalReports[c];
+                context.comboButtons = context.comboInjectedReports[c];
+                sendWithShortcuts(context, controllerId, comboButtons, leftStickX, leftStickY,
+                        rightStickX, rightStickY, lastCombo ? leftTrigger : oldLeft,
+                        lastCombo ? rightTrigger : oldRight, oldLeft, oldRight, watchShortcuts);
+            }
+        }
+    }
+
+    private void sendWithShortcuts(ControllerHandler.UsbDeviceContext context, int controllerId,
+                                   int buttons, float lsX, float lsY, float rsX, float rsY,
+                                   float lt, float rt, float oldLt, float oldRt, boolean watchShortcuts) {
+        if (!watchShortcuts) {
+            sendControllerState(context, controllerId, buttons, lsX, lsY, rsX, rsY, lt, rt);
+            return;
+        }
+        int cButtons = chordButtonMask(context, buttons);
+        int count = handler.padShortcuts.report(context, cButtons, buttons & ~cButtons,
+                triggerByte(context, lt), triggerByte(context, rt), context.shortcutReports);
+        for (int i = 0; i < count; i++) {
+            boolean last = i == count - 1;
+            sendControllerState(context, controllerId, context.shortcutReports[i], lsX, lsY,
+                    rsX, rsY, last ? lt : oldLt, last ? rt : oldRt);
         }
     }
 
     /** A raw trigger as the PC gets it, 0 to 255. */
     private static int triggerByte(ControllerHandler.UsbDeviceContext context, float raw) {
         return (int) (Math.min(ControllerHandler.applyTriggerDeadzone(raw, context.triggerDeadzone), 1f) * 255f);
+    }
+
+    /** A pending button combination or tap is due: resend the last USB report with updated state. */
+    void resendWithCombos(ControllerHandler.UsbDeviceContext context) {
+        int controllerId = context.device.getControllerId();
+        synchronized (context.usbSendLock) {
+            ControllerPadCombos.Gate gate = context.comboGate;
+            if (handler.stopped || gate == null
+                    || handler.usbDeviceContexts.getInt(controllerId) != context) {
+                return;
+            }
+            float lsX, lsY, rsX, rsY, lt, rt;
+            synchronized (context) {
+                lsX = context.lastRawLeftStickX;
+                lsY = context.lastRawLeftStickY;
+                rsX = context.lastRawRightStickX;
+                rsY = context.lastRawRightStickY;
+                lt = context.lastRawLeftTrigger;
+                rt = context.lastRawRightTrigger;
+            }
+            int phys = handler.padCombos.tickReport(context, gate);
+            sendWithShortcuts(context, controllerId, phys, lsX, lsY, rsX, rsY, lt, rt, lt, rt,
+                    handler.padShortcuts.watches(context));
+        }
     }
 
     /** A Select a combo held back is due, or its tap ends: the last report again, with the buttons the PC may see now. */

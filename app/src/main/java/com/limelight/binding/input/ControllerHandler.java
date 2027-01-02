@@ -234,6 +234,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     final ControllerButtonRouter buttons = new ControllerButtonRouter(this);
     final ControllerUsbRouter usb = new ControllerUsbRouter(this);
     final ControllerPadShortcuts padShortcuts = new ControllerPadShortcuts(this);
+    final ControllerPadCombos padCombos = new ControllerPadCombos(this);
     final ControllerPlayers players = new ControllerPlayers(this);
     final JoyConControllerSupport joyCon = new JoyConControllerSupport(inputDeviceContexts::getInt);
 
@@ -253,6 +254,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         this.forcedControllerType = EmulatedControllerPolicy.forcedControllerType(prefConfig.emulatedController);
         this.cachedMenuCombo = prefConfig.gamepadMenuCombo;
         this.cachedMenuQuitCombo = prefConfig.gamepadQuitCombo;
+        this.padCombos.reload();
         this.cachedMenuComboMask = NightjarInputJni.menuComboMask(prefConfig.gamepadMenuCombo, prefConfig.gamepadQuitCombo);
         this.cachedMenuComboValid = true;
         this.cachedQuitCombo = prefConfig.gamepadQuitCombo;
@@ -444,7 +446,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     public void setInputEnabled(boolean enabled) {
-        if (enabled) padShortcuts.reload();
+        if (enabled) {
+            padShortcuts.reload();
+            padCombos.reload();
+        }
         inputEnabled = enabled;
         if (!enabled) {
             RadialWheelHost wheel = radialWheelHost;
@@ -1298,6 +1303,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         volatile ControllerPadShortcuts.Gate shortcutGate;
         /** A Select the gate held back is running through the button handling now. */
         boolean shortcutReplaying;
+        /** Set once user button combinations exist and this controller is used; see {@link ControllerPadCombos}. */
+        volatile ControllerPadCombos.Gate comboGate;
+        /** Wire button flags produced by {@link ControllerPadCombos} (mapped physical combo members + injected targets). */
+        volatile int comboButtons;
+        /** Mapped button flags temporarily withheld by {@link ControllerPadShortcuts} when running after {@link ControllerPadCombos}. */
+        volatile int shortcutHidden;
+        /** Raw physical key flags held on this controller (Moonlight bits, including paddles and diagonals). */
+        int physicalKeys;
+        /** Raw physical hat D-pad flags held on this controller (Moonlight bits). */
+        int physicalHat;
         boolean usbStartDown;
         boolean usbStartTapping;
         boolean usbWheelSwallowB;
@@ -1352,6 +1367,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             RadialWheelHost wheel = radialWheelHost;
             if (wheel != null) wheel.onOwnerGone(this);
             padShortcuts.destroy(this);
+            padCombos.destroy(this);
             if (usbStartTapEnd != null) {
                 mainThreadHandler.removeCallbacks(usbStartTapEnd);
                 usbStartTapEnd = null;
@@ -1447,7 +1463,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         boolean arrivalPending, menuComboPending, guideDown;
         long arrivalRetryAt;
         int clickpadSwallowed, lastRawButtons;
-        final int[] usbAxesOut = new int[6], clickpadOut = new int[2], guideHoldOut = new int[5], captureOut = new int[4], steerKeysOut = new int[14], shortcutReports = new int[3];
+        final int[] usbAxesOut = new int[6], clickpadOut = new int[2], guideHoldOut = new int[5], captureOut = new int[4], steerKeysOut = new int[14], shortcutReports = new int[3], comboPhysicalReports = new int[3], comboInjectedReports = new int[3];
         float lastRawLeftStickX, lastRawLeftStickY, lastRawRightStickX, lastRawRightStickY, lastRawLeftTrigger, lastRawRightTrigger;
         SensorManager deviceSensors;
         ControllerMotionBridge.MotionListener gyroListener, accelListener;

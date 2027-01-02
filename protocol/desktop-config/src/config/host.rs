@@ -58,6 +58,10 @@ pub struct HostRecord {
     pub http_port: u16,
     pub https_port: u16,
     pub other_addresses: Vec<String>,
+    /// System VPN addresses reported by a paired host in `/serverinfo` (e.g. Tailscale,
+    /// WireGuard, ZeroTier). Kept separate from typed/manual addresses and `other_addresses`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub host_vpn_addresses: Vec<String>,
     /// Other HTTP ports at its addresses that answered with this PC's unique ID, from a listing
     /// of it there that was merged into this one: a sighting at one of them is this PC.
     pub other_http_ports: Vec<u16>,
@@ -414,6 +418,7 @@ impl HostRecord {
             server_certificate: self.server_certificate.clone(),
             manual: self.manual,
             other_addresses: self.other_addresses.clone(),
+            host_vpn_addresses: self.host_vpn_addresses.clone(),
             other_http_ports: self.other_http_ports.clone(),
             pinned_address: self.pinned_address.clone(),
             remote_address: self.remote_address.clone(),
@@ -442,6 +447,7 @@ impl HostRecord {
         self.server_certificate = shared.server_certificate.clone();
         self.manual = shared.manual;
         self.other_addresses = shared.other_addresses.clone();
+        self.host_vpn_addresses = shared.host_vpn_addresses.clone();
         self.other_http_ports = shared.other_http_ports.clone();
         self.pinned_address = shared.pinned_address.clone();
         self.remote_address = shared.remote_address.clone();

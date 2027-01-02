@@ -293,6 +293,18 @@ pub(in crate::ui) fn value_text_for(
         .to_owned(),
         "radial_wheel_slots" if s.radial_wheel_slots.is_empty() => tr("Default").to_owned(),
         "radial_wheel_slots" => tr("Custom").to_owned(),
+        "controller_button_combos" => {
+            let count = nightjar_policy::controller::pad_combo::PadCombos::parse_lenient(
+                &s.controller_button_combos,
+            )
+            .entries()
+            .len();
+            match count {
+                0 => tr("None").to_owned(),
+                1 => tr("1 combination").to_owned(),
+                n => trf("{} combinations", &[&n]),
+            }
+        }
         "analog_scrolling" => scrolling_name(s.analog_scrolling).to_owned(),
         "guide_hold_ms" => guide_hold_name(s.guide_hold_ms),
         "audio" => audio_name(super::tv::audio_channels(tv, s.audio)).to_owned(),
@@ -582,6 +594,7 @@ pub(in crate::ui) const ANDROID_KEYS: &[(&str, &str)] = &[
     ("control_center_scale", "list_control_center_scale"),
     ("controller_shortcuts_help", "controller_shortcuts_help"),
     ("controller_combos", "controller_shortcut_combos"),
+    ("controller_button_combos", "controller_button_combos"),
     ("guide_hold_ms", "list_guide_menu_hold"),
     ("back_opens_menu", "back_button"),
     ("stream_menu_buttons", "list_stream_menu_button_y"),

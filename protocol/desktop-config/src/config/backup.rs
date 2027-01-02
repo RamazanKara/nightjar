@@ -114,12 +114,14 @@ fn without_assistants(value: &mut Value) -> bool {
     }
 }
 
-/// Neither executable settings nor a device's game profile choices cross the backup boundary.
+/// Neither executable settings nor a device's game profile choices or controller-bound button
+/// combinations cross the backup boundary.
 fn without_local_settings(value: &mut Value) {
     super::migrate::strip_client_commands(value);
     match value {
         Value::Object(fields) => {
             fields.remove("app_profiles");
+            fields.remove("controller_button_combos");
             fields.values_mut().for_each(without_local_settings);
         }
         Value::Array(list) => list.iter_mut().for_each(without_local_settings),
@@ -468,6 +470,7 @@ fn keep_local_settings(dir: &Path, files: &mut Map<String, Value>) {
     for key in ASSISTANT_KEYS
         .into_iter()
         .chain(nightjar_policy::client_commands::KEYS)
+        .chain(["controller_button_combos"])
     {
         match here.get(key) {
             Some(value) => settings.insert(key.to_owned(), value.clone()),
@@ -1085,6 +1088,45 @@ mod tests {
         assert_eq!(kept["client_command_start"], "local");
         assert_eq!(kept["client_command_end"], "here");
         assert_eq!(kept["client_command_wait"], true);
+    }
+
+    #[test]
+    fn a_backup_never_carries_button_combos_in_or_out() {
+        let old = Folder::new("pad-combos-out");
+        let combo = r#"{"version":1,"data":[{"buttons":["paddle1","paddle2"],"target":"guide"}]}"#;
+        old.put(
+            SETTINGS,
+            &serde_json::json!({"fps": 90, "controller_button_combos": combo}).to_string(),
+        );
+        let plain = collect(&old.0, false, "9", 1).unwrap();
+        assert!(!String::from_utf8_lossy(&plain).contains("controller_button_combos"));
+
+        let new = Folder::new("pad-combos-in");
+        let local =
+            r#"{"version":1,"data":[{"buttons":["paddle3","paddle4"],"target":"quick_access"}]}"#;
+        new.put(
+            SETTINGS,
+            &serde_json::json!({"controller_button_combos": local}).to_string(),
+        );
+        let crafted = serde_json::json!({
+            "schemaVersion": 1,
+            "appVersionName": "9",
+            "exportedAtMs": 1,
+            "sections": {
+                "desktopFiles": {
+                    SETTINGS: {"fps": 120, "controller_button_combos": combo}
+                }
+            }
+        })
+        .to_string();
+        Contents::parse(crafted.as_bytes(), |_| true)
+            .unwrap()
+            .stage(&new.0, false)
+            .unwrap();
+        assert!(apply_pending(&new.0).unwrap());
+        let restored = new.json(SETTINGS);
+        assert_eq!(restored["fps"], 120);
+        assert_eq!(restored["controller_button_combos"], local);
     }
 
     #[test]

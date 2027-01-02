@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use nightjar_policy::hosts::{
     CandidateSlot, EndpointSlot, HostReachState, Whereabouts, filter_probe_plan_for_vpn,
     has_non_wan_candidate, is_tunnel_address, is_wan_candidate, path_plan, poll::is_wan_address,
-    probe_plan_with_extras,
+    probe_plan_with_host_vpn,
 };
 
 use crate::http::{HostStatus, certificate_sha256_der};
@@ -157,9 +157,10 @@ impl HostManager {
             candidate.sync_slots_from_shared();
         }
         let slots = candidate.slots();
-        let probes = probe_plan_with_extras(
+        let probes = probe_plan_with_host_vpn(
             &slots,
             &candidate.shared.other_addresses,
+            &candidate.shared.host_vpn_addresses,
             candidate.shared.http_port,
             true,
             None,
@@ -307,6 +308,7 @@ impl HostManager {
                 if win.should_clear_cert {
                     t.snapshot.entry.shared.server_certificate = None;
                     t.snapshot.entry.shared.internet_play = None;
+                    t.snapshot.entry.shared.host_vpn_addresses.clear();
                     t.snapshot.paired = false;
                     taken_tunnel = internet::take(&uuid);
                 } else {
@@ -801,9 +803,10 @@ impl HostManager {
             .flatten();
         let vpn_active = self.inner.vpn_active.load(Ordering::Acquire);
         let mut probes = filter_probe_plan_for_vpn(
-            probe_plan_with_extras(
+            probe_plan_with_host_vpn(
                 &slots,
                 &candidate.shared.other_addresses,
+                &candidate.shared.host_vpn_addresses,
                 candidate.shared.http_port,
                 initial_state == HostReachState::Online,
                 active_port,
@@ -972,6 +975,12 @@ pub(super) fn apply_server_info(
         };
         snap.entry.remote_endpoint = EndpointSlot::new(external_ip, ext_port);
     }
+    if info.paired
+        && info.capabilities.has(crate::http::Feature::VpnAddresses)
+        && let Some(ref vpns) = info.vpn_addresses
+    {
+        snap.entry.shared.host_vpn_addresses = vpns.clone();
+    }
     snap.server_info = Some(info.clone());
     snap.entry.shared.answered();
 }
@@ -1075,6 +1084,7 @@ impl HostManager {
                 let stop_internet = if win.should_clear_cert {
                     t.snapshot.entry.shared.server_certificate = None;
                     t.snapshot.entry.shared.internet_play = None;
+                    t.snapshot.entry.shared.host_vpn_addresses.clear();
                     t.snapshot.paired = false;
                     true
                 } else {

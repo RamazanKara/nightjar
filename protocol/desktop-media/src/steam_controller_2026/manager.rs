@@ -722,6 +722,7 @@ impl Sc26Manager {
         input.buttons = (buttons_override | c.chord.radial_tap.map_or(0, |(bit, _)| bit))
             & !c.suppressed_buttons;
         c.map_input(&mut input);
+        input.buttons |= c.chord.injected_buttons();
         let buttons = sc26_hid::filter_button_flags(
             kind,
             caps,

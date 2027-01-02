@@ -24,7 +24,7 @@
     <string name="first_run_pair">Select Pair. You then enter a PIN on the PC, just this once.</string>
     <string name="first_run_offline">This device isn’t on a network. Connect it to the same router as the PC, by cable or Wi-Fi.</string>
     <string name="first_run_mobile_data">This device is on mobile data only. Connect it to the Wi-Fi of the router your PC uses.</string>
-    <string name="first_run_vpn">A VPN is on and can hide your PC. Pause it until your PC appears.</string>
+    <string name="first_run_vpn">A VPN is on and can hide PCs on your home network. Pause it to find a local PC, or choose Add PC and type a Tailscale or VPN address.</string>
     <string name="first_run_wifi_settings">Wi-Fi settings</string>
     <string name="first_run_vpn_settings">VPN settings</string>
     <string name="first_run_transfer_title">Already use Nightjar on another device?</string>

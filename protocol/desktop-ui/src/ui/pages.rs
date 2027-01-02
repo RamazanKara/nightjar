@@ -244,6 +244,9 @@ impl Launcher {
                             &report.rt,
                         ],
                     ));
+                    if let Some(route) = pads.feedback_routes.get(&pad.id) {
+                        ui.label(route);
+                    }
                 }
                 ui.separator();
             }

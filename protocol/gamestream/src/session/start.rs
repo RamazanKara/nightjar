@@ -503,11 +503,19 @@ pub fn start(
     let pcm_format = (codec == rubylight_protocol::audio_ext::CODEC_PCM)
         .then_some(outcome.audio_pcm_format)
         .flatten();
-    let packet_us = crate::audio::passthrough::packet_us(
+    let pcm_version = if outcome.audio_pcm_version
+        >= rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION
+    {
+        rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION
+    } else {
+        rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1
+    };
+    let packet_us = crate::audio::passthrough::packet_us_for_version(
         codec,
         stream.audio.channel_count,
         u32::from(outcome.audio_packet_duration_ms),
         pcm_format,
+        pcm_version,
     );
     let duration = if pcm_format.is_some() {
         ((packet_us + 500) / 1000).max(1)
@@ -526,7 +534,9 @@ pub fn start(
         _ => outcome.opus.normal,
     };
     let hires_frames = pcm_format
-        .and_then(|fmt| fmt.frames_per_packet(stream.audio.channel_count as u8))
+        .and_then(|fmt| {
+            fmt.frames_per_packet_for_version(stream.audio.channel_count as u8, pcm_version)
+        })
         .map(|n| n as u32);
     let samples_per_frame = hires_frames.unwrap_or(48 * duration);
     let audio_setup = AudioSetup {

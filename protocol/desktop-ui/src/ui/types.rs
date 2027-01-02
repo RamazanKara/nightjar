@@ -520,6 +520,8 @@ pub enum Screen {
     StreamHotkeys,
     /// What sits in each place of the Hold Start wheel.
     WheelPlaces,
+    /// User-defined controller button combinations (`nightjar#471`).
+    ButtonCombos,
     /// Getting started, the keyboard and controller shortcuts, sharing and common problems.
     Help,
     /// Settings → App → About: the version, the licence and the credits (`about`).
@@ -554,6 +556,7 @@ impl Screen {
             | Self::Shortcuts
             | Self::StreamHotkeys
             | Self::WheelPlaces
+            | Self::ButtonCombos
             | Self::Plugins
             | Self::Plugin(_)
             | Self::About
@@ -585,6 +588,7 @@ impl Screen {
             | Self::Shortcuts
             | Self::StreamHotkeys
             | Self::WheelPlaces
+            | Self::ButtonCombos
             | Self::Help
             | Self::Plugins
             | Self::Plugin(_)

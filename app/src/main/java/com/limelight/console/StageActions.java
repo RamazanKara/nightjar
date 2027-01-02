@@ -16,7 +16,7 @@ public final class StageActions extends LinearLayout {
     private int gap;
     private View profileBelow;
     private int circle, icon, between, drop;
-    private boolean separate, below;
+    private boolean separate, below, stripMode;
 
     /** A round Play in the middle. {@code below} puts the others in a row under it, {@code drop} pixels down: its word stands between. */
     void center(int circle, int icon, int between, boolean below, int drop) {
@@ -25,6 +25,68 @@ public final class StageActions extends LinearLayout {
         this.between = between;
         this.below = below;
         this.drop = drop;
+        this.stripMode = false;
+    }
+
+    /** Horizontal low-window strip: quiet buttons first (preserving profile picker width), round Play at the far end. */
+    void strip(int circle, int icon, int between) {
+        this.circle = circle;
+        this.icon = icon;
+        this.between = between;
+        this.below = false;
+        this.drop = 0;
+        this.stripMode = true;
+    }
+
+    /** Total width needed by the strip buttons (quiet buttons + gaps + Play). */
+    int stripWidth() {
+        int total = circle;
+        for (int i = 1; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button.getVisibility() == GONE) continue;
+            total += stripButtonWidth(button) + between;
+        }
+        return total;
+    }
+
+    private int stripButtonWidth(View button) {
+        if (button.getId() == R.id.hero_profile) {
+            button.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), makeExact(icon));
+            return Math.max(icon, button.getMeasuredWidth());
+        }
+        return icon;
+    }
+
+    private void measureStrip(int width) {
+        separate = false;
+        getChildAt(0).measure(makeExact(circle), makeExact(circle));
+        for (int i = 1; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button.getVisibility() == GONE) continue;
+            button.measure(makeExact(stripButtonWidth(button)), makeExact(icon));
+        }
+        setMeasuredDimension(width, Math.max(circle, icon));
+    }
+
+    private void placeStrip(int width) {
+        int height = getMeasuredHeight();
+        int playStart = width - circle;
+        View play = getChildAt(0);
+        put(play, playStart, (height - circle) / 2, width);
+        play.setNextFocusRightId(NO_ID);
+        int cursor = playStart;
+        View rightNeighbor = play;
+        for (int i = getChildCount() - 1; i >= 1; i--) {
+            View button = getChildAt(i);
+            if (button.getVisibility() == GONE) continue;
+            int w = button.getMeasuredWidth();
+            cursor -= between + w;
+            put(button, cursor, (height - icon) / 2, width);
+            button.setNextFocusRightId(rightNeighbor.getId());
+            rightNeighbor.setNextFocusLeftId(button.getId());
+            rightNeighbor = button;
+        }
+        rightNeighbor.setNextFocusLeftId(NO_ID);
     }
 
     private void measureCenter(int width) {
@@ -49,19 +111,35 @@ public final class StageActions extends LinearLayout {
         int before = count / 2;
         int middle = (width - circle) / 2;
         put(getChildAt(0), middle, 0, width);
+        getChildAt(0).setNextFocusLeftId(NO_ID);
+        getChildAt(0).setNextFocusRightId(NO_ID);
         int n = 0;
+        java.util.List<View> rowButtons = separate ? null : new java.util.ArrayList<>(count + 1);
         for (int i = 1; i < getChildCount(); i++) {
             View button = getChildAt(i);
             if (button.getVisibility() == GONE) continue;
+            button.setNextFocusLeftId(NO_ID);
+            button.setNextFocusRightId(NO_ID);
             if (separate) {
                 int row = n / per;
                 int first = (width - Math.min(per, count - row * per) * step + between) / 2;
                 put(button, first + n % per * step, circle + drop + row * step, width);
             } else {
+                if (n == before) rowButtons.add(getChildAt(0));
+                rowButtons.add(button);
                 int x = n < before ? middle - (before - n) * step : middle + circle + between + (n - before) * step;
                 put(button, x, (circle - icon) / 2, width);
             }
             n++;
+        }
+        if (rowButtons != null) {
+            if (n <= before) rowButtons.add(getChildAt(0));
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) java.util.Collections.reverse(rowButtons);
+            for (int i = 0; i < rowButtons.size(); i++) {
+                View cur = rowButtons.get(i);
+                cur.setNextFocusLeftId(i > 0 ? rowButtons.get(i - 1).getId() : NO_ID);
+                cur.setNextFocusRightId(i + 1 < rowButtons.size() ? rowButtons.get(i + 1).getId() : NO_ID);
+            }
         }
     }
 
@@ -93,7 +171,8 @@ public final class StageActions extends LinearLayout {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         if (circle != 0) {
-            measureCenter(MeasureSpec.getSize(widthSpec));
+            if (stripMode) measureStrip(MeasureSpec.getSize(widthSpec));
+            else measureCenter(MeasureSpec.getSize(widthSpec));
             return;
         }
         if (profileBelow != null) {
@@ -131,6 +210,7 @@ public final class StageActions extends LinearLayout {
         } else {
             placeActions(r - l);
         }
+        if (stripMode) return;
         View profile = findViewById(R.id.hero_profile);
         if (profile == null || profile.getVisibility() != VISIBLE) return;
         View play = getChildAt(0), more = findViewById(R.id.hero_more);
@@ -142,7 +222,8 @@ public final class StageActions extends LinearLayout {
 
     private void placeActions(int width) {
         if (circle != 0) {
-            placeCenter(width);
+            if (stripMode) placeStrip(width);
+            else placeCenter(width);
             return;
         }
         if (profileBelow != null) {

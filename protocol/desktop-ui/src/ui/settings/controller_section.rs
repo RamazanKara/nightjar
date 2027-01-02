@@ -603,6 +603,22 @@ fn controller_rows(
                 shortcuts
             },
         );
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["controller_button_combos"],
+            "Button combinations",
+            "Press 2 to 4 controller buttons together to hold Guide, Quick Access or another button on the PC.",
+            |ui, _| {
+                let combos = quiet_button(ui, "Change");
+                if combos.clicked() {
+                    *open_page = Some(Screen::ButtonCombos);
+                }
+                links.push(("button-combos-link", combos.clone()));
+                combos
+            },
+        );
     }
     for (hotkey, label) in [
         (Hotkey::Y, en("Y in the Control Center")),
