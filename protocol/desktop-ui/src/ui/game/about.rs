@@ -179,6 +179,18 @@ fn rating(ui: &mut Ui, score: u8, who: &str, count: Option<String>) {
     }
 }
 
+/// When its PC says the game was last played.
+pub(super) fn last_played(
+    source: &Source<'_>,
+    game: &rubylight_native_api::library::Game,
+) -> Option<u64> {
+    source
+        .last_played
+        .and_then(|m| m.get(&game.install_id).copied())
+        .or(game.last_played)
+        .filter(|_| source.paired)
+}
+
 pub(super) fn personal(
     source: &Source<'_>,
     game: &rubylight_native_api::library::Game,
@@ -191,11 +203,7 @@ pub(super) fn personal(
     if game.store.is_none() && steam.is_some() {
         result.push((tr("Store"), "Steam".to_owned()));
     }
-    if let Some(at) = source
-        .last_played
-        .and_then(|m| m.get(&game.install_id).copied())
-        .or(game.last_played)
-    {
+    if let Some(at) = last_played(source, game) {
         let when = console::played_when(
             at,
             home::unix_now(),

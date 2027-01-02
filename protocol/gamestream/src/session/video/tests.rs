@@ -10,7 +10,7 @@ use super::*;
 use crate::video::tests::early_chunks::{records, Blocks};
 use std::sync::mpsc;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[test]
 fn incoming_video_timestamp_uses_the_first_accepted_packet_across_blocks() {
     let shared = VideoShared::new(records(false));
@@ -38,7 +38,7 @@ fn incoming_video_timestamp_uses_the_first_accepted_packet_across_blocks() {
     assert_eq!(shared.incoming_video_timestamp(), Some((3, 4500)));
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[test]
 fn incoming_video_timestamp_precedes_gf16_assembly_and_wraps_to_zero() {
     use crate::fec_gf16::tests::frame_packets;

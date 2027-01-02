@@ -733,15 +733,14 @@ impl<'a> App<'a> {
             if down && !key.repeat {
                 match input::nav_for_key(&key) {
                     Some(Nav::Back) => self.curtain_cancel(),
-                    Some(Nav::Ok) => {
+                    Some(Nav::Ok)
                         if self
                             .overlay
                             .curtain
                             .as_ref()
-                            .is_some_and(|c| c.view().dismissible)
-                        {
-                            self.curtain_show_screen();
-                        }
+                            .is_some_and(|c| c.view().dismissible) =>
+                    {
+                        self.curtain_show_screen();
                     }
                     _ => {}
                 }

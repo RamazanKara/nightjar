@@ -886,9 +886,9 @@ impl Streaming {
             return None;
         }
         let keeper = self.keeper.as_ref()?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let incoming = self.session.incoming_video_timestamp();
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         let incoming = None;
         let waiting = self.next_picture_us();
         let due = keeper.repeat_due_us(waiting, incoming, now_us)?;

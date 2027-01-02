@@ -39,6 +39,7 @@ pub(crate) enum LeaveDecision {
     LeaveStream,
 }
 
+#[cfg(target_os = "ios")]
 fn random_stream_token() -> u64 {
     loop {
         let token = u64::from_ne_bytes(nightjar_core::http::crypto::random::<8>());
@@ -85,6 +86,7 @@ impl Phone {
 
     /// Refresh the three-minute stale date sparingly while running. Neither a connection
     /// attempt nor a background callback starts an activity. The first idle clears orphans.
+    #[cfg(target_os = "ios")]
     fn report(&mut self, status: Status, private: bool, now: Instant) -> Option<(Status, u64)> {
         self.report_with(status, private, now, random_stream_token)
     }

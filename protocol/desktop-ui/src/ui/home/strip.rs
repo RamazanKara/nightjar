@@ -327,6 +327,7 @@ impl Launcher {
             filter: console::LibraryFilter::All,
             said: String::new(),
             view: false,
+            plain: false,
         };
         self.shelf(ui, view, sources, heading, items, 0.0, first, commands);
     }
@@ -360,9 +361,14 @@ impl Launcher {
                 sources,
                 entries,
                 row,
-                &Stars::new(),
-                false,
-                gap,
+                Stands {
+                    stars: &Stars::new(),
+                    all: false,
+                    over: None,
+                    beside: [None; 2],
+                    view: false,
+                    gap,
+                },
                 first,
                 commands,
             );

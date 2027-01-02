@@ -147,8 +147,12 @@ public class UiNavigationTest {
             layout(screen);
             View add = screen.findViewById(R.id.discovery_add);
             View help = screen.findViewById(R.id.discovery_help);
-            assertSame(help, add.focusSearch(View.FOCUS_DOWN));
-            assertSame(add, help.focusSearch(View.FOCUS_UP));
+            // Help sits beside Add, or under it on a narrow page; the transfer card comes below both.
+            View transfer = screen.findViewById(R.id.first_run_transfer_action);
+            boolean wrapped = help.getTop() > add.getTop();
+            assertSame("wrapped " + wrapped, wrapped ? help : transfer, add.focusSearch(View.FOCUS_DOWN));
+            assertSame("wrapped " + wrapped, add, help.focusSearch(wrapped ? View.FOCUS_UP : View.FOCUS_LEFT));
+            assertSame(transfer, help.focusSearch(View.FOCUS_DOWN));
             assertEquals(add.getId(), help.getAccessibilityTraversalAfter());
 
             screen.setContentView(R.layout.activity_app_view);

@@ -108,13 +108,33 @@ self.onmessage = async function (event) {
           typeof tw.SideThreadElementaryMediaTrack.appendPacketSync === 'function',
       );
       result.emssAppendPath = result.hasSideThreadEmss ? 'worker-side-thread' : 'page-fallback';
-      if (tw.ErrorCodes && typeof tw.ErrorCodes === 'object') {
+      if (tw.ErrorCodes && (typeof tw.ErrorCodes === 'object' || typeof tw.ErrorCodes === 'function')) {
         var ec = {};
-        var keys = Object.keys(tw.ErrorCodes);
-        for (var k = 0; k < keys.length && k < 32; k++) {
-          ec[keys[k]] = tw.ErrorCodes[keys[k]];
+        var wanted = [
+          'EPERM', 'ENOENT', 'EINTR', 'EIO', 'EBADF', 'EAGAIN', 'EWOULDBLOCK',
+          'ENOMEM', 'EACCES', 'EINVAL', 'EPIPE', 'ENOSYS', 'EOPNOTSUPP',
+          'EADDRINUSE', 'ENETDOWN', 'ENETUNREACH', 'ECONNABORTED', 'ECONNRESET',
+          'EISCONN', 'ENOTCONN', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTDOWN',
+          'EHOSTUNREACH', 'EALREADY', 'EINPROGRESS',
+        ];
+        var foundWanted = 0;
+        for (var w = 0; w < wanted.length; w++) {
+          var wk = wanted[w];
+          if (typeof tw.ErrorCodes[wk] === 'number') {
+            ec[wk] = tw.ErrorCodes[wk];
+            foundWanted += 1;
+          }
         }
-        result.errorCodes = ec;
+        if (foundWanted === 0) {
+          var keys = Object.getOwnPropertyNames(tw.ErrorCodes);
+          for (var k = 0; k < keys.length && Object.keys(ec).length < 32; k++) {
+            var name = keys[k];
+            if (typeof tw.ErrorCodes[name] === 'number') {
+              ec[name] = tw.ErrorCodes[name];
+            }
+          }
+        }
+        result.errorCodes = Object.keys(ec).length > 0 ? ec : null;
       }
 
       if (result.hasSocketsManager) {

@@ -352,6 +352,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     com.limelight.ui.GameTouchControls gameTouchControls;
     boolean outputSwitchPending;
     Surface videoSurface;
+    int xrVideoWidth;
+    int xrVideoHeight;
 
     boolean isHidingOverlays;
     TextView notificationOverlayView;
@@ -425,6 +427,25 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     SteamControllerBleManager steamControllerBleManager;
     static final int REQUEST_BLUETOOTH_CONNECT = 0x5C26;
     final GameBluetoothRumbleQuestion bluetoothRumbleQuestion = new GameBluetoothRumbleQuestion(this);
+    final com.limelight.ui.UsbControllerPromptHost usbControllerPrompt = new com.limelight.ui.UsbControllerPromptHost(
+            this,
+            true,
+            () -> connected && foreground && streamMenu == null && !isInPictureInPictureMode()
+                    && !isHidingOverlays && !bluetoothRumbleQuestion.isShowing()
+                    && !streamConnection.launchCurtain.isDown() && !(this instanceof GameSplitSide),
+            kind -> {
+                if (prefConfig != null) {
+                    if (kind == com.limelight.binding.input.driver.UsbControllerPrompts.Kind.DUALSENSE) {
+                        prefConfig.usbDualSense = true;
+                        prefConfig.usbDualSenseHaptics = true;
+                    } else if (kind == com.limelight.binding.input.driver.UsbControllerPrompts.Kind.SWITCH_PRO) {
+                        prefConfig.usbSwitchPro = true;
+                    }
+                }
+                if (usbDriverBinder != null) {
+                    usbDriverBinder.reloadPreferencesAndScan();
+                }
+            });
     static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
     boolean btRumblePermissionInFlight;
     boolean btRumbleLeftForeground;
@@ -533,6 +554,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         com.limelight.mic.MicOnlyService.stop(this);
         xboxRumbleQuestion.streamStarts();
         bluetoothRumbleQuestion.streamStarts();
+        bluetoothRumbleQuestion.restore(savedInstanceState);
+        usbControllerPrompt.restore(savedInstanceState);
         preparedControls = com.limelight.ui.PluginSession.prepareControls(this);
         streamConnection.onCreate(savedInstanceState);
         if (!streamConnection.streamFailed) {
@@ -749,11 +772,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return hasFocus;
     }
 
+    /** A headset taken off keeps the stream, silent and unseen; links go on waiting for its end. */
+    private boolean sleepsWithHeadset() {
+        if (!holdsStreamAcrossXrSleep() || isFinishing() || isChangingConfigurations()) return false;
+        silenceXrStreamForSleep();
+        hideXrStreamOutput();
+        return true;
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
         com.limelight.ui.UiSoundscape.releaseForStream(this);
         endPlayingWhilePaused();
+        if (sleepsWithHeadset()) return;
         if (background.onStop()) return;
         // Home, or the screen going off; a finishing screen has been through finish or is handing off.
         if (!isFinishing() && !isChangingConfigurations()) streamConnection.playerLeft();
@@ -855,22 +887,38 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** A connected Bluetooth controller would vibrate if Android allowed nearby devices. */
     public void askForBluetoothRumble() { bluetoothRumbleQuestion.ask(); }
 
+    /** Starts Bluetooth Steam Controller handling once Nearby devices permission is already granted. */
+    void maybeStartSteamControllerBle() {
+        if (steamControllerBleManager == null || usbDriverReleased || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (SteamControllerBleManager.hasPermission(this)) {
+            steamControllerBleManager.start();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        bluetoothRumbleQuestion.save(outState);
+        usbControllerPrompt.save(outState);
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_BLUETOOTH_CONNECT || requestCode == REQUEST_BLUETOOTH_RUMBLE) {
             boolean wasInFlight = btRumblePermissionInFlight;
             boolean dialogShown = btRumbleLeftForeground;
-            if (requestCode == REQUEST_BLUETOOTH_RUMBLE) {
-                btRumblePermissionInFlight = false;
-                btRumbleLeftForeground = false;
-            }
-            if (grantResults == null || grantResults.length == 0) {
-                return;
-            }
-            if (grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                com.limelight.binding.input.BluetoothRumblePermission.refused(this);
-                if (requestCode == REQUEST_BLUETOOTH_RUMBLE && wasInFlight && !dialogShown) {
+            btRumblePermissionInFlight = false;
+            btRumbleLeftForeground = false;
+            boolean granted = (grantResults != null && grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    || com.limelight.binding.input.BluetoothRumblePermission.hasBluetoothConnect(this);
+            boolean handledByCard = bluetoothRumbleQuestion.onRequestPermissionsResult(
+                    grantResults, wasInFlight, dialogShown);
+            if (!granted) {
+                if (!handledByCard && wasInFlight && !dialogShown) {
                     com.limelight.binding.input.BluetoothRumblePermission.deniedWithoutPrompt(this);
                     com.limelight.ui.StreamMessages messages =
                             com.limelight.ui.StreamMessages.activeFor(this);
@@ -1140,12 +1188,81 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         controllerHandler.handleSteamSettings(controllerNumber, command, triples);
     }
 
+    /** Returns true when a subclass (such as an OpenXR headset activity) supplies its own video surface. */
+    protected boolean usesExternalXrSurface() { return false; }
+
+    /** Returns true while an OpenXR headset activity parks the stream across brief headset sleep. */
+    protected boolean holdsStreamAcrossXrSleep() { return false; }
+
+    protected final void silenceXrStreamForSleep() {
+        if (conn != null) lifecycle.silenceForAppSwitch();
+    }
+
+    protected final void restoreXrStreamAfterWake() {
+        if (conn != null) lifecycle.restoreAfterAppSwitch();
+    }
+
+    /** Attaches an external OpenXR video surface and starts/updates the stream decoder on it. */
+    protected final void attachXrVideoSurface(Surface surface, int width, int height) {
+        if (surface == null || isFinishing() || isDestroyed()) return;
+        xrVideoWidth = Math.max(1, width);
+        xrVideoHeight = Math.max(1, height);
+        streamConnection.configureVideoSurface(surface);
+        if (decoderRenderer != null) decoderRenderer.updateRenderSize(xrVideoWidth, xrVideoHeight);
+        streamConnection.startConnectionOnSurface();
+    }
+
+    /** Detaches the decoder from the XR surface onto a draining sink during headset sleep. */
+    protected final boolean hideXrStreamOutput() {
+        return decoderRenderer != null && decoderRenderer.hideOutput();
+    }
+
+    /** Rebinds the decoder onto the XR surface on headset wake and requests a fresh keyframe. */
+    protected final boolean showXrStreamOutput(Surface surface) {
+        if (!connected || decoderRenderer == null || surface == null) return false;
+        boolean rebound = decoderRenderer.showOutput(surface);
+        if (rebound) {
+            decoderRenderer.requestIdrFrame();
+        }
+        return rebound;
+    }
+
+    /** Reconnects the active stream when live surface rebind is unsupported by the codec. */
+    protected final void reconnectXrStream() {
+        if (!isFinishing() && !isDestroyed()) {
+            streamRecovery.reconnectStream();
+        }
+    }
+
+    /** Returns true when Nightjar's own controller pipeline sees an external Bluetooth or USB gamepad. */
+    protected boolean hasExternalHardwareGamepad() {
+        return controllerHandler != null
+                && (controllerHandler.hasExternalControllers() || controllerHandler.hasUsbControllers());
+    }
+
+    protected final boolean hasUsbHardwareGamepad() {
+        return controllerHandler != null && controllerHandler.hasUsbControllers();
+    }
+
+    protected NvConnection getActiveConnection() { return conn; }
+    protected final MediaCodecDecoderRenderer getDecoderRenderer() { return decoderRenderer; }
+    protected final int getRequestedStreamWidth() { return prefConfig != null && prefConfig.width > 0 ? prefConfig.width : 1920; }
+    protected final int getRequestedStreamHeight() { return prefConfig != null && prefConfig.height > 0 ? prefConfig.height : 1080; }
+    protected final float getRequestedStreamFps() { return prefConfig != null && prefConfig.fps > 0 ? (float) prefConfig.fps : 60.0f; }
+
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (usesExternalXrSurface()) return;
         if (decoderRenderer != null) decoderRenderer.updateRenderSize(width, height);
         streamConnection.startConnectionOnSurface();
     }
-    @Override public void surfaceCreated(SurfaceHolder holder) { streamConnection.configureVideoSurface(holder.getSurface()); }
-    @Override public void surfaceDestroyed(SurfaceHolder holder) { streamConnection.destroyVideoSurface(); }
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        if (usesExternalXrSurface()) return;
+        streamConnection.configureVideoSurface(holder.getSurface());
+    }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        if (usesExternalXrSurface()) return;
+        streamConnection.destroyVideoSurface();
+    }
 
     static int hdrStatusText(HdrPolicy.Status status) { return hdrStatusText(status, false, false); }
     static int hdrStatusText(HdrPolicy.Status status, boolean pyroWaveHostUpdate, boolean pyroWaveHlgRefused) {

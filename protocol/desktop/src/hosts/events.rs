@@ -463,6 +463,8 @@ impl Hosts {
                     if let Some(host) = self
                         .get_mut(id)
                         .filter(|h| h.hero_art_versions.get(&app) == Some(&version))
+                        // Given up while it was on its way.
+                        .filter(|h| !matches!(h.hero_art.get(&app), Some(Art::Dropped)))
                     {
                         let art = match image {
                             Some(image) => {

@@ -191,6 +191,13 @@ final class GameStreamUiSetup {
         HostCapabilities cachedCaps = HostCapabilityCache.load(game, game.getIntent().getStringExtra(Game.EXTRA_PC_UUID));
         game.app.setHostCapabilities(cachedCaps);
         game.prefConfig = streamPreferences(game, cachedCaps, startNetwork);
+        if (game.usesExternalXrSurface()) {
+            // OpenXR xrWaitFrame/xrEndFrame owns headset scanout pacing; immediate MediaCodec release
+            // prevents future-dated SurfaceFlinger timestamps from filling the 4-buffer SurfaceSwapchain pool.
+            game.prefConfig.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
+            game.prefConfig.lowLatencyReleaseMode = PreferenceConfiguration.LOW_LATENCY_RELEASE_IMMEDIATE;
+            game.prefConfig.vrr = false;
+        }
         if (DualScreen.isSecond(game.getIntent())) {
             DualScreen.configureSecond(game.prefConfig, game.getWindowManager().getDefaultDisplay());
         }
@@ -344,7 +351,8 @@ final class GameStreamUiSetup {
         VulkanRendererBridge.setAppContext(game);
 
         boolean willStreamHdr = false;
-        if (mediaStream && game.prefConfig.enableHdr) {
+        // Headset OpenXR swapchains are 8-bit SDR today; never negotiate HDR10/HLG into them (point 4).
+        if (mediaStream && game.prefConfig.enableHdr && !game.usesExternalXrSurface()) {
             HdrPolicy.Refusal refusal = hdrRefusal(game, cachedCaps == null ? 0 : cachedCaps.hdrFormats());
             willStreamHdr = refusal == HdrPolicy.Refusal.NONE;
             if (!willStreamHdr) game.overlays.refuseHdr(refusal);
@@ -426,7 +434,8 @@ final class GameStreamUiSetup {
         Sdr10Policy.Refusal sdr10Refusal = Sdr10Policy.refusal(
                 mediaStream, game.prefConfig.enableSdr10Bit, willStreamHdr, sdr10Hevc, sdr10Av1,
                 game.prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_PYROWAVE, false);
-        game.streamSdr10 = Sdr10Policy.formats(sdr10Refusal, sdr10Hevc, sdr10Av1) != 0;
+        game.streamSdr10 = !game.usesExternalXrSurface()
+                && Sdr10Policy.formats(sdr10Refusal, sdr10Hevc, sdr10Av1) != 0;
         game.decoderRenderer.setSdr10Requested(game.streamSdr10);
         if (Sdr10Policy.worthSaying(sdr10Refusal)) {
             LimeLog.warning("10-bit SDR enabled but not used: " + sdr10Refusal);
@@ -682,12 +691,8 @@ final class GameStreamUiSetup {
                         game, game.controllerHandler, game.prefConfig.gamepadMotionSensors);
                 if (SteamControllerBleManager.hasPermission(game)) {
                     game.steamControllerBleManager.start();
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        && SteamControllerBleManager.hasConnectedSteamControllerInputDevice()) {
-                    game.requestPermissions(
-                            new String[] {SteamControllerBleManager.requiredPermission()},
-                            Game.REQUEST_BLUETOOTH_CONNECT);
                 }
+                game.bluetoothRumbleQuestion.onStreamStart();
             }
         }
         if (mediaStream && !game.decoderRenderer.isAvcSupported()) {

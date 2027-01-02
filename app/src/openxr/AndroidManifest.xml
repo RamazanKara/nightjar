@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Opt-in OpenXR manifest overlay merged only when building with -Popenxr=true (including store
+    builds). Declarations for Horizon OS v77+, Quest device gates, optional passthrough features,
+    and Android XR Full Space start mode follow Moonlight XR (Gilleece/moonlight-android-xr commit
+    c5f4d08, app/src/main/AndroidManifest.xml, GPL-3.0-only, Copyright (c) Sean Gilleece and
+    Moonlight Android contributors; changed by Rubylight, 2027-01-02).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:horizonos="http://schemas.horizonos/sdk">
+
+    <!-- Horizon OS v77+ refuses immersive frames without an explicit Horizon OS SDK tag. -->
+    <horizonos:uses-horizonos-sdk
+        horizonos:minSdkVersion="77"
+        horizonos:targetSdkVersion="77" />
+
+    <uses-feature
+        android:name="android.hardware.vr.headtracking"
+        android:version="1"
+        android:required="false" />
+    <uses-feature
+        android:name="com.oculus.feature.PASSTHROUGH"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.xr.api.openxr"
+        android:version="0x00010000"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.xr.input.controller"
+        android:required="false" />
+
+    <application>
+        <!-- Android XR system runtime library (optional; ignored on Quest 3 / Steam Frame). -->
+        <uses-native-library
+            android:name="libopenxr.google.so"
+            android:required="false" />
+        <meta-data
+            android:name="com.oculus.supportedDevices"
+            android:value="quest2|questpro|quest3|quest3s" />
+
+        <!-- Two-minute headset probe: launched from Nightjar Help (no duplicate LAUNCHER icon). -->
+        <activity
+            android:name="com.limelight.xr.OpenXrProbeActivity"
+            android:label="Nightjar XR Probe"
+            android:exported="true"
+            android:resizeableActivity="false"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+            <property
+                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
+                android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED" />
+        </activity>
+
+        <!-- Immersive "Big screen" stream activity launched internally from Nightjar's 2D panel. -->
+        <activity
+            android:name="com.limelight.xr.OpenXrBigScreenActivity"
+            android:label="Big screen"
+            android:exported="false"
+            android:resizeableActivity="false"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:preferMinimalPostProcessing="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+            <property
+                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
+                android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED" />
+        </activity>
+    </application>
+</manifest>

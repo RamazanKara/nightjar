@@ -4,8 +4,14 @@ use super::*;
 use crate::config::Theme;
 
 mod bar;
+mod cover_play;
+mod game_facts;
+mod grid;
 mod one_row;
 mod placing;
+mod showcase_edges;
+mod slim_top;
+mod starting;
 mod trial_pages;
 mod walking;
 

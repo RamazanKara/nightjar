@@ -160,6 +160,8 @@ pub(super) struct Overlay {
     pub(super) health_loss: nightjar_policy::stats::LossWindow,
     /// The launch curtain while it is down: the PC's desktop stays hidden until the game is in front.
     pub(super) curtain: Option<nightjar_policy::launch_curtain::Curtain>,
+    /// The launcher's stage snapshot while Showcase's launch curtain is down.
+    pub(super) curtain_kept: Option<nightjar_desktop_ui::ui::KeptStart>,
     /// The host lifts its own curtain when told (`dismiss_launch_curtain`).
     pub(super) curtain_native: bool,
     pub(super) suspend: crate::extras::QuickSuspend,
@@ -215,6 +217,7 @@ impl Default for Overlay {
             health_drops: 0,
             health_loss: nightjar_policy::stats::LossWindow::default(),
             curtain: None,
+            curtain_kept: None,
             curtain_native: false,
             suspend: crate::extras::QuickSuspend::default(),
             replay: crate::extras::InstantReplay::default(),
@@ -296,6 +299,7 @@ impl<'a> App<'a> {
         let swap = self.pads.swap_face_buttons();
         let go_hint = self.input_source.go(swap);
         let cancel_hint = self.input_source.back(swap);
+        let kept = self.overlay.curtain_kept.as_ref();
         let pressed = nightjar_desktop_ui::ui::launch_curtain::show(
             ui,
             &nightjar_desktop_ui::ui::launch_curtain::Scene {
@@ -304,6 +308,8 @@ impl<'a> App<'a> {
                 host_id,
                 app_id,
                 art: host.and_then(|h| h.art.get(&app_id)),
+                kept,
+                wide: host.and_then(|h| h.hero_art.get(&app_id)),
                 view: &view,
                 go_hint: &go_hint,
                 cancel_hint: &cancel_hint,
@@ -601,9 +607,7 @@ impl<'a> App<'a> {
         };
         let question = match page {
             MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(leaving),
-            MenuPage::ConfirmDisconnect => {
-                stream_menu::Page::ConfirmDisconnect.question(leaving)
-            }
+            MenuPage::ConfirmDisconnect => stream_menu::Page::ConfirmDisconnect.question(leaving),
             _ => None,
         };
         let back = Some(back_hint.as_str());

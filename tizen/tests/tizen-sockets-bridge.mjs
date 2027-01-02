@@ -114,7 +114,8 @@ export async function createLoopbackSocketsManager() {
     create(_family, type, flags) {
       stats.created += 1;
       const kind = type === 'sock_dgram' ? KIND_UDP : KIND_TCP;
-      const nonblocking = (flags & 1) !== 0 ? 1 : 0;
+      // Real Tizen SockFlags.SOCK_NONBLOCK is Linux O_NONBLOCK (2048 / 0x800).
+      const nonblocking = (flags & (2048 | 1)) !== 0 ? 1 : 0;
       return rpc(OP_CREATE, kind, nonblocking).res;
     },
     bind(fd, netAddr) {
@@ -166,7 +167,13 @@ export async function createLoopbackSocketsManager() {
       return { bytesRead: res, peerAddress };
     },
     poll(pollFds, timeoutMs) {
-      if (!pollFds || pollFds.length === 0) return 0;
+      if (!pollFds || pollFds.length === 0) {
+        if (timeoutMs > 0) {
+          const payload = new TextEncoder().encode('[]');
+          return rpc(OP_POLL_MANY, 0, timeoutMs, payload).res;
+        }
+        return 0;
+      }
       if (pollFds.length === 1 && (pollFds[0].events === 1 || pollFds[0].events === undefined)) {
         const pfd = pollFds[0];
         const { res } = rpc(OP_POLL, pfd.fd, timeoutMs);

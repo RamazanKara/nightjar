@@ -49,7 +49,7 @@ final class GameDetailView {
     private GameStage stage;
     private StagePicture picture;
     private TextView facts;
-    private MaterialButton play, check, update, favourite, options, end;
+    private MaterialButton play, bigScreen, check, update, favourite, options, end;
     private GameDetailRows rows;
     private GameAbout about;
     private HomeHints hints;
@@ -99,6 +99,11 @@ final class GameDetailView {
 
     private void bindStage(Runnable onEnd, Runnable onFavourite, Runnable onUpdate) {
         play = stage.play();
+        CharSequence bigScreenLabel = com.limelight.utils.ServerHelper.headsetBigScreenLabel(activity);
+        if (bigScreenLabel != null) {
+            bigScreen = stage.addAction(View.generateViewId(), R.drawable.ic_glass_play, bigScreenLabel, bigScreenLabel);
+            bigScreen.setVisibility(View.GONE);
+        }
         check = stage.addAction(R.id.detail_check, R.drawable.ic_refresh, text(R.string.files_refresh), text(R.string.files_refresh));
         update = stage.addAction(R.id.detail_update, R.drawable.ic_download, text(R.string.game_update_now), text(R.string.game_update_now));
         update.setOnClickListener(v -> onUpdate.run());
@@ -677,6 +682,14 @@ final class GameDetailView {
         check.setOnClickListener(v -> {
             if (m == activity.model && v.isEnabled()) activity.checkAgain(pc);
         });
+        if (bigScreen != null) {
+            boolean showBigScreen = m.hostOnline && !checking && m.canStart();
+            bigScreen.setVisibility(showBigScreen ? View.VISIBLE : View.GONE);
+            bigScreen.setEnabled(showBigScreen);
+            bigScreen.setOnClickListener(v -> {
+                if (m == activity.model && v.isEnabled()) activity.playBigScreenFromPage(pc);
+            });
+        }
         if (play.isFocused() || check.isFocused()) nameKeys(play.isFocused() ? play : check);
     }
 

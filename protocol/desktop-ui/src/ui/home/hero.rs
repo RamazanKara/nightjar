@@ -1,6 +1,7 @@
 //! What Home's stage says of the game at hand, and the buttons under it.
 
 use super::*;
+use crate::ui::launch_scene::front::Before;
 use crate::ui::pcs::PcAction;
 use crate::ui::stage::{Ask, Fit, Line, Offer, Placed, Stage, action_gap, icon_row, played_words};
 
@@ -27,6 +28,7 @@ pub(in crate::ui) struct Follow {
 }
 
 /// What is known of a game beyond its name.
+#[derive(Default)]
 pub(in crate::ui) struct Known {
     pub store: String,
     pub genres: Vec<String>,
@@ -163,6 +165,14 @@ pub(in crate::ui) fn live_running(host: &Host, state: &PlayState) -> bool {
                 || host.native.session.as_ref().is_some_and(|s| s.game_running)))
 }
 
+impl Follow {
+    /// Shows `game` at once.
+    pub(super) fn show(&mut self, game: Hero) {
+        self.next = None;
+        self.shown = Some(game);
+    }
+}
+
 impl Launcher {
     /// Whether the stage turns to the game the player is at. A TV's does, and one whose artwork is the ground of the whole
     /// page; elsewhere it stays with the game to continue.
@@ -170,22 +180,28 @@ impl Launcher {
         self.tv || self.stage_is_ground()
     }
 
+    /// Whether Home is a game in the middle of its artwork with rows under it, as Showcase's.
+    pub(super) fn stage_is_center(&self) -> bool {
+        self.plugins
+            .look
+            .as_ref()
+            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+    }
+
     pub(super) fn stage_is_ground(&self) -> bool {
-        self.plugins.look.as_ref().is_some_and(|look| {
-            look.parts.home.stage == nightjar_policy::plugin::Stage::Center
-                || look.parts.art_is_page()
-        })
+        self.stage_is_center() || self.art_is_page()
     }
 
     /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
-    /// first whole one of the shelf they swiped.
+    /// first whole one of the shelf they swiped. Under a stage in the middle a finger that moves a shelf only looks: its tap puts a
+    /// game on the stage.
     fn is_at(&self, response: &Response, key: &str) -> bool {
         let ctx = &response.ctx;
         if self.tv || self.input_source != crate::input_source::InputSource::None {
             return response.has_focus();
         }
         if safe_area::is_touch_device(ctx) {
-            return self.follow.swiped.as_deref() == Some(key);
+            return !self.stage_is_center() && self.follow.swiped.as_deref() == Some(key);
         }
         if !response.hovered() || ctx.input(|i| i.any_touches()) {
             return false;
@@ -399,6 +415,9 @@ impl Launcher {
             shelves::low_room(ui.ctx()).map(|room| room - cover_height(self.shelf_cover(ui.ctx())));
         let choice = self.choice_width(ui, home);
         let bar = f32::from(self.walk.bar);
+        let facts = lines.iter().filter(|l| l.rows == 1).cloned().collect();
+        let room = ui.available_rect_before_wrap();
+        let rest = std::cell::RefCell::default();
         let placed = Stage {
             id: Id::unique("home-stage"),
             game: Id::unique(("stage", hero.host, hero.app)),
@@ -416,17 +435,40 @@ impl Launcher {
                 game: false,
                 cover: self.home_view().size.scale(),
                 dock,
+                back: None,
                 bar: spring::glide(ui.ctx(), Id::unique("bar-over"), bar),
                 details,
                 choice,
                 between: self.walk.cards,
                 one_row: self.one_row(),
+                clear: None,
+                facts: 0.0,
+                usual: None,
                 fit: &|ui, offer| {
-                    self.home_buttons(ui, host, game, &state, problem.is_some(), offer)
-                        .1
+                    let fit = self
+                        .home_buttons(ui, host, game, &state, problem.is_some(), offer)
+                        .1;
+                    rest.replace(fit.rest.clone());
+                    fit
                 },
             },
         );
+        let scrolled = if dock { 0.0 } else { self.page_scrolled };
+        self.before_start = placed.round.map(|_| Before {
+            strip: placed.is_strip(),
+            host: hero.host,
+            app: hero.app,
+            page: false,
+            room: Before::room(ui.ctx(), room, &placed, scrolled),
+            window: ui.ctx().content_rect().size(),
+            over: 0.0,
+            cover: self.home_view().size.scale(),
+            dock,
+            back: None,
+            facts,
+            under: 0.0,
+            rest: rest.take(),
+        });
 
         if on_art {
             self.stage_title(ui, hero, status.as_ref().or(fact.as_ref()), &placed);
@@ -542,7 +584,24 @@ impl Launcher {
         let id = Id::unique("hero-play");
         let round = placed.round.is_some();
         let star = console::favourite_of(source, game).filter(|_| round);
+        if placed.is_strip() {
+            let line = [
+                ("hero-cover", true),
+                ("hero-retry", problem),
+                ("hero-star", star.is_some()),
+                ("hero-profile", self.game_profile(host, state).is_some()),
+                ("hero-options", true),
+                ("hero-play", main.enabled),
+            ];
+            let line: Vec<_> = line
+                .iter()
+                .filter(|part| part.1)
+                .map(|part| part.0)
+                .collect();
+            self.walk_strip(ui, &line);
+        }
         if self.plugins.look.is_some()
+            && !placed.is_strip()
             && matches!(self.dialog, Dialog::None)
             && !self.plugin_modal()
             && !self.plugins.focused_trial_bar()
@@ -595,7 +654,11 @@ impl Launcher {
             );
         }
         let face = main.stage_face(placed, play_rect);
-        let play = button_in(ui, play_rect, id, face, main.enabled);
+        self.pressed.stage_seen = ui.clip_rect().contains_rect(play_rect);
+        let mut play = button_in(ui, play_rect, id, face, main.enabled);
+        if placed.is_strip() {
+            play = play.on_hover_text(main.label);
+        }
         let takes = *first && main.enabled;
         if takes {
             *first = false;
@@ -674,7 +737,10 @@ impl Launcher {
             let face = Face::new(Some(icon), "", Tone::Quiet, Size::STAGE)
                 .said(tr(does))
                 .on_art(placed.over_art);
-            let r = button_in(ui, rect, Id::unique("hero-star"), face, star.is_some());
+            let mut r = button_in(ui, rect, Id::unique("hero-star"), face, star.is_some());
+            if placed.is_strip() {
+                r = r.on_hover_text(tr(does));
+            }
             self.focus_item(&r, "hero-star", false);
             name(&r, tr(does));
             if r.clicked()

@@ -25,6 +25,8 @@ pub struct Room {
     pub over: f32,
     /// Home's stage in the middle has buttons on both sides of Play and larger games under it. Android's does not yet.
     pub beside: bool,
+    /// A phone in the hands: held sideways it has the stage in the middle and not the strip.
+    pub touch: bool,
     pub tv: bool,
     pub game: bool,
     pub part: Part,
@@ -42,6 +44,7 @@ impl Default for Room {
             hints: 0.0,
             over: 0.0,
             beside: false,
+            touch: false,
             tv: false,
             game: false,
             part: Part::Whole,
@@ -73,6 +76,8 @@ pub enum Order {
     Line,
     /// Words, Play and its label in the middle.
     Center,
+    /// Words, then the buttons with a round Play at the end, in one slim line over the picture. Only with [`Room::beside`].
+    Strip,
     /// Words over Play at the foot of the artwork, which is the whole page.
     Foot,
 }
@@ -135,6 +140,8 @@ pub struct Place {
     pub play: f32,
     /// Play takes what its line has left. Else it hugs its word.
     pub wide_play: bool,
+    /// Name and Play in the middle of a phone held sideways: one line over the name, and no word under Play.
+    pub slim: bool,
     /// The other buttons stand under Play instead of next to it.
     pub below: bool,
     /// Where the destinations are at the foot, Home's stage stands right over them, near the thumbs, and the games over it.
@@ -149,6 +156,13 @@ const NARROW: f32 = 560.0;
 /// The least and the most a page is laid out for. One that is smaller, as a window is while it is dragged, is cut or scrolls.
 pub(super) const LEAST: f32 = 96.0;
 pub(super) const MOST: f32 = 20_000.0;
+/// A stage in the middle and a whole row under it need this height. In less the stage is a strip, this high.
+const STRIP_BELOW: f32 = 390.0;
+const STRIP: f32 = 68.0;
+/// A phone held sideways whose page is lower than this has a smaller Play.
+const SLIM_LOW: f32 = 330.0;
+/// How much lower a heading is that is no button.
+pub const PLAIN_HEAD: f32 = 14.0;
 /// The most covers in a row.
 const COLUMNS: u8 = 24;
 
@@ -188,6 +202,26 @@ impl Room {
         self.width < NARROW + 260.0 * (self.text - 1.0).max(0.0)
     }
 
+    /// Home's stage in the middle is a strip here: on a phone held sideways, or in a flat window.
+    fn strip(&self, page: &Page) -> bool {
+        self.flat(page) && !self.touch
+    }
+
+    /// The same room in a hand: name and Play stand in the middle, as on a TV, as low as they can.
+    pub fn slim(&self, page: &Page) -> bool {
+        self.flat(page) && self.touch
+    }
+
+    fn flat(&self, page: &Page) -> bool {
+        page.stage == Stage::Center
+            && self.beside
+            && !self.tv
+            && !self.game
+            && self.part == Part::Whole
+            && !self.narrow()
+            && self.height < STRIP_BELOW
+    }
+
     /// The stage fills this room.
     pub(super) fn alone(&self) -> bool {
         self.part == Part::Stage
@@ -212,6 +246,7 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
     let room = &room.sane();
     let narrow = room.narrow();
     let tall = aspect(page.covers);
+    let slim = room.slim(page);
     let target = room.cover
         * match page.covers {
             Covers::Poster | Covers::Square if room.tv => 110.0,
@@ -219,6 +254,9 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
             Covers::Poster if room.low() => 112.0,
             Covers::Poster if narrow => 116.0,
             Covers::Poster => 142.0,
+            Covers::Wide if room.strip(page) => 220.0,
+            // Three beside each other, and the next one looks in.
+            Covers::Wide if slim => (room.width + room.gap) / 3.0 - room.gap,
             Covers::Wide if room.low() => 176.0,
             Covers::Wide if narrow => 172.0,
             // About four beside each other, and never so high that the stage has no room.
@@ -249,8 +287,12 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
             10.0 + f32::from(lines.max(1 + u8::from(state))) * line(20.0)
         }
     };
-    // A shelf's heading stands closer to its covers than the one of a grid's or a list's section.
-    let head = 24.0
+    // A shelf's heading stands closer to its covers than the one of a grid's or a list's section. On a TV and on a phone held
+    // sideways the one of Your games is no button, and needs no room for a focus ring.
+    let yours_first =
+        room.beside && page.stage == Stage::Center && page.rows.first() == Some(&Row::Yours);
+    let plain = (room.tv || slim) && yours_first;
+    let head = if plain { 24.0 - PLAIN_HEAD } else { 24.0 }
         + line(24.0)
         + if page.library == Library::Rows {
             0.0
@@ -275,7 +317,8 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
         let row = if page.library == Library::List {
             head + 3.0 * line(52.0)
         } else {
-            let cover = if page.library == Library::Grid {
+            // Your games are a shelf, also over a grid.
+            let cover = if page.library == Library::Grid && !yours_first {
                 width
             } else {
                 shelf
@@ -302,7 +345,7 @@ pub fn cells(page: &Page, spacing: f32, room: &Room) -> Cells {
     .clamp(least, f32::from(COLUMNS)) as u8;
     let mut best = of(first);
     // The lines of a list are as high in any number of columns.
-    if room.tv || room.alone() || room.game || page.library == Library::List {
+    if room.tv || slim || room.alone() || room.game || page.library == Library::List {
         return best;
     }
     let bare = room.part == Part::Games;
@@ -330,6 +373,7 @@ fn wanted(page: &Page, spacing: f32, room: &Room) -> f32 {
     match page.stage {
         Stage::Line if room.narrow_line() => 150.0 * text,
         Stage::Line => 96.0 * text + 24.0,
+        Stage::Center if room.strip(page) => STRIP,
         Stage::Center if room.low() => 190.0,
         Stage::Center => 300.0,
         _ if room.low() => 176.0,
@@ -471,6 +515,7 @@ fn foot(page: &Page, room: &Room, cells: Cells) -> Place {
         },
         play: 52.0,
         wide_play: narrow,
+        slim: false,
         below: false,
         dock: false,
         strip: Some(strip),
@@ -485,6 +530,8 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         return foot(page, room, cells);
     }
     let low = room.low();
+    let strip = room.strip(page);
+    let slim = room.slim(page);
     // A half to itself is too much for one line: there it shows the cover as the others do.
     let line = page.stage == Stage::Line && !room.alone();
     let narrow = room.narrow() || line && room.narrow_line();
@@ -521,13 +568,20 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     } else {
         room.height - under
     };
-    let most = left
-        .min(room.height * share)
-        .min(if room.alone() { f32::MAX } else { 620.0 })
-        .max(if line { 96.0 } else { 150.0 });
+    let most = if strip {
+        STRIP
+    } else if slim {
+        // The words, Play and the air between them.
+        if room.height < SLIM_LOW { 154.0 } else { 167.0 }
+    } else {
+        left.min(room.height * share)
+            .min(if room.alone() { f32::MAX } else { 620.0 })
+            .max(if line { 96.0 } else { 150.0 })
+    };
     // Over the words of a page that is hardly higher than wide, a picture would be a flat strip.
     let tight = narrow && !cover && most < 300.0_f32.max(room.width * 0.65);
     let order = match page.stage {
+        Stage::Center if strip => Order::Strip,
         Stage::Center => Order::Center,
         _ if line && narrow => Order::Under,
         _ if line => Order::Line,
@@ -539,7 +593,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
     let top = match order {
         _ if room.tv => 2.0,
         _ if room.alone() && panel => 16.0,
-        Order::Center => 0.0,
+        Order::Center | Order::Strip => 0.0,
         _ if narrow || low => 8.0,
         _ => 16.0,
     };
@@ -644,6 +698,9 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         _ if over_bar => [48.0, 32.0],
         _ if room.tv && !line => [42.0, 32.0],
         Order::Line => [22.0, 19.0],
+        Order::Strip => [20.0, 18.0],
+        _ if slim && room.height < SLIM_LOW => [30.0, 24.0],
+        _ if slim => [34.0, 28.0],
         _ if line => [19.0, 17.0],
         Order::Center if low => [30.0, 24.0],
         Order::Center if narrow => [36.0, 28.0],
@@ -660,6 +717,10 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
             () if over_bar => 88.0,
             () => 84.0,
         }
+    } else if strip {
+        52.0
+    } else if slim {
+        if room.height < SLIM_LOW { 68.0 } else { 76.0 }
     } else if low && (most < 230.0 || most < 150.0 * room.text) {
         60.0
     } else if low || most < 330.0 {
@@ -677,7 +738,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         grown,
         least: if line { 64.0 } else { picture[1].min(88.0) },
         most,
-        fill: if !center {
+        fill: if !center || slim {
             0.0
         } else if room.alone() {
             most
@@ -705,6 +766,7 @@ pub fn place(page: &Page, spacing: f32, room: &Room) -> Place {
         title,
         play,
         wide_play: matches!(order, Order::Above | Order::Under) && room.narrow(),
+        slim,
         below: center && !beside && !room.tv && most >= 360.0,
         dock: line && !room.game && !room.tv && room.part == Part::Whole && room.height >= 480.0,
         strip: None,

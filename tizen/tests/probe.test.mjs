@@ -63,10 +63,17 @@ test('probe .wgt builds cleanly, omits use.game.mode, and produces a redacted re
     const runtimeSrc = map.get('tizen-wasm-runtime.js').toString('utf8');
     const probeWorkerSrc = map.get('probe-worker.js').toString('utf8');
     const workerBootstrap = `
+      function StubErrorCodes() {}
+      Object.defineProperties(StubErrorCodes, {
+        EAGAIN: { value: 11, enumerable: false },
+        EWOULDBLOCK: { value: 11, enumerable: false },
+        EINPROGRESS: { value: 115, enumerable: false },
+        ECONNREFUSED: { value: 111, enumerable: false },
+      });
       self.tizentvwasm = {
-        SockFlags: { SOCK_NONBLOCK: 1 },
+        SockFlags: { SOCK_NONBLOCK: 2048, SOCK_CLOEXEC: 524288 },
         PollFlags: { POLLIN: 1, POLLOUT: 4 },
-        ErrorCodes: { EAGAIN: 11, EINPROGRESS: 115, ECONNREFUSED: 111 },
+        ErrorCodes: StubErrorCodes,
         NetAddress: function (f, b, p) { this.family = f; this.bytes = new Uint8Array(b); this.port = p; },
         InetAddress: function (b) { this.bytes = new Uint8Array(b); },
         IpMreq: function (g, i) { this.multiaddr = g; this.interface = i; },
@@ -136,6 +143,8 @@ test('probe .wgt builds cleanly, omits use.game.mode, and produces a redacted re
     assert.equal(report.workerProbe.wasiClockAndRandom.ok, true);
     assert.equal(report.workerProbe.bind5353Ok, true);
     assert.equal(report.workerProbe.multicastJoinOk, true);
+    assert.equal(report.workerProbe.errorCodes && report.workerProbe.errorCodes.EINPROGRESS, 115);
+    assert.equal(report.workerProbe.errorCodes && report.workerProbe.errorCodes.ECONNREFUSED, 111);
     assert.equal(report.validators.video.hevc_4k60_hdr10, 'ConfigSupported');
     assert.equal(report.validators.audio.pcm_5_1_48k, 'ConfigSupported');
 

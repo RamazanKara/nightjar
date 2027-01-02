@@ -124,6 +124,11 @@ export function verifyWgtBuffer(buffer, options = {}) {
       if (latin1.includes('nj_bench_make_opus_packet')) {
         errors.push(`benchmark-only nj_bench_make_opus_packet must not be packaged in ${name}`);
       }
+      if (data.includes(Buffer.from([0x80, 0x80, 0x80, 0x80, 0x00]))) {
+        errors.push(
+          `padded 5-byte LEB128 relocation found in ${name} (build with -C link-arg=--compress-relocations for Tizen 6.0/7.0 V8)`,
+        );
+      }
     }
     if (/\.(html|js|mjs|css|xml|json|txt)$/i.test(name)) {
       const text = data.toString('utf8');

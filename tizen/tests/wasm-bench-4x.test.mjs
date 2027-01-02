@@ -179,7 +179,7 @@ test('4x CPU-throttled Chromium benchmarks: 1080p60/4K60 frame cost & page-to-pa
           { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
           { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
         ],
-        SockFlags: { SOCK_NONBLOCK: 1 }, PollFlags: { POLLIN: 1 }, ErrorCodes: { EAGAIN: 11, EWOULDBLOCK: 11 },
+        SockFlags: { SOCK_DEFAULT: 0, SOCK_NONBLOCK: 2048 }, PollFlags: { POLLIN: 1 }, ErrorCodes: Object.assign(function ErrorCodes() {}, { EAGAIN: 11, EWOULDBLOCK: 11 }),
         NetAddress: function (f, b, p) { this.family = f; this.bytes = new Uint8Array(b); this.port = p; },
         PollFd: function (fd, ev) { this.fd = fd; this.events = ev; this.revents = 0; },
         ElementaryMediaStreamSource: class {

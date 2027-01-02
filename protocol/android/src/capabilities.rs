@@ -162,6 +162,19 @@ pub(crate) fn snapshot(caps: &HostCapabilities) -> Value {
         };
         features.insert(feature_key(feature).to_owned(), entry);
     }
+    let curtain_modes: Vec<&'static str> = caps
+        .privacy_curtain_modes()
+        .into_iter()
+        .filter_map(|mode| match mode {
+            nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode::Blank => {
+                Some("blank")
+            }
+            nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode::Poster => {
+                Some("poster")
+            }
+            _ => None,
+        })
+        .collect();
     json!({
         "json": caps.to_versioned_json(),
         "family": family_name(caps.family()),
@@ -183,6 +196,7 @@ pub(crate) fn snapshot(caps: &HostCapabilities) -> Value {
         "virtual_display_default": caps.virtual_display_default(),
         "may_probe_foundation_abr": caps.may_probe_foundation_abr(),
         "enhancements": caps.enhancement_parameters(None, None),
+        "privacy_curtain_modes": curtain_modes,
         "features": Value::Object(features),
     })
 }
@@ -325,6 +339,7 @@ mod tests {
         assert_eq!(ok["features"]["gamepad_override"]["state"], "supported");
         assert_eq!(ok["features"]["wifi_keep_awake"]["state"], "supported");
         assert_eq!(ok["features"]["privacy_curtain"]["state"], "supported");
+        assert_eq!(ok["privacy_curtain_modes"], json!(["blank", "poster"]));
         assert_eq!(ok["features"]["monitor_switch"]["state"], "supported");
         assert_eq!(ok["features"]["frame_generation"]["state"], "supported");
         assert_eq!(ok["features"]["dvr_download"]["state"], "supported");
@@ -348,6 +363,40 @@ mod tests {
             round["ok"]["features"]["privacy_curtain"]["state"],
             "supported"
         );
+        assert_eq!(
+            round["ok"]["privacy_curtain_modes"],
+            json!(["blank", "poster"])
+        );
+
+        // Mac host: omits `session.privacy_curtain` from `features`, sends `privacy_curtain_modes: ["blank"]`.
+        let mac_native = json!({
+            "api_version": 1,
+            "host": {"name": "Mac", "version": "8.3.0", "unique_id": "mac"},
+            "features": ["library"],
+            "privacy_curtain_modes": ["blank"],
+            "permissions": {
+                "list": true,
+                "view": true,
+                "launch": true,
+                "host_control": false
+            }
+        })
+        .to_string();
+        let mac_out: Value = serde_json::from_str(&call(Some(
+            &json!({"op": "with_native", "caps": caps_json, "native": mac_native}).to_string(),
+        )))
+        .unwrap();
+        assert_eq!(
+            mac_out["ok"]["features"]["privacy_curtain"]["state"],
+            "supported"
+        );
+        assert_eq!(mac_out["ok"]["privacy_curtain_modes"], json!(["blank"]));
+        let mac_round: Value = serde_json::from_str(&call(Some(
+            &json!({"op": "from_json", "json": mac_out["ok"]["json"].as_str().unwrap()})
+                .to_string(),
+        )))
+        .unwrap();
+        assert_eq!(mac_round["ok"]["privacy_curtain_modes"], json!(["blank"]));
         assert_eq!(
             round["ok"]["features"]["monitor_switch"]["state"],
             "supported"
