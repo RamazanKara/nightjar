@@ -25,6 +25,7 @@ All Rust is one Cargo workspace in `protocol/`.
 | `nightjar-android` | `protocol/android/` | `libnightjar_core.so`, the JNI side of the Android app's engine. |
 | `nightjar-webos` | `protocol/webos/` | The LG TV app: the desktop's pages on OpenGL ES, SDL-webOS and the TV's NDL DirectMedia ([Nightjar on LG webOS TVs](webos.md)). |
 | `nightjar-tizen-wasm` | `tizen/` | Standalone Samsung Tizen TV `.wgt` app and `wasm32-wasip1` engine (`tizen/wasm/`, `tizen/app/`, `tizen/probe/`): dedicated Web Worker running `tizentvwasm` EMSS + `SocketsManager`, shared Showcase UI tokens/15 locales, and two-minute TV hardware probe. |
+| `nightjar-openxr` | `openxr/`, `app/src/openxr/` | Opt-in (`-Popenxr=true`) standalone headset OpenXR crate (`libnightjar_openxr.so`) and Android Big Screen / Probe bridge (`OpenXrBigScreenActivity`, `OpenXrProbeActivity`, `OpenXrScreenHost`, `OpenXrBarRenderer`, `GlSurfaceTextureFallback`, `OpenXrVirtualDisplayHost`). Test `cargo test` in `client/openxr` and `OpenXrHeadsetFlowTest`. |
 | `rubylight-protocol-ffi`, `nightjar-cli` | `protocol/ffi/`, `protocol/cli/` | A C interface to `rubylight-protocol`, and a headless client for tests. |
 
 A feature lands in both apps in one change. What they share goes into `nightjar-policy` or `nightjar-engine`; an app only draws it and binds it to its platform.

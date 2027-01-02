@@ -62,9 +62,15 @@ final class MediaCodecDecodeLoop {
     private int pyroWaveFailures;
     private boolean csdSubmittedForThisFrame;
     private int currentCodecFlags;
+    private volatile boolean pendingExternalIdrRequest;
 
     MediaCodecDecodeLoop(MediaCodecDecoderRenderer renderer) {
         this.r = renderer;
+    }
+
+    /** Requests a fresh IDR keyframe on the next non-IDR frame (e.g. after XR surface rebind). */
+    void requestIdrFrame() {
+        pendingExternalIdrRequest = true;
     }
 
     /** A unit as the worker thread takes it: the engine reuses its buffers once the call returns. */
@@ -462,8 +468,14 @@ final class MediaCodecDecodeLoop {
             if (frameType != MoonBridge.FRAME_TYPE_IDR) return 2;
         }
         if (frameType == MoonBridge.FRAME_TYPE_IDR) {
+            pendingExternalIdrRequest = false;
             r.recovery.clearStallIdrRequest();
         } else {
+            if (pendingExternalIdrRequest) {
+                pendingExternalIdrRequest = false;
+                stallGapExpected = true;
+                return 2;
+            }
             // If another P-picture got through, a later gap is no longer explained by this request.
             stallGapExpected = r.recovery.consumeStallIdrRequest();
             if (stallGapExpected) return 2;

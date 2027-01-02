@@ -1006,6 +1006,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
+    /** Requests an immediate IDR keyframe on the next non-IDR frame (e.g. after surface rebind). */
+    public void requestIdrFrame() { decodeLoop.requestIdrFrame(); }
     public void prepareForStop() { session.prepareForStop(); }
     @Override public void stop() { session.stop(); }
     @Override public void cleanup() {

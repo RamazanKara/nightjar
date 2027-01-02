@@ -50,6 +50,27 @@ import java.util.List;
  */
 public class ServerHelper {
     public static final String CONNECTION_TEST_SERVER = "android.conntest.moonlight-stream.org";
+    public static final String OPENXR_BIG_SCREEN_CLASS = "com.limelight.xr.OpenXrBigScreenActivity";
+
+    /**
+     * Returns the manifest label of the opt-in OpenXR Big Screen activity (e.g. {@code "Big screen"})
+     * when compiled into this APK ({@code -Popenxr=true}), or {@code null} in ordinary builds.
+     */
+    public static CharSequence headsetBigScreenLabel(Context context) {
+        if (context == null) return null;
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        if (pm == null) return null;
+        Intent probe = new Intent().setClassName(context.getPackageName(), OPENXR_BIG_SCREEN_CLASS);
+        android.content.pm.ResolveInfo info = pm.resolveActivity(probe, 0);
+        if (info == null) return null;
+        CharSequence label = info.loadLabel(pm);
+        return (label == null || label.length() == 0) ? "Big screen" : label;
+    }
+
+    /** Returns {@code true} only in builds that include {@code OpenXrBigScreenActivity}. */
+    public static boolean isHeadsetBigScreenAvailable(Context context) {
+        return headsetBigScreenLabel(context) != null;
+    }
 
     public static ComputerDetails.AddressTuple getCurrentAddressFromComputer(ComputerDetails computer) throws IOException {
         if (computer.activeAddress == null) {
@@ -283,6 +304,39 @@ public class ServerHelper {
         doStart(parent, app, computer, managerBinder, smallStreamInputOnly, null, source);
     }
 
+    /** Shared menu helper: adds the opt-in "Big screen" action once for Home/All Games menus. */
+    public static void addHeadsetBigScreenMenuItem(
+            Activity parent, ComputerDetails computer, NvApp app,
+            ComputerManagerService.ComputerManagerBinder binder, String source,
+            java.util.List<CharSequence> labels, java.util.List<Runnable> actions) {
+        CharSequence label = headsetBigScreenLabel(parent);
+        if (label != null && computer != null && computer.state == ComputerDetails.State.ONLINE
+                && binder != null && app != null && app.getControl() == NvApp.Control.NONE) {
+            labels.add(label);
+            actions.add(() -> doStartBigScreen(parent, app, computer, binder, source));
+        }
+    }
+
+    /** Starts the game inside the opt-in OpenXR Big Screen activity when available in this build. */
+    public static void doStartBigScreen(Activity parent, NvApp app, ComputerDetails computer,
+                                        ComputerManagerService.ComputerManagerBinder managerBinder, String source) {
+        if (!isHeadsetBigScreenAvailable(parent)) {
+            doStart(parent, app, computer, managerBinder, source);
+            return;
+        }
+        if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
+            Toast.makeText(parent, parent.getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        java.util.function.BiConsumer<android.content.Context, Boolean> start =
+                (from, joinRunning) -> startStreamToClass(from, parent, app, computer, managerBinder,
+                        false, joinRunning, null, source, OPENXR_BIG_SCREEN_CLASS);
+        if (!ContinueHereGate.handles(parent, app, computer, managerBinder,
+                ContinueHereGate.plainStart(app, false, source), start)) {
+            start.accept(parent, false);
+        }
+    }
+
     private static void doStart(Activity parent, NvApp app, ComputerDetails computer,
                                 ComputerManagerService.ComputerManagerBinder managerBinder, boolean smallStreamInputOnly,
                                 android.os.Bundle options, String source) {
@@ -315,15 +369,27 @@ public class ServerHelper {
     static void startStream(android.content.Context from, Activity parent, NvApp app, ComputerDetails computer,
                             ComputerManagerService.ComputerManagerBinder managerBinder, boolean smallStreamInputOnly,
                             boolean joinRunning, android.os.Bundle options, String source) {
+        startStreamToClass(from, parent, app, computer, managerBinder, smallStreamInputOnly, joinRunning, options,
+                source, null);
+    }
+
+    private static void startStreamToClass(android.content.Context from, Activity parent, NvApp app,
+                                           ComputerDetails computer,
+                                           ComputerManagerService.ComputerManagerBinder managerBinder,
+                                           boolean smallStreamInputOnly, boolean joinRunning,
+                                           android.os.Bundle options, String source, String activityClassName) {
         boolean pin = PinGate.needsPinForStream(parent, computer.uuid);
         Intent intent = createStartIntent(parent, app, computer, managerBinder, !pin, source);
+        if (activityClassName != null) {
+            intent.setClassName(parent.getPackageName(), activityClassName);
+        }
         if (smallStreamInputOnly) {
             intent.putExtra(Game.EXTRA_SMALL_STREAM_INPUT_ONLY, true);
         }
         if (joinRunning) {
             intent.putExtra(Game.EXTRA_JOIN_RUNNING, true);
         }
-        if (options == null && from == parent && !pin && !smallStreamInputOnly) {
+        if (options == null && from == parent && !pin && !smallStreamInputOnly && activityClassName == null) {
             options = GameLaunchArt.open(parent, intent, source);
         }
         startFrom(from, pin ? PinLockActivity.forStream(parent, intent, computer, app) : intent, options);

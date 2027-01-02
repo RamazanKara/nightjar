@@ -30,7 +30,9 @@ import com.limelight.ui.ShellBar;
 import com.limelight.ui.StreamMenuHint;
 import com.limelight.ui.TopAppBar;
 import com.limelight.utils.FrontendSync;
+import com.limelight.utils.LaunchSource;
 import com.limelight.utils.PlayLinks;
+import com.limelight.utils.ServerHelper;
 import com.limelight.utils.UiHelper;
 
 import java.text.NumberFormat;
@@ -625,6 +627,10 @@ public class AllGamesActivity extends LibraryActivity {
                 card.source != null ? card.source.stableId() : "");
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+        ComputerDetails linked = feed.host(card.hostUuid);
+        ServerHelper.addHeadsetBigScreenMenuItem(this, linked,
+                CoverLoaders.appOf(card.title, card.appId, card.source),
+                feed.binder(), LaunchSource.CONSOLE_PLAY, labels, actions);
         labels.add(star);
         actions.add(() -> setFavourite(card, !remove));
         labels.add(openPlay);
@@ -632,7 +638,6 @@ public class AllGamesActivity extends LibraryActivity {
                 card.source != null ? card.source.stableId() : "", card.title));
         labels.add(getString(R.string.picture_choose));
         actions.add(() -> pictures.open(PictureChoice.of(card.title, card.hostUuid, card.appId, card.source, copies)));
-        ComputerDetails linked = feed.host(card.hostUuid);
         if (PlayLinks.offered(this, linked)) {
             labels.add(getString(R.string.play_link_copy));
             actions.add(() -> PlayLinks.copy(this, linked, card.source, card.appId, card.title));
