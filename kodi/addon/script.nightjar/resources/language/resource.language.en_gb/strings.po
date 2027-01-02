@@ -36,7 +36,7 @@ msgid "Enter this PIN on your PC"
 msgstr ""
 
 msgctxt "#30007"
-msgid "Open Nightjar on your PC and enter the PIN {0}."
+msgid "On the PC, a message about this device has appeared. Click it and enter the PIN above."
 msgstr ""
 
 msgctxt "#30008"
@@ -56,7 +56,7 @@ msgid "No PCs found yet"
 msgstr ""
 
 msgctxt "#30012"
-msgid "Make sure your PC is turned on and on the same home network."
+msgid "Make sure Rubylight is running on your PC on the same home network."
 msgstr ""
 
 msgctxt "#30013"
@@ -100,9 +100,25 @@ msgid "Could not load the game list right now."
 msgstr ""
 
 msgctxt "#30023"
-msgid "Back to PCs"
+msgid "Other PCs"
 msgstr ""
 
 msgctxt "#30024"
 msgid "Nightjar check"
+msgstr ""
+
+msgctxt "#30025"
+msgid "No message? Open Rubylight on your PC and select Devices."
+msgstr ""
+
+msgctxt "#30026"
+msgid "Waiting for your PC…"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Cancel"
+msgstr ""
+
+msgctxt "#30028"
+msgid "Pairing cancelled."
 msgstr ""

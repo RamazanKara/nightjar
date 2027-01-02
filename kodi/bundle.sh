@@ -54,6 +54,7 @@ fi
 install -m 755 "$here/addon/script.nightjar/session.sh" "$addon/session.sh"
 sed "s/@VERSION@/$version/g" "$here/addon/script.nightjar/addon.xml" >"$addon/addon.xml"
 cp "$repo/client/protocol/webos/package/icon.png" "$addon/icon.png"
+cp "$repo/client/protocol/webos/package/splash.png" "$addon/fanart.png"
 cp "$repo/LICENSE" "$addon/LICENSE"
 
 if [ -n "${STRIP:-}" ]; then

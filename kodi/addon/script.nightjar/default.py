@@ -11,6 +11,8 @@ import os
 import secrets
 import subprocess
 import sys
+import textwrap
+import time
 import urllib.parse
 
 import xbmc
@@ -306,15 +308,211 @@ def _host_status_label(addon, host):
     return _tr(addon, 30005)
 
 
-def show_hosts(addon, handle, base_url, root, data_dir, discover_fn=None):
-    hosts = list_hosts(root, data_dir, discover_fn=discover_fn)
+VIEW_PREF_FILE = "games_view_set.json"
+SKIN_COVER_WALL_VIEWS = {
+    "skin.estuary": 500,     # Wall (poster cover wall)
+    "skin.confluence": 500,  # Thumbnail wall
+}
+
+
+def _media_path(root, name):
+    path = os.path.join(root, "resources", "media", name)
+    return path if os.path.isfile(path) else ""
+
+
+def _fanart_path(root):
+    path = os.path.join(root, "fanart.png")
+    return path if os.path.isfile(path) else ""
+
+
+def _apply_item_art(item, icon="", fanart="", poster=""):
+    art = {}
+    if icon:
+        art["icon"] = icon
+        art["thumb"] = icon
+    if poster:
+        art["poster"] = poster
+        art["thumb"] = poster
+        art["icon"] = poster
+    if fanart:
+        art["fanart"] = fanart
+    if art:
+        item.setArt(art)
+
+
+def _set_unsorted(handle):
+    if hasattr(xbmcplugin, "addSortMethod"):
+        if hasattr(xbmcplugin, "SORT_METHOD_UNSORTED"):
+            xbmcplugin.addSortMethod(handle, xbmcplugin.SORT_METHOD_UNSORTED)
+        elif hasattr(xbmcplugin, "SORT_METHOD_NONE"):
+            xbmcplugin.addSortMethod(handle, xbmcplugin.SORT_METHOD_NONE)
+
+
+def _set_category(handle, label):
+    if hasattr(xbmcplugin, "setPluginCategory"):
+        xbmcplugin.setPluginCategory(handle, label)
+
+
+def _set_content(handle, content):
+    if hasattr(xbmcplugin, "setContent"):
+        xbmcplugin.setContent(handle, content)
+
+
+def _set_video_title(item, title):
+    if hasattr(item, "getVideoInfoTag"):
+        try:
+            item.getVideoInfoTag().setTitle(title)
+        except Exception:
+            pass
+
+
+def _choose_cover_wall_once(data_dir, slot="games"):
+    """Switch known skins to a poster/cover wall once per URL slot; never override later choice."""
+    if not hasattr(xbmc, "getSkinDir"):
+        return
+    try:
+        skin = xbmc.getSkinDir() or ""
+    except Exception:
+        return
+    view_id = SKIN_COVER_WALL_VIEWS.get(skin)
+    if view_id is None:
+        return
+    key = f"{skin}:{slot}"
+    pref_path = os.path.join(data_dir, VIEW_PREF_FILE)
+    try:
+        seen = json.load(open(pref_path, "r", encoding="utf-8"))
+        if not isinstance(seen, dict):
+            seen = {}
+    except (OSError, ValueError):
+        seen = {}
+    if seen.get(key):
+        return
+    seen[key] = view_id
+    try:
+        with open(pref_path, "w", encoding="utf-8") as fh:
+            json.dump(seen, fh)
+    except OSError:
+        pass
+    xbmc.executebuiltin(f"Container.SetViewMode({view_id})")
+
+
+def _build_pin_dialog(addon, root, pin):
+    """Return a skin-safe WindowDialog displaying the PIN huge and alone on its own line."""
+    panel_img = _media_path(root, "panel.png")
+    scrim_img = _media_path(root, "scrim.png")
+    accent_img = _media_path(root, "accent.png")
+    heading = _tr(addon, 30006)
+    msg1 = _tr(addon, 30007)
+    msg2 = _tr(addon, 30025)
+    waiting = _tr(addon, 30026)
+    cancel_label = _tr(addon, 30027)
+    pin_spaced = "   ".join(pin)
+
+    class _PinDialog(xbmcgui.WindowDialog):
+        def __init__(self):
+            super().__init__()
+            self.cancelled = False
+            try:
+                self.setCoordinateResolution(5)  # 1280x720 logical space
+            except Exception:
+                pass
+            if scrim_img:
+                self.addControl(xbmcgui.ControlImage(0, 0, 1280, 720, scrim_img))
+            px, py, pw, ph = 220, 110, 840, 500
+            if panel_img:
+                self.addControl(xbmcgui.ControlImage(px, py, pw, ph, panel_img))
+            if accent_img:
+                self.addControl(xbmcgui.ControlImage(px, py, pw, 6, accent_img))
+            self.addControl(
+                xbmcgui.ControlLabel(
+                    px + 48, py + 38, pw - 96, 44, heading,
+                    font="font30_title", textColor="0xFFFFFFFF", alignment=2,
+                )
+            )
+            self.addControl(
+                xbmcgui.ControlLabel(
+                    px + 48, py + 114, pw - 96, 92, f"[B]{pin_spaced}[/B]",
+                    font="font60", textColor="0xFFFF4064", alignment=2,
+                )
+            )
+            wrapped = textwrap.wrap(msg1, width=54)
+            msg1_text = "\n".join(wrapped[:3])
+            self.addControl(
+                xbmcgui.ControlLabel(
+                    px + 48, py + 216, pw - 96, 86, msg1_text,
+                    font="font13", textColor="0xFFE6EAF0", alignment=2,
+                )
+            )
+            self.addControl(
+                xbmcgui.ControlLabel(
+                    px + 48, py + 312, pw - 96, 52, msg2,
+                    font="font12", textColor="0xFFA8B2C2", alignment=2,
+                )
+            )
+            self.addControl(
+                xbmcgui.ControlLabel(
+                    px + 64, py + 368, pw - 128, 36, waiting,
+                    font="font12", textColor="0xFF9AA5B8", alignment=2,
+                )
+            )
+            self.cancel_btn = xbmcgui.ControlButton(
+                px + (pw - 220) // 2, py + 420, 220, 50, cancel_label,
+                focusTexture=accent_img, noFocusTexture=panel_img,
+                font="font13", alignment=2, textColor="0xFFFFFFFF", focusedColor="0xFFFFFFFF",
+            )
+            self.addControl(self.cancel_btn)
+            self.setFocus(self.cancel_btn)
+
+        def onControl(self, control):
+            if control is self.cancel_btn:
+                self.cancelled = True
+                self.close()
+
+        def onAction(self, action):
+            try:
+                aid = action.getId()
+            except Exception:
+                aid = None
+            # Previous menu (10), Back/Nav back (92), Stop (13), Escape (10)
+            if aid in (9, 10, 13, 92):
+                self.cancelled = True
+                self.close()
+
+    return _PinDialog()
+
+
+def _find_paired_host(root, data_dir, name, address, discover_fn=None):
+    for host in list_hosts(root, data_dir, discover_fn=discover_fn):
+        if not host.get("paired"):
+            continue
+        if (address and host.get("address") == address) or (
+            name and (host.get("name") or "").lower() == name.lower()
+        ):
+            return host
+    return None
+
+
+def show_hosts(addon, handle, base_url, root, data_dir, discover_fn=None, hosts=None):
+    if hosts is None:
+        hosts = list_hosts(root, data_dir, discover_fn=discover_fn)
+    fanart = _fanart_path(root)
+    pc_icon = _media_path(root, "pc.png")
+    pc_asleep_icon = _media_path(root, "pc-asleep.png")
+    search_icon = _media_path(root, "search.png")
+    check_icon = _media_path(root, "check.png")
+
+    _set_unsorted(handle)
+
     if not hosts:
         item = xbmcgui.ListItem(label=f"{_tr(addon, 30011)} — {_tr(addon, 30012)}")
+        _apply_item_art(item, icon=pc_asleep_icon, fanart=fanart)
         xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="hosts"), item, isFolder=True)
     for host in hosts:
         name = host.get("name") or host.get("id") or "PC"
         label = f"{name} — {_host_status_label(addon, host)}"
         item = xbmcgui.ListItem(label=label)
+        is_asleep = host.get("paired", False) and host.get("state") == "away"
+        _apply_item_art(item, icon=pc_asleep_icon if is_asleep else pc_icon, fanart=fanart)
         if not host.get("paired", False):
             url = _plugin_url(
                 base_url,
@@ -323,8 +521,8 @@ def show_hosts(addon, handle, base_url, root, data_dir, discover_fn=None):
                 address=host.get("address", ""),
                 port=str(host.get("http_port", 47989)),
             )
-            xbmcplugin.addDirectoryItem(handle, url, item, isFolder=False)
-        elif host.get("state") == "away" and host.get("can_wake"):
+            xbmcplugin.addDirectoryItem(handle, url, item, isFolder=True)
+        elif is_asleep and host.get("can_wake"):
             url = _plugin_url(base_url, action="wake", host=host["id"], name=name)
             xbmcplugin.addDirectoryItem(handle, url, item, isFolder=False)
         else:
@@ -332,20 +530,31 @@ def show_hosts(addon, handle, base_url, root, data_dir, discover_fn=None):
             xbmcplugin.addDirectoryItem(handle, url, item, isFolder=True)
 
     refresh = xbmcgui.ListItem(label=_tr(addon, 30021))
+    _apply_item_art(refresh, icon=search_icon, fanart=fanart)
     xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="hosts"), refresh, isFolder=True)
     probe = xbmcgui.ListItem(label=_tr(addon, 30017))
+    _apply_item_art(probe, icon=check_icon, fanart=fanart)
     xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="probe"), probe, isFolder=False)
     xbmcplugin.endOfDirectory(handle, succeeded=True)
 
 
-def show_games(addon, handle, base_url, root, data_dir, host_id, host_name=""):
+def show_games(addon, handle, base_url, root, data_dir, host_id, host_name="", view_slot="games"):
     games = list_games(root, data_dir, host_id)
     if games is None:
         xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30022))
         xbmcplugin.endOfDirectory(handle, succeeded=False)
         return
+    fanart = _fanart_path(root)
+    other_icon = _media_path(root, "other-pcs.png")
+    other_poster = _media_path(root, "other-pcs-poster.png") or other_icon
+
+    _set_category(handle, host_name or _tr(addon, 30001))
+    _set_content(handle, "movies")
+    _set_unsorted(handle)
+
     if not games:
         item = xbmcgui.ListItem(label=_tr(addon, 30020))
+        _apply_item_art(item, icon=other_icon, fanart=fanart, poster=other_poster)
         xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="hosts"), item, isFolder=True)
     for game in games:
         if game.get("hidden"):
@@ -353,44 +562,100 @@ def show_games(addon, handle, base_url, root, data_dir, host_id, host_name=""):
         title = game.get("name") or str(game.get("id", ""))
         game_ref = game.get("uuid") or str(game.get("id", ""))
         item = xbmcgui.ListItem(label=title)
-        cover = game.get("cover")
-        if cover:
-            item.setArt({"thumb": cover, "poster": cover, "icon": cover})
+        _set_video_title(item, title)
+        cover = game.get("cover") or ""
+        _apply_item_art(item, icon=cover, fanart=fanart, poster=cover)
         url = _plugin_url(base_url, action="play", host=host_id, host_name=host_name, game=game_ref)
         xbmcplugin.addDirectoryItem(handle, url, item, isFolder=False)
 
-    back = xbmcgui.ListItem(label=_tr(addon, 30023))
-    xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="hosts"), back, isFolder=True)
+    other_pcs = xbmcgui.ListItem(label=_tr(addon, 30023))
+    _apply_item_art(other_pcs, icon=other_icon, fanart=fanart, poster=other_poster)
+    xbmcplugin.addDirectoryItem(handle, _plugin_url(base_url, action="hosts"), other_pcs, isFolder=True)
     xbmcplugin.endOfDirectory(handle, succeeded=True)
+    _choose_cover_wall_once(data_dir, slot=view_slot)
 
 
 def pair_host(addon, root, data_dir, name, address, port, pair_fn=None):
     pin = generate_pin()
-    xbmcgui.Dialog().ok(_tr(addon, 30006), _tr(addon, 30007, pin))
     if pair_fn is not None:
         ok, err_kind = pair_fn(address, int(port), pin)
+        if not ok:
+            if err_kind == "pin_wrong":
+                xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30010))
+            elif err_kind == "cancelled":
+                return False
+            else:
+                xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30009, name))
+        return ok
+
+    desktop_bin = _cached_desktop_binary(root, data_dir)
+    if not desktop_bin:
+        xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30016))
+        return False
+    env = _desktop_env(root, desktop_bin)
+    try:
+        proc = subprocess.Popen(
+            [desktop_bin, "pair", f"{address}:{port}", pin],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError:
+        xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30009, name))
+        return False
+
+    dlg = None
+    cancelled = False
+    use_window_dialog = hasattr(xbmcgui, "WindowDialog") and hasattr(xbmcgui, "ControlLabel")
+    if use_window_dialog:
+        dlg = _build_pin_dialog(addon, root, pin)
+        dlg.show()
     else:
-        desktop_bin = _cached_desktop_binary(root, data_dir)
-        if not desktop_bin:
-            xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30016))
-            return False
-        env = _desktop_env(root, desktop_bin)
+        dlg = xbmcgui.DialogProgress()
+        body = f"[B]{'   '.join(pin)}[/B]\n\n{_tr(addon, 30007)}\n{_tr(addon, 30025)}"
+        dlg.create(_tr(addon, 30006), body)
+
+    deadline = time.monotonic() + 120.0
+    try:
+        while proc.poll() is None:
+            if time.monotonic() >= deadline:
+                proc.terminate()
+                break
+            if use_window_dialog:
+                if dlg.cancelled:
+                    cancelled = True
+                    proc.terminate()
+                    break
+            else:
+                if dlg.iscanceled():
+                    cancelled = True
+                    proc.terminate()
+                    break
+            time.sleep(0.2)
+    finally:
         try:
-            proc = subprocess.run(
-                [desktop_bin, "pair", f"{address}:{port}", pin],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=120,
-            )
-            ok = proc.returncode == 0
-            err_kind = "pin_wrong" if "pin" in (proc.stderr or "").lower() else "failed"
-        except (OSError, subprocess.SubprocessError):
-            ok, err_kind = False, "failed"
-    if ok:
-        xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30008, name))
+            dlg.close()
+        except Exception:
+            pass
+
+    if cancelled:
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        return False
+
+    try:
+        _out, stderr_text = proc.communicate(timeout=3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        _out, stderr_text = proc.communicate(timeout=2)
+
+    if proc.returncode == 0:
+        # Auto-closes with no OK press; caller goes straight into the paired PC's games.
         return True
+    err_kind = "pin_wrong" if "pin" in (stderr_text or "").lower() else "failed"
     if err_kind == "pin_wrong":
         xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30010))
     else:
@@ -473,9 +738,27 @@ def route(base_url, handle, query_string, discover_fn=None, pair_fn=None):
                 data_dir,
                 resume["host"],
                 host_name=resume.get("host_name", ""),
+                view_slot="root",
             )
             return
-        show_hosts(addon, handle, base_url, root, data_dir, discover_fn=discover_fn)
+        hosts = list_hosts(root, data_dir, discover_fn=discover_fn)
+        if (
+            len(hosts) == 1
+            and hosts[0].get("paired")
+            and hosts[0].get("state") in ("on", "playing")
+        ):
+            show_games(
+                addon,
+                handle,
+                base_url,
+                root,
+                data_dir,
+                hosts[0]["id"],
+                host_name=hosts[0].get("name", ""),
+                view_slot="root",
+            )
+            return
+        show_hosts(addon, handle, base_url, root, data_dir, discover_fn=discover_fn, hosts=hosts)
     elif action == "hosts":
         show_hosts(addon, handle, base_url, root, data_dir, discover_fn=discover_fn)
     elif action == "games":
@@ -489,15 +772,31 @@ def route(base_url, handle, query_string, discover_fn=None, pair_fn=None):
             host_name=params.get("name", ""),
         )
     elif action == "pair":
-        pair_host(
+        name = params.get("name", "PC")
+        address = params.get("address", "")
+        ok = pair_host(
             addon,
             root,
             data_dir,
-            params.get("name", "PC"),
-            params.get("address", ""),
+            name,
+            address,
             params.get("port", "47989"),
             pair_fn=pair_fn,
         )
+        if ok:
+            paired = _find_paired_host(root, data_dir, name, address, discover_fn=discover_fn)
+            if paired and paired.get("id"):
+                show_games(
+                    addon,
+                    handle,
+                    base_url,
+                    root,
+                    data_dir,
+                    paired["id"],
+                    host_name=paired.get("name") or name,
+                    view_slot="pair",
+                )
+                return
         show_hosts(addon, handle, base_url, root, data_dir, discover_fn=discover_fn)
     elif action == "wake":
         desktop_bin = _cached_desktop_binary(root, data_dir)

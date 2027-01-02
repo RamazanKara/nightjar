@@ -71,7 +71,7 @@ def parse_po(path):
 def check_translations(addon_dir):
     en = parse_po(os.path.join(addon_dir, "resources/language/resource.language.en_gb/strings.po"))
     de = parse_po(os.path.join(addon_dir, "resources/language/resource.language.de_de/strings.po"))
-    expected = set(range(30001, 30025))
+    expected = set(range(30001, 30029))
     assert set(en.keys()) == expected, f"EN IDs mismatch: {set(en.keys()) ^ expected}"
     assert set(de.keys()) == expected, f"DE IDs mismatch: {set(de.keys()) ^ expected}"
     for sid in expected:
@@ -81,17 +81,23 @@ def check_translations(addon_dir):
             low = text.lower()
             for term in FORBIDDEN_TERMS:
                 assert term not in low, f"forbidden technical term '{term}' in {lang} #{sid}: {text}"
+    # PC app is Rubylight; never tell users to open Nightjar on the PC.
+    for sid in (30007, 30012, 30025):
+        assert "Rubylight" in en[sid] or sid == 30007, f"EN #{sid} should name Rubylight: {en[sid]}"
+        assert "Nightjar" not in en[sid], f"EN #{sid} must not call PC app Nightjar: {en[sid]}"
+        assert "Nightjar" not in de[sid], f"DE #{sid} must not call PC app Nightjar: {de[sid]}"
     return en
 
 
-def load_default_py(addon_dir, audio_reply, language="en-GB", strings=None):
-    calls = {"dialogs": [], "builtins": [], "items": [], "end_dir": []}
+def load_default_py(addon_dir, audio_reply, language="en-GB", strings=None, skin="skin.estuary"):
+    calls = {"dialogs": [], "builtins": [], "items": [], "end_dir": [], "content": [], "sort": [], "cat": []}
     strings = strings or {}
 
     xbmc = types.ModuleType("xbmc")
     xbmc.ISO_639_1 = 0
     xbmc.executeJSONRPC = lambda _req: json.dumps(audio_reply)
     xbmc.getLanguage = lambda *_a, **_kw: language
+    xbmc.getSkinDir = lambda: skin
     xbmc.getLocalizedString = lambda sid: strings.get(sid, f"localized:{sid}")
     xbmc.executebuiltin = lambda cmd: calls["builtins"].append(cmd)
 
@@ -131,10 +137,15 @@ def load_default_py(addon_dir, audio_reply, language="en-GB", strings=None):
     xbmcgui.ListItem = FakeListItem
 
     xbmcplugin = types.ModuleType("xbmcplugin")
+    xbmcplugin.SORT_METHOD_NONE = 0
+    xbmcplugin.SORT_METHOD_UNSORTED = 40
     xbmcplugin.addDirectoryItem = lambda handle, url, item, isFolder=False: calls["items"].append(
         {"handle": handle, "url": url, "label": item.label, "art": item.art, "isFolder": isFolder}
     )
     xbmcplugin.endOfDirectory = lambda handle, succeeded=True: calls["end_dir"].append((handle, succeeded))
+    xbmcplugin.setContent = lambda handle, content: calls["content"].append((handle, content))
+    xbmcplugin.addSortMethod = lambda handle, method: calls["sort"].append((handle, method))
+    xbmcplugin.setPluginCategory = lambda handle, cat: calls["cat"].append((handle, cat))
 
     xbmcvfs = types.ModuleType("xbmcvfs")
     xbmcvfs.translatePath = lambda p: p
@@ -175,7 +186,14 @@ def verify_zip(zip_path):
             "script.nightjar/TESTER.txt",
             "script.nightjar/bin/nightjar-kodi",
             "script.nightjar/icon.png",
+            "script.nightjar/fanart.png",
             "script.nightjar/LICENSE",
+            "script.nightjar/resources/media/pc.png",
+            "script.nightjar/resources/media/pc-asleep.png",
+            "script.nightjar/resources/media/search.png",
+            "script.nightjar/resources/media/check.png",
+            "script.nightjar/resources/media/other-pcs.png",
+            "script.nightjar/resources/media/other-pcs-poster.png",
             "script.nightjar/resources/language/resource.language.en_gb/strings.po",
             "script.nightjar/resources/language/resource.language.de_de/strings.po",
             "script.nightjar/licenses/libopus0-copyright.txt",
@@ -287,7 +305,7 @@ def test_full_player_flow(unpack_dir):
     assert any("LivingRoomPC" in it["label"] and "Ready to connect" in it["label"] for it in calls["items"])
     pair_url = next(it["url"] for it in calls["items"] if "action=pair" in it["url"])
 
-    # Step 2: Select unpaired PC -> PIN dialog shown, pairing succeeds.
+    # Step 2: Select unpaired PC -> pairs and jumps straight into its games (no OK press).
     calls["items"].clear()
     calls["dialogs"].clear()
     seen_pin = {}
@@ -305,17 +323,30 @@ def test_full_player_flow(unpack_dir):
         pair_fn=fake_pair,
     )
     assert len(seen_pin["pin"]) == 4 and seen_pin["pin"].isdigit()
-    assert any(seen_pin["pin"] in msg for _k, _h, msg in calls["dialogs"])
-    assert any("Connected to LivingRoomPC" in msg for _k, _h, msg in calls["dialogs"])
-    games_url = next(it["url"] for it in calls["items"] if "action=games" in it["url"])
-
-    # Step 3: Open paired PC -> game list with cover art.
-    calls["items"].clear()
-    mod.route("plugin://script.nightjar/", 3, games_url.split("?", 1)[1])
+    assert calls["dialogs"] == [], f"expected no OK dialog after pairing accepted, got {calls['dialogs']}"
     game_item = next(it for it in calls["items"] if it["label"] == "Amber Harbor")
     assert game_item["art"]["thumb"] == fake_cover
     assert game_item["art"]["poster"] == fake_cover
+    assert game_item["art"]["fanart"].endswith("fanart.png")
+    assert calls["items"][-1]["label"] == "Other PCs"
+    assert (2, "movies") in calls["content"]
+    assert (2, 40) in calls["sort"]
+    assert calls["builtins"] == ["Container.SetViewMode(500)"]
     play_url = game_item["url"]
+
+    # Step 3: Re-opening root with exactly one paired online PC opens its games directly,
+    # sets cover wall once for the root URL slot, and never overrides on a later visit.
+    calls["items"].clear()
+    calls["builtins"].clear()
+    mod.route("plugin://script.nightjar/", 3, "", discover_fn=lambda: parsed_hosts)
+    assert any(it["label"] == "Amber Harbor" for it in calls["items"])
+    assert calls["items"][-1]["label"] == "Other PCs"
+    assert calls["builtins"] == ["Container.SetViewMode(500)"]
+
+    calls["items"].clear()
+    calls["builtins"].clear()
+    mod.route("plugin://script.nightjar/", 31, "", discover_fn=lambda: parsed_hosts)
+    assert calls["builtins"] == [], "view mode should only be set once per skin and URL slot"
 
     # Step 4: Press game -> saves resume state, launches systemd-run --kms --host --app --quit-on-exit.
     captured = {}
