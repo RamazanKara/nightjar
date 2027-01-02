@@ -329,6 +329,7 @@ impl Streaming {
                 };
                 let now = std::time::Instant::now();
                 if action == Some(RemoteEvent::Button { down: true })
+                    && !self.remote_pointer.held()
                     && let Some(back) = self.remote_pointer.steady.back(now)
                 {
                     self.apply_remote_pointer(window, renderer, back);
