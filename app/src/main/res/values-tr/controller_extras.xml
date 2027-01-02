@@ -94,10 +94,10 @@
     <string name="bluetooth_controller_permission_body">Android buna “Yakındaki cihazlar” adını verir.</string>
     <string name="bluetooth_controller_permission_body_tv">TV’n buna “Yakındaki cihazlar” adını verir.</string>
     <string name="bluetooth_controller_permission_title">Nightjar’ın kumandanı tam kullanmasına izin ver</string>
-    <string name="usb_prompt_dualsense_body">Uyarlanabilir tetikleri, hassas titreşimi ve hoparlörünü kullan?</string>
+    <string name="usb_prompt_dualsense_body">Uyarlanabilir tetikler, hassas titreşim ve hoparlör kullanılsın mı?</string>
     <string name="usb_prompt_dualsense_title">DualSense takıldı</string>
     <string name="usb_prompt_not_now">Şimdi değil</string>
-    <string name="usb_prompt_switch_pro_body">Hareket kontrollerini, titreşimi ve Home ile Yakalama düğmelerini kullan?</string>
+    <string name="usb_prompt_switch_pro_body">Hareket kontrolleri, titreşim, Home ve Yakalama düğmeleri kullanılsın mı?</string>
     <string name="usb_prompt_switch_pro_title">Switch Pro takıldı</string>
     <string name="usb_prompt_turn_on">Aç</string>
 </resources>
