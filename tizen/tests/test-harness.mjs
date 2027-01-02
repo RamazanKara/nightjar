@@ -510,8 +510,10 @@ export function buildStrictBrowserTizenScript({
         if (rejectUltraLowFlag && latencyMode === 'latency-mode-ultra-low') return 'ConfigInvalidCodecError';
         if (!cfg || !cfg.mimeType || !cfg.width || !cfg.height || !cfg.framerateNum) return 'ConfigInvalidConfigError';
         var m = String(cfg.mimeType);
-        if (m === 'video/av1' || /codecs="hvc1\\./i.test(m)) return 'ConfigInvalidCodecError';
+        if (m === 'video/av1') return 'ConfigInvalidMimeTypeError';
+        if (/codecs="hvc1\\./i.test(m)) return 'ConfigInvalidCodecError';
         if (disableAv1Flag && /av01\\./i.test(m)) return 'ConfigInvalidCodecError';
+        if (/av01\\./i.test(m) && cfg.framerateNum > 60) return 'ConfigInvalidFramerateError';
         if (/avc1\\.640028/i.test(m) && (cfg.width > 1920 || cfg.framerateNum > 30)) return 'ConfigInvalidCodecError';
         if (/hev1\\..*L153/i.test(m) && cfg.width >= 3840 && cfg.framerateNum > 60) return 'ConfigInvalidCodecError';
         if (!/codecs="(avc1\\.|hev1\\.|av01\\.)/.test(m)) return 'ConfigInvalidCodecError';
@@ -604,8 +606,9 @@ export function buildStrictBrowserTizenScript({
                 selfSrc.readyState = 'open';
                 mainRpc({ op: 'emss_set_open', open: true });
                 for (var i = 0; i < selfSrc.tracks.length; i++) selfSrc.tracks[i].isOpen = true;
-                selfSrc._emit('sourceopen');
+                // Real Tizen emulator emits trackopen BEFORE sourceopen.
                 for (var j = 0; j < selfSrc.tracks.length; j++) selfSrc.tracks[j]._emit('trackopen');
+                selfSrc._emit('sourceopen');
                 done();
               }, 3);
             }

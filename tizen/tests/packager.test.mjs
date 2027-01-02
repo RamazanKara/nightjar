@@ -216,6 +216,23 @@ test('tizen-bridge validates hosts, checks TV compatibility, and toggles screens
   const noCsprng = bridge.checkTvCompatibility({ crypto: null });
   assert.equal(noCsprng.supported, false);
   assert.equal(noCsprng.code, 'no-csprng');
+
+  // Real Samsung TV User-Agent omits 'Chrome/' and uses '<ver>/<tizen> TV Safari/...'
+  const samsungM69 = bridge.checkTvCompatibility({
+    navigator: {
+      userAgent:
+        'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 69.0.3497.106/6.0 TV Safari/537.36',
+    },
+  });
+  assert.equal(samsungM69.supported, false);
+  assert.equal(samsungM69.code, 'engine-too-old');
+  assert.equal(samsungM69.chromeMajor, 69);
+  assert.equal(
+    bridge.extractChromiumMajor(
+      'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36',
+    ),
+    76,
+  );
 });
 
 test('tizen-bridge handles Back key, remote key registration and storage failures', () => {
@@ -245,4 +262,31 @@ test('tizen-bridge handles Back key, remote key registration and storage failure
   assert.ok(reg.registered.includes('ColorF0Red'));
   assert.deepEqual(Array.from(reg.failed), ['MediaRewind']);
   assert.equal(calls.length, bridge.REMOTE_KEYS.length);
+});
+
+test('build-wasm.mjs passes --compress-relocations and verifyWgtBuffer rejects padded LEB128 relocations (Tizen 6.0/7.0 M76/M85 CompileError)', () => {
+  const buildWasmSrc = readFileSync(join(HERE, 'tools', 'build-wasm.mjs'), 'utf8');
+  assert.ok(
+    buildWasmSrc.includes('--compress-relocations'),
+    'build-wasm.mjs must pass -C link-arg=--compress-relocations so Tizen 6.0/7.0 V8 does not throw CompileError on call_indirect table index',
+  );
+
+  // Synthetic Wasm binary with a 5-byte padded zero LEB128 (0x80 0x80 0x80 0x80 0x00)
+  // as emitted by rust-lld without --compress-relocations.
+  const badWasm = Buffer.from([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    0x11, 0x87, 0x80, 0x80, 0x80, 0x00, 0x80, 0x80, 0x80, 0x80, 0x00,
+  ]);
+  const badZip = createWgtZip([
+    ['config.xml', Buffer.from(readFileSync(join(HERE, 'tizen', 'config.xml'), 'utf8'))],
+    ['index.html', Buffer.from('<!doctype html><script src="$WEBAPIS/webapis/webapis.js"></script>')],
+    ['icon.png', readFileSync(join(HERE, 'tizen', 'icon.png'))],
+    ['nightjar_tizen_wasm.wasm', badWasm],
+  ]);
+  const res = verifyWgtBuffer(badZip);
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.errors.some((e) => e.includes('compress-relocations') || e.includes('padded')),
+    `expected verifyWgtBuffer to flag padded LEB128 relocations, got: ${JSON.stringify(res.errors)}`,
+  );
 });
