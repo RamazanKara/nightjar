@@ -513,10 +513,8 @@ impl<'a> App<'a> {
                                 self.launcher.dialog = Dialog::ConfirmInvite { link, shown: None };
                             }
                             Err(why) => {
-                                self.launcher.message(
-                                    tr("Could not join over the internet"),
-                                    tr(why),
-                                );
+                                self.launcher
+                                    .message(tr("Could not join over the internet"), tr(why));
                             }
                         }
                     } else {

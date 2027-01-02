@@ -127,7 +127,6 @@ impl<P> Client<P> {
         info.connected_peer = peer;
         Ok(info)
     }
-
 }
 
 impl<P: Protocol> Client<P> {
@@ -306,7 +305,6 @@ impl<P: Protocol> Client<P> {
         }
         result
     }
-
 }
 
 impl<P> Client<P> {

@@ -577,19 +577,19 @@ fn sleep_both_calls_remote_first_and_local_only_after_acceptance() {
             (self.reply)()
         }
     }
-    let run = |reply: fn() -> Result<PowerReply, PowerError>, local_offer: Option<()>, busy: bool| {
-        let remote = TracingPowerHost {
-            trace: std::cell::RefCell::new(Vec::new()),
-            reply,
-        };
-        let (token, at) = sleep_token(&remote).expect("token");
-        let remote_result = sleep_confirmed(&remote, token, at);
-        let local_step =
-            sleep_both_local_step(true, &remote_result, local_offer, busy, |()| {
+    let run =
+        |reply: fn() -> Result<PowerReply, PowerError>, local_offer: Option<()>, busy: bool| {
+            let remote = TracingPowerHost {
+                trace: std::cell::RefCell::new(Vec::new()),
+                reply,
+            };
+            let (token, at) = sleep_token(&remote).expect("token");
+            let remote_result = sleep_confirmed(&remote, token, at);
+            let local_step = sleep_both_local_step(true, &remote_result, local_offer, busy, |()| {
                 remote.trace.borrow_mut().push("local_sleep");
             });
-        (remote.trace.into_inner(), remote_result, local_step)
-    };
+            (remote.trace.into_inner(), remote_result, local_step)
+        };
 
     // Accepted: remote called once first, then local called once.
     let (trace, remote_res, local_step) = run(accepted, Some(()), false);
@@ -633,13 +633,9 @@ fn sleep_both_calls_remote_first_and_local_only_after_acceptance() {
 
     // Unconfirmed offer step never triggers local sleep.
     let mut local_called = false;
-    let step = sleep_both_local_step(
-        false,
-        &Ok(SleepStep::Accepted),
-        Some(()),
-        false,
-        |()| local_called = true,
-    );
+    let step = sleep_both_local_step(false, &Ok(SleepStep::Accepted), Some(()), false, |()| {
+        local_called = true
+    });
     assert_eq!(step, None);
     assert!(!local_called);
 }

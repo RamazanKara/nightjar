@@ -75,7 +75,11 @@ impl Launcher {
                     // from the start, only off: nothing moves under the pointer or the focus, so
                     // a press meant for Cancel never lands on it, and no empty row waits above them.
                     let waiting = offer.is_none();
-                    let label = if both { en("Sleep both") } else { en("Sleep PC") };
+                    let label = if both {
+                        en("Sleep both")
+                    } else {
+                        en("Sleep PC")
+                    };
                     dialog_buttons(ui, |ui| {
                         let sleep = ui
                             .add_enabled_ui(!waiting, |ui| primary_button(ui, label))
@@ -266,7 +270,8 @@ impl Launcher {
                             Some(_) => tr("From your network"),
                             None => &request.address,
                         };
-                        let mut words = format!("{} · {}", short_device_name(&request.name), source);
+                        let mut words =
+                            format!("{} · {}", short_device_name(&request.name), source);
                         if only.is_none() {
                             words = format!("{words} · {}", host.display_name());
                         }
@@ -348,13 +353,19 @@ impl Launcher {
                                 ui.add_space(space::S);
                                 let translated = match reason {
                                     "Two devices used this link. Ask your friend for the code." => {
-                                        tr("Two devices used this link. Ask your friend for the code.")
+                                        tr(
+                                            "Two devices used this link. Ask your friend for the code.",
+                                        )
                                     }
                                     "This link was refused once. Ask your friend for the code." => {
-                                        tr("This link was refused once. Ask your friend for the code.")
+                                        tr(
+                                            "This link was refused once. Ask your friend for the code.",
+                                        )
                                     }
                                     "Keyboard and mouse invites need the code from your friend's screen." => {
-                                        tr("Keyboard and mouse invites need the code from your friend’s screen.")
+                                        tr(
+                                            "Keyboard and mouse invites need the code from your friend’s screen.",
+                                        )
                                     }
                                     other => other,
                                 };

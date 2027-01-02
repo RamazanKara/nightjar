@@ -175,7 +175,16 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlow
     device_name: JString,
     now_sec: jlong,
 ) -> jstring {
-    redeem_invite_jni(&mut env, &link, &unique_id, &cert_pem, &key_pem, &device_name, now_sec, None)
+    redeem_invite_jni(
+        &mut env,
+        &link,
+        &unique_id,
+        &cert_pem,
+        &key_pem,
+        &device_name,
+        now_sec,
+        None,
+    )
 }
 
 #[unsafe(no_mangle)]
@@ -214,8 +223,8 @@ fn redeem_invite_jni(
     now_sec: jlong,
     code_listener: Option<&JObject>,
 ) -> jstring {
-    let jvm = code_listener
-        .and_then(|obj| env.get_java_vm().ok().zip(env.new_global_ref(obj).ok()));
+    let jvm =
+        code_listener.and_then(|obj| env.get_java_vm().ok().zip(env.new_global_ref(obj).ok()));
     let out = (|| -> Result<Value, String> {
         let link_text = jstr(env, link).ok_or_else(|| "missing link".to_owned())?;
         let parsed = nightjar_core::invite::parse(&link_text)?;

@@ -487,8 +487,14 @@ impl Hosts {
         if let Some(snap) = manager.get_snapshot(link.unique_id()) {
             let port = snap.entry.shared.http_port;
             for raw in [
-                snap.entry.local_endpoint.as_ref().map(|e| e.address.as_str()),
-                snap.entry.manual_endpoint.as_ref().map(|e| e.address.as_str()),
+                snap.entry
+                    .local_endpoint
+                    .as_ref()
+                    .map(|e| e.address.as_str()),
+                snap.entry
+                    .manual_endpoint
+                    .as_ref()
+                    .map(|e| e.address.as_str()),
                 Some(snap.entry.shared.address.as_str()),
             ]
             .into_iter()
@@ -498,7 +504,10 @@ impl Hosts {
                     if !extra_lan.contains(&ip) {
                         extra_lan.push(ip);
                     }
-                    let sock = std::net::SocketAddr::new(ip, if port == 0 { DEFAULT_HTTP_PORT } else { port });
+                    let sock = std::net::SocketAddr::new(
+                        ip,
+                        if port == 0 { DEFAULT_HTTP_PORT } else { port },
+                    );
                     if !direct.contains(&sock) {
                         direct.push(sock);
                     }

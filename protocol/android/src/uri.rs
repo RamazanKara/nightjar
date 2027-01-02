@@ -61,45 +61,56 @@ pub fn call(request: Option<&str>) -> String {
         Some("invite_parse") => {
             let parsed = ParsedInvite::extract(text).and_then(|extracted| {
                 ParsedInvite::parse(extracted).map(|inv| {
-                    let (ports, session_hex, endpoints, nat, ipv6, lan, external_ipv4, mapped_ports) =
-                        match &inv {
-                            ParsedInvite::V1(v1) => (
-                                json!({
-                                    "http": v1.ports.http,
-                                    "https": v1.ports.https,
-                                    "rtsp": v1.ports.rtsp,
-                                    "video": v1.ports.video,
-                                    "audio": v1.ports.audio,
-                                    "control": v1.ports.control,
-                                    "mic": v1.ports.mic,
-                                }),
-                                v1.session.map(|s| hex(&s)),
-                                v1.endpoints.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                                v1.nat.as_str(),
-                                v1.ipv6.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                                v1.lan.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                                v1.external_ipv4.map(|ip| ip.to_string()),
-                                v1.mapped_ports,
-                            ),
-                            ParsedInvite::V2(_) => (
-                                json!({
-                                    "http": 47989,
-                                    "https": 47984,
-                                    "rtsp": 48010,
-                                    "video": 47998,
-                                    "audio": 48000,
-                                    "control": 47999,
-                                    "mic": 0,
-                                }),
-                                None,
-                                Vec::new(),
-                                "",
-                                Vec::new(),
-                                Vec::new(),
-                                None,
-                                false,
-                            ),
-                        };
+                    let (
+                        ports,
+                        session_hex,
+                        endpoints,
+                        nat,
+                        ipv6,
+                        lan,
+                        external_ipv4,
+                        mapped_ports,
+                    ) = match &inv {
+                        ParsedInvite::V1(v1) => (
+                            json!({
+                                "http": v1.ports.http,
+                                "https": v1.ports.https,
+                                "rtsp": v1.ports.rtsp,
+                                "video": v1.ports.video,
+                                "audio": v1.ports.audio,
+                                "control": v1.ports.control,
+                                "mic": v1.ports.mic,
+                            }),
+                            v1.session.map(|s| hex(&s)),
+                            v1.endpoints
+                                .iter()
+                                .map(ToString::to_string)
+                                .collect::<Vec<_>>(),
+                            v1.nat.as_str(),
+                            v1.ipv6.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                            v1.lan.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                            v1.external_ipv4.map(|ip| ip.to_string()),
+                            v1.mapped_ports,
+                        ),
+                        ParsedInvite::V2(_) => (
+                            json!({
+                                "http": 47989,
+                                "https": 47984,
+                                "rtsp": 48010,
+                                "video": 47998,
+                                "audio": 48000,
+                                "control": 47999,
+                                "mic": 0,
+                            }),
+                            None,
+                            Vec::new(),
+                            "",
+                            Vec::new(),
+                            Vec::new(),
+                            None,
+                            false,
+                        ),
+                    };
                     json!({
                         "version": inv.version(),
                         "unique_id": inv.unique_id(),
@@ -280,7 +291,10 @@ mod tests {
         assert_eq!(clean("homepc:47990/"), "homepc");
         assert_eq!(clean("https://[fe80::1]:47990/pin"), "[fe80::1]");
         assert_eq!(clean("homepc:47989"), "homepc:47989");
-        assert_eq!(clean("https://user@homepc:47990"), "https://user@homepc:47990");
+        assert_eq!(
+            clean("https://user@homepc:47990"),
+            "https://user@homepc:47990"
+        );
         assert_eq!(clean("ftp://homepc"), "ftp://homepc");
     }
 }

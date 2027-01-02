@@ -269,7 +269,16 @@ pub fn redeem_pending_with_code(
     on_code: impl Fn(&str) + Send + Sync + 'static,
 ) -> Result<Redeemed, String> {
     internet::with_invite_slot(link.unique_id(), |slot| {
-        redeem_in_slot(link, extra_lan, direct, identity, device_name, now, slot, on_code)
+        redeem_in_slot(
+            link,
+            extra_lan,
+            direct,
+            identity,
+            device_name,
+            now,
+            slot,
+            on_code,
+        )
     })
 }
 
@@ -663,7 +672,10 @@ mod tests {
         let chat = format!("Come play: {} !", raw_v2.to_web_uri());
         assert_eq!(parse(&chat).unwrap(), v2);
         assert_eq!(parse(&link_v1().to_uri()).unwrap(), link());
-        assert_eq!(parse("rubylight://invite#v=3&k=abc").unwrap_err(), INVITE_NEWER);
+        assert_eq!(
+            parse("rubylight://invite#v=3&k=abc").unwrap_err(),
+            INVITE_NEWER
+        );
         assert_eq!(
             parse("https://rubylight.de/invite#v=4&k=abc").unwrap_err(),
             INVITE_NEWER

@@ -57,18 +57,18 @@ pub(crate) mod wake_relay_worker;
 
 use chosen::AutomaticArt;
 pub use covers::*;
-#[cfg(test)]
-pub(crate) use native::workstation_describe;
 use events::move_to;
 pub use host::{Host, NativeRead};
+#[cfg(test)]
+pub(crate) use native::workstation_describe;
 pub use native::*;
 pub use pairing::*;
 pub(crate) use poll::poll_addresses;
-pub(crate) use power::sleep_both_local_step;
 #[cfg(test)]
 pub(crate) use poll::poll_addresses_for;
 pub use poll::{Event, WorkstationEvent};
 use poll::{Stranger, away_address, internet_reply, public_ipv4};
+pub(crate) use power::sleep_both_local_step;
 pub use power::*;
 
 pub use nightjar_desktop_config::hosts_types::{Waker, device_name, merge_native};
