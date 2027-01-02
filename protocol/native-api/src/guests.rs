@@ -142,7 +142,7 @@ pub struct InviteCreate {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InviteCreated {
     pub id: u32,
-    /// `rubylight://invite#...`: a secret, to send to one person.
+    /// `https://rubylight.de/invite#...` (older hosts: `rubylight://invite#...`): a secret, to send to one person.
     pub link: String,
     /// Unix seconds the link, and the access it gives, end.
     pub expires: u64,
