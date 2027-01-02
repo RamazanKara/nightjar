@@ -128,6 +128,7 @@ fn plugin_update_notice_clears_the_trial_bar() {
         can_install: true,
         opens_page: true,
         held: false,
+        install_command: None,
     };
     for _ in 0..5 {
         f.frame_with(Vec::new(), |ctx| {

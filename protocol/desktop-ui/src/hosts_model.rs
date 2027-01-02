@@ -1325,7 +1325,8 @@ pub fn parse_entry(text: &str) -> Result<Entry, &'static str> {
     if let Some(link) = PairingUri::extract(text) {
         return parse_link(link).map(Entry::Link);
     }
-    config::parse_manual_address(text)
+    let cleaned = nightjar_policy::hosts::clean_manual_address(text);
+    config::parse_manual_address(&cleaned)
         .map(|(address, port)| Entry::Address(address, port))
         .map_err(|error| match error {
             config::AddressError::Host => ADDRESS_INVALID,

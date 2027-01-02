@@ -22,6 +22,7 @@ fn contact_requires_a_down_and_keeps_fractional_unclamped_motion() {
         contact.handle(finger(SDL_EVENT_FINGER_DOWN, 2, 11, 0.0, 0.0)),
         None
     );
+    assert_eq!(contact.handle(motion), None, "the jump of a landing finger");
     assert_eq!(
         contact.handle(motion),
         Some(RemoteEvent::Move {
@@ -46,6 +47,7 @@ fn contact_ignores_secondary_fingers_and_devices_and_clears_on_cancel() {
         assert_eq!(contact.handle(finger(kind, 2, 12, 0.25, 0.5)), None);
         assert_eq!(contact.handle(finger(kind, 3, 11, 0.25, 0.5)), None);
     }
+    contact.handle(finger(SDL_EVENT_FINGER_MOTION, 2, 11, 0.1, 0.1));
     assert_eq!(
         contact.handle(finger(SDL_EVENT_FINGER_MOTION, 2, 11, 0.25, 0.5)),
         Some(RemoteEvent::Move {
@@ -123,23 +125,30 @@ fn a_click_keeps_the_pointer_where_it_is() {
     let moved = |dx, dy| RemoteEvent::Move { dx, dy };
 
     let mut steady = Steady::default();
-    assert!(steady.passes(moved(1.0, 0.0), t), "no click");
-    assert!(steady.passes(button(true), t));
+    assert!(steady.passes(moved(1.0, 0.0), t).is_some(), "no click");
+    assert!(steady.passes(button(true), t).is_some());
     for at in [20, 60, 100] {
-        assert!(!steady.passes(moved(5.0, 20.0), t + ms(at)), "the press");
+        assert!(
+            steady.passes(moved(5.0, 20.0), t + ms(at)).is_none(),
+            "the press"
+        );
     }
-    assert!(steady.passes(button(false), t + ms(120)));
+    assert!(steady.passes(button(false), t + ms(120)).is_some());
     assert!(
-        !steady.passes(moved(0.0, -8.0), t + ms(150)),
+        steady.passes(moved(0.0, -8.0), t + ms(150)).is_none(),
         "it rolls back"
     );
-    assert!(steady.passes(moved(0.0, 2.0), t + ms(120) + LET_GO));
+    assert!(
+        steady
+            .passes(moved(0.0, 2.0), t + ms(120) + LET_GO)
+            .is_some()
+    );
 
     // A finger that goes on at once after a click.
     steady.passes(button(false), t);
-    assert!(!steady.passes(moved(20.0, 0.0), t + ms(10)));
-    assert!(steady.passes(moved(20.0, 0.0), t + ms(20)));
-    assert!(steady.passes(moved(1.0, 0.0), t + ms(30)));
+    assert!(steady.passes(moved(20.0, 0.0), t + ms(10)).is_none());
+    assert!(steady.passes(moved(20.0, 0.0), t + ms(20)).is_some());
+    assert!(steady.passes(moved(1.0, 0.0), t + ms(30)).is_some());
 }
 
 #[test]
@@ -151,19 +160,22 @@ fn a_held_button_still_drags() {
         let mut steady = Steady::default();
         steady.passes(RemoteEvent::Button { down: true }, t);
         let at = t + Duration::from_millis(100);
-        assert_eq!(steady.passes(moved(early), at), drags);
+        assert_eq!(steady.passes(moved(early), at).is_some(), drags);
         // What the press itself moved does not count towards a slower drag.
-        assert_eq!(steady.passes(moved(20.0), t + CLICK), drags);
-        assert!(steady.passes(moved(5.0), t + CLICK));
+        assert_eq!(steady.passes(moved(20.0), t + CLICK).is_some(), drags);
+        assert!(steady.passes(moved(5.0), t + CLICK).is_some());
         assert!(
-            steady.passes(moved(0.5), t + CLICK),
+            steady.passes(moved(0.5), t + CLICK).is_some(),
             "from then on it follows"
         );
     }
     let mut steady = Steady::default();
     steady.passes(RemoteEvent::Button { down: true }, t);
-    assert!(steady.passes(RemoteEvent::Lost, t));
-    assert!(steady.passes(moved(1.0), t), "no remote, no button");
+    assert!(steady.passes(RemoteEvent::Lost, t).is_some());
+    assert!(
+        steady.passes(moved(1.0), t).is_some(),
+        "no remote, no button"
+    );
 }
 
 #[test]
@@ -177,7 +189,11 @@ fn a_press_takes_back_what_the_push_moved() {
     steady.passes(moved(50.0, 0.0), t);
     steady.passes(moved(1.0, 8.0), t + ms(150));
     steady.passes(moved(0.0, 4.0), t + ms(200));
-    assert_eq!(steady.back(t + ms(210)), Some(moved(-1.0, -12.0)));
+    // As far as the pointer went, which is less than the finger did.
+    let Some(RemoteEvent::Move { dx, dy }) = steady.back(t + ms(210)) else {
+        panic!("it was pushed");
+    };
+    assert!((-0.41..-0.39).contains(&dx) && (-5.1..-4.8).contains(&dy));
     assert_eq!(steady.back(t + ms(400)), None, "the finger lay still");
     // A finger that slides onto something and clicks at once.
     steady.passes(moved(30.0, 0.0), t + ms(205));
@@ -188,10 +204,48 @@ fn a_press_takes_back_what_the_push_moved() {
         steady.passes(moved(dx, dy), t);
         assert_eq!(steady.back(t).is_some(), back, "{dx} {dy}");
         steady.passes(RemoteEvent::Button { down: false }, t);
-        assert_eq!(steady.passes(moved(dx, -dy), t), !back, "and up again");
+        assert_eq!(
+            steady.passes(moved(dx, -dy), t).is_some(),
+            !back,
+            "and up again"
+        );
     }
     // What a click held back has moved nothing.
     steady.passes(RemoteEvent::Button { down: false }, t + ms(210));
     steady.passes(moved(0.0, 5.0), t + ms(220));
     assert_eq!(steady.back(t + ms(230)), None);
+}
+
+#[test]
+fn a_slow_finger_aims_and_a_fast_one_goes_all_the_way() {
+    let t = Instant::now();
+    let went = |each: f32| {
+        let mut aim = Aim::default();
+        (0..20)
+            .map(|i| {
+                let event = RemoteEvent::Move { dx: each, dy: 0.0 };
+                match aim.at(event, t + Duration::from_millis(16 * i)) {
+                    RemoteEvent::Move { dx, .. } => dx,
+                    _ => 0.0,
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    // Logged: 1.3 to 2.6 a step while aiming, 40 and more in a swipe.
+    assert!(went(1.5).iter().all(|dx| (dx / 1.5 - AIMS).abs() < 0.01));
+    assert!(went(40.0)[2..].iter().all(|dx| *dx == 40.0));
+    let middle = went(8.0)[19] / 8.0;
+    assert!(AIMS < middle && middle < 1.0);
+
+    // Suppressed click-release roll does not spike Aim's speed right after LET_GO.
+    let mut steady = Steady::default();
+    steady.passes(RemoteEvent::Button { down: false }, t);
+    let ms = Duration::from_millis;
+    assert!(steady.passes(RemoteEvent::Move { dx: 0.0, dy: -30.0 }, t + ms(320)).is_none());
+    let Some(RemoteEvent::Move { dx, .. }) =
+        steady.passes(RemoteEvent::Move { dx: 2.0, dy: 0.0 }, t + LET_GO)
+    else {
+        panic!("after LET_GO");
+    };
+    assert!((dx / 2.0 - AIMS).abs() < 0.01, "got {dx}");
 }

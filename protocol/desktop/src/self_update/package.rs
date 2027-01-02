@@ -78,17 +78,62 @@ const PACKAGED: &str = "/opt/nightjar";
 /// Asks [`exists`] for the AUR package: pacman's folder for it ends in its version.
 const PACMAN_ENTRY: &str = "/var/lib/pacman/local/nightjar-desktop-bin-*";
 
-/// Whether this is the release page's own .deb or .rpm, which no repository updates.
-pub fn downloaded_package(exe: &Path, exists: &dyn Fn(&str) -> bool) -> bool {
-    exe.starts_with(PACKAGED)
-        && !exists(PACMAN_ENTRY)
-        && [
-            "/var/lib/dpkg/info/nightjar.list",
-            "/usr/lib/sysimage/rpm",
-            "/var/lib/rpm",
-        ]
+/// Which release-page package format installed `/opt/nightjar` (no repository carries it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadedPackage {
+    Deb,
+    Rpm,
+    RpmZypper,
+    RpmOstree,
+}
+
+/// Identifies a release-page `.deb` or `.rpm` install in `/opt/nightjar`.
+pub fn downloaded_package_kind(
+    exe: &Path,
+    exists: &dyn Fn(&str) -> bool,
+) -> Option<DownloadedPackage> {
+    if !exe.starts_with(PACKAGED) || exists(PACMAN_ENTRY) {
+        return None;
+    }
+    if exists("/var/lib/dpkg/info/nightjar.list") {
+        return Some(DownloadedPackage::Deb);
+    }
+    if ["/usr/lib/sysimage/rpm", "/var/lib/rpm"]
         .into_iter()
         .any(exists)
+    {
+        if exists("/run/ostree-booted") {
+            return Some(DownloadedPackage::RpmOstree);
+        }
+        if exists("/usr/bin/zypper") && !exists("/usr/bin/dnf") {
+            return Some(DownloadedPackage::RpmZypper);
+        }
+        return Some(DownloadedPackage::Rpm);
+    }
+    None
+}
+
+/// Whether this is the release page's own .deb or .rpm, which no repository updates.
+pub fn downloaded_package(exe: &Path, exists: &dyn Fn(&str) -> bool) -> bool {
+    downloaded_package_kind(exe, exists).is_some()
+}
+
+/// The one-line command to install a downloaded release `.deb` or `.rpm` for `version` and `arch`.
+pub fn downloaded_package_command(kind: DownloadedPackage, version: &str, arch: &str) -> String {
+    match kind {
+        DownloadedPackage::Deb => {
+            format!("sudo apt install ./nightjar-desktop-{version}-linux-{arch}.deb")
+        }
+        DownloadedPackage::Rpm => {
+            format!("sudo dnf install ./nightjar-desktop-{version}-linux-{arch}.rpm")
+        }
+        DownloadedPackage::RpmZypper => {
+            format!("sudo zypper install ./nightjar-desktop-{version}-linux-{arch}.rpm")
+        }
+        DownloadedPackage::RpmOstree => {
+            format!("rpm-ostree install ./nightjar-desktop-{version}-linux-{arch}.rpm")
+        }
+    }
 }
 
 /// Whether a path is there. One that ends in `*` asks for any name that starts so.
@@ -170,6 +215,38 @@ mod tests {
             let home = Path::new("/home/me/nightjar/nightjar");
             assert!(!downloaded_package(home, &here), "an unpacked archive");
         }
+        assert_eq!(
+            downloaded_package_kind(exe, &on(&["/var/lib/dpkg/info/nightjar.list"])),
+            Some(DownloadedPackage::Deb)
+        );
+        assert_eq!(
+            downloaded_package_kind(exe, &on(&["/usr/lib/sysimage/rpm"])),
+            Some(DownloadedPackage::Rpm)
+        );
+        assert_eq!(
+            downloaded_package_kind(exe, &on(&["/usr/lib/sysimage/rpm", "/usr/bin/zypper"])),
+            Some(DownloadedPackage::RpmZypper)
+        );
+        assert_eq!(
+            downloaded_package_kind(exe, &on(&["/usr/lib/sysimage/rpm", "/run/ostree-booted"])),
+            Some(DownloadedPackage::RpmOstree)
+        );
+        assert_eq!(
+            downloaded_package_command(DownloadedPackage::Deb, "8.3.2", "x86_64"),
+            "sudo apt install ./nightjar-desktop-8.3.2-linux-x86_64.deb"
+        );
+        assert_eq!(
+            downloaded_package_command(DownloadedPackage::Rpm, "8.3.2", "aarch64"),
+            "sudo dnf install ./nightjar-desktop-8.3.2-linux-aarch64.rpm"
+        );
+        assert_eq!(
+            downloaded_package_command(DownloadedPackage::RpmZypper, "8.3.2", "x86_64"),
+            "sudo zypper install ./nightjar-desktop-8.3.2-linux-x86_64.rpm"
+        );
+        assert_eq!(
+            downloaded_package_command(DownloadedPackage::RpmOstree, "8.3.2", "x86_64"),
+            "rpm-ostree install ./nightjar-desktop-8.3.2-linux-x86_64.rpm"
+        );
     }
 
     #[test]

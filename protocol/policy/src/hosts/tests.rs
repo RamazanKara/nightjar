@@ -874,3 +874,73 @@ fn internet_play_retries_soon_while_networks_are_pending() {
     ));
     assert!(is_internet_play_read_due_with_pending(None, false, 10));
 }
+
+#[test]
+fn clean_manual_address_strips_web_urls_and_console_port_while_preserving_strict_rejections() {
+    // Pasted console URLs and slash-terminated browser entries take only the host.
+    for (input, expected) in [
+        ("https://192.168.1.20:47990", "192.168.1.20"),
+        ("  HTTPS://192.168.1.20:47990/devices?tab=1#top  ", "192.168.1.20"),
+        ("http://192.168.1.20:47989", "192.168.1.20"),
+        ("https://192.168.1.20:48590/", "192.168.1.20"),
+        ("homepc:47990/", "homepc"),
+        ("homepc:47990/settings/pc", "homepc"),
+        ("homepc:47990", "homepc"),
+        ("homepc/", "homepc"),
+        ("homepc:47989/", "homepc:47989"),
+        ("https://[fe80::1]:47990/pin", "[fe80::1]"),
+        ("https://[fe80::1%25eth0]:47990/devices", "[fe80::1%eth0]"),
+        ("https://[::1]:47990/", "[::1]"),
+        ("[::1]:47990/", "[::1]"),
+        ("[fe80::1%eth0]:47990", "[fe80::1%eth0]"),
+        ("https://[::1]/", "[::1]"),
+    ] {
+        assert_eq!(clean_manual_address(input), expected, "{input}");
+    }
+
+    // Bare Moonlight and custom ports stay intact.
+    for kept in [
+        "192.168.1.20",
+        "192.168.1.20:47989",
+        "192.168.1.20:48589",
+        "192.168.1.20:48123",
+        "[fe80::1]:47989",
+        "[fe80::1%12]:65535",
+        "fe80::1",
+        "desk_pc:1",
+    ] {
+        assert_eq!(clean_manual_address(kept), kept, "{kept}");
+    }
+
+    // User names, other schemes, invalid ports, scheme-less paths, and whitespace stay unchanged for strict refusal.
+    for rejected in [
+        "user@homepc",
+        "user@homepc/",
+        "https://user@192.168.1.20:47990/",
+        "https://user:pass@192.168.1.20:47990",
+        "ftp://192.168.1.20",
+        "ssh://homepc",
+        "moonlight://homepc:47989",
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "https://192.168.1.20:0",
+        "https://192.168.1.20:65536",
+        "https://192.168.1.20:notaport",
+        "https://192.168.1.20:",
+        "homepc:0/",
+        "homepc:65536/",
+        "pc.local/path",
+        "192.168.1.20/24",
+        "homepc:47989/foo",
+        "https://192.168.1.20:47990/my games",
+        "homepc/foo\nbar",
+        "C:/Users/me",
+        "/etc/hosts",
+        "https://",
+        "https://bad host:47990",
+        "pc.local?port=10",
+        "pc.local#anything",
+    ] {
+        assert_eq!(clean_manual_address(rejected), rejected, "{rejected}");
+    }
+}
