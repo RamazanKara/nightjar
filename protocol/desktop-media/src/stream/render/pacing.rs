@@ -792,8 +792,39 @@ impl Streaming {
     }
 
     /// Turns the keeper on while the stream tears whole pictures onto a display the check found
-    /// refreshing on present and whose scan it calibrated, and off otherwise (`lfc::Keeper`).
+    /// refreshing on present and whose scan it calibrated, and off otherwise (`lfc::Keeper`). A Mac
+    /// display that follows the stream tells its range instead.
     pub(in crate::stream) fn sync_keeper(&mut self) {
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+        self.sync_told_keeper();
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
+        self.sync_scan_keeper();
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    fn sync_told_keeper(&mut self) {
+        let range_us =
+            (self.plan.vrr && self.repeats.runs_told(self.pacer.mode) && self.vrr.display_vrr())
+                .then(|| self.follows.panel_us())
+                .flatten();
+        if let Some((scan_us, floor_us)) = range_us {
+            self.keeper
+                .get_or_insert_with(|| lfc::Keeper::new(scan_us))
+                .set_range(scan_us, floor_us);
+            if !self.keeper_on {
+                eprintln!(
+                    "nightjar: VRR low frame rate: the stream repeats pictures before the display does, which waits {:.1} ms",
+                    floor_us as f64 / 1e3
+                );
+            }
+        } else if let Some(keeper) = self.keeper.as_mut().filter(|_| self.keeper_on) {
+            keeper.forget();
+        }
+        self.keeper_on = range_us.is_some();
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "tvos")))]
+    fn sync_scan_keeper(&mut self) {
         let scan_us = (self.vrr.lfc
             && self.repeats.runs(self.pacer.mode, self.vrr.sync)
             && self.vrr.display_vrr())
@@ -874,6 +905,15 @@ impl Streaming {
     pub(super) fn lfc_repeat(&mut self, now: u64) -> bool {
         if !self.lfc_due_us(now).is_some_and(|due| now >= due) {
             return false;
+        }
+        // No scan line on a Mac: the present itself waits for a picture still being drawn
+        // (`Follows::free_at`).
+        if cfg!(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "tvos"
+        )) {
+            return true;
         }
         let reading = self
             .race_probe

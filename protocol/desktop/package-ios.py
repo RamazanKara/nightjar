@@ -602,40 +602,57 @@ def localized_tables(bundle, tables):
 
 def widget_strings(bundle):
     localized_strings(bundle, ("Continue", "Games", "PCs", "Recently played", "Streaming",
-                               "Reconnecting…", "Open", "Return to stream"))
+                               "Reconnecting…", "Open", "Return to stream", "Leave"))
 
 
-def build_shortcuts(app, info, sdk, arch, work):
-    """Describe the app's Siri and Shortcuts actions to iOS, as Xcode does when it builds an app. The
-    actions themselves are in the binary (desktop-media/build.rs), under the same module name."""
-    localized_tables(app, {
-        "Localizable": {key: key for key in SHORTCUT_TITLES},
-        "AppShortcuts": {phrase.replace("{}", "${applicationName}"): phrase for phrase in SHORTCUT_PHRASES},
-    })
-    source = DESKTOP_MEDIA / "src/ios_bridge/Shortcuts.swift"
-    values = work / "shortcuts.swiftconstvalues"
-    protocols, sources, value_list = work / "protocols.json", work / "sources.txt", work / "values.txt"
-    protocols.write_text(json.dumps(["AppIntent", "AppShortcutsProvider"]), encoding="utf-8")
-    sources.write_text(f"{source}\n", encoding="utf-8")
+def extract_app_intents(bundle, sources_list, sdk, arch, deploy, work, *, extra_flags=()):
+    """Extract App Intents metadata for `bundle` from `sources_list`, matching Xcode's build."""
+    values = work / f"{bundle.stem}.swiftconstvalues"
+    protocols = work / f"{bundle.stem}-protocols.json"
+    sources = work / f"{bundle.stem}-sources.txt"
+    value_list = work / f"{bundle.stem}-values.txt"
+    protocols.write_text(
+        json.dumps(["AppIntent", "LiveActivityIntent", "AppShortcutsProvider"]),
+        encoding="utf-8",
+    )
+    sources.write_text("".join(f"{src}\n" for src in sources_list), encoding="utf-8")
     value_list.write_text(f"{values}\n", encoding="utf-8")
-    deploy = info["MinimumOSVersion"]
     target = f"{arch}-apple-ios{deploy}" + ("-simulator" if sdk == "iphonesimulator" else "")
     sysroot = output("xcrun", "--sdk", sdk, "--show-sdk-path")
     subprocess.run([
         "xcrun", "--sdk", sdk, "swiftc", "-sdk", sysroot, "-target", target, "-parse-as-library",
         "-swift-version", "5", "-module-name", "NightjarPlay", "-whole-module-optimization",
+        *extra_flags,
         "-emit-const-values-path", str(values),
         "-Xfrontend", "-const-gather-protocols-file", "-Xfrontend", str(protocols),
-        "-emit-object", str(source), "-o", str(work / "shortcuts.o"),
+        "-emit-object", *[str(src) for src in sources_list], "-o", str(work / f"{bundle.stem}.o"),
     ], check=True)
     subprocess.run([
-        "xcrun", "appintentsmetadataprocessor", "--output", str(app),
+        "xcrun", "appintentsmetadataprocessor", "--output", str(bundle),
         "--toolchain-dir", str(Path(output("xcrun", "--find", "swiftc")).parents[2]),
         "--module-name", "NightjarPlay", "--sdk-root", sysroot,
         "--xcode-version", output("xcodebuild", "-version").split()[-1],
         "--platform-family", "iOS", "--deployment-target", deploy, "--target-triple", target,
         "--source-file-list", str(sources), "--swift-const-vals-list", str(value_list), "--force",
     ], check=True)
+
+
+def build_shortcuts(app, info, sdk, arch, work):
+    """Describe the app's Siri, Shortcuts and Live Activity intents to iOS, as Xcode does when it
+    builds an app. The actions themselves are in the binary (desktop-media/build.rs), under the
+    same module name."""
+    localized_tables(app, {
+        "Localizable": {key: key for key in (*SHORTCUT_TITLES, "Leave")},
+        "AppShortcuts": {phrase.replace("{}", "${applicationName}"): phrase for phrase in SHORTCUT_PHRASES},
+    })
+    extract_app_intents(
+        app,
+        [DESKTOP_MEDIA / "src/ios_bridge/Shortcuts.swift", DESKTOP_MEDIA / "src/ios_bridge/Activity.swift"],
+        sdk,
+        arch,
+        info["MinimumOSVersion"],
+        work,
+    )
     # What lets Siri understand a phrase that is not said word for word. Apple's tool empties its
     # temporary folder first.
     phrases = work / "phrases"
@@ -647,7 +664,7 @@ def build_shortcuts(app, info, sdk, arch, work):
     ], check=True, stdout=subprocess.DEVNULL)
 
 
-def build_widget(app, info, sdk, arch):
+def build_widget(app, info, sdk, arch, work=None):
     """Build and sign the WidgetKit extension before signing its enclosing app."""
     bundle = app / "PlugIns/NightjarWidget.appex"
     bundle.mkdir(parents=True)
@@ -658,17 +675,35 @@ def build_widget(app, info, sdk, arch):
     deploy = info["MinimumOSVersion"]
     simulator = sdk == "iphonesimulator"
     target = f"{arch}-apple-ios{deploy}" + ("-simulator" if simulator else "")
+    widget_sources = [
+        DESKTOP_MEDIA / "src/ios_bridge/Activity.swift",
+        DESKTOP / "packaging/ios/NightjarWidget.swift",
+    ]
     subprocess.run([
         "xcrun", "--sdk", sdk, "swiftc", "-sdk", output("xcrun", "--sdk", sdk, "--show-sdk-path"),
         "-target", target, "-application-extension", "-parse-as-library", "-O", "-swift-version", "5",
         "-D", "NIGHTJAR_WIDGET", "-module-name", "NightjarPlay",
         "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "ActivityKit",
+        "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "AppIntents",
+        "-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "_AppIntents_SwiftUI",
         "-Xlinker", "-weak_framework", "-Xlinker", "ActivityKit",
+        "-Xlinker", "-weak_framework", "-Xlinker", "AppIntents",
+        "-Xlinker", "-weak_framework", "-Xlinker", "_AppIntents_SwiftUI",
         # The system's entry point sets the extension up before @main runs. Without it WidgetKit traps at launch.
         "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain",
-        str(DESKTOP_MEDIA / "src/ios_bridge/Activity.swift"),
-        str(DESKTOP / "packaging/ios/NightjarWidget.swift"), "-o", str(binary),
+        *[str(src) for src in widget_sources], "-o", str(binary),
     ], check=True)
+    if work is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            extract_app_intents(
+                bundle, widget_sources, sdk, arch, deploy, Path(tmp),
+                extra_flags=("-application-extension", "-D", "NIGHTJAR_WIDGET"),
+            )
+    else:
+        extract_app_intents(
+            bundle, widget_sources, sdk, arch, deploy, work,
+            extra_flags=("-application-extension", "-D", "NIGHTJAR_WIDGET"),
+        )
     check_binary(binary, arch, "ios", simulator, deploy)
     check_extension_entry(binary)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
@@ -969,7 +1004,7 @@ def main():
         entitlements = []
         if platform == "ios":
             build_shortcuts(app, info, sdk, args.arch, work)
-            build_widget(app, info, sdk, args.arch)
+            build_widget(app, info, sdk, args.arch, work)
         elif args.top_shelf:
             # Without the asset catalog there is no static image to fall back on.
             if not has_asset_catalog:

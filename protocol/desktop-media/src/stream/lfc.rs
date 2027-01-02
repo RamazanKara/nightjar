@@ -29,6 +29,10 @@
 //! The floor starts at [`ASSUMED_FLOOR_US`] and is learned from the scan line: a scan the stream
 //! did not start shows how long the panel (or the driver) really waited ([`Keeper::observe`]).
 //!
+//! A Mac has no scan line to read, but tells its display's range (`Keeper::set_range`). There a
+//! still desktop, which the PC sends again at the floor's own rate, met the panel's refresh every
+//! few pictures: they showed 15 to 26 ms apart, and the screen flickered.
+//!
 //! Everything here takes times in microseconds on the session clock and is tested on its own;
 //! the presenter gives it the presents and the beam.
 
@@ -98,6 +102,12 @@ impl Repeats {
             }
             Self::Off => false,
         }
+    }
+
+    /// Whether the keeper runs on a display that tells its range, in a stream with this pacing:
+    /// pictures never tear there, and nothing can be counted without a scan line.
+    pub fn runs_told(self, pacing: PacingMode) -> bool {
+        self.by_stream() && pacing == PacingMode::HostTimes
     }
 
     /// Whether the stream presents the held picture again itself.
@@ -200,6 +210,8 @@ fn gap_us(interval_us: u64, late_us: i32) -> u64 {
 #[derive(Clone, Debug)]
 pub struct Keeper {
     pub panel: Panel,
+    /// The display told its range: there is no scan line to learn from or to count by.
+    told: bool,
     /// How often the window had moved when `panel` was learned ([`Keeper::on_monitor`]).
     moves: u32,
     /// When the stream last started a scan: a picture's present, a repeat's or a redraw's.
@@ -235,6 +247,7 @@ impl Keeper {
     pub fn new(scan_us: u64) -> Self {
         Self {
             panel: Panel::new(scan_us),
+            told: false,
             moves: 0,
             last_start_us: None,
             picture_us: None,
@@ -265,6 +278,20 @@ impl Keeper {
             self.panel.scan_us = scan_us;
             self.other_panel();
         }
+    }
+
+    /// The display tells how long it takes to draw a picture and how long it waits for the next:
+    /// other times are another display or mode, and what was learned starts over.
+    pub fn set_range(&mut self, scan_us: u64, floor_us: u64) {
+        let panel = Panel {
+            scan_us: scan_us.max(1),
+            floor_us,
+        };
+        if self.panel != panel {
+            self.other_panel();
+            self.panel = panel;
+        }
+        self.told = true;
     }
 
     /// The window has moved to another monitor `moves` times (`RaceProbe::moves`). The one it is
@@ -629,6 +656,13 @@ impl Keeper {
 
     /// The overlay's and the log's words for what the keeper did.
     pub fn line(&self) -> String {
+        if self.told {
+            return format!(
+                "{} repeat presents submitted, the display waits {:.1} ms",
+                self.repeats,
+                self.panel.floor_us as f64 / 1e3
+            );
+        }
         let met = if self.pictures > 0 {
             self.met_scan as f64 * 100.0 / self.pictures as f64
         } else {

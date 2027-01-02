@@ -3988,7 +3988,6 @@
 ["Check the layout names, button labels and keys.", "Проверьте названия раскладок, подписи кнопок и клавиши."]
 ["Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.", "Закрепите клавиши и кнопки мыши сбоку от изображения или откройте их жестом. Выберите действия Apple Pencil."]
 ["When pressed", "При нажатии"]
-["From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "Со следующей трансляции на этом устройстве будет использоваться раскладка игры из магазина Steam. Включите Steam Input для Nightjar и выберите для игры раскладку геймпада."]
 ["Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.", "Nightjar не удалось определить, какая игра Steam запущена на ПК. Пока останется раскладка контроллера Nightjar."]
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Чтобы использовать раскладку игры, включите Steam Input, запустите Nightjar через Steam и подключите контроллер."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar не удалось сменить раскладку контроллера Steam. Проверьте, запущен ли Steam и не использует ли раскладку другая трансляция."]

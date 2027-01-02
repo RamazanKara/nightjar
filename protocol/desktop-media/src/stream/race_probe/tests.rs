@@ -22,6 +22,7 @@ fn around() -> Surroundings {
         tearing: true,
         fullscreen: true,
         focused: true,
+        keeps_display: false,
         content_hz: 60.0,
     }
 }
@@ -1200,4 +1201,29 @@ fn the_scan_tells_of_the_pictures_only_on_a_display_seen_to_follow_them() {
             busy.line()
         );
     }
+}
+
+#[test]
+fn a_window_in_its_own_space_stays_direct_without_the_focus() {
+    // No scan line, as on a Mac.
+    let mut probe = RaceProbe::new(true, "display check");
+    assert!(!probe.apply_follow(Follow::Lost));
+    let step = |probe: &mut RaceProbe, around: Surroundings| {
+        probe.apply_surroundings(around);
+        probe.decide(around);
+        probe.line()
+    };
+    assert_eq!(step(&mut probe, around()), "off (no scanline)");
+    let elsewhere = Surroundings {
+        focused: false,
+        keeps_display: true,
+        ..around()
+    };
+    assert_eq!(step(&mut probe, elsewhere), "off (no scanline)");
+    assert_eq!((probe.covered, probe.direct), (false, Some(true)));
+    let behind = Surroundings {
+        focused: false,
+        ..around()
+    };
+    assert_eq!(step(&mut probe, behind), "off (not fullscreen)");
 }
