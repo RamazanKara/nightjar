@@ -2008,7 +2008,7 @@
 ["{} reviews", "{} 篇评测"]
 ["Publisher", "发行商"]
 ["Released", "发售年份"]
-["Allow Nightjar in System Settings › Privacy & Security › Input Monitoring, then reopen Nightjar to use your Steam Controller.", "在“系统设置 › 隐私与安全性 › 输入监控”中允许 Nightjar，然后重新打开 Nightjar 以使用 Steam Controller。"]
+["Allow Nightjar in System Settings › Privacy & Security › Input Monitoring, then reopen Nightjar to use your Steam Controller. If it’s already on, remove the entry with − and add this copy with +.", "在“系统设置 › 隐私与安全性 › 输入监控”中允许 Nightjar，然后重新打开 Nightjar 以使用 Steam Controller。如果已启用，请用 − 移除该条目，再用 + 添加当前这份应用。"]
 ["Can’t search this network for PCs. On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, then search again — or use Add PC.", "无法在此网络上搜索电脑。在 macOS 上，请在“系统设置 › 隐私与安全性 › 本地网络”中允许 Nightjar，然后重新搜索——或改用“添加电脑”。"]
 ["On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, connect both to the same network, or add the PC by its address with Add PC.", "在 macOS 上，请在“系统设置 › 隐私与安全性 › 本地网络”中允许 Nightjar，让两台设备连接同一网络，或用“添加电脑”按地址添加电脑。"]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device bypasses system echo cancellation (Windows' Voice Capture DSP and Linux's echo-cancel module), and Nightjar says so in a notice.", "选择发送到电脑的麦克风。系统默认跟随操作系统输入；指定特定设备将绕过系统回声消除（Windows 的 Voice Capture DSP 和 Linux 的 echo-cancel 模块），Nightjar 会在通知中说明。"]
