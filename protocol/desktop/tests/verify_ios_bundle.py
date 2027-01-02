@@ -214,6 +214,7 @@ def check_binary(binary, *, platform, arch, max_minos):
     check_links(binary)
     if not platform.startswith("tvos"):
         check_weak_link(binary, "ActivityKit")
+        check_weak_link(binary, "AppIntents")
 
 
 # What ios_bridge/tv_mode.m leaves in a program: the interface's names, then its own.
@@ -444,21 +445,44 @@ def check_tvos_extensions(app, info, *, top_shelf, platform, arch, max_minos):
     return bundle
 
 
+def check_leave_intent(action, *, label):
+    if action.get("isDiscoverable", True) or action.get("openAppWhenRun", True):
+        raise ValueError(f"{label} LeaveStreamIntent must stay hidden and never open the app")
+    params = [param.get("name") for param in action.get("parameters", [])]
+    if params != ["token"]:
+        raise ValueError(f"Unexpected {label} LeaveStreamIntent parameters: {params!r}")
+
+
 def check_shortcuts(app):
-    """iOS offers Siri and Shortcuts only the actions this metadata names."""
+    """iOS offers Siri and Shortcuts only the actions this metadata names, plus the hidden
+    Live Activity Leave intent."""
     path = app / "Metadata.appintents/extract.actionsdata"
     if not path.is_file():
         raise ValueError("The Siri and Shortcuts metadata is missing")
     metadata = json.loads(path.read_text(encoding="utf-8"))
+    siri = {"ContinueLastGame", "ShowGames", "ShowPCs"}
     offered = {shortcut["actionIdentifier"] for shortcut in metadata.get("autoShortcuts", [])}
     actions = metadata["actions"]
-    if offered != {"ContinueLastGame", "ShowGames", "ShowPCs"} or offered != set(actions):
+    if offered != siri or set(actions) != (siri | {"LeaveStreamIntent"}):
         raise ValueError(f"Unexpected Siri and Shortcuts actions: {sorted(offered)}")
-    if any(action.get("parameters") for action in actions.values()):
+    if any(actions[name].get("parameters") for name in siri):
         raise ValueError("Siri actions must take no parameters")
+    check_leave_intent(actions["LeaveStreamIntent"], label="App")
     # The tool that trains the phrases also ends well when it found none.
     if not (app / "en.lproj/nlu.appintents").is_dir():
         raise ValueError("The Siri phrases are not trained")
+
+
+def check_widget_intents(bundle):
+    """The widget extension carries only the hidden Live Activity Leave intent metadata."""
+    path = bundle / "Metadata.appintents/extract.actionsdata"
+    if not path.is_file():
+        raise ValueError("The widget Live Activity intent metadata is missing")
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    actions = metadata.get("actions", {})
+    if set(actions) != {"LeaveStreamIntent"} or metadata.get("autoShortcuts"):
+        raise ValueError(f"Unexpected widget intent actions: {sorted(actions)}")
+    check_leave_intent(actions["LeaveStreamIntent"], label="Widget")
 
 
 def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=False, bundle_id=None, resigned=False,
@@ -500,8 +524,10 @@ def verify_app(app_path, *, platform, arch, max_minos=(16, 0, 0), top_shelf=Fals
         widget = plistlib.loads((bundle / "Info.plist").read_bytes())
         check_widget_info(info, widget)
         check_binary(bundle / widget["CFBundleExecutable"], platform=platform, arch=arch, max_minos=max_minos)
+        check_weak_link(bundle / widget["CFBundleExecutable"], "_AppIntents_SwiftUI")
         check_extension_entry(bundle / widget["CFBundleExecutable"])
         check_widget_main(bundle / widget["CFBundleExecutable"])
+        check_widget_intents(bundle)
         storyboardc = app / f"{info['UILaunchStoryboardName']}.storyboardc"
         if not storyboardc.is_dir():
             raise ValueError(f"{app} is missing compiled launch storyboard {storyboardc.name}")

@@ -366,6 +366,8 @@ mod ios_main {
     use super::*;
     use std::cell::RefCell;
     use std::ffi::{c_char, c_int, c_void};
+    #[cfg(target_os = "ios")]
+    use std::sync::atomic::AtomicU64;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
     use crate::one_pass::OnePass;
@@ -413,7 +415,69 @@ mod ios_main {
         need_suspend: AtomicBool,
         need_resume: AtomicBool,
         need_low_mem: AtomicBool,
+        #[cfg(target_os = "ios")]
+        pending_activity_leave: AtomicU64,
         events: queued_event::Inbox,
+    }
+
+    #[cfg(target_os = "ios")]
+    extern "C" fn run_pending_activity_leave() {
+        let state = STATE.load(Ordering::Acquire);
+        if state.is_null() {
+            return;
+        }
+        // SAFETY: `state` is the live `IosState` on the UIKit main thread.
+        let state = unsafe { &*state };
+        let token = state.pending_activity_leave.swap(0, Ordering::AcqRel);
+        if token == 0 {
+            return;
+        }
+        if let Ok(mut app) = state.app.try_borrow_mut() {
+            app.leave_from_activity(token, state.backgrounded.load(Ordering::SeqCst));
+        } else {
+            state.pending_activity_leave.store(token, Ordering::Release);
+            ios_bridge::on_main(run_pending_activity_leave);
+        }
+    }
+
+    /// Invoked on the UIKit main thread by `LeaveStreamIntent.perform()` in Activity.swift.
+    /// Returns true if a stream or reconnect attempt was ended (or queued to end) for `token`.
+    #[cfg(target_os = "ios")]
+    unsafe extern "C" fn activity_leave(token: u64) -> bool {
+        if token == 0 {
+            return false;
+        }
+        let state = STATE.load(Ordering::Acquire);
+        if state.is_null() {
+            return false;
+        }
+        // SAFETY: `state` is the live `IosState` on the UIKit main thread.
+        let state = unsafe { &*state };
+        if let Ok(mut app) = state.app.try_borrow_mut() {
+            app.leave_from_activity(token, state.backgrounded.load(Ordering::SeqCst))
+        } else {
+            state.pending_activity_leave.store(token, Ordering::Release);
+            ios_bridge::on_main(run_pending_activity_leave);
+            true
+        }
+    }
+
+    /// Whether a stream teardown triggered by `activity_leave` is still finishing its disconnect.
+    #[cfg(target_os = "ios")]
+    unsafe extern "C" fn activity_teardown_busy() -> bool {
+        let state = STATE.load(Ordering::Acquire);
+        if state.is_null() {
+            return false;
+        }
+        // SAFETY: `state` is the live `IosState` on the UIKit main thread.
+        let state = unsafe { &*state };
+        if state.pending_activity_leave.load(Ordering::Acquire) != 0 {
+            return true;
+        }
+        let Ok(mut app) = state.app.try_borrow_mut() else {
+            return false;
+        };
+        app.teardowns_busy() || app.abr_stops.iter().any(|(_, stop)| !stop.finished())
     }
 
     impl IosState {
@@ -502,11 +566,18 @@ mod ios_main {
                     need_suspend: AtomicBool::new(false),
                     need_resume: AtomicBool::new(false),
                     need_low_mem: AtomicBool::new(false),
+                    #[cfg(target_os = "ios")]
+                    pending_activity_leave: AtomicU64::new(0),
                     events: queued_event::Inbox::new(cfg!(target_os = "tvos")),
                 });
                 let state = Box::into_raw(state);
                 STATE.store(state, Ordering::Release);
                 ios_bridge::watch_pads(pad_moved);
+                #[cfg(target_os = "ios")]
+                ios_bridge::launcher::set_stream_leave_handler(
+                    Some(activity_leave),
+                    Some(activity_teardown_busy),
+                );
                 // SAFETY: `appstate` is owned by SDL until `app_quit` reclaims it.
                 unsafe {
                     *appstate = state.cast();
@@ -655,7 +726,13 @@ mod ios_main {
                 .retain(|event| !event.is_apple_page_link());
         }
         #[cfg(target_os = "ios")]
-        app.take_shortcut();
+        {
+            let token = state.pending_activity_leave.swap(0, Ordering::AcqRel);
+            if token != 0 {
+                app.leave_from_activity(token, false);
+            }
+            app.take_shortcut();
+        }
         app.step();
         #[cfg(target_os = "tvos")]
         if resuming && !state.backgrounded.load(Ordering::SeqCst) {
@@ -715,12 +792,14 @@ mod ios_main {
             let state = unsafe { Box::from_raw(appstate as *mut IosState) };
             let mut app = state.app.into_inner();
             #[cfg(target_os = "ios")]
-            // SAFETY: unregister the same callback and userdata installed by app_init.
-            unsafe {
-                SDL_RemoveEventWatch(Some(ios_bridge::watch_events), std::ptr::null_mut())
-            };
-            #[cfg(target_os = "ios")]
-            app.phone_away(true);
+            {
+                ios_bridge::launcher::set_stream_leave_handler(None, None);
+                // SAFETY: unregister the same callback and userdata installed by app_init.
+                unsafe {
+                    SDL_RemoveEventWatch(Some(ios_bridge::watch_events), std::ptr::null_mut())
+                };
+                app.phone_away(true);
+            }
             ios_bridge::hold_full_rate(false);
             eprintln!("nightjar: leaving");
             #[cfg(target_os = "tvos")]
