@@ -1024,7 +1024,7 @@ abstract class CargoAndroidBuild extends DefaultTask {
     @Input @Optional
     abstract Property<String> getOutputLibName()
 
-    @Internal @Optional
+    @Internal
     abstract DirectoryProperty getCustomTargetDir()
 
     @Internal
