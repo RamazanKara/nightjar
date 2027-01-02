@@ -576,8 +576,8 @@ fn failure(e: io::Error) -> Failure {
         io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused => Failure::Retry,
         // WSA_IO_PENDING, which some Windows systems return instead of a timeout.
         _ if cfg!(windows) && e.raw_os_error() == Some(997) => Failure::Timeout,
-        // WSAENETRESET (10052): TTL expired / interface reset on a connected UDP socket.
-        _ if cfg!(windows) && e.raw_os_error() == Some(10052) => Failure::Retry,
+        // WSAENETRESET (10052) and WSAECONNRESET (10054) on UDP sockets: ICMP / interface reset.
+        _ if cfg!(windows) && matches!(e.raw_os_error(), Some(10052 | 10054)) => Failure::Retry,
         _ => Failure::Fatal(e),
     }
 }
@@ -744,6 +744,49 @@ impl NextSocket {
             }
             if media {
                 return batch.receive(socket);
+            }
+        }
+    }
+
+    /// Whether a roam replacement socket or stop wake is pending.
+    pub fn is_pending(&self) -> bool {
+        self.pending.load(Ordering::Acquire)
+    }
+
+    /// Waits up to `timeout` for `socket` to become readable, waking immediately on
+    /// [`Self::set`] or [`Self::wake_for_stop`]. Returns `Ok(true)` when media is readable and
+    /// `Ok(false)` on timeout or pending stop/replacement.
+    pub fn wait_readable(&self, socket: &UdpSocket, timeout: Duration) -> io::Result<bool> {
+        if self.pending.load(Ordering::Acquire) || timeout.is_zero() {
+            return Ok(false);
+        }
+        let (reader, _) = self
+            .wake
+            .get()
+            .expect("prepared before starting the reader");
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(false);
+            }
+            #[cfg(feature = "test-support")]
+            if let Some(events) = self.poll_events.get() {
+                let _ = events.send(PollEvent::Waiting);
+            }
+            let (media, wake) = wait_media(socket, reader, left)?;
+            if wake {
+                let _ = reader.recv(&mut [0]);
+            }
+            if self.pending.load(Ordering::Acquire) || (!wake && !media) {
+                #[cfg(feature = "test-support")]
+                if wake && let Some(events) = self.poll_events.get() {
+                    let _ = events.send(PollEvent::Woken);
+                }
+                return Ok(false);
+            }
+            if media {
+                return Ok(true);
             }
         }
     }

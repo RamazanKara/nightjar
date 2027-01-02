@@ -2,7 +2,7 @@
 //! socket option control.
 
 use std::io;
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 use std::os::fd::AsRawFd;
 
 use super::batch::{RECEIVE_BATCH, SO_TIMESTAMPNS, SOL_SOCKET, gro_and_stamp};
@@ -282,6 +282,50 @@ pub fn receive_one(socket: &UdpSocket, buffer: &mut [u8]) -> io::Result<usize> {
         return Err(io::Error::last_os_error());
     }
     Ok(length as usize)
+}
+
+/// Peeks the next queued read without consuming it, returning the first datagram's byte length
+/// (splitting a `UDP_GRO` coalesced read when present) and its sender address.
+pub fn peek_from(socket: &UdpSocket, buffer: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+    let mut control = [0u8; CONTROL];
+    let mut iov = libc::iovec {
+        iov_base: buffer.as_mut_ptr().cast(),
+        iov_len: buffer.len(),
+    };
+    // SAFETY: `try_init` provides writable sockaddr storage; `iov` and `control` outlive the
+    // synchronous `recvmsg` call on the open socket.
+    let ((total, segment), peer) = unsafe {
+        socket2::SockAddr::try_init(|storage, len| {
+            let mut header: libc::msghdr = std::mem::zeroed();
+            header.msg_name = storage.cast();
+            header.msg_namelen = *len;
+            header.msg_iov = &mut iov;
+            header.msg_iovlen = 1;
+            header.msg_control = control.as_mut_ptr().cast();
+            header.msg_controllen = control.len() as _;
+            let n = libc::recvmsg(
+                socket.as_raw_fd(),
+                &mut header,
+                libc::MSG_PEEK | libc::MSG_TRUNC,
+            );
+            if n < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            *len = header.msg_namelen;
+            #[allow(clippy::unnecessary_cast)]
+            let used = (header.msg_controllen as usize).min(control.len());
+            let (segment, _) = gro_and_stamp(&control[..used]);
+            Ok((n as usize, segment))
+        })?
+    };
+    let from = peer
+        .as_socket()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-IP sender"))?;
+    let first = match segment {
+        Some(seg) if seg > 0 && seg < total => seg,
+        _ => total,
+    };
+    Ok((first.min(buffer.len()), from))
 }
 
 /// UDP_GRO, which has the kernel coalesce consecutive datagrams of one sender into one read, with

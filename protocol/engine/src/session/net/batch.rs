@@ -3,7 +3,7 @@
 //! parsing across Linux/Android (`recvmmsg` + `UDP_GRO`) and Windows (`WSARecvMsg` coalescing).
 
 use std::io;
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 use super::mmsg::{self, gro};
@@ -342,6 +342,49 @@ impl BatchReceiver {
         return mmsg::receive_one(socket, &mut self.buffer[..self.slot]);
         #[cfg(not(any(target_os = "linux", target_os = "android")))]
         socket.recv(&mut self.buffer[..self.slot])
+    }
+
+    /// Peeks the first datagram of the next queued read without consuming it, returning its
+    /// bytes and sender address (`Ok(None)` when the socket has nothing queued). Uses the
+    /// receiver's full-sized buffer (up to 64 KiB) so coalesced URO/GRO reads do not fail with
+    /// `WSAEMSGSIZE` and splits out the first datagram when coalesced.
+    pub fn peek_from(&mut self, socket: &UdpSocket) -> io::Result<Option<(&[u8], SocketAddr)>> {
+        let cap = self.buffer.len().min(65536);
+        loop {
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            let result = mmsg::peek_from(socket, &mut self.buffer[..cap]);
+            #[cfg(windows)]
+            let result = if let Some(coalesce) = self.coalesce.as_mut() {
+                match coalesce.peek_from(socket, &mut self.buffer[..cap]) {
+                    Err(e)
+                        if matches!(
+                            e.raw_os_error(),
+                            Some(10022 | 10045)
+                        ) =>
+                    {
+                        socket.peek_from(&mut self.buffer[..cap])
+                    }
+                    other => other,
+                }
+            } else {
+                socket.peek_from(&mut self.buffer[..cap])
+            };
+            #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
+            let result = socket.peek_from(&mut self.buffer[..cap]);
+            match result.map_err(failure) {
+                Ok((len, from)) => return Ok(Some((&self.buffer[..len.min(cap)], from))),
+                Err(Failure::Timeout) => return Ok(None),
+                Err(Failure::Retry) => {}
+                Err(Failure::Fatal(e)) => return Err(e),
+            }
+        }
+    }
+
+    /// Consumes and drops one queued datagram (using a full-sized buffer so Windows never fails
+    /// with `WSAEMSGSIZE` on coalesced reads).
+    pub fn discard_one(&mut self, socket: &UdpSocket) {
+        let cap = self.buffer.len().min(65536);
+        let _ = socket.recv_from(&mut self.buffer[..cap]);
     }
 
     #[cfg(all(windows, test))]

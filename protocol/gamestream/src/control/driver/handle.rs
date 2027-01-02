@@ -171,6 +171,9 @@ pub(super) struct Shared {
     pub(super) next_socket: Mutex<Option<UdpSocket>>,
     /// Where the control socket is bound, or moving to.
     pub(super) local: Mutex<SocketAddr>,
+    /// A host address that proved possession of this session's AEAD keys (through decrypted
+    /// control messages or AEAD media), allowing sibling media streams to admit replies from it.
+    pub(super) authenticated_host_ip: Mutex<Option<IpAddr>>,
     pub(super) waker: Waker,
 }
 
@@ -297,6 +300,16 @@ impl ControlHandle {
     /// Whether input is held back because the host has been silent through a grace period.
     pub fn contact_lost(&self) -> bool {
         self.shared.contact_lost.load(Ordering::Relaxed)
+    }
+
+    /// The host IP most recently proved to hold this session's AEAD keys, if any.
+    pub(crate) fn authenticated_host_ip(&self) -> Option<IpAddr> {
+        *lock(&self.shared.authenticated_host_ip)
+    }
+
+    /// Records a host IP that just passed cryptographic AEAD verification for this session.
+    pub(crate) fn note_authenticated_host_ip(&self, ip: IpAddr) {
+        *lock(&self.shared.authenticated_host_ip) = Some(ip.to_canonical());
     }
 
     /// The network toward the host changed: starts a roaming attempt, or restarts the
@@ -448,6 +461,7 @@ pub(crate) mod tests {
                 rebind_wanted: AtomicBool::new(false),
                 next_socket: Mutex::new(None),
                 local: Mutex::new(bound),
+                authenticated_host_ip: Mutex::new(None),
                 waker,
             }),
         })
