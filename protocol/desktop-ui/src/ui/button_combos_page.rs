@@ -98,12 +98,12 @@ impl Editor {
         self.last_recognised = None;
     }
 
-    #[cfg(any(test, feature = "demo-library"))]
+    #[cfg(test)]
     pub(super) fn demo_recognise(&mut self, buttons: u32, target: Target) {
         self.last_recognised = Some((buttons, target, true, Instant::now()));
     }
 
-    #[cfg(any(test, feature = "demo-library"))]
+    #[cfg(test)]
     pub(super) fn demo_start_add(&mut self, picked: u32) {
         self.step = Step::Capture {
             peak: 0,

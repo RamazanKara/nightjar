@@ -19,7 +19,9 @@ const OFF: i32 = 2;
 const PASS: i32 = 3;
 
 fn parse_rules(flat: &[i32]) -> Vec<Rule> {
-    flat.chunks_exact(2)
+    flat.as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| Rule {
             buttons: pair[0] as u32,
             target: pair[1] as u32,
