@@ -72,7 +72,7 @@ public final class UpdateFlow {
             return false;
         }
         if (isHeadsetAlphaBuild()) {
-            return release.hasHeadsetAlphaApk() && release.isUpdateFor(currentVersion, true);
+            return release.isHeadsetAlphaUpdateFor(currentVersion);
         }
         return release.isUpdateFor(currentVersion, beta);
     }
@@ -83,8 +83,11 @@ public final class UpdateFlow {
             return false;
         }
         if (isHeadsetAlphaBuild()) {
-            return release.hasHeadsetAlphaApk()
-                    && UpdatePolicy.shouldOffer(release, currentVersion, skippedVersion, true);
+            if (!release.isHeadsetAlphaUpdateFor(currentVersion)) {
+                return false;
+            }
+            String skipped = skippedVersion == null || skippedVersion.isEmpty() ? "" : SemVer.normalize(skippedVersion);
+            return !release.version().equals(skipped);
         }
         return UpdatePolicy.shouldOffer(release, currentVersion, skippedVersion, beta);
     }

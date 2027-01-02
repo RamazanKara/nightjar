@@ -50,7 +50,7 @@ public final class UpdatePrefs {
 
     public void recordRelease(ReleaseInfo release, long nowMs, boolean beta) {
         markChecked(nowMs, beta);
-        String latest = (release != null && release.isUpdateFor("0.0.0", beta)) ? release.version() : "";
+        String latest = (release != null && UpdateFlow.isEligibleUpdate(release, "0.0.0", beta)) ? release.version() : "";
         state.edit().putString(LATEST_VERSION, latest).apply();
     }
 

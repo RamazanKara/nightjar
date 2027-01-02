@@ -121,19 +121,13 @@ pub fn fetch_newest_android(net: &dyn Transport, root: bool) -> Result<Release, 
     newest.map_or_else(|| fetch_latest(net, UpdateTarget::Nightjar), Ok)
 }
 
-/// Headset alpha updates: the newest Nightjar beta release that ships `nightjar-headset-alpha-*.apk`
-/// and its dedicated `SHA256SUMS-<version>-headset.txt` checksum file. Never falls back to
-/// `/releases/latest` (full releases carry no headset alpha APK), so the headset build is never
-/// offered an ordinary APK.
+/// Headset alpha updates: the newest standalone `headset-alpha-<version>` pre-release carrying
+/// `nightjar-headset-alpha-*.apk` and `SHA256SUMS-<version>-headset.txt`. Never falls back to
+/// `/releases/latest` and ignores all ordinary `v...` releases.
 pub fn fetch_newest_headset_alpha(net: &dyn Transport) -> Result<Option<Release>, UpdateError> {
     let text = fetch_releases_text(net, NIGHTJAR_RELEASES_URL, api_host)?;
     let releases = Release::parse_list(&text).map_err(UpdateError::Malformed)?;
-    // waits_for_package = true so final releases (which never ship the headset alpha APK) are
-    // skipped rather than returned as an ordinary-only update.
-    Ok(Release::newest(releases, true, |release| {
-        release.headset_alpha_apk_asset().is_some()
-            && release.headset_alpha_checksum_asset().is_some()
-    }))
+    Ok(Release::newest_headset_alpha(releases))
 }
 
 fn fetch_releases_text(

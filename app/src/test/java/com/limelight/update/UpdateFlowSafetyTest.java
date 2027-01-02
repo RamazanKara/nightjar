@@ -321,20 +321,22 @@ public class UpdateFlowSafetyTest {
 
         ReleaseInfo.Asset apk = new ReleaseInfo.Asset(
                 "nightjar-headset-alpha-8.3.2-beta.4.apk",
-                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk",
+                "https://github.com/RamazanKara/nightjar/releases/download/headset-alpha-8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk",
                 24_000_000);
         ReleaseInfo.Asset ordSums = new ReleaseInfo.Asset(
                 "SHA256SUMS-8.3.2-beta.4.txt",
-                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt",
+                "https://github.com/RamazanKara/nightjar/releases/download/headset-alpha-8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt",
                 400);
         ReleaseInfo.Asset xrSums = new ReleaseInfo.Asset(
                 "SHA256SUMS-8.3.2-beta.4-headset.txt",
-                "https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4-headset.txt",
+                "https://github.com/RamazanKara/nightjar/releases/download/headset-alpha-8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4-headset.txt",
                 200);
-        assertFalse("Must require SHA256SUMS-<v>-headset.txt",
-                new ReleaseInfo("v8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, ordSums)).hasHeadsetAlphaApk());
-        assertTrue("Valid with headset APK + dedicated -headset.txt checksums",
+        assertFalse("Must reject ordinary v-prefixed beta tag",
                 new ReleaseInfo("v8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, xrSums)).hasHeadsetAlphaApk());
+        assertFalse("Must require SHA256SUMS-<v>-headset.txt",
+                new ReleaseInfo("headset-alpha-8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, ordSums)).hasHeadsetAlphaApk());
+        assertTrue("Valid with headset-alpha-<v> tag + headset APK + dedicated -headset.txt checksums",
+                new ReleaseInfo("headset-alpha-8.3.2-beta.4", "", false, true, java.util.Arrays.asList(apk, xrSums)).hasHeadsetAlphaApk());
     }
 
     @Test

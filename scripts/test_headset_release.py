@@ -1,127 +1,129 @@
-"""Tests for client/scripts/headset_release.py (post-release headset alpha attachment)."""
+#!/usr/bin/env python3
+"""Tests for standalone headset.yml workflow and client/scripts/headset_release.py."""
 import json
 import pathlib
-import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import headset_release
+import yaml
+
+from client.scripts import headset_release as hr
 
 
 class HeadsetReleaseTest(unittest.TestCase):
-    def test_refuses_draft_final_or_missing_ordinary_apk_and_sums(self):
-        base = {
-            "tagName": "v8.3.2-beta.4",
-            "isDraft": False,
-            "isPrerelease": True,
-            "body": "**[Download for Android](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-8.3.2-beta.4.apk)**",
-            "assets": [
-                {"name": "nightjar-8.3.2-beta.4.apk", "state": "uploaded"},
-                {"name": "SHA256SUMS-8.3.2-beta.4.txt", "state": "uploaded"},
-            ],
-        }
-        headset_release.verify_ordinary_published(base, "v8.3.2-beta.4")
+    def test_refuses_duplicate_release_or_tag(self):
+        with patch.object(hr, "find_releases_for_tag", return_value=[{"id": 1, "tag_name": "headset-alpha-8.3.2-beta.4", "draft": False}]), \
+             patch.object(hr, "tag_ref_exists", return_value=False):
+            with self.assertRaises(SystemExit):
+                hr.ensure_absent("v8.3.2-beta.4")
 
-        for bad_patch in (
-            {"isDraft": True},
-            {"isPrerelease": False},
-            {"assets": [{"name": "SHA256SUMS-8.3.2-beta.4.txt", "state": "uploaded"}]},
-            {"assets": [{"name": "nightjar-8.3.2-beta.4.apk", "state": "uploaded"}]},
-        ):
-            broken = dict(base, **bad_patch)
-            with self.assertRaises(SystemExit, msg=f"must refuse {bad_patch}"):
-                headset_release.verify_ordinary_published(broken, "v8.3.2-beta.4")
+        with patch.object(hr, "find_releases_for_tag", return_value=[]), \
+             patch.object(hr, "tag_ref_exists", return_value=True):
+            with self.assertRaises(SystemExit):
+                hr.ensure_absent("v8.3.2-beta.4")
 
-    def test_with_headset_link_appends_to_download_line_idempotently(self):
-        tag = "v8.3.2-beta.4"
-        body = (
-            "## Nightjar 8.3.2-beta.4\n\n"
-            "**[Download for Android](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-8.3.2-beta.4.apk)**"
-            " · [LG TV](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/com.butterpollo.nightjar_8.3.2-beta.4_arm.ipk)\n\n"
-            "Changes...\n"
-        )
-        once = headset_release.with_headset_link(body, tag)
-        self.assertIn(
-            " · [Quest and Steam Frame (alpha)](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk)\n",
-            once,
-        )
-        self.assertEqual(headset_release.with_headset_link(once, tag), once)
+        with patch.object(hr, "find_releases_for_tag", return_value=[]), \
+             patch.object(hr, "tag_ref_exists", return_value=False):
+            self.assertEqual(hr.ensure_absent("v8.3.2-beta.4"), ("8.3.2-beta.4", "headset-alpha-8.3.2-beta.4"))
 
-    def test_publish_writes_separate_headset_sums_uploads_and_updates_body(self):
-        tag = "v8.3.2-beta.4"
-        version = "8.3.2-beta.4"
+    def test_publish_creates_draft_uploads_verifies_and_publishes_prerelease(self):
+        calls = []
         with tempfile.TemporaryDirectory() as tmp:
             d = pathlib.Path(tmp)
-            (d / f"nightjar-headset-alpha-{version}.apk").write_bytes(b"headset-apk-bytes")
+            (d / "nightjar-headset-alpha-8.3.2-beta.4.apk").write_bytes(b"headset-apk-bytes")
             (d / "nightjar-headset-alpha.apk").write_bytes(b"headset-apk-bytes")
-            (d / f"nightjar-headset-alpha-{version}-mapping.txt").write_text("map\n", encoding="utf-8")
+            (d / "nightjar-headset-alpha-8.3.2-beta.4-mapping.txt").write_text("map\n", encoding="utf-8")
 
-            calls = []
-            rel_json = json.dumps({
-                "tagName": tag,
-                "isDraft": False,
-                "isPrerelease": True,
-                "body": "**[Download for Android](https://example/nightjar.apk)** · [LG TV](https://example/tv.ipk)\n",
-                "assets": [
-                    {"name": f"nightjar-{version}.apk", "state": "uploaded"},
-                    {"name": f"SHA256SUMS-{version}.txt", "state": "uploaded"},
-                ],
-            })
+            expected_apk_sha = hr.digest(d / "nightjar-headset-alpha.apk")
+            state = {"created": False}
 
             def fake_gh(*args):
                 calls.append(args)
-                if args[:2] == ("release", "view"):
-                    return rel_json
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/releases?per_page=100"):
+                    if not state["created"]:
+                        return "[]"
+                    sums_sha = hr.digest(d / "SHA256SUMS-8.3.2-beta.4-headset.txt")
+                    return json.dumps([{
+                        "id": 77,
+                        "tag_name": "headset-alpha-8.3.2-beta.4",
+                        "draft": True,
+                        "assets": [
+                            {"name": "nightjar-headset-alpha-8.3.2-beta.4.apk", "state": "uploaded", "digest": f"sha256:{expected_apk_sha}"},
+                            {"name": "nightjar-headset-alpha.apk", "state": "uploaded", "digest": f"sha256:{expected_apk_sha}"},
+                            {"name": "SHA256SUMS-8.3.2-beta.4-headset.txt", "state": "uploaded", "digest": f"sha256:{sums_sha}"},
+                        ],
+                    }])
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/git/matching-refs/tags/headset-alpha-8.3.2-beta.4"):
+                    return "[]"
+                if args[:3] == ("release", "create", "headset-alpha-8.3.2-beta.4"):
+                    state["created"] = True
+                    return ""
                 return ""
 
-            with patch.object(headset_release, "gh", side_effect=fake_gh):
-                headset_release.main(["publish", "--tag", tag, "--dir", str(d)])
+            with patch.object(hr, "gh", side_effect=fake_gh):
+                hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d)])
 
-            sums_path = d / f"SHA256SUMS-{version}-headset.txt"
-            self.assertTrue(sums_path.is_file())
-            sums_text = sums_path.read_text(encoding="utf-8")
-            self.assertIn(f"nightjar-headset-alpha-{version}.apk", sums_text)
-            self.assertIn("nightjar-headset-alpha.apk", sums_text)
-            self.assertNotIn(f"nightjar-{version}.apk", sums_text)
+            create_call = next(c for c in calls if c[:2] == ("release", "create"))
+            self.assertIn("--draft", create_call)
+            self.assertIn("--prerelease", create_call)
+            self.assertIn("--latest=false", create_call)
+            edit_call = next(c for c in calls if c[:2] == ("release", "edit"))
+            self.assertIn("--draft=false", edit_call)
+            self.assertIn("--prerelease", edit_call)
+            self.assertIn("--latest=false", edit_call)
+            sums = (d / "SHA256SUMS-8.3.2-beta.4-headset.txt").read_text(encoding="utf-8")
+            self.assertIn("nightjar-headset-alpha-8.3.2-beta.4.apk", sums)
+            self.assertIn("nightjar-headset-alpha.apk", sums)
 
-            upload_calls = [c for c in calls if c[:2] == ("release", "upload")]
-            self.assertEqual(len(upload_calls), 2)
-            self.assertTrue(any(f"SHA256SUMS-{version}-headset.txt" in str(a) for a in upload_calls[1]))
-            self.assertFalse(any(f"SHA256SUMS-{version}.txt" in str(a) for c in upload_calls for a in c))
-            edit_calls = [c for c in calls if c[:2] == ("release", "edit")]
-            self.assertEqual(len(edit_calls), 1)
-            body_out = (d / "headset-body.md").read_text(encoding="utf-8")
-            self.assertIn("[Quest and Steam Frame (alpha)]", body_out)
+    def test_failed_upload_deletes_half_made_draft_and_tag(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            (d / "nightjar-headset-alpha-8.3.2-beta.4.apk").write_bytes(b"apk")
+            (d / "nightjar-headset-alpha.apk").write_bytes(b"apk")
+            state = {"created": False}
 
-    def test_release_workflow_decouples_headset_and_isolates_signing_secrets(self):
-        import yaml
-        wf_path = pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/release.yml"
-        wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
-        jobs = wf["jobs"]
+            def fake_gh(*args):
+                calls.append(args)
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/releases?per_page=100"):
+                    if not state["created"]:
+                        return "[]"
+                    return json.dumps([{"id": 99, "tag_name": "headset-alpha-8.3.2-beta.4", "draft": True}])
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/git/matching-refs/tags/headset-alpha-8.3.2-beta.4"):
+                    return json.dumps([{"ref": "refs/tags/headset-alpha-8.3.2-beta.4"}]) if state["created"] else "[]"
+                if args[:2] == ("release", "create"):
+                    state["created"] = True
+                    return ""
+                if args[:2] == ("release", "upload"):
+                    raise subprocess.CalledProcessError(1, ["gh", "release", "upload"], stderr="network boom")
+                return ""
 
-        # Finding 2 & 5: release must NEVER wait on or touch android-headset.
-        self.assertNotIn("android-headset", jobs["release"]["needs"])
-        release_text = json.dumps(jobs["release"])
-        self.assertNotIn("nightjar-headset-alpha", release_text)
-        self.assertNotIn("android-headset", release_text)
+            with patch.object(hr, "gh", side_effect=fake_gh):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d)])
 
-        # Finding 2: attach-headset runs strictly after release + android-headset, best-effort.
-        attach = jobs["attach-headset"]
-        self.assertEqual(set(attach["needs"]), {"preflight", "release", "android-headset"})
-        self.assertTrue(attach.get("continue-on-error"))
+            self.assertIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/releases/99"), calls)
+            self.assertIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/git/refs/tags/headset-alpha-8.3.2-beta.4"), calls)
 
-        # Finding 3: only the pre-check and single isolated apksigner step in android-headset see signing secrets.
+    def test_headset_workflow_is_manual_isolated_and_release_yml_has_no_headset(self):
+        client_root = pathlib.Path(__file__).resolve().parents[1]
+        headset_wf = yaml.safe_load((client_root / ".github" / "workflows" / "headset.yml").read_text(encoding="utf-8"))
+        triggers = headset_wf.get("on", headset_wf.get(True))
+        self.assertEqual(list(triggers.keys()), ["workflow_dispatch"])
+
+        steps = headset_wf["jobs"]["headset-alpha"]["steps"]
         secret_steps = [
-            step.get("name", "")
-            for step in jobs["android-headset"]["steps"]
-            if "NIGHTJAR_KEYSTORE" in json.dumps(step) or "NIGHTJAR_KEY_" in json.dumps(step)
+            step.get("name", "<unnamed>")
+            for step in steps
+            if "secrets." in json.dumps(step)
         ]
-        self.assertEqual(
-            secret_steps,
-            ["Check the signing secrets", "Sign the verified headset alpha APK"],
-        )
+        self.assertEqual(secret_steps, ["Sign the verified headset alpha APK"])
+
+        # Ordinary release.yml must have zero headset references.
+        release_text = (client_root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("headset", release_text.lower())
 
     def test_headset_doc_uses_app_help_path_and_no_experimental(self):
         doc = (pathlib.Path(__file__).resolve().parents[1] / "docs" / "headset.md").read_text(encoding="utf-8")

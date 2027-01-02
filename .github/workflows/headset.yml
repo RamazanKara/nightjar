@@ -1,0 +1,195 @@
+name: Headset alpha release
+
+# Standalone manual release for Nightjar Headset alpha (Meta Quest 3/3S & Valve Steam Frame).
+# Completely independent of release.yml: started only by hand with an existing beta tag
+# (e.g. v8.3.2-beta.4), builds and checks with a throwaway key, signs in ONE isolated step that
+# alone sees the signing secrets, and publishes its own pre-release at tag headset-alpha-<version>
+# (never latest, ignored by every shipped Nightjar / Rubylight / website / store parser).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing beta tag to build from (e.g. v8.3.2-beta.4)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: headset-alpha-${{ inputs.tag }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  headset-alpha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # creates and publishes headset-alpha-<version> pre-release (or cleans up a failed draft)
+    env:
+      BETA_TAG: ${{ inputs.tag }}
+      RUBYLIGHT_NETWORK_SDKS: '1'
+      EXPECTED_CERT_SHA256: 312ed322c7c29d1aec4fae4a3979ebcb557af44d821d7f4746c0968548eb630b
+      RUSTUP_TOOLCHAIN: '1.98.1-x86_64-unknown-linux-gnu'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: Validate beta tag and refuse duplicates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BETA_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+)$ ]]; then
+            echo "::error::$BETA_TAG is not a beta tag (expected vX.Y.Z-beta.N)"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+          app_version=$(sed -n 's/^ *versionName "\(.*\)"$/\1/p' app/build.gradle | head -n 1)
+          if [ "$app_version" != "$version" ]; then
+            echo "::error::tag $BETA_TAG does not match versionName \"$app_version\" in app/build.gradle"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TARGET_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          python3 scripts/headset_release.py check-new --beta-tag "$BETA_TAG"
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Rust toolchain
+        run: rustup toolchain install 1.98.1-x86_64-unknown-linux-gnu --profile minimal --no-self-update
+      - name: Build Rust protocol and OpenXR engine for arm64-v8a
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-linux-android
+          ndk_llvm="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          if [ -x "$ndk_llvm/llvm-ar" ]; then
+            export LLVM_AR="$ndk_llvm/llvm-ar" LLVM_STRIP="$ndk_llvm/llvm-strip"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y llvm
+          fi
+          bash protocol/build-android.sh arm64-v8a
+      - name: Install Go for the private network SDKs
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Stage private network SDKs for arm64-v8a
+        if: env.RUBYLIGHT_NETWORK_SDKS == '1'
+        run: |
+          set -euo pipefail
+          ndk=$(sed -n 's/^ *ndkVersion "\([^"]*\)"/\1/p' app/build.gradle)
+          test -n "$ndk"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then sdkmanager "ndk;$ndk"; fi
+          python3 protocol/traverse/build_android.py "$RUNNER_TEMP/network-sdk" --abi arm64-v8a
+          echo "ORG_GRADLE_PROJECT_overlaySdk=$RUNNER_TEMP/network-sdk" >> "$GITHUB_ENV"
+      - name: Build the headset alpha APK with a throwaway key
+        run: |
+          set -euo pipefail
+          # Gradle, Cargo, NDK and Maven never see production signing secrets: build with a
+          # throwaway key first, verify the APK, then re-sign in one isolated step below.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/validation.keystore" -storetype PKCS12 \
+            -alias validation -keyalg RSA -keysize 3072 -validity 2 \
+            -dname 'CN=Nightjar CI validation' -storepass validation -keypass validation
+          BP_KEYSTORE="$RUNNER_TEMP/validation.keystore" \
+            BP_KEYSTORE_PASSWORD=validation BP_KEY_ALIAS=validation BP_KEY_PASSWORD=validation \
+            bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 \
+            -PrubylightI18nCut=true -Popenxr=true -PabiFilters=arm64-v8a :app:assembleRelease
+          rm -f "$RUNNER_TEMP/validation.keystore"
+          mkdir -p headset
+          cp app/build/outputs/apk/release/app-release.apk "headset/nightjar-headset-alpha-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk headset/nightjar-headset-alpha.apk
+          cp app/build/outputs/mapping/release/mapping.txt "headset/nightjar-headset-alpha-$VERSION-mapping.txt"
+      - name: Stop the headset Gradle daemon
+        if: always() && hashFiles('gradlew') != ''
+        run: bash gradlew --stop
+      - name: Verify built headset alpha APK before signing
+        run: |
+          set -euo pipefail
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          package=$("$aapt2" dump packagename headset/nightjar-headset-alpha.apk)
+          if [ "$package" != "com.butterpollo.client.headset" ]; then
+            echo "::error::the application ID of headset candidate is $package, not com.butterpollo.client.headset"
+            exit 1
+          fi
+          if [ "${RUBYLIGHT_NETWORK_SDKS:-0}" = "1" ]; then
+            python3 protocol/traverse/verify_networks.py apk headset/nightjar-headset-alpha.apk --android-abi arm64-v8a
+          fi
+      - name: Sign the verified headset alpha APK
+        env:
+          NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
+          BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
+          BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
+          BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in NIGHTJAR_KEYSTORE_B64 BP_KEYSTORE_PASSWORD BP_KEY_ALIAS BP_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing"
+            exit 1
+          fi
+          ks="$RUNNER_TEMP/nightjar-release.keystore"
+          trap 'rm -f "$ks"' EXIT
+          umask 077
+          printf '%s' "$NIGHTJAR_KEYSTORE_B64" | base64 -d > "$ks"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" sign --ks "$ks" --ks-key-alias "$BP_KEY_ALIAS" \
+            --ks-pass env:BP_KEYSTORE_PASSWORD --key-pass env:BP_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/signed-headset.apk" headset/nightjar-headset-alpha.apk
+      - name: Verify the signature, payload and headset app ID
+        run: |
+          set -euo pipefail
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          digests_of() { sed -n 's/^.*certificate SHA-256 digest: *//p' | tr -d '\r' | tr 'A-F' 'a-f' | sort -u; }
+          python3 scripts/beta_packages.py compare headset/nightjar-headset-alpha.apk "$RUNNER_TEMP/signed-headset.apk"
+          cp "$RUNNER_TEMP/signed-headset.apk" "headset/nightjar-headset-alpha-$VERSION.apk"
+          cp "$RUNNER_TEMP/signed-headset.apk" headset/nightjar-headset-alpha.apk
+          rm -f "$RUNNER_TEMP/signed-headset.apk"
+          apk="headset/nightjar-headset-alpha-$VERSION.apk"
+          cmp "$apk" headset/nightjar-headset-alpha.apk
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt | { grep -i 'certificate SHA-256' || true; }
+          digests=$(digests_of < certs.txt)
+          if [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::$apk is signed by '$digests', not by '$EXPECTED_CERT_SHA256'"
+            exit 1
+          fi
+          package=$("$aapt2" dump packagename "$apk")
+          if [ "$package" != "com.butterpollo.client.headset" ]; then
+            echo "::error::the application ID of $apk is $package, not com.butterpollo.client.headset"
+            exit 1
+          fi
+          if [ "${RUBYLIGHT_NETWORK_SDKS:-0}" = "1" ]; then
+            python3 protocol/traverse/verify_networks.py apk "$apk" --android-abi arm64-v8a
+          fi
+      - name: Publish standalone headset alpha pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/headset_release.py publish \
+            --beta-tag "$BETA_TAG" \
+            --target "$TARGET_SHA" \
+            --dir headset
+      - name: Clean up half-made draft release on failure
+        if: failure() && env.VERSION != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/headset_release.py cleanup --beta-tag "$BETA_TAG"
+      - name: Ensure keystore is removed
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nightjar-release.keystore" "$RUNNER_TEMP/validation.keystore"

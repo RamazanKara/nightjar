@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use super::semver::{SemVer, is_strict_release_tag, newer_release_tag};
 
 const DESKTOP_REPO: &str = "RamazanKara/nightjar";
+/// Standalone headset alpha releases use their own non-SemVer tag prefix so every shipped
+/// Nightjar / Rubylight / website / store parser ignores them completely.
+pub const HEADSET_ALPHA_TAG_PREFIX: &str = "headset-alpha-";
 /// Desktop releases are around 12 MB.
 const DESKTOP_MAX_SIZE: u64 = 512 << 20;
 
@@ -92,6 +95,45 @@ impl Release {
         releases
             .into_iter()
             .find(|release| (release.is_final() && !waits_for_package) || has_file(release))
+    }
+
+    /// Headset alpha releases: the newest published pre-release whose tag starts with
+    /// [`HEADSET_ALPHA_TAG_PREFIX`] (e.g. `headset-alpha-8.3.2-beta.4`) and carries both the
+    /// headset alpha APK and its dedicated `SHA256SUMS-<version>-headset.txt`. Ordinary `v...`
+    /// releases and drafts are always ignored.
+    pub fn newest_headset_alpha(mut releases: Vec<Self>) -> Option<Self> {
+        releases.retain(|release| {
+            !release.draft
+                && release.prerelease
+                && release.headset_alpha_version().is_some()
+                && release.headset_alpha_apk_asset().is_some()
+                && release.headset_alpha_checksum_asset().is_some()
+        });
+        releases.sort_by_cached_key(|release| {
+            std::cmp::Reverse(release.headset_alpha_version().and_then(SemVer::parse))
+        });
+        releases.into_iter().next()
+    }
+
+    /// The pre-release version stripped from a `headset-alpha-<version>` tag, or `None` for any
+    /// ordinary release tag (`vX.Y.Z`, `vX.Y.Z-beta.N`) or non-prerelease version.
+    pub fn headset_alpha_version(&self) -> Option<&str> {
+        let rest = self.tag.strip_prefix(HEADSET_ALPHA_TAG_PREFIX)?;
+        if rest.starts_with('v') || rest.starts_with('V') || !is_strict_release_tag(rest) {
+            return None;
+        }
+        SemVer::parse(rest)
+            .filter(SemVer::is_prerelease)
+            .map(|_| rest)
+    }
+
+    /// Whether this release is a published `headset-alpha-<version>` pre-release newer than `current_version`.
+    pub fn is_headset_alpha_update_for(&self, current_version: &str) -> bool {
+        !self.draft
+            && self.prerelease
+            && self
+                .headset_alpha_version()
+                .is_some_and(|v| newer_release_tag(v, current_version))
     }
 
     fn from_value(value: &serde_json::Value) -> Result<Self, String> {
@@ -250,12 +292,10 @@ impl Release {
     }
 
     /// Dedicated checksum file for the standalone headset alpha APK:
-    /// exact `SHA256SUMS-X.Y.Z-headset.txt`, never the ordinary `SHA256SUMS-X.Y.Z.txt`.
+    /// exact `SHA256SUMS-X.Y.Z-headset.txt` on a `headset-alpha-X.Y.Z` release.
     pub fn headset_alpha_checksum_asset(&self) -> Option<&ReleaseAsset> {
-        let wanted = format!(
-            "sha256sums-{}-headset.txt",
-            self.version().to_ascii_lowercase()
-        );
+        let ver = self.headset_alpha_version()?;
+        let wanted = format!("sha256sums-{}-headset.txt", ver.to_ascii_lowercase());
         self.assets
             .iter()
             .find(|asset| asset.name.to_ascii_lowercase() == wanted)
@@ -436,33 +476,52 @@ mod tests {
         // Separate checksum files: ordinary uses SHA256SUMS-<v>.txt and never falls back to
         // -headset.txt; headset alpha uses exact SHA256SUMS-<v>-headset.txt only.
         let with_sums = Release::parse(&format!(
-            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
+            r#"{{"tag_name":"headset-alpha-8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
             android_asset("SHA256SUMS-8.3.2-beta.3-headset.txt", 200),
             android_asset("SHA256SUMS-8.3.2-beta.3.txt", 400),
         ))
         .unwrap();
-        assert_eq!(
-            with_sums.checksum_asset().unwrap().name,
-            "SHA256SUMS-8.3.2-beta.3.txt"
-        );
+        assert_eq!(with_sums.headset_alpha_version(), Some("8.3.2-beta.3"));
+        assert!(!with_sums.is_update_for("0.0.1"));
+        assert!(!with_sums.is_offered_to("0.0.1", true));
+        assert!(with_sums.is_headset_alpha_update_for("8.3.2-beta.2"));
+        assert!(!with_sums.is_headset_alpha_update_for("8.3.2-beta.3"));
         assert_eq!(
             with_sums.headset_alpha_checksum_asset().unwrap().name,
             "SHA256SUMS-8.3.2-beta.3-headset.txt"
         );
 
-        let headset_sums_only = Release::parse(&format!(
-            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{}]}}"#,
+        let wrong_prefix = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
+            android_asset("nightjar-headset-alpha-8.3.2-beta.3.apk", 20_000_000),
             android_asset("SHA256SUMS-8.3.2-beta.3-headset.txt", 200),
         ))
         .unwrap();
-        assert!(headset_sums_only.checksum_asset().is_none());
-        assert_eq!(
-            headset_sums_only
-                .headset_alpha_checksum_asset()
-                .unwrap()
-                .name,
-            "SHA256SUMS-8.3.2-beta.3-headset.txt"
-        );
+        assert!(wrong_prefix.headset_alpha_version().is_none());
+        assert!(wrong_prefix.checksum_asset().is_none());
+        assert!(wrong_prefix.headset_alpha_checksum_asset().is_none());
+
+        // Ordinary Release::newest ignores headset-alpha-* tags completely, even when they have a higher version.
+        let headset_rel = Release::parse(&format!(
+            r#"{{"tag_name":"headset-alpha-9.9.9-beta.1","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
+            android_asset("nightjar-headset-alpha-9.9.9-beta.1.apk", 20_000_000),
+            android_asset("SHA256SUMS-9.9.9-beta.1-headset.txt", 200),
+        ))
+        .unwrap();
+        let ord_rel = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
+            android_asset("nightjar-8.3.2-beta.3.apk", 20_000_000),
+            android_asset("SHA256SUMS-8.3.2-beta.3.txt", 400),
+        ))
+        .unwrap();
+        let chosen_ord = Release::newest(vec![headset_rel.clone(), ord_rel.clone()], false, |r| {
+            r.apk_asset(false).is_some() && r.checksum_asset().is_some()
+        })
+        .unwrap();
+        assert_eq!(chosen_ord.tag, "v8.3.2-beta.3");
+
+        let chosen_xr = Release::newest_headset_alpha(vec![ord_rel, wrong_prefix, headset_rel]).unwrap();
+        assert_eq!(chosen_xr.tag, "headset-alpha-9.9.9-beta.1");
     }
 
     /// Reproduces the exact `apk_asset` and `checksum_asset` logic shipped in v8.3.1 and

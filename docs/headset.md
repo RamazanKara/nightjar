@@ -8,7 +8,7 @@ Nightjar Headset alpha (`nightjar-headset-alpha.apk`) is an arm64 Android APK wi
 
 ## Install
 
-Download `nightjar-headset-alpha-<version>.apk` (or the fixed link `nightjar-headset-alpha.apk`) from a Nightjar beta release.
+Download `nightjar-headset-alpha-<version>.apk` (or the fixed link `nightjar-headset-alpha.apk`) from a `headset-alpha-*` Nightjar pre-release.
 
 - **Meta Quest 3 / 3S:** Sideload over USB (`adb install -r nightjar-headset-alpha.apk`) or with an on-headset sideload tool.
 - **Valve Steam Frame:** Install into Lepton via SteamOS Desktop or ADB (`adb install -r nightjar-headset-alpha.apk`).

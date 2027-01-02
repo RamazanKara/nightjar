@@ -1,25 +1,38 @@
 #!/usr/bin/env python3
-"""Attach the optional Headset alpha APK to an already-published Nightjar beta release.
+"""Publish the standalone Nightjar Headset alpha pre-release (tag headset-alpha-<version>).
 
-    publish --tag vX.Y.Z-beta.N --dir <folder>
+    check-new --beta-tag vX.Y.Z-beta.N
+    publish   --beta-tag vX.Y.Z-beta.N --target <sha> --dir <folder>
+    cleanup   --beta-tag vX.Y.Z-beta.N
 
-Runs strictly AFTER the ordinary beta release is public and confirms that both
-`nightjar-<version>.apk` and `SHA256SUMS-<version>.txt` are already uploaded on the release.
-Writes headset hashes ONLY to `SHA256SUMS-<version>-headset.txt` (never touching
-`SHA256SUMS-<version>.txt` so older Nightjar updaters fail closed if they ever see the headset
-APK), uploads the headset files, and appends the download link to the release body only after
-every upload succeeds.
+Publishes an own GitHub pre-release (never latest) whose tag prefix `headset-alpha-` is ignored
+by every shipped Nightjar / Rubylight / website / store parser. Running twice for the same tag
+refuses immediately; any failure after creating the draft deletes both the draft release and its
+tag so no half-made release is ever left behind.
 """
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+)")
+BETA_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+)")
+HEADSET_TAG_PREFIX = "headset-alpha-"
 REPO_URL = "https://github.com/RamazanKara/nightjar"
+
+
+def parse_beta_version(beta_tag: str) -> str:
+    match = BETA_TAG.fullmatch(beta_tag)
+    if not match:
+        raise SystemExit(f"::error::{beta_tag} is not a beta tag (expected vX.Y.Z-beta.N)")
+    return match.group(1)
+
+
+def headset_tag(version: str) -> str:
+    return f"{HEADSET_TAG_PREFIX}{version}"
 
 
 def sums_name(version: str) -> str:
@@ -38,22 +51,24 @@ def mapping_name(version: str) -> str:
     return f"nightjar-headset-alpha-{version}-mapping.txt"
 
 
-def download_link(tag: str) -> str:
-    version = tag[1:]
-    url = f"{REPO_URL}/releases/download/{tag}/{versioned_apk(version)}"
-    return f"[Quest and Steam Frame (alpha)]({url})"
-
-
 def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
-def release(tag: str) -> dict:
-    return json.loads(gh("release", "view", tag, "--json", "tagName,isDraft,isPrerelease,body,assets"))
+def repo_slug() -> str:
+    return os.environ.get("GITHUB_REPOSITORY", "RamazanKara/nightjar")
 
 
-def uploaded_names(found: dict) -> set[str]:
-    return {asset["name"] for asset in found.get("assets", []) if asset.get("state", "uploaded") == "uploaded"}
+def find_releases_for_tag(tag: str) -> list[dict]:
+    raw = gh("api", f"repos/{repo_slug()}/releases?per_page=100", "--paginate")
+    items = json.loads(raw)
+    return [r for r in items if r.get("tag_name") == tag]
+
+
+def tag_ref_exists(tag: str) -> bool:
+    raw = gh("api", f"repos/{repo_slug()}/git/matching-refs/tags/{tag}")
+    refs = json.loads(raw)
+    return any(item.get("ref") == f"refs/tags/{tag}" for item in refs)
 
 
 def digest(path: Path) -> str:
@@ -61,37 +76,35 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def verify_ordinary_published(found: dict, tag: str) -> None:
-    """Refuse to attach headset assets until the ordinary beta release, APK, and SHA256SUMS exist."""
-    if found.get("isDraft"):
-        raise SystemExit(f"::error::{tag} is still a draft; refusing to attach headset alpha")
-    if not found.get("isPrerelease"):
-        raise SystemExit(f"::error::{tag} is not a beta pre-release; headset alpha attaches to betas only")
-    version = tag[1:]
-    have = uploaded_names(found)
-    required = {f"nightjar-{version}.apk", f"SHA256SUMS-{version}.txt"}
-    missing = sorted(required - have)
-    if missing:
-        raise SystemExit(
-            f"::error::{tag} is missing ordinary beta asset(s) {', '.join(missing)}; refusing to attach headset alpha"
-        )
+def ensure_absent(beta_tag: str) -> tuple[str, str]:
+    """Refuse immediately if a release or git tag already exists for headset-alpha-<version>."""
+    version = parse_beta_version(beta_tag)
+    tag = headset_tag(version)
+    existing = find_releases_for_tag(tag)
+    if existing:
+        state = "draft" if existing[0].get("draft") else "published"
+        raise SystemExit(f"::error::{tag} already exists ({state} release); refusing to run twice")
+    if tag_ref_exists(tag):
+        raise SystemExit(f"::error::git tag {tag} already exists; refusing to run twice")
+    return version, tag
 
 
-def with_headset_link(body: str, tag: str) -> str:
-    """Appends the headset alpha link to the beta download line (or end of body) idempotently."""
-    link = download_link(tag)
-    if link in body:
-        return body
-    lines = body.replace("\r\n", "\n").splitlines()
-    for idx, line in enumerate(lines):
-        if "**[Download for Android](" in line:
-            lines[idx] = f"{line.rstrip()} · {link}"
-            return "\n".join(lines) + ("\n" if body.endswith("\n") else "")
-    suffix = f"\n\n**Headset alpha:** {link}\n"
-    return body.rstrip() + suffix
+def release_notes(version: str, beta_tag: str) -> str:
+    apk = versioned_apk(version)
+    sums = sums_name(version)
+    return (
+        f"**Nightjar Headset alpha ({version})** — standalone OpenXR arm64 build for Meta Quest 3/3S "
+        f"and Valve Steam Frame (package `com.butterpollo.client.headset`, installs alongside ordinary Nightjar).\n\n"
+        f"- **Download:** [{apk}]({REPO_URL}/releases/download/{headset_tag(version)}/{apk})\n"
+        f"- **Checksums:** `{sums}`\n"
+        f"- **Built from beta:** [{beta_tag}]({REPO_URL}/releases/tag/{beta_tag})\n"
+        f"- **Guide & problem reports:** [Headset alpha guide]({REPO_URL}/blob/{beta_tag}/docs/headset.md)\n\n"
+        "Alpha made with emulators — expect rough edges. Big screen and headset controllers as a gamepad are in; "
+        "VR games and hand tracking aren't yet.\n"
+    )
 
 
-def write_headset_checksums(directory: Path, version: str) -> Path:
+def write_headset_checksums(directory: Path, version: str) -> tuple[Path, dict[str, str]]:
     apk_ver = directory / versioned_apk(version)
     apk_fix = directory / fixed_apk()
     if not apk_ver.is_file() or not apk_fix.is_file():
@@ -105,46 +118,110 @@ def write_headset_checksums(directory: Path, version: str) -> Path:
         f"{d_ver}  {apk_ver.name}\n{d_fix}  {apk_fix.name}\n",
         encoding="utf-8",
     )
-    return listing
+    return listing, {apk_ver.name: d_ver, apk_fix.name: d_fix, listing.name: digest(listing)}
 
 
-def publish(args) -> None:
-    if not TAG.fullmatch(args.tag):
-        raise SystemExit(f"::error::{args.tag} is not a beta tag (vX.Y.Z-beta.N)")
-    version = args.tag[1:]
-    found = release(args.tag)
-    verify_ordinary_published(found, args.tag)
-    have = uploaded_names(found)
-    listing = write_headset_checksums(args.dir, version)
+def delete_half_made(tag: str) -> None:
+    """Deletes any draft release and tag for `tag`; never deletes an already-published release."""
+    slug = repo_slug()
+    releases = find_releases_for_tag(tag)
+    if any(not r.get("draft", False) for r in releases):
+        print(f"::notice::{tag} is already published; leaving it intact")
+        return
+    for rel in releases:
+        rel_id = rel.get("id")
+        if rel_id is not None:
+            gh("api", "-X", "DELETE", f"repos/{slug}/releases/{rel_id}")
+    if tag_ref_exists(tag):
+        gh("api", "-X", "DELETE", f"repos/{slug}/git/refs/tags/{tag}")
 
-    candidates = [
+
+def verify_uploaded(tag: str, expected_digests: dict[str, str]) -> None:
+    releases = find_releases_for_tag(tag)
+    if len(releases) != 1:
+        raise RuntimeError(f"expected 1 draft release for {tag}, found {len(releases)}")
+    assets = {a["name"]: a for a in releases[0].get("assets", [])}
+    for name, want_hex in expected_digests.items():
+        asset = assets.get(name)
+        if not asset or asset.get("state") != "uploaded":
+            raise RuntimeError(f"asset {name} missing or incomplete on {tag}")
+        got = asset.get("digest") or ""
+        if got and got != f"sha256:{want_hex}":
+            raise RuntimeError(f"asset {name} digest mismatch: got {got}, want sha256:{want_hex}")
+
+
+def cmd_check_new(args) -> None:
+    _, tag = ensure_absent(args.beta_tag)
+    print(f"::notice::{tag} is free to publish")
+
+
+def cmd_publish(args) -> None:
+    version, tag = ensure_absent(args.beta_tag)
+    listing, expected_digests = write_headset_checksums(args.dir, version)
+    notes_file = args.dir / "headset-release-notes.md"
+    notes_file.write_text(release_notes(version, args.beta_tag), encoding="utf-8")
+
+    files = [
         args.dir / versioned_apk(version),
         args.dir / fixed_apk(),
-        args.dir / mapping_name(version),
+        listing,
     ]
-    upload = [p for p in candidates if p.is_file() and p.name not in have]
-    if upload:
-        gh("release", "upload", args.tag, *map(str, upload))
-    gh("release", "upload", args.tag, "--clobber", str(listing))
+    mapping = args.dir / mapping_name(version)
+    if mapping.is_file():
+        files.append(mapping)
 
-    # Append the download link strictly AFTER every upload succeeds (re-read body in case Apple/others edited it).
-    fresh_body = release(args.tag)["body"]
-    updated_body = with_headset_link(fresh_body, args.tag)
-    if updated_body != fresh_body:
-        body_file = args.dir / "headset-body.md"
-        body_file.write_text(updated_body, encoding="utf-8")
-        gh("release", "edit", args.tag, "--notes-file", str(body_file))
-    print(f"::notice::{args.tag} now has {versioned_apk(version)} and {listing.name}")
+    created_draft = False
+    try:
+        gh(
+            "release", "create", tag,
+            "--target", args.target,
+            "--draft",
+            "--prerelease",
+            "--latest=false",
+            "--title", f"Nightjar Headset alpha {version}",
+            "--notes-file", str(notes_file),
+        )
+        created_draft = True
+        gh("release", "upload", tag, *map(str, files))
+        verify_uploaded(tag, expected_digests)
+        gh("release", "edit", tag, "--draft=false", "--prerelease", "--latest=false")
+    except Exception:
+        if created_draft:
+            try:
+                delete_half_made(tag)
+            except Exception as cleanup_err:
+                print(f"::warning::cleanup of half-made {tag} failed: {cleanup_err}", file=sys.stderr)
+        raise
+    print(f"::notice::published pre-release {tag} with {versioned_apk(version)} and {listing.name}")
+
+
+def cmd_cleanup(args) -> None:
+    version = parse_beta_version(args.beta_tag)
+    delete_half_made(headset_tag(version))
 
 
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True)
-    cmd = commands.add_parser("publish")
-    cmd.add_argument("--tag", required=True)
-    cmd.add_argument("--dir", type=Path, required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_check = sub.add_parser("check-new")
+    p_check.add_argument("--beta-tag", required=True)
+
+    p_pub = sub.add_parser("publish")
+    p_pub.add_argument("--beta-tag", required=True)
+    p_pub.add_argument("--target", required=True)
+    p_pub.add_argument("--dir", type=Path, required=True)
+
+    p_clean = sub.add_parser("cleanup")
+    p_clean.add_argument("--beta-tag", required=True)
+
     args = parser.parse_args(argv)
-    publish(args)
+    if args.command == "check-new":
+        cmd_check_new(args)
+    elif args.command == "publish":
+        cmd_publish(args)
+    else:
+        cmd_cleanup(args)
 
 
 if __name__ == "__main__":

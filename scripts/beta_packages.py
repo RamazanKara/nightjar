@@ -4,7 +4,6 @@ import argparse, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time
 REPO = 'RamazanKara/nightjar'
 ARTIFACTS = {'desktop-linux-x86_64', 'desktop-linux-aarch64', 'desktop-windows-x86_64',
              'desktop-windows-arm64', 'android-candidate', 'webos-release'}
-OPTIONAL_ARTIFACTS = {'decky-release', 'android-headset-candidate'}
 
 
 def api(path):
@@ -31,7 +30,7 @@ def candidate(commit):
     files = {}
     for item in api(f'{path}/artifacts?per_page=100')['artifacts']:
         name = item['name']
-        if name not in ARTIFACTS | OPTIONAL_ARTIFACTS:
+        if name not in ARTIFACTS | {'decky-release'}:
             continue
         if name in files or item['expired'] or not re.fullmatch('sha256:[0-9a-f]{64}', item['digest'] or ''):
             raise ValueError(f'Cannot verify artifact {name} in {path}')
@@ -112,8 +111,7 @@ def fetch(prefix, destination):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['pin', 'compare', 'android-candidate', 'android-headset-candidate',
-                                           'desktop-linux-', 'desktop-windows-', 'webos-release', 'decky-release'])
+    parser.add_argument('action', choices=['pin', 'compare', 'android-candidate', 'desktop-linux-', 'desktop-windows-', 'webos-release', 'decky-release'])
     parser.add_argument('source')
     parser.add_argument('destination', nargs='?')
     args = parser.parse_args()
