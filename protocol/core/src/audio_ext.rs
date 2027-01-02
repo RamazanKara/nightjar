@@ -15,7 +15,8 @@
 //! Hi-Res PCM: a host that lists [`HIRES_PCM_SERVERINFO_FIELD`] and, per stream,
 //! [`HIRES_PCM_DESCRIBE_ATTRIBUTE`] (its largest [`PcmFormat`]) takes a client's
 //! [`PCM_FORMAT_ANNOUNCE_ATTRIBUTE`] beside the PCM codec: 16- or 24-bit little-endian samples at
-//! 44.1, 48, 88.2, 96 or 176.4 kHz, 96 kHz at most for 7.1 and 7.1.4 ([`PcmFormat::fits`]). Such a
+//! 44.1, 48, 88.2, 96, 176.4 or 192 kHz (192 kHz stereo only; 96 kHz at most for 7.1 and 7.1.4;
+//! [`PcmFormat::fits`]). Such a
 //! stream packs [`PcmFormat::frames_per_packet`] sample frames into each packet (at most
 //! [`HIRES_PCM_MAX_PAYLOAD`] bytes) and steps its RTP timestamp by that many frames, not by
 //! milliseconds: a 44.1 kHz packet is rarely a whole millisecond. Without the attribute PCM stays
@@ -120,8 +121,10 @@ pub const HIRES_PCM_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmFormats";
 pub const PCM_FORMAT_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.pcmFormat";
 /// ANNOUNCE attribute: `1` when the client takes a repeated audio packet as recovery.
 pub const REDUNDANCY_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.redundancy";
-/// Sample rates Hi-Res PCM carries: the 44.1 and 48 kHz families up to 176.4 kHz.
-pub const PCM_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 176_400];
+/// Sample rates Hi-Res PCM carries: the 44.1 and 48 kHz families up to 192 kHz (192 kHz stereo only).
+pub const PCM_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
+/// The highest rate for 5.1 (192 kHz stays stereo-only to bound packet rate).
+pub const PCM_MAX_51_RATE: u32 = 176_400;
 /// The highest rate for 7.1 and 7.1.4: 176.4 kHz 7.1 is over 4 KB a millisecond.
 pub const PCM_MAX_SURROUND_RATE: u32 = 96_000;
 /// Sample depths Hi-Res PCM carries. 32-bit float is absent: 24 bits holds the mix.
@@ -144,18 +147,21 @@ impl PcmFormat {
         rate_hz: 48_000,
         bits: PCM_BITS_16,
     };
-    /// The most a Hi-Res host offers: 176.4 kHz, 24-bit.
+    /// The most a Hi-Res host offers: 192 kHz, 24-bit (stereo only; 5.1 stops at 176.4 kHz,
+    /// 7.1 and 7.1.4 stop at 96 kHz).
     pub const MAX: PcmFormat = PcmFormat {
-        rate_hz: 176_400,
+        rate_hz: 192_000,
         bits: PCM_BITS_24,
     };
 
-    /// The highest Hi-Res format that fits `channels` (176.4 kHz / 24-bit for stereo and 5.1;
-    /// 96 kHz / 24-bit for 7.1 and 7.1.4).
+    /// The highest Hi-Res format that fits `channels` (192 kHz / 24-bit for stereo;
+    /// 176.4 kHz / 24-bit for 5.1; 96 kHz / 24-bit for 7.1 and 7.1.4).
     pub const fn max_for_channels(channels: u8) -> PcmFormat {
         PcmFormat {
             rate_hz: if channels >= 8 {
                 PCM_MAX_SURROUND_RATE
+            } else if channels >= 6 {
+                PCM_MAX_51_RATE
             } else {
                 Self::MAX.rate_hz
             },
@@ -187,12 +193,13 @@ impl PcmFormat {
         PCM_RATES.contains(&self.rate_hz) && matches!(self.bits, PCM_BITS_16 | PCM_BITS_24)
     }
 
-    /// Whether this format carries `channels`: stereo and 5.1 at every rate, 7.1 and 7.1.4 up
-    /// to [`PCM_MAX_SURROUND_RATE`].
+    /// Whether this format carries `channels`: stereo at every rate, 5.1 up to
+    /// [`PCM_MAX_51_RATE`], 7.1 and 7.1.4 up to [`PCM_MAX_SURROUND_RATE`].
     pub fn fits(&self, channels: u8) -> bool {
         self.supported()
             && match channels {
-                2 | 6 => true,
+                2 => true,
+                6 => self.rate_hz <= PCM_MAX_51_RATE,
                 8 | 12 => self.rate_hz <= PCM_MAX_SURROUND_RATE,
                 _ => false,
             }
@@ -381,13 +388,13 @@ mod tests {
         for format in [PcmFormat::LEGACY, PcmFormat::MAX] {
             assert_eq!(PcmFormat::parse(&format.to_attr()), Some(format));
         }
-        assert_eq!(PcmFormat::MAX.to_attr(), "176400,24");
+        assert_eq!(PcmFormat::MAX.to_attr(), "192000,24");
         for text in [
             "",
             "96000",
             "96000,",
             ",24",
-            "192000,24",
+            "384000,24",
             "96000,32",
             "96000,8",
             "+96000,24",
@@ -401,14 +408,15 @@ mod tests {
     }
 
     #[test]
-    fn surround_stops_at_96_khz_and_stereo_reaches_176_4() {
+    fn surround_stops_at_96_khz_51_at_176_4_and_stereo_reaches_192() {
         for rate in PCM_RATES {
             for bits in [PCM_BITS_16, PCM_BITS_24] {
                 let format = PcmFormat {
                     rate_hz: rate,
                     bits,
                 };
-                assert!(format.fits(2) && format.fits(6), "{format:?}");
+                assert!(format.fits(2), "{format:?}");
+                assert_eq!(format.fits(6), rate <= 176_400, "{format:?}");
                 assert_eq!(format.fits(8), rate <= 96_000, "{format:?}");
                 assert_eq!(format.fits(12), rate <= 96_000, "{format:?}");
                 assert!(!format.fits(4) && !format.fits(1), "{format:?}");
@@ -418,7 +426,7 @@ mod tests {
         assert!(!PcmFormat::LEGACY.covers(&PcmFormat::MAX));
         assert!(
             !PcmFormat {
-                rate_hz: 192_000,
+                rate_hz: 384_000,
                 bits: 24
             }
             .supported()
@@ -428,9 +436,10 @@ mod tests {
     #[test]
     fn hires_packets_stay_within_1200_bytes_and_step_by_frames() {
         let hi = PcmFormat::MAX;
-        // 176.4 kHz 24-bit stereo: 200 frames, 1.134 ms, 1200 bytes.
+        // 192 kHz 24-bit stereo: 200 frames, 1.042 ms, 1200 bytes.
         assert_eq!(hi.frames_per_packet(2), Some(200));
         assert_eq!(hi.packet_bytes(2), Some(1200));
+        assert_eq!(hi.frames_per_packet(6), None, "5.1 stops at 176.4 kHz");
         assert_eq!(hi.frames_per_packet(8), None, "7.1 stops at 96 kHz");
         let surround = PcmFormat {
             rate_hz: 96_000,
@@ -456,7 +465,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hi.kbps(2), 8_467);
+        assert_eq!(hi.kbps(2), 9_216);
         assert_eq!(surround.kbps(12), 27_648);
         assert_eq!(PcmFormat::LEGACY.kbps(2), 1_536);
     }
