@@ -80,9 +80,7 @@
     <string name="controller_players_help">Nightjar를 닫을 때까지 유지됩니다. 새 플레이어 %1$d의 컨트롤러가 짧게 진동합니다.</string>
     <string name="controller_player_line">플레이어 %1$d: %2$s</string>
     <string name="controller_player_first">플레이어 %1$d(으)로 지정</string>
-    <string name="bluetooth_rumble_question">Android는 이 컨트롤러를 진동시킬 수 없습니다. Nightjar는 블루투스로 진동시킬 수 있지만 근처 기기에 대한 Android 권한이 필요합니다. 나중에 %1$s에서 바꿀 수 있습니다.</string>
     <string name="bluetooth_rumble_yes">진동 허용</string>
-    <string name="bluetooth_rumble_no">나중에</string>
     <string name="bluetooth_rumble_note">Android는 이 컨트롤러를 진동시킬 수 없습니다. 근처 기기에 대한 액세스를 허용하면 Nightjar가 블루투스로 진동시킬 수 있습니다.</string>
     <string name="bluetooth_rumble_settings_note">Android가 권한 요청 창을 표시하지 않았습니다. 설정 › 앱 › %1$s › 권한 › 근처 기기에서 허용한 뒤 여기로 돌아오세요.</string>
     <string name="bluetooth_rumble_open_settings">앱 설정 열기</string>

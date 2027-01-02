@@ -58,7 +58,9 @@ final class GameBluetoothRumbleQuestion implements InputManager.InputDeviceListe
 
     /** Called once at stream start (never mid-game) once controllers are prepared. */
     void onStreamStart() {
-        if (game.isFinishing() || game.isDestroyed() || game.usbDriverReleased
+        if (game instanceof GameSplitSide
+                || game.isFinishing() || game.isDestroyed() || game.usbDriverReleased
+                || game.displayedFailureDialog || game.streamMenu != null
                 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || game.streamRecovery.isReconnect()) {
             return;
@@ -163,12 +165,25 @@ final class GameBluetoothRumbleQuestion implements InputManager.InputDeviceListe
                 game, game.prefConfig.sendControllers, game.prefConfig.disableRumble);
     }
 
+    private boolean needsDirectRumbleNow() {
+        if (game.prefConfig == null || !game.prefConfig.sendControllers || game.prefConfig.disableRumble) {
+            return false;
+        }
+        if (game.controllerHandler != null && game.controllerHandler.rumbleNeedsBluetoothPermission()) {
+            return true;
+        }
+        return BluetoothRumblePermission.needsRumblePermission(game, true, false);
+    }
+
     private void openCard(boolean startInOpenSettings) {
         if (game.isFinishing() || game.isDestroyed()) return;
+        boolean directRumble = needsDirectRumbleNow();
         registerInputListener();
         card = new BluetoothPermissionCard(
                 game,
                 startInOpenSettings,
+                directRumble,
+                true,
                 this::requestPermission,
                 () -> BluetoothRumblePermission.openAppSettings(game),
                 () -> {
@@ -180,7 +195,7 @@ final class GameBluetoothRumbleQuestion implements InputManager.InputDeviceListe
                     unregisterInputListener();
                     card = null;
                 });
-        card.show();
+        card.show(game.menuActions::showStreamDialog);
     }
 
     private void requestPermission() {
