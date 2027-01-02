@@ -1321,3 +1321,474 @@ fn a_finger_on_a_trackpad_or_the_remote_is_none_on_the_screen() {
         assert!(!is_pad(os, SDL_TOUCH_DEVICE_INDIRECT_RELATIVE), "{os}");
     }
 }
+
+/// Ordinary mouse event as Gamescope's default `TouchClickMode::Left` (and a trackpad or real
+/// mouse) sends it (`which != SDL_TOUCH_MOUSEID`, no `SDL_EVENT_FINGER_*`).
+fn plain_mouse(kind: SDL_EventType, x: f32, y: f32, down: bool) -> SDL_Event {
+    // SAFETY: an all-zero SDL_Event is a valid value of the C union.
+    let mut event: SDL_Event = unsafe { std::mem::zeroed() };
+    event.r#type = kind.0;
+    match kind {
+        SDL_EVENT_MOUSE_MOTION => {
+            event.motion.which = SDL_MouseID(0);
+            event.motion.x = x;
+            event.motion.y = y;
+            event.motion.state = SDL_MouseButtonFlags(if down { 1 } else { 0 });
+        }
+        _ => {
+            event.button.which = SDL_MouseID(0);
+            event.button.button = SDL_BUTTON_LEFT as u8;
+            event.button.down = down;
+            event.button.x = x;
+            event.button.y = y;
+        }
+    }
+    event
+}
+
+/// Regression test for nightjar#553 (Steam Deck Gaming Mode, default Gamescope
+/// `TouchClickMode::Left`): touches arrive as ordinary mouse warp + left button events with zero
+/// `SDL_EVENT_FINGER_*` events. Pages and lists must scroll smoothly on drag, never snap/jump on
+/// consecutive swipes or after a mouse/trackpad hover, tap to click, and never click at drag end.
+#[test]
+fn gamescope_mouse_emulated_touch_scrolls_taps_and_never_jumps() {
+    let scale = Scale {
+        pixels_per_point: 1.0,
+        density: 1.0,
+        size: Vec2::new(400.0, 300.0),
+    };
+    let mut gui = Gui::new();
+    gui.prime_touch(true);
+    gui.set_gamescope_touch_mouse(true);
+    scroll_page_raw(&mut gui, 0.0);
+    scroll_page_raw(&mut gui, 0.05);
+
+    // 1. Trackpad/mouse hovers near the top of the window (y = 20).
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, 20.0, false),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 0.10);
+    assert_eq!(
+        gui.ctx.input(|i| i.pointer.latest_pos()),
+        Some(Pos2::new(200.0, 20.0))
+    );
+
+    // 2. Finger touches near the bottom (y = 260) in Gamescope TouchClickMode::Left:
+    //    wlserver_mousewarp + wlserver_mousebutton(BTN_LEFT, true) in the same batch.
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, 260.0, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 200.0, 260.0, true),
+        scale,
+    );
+    // Clear pass + deferred press pass must not rubber-band past top.
+    let (_, raw1, _) = scroll_page_raw(&mut gui, 0.12);
+    let (_, raw2, _) = scroll_page_raw(&mut gui, 0.13);
+    assert!(raw1 >= -0.5, "clear pass must not rubber-band: raw1={raw1}");
+    assert!(raw2 >= -0.5, "press pass must not rubber-band: raw2={raw2}");
+
+    // 3. Finger drags upward from y = 260 to y = 60 and lifts over the button area.
+    for (i, y) in [180.0, 120.0, 60.0].into_iter().enumerate() {
+        gui.handle(&plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, y, true), scale);
+        scroll_page_raw(&mut gui, 0.18 + i as f64 * 0.05);
+    }
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, 200.0, 60.0, false),
+        scale,
+    );
+    let (after_first, _, clicked) = scroll_page_raw(&mut gui, 0.35);
+    assert!(
+        after_first > 100.0,
+        "Gamescope touch drag must scroll down: {after_first}"
+    );
+    assert!(!clicked, "drag ending over the page must not click");
+    assert_eq!(
+        gui.ctx.input(|i| i.pointer.latest_pos()),
+        None,
+        "Gamescope touch release must clear latest_pos"
+    );
+
+    // 4. Consecutive swipe: settle coasting, touch down at y = 260 again -> zero backwards jump.
+    let (settled, _, _) = scroll_page_raw(&mut gui, 2.0);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, 260.0, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 200.0, 260.0, true),
+        scale,
+    );
+    let (on_second_down, raw_second, _) = scroll_page_raw(&mut gui, 2.05);
+    assert!(
+        (on_second_down - settled).abs() < 1.0 && raw_second >= 0.0,
+        "second swipe must not jump backwards: settled={settled}, now={on_second_down}, raw={raw_second}"
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, 200.0, 260.0, false),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 2.10);
+
+    // 5. Scroll back to top and tap the button: a short tap clicks once.
+    let mut gui = Gui::new();
+    gui.prime_touch(true);
+    gui.set_gamescope_touch_mouse(true);
+    scroll_page_raw(&mut gui, 0.0);
+    scroll_page_raw(&mut gui, 0.05);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 100.0, 40.0, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 100.0, 40.0, true),
+        scale,
+    );
+    let (_, _, clicked_down) = scroll_page_raw(&mut gui, 0.10);
+    assert!(!clicked_down);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, 100.0, 40.0, false),
+        scale,
+    );
+    let (_, _, clicked_up) = scroll_page_raw(&mut gui, 0.15);
+    assert!(clicked_up, "a finger tap on a row clicks it");
+    assert_eq!(gui.ctx.input(|i| i.pointer.latest_pos()), None);
+
+    // 6. Drag starting and ending over the same tall button scrolls and does NOT click it.
+    let mut gui = Gui::new();
+    gui.prime_touch(true);
+    gui.set_gamescope_touch_mouse(true);
+    scroll_page_raw(&mut gui, 0.0);
+    scroll_page_raw(&mut gui, 0.05);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 100.0, 70.0, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 100.0, 70.0, true),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 0.10);
+    for (i, y) in [50.0, 30.0, 10.0].into_iter().enumerate() {
+        gui.handle(&plain_mouse(SDL_EVENT_MOUSE_MOTION, 100.0, y, true), scale);
+        scroll_page_raw(&mut gui, 0.15 + i as f64 * 0.05);
+    }
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, 100.0, 10.0, false),
+        scale,
+    );
+    let (offset, _, clicked) = scroll_page_raw(&mut gui, 0.35);
+    assert!(offset > 40.0, "drag over button scrolled: {offset}");
+    assert!(!clicked, "drag ending over button must not click it");
+}
+
+/// In Gamescope, drop-down menus (`ComboBox`) scroll on finger drag without selecting an item,
+/// and a tap selects the tapped item. Real mouse / trackpad hover + click and slider drags keep
+/// working without losing hover.
+#[test]
+fn gamescope_dropdown_scrolls_and_trackpad_hover_and_slider_stay_intact() {
+    let scale = Scale {
+        pixels_per_point: 1.0,
+        density: 1.0,
+        size: Vec2::new(400.0, 300.0),
+    };
+    let mut gui = Gui::new();
+    gui.prime_touch(true);
+    gui.set_gamescope_touch_mouse(true);
+
+    let mut chosen = 0usize;
+    let mut slider_val = 50.0f32;
+    let mut combo_rect = Rect::NOTHING;
+    let mut slider_rect = Rect::NOTHING;
+    let mut popup_open = false;
+
+    let run = |gui: &mut Gui,
+               time: f64,
+               chosen: &mut usize,
+               slider_val: &mut f32,
+               combo_rect: &mut Rect,
+               slider_rect: &mut Rect,
+               popup_open: &mut bool| {
+        let events = gui.take_events();
+        gui.ctx
+            .run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let combo = egui::ComboBox::from_id_salt("deck-combo")
+                        .height(140.0)
+                        .selected_text(format!("Option {}", *chosen))
+                        .show_ui(ui, |ui| {
+                            for i in 0..25 {
+                                ui.selectable_value(chosen, i, format!("Option {i}"));
+                            }
+                        });
+                    *combo_rect = combo.response.rect;
+                    *popup_open = combo.inner.is_some();
+                    *slider_rect = ui.add(egui::Slider::new(slider_val, 0.0..=100.0)).rect;
+                },
+            )
+            .textures_delta
+            .clear();
+        gui.promote_deferred_events();
+    };
+
+    run(
+        &mut gui,
+        0.0,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    run(
+        &mut gui,
+        0.05,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+
+    // Tap the combo box to open its drop-down menu.
+    let c = combo_rect.center();
+    gui.handle(&plain_mouse(SDL_EVENT_MOUSE_MOTION, c.x, c.y, false), scale);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, c.x, c.y, true),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.10,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, c.x, c.y, false),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.15,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    run(
+        &mut gui,
+        0.20,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    assert!(popup_open, "tapping combo box opens drop-down menu");
+
+    // Drag inside the drop-down menu: scrolls the list without picking an option or closing it.
+    let list_x = combo_rect.center().x;
+    let start_y = combo_rect.bottom() + 100.0;
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, list_x, start_y, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, list_x, start_y, true),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.25,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    for (i, dy) in [25.0, 50.0, 75.0].into_iter().enumerate() {
+        gui.handle(
+            &plain_mouse(SDL_EVENT_MOUSE_MOTION, list_x, start_y - dy, true),
+            scale,
+        );
+        run(
+            &mut gui,
+            0.30 + i as f64 * 0.04,
+            &mut chosen,
+            &mut slider_val,
+            &mut combo_rect,
+            &mut slider_rect,
+            &mut popup_open,
+        );
+    }
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, list_x, start_y - 75.0, false),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.45,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    assert!(popup_open, "dragging drop-down list must keep it open");
+    assert_eq!(
+        chosen, 0,
+        "dragging drop-down list must not select an option"
+    );
+
+    // Tap an item in the scrolled drop-down list: picks a non-zero option and closes it.
+    let tap_y = combo_rect.bottom() + 50.0;
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, list_x, tap_y, false),
+        scale,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, list_x, tap_y, true),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.55,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, list_x, tap_y, false),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.60,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    run(
+        &mut gui,
+        0.65,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    assert!(!popup_open, "tapping an item closes the drop-down");
+    assert!(
+        chosen > 0,
+        "tapping after scrolling picked a scrolled item: {chosen}"
+    );
+
+    // Trackpad / real mouse: smooth hover to slider, drag slider, release keeps hover intact.
+    let s = slider_rect.center();
+    gui.handle(&plain_mouse(SDL_EVENT_MOUSE_MOTION, s.x, s.y, false), scale);
+    run(
+        &mut gui,
+        0.80,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, s.x, s.y, true),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.85,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, s.x + 30.0, s.y, true),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.90,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, s.x + 30.0, s.y, false),
+        scale,
+    );
+    run(
+        &mut gui,
+        0.95,
+        &mut chosen,
+        &mut slider_val,
+        &mut combo_rect,
+        &mut slider_rect,
+        &mut popup_open,
+    );
+    assert!(slider_val > 55.0, "slider dragged smoothly: {slider_val}");
+    assert_eq!(
+        gui.ctx.input(|i| i.pointer.latest_pos()),
+        Some(Pos2::new(s.x + 30.0, s.y)),
+        "trackpad / real mouse release keeps hover position intact"
+    );
+}
+
+/// Without Gamescope or a touchscreen, a real mouse keeps ordinary desktop behavior (no
+/// drag-to-scroll on plain mouse drags).
+#[test]
+fn desktop_mouse_without_gamescope_does_not_drag_scroll() {
+    let scale = Scale {
+        pixels_per_point: 1.0,
+        density: 1.0,
+        size: Vec2::new(400.0, 300.0),
+    };
+    let mut gui = Gui::new();
+    scroll_page_raw(&mut gui, 0.0);
+    scroll_page_raw(&mut gui, 0.05);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, 200.0, false),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 0.10);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_DOWN, 200.0, 200.0, true),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 0.15);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_MOTION, 200.0, 80.0, true),
+        scale,
+    );
+    scroll_page_raw(&mut gui, 0.20);
+    gui.handle(
+        &plain_mouse(SDL_EVENT_MOUSE_BUTTON_UP, 200.0, 80.0, false),
+        scale,
+    );
+    let (offset, _, _) = scroll_page_raw(&mut gui, 0.25);
+    assert_eq!(offset, 0.0, "plain desktop mouse must not drag-scroll");
+}
