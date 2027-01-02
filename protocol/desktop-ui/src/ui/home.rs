@@ -1139,9 +1139,9 @@ impl Launcher {
             let shown = ui
                 .data(|d| d.get_temp::<Rect>(response.id.with("shown")))
                 .unwrap_or(image);
-            self.drew_cover(ui.ctx(), &item.key, shown);
+            self.drew_cover(&response, &item.key, shown);
             if response.clicked() {
-                self.press_game(ui, item, shown);
+                self.press_game(&response, ui, item, shown);
             }
         } else if response.clicked() {
             if !list {

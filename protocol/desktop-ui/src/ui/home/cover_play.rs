@@ -9,9 +9,12 @@ const SIZES: std::ops::RangeInclusive<f32> = 44.0..=72.0;
 const SECONDS: f64 = 0.14;
 /// How dark the cover is under it.
 const DARK: f32 = 0.45;
-/// The button for the options, for a finger.
-const SIDE: f32 = 40.0;
+/// The button for the options, for a finger, and the least between it and Play.
+const SIDE: f32 = t::SIZE_TOUCH_MIN;
 const INSET: f32 = 4.0;
+const APART: f32 = 4.0;
+/// How long a mouse is off the card before Play goes: it may cross the edge on its way back.
+const AWAY: f64 = 0.5;
 
 /// What a press on Home left.
 #[derive(Debug, Default)]
@@ -32,9 +35,22 @@ pub(in crate::ui) struct CoverPlay {
     /// The cover as it was drawn last, and in which pass.
     image: Rect,
     pass: u64,
+    /// The card with its name under it, and its id.
+    card: Rect,
+    id: Id,
     since: f64,
+    /// A mouse pressed it, and since when that is somewhere else.
+    mouse: bool,
+    away: Option<f64>,
     /// It was pressed again.
     again: bool,
+}
+
+#[cfg(test)]
+impl CoverPlay {
+    pub(in crate::ui) fn image(&self) -> Rect {
+        self.image
+    }
 }
 
 impl Launcher {
@@ -47,7 +63,13 @@ impl Launcher {
         self.screen == Screen::Home && self.stage_is_center()
     }
 
-    pub(super) fn press_game(&mut self, ui: &Ui, item: &CoverItem<'_>, image: Rect) {
+    pub(super) fn press_game(
+        &mut self,
+        card: &Response,
+        ui: &Ui,
+        item: &CoverItem<'_>,
+        image: Rect,
+    ) {
         let ctx = ui.ctx();
         if let Some(play) = self.pressed.cover.as_mut().filter(|p| p.key == item.key) {
             play.again = true;
@@ -87,16 +109,60 @@ impl Launcher {
             app: item.app,
             image,
             pass: ctx.cumulative_pass_nr(),
+            card: card.rect.union(image),
+            id: card.id,
             since: ctx.input(|i| i.time),
+            mouse: !self.uses_keys() && !safe_area::is_touch_device(ctx) && card.contains_pointer(),
+            away: None,
             again: false,
         });
     }
 
     /// Tells where a card was drawn that may have Play on it.
-    pub(super) fn drew_cover(&mut self, ctx: &egui::Context, key: &str, image: Rect) {
+    pub(super) fn drew_cover(&mut self, card: &Response, key: &str, image: Rect) {
         if let Some(play) = self.pressed.cover.as_mut().filter(|play| play.key == key) {
             play.image = image;
-            play.pass = ctx.cumulative_pass_nr();
+            play.pass = card.ctx.cumulative_pass_nr();
+            play.card = card.rect.union(image);
+            play.id = card.id;
+        }
+    }
+
+    /// Whether the player is done with Play on this cover: they pressed somewhere else, or their mouse has gone.
+    fn left_cover(&self, ctx: &egui::Context, play: &mut CoverPlay) -> bool {
+        // The menu of its Options stands over other games.
+        if play.again || !matches!(self.dialog, Dialog::None) || egui::Popup::is_any_open(ctx) {
+            play.away = None;
+            return false;
+        }
+        let (clicked, pos, hover, now) = ctx.input(|i| {
+            let pointer = &i.pointer;
+            let (pos, hover) = (pointer.interact_pos(), pointer.hover_pos());
+            (pointer.any_click(), pos, hover, i.time)
+        });
+        let off = |pos: Option<Pos2>| !pos.is_some_and(|pos| play.card.contains(pos));
+        if clicked && off(pos) {
+            return true;
+        }
+        if !play.mouse || !off(hover) {
+            play.away = None;
+            return false;
+        }
+        let left = AWAY - (now - *play.away.get_or_insert(now));
+        if left > 0.0 {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
+        left <= 0.0
+    }
+
+    /// The card that Back returns to is only good while the focus is on the stage it was left for.
+    fn forget_card(&mut self) {
+        let on_stage = |key: &str| key.starts_with("hero-");
+        if matches!(self.dialog, Dialog::None)
+            && self.restore_key.is_none()
+            && !self.walk.at(&self.focused_key).is_none_or(on_stage)
+        {
+            self.pressed.from = None;
         }
     }
 
@@ -152,6 +218,7 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         let ctx = ui.ctx().clone();
+        self.forget_card();
         let Some(mut play) = self.pressed.cover.take() else {
             return;
         };
@@ -159,8 +226,12 @@ impl Launcher {
             && matches!(self.dialog, Dialog::None)
             && self.restore_key.is_none()
             && self.focused_key.as_ref() != Some(&play.key);
-        // The focus went on, the card is gone, or the page was left.
-        if left || !self.press_plays() || play.pass + 2 < ctx.cumulative_pass_nr() {
+        // The focus or the pointer went on, the card is gone, or the page was left.
+        if left
+            || self.left_cover(&ctx, &mut play)
+            || !self.press_plays()
+            || play.pass + 2 < ctx.cumulative_pass_nr()
+        {
             return;
         }
         let game = sources.iter().find(|s| s.id == play.host).and_then(|s| {
@@ -187,13 +258,23 @@ impl Launcher {
             }
             self.press_main(&ctx, host, game, &state, &main, commands);
         }
+        ctx.accesskit_node_builder(play.id, |node| {
+            node.set_label(format!("{}, {}", main.label, game.title));
+        });
         if ui.is_rect_visible(play.image) {
-            self.paint_cover_play(ui, &play, &main);
+            let starred = console::is_starred(source, game, &self.favourites);
+            self.paint_cover_play(ui, &play, &main, starred);
         }
         self.pressed.cover = Some(play);
     }
 
-    fn paint_cover_play(&mut self, ui: &mut Ui, play: &CoverPlay, main: &hero::MainAction) {
+    fn paint_cover_play(
+        &mut self,
+        ui: &mut Ui,
+        play: &CoverPlay,
+        main: &hero::MainAction,
+        starred: bool,
+    ) {
         let ctx = ui.ctx().clone();
         let there = if ctx.global_style().animation_time <= 0.0 {
             1.0
@@ -215,7 +296,10 @@ impl Launcher {
                 let dark = Color32::from_black_alpha((255.0 * DARK) as u8);
                 ui.painter().rect_filled(image, radius, dark);
                 let size = (short * SHARE).clamp(*SIZES.start(), *SIZES.end());
-                let disc = Rect::from_center_size(image.center(), Vec2::splat(size));
+                let corner = image.right_top() + vec2(-INSET - SIDE, INSET);
+                let options = safe_area::is_touch_device(&ctx)
+                    .then(|| Rect::from_min_size(corner, Vec2::splat(SIDE)));
+                let disc = disc(image, size, options);
                 let face = Size {
                     height: size,
                     ..Size::PLAY
@@ -225,10 +309,15 @@ impl Launcher {
                     .working(main.working);
                 // The press is the card's own.
                 face_in(ui, disc, Id::unique("cover-play"), face, main.enabled);
-                // A pointer has the cover's own button for them, and keys and a remote have theirs.
-                safe_area::is_touch_device(&ctx).then(|| {
-                    let corner = image.right_top() + vec2(-INSET - SIDE, INSET);
-                    let rect = Rect::from_min_size(corner, Vec2::splat(SIDE));
+                if play.mouse {
+                    // The cover's own button for them is under the shade.
+                    let dots = covers::dots_rect(image);
+                    let over = ctx.input(|i| (i.pointer.hover_pos(), i.pointer.primary_down()));
+                    let hovered = over.0.is_some_and(|pos| dots.contains(pos));
+                    covers::paint_dots(ui, dots, hovered && over.1, hovered);
+                }
+                // Keys and a remote have their own for them.
+                options.map(|rect| {
                     let face = Size {
                         height: SIDE,
                         ..Size::COMPACT
@@ -245,10 +334,23 @@ impl Launcher {
                 host: play.host,
                 game: GameTarget::Library {
                     app: play.app,
-                    favourite: false,
+                    favourite: starred,
                 },
             };
             self.open_menu(menu, Anchor::Below(options.rect), play.key.clone());
         }
     }
+}
+
+/// Play in the middle of a cover, or as far from there as it takes to stay clear of the `options` in its corner.
+fn disc(image: Rect, size: f32, options: Option<Rect>) -> Rect {
+    let (mut at, clear) = (image.center(), size / 2.0 + APART);
+    if let Some(options) = options.filter(|options| options.distance_to_pos(at) < clear) {
+        if image.height() > image.width() {
+            at.y = (options.bottom() + clear).min(image.bottom() - size / 2.0);
+        } else {
+            at.x = (options.left() - clear).max(image.left() + size / 2.0);
+        }
+    }
+    Rect::from_center_size(at, Vec2::splat(size))
 }

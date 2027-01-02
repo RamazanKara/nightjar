@@ -138,6 +138,36 @@ fn plugin_a_press_in_all_games_brings_play_onto_the_cover() {
     }
 }
 
+/// Back from Play goes to the card only right after it was pressed, not once the focus has been elsewhere.
+#[test]
+fn plugin_back_forgets_the_card_when_the_focus_leaves_the_stage() {
+    let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
+    focus(&mut f, "hero-play");
+    go(&mut f, Key::ArrowDown, 1, |_| true);
+    go(&mut f, Key::ArrowRight, 2, |_| false);
+    let card = at(&f);
+    pad_press(&mut f, Key::Enter);
+    assert!(f.l.has_press());
+    pad_press(&mut f, Key::ArrowLeft);
+    assert!(f.l.has_press(), "{} is on the stage too", at(&f));
+    focus(&mut f, &card);
+    go(&mut f, Key::ArrowLeft, 1, |_| true);
+    focus(&mut f, "hero-play");
+    assert!(!f.l.has_press());
+
+    // A card that is gone leaves the one that took its place.
+    focus(&mut f, &card);
+    pad_press(&mut f, Key::Enter);
+    let app: u32 = card.rsplit(':').next().unwrap().parse().unwrap();
+    f.l.recents.retain(|recent| recent.app_id != app);
+    f.l.favourites.clear();
+    f.settle();
+    assert!(f.l.walk.yours.iter().all(|(key, _)| *key != card));
+    pad_press(&mut f, Key::Escape);
+    let now = at(&f);
+    assert!(f.l.walk.yours.iter().any(|(key, _)| *key == now), "{now}");
+}
+
 #[test]
 fn plugin_a_game_that_cannot_start_opens_its_page() {
     let mut f = keys("tv", [960., 540.], "showcase", "en", false);
@@ -279,6 +309,119 @@ fn plugin_a_mouse_gets_play_on_every_cover() {
         assert!(super::placing::part(&f, "cover-options").is_none());
         let commands = f.click_at(card, egui::PointerButton::Primary);
         assert!(starts(&f, &commands), "all {all}");
+    }
+}
+
+/// A press beside the cover, or a mouse that is gone for a while, takes Play away and starts nothing.
+#[test]
+fn plugin_a_pointer_that_goes_elsewhere_takes_play_off_the_cover() {
+    for (form, size, touch) in [
+        ("phone", [412., 915.], true),
+        ("desktop", [1280., 800.], false),
+    ] {
+        let (mut f, card, _) = pointed(form, size, touch, true);
+        let arm = |f: &mut Frames| {
+            f.click_at(card, egui::PointerButton::Primary);
+            assert!(f.l.pressed.cover.is_some(), "{form}");
+        };
+        arm(&mut f);
+        // At the edge of the page, where nothing is.
+        let commands = f.click_at(pos2(3., card.y), egui::PointerButton::Primary);
+        assert!(f.l.pressed.cover.is_none(), "{form}");
+        assert!(!starts(&f, &commands), "{form}");
+        let commands = f.click_at(card, egui::PointerButton::Primary);
+        assert!(!starts(&f, &commands), "{form}: it has to be asked again");
+        assert!(f.l.pressed.cover.is_some(), "{form}");
+        if touch {
+            f.frame(vec![egui::Event::PointerGone]);
+            rest(&mut f);
+            assert!(f.l.pressed.cover.is_some(), "a finger is gone after a tap");
+            continue;
+        }
+        let out = vec![egui::Event::PointerMoved(pos2(3., card.y))];
+        f.time -= 0.03;
+        f.frame(out);
+        f.frame(vec![egui::Event::PointerMoved(card)]);
+        rest(&mut f);
+        assert!(f.l.pressed.cover.is_some(), "it came back at once");
+        f.frame(vec![egui::Event::PointerMoved(pos2(3., card.y))]);
+        f.time += 1.;
+        f.settle();
+        assert!(f.l.pressed.cover.is_none());
+    }
+}
+
+/// A screen reader hears what the next press of the card does.
+#[test]
+fn plugin_a_cover_with_play_on_it_says_so() {
+    let (mut f, card, _) = pointed("desktop", [1280., 800.], false, true);
+    f.ctx.enable_accesskit();
+    f.click_at(card, egui::PointerButton::Primary);
+    let title = shown(&f);
+    let said = |f: &Frames| -> Vec<String> {
+        let nodes = &f.access.as_ref().expect("a tree").nodes;
+        nodes
+            .iter()
+            .filter_map(|(_, node)| node.label().map(str::to_owned))
+            .collect()
+    };
+    let wanted = ["Play", "Resume"].map(|does| format!("{does}, {title}"));
+    let heard = said(&f);
+    assert!(heard.iter().any(|s| wanted.contains(s)), "{heard:?}");
+    f.click_at(pos2(3., card.y), egui::PointerButton::Primary);
+    let heard = said(&f);
+    assert!(!heard.iter().any(|s| wanted.contains(s)), "{heard:?}");
+}
+
+/// On the smallest covers too Options has the room of a finger and stays clear of Play.
+#[test]
+fn plugin_options_on_a_small_cover_stay_clear_of_play() {
+    for (size, zoom) in [
+        ([412., 915.], 100),
+        ([360., 640.], 130),
+        ([320., 568.], 130),
+    ] {
+        let scale = zoom as f32 / 100.;
+        let (mut f, card, _) = pointed("phone", size.map(|points| points / scale), true, true);
+        f.click_at(card, egui::PointerButton::Primary);
+        let options = super::placing::part(&f, "cover-options").unwrap();
+        let play = super::placing::part(&f, "cover-play").unwrap();
+        assert!(options.size().min_elem() >= 44., "{size:?}: {options:?}");
+        let apart = options.distance_to_pos(play.center()) - play.width() / 2.;
+        assert!(apart >= 3.9, "{size:?} {zoom}: {options:?} {play:?}");
+        let cover = f.l.pressed.cover.as_ref().unwrap();
+        assert!(cover.image().contains_rect(play), "{size:?} {play:?}");
+    }
+}
+
+/// The shade on a cover does not hide the button for its options from a mouse.
+#[test]
+fn plugin_a_mouse_sees_the_options_of_a_cover_with_play_on_it() {
+    let (mut f, card, _) = pointed("desktop", [1280., 800.], false, true);
+    f.click_at(card, egui::PointerButton::Primary);
+    let image = f.l.pressed.cover.as_ref().unwrap().image();
+    let dots = covers::dots_rect(image);
+    let fills = |f: &Frames| {
+        let shapes = f.shapes.iter().map(|clipped| &clipped.shape);
+        let all: Vec<_> = shapes.flat_map(flat).collect();
+        let last = |rect: Rect| {
+            all.iter().rposition(|shape| {
+                (shape.visual_bounding_rect().center() - rect.center()).length() < 1.
+                    && (shape.visual_bounding_rect().width() - rect.width()).abs() < 3.
+            })
+        };
+        (last(image), last(dots))
+    };
+    let (shade, button) = fills(&f);
+    assert!(shade.is_some() && button > shade, "{shade:?} {button:?}");
+    f.click_at(dots.center(), egui::PointerButton::Primary);
+    assert!(matches!(f.l.dialog, Dialog::GameMenu { .. }));
+}
+
+fn flat(shape: &egui::Shape) -> Vec<&egui::Shape> {
+    match shape {
+        egui::Shape::Vec(list) => list.iter().flat_map(flat).collect(),
+        other => vec![other],
     }
 }
 
