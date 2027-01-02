@@ -249,6 +249,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["audio_output_device"],
         &["mute_on_focus_loss"],
         &["audio_passthrough"],
+        &["sound_quality"],
         &["sound_buffer"],
         &["sound_period"],
     ],
@@ -566,6 +567,8 @@ pub(super) struct SectionsCtx<'a, 'h> {
     pub(super) vrr_capable: bool,
     pub(super) mobile_shown: bool,
     pub(super) jumbo_offered: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(super) hires_offered: bool,
     pub(super) mobile_limit: u32,
     pub(super) connection_pcs: &'a [&'h Host],
     pub(super) pace_pcs: &'a [&'h Host],
@@ -1505,6 +1508,22 @@ impl Launcher {
                     .as_ref()
                     .is_some_and(|i| i.capabilities.max_video_packet() > 0)
             });
+        // Sound quality (>48 kHz) is offered only when the relevant PC advertises a rate above
+        // 48 kHz in serverinfo (`AudioHiResPcmMaxRate`), never on baseline `AudioHiResPcmVersion`.
+        let host_offers_hires = |h: &Host| {
+            h.info
+                .as_ref()
+                .is_some_and(|i| i.capabilities.audio_hires_max_rate() > 48_000)
+        };
+        let hires_offered = match screen {
+            Screen::HostSettings(id) | Screen::AppSettings(id) => view
+                .hosts
+                .list
+                .iter()
+                .find(|h| h.id == id)
+                .is_some_and(host_offers_hires),
+            _ => view.hosts.list.iter().any(host_offers_hires),
+        };
         // The tests a PC's own page runs on that PC and the main settings on a paired one.
         let connection_pcs = test_pcs(screen, view.hosts, |_| true);
         let pace_pcs = test_pcs(screen, view.hosts, |h| {
@@ -1587,6 +1606,7 @@ impl Launcher {
                 vrr_capable,
                 mobile_shown,
                 jumbo_offered,
+                hires_offered,
                 mobile_limit,
                 connection_pcs: &connection_pcs,
                 pace_pcs: &pace_pcs,

@@ -423,6 +423,12 @@ impl HostCapabilities {
         self.evidence.as_ref().map_or(0, |e| e.max_video_packet)
     }
 
+    /// `AudioHiResPcmMaxRate`: highest native Hi-Res PCM sample rate (> 48 kHz) offered in
+    /// `/serverinfo`, or `0` when absent (Windows, macOS, old hosts, or 48 kHz-only Linux).
+    pub fn audio_hires_max_rate(&self) -> u32 {
+        self.evidence.as_ref().map_or(0, |e| e.audio_hires_max_rate)
+    }
+
     /// Legacy Rubylight evidence matching `Evidence::family()`'s precedence (`MJOLNIR` GameStream
     /// evidence wins over a stray `RustHostVersion` tag).
     fn is_legacy_rubylight_evidence(&self) -> bool {

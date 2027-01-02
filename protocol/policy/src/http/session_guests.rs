@@ -338,6 +338,7 @@ mod tests {
         let ask = InviteCreate {
             permission: Some(GUEST_CONTROLLER.into()),
             seconds: Some(3600),
+            auto_approve: None,
         };
         assert_eq!(
             serde_json::to_string(&ask).unwrap(),

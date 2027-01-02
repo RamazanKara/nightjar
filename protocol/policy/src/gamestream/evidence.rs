@@ -69,6 +69,7 @@ impl Evidence {
             away_wake_relay_version: -1,
             fec_gf16_version: -1,
             audio_hires_pcm_version: -1,
+            audio_hires_max_rate: 0,
             pairing_pake_version: -1,
             session_ciphers: -1,
             ltr_ack_version: -1,
@@ -188,6 +189,9 @@ impl Evidence {
                 }
                 rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_FIELD => {
                     e.audio_hires_pcm_version = unsigned(&text, 0xFFFF) as i32
+                }
+                rubylight_protocol::audio_ext::HIRES_PCM_MAX_RATE_SERVERINFO_FIELD => {
+                    e.audio_hires_max_rate = unsigned(&text, 192_000) as u32
                 }
                 rubylight_protocol::session_cipher::PAKE_SERVERINFO_FIELD => {
                     e.pairing_pake_version = unsigned(&text, 0xFFFF) as i32

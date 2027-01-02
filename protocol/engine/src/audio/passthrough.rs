@@ -456,14 +456,16 @@ mod tests {
             rate_hz: 176_400,
             bits: 24,
         };
-        assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_176_24)), 1134);
+        // `HIRES_PCM_MAX_PAYLOAD = 1188`: 198 stereo 24-bit frames (1122 us), 66 5.1 frames (374 us).
+        assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_176_24)), 1122);
         assert_eq!(packet_us(CODEC_PCM, 6, 5, Some(fmt_176_24)), 374);
 
         let fmt_44_16 = PcmFormat {
             rate_hz: 44_100,
             bits: 16,
         };
-        assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_44_16)), 6803);
+        // 297 stereo 16-bit frames at 44.1 kHz (6735 us).
+        assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_44_16)), 6735);
 
         let fmt_96_24 = PcmFormat {
             rate_hz: 96_000,

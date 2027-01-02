@@ -195,6 +195,7 @@ fn without_a_session_the_audio_settings_carry_no_value() {
     let value = serde_json::to_value(Audio {
         revision: 1,
         changes_end_with_stream: true,
+        hires_status: None,
         settings: vec![setting],
     })
     .unwrap();

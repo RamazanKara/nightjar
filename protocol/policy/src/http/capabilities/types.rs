@@ -572,6 +572,9 @@ pub struct Evidence {
     pub fec_gf16_version: i32,
     /// -1 without `AudioHiResPcmVersion`: the host does not offer Hi-Res PCM or audio redundancy.
     pub audio_hires_pcm_version: i32,
+    /// `AudioHiResPcmMaxRate`: highest native Hi-Res PCM rate (> 48 kHz) offered by `/serverinfo`;
+    /// `0` when absent (Windows, macOS, old hosts, or 48 kHz-only Linux).
+    pub audio_hires_max_rate: u32,
     /// -1 without `PairingPakeVersion`: the host does not offer cert-bound SPAKE2 pairing.
     pub pairing_pake_version: i32,
     /// -1 without `SessionCiphers`: decimal bitmask (`1` AES-GCM, `2` ChaCha20, `4` AEAD audio/mic).

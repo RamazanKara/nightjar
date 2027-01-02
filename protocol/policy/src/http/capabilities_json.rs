@@ -268,6 +268,10 @@ impl Evidence {
             Value::from(self.audio_hires_pcm_version),
         );
         map.insert(
+            "audioHiResMaxRate".into(),
+            Value::from(self.audio_hires_max_rate),
+        );
+        map.insert(
             "pairingPakeVersion".into(),
             Value::from(self.pairing_pake_version),
         );
@@ -523,6 +527,7 @@ impl Evidence {
             max_video_packet,
             fec_gf16_version: opt_i32("fecGf16Version", -1)?,
             audio_hires_pcm_version: opt_i32("audioHiResPcmVersion", -1)?,
+            audio_hires_max_rate: opt_i32("audioHiResMaxRate", 0)?.max(0) as u32,
             pairing_pake_version: opt_i32("pairingPakeVersion", -1)?,
             session_ciphers: opt_i32("sessionCiphers", -1)?,
             ltr_ack_version: opt_i32("ltrAckVersion", -1)?,

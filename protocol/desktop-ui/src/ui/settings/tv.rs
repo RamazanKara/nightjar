@@ -96,6 +96,7 @@ const HIDDEN: &[&str] = &[
     // Always in front on the TV.
     "mute_on_focus_loss",
     "audio_passthrough",
+    "sound_quality",
     "sound_buffer",
     "sound_period",
     // Streaming

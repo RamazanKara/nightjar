@@ -89,6 +89,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "frame_pacing" => !vrr,
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
         "renderer" | "display_output" => cfg!(target_os = "linux"),
+        "sound_quality" => cfg!(target_os = "linux"),
         "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
         "steam_game_layout" => (crate::platform_hooks::hooks().launched_in_steam)(),
@@ -2292,6 +2293,121 @@ fn mac_vrr_own_space_hint_matches_window_mode() {
         ),
         "{:?}",
         f.drawn
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
+    use crate::config::SoundQuality;
+    let help = "Higher rates send the PC's sound unchanged, for stereo and a good DAC. Needs up to 15 Mbps.";
+    let render = |f: &mut Frames, shot: Option<&std::path::Path>| -> String {
+        let size = vec2(1180.0, 900.0);
+        let look = crate::theme::Look::of(crate::config::Theme::Dark, false, false);
+        crate::theme::own_look(look);
+        crate::strings::set(crate::strings::Lang::En);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        crate::theme::fonts_for(&ctx, crate::strings::Lang::En);
+        f.l.screen = Screen::Settings;
+        f.l.settings_view.section = "Audio";
+        f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
+        let mut canvas = shot.map(|_| crate::shot::Canvas::new(size.x as usize, size.y as usize));
+        let mut all_text = String::new();
+        for pass in 0..6 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                time: Some(f64::from(pass) * 0.05),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let view = View {
+                    hosts: &f.hosts,
+                    pads: &f.pads,
+                    connecting: None,
+                    waking: None,
+                };
+                let _ = f.l.ui(ui, view);
+            });
+            if let Some(c) = canvas.as_mut() {
+                c.update_textures(&out.textures_delta);
+            }
+            if pass == 5 {
+                let mut stack = std::mem::take(&mut out.shapes);
+                if let Some(c) = canvas.as_mut() {
+                    let primitives = ctx.tessellate(stack.clone(), out.pixels_per_point);
+                    c.paint(&primitives, out.pixels_per_point);
+                }
+                while let Some(clipped) = stack.pop() {
+                    if let egui::Shape::Text(t) = clipped.shape {
+                        all_text.push_str(t.galley.text());
+                        all_text.push('\n');
+                    } else if let egui::Shape::Vec(v) = clipped.shape {
+                        for s in v {
+                            stack.push(egui::epaint::ClippedShape {
+                                clip_rect: clipped.clip_rect,
+                                shape: s,
+                                transform_after_tessellation: clipped.transform_after_tessellation,
+                            });
+                        }
+                    }
+                }
+            }
+            out.textures_delta.clear();
+        }
+        if let (Some(c), Some(p)) = (canvas, shot) {
+            c.save(p);
+        }
+        all_text
+    };
+
+    // 1. PC without Hi-Res PCM offer: greyed with short reason.
+    let xml_old = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission></root>";
+    let info_old = nightjar_policy::http::ServerInfo::parse(xml_old, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_old), Vec::new());
+    let text_old = render(&mut f, None);
+    assert!(text_old.contains("Sound quality"), "{text_old}");
+    assert!(text_old.contains("Not offered by this PC"), "{text_old}");
+    assert!(!text_old.contains("Exact") && !text_old.contains("Converted"));
+    let _ = help;
+
+    // 2. Baseline AudioHiResPcmVersion=1 alone (Windows/Mac/old Rubylight/48 kHz Linux) must stay
+    // greyed so players never hit a silent fallback to 48 kHz PCM.
+    let xml_v1 = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion></root>";
+    let info_v1 = nightjar_policy::http::ServerInfo::parse(xml_v1, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_v1), Vec::new());
+    let text_v1 = render(&mut f, None);
+    assert!(
+        text_v1.contains("Not offered by this PC"),
+        "baseline AudioHiResPcmVersion=1 must not unlock Hi-Res rates: {text_v1}"
+    );
+
+    // 3. PC advertising AudioHiResPcmMaxRate > 48000 enables the row with no dead badge on the
+    // launcher Settings page.
+    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
+    let info_new = nightjar_policy::http::ServerInfo::parse(xml_new, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_new), Vec::new());
+    f.l.settings.sound_quality = SoundQuality::Hz96000;
+    let shot_path = std::env::var_os("NIGHTJAR_SHOTS").map(|d| {
+        let d = std::path::PathBuf::from(d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.join("real.png")
+    });
+    let text_new = render(&mut f, shot_path.as_deref());
+    assert!(text_new.contains("Sound quality"));
+    assert!(text_new.contains("96 kHz"));
+    assert!(!text_new.contains("Not offered by this PC"));
+    assert!(
+        !text_new.contains("Exact") && !text_new.contains("Converted"),
+        "launcher Settings page must not show a dead Exact/Converted badge: {text_new}"
+    );
+
+    // 4. Spatial sound greys the row with a clear reason.
+    f.l.settings.spatial_sound = true;
+    let text_spatial = render(&mut f, None);
+    assert!(
+        text_spatial.contains("Not used with Spatial sound"),
+        "{text_spatial}"
     );
 }
 

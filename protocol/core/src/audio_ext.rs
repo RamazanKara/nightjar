@@ -15,7 +15,8 @@
 //! Hi-Res PCM: a host that lists [`HIRES_PCM_SERVERINFO_FIELD`] and, per stream,
 //! [`HIRES_PCM_DESCRIBE_ATTRIBUTE`] (its largest [`PcmFormat`]) takes a client's
 //! [`PCM_FORMAT_ANNOUNCE_ATTRIBUTE`] beside the PCM codec: 16- or 24-bit little-endian samples at
-//! 44.1, 48, 88.2, 96 or 176.4 kHz, 96 kHz at most for 7.1 and 7.1.4 ([`PcmFormat::fits`]). Such a
+//! 44.1, 48, 88.2, 96, 176.4 or 192 kHz (192 kHz stereo only; 96 kHz at most for 7.1 and 7.1.4;
+//! [`PcmFormat::fits`]). Such a
 //! stream packs [`PcmFormat::frames_per_packet`] sample frames into each packet (at most
 //! [`HIRES_PCM_MAX_PAYLOAD`] bytes) and steps its RTP timestamp by that many frames, not by
 //! milliseconds: a 44.1 kHz packet is rarely a whole millisecond. Without the attribute PCM stays
@@ -113,23 +114,35 @@ pub fn pcm_packet_bytes(channels: u8) -> Option<usize> {
 pub const HIRES_PCM_SERVERINFO_FIELD: &str = "AudioHiResPcmVersion";
 /// The version [`HIRES_PCM_SERVERINFO_FIELD`] carries.
 pub const HIRES_PCM_SERVERINFO_VERSION: u8 = 1;
+/// Serverinfo XML field: highest native Hi-Res PCM sample rate (> 48 kHz) this host can serve.
+/// Absent on hosts that only support baseline 48 kHz PCM (Windows, macOS, old hosts, 48 kHz Linux).
+pub const HIRES_PCM_MAX_RATE_SERVERINFO_FIELD: &str = "AudioHiResPcmMaxRate";
 /// DESCRIBE attribute: the largest PCM format this stream takes, as [`PcmFormat::to_attr`].
 pub const HIRES_PCM_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmFormats";
+/// Additive DESCRIBE attribute: comma-separated list of exact sample rates this stream can keep
+/// natively (e.g. `48000,88200,96000,176400,192000`). Older clients ignore it and keep reading
+/// [`HIRES_PCM_DESCRIBE_ATTRIBUTE`], which stays capped at [`PCM_MAX_LEGACY_RATE`].
+pub const HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmRates";
+/// Highest rate shipped Nightjar builds accept in [`HIRES_PCM_DESCRIBE_ATTRIBUTE`].
+pub const PCM_MAX_LEGACY_RATE: u32 = 176_400;
 /// ANNOUNCE attribute: the PCM format the client picked, beside [`CODEC_ANNOUNCE_ATTRIBUTE`]
 /// naming PCM.
 pub const PCM_FORMAT_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.pcmFormat";
 /// ANNOUNCE attribute: `1` when the client takes a repeated audio packet as recovery.
 pub const REDUNDANCY_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.redundancy";
-/// Sample rates Hi-Res PCM carries: the 44.1 and 48 kHz families up to 176.4 kHz.
-pub const PCM_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 176_400];
+/// Sample rates Hi-Res PCM carries: the 44.1 and 48 kHz families up to 192 kHz (192 kHz stereo only).
+pub const PCM_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
+/// The highest rate for 5.1 (192 kHz stays stereo-only to bound packet rate).
+pub const PCM_MAX_51_RATE: u32 = 176_400;
 /// The highest rate for 7.1 and 7.1.4: 176.4 kHz 7.1 is over 4 KB a millisecond.
 pub const PCM_MAX_SURROUND_RATE: u32 = 96_000;
 /// Sample depths Hi-Res PCM carries. 32-bit float is absent: 24 bits holds the mix.
 pub const PCM_BITS_16: u8 = 16;
 pub const PCM_BITS_24: u8 = 24;
-/// The most sample bytes one Hi-Res packet carries, as legacy PCM's packets do: with the RTP
-/// header and the AES-CBC padding it stays inside Moonlight's 1400-byte audio datagrams.
-pub const HIRES_PCM_MAX_PAYLOAD: usize = 1200;
+/// The most sample bytes one Hi-Res packet carries: 1188 bytes (198 stereo 24-bit frames) so
+/// that with RTP, AEAD tag or CBC padding, and 4+2 FEC headers it stays within IPv6's 1280-byte
+/// minimum MTU (1276 B AEAD / 1272 B CBC).
+pub const HIRES_PCM_MAX_PAYLOAD: usize = 1188;
 
 /// A PCM stream's sample rate and depth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,18 +157,21 @@ impl PcmFormat {
         rate_hz: 48_000,
         bits: PCM_BITS_16,
     };
-    /// The most a Hi-Res host offers: 176.4 kHz, 24-bit.
+    /// The most a Hi-Res host offers: 192 kHz, 24-bit (stereo only; 5.1 stops at 176.4 kHz,
+    /// 7.1 and 7.1.4 stop at 96 kHz).
     pub const MAX: PcmFormat = PcmFormat {
-        rate_hz: 176_400,
+        rate_hz: 192_000,
         bits: PCM_BITS_24,
     };
 
-    /// The highest Hi-Res format that fits `channels` (176.4 kHz / 24-bit for stereo and 5.1;
-    /// 96 kHz / 24-bit for 7.1 and 7.1.4).
+    /// The highest Hi-Res format that fits `channels` (192 kHz / 24-bit for stereo;
+    /// 176.4 kHz / 24-bit for 5.1; 96 kHz / 24-bit for 7.1 and 7.1.4).
     pub const fn max_for_channels(channels: u8) -> PcmFormat {
         PcmFormat {
             rate_hz: if channels >= 8 {
                 PCM_MAX_SURROUND_RATE
+            } else if channels >= 6 {
+                PCM_MAX_51_RATE
             } else {
                 Self::MAX.rate_hz
             },
@@ -187,12 +203,13 @@ impl PcmFormat {
         PCM_RATES.contains(&self.rate_hz) && matches!(self.bits, PCM_BITS_16 | PCM_BITS_24)
     }
 
-    /// Whether this format carries `channels`: stereo and 5.1 at every rate, 7.1 and 7.1.4 up
-    /// to [`PCM_MAX_SURROUND_RATE`].
+    /// Whether this format carries `channels`: stereo at every rate, 5.1 up to
+    /// [`PCM_MAX_51_RATE`], 7.1 and 7.1.4 up to [`PCM_MAX_SURROUND_RATE`].
     pub fn fits(&self, channels: u8) -> bool {
         self.supported()
             && match channels {
-                2 | 6 => true,
+                2 => true,
+                6 => self.rate_hz <= PCM_MAX_51_RATE,
                 8 | 12 => self.rate_hz <= PCM_MAX_SURROUND_RATE,
                 _ => false,
             }
@@ -225,6 +242,108 @@ impl PcmFormat {
     /// The stream's sample bitrate in kbit/s, rounded down.
     pub fn kbps(&self, channels: u8) -> u32 {
         (u64::from(self.rate_hz) * u64::from(self.bits) * u64::from(channels) / 1000) as u32
+    }
+}
+
+/// Bitmask encoding a subset of [`PCM_RATES`] (bit `i` corresponds to `PCM_RATES[i]`).
+pub fn pcm_rates_mask(rates: &[u32]) -> u8 {
+    let mut mask = 0u8;
+    for &rate in rates {
+        if let Some(i) = PCM_RATES.iter().position(|&known| known == rate) {
+            mask |= 1u8 << i;
+        }
+    }
+    mask
+}
+
+/// Whether `rate_hz` is present in a [`pcm_rates_mask`] bitmask.
+pub fn pcm_rates_contains(mask: u8, rate_hz: u32) -> bool {
+    PCM_RATES
+        .iter()
+        .position(|&known| known == rate_hz)
+        .is_some_and(|i| mask & (1u8 << i) != 0)
+}
+
+/// Whether `mask` contains any rate above 48 kHz.
+pub fn pcm_rates_have_hires(mask: u8) -> bool {
+    PCM_RATES
+        .iter()
+        .enumerate()
+        .any(|(i, &rate)| rate > 48_000 && mask & (1u8 << i) != 0)
+}
+
+/// Parses a comma-separated list of rates from [`HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE`].
+/// Malformed tokens invalidate the whole attribute and return `0`.
+pub fn parse_pcm_rates(text: &str) -> u8 {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let mut mask = 0u8;
+    for part in trimmed.split(',') {
+        let part = part.trim();
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return 0;
+        }
+        let Ok(rate) = part.parse::<u32>() else {
+            return 0;
+        };
+        let Some(i) = PCM_RATES.iter().position(|&known| known == rate) else {
+            return 0;
+        };
+        mask |= 1u8 << i;
+    }
+    mask
+}
+
+/// Formats a [`pcm_rates_mask`] bitmask ascending as `48000,96000,192000`.
+pub fn format_pcm_rates(mask: u8) -> String {
+    let mut out = String::new();
+    for (i, &rate) in PCM_RATES.iter().enumerate() {
+        if mask & (1u8 << i) != 0 {
+            if !out.is_empty() {
+                out.push(',');
+            }
+            let _ = write!(out, "{rate}");
+        }
+    }
+    out
+}
+
+/// Highest contiguous rate starting from 48 kHz (capped at [`PCM_MAX_LEGACY_RATE`]) present in
+/// `mask`, safe for older Nightjar builds that read [`HIRES_PCM_DESCRIBE_ATTRIBUTE`] as a ceiling.
+pub fn legacy_max_pcm_rate(mask: u8) -> u32 {
+    let mut best = 48_000;
+    for &rate in &[88_200, 96_000, 176_400] {
+        if pcm_rates_contains(mask, rate) {
+            best = rate;
+        } else {
+            break;
+        }
+    }
+    best
+}
+
+/// Unpack four signed little-endian 24-bit samples from three words into `f32` (`[-1.0, 1.0)`).
+/// Keep their sign bit in bit 31 and compensate for the shift in the scale, so even the largest
+/// magnitude still has at most 24 significant bits.
+pub fn unpack_pcm24(bytes: &[u8], pcm: &mut [f32]) {
+    const SCALE: f32 = 1.0 / 2_147_483_648.0;
+    let (blocks, tail) = bytes.as_chunks::<12>();
+    let (frames, remaining) = pcm.as_chunks_mut::<4>();
+    for (block, dst) in blocks.iter().zip(frames) {
+        let word = |at| u32::from_le_bytes(block[at..at + 4].try_into().unwrap());
+        let (a, b, c) = (word(0), word(4), word(8));
+        *dst = [
+            a << 8,
+            ((a >> 24) | (b << 8)) << 8,
+            ((b >> 16) | (c << 16)) << 8,
+            c & !0xff,
+        ]
+        .map(|v| v as i32 as f32 * SCALE);
+    }
+    for (dst, &[a, b, c]) in remaining.iter_mut().zip(tail.as_chunks::<3>().0) {
+        *dst = i32::from_le_bytes([0, a, b, c]) as f32 * SCALE;
     }
 }
 
@@ -381,13 +500,13 @@ mod tests {
         for format in [PcmFormat::LEGACY, PcmFormat::MAX] {
             assert_eq!(PcmFormat::parse(&format.to_attr()), Some(format));
         }
-        assert_eq!(PcmFormat::MAX.to_attr(), "176400,24");
+        assert_eq!(PcmFormat::MAX.to_attr(), "192000,24");
         for text in [
             "",
             "96000",
             "96000,",
             ",24",
-            "192000,24",
+            "384000,24",
             "96000,32",
             "96000,8",
             "+96000,24",
@@ -401,14 +520,15 @@ mod tests {
     }
 
     #[test]
-    fn surround_stops_at_96_khz_and_stereo_reaches_176_4() {
+    fn surround_stops_at_96_khz_51_at_176_4_and_stereo_reaches_192() {
         for rate in PCM_RATES {
             for bits in [PCM_BITS_16, PCM_BITS_24] {
                 let format = PcmFormat {
                     rate_hz: rate,
                     bits,
                 };
-                assert!(format.fits(2) && format.fits(6), "{format:?}");
+                assert!(format.fits(2), "{format:?}");
+                assert_eq!(format.fits(6), rate <= 176_400, "{format:?}");
                 assert_eq!(format.fits(8), rate <= 96_000, "{format:?}");
                 assert_eq!(format.fits(12), rate <= 96_000, "{format:?}");
                 assert!(!format.fits(4) && !format.fits(1), "{format:?}");
@@ -418,7 +538,7 @@ mod tests {
         assert!(!PcmFormat::LEGACY.covers(&PcmFormat::MAX));
         assert!(
             !PcmFormat {
-                rate_hz: 192_000,
+                rate_hz: 384_000,
                 bits: 24
             }
             .supported()
@@ -428,15 +548,21 @@ mod tests {
     #[test]
     fn hires_packets_stay_within_1200_bytes_and_step_by_frames() {
         let hi = PcmFormat::MAX;
-        // 176.4 kHz 24-bit stereo: 200 frames, 1.134 ms, 1200 bytes.
-        assert_eq!(hi.frames_per_packet(2), Some(200));
-        assert_eq!(hi.packet_bytes(2), Some(1200));
+        // 192 kHz 24-bit stereo: 198 frames, 1.031 ms, 1188 bytes (fits 1280 B IPv6 FEC MTU).
+        assert_eq!(hi.frames_per_packet(2), Some(198));
+        assert_eq!(hi.packet_bytes(2), Some(1188));
+        // AEAD: 48 B IPv6+UDP + 12 B FEC + 12 B RTP + 16 B tag + 1188 B payload = 1276 B <= 1280 B.
+        assert!(48 + 12 + 12 + 16 + hi.packet_bytes(2).unwrap() <= 1280);
+        // AES-CBC: 1188 pads +12 B PKCS#7 to 1200 B => 48 + 12 + 12 + 1200 = 1272 B <= 1280 B.
+        let cbc_padded = (hi.packet_bytes(2).unwrap() / 16 + 1) * 16;
+        assert!(48 + 12 + 12 + cbc_padded <= 1280);
+        assert_eq!(hi.frames_per_packet(6), None, "5.1 stops at 176.4 kHz");
         assert_eq!(hi.frames_per_packet(8), None, "7.1 stops at 96 kHz");
         let surround = PcmFormat {
             rate_hz: 96_000,
             bits: 24,
         };
-        assert_eq!(surround.frames_per_packet(8), Some(50));
+        assert_eq!(surround.frames_per_packet(8), Some(49));
         assert_eq!(surround.frames_per_packet(12), Some(33));
         assert_eq!(surround.packet_bytes(12), Some(33 * 36));
         for rate in PCM_RATES {
@@ -456,9 +582,37 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hi.kbps(2), 8_467);
+        assert_eq!(hi.kbps(2), 9_216);
         assert_eq!(surround.kbps(12), 27_648);
         assert_eq!(PcmFormat::LEGACY.kbps(2), 1_536);
+    }
+
+    #[test]
+    fn pcm_rates_mask_round_trips_and_caps_legacy_at_first_gap() {
+        let all = pcm_rates_mask(&[48_000, 88_200, 96_000, 176_400, 192_000]);
+        assert_eq!(format_pcm_rates(all), "48000,88200,96000,176400,192000");
+        assert_eq!(parse_pcm_rates("192000,48000,96000"), pcm_rates_mask(&[48_000, 96_000, 192_000]));
+        assert_eq!(legacy_max_pcm_rate(all), 176_400);
+        let gapped = pcm_rates_mask(&[48_000, 96_000, 192_000]);
+        assert_eq!(legacy_max_pcm_rate(gapped), 48_000);
+        assert!(pcm_rates_contains(gapped, 96_000));
+        assert!(!pcm_rates_contains(gapped, 88_200));
+        assert!(pcm_rates_have_hires(gapped));
+        assert!(!pcm_rates_have_hires(pcm_rates_mask(&[48_000])));
+        for bad in ["", "48000,", "48000,384000", "abc", "-48000"] {
+            assert_eq!(parse_pcm_rates(bad), 0, "{bad:?}");
+        }
+        let mut out = [0.0f32; 5];
+        let mut bytes = Vec::new();
+        for code in [-8_388_608i32, 8_388_607, -1, 0, 1] {
+            bytes.extend_from_slice(&code.to_le_bytes()[..3]);
+        }
+        unpack_pcm24(&bytes, &mut out);
+        assert_eq!(out[0].to_bits(), (-1.0f32).to_bits());
+        assert_eq!(out[1].to_bits(), (8_388_607.0f32 / 8_388_608.0).to_bits());
+        assert_eq!(out[2].to_bits(), (-1.0f32 / 8_388_608.0).to_bits());
+        assert_eq!(out[3].to_bits(), 0.0f32.to_bits());
+        assert_eq!(out[4].to_bits(), (1.0f32 / 8_388_608.0).to_bits());
     }
 
     #[test]
