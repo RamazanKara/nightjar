@@ -443,10 +443,38 @@ fn add_pc_reads_addresses_and_pairing_links() {
         Ok(Entry::Address("192.168.1.20".into(), Some(48123)))
     );
     assert_eq!(parse_entry("[::1]"), Ok(Entry::Address("::1".into(), None)));
+    assert_eq!(
+        parse_entry("https://192.168.1.20:47990"),
+        Ok(Entry::Address("192.168.1.20".into(), None))
+    );
+    assert_eq!(
+        parse_entry("homepc:47990/"),
+        Ok(Entry::Address("homepc".into(), None))
+    );
+    assert_eq!(
+        parse_entry("https://[fe80::1]:47990/devices"),
+        Ok(Entry::Address("fe80::1".into(), None))
+    );
+    assert_eq!(
+        parse_entry("homepc:47989"),
+        Ok(Entry::Address("homepc".into(), Some(47989)))
+    );
+    assert_eq!(
+        parse_entry("http://192.168.1.20:47989/"),
+        Ok(Entry::Address("192.168.1.20".into(), None))
+    );
+    for bad_host in [
+        "not a host",
+        "https://user@192.168.1.20:47990",
+        "ftp://192.168.1.20",
+        "ssh://homepc",
+        "https://192.168.1.20:99999",
+    ] {
+        assert_eq!(parse_entry(bad_host), Err(ADDRESS_INVALID), "{bad_host}");
+    }
     for bad_port in ["pc:port", "pc:0", "[::1]:65536"] {
         assert_eq!(parse_entry(bad_port), Err(PORT_INVALID));
     }
-    assert_eq!(parse_entry("not a host"), Err(ADDRESS_INVALID));
     let invitation = PairingUri {
         host: "192.168.6.2".into(),
         port: 48123,

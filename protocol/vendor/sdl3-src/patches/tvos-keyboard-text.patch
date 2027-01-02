@@ -1,15 +1,51 @@
 Nightjar, cliwen21 2026-12-30 (#477), changed 2026-12-31 and 2027-01-01 by RamazanKara. tvOS's keyboard is full screen with a text field of its own. It shows what is
 typed, and the text the app's field already has, which the app gives as nightjar.textinput.text. A password starts
-without the placeholder, which would show as dots. nightjar.textinput.title says over the keyboard what the field is for.
+without the placeholder, which would show as dots. nightjar.textinput.title says over the keyboard what the field is for, nightjar.textinput.note below it what Delete does
+while the field is empty, and nightjar.textinput.cleared what it did.
 
 --- a/src/video/uikit/SDL_uikitviewcontroller.m
 +++ b/src/video/uikit/SDL_uikitviewcontroller.m
-@@ -65,6 +65,19 @@
+@@ -56,6 +56,14 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
+ }
+ #endif
+ 
++#ifdef SDL_PLATFORM_TVOS
++@interface SDLUITextField ()
++@property(nonatomic, copy) NSString *title;
++@property(nonatomic, copy) NSString *note;
++@property(nonatomic, copy) NSString *cleared; // The note once Delete cleared the password.
++@end
++#endif
++
+ @implementation SDLUITextField : UITextField
+ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+ {
+@@ -65,6 +73,41 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
  
      return [super canPerformAction:action withSender:sender];
  }
 +
 +#ifdef SDL_PLATFORM_TVOS
++// The title over the keyboard, and the note below it while the field is empty.
++- (void)showTitle
++{
++    UILabel *label = (UILabel *)self.inputAccessoryView;
++    if (![label isKindOfClass:[UILabel class]]) {
++        return;
++    }
++    NSMutableAttributedString *text = [[NSMutableAttributedString alloc]
++        initWithString:self.title
++            attributes:@{ NSFontAttributeName : [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline] }];
++    if (self.note.length > 0) {
++        // The line stays when the note goes, so that nothing moves.
++        NSString *note = self.text.length == 0 ? self.note : @" ";
++        [text appendAttributedString:[[NSAttributedString alloc]
++                                         initWithString:[@"\n" stringByAppendingString:note]
++                                             attributes:@{ NSFontAttributeName : [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1] }]];
++    }
++    label.attributedText = text;
++}
++
 +// A password's field has no placeholder, which would show as dots. Delete in an empty one is one press of the
 +// Delete key: the app's field may have a password that nobody can see here.
 +- (void)deleteBackward
@@ -17,6 +53,8 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
 +    if (self.editing && self.secureTextEntry && self.text.length == 0 && !SDL_HasKeyboard()) {
 +        SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_DELETE, true);
 +        SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_DELETE, false);
++        self.note = self.cleared;
++        [self showTitle];
 +    }
 +    [super deleteBackward];
 +}
@@ -24,7 +62,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
  @end
  
  @implementation SDL_uikitviewcontroller
-@@ -272,7 +285,12 @@
+@@ -272,7 +315,12 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
  // Set ourselves up as a UITextFieldDelegate
  - (void)initKeyboard
  {
@@ -37,7 +75,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
      textField = [[SDLUITextField alloc] initWithFrame:CGRectZero];
      textField.delegate = self;
      // placeholder so there is something to delete!
-@@ -476,6 +494,29 @@
+@@ -476,6 +524,32 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
          textField.enablesReturnKeyAutomatically = NO;
      }
  
@@ -52,22 +90,35 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
 +    }
 +
 +    // What the field is for, over the keyboard.
-+    NSString *title = @(SDL_GetStringProperty(props, "nightjar.textinput.title", ""));
++    textField.title = @(SDL_GetStringProperty(props, "nightjar.textinput.title", ""));
++    textField.note = @(SDL_GetStringProperty(props, "nightjar.textinput.note", ""));
++    textField.cleared = @(SDL_GetStringProperty(props, "nightjar.textinput.cleared", ""));
 +    UILabel *label = nil;
-+    if (title.length > 0) {
-+        label = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, UIScreen.mainScreen.bounds.size.width, 80)];
-+        label.text = title;
++    if (textField.title.length > 0) {
++        CGFloat height = textField.note.length > 0 ? 120 : 80;
++        label = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, UIScreen.mainScreen.bounds.size.width, height)];
 +        label.textAlignment = NSTextAlignmentCenter;
-+        label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
++        label.numberOfLines = 2;
 +        label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 +    }
 +    textField.inputAccessoryView = label;
++    [textField showTitle];
 +#endif
 +
      if (!textField.window) {
          /* textField has not been added to the view yet,
           we don't have to do anything. */
-@@ -585,6 +626,12 @@
+@@ -569,6 +643,9 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
+ 
+ - (void)textFieldTextDidChange:(NSNotification *)notification
+ {
++#ifdef SDL_PLATFORM_TVOS
++    [textField showTitle];
++#endif
+     if (textField.markedTextRange == nil) {
+         if (isOTPMode && labs((NSInteger)textField.text.length - (NSInteger)committedText.length) != 1) {
+             return;
+@@ -585,6 +662,12 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
          }
          if (matchLength < committedText.length && !SDL_HasKeyboard()) {
              size_t deleteLength = SDL_utf8strlen([[committedText substringFromIndex:matchLength] UTF8String]);
@@ -80,7 +131,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
              while (deleteLength > 0) {
                  // Send distinct down and up events for each backspace action
                  SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, true);
-@@ -595,6 +642,10 @@
+@@ -595,6 +678,10 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
  
          if (matchLength < textField.text.length) {
              NSString *pendingText = [textField.text substringFromIndex:matchLength];
@@ -91,7 +142,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
              if (!SDL_HardwareKeyboardKeyPressed()) {
                  /* Go through all the characters in the string we've been sent and
                   * convert them to key presses */
-@@ -651,6 +702,12 @@
+@@ -651,6 +738,12 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
  // UITextFieldDelegate method.  Invoked when user types something.
  - (BOOL)textField:(UITextField *)_textField shouldChangeCharactersInRange:(NSRange)range replacementString:(NSString *)string
  {
@@ -104,7 +155,7 @@ without the placeholder, which would show as dots. nightjar.textinput.title says
      if (!isOTPMode) {
          if (textField.markedTextRange == nil && [string length] == 0 && textField.text.length < 16) {
              [self resetTextState];
-@@ -674,6 +731,11 @@
+@@ -674,6 +767,11 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char
  {
      if (!isOTPMode) {
          textField.text = obligateForBackspace;

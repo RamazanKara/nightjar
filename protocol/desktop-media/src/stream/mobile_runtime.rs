@@ -700,6 +700,95 @@ impl MobileRuntime {
         flush_pad
     }
 
+    /// Touch configuration for Linux/Windows Direct-mouse fallback when the host lacks native
+    /// multi-touch. Three- and four-finger taps stay owned by `finger_taps::follow_taps`.
+    pub fn desktop_direct_touch_config(
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+    ) -> TouchConfig {
+        TouchConfig {
+            mode: nightjar_policy::touch_modes::TouchMode::Direct,
+            sensitivity: nightjar_policy::touch_modes::touch_sensitivity(settings.mouse_speed),
+            pinch_to_zoom: false,
+            three_finger_tap: FingerTapAction::None,
+            four_finger_tap: FingerTapAction::None,
+            host_supports_multi_touch: false,
+            scroll_run_on,
+        }
+    }
+
+    /// Feeds one direct `SDL_EVENT_FINGER_*` event through the shared `TouchStateMachine` in
+    /// Direct mouse mode for desktop hosts without native multi-touch.
+    pub fn handle_desktop_direct_finger(
+        &mut self,
+        event: &SDL_Event,
+        now_ms: u64,
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+        vp: VideoViewport,
+        out: &mut Vec<TouchAction>,
+    ) {
+        // SAFETY: caller passes only `SDL_EVENT_FINGER_*` events.
+        let (kind, f) = unsafe { (SDL_EventType(event.r#type), event.tfinger) };
+        let cfg = Self::desktop_direct_touch_config(settings, scroll_run_on);
+        match kind {
+            SDL_EVENT_FINGER_DOWN => {
+                self.touch_sm
+                    .finger_down(f.fingerID.0, f.x, f.y, now_ms, &cfg, vp, out);
+            }
+            SDL_EVENT_FINGER_MOTION => {
+                self.touch_sm
+                    .finger_move(f.fingerID.0, f.x, f.y, now_ms, &cfg, vp, out);
+            }
+            SDL_EVENT_FINGER_UP | SDL_EVENT_FINGER_CANCELED => {
+                let _ = self.touch_sm.finger_up(
+                    f.fingerID.0,
+                    f.x,
+                    f.y,
+                    now_ms,
+                    kind == SDL_EVENT_FINGER_CANCELED,
+                    &cfg,
+                    out,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Advances pending tap button releases and flicked two-finger scroll momentum for the
+    /// desktop Direct-mouse fallback.
+    pub fn tick_desktop_direct(
+        &mut self,
+        now_ms: u64,
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+        vp: VideoViewport,
+        out: &mut Vec<TouchAction>,
+    ) {
+        let dt_ms = if self.last_tick_ms == 0 {
+            16
+        } else {
+            now_ms.saturating_sub(self.last_tick_ms).min(100)
+        };
+        self.last_tick_ms = now_ms;
+        let cfg = Self::desktop_direct_touch_config(settings, scroll_run_on);
+        self.touch_sm.tick(now_ms, dt_ms, &cfg, vp, out);
+    }
+
+    /// Converts normalized `[0.0, 1.0]` video coordinates to Moonlight `send_mouse_position`
+    /// `(x, y, ref_w, ref_h)` values.
+    pub(super) fn absolute_mouse_ref(
+        nx: f32,
+        ny: f32,
+        ref_size: (i16, i16),
+    ) -> (i16, i16, i16, i16) {
+        let rw = ref_size.0.max(1);
+        let rh = ref_size.1.max(1);
+        let ax = (nx.clamp(0.0, 1.0) * f32::from(rw - 1)).round() as i16;
+        let ay = (ny.clamp(0.0, 1.0) * f32::from(rh - 1)).round() as i16;
+        (ax, ay, rw, rh)
+    }
+
     /// Dispatches a list of [`TouchAction`] values into the Moonlight [`InputQueue`].
     pub fn apply_touch_actions(
         &mut self,
@@ -717,10 +806,7 @@ impl MobileRuntime {
                     }
                 }
                 TouchAction::AbsoluteMouse { nx, ny } => {
-                    let rw = ref_size.0.max(1);
-                    let rh = ref_size.1.max(1);
-                    let ax = (nx.clamp(0.0, 1.0) * f32::from(rw - 1)).round() as i16;
-                    let ay = (ny.clamp(0.0, 1.0) * f32::from(rh - 1)).round() as i16;
+                    let (ax, ay, rw, rh) = Self::absolute_mouse_ref(nx, ny, ref_size);
                     let _ = q.send_mouse_position(ax, ay, rw, rh);
                 }
                 TouchAction::MouseButton { button, pressed } => {
@@ -978,12 +1064,16 @@ impl MobileRuntime {
         self.last_tick_ms = now_ms;
         self.last_active_pads_mask = pads.active_mask();
 
-        // 1. Touch momentum and pending tap release pulses (reusing scratch buffer).
+        // 1. Touch momentum, hold-then-drag press, and pending tap release pulses (reusing scratch buffer).
         let cfg = self.touch_config(settings, host_supports_multi_touch);
         let mut actions = std::mem::take(&mut self.touch_actions_scratch);
         actions.clear();
+        let was_hold_dragging = self.touch_sm.hold_drag_active();
         self.touch_sm
             .tick(now_ms, dt_ms, &cfg, viewport, &mut actions);
+        if !was_hold_dragging && self.touch_sm.hold_drag_active() && settings.osc_haptics {
+            crate::ios_bridge::tap_haptic(0);
+        }
         if !actions.is_empty() {
             self.apply_touch_actions(&actions, ref_size, q);
         }
@@ -1768,5 +1858,114 @@ mod tests {
             "after cooldown expires"
         );
         assert_eq!(mobile.rumble_mixer.effective_device_amplitude(300), 0);
+    }
+
+    #[test]
+    fn hold_drag_releases_left_button_on_every_exit_path() {
+        use nightjar_core::input::packets::InputEvent::MouseButton;
+        use nightjar_policy::touch_modes::TouchMode;
+
+        let vp = VideoViewport::default();
+        let pads = crate::gamepad::Gamepads::default();
+        let button_packets = |q: &mut InputQueue| {
+            let mut packets = Vec::new();
+            q.drain(std::time::Instant::now(), false, &mut packets);
+            packets.into_iter().map(|p| p.data).collect::<Vec<_>>()
+        };
+        let down = MouseButton {
+            button: mouse_button::LEFT,
+            down: true,
+        }
+        .encode(true);
+        let up = MouseButton {
+            button: mouse_button::LEFT,
+            down: false,
+        }
+        .encode(true);
+
+        let ways = [
+            "finger_cancel",
+            "reset_touch",
+            "reset_contacts",
+            "mode_change_off",
+            "mode_change_direct",
+        ];
+        for way in ways {
+            let mut mobile = MobileRuntime::new();
+            let mut settings = Settings {
+                touch_mode: TouchMode::Trackpad,
+                osc_haptics: false,
+                ..Settings::default()
+            };
+            let mut q = rubylight_queue();
+            let cfg = mobile.touch_config(&settings, false);
+            let mut out = Vec::new();
+            mobile
+                .touch_sm
+                .finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+            mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+            assert!(button_packets(&mut q).is_empty(), "{way}: down too early");
+
+            mobile.tick(
+                750,
+                &settings,
+                vp,
+                (1920, 1080),
+                false,
+                false,
+                true,
+                &pads,
+                &mut q,
+            );
+            assert_eq!(button_packets(&mut q), vec![down.clone()], "{way}: down");
+
+            out.clear();
+            match way {
+                "finger_cancel" => {
+                    mobile
+                        .touch_sm
+                        .finger_up(1, 0.5, 0.5, 800, true, &cfg, &mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "reset_touch" => {
+                    mobile.reset_touch(&mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "reset_contacts" => {
+                    mobile.touch_sm.reset_contacts(&mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "mode_change_off" => {
+                    settings.touch_mode = TouchMode::Off;
+                    mobile.tick(
+                        766,
+                        &settings,
+                        vp,
+                        (1920, 1080),
+                        false,
+                        false,
+                        true,
+                        &pads,
+                        &mut q,
+                    );
+                }
+                "mode_change_direct" => {
+                    settings.touch_mode = TouchMode::Direct;
+                    mobile.tick(
+                        766,
+                        &settings,
+                        vp,
+                        (1920, 1080),
+                        false,
+                        false,
+                        true,
+                        &pads,
+                        &mut q,
+                    );
+                }
+                _ => unreachable!(),
+            }
+            assert_eq!(button_packets(&mut q), vec![up.clone()], "{way}: up");
+        }
     }
 }

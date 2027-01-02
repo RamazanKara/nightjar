@@ -142,6 +142,11 @@ pub struct Gui {
     /// H3: When true (Work toolbar overlay), ignore SDL's synthetic pen-to-mouse events
     /// (`SDL_PEN_MOUSEID`) so one pen interaction never drives BOTH local GUI and remote pen input.
     ignore_synthetic_pen_mouse: bool,
+    /// True in SteamOS Game Mode (Gamescope), where `TouchClickMode::Left` turns touchscreen
+    /// taps and drags into ordinary mouse warp + left-button events (`which != SDL_TOUCH_MOUSEID`).
+    gamescope_touch_mouse: bool,
+    /// True while a Gamescope touch-warp primary press is held so release emits `PointerGone`.
+    gamescope_touch_button_down: bool,
 }
 
 /// How long the first finger has to have rested, and how little it may have moved meanwhile in
@@ -491,6 +496,17 @@ impl Gui {
             resting: None,
             tapping: None,
             ignore_synthetic_pen_mouse: false,
+            gamescope_touch_mouse: false,
+            gamescope_touch_button_down: false,
+        }
+    }
+
+    /// Enables touch-warp press handling for SteamOS Game Mode (Gamescope), where default
+    /// `TouchClickMode::Left` delivers touchscreen input as ordinary mouse events.
+    pub fn set_gamescope_touch_mouse(&mut self, enabled: bool) {
+        self.gamescope_touch_mouse = enabled;
+        if !enabled {
+            self.gamescope_touch_button_down = false;
         }
     }
 
@@ -787,13 +803,18 @@ impl Gui {
         }
     }
 
-    pub(crate) fn clear_touch_state(&mut self) {
+    fn clear_native_touch_state(&mut self) {
         self.active_fingers.clear();
         self.touch_button_down = false;
         self.touch_cleared_this_release = false;
         self.touch_release_pending = false;
         self.resting = None;
         self.tapping = None;
+    }
+
+    pub(crate) fn clear_touch_state(&mut self) {
+        self.clear_native_touch_state();
+        self.gamescope_touch_button_down = false;
     }
 
     /// iPhone Duo: SDL's virtual mouse follows the first finger alone, so one that only holds the
@@ -975,7 +996,10 @@ impl Gui {
                         // always clear touch state so mouse input can never get stuck.
                         return false;
                     } else {
-                        self.clear_touch_state();
+                        self.clear_native_touch_state();
+                        if self.gamescope_touch_button_down && m.state.0 == 0 {
+                            self.gamescope_touch_button_down = false;
+                        }
                     }
                     self.push_event(Event::PointerMoved(point(m.x, m.y)));
                 }
@@ -996,12 +1020,15 @@ impl Gui {
                         self.resting = None;
                         return true;
                     }
+                    let pos = point(b.x, b.y);
+                    let mut gamescope_release_gone = false;
                     if b.which == SDL_TOUCH_MOUSEID {
+                        self.gamescope_touch_button_down = false;
                         if !b.down {
                             self.resting = None;
                         }
                         if b.down {
-                            self.resting = Some((point(b.x, b.y), Instant::now()));
+                            self.resting = Some((pos, Instant::now()));
                             self.touch_button_down = true;
                             self.touch_cleared_this_release = false;
                             self.touch_release_pending = false;
@@ -1010,10 +1037,38 @@ impl Gui {
                             self.touch_button_down = false;
                         }
                     } else {
-                        self.clear_touch_state();
+                        self.clear_native_touch_state();
+                        if self.gamescope_touch_mouse {
+                            if button == PointerButton::Primary {
+                                if b.down {
+                                    let prev = self.ctx.input(|i| i.pointer.latest_pos());
+                                    let jumped = prev.is_some_and(|old| old.distance(pos) > 1.0);
+                                    self.gamescope_touch_button_down =
+                                        prev.is_none_or(|old| old.distance(pos) > REST_SLOP);
+                                    if jumped && !self.deferring_touch_frame {
+                                        while matches!(
+                                            self.events.last(),
+                                            Some(Event::PointerMoved(_))
+                                        ) {
+                                            self.events.pop();
+                                        }
+                                        if !matches!(self.events.last(), Some(Event::PointerGone)) {
+                                            self.events.push(Event::PointerGone);
+                                        }
+                                        self.deferring_touch_frame = true;
+                                        self.push_event(Event::PointerMoved(pos));
+                                    }
+                                } else {
+                                    gamescope_release_gone =
+                                        std::mem::take(&mut self.gamescope_touch_button_down);
+                                }
+                            } else {
+                                self.gamescope_touch_button_down = false;
+                            }
+                        }
                     }
                     self.push_event(Event::PointerButton {
-                        pos: point(b.x, b.y),
+                        pos,
                         button,
                         pressed: b.down,
                         modifiers: self.modifiers,
@@ -1021,10 +1076,12 @@ impl Gui {
                     // Clear touch pointer presence AFTER the button release so egui computes click
                     // and flick velocity first, then resets `latest_pos = None` before the next
                     // touch begins elsewhere (prevents ScrollArea/ComboBox jumping, nightjar#333).
-                    if !b.down && b.which == SDL_TOUCH_MOUSEID {
+                    if (!b.down && b.which == SDL_TOUCH_MOUSEID) || gamescope_release_gone {
                         self.push_event(Event::PointerGone);
-                        self.touch_release_pending = false;
-                        self.touch_cleared_this_release = true;
+                        if !b.down && b.which == SDL_TOUCH_MOUSEID {
+                            self.touch_release_pending = false;
+                            self.touch_cleared_this_release = true;
+                        }
                     }
                 }
                 SDL_EVENT_MOUSE_WHEEL => {

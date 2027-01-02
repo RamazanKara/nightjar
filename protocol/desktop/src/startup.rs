@@ -1483,7 +1483,11 @@ pub(crate) fn open_window_and_renderer(
 pub(crate) fn prime_gui_touch(gui: &mut Gui) {
     // A launcher on a touch screen scrolls by dragging from the first finger: egui offers that
     // once it has seen a touch, so one is announced before the window shows (gui::prime_touch).
-    gui.prime_touch(has_touch_screen());
+    // Under Gamescope (SteamOS Game Mode), default TouchClickMode::Left turns touches into
+    // ordinary mouse events without exposing a direct SDL touch device (nightjar#553).
+    let gamescope = handheld::gamescope();
+    gui.prime_touch(has_touch_screen() || gamescope);
+    gui.set_gamescope_touch_mouse(gamescope);
 }
 
 /// Whether a touch screen is here.

@@ -19,6 +19,141 @@ pub const MAX_FORMER_IN_ALL: usize = 24;
 /// Default HTTP port when a legacy entry specifies `0`.
 pub const DEFAULT_HTTP_PORT: u16 = 47989;
 
+/// Default web console HTTPS port (`DEFAULT_HTTP_PORT + 1`).
+pub const DEFAULT_CONSOLE_PORT: u16 = DEFAULT_HTTP_PORT + 1;
+
+/// Cleans a pasted browser console URL (such as `https://192.168.1.20:47990`,
+/// `https://[fe80::1]:47990/devices`, or `homepc:47990/`) into a plain host or `host:port`
+/// before handing it to the strict manual address parser.
+///
+/// - Only `http://` and `https://` schemes are stripped; other schemes (such as `ftp://`,
+///   `ssh://`, `moonlight://`, `file://`) are returned unchanged so the strict parser rejects them.
+/// - Inputs with userinfo (`@`), backslashes, whitespace, or control characters are returned
+///   unchanged so the strict parser rejects them.
+/// - For a pasted web URL (`http://`/`https://`), the path, query, fragment and any valid port
+///   are dropped so Nightjar uses its own port, and RFC 6874 `%25` IPv6 zone escapes are decoded.
+/// - Without a scheme, a trailing `/` is stripped (`host/`, `host:47990/`), and a path is stripped
+///   only on the default web console port (`host:47990/settings/pc`); arbitrary `host/path` or
+///   CIDR (`192.168.1.20/24`) stays unchanged so the strict parser rejects it.
+/// - For a bare `host:47990` (the default web console port), the console port is dropped so
+///   Nightjar uses its own port; Moonlight and custom ports (`:47989`, `:48123`) stay as typed.
+/// - Invalid ports (`:0`, `:65536`, `:abc`, empty `:`) are never silently dropped.
+pub fn clean_manual_address(input: &str) -> String {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return trimmed.to_owned();
+    }
+
+    let (has_web_scheme, rest) = if let Some(after) = strip_ascii_prefix(trimmed, "https://") {
+        (true, after)
+    } else if let Some(after) = strip_ascii_prefix(trimmed, "http://") {
+        (true, after)
+    } else if trimmed.contains("://") {
+        return trimmed.to_owned();
+    } else {
+        (false, trimmed)
+    };
+
+    let (authority, path_tail) = if has_web_scheme {
+        match rest.find(['/', '?', '#']) {
+            Some(idx) => (&rest[..idx], Some(&rest[idx + 1..])),
+            None => (rest, None),
+        }
+    } else if let Some(idx) = rest.find('/') {
+        (&rest[..idx], Some(&rest[idx + 1..]))
+    } else {
+        (rest, None)
+    };
+
+    if authority.is_empty() || authority.contains(['@', '\\']) {
+        return trimmed.to_owned();
+    }
+
+    let (host_part, port_part) = if authority.starts_with('[') {
+        let Some(close) = authority.find(']') else {
+            return trimmed.to_owned();
+        };
+        let host = &authority[..=close];
+        let tail = &authority[close + 1..];
+        if tail.is_empty() {
+            (host, None)
+        } else if let Some(port) = tail.strip_prefix(':') {
+            (host, Some(port))
+        } else {
+            return trimmed.to_owned();
+        }
+    } else if let Some((host, port)) = authority.split_once(':')
+        && !port.contains(':')
+    {
+        (host, Some(port))
+    } else {
+        (authority, None)
+    };
+
+    let bare_host = host_part
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(host_part);
+    if bare_host.is_empty() {
+        return trimmed.to_owned();
+    }
+
+    let normalized_host = decode_bracketed_ipv6_zone(host_part);
+
+    if let Some(port_text) = port_part {
+        let valid_port = (!port_text.is_empty() && port_text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| port_text.parse::<u16>().ok())
+            .flatten()
+            .filter(|&p| p > 0);
+        let Some(port) = valid_port else {
+            return trimmed.to_owned();
+        };
+        if has_web_scheme {
+            return normalized_host;
+        }
+        if port == DEFAULT_CONSOLE_PORT {
+            return normalized_host;
+        }
+        // Without a scheme on a non-console port, only strip an empty trailing `/`.
+        return match path_tail {
+            None => format!("{normalized_host}:{port_text}"),
+            Some("") => format!("{normalized_host}:{port_text}"),
+            Some(_) => trimmed.to_owned(),
+        };
+    }
+
+    if has_web_scheme {
+        return normalized_host;
+    }
+    match path_tail {
+        None | Some("") => normalized_host,
+        Some(_) => trimmed.to_owned(),
+    }
+}
+
+/// Decodes RFC 6874 `%25` inside a bracketed IPv6 literal (`[fe80::1%25eth0]` -> `[fe80::1%eth0]`)
+/// when no other percent sign is present.
+fn decode_bracketed_ipv6_zone(host_part: &str) -> String {
+    if let Some(inner) = host_part.strip_prefix('[').and_then(|s| s.strip_suffix(']'))
+        && let Some((ip, rest)) = inner.split_once("%25")
+        && !ip.contains('%')
+        && !rest.is_empty()
+        && !rest.contains('%')
+    {
+        return format!("[{ip}%{rest}]");
+    }
+    host_part.to_owned()
+}
+
+fn strip_ascii_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = text.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &text[prefix.len()..])
+}
+
 /// A host address paired with its HTTP port (distinct per slot: local, remote, manual, IPv6,
 /// or pinned).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

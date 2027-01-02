@@ -51,6 +51,8 @@ pub(crate) fn indirect_touch(event: &SDL_Event) -> bool {
 #[derive(Default)]
 pub(crate) struct Contact {
     anchor: Option<(SDL_TouchID, SDL_FingerID)>,
+    /// The finger came down and has not moved yet.
+    fresh: bool,
     moved: bool,
     seen: bool,
 }
@@ -61,6 +63,7 @@ impl Contact {
         match finger.r#type {
             SDL_EVENT_FINGER_DOWN if self.anchor.is_none() => {
                 self.anchor = Some(id);
+                self.fresh = true;
                 if !self.seen {
                     eprintln!("nightjar: Siri Remote pointer first contact");
                     self.seen = true;
@@ -75,6 +78,11 @@ impl Contact {
                     && finger.dy.is_finite()
                     && (finger.dx != 0.0 || finger.dy != 0.0) =>
             {
+                // tvOS waits until it is sure that a finger moves, and then tells of all of it at
+                // once: a jump, which made small corrections impossible.
+                if std::mem::take(&mut self.fresh) {
+                    return None;
+                }
                 if !self.moved {
                     eprintln!("nightjar: Siri Remote pointer contact moved");
                     self.moved = true;
@@ -118,6 +126,38 @@ fn rolled(x: f32, y: f32, down: bool) -> bool {
     x.hypot(y) <= most
 }
 
+/// How fast the finger is, over this long, decides how far the pointer goes.
+const PACE: Duration = Duration::from_millis(80);
+
+/// The share of its way that a finger slower than `SLOW` moves the pointer. It grows until the whole
+/// way at `FAST`. Both in counts a second: one over the clickpad is 1280.
+const AIMS: f32 = 0.4;
+const SLOW: f32 = 130.0;
+const FAST: f32 = 900.0;
+
+/// Lets a slow finger aim.
+#[derive(Default)]
+pub(crate) struct Aim {
+    recent: Vec<(Instant, f32)>,
+}
+
+impl Aim {
+    /// What `event` moves the pointer by.
+    pub(crate) fn at(&mut self, event: RemoteEvent, now: Instant) -> RemoteEvent {
+        let RemoteEvent::Move { dx, dy } = event else {
+            return event;
+        };
+        self.recent.retain(|(at, _)| now.duration_since(*at) < PACE);
+        self.recent.push((now, dx.hypot(dy)));
+        let pace = self.recent.iter().map(|(_, way)| way).sum::<f32>() / PACE.as_secs_f32();
+        let share = AIMS + (1.0 - AIMS) * ((pace - SLOW) / (FAST - SLOW)).clamp(0.0, 1.0);
+        RemoteEvent::Move {
+            dx: dx * share,
+            dy: dy * share,
+        }
+    }
+}
+
 /// Keeps the pointer where it is while the finger clicks.
 #[derive(Default)]
 pub(crate) struct Steady {
@@ -128,35 +168,44 @@ pub(crate) struct Steady {
     y: f32,
     /// The click is over, and only what the finger does from then on counts.
     held: bool,
-    /// What moved the pointer in the last [`PUSHES`].
-    recent: Vec<(Instant, f32, f32)>,
+    /// What the finger did in the last [`PUSHES`] that moved the pointer, and how far that went.
+    recent: Vec<(Instant, [f32; 2], [f32; 2])>,
+    aim: Aim,
 }
 
 impl Steady {
     /// What takes the pointer back to where it was before the finger pushed, as the button goes
     /// down. Nothing for a finger that was on its way: it went too far for a push.
     pub(crate) fn back(&self, now: Instant) -> Option<RemoteEvent> {
-        let (dx, dy) = self
+        let (mut finger, mut pointer) = ([0.0; 2], [0.0; 2]);
+        for (_, by, went) in self
             .recent
             .iter()
             .filter(|(at, ..)| now.duration_since(*at) < PUSHES)
-            .fold((0.0, 0.0), |(x, y), (_, dx, dy)| (x + dx, y + dy));
-        let pushed = (dx, dy) != (0.0, 0.0) && rolled(dx, dy, true);
-        pushed.then_some(RemoteEvent::Move { dx: -dx, dy: -dy })
+        {
+            finger = [finger[0] + by[0], finger[1] + by[1]];
+            pointer = [pointer[0] + went[0], pointer[1] + went[1]];
+        }
+        let pushed = finger != [0.0; 2] && rolled(finger[0], finger[1], true);
+        pushed.then_some(RemoteEvent::Move {
+            dx: -pointer[0],
+            dy: -pointer[1],
+        })
     }
 
-    /// Whether `event` goes on to the pointer. What the finger did before it meant to move is left
-    /// out, so that the pointer doesn't jump.
-    pub(crate) fn passes(&mut self, event: RemoteEvent, now: Instant) -> bool {
-        let passes = self.follow(event, now);
-        if let RemoteEvent::Move { dx, dy } = event
-            && passes
-        {
+    /// What `event` does to the pointer, if anything. What the finger did before it meant to move is
+    /// left out, so that the pointer doesn't jump.
+    pub(crate) fn passes(&mut self, event: RemoteEvent, now: Instant) -> Option<RemoteEvent> {
+        if !self.follow(event, now) {
+            return None;
+        }
+        let goes = self.aim.at(event, now);
+        if let (RemoteEvent::Move { dx, dy }, RemoteEvent::Move { dx: x, dy: y }) = (event, goes) {
             self.recent
                 .retain(|(at, ..)| now.duration_since(*at) < PUSHES);
-            self.recent.push((now, dx, dy));
+            self.recent.push((now, [dx, dy], [x, y]));
         }
-        passes
+        Some(goes)
     }
 
     fn follow(&mut self, event: RemoteEvent, now: Instant) -> bool {

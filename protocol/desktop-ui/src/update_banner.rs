@@ -20,6 +20,8 @@ pub struct UpdateBannerState {
     /// Whether this device has a browser for the release's page: an Apple TV has none.
     pub opens_page: bool,
     pub held: bool,
+    /// Optional one-line package install command (e.g. for Linux `.deb`/`.rpm` installs).
+    pub install_command: Option<String>,
 }
 
 /// What the user clicked on the update banner.
@@ -28,6 +30,7 @@ pub enum UpdateBannerAction {
     UpdateNow,
     Cancel,
     OpenDownloadPage(String),
+    CopyCommand(String),
     Close,
     SkipVersion,
 }
@@ -98,9 +101,13 @@ fn notice(ui: &mut egui::Ui, state: &UpdateBannerState) -> Option<UpdateBannerAc
     if let Some(failure) = &state.failure_text {
         ui.colored_label(ui.visuals().error_fg_color, failure);
     }
+    if let Some(command) = &state.install_command {
+        ui.add_space(crate::theme::plugin_metrics::gap(space::XS));
+        ui.label(egui::RichText::new(command).monospace().size(text::CAPTION));
+    }
     ui.add_space(crate::theme::plugin_metrics::gap(space::S));
     // Neither on an Apple TV, and no empty line for them.
-    if state.can_install || state.opens_page {
+    if state.can_install || state.opens_page || state.install_command.is_some() {
         ui.horizontal_wrapped(|ui| {
             if state.can_install
                 && ui
@@ -112,6 +119,11 @@ fn notice(ui: &mut egui::Ui, state: &UpdateBannerState) -> Option<UpdateBannerAc
             }
             if state.opens_page && quiet_button(ui, "Open download page").clicked() {
                 action = Some(UpdateBannerAction::OpenDownloadPage(state.url.clone()));
+            }
+            if let Some(command) = &state.install_command
+                && quiet_button(ui, "Copy").clicked()
+            {
+                action = Some(UpdateBannerAction::CopyCommand(command.clone()));
             }
         });
     }

@@ -106,6 +106,94 @@ fn touch_and_pen_stay_on_the_main_loop_with_touch_on() {
     }
 }
 
+/// On Linux/Windows when the host lacks native touch (`facts.touch == false`), the shared touch
+/// engine handles direct fingers so `SDL_TOUCH_MOUSEID` must be suppressed in BOTH relative and
+/// absolute mouse modes while `SDL_PEN_MOUSEID` and real mice/trackpads still pass through.
+#[test]
+fn desktop_touch_fallback_suppresses_touch_mouse_but_keeps_pen_and_real_mouse() {
+    use nightjar_core::input::packets::magic::{MOUSE_BUTTON_DOWN, MOUSE_MOVE_ABS, MOUSE_MOVE_REL};
+
+    let map = PointerMap {
+        rect: (0.0, 40.0, 1280.0, 720.0),
+        flipped: false,
+        density: 1.0,
+        window: (1280.0, 800.0),
+        picture: (1920, 1080),
+    };
+
+    for absolute in [false, true] {
+        let mut shared = test_shared(!absolute);
+        shared.touch = true;
+        shared.pen_touch = false;
+        lock(&shared.frozen).rules = Some(Rules {
+            clicks: Some(ClickRules {
+                nav_buttons: true,
+                shift_wheel_vertical: false,
+                scroll_speed: 100,
+                pointer: absolute.then_some(map),
+            }),
+            ..PRESENTING
+        });
+
+        let mut touch_m = motion_event(SDL_TOUCH_MOUSEID, 640.0, 400.0, 120.0, -80.0);
+        let mut touch_b = remote_test_button(SDL_TOUCH_MOUSEID, true);
+        let mut pen_m = motion_event(SDL_PEN_MOUSEID, 640.0, 400.0, 10.0, 5.0);
+        let mut pen_b = remote_test_button(SDL_PEN_MOUSEID, true);
+        let mut real_m = motion_event(SDL_MouseID(7), 650.0, 410.0, 8.0, -4.0);
+        let mut real_b = remote_test_button(SDL_MouseID(7), true);
+
+        // SAFETY: each event matches its SDL type tag.
+        unsafe {
+            assert!(
+                route_for_platform(&shared, &mut touch_m, Instant::now, false),
+                "absolute={absolute}: SDL_TOUCH_MOUSEID motion stays off the direct wire"
+            );
+            assert!(!sent(&touch_m));
+            assert!(route_for_platform(
+                &shared,
+                &mut touch_b,
+                Instant::now,
+                false
+            ));
+            assert!(!sent(&touch_b));
+            // Clear the ORDERED mark from the queued touch button before testing pen & real mouse.
+            shared.dispatched(&touch_b);
+            shared.unsent_motion.store(false, Ordering::Release);
+
+            let pen_queued = route_for_platform(&shared, &mut pen_m, Instant::now, false);
+            assert_eq!(pen_queued, absolute);
+            assert!(route_for_platform(&shared, &mut pen_b, Instant::now, false));
+            assert!(sent(&pen_b));
+
+            let real_queued = route_for_platform(&shared, &mut real_m, Instant::now, false);
+            assert_eq!(real_queued, absolute);
+            assert!(route_for_platform(
+                &shared,
+                &mut real_b,
+                Instant::now,
+                false
+            ));
+            assert!(sent(&real_b));
+        }
+
+        let expected_move = if absolute {
+            MOUSE_MOVE_ABS
+        } else {
+            MOUSE_MOVE_REL
+        };
+        assert_eq!(
+            remote_packet_kinds(&shared),
+            [
+                expected_move,
+                MOUSE_BUTTON_DOWN,
+                expected_move,
+                MOUSE_BUTTON_DOWN,
+            ],
+            "absolute={absolute}: only pen and real mouse reach the host, never SDL_TOUCH_MOUSEID"
+        );
+    }
+}
+
 fn event(kind: SDL_EventType) -> SDL_Event {
     // SAFETY: SDL_Event is plain data; all zero is a valid value.
     let mut event: SDL_Event = unsafe { std::mem::zeroed() };
@@ -333,7 +421,10 @@ fn shortcuts_and_keys_without_a_code_stay_on_the_main_loop() {
         SDL_SCANCODE_VOLUMEDOWN,
         SDL_SCANCODE_VOLUMEUP,
     ] {
-        assert_eq!(key_input(volume, SDL_KMOD_NONE, true, false, false, false), None);
+        assert_eq!(
+            key_input(volume, SDL_KMOD_NONE, true, false, false, false),
+            None
+        );
         assert_eq!(
             direct_key(Some(with_system_keys), (0, 0), volume, SDL_KMOD_NONE, true),
             None
@@ -1025,7 +1116,13 @@ fn direct_key_maps_macos_command_to_ctrl_while_keeping_raw_stream_hotkeys() {
         })
     );
     assert_eq!(
-        direct_key(Some(cmd_ctrl), (0, 0), SDL_SCANCODE_RGUI, SDL_KMOD_RGUI, false),
+        direct_key(
+            Some(cmd_ctrl),
+            (0, 0),
+            SDL_SCANCODE_RGUI,
+            SDL_KMOD_RGUI,
+            false
+        ),
         Some(KeyInput {
             code: 0xA3,
             modifiers: modifier::CTRL,

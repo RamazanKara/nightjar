@@ -258,11 +258,13 @@ impl Streaming {
                 .as_ref()
                 .map_or(wlan::Status::Inactive, wlan::StreamingMode::status);
         }
-        // iOS uses the touch engine even when the PC lacks native touch.
-        // Its synthetic mouse events must also stay out of the direct filter.
+        // iOS and Linux/Windows Direct-mouse fallback handle fingers in the touch engine even
+        // when the PC lacks native touch, so synthetic touch-mouse events stay out of the direct
+        // filter; pens still pass through SDL_PEN_MOUSEID on desktop when the PC lacks native pen.
         let direct_motion = direct_motion::DirectMotion::new(
             session.input_handle(),
-            facts.touch || cfg!(target_os = "ios"),
+            super::input::suppress_touch_mouse(facts.touch),
+            super::input::suppress_pen_mouse(facts.touch),
             cfg!(target_os = "macos") && settings.raw_mouse,
             crate::sdl::ScrollAxisLock::for_host(
                 connecting
@@ -889,6 +891,9 @@ impl Streaming {
     /// fallback, Apple Pencil double-taps, and CoreAudio route-change detection.
     pub fn tick_mobile(&mut self, window: *mut SDL_Window, pads: &mut Gamepads) {
         if !cfg!(any(target_os = "ios", target_os = "tvos")) {
+            if super::input::desktop_touch_fallback(self.facts.touch) {
+                self.tick_desktop_touch(window);
+            }
             return;
         }
         let now_ms = self.started.elapsed().as_millis() as u64;
