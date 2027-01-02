@@ -27,6 +27,10 @@ const REMOTE_CANCELED: u16 = 3;
 const ENTER: u16 = 0x0D;
 const ESCAPE: u16 = 0x1B;
 const SPACE: u16 = 0x20;
+const LEFT: u16 = 0x25;
+const UP: u16 = 0x26;
+const RIGHT: u16 = 0x27;
+const DOWN: u16 = 0x28;
 const F5: u16 = 0x74;
 const LEFT_SHIFT: u16 = 0xA0;
 /// A small step of the finger to the left and to the right: keys no keyboard has.
@@ -45,6 +49,11 @@ const SLIDE_START: f32 = 0.05;
 const SLIDE_STEP: f32 = 0.01;
 /// The most steps one motion event sends.
 const SLIDE_MOST: i32 = 16;
+/// UIKit hardly ever names the flick of a finger that lay on the clickpad before. Once the finger
+/// is down for `SWIPE_TIME`, a movement is a flick when it goes `FLICK` within `FLICK_TIME`. In a
+/// log of an Apple TV, flicks after a rest went 0.27 or more, and slow slides 0.18 at most.
+const FLICK: f32 = 0.22;
+const FLICK_TIME: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 pub(super) struct RemoteKeys {
@@ -61,6 +70,17 @@ pub(super) struct RemoteKeys {
     /// The mouse movements counted so far.
     motions: u64,
     slide: Slide,
+    /// The finger on the clickpad made a flick already, which UIKit may still name.
+    flicked: bool,
+}
+
+/// What a finger on the clickpad does for the PC.
+#[derive(Debug, PartialEq)]
+enum Moved {
+    /// So many small steps, to the right when positive.
+    Steps(i32),
+    /// As a swipe that UIKit names.
+    Flick(u16),
 }
 
 /// A finger that moves sideways over the clickpad, for an app's progress bar.
@@ -75,6 +95,12 @@ struct Slide {
     /// The part of it that tells whether the finger rests by now.
     part: Option<Part>,
     sliding: bool,
+    /// When the finger went down.
+    down: Option<Instant>,
+    /// It moved since.
+    moved: bool,
+    /// What it did in the last `FLICK_TIME`.
+    recent: Vec<(Instant, f32, f32)>,
 }
 
 /// `SWIPE_TIME` of a movement, from `start` on.
@@ -95,6 +121,7 @@ impl Slide {
             SDL_EVENT_FINGER_DOWN if self.finger.is_none() => {
                 *self = Self {
                     finger: Some(id),
+                    down: Some(now),
                     ..Self::default()
                 };
             }
@@ -102,6 +129,11 @@ impl Slide {
                 *self = Self::default();
             }
             SDL_EVENT_FINGER_MOTION if down && finger.dx.is_finite() && finger.dy.is_finite() => {
+                // tvOS tells of a finger that comes down in one jump, also of one that then rests.
+                // With the trembling after it, that would pass for a slow slide.
+                if !std::mem::replace(&mut self.moved, true) {
+                    return 0;
+                }
                 if !self.sliding {
                     self.follow_rest(finger.dx, finger.dy, now);
                 }
@@ -126,6 +158,38 @@ impl Slide {
             _ => {}
         }
         0
+    }
+
+    /// The arrow of a flick after a rest, which this motion event completes. That contact does
+    /// nothing more, as after a swipe that UIKit names.
+    fn flick(&mut self, finger: SDL_TouchFingerEvent, now: Instant) -> Option<u16> {
+        if finger.r#type != SDL_EVENT_FINGER_MOTION
+            || self.finger != Some((finger.touchID, finger.fingerID))
+            || self.sliding
+            || !finger.dx.is_finite()
+            || !finger.dy.is_finite()
+        {
+            return None;
+        }
+        self.recent
+            .retain(|(at, ..)| now.duration_since(*at) < FLICK_TIME);
+        self.recent.push((now, finger.dx, finger.dy));
+        if now.duration_since(self.down?) < SWIPE_TIME {
+            return None;
+        }
+        let (x, y) = self
+            .recent
+            .iter()
+            .fold((0.0, 0.0), |(x, y), (_, dx, dy)| (x + dx, y + dy));
+        let arrow = if x.abs() >= FLICK && x.abs() >= 2.0 * y.abs() {
+            if x < 0.0 { LEFT } else { RIGHT }
+        } else if y.abs() >= FLICK && y.abs() >= 2.0 * x.abs() {
+            if y < 0.0 { UP } else { DOWN }
+        } else {
+            return None;
+        };
+        self.stop();
+        Some(arrow)
     }
 
     /// Finds when the finger left its rest. A thumb that rests on the clickpad still trembles, and
@@ -195,6 +259,17 @@ impl RemoteKeys {
         self.on
     }
 
+    fn finger(&mut self, finger: SDL_TouchFingerEvent, now: Instant) -> Moved {
+        if finger.r#type == SDL_EVENT_FINGER_DOWN {
+            self.flicked = false;
+        }
+        if let Some(arrow) = self.slide.flick(finger, now) {
+            self.flicked = true;
+            return Moved::Flick(arrow);
+        }
+        Moved::Steps(self.slide.handle(finger, now))
+    }
+
     /// Select, Back and Play/Pause act as they are let go, since a hold means something else.
     /// `held` says which keys are down on the PC: one a paired keyboard holds stays that keyboard's.
     pub(super) fn press(
@@ -211,7 +286,7 @@ impl RemoteKeys {
         if raw == SWIPE {
             // UIKit may still call a movement a swipe that slides already.
             return match arrow(key) {
-                Some(arrow) if down && !self.slide.sliding => {
+                Some(arrow) if down && !self.slide.sliding && !self.flicked => {
                     self.slide.stop();
                     Press::Swipe(arrow)
                 }
@@ -334,10 +409,10 @@ impl RemoteKeys {
 /// Windows' code for an arrow.
 fn arrow(key: SDL_Scancode) -> Option<u16> {
     Some(match key {
-        SDL_SCANCODE_LEFT => 0x25,
-        SDL_SCANCODE_UP => 0x26,
-        SDL_SCANCODE_RIGHT => 0x27,
-        SDL_SCANCODE_DOWN => 0x28,
+        SDL_SCANCODE_LEFT => LEFT,
+        SDL_SCANCODE_UP => UP,
+        SDL_SCANCODE_RIGHT => RIGHT,
+        SDL_SCANCODE_DOWN => DOWN,
         _ => return None,
     })
 }
@@ -472,7 +547,8 @@ impl Streaming {
         }
     }
 
-    /// Sends the small steps of a finger that slides over the clickpad.
+    /// Sends the small steps of a finger that slides over the clickpad, and its flicks that UIKit
+    /// doesn't name.
     pub(super) fn remote_slide(&mut self, event: &SDL_Event) {
         if !self.remote_keys.on()
             || !crate::siri_remote::indirect_touch(event)
@@ -482,10 +558,15 @@ impl Streaming {
         }
         // SAFETY: indirect_touch checks the SDL event variant.
         let finger = unsafe { event.tfinger };
-        let steps = self.remote_keys.slide.handle(finger, Instant::now());
-        if steps == 0 {
-            return;
-        }
+        let steps = match self.remote_keys.finger(finger, Instant::now()) {
+            Moved::Steps(0) => return,
+            Moved::Steps(steps) => steps,
+            Moved::Flick(arrow) => {
+                self.send_pc_keys(&swipe(arrow, |key| self.pc_key_held(key)));
+                self.remote_keys.pointer_moved = false;
+                return;
+            }
+        };
         let key = if steps < 0 { F17 } else { F18 };
         let step = tap(key, |key| self.pc_key_held(key));
         self.send_pc_keys(&step.repeat(steps.unsigned_abs() as usize));
@@ -622,6 +703,7 @@ mod tests {
         keys.slide.stop();
         keys.slide
             .handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        assert_eq!(keys.slide.handle(moved(0.04), t), 0, "it came down");
         for at in [t, t + SWIPE_TIME / 2] {
             assert_eq!(keys.slide.handle(moved(0.1), at), 0);
         }
@@ -631,6 +713,193 @@ mod tests {
             Press::Nothing
         );
         assert_eq!(keys.slide.handle(moved(0.025), late), 2);
+    }
+
+    /// Contacts from a log of an Apple TV: milliseconds since the finger went down, and how far it
+    /// went, in thousandths of the clickpad.
+    #[test]
+    fn a_flick_after_a_rest_is_a_swipe_that_uikit_does_not_name() {
+        let t = Instant::now();
+        let slides = |keys: &mut RemoteKeys, turned: bool, events: &[(u64, i16, i16)]| {
+            keys.finger(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+            let mut did = Vec::new();
+            for &(at, dx, dy) in events {
+                let (dx, dy) = (f32::from(dx) / 1000.0, f32::from(dy) / 1000.0);
+                let (dx, dy) = if turned { (dy, dx) } else { (dx, dy) };
+                let moved = finger(SDL_EVENT_FINGER_MOTION, dx, dy);
+                match keys.finger(moved, t + Duration::from_millis(at)) {
+                    Moved::Steps(0) => {}
+                    moved => did.push(moved),
+                }
+            }
+            did
+        };
+        let left: &[_] = &[
+            (802, -15, -6),
+            (832, -63, 0),
+            (847, -62, 0),
+            (862, -42, 0),
+            (878, -38, 0),
+            (891, -68, 20),
+            (907, -39, 24),
+        ];
+        // It trembles for a second first.
+        let right: &[_] = &[
+            (565, -19, -11),
+            (611, -1, 0),
+            (1284, -1, 0),
+            (2066, 0, 4),
+            (2157, 95, 4),
+            (2170, 82, 24),
+            (2186, 63, 17),
+            (2201, 56, 13),
+            (2231, 80, 22),
+        ];
+        let mut keys = RemoteKeys::start(true, Use::TvRemote);
+        for (events, across, upright) in [(left, LEFT, UP), (right, RIGHT, DOWN)] {
+            for (turned, arrow) in [(false, across), (true, upright)] {
+                assert_eq!(
+                    slides(&mut keys, turned, events),
+                    [Moved::Flick(arrow)],
+                    "one, and nothing after it"
+                );
+                // UIKit names it after all.
+                assert_eq!(
+                    keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, t, none),
+                    Press::Nothing
+                );
+            }
+        }
+        // Logged: one jump as the finger came down, and trembling until the flick.
+        let after_a_jump: [(u16, &[_]); 5] = [
+            (
+                LEFT,
+                &[
+                    (913, -46, -6),
+                    (957, -1, 0),
+                    (988, -1, 0),
+                    (1123, -1, 0),
+                    (1170, -1, 0),
+                    (1212, -1, 0),
+                    (1288, -1, 0),
+                    (1318, -1, 0),
+                    (1378, -1, 0),
+                    (1424, -2, 0),
+                    (1438, -3, 0),
+                    (1483, -31, 0),
+                    (1527, -73, -2),
+                    (1558, -177, -17),
+                    (1573, -40, 0),
+                ],
+            ),
+            (
+                LEFT,
+                &[
+                    (450, -46, -4),
+                    (509, -1, 0),
+                    (524, -1, 0),
+                    (569, -1, 0),
+                    (582, -1, 0),
+                    (614, -2, 0),
+                    (629, -1, 0),
+                    (644, -1, 0),
+                    (660, -1, 0),
+                    (674, -2, 0),
+                    (717, -1, 0),
+                    (733, -21, 0),
+                    (750, -28, 0),
+                    (779, -110, 0),
+                    (794, -77, 0),
+                    (809, -85, 0),
+                ],
+            ),
+            (
+                LEFT,
+                &[
+                    (611, -44, 7),
+                    (864, -1, 0),
+                    (895, -1, 0),
+                    (931, -1, 0),
+                    (939, -1, 0),
+                    (971, -2, 0),
+                    (986, -2, 0),
+                    (1016, -13, 0),
+                    (1030, -16, 0),
+                    (1045, -28, 0),
+                    (1060, -39, 0),
+                    (1075, -65, -2),
+                    (1090, -47, 0),
+                    (1119, -108, 0),
+                    (1135, -33, 0),
+                ],
+            ),
+            (
+                RIGHT,
+                &[
+                    (570, 13, 43),
+                    (630, -2, 0),
+                    (646, -1, 0),
+                    (674, -1, 0),
+                    (690, -1, 0),
+                    (736, -1, 0),
+                    (781, -1, 0),
+                    (991, 19, 0),
+                    (1006, 53, 0),
+                    (1020, 85, 0),
+                    (1035, 59, 15),
+                    (1049, 47, 20),
+                    (1095, 68, 30),
+                ],
+            ),
+            (
+                RIGHT,
+                &[
+                    (720, 39, 50),
+                    (764, -1, 0),
+                    (794, -1, 0),
+                    (808, -1, 0),
+                    (840, -1, 0),
+                    (869, -1, 0),
+                    (885, -1, 0),
+                    (915, -1, 0),
+                    (928, -1, 0),
+                    (990, 16, 0),
+                    (1004, 52, 0),
+                    (1020, 68, -20),
+                    (1048, 137, 0),
+                    (1063, 46, 0),
+                ],
+            ),
+        ];
+        for (arrow, events) in after_a_jump {
+            assert_eq!(slides(&mut keys, false, events), [Moved::Flick(arrow)]);
+        }
+        // A flick without a rest is UIKit's to name.
+        let quick = [(47, 87, -9), (60, 66, -4), (92, 130, 0), (122, 95, 0)];
+        assert_eq!(slides(&mut keys, false, &quick), []);
+        assert_eq!(
+            keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, t, none),
+            Press::Swipe(RIGHT)
+        );
+        // A slow slide that starts quickly.
+        let slow = [
+            (126, 30, 39),
+            (156, 28, 0),
+            (170, 20, 0),
+            (186, 21, 0),
+            (199, 21, 0),
+            (245, 47, -9),
+            (260, 16, -6),
+            (291, 13, -6),
+            (306, 13, -6),
+            (320, 20, -7),
+            (396, 17, 0),
+            (441, 5, 0),
+            (545, 24, 0),
+        ];
+        let did = slides(&mut keys, false, &slow);
+        assert!(!did.is_empty());
+        assert!(did.iter().all(|did| matches!(did, Moved::Steps(1..))));
     }
 
     /// A thumb rests on the clickpad most of the time: that is no part of its next movement.
@@ -911,6 +1180,7 @@ mod tests {
         let moved = |dx, dy| finger(SDL_EVENT_FINGER_MOTION, dx, dy);
         assert_eq!(slide.handle(moved(0.5, 0.0), late), 0, "no finger is down");
         slide.handle(finger(SDL_EVENT_FINGER_DOWN, 0.0, 0.0), t);
+        assert_eq!(slide.handle(moved(0.04, 0.0), t), 0, "it came down");
         for at in [t, t + SWIPE_TIME / 2] {
             assert_eq!(slide.handle(moved(0.02, 0.0), at), 0, "too soon");
         }
