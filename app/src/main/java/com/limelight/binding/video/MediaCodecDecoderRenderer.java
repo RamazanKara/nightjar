@@ -57,7 +57,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile boolean packedHdr10Plus;
     // The announced Dolby Vision 8.1 stream was asked for full range.
     volatile boolean dolbyVisionFullRange;
-    volatile boolean dolbyVisionFailed, dolbyVisionActive, reconfigureRequested, packedTenBitOffered, fullRangeFallbackAttempted, fullRangeVulkanPending, fullRangeVulkanActive, rebuildForVulkan, stopping;
+    volatile boolean dolbyVisionFailed, dolbyVisionActive, reconfigureRequested, packedTenBitOffered, fullRangeFallbackAttempted, fullRangeVulkanPending, fullRangeVulkanActive, rebuildForVulkan, externalXrSurface, stopping;
     String vividSeiDropDecoder, packedTenBitIssue, glRenderer;
     volatile byte[] currentHdrMetadata, uncheckedHdrStaticInfo;
     volatile Boolean currentHdrMode;
@@ -449,6 +449,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         renderWidth = width;
         renderHeight = height;
     }
+    /** Marks this decoder as presenting onto an external OpenXR swapchain surface (never hand off to VulkanRendererBridge). */
+    public void setExternalXrSurface(boolean externalXrSurface) { this.externalXrSurface = externalXrSurface; }
     /** The view behind the render target, null for a TextureView: the system tells it when a picture was written. */
     public void setVideoView(android.view.SurfaceView view) { writtenTimes.setView(view); }
     public void updateRenderSize(int width, int height) {

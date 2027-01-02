@@ -74,6 +74,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private final CountDownLatch decoderDetachedLatch = new CountDownLatch(1);
     private final AtomicBoolean releaseInputsRequested = new AtomicBoolean(false);
     private final AtomicReference<RecreateRequest> pendingRecreate = new AtomicReference<>();
+    private final AtomicReference<int[]> pendingVideoSize = new AtomicReference<>();
     private final AtomicInteger glesFramesDrawn = new AtomicInteger();
 
     private GlSurfaceTextureFallback glFallback;
@@ -214,6 +215,14 @@ public final class OpenXrScreenHost implements AutoCloseable {
     public long getFramesSubmitted() { return framesSubmitted; }
     public int getLifecycleCode() { return cachedLifecycleCode; }
     public void setReconnecting(boolean reconnecting) { this.reconnecting = reconnecting; }
+    /** Queues a picture size/aspect update (e.g. 16:9, 16:10, 21:9, 32:9 or mid-stream resize) on the render thread. */
+    public void updateVideoSize(int width, int height) {
+        if (width > 0 && height > 0) {
+            videoWidth = width;
+            videoHeight = height;
+            pendingVideoSize.set(new int[] {width, height});
+        }
+    }
     public void requestReleaseHeldInputs() { releaseInputsRequested.set(true); }
     public void notifyDecoderDetached() { decoderDetachedLatch.countDown(); }
 
@@ -371,6 +380,10 @@ public final class OpenXrScreenHost implements AutoCloseable {
     }
 
     private void drainPendingRecreateOnRenderThread() {
+        int[] resize = pendingVideoSize.getAndSet(null);
+        if (resize != null && bridge != null) {
+            bridge.setVideoSize(resize[0], resize[1]);
+        }
         RecreateRequest req = pendingRecreate.getAndSet(null);
         if (req == null || bridge == null) return;
         try {

@@ -1191,6 +1191,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** Returns true when a subclass (such as an OpenXR headset activity) supplies its own video surface. */
     protected boolean usesExternalXrSurface() { return false; }
 
+    /** Called on the UI thread whenever the decoded or reconfigured stream picture size changes. */
+    protected void onXrVideoSizeChanged(int width, int height) {}
+
     /** Returns true while an OpenXR headset activity parks the stream across brief headset sleep. */
     protected boolean holdsStreamAcrossXrSleep() { return false; }
 

@@ -593,6 +593,9 @@ jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(_env
         })
     }
 });
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeSetVideoSize(_env, h, w: JInt, ht: JInt) -> () {
+    unsafe { with_session_mut(h, |s| s.set_video_size(w.max(1) as u32, ht.max(1) as u32)) };
+});
 jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetFramesSubmitted(_env, h) -> JLong {
     unsafe { with_session(h, |s| s.frames_submitted() as JLong) }
 });

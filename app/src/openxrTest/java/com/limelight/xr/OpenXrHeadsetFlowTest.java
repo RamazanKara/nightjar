@@ -11,6 +11,7 @@
 package com.limelight.xr;
 
 import com.limelight.BuildConfig;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.update.UpdateFlow;
 import com.limelight.utils.ProblemReport;
 import com.limelight.utils.ServerHelper;
@@ -230,6 +231,25 @@ public final class OpenXrHeadsetFlowTest {
         wc.onLeave();
         assertEquals(OpenXrWakeCoordinator.State.EXITED, wc.state());
         assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen4, 305, 80_200L, true));
+    }
+
+    @Test
+    public void headsetStreamSizeAvoidsSquarePerEyePanelsAndPreservesExplicitAspects() {
+        // Near-square headset eye panels following screen resolution default to 16:9 (1920x1080).
+        int[] androidXr = PreferenceConfiguration.resolveHeadsetStreamSize(2560, 2558, true);
+        assertEquals(1920, androidXr[0]);
+        assertEquals(1080, androidXr[1]);
+        int[] quest3 = PreferenceConfiguration.resolveHeadsetStreamSize(2064, 2208, true);
+        assertEquals(1920, quest3[0]);
+        assertEquals(1080, quest3[1]);
+
+        // Explicit 16:9, 16:10, 21:9, and 32:9 stream choices are honored verbatim.
+        int[][] explicit = {{1920, 1080}, {2560, 1600}, {2560, 1080}, {3840, 1080}};
+        for (int[] size : explicit) {
+            int[] out = PreferenceConfiguration.resolveHeadsetStreamSize(size[0], size[1], false);
+            assertEquals(size[0], out[0]);
+            assertEquals(size[1], out[1]);
+        }
     }
 
     @Test

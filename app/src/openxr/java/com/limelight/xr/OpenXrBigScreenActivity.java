@@ -107,6 +107,23 @@ public final class OpenXrBigScreenActivity extends Game
     @Override protected boolean holdsStreamAcrossXrSleep() { return true; }
 
     @Override
+    protected void onXrVideoSizeChanged(int width, int height) {
+        if (width <= 0 || height <= 0 || (width == currentVideoWidth && height == currentVideoHeight)) {
+            return;
+        }
+        currentVideoWidth = width;
+        currentVideoHeight = height;
+        if (screenHost != null) {
+            screenHost.updateVideoSize(width, height);
+        }
+        MediaCodecDecoderRenderer dr = getDecoderRenderer();
+        if (dr != null) {
+            dr.updateRenderSize(width, height);
+        }
+        LimeLog.info("OpenXR Big Screen aspect updated to " + width + "x" + height);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (isFinishing() || isDestroyed()) return;

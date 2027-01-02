@@ -197,6 +197,16 @@ final class GameStreamUiSetup {
             game.prefConfig.framePacing = PreferenceConfiguration.FRAME_PACING_MIN_LATENCY;
             game.prefConfig.lowLatencyReleaseMode = PreferenceConfiguration.LOW_LATENCY_RELEASE_IMMEDIATE;
             game.prefConfig.vrr = false;
+            // OpenXR SDR swapchains expect full-range 0..255 sRGB (unexpanded limited-range Y=16..235
+            // turns pure black into #101010 grey and clips white to #ebebeb).
+            game.prefConfig.fullRange = true;
+            int[] xrSize = PreferenceConfiguration.resolveHeadsetStreamSize(
+                    game.prefConfig.width, game.prefConfig.height, game.prefConfig.resolutionFollowsScreen);
+            if (xrSize[0] != game.prefConfig.width || xrSize[1] != game.prefConfig.height) {
+                game.prefConfig.width = xrSize[0];
+                game.prefConfig.height = xrSize[1];
+                game.prefConfig.resolutionFollowsScreen = false;
+            }
         }
         if (DualScreen.isSecond(game.getIntent())) {
             DualScreen.configureSecond(game.prefConfig, game.getWindowManager().getDefaultDisplay());
@@ -385,15 +395,26 @@ final class GameStreamUiSetup {
                 willStreamHdr, glPrefs.glRenderer, game, game.videoOutput.getVideoDisplay(),
                 willStreamHdr ? game.videoOutput.refresh.modeHdrTypes(game.videoOutput.getVideoDisplay()) : null);
         game.decoderRenderer.setPackedFailureListener(game.streamRecovery::onPackedChromaFailure);
+        if (game.usesExternalXrSurface()) {
+            game.decoderRenderer.setExternalXrSurface(true);
+        }
         if (mediaStream) game.decoderRenderer.setCoveringSize(game.videoOutput.coveringStreamSize());
         game.decoderRenderer.setStreamSizeListener(new MediaCodecDecoderRenderer.StreamSizeListener() {
             @Override public void onStreamSizeChanged(int width, int height) {
-                game.runOnUiThread(() -> game.videoOutput.applyStreamSize(width, height));
+                game.runOnUiThread(() -> {
+                    game.videoOutput.applyStreamSize(width, height);
+                    if (game.usesExternalXrSurface()) {
+                        game.onXrVideoSizeChanged(width, height);
+                    }
+                });
             }
             @Override public void onDecodedSize(int decodedWidth, int decodedHeight, int shownWidth, int shownHeight) {
                 game.runOnUiThread(() -> {
                     if (!game.isFinishing() && !game.isDestroyed()) {
                         game.streamView.setDecodedPadding(decodedWidth, decodedHeight, shownWidth, shownHeight);
+                        if (game.usesExternalXrSurface() && shownWidth > 0 && shownHeight > 0) {
+                            game.onXrVideoSizeChanged(shownWidth, shownHeight);
+                        }
                     }
                 });
             }

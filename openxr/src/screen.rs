@@ -261,11 +261,15 @@ impl ScreenConfig {
     }
 
     /// Builds an OpenXR quad or cylinder composition layer (`alpha_premultiplied = true` for
-    /// Android `Canvas` slim bar; `false` for opaque video streams — M1).
-    pub fn build_layer_with_alpha(
+    /// Android `Canvas` slim bar; `false` for opaque video streams — M1), using `swapchain_width`
+    /// and `swapchain_height` for `sub_image.image_rect` while `self.video_width`/`video_height`
+    /// control the layer's visible aspect ratio (16:9, 16:10, 21:9, 32:9, and mid-stream resize).
+    pub fn build_layer_with_extent(
         self,
         space: XrSpace,
         swapchain: XrSwapchain,
+        swapchain_width: u32,
+        swapchain_height: u32,
         cylinder_supported: bool,
         alpha_premultiplied: bool,
     ) -> ScreenLayer {
@@ -275,8 +279,8 @@ impl ScreenConfig {
             image_rect: XrRect2Di {
                 offset: XrOffset2Di { x: 0, y: 0 },
                 extent: XrExtent2Di {
-                    width: s.video_width.min(i32::MAX as u32) as i32,
-                    height: s.video_height.min(i32::MAX as u32) as i32,
+                    width: swapchain_width.max(1).min(i32::MAX as u32) as i32,
+                    height: swapchain_height.max(1).min(i32::MAX as u32) as i32,
                 },
             },
             image_array_index: 0,
@@ -314,6 +318,25 @@ impl ScreenConfig {
                 aspect_ratio: cyl.aspect_ratio,
             }),
         }
+    }
+
+    /// Convenience wrapper when swapchain extent equals `self.video_width x self.video_height`.
+    pub fn build_layer_with_alpha(
+        self,
+        space: XrSpace,
+        swapchain: XrSwapchain,
+        cylinder_supported: bool,
+        alpha_premultiplied: bool,
+    ) -> ScreenLayer {
+        let s = self.sanitized();
+        s.build_layer_with_extent(
+            space,
+            swapchain,
+            s.video_width,
+            s.video_height,
+            cylinder_supported,
+            alpha_premultiplied,
+        )
     }
 
     pub fn intersect_ray(
@@ -509,5 +532,45 @@ mod tests {
         }
         .sanitized();
         assert!(bad.width_meters.is_finite() && bad.curve == 0.0 && bad.video_width == 1);
+    }
+
+    #[test]
+    fn layer_matches_exact_aspect_for_16_9_16_10_21_9_and_32_9_with_separate_swapchain_extent() {
+        let cases: [(u32, u32, f32); 4] = [
+            (1920, 1080, 16.0 / 9.0),
+            (2560, 1600, 16.0 / 10.0),
+            (2560, 1080, 2560.0 / 1080.0),
+            (3840, 1080, 32.0 / 9.0),
+        ];
+        for (w, h, expected_aspect) in cases {
+            let cfg = ScreenConfig {
+                width_meters: 2.6,
+                distance_meters: 2.5,
+                curve: 0.35,
+                video_width: w,
+                video_height: h,
+                ..ScreenConfig::default()
+            };
+            // Swapchain may still be 1920x1080 right after a mid-stream resize; sub_image stays
+            // within the swapchain extent while the cylinder aspect matches the new picture shape.
+            let ScreenLayer::Cylinder(c) =
+                cfg.build_layer_with_extent(1, 2, 1920, 1080, true, false)
+            else {
+                panic!("expected cylinder");
+            };
+            assert!((c.aspect_ratio - expected_aspect).abs() < 1e-4, "{w}x{h}");
+            assert_eq!(c.sub_image.image_rect.extent.width, 1920);
+            assert_eq!(c.sub_image.image_rect.extent.height, 1080);
+
+            let ScreenLayer::Quad(q) =
+                cfg.build_layer_with_extent(1, 2, 1920, 1080, false, false)
+            else {
+                panic!("expected quad");
+            };
+            assert!(
+                ((q.size.width / q.size.height) - expected_aspect).abs() < 1e-4,
+                "{w}x{h}"
+            );
+        }
     }
 }

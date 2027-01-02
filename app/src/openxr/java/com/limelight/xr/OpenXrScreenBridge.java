@@ -67,6 +67,9 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     public void setScreenLayout(float w, float d, float curve, float vOff, boolean headLocked, boolean pt) {
         if (nativeHandle != 0L) nativeSetLayout(nativeHandle, w, d, curve, vOff, headLocked, pt);
     }
+    public void setVideoSize(int width, int height) {
+        if (nativeHandle != 0L) nativeSetVideoSize(nativeHandle, Math.max(1, width), Math.max(1, height));
+    }
     public float requestStreamRefreshRate(float fps, boolean pt) {
         return nativeHandle == 0L ? 0.0f : nativeRequestRefreshRate(nativeHandle, fps, pt);
     }
@@ -108,6 +111,7 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     private static native int nativeAcquireFallbackTexture(long h);
     private static native void nativeReleaseFallbackTexture(long h);
     private static native void nativeSetLayout(long h, float w, float d, float curve, float vOff, boolean headLocked, boolean pt);
+    private static native void nativeSetVideoSize(long h, int w, int ht);
     private static native float nativeRequestRefreshRate(long h, float fps, boolean pt);
     private static native boolean nativeTakeStoppingEvent(long h);
     private static native Surface nativeEnsureBarSurface(long h, int w, int hgt);

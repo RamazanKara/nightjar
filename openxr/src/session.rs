@@ -616,9 +616,16 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     }
 
     pub fn set_screen(&mut self, mut next: ScreenConfig) {
-        next.video_width = self.swapchain_width;
-        next.video_height = self.swapchain_height;
+        next.video_width = self.screen.video_width;
+        next.video_height = self.screen.video_height;
         self.screen = next.sanitized();
+    }
+
+    /// Updates the logical picture aspect ratio (16:9, 16:10, 21:9, 32:9, or mid-stream resize)
+    /// without violating `sub_image.image_rect` bounds against the active swapchain.
+    pub fn set_video_size(&mut self, width: u32, height: u32) {
+        self.screen.video_width = width.max(1);
+        self.screen.video_height = height.max(1);
     }
 
     /// Recenters the virtual screen straight ahead of the player's current head pose in `LOCAL`
@@ -1025,9 +1032,11 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             LockMode::RoomLocal => self.local_space,
             LockMode::HeadFollow => self.view_space,
         };
-        let primary_layer = self.screen.build_layer_with_alpha(
+        let primary_layer = self.screen.build_layer_with_extent(
             space,
             self.swapchain(),
+            self.swapchain_width,
+            self.swapchain_height,
             self.extensions.composition_layer_cylinder,
             false,
         );
@@ -1297,6 +1306,43 @@ mod tests {
                 XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT
             ))
         );
+    }
+
+    #[test]
+    fn dynamic_video_size_updates_layer_aspect_and_preserves_swapchain_rect() {
+        let mut fake = FakeOpenXrRuntime::quest3_like();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+        fake.push_session_state(XR_SESSION_STATE_FOCUSED);
+        let mut session = OpenXrScreenSession::open(fake, SessionConfig::default()).unwrap();
+        // Starts 1920x1080 (16:9).
+        assert!(matches!(
+            session.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        // Mid-stream resize to 21:9 (2560x1080), then 16:10 (2560x1600), then 32:9 (3840x1080),
+        // including a user layout tweak via set_screen() which must NOT clobber video aspect.
+        for (w, h, want) in [
+            (2560u32, 1080u32, 2560.0 / 1080.0),
+            (2560u32, 1600u32, 16.0 / 10.0),
+            (3840u32, 1080u32, 32.0 / 9.0),
+        ] {
+            session.set_video_size(w, h);
+            let mut tweak = session.screen();
+            tweak.width_meters = 3.0;
+            session.set_screen(tweak);
+            assert!(matches!(
+                session.tick_frame().unwrap(),
+                FrameOutcome::Submitted { .. }
+            ));
+            let Some(ScreenLayer::Cylinder(c)) =
+                session.runtime_mut().submitted_frames.last().unwrap().layer
+            else {
+                panic!("expected cylinder layer");
+            };
+            assert!((c.aspect_ratio - want).abs() < 1e-4, "{w}x{h}");
+            assert_eq!(c.sub_image.image_rect.extent.width, 1920);
+            assert_eq!(c.sub_image.image_rect.extent.height, 1080);
+        }
     }
 
     #[test]
