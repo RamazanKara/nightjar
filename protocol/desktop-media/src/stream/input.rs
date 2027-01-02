@@ -2003,7 +2003,7 @@ impl Streaming {
 
     fn send_out(&mut self, out: text_field::Out) {
         match out {
-            text_field::Out::Key(key) => {
+            text_field::Out::Key(key) | text_field::Out::Cursor(key) => {
                 self.send_keys_now(&[(key, true, 0, 0), (key, false, 0, 0)]);
             }
             text_field::Out::Keys(events) => self.send_keys_now(&events),

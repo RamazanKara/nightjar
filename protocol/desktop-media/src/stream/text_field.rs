@@ -152,8 +152,11 @@ fn typed_before(notice: &TextInputNotice) -> String {
 /// The TV's keyboard types at the end only, and shows no more than what is before the cursor. So the
 /// cursor goes there after a click with the remote, which may put it anywhere, on a Mac to the very
 /// front when it is a little too high. 0 where it stays: in other fields, for selected text, which
-/// the first letter replaces, and where Right goes towards the front.
+/// the first letter replaces, when selection is unknown, for long text, and where Right goes
+/// towards the front.
 fn line(notice: &TextInputNotice) -> (usize, usize) {
+    use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    const MAX_RIGHT: usize = 128;
     let right_to_left = |c| matches!(c, '\u{590}'..='\u{8FF}' | '\u{FB1D}'..='\u{FEFC}');
     let other = matches!(
         notice.input_type,
@@ -161,6 +164,8 @@ fn line(notice: &TextInputNotice) -> (usize, usize) {
     );
     if other
         || notice.sensitive
+        || notice.selection_start == SELECTION_UNKNOWN
+        || notice.selection_end == SELECTION_UNKNOWN
         || notice.selection_start != notice.selection_end
         || notice.text.len() + 4 > usize::from(TV_TEXT)
         || notice.text.contains(right_to_left)
@@ -168,6 +173,9 @@ fn line(notice: &TextInputNotice) -> (usize, usize) {
         return (0, 0);
     }
     let all = notice.text.chars().count();
+    if all > MAX_RIGHT {
+        return (0, 0);
+    }
     (all, all - typed_before(notice).chars().count())
 }
 
@@ -622,8 +630,8 @@ impl TextField {
             return false;
         }
         if !std::mem::replace(&mut click.passed, true) {
-            let right = clearing::Out::Keys(vec![(RIGHT, true, 0, 0), (RIGHT, false, 0, 0)]);
-            self.out.extend(std::iter::repeat_n(right, all));
+            self.out
+                .extend(std::iter::repeat_n(clearing::Out::Cursor(RIGHT), all));
         }
         if after > 0 && age < SETTLES + ARRIVES {
             return false;
@@ -709,7 +717,8 @@ impl TextField {
     /// Toggles the manual system on-screen keyboard open or closed.
     pub fn toggle_manual(&mut self, window: *mut SDL_Window) {
         if self.active() {
-            self.stop(window);
+            self.put_away();
+            self.apply(window, true);
         } else {
             self.open_manual(window);
         }
@@ -719,6 +728,8 @@ impl TextField {
     /// closed until the host raises a field again, though the host's field keeps its focus.
     pub fn put_away(&mut self) {
         self.focused = None;
+        self.text.clear();
+        self.clicked = None;
         self.lowered = None;
         #[cfg(any(target_os = "ios", test))]
         self.dismiss_ios();
@@ -726,13 +737,17 @@ impl TextField {
         self.opened = None;
         self.next = false;
         self.drop_clearing();
+        self.drop_cursor();
         self.closed = None;
         self.forget_chosen();
         self.away = true;
     }
 
-    /// Stops the text input this started, at the end of the stream.
+    /// Stops the text input this started, at the end of the stream or on background suspend.
     pub fn stop(&mut self, window: *mut SDL_Window) {
+        self.host = None;
+        self.line = (0, 0);
+        self.before.clear();
         self.put_away();
         self.apply(window, true);
     }

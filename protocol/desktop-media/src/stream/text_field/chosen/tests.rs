@@ -287,3 +287,54 @@ fn a_click_that_selects_opens_an_empty_keyboard() {
     field.notice(&update, false);
     assert!(field.settled(at));
 }
+
+#[test]
+fn stored_text_never_keeps_sensitive_or_multiline_and_clears_on_focus_or_stream_end() {
+    for (input_type, sensitive) in [
+        (InputType::Password, false),
+        (InputType::Text, true),
+        (InputType::Multiline, false),
+    ] {
+        let mut update = tells(NoticeKind::Update, 5);
+        update.input_type = input_type;
+        update.sensitive = sensitive;
+        update.text = "secret".to_owned();
+        (update.selection_start, update.selection_end) = (6, 6);
+        let mut field = mouse_mode();
+        field.notice_from_host(&update, false, true);
+        assert!(field.before.is_empty(), "{input_type:?} sensitive={sensitive}");
+        assert_eq!(field.line, (0, 0));
+    }
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3);
+    // Focus leaving or switching drops queued cursor-Right keys and stored text.
+    field.notice_from_host(&tells(NoticeKind::Lower, 5), false, true);
+    assert!(field.before.is_empty() && field.text.is_empty() && field.out.is_empty());
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    assert_eq!(field.out.len(), 3);
+    field.notice_from_host(&tells(NoticeKind::Raise, 9), false, true);
+    assert!(field.out.is_empty(), "field changed mid-drain");
+
+    let (mut field, _, at) = clicked_with("abc", (1, 1));
+    assert!(!field.settled(at + SETTLES));
+    field.stop(std::ptr::null_mut());
+    assert!(field.before.is_empty() && field.text.is_empty() && field.out.is_empty());
+    assert!(field.host.is_none() && field.clicked.is_none());
+}
+
+#[test]
+fn cursor_right_skips_unknown_selection_and_long_fields() {
+    use rubylight_protocol::text_input::SELECTION_UNKNOWN;
+    let (mut field, _, at) = clicked_with("abc", (SELECTION_UNKNOWN, SELECTION_UNKNOWN));
+    assert!(field.settled(at));
+    assert!(field.out.is_empty());
+
+    let long = "x".repeat(200);
+    let (mut field, _, at) = clicked_with(&long, (50, 50));
+    assert!(field.settled(at));
+    assert!(field.out.is_empty());
+}

@@ -147,16 +147,24 @@ impl TextField {
     /// Whether the PC tells of the field the player chose, which uses the click up.
     #[cfg(any(not(target_os = "ios"), test))]
     pub(super) fn is_chosen(&mut self, notice: &TextInputNotice) -> bool {
+        let prev = self.host.map(|host| host.element);
         self.host = (notice.kind != NoticeKind::Lower).then(|| HostField {
             element: notice.element,
             props: props(notice),
             rect: notice.rect,
         });
-        (self.line, self.before) = if self.host.is_some() {
+        let same = self.host.is_some() && prev == Some(notice.element);
+        (self.line, self.before) = if cfg!(any(target_os = "tvos", test))
+            && self.host.is_some()
+            && notice.input_type != rubylight_protocol::text_input::InputType::Multiline
+        {
             (line(notice), typed_before(notice))
         } else {
             Default::default()
         };
+        if !same || (self.clicked.as_ref().is_some_and(|c| c.passed) && self.line.1 == 0) {
+            self.drop_cursor();
+        }
         let Some(chosen) = &mut self.chosen else {
             return false;
         };
