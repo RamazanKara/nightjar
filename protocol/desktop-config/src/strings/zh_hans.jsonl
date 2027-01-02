@@ -3988,7 +3988,6 @@
 ["Check the layout names, button labels and keys.", "请检查布局名称、按钮标签和按键。"]
 ["Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.", "在画面旁固定按键和鼠标按钮，或通过手势打开。选择 Apple Pencil 的操作。"]
 ["When pressed", "按下时"]
-["From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "从下次串流开始，在此设备上使用 Steam 商店游戏的布局。请为 Nightjar 启用 Steam 输入，并为游戏选择手柄布局。"]
 ["Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.", "Nightjar 无法识别电脑上正在运行的 Steam 游戏。暂时继续使用 Nightjar 的控制器布局。"]
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "要使用游戏布局，请启用 Steam 输入，通过 Steam 启动 Nightjar 并连接控制器。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar 无法切换 Steam 控制器布局。请确认 Steam 正在运行，且没有其他串流正在使用该布局。"]

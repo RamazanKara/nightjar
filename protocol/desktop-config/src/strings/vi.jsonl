@@ -3988,7 +3988,6 @@
 ["Check the layout names, button labels and keys.", "Kiểm tra tên bố cục, nhãn nút và các phím."]
 ["Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.", "Ghim các phím và nút chuột bên cạnh hình ảnh hoặc mở bằng cử chỉ. Chọn thao tác cho Apple Pencil."]
 ["When pressed", "Khi nhấn"]
-["From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "Từ lần phát tiếp theo, thiết bị này sẽ dùng bố cục của trò chơi trên cửa hàng Steam. Bật Steam Input cho Nightjar và chọn bố cục tay cầm cho trò chơi."]
 ["Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.", "Nightjar không xác định được trò chơi Steam đang chạy trên PC. Tạm thời vẫn dùng bố cục tay cầm của Nightjar."]
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Để dùng bố cục của trò chơi, hãy bật Steam Input, mở Nightjar qua Steam và kết nối tay cầm."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar không đổi được bố cục tay cầm Steam. Hãy kiểm tra xem Steam có đang chạy và có phiên phát nào khác đang dùng bố cục này không."]

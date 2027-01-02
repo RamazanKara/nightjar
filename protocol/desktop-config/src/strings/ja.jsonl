@@ -3988,7 +3988,6 @@
 ["Check the layout names, button labels and keys.", "レイアウト名、ボタンのラベル、キーを確認してください。"]
 ["Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.", "キーやマウスボタンを画面の横に固定するか、ジェスチャで開きます。Apple Pencil の動作も設定できます。"]
 ["When pressed", "押したとき"]
-["From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "次回の配信から、このデバイスで Steam ストアのゲームのレイアウトを使います。Nightjar の Steam 入力を有効にし、ゲームにはゲームパッドのレイアウトを選んでください。"]
 ["Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.", "PC で実行中の Steam ゲームを特定できません。今は Nightjar のコントローラーレイアウトを使います。"]
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "ゲームのレイアウトを使うには、Steam 入力を有効にして Steam から Nightjar を起動し、コントローラーを接続してください。"]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Steam のコントローラーレイアウトを切り替えられませんでした。Steam が起動していて、他の配信がレイアウトを使用していないことを確認してください。"]

@@ -950,7 +950,7 @@ fn controller_rows(
             rows,
             &["steam_game_layout"],
             "Use the game's Steam controller layout",
-            "From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.",
+            "From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.",
             |ui, s| toggle(ui, &mut s.steam_game_layout),
         );
     }
