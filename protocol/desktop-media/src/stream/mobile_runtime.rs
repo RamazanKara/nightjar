@@ -1064,12 +1064,16 @@ impl MobileRuntime {
         self.last_tick_ms = now_ms;
         self.last_active_pads_mask = pads.active_mask();
 
-        // 1. Touch momentum and pending tap release pulses (reusing scratch buffer).
+        // 1. Touch momentum, hold-then-drag press, and pending tap release pulses (reusing scratch buffer).
         let cfg = self.touch_config(settings, host_supports_multi_touch);
         let mut actions = std::mem::take(&mut self.touch_actions_scratch);
         actions.clear();
+        let was_hold_dragging = self.touch_sm.hold_drag_active();
         self.touch_sm
             .tick(now_ms, dt_ms, &cfg, viewport, &mut actions);
+        if !was_hold_dragging && self.touch_sm.hold_drag_active() && settings.osc_haptics {
+            crate::ios_bridge::tap_haptic(0);
+        }
         if !actions.is_empty() {
             self.apply_touch_actions(&actions, ref_size, q);
         }
@@ -1854,5 +1858,114 @@ mod tests {
             "after cooldown expires"
         );
         assert_eq!(mobile.rumble_mixer.effective_device_amplitude(300), 0);
+    }
+
+    #[test]
+    fn hold_drag_releases_left_button_on_every_exit_path() {
+        use nightjar_core::input::packets::InputEvent::MouseButton;
+        use nightjar_policy::touch_modes::TouchMode;
+
+        let vp = VideoViewport::default();
+        let pads = crate::gamepad::Gamepads::default();
+        let button_packets = |q: &mut InputQueue| {
+            let mut packets = Vec::new();
+            q.drain(std::time::Instant::now(), false, &mut packets);
+            packets.into_iter().map(|p| p.data).collect::<Vec<_>>()
+        };
+        let down = MouseButton {
+            button: mouse_button::LEFT,
+            down: true,
+        }
+        .encode(true);
+        let up = MouseButton {
+            button: mouse_button::LEFT,
+            down: false,
+        }
+        .encode(true);
+
+        let ways = [
+            "finger_cancel",
+            "reset_touch",
+            "reset_contacts",
+            "mode_change_off",
+            "mode_change_direct",
+        ];
+        for way in ways {
+            let mut mobile = MobileRuntime::new();
+            let mut settings = Settings {
+                touch_mode: TouchMode::Trackpad,
+                osc_haptics: false,
+                ..Settings::default()
+            };
+            let mut q = rubylight_queue();
+            let cfg = mobile.touch_config(&settings, false);
+            let mut out = Vec::new();
+            mobile
+                .touch_sm
+                .finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+            mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+            assert!(button_packets(&mut q).is_empty(), "{way}: down too early");
+
+            mobile.tick(
+                750,
+                &settings,
+                vp,
+                (1920, 1080),
+                false,
+                false,
+                true,
+                &pads,
+                &mut q,
+            );
+            assert_eq!(button_packets(&mut q), vec![down.clone()], "{way}: down");
+
+            out.clear();
+            match way {
+                "finger_cancel" => {
+                    mobile
+                        .touch_sm
+                        .finger_up(1, 0.5, 0.5, 800, true, &cfg, &mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "reset_touch" => {
+                    mobile.reset_touch(&mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "reset_contacts" => {
+                    mobile.touch_sm.reset_contacts(&mut out);
+                    mobile.apply_touch_actions(&out, (1920, 1080), &mut q);
+                }
+                "mode_change_off" => {
+                    settings.touch_mode = TouchMode::Off;
+                    mobile.tick(
+                        766,
+                        &settings,
+                        vp,
+                        (1920, 1080),
+                        false,
+                        false,
+                        true,
+                        &pads,
+                        &mut q,
+                    );
+                }
+                "mode_change_direct" => {
+                    settings.touch_mode = TouchMode::Direct;
+                    mobile.tick(
+                        766,
+                        &settings,
+                        vp,
+                        (1920, 1080),
+                        false,
+                        false,
+                        true,
+                        &pads,
+                        &mut q,
+                    );
+                }
+                _ => unreachable!(),
+            }
+            assert_eq!(button_packets(&mut q), vec![up.clone()], "{way}: up");
+        }
     }
 }
