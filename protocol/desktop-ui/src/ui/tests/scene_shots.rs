@@ -863,6 +863,70 @@ fn scene_screenshots() {
 }
 
 #[test]
+#[ignore = "writes button-combinations sheet PNGs; set NIGHTJAR_PAD_COMBO_SHOTS"]
+fn button_combos_sheet_screenshots() {
+    use nightjar_policy::controller::pad_combo::{PadCombos, Reserved, Target};
+    use nightjar_policy::gamepad_constants::button::{PADDLE1, PADDLE2, PADDLE3, PADDLE4};
+
+    let Some(dir) = std::env::var_os("NIGHTJAR_PAD_COMBO_SHOTS").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).expect("create shots dir");
+
+    let mut saved = PadCombos::default();
+    saved
+        .add(PADDLE1 | PADDLE2, Target::Guide, Reserved::default())
+        .unwrap();
+    saved
+        .add(PADDLE3 | PADDLE4, Target::QuickAccess, Reserved::default())
+        .unwrap();
+    let encoded = saved.encode();
+
+    let specs = [
+        (
+            "desktop-list",
+            "desktop-list 1280x800@1.5 night pad=xbox | go settings",
+            false,
+        ),
+        (
+            "desktop-add",
+            "desktop-add 1280x800@1.5 night pad=xbox | go settings",
+            true,
+        ),
+        (
+            "phone-list",
+            "phone-list 393x852@2 night touch safe=47,34 pad=xbox | go settings",
+            false,
+        ),
+        (
+            "tv-list",
+            "tv-list 960x540@2 night tv input=remote pad=xbox | go settings",
+            false,
+        ),
+    ];
+
+    for (name, line, open_add) in specs {
+        let sc = scene(line).expect("valid scene");
+        let mut f = dressed(&sc);
+        f.l.settings.controller_button_combos = encoded.clone();
+        f.l.go(Screen::ButtonCombos);
+        f.l.button_combos_editor
+            .demo_recognise(PADDLE1 | PADDLE2, Target::Guide);
+        for _ in 0..4 {
+            f.settle();
+        }
+        if open_add {
+            act(&mut f, &Do::Press("Add combination".into()));
+            for _ in 0..4 {
+                f.settle();
+            }
+        }
+        f.shoot(&dir, name);
+    }
+}
+
+#[test]
 fn a_scene_says_its_window_its_look_and_what_happens_in_it() {
     let line = "tv-de 960x540@2 day tv input=remote lang=German art=cover safe=10,20 | go game; key Tab; press Save a backup";
     let scene = scene(line).expect("a scene");

@@ -115,6 +115,8 @@ final class SettingsCustomized {
             PerformanceHudConfig.defaults().save(editor);
         } else if ("radial_wheel_places".equals(key)) {
             editor.remove(WheelSlots.PREF);
+        } else if (com.limelight.binding.input.PadCombos.PREF.equals(key)) {
+            editor.remove(com.limelight.binding.input.PadCombos.PREF);
         } else {
             editor.remove(key);
             if (LowerRefreshChoice.REDUCE_REFRESH_RATE.equals(key)) editor.remove(LowerRefreshChoice.CONTENT_RATE);

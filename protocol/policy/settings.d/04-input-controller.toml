@@ -419,6 +419,16 @@ scope = "global"
 advice = "Opens your keyboard shortcuts. Give one a **Controller combo** there, Select with X, B, A or a D-pad direction, and the PC gets the shortcut without the Control Center opening. The same editor is under Keyboard. See [custom keyboard shortcuts](controls.md#custom-keyboard-shortcuts)."
 
 [[android_setting]]
+key = "controller_button_combos"
+search = ["button combination", "quick access", "guide button", "paddles", "chord"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "controller_button_combos"
+advice = "Press 2 to 4 controller buttons together (including back paddles) to press and hold Guide, Quick Access or another controller button on the PC. Quick Access needs a Steam Controller on the PC. Empty by default; buttons not in any combination have no delay. See [button combinations](controls.md#button-combinations)."
+
+[[android_setting]]
 key = "control_center_favorites"
 category = "category_stream_menu"
 tier = "more"
@@ -1303,6 +1313,15 @@ default_expr = "String::new()"
 scope = "global"
 override_allowed = false
 android_key = "radial_wheel_places"
+
+[[desktop_setting]]
+key = "controller_button_combos"
+search = ["button combination", "quick access", "guide button", "paddles", "chord"]
+rust_type = "String"
+default_expr = "String::new()"
+scope = "global"
+override_allowed = false
+android_key = "controller_button_combos"
 
 [[desktop_setting]]
 key = "analog_scrolling"

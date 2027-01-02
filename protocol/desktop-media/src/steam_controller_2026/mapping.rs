@@ -140,20 +140,54 @@ pub(crate) struct Sc26ChordState {
     pub(crate) guide_bit: u32,
     /// Follows Select for the combos that send a keyboard shortcut, as `Pad::shortcut_gate`.
     pub(crate) shortcut_gate: Option<Gate>,
+    /// User-defined button combinations (`nightjar#471`), as `Pad::combo_gate`.
+    pub(crate) combo_gate: Option<nightjar_policy::controller::pad_combo::Gate>,
     /// The triggers of the last live report, for a Select waiting in the gate.
     pub(crate) prev_triggers: (u8, u8),
 }
 
 impl Sc26ChordState {
-    /// `buttons` (Moonlight flags) with what the gate holds back taken out and a tapped Select in.
+    /// `buttons` (Moonlight flags) with what the gates hold back taken out and taps in.
+    /// Injected combination targets are applied after `map_input` via [`Self::injected_buttons`].
     pub(crate) fn visible_buttons(&self, buttons: u32) -> u32 {
-        match &self.shortcut_gate {
+        let mut buttons = match &self.combo_gate {
             Some(gate) => {
-                let held = moonlight_buttons_to_sdl_mask(buttons);
-                with_sdl_buttons(buttons, held, gate.visible(held))
+                let held_sdl = moonlight_buttons_to_sdl_mask(buttons);
+                let out = gate.output(
+                    nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(held_sdl),
+                );
+                let wanted_sdl =
+                    nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(out.physical);
+                with_sdl_buttons(buttons, held_sdl, wanted_sdl)
             }
             None => buttons,
+        };
+        if let Some(gate) = &self.shortcut_gate {
+            let held = moonlight_buttons_to_sdl_mask(buttons);
+            buttons = with_sdl_buttons(buttons, held, gate.visible(held));
         }
+        buttons
+    }
+
+    pub(crate) fn injected_buttons(&self) -> u32 {
+        self.combo_gate.as_ref().map_or(0, |gate| {
+            gate.output(
+                nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                    self.prev_live_buttons,
+                ),
+            )
+            .injected
+        })
+    }
+
+    pub(crate) fn tick_combos(
+        &mut self,
+        combos: &[nightjar_policy::controller::pad_combo::Rule],
+        now_ms: u64,
+    ) -> bool {
+        self.combo_gate
+            .as_mut()
+            .is_some_and(|gate| gate.tick(combos, now_ms))
     }
 
     pub(crate) fn tick_shortcuts(&mut self, now_ms: u64) -> bool {
@@ -162,9 +196,21 @@ impl Sc26ChordState {
             .is_some_and(|gate| gate.tick(now_ms))
     }
 
+    /// Releases any active button-combination target and hides currently held combo buttons.
+    pub(crate) fn pause_combos(&mut self) {
+        if let Some(gate) = &mut self.combo_gate {
+            gate.off(
+                nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                    self.prev_live_buttons,
+                ),
+            );
+        }
+    }
+
     /// The reports go on while the menu or the curtain has the controller: what a combo hid stays
     /// hidden until it is let go.
     pub(crate) fn pause_shortcuts(&mut self) {
+        self.pause_combos();
         if let Some(gate) = &mut self.shortcut_gate {
             gate.off(self.prev_live_buttons);
         }

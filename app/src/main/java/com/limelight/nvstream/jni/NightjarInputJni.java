@@ -307,6 +307,25 @@ public final class NightjarInputJni {
     public static native boolean padShortcutTrigger(int before, int now);
 
     /**
+     * One physical controller through the user-defined button-combination gate (nightjar#471), kept in
+     * {@code state} (15 ints, zeroed for a new controller). {@code rules} is a flat {@code [buttons, target, ...]}
+     * array from {@link #padComboRules}. {@code out} (6 ints): visible physical buttons, injected target wire flag,
+     * 1 when a leading report must be sent first, leading physical buttons, leading injected target, and ms until
+     * the next tick or -1.
+     */
+    public static native void padComboGate(int[] state, int op, int held, int[] rules, long nowMs, int[] out);
+
+    /** Parses saved button combinations into flat {@code [buttons, target, ...]} pairs for {@link #padComboGate}. */
+    public static native int[] padComboRules(String text);
+
+    /** Lists, validates, adds or removes user-defined button combinations, returning JSON. */
+    public static native String padComboEdit(String text, String op, int buttons, int targetIdx, int removeIdx,
+                                             int menuMask, int menuAlsoMask, int quitMask, int shortcutMask, int vendor);
+
+    /** Formats a physical Moonlight button mask in the controller's own button names. */
+    public static native String padComboFormat(int mask, int vendor);
+
+    /**
      * The combos saved in {@code text} that still fit the {@code saved} shortcuts ({@code [{"id","keys"}]}), after giving
      * the shortcut {@code id} (null: no change) the combo {@code combo} (-1: none). JSON: {@code text} to save (null when
      * none is left), {@code owners} (each combo's shortcut ID or null), and {@code ok}, false when the combo is taken.

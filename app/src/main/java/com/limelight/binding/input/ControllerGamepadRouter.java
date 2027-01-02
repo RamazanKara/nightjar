@@ -168,6 +168,7 @@ final class ControllerGamepadRouter {
         context.startTapping = false;
         context.startHeldDown = null;
         handler.padShortcuts.release(context);
+        handler.padCombos.release(context);
         if (context instanceof ControllerHandler.InputDeviceContext) {
             ControllerHandler.InputDeviceContext inputContext = (ControllerHandler.InputDeviceContext) context;
             inputContext.pressedButtons.clear();
@@ -383,7 +384,7 @@ final class ControllerGamepadRouter {
                     context.axisMap.apply(context.inputMap, context.leftTrigger, context.rightTrigger,
                             context.leftStickX, context.leftStickY, context.rightStickX, context.rightStickY, context.mappedReport);
                     ControllerAxisMap.Report mapped = context.mappedReport;
-                    count = packFusionContext(count, mapped.buttons, mapped.lt, mapped.rt,
+                    count = packFusionContext(count, mapped.buttons | context.comboInjected, mapped.lt, mapped.rt,
                             mapped.lx, mapped.ly, mapped.rx, mapped.ry);
                 }
             }
@@ -394,7 +395,7 @@ final class ControllerGamepadRouter {
                     context.axisMap.apply(context.inputMap, context.leftTrigger, context.rightTrigger,
                             context.leftStickX, context.leftStickY, context.rightStickX, context.rightStickY, context.mappedReport);
                     ControllerAxisMap.Report mapped = context.mappedReport;
-                    count = packFusionContext(count, mapped.buttons, mapped.lt, mapped.rt,
+                    count = packFusionContext(count, mapped.buttons | context.comboInjected, mapped.lt, mapped.rt,
                             mapped.lx, mapped.ly, mapped.rx, mapped.ry);
                 }
             }
@@ -510,7 +511,8 @@ final class ControllerGamepadRouter {
         if (hasTriggers) {
             int left = axisSetOut[1], right = axisSetOut[2];
             byte previousLeft = context.leftTrigger, previousRight = context.rightTrigger;
-            // A pulled trigger is a button to a Select that waits for a combo: Select goes to the PC first.
+            // A pulled trigger is a button to a waiting combination or Select: pass it to the PC first.
+            if (handler.padCombos.watches(context)) handler.padCombos.triggers(context, left, right);
             if (handler.padShortcuts.watches(context)) handler.padShortcuts.triggers(context, left, right);
             context.leftTrigger = (byte) left;
             context.rightTrigger = (byte) right;
@@ -749,6 +751,11 @@ final class ControllerGamepadRouter {
             return true;
         }
 
+        if (handler.padCombos.watches(context)) {
+            int hidden = handler.padCombos.hat(context, hatX, hatY);
+            if ((hidden & (ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG)) != 0) hatX = 0;
+            if ((hidden & (ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG)) != 0) hatY = 0;
+        }
         if (handler.padShortcuts.watches(context)) {
             int hidden = handler.padShortcuts.hat(context, hatX, hatY);
             if ((hidden & (ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG)) != 0) hatX = 0;

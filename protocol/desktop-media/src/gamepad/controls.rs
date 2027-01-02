@@ -6,6 +6,7 @@ use sdl3_sys::everything::*;
 
 use crate::controller_mouse::TickRules;
 use crate::gamepad_types::*;
+use nightjar_policy::controller::pad_combo::Gate as ComboGate;
 use nightjar_policy::controller::pad_shortcut::Gate;
 use nightjar_policy::stick_pointer::StickPointer;
 
@@ -26,6 +27,7 @@ impl Pad {
         self.back_waiting = false;
         self.guide = Guide::Up;
         self.shortcut_gate = None;
+        self.combo_gate = None;
         self.buttons = 0;
         self.lt = 0;
         self.rt = 0;
@@ -94,6 +96,11 @@ impl Gamepads {
             if clear_curtain_buttons {
                 pad.raw_buttons = 0;
                 pad.shortcut_gate = None;
+                pad.combo_gate = None;
+            } else if let Some(gate) = &mut pad.combo_gate {
+                gate.off(
+                    nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(pad.raw_buttons),
+                );
             }
         }
         for sc in self.sc26.controllers_mut() {
@@ -104,7 +111,64 @@ impl Gamepads {
             if clear_curtain_buttons {
                 sc.chord.raw_buttons = 0;
                 sc.chord.pause_shortcuts();
+            } else {
+                sc.chord.pause_combos();
             }
+        }
+    }
+
+    /// Releases any active or tapped button-combination target on focus loss while background
+    /// controllers keep running, sending updated reports so the target never stays held on the PC.
+    pub fn release_active_combos(&mut self, queue: &mut InputQueue) {
+        let (pad_settings, forced_ctype, mask, motion) = (
+            self.pad_settings(),
+            self.forced_ctype,
+            self.active_mask(),
+            self.motion,
+        );
+        for i in 0..self.pads.len() {
+            let raw_ml = nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                self.pads[i].raw_buttons,
+            );
+            let had_target = self.pads[i]
+                .combo_gate
+                .as_ref()
+                .is_some_and(|g| g.output(raw_ml).injected != 0);
+            if let Some(gate) = &mut self.pads[i].combo_gate {
+                gate.off(raw_ml);
+            }
+            if had_target && self.pads[i].announced {
+                self.pads[i].update_with(pad_settings, forced_ctype);
+                let pad = &self.pads[i];
+                send_state(
+                    pad,
+                    self.peers(pad.id, queue.controller_identity()),
+                    mask,
+                    queue,
+                );
+            }
+        }
+        let mut sc26_release: Vec<(u8, u32)> = Vec::new();
+        for sc in self.sc26.controllers_mut() {
+            let had_target = sc.chord.injected_buttons() != 0;
+            sc.chord.pause_combos();
+            if had_target && sc.announced && !sc.refused {
+                let mut buttons = sc.last_input.buttons;
+                #[cfg(target_os = "linux")]
+                if self.local_steam_buttons {
+                    use nightjar_core::input::packets::button;
+                    buttons &= !(button::SPECIAL | button::MISC);
+                }
+                if self.back_opens_menu {
+                    buttons &= !nightjar_core::input::packets::button::BACK;
+                }
+                sc26_release.push((sc.index, sc.chord.visible_buttons(buttons)));
+            }
+        }
+        for (index, buttons) in sc26_release {
+            let sdl = self.sdl_reports(queue.controller_identity());
+            self.sc26
+                .send_buttons_override(index, mask, motion, buttons, sdl, queue);
         }
     }
 
@@ -208,6 +272,15 @@ impl Gamepads {
                 _ => {}
             }
             if pad
+                .combo_gate
+                .as_mut()
+                .is_some_and(|gate| gate.tick(&self.button_combos, gate_ms(now)))
+                && !suppress_host
+            {
+                pad.update_with(pad_settings, forced_ctype);
+                changed = true;
+            }
+            if pad
                 .shortcut_gate
                 .as_mut()
                 .is_some_and(|gate| gate.tick(gate_ms(now)))
@@ -265,7 +338,11 @@ impl Gamepads {
             if tap_ended {
                 sc.chord.radial_tap = None;
             }
-            if (sc.chord.tick_shortcuts(gate_ms(now)) || tap_ended) && !suppress_host {
+            if (sc.chord.tick_combos(&self.button_combos, gate_ms(now))
+                || sc.chord.tick_shortcuts(gate_ms(now))
+                || tap_ended)
+                && !suppress_host
+            {
                 let mut buttons = sc.last_input.buttons;
                 #[cfg(target_os = "linux")]
                 if self.local_steam_buttons {
@@ -291,18 +368,20 @@ impl Gamepads {
         open
     }
 
-    /// A Guide press, or a Select held back for a shortcut's combo, waits on [`Self::guide_tick`]:
-    /// the stream loop wakes often until it is settled.
+    /// A Guide press, a Select held back for a shortcut's combo, or a pending/tapping button
+    /// combination waits on [`Self::guide_tick`]: the stream loop wakes often until settled.
     pub fn guide_waiting(&self) -> bool {
-        let waits = |guide: Guide, gate: Option<Gate>| {
+        let waits = |guide: Guide, gate: Option<Gate>, combos: Option<ComboGate>| {
             matches!(guide, Guide::Held(_) | Guide::Tapped(_))
                 || gate.is_some_and(|gate| gate.due_in(0).is_some())
+                || combos.is_some_and(|gate| gate.due_in(0).is_some())
         };
         self.pads
             .iter()
-            .any(|pad| waits(pad.guide, pad.shortcut_gate))
+            .any(|pad| waits(pad.guide, pad.shortcut_gate, pad.combo_gate))
             || self.sc26.controllers().iter().any(|sc| {
-                sc.chord.radial_tap.is_some() || waits(sc.chord.guide, sc.chord.shortcut_gate)
+                sc.chord.radial_tap.is_some()
+                    || waits(sc.chord.guide, sc.chord.shortcut_gate, sc.chord.combo_gate)
             })
     }
 
@@ -408,6 +487,7 @@ impl Gamepads {
             guide: Guide::Up,
             guide_bit: 1 << SDL_GAMEPAD_BUTTON_GUIDE.0,
             shortcut_gate: None,
+            combo_gate: None,
             touchpad_contacts: Vec::new(),
             deck_imu: None,
             rumble_failed: false,

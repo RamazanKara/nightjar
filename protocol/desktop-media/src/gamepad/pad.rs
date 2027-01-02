@@ -5,6 +5,10 @@ use crate::gamepad_types::{
 };
 use crate::pads_view::PadBrand;
 use nightjar_core::input::packets::button;
+use nightjar_policy::controller::pad_combo::{
+    Gate as ComboGate, Output as ComboOutput, Rule as ComboRule, moonlight_mask_to_sdl,
+    sdl_mask_to_moonlight,
+};
 use nightjar_policy::controller::pad_shortcut::{Combo, Gate, SDL, trigger_pulled};
 use sdl3_sys::everything::*;
 
@@ -73,6 +77,8 @@ pub struct Pad {
     /// The combos that send a keyboard shortcut follow Select here, from this controller's first
     /// button with one assigned. `raw_buttons` stays what is held; the PC sees the gate's share.
     pub(super) shortcut_gate: Option<Gate>,
+    /// User-defined button combinations that hold a PC button (`nightjar#471`). None when empty.
+    pub(super) combo_gate: Option<ComboGate>,
     /// Active physical controller touchpad contacts `(touchpad, finger)` sent to the host,
     /// cancelled on menu open, release or controller disconnect.
     pub(super) touchpad_contacts: Vec<(u8, u32)>,
@@ -121,6 +127,13 @@ pub(super) struct ShortcutRules {
 pub(super) fn watch(gate: &mut Option<Gate>, rules: ShortcutRules, held: u32) {
     if rules.assigned != 0 && gate.is_none() {
         *gate = Some(Gate::holding(&SDL, held));
+    }
+}
+
+/// Makes the button-combination gate when combinations exist and there is none yet.
+pub(super) fn watch_combos(gate: &mut Option<ComboGate>, active: bool, held_sdl: u32) {
+    if active && gate.is_none() {
+        *gate = Some(ComboGate::holding(sdl_mask_to_moonlight(held_sdl)));
     }
 }
 
@@ -316,11 +329,58 @@ impl Pad {
     }
 
     pub(super) fn update_with(&mut self, settings: PadSettings, forced_ctype: u8) {
-        let visible = match &self.shortcut_gate {
-            Some(gate) => gate.visible(self.raw_buttons),
-            None => self.raw_buttons,
-        };
-        self.update_from(visible, settings, forced_ctype);
+        let (mut visible, injected) = self.combo_visible_sdl(self.raw_buttons);
+        if let Some(gate) = &self.shortcut_gate {
+            visible = gate.visible(visible);
+        }
+        self.update_from_injected(visible, injected, settings, forced_ctype);
+    }
+
+    /// Physical SDL buttons that pass through the button-combination gate, plus injected wire flags.
+    pub(super) fn combo_visible_sdl(&self, held_sdl: u32) -> (u32, u32) {
+        match &self.combo_gate {
+            Some(gate) => {
+                let out = gate.output(sdl_mask_to_moonlight(held_sdl));
+                (moonlight_mask_to_sdl(out.physical), out.injected)
+            }
+            None => (held_sdl, 0),
+        }
+    }
+
+    /// Advances the button-combination gate; returns any leading output to send before the current one.
+    pub(super) fn step_combos(
+        &mut self,
+        held_sdl: u32,
+        combos: &[ComboRule],
+        here: bool,
+        now: std::time::Instant,
+    ) -> Option<ComboOutput> {
+        let here = here && !self.mouse.active && !self.refused;
+        let gate = self.combo_gate.as_mut()?;
+        let held_ml = sdl_mask_to_moonlight(held_sdl);
+        if !here {
+            gate.off(held_ml);
+            return None;
+        }
+        gate.step(held_ml, combos, gate_ms(now)).before
+    }
+
+    /// Settles a pending button combination before a trigger pull or extra button.
+    pub(super) fn pass_combos_on(
+        &mut self,
+        combos: &[ComboRule],
+        here: bool,
+        now: std::time::Instant,
+    ) -> bool {
+        let here = here && !self.mouse.active && !self.refused;
+        match &mut self.combo_gate {
+            Some(gate) if here => gate.pass_on(combos, gate_ms(now)),
+            Some(gate) => {
+                gate.off(sdl_mask_to_moonlight(self.raw_buttons));
+                false
+            }
+            None => false,
+        }
     }
 
     /// Tells the gate which buttons are held now. The combo that fired, and the buttons to send
@@ -357,23 +417,25 @@ impl Pad {
         }
     }
 
-    /// The controller's state for the PC with `raw_buttons` held.
-    pub(super) fn update_from(
+    /// The controller's state for the PC with `raw_buttons` held and `injected` target wire flags.
+    pub(super) fn update_from_injected(
         &mut self,
         raw_buttons: u32,
+        injected: u32,
         settings: PadSettings,
         forced_ctype: u8,
     ) {
         let state = self.mapping.apply(raw_buttons, self.raw_axes, settings);
         let effective = self.mapping.effective_connect_as(forced_ctype);
-        self.buttons = if self
+        self.buttons = (if self
             .mapping
             .emulates_clickpad_for(self.has_touchpad_click, effective)
         {
             clickpad(state.buttons, &mut self.clickpad_swallowed)
         } else {
             state.buttons
-        } | if self.c_down { button::C } else { 0 };
+        }) | injected
+            | if self.c_down { button::C } else { 0 };
         self.lt = state.lt;
         self.rt = state.rt;
         self.ls = state.ls;

@@ -537,6 +537,7 @@ final class SettingRules {
                 "controller_stick_calibration", "seekbar_trigger_deadzone", "checkbox_gamepad_motion_sensors", "gyro_mapping_profiles",
                 "list_rumble_feel", PreferenceConfiguration.EMULATED_CONTROLLER_PREF_STRING, "checkbox_mouse_emulation",
                 "gamepad_radial_wheel", "checkbox_gamepad_touchpad_as_mouse", "controller_shortcuts_help", "controller_shortcut_combos",
+                "controller_button_combos",
                 "list_gamepad_menu_combo", "list_guide_menu_hold", "back_button", "list_stream_menu_button_y",
                 "list_stream_menu_button_x", "list_stream_menu_button_lb", "list_stream_menu_button_rb");
         rule((c, p) -> !controllersOn(p) ? CONTROLLERS_OFF : p.getBoolean("gamepad_radial_wheel", false) ? null
@@ -847,6 +848,9 @@ final class SettingRules {
         if (com.limelight.ui.ControlCenterFavorites.FAVORITES_KEY.equals(key)) return !prefs.getString(key, "").isEmpty();
         if ("radial_wheel_places".equals(key)) {
             return !prefs.getString(com.limelight.binding.input.WheelSlots.PREF, "").isEmpty();
+        }
+        if (com.limelight.binding.input.PadCombos.PREF.equals(key)) {
+            return com.limelight.binding.input.PadCombos.isCustomized(prefs);
         }
         if (IGDB_SECRET.equals(key)) {
             return !com.limelight.console.GameInfo.keyPrefs(context)

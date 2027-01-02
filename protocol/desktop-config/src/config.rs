@@ -243,6 +243,9 @@ pub struct Settings {
     /// What sits in the wheel's 8 places (`nightjar_policy::wheel_slots::Wheel`), for every PC and
     /// game alike. Empty is the usual wheel.
     pub radial_wheel_slots: String,
+    /// User-defined controller button combinations (`nightjar_policy::controller::pad_combo::PadCombos`),
+    /// for every PC and game alike. Empty by default (no combinations, zero input delay).
+    pub controller_button_combos: String,
     /// First-page layout and ordered pins. Empty follows the automatic row.
     pub control_center_favorites: String,
     pub analog_scrolling: AnalogScrolling,

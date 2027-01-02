@@ -829,6 +829,10 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
+        fragment.findPreference(com.limelight.binding.input.PadCombos.PREF).setOnPreferenceClickListener(preference -> {
+            fragment.startActivity(new Intent(fragment.getActivity(), ControllerButtonCombosActivity.class));
+            return true;
+        });
         fragment.findPreference(com.limelight.ui.ControlCenterFavorites.FAVORITES_KEY).setOnPreferenceClickListener(preference -> {
             com.limelight.ui.ControlCenterFavorites.show(fragment.getActivity());
             return true;

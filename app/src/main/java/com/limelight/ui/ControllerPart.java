@@ -20,7 +20,7 @@ public enum ControllerPart {
     MOTION(R.string.controller_studio_gyro, "checkbox_gamepad_motion_sensors", "list_gyro_button", "gyro_mapping_profiles",
             "checkbox_gamepad_motion_fallback"),
     SHORTCUTS(R.string.stream_menu_shortcuts, "list_gamepad_menu_combo", "list_guide_menu_hold", "checkbox_mouse_emulation",
-            "gamepad_radial_wheel", "list_gamepad_radial_wheel_button", "radial_wheel_places");
+            "gamepad_radial_wheel", "list_gamepad_radial_wheel_button", "radial_wheel_places", "controller_button_combos");
 
     public final int title;
     /** Its rows, in the order they are shown in. */

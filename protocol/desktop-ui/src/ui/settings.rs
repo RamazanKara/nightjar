@@ -23,8 +23,8 @@ use nightjar_policy::stream_menu::{Hotkey, NO_TILE};
 mod essentials;
 mod shortcut_pages;
 pub(super) mod shortcut_panel;
-use essentials::QUICK_SETTINGS;
 pub use choices::{sound_destination_name, sound_destination_segments};
+use essentials::QUICK_SETTINGS;
 pub(super) use preset_cards::own_key;
 pub(super) use shortcut_pages::{RowAct, more_button};
 
@@ -172,6 +172,7 @@ pub(super) const SECTION_KEYS: [&[&[&str]]; SECTION_COUNT] = [
         &["gamepad_radial_wheel"],
         &["gamepad_radial_wheel_button"],
         &["radial_wheel_slots"],
+        &["controller_button_combos"],
         &["stream_menu_buttons"],
         &["show_onscreen_controls"],
         &["osc_below"],

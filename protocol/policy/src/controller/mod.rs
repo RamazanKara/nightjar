@@ -8,6 +8,7 @@
 //! which controller is which player (`player_order`),
 //! combos/GuideHold/mouse/menu-capture state machines (`state_machine`),
 //! controller combos that send a keyboard shortcut (`pad_shortcut`),
+//! user-defined button combinations that hold a PC button (`pad_combo`),
 //! and rumble/sensor/gyro/battery/Steam-haptics policies (`haptics_sensor`,
 //! `steam_haptics`).
 
@@ -20,6 +21,7 @@ pub mod map_layers;
 pub mod mapping;
 pub mod maps;
 pub mod menu_combo;
+pub mod pad_combo;
 pub mod pad_shortcut;
 pub mod play;
 pub mod player_order;

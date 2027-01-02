@@ -88,6 +88,7 @@ impl Part {
                 "gamepad_radial_wheel",
                 "gamepad_radial_wheel_button",
                 "radial_wheel_slots",
+                "controller_button_combos",
             ],
             Self::Buttons => &[
                 "controller_buttons",

@@ -143,6 +143,8 @@ pub struct Gamepads {
     menu_buttons: nightjar_policy::stream_menu::Buttons,
     /// The keyboard shortcuts the combos send, for a stream with any assigned.
     shortcuts: Vec<(Combo, crate::shortcuts::Shortcut)>,
+    /// User-defined button combinations that hold a PC button (`nightjar#471`). Empty by default.
+    button_combos: Vec<nightjar_policy::controller::pad_combo::Rule>,
     /// Something of Nightjar's own is over the game, so no combo runs ([`Self::pause_shortcuts`]).
     shortcuts_paused: bool,
     mouse_emulation: bool,
@@ -601,6 +603,12 @@ impl Gamepads {
         self.quit_combo = settings.gamepad_quit_combo;
         self.menu_combo = settings.gamepad_menu_combo;
         self.menu_buttons.clone_from(&settings.stream_menu_buttons);
+        self.set_button_combos(
+            nightjar_policy::controller::pad_combo::PadCombos::parse_lenient(
+                &settings.controller_button_combos,
+            )
+            .rules(),
+        );
         self.mouse_emulation = settings.controller_mouse;
         self.analog_scrolling = settings.analog_scrolling;
         self.mouse_fixed_step = settings.mouse_fixed_step;
@@ -984,6 +992,7 @@ impl Gamepads {
             guide: Guide::Up,
             guide_bit: 1 << SDL_GAMEPAD_BUTTON_GUIDE.0,
             shortcut_gate: None,
+            combo_gate: None,
             touchpad_contacts: Vec::new(),
             deck_imu: None,
             rumble_failed: false,
@@ -1068,6 +1077,7 @@ impl Gamepads {
             pad.raw_buttons = 0;
             pad.back_waiting = false;
             pad.shortcut_gate = None;
+            pad.combo_gate = None;
             if matches!(pad.guide, Guide::Held(_)) {
                 pad.guide = Guide::Opened;
             }
@@ -1283,6 +1293,19 @@ impl Gamepads {
         self.shortcuts = shortcuts;
     }
 
+    /// The user-defined button combinations (`nightjar#471`). Empty disables combination gating.
+    pub fn set_button_combos(&mut self, combos: Vec<nightjar_policy::controller::pad_combo::Rule>) {
+        self.button_combos = combos;
+        if self.button_combos.is_empty() {
+            for pad in &mut self.pads {
+                pad.combo_gate = None;
+            }
+            for sc in self.sc26.controllers_mut() {
+                sc.chord.combo_gate = None;
+            }
+        }
+    }
+
     /// Whether something of Nightjar's own is over the game: an on-screen keyboard, the Hold Start
     /// wheel, the touch layout editor. The Control Center, the launch curtain and a lost focus
     /// already keep the controllers or their local actions away.
@@ -1371,7 +1394,8 @@ impl Gamepads {
                         && (i32::from(b.button) == SDL_GAMEPAD_BUTTON_GUIDE.0
                             || i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC1.0);
                     let peers = self.peers(b.which, queue.controller_identity());
-                    let pad = self.find(b.which)?;
+                    let button_combos = &self.button_combos;
+                    let pad = self.pads.iter_mut().find(|p| p.id == b.which)?;
                     #[cfg(target_os = "linux")]
                     if system_button
                         && (pad.is_steam_virtual()
@@ -1383,10 +1407,19 @@ impl Gamepads {
                         imu.steam_button(b.button, b.down, b.timestamp);
                     }
                     pad::watch(&mut pad.shortcut_gate, rules, pad.raw_buttons);
+                    pad::watch_combos(
+                        &mut pad.combo_gate,
+                        !button_combos.is_empty(),
+                        pad.raw_buttons,
+                    );
                     if i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC2.0 {
                         // The Switch 2 controllers' C button: not mapped, sent as itself.
                         if pad.c_down != b.down {
-                            if b.down && pad.pass_select_on(rules, std::time::Instant::now()) {
+                            let now = std::time::Instant::now();
+                            if b.down
+                                && (pad.pass_combos_on(button_combos, rules.here, now)
+                                    || pad.pass_select_on(rules, now))
+                            {
                                 pad.update_with(pad_settings, forced_ctype);
                                 send_state(pad, peers, mask, queue);
                             }
@@ -1496,6 +1529,7 @@ impl Gamepads {
                         };
                         pad.raw_buttons = 0;
                         pad.shortcut_gate = None;
+                        pad.combo_gate = None;
                         pad.c_down = false;
                         pad.back_waiting = false;
                         pad.raw_axes = [0; 6];
@@ -1506,10 +1540,40 @@ impl Gamepads {
                         send_state(pad, peers, mask, queue);
                         return Some(action);
                     }
-                    let (fired, before) =
-                        pad.step_shortcuts(pad.raw_buttons, rules, std::time::Instant::now());
+                    let now = std::time::Instant::now();
+                    if let Some(before) =
+                        pad.step_combos(pad.raw_buttons, button_combos, rules.here, now)
+                    {
+                        let before_sdl =
+                            nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
+                                before.physical,
+                            );
+                        let (_, sc_before) = pad.step_shortcuts(before_sdl, rules, now);
+                        if let Some(sc_before) = sc_before {
+                            pad.update_from_injected(
+                                sc_before,
+                                before.injected,
+                                pad_settings,
+                                forced_ctype,
+                            );
+                            send_state(pad, peers, mask, queue);
+                        }
+                        let visible_before = match &pad.shortcut_gate {
+                            Some(gate) => gate.visible(before_sdl),
+                            None => before_sdl,
+                        };
+                        pad.update_from_injected(
+                            visible_before,
+                            before.injected,
+                            pad_settings,
+                            forced_ctype,
+                        );
+                        send_state(pad, peers, mask, queue);
+                    }
+                    let (visible_sdl, injected) = pad.combo_visible_sdl(pad.raw_buttons);
+                    let (fired, before) = pad.step_shortcuts(visible_sdl, rules, now);
                     if let Some(before) = before {
-                        pad.update_from(before, pad_settings, forced_ctype);
+                        pad.update_from_injected(before, injected, pad_settings, forced_ctype);
                         send_state(pad, peers, mask, queue);
                     }
                     pad.update_with(pad_settings, forced_ctype);
@@ -1530,17 +1594,21 @@ impl Gamepads {
                 SDL_EVENT_GAMEPAD_AXIS_MOTION => {
                     let a = event.gaxis;
                     let peers = self.peers(a.which, queue.controller_identity());
-                    let pad = self.find(a.which)?;
+                    let button_combos = &self.button_combos;
+                    let pad = self.pads.iter_mut().find(|p| p.id == a.which)?;
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_trigger(a.axis, a.value, a.timestamp);
                     }
                     let before = *pad.raw_axes.get(usize::from(a.axis))?;
                     let value = pad.trigger_here(a.axis, a.value);
-                    if pad::pulls_trigger(a.axis, before, value)
-                        && pad.pass_select_on(rules, std::time::Instant::now())
-                    {
-                        pad.update_with(pad_settings, forced_ctype);
-                        send_state(pad, peers, mask, queue);
+                    if pad::pulls_trigger(a.axis, before, value) {
+                        let now = std::time::Instant::now();
+                        if pad.pass_combos_on(button_combos, rules.here, now)
+                            || pad.pass_select_on(rules, now)
+                        {
+                            pad.update_with(pad_settings, forced_ctype);
+                            send_state(pad, peers, mask, queue);
+                        }
                     }
                     pad.raw_axes[usize::from(a.axis)] = value;
                     pad.update_with(pad_settings, forced_ctype);
@@ -1641,6 +1709,8 @@ impl Gamepads {
 
 #[cfg(test)]
 mod chords_tests;
+#[cfg(test)]
+mod combo_tests;
 #[cfg(test)]
 mod players_tests;
 #[cfg(test)]

@@ -16,18 +16,21 @@ use nightjar_desktop_config::config::{AnalogScrolling, GamepadMenuCombo, Setting
 use nightjar_desktop_config::controller_layers::MappingLayers;
 use nightjar_desktop_config::gamepad_types::{
     CTYPE_NINTENDO, CTYPE_PS, CTYPE_UNKNOWN, CTYPE_XBOX, MAX_PADS, Mapping, PadSettings, Report,
-    arrival_capabilities_for, clickpad, drops_motion_and_touchpad_for, host_buttons, menu_also_mask,
-    menu_combo_mask, quit_mask,
+    arrival_capabilities_for, clickpad, drops_motion_and_touchpad_for, host_buttons,
+    menu_also_mask, menu_combo_mask, quit_mask,
 };
 use nightjar_desktop_config::pads_view::{PadBrand, PadEntry, PadsView};
 use nightjar_desktop_config::strings::{tr, trf};
 use nightjar_desktop_ui::nav_repeat;
 use nightjar_policy::controller::gyro_button::GyroButton;
+use nightjar_policy::controller::pad_combo::{
+    Gate as ComboGate, PadCombos, Rule as ComboRule, moonlight_mask_to_sdl, sdl_mask_to_moonlight,
+};
+use nightjar_policy::controller::pad_shortcut::trigger_pulled;
 use nightjar_policy::controller::player_order::{PlayerOrder, Who};
 use nightjar_policy::controller::resolve_emulated_controller;
 use nightjar_policy::controller::state_machine::{
-    MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent,
-    mouse_tick_step,
+    MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent, mouse_tick_step,
 };
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::rumble::{self, RumbleFeel};
@@ -50,10 +53,17 @@ pub enum Action {
 
 /// How long a short Guide press stays down for the PC.
 const GUIDE_TAP: Duration = Duration::from_millis(50);
+
+fn webos_gate_ms(at: Instant) -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let start = *START.get_or_init(Instant::now);
+    at.saturating_duration_since(start).as_millis() as u64
+}
 /// How long Start is held to switch the controller mouse.
 const MOUSE_HOLD: Duration = Duration::from_millis(750);
 /// Nominal period of [`mouse_tick_step`] deltas in `nightjar-policy` (10 ms).
-const MOUSE_POLICY_PERIOD: Duration = Duration::from_millis(MOUSE_EMULATION_REPORT_PERIOD_MS as u64);
+const MOUSE_POLICY_PERIOD: Duration =
+    Duration::from_millis(MOUSE_EMULATION_REPORT_PERIOD_MS as u64);
 /// Target period between controller mouse-emulation ticks (4 ms / 250 Hz), matching desktop so
 /// 120 Hz TV streams receive fresh cursor motion on every refresh without beat-frequency judder.
 const MOUSE_TICK_PERIOD: Duration = Duration::from_millis(4);
@@ -84,8 +94,7 @@ impl DeltaAccumulator {
 /// time since the previous tick, clamped to `[0.1, 5.0]` so travel speed stays constant across
 /// 250 Hz ticks and occasional wake jitter.
 fn dt_compensation(last_tick: Option<Instant>, now: Instant) -> f32 {
-    let nominal_ratio =
-        MOUSE_TICK_PERIOD.as_nanos() as f32 / MOUSE_POLICY_PERIOD.as_nanos() as f32;
+    let nominal_ratio = MOUSE_TICK_PERIOD.as_nanos() as f32 / MOUSE_POLICY_PERIOD.as_nanos() as f32;
     let Some(last) = last_tick else {
         return nominal_ratio;
     };
@@ -142,12 +151,23 @@ impl Mouse {
         self.from_menu = on;
     }
 
-    fn update(&mut self, report: Report, enabled: bool, precision: bool, now: Instant, queue: &mut InputQueue) -> Option<bool> {
+    fn update(
+        &mut self,
+        report: Report,
+        enabled: bool,
+        precision: bool,
+        now: Instant,
+        queue: &mut InputQueue,
+    ) -> Option<bool> {
         let mut changed = None;
         if enabled {
             if report.buttons & button::PLAY != 0 {
                 self.start.get_or_insert(now);
-            } else if self.start.take().is_some_and(|at| now.saturating_duration_since(at) >= MOUSE_HOLD) {
+            } else if self
+                .start
+                .take()
+                .is_some_and(|at| now.saturating_duration_since(at) >= MOUSE_HOLD)
+            {
                 self.release();
                 self.active = !self.active;
                 self.from_menu = false;
@@ -163,7 +183,11 @@ impl Mouse {
         }
         let pressed = report.buttons & !self.buttons;
         if precision && pressed & button::Y != 0 {
-            self.step = if self.step >= 128 { 1 } else { self.step.max(1) * 2 };
+            self.step = if self.step >= 128 {
+                1
+            } else {
+                self.step.max(1) * 2
+            };
         }
         if pressed & button::UP != 0 {
             let _ = queue.send_scroll(1);
@@ -274,7 +298,11 @@ impl Touchpad {
 
     fn button(&mut self, down: bool) {
         if down && self.button.is_none() {
-            self.button = Some(if self.contacts.len() > 1 { mouse_button::RIGHT } else { mouse_button::LEFT });
+            self.button = Some(if self.contacts.len() > 1 {
+                mouse_button::RIGHT
+            } else {
+                mouse_button::LEFT
+            });
         } else if !down {
             self.button = None;
         }
@@ -290,7 +318,11 @@ impl Touchpad {
         } else if let Some(previous) = self.contacts.get_mut(&key) {
             let delta = (x - previous.0, y - previous.1);
             *previous = (x, y);
-            if self.contacts.first_key_value().is_some_and(|(first, _)| *first == key) {
+            if self
+                .contacts
+                .first_key_value()
+                .is_some_and(|(first, _)| *first == key)
+            {
                 let scrolling = self.contacts.len() > 1;
                 let (dx, dy) = if scrolling {
                     (delta.0 * 720.0, -delta.1 * 720.0)
@@ -336,6 +368,7 @@ struct Pad {
     back_waiting: bool,
     guide: Guide,
     guide_bit: u32,
+    combo_gate: Option<ComboGate>,
     mouse: Mouse,
     touchpad: Touchpad,
     contacts: Vec<(u8, u32)>,
@@ -367,7 +400,10 @@ impl Motors {
         let (low, high) = if still {
             (0, 0)
         } else {
-            (rumble::shape(self.wanted.0, feel), rumble::shape(self.wanted.1, feel))
+            (
+                rumble::shape(self.wanted.0, feel),
+                rumble::shape(self.wanted.1, feel),
+            )
         };
         match self.running {
             None if (low, high) == (0, 0) => return None,
@@ -413,23 +449,36 @@ impl Pad {
     }
 
     fn has_touchpad_click(&self) -> bool {
-        matches!(self.controller.kind, pad::TYPE_PS3 | pad::TYPE_PS4 | pad::TYPE_PS5)
-            || self.controller.buttons & (1 << pad::TOUCHPAD) != 0
+        matches!(
+            self.controller.kind,
+            pad::TYPE_PS3 | pad::TYPE_PS4 | pad::TYPE_PS5
+        ) || self.controller.buttons & (1 << pad::TOUCHPAD) != 0
     }
 
     fn update(&mut self, settings: PadSettings) {
         if let Ok(mut raw) = self.raw.lock() {
             *raw = (self.raw_buttons, self.raw_axes);
         }
-        let state = self.mapping.apply(self.raw_buttons, self.raw_axes, settings);
-        let buttons = if self
+        let (visible, injected) = match &self.combo_gate {
+            Some(gate) => {
+                let out = gate.output(sdl_mask_to_moonlight(self.raw_buttons));
+                (moonlight_mask_to_sdl(out.physical), out.injected)
+            }
+            None => (self.raw_buttons, 0),
+        };
+        self.update_from_injected(visible, injected, settings);
+    }
+
+    fn update_from_injected(&mut self, raw_buttons: u32, injected: u32, settings: PadSettings) {
+        let state = self.mapping.apply(raw_buttons, self.raw_axes, settings);
+        let buttons = (if self
             .mapping
             .emulates_clickpad_for(self.has_touchpad_click(), self.connect_as)
         {
             clickpad(state.buttons, &mut self.clickpad_swallowed)
         } else {
             state.buttons
-        };
+        }) | injected;
         self.report = Report { buttons, ..state };
         if self.mouse.active && !self.sticks_moving() {
             // The first movement after a pause starts with one tick, never the idle time.
@@ -481,6 +530,7 @@ impl Pad {
         self.clickpad_swallowed = 0;
         self.back_waiting = false;
         self.guide = Guide::Up;
+        self.combo_gate = None;
         self.report = Report::default();
     }
 }
@@ -503,6 +553,7 @@ pub struct Pads {
     menu_combo: GamepadMenuCombo,
     back_opens_menu: bool,
     guide_hold: Option<Duration>,
+    button_combos: Vec<ComboRule>,
     mouse_emulation: bool,
     analog_scrolling: AnalogScrolling,
     precision: bool,
@@ -538,6 +589,7 @@ impl Default for Pads {
             menu_combo: GamepadMenuCombo::default(),
             back_opens_menu: false,
             guide_hold: None,
+            button_combos: Vec::new(),
             mouse_emulation: true,
             analog_scrolling: AnalogScrolling::default(),
             precision: false,
@@ -564,7 +616,14 @@ impl Pads {
         self.menu = menu_combo_mask(settings.gamepad_menu_combo, settings.gamepad_quit_combo);
         self.menu_combo = settings.gamepad_menu_combo;
         self.back_opens_menu = settings.back_opens_menu;
-        self.guide_hold = (settings.guide_hold_ms > 0).then(|| Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.guide_hold = (settings.guide_hold_ms > 0)
+            .then(|| Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.button_combos = PadCombos::parse_lenient(&settings.controller_button_combos).rules();
+        if self.button_combos.is_empty() {
+            for pad in self.pads.values_mut() {
+                pad.combo_gate = None;
+            }
+        }
         self.mouse_emulation = settings.controller_mouse;
         self.analog_scrolling = settings.analog_scrolling;
         self.precision = settings.mouse_fixed_step;
@@ -623,7 +682,9 @@ impl Pads {
                         key: pad.key.clone(),
                         name: pad.controller.name.clone(),
                         brand: pad.brand(),
-                        read_raw: Some(Arc::new(move || raw.lock().map(|r| *r).unwrap_or_default())),
+                        read_raw: Some(Arc::new(move || {
+                            raw.lock().map(|r| *r).unwrap_or_default()
+                        })),
                     }
                 })
                 .collect(),
@@ -661,7 +722,11 @@ impl Pads {
         let instance_id = controller.instance_id;
         let mapping = self.layers.resolve(&key, self.mappings.get(&key));
         let connect_as = mapping.effective_connect_as(self.forced_ctype);
-        let sent_as = if self.controllers == Controllers::OnePlayer { 0 } else { index };
+        let sent_as = if self.controllers == Controllers::OnePlayer {
+            0
+        } else {
+            index
+        };
         self.pads.insert(
             instance_id,
             Pad {
@@ -679,6 +744,7 @@ impl Pads {
                 back_waiting: false,
                 guide: Guide::Up,
                 guide_bit: 1 << pad::GUIDE,
+                combo_gate: None,
                 mouse: Mouse::default(),
                 touchpad: Touchpad::default(),
                 contacts: Vec::new(),
@@ -694,11 +760,19 @@ impl Pads {
     /// One PC button can be held by any number of controllers and touchpads at once.
     /// Keep each pad's existing state as the authority, including on removal or mode changes.
     fn sync_mouse_buttons(&mut self, queue: &mut InputQueue) {
-        for (flag, button) in [(button::A, mouse_button::LEFT), (button::B, mouse_button::RIGHT)] {
-            let down = self.pads.values().any(|pad| {
-                pad.mouse.buttons & flag != 0 || pad.touchpad.button == Some(button)
-            });
-            if crate::input::ButtonSource::Controllers.changed(&mut self.held_mouse_buttons, button, down) {
+        for (flag, button) in [
+            (button::A, mouse_button::LEFT),
+            (button::B, mouse_button::RIGHT),
+        ] {
+            let down = self
+                .pads
+                .values()
+                .any(|pad| pad.mouse.buttons & flag != 0 || pad.touchpad.button == Some(button));
+            if crate::input::ButtonSource::Controllers.changed(
+                &mut self.held_mouse_buttons,
+                button,
+                down,
+            ) {
                 let _ = queue.send_mouse_button(button, down);
             }
         }
@@ -761,7 +835,9 @@ impl Pads {
     pub fn doubled_by_tv(&self) -> Vec<i32> {
         self.pads
             .iter()
-            .filter(|(_, pad)| crate::pad_grab::doubled_by_tv(pad.controller.vendor, pad.controller.product))
+            .filter(|(_, pad)| {
+                crate::pad_grab::doubled_by_tv(pad.controller.vendor, pad.controller.product)
+            })
             .map(|(id, _)| *id)
             .collect()
     }
@@ -773,7 +849,11 @@ impl Pads {
     /// The controllers whose Start and Back open the Control Center, for the hints that say so:
     /// none where another combo or no combo is chosen.
     pub fn start_back_count(&self) -> usize {
-        if self.menu_combo == GamepadMenuCombo::StartSelect { self.count() } else { 0 }
+        if self.menu_combo == GamepadMenuCombo::StartSelect {
+            self.count()
+        } else {
+            0
+        }
     }
 
     /// Whether the currently configured controller settings swap the south/east face buttons.
@@ -790,8 +870,10 @@ impl Pads {
     pub fn triggers_held(&self) -> [bool; 2] {
         let mut held = [false; 2];
         for pad in self.pads.values() {
-            held[0] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERLEFT)] > crate::input::Triggers::RELEASED;
-            held[1] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERRIGHT)] > crate::input::Triggers::RELEASED;
+            held[0] |=
+                pad.raw_axes[usize::from(pad::AXIS_TRIGGERLEFT)] > crate::input::Triggers::RELEASED;
+            held[1] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERRIGHT)]
+                > crate::input::Triggers::RELEASED;
         }
         held
     }
@@ -958,13 +1040,7 @@ impl Pads {
         let mask = self.mask();
         let buttons = host_buttons(report.buttons, queue.controller_identity());
         let _ = queue.send_controller(
-            number,
-            mask,
-            buttons,
-            report.lt,
-            report.rt,
-            report.ls,
-            report.rs,
+            number, mask, buttons, report.lt, report.rt, report.ls, report.rs,
         );
     }
 
@@ -992,9 +1068,16 @@ impl Pads {
     }
 
     /// A button press or release in a stream; what it asks the app to do, if anything.
-    pub fn button(&mut self, queue: &mut InputQueue, instance_id: i32, b: u8, down: bool) -> Option<Action> {
+    pub fn button(
+        &mut self,
+        queue: &mut InputQueue,
+        instance_id: i32,
+        b: u8,
+        down: bool,
+    ) -> Option<Action> {
         let (settings, sends) = (self.settings, self.sends());
-        let (guide_hold, quit, back_opens_menu) = (self.guide_hold, self.quit, self.back_opens_menu);
+        let (guide_hold, quit, back_opens_menu) =
+            (self.guide_hold, self.quit, self.back_opens_menu);
         let (mouse_emulation, precision, menu) = (self.mouse_emulation, self.precision, self.menu);
         let menu_also = self.menu_also;
         let mut pad = self.pads.get_mut(&instance_id)?;
@@ -1058,7 +1141,8 @@ impl Pads {
             }
             let held = pad.raw_buttons | flag;
             if held != quit && held != menu && held != menu_also {
-                pad.back_waiting = pad.raw_buttons != 0 && (held & !quit == 0 || held & !menu_also == 0);
+                pad.back_waiting =
+                    pad.raw_buttons != 0 && (held & !quit == 0 || held & !menu_also == 0);
                 return (!pad.back_waiting).then_some(Action::Menu);
             }
             pad.back_waiting = true;
@@ -1069,9 +1153,14 @@ impl Pads {
         }
         let held = pad.raw_buttons | if pad.back_waiting { 1 << pad::BACK } else { 0 };
         if down && (held == quit || held == menu || held == menu_also) {
-            let action = if held == quit { Action::Quit } else { Action::Menu };
+            let action = if held == quit {
+                Action::Quit
+            } else {
+                Action::Menu
+            };
             pad.raw_buttons = 0;
             pad.back_waiting = false;
+            pad.combo_gate = None;
             pad.raw_axes = [0; 6];
             pad.mouse.release();
             pad.touchpad.release();
@@ -1080,6 +1169,36 @@ impl Pads {
             self.send(queue, instance_id);
             return Some(action);
         }
+        if !self.button_combos.is_empty() && pad.combo_gate.is_none() {
+            let prev = if down {
+                pad.raw_buttons & !flag
+            } else {
+                pad.raw_buttons | flag
+            };
+            pad.combo_gate = Some(ComboGate::holding(sdl_mask_to_moonlight(prev)));
+        }
+        let now = Instant::now();
+        let combo_before = if let Some(gate) = &mut pad.combo_gate {
+            let ml_held = sdl_mask_to_moonlight(pad.raw_buttons);
+            if sends && !pad.mouse.active {
+                gate.step(ml_held, &self.button_combos, webos_gate_ms(now))
+                    .before
+            } else {
+                gate.off(ml_held);
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(before) = combo_before {
+            pad.update_from_injected(
+                moonlight_mask_to_sdl(before.physical),
+                before.injected,
+                settings,
+            );
+            self.send(queue, instance_id);
+            pad = self.pads.get_mut(&instance_id)?;
+        }
         pad.update(settings);
         if !sends {
             // Controllers Off keeps the controller mouse here too; the buttons above stay Nightjar's.
@@ -1087,21 +1206,38 @@ impl Pads {
             self.sync_mouse_buttons(queue);
             return None;
         }
-        let action = pad.mouse.update(pad.report, mouse_emulation, precision, Instant::now(), queue);
+        let action = pad
+            .mouse
+            .update(pad.report, mouse_emulation, precision, now, queue);
         self.sync_mouse_buttons(queue);
         self.send(queue, instance_id);
         action.map(Action::Mouse)
     }
 
     pub fn axis(&mut self, queue: &mut InputQueue, instance_id: i32, axis: u8, value: i16) {
-        let settings = self.settings;
+        let (settings, sends) = (self.settings, self.sends());
         let Some(pad) = self.pads.get_mut(&instance_id) else {
             return;
         };
         let Some(slot) = pad.raw_axes.get_mut(usize::from(axis)) else {
             return;
         };
-        *slot = value;
+        let before = *slot;
+        let is_trigger = usize::from(axis) >= 4;
+        if is_trigger
+            && trigger_pulled((before.max(0) >> 7) as u8, (value.max(0) >> 7) as u8)
+            && let Some(gate) = &mut pad.combo_gate
+        {
+            let ms = webos_gate_ms(Instant::now());
+            if sends && !pad.mouse.active && gate.pass_on(&self.button_combos, ms) {
+                pad.update(settings);
+                self.send(queue, instance_id);
+            }
+        }
+        let Some(pad) = self.pads.get_mut(&instance_id) else {
+            return;
+        };
+        pad.raw_axes[usize::from(axis)] = value;
         pad.update(settings);
         self.send(queue, instance_id);
     }
@@ -1140,7 +1276,8 @@ impl Pads {
             }
             _ => touch_event::MOVE,
         };
-        let _ = queue.send_controller_touch(pad.sent_as, phase, contact.0, contact.1, x, y, pressure);
+        let _ =
+            queue.send_controller_touch(pad.sent_as, phase, contact.0, contact.1, x, y, pressure);
     }
 
     /// A motion sensor's reading, which the PC asked for.
@@ -1181,10 +1318,17 @@ impl Pads {
         if let Some(asked) = self.asked.get_mut(usize::from(number)) {
             asked.motion[usize::from(kind == motion_type::GYRO)] = rate_hz;
         }
-        for pad in self.pads.values().filter(|p| u16::from(p.sent_as) == number) {
+        for pad in self
+            .pads
+            .values()
+            .filter(|p| u16::from(p.sent_as) == number)
+        {
             let on = rate_hz != 0 && !drops_motion_and_touchpad_for(pad.connect_as);
             if !pad.controller.set_sensor(sdl, sensor, on) && on {
-                crate::logf!("controller {}: motion sensor {sensor} did not start", pad.index);
+                crate::logf!(
+                    "controller {}: motion sensor {sensor} did not start",
+                    pad.index
+                );
             }
         }
     }
@@ -1214,18 +1358,33 @@ impl Pads {
         let mut open = false;
         let mut let_go = Vec::new();
         for (&id, pad) in &mut self.pads {
+            let mut changed = false;
             match pad.guide {
-                Guide::Held(at) if self.guide_hold.is_some_and(|hold| now.duration_since(at) >= hold) => {
+                Guide::Held(at)
+                    if self
+                        .guide_hold
+                        .is_some_and(|hold| now.duration_since(at) >= hold) =>
+                {
                     pad.guide = Guide::Opened;
                     open = true;
                 }
                 Guide::Tapped(at) if now.duration_since(at) >= GUIDE_TAP => {
                     pad.raw_buttons &= !pad.guide_bit;
                     pad.guide = Guide::Up;
-                    pad.update(settings);
-                    let_go.push(id);
+                    changed = true;
                 }
                 _ => {}
+            }
+            if pad
+                .combo_gate
+                .as_mut()
+                .is_some_and(|gate| gate.tick(&self.button_combos, webos_gate_ms(now)))
+            {
+                changed = true;
+            }
+            if changed {
+                pad.update(settings);
+                let_go.push(id);
             }
         }
         for id in let_go {
@@ -1287,10 +1446,15 @@ impl Pads {
         if !self.sends() {
             return;
         }
-        let (scrolling, precision, sensitivity) = (self.analog_scrolling, self.precision, self.mouse_sensitivity);
+        let (scrolling, precision, sensitivity) = (
+            self.analog_scrolling,
+            self.precision,
+            self.mouse_sensitivity,
+        );
         for pad in self.pads.values_mut() {
             if pad.sticks_moving() {
-                pad.mouse.tick(pad.report, scrolling, precision, sensitivity, now, queue);
+                pad.mouse
+                    .tick(pad.report, scrolling, precision, sensitivity, now, queue);
             }
         }
     }
@@ -1429,9 +1593,9 @@ impl Pads {
 
 #[cfg(test)]
 mod tests {
-    use nightjar_core::input::packets::InputWire;
     use super::*;
     use nightjar_core::control::HostCapabilities;
+    use nightjar_core::input::packets::InputWire;
 
     pub(super) fn test_pad(instance_id: i32, index: u8, buttons: u32) -> Pad {
         Pad {
@@ -1468,6 +1632,7 @@ mod tests {
             back_waiting: false,
             guide: Guide::Up,
             guide_bit: 1 << pad::GUIDE,
+            combo_gate: None,
             mouse: Mouse::default(),
             touchpad: Touchpad::default(),
             contacts: Vec::new(),
@@ -1541,9 +1706,16 @@ mod tests {
         let mut layer = ControlLayer::default();
         layer.set_button(PADDLE1, Some(Target::Own));
         let game = BTreeMap::from([("test:1".to_owned(), layer)]);
-        pads.set_layers(MappingLayers { game, ..Default::default() });
+        pads.set_layers(MappingLayers {
+            game,
+            ..Default::default()
+        });
         assert_eq!(pads.pads[&1].mapping.buttons[PADDLE1], None);
-        assert_eq!(pads.pads[&1].arrival_kind(), CTYPE_NINTENDO, "Connect as is the main one's");
+        assert_eq!(
+            pads.pads[&1].arrival_kind(),
+            CTYPE_NINTENDO,
+            "Connect as is the main one's"
+        );
         assert_eq!(pads.mappings["test:1"], main);
         pads.set_layers(MappingLayers::default());
         assert_eq!(pads.pads[&1].mapping, main);
@@ -1633,11 +1805,19 @@ mod tests {
         for at in [now, now + Motors::AGAIN] {
             assert_eq!(motors.due(at, feel, true), None);
         }
-        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)), "it still goes on");
+        assert_eq!(
+            motors.due(now, feel, false),
+            Some((9_000, 0)),
+            "it still goes on"
+        );
         assert_eq!(motors.due(now, feel, true), Some((0, 0)));
         motors.wanted = (0, 4_000);
         assert_eq!(motors.due(now, feel, true), None);
-        assert_eq!(motors.due(now, feel, false), Some((0, 4_000)), "the newest one");
+        assert_eq!(
+            motors.due(now, feel, false),
+            Some((0, 4_000)),
+            "the newest one"
+        );
         assert_eq!(motors.due(now, feel, true), Some((0, 0)));
         motors.wanted = (0, 0);
         assert_eq!(motors.due(now, feel, false), None, "it ended meanwhile");
@@ -1664,7 +1844,10 @@ mod tests {
         pads.button(&mut queue, 2, pad::B, false);
         let reports = drain_controller_reports(&mut queue);
         assert!(!reports.is_empty());
-        assert!(reports.iter().all(|&(_, _, buttons)| buttons == 0), "{reports:?}");
+        assert!(
+            reports.iter().all(|&(_, _, buttons)| buttons == 0),
+            "{reports:?}"
+        );
 
         // The next press is the game's again.
         pads.button(&mut queue, 2, pad::B, true);
@@ -1692,7 +1875,10 @@ mod tests {
             buttons.map(|b| pads.button(&mut queue, 1, b, true))
         };
         let last = [four[0], four[1], four[3], four[2]];
-        assert_eq!(Settings::default().gamepad_quit_combo, GamepadQuitCombo::Off);
+        assert_eq!(
+            Settings::default().gamepad_quit_combo,
+            GamepadQuitCombo::Off
+        );
         for back_opens in [false, true] {
             for order in [four, last] {
                 let by_default = hold(GamepadQuitCombo::Off, back_opens, order);
@@ -1801,11 +1987,20 @@ mod tests {
         };
         let start_back = [pad::START, pad::BACK];
         let shoulders = [pad::LEFTSHOULDER, pad::RIGHTSHOULDER, pad::A, pad::B];
-        let chosen = Settings { gamepad_menu_combo: GamepadMenuCombo::LbRbAB, ..Settings::default() };
-        assert_eq!(press(&Settings::default(), &start_back), (Some(Action::Menu), 1));
+        let chosen = Settings {
+            gamepad_menu_combo: GamepadMenuCombo::LbRbAB,
+            ..Settings::default()
+        };
+        assert_eq!(
+            press(&Settings::default(), &start_back),
+            (Some(Action::Menu), 1)
+        );
         assert_eq!(press(&chosen, &start_back), (None, 0));
         assert_eq!(press(&chosen, &shoulders), (Some(Action::Menu), 0));
-        let unset = Settings { gamepad_menu_combo: GamepadMenuCombo::Unset, ..Settings::default() };
+        let unset = Settings {
+            gamepad_menu_combo: GamepadMenuCombo::Unset,
+            ..Settings::default()
+        };
         assert_eq!(press(&unset, &start_back), (None, 0));
     }
 
@@ -1833,9 +2028,15 @@ mod tests {
     #[test]
     fn controller_mouse_cadence_sensitivity_subpixel_and_dt_match_desktop() {
         let mut pads = Pads::default();
-        pads.configure(&Settings { mouse_emulation_sensitivity: 150, ..Settings::default() });
+        pads.configure(&Settings {
+            mouse_emulation_sensitivity: 150,
+            ..Settings::default()
+        });
         assert_eq!(pads.mouse_sensitivity, 150);
-        pads.configure(&Settings { mouse_emulation_sensitivity: 0, ..Settings::default() });
+        pads.configure(&Settings {
+            mouse_emulation_sensitivity: 0,
+            ..Settings::default()
+        });
         assert_eq!(pads.mouse_sensitivity, 100);
 
         // 250 Hz (4 ms) ticks over 100 ms (25 ticks) preserve desktop/Android's exact total
@@ -1873,7 +2074,10 @@ mod tests {
                     sum.1 += i32::from(dy);
                 }
             }
-            assert_eq!(sum, expected_100ms, "stick={stick:?} sensitivity={sensitivity}");
+            assert_eq!(
+                sum, expected_100ms,
+                "stick={stick:?} sensitivity={sensitivity}"
+            );
         }
 
         // Gentle stick deflection accumulates sub-pixel remainders instead of stalling at 0.
@@ -2009,7 +2213,10 @@ mod tests {
         // Release resets `last_tick` and accumulators so re-entering starts cleanly.
         mouse.move_accum_x.remainder = 0.4;
         mouse.release();
-        assert_eq!(mouse.next_tick_in(now + Duration::from_secs(1)), Some(Duration::ZERO));
+        assert_eq!(
+            mouse.next_tick_in(now + Duration::from_secs(1)),
+            Some(Duration::ZERO)
+        );
         assert_eq!(mouse.move_accum_x.remainder, 0.0);
     }
 
@@ -2026,7 +2233,10 @@ mod tests {
             pads.pads.get_mut(&1).unwrap().report.ls = (32_766, 0);
             assert_eq!(pads.mouse_next_tick_in(t), Some(Duration::ZERO));
             pads.mouse_tick(&mut queue, t);
-            assert_eq!(decode_mouse_moves(&mut queue, t + Duration::from_millis(2)), [(5, 0)]);
+            assert_eq!(
+                decode_mouse_moves(&mut queue, t + Duration::from_millis(2)),
+                [(5, 0)]
+            );
             pads.axis(&mut queue, 1, pad::AXIS_LEFTX, 0);
         }
     }
@@ -2152,7 +2362,13 @@ mod tests {
         // AnalogScrolling::Right scrolls with right stick; Left scrolls with left stick;
         // Off moves the pointer with both sticks and emits no scroll.
         for (mode, ls, rs, expect_move, expect_scroll) in [
-            (AnalogScrolling::Right, (0, 0), (32_766, 32_766), false, true),
+            (
+                AnalogScrolling::Right,
+                (0, 0),
+                (32_766, 32_766),
+                false,
+                true,
+            ),
             (AnalogScrolling::Left, (32_766, 32_766), (0, 0), false, true),
             (AnalogScrolling::Off, (0, 0), (32_766, 0), true, false),
         ] {
@@ -2207,13 +2423,16 @@ mod tests {
         use nightjar_core::input::packets::magic;
         let mut packets = Vec::new();
         queue.drain(Instant::now(), false, &mut packets);
-        packets.into_iter()
+        packets
+            .into_iter()
             .filter(|p| p.data.len() == 9 && p.data[8] == mouse_button::RIGHT)
-            .map(|p| match u32::from_le_bytes(p.data[4..8].try_into().unwrap()) {
-                magic::MOUSE_BUTTON_DOWN => true,
-                magic::MOUSE_BUTTON_UP => false,
-                other => panic!("unexpected button packet {other}"),
-            })
+            .map(
+                |p| match u32::from_le_bytes(p.data[4..8].try_into().unwrap()) {
+                    magic::MOUSE_BUTTON_DOWN => true,
+                    magic::MOUSE_BUTTON_UP => false,
+                    other => panic!("unexpected button packet {other}"),
+                },
+            )
             .collect()
     }
 
@@ -2246,7 +2465,13 @@ mod tests {
         assert!(pads.toggle_mouse(&mut queue));
         let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
         for finger in 0..2 {
-            touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+            touch.touch(
+                sdl::CONTROLLERTOUCHPADDOWN,
+                (0, finger),
+                0.5,
+                0.5,
+                &mut queue,
+            );
         }
         for source in [Mouse, Remote] {
             if source.changed(&mut pads.held_mouse_buttons, mouse_button::RIGHT, true) {
@@ -2284,7 +2509,13 @@ mod tests {
                 assert!(pads.toggle_mouse(&mut queue));
                 let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
                 for finger in 0..2 {
-                    touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+                    touch.touch(
+                        sdl::CONTROLLERTOUCHPADDOWN,
+                        (0, finger),
+                        0.5,
+                        0.5,
+                        &mut queue,
+                    );
                 }
                 let remote = |pads: &mut Pads, queue: &mut InputQueue, down| {
                     if ButtonSource::Remote.changed(&mut pads.held_mouse_buttons, right, down) {
@@ -2485,7 +2716,10 @@ mod tests {
         // If a remaining pad has live buttons held, its report is sent instead of zeroing active input.
         pads.pads.insert(3, test_pad(3, 2, button::B));
         pads.send_removed(&mut queue, 0);
-        assert_eq!(drain_controller_reports(&mut queue), vec![(0, 1, button::B as u16)]);
+        assert_eq!(
+            drain_controller_reports(&mut queue),
+            vec![(0, 1, button::B as u16)]
+        );
 
         // Once the last pad is removed, Slot 0 clears with active mask 0.
         pads.pads.clear();
