@@ -219,6 +219,7 @@ struct Finger {
 const TAP_MAX_MS: u64 = 260;
 const TAP_SLOP_PT: f32 = 18.0;
 const MULTI_TAP_SLOP_PT: f32 = 28.0;
+const HOLD_DRAG_MS: u64 = 650;
 const DOUBLE_TAP_WINDOW_MS: u64 = 280;
 const DOUBLE_TAP_SLOP_PT: f32 = 36.0;
 const MIN_ZOOM: f32 = 1.0;
@@ -251,6 +252,8 @@ pub struct TouchStateMachine {
     last_single_tap_ms: Option<u64>,
     last_single_tap_pos: (f32, f32),
     tap_drag_active: bool,
+    // Finger id holding the left button via 650 ms hold-then-drag in Trackpad / LocalCursor.
+    hold_drag_finger: Option<u64>,
     direct_button_held: bool,
     /// This gesture's first finger stopped a scroll that ran on, and presses nothing.
     stops_scroll: bool,
@@ -295,6 +298,7 @@ impl TouchStateMachine {
             last_single_tap_ms: None,
             last_single_tap_pos: (0.0, 0.0),
             tap_drag_active: false,
+            hold_drag_finger: None,
             direct_button_held: false,
             stops_scroll: false,
             pinch_initial_dist_pt: None,
@@ -335,6 +339,11 @@ impl TouchStateMachine {
         (self.local_cursor_x, self.local_cursor_y)
     }
 
+    /// True while a 650 ms hold-then-drag is keeping the left button pressed.
+    pub fn hold_drag_active(&self) -> bool {
+        self.hold_drag_finger.is_some()
+    }
+
     /// Current zoom scale (`1.0..=3.0`) and normalized pan offset.
     pub fn zoom_state(&self) -> (f32, f32, f32) {
         (self.zoom_scale, self.pan_x, self.pan_y)
@@ -354,7 +363,7 @@ impl TouchStateMachine {
 
     /// Releases any held buttons and clears active fingers (e.g. on background / menu open).
     pub fn reset_contacts(&mut self, out: &mut Vec<TouchAction>) {
-        if self.tap_drag_active || self.direct_button_held {
+        if self.tap_drag_active || self.hold_drag_finger.is_some() || self.direct_button_held {
             out.push(TouchAction::MouseButton {
                 button: TouchMouseButton::Left,
                 pressed: false,
@@ -370,6 +379,7 @@ impl TouchStateMachine {
         self.peak_fingers = 0;
         self.gesture_moved = false;
         self.tap_drag_active = false;
+        self.hold_drag_finger = None;
         self.last_single_tap_ms = None;
         self.last_single_tap_pos = (0.0, 0.0);
         self.direct_button_held = false;
@@ -408,7 +418,34 @@ impl TouchStateMachine {
             });
         }
 
+        let mode = Self::effective_mode(config);
+        if self.hold_drag_finger.is_some()
+            && !matches!(mode, TouchMode::Trackpad | TouchMode::LocalCursor)
+        {
+            self.hold_drag_finger = None;
+            out.push(TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: false,
+            });
+        }
+
         if !self.fingers.is_empty() {
+            if self.hold_drag_finger.is_none()
+                && !self.stops_scroll
+                && !self.gesture_moved
+                && self.fingers.len() == 1
+                && self.peak_fingers == 1
+                && matches!(mode, TouchMode::Trackpad | TouchMode::LocalCursor)
+                && now_ms.saturating_sub(self.fingers[0].down_ms) >= HOLD_DRAG_MS
+            {
+                self.hold_drag_finger = Some(self.fingers[0].id);
+                self.vel_x = 0.0;
+                self.vel_y = 0.0;
+                out.push(TouchAction::MouseButton {
+                    button: TouchMouseButton::Left,
+                    pressed: true,
+                });
+            }
             if now_ms.saturating_sub(self.last_move_ms) > FLICK_FRESHNESS_MS {
                 self.vel_x = 0.0;
                 self.vel_y = 0.0;
@@ -425,7 +462,6 @@ impl TouchStateMachine {
             self.vel_y = 0.0;
             return;
         }
-        let mode = Self::effective_mode(config);
         if !matches!(
             mode,
             TouchMode::Trackpad | TouchMode::Touchpad | TouchMode::LocalCursor
@@ -525,6 +561,13 @@ impl TouchStateMachine {
         self.stop_scroll();
 
         // Remove stale contact with same id if OS dropped an up event.
+        if self.hold_drag_finger == Some(id) {
+            self.hold_drag_finger = None;
+            out.push(TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: false,
+            });
+        }
         self.fingers.retain(|f| f.id != id);
         self.fingers.push(Finger {
             id,
@@ -580,7 +623,7 @@ impl TouchStateMachine {
                     pressed: false,
                 });
             }
-            if self.fingers.len() == 2 && config.pinch_to_zoom {
+            if self.fingers.len() == 2 && config.pinch_to_zoom && self.hold_drag_finger.is_none() {
                 self.pinch_initial_dist_pt = Some(self.two_finger_dist_pt(viewport));
                 self.pinch_initial_scale = self.zoom_scale;
                 self.pinch_engaged = false;
@@ -634,18 +677,22 @@ impl TouchStateMachine {
         let dt_ms = now_ms.saturating_sub(self.last_move_ms).max(1);
         self.last_move_ms = now_ms;
 
-        if self.fingers.len() == 1 && self.peak_fingers == 1 {
+        if self.fingers.len() == 1
+            && (self.peak_fingers == 1 || self.hold_drag_finger == Some(self.fingers[0].id))
+        {
             match mode {
                 TouchMode::Trackpad | TouchMode::Touchpad | TouchMode::LocalCursor => {
                     let accel = pointer_acceleration(dx_pt, dy_pt, dt_ms, config.sensitivity);
                     let mx = dx_pt * accel;
                     let my = dy_pt * accel;
                     self.emit_pointer_delta(mode, mx, my, viewport, out);
-                    // Exponentially smoothed velocity for flick momentum.
-                    let ivx = mx / dt_ms as f32;
-                    let ivy = my / dt_ms as f32;
-                    self.vel_x = self.vel_x * 0.6 + ivx * 0.4;
-                    self.vel_y = self.vel_y * 0.6 + ivy * 0.4;
+                    if self.hold_drag_finger.is_none() {
+                        // Exponentially smoothed velocity for flick momentum.
+                        let ivx = mx / dt_ms as f32;
+                        let ivy = my / dt_ms as f32;
+                        self.vel_x = self.vel_x * 0.6 + ivx * 0.4;
+                        self.vel_y = self.vel_y * 0.6 + ivy * 0.4;
+                    }
                 }
                 // The finger that stopped a scroll points at nothing.
                 TouchMode::Direct if self.stops_scroll => {}
@@ -655,7 +702,10 @@ impl TouchStateMachine {
                 }
                 TouchMode::MultiTouch | TouchMode::Off => {}
             }
-        } else if self.fingers.len() == 2 && self.peak_fingers == 2 {
+        } else if self.fingers.len() == 2
+            && self.peak_fingers == 2
+            && self.hold_drag_finger.is_none()
+        {
             if config.pinch_to_zoom
                 && let Some(init_dist) = self.pinch_initial_dist_pt
                 && init_dist > 10.0
@@ -731,9 +781,23 @@ impl TouchStateMachine {
             self.stop_scroll();
         }
 
+        let hold_dragged = self
+            .hold_drag_finger
+            .is_some_and(|drag_id| drag_id == id || canceled || self.fingers.is_empty());
+        if hold_dragged {
+            self.hold_drag_finger = None;
+            self.vel_x = 0.0;
+            self.vel_y = 0.0;
+            out.push(TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: false,
+            });
+        }
+
         if self.fingers.is_empty() {
             let duration = now_ms.saturating_sub(self.gesture_start_ms);
-            let was_quick_tap = !canceled && !self.gesture_moved && duration <= TAP_MAX_MS;
+            let was_quick_tap =
+                !canceled && !hold_dragged && !self.gesture_moved && duration <= TAP_MAX_MS;
 
             let tap_dragged = std::mem::take(&mut self.tap_drag_active);
             if tap_dragged {
@@ -786,6 +850,7 @@ impl TouchStateMachine {
                     _ => {}
                 }
             } else if canceled
+                || hold_dragged
                 || now_ms.saturating_sub(self.last_move_ms) > FLICK_FRESHNESS_MS
                 || (now_ms.saturating_sub(finger.down_ms) > 400
                     && self.vel_x.abs() + self.vel_y.abs() < 0.15)
@@ -1377,5 +1442,256 @@ mod tests {
             let way = -scrolled(&out) * points_per_notch;
             assert!((0.9..=1.01).contains(&(way / page)), "{way} of {page}");
         }
+    }
+
+    #[test]
+    fn trackpad_hold_then_drag_presses_at_650ms_moves_and_releases_without_glide() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig {
+            mode: TouchMode::Trackpad,
+            ..TouchConfig::default()
+        };
+        let mut sm = TouchStateMachine::new();
+        let mut out = Vec::new();
+
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        assert!(out.is_empty());
+
+        // 1 ms before threshold: still not pressed.
+        sm.tick(749, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "too early: {out:?}");
+
+        // At exactly 650 ms (even with dt_ms == 0 and no finger move): left button down.
+        sm.tick(750, 0, &cfg, vp, &mut out);
+        assert_eq!(
+            out,
+            vec![TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: true,
+            }]
+        );
+
+        // Subsequent ticks do not press again.
+        out.clear();
+        sm.tick(766, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "must not repeat press: {out:?}");
+
+        // Moving drags relatively while held.
+        sm.finger_move(1, 0.56, 0.5, 780, &cfg, vp, &mut out);
+        sm.finger_move(1, 0.64, 0.5, 796, &cfg, vp, &mut out);
+        assert!(
+            out.iter()
+                .any(|a| matches!(a, TouchAction::RelativeMouse { dx, .. } if *dx > 0.0)),
+            "expected relative drag movement: {out:?}"
+        );
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, TouchAction::MouseButton { .. })),
+            "button must stay held during drag: {out:?}"
+        );
+
+        // Lifting right after a fast drag releases the button and emits no flick glide.
+        out.clear();
+        assert!(!sm.finger_up(1, 0.64, 0.5, 804, false, &cfg, &mut out));
+        assert_eq!(
+            out,
+            vec![TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: false,
+            }]
+        );
+        out.clear();
+        sm.tick(820, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "must not glide after a drag: {out:?}");
+    }
+
+    #[test]
+    fn local_cursor_hold_then_drag_continues_from_drawn_pointer() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig {
+            mode: TouchMode::LocalCursor,
+            ..TouchConfig::default()
+        };
+        let mut sm = TouchStateMachine::new();
+        let mut out = Vec::new();
+
+        // Move the drawn cursor away from centre first.
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.finger_move(1, 0.7, 0.3, 120, &cfg, vp, &mut out);
+        sm.finger_up(1, 0.7, 0.3, 300, false, &cfg, &mut out);
+        let (start_x, start_y) = sm.local_cursor();
+        assert!(start_x > 0.65 && start_y < 0.35, "{start_x},{start_y}");
+
+        // Rest a finger at an unrelated screen spot; hold-drag must press at the drawn pointer.
+        out.clear();
+        sm.finger_down(2, 0.15, 0.8, 500, &cfg, vp, &mut out);
+        assert!(out.is_empty());
+        sm.tick(1150, 16, &cfg, vp, &mut out);
+        assert_eq!(
+            out,
+            vec![TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: true,
+            }]
+        );
+
+        out.clear();
+        sm.finger_move(2, 0.2, 0.8, 1170, &cfg, vp, &mut out);
+        let moved = out.iter().find_map(|a| match *a {
+            TouchAction::AbsoluteMouse { nx, ny } => Some((nx, ny)),
+            _ => None,
+        });
+        let (nx, ny) = moved.expect("expected AbsoluteMouse drag");
+        assert!(
+            nx > start_x && (ny - start_y).abs() < 1e-4,
+            "drag must continue from ({start_x},{start_y}), got ({nx},{ny})"
+        );
+
+        out.clear();
+        sm.finger_up(2, 0.2, 0.8, 1180, false, &cfg, &mut out);
+        assert_eq!(
+            out,
+            vec![TouchAction::MouseButton {
+                button: TouchMouseButton::Left,
+                pressed: false,
+            }]
+        );
+        out.clear();
+        sm.tick(1196, 16, &cfg, vp, &mut out);
+        assert!(out.is_empty(), "must not glide after drag: {out:?}");
+    }
+
+    #[test]
+    fn hold_drag_skips_slop_escape_second_finger_and_other_modes() {
+        let vp = VideoViewport::default();
+        let trackpad = TouchConfig::default();
+
+        // Moving past tap slop before 650 ms (even returning to origin) cancels hold-drag.
+        let mut sm = TouchStateMachine::new();
+        let mut out = Vec::new();
+        sm.finger_down(1, 0.5, 0.5, 100, &trackpad, vp, &mut out);
+        sm.finger_move(1, 0.53, 0.5, 200, &trackpad, vp, &mut out); // 30 pt > 18 pt slop
+        sm.finger_move(1, 0.5, 0.5, 250, &trackpad, vp, &mut out);
+        out.clear();
+        sm.tick(800, 16, &trackpad, vp, &mut out);
+        assert!(out.is_empty(), "moved finger must not hold-drag: {out:?}");
+
+        // Second finger before 650 ms cancels hold-drag (matches Android maxPointerCountInGesture).
+        let mut sm = TouchStateMachine::new();
+        out.clear();
+        sm.finger_down(1, 0.5, 0.5, 100, &trackpad, vp, &mut out);
+        sm.finger_down(2, 0.6, 0.5, 200, &trackpad, vp, &mut out);
+        sm.finger_up(2, 0.6, 0.5, 300, false, &trackpad, &mut out);
+        out.clear();
+        sm.tick(800, 16, &trackpad, vp, &mut out);
+        assert!(
+            out.is_empty(),
+            "gesture with second finger must not hold-drag: {out:?}"
+        );
+
+        // Other modes do not start hold-drag.
+        for mode in [
+            TouchMode::Touchpad,
+            TouchMode::Direct,
+            TouchMode::MultiTouch,
+            TouchMode::Off,
+        ] {
+            let cfg = TouchConfig {
+                mode,
+                host_supports_multi_touch: mode == TouchMode::MultiTouch,
+                ..TouchConfig::default()
+            };
+            let mut sm = TouchStateMachine::new();
+            out.clear();
+            sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+            out.clear();
+            sm.tick(800, 16, &cfg, vp, &mut out);
+            assert!(out.is_empty(), "{mode:?} must not hold-drag: {out:?}");
+        }
+    }
+
+    #[test]
+    fn hold_drag_second_finger_cancel_reset_and_mode_change_never_stick() {
+        let vp = VideoViewport::default();
+        let cfg = TouchConfig::default();
+        let left_up = TouchAction::MouseButton {
+            button: TouchMouseButton::Left,
+            pressed: false,
+        };
+        let left_down = TouchAction::MouseButton {
+            button: TouchMouseButton::Left,
+            pressed: true,
+        };
+
+        // 1. Second finger during active drag: button stays held, no scroll/pinch; lifting
+        //    second finger lets finger 1 keep dragging; lifting finger 1 releases button.
+        let mut sm = TouchStateMachine::new();
+        let mut out = Vec::new();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.tick(750, 16, &cfg, vp, &mut out);
+        assert_eq!(out, vec![left_down]);
+        out.clear();
+        sm.finger_down(2, 0.6, 0.5, 800, &cfg, vp, &mut out);
+        sm.finger_move(1, 0.4, 0.5, 820, &cfg, vp, &mut out);
+        sm.finger_move(2, 0.7, 0.5, 820, &cfg, vp, &mut out);
+        assert!(
+            out.is_empty(),
+            "second finger during hold-drag must not release/scroll/pinch: {out:?}"
+        );
+        sm.finger_up(2, 0.7, 0.5, 850, false, &cfg, &mut out);
+        assert!(out.is_empty(), "releasing finger 2 must keep drag: {out:?}");
+        sm.finger_move(1, 0.45, 0.5, 870, &cfg, vp, &mut out);
+        assert!(
+            out.iter()
+                .any(|a| matches!(a, TouchAction::RelativeMouse { dx, .. } if *dx > 0.0)),
+            "finger 1 must resume dragging: {out:?}"
+        );
+        out.clear();
+        sm.finger_up(1, 0.45, 0.5, 900, false, &cfg, &mut out);
+        assert_eq!(out, vec![left_up]);
+
+        // 2. Lifting finger 1 while finger 2 is still down releases the button immediately.
+        let mut sm = TouchStateMachine::new();
+        out.clear();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.tick(750, 16, &cfg, vp, &mut out);
+        sm.finger_down(2, 0.6, 0.5, 800, &cfg, vp, &mut out);
+        out.clear();
+        sm.finger_up(1, 0.5, 0.5, 850, false, &cfg, &mut out);
+        assert_eq!(out, vec![left_up]);
+        out.clear();
+        sm.finger_up(2, 0.6, 0.5, 900, false, &cfg, &mut out);
+        assert!(out.is_empty(), "must not double-release: {out:?}");
+
+        // 3. Cancel releases button.
+        let mut sm = TouchStateMachine::new();
+        out.clear();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.tick(750, 16, &cfg, vp, &mut out);
+        out.clear();
+        sm.finger_up(1, 0.5, 0.5, 800, true, &cfg, &mut out);
+        assert_eq!(out, vec![left_up]);
+
+        // 4. reset_contacts releases button.
+        let mut sm = TouchStateMachine::new();
+        out.clear();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.tick(750, 16, &cfg, vp, &mut out);
+        out.clear();
+        sm.reset_contacts(&mut out);
+        assert_eq!(out, vec![left_up]);
+
+        // 5. Mode switch in tick releases button.
+        let mut sm = TouchStateMachine::new();
+        out.clear();
+        sm.finger_down(1, 0.5, 0.5, 100, &cfg, vp, &mut out);
+        sm.tick(750, 16, &cfg, vp, &mut out);
+        out.clear();
+        let off = TouchConfig {
+            mode: TouchMode::Off,
+            ..cfg
+        };
+        sm.tick(766, 16, &off, vp, &mut out);
+        assert_eq!(out, vec![left_up]);
     }
 }
