@@ -365,6 +365,7 @@ impl Launcher {
                     stars: &Stars::new(),
                     all: false,
                     over: None,
+                    beside: [None; 2],
                     view: false,
                     gap,
                 },

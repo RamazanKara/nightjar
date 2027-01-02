@@ -270,3 +270,65 @@ fn plugin_a_tvs_your_games_has_a_plain_heading() {
     focus(&mut f, "heading:row:library");
     assert_eq!(go(&mut f, Key::ArrowRight, 1, |_| true), ["home-view"]);
 }
+
+/// A pointer or a finger comes into all games without leaving a card, and the one that was left may be gone: Up goes to the
+/// first card of Your games, which has scrolled off the window.
+#[test]
+fn plugin_up_from_the_grid_finds_your_games_without_a_card_to_go_back_to() {
+    for (form, size) in PAGES {
+        for left in [None, Some("recent:1:999999")] {
+            let mut f = on_first_card(form, size);
+            let card = at(&f);
+            go(&mut f, Key::ArrowDown, 1, in_grid);
+            let first = at(&f);
+            go(&mut f, Key::ArrowDown, 2, |_| false);
+            rest(&mut f);
+            assert!(f.l.page_scrolled > 0., "{form}");
+            f.l.walk.forget(left);
+            go(&mut f, Key::ArrowUp, 4, |key| key == first);
+            assert_eq!(at(&f), first, "{form}");
+            f.l.walk.forget(left);
+            let up = go(&mut f, Key::ArrowUp, 2, in_row);
+            assert_eq!(up.last(), Some(&card), "{form} {left:?}: {up:?}");
+        }
+    }
+}
+
+/// With the games in groups Down goes on from the last line of one to the first of the next, and Up comes back.
+#[test]
+fn plugin_keys_walk_through_every_group_of_the_grid() {
+    for (form, size) in PAGES {
+        let mut f = on_first_card(form, size);
+        let card = at(&f);
+        let mut view = f.l.home_view();
+        view.layout = HomeLayout::Grid;
+        view.group = HomeGroup::Installation;
+        let library = Arc::make_mut(f.hosts.list[0].native.library.as_mut().unwrap());
+        for (n, game) in library.games.iter_mut().enumerate() {
+            game.installed = Some(n % 3 != 0);
+        }
+        f.l.change_view(view, &mut Vec::new());
+        rest(&mut f);
+        focus(&mut f, &card);
+        let group = |key: &str| key.split(":game:").next().unwrap().to_owned();
+        // In the first column no line is too short for the way back.
+        go(&mut f, Key::ArrowDown, 1, |_| true);
+        go(&mut f, Key::ArrowLeft, 12, |_| false);
+        let mut covers = vec![at(&f)];
+        let down = go(&mut f, Key::ArrowDown, 40, |_| false);
+        for key in down.into_iter().take_while(|key| key.contains(":game:")) {
+            if covers.last() != Some(&key) {
+                covers.push(key);
+            }
+        }
+        let mut groups: Vec<_> = covers.iter().map(|key| group(key)).collect();
+        groups.dedup();
+        assert_eq!(groups.len(), 2, "{form}: {covers:?}");
+        focus(&mut f, covers.last().unwrap());
+        let up = go(&mut f, Key::ArrowUp, 40, in_row);
+        let back: Vec<_> = up.iter().filter(|key| key.contains(":game:")).collect();
+        let came: Vec<_> = covers.iter().rev().skip(1).collect();
+        assert_eq!(back, came, "{form}: {up:?}");
+        assert_eq!(up.last(), Some(&card), "{form}");
+    }
+}

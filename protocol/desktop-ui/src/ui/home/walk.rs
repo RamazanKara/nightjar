@@ -70,6 +70,8 @@ pub(in crate::ui) struct Walk {
     pub(super) stars: usize,
     /// The game the player left for the grid of all games under its row, by its focus key.
     pub(super) left: Option<String>,
+    /// The column of all games the player was in last, for the way from a heading to the line over it.
+    pub(super) column: usize,
     /// What the focus was sent to in the last frame, by its key: it has the focus, but was not drawn with it yet. It must be in
     /// the next frame too, however far off, and the next arrow counts from there.
     pub(in crate::ui) sent: Option<String>,
@@ -85,6 +87,11 @@ pub(in crate::ui) struct Walk {
 const ONE_SWIPE: f64 = 0.25;
 
 impl Walk {
+    #[cfg(test)]
+    pub(in crate::ui) fn forget(&mut self, left: Option<&str>) {
+        self.left = left.map(str::to_owned);
+    }
+
     /// Whether Up is pressed in this frame as part of the swipe or the hold before it.
     pub(in crate::ui) fn up_goes_on(&mut self, ctx: &egui::Context) -> bool {
         let (up, now) = ctx.input(|i| (i.key_pressed(Key::ArrowUp), i.time));
@@ -112,9 +119,11 @@ pub(super) struct Line<'a> {
     pub heading: &'a str,
     /// The first row of the page.
     pub leads: bool,
-    /// A grid of all games under a row, whose game Up from the first line goes back to, by its focus key.
-    pub under_row: bool,
+    /// A grid of a look's all games.
+    pub grid: bool,
+    /// The games over its first line and under its last one where Up and Down go, by their focus keys.
     pub back: Option<&'a str>,
+    pub next: Option<&'a str>,
     pub count: usize,
     pub columns: usize,
 }
@@ -200,7 +209,7 @@ impl Launcher {
     }
 
     /// The arrow pressed while something on the page has the focus.
-    fn arrow(&self, ui: &Ui) -> Option<Key> {
+    pub(super) fn arrow(&self, ui: &Ui) -> Option<Key> {
         let keys = [
             Key::ArrowUp,
             Key::ArrowLeft,
@@ -278,9 +287,10 @@ impl Launcher {
             }
             Key::ArrowRight if shelf => Some(key(at + 1)),
             // A phone's destinations may cover the next line.
-            Key::ArrowDown if line.under_row && at / line.columns + 1 < rows => {
+            Key::ArrowDown if line.grid && at / line.columns + 1 < rows => {
                 Some(key((at + line.columns).min(line.count - 1)))
             }
+            Key::ArrowDown if line.next.is_some() => line.next.map(str::to_owned),
             Key::ArrowUp if at < line.columns && (staged || line.back.is_some()) => {
                 if staged {
                     self.walk.came = Some(key(at));
@@ -317,8 +327,8 @@ impl Launcher {
         self.walk(ui, arrow, next);
     }
 
-    /// From a heading and the View button at its end, which stand in one row: over the first is Play, and over the one of all
-    /// games the game they came `back` from.
+    /// From a heading and the View button at its end, which stand in one row: over the first is Play, and over the ones of
+    /// all games the game Up goes `back` to.
     pub(super) fn walk_heading(
         &mut self,
         ui: &Ui,
@@ -380,8 +390,9 @@ fn panorama_down_from_the_last_row_is_left_for_the_bar() {
         let line = Line {
             heading: "",
             leads: true,
-            under_row: false,
+            grid: false,
             back: None,
+            next: None,
             columns: 4,
             count: 4,
         };

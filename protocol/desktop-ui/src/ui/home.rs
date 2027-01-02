@@ -144,6 +144,8 @@ struct Stands<'a> {
     all: bool,
     /// The games over a grid of all games.
     over: Option<&'a [CoverItem<'a>]>,
+    /// The groups of that grid before and after this one.
+    beside: [Option<&'a CachedHomeRow>; 2],
     /// It has the page's View button.
     view: bool,
     gap: f32,
@@ -156,6 +158,13 @@ struct CachedHomeRow {
     key: String,
     /// Indices into `library.shown()`.
     game_indices: Vec<usize>,
+}
+
+impl CachedHomeRow {
+    /// The focus key of its game `n`.
+    fn cover(&self, entries: &[console::Entry], n: usize) -> String {
+        format!("{}:game:{}", self.key, entries[self.game_indices[n]].key)
+    }
 }
 
 struct HomeRowsCache {
@@ -589,11 +598,14 @@ impl Launcher {
                 Row::Favourites => ("favourites", tr("Favourites"), &starred),
                 Row::Stores | Row::All | Row::Library => {
                     let grid = self.home_layout() == HomeLayout::Grid;
-                    for row in rows {
+                    let all = *kind == Row::All;
+                    for (n, row) in rows.iter().enumerate() {
+                        let groups = if grid && all { &rows[..] } else { &[] };
                         let stands = Stands {
                             stars: &stars,
-                            all: *kind == Row::All,
-                            over: over.take().filter(|_| grid && *kind == Row::All),
+                            all,
+                            over: over.take().filter(|_| grid && all),
+                            beside: [groups.get(n.wrapping_sub(1)), groups.get(n + 1)],
                             view: !view_placed,
                             gap,
                         };
@@ -724,8 +736,9 @@ impl Launcher {
         let line = walk::Line {
             heading: name,
             leads,
-            under_row: false,
+            grid: false,
             back: None,
+            next: None,
             count: items.len(),
             columns: if list {
                 list_grid(ui, true).columns
@@ -914,29 +927,54 @@ impl Launcher {
         }
         let before = self.focused_key.clone();
         let leads = self.leads();
-        let back = stands.over.and_then(|over| self.walk.left_in(over));
-        self.walk_heading(ui, &row.key, heading.view, leads, back.as_deref());
-        self.shelf_heading(ui, heading, gap);
-        let head = ui.cursor().top() - shelves::HEAD_H;
         let list = self.home_layout() == HomeLayout::List;
         let grid = if list {
             list_grid(ui, self.plugins.look.is_some())
         } else {
             CoverGrid::on(ui, self.grid_cover(ui.ctx()))
         };
-        let line = walk::Line {
-            heading: &row.key,
-            leads,
-            under_row: stands.over.is_some(),
-            back: back.as_deref(),
-            count,
-            columns: grid.columns,
-        };
         let position = |key: &str| {
             let game = key.strip_prefix(row.key.as_str())?.strip_prefix(":game:")?;
             games().position(|entry| entry.key == game)
         };
-        let key = |n: usize| format!("{}:game:{}", row.key, entries[row.game_indices[n]].key);
+        let walks = self.arrow(ui).is_some();
+        let at = self.walk.at(&self.focused_key).filter(|_| walks);
+        if let Some(at) = at.and_then(position) {
+            self.walk.column = at % grid.columns;
+        }
+        let column = self.walk.column;
+        // The same column in the last line of the group over this one, and in the first line of the next.
+        let [above, below] = stands.beside.map(|group| group.filter(|_| walks));
+        let above = above.and_then(|group| {
+            let last = group.game_indices.len().checked_sub(1)?;
+            let line = last / grid.columns * grid.columns;
+            Some(group.cover(entries, (line + column).min(last)))
+        });
+        let below = below.and_then(|group| {
+            let last = group.game_indices.len().checked_sub(1)?;
+            Some(group.cover(entries, column.min(last)))
+        });
+        // The game they left for the grid may be gone from the row, and a pointer or a finger comes here without one.
+        let back = match stands.over {
+            Some(over) => self
+                .walk
+                .left_in(over)
+                .or_else(|| over.first().map(|item| item.key.clone())),
+            None => above,
+        };
+        self.walk_heading(ui, &row.key, heading.view, leads, back.as_deref());
+        self.shelf_heading(ui, heading, gap);
+        let head = ui.cursor().top() - shelves::HEAD_H;
+        let line = walk::Line {
+            heading: &row.key,
+            leads,
+            grid: stands.all && !list,
+            back: back.as_deref(),
+            next: below.as_deref(),
+            count,
+            columns: grid.columns,
+        };
+        let key = |n: usize| row.cover(entries, n);
         self.walk_games(ui, &line, 1, position, key);
         if let Some(over) = stands.over {
             self.walk_into_grid(ui, over, grid, count, key);
