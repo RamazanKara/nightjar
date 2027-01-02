@@ -521,10 +521,10 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "probe":
         run_probe()
         return
-    if len(sys.argv) >= 3 and sys.argv[1].startswith("plugin://"):
-        base_url = sys.argv[1]
-        handle = int(sys.argv[2])
-        query = sys.argv[3] if len(sys.argv) >= 4 else ""
+    if len(sys.argv) >= 2 and sys.argv[0].startswith("plugin://"):
+        base_url = sys.argv[0]
+        handle = int(sys.argv[1])
+        query = sys.argv[2] if len(sys.argv) >= 3 else ""
         route(base_url, handle, query)
         return
     addon = xbmcaddon.Addon()

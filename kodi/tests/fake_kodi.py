@@ -347,9 +347,14 @@ def test_full_player_flow(unpack_dir):
     assert events[1] == {"event": "pong"}
     assert events[2] == {"event": "shutdown", "ok": True}
 
-    # Step 6: Simulate Kodi returning after a crash/SIGKILL -> lands right back on HOST-1's games!
+    # Step 6: Simulate Kodi returning after a crash/SIGKILL via real pluginsource sys.argv!
     calls["items"].clear()
-    mod.route("plugin://script.nightjar/", 5, "")
+    old_argv = sys.argv
+    sys.argv = ["plugin://script.nightjar/", "5", "", "resume:false"]
+    try:
+        mod.main()
+    finally:
+        sys.argv = old_argv
     assert any(it["label"] == "Amber Harbor" for it in calls["items"]), (
         "expected Kodi to resume straight into HOST-1's game list after restart"
     )
