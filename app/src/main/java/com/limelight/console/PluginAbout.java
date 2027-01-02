@@ -111,11 +111,12 @@ final class PluginAbout {
     }
 
     void fill(LinearLayout body, List<GameAbout.Fact> facts, GameAbout about) {
-        if ("chips".equals(kind)) {
+        String style = ShowcaseGameFront.active(context, false) ? "line" : kind;
+        if ("chips".equals(style)) {
             WrapRow line = new WrapRow(context);
             for (GameAbout.Fact fact : facts) PluginChip.add(line, fact.name + " · " + fact.value, metrics);
             body.addView(line);
-        } else if ("table".equals(kind) || "line".equals(kind)) {
+        } else if ("table".equals(style) || "line".equals(style)) {
             List<LinearLayout> rows = new ArrayList<>();
             for (GameAbout.Fact fact : facts) rows.add((LinearLayout) about.cell(fact));
             body.addView(new PluginFacts(context, rows, metrics));

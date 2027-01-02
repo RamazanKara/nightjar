@@ -34,6 +34,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     interface Listener {
         void onGame(HomeModel.GameCard card);
 
+        /** Called when a game card is pressed; Showcase Home uses this for first-press Play. */
+        default void onGamePressed(View cardView, String shelf, HomeModel.GameCard card, boolean listLine) {
+            onGame(card);
+        }
+
         /** A long press (or the D-pad centre held), X or Menu on a game card (on a phone's Home, Menu stars it instead). */
         void onGameMenu(HomeModel.GameCard card);
 
@@ -169,6 +174,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     private int rowHeight;
     private Function<View, View> aboveFirst;
     private final boolean artPage;
+    private final boolean showcase;
+    private boolean slim;
     /** Where that row has its places, once the page knows its room, and how many covers are on the page at once. */
     private PluginPlace.Strip strip;
     private int fits = Integer.MAX_VALUE;
@@ -185,6 +192,7 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         this.listener = listener;
         com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(context);
         artPage = look != null && look.artPage;
+        showcase = look != null && look.showcase;
         metrics = PageMetrics.of(context);
         env.focus = (shelf, item, card) -> {
             remembered.put(shelf, item.key);
@@ -270,6 +278,11 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         for (ShelfHolder holder : attached) holder.itemView.setMinimumHeight(holder.stage == null ? pixels : 0);
     }
 
+    /** Restores Showcase's inline Play overlay whenever a visible cover is rebound. */
+    void setCoverBindListener(java.util.function.BiConsumer<com.limelight.ui.CoverCard, HomeModel.GameCard> listener) {
+        env.onBindCover = listener;
+    }
+
     /** The stage turns to the game the player rests at. */
     void turn(HomeModel.GameCard game) {
         if (hero == null || !withStage || hero.shown(heroKey).key.equals(game.key)) return;
@@ -312,6 +325,12 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
     void setTelevision(boolean television) {
         this.television = television;
         setCardScale(cardScale);
+    }
+
+    void setSlim(boolean slim) {
+        if (this.slim == slim) return;
+        this.slim = slim;
+        notifyDataSetChanged();
     }
 
     /** A cover's width against the usual one of this form ({@link HomeView#coverScale}); its height follows. */
@@ -698,6 +717,33 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         return card == null ? null : card.itemView;
     }
 
+    /** Brings the tapped card in "Your games" toward the horizontal middle of its shelf. */
+    void centerYoursCard(View card) {
+        if (card == null) return;
+        for (ShelfHolder holder : attached) {
+            if ("shelf:continue".equals(holder.key) && holder.cards != null && holder.cards.findContainingItemView(card) != null) {
+                int dx = (card.getLeft() + card.getRight()) / 2 - holder.cards.getWidth() / 2;
+                if (dx != 0) holder.cards.smoothScrollBy(dx, 0);
+                return;
+            }
+        }
+    }
+
+    /** Returns the laid-out card view in "Your games" matching {@code key}, or null. */
+    View yoursCardFor(String key) {
+        if (key == null) return null;
+        for (ShelfHolder holder : attached) {
+            if ("shelf:continue".equals(holder.key) && holder.cards != null && holder.adapter != null) {
+                int at = holder.adapter.positionOfKey(key);
+                if (at >= 0) {
+                    RecyclerView.ViewHolder vh = holder.cards.findViewHolderForAdapterPosition(at);
+                    if (vh != null) return vh.itemView;
+                }
+            }
+        }
+        return null;
+    }
+
     /** Brings the card in range of the layout when it is not laid out; ask again after the next layout. */
     void reveal(RecyclerView list, Cursor at) {
         if (at == null) return;
@@ -858,7 +904,14 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         holder.title.setText(shelf.title);
         holder.cards.setContentDescription(shelf.title);
         holder.adapter.setItems(shelf.key, shelf.items);
-        if (holder.strip == null) holder.bindHead(shelf, position == 0 || shelves.get(position - 1).type == STAGE);
+        if (holder.strip == null) {
+            boolean first = position == 0 || shelves.get(position - 1).type == STAGE;
+            boolean plain = showcase && (television || slim) && "shelf:continue".equals(shelf.key)
+                    && position + 1 < shelves.size();
+            boolean prevPlain = position > 0 && showcase && (television || slim)
+                    && "shelf:continue".equals(shelves.get(position - 1).key);
+            holder.bindHead(shelf, !plain && (first || prevPlain), plain);
+        }
         if (!moved) return;
         int[] at = scrolled.get(shelf.key);
         if (at != null && at[0] < shelf.items.size()) holder.layout.scrollToPositionWithOffset(at[0], at[1]);
@@ -972,7 +1025,8 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             cards.setRecycledViewPool(pool);
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
-            if (turns) cards.addOnScrollListener(new Swiped());
+            // In Showcase, swiping through Your games on touch does not change the game on top; only a tap does.
+            if (turns && !showcase) cards.addOnScrollListener(new Swiped());
             strip = oneRow ? HomeStrip.in((ViewGroup) row) : null;
             if (strip == null) return;
             strip.fill(metrics);
@@ -1030,7 +1084,19 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
         }
 
         /** The heading: its count, the chevron when it opens all of its games, and at the first one how Home is laid out. */
-        void bindHead(Shelf shelf, boolean first) {
+        void bindHead(Shelf shelf, boolean showView, boolean plain) {
+            if (plain) {
+                count.setVisibility(View.GONE);
+                more.setVisibility(View.GONE);
+                head.setFocusable(false);
+                head.setClickable(false);
+                head.setOnClickListener(null);
+                head.setContentDescription(null);
+                view.setId(R.id.shelf_view);
+                view.setVisibility(View.GONE);
+                view.setOnClickListener(null);
+                return;
+            }
             count.setText(shelf.count > 0 ? String.format(java.util.Locale.getDefault(), "%d", shelf.count) : null);
             count.setVisibility(shelf.count > 0 ? View.VISIBLE : View.GONE);
             boolean opens = shelf.filter != null;
@@ -1040,9 +1106,9 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
             head.setClickable(opens);
             head.setContentDescription(!opens ? null : env.context.getResources().getQuantityString(R.plurals.console_all_tile_description,
                     shelf.count, shelf.title, shelf.count));
-            view.setId(first ? R.id.console_view : R.id.shelf_view);
-            view.setVisibility(first ? View.VISIBLE : View.GONE);
-            view.setOnClickListener(first ? listener::onView : null);
+            view.setId(showView ? R.id.console_view : R.id.shelf_view);
+            view.setVisibility(showView ? View.VISIBLE : View.GONE);
+            view.setOnClickListener(showView ? listener::onView : null);
         }
     }
 }

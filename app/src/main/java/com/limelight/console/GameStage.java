@@ -257,6 +257,11 @@ public final class GameStage extends ViewGroup {
         requestLayout();
     }
 
+    /** Window's top system inset (status bar height in pixels). */
+    int windowTop() {
+        return windowTop;
+    }
+
     /** The page's height between its bars, in pixels, and whether the stage has it to itself. */
     private int roomHeight, paneFoot, overLine;
 

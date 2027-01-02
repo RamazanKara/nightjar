@@ -76,8 +76,14 @@ final class HomeHero {
 
     /** The game with this key as this read of the PCs has it, or null. */
     static HomeModel.GameCard find(HomeModel model, String key) {
+        if (key == null) return null;
         for (List<HomeModel.GameCard> games : List.of(model.continuePlaying, model.favourites, model.library)) {
             for (HomeModel.GameCard game : games) {
+                if (game.key.equals(key)) return game;
+            }
+        }
+        for (HomeModel.Row row : model.rows) {
+            for (HomeModel.GameCard game : row.all) {
                 if (game.key.equals(key)) return game;
             }
         }

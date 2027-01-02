@@ -138,4 +138,33 @@ mod tests {
         assert_eq!(ask("games")["cells"]["columns"], whole["cells"]["columns"]);
         assert!(answer(r#"{"op":"place","page":{},"spacing":1.0,"room":{"part":"lid"}}"#).is_err());
     }
+    #[test]
+    fn showcase_place_handles_sideways_phone_slim_and_low_strip() {
+        let look =
+            answer(r#"{"op":"resolve","choice":{"id":"showcase"}}"#).unwrap()["look"].clone();
+        let ask = |height: f32, touch: bool| {
+            answer(
+                &json!({"op":"place","page":look["parts"]["home"],"spacing":look["spacing"],
+                    "room":{"width":804.0,"height":height,"beside":true,"touch":touch}})
+                .to_string(),
+            )
+            .unwrap()["place"]
+                .clone()
+        };
+        let slim = ask(343.0, true);
+        assert_eq!(slim["slim"], true);
+        assert_eq!(slim["order"], "center");
+        assert_eq!(slim["play"], 76.0);
+        assert_eq!(slim["cells"]["columns"], 3);
+
+        let strip = ask(343.0, false);
+        assert_eq!(strip["slim"], false);
+        assert_eq!(strip["order"], "strip");
+        assert_eq!(strip["play"], 52.0);
+        assert_eq!(strip["most"], 68.0);
+
+        let tall = ask(650.0, true);
+        assert_eq!(tall["slim"], false);
+        assert_eq!(tall["order"], "center");
+    }
 }

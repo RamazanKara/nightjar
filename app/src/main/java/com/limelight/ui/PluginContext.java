@@ -28,6 +28,8 @@ public final class PluginContext extends ContextThemeWrapper {
     public final boolean day, still, quick;
     /** The artwork is the look's page: its bar has no fields, and Play has the colour of the words. */
     public final boolean artPage;
+    /** Home's stage stands in the middle of its artwork with rows under it, as Showcase's. */
+    public final boolean showcase;
 
     @RequiresApi(30)
     PluginContext(Context base, JSONObject look) throws Exception {
@@ -38,6 +40,7 @@ public final class PluginContext extends ContextThemeWrapper {
         game = parts.getJSONObject("game");
         background = parts.getJSONObject("background");
         artPage = "foot".equals(home.optString("stage"));
+        showcase = "center".equals(home.optString("stage"));
         spacing = (float) look.getDouble("spacing");
         grow = (float) parts.getJSONObject("focus").getDouble("grow");
         line = parts.getJSONObject("shape").getInt("line");

@@ -31,7 +31,7 @@ public final class GamePage extends ViewGroup {
     private View back, rows, about;
     /** A look's facts, which stand over the stream's rows in the second column; null in Nightjar's own look. */
     private View more;
-    private int left, right, barFoot;
+    private int left, right, barFoot, roomHeight;
     private final boolean aboutFirst;
 
     public GamePage(Context context, AttributeSet attrs) {
@@ -78,6 +78,7 @@ public final class GamePage extends ViewGroup {
         this.left = left;
         this.right = right;
         this.barFoot = barFoot;
+        this.roomHeight = room;
         if (stage != null) {
             stage.place(left, windowTop, right, barFoot, paneFoot > 0 ? 0 : metrics.phone() ? 32 : metrics.large ? 16 : 8);
             stage.setRoom(room, paneFoot);
@@ -142,7 +143,11 @@ public final class GamePage extends ViewGroup {
             about.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), free);
             high = beside ? Math.max(high + facts, about.getMeasuredHeight()) : high + metrics.px(32) + facts + about.getMeasuredHeight();
         }
-        setMeasuredDimension(width, foot + high);
+        boolean fronts = stage != null && ShowcaseGameFront.active(getContext(), false);
+        int secondGap = fronts ? barFoot + metrics.px(8) : 0;
+        int secondHigh = secondGap + high;
+        if (fronts && roomHeight > 0) secondHigh = Math.max(secondHigh, barFoot + roomHeight);
+        setMeasuredDimension(width, foot + secondHigh);
     }
 
     @Override
@@ -156,6 +161,9 @@ public final class GamePage extends ViewGroup {
             if (back.getVisibility() != GONE) put(back, start - metrics.px(BACK_REACH), barFoot, width);
         }
         if (rows == null) return;
+        if (stage != null && ShowcaseGameFront.active(getContext(), false)) {
+            foot += barFoot + metrics.px(8);
+        }
         boolean stacked = about.getVisibility() != GONE && !beside(content);
         if (about.getVisibility() != GONE) {
             put(about, stacked || aboutFirst ? start : start + rows.getMeasuredWidth() + gap(), foot, width);

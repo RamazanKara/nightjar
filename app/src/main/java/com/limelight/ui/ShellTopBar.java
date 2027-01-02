@@ -22,6 +22,8 @@ public final class ShellTopBar extends ViewGroup {
     private final boolean look;
     /** On artwork nothing in the bar has a field, and the mark stands for the name. */
     private final boolean bare;
+    /** On a sideways phone in Showcase, the bar shows icon-only destinations at the start so the center stays clear. */
+    private boolean slim;
     /** What Home's split screen button took: a look's other pages leave the name out where Home has no room for both, so the
      *  destinations stand in one place on every page. */
     private static int splitTook;
@@ -129,6 +131,24 @@ public final class ShellTopBar extends ViewGroup {
         requestLayout();
     }
 
+    /** Switches the bar to icon-only destinations and no app name on a sideways phone in Showcase. */
+    public void setSlim(boolean slim) {
+        if (this.slim == slim) return;
+        this.slim = slim;
+        ViewGroup items = findViewById(R.id.shell_bar_items);
+        if (items != null) {
+            for (int i = 0; i < items.getChildCount(); i++) {
+                View child = items.getChildAt(i);
+                if (child instanceof ShellItem) ((ShellItem) child).setIconOnly(slim);
+            }
+        }
+        requestLayout();
+    }
+
+    public boolean isSlim() {
+        return slim;
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
@@ -138,7 +158,7 @@ public final class ShellTopBar extends ViewGroup {
         int end = (find > 0 ? find + endGap : 0) + (two > 0 ? two + endGap : 0) + (pc > 0 ? endGap : 0);
         if (two > 0) splitTook = two + endGap;
         int elsewhere = look && two == 0 ? splitTook : 0;
-        boolean showName = !bare && marks + word + places + end + pc + elsewhere <= room;
+        boolean showName = !bare && !slim && marks + word + places + end + pc + elsewhere <= room;
         boolean showMark = showName || marks + places + end + Math.min(pc, metrics.px(PICKER_LEAST)) + elsewhere <= room;
         if (foldTo > 0) {
             int before = foldFrom - Math.max(getPaddingLeft(), getPaddingRight()) - side - endGap;

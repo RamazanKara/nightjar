@@ -224,6 +224,18 @@ public class ConsoleHomeActivity extends LibraryActivity {
                     if (clear != null) clear.run();
                 }
             };
+    /** Showcase first-press Play overlay and Back-to-card state; null outside Showcase. */
+    private ShowcaseCoverPlay coverPlay;
+    private final androidx.activity.OnBackPressedCallback coverPlayBack =
+            new androidx.activity.OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    if (coverPlay == null || !coverPlay.onBackPressed()) {
+                        setEnabled(false);
+                        getOnBackPressedDispatcher().onBackPressed();
+                    }
+                }
+            };
 
     @Override
     void onPairingChanged() {
@@ -264,6 +276,50 @@ public class ConsoleHomeActivity extends LibraryActivity {
         installTrialBack();
         ShellBar.installBackToTop(this, list);
         getOnBackPressedDispatcher().addCallback(this, unmarkBack);
+        getOnBackPressedDispatcher().addCallback(this, coverPlayBack);
+        if (PluginLibrary.isShowcase(list.getContext())) {
+            coverPlay = new ShowcaseCoverPlay(new ShowcaseCoverPlay.Host() {
+                @Override public Activity activity() { return ConsoleHomeActivity.this; }
+                @Override public ComputerDetails host(String uuid) { return feed == null ? null : feed.host(uuid); }
+                @Override public boolean resumes(HomeModel.GameCard card) {
+                    ComputerDetails pc = feed == null ? null : feed.host(card.hostUuid);
+                    return pc != null && HomeHero.modelOf(card, pc, shownSnapshot).resumes();
+                }
+                @Override public String playingOn(HomeModel.GameCard card) {
+                    return feed == null ? null : HomeHero.playingOn(card, feed.host(card.hostUuid), shownSnapshot);
+                }
+                @Override public void turnStage(HomeModel.GameCard card) {
+                    if (ambience != null && isTelevision()) {
+                        ambience.refresh(new ShelfAdapter.Item(card.key, card, null));
+                    } else if (adapter != null) {
+                        adapter.turn(card);
+                    } else if (shelves != null) {
+                        shelves.turn(card);
+                    }
+                }
+                @Override public void centerYoursCard(View card) {
+                    if (adapter != null) adapter.centerYoursCard(card);
+                    else if (shelves != null) shelves.centerYoursCard(card);
+                }
+                @Override public View stagePlay() {
+                    GameStage s = findViewById(R.id.home_stage);
+                    return s != null && s.isShown() ? s.play() : null;
+                }
+                @Override public View stageView() { return findViewById(R.id.home_stage); }
+                @Override public View yoursCardFor(String key) {
+                    if (adapter != null) return adapter.yoursFocusTarget(key);
+                    return shelves == null ? null : shelves.yoursCardFor(key);
+                }
+                @Override public void play(HomeModel.GameCard card) { playHero(card); }
+                @Override public void wake(HomeModel.GameCard card) { GameOpener.wakeAndPlay(opener, card); }
+                @Override public void openGame(HomeModel.GameCard card) { gameActions.openGame(card); }
+                @Override public void openMenu(HomeModel.GameCard card) { askFavourite(card); }
+                @Override public void onBackStateChanged(boolean active) { coverPlayBack.setEnabled(active); }
+            });
+            list.getViewTreeObserver().addOnGlobalFocusChangeListener((before, now) -> {
+                if (coverPlay != null) coverPlay.onFocusChanged(now);
+            });
+        }
 
         loading = findViewById(R.id.console_loading);
         empty = findViewById(R.id.console_empty);
@@ -301,8 +357,10 @@ public class ConsoleHomeActivity extends LibraryActivity {
                 PluginViews.read(this, isTelevision()));
         if (view.layout == HomeView.Layout.ROWS) {
             focus.setUpShelves(listener);
+            if (coverPlay != null && shelves != null) shelves.setCoverBindListener(coverPlay::rebindIfArmed);
         } else {
             focus.setUpGrid(listener);
+            if (coverPlay != null && adapter != null) adapter.setCoverBindListener(coverPlay::rebindIfArmed);
         }
         destinations = new HomeDestinations(this, this::activeHost, this::destinationChanged, new HomeDestinations.Actions() {
             @Override public ComputerDetails hostUnlessOtherChosen(String uuid) {
@@ -500,8 +558,9 @@ public class ConsoleHomeActivity extends LibraryActivity {
             item = shelves.itemAt(shelves.focusedCard(list));
             if (item == null) item = shelves.heroItem();
         } else if (adapter != null) {
+            item = adapter.focusedShelfItem();
             View focused = list.getFocusedChild();
-            if (focused != null) item = adapter.itemAt(list.getChildAdapterPosition(focused));
+            if (item == null && focused != null) item = adapter.itemAt(list.getChildAdapterPosition(focused));
             if (item == null && !list.canScrollVertically(-1)) item = adapter.heroItem();
         }
         return checkCard(candidate, model, item, loading.getVisibility() == View.VISIBLE);
@@ -524,6 +583,11 @@ public class ConsoleHomeActivity extends LibraryActivity {
     private ConsoleHomeAdapter.Listener cardListener() {
         return new ConsoleHomeAdapter.Listener() {
             @Override public void onGame(HomeModel.GameCard card) { gameActions.openGame(card); }
+            @Override public void onGamePressed(View cardView, String shelf, HomeModel.GameCard card, boolean listLine) {
+                boolean searching = search != null && search.isOpen();
+                if (!searching && coverPlay != null && coverPlay.onCardPress(cardView, shelf, card, listLine)) return;
+                gameActions.openGame(card);
+            }
             @Override public void onGameMenu(HomeModel.GameCard card) { askFavourite(card); }
             @Override public void onGameToggleFavourite(HomeModel.GameCard card) { gameActions.setFavourite(card, !card.favourite); }
             @Override public void onHost(HomeModel.HostCard card) { openHost(card); }
@@ -570,6 +634,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
 
     private void setUpSearch(ConsoleHomeAdapter.Listener listener) {
         searchEnv = new ShelfAdapter.Env(list.getContext(), covers, feed::host, listener);
+        searchEnv.gridCovers = true;
         search = focus.setUpSearch(this, searchEnv, () -> model, destinations);
     }
 
@@ -596,6 +661,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             atStart = false;
             onInput(InputSource.of(event), 0);
+            if (coverPlay != null) coverPlay.onTouchDown(event);
         }
         return super.dispatchTouchEvent(event);
     }
@@ -765,6 +831,7 @@ public class ConsoleHomeActivity extends LibraryActivity {
     @Override
     protected void onPause() {
         shown = false;
+        if (coverPlay != null) coverPlay.disarm();
         CoverGlide.end(this);
         tipCard.pause();
         gameActions.pauseAndPlay.cancel();

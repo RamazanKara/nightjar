@@ -129,6 +129,13 @@ public class GlassButton extends MaterialButton {
         invalidate();
     }
 
+    /** Switches the button between its standard control corner radius and a full circle/pill. */
+    public void setRound(boolean round) {
+        shape.setCornerRadius(round ? 999f * getResources().getDisplayMetrics().density
+                : getResources().getDimension(R.dimen.nj_radius_control));
+        invalidate();
+    }
+
     /** Play on a page that is artwork: as light as the name over it. */
     public void setLight() {
         light = true;
@@ -200,6 +207,9 @@ public class GlassButton extends MaterialButton {
     @Override
     public void draw(Canvas canvas) {
         super.draw(canvas);
-        if (isFocused() || chosen) focusRing.drawRing(canvas, 0, 0, getWidth(), getHeight(), shape.getCornerRadius());
+        if (isFocused() || chosen) {
+            float radius = Math.min(shape.getCornerRadius(), Math.min(getWidth(), getHeight()) / 2f);
+            focusRing.drawRing(canvas, 0, 0, getWidth(), getHeight(), radius);
+        }
     }
 }

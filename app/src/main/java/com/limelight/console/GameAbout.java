@@ -67,7 +67,8 @@ final class GameAbout {
         facts = view.findViewById(R.id.detail_facts);
         com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(context);
         plugin = look == null ? null : new PluginAbout(look, (LinearLayout) view);
-        lines = metrics.form == GlassForm.TELEVISION ? TV_LINES : LINES;
+        boolean fronts = ShowcaseGameFront.active(context, false);
+        lines = metrics.form == GlassForm.TELEVISION && !fronts ? TV_LINES : LINES;
         synopsis.setOnClickListener(v -> {
             open = !open;
             fold();
@@ -117,6 +118,10 @@ final class GameAbout {
         fold();
         List<Fact> known = details == null ? new ArrayList<>() : factsOf(context, details);
         if (local != null) {
+            if (ShowcaseGameFront.active(context, false)) {
+                String storeName = Stores.name(local.storeSource, local.storeName);
+                if (!TextUtils.isEmpty(storeName)) known.add(0, new Fact(context.getString(R.string.home_view_group_store), storeName));
+            }
             add(known, context, R.string.home_view_group_collection, TextUtils.join(", ", local.collections));
             if (local.lastPlayed != null && local.lastPlayed > 0 && local.lastPlayed <= Long.MAX_VALUE / 1000L) {
                 add(known, context, R.string.home_view_sort_last_played,
