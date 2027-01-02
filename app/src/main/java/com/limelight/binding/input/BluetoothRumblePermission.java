@@ -99,7 +99,8 @@ public final class BluetoothRumblePermission {
         }
         for (int id : ids) {
             InputDevice device = InputDevice.getDevice(id);
-            if (device != null && !device.isVirtual()
+            // By what it is first: asking Android for a device's motors takes a call to the system, on every screen.
+            if (PadRumbleRoute.isBluetoothFallbackCandidate(context, device)
                     && PadRumbleRoute.of(context, device) == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
                 return true;
             }
