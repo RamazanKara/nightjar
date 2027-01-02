@@ -163,6 +163,14 @@ pub(in crate::ui) fn live_running(host: &Host, state: &PlayState) -> bool {
                 || host.native.session.as_ref().is_some_and(|s| s.game_running)))
 }
 
+impl Follow {
+    /// Shows `game` at once.
+    pub(super) fn show(&mut self, game: Hero) {
+        self.next = None;
+        self.shown = Some(game);
+    }
+}
+
 impl Launcher {
     /// Whether the stage turns to the game the player is at. A TV's does, and one whose artwork is the ground of the whole
     /// page; elsewhere it stays with the game to continue.
@@ -170,11 +178,16 @@ impl Launcher {
         self.tv || self.stage_is_ground()
     }
 
+    /// Whether Home is a game in the middle of its artwork with rows under it, as Showcase's.
+    pub(super) fn stage_is_center(&self) -> bool {
+        self.plugins
+            .look
+            .as_ref()
+            .is_some_and(|look| look.parts.home.stage == nightjar_policy::plugin::Stage::Center)
+    }
+
     pub(super) fn stage_is_ground(&self) -> bool {
-        self.plugins.look.as_ref().is_some_and(|look| {
-            look.parts.home.stage == nightjar_policy::plugin::Stage::Center
-                || look.parts.art_is_page()
-        })
+        self.stage_is_center() || self.art_is_page()
     }
 
     /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
@@ -595,6 +608,7 @@ impl Launcher {
             );
         }
         let face = main.stage_face(placed, play_rect);
+        self.pressed.stage_seen = ui.clip_rect().contains_rect(play_rect);
         let play = button_in(ui, play_rect, id, face, main.enabled);
         let takes = *first && main.enabled;
         if takes {

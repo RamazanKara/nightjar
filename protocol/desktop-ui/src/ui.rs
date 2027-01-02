@@ -116,7 +116,7 @@ pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pic
 use widgets::*;
 pub use widgets::{Combo, Tone, field_name};
 pub(crate) use widgets::{
-    DIALOG_MARGIN, Face, Size, ToTop, button_in, clicked_for, column, focus_ring,
+    DIALOG_MARGIN, Face, Size, ToTop, button_in, clicked_for, column, face_in, focus_ring,
     focus_ring_around, glass_behind, group_row, lift_shapes, name_for_readers, page_scroll_from,
     pin_key, pin_slots, primary_button, quiet_button, round_button, row, section, switch_shapes,
     toggle,
@@ -313,6 +313,8 @@ pub struct Launcher {
     follow: home::Follow,
     /// Where the arrow keys go between Home's stage and its games.
     walk: home::Walk,
+    /// What a press on a game of Home left.
+    pressed: home::cover_play::Pressed,
     /// Current, eligible Work page only. The local preference lives on the PC record.
     work_host: Option<u64>,
     /// Only a check requested here should keep the Work action busy during a native read.
@@ -615,6 +617,7 @@ impl Launcher {
             hero: None,
             follow: Default::default(),
             walk: Default::default(),
+            pressed: Default::default(),
             work_host: None,
             work_check: None,
             work_offer: None,

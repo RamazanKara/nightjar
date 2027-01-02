@@ -7,6 +7,7 @@ use super::stage::{Picture, Sharp};
 use super::*;
 use egui::TextureHandle;
 
+pub(super) mod cover_play;
 mod hero;
 mod shelves;
 mod strip;
@@ -273,6 +274,7 @@ impl Launcher {
     ) {
         let to_top = self.chrome_to_top();
         let mut first = true;
+        self.back_to_cover();
         self.docked_stage(ui, view, sources, &data, &mut first, commands);
         self.page_scrolled = stage_scroll(ui, "home", to_top, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -289,6 +291,7 @@ impl Launcher {
             }
             self.home_shelves(ui, view, sources, &data, &mut first, commands);
             self.followed(ui.ctx());
+            self.cover_play(ui, view, sources, commands);
         });
     }
 
@@ -814,7 +817,14 @@ impl Launcher {
             // A finger moves a shelf, not the focus: the game it brings to the start of the row is the one it is at.
             let swiped = id.with("whole");
             let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(swiped, whole), whole));
-            if last != whole && self.stage_follows() && safe_area::is_touch_device(ui.ctx()) {
+            if ui.input(|i| i.pointer.is_decidedly_dragging()) {
+                self.pressed.tapped = false;
+            }
+            if last != whole
+                && !self.pressed.tapped
+                && self.stage_follows()
+                && safe_area::is_touch_device(ui.ctx())
+            {
                 self.follow.swiped = (whole < items.len()).then(|| items.key(whole).to_owned());
                 ui.ctx().request_repaint();
             }
@@ -1077,7 +1087,16 @@ impl Launcher {
         } else {
             cover_dots(ui, &response, image)
         };
-        if response.clicked() {
+        let plays = !list && self.press_plays();
+        if plays {
+            let shown = ui
+                .data(|d| d.get_temp::<Rect>(response.id.with("shown")))
+                .unwrap_or(image);
+            self.drew_cover(ui.ctx(), &item.key, shown);
+            if response.clicked() {
+                self.press_game(ui, item, shown);
+            }
+        } else if response.clicked() {
             if !list {
                 stage::selected(ui.ctx(), item.host, item.app, image);
             }
@@ -1092,7 +1111,8 @@ impl Launcher {
         if let Some(star) = star {
             commands.push(Command::ToggleFavourite(star.clone()));
         }
-        if let Some(anchor) = menu_request(ui, &response, dots.as_ref()) {
+        let does = if plays { en("Play") } else { en("Open") };
+        if let Some(anchor) = menu_request_going(ui, &response, dots.as_ref(), does) {
             let game = GameTarget::Library {
                 app: item.app,
                 favourite: item.star.is_some(),
