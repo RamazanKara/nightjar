@@ -1194,7 +1194,6 @@ const DEFAULT_ROWS: &[(&str, &str)] = &[
     ("Audio", "audio_output_device"),
     ("Audio", "audio_passthrough"),
     ("Audio", "microphone"),
-    ("Audio", "mute_audio"),
     ("Audio", "mute_on_focus_loss"),
     ("Audio", "play_audio_on_host"),
     ("Audio", "sound_buffer"),

@@ -425,7 +425,8 @@ fn change(f: &mut Frames, row: &DrawnRow) -> bool {
             };
             for (_, role, on, at) in all.into_iter().filter(near) {
                 match role {
-                    Role::RadioButton if on == Some(false) => click(f, at.center()),
+                    // Choices side by side in one control are buttons, of which one is pressed.
+                    Role::RadioButton | Role::Button if on == Some(false) => click(f, at.center()),
                     Role::Slider => {
                         click(f, at.left_center() + vec2(at.width() * 0.2, 0.0));
                         if !changed(f) {
