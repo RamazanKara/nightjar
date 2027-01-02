@@ -8,6 +8,291 @@ When `release.yml` publishes a tag `vX.Y.Z`, `scripts/extract_release_notes.py` 
 - Structure each `## New in X.Y.Z` section into three tiers: a 1–2 sentence upgrade summary, `## What's new` / `## Fixes` (with contributor credits `Thanks to **Name** (@login, #N).` above the fold), and `<details><summary>Under the hood</summary>`.
 - Use full GitHub URLs (`https://github.com/RamazanKara/Rubylight/issues/N`) whenever referencing an issue or PR in the Rubylight host repository.
 
+## New in 8.3.2-beta.3
+
+**Showcase gets a grid and a calm start, Android sets itself up faster, and Apple devices are easier to control.**
+
+- **Showcase, tidied up.** All games stand in a grid of covers, a press brings Play right onto the cover, and the picture stays calm while a game starts. Thanks to freender. This is in the apps for computers and Apple devices.
+- **A new Android device is ready sooner.** Bring your PCs and settings over from another device on the first screen. One card asks for what a Bluetooth controller needs, and plugging in a DualSense or Switch Pro offers its full features.
+- **Choose where the sound plays:** on this device, on the PC, or both.
+- **Better with the Siri Remote.** On Apple TV the pointer stays steady when you click, moves finely when you move slowly, and the keyboard opens reliably. Thanks to cliwen21.
+- **iPhone and iPad.** Hold a finger still to drag, and leave a stream from the Dynamic Island or the Lock Screen. On iPad you can hold a shortcut button while you draw, and the Pencil's first press lands where you put it.
+- **On a Mac,** the Command key can act as Ctrl or the Windows key, you can pick the microphone's input, and Real VRR stays even. Thanks to Jason.
+- **Touch on Linux and the Steam Deck.** Drag to scroll in Game Mode, and tap to click in games that don't take touch.
+
+**[Download for Android](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-8.3.2-beta.3.apk)** · [Windows](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-desktop-8.3.2-beta.3-windows-x86_64-setup.exe) ([ARM](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-desktop-8.3.2-beta.3-windows-arm64-setup.exe)) · [Debian and Ubuntu](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-desktop-8.3.2-beta.3-linux-x86_64.deb) · [Fedora and openSUSE](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-desktop-8.3.2-beta.3-linux-x86_64.rpm) · [AppImage](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/nightjar-desktop-8.3.2-beta.3-x86_64.AppImage) · [LG TV](https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.3/com.butterpollo.nightjar_8.3.2-beta.3_arm.ipk)
+
+**Already on Nightjar?** Turn on **Settings → App → Beta releases**, and it offers you the newest beta.
+
+### Thank you!
+
+- **Direct Bluetooth vibration on Android 14 TVs and TV boxes.** Thanks to **JanMrt-d** (@JanMrt-d, [nightjar#551](https://github.com/RamazanKara/nightjar/issues/551)).
+- **Bluetooth controller vibration on devices where Android offers none.** Thanks to **Skakrolik** (@Skakrolik, [#596](https://github.com/RamazanKara/Rubylight/pull/596)).
+- **Direct touch mouse fallback on Linux and Windows.** Thanks to **Felitendo** (@Felitendo, [nightjar#553](https://github.com/RamazanKara/nightjar/issues/553)).
+- **Hold then drag on iPhone and iPad.** Thanks to **Felitendo** (@Felitendo, [nightjar#555](https://github.com/RamazanKara/nightjar/issues/555)).
+- **Picture and sound arrive again when the PC or Mac is connected to the same network more than once.** Thanks to **yangzz05** (@yangzz05, [Rubylight#495](https://github.com/RamazanKara/Rubylight/issues/495)).
+
+### New since 8.3.2-beta.2
+
+- **New device setup.** While no PC is paired, the first screen offers **Bring my PCs and settings** to restore from another device.
+- **Bluetooth controllers.** One card asks for **Nearby devices** outside a game or at stream start, and offers **Open settings** if a TV shows no prompt.
+- **Wired DualSense and Switch Pro.** Plugging one in by cable asks once to turn on its USB driver for adaptive triggers, fine vibration, speaker or Switch Pro motion and buttons.
+- **Direct Bluetooth vibration on Android 14 TVs and TV boxes.** On TVs and TV boxes running Android 14, Android’s own controller vibration path can crash the system and restart the box. With the APK from GitHub and permission for nearby devices, Nightjar now sends vibration straight to supported Bluetooth controllers (DualShock 4, DualSense, Xbox Wireless, 8BitDo Ultimate 3 and 8BitDo Ultimate 2.4G) instead of calling Android’s vibrator. Without permission it asks once and keeps the paced Android path; if the direct path fails, it goes back to the paced Android path so vibration is not lost.
+- On Apple TV, when streaming from a Mac with the Siri Remote as the mouse, clicking a text field that already has the focus opens the keyboard again without clicking beside it first. Thanks to **cliwen21** (@cliwen21, [#603](https://github.com/RamazanKara/Rubylight/pull/603)).
+- On Apple TV, clicking with the Siri Remote as a mouse now keeps the pointer steady instead of drifting as your thumb presses down and lets go, a held drag no longer pops up the keyboard, and the keyboard retries if tvOS leaves it closed. Thanks to **cliwen21** (@cliwen21, [#604](https://github.com/RamazanKara/Rubylight/pull/604)).
+- On Apple TV in **TV remote mode**, flicking after your thumb rested on the clickpad now sends a swipe reliably, and releasing a button held just over half a second no longer counts as a tap. Thanks to **cliwen21** (@cliwen21, [#606](https://github.com/RamazanKara/Rubylight/pull/606), [#609](https://github.com/RamazanKara/Rubylight/pull/609)).
+- On Apple TV, clicking a single-line text field with the Siri Remote as a mouse now moves the cursor to the end and shows the existing text in the keyboard when **Send text context for suggestions** is turned on. Thanks to **cliwen21** (@cliwen21, [#607](https://github.com/RamazanKara/Rubylight/pull/607)).
+- On Apple TV, moving slowly on the Siri Remote’s clickpad as a mouse now scales down pointer speed for finer aiming and skips the initial landing jump, while quick swipes keep full speed. Thanks to **cliwen21** (@cliwen21, [#605](https://github.com/RamazanKara/Rubylight/pull/605)).
+- On Apple TV, an empty password keyboard now shows a short note that **Delete** clears any password already on the PC and confirms once it has been cleared. Thanks to **cliwen21** (@cliwen21, [#608](https://github.com/RamazanKara/Rubylight/pull/608)).
+- **Bluetooth controller vibration on devices where Android offers none.** On Android 12 and newer TVs, tablets and phones whose system exposes no vibrator for a Bluetooth controller, Nightjar’s APK from GitHub can now vibrate DualShock 4, DualSense, Xbox Wireless (including trigger motors), 8BitDo Ultimate 3 (including trigger motors) and 8BitDo Ultimate 2.4G (D mode) controllers directly over Bluetooth. Controllers that already vibrate through Android keep Android’s path unchanged. Allow nearby devices when Nightjar asks, or in **Controller test**.
+- **Touch scrolling in SteamOS Game Mode.** Finger drags now scroll Nightjar's pages, lists and drop-down menus on a Steam Deck in Game Mode without jumping or clicking rows at the end of a swipe.
+- **Direct touch mouse fallback on Linux and Windows.** When a streamed PC does not accept native touch (such as a Linux game in headless Gamescope or a PC with native pen and touch off), touching the screen now works like Direct mouse: tap to click where you touch, drag with the left button held, two-finger scroll and two-finger tap to right-click.
+- Add PC takes an address copied from the browser.
+- **Add PC takes an address copied from the browser**, such as `https://192.168.1.20:47990`, and removes what it doesn't need.
+- On Linux, when Nightjar came as a .deb or .rpm, the update notice shows the command that installs the new version, with a **Copy** button.
+- On a Mac, the note about a Steam Controller explains what to do when Input Monitoring is ticked but macOS still blocks it after an update.
+- On computers and Apple devices, the first start says after 8 seconds instead of 10 that no PC was found, and offers what to do next.
+- **Hold then drag on iPhone and iPad.** In Trackpad and Local cursor modes on iPhone and iPad, resting one finger still for about two-thirds of a second now holds the left mouse button (with a light tap feel on iPhone) so you can drag windows, select text and move files, and lifting releases it cleanly.
+- On iPhone and iPad with iOS 17 or later, you can now leave a running stream from the expanded Dynamic Island or the Lock Screen without opening Nightjar. Thanks to **Felitendo** (@Felitendo, [Rubylight#612](https://github.com/RamazanKara/Rubylight/discussions/612)).
+- On iPad, holding a button in the shortcut pop-up now keeps the key down and the pop-up open while drawing with Apple Pencil (closing on the next stroke outside after release without losing its first point), each button can override whether the pop-up stays open after pressing, and double-tap or squeeze without hover opens the pop-up where the Pencil last touched for up to a minute. Thanks to **IDFWT** (@IDFWT, [nightjar#536](https://github.com/RamazanKara/nightjar/issues/536)).
+- On iPhone, a stream started while the phone is held upright now asks the PC for a picture that fits the screen lying down.
+- On a Mac, choose **Command key** under **Mouse & keyboard** to send **Windows key** (requires **Send system keys**; otherwise Command stays with the Mac) or **Ctrl** so copy, paste and undo work as on a Mac. Both sides release when focus or capture leaves, and local Mac shortcuts stay untouched outside capture.
+- On a Mac, choose **Microphone input** under **Audio** to pick an input channel on multi-input microphones (including unnamed inputs by number and channel position). **Automatic** excludes inputs labelled as loopback so game audio is never mixed in by itself, and switching to a device with fewer inputs falls back cleanly.
+- On a Mac, a stream in **Own Space** now keeps Real VRR while you work on another display. Thanks to **Jason** (@jtsorlinis, [#611](https://github.com/RamazanKara/Rubylight/pull/611)).
+- On a Mac with Real VRR, a still desktop no longer flickers on a display whose lowest refresh rate is 48 Hz. Thanks to **Jason** (@jtsorlinis, [#610](https://github.com/RamazanKara/Rubylight/pull/610)).
+- On a Mac with Real VRR, a picture that comes early no longer has to wait behind a repeat of the one before it. Thanks to **Jason** (@jtsorlinis, [#610](https://github.com/RamazanKara/Rubylight/pull/610)).
+- On a Mac, Real VRR no longer gives way to V-Sync on a display that follows the stream, and comes back by itself once the display follows again, for example after Mission Control. Thanks to **Jason** (@jtsorlinis, [#610](https://github.com/RamazanKara/Rubylight/pull/610)).
+- On an Apple silicon Mac with a variable refresh display, **Settings → Display & image → Steadier frames on a variable refresh display** (off by default) keeps one processor core lightly awake while a stream plays so each picture reaches the screen on time. It needs the charger, uses a little more power, shows one busy core in Activity Monitor, and rests on battery, when the Mac gets hot, and when the stream stops presenting. Thanks to **Jason** (@jtsorlinis, [#610](https://github.com/RamazanKara/Rubylight/pull/610)).
+- **Picture and sound arrive again when the PC or Mac is connected to the same network more than once.** Even when a host answers from another of its network addresses, Nightjar now accepts verified video and sound from that address instead of staying on a black screen.
+- On iPads without Apple Pencil hover, the first press after moving between a canvas and an app's buttons lands where you put the Pencil. Drawing apps such as Aseprite could take it for the spot before, press the wrong button or draw a stray line.
+- On Showcase, pressing a game brings Play instead of opening its page: on top for the games in the first row, on the cover for the others. The next press starts the game. On a touch screen, a tap in the first row also slides the game to the middle.
+- Play leaves the cover again when you press somewhere else or move the mouse away. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- On Showcase a game’s page opens with its art, its name, Play and one line of facts.
+- The facts are play time, last played, time to beat, critic rating and the year.
+- About and Options are one screen lower. Down goes there, and so does a press on the arrow at the foot. Up or Back returns to Play. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- Showcase has All games as a grid of covers under your games, in place of a second sideways row. All games and a PC's page show the same covers. A layout you chose in View stays. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- On an iPhone held sideways, Showcase looks as on a TV: the game's name and Play in the middle, and your games whole under them.
+- In a low window the game's name, Favourite, Options and a smaller Play stand in one line over your games. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- In Showcase the game, its name and Play stay where they are when you start a game. A ring turns around Play until the picture is there, and Back cancels; so does OK on Cancel once the start has gone on for a second. A start that failed has Try again in Play's place. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- On a touch screen, swiping through your games on Showcase no longer changes the game on top. Tap a game to bring it there. Thanks to **freender** (@freender, [#615](https://github.com/RamazanKara/Rubylight/pull/615)).
+- **Sleep both** in a PC's Power menu asks once, puts the PC to sleep first, and only puts this computer to sleep after the PC accepts.
+- `nightjar json wake <PC> --wait <seconds>` waits for the PC to answer as ready and reports `timeout` if the time limit runs out. Without `--wait`, output and exit codes stay the same.
+- **Where the sound plays.** Choose **This device**, **Both**, or **The PC** in **Settings → Audio** and under **Next stream** in **Control Center → Audio**, while temporary **Mute audio** and **Stream volume** stay together in the Control Center. Your saved choices stay.
+- **Where the sound plays.** Choose **This device**, **Both**, or **The PC** in **Settings → Audio** and under **Next stream** in **Control Center → Audio**, while temporary **Mute audio** and **Stream volume** stay together in the Control Center. Your saved choices stay.
+
+<details><summary>Already in the betas since 8.3.1</summary>
+
+- If an 8BitDo Pro 3 receiver leaves Xbox mode too quickly, Nightjar asks for USB access sooner the next time. Dock the controller, lift it out again and choose Allow for analog triggers.
+- **Time to save your game.** If the PC owner set an end time for this device, Nightjar warns you five minutes before it and tells you when access ends.
+- **The AI assistant's bar fits a narrow window.** While an assistant uses the PC, the bar over the stream now leaves the same room on both sides, and its text no longer runs to the edge.
+- **AI assistant** in Settings now brings connection and access requests together. Every session needs your approval, even if you previously turned that prompt off. Access lasts up to an hour. When you take over, the assistant must ask again.
+- 4K HDR streams at 60 fps should be smoother on first- and second-generation Apple TV 4K.
+- On Apple TV, the keyboard also opens for the next text field, for example the password after the user name, and the remote no longer stops working there. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, the keyboard says above it when a password or an email address is asked for. A password field no longer opens with a row of dots, and Nightjar's own password fields hide what you type. **Delete** in a password field that shows nothing clears the password it has on the PC. Thanks to **cliwen21** (@cliwen21, [#561](https://github.com/RamazanKara/Rubylight/pull/561)).
+- On Apple TV, in **TV remote mode**, press **Play/Pause** on the Siri Remote three times quickly to use it as the mouse, for a window that the arrow keys do not reach. Three more presses switch back. As the mouse, a click into a text field on the PC opens the keyboard, and **Done** opens it for the next field. Thanks to **cliwen21** (@cliwen21, [#564](https://github.com/RamazanKara/Rubylight/pull/564)).
+- **TV remote mode** on Apple TV: a finger sliding on the clickpad sends F17 and F18 instead of F15 and F16, as a Mac takes F15 for its screen’s brightness. Thanks to **cliwen21** (@cliwen21, [#562](https://github.com/RamazanKara/Rubylight/pull/562)).
+- On Apple TV, the keyboard names the setting when you type a number, such as **Bitrate**, and no longer only its unit. Thanks to **cliwen21** (@cliwen21, [#563](https://github.com/RamazanKara/Rubylight/pull/563)).
+- Second desktop keeps browser visitors on the list while they are offline. You can remove a viewer or choose Continue here while the browser is away.
+- **Longer browser visits to the second desktop.** Choose whether an invited browser may stay for 1 hour, 4 hours, 8 hours, 1 day or 7 days. The code itself must still be used within an hour. More than 1 hour needs this version of Rubylight on the PC too.
+- In a co-op stream, which takes only controllers, Nightjar leaves mouse and keyboard to your device: the pointer stays free, and Alt+Tab works as usual.
+- When you play co-op on the host PC, Nightjar uses your own controller and leaves the virtual controllers to the games.
+- **Darken unused second screen.** On Android devices with two built-in screens, you can turn the other screen black while streaming on one (an OLED stays dark). Turn it on in **Settings → Streaming → More**. Tap the black screen to bring it back; it also clears at once when that screen is removed, you leave Nightjar, or the stream ends.
+- **Controller battery in the Control Center.** It stands beside the time and the device's own battery. Thanks to **JustAnotherPU** (@JustAnotherPU, [#569](https://github.com/RamazanKara/Rubylight/pull/569)).
+- **Hold the Home button again to close the Control Center**, just as you opened it. Thanks to **JustAnotherPU** (@JustAnotherPU, [#570](https://github.com/RamazanKara/Rubylight/pull/570)).
+- The start screen shows the game's picture again after a stream, instead of staying black. Thanks to **JustAnotherPU** (@JustAnotherPU, [#568](https://github.com/RamazanKara/Rubylight/pull/568)).
+- **Drop files onto the stream.** Drag files from your computer onto a game or the desktop you stream and let go: Nightjar sends them to the PC and tells you which folder they are in. Turn on **File transfer** on the PC and allow **Upload files** for this device first.
+- An empty file sent to the PC no longer counts as failed.
+- Nightjar reconnects faster after a lost connection.
+- Nightjar’s new interface sounds are calmer and lower.
+- On iPhone and iPad, pin shortcut buttons beside a stream or open them with a gesture. Hold a key while drawing, switch layouts without reconnecting, and keep layouts with a game or profile.
+- On iPad, choose what a double-tap or squeeze on a supported Apple Pencil does. Let only the Pencil draw while your fingers work the buttons.
+- **LG TVs (Nightjar Root):** TV game mode now restores your low-latency SDR and HDR picture modes when a stream ends, whether you leave or the PC closes the game, and clears any leftover mode on the next stream in that range. Thanks to **KamilPostrozny** (@KamilPostrozny, [#472](https://github.com/RamazanKara/Rubylight/pull/472)).
+- **LG TVs:** an Xbox Elite Series 2 over Bluetooth no longer counts each press twice on webOS 26, and games no longer switch between keyboard and controller prompts. Thanks to **Magnus H.** (@MagnusHeinesen, [#588](https://github.com/RamazanKara/Rubylight/pull/588)).
+- On LG TVs, a picture that lost several packets on the way is repaired with the faster method that every other device uses.
+- On a Mac, a borderless stream that slipped below the menu bar moves back into place when you return. You can leave full screen with the shortcut even with the Control Center open.
+- **Panorama**, a new look with full-screen artwork, Play at the lower left and one row of tall covers that switches between All games and Favourites. Thanks to **ludipraxa** (@ludipraxa, [nightjar#520](https://github.com/RamazanKara/nightjar/issues/520)).
+- Pebble is no longer included in Nightjar; players who used it return to Nightjar’s own look and can pick another under **Settings → Plugins**.
+- On supported iPads, Apple Pencil hover now tracks above the screen with accurate tilt and leaves cleanly when you lift the Pencil away, move over the shortcut panel or open Control Center.
+- On iPadOS 17.5 and later with an Apple Pencil Pro, barrel roll turns compatible brushes on your Windows or Linux PC as you twist the Pencil.
+- **Choose who is Player 1.** With two or more controllers, open **More → Controller** in the Control Center, or the Controller settings before a stream, and press the one that should be Player 1. It rumbles briefly, and the two change places. The order lasts until you close Nightjar.
+- On TV, Showcase keeps the top bar hidden as you move between games. Press Up from Play to see the icons and the name of the selected button. Thanks to **freender** (@freender, [#585](https://github.com/RamazanKara/Rubylight/pull/585)).
+- Showcase uses wide artwork on game cards when available. Other games keep their covers. Thanks to **freender** (@freender, [#584](https://github.com/RamazanKara/Rubylight/pull/584)).
+- Showcase puts your three most recent games first, followed by your favourites and the rest of your recent games. Each game appears once in the row. A star marks favourites. Thanks to **freender** (@freender, [#587](https://github.com/RamazanKara/Rubylight/pull/587)).
+- Showcase opens on Play with Favourite and Options close by, brighter artwork and larger cards. On TV, press Down to reach your games without scrolling the page. Thanks to **freender** (@freender, [#586](https://github.com/RamazanKara/Rubylight/pull/586)).
+- With two or more stream profiles, choose one beside Play in Panorama. Nightjar remembers it for that game on that PC and device. Choose Automatic to follow your display and network rules again.
+- Showcase has Quit game beside Play on a game's page while the game runs. It asks first. Thanks to **freender** (@freender, [#583](https://github.com/RamazanKara/Rubylight/pull/583)).
+- Nightjar can use the Steam game you picked while it waits for the PC to identify it. If the controller layout can’t switch, Nightjar tells you and records what happened in the support file.
+- While a game starts, Nightjar shows the size of a Steam update when known, whether it’s queued or paused, and how much was downloaded before a pause.
+- **Vibration is gentler on TV boxes with Android 14.** Frequent rumble can crash Android itself on some of them and end the stream. To make that rarer, Nightjar now sends fewer, larger changes on every TV with Android 14, as it already did on TCL TVs. Thanks to **JanMrt-d** (@JanMrt-d, [nightjar#551](https://github.com/RamazanKara/nightjar/issues/551)).
+- In Full desktop on Android, tap to click, hold and lift to right-click, drag to move a window and slide two fingers to scroll. If your PC allows only approved apps on the second desktop, Nightjar tells you where to change access.
+- On Android 11 and newer, Nightjar asks for a faster screen refresh when the PC sets the limit for Full desktop above 60 fps. Android can keep the current rate. The support log reports how many pictures reached the decoder and screen surface, averaged over a minute.
+- **Work is now called Second desktop.** Only the name changed.
+- On Android, expand an app or the full desktop to fill the screen. Back returns to the Second desktop page.
+- Fixed a switch from apps to the full desktop that could fail even after the PC agreed.
+- Nightjar on Android remembers your second desktop profile and frame rate for each paired PC. Performance shows the limits the PC reports separately from the settings saved on this device.
+
+</details>
+
+<details><summary>Every change, one by one</summary>
+
+- The script for the newest beta explains itself
+- The USB launch test waits for a late answer before it goes on
+- The latest release's page leads to the newest beta
+- Settle media UDP peers on first packet without timer or second port (#495)
+- Pin macOS wildcard replies and recover authenticated media after 2 s (#495)
+- The button's choice reads Always stay open
+- Restore Android 14 TV rumble warning and gate controller cards
+- iPad shortcut pop-up: hold-and-draw, per-button keep open, and last Pencil touch origin
+- Notes name who built Showcase's new grid and stay true to when Android asks; the curtain's width hold ends with the stream
+- The cut's text check knows the Samsung app's texts; three old sound texts are gone
+- Add missing beta.3 translations across desktop, Android, and console
+- The layout test counts a controller's motors like the other tests do
+- A pen's press moves the PC's pen there first
+- The idle Showcase may only wake for its one check after the first minute
+- Look for a controller that needs the permission before reading the preferences
+- Repair what the full run found after the last merges
+- Cycle privacy curtain through host-supported modes
+- Advertise supported privacy curtain modes
+- Showcase: on a touch screen, swiping a row leaves the stage alone, only a tap turns it
+- Make offline-PC and idle-repaint checks deterministic
+- Fix Samsung Tizen 6.0/7.0 emulator faults and align test stand-ins
+- Give first-run transfer card surface background so quiet grey button aligns with heading
+- Ignore synthetic simulator UITouch majorRadius in shortcut panel palm check
+- Remove redundant @​Optional on @​Internal CargoAndroidBuild.customTargetDir
+- Fix sleep/wake stream hold, -38 swapchain pacing, shutdown detach, GLES bar flip, and Back
+- Fix JNI global Surface ref, sleep/wake & probe teardown, bar height, and action profiles
+- Android XR & Horizon manifest, shared Big screen menu, and Gradle build dedup
+- Expose Pressed::from to ui and fix edge-test types
+- Revert "Showcase: a swiped row leaves the stage alone, only a tap turns it" (isolate as standalone commit)
+- Cover Showcase edge libraries, stale snapshots, long locales and idle repaints
+- Add Android setup transfer, Bluetooth controller permission card, and wired USB controller prompts
+- Cache kept-start snapshot for curtain and release wide art on dismiss
+- Skip per-frame grid back-key clone and centered galley re-layout
+- Guard plugin look state, stale stage snapshots and empty game options
+- Add Leave button to iOS Dynamic Island and Lock Screen Live Activity
+- Nightjar's update on a Mac tries again when the disk service is busy
+- Fix Android unit test regressions from Where the sound plays and UI sound race
+- The Steam layout switch says whose layout it uses
+- Click the mac_vrr_awake_core switch via AccessKit
+- Repair launch curtain on locked PCs, Mac hosts, initial tick and webOS
+- Hint Own Space on the Variable refresh rate row and preview Mac VRR rows
+- Make the Real VRR awake core an opt-in setting
+- Showcase on a phone held sideways: the line over the name stays under the bar, and Up always reaches it
+- Showcase: a game's first screen leaves out no button and no facts on its way down
+- Showcase: a start keeps its wide picture until the curtain lifts, and its words and keys fit everywhere
+- Repair patch and zip/rusqlite advisories, cover all 7 lockfiles, and ignore remaining notices
+- Mac host builds again with the new game libraries; lists of private files, Apple inputs and Mac rows follow
+- Add 650 ms hold-then-drag in Trackpad and Local cursor modes (nightjar#555)
+- Client/openxr: wire Big Screen, real OpenXR actions, single-thread session, and sleep/wake (Step B)
+- Real VRR on a Mac: a frame on its way cancels the repeat it would meet
+- Rest the Mac awake core when unseen and join it on stream end
+- Explain macOS stale Input Monitoring tick in Steam Controller notice
+- Show copyable install command in Linux deb/rpm update banner
+- Avoid macOS dead_code warning on recapture_position test wrapper
+- Accept pasted console URLs in Add PC via shared policy rule
+- Desktop/Apple first run: settle empty discovery after 8 s to match Android
+- Client/openxr: repair probe JNI refs, READY wait, redaction, and manifest (Step A)
+- Fall back to Direct touch mouse on Linux and Windows streams without native touch
+- Polish German, Turkish and Spanish password Delete hint (#608)
+- Skip suppressed click roll in Aim speed window (#605)
+- Bound cursor-Right burst, drop on focus/stream end, never keep multiline text (#607)
+- Expire and reset post-rest flick suppression, trim duplicate log traces (#606)
+- Skip click take-back if Select is already held (#604)
+- Showcase: Play on a cover goes with the pointer, has room for Options and is read aloud
+- Own Space is the default window mode on a Mac, and keeps Real VRR without the focus
+- Showcase: Up from all games always finds Your games, and the arrows walk through every group
+- Undo an unrelated formatting change
+- Apple releases wait for the Mac and iPhone checks of a colour or logo change too
+- Real VRR on a Mac: even pictures, no flicker on a still desktop, no wrong V-Sync
+- Use 12-hex USB serial matching feature 0x09 MAC (#601)
+- A Mac host tells where its pointer is
+- Orient iPhone and full-screen iPad native stream sizes to match stream_orientation
+- Test the profile button in Showcase's slim line
+- Nightjar on Apple TV: a slow finger on the remote aims, and a landing one doesn't jump
+- Nightjar on Apple TV: a long press that ends just after half a second is no tap
+- Nightjar on Apple TV: a password's keyboard says what Delete does and that it did
+- Nightjar on Apple TV: after a click the keyboard opens with the field's text and the cursor at its end
+- Nightjar on Apple TV: a flick of a thumb that rested on the clickpad is a swipe
+- Nightjar on Apple TV: the pointer stays where it is while the remote clicks
+- Handle Gamescope mouse-emulated touch in Nightjar's own pages
+- Showcase: a swiped row leaves the stage alone, only a tap turns it
+- Showcase on a TV: Your games has a plain heading, and View stands beside All games
+- Review repairs from REVIEW-C1F (points 1-8)
+- Raise nightjar-kodi.service LimitNOFILE to 16384
+- Split desktop-ui settings_tests.rs by topic under settings_tests/
+- Derive setting and search-question counts from catalogs instead of hardcoded totals
+- Split policy settings.toml into topic files under settings.d/
+- Include settings.toml file and line number on build.rs type errors
+- Generate policy and desktop-config settings tables via toml build-dep
+- Generate desktop-ui design tokens in build.rs instead of committing
+- Format the controller driver; the Showcase test waits for its last rest
+- Second desktop page says nothing about connecting to who is connected; file tests wait for a busy disk
+- Address REVIEW-KODI-2 findings and move mDNS discovery into nightjar-kodi
+- Mark user-facing errors with err.userFacing so friendlyError preserves non-English text
+- Fix REVIEW-TIZEN-B High #1-#3, Medium #4-#7, strict Samsung API stand-ins and test consolidation
+- Step B security, EMSS lifecycle/video visibility, surround/drift soak, M69 CSS, 15 locales and strict E2E
+- Step A probe v3 fixes (privileges, EMSS state machine, live Worker tests, pure-MVP wasm, scrollable summary)
+- Slice 8 dedicated WASM Web Worker, M69/strict stubs, mid-flight cancel, 4x input bench and probe v2
+- Slice 7 auto-discovery (mDNS + /24 scan), generated-PIN pairing and pre-filled remote keypad
+- Live Add PC/PIN pairing/covers/quit, unified Showcase TV UI, privacy audit and arrows-only E2E (slice 6)
+- Wire shared Nightjar TV HTML design system, plain-words delay mode, and per-page screenshots (slice 5)
+- Full WASM streaming loop with Opus decode, ENet control, gamepad/rumble and 4x CPU benchmark (slice 4)
+- Add two-minute TV hardware probe tester kit
+- Pair and connect WASM engine to Rubylight host test server (slice 2)
+- Compile Nightjar engine to wasm32-wasip1 with EMSS video pipeline (slice 1)
+- Add standalone Samsung Tizen TV (.wgt) packager and browser smoke test (slice 1)
+- Fix LibreELEC pairing via nightjar-core, harden add-on and park CoreELEC
+- Fix Rubylight naming, auto-closing PIN dialog, icons, cover wall and single-PC flow
+- Fix pluginsource sys.argv indexing found in real Kodi
+- Add Kodi Slice 6: bundled LibreELEC companion libs, native plugin flow, EN/DE strings
+- Add Kodi Slice 4 groundwork: nightjar-core/policy headless pairing & loopback stream
+- Add Kodi Slice 5: LibreELEC pinned 8.3.1 launcher, --kms handoff, ELF64 missing-lib probe
+- Add Kodi two-minute tester kit (read-only --probe, probe.py, TESTER.txt)
+- Add Kodi Slice 3 input: keys.rs with guaranteed EVIOCGRAB release
+- Add Kodi Slice 2: amcodec port, amhdr save/restore, hardened session.sh
+- Add standalone Kodi add-on slice 1 (script.nightjar, headless mock runner)
+- Nightjar for the Mac builds again, and the hook's name without a nested loop
+- Fall back to paced Android rumble if direct Bluetooth never connects
+- Add Switch user action via Windows sign-in screen (Slice 2)
+- Settings tests know the one sound row
+- Use direct Bluetooth HID rumble on Android 14 TVs when allowed
+- Nightjar: both halves of the sound choice are saved together
+- Untranslated texts stop signed Android builds, and two credits merge without a conflict
+- Enforce cut-time i18n, exact default rows, full source scan, and safe fragments
+- Client/openxr: add R8 keep rules and privacy-safe headset diagnostics in ProblemReport
+- Client/openxr: complete seamless picture path, auto input arbitration, and Monado proof
+- Client/openxr: prototype real-Nightjar 2D-panel, VirtualDisplay, and 6-button bar
+- Add OpenXR stream host, passthrough, refresh rate, and gamepad/pointer routing (Slice 3)
+- Add opt-in -Popenxr=true wiring, GLES SurfaceTexture fallback, and probe activity (Slice 2)
+- Add opt-in OpenXR quad/cylinder screen layer crate and probe (Slice 1)
+- Consolidate tiny Android string files and remove dead resources
+- Eliminate hand-kept lists, hardcoded counters, and RESTART_KEYS double
+- Allow English-only branches with beta-cut i18n completeness and branch converter
+- Use Windows key/Ctrl labels, drop duplicate loopback tag, move notes to client/notes.d
+- Add Sleep both to the desktop Power menu and bounded wait to json wake
+- Remove unused PC audio required code and shorten release note
+- Combine Keep PC audio playing and Mute audio into Where the sound plays
+- Add macOS microphone input channel selection and loopback exclusion
+- Speed up builds: enable lld for Windows GNU and consolidate nightjar-core tests
+- Add macOS Command key choice (As today / Works as Ctrl) during streams
+- A start keeps the stage where it was pressed, also on a page that scrolled
+- A start on Showcase keeps the game and Play, with a ring around it
+- Showcase opens a game on its art, Play and one line of facts
+- A phone held sideways looks as a TV on Showcase: name and Play in the middle, over your games
+- Showcase's stage is one slim line on an iPhone held sideways, with your games whole under it
+- A tap in the first row slides the game to the middle, and leaves one Play
+- A press on a game brings Play on Showcase's Home, on the stage or on its cover
+- All games come to the top of a TV, under a first screen without covers at its foot
+- Show all games as a grid of covers on Showcase
+
+</details>
+
+### Good to know
+
+This is a beta release for experienced players: the newest features and fixes, with a rough edge now and then. To go back to the weekly version, turn off **Beta releases** and install [8.3.1](https://github.com/RamazanKara/nightjar/releases/tag/v8.3.1) again. Or stay on this one until the next weekly version is offered to you.
+
+[Every change since 8.3.2-beta.2](https://github.com/RamazanKara/nightjar/compare/v8.3.2-beta.2...v8.3.2-beta.3) · [How it was built](https://github.com/RamazanKara/Rubylight/actions/runs/53314601615), from 807d1ac838 on main
+
 ## New in 8.3.1
 
 **Your first game in three steps, your own Steam controller layout for each game, and a PC you set up again is back with one press.** Nightjar 8.3.1 has a small number and a lot inside, for phones, TVs, computers and everything from Apple.
