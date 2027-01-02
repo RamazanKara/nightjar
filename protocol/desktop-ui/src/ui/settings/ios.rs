@@ -36,6 +36,7 @@ const HIDDEN: &[&str] = &[
     "audio_output_device",
     "mic_input_device",
     "mute_on_focus_loss",
+    "sound_quality",
     "sound_period",
     // Streaming: desktop second-screen child process and Wake Relay background daemon.
     "dual_screen",

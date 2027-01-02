@@ -679,10 +679,28 @@ pub(crate) fn connect(
             COLOR_RANGE_LIMITED
         },
         microphone: !plan.speakers_only() && settings.microphone && role != AppRole::RemoteMonitor,
+        #[cfg(target_os = "linux")]
+        audio_passthrough: {
+            let hires = settings.sound_quality.pcm_format().is_some()
+                && settings.audio == crate::config::AudioChannels::Stereo
+                && !spatial_sound.placed()
+                && !settings.mute_audio;
+            pipeline::passthrough_codecs(
+                (settings.audio_passthrough && !spatial_sound.placed()) || hires,
+                settings.mute_audio,
+            )
+        },
+        #[cfg(not(target_os = "linux"))]
         audio_passthrough: pipeline::passthrough_codecs(
             settings.audio_passthrough && !spatial_sound.placed(),
             settings.mute_audio,
         ),
+        #[cfg(target_os = "linux")]
+        audio_pcm_format: (settings.audio == crate::config::AudioChannels::Stereo
+            && !spatial_sound.placed()
+            && !settings.mute_audio)
+            .then(|| settings.sound_quality.pcm_format())
+            .flatten(),
         haptics_pcm: !cfg!(any(target_os = "ios", target_os = "tvos"))
             && plan.audio_only.is_none()
             && settings.controllers

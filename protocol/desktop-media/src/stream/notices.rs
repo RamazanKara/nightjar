@@ -163,6 +163,15 @@ impl Streaming {
                     if let Err(error) = self.host_audio.answered(answer) {
                         self.show_toast(error);
                     }
+                    let code = match self.host_audio.hires_status() {
+                        Some("exact") => 1,
+                        Some("converted") => 2,
+                        _ => 0,
+                    };
+                    self.shared
+                        .counters
+                        .audio_hires_status
+                        .store(code, std::sync::atomic::Ordering::Release);
                     self.needs_redraw = true;
                 }
                 Notice::SpatialSound(look) => self.looked_at_output(look),

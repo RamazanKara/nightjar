@@ -727,7 +727,7 @@ fn generate_settings_catalog(out_dir: &Path) {
         "    GamepadMenuCombo, GamepadQuitCombo, GraphicsCard, HomeGroup, HomeLayout, HomeOrder,".to_owned(),
         "    HomeSort, HostDisplay, Language, MicEcho, MouseMode, NativeDecoding, OpenOnStart,".to_owned(),
         "    OverlayCorner, OverlayMode, PyroWaveDecoder, QualityMode, ReduceMotion, Renderer, Settings,".to_owned(),
-        "    SoundPeriod, SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,".to_owned(),
+        "    SoundPeriod, SoundQuality, SteamControllerDirect, Theme, Upscaling, VideoScaling, WindowMode,".to_owned(),
         "};".to_owned(),
         "pub use nightjar_policy::settings_catalog_gen::{".to_owned(),
         "    CONTROL_CENTER_SCALE_STEPS, DEADZONE, DISPLAY_SCALES, GUIDE_HOLD_MS, MIC_GAIN,".to_owned(),

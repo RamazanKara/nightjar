@@ -232,6 +232,8 @@ pub struct Counters {
     pub audio_sample_rate: AtomicU32,
     /// Active audio sample bit depth (16 for s16le PCM, 32 for f32 decoded Opus; 0 while unknown).
     pub audio_bit_depth: AtomicU8,
+    /// Live Hi-Res PCM rate status reported by the PC (`0` = none/unknown, `1` = exact, `2` = converted).
+    pub audio_hires_status: AtomicU8,
     /// Cumulative received audio payload bytes (wire packets handed to the audio renderer).
     pub audio_bytes: AtomicU64,
 }

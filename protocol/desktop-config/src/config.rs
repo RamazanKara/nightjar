@@ -117,6 +117,8 @@ pub struct Settings {
     pub mute_on_focus_loss: bool,
     /// Ask the PC for PCM audio instead of Opus (`pipeline::passthrough_codecs`).
     pub audio_passthrough: bool,
+    /// "Sound quality": stereo 24-bit Hi-Res PCM rate choice (Linux only; `Standard` = 48 kHz).
+    pub sound_quality: SoundQuality,
     /// "Sound buffer": the least sound waits for late packets (`audio_reserve::SoundBuffer`).
     pub sound_buffer: nightjar_policy::audio_reserve::SoundBuffer,
     /// Windows, and Linux with PipeWire: how much sound the output takes at a time

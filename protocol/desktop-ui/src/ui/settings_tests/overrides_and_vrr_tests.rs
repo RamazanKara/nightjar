@@ -2295,6 +2295,111 @@ fn mac_vrr_own_space_hint_matches_window_mode() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
+    use crate::config::{SoundQuality, SoundQualityStatus};
+    let help = "Higher rates send the PC's sound unchanged, for stereo and a good DAC. Needs up to 15 Mbps.";
+    let render = |f: &mut Frames, shot: Option<&std::path::Path>| -> String {
+        let size = vec2(1180.0, 900.0);
+        let look = crate::theme::Look::of(crate::config::Theme::Dark, false, false);
+        crate::theme::own_look(look);
+        crate::strings::set(crate::strings::Lang::En);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        crate::theme::fonts_for(&ctx, crate::strings::Lang::En);
+        f.l.screen = Screen::Settings;
+        f.l.settings_view.section = "Audio";
+        f.l.settings_view.more = [true; crate::ui::settings::SECTION_COUNT];
+        let mut canvas = shot.map(|_| crate::shot::Canvas::new(size.x as usize, size.y as usize));
+        let mut all_text = String::new();
+        for pass in 0..6 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                time: Some(f64::from(pass) * 0.05),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let view = View {
+                    hosts: &f.hosts,
+                    pads: &f.pads,
+                    connecting: None,
+                    waking: None,
+                };
+                let _ = f.l.ui(ui, view);
+            });
+            if let Some(c) = canvas.as_mut() {
+                c.update_textures(&out.textures_delta);
+            }
+            if pass == 5 {
+                let mut stack = std::mem::take(&mut out.shapes);
+                if let Some(c) = canvas.as_mut() {
+                    let primitives = ctx.tessellate(stack.clone(), out.pixels_per_point);
+                    c.paint(&primitives, out.pixels_per_point);
+                }
+                while let Some(clipped) = stack.pop() {
+                    if let egui::Shape::Text(t) = clipped.shape {
+                        all_text.push_str(t.galley.text());
+                        all_text.push('\n');
+                    } else if let egui::Shape::Vec(v) = clipped.shape {
+                        for s in v {
+                            stack.push(egui::epaint::ClippedShape {
+                                clip_rect: clipped.clip_rect,
+                                shape: s,
+                                transform_after_tessellation: clipped.transform_after_tessellation,
+                            });
+                        }
+                    }
+                }
+            }
+            out.textures_delta.clear();
+        }
+        if let (Some(c), Some(p)) = (canvas, shot) {
+            c.save(p);
+        }
+        all_text
+    };
+
+    // 1. PC without Hi-Res PCM offer: greyed with short reason.
+    let xml_old = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission></root>";
+    let info_old = nightjar_policy::http::ServerInfo::parse(xml_old, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_old), Vec::new());
+    let text_old = render(&mut f, None);
+    assert!(text_old.contains("Sound quality"), "{text_old}");
+    assert!(text_old.contains("Not offered by this PC"), "{text_old}");
+    assert!(!text_old.contains("Exact") && !text_old.contains("Converted"));
+    let _ = help;
+
+    // 2. PC with Hi-Res PCM offer: enabled, NO badge from choice alone.
+    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion></root>";
+    let info_new = nightjar_policy::http::ServerInfo::parse(xml_new, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_new), Vec::new());
+    f.l.settings.sound_quality = SoundQuality::Hz96000;
+    f.l.sound_quality_status = None;
+    let text_none = render(&mut f, None);
+    assert!(text_none.contains("Sound quality"));
+    assert!(text_none.contains("96 kHz"));
+    assert!(!text_none.contains("Not offered by this PC"));
+    assert!(
+        !text_none.contains("Exact") && !text_none.contains("Converted"),
+        "never badge from choice alone: {text_none}"
+    );
+
+    // 3. Real PC report drives the badge: Exact vs Converted; save real.png.
+    f.l.sound_quality_status = Some(SoundQualityStatus::Exact);
+    let shot_path = std::env::var_os("NIGHTJAR_SHOTS").map(|d| {
+        let d = std::path::PathBuf::from(d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.join("real.png")
+    });
+    let text_exact = render(&mut f, shot_path.as_deref());
+    assert!(text_exact.contains("Exact") && !text_exact.contains("Converted"));
+
+    f.l.sound_quality_status = Some(SoundQualityStatus::Converted);
+    let text_conv = render(&mut f, None);
+    assert!(text_conv.contains("Converted") && !text_conv.contains("Exact"));
+}
+
 #[test]
 fn mac_vrr_rows_draw_on_preview_canvas() {
     use crate::config::{Language, Theme, WindowMode};
