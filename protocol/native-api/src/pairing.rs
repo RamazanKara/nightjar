@@ -14,11 +14,37 @@ pub struct PairingRequests {
 pub struct PairingRequest {
     /// Names the request in an approve or deny.
     pub id: String,
-    /// The name the device chose for itself.
+    /// The name the device chose for itself (sanitized for invite requests).
     pub name: String,
     /// Where the request came from, which the device does not choose.
     pub address: String,
     pub age_seconds: u64,
+    /// Present when this request comes from a friend invite link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<PairingInviteInfo>,
+}
+
+/// Details shown on the owner's approval window for a friend invite request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingInviteInfo {
+    pub invite_id: u32,
+    /// Formatted 6-digit visual confirmation code (`482-917`) shown on both screens.
+    pub code: String,
+    /// One of `"view"`, `"controller"`, `"controller-keyboard-mouse"`.
+    pub permission: String,
+    /// Plain-language action line (`"Wants to watch"`, `"Wants to play with a controller"`, ...).
+    pub action: String,
+    /// Unix seconds when the invite and invited device's access end.
+    pub expires: u64,
+    /// True when the request arrived from outside the local network.
+    pub from_internet: bool,
+    /// `"From the internet"` or `"From your network"`.
+    pub origin: String,
+    /// True when the owner must type the 6-digit code instead of approving with one click.
+    pub require_code: bool,
+    /// Plain one-sentence explanation when `require_code` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// The body of `POST /pairing/approve`.

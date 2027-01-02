@@ -23,8 +23,14 @@ use crate::pairing_uri::{decode, encode, fingerprint, hex_digit, shown_text};
 pub const PREFIX: &str = "rubylight://invite#";
 /// The same link as Windows' shell hands it to its handler: it adds the empty path's slash.
 const SHELL_PREFIX: &str = "rubylight://invite/#";
-/// The link version this module reads and writes.
+/// Static HTTPS wrapper whose fragment carries the same payload without ever hitting the server.
+pub const WEB_PREFIX: &str = "https://rubylight.de/invite#";
+/// The v1 link version this module still reads for older hosts.
 pub const VERSION: u32 = 1;
+/// The v2 compact, IP-free invite link version.
+pub const VERSION_V2: u32 = 2;
+/// Length of an introduction server's invite identifier, in bytes (14 base64url chars).
+pub const INVITE_ID_LEN: usize = 10;
 /// The longest link read, in bytes.
 pub const MAX_LEN: usize = crate::pairing_uri::MAX_LEN;
 /// What a guest may do, as the link and the host's API spell it.
@@ -35,6 +41,447 @@ const MAX_IPV6: usize = 2;
 const MAX_LAN: usize = 4;
 /// The longest host ID read.
 const MAX_ID_LEN: usize = 64;
+/// The longest host display name read in a v2 link.
+const MAX_NAME_LEN: usize = 256;
+/// The longest introduction server `host[:port]` string read in a v2 link.
+const MAX_SERVER_LEN: usize = 255;
+
+const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn push_b64url(out: &mut String, bytes: &[u8]) {
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = u32::from(bytes[i]);
+        let b1 = if i + 1 < bytes.len() {
+            u32::from(bytes[i + 1])
+        } else {
+            0
+        };
+        let b2 = if i + 2 < bytes.len() {
+            u32::from(bytes[i + 2])
+        } else {
+            0
+        };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64URL[((n >> 18) & 0x3f) as usize] as char);
+        out.push(B64URL[((n >> 12) & 0x3f) as usize] as char);
+        if i + 1 < bytes.len() {
+            out.push(B64URL[((n >> 6) & 0x3f) as usize] as char);
+        }
+        if i + 2 < bytes.len() {
+            out.push(B64URL[(n & 0x3f) as usize] as char);
+        }
+        i += 3;
+    }
+}
+
+fn b64url_val(b: u8) -> Option<u8> {
+    match b {
+        b'A'..=b'Z' => Some(b - b'A'),
+        b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52),
+        b'-' => Some(62),
+        b'_' => Some(63),
+        _ => None,
+    }
+}
+
+/// Decodes exact canonical unpadded base64url of `N` bytes (rejecting non-zero trailing pad bits).
+fn decode_b64url_exact<const N: usize>(text: &str) -> Option<[u8; N]> {
+    let expected_chars = (N * 8).div_ceil(6);
+    let src = text.as_bytes();
+    if src.len() != expected_chars {
+        return None;
+    }
+    let mut out = [0u8; N];
+    let mut pos = 0usize;
+    let mut i = 0usize;
+    while i < src.len() {
+        let rem = src.len() - i;
+        let v0 = u32::from(b64url_val(src[i])?);
+        let v1 = u32::from(b64url_val(*src.get(i + 1)?)?);
+        match rem {
+            2 => {
+                // 12 bits -> 1 byte + 4 trailing bits that MUST be zero.
+                if (v1 & 0x0f) != 0 {
+                    return None;
+                }
+                out[pos] = ((v0 << 2) | (v1 >> 4)) as u8;
+                pos += 1;
+                i += 2;
+            }
+            3 => {
+                // 18 bits -> 2 bytes + 2 trailing bits that MUST be zero.
+                let v2 = u32::from(b64url_val(src[i + 2])?);
+                if (v2 & 0x03) != 0 {
+                    return None;
+                }
+                let n = (v0 << 10) | (v1 << 4) | (v2 >> 2);
+                out[pos] = (n >> 8) as u8;
+                out[pos + 1] = n as u8;
+                pos += 2;
+                i += 3;
+            }
+            _ => {
+                let v2 = u32::from(b64url_val(src[i + 2])?);
+                let v3 = u32::from(b64url_val(src[i + 3])?);
+                let n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+                out[pos] = (n >> 16) as u8;
+                out[pos + 1] = (n >> 8) as u8;
+                out[pos + 2] = n as u8;
+                pos += 3;
+                i += 4;
+            }
+        }
+    }
+    (pos == N).then_some(out)
+}
+
+fn short_perm(perm: &str) -> Option<&'static str> {
+    match perm {
+        "view" => Some("v"),
+        "controller" => Some("c"),
+        "controller-keyboard-mouse" => Some("ckm"),
+        _ => None,
+    }
+}
+
+fn expand_perm(short: &str) -> Option<&'static str> {
+    match short {
+        "v" => Some("view"),
+        "c" => Some("controller"),
+        "ckm" => Some("controller-keyboard-mouse"),
+        _ => None,
+    }
+}
+
+fn is_public_ipv4(ip: Ipv4Addr) -> bool {
+    let [a, b, _, _] = ip.octets();
+    let is_cgnat = a == 100 && (b & 0xc0) == 64;
+    !ip.is_loopback()
+        && !ip.is_private()
+        && !ip.is_link_local()
+        && !ip.is_unspecified()
+        && !ip.is_multicast()
+        && !ip.is_broadcast()
+        && !is_cgnat
+}
+
+fn is_public_ipv6(ip: Ipv6Addr) -> bool {
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_public_ipv4(v4);
+    }
+    let seg0 = ip.segments()[0];
+    let is_ula = (seg0 & 0xfe00) == 0xfc00;
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    !ip.is_loopback()
+        && !ip.is_unspecified()
+        && !ip.is_multicast()
+        && !is_ula
+        && !is_link_local
+}
+
+fn valid_server_addr(text: &str) -> bool {
+    if text.is_empty() || text.len() > MAX_SERVER_LEN {
+        return false;
+    }
+    if !text
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
+    {
+        return false;
+    }
+    let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+        let Some((ipv6, after)) = rest.split_once(']') else {
+            return false;
+        };
+        let Ok(ip) = ipv6.parse::<Ipv6Addr>() else {
+            return false;
+        };
+        if !is_public_ipv6(ip) {
+            return false;
+        }
+        if after.is_empty() {
+            (ipv6, None)
+        } else if let Some(p) = after.strip_prefix(':') {
+            (ipv6, Some(p))
+        } else {
+            return false;
+        }
+    } else if let Some((h, p)) = text.rsplit_once(':') {
+        if h.contains(':') {
+            return false;
+        }
+        (h, Some(p))
+    } else {
+        (text, None)
+    };
+    if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.contains("..") {
+        return false;
+    }
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        if !is_public_ipv4(ip) {
+            return false;
+        }
+    } else if let Ok(ip) = host.parse::<Ipv6Addr>() {
+        if !is_public_ipv6(ip) {
+            return false;
+        }
+    } else {
+        let lower = host.to_ascii_lowercase();
+        if lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local") {
+            return false;
+        }
+    }
+    if let Some(p) = port
+        && number::<u16>(p).is_none_or(|n| n == 0)
+    {
+        return false;
+    }
+    true
+}
+
+/// Compact, IP-free invite link (version 2):
+/// `rubylight://invite#v=2&k=<43b64>&fp=<43b64>&id=<uid>&name=<pct>&exp=<u64>&perm=<v|c|ckm>[&srv=<host[:port]>&i=<14b64>]`
+/// or the static HTTPS wrapper `https://rubylight.de/invite#<same fragment>`.
+///
+/// Carries zero host IP addresses or port lists. The secret `k` is redacted from [`fmt::Debug`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct InviteUriV2 {
+    /// 256-bit root secret.
+    pub secret: [u8; 32],
+    /// SHA-256 of the host leaf TLS certificate DER.
+    pub cert_sha256: [u8; 32],
+    /// The host's `uniqueid`.
+    pub unique_id: String,
+    /// Untrusted host display name hint (sanitized via [`Self::shown_name`]).
+    pub name: String,
+    /// Untrusted expiry hint in unix seconds; host enforces its own deadline.
+    pub expires: u64,
+    /// Untrusted permission hint (`"view"`, `"controller"`, or `"controller-keyboard-mouse"`).
+    pub permission: String,
+    /// Optional introduction server `host[:port]` and its 10-byte `invite_id`.
+    pub server: Option<(String, [u8; INVITE_ID_LEN])>,
+}
+
+/// Leaves out the secret so no log can carry it.
+impl fmt::Debug for InviteUriV2 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InviteUriV2")
+            .field("unique_id", &self.unique_id)
+            .field("name", &self.name)
+            .field("expires", &self.expires)
+            .field("permission", &self.permission)
+            .field("has_server", &self.server.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl InviteUriV2 {
+    fn fragment(&self) -> Option<String> {
+        let perm = short_perm(&self.permission)?;
+        if self.unique_id.is_empty()
+            || self.unique_id.len() > MAX_ID_LEN
+            || !self
+                .unique_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            || self.name.len() > MAX_NAME_LEN
+        {
+            return None;
+        }
+        if let Some((srv, _)) = &self.server
+            && !valid_server_addr(srv)
+        {
+            return None;
+        }
+        let mut out = String::from("v=2&k=");
+        push_b64url(&mut out, &self.secret);
+        out.push_str("&fp=");
+        push_b64url(&mut out, &self.cert_sha256);
+        out.push_str("&id=");
+        encode(&mut out, &self.unique_id);
+        out.push_str("&name=");
+        encode(&mut out, &self.name);
+        let _ = write!(out, "&exp={}&perm={perm}", self.expires);
+        if let Some((srv, invite_id)) = &self.server {
+            out.push_str("&srv=");
+            encode(&mut out, srv);
+            out.push_str("&i=");
+            push_b64url(&mut out, invite_id);
+        }
+        (PREFIX.len() + out.len() <= MAX_LEN && WEB_PREFIX.len() + out.len() <= MAX_LEN)
+            .then_some(out)
+    }
+
+    /// Canonical `rubylight://invite#v=2&...` link. Returns `None` if fields violate v2 bounds.
+    pub fn try_to_uri(&self) -> Option<String> {
+        let frag = self.fragment()?;
+        let mut out = String::with_capacity(PREFIX.len() + frag.len());
+        out.push_str(PREFIX);
+        out.push_str(&frag);
+        Some(out)
+    }
+
+    /// Canonical `rubylight://invite#v=2&...` link.
+    pub fn to_uri(&self) -> String {
+        self.try_to_uri()
+            .expect("InviteUriV2 fields must satisfy v2 invariants")
+    }
+
+    /// Clickable `https://rubylight.de/invite#v=2&...` wrapper (fragment stays client-side).
+    pub fn to_web_uri(&self) -> String {
+        let frag = self
+            .fragment()
+            .expect("InviteUriV2 fields must satisfy v2 invariants");
+        let mut out = String::with_capacity(WEB_PREFIX.len() + frag.len());
+        out.push_str(WEB_PREFIX);
+        out.push_str(&frag);
+        out
+    }
+
+    /// Whether `text` begins with a v2-capable invite link prefix (app scheme or static web URL).
+    pub fn is_link(text: &str) -> bool {
+        let text = text.trim();
+        text.starts_with(PREFIX) || text.starts_with(SHELL_PREFIX) || text.starts_with(WEB_PREFIX)
+    }
+
+    /// Extracts a valid v2 invite link (app scheme or `https://rubylight.de/invite#...`) from
+    /// pasted chat text.
+    pub fn extract(text: &str) -> Option<&str> {
+        for stem in [WEB_PREFIX, "rubylight://invite"] {
+            let mut offset = 0;
+            let mut ws_end = 0;
+            while offset < text.len() {
+                let Some(rel) = text[offset..].find(stem) else {
+                    break;
+                };
+                let start = offset + rel;
+                let rest = &text[start..];
+                if rest.starts_with(PREFIX)
+                    || rest.starts_with(SHELL_PREFIX)
+                    || rest.starts_with(WEB_PREFIX)
+                {
+                    if ws_end <= start {
+                        ws_end = rest
+                            .find(char::is_whitespace)
+                            .map_or(text.len(), |w| start + w);
+                    }
+                    let token = text[start..ws_end].trim_end_matches(|c| {
+                        matches!(
+                            c,
+                            '>' | '"' | '\'' | ')' | ']' | '}' | '.' | ',' | ';' | '`' | '*' | '!'
+                        )
+                    });
+                    if Self::parse(token).is_some() {
+                        return Some(token);
+                    }
+                }
+                offset = start + stem.len();
+            }
+        }
+        None
+    }
+
+    /// Strictly parses a v2 invite link. Closed key set `{v, k, fp, id, name, exp, perm, srv, i}`:
+    /// rejects `v != 2`, unknown or IP/port keys (`e`, `v6`, `lan`, `ip4`, `ports`, `nat`, `s`,
+    /// `mapped`, `u`), duplicates, non-canonical base64url, oversized links, or `?` before `#`.
+    pub fn parse(uri: &str) -> Option<Self> {
+        let uri = uri.trim();
+        if uri.len() > MAX_LEN {
+            return None;
+        }
+        let fragment = uri
+            .strip_prefix(PREFIX)
+            .or_else(|| uri.strip_prefix(SHELL_PREFIX))
+            .or_else(|| uri.strip_prefix(WEB_PREFIX))?;
+        let mut pairs: Vec<(&str, String)> = Vec::new();
+        for part in fragment.split('&') {
+            let (key, value) = part.split_once('=')?;
+            if !matches!(
+                key,
+                "v" | "k" | "fp" | "id" | "name" | "exp" | "perm" | "srv" | "i"
+            ) {
+                return None;
+            }
+            if pairs.iter().any(|(seen, _)| *seen == key) {
+                return None;
+            }
+            pairs.push((key, decode(value)?));
+        }
+        let take = |key: &str| {
+            pairs
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.clone())
+        };
+        let required = |key: &str| take(key).filter(|value| !value.is_empty());
+        if required("v")? != "2" {
+            return None;
+        }
+        let secret = decode_b64url_exact::<32>(&required("k")?)?;
+        let cert_sha256 = decode_b64url_exact::<32>(&required("fp")?)?;
+        let unique_id = required("id").filter(|id| {
+            id.len() <= MAX_ID_LEN
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })?;
+        let name = take("name").unwrap_or_default();
+        if name.len() > MAX_NAME_LEN {
+            return None;
+        }
+        let expires = number::<u64>(&required("exp")?)?;
+        let permission = expand_perm(&required("perm")?)?.into();
+        let server = match (take("srv"), take("i")) {
+            (None, None) => None,
+            (Some(srv), Some(id_text)) => {
+                if !valid_server_addr(&srv) {
+                    return None;
+                }
+                let invite_id = decode_b64url_exact::<INVITE_ID_LEN>(&id_text)?;
+                Some((srv, invite_id))
+            }
+            _ => return None,
+        };
+        Some(Self {
+            secret,
+            cert_sha256,
+            unique_id,
+            name,
+            expires,
+            permission,
+            server,
+        })
+    }
+
+    pub fn shown_name(&self) -> String {
+        shown_text(&self.name)
+    }
+
+    pub fn expired(&self, now: u64) -> bool {
+        now >= self.expires
+    }
+}
+
+/// Either a compact v2 invite link or a legacy v1 invite link from an older host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParsedInvite {
+    V2(InviteUriV2),
+    V1(InviteUri),
+}
+
+impl ParsedInvite {
+    pub fn parse(uri: &str) -> Option<Self> {
+        InviteUriV2::parse(uri)
+            .map(Self::V2)
+            .or_else(|| InviteUri::parse(uri).map(Self::V1))
+    }
+
+    pub fn extract(text: &str) -> Option<&str> {
+        InviteUriV2::extract(text).or_else(|| InviteUri::extract(text))
+    }
+}
 
 /// The host's streaming ports, in the order of `ports=`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -497,5 +944,169 @@ mod tests {
 
         let no_ws = "rubylight://invite#".repeat(5_000);
         assert!(InviteUri::extract(&no_ws).is_some());
+    }
+
+    fn invite_v2() -> InviteUriV2 {
+        let mut secret = [0u8; 32];
+        let mut cert_sha256 = [0u8; 32];
+        for i in 0..32 {
+            secret[i] = i as u8;
+            cert_sha256[i] = 255 - i as u8;
+        }
+        InviteUriV2 {
+            secret,
+            cert_sha256,
+            unique_id: "0123ABCD-ef".into(),
+            name: "Living Room PC".into(),
+            expires: 1_800_000_000,
+            permission: "controller".into(),
+            server: None,
+        }
+    }
+
+    #[test]
+    fn v2_links_round_trip_compact_without_ips_and_support_web_wrapper() {
+        let v2 = invite_v2();
+        let uri = v2.to_uri();
+        assert!(uri.starts_with("rubylight://invite#v=2&k="));
+        assert!(!uri.contains('?'));
+        assert!(uri.len() < 180, "compact v2 link: {uri} ({})", uri.len());
+        assert_eq!(InviteUriV2::parse(&uri), Some(v2.clone()));
+        assert_eq!(
+            InviteUriV2::parse(&uri.replacen(PREFIX, SHELL_PREFIX, 1)),
+            Some(v2.clone())
+        );
+
+        let web = v2.to_web_uri();
+        assert!(web.starts_with("https://rubylight.de/invite#v=2&"));
+        assert_eq!(InviteUriV2::parse(&web), Some(v2.clone()));
+        assert_eq!(
+            InviteUriV2::extract(&format!("Play with me! <{web}>.")),
+            Some(web.as_str())
+        );
+
+        // With optional introduction server & 10-byte invite id.
+        let with_srv = InviteUriV2 {
+            server: Some(("invite.rubylight.de:9770".into(), [0x5a; INVITE_ID_LEN])),
+            ..v2.clone()
+        };
+        let srv_uri = with_srv.to_uri();
+        assert!(srv_uri.contains("&srv=invite.rubylight.de%3A9770&i="));
+        assert_eq!(InviteUriV2::parse(&srv_uri), Some(with_srv));
+
+        // Strict v2/v1 separation: v1 parser refuses v2, v2 parser refuses v1.
+        assert_eq!(InviteUri::parse(&uri), None);
+        assert_eq!(InviteUriV2::parse(&invite().to_uri()), None);
+        assert_eq!(ParsedInvite::parse(&uri), Some(ParsedInvite::V2(v2)));
+        assert_eq!(
+            ParsedInvite::parse(&invite().to_uri()),
+            Some(ParsedInvite::V1(invite()))
+        );
+    }
+
+    #[test]
+    fn v2_parser_rejects_ips_unknown_keys_duplicates_oversized_and_bad_base64url() {
+        let good = invite_v2().to_uri();
+        for forbidden in [
+            format!("{good}&e=203.0.113.5:40000"),
+            format!("{good}&v6=2001:db8::2"),
+            format!("{good}&lan=192.168.1.50"),
+            format!("{good}&ip4=203.0.113.5"),
+            format!("{good}&ports=47989,47984,48010,47998,48000,47999,0"),
+            format!("{good}&nat=cone"),
+            format!("{good}&mapped=1"),
+            format!("{good}&s=0102030405060708090a0b0c0d0e0f10"),
+            format!("{good}&u=4"),
+            format!("{good}&unknown=1"),
+            format!("{good}&k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+            format!("{good}&srv=invite.rubylight.de"),
+            format!("{good}&i=AAAAAAAAAAAAAA"),
+            format!("{good}&srv=bad/host&i=AAAAAAAAAAAAAA"),
+            format!("{good}&srv=invite.rubylight.de:0&i=AAAAAAAAAAAAAA"),
+            good.replacen('#', "?", 1),
+            good.replacen("v=2", "v=1", 1),
+            good.replacen("v=2", "v=3", 1),
+            good.replacen("perm=c", "perm=admin", 1),
+            // Non-canonical base64url trailing pad bits (last char of 43-char 32-byte value
+            // has 2 low bits that must be 0; 'B' = 1 violates canonical encoding).
+            format!(
+                "rubylight://invite#v=2&k={}B&fp={}&id=h1&name=PC&exp=10&perm=c",
+                "A".repeat(42),
+                "A".repeat(43)
+            ),
+            format!("{good}&name={}", "a".repeat(MAX_NAME_LEN + 1)),
+            format!("{good}{}", "a".repeat(MAX_LEN)),
+        ] {
+            assert_eq!(InviteUriV2::parse(&forbidden), None, "{forbidden}");
+        }
+    }
+
+    #[test]
+    fn v2_server_addr_rejects_loopback_private_link_local_and_port_zero() {
+        let base = invite_v2().to_uri();
+        let mut id_enc = String::new();
+        push_b64url(&mut id_enc, &[0x5a; INVITE_ID_LEN]);
+        for bad in [
+            "127.0.0.1:9770",
+            "127.0.0.1:53",
+            "[::1]:9770",
+            "0.0.0.0:9770",
+            "[::]:9770",
+            "192.168.1.1:53",
+            "10.0.0.1:9770",
+            "172.16.0.5:9770",
+            "100.64.0.1:9770",
+            "169.254.169.254:80",
+            "[fe80::1]:9770",
+            "[fc00::1]:9770",
+            "[::ffff:127.0.0.1]:9770",
+            "[::ffff:192.168.1.1]:9770",
+            "localhost:9770",
+            "foo.localhost:9770",
+            "printer.local:9770",
+            "invite.rubylight.de:0",
+        ] {
+            let mut v2_bad = invite_v2();
+            v2_bad.server = Some((bad.into(), [0x5a; INVITE_ID_LEN]));
+            assert_eq!(
+                v2_bad.try_to_uri(),
+                None,
+                "try_to_uri must refuse server addr {bad}"
+            );
+            let srv_enc = bad
+                .replace(':', "%3A")
+                .replace('[', "%5B")
+                .replace(']', "%5D");
+            let crafted = format!("{base}&srv={srv_enc}&i={id_enc}");
+            assert_eq!(
+                InviteUriV2::parse(&crafted),
+                None,
+                "server addr {bad} must be rejected"
+            );
+        }
+        let mut v2 = invite_v2();
+        for good in [
+            "invite.rubylight.de:9770",
+            "203.0.113.5:9770",
+            "[2001:db8::5]:9770",
+        ] {
+            v2.server = Some((good.into(), [0x5a; INVITE_ID_LEN]));
+            assert_eq!(
+                InviteUriV2::parse(&v2.to_uri()),
+                Some(v2.clone()),
+                "public server addr {good} must be accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn v2_debug_redacts_secret() {
+        let v2 = invite_v2();
+        let mut encoded = String::new();
+        push_b64url(&mut encoded, &v2.secret);
+        let shown = format!("{v2:?}");
+        assert!(!shown.contains(&encoded), "{shown}");
+        assert!(!shown.contains("secret"), "{shown}");
+        assert!(!shown.contains("000102"), "{shown}");
     }
 }
