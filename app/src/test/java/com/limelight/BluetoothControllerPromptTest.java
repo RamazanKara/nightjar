@@ -20,6 +20,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.input.InputManager;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
@@ -27,15 +29,23 @@ import android.preference.PreferenceManager;
 import android.provider.Settings;
 import android.util.SparseArray;
 import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
 
 import com.limelight.binding.input.BluetoothControllerPrompt;
 import com.limelight.binding.input.BluetoothRumblePermission;
 import com.limelight.binding.input.ControllerLights;
 import com.limelight.binding.input.ControllerMotors;
 import com.limelight.binding.input.driver.SteamController2026Driver;
+import com.limelight.binding.input.driver.UsbControllerPrompts;
+import com.limelight.binding.input.driver.UsbPads;
+import com.limelight.binding.usb.UsbTable;
 import com.limelight.ui.BluetoothPermissionCard;
+import com.limelight.ui.PairingCinemaSheet;
+import com.limelight.ui.UsbControllerPromptHost;
 
 import org.junit.After;
 import org.junit.Before;
@@ -51,6 +61,7 @@ import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class,
@@ -69,6 +80,18 @@ public class BluetoothControllerPromptTest {
         ReflectionHelpers.setField(input, "mIsExternal", true);
         ReflectionHelpers.setField(input, "mSources", sources);
         ReflectionHelpers.setField(input, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
+        if ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            for (int axis : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y}) {
+                ReflectionHelpers.callInstanceMethod(input, "addMotionRange",
+                        ReflectionHelpers.ClassParameter.from(int.class, axis),
+                        ReflectionHelpers.ClassParameter.from(int.class, InputDevice.SOURCE_JOYSTICK),
+                        ReflectionHelpers.ClassParameter.from(float.class, -1f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 1f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f),
+                        ReflectionHelpers.ClassParameter.from(float.class, 0f));
+            }
+        }
         return input;
     }
 
@@ -119,6 +142,7 @@ public class BluetoothControllerPromptTest {
         clearInputDevices();
         PreferenceManager.getDefaultSharedPreferences(app).edit().clear().commit();
         app.getSharedPreferences("BluetoothRumble", Context.MODE_PRIVATE).edit().clear().commit();
+        UsbControllerPrompts.resetForTests(app);
     }
 
     private void addSteamBle() {
@@ -128,12 +152,23 @@ public class BluetoothControllerPromptTest {
         shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(dev);
     }
 
+    private void addXboxBt() {
+        InputDevice dev = makeDevice(22, 0x045e, 0x0b13, "Xbox Wireless Controller",
+                InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK);
+        shadowOf((InputManager) app.getSystemService(Context.INPUT_SERVICE)).addInputDevice(dev);
+    }
+
+    private PcViewLifecycleTest.Library openLauncher() {
+        controller = support.emptyScreen(new CountDownLatch(0));
+        controller.windowFocusChanged(true);
+        return controller.get();
+    }
+
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     public void tvConnectOutsideStreamShowsCardAndSwitchesToOpenSettingsWhenSilent() {
         shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
-        controller = support.emptyScreen(new CountDownLatch(0));
-        PcViewLifecycleTest.Library screen = controller.get();
+        PcViewLifecycleTest.Library screen = openLauncher();
         BluetoothControllerPrompt prompt = screen.bluetoothControllerPromptForTest();
         assertNotNull(prompt);
         assertFalse(prompt.isShowing());
@@ -178,8 +213,7 @@ public class BluetoothControllerPromptTest {
     @Config(qualifiers = "w412dp-h915dp-port-night-xhdpi")
     public void notNowIsRememberedAndUnplugDismissesWithoutRemembering() {
         addSteamBle();
-        controller = support.emptyScreen(new CountDownLatch(0));
-        PcViewLifecycleTest.Library screen = controller.get();
+        PcViewLifecycleTest.Library screen = openLauncher();
         BluetoothControllerPrompt prompt = screen.bluetoothControllerPromptForTest();
         assertTrue(prompt.isShowing());
 
@@ -207,8 +241,7 @@ public class BluetoothControllerPromptTest {
     @Config(qualifiers = "w412dp-h915dp-port-night-xhdpi")
     public void rotationInBetweenKeepsOpenCardAndOpenSettingsState() {
         addSteamBle();
-        controller = support.emptyScreen(new CountDownLatch(0));
-        PcViewLifecycleTest.Library screen = controller.get();
+        PcViewLifecycleTest.Library screen = openLauncher();
         BluetoothControllerPrompt prompt = screen.bluetoothControllerPromptForTest();
         assertTrue(prompt.isShowing());
 
@@ -225,12 +258,81 @@ public class BluetoothControllerPromptTest {
         controller.pause().stop().destroy();
         controller = null;
 
-        controller = support.emptyScreen(new CountDownLatch(0));
-        BluetoothControllerPrompt restored = new BluetoothControllerPrompt(controller.get());
+        PcViewLifecycleTest.Library recreated = openLauncher();
+        BluetoothControllerPrompt restored = new BluetoothControllerPrompt(recreated);
         restored.restore(saved);
         restored.resume();
         assertTrue("card must reopen after rotation", restored.isShowing());
         assertTrue("Open settings state must survive rotation", restored.card().isOpenSettingsState());
         restored.destroy();
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port-night-xhdpi")
+    public void pairingPinOpenWaitsUntilClosedThenOpensBluetoothCard() {
+        PcViewLifecycleTest.Library screen = openLauncher();
+        BluetoothControllerPrompt prompt = screen.bluetoothControllerPromptForTest();
+        assertNotNull(prompt);
+
+        // Pairing PIN dialog opens and takes window focus from the launcher page.
+        AlertDialog pairing = PairingCinemaSheet.show(screen, "Living Room", "1234",
+                R.string.pair_guide_enter, null, () -> {});
+        controller.windowFocusChanged(false);
+        assertTrue(pairing.isShowing());
+
+        // Bluetooth controller connects while Pairing PIN is up: must wait, never stack.
+        addSteamBle();
+        prompt.onInputDeviceAdded(21);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse("Bluetooth card must not stack over Pairing PIN", prompt.isShowing());
+
+        // Closing Pairing PIN returns window focus: Bluetooth card now appears cleanly.
+        pairing.dismiss();
+        controller.windowFocusChanged(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue("Bluetooth card must open once Pairing PIN closes", prompt.isShowing());
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port-night-xhdpi")
+    public void usbControllerPromptOpenBlocksBluetoothCardUntilClosed() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_USB_HOST, true);
+        UsbDevice ds = UsbPads.dualSense("/dev/bus/usb/001/002");
+        shadowOf((UsbManager) app.getSystemService(Context.USB_SERVICE)).addOrUpdateUsbDevice(ds, false);
+        PcViewLifecycleTest.Library screen = openLauncher();
+        BluetoothControllerPrompt btPrompt = screen.bluetoothControllerPromptForTest();
+        UsbControllerPromptHost usbPrompt = screen.usbControllerPromptForTest();
+        shadowOf(Looper.getMainLooper()).idleFor(UsbTable.SETTLED_MS + 50, TimeUnit.MILLISECONDS);
+        assertTrue("USB DualSense prompt should be open", usbPrompt.isShowing());
+
+        // Connecting a Bluetooth controller while the USB prompt is open must wait.
+        addSteamBle();
+        btPrompt.onInputDeviceAdded(21);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse("Bluetooth card must not stack over USB controller prompt", btPrompt.isShowing());
+
+        // Dismissing the USB prompt allows the waiting Bluetooth card to open.
+        usbPrompt.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(usbPrompt.isShowing());
+        assertTrue("Bluetooth card must open after USB prompt closes", btPrompt.isShowing());
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    public void android14TvDirectRumbleExplainsRestartRiskWhileSteamBleAloneKeepsGenericTvCopy() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        ControllerMotors.offered = 2;
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        addXboxBt();
+        PcViewLifecycleTest.Library screen = openLauncher();
+        BluetoothControllerPrompt prompt = screen.bluetoothControllerPromptForTest();
+        assertTrue(prompt.isShowing());
+        assertEquals(
+                screen.getString(R.string.bluetooth_rumble_question_android14_tv,
+                        screen.getString(R.string.controller_test_title)),
+                ((TextView) prompt.card().dialog().findViewById(android.R.id.message)).getText().toString());
     }
 }

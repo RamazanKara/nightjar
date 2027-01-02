@@ -1,15 +1,29 @@
 //! Nightjar's public TouchLayout JSON, plus the Android pad's custom_buttons for groups and wheel.
 //! Keep the portable keyboard/mouse view useful to old readers. Never invent a fallback binding.
 
-use super::{Binding, Button, Layout, Preserve, Press};
+use super::{Binding, Button, KeepOpen, Layout, Preserve, Press};
 use crate::shortcuts::{self, MAX_BYTES};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 const PORTABLE_KNOWN_KEYS: &[&str] = &[
-    "id", "name", "type", "keys", "saved", "button", "toggle", "press", "group", "icon", "opacity",
-    "x", "y", "width", "height",
+    "id",
+    "name",
+    "type",
+    "keys",
+    "saved",
+    "button",
+    "toggle",
+    "press",
+    "keep_open",
+    "group",
+    "icon",
+    "opacity",
+    "x",
+    "y",
+    "width",
+    "height",
 ];
 
 const CUSTOM_KNOWN_KEYS: &[&str] = &[
@@ -22,6 +36,7 @@ const CUSTOM_KNOWN_KEYS: &[&str] = &[
     "close_after_press",
     "toggle",
     "press",
+    "keep_open",
     "group",
     "icon",
     "opacity",
@@ -95,10 +110,24 @@ fn parse_optional_press(v: &Value) -> Option<(Option<Press>, Option<Value>)> {
     }
 }
 
+/// A newer app's keep-open choice is kept as its name. Older files omit it.
+fn parse_optional_keep_open(v: &Value) -> Option<(KeepOpen, Option<Value>)> {
+    match v.get("keep_open") {
+        None | Some(Value::Null) => Some((KeepOpen::Panel, None)),
+        Some(raw) => match serde_json::from_value::<KeepOpen>(raw.clone()) {
+            Ok(keep_open) => Some((keep_open, None)),
+            Err(_) => raw
+                .is_string()
+                .then(|| (KeepOpen::Panel, Some(raw.clone()))),
+        },
+    }
+}
+
 fn collect_extra_fields(
     v: &Value,
     known: &[&str],
     unknown_press: Option<Value>,
+    unknown_keep_open: Option<Value>,
     keep_non_rect_shape: bool,
 ) -> BTreeMap<String, Value> {
     let mut extra = BTreeMap::new();
@@ -117,6 +146,9 @@ fn collect_extra_fields(
     }
     if let Some(press) = unknown_press {
         extra.insert("press".to_owned(), press);
+    }
+    if let Some(keep_open) = unknown_keep_open {
+        extra.insert("keep_open".to_owned(), keep_open);
     }
     extra
 }
@@ -164,7 +196,14 @@ fn portable(v: Value, version: u8, layout: &mut Layout) -> Option<()> {
         _ => return None,
     };
     let (press, unknown_press) = parse_optional_press(&v)?;
-    let extra = collect_extra_fields(&v, PORTABLE_KNOWN_KEYS, unknown_press, false);
+    let (keep_open, unknown_keep_open) = parse_optional_keep_open(&v)?;
+    let extra = collect_extra_fields(
+        &v,
+        PORTABLE_KNOWN_KEYS,
+        unknown_press,
+        unknown_keep_open,
+        false,
+    );
     if !extra.is_empty() {
         layout.preserve.button_fields.insert(p.id.clone(), extra);
     }
@@ -174,6 +213,7 @@ fn portable(v: Value, version: u8, layout: &mut Layout) -> Option<()> {
         icon: p.icon,
         group: p.group,
         press: behavior(&v, press)?,
+        keep_open,
         opacity: p.opacity.unwrap_or(90),
         binding,
         x: p.x,
@@ -286,7 +326,14 @@ fn custom(v: Value) -> Option<CustomItem> {
         _ => return None,
     };
     let (press, unknown_press) = parse_optional_press(&v)?;
-    let extra = collect_extra_fields(&v, CUSTOM_KNOWN_KEYS, unknown_press, true);
+    let (keep_open, unknown_keep_open) = parse_optional_keep_open(&v)?;
+    let extra = collect_extra_fields(
+        &v,
+        CUSTOM_KNOWN_KEYS,
+        unknown_press,
+        unknown_keep_open,
+        true,
+    );
     // Keep centre/scale calculations in f64. Rounding a centre to f32
     // before recovering the corner can reorder two buttons in the same row.
     let width = (c.width_scale * 0.1).clamp(0.04, 0.8);
@@ -308,6 +355,7 @@ fn custom(v: Value) -> Option<CustomItem> {
             },
             opacity: c.opacity,
             press: behavior(&v, press)?,
+            keep_open,
             x: (c.cx - width / 2.).clamp(0., 1. - width) as f32,
             y: (c.cy - height / 2.).clamp(0., 1. - height) as f32,
             width: width as f32,
@@ -407,7 +455,7 @@ impl Layout {
                     // A file can contain both Android views. Never let a conflicting second
                     // representation redirect an imported key, mouse button or group.
                     if let Some(other) = layout.buttons[..portable_count]
-                        .iter()
+                        .iter_mut()
                         .find(|b| b.id == item.id)
                     {
                         let binding = match &other.binding {
@@ -417,8 +465,14 @@ impl Layout {
                         if item.binding != binding
                             || item.group != other.group
                             || item.press != other.press
+                            || (other.keep_open != KeepOpen::Panel
+                                && item.keep_open != KeepOpen::Panel
+                                && other.keep_open != item.keep_open)
                         {
                             return None;
+                        }
+                        if other.keep_open == KeepOpen::Panel {
+                            other.keep_open = item.keep_open;
                         }
                     } else {
                         layout.buttons.push(item);
@@ -457,6 +511,9 @@ impl Layout {
         for b in &self.buttons {
             let mut item = json!({"id":b.id,"toggle":b.press==Press::Toggle,"opacity":b.opacity,
                 "press":b.press,"group":b.group,"icon":b.icon});
+            if b.keep_open != KeepOpen::Panel {
+                item["keep_open"] = json!(b.keep_open);
+            }
             let mut pad = item.clone();
             pad["label"] = json!(b.name);
             pad["shape"] = json!("rect");

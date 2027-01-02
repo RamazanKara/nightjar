@@ -80,9 +80,7 @@
     <string name="controller_players_help">Dura hasta que se cierre Nightjar. El nuevo jugador %1$d vibra un momento.</string>
     <string name="controller_player_line">Jugador %1$d: %2$s</string>
     <string name="controller_player_first">Convertir en jugador %1$d</string>
-    <string name="bluetooth_rumble_question">Android no puede hacer vibrar este mando. Nightjar puede hacerlo por Bluetooth, pero necesita el permiso de Android para dispositivos cercanos. Puedes cambiarlo más tarde en %1$s.</string>
     <string name="bluetooth_rumble_yes">Permitir vibración</string>
-    <string name="bluetooth_rumble_no">Ahora no</string>
     <string name="bluetooth_rumble_note">Android no puede hacer vibrar este mando. Nightjar puede hacerlo por Bluetooth cuando permitas el acceso a dispositivos cercanos.</string>
     <string name="bluetooth_rumble_settings_note">Android no mostró su pregunta de permiso. Abre Ajustes › Aplicaciones › %1$s › Permisos › Dispositivos cercanos, permítelo y vuelve aquí.</string>
     <string name="bluetooth_rumble_open_settings">Abrir ajustes de la app</string>

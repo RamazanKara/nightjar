@@ -1169,6 +1169,29 @@ impl AudioAeadOpener {
         &self.replay
     }
 
+    /// Read-only cryptographic verification of an AEAD audio RTP datagram: checks version,
+    /// replay window, AEAD tag and non-empty plaintext without advancing the replay window.
+    pub fn verify_rtp(&self, datagram: &[u8]) -> bool {
+        if datagram.len() < AUDIO_AEAD_HEADER_LEN + TAG_LEN || datagram[0] != 0x80 {
+            return false;
+        }
+        let seq16 = u16::from_be_bytes([datagram[2], datagram[3]]);
+        let roc = u32::from_be_bytes(datagram[8..12].try_into().unwrap());
+        let seq64 = (u64::from(roc) << 16) | u64::from(seq16);
+        if !self.replay.would_accept(seq64) {
+            return false;
+        }
+        let aad = &datagram[..AUDIO_AEAD_HEADER_LEN];
+        let body = &datagram[AUDIO_AEAD_HEADER_LEN..];
+        let split = body.len() - TAG_LEN;
+        let (ct, tag) = body.split_at(split);
+        let nonce = stream_nonce(self.key_id, seq64);
+        let mut scratch = Vec::with_capacity(ct.len());
+        self.cipher
+            .open_into(&nonce, aad, tag, ct, &mut scratch)
+            .is_ok_and(|plain| !plain.is_empty())
+    }
+
     /// Authenticates, anti-replay checks, and decrypts an AEAD audio RTP datagram into `out`,
     /// returning `(seq64, timestamp, plaintext)`.
     pub fn open_rtp<'a>(

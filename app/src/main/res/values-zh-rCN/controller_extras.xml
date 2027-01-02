@@ -80,9 +80,7 @@
     <string name="controller_players_help">在 Nightjar 关闭前有效。新的玩家 %1$d 会短暂振动。</string>
     <string name="controller_player_line">玩家 %1$d：%2$s</string>
     <string name="controller_player_first">设为玩家 %1$d</string>
-    <string name="bluetooth_rumble_question">Android 无法让此手柄振动。Nightjar 可以通过蓝牙实现，但需要 Android 的“附近的设备”权限。你以后可以在“%1$s”中更改。</string>
     <string name="bluetooth_rumble_yes">允许振动</string>
-    <string name="bluetooth_rumble_no">暂不</string>
     <string name="bluetooth_rumble_note">Android 无法让此手柄振动。允许访问附近的设备后，Nightjar 可以通过蓝牙让它振动。</string>
     <string name="bluetooth_rumble_settings_note">Android 未显示权限请求。请打开 设置 › 应用 › %1$s › 权限 › 附近的设备 并允许，然后返回这里。</string>
     <string name="bluetooth_rumble_open_settings">打开应用设置</string>

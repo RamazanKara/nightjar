@@ -21,12 +21,17 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.limelight.ui.BluetoothPermissionCard;
 
+import java.util.function.BooleanSupplier;
+
 public final class BluetoothControllerPrompt implements InputManager.InputDeviceListener {
     public static final int REQUEST_BLUETOOTH_CONTROLLER = 0x5C28;
     private static final String STATE_OPEN = "bt_controller_prompt_open";
     private static final String STATE_OPEN_SETTINGS = "bt_controller_prompt_settings";
 
     private final AppCompatActivity activity;
+    private final BooleanSupplier readyToShow;
+    @Nullable
+    private final Runnable onClosed;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private InputManager inputManager;
     private boolean listening;
@@ -39,7 +44,14 @@ public final class BluetoothControllerPrompt implements InputManager.InputDevice
     private BluetoothPermissionCard card;
 
     public BluetoothControllerPrompt(AppCompatActivity activity) {
+        this(activity, activity::hasWindowFocus, null);
+    }
+
+    public BluetoothControllerPrompt(AppCompatActivity activity, BooleanSupplier readyToShow,
+                                     @Nullable Runnable onClosed) {
         this.activity = activity;
+        this.readyToShow = readyToShow != null ? readyToShow : activity::hasWindowFocus;
+        this.onClosed = onClosed;
     }
 
     public void restore(@Nullable Bundle savedInstanceState) {
@@ -126,6 +138,7 @@ public final class BluetoothControllerPrompt implements InputManager.InputDevice
             if (card != null && card.isShowing()) {
                 card.showOpenSettings();
             } else if (!activity.isFinishing() && !activity.isDestroyed()
+                    && readyToShow.getAsBoolean()
                     && BluetoothRumblePermission.needsPermission(activity)) {
                 openCard(true);
             }
@@ -176,6 +189,9 @@ public final class BluetoothControllerPrompt implements InputManager.InputDevice
             }
             return;
         }
+        if (!readyToShow.getAsBoolean()) {
+            return;
+        }
         if (restoreOpen) {
             boolean openSettings = restoreOpenSettings || BluetoothRumblePermission.wasDeniedWithoutPrompt(activity);
             restoreOpen = false;
@@ -193,18 +209,23 @@ public final class BluetoothControllerPrompt implements InputManager.InputDevice
 
     private void openCard(boolean startInOpenSettings) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
+        boolean directRumble = BluetoothRumblePermission.needsRumblePermission(activity);
         card = new BluetoothPermissionCard(
                 activity,
                 startInOpenSettings,
+                directRumble,
+                false,
                 this::requestPermission,
                 () -> BluetoothRumblePermission.openAppSettings(activity),
                 () -> {
                     BluetoothRumblePermission.answered(activity);
                     card = null;
+                    notifyClosed();
                 },
                 () -> {
                     dismissedForSession = true;
                     card = null;
+                    notifyClosed();
                 });
         card.show();
     }
@@ -220,6 +241,13 @@ public final class BluetoothControllerPrompt implements InputManager.InputDevice
         if (card != null) {
             card.dismissQuietly();
             card = null;
+            notifyClosed();
+        }
+    }
+
+    private void notifyClosed() {
+        if (onClosed != null) {
+            handler.post(onClosed);
         }
     }
 }

@@ -234,7 +234,10 @@ public abstract class NightjarActivity extends AppCompatActivity {
      * to another PC, an error dialog), and what holds the form is known only then.
      */
     protected final void followFormSoon() {
-        formHandler.post(this::followForm);
+        formHandler.post(() -> {
+            followForm();
+            evaluatePrompts();
+        });
     }
 
     private final android.os.Handler formHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -270,15 +273,24 @@ public abstract class NightjarActivity extends AppCompatActivity {
             if (rumblePermission == null) rumblePermission = new RumbleUsbPermission(this);
             rumblePermission.resume();
             if (bluetoothControllerPrompt == null) {
-                bluetoothControllerPrompt = new BluetoothControllerPrompt(this);
+                bluetoothControllerPrompt = new BluetoothControllerPrompt(this,
+                        () -> hasWindowFocus() && !hasBlockingOverlay() && !holdsForm()
+                                && (usbControllerPrompt == null || !usbControllerPrompt.isShowing()),
+                        () -> {
+                            if (usbControllerPrompt != null) usbControllerPrompt.look();
+                        });
                 bluetoothControllerPrompt.restore(pendingPromptState);
             }
             bluetoothControllerPrompt.resume();
             if (usbControllerPrompt == null) {
                 usbControllerPrompt = new UsbControllerPromptHost(this, false,
-                        () -> hasWindowFocus() && !hasBlockingOverlay()
+                        () -> hasWindowFocus() && !hasBlockingOverlay() && !holdsForm()
                                 && (bluetoothControllerPrompt == null || !bluetoothControllerPrompt.isShowing()),
-                        null);
+                        null,
+                        null,
+                        () -> {
+                            if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.evaluate();
+                        });
                 usbControllerPrompt.restore(pendingPromptState);
             }
             usbControllerPrompt.resume();
@@ -385,6 +397,14 @@ public abstract class NightjarActivity extends AppCompatActivity {
     /** Marks a modal in-window popover (such as {@link GlassFilterPopover}) open or closed for tab-switch gating. */
     void setBlockingOverlay(boolean open) {
         blockingOverlays = Math.max(0, blockingOverlays + (open ? 1 : -1));
+        if (!open && blockingOverlays == 0) {
+            evaluatePrompts();
+        }
+    }
+
+    private void evaluatePrompts() {
+        if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.evaluate();
+        if (usbControllerPrompt != null) usbControllerPrompt.look();
     }
 
     /** Clears cross-activity trigger latch state (for tests). */
@@ -515,8 +535,7 @@ public abstract class NightjarActivity extends AppCompatActivity {
         // A pairing's dialogs closed: a form change it held can go ahead now.
         if (hasFocus) {
             followForm();
-            if (bluetoothControllerPrompt != null) bluetoothControllerPrompt.evaluate();
-            if (usbControllerPrompt != null) usbControllerPrompt.look();
+            evaluatePrompts();
         }
     }
 
