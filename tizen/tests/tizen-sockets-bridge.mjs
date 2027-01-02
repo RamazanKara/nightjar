@@ -19,6 +19,9 @@ const OP_BIND = 7;
 const OP_SEND_TO = 8;
 const OP_RECV_FROM = 9;
 const OP_SET_DROP = 10;
+const OP_POLL_MANY = 11;
+const OP_GET_SO_ERROR = 12;
+const OP_SET_SOCKOPT = 13;
 
 const STATE_IDLE = 0;
 const STATE_REQ = 1;
@@ -159,12 +162,45 @@ export async function createLoopbackSocketsManager() {
     },
     poll(pollFds, timeoutMs) {
       if (!pollFds || pollFds.length === 0) return 0;
-      const pfd = pollFds[0];
-      const { res } = rpc(OP_POLL, pfd.fd, timeoutMs);
-      if (res > 0) pfd.revents = 1; // POLLIN
+      if (pollFds.length === 1 && (pollFds[0].events === 1 || pollFds[0].events === undefined)) {
+        const pfd = pollFds[0];
+        const { res } = rpc(OP_POLL, pfd.fd, timeoutMs);
+        if (res > 0) pfd.revents = 1; // POLLIN
+        return res;
+      }
+      const req = pollFds.map((p) => ({ fd: p.fd, events: p.events || 1 }));
+      const payload = new TextEncoder().encode(JSON.stringify(req));
+      const { res, out } = rpc(OP_POLL_MANY, 0, timeoutMs, payload);
+      const revents = out ? JSON.parse(new TextDecoder().decode(out)) : [];
+      for (let i = 0; i < pollFds.length; i++) {
+        pollFds[i].revents = revents[i] || 0;
+      }
       return res;
     },
-    setSockOpt() {},
+    setSockOpt(fd, level, option, value) {
+      if (option === 'so_reuseaddr') {
+        const payload = new TextEncoder().encode(JSON.stringify({ level, option, value: Boolean(value) }));
+        rpc(OP_SET_SOCKOPT, fd, 0, payload);
+      } else if (option === 'ip_add_membership' && value) {
+        const g = value.multiaddr?.bytes || value.multiaddr || [224, 0, 0, 251];
+        const i = value.interface?.bytes || value.interface || [0, 0, 0, 0];
+        const payload = new TextEncoder().encode(
+          JSON.stringify({
+            level,
+            option,
+            group: Array.from(g).slice(0, 4).join('.'),
+            iface: Array.from(i).slice(0, 4).join('.'),
+          }),
+        );
+        rpc(OP_SET_SOCKOPT, fd, 0, payload);
+      }
+    },
+    getSockOpt(fd, _level, option) {
+      if (option === 'so_error') {
+        return rpc(OP_GET_SO_ERROR, fd, 0).res;
+      }
+      return 0;
+    },
     close(fd) {
       stats.closed += 1;
       rpc(OP_CLOSE, fd);

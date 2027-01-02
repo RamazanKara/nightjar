@@ -5,6 +5,8 @@ use std::cell::RefCell;
 #[cfg(target_arch = "wasm32")]
 use crate::audio_pipeline::AudioPipeline;
 #[cfg(target_arch = "wasm32")]
+use crate::discovery::{DiscoveryConfig, DiscoverySession};
+#[cfg(target_arch = "wasm32")]
 use crate::emss::EmssLatencyMode;
 #[cfg(target_arch = "wasm32")]
 use crate::platform::wasm_host::{WasmMediaDecoder, WasmSockets};
@@ -21,6 +23,8 @@ thread_local! {
     static AUDIO_BENCH: RefCell<Option<AudioPipeline>> = const { RefCell::new(None) };
     #[cfg(target_arch = "wasm32")]
     static LIVE_SESSION: RefCell<Option<StreamSession<WasmSockets, WasmMediaDecoder>>> = const { RefCell::new(None) };
+    #[cfg(target_arch = "wasm32")]
+    static DISCOVERY: RefCell<Option<DiscoverySession<WasmSockets>>> = const { RefCell::new(None) };
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -398,6 +402,67 @@ pub unsafe extern "C" fn nj_host_cancel(
             -1
         }
     }
+}
+
+/// Starts a one-shot discovery pass (mDNS `_nvstream._tcp` + bounded `/24` `/serverinfo`).
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_discover_start(cfg_ptr: *const u8, cfg_len: usize) -> i32 {
+    clear_last_error();
+    let cfg: DiscoveryConfig = if cfg_ptr.is_null() || cfg_len == 0 {
+        DiscoveryConfig::default()
+    } else {
+        // SAFETY: caller provides readable JSON slice in WASM linear memory.
+        let raw = unsafe { std::slice::from_raw_parts(cfg_ptr, cfg_len) };
+        match serde_json::from_slice(raw) {
+            Ok(v) => v,
+            Err(err) => {
+                set_last_error(format!("invalid discovery config JSON: {err}"));
+                return -1;
+            }
+        }
+    };
+    DISCOVERY.with(|slot| {
+        if let Some(mut prev) = slot.borrow_mut().take() {
+            prev.stop();
+        }
+        *slot.borrow_mut() = Some(DiscoverySession::start(WasmSockets, &cfg));
+    });
+    0
+}
+
+/// Advances the active one-shot discovery pass by one small group and writes JSON
+/// `DiscoveryStepResult` to `out_ptr[..out_cap]`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_discover_step(now_ms: u64, out_ptr: *mut u8, out_cap: usize) -> i32 {
+    clear_last_error();
+    DISCOVERY.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            let empty = r#"{"done":true,"scanned":0,"total":0,"mdns_mode":"none","newly_found":[]}"#;
+            return write_output(empty.as_bytes(), out_ptr, out_cap);
+        };
+        let res = session.step(now_ms);
+        let done = res.done;
+        let json = serde_json::to_string(&res).unwrap_or_default();
+        if done {
+            *guard = None;
+        }
+        write_output(json.as_bytes(), out_ptr, out_cap)
+    })
+}
+
+/// Cancels any active discovery pass immediately and releases its sockets.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_discover_stop() -> i32 {
+    DISCOVERY.with(|slot| {
+        if let Some(mut session) = slot.borrow_mut().take() {
+            session.stop();
+        }
+    });
+    0
 }
 
 /// Starts a full live streaming session (UDP video + UDP audio + Opus decode + ENet control).

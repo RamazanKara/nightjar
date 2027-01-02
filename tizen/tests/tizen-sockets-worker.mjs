@@ -20,6 +20,9 @@ const OP_BIND = 7;
 const OP_SEND_TO = 8;
 const OP_RECV_FROM = 9;
 const OP_SET_DROP = 10;
+const OP_POLL_MANY = 11;
+const OP_GET_SO_ERROR = 12;
+const OP_SET_SOCKOPT = 13;
 
 const STATE_IDLE = 0;
 const STATE_REQ = 1;
@@ -90,6 +93,10 @@ function createEntry(kind, nonblocking) {
   const entry = {
     kind,
     nonblocking: Boolean(nonblocking),
+    reuseAddr: false,
+    connecting: false,
+    connected: false,
+    connectError: null,
     sock: null,
     udp: null,
     chunks: [],
@@ -108,7 +115,7 @@ function createEntry(kind, nonblocking) {
 
 function ensureUdp(entry) {
   if (entry.udp) return entry.udp;
-  const udp = dgram.createSocket('udp4');
+  const udp = dgram.createSocket({ type: 'udp4', reuseAddr: Boolean(entry.reuseAddr) });
   entry.udp = udp;
   udp.on('message', (msg, rinfo) => {
     if (shouldDropUdp(rinfo)) return;
@@ -175,14 +182,65 @@ async function handleRequest() {
     return;
   }
 
+  if (op === OP_POLL_MANY) {
+    const timeoutMs = arg1;
+    const reqList = len > 0 ? JSON.parse(Buffer.from(dataBuf.subarray(0, len)).toString('utf8')) : [];
+    const evalRevents = () => {
+      let readyCount = 0;
+      const revents = reqList.map(({ fd: f, events }) => {
+        const e = sockets.get(f);
+        if (!e) return 8; // POLLERR
+        let r = 0;
+        if (e.kind === KIND_UDP) {
+          if ((events & 1) && (e.datagrams.length > 0 || Boolean(e.error))) r |= 1;
+        } else {
+          if (e.connecting) {
+            // Still in progress
+          } else if (e.connectError) {
+            r |= 8; // POLLERR
+          } else {
+            if ((events & 4) && e.connected) r |= 4; // POLLOUT
+            if ((events & 1) && (e.totalBytes > 0 || e.eof || Boolean(e.error))) r |= 1;
+          }
+        }
+        if (r !== 0) readyCount++;
+        return r;
+      });
+      return { readyCount, revents };
+    };
+
+    let check = evalRevents();
+    if (check.readyCount > 0 || timeoutMs <= 0) {
+      const out = Buffer.from(JSON.stringify(check.revents), 'utf8');
+      respond(check.readyCount, 0, out);
+      return;
+    }
+
+    await new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const c = evalRevents();
+        const out = Buffer.from(JSON.stringify(c.revents), 'utf8');
+        respond(c.readyCount, 0, out);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      for (const { fd: f } of reqList) {
+        const e = sockets.get(f);
+        if (e) e.waiters.push(finish);
+      }
+    });
+    return;
+  }
+
   if (op === OP_CREATE) {
     const kind = fd === KIND_UDP ? KIND_UDP : KIND_TCP;
     const nonblocking = arg1 !== 0;
     const newFd = nextFd++;
     const entry = createEntry(kind, nonblocking);
-    if (kind === KIND_UDP) {
-      ensureUdp(entry);
-    }
     sockets.set(newFd, entry);
     respond(newFd, 0);
     return;
@@ -191,6 +249,33 @@ async function handleRequest() {
   const entry = sockets.get(fd);
   if (!entry) {
     respond(-1, 9);
+    return;
+  }
+
+  if (op === OP_GET_SO_ERROR) {
+    const err = entry.connectError || entry.error;
+    respond(err ? mapNodeErrno(err) : 0, 0);
+    return;
+  }
+
+  if (op === OP_SET_SOCKOPT) {
+    const opt = len > 0 ? JSON.parse(Buffer.from(dataBuf.subarray(0, len)).toString('utf8')) : {};
+    if (opt.option === 'so_reuseaddr') {
+      entry.reuseAddr = Boolean(opt.value);
+      respond(0, 0);
+      return;
+    }
+    if (opt.option === 'ip_add_membership') {
+      try {
+        const udp = ensureUdp(entry);
+        udp.addMembership(opt.group, opt.iface && opt.iface !== '0.0.0.0' ? opt.iface : undefined);
+        respond(0, 0);
+      } catch (_err) {
+        respond(-1, 95);
+      }
+      return;
+    }
+    respond(0, 0);
     return;
   }
 
@@ -219,11 +304,52 @@ async function handleRequest() {
   if (op === OP_CONNECT) {
     const host = Buffer.from(dataBuf.subarray(0, len)).toString('utf8');
     const port = arg1;
+    // Loopback test worker must never touch real LAN hosts.
+    if (!host.startsWith('127.') && host !== '::1') {
+      respond(-1, 111);
+      return;
+    }
+    if (entry.nonblocking) {
+      const sock = net.createConnection({ host, port });
+      entry.sock = sock;
+      entry.connecting = true;
+      entry.connected = false;
+      entry.connectError = null;
+      sock.once('connect', () => {
+        entry.connecting = false;
+        entry.connected = true;
+        entry.wake();
+      });
+      sock.on('data', (chunk) => {
+        entry.chunks.push(chunk);
+        entry.totalBytes += chunk.length;
+        entry.wake();
+      });
+      sock.on('end', () => {
+        entry.eof = true;
+        entry.wake();
+      });
+      sock.on('close', () => {
+        entry.connecting = false;
+        entry.eof = true;
+        entry.wake();
+      });
+      sock.on('error', (err) => {
+        entry.connecting = false;
+        if (!entry.connected) entry.connectError = err;
+        entry.error = err;
+        entry.eof = true;
+        entry.wake();
+      });
+      respond(-1, 115); // EINPROGRESS
+      return;
+    }
     await new Promise((resolve) => {
       const sock = net.createConnection({ host, port });
       entry.sock = sock;
       let settled = false;
       sock.once('connect', () => {
+        entry.connected = true;
         if (!settled) {
           settled = true;
           respond(0, 0);
@@ -274,20 +400,25 @@ async function handleRequest() {
   }
 
   if (op === OP_SEND_TO) {
-    if (entry.kind !== KIND_UDP || !entry.udp) {
+    if (entry.kind !== KIND_UDP) {
       respond(-1, 9);
       return;
     }
+    const udp = ensureUdp(entry);
     const ip = [
       Atomics.load(ctrl, 7),
       Atomics.load(ctrl, 8),
       Atomics.load(ctrl, 9),
       Atomics.load(ctrl, 10),
     ].join('.');
+    if (!ip.startsWith('127.')) {
+      respond(-1, 111);
+      return;
+    }
     const port = arg1;
     const payload = Buffer.from(dataBuf.subarray(0, len));
     await new Promise((resolve) => {
-      entry.udp.send(payload, port, ip, (err) => {
+      udp.send(payload, port, ip, (err) => {
         if (err) respond(-1, mapNodeErrno(err));
         else respond(payload.length, 0);
         resolve();
@@ -345,6 +476,10 @@ async function handleRequest() {
     }
     if (entry.eof) {
       respond(0, 0);
+      return;
+    }
+    if (entry.nonblocking) {
+      respond(-1, 11); // EAGAIN
       return;
     }
     await new Promise((resolve) => {

@@ -307,6 +307,12 @@
   var appState = {
     page: initialPage,
     hosts: previewMode && savedHosts.length === 0 ? DEMO_PCS.slice() : savedHosts,
+    discoveredHosts: [],
+    discoveryState: 'idle', // 'idle' | 'searching' | 'done'
+    discoveryScanned: 0,
+    discoveryTotal: 0,
+    discoveryMdnsMode: '',
+    discoveryRuns: 0,
     activeHostIndex: 0,
     apps: previewMode && savedHosts.length === 0 ? DEMO_APPS.slice() : [],
     selectedAppIndex: previewMode ? 1 : 0,
@@ -318,14 +324,14 @@
     streamStats: null,
     notice: '',
     error: '',
-    // Add PC / Pair modal state (100% navigable with Arrows + OK + Back)
+    // Add PC / Pairing modal state (100% navigable with Arrows + OK + Back + remote digits)
     modal: null, // null | 'add-pc' | 'pair-pin'
     addressInput: '',
     pendingPc: null,
     pinInput: '',
     modalBusy: false,
     modalError: '',
-    focusId: initialPage === 'pcs' && savedHosts.length === 0 && !previewMode ? 'btn-add-pc' : 'item-0',
+    focusId: initialPage === 'pcs' && savedHosts.length === 0 && !previewMode ? 'btn-enter-address' : 'item-0',
     keyPressCount: 0,
   };
 
@@ -346,11 +352,152 @@
   };
   globalThis.__nightjarTizenState = runtimeState;
 
-  // Active WASM instance + streaming loop timer
+  // Active WASM instance + streaming loop + one-shot discovery timer
   var wasmMod = null;
   var streamTimer = null;
+  var discoveryTimer = null;
+  var discoveryGen = 0;
   var inputCtrl = null;
   var coverCache = {};
+
+  function generatePairingPin() {
+    if (typeof globalThis.__nightjarTestPin === 'string' && /^\d{4}$/.test(globalThis.__nightjarTestPin)) {
+      return globalThis.__nightjarTestPin;
+    }
+    var arr = new Uint16Array(1);
+    if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+      globalThis.crypto.getRandomValues(arr);
+    } else {
+      arr[0] = Math.floor(Math.random() * 10000);
+    }
+    return String(arr[0] % 10000).padStart(4, '0');
+  }
+
+  function stopAutoDiscovery() {
+    discoveryGen += 1;
+    if (discoveryTimer) {
+      clearTimeout(discoveryTimer);
+      discoveryTimer = null;
+    }
+    if (wasmMod && typeof wasmMod.stopDiscovery === 'function') {
+      try { wasmMod.stopDiscovery(); } catch (_e) {}
+    }
+    if (appState.discoveryState === 'searching') {
+      appState.discoveryState = 'done';
+    }
+  }
+
+  async function startAutoDiscovery() {
+    stopAutoDiscovery();
+    var myGen = ++discoveryGen;
+    appState.discoveredHosts = [];
+    appState.discoveryState = 'searching';
+    appState.discoveryScanned = 0;
+    appState.discoveryTotal = 0;
+    appState.discoveryMdnsMode = '';
+    appState.discoveryRuns += 1;
+    appState.error = '';
+    appState.notice = '';
+    if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+      appState.focusId = 'btn-enter-address';
+    }
+    render();
+
+    var mod = null;
+    try {
+      mod = await ensureWasm();
+    } catch (_e) {
+      mod = null;
+    }
+    if (myGen !== discoveryGen) return;
+
+    if (!mod || typeof mod.startDiscovery !== 'function' || !globalThis.tizentvwasm || !globalThis.tizentvwasm.SocketsManager) {
+      appState.discoveryState = 'done';
+      if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+        appState.focusId = 'btn-search-again';
+      }
+      render();
+      return;
+    }
+
+    var localIp = bridge && typeof bridge.getLocalIp === 'function' ? bridge.getLocalIp() : null;
+    var discOpts = globalThis.__nightjarDiscoveryOptions || {};
+    try {
+      mod.startDiscovery({
+        local_ip: localIp,
+        http_port: discOpts.http_port || 47989,
+        batch_size: discOpts.batch_size || 16,
+        connect_timeout_ms: discOpts.connect_timeout_ms || 250,
+        mdns_enabled: discOpts.mdns_enabled !== false,
+        mdns_port: discOpts.mdns_port || 5353,
+        max_hosts: discOpts.max_hosts != null ? discOpts.max_hosts : 254,
+      });
+    } catch (_err) {
+      appState.discoveryState = 'done';
+      if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+        appState.focusId = 'btn-search-again';
+      }
+      render();
+      return;
+    }
+
+    function stepOnce() {
+      if (myGen !== discoveryGen) return;
+      var res;
+      try {
+        res = mod.stepDiscovery(performance.now());
+      } catch (_err) {
+        appState.discoveryState = 'done';
+        if (appState.hosts.length === 0 && appState.discoveredHosts.length === 0 && !appState.modal) {
+          appState.focusId = 'btn-search-again';
+        }
+        render();
+        return;
+      }
+      appState.discoveryScanned = res.scanned || 0;
+      appState.discoveryTotal = res.total || 0;
+      appState.discoveryMdnsMode = res.mdns_mode || '';
+
+      var hadNone = appState.discoveredHosts.length === 0;
+      var list = Array.isArray(res.newly_found) ? res.newly_found : [];
+      for (var i = 0; i < list.length; i++) {
+        var h = list[i];
+        var id = h.host + ':' + h.http_port;
+        var alreadySaved = appState.hosts.some(function (s) { return s.id === id || s.host === h.host; });
+        var alreadyDisc = appState.discoveredHosts.some(function (d) { return d.id === id; });
+        if (!alreadySaved && !alreadyDisc) {
+          appState.discoveredHosts.push({
+            id: id,
+            name: h.hostname || h.host,
+            host: h.host,
+            httpPort: h.http_port,
+            httpsPort: h.https_port,
+            currentGame: h.current_game || 0,
+            source: h.source || 'subnet',
+            state: 'unpaired',
+            sub: h.host,
+          });
+        }
+      }
+      if (hadNone && appState.discoveredHosts.length > 0 && appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+        appState.focusId = 'disc-0';
+      }
+
+      if (res.done) {
+        discoveryTimer = null;
+        appState.discoveryState = 'done';
+        if (appState.hosts.length === 0 && appState.discoveredHosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+          appState.focusId = 'btn-search-again';
+        }
+        render();
+        return;
+      }
+      render();
+      discoveryTimer = setTimeout(stepOnce, 0);
+    }
+
+    discoveryTimer = setTimeout(stepOnce, 0);
+  }
 
   function getActiveHost() {
     return appState.hosts[appState.activeHostIndex] || appState.hosts[0] || null;
@@ -495,6 +642,23 @@
     return conn;
   }
 
+  function beginPairingPc(pc) {
+    stopAutoDiscovery();
+    var pin = generatePairingPin();
+    appState.pendingPc = pc;
+    appState.pinInput = pin;
+    appState.modal = 'pair-pin';
+    appState.modalBusy = true;
+    appState.modalError = '';
+    appState.focusId = 'pair-cancel';
+    render();
+    setTimeout(function () {
+      if (appState.modal === 'pair-pin' && appState.pendingPc === pc && appState.pinInput === pin) {
+        submitPair();
+      }
+    }, 20);
+  }
+
   async function submitPair() {
     if (!appState.pendingPc) return;
     if (appState.pinInput.length !== 4) {
@@ -520,14 +684,14 @@
       });
       if (pair.status !== 'paired' || !pair.server_certificate_pem) {
         appState.modalBusy = false;
-        appState.pinInput = '';
         appState.modalError = friendlyError(pair.detail || pair.status, 'The code did not match. Try again.');
+        appState.focusId = 'pair-retry';
         render();
         return;
       }
       var saved = {
         id: pc.host + ':' + pc.httpPort,
-        name: pc.host,
+        name: pc.name || pc.host,
         host: pc.host,
         httpPort: pc.httpPort,
         httpsPort: pc.httpsPort,
@@ -538,6 +702,7 @@
         currentGame: 0,
         apps: [],
       };
+      appState.discoveredHosts = appState.discoveredHosts.filter(function (d) { return d.host !== saved.host; });
       var existingIdx = appState.hosts.findIndex(function (h) { return h.id === saved.id; });
       if (existingIdx >= 0) {
         appState.hosts[existingIdx] = saved;
@@ -557,8 +722,8 @@
       render();
     } catch (err) {
       appState.modalBusy = false;
-      appState.pinInput = '';
       appState.modalError = friendlyError(err);
+      appState.focusId = 'pair-retry';
       render();
     }
   }
@@ -634,6 +799,7 @@
       startStreamLoop(mod);
       render();
     } catch (err) {
+      runtimeState.lastError = String((err && err.message) || err || '');
       appState.error = friendlyError(err, 'Could not start the stream. Check your PC and try again.');
       render();
     }
@@ -873,9 +1039,10 @@
     );
   }
 
-  // Page 2: PCs (unified ShellBar + PC cards + Add PC / PIN pairing)
+  // Page 2: PCs (unified ShellBar + saved & auto-discovered PCs + Add PC / PIN pairing)
   function renderPcs() {
     var hosts = appState.hosts;
+    var discovered = appState.discoveredHosts;
     var focusedHost = hosts[appState.activeHostIndex] || null;
     var cards = hosts.map(function (pc, i) {
       var fid = 'pc-' + i;
@@ -894,30 +1061,77 @@
       );
     }).join('');
 
-    var emptyCard = hosts.length === 0
-      ? '<div style="margin-top:24px"><p class="t-body sec" style="font-size:18px;max-width:560px">Add your PC to pair with a 4-digit code and stream your library.</p>' +
+    var discCards = discovered.map(function (pc, i) {
+      var fid = 'disc-' + i;
+      var isFx = appState.focusId === fid;
+      return (
+        '<button class="group press ' + (isFx ? 'fx' : '') + '" data-focus-id="' + fid + '" data-action="pair-disc-' + i +
+        '" style="flex:0 0 258px;border-radius:var(--radius-panel);background:var(--tint-groupOnSky-fill);text-align:center;' +
+        (isFx ? 'transform:scale(var(--focus-scaleControl));z-index:3;' : '') + '">' +
+        '<div style="display:flex;flex-direction:column;align-items:center;padding:26px 16px 24px">' +
+        pcScreen(pc.name, 'unpaired', 184) +
+        '<div class="t-section" style="margin-top:18px;white-space:nowrap">' + esc(pc.name) + '</div>' +
+        '<div class="t-body sec num" style="display:flex;align-items:center;gap:8px;margin-top:4px;white-space:nowrap">' +
+        icon('lock', 15) + esc(pc.host) + '</div></div></button>'
+      );
+    }).join('');
+
+    var bodyHtml = '';
+    var heading = focusedHost ? focusedHost.name : 'PCs';
+    var hintHtml = '';
+
+    if (hosts.length > 0) {
+      hintHtml =
+        '<div style="display:flex;gap:18px;align-items:center;margin-top:12px">' +
+        hint('OK', focusedHost && focusedHost.state === 'unpaired' ? 'Pair' : 'Open') +
+        hint('Back', 'Return') + '</div>';
+      bodyHtml = '<div style="display:flex;gap:20px;margin-top:34px;align-items:stretch">' + cards + discCards + '</div>';
+    } else if (discovered.length > 0) {
+      var activeDisc = discovered[0];
+      if (/^disc-(\d+)$/.test(appState.focusId) && discovered[Number(RegExp.$1)]) {
+        activeDisc = discovered[Number(RegExp.$1)];
+      }
+      heading = activeDisc ? activeDisc.name : 'PCs';
+      hintHtml =
+        '<div style="display:flex;gap:18px;align-items:center;margin-top:12px">' +
+        hint('OK', 'Pair') + hint('Back', 'Return') + '</div>';
+      bodyHtml =
+        '<div style="display:flex;gap:20px;margin-top:28px;align-items:stretch">' + discCards + '</div>' +
+        '<div style="display:flex;gap:14px;margin-top:28px">' +
+        '<button class="ctl press' + (appState.focusId === 'btn-search-again' ? ' fx' : '') +
+        '" data-focus-id="btn-search-again" data-action="search-lan" style="height:48px;padding:0 22px;font-size:16px">' +
+        icon('wifi', 18) + 'Search again</button>' +
+        '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
+        '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:48px;padding:0 22px;font-size:16px">' +
+        icon('plus', 18) + 'Enter address</button></div>';
+    } else if (appState.discoveryState === 'searching') {
+      heading = 'Looking for your PC…';
+      bodyHtml =
+        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:600px">Checking your network for Rubylight.</p>' +
         '<div style="display:flex;gap:14px;margin-top:24px">' +
-        '<button class="play press' + (appState.focusId === 'btn-add-pc' ? ' fx' : '') +
-        '" data-focus-id="btn-add-pc" data-action="open-add-pc" style="height:54px;padding:0 28px;font-size:18px">' +
-        icon('plus', 20) + 'Add PC</button>' +
-        '<button class="ctl press' + (appState.focusId === 'btn-search-lan' ? ' fx' : '') +
-        '" data-focus-id="btn-search-lan" data-action="search-lan" style="height:54px;padding:0 24px;font-size:17px">' +
-        icon('wifi', 20) + 'Search network</button></div>' +
-        (appState.notice ? '<p class="t-body sec" style="margin-top:16px">' + esc(appState.notice) + '</p>' : '') +
-        '</div>'
-      : '<div style="display:flex;gap:20px;margin-top:34px;align-items:stretch">' + cards + '</div>';
+        '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
+        '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:54px;padding:0 26px;font-size:18px">' +
+        icon('plus', 20) + 'Enter address</button></div></div>';
+    } else {
+      heading = 'No PC found';
+      bodyHtml =
+        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:640px">Is Rubylight running on your PC? Both have to be in the same network.</p>' +
+        '<div style="display:flex;gap:14px;margin-top:26px">' +
+        '<button class="play press' + (appState.focusId === 'btn-search-again' ? ' fx' : '') +
+        '" data-focus-id="btn-search-again" data-action="search-lan" style="height:54px;padding:0 28px;font-size:18px">' +
+        icon('wifi', 20) + 'Search again</button>' +
+        '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
+        '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:54px;padding:0 26px;font-size:18px">' +
+        icon('plus', 20) + 'Enter address</button></div></div>';
+    }
 
     return (
       renderShellBar('pcs') +
       renderErrorBanner() +
       '<section style="position:absolute;left:64px;right:64px;top:120px">' +
-      '<div class="t-hero" style="font-size:34px;line-height:40px">' + esc(focusedHost ? focusedHost.name : 'PCs') + '</div>' +
-      (focusedHost
-        ? '<div style="display:flex;gap:18px;align-items:center;margin-top:12px">' +
-          hint('OK', focusedHost.state === 'unpaired' ? 'Pair' : 'Open') +
-          hint('Back', 'Return') + '</div>'
-        : '') +
-      emptyCard +
+      '<div class="t-hero" style="font-size:34px;line-height:40px">' + esc(heading) + '</div>' +
+      hintHtml +
+      bodyHtml +
       '</section>' +
       renderModal()
     );
@@ -1092,39 +1306,60 @@
     );
   }
 
-  // On-screen TV keypad modal for Add PC and 4-digit PIN entry (100% Arrow + OK navigable).
-  var ADDR_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.', ':', '⌫', 'Next'];
-  var PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫', 'Pair'];
+  // Compact 4-column remote keypad for Add PC (pre-filled with TV subnet prefix;
+  // also accepts remote number keys 0-9 directly) + TV-generated 4-digit PIN sheet.
+  var ADDR_KEYS = [
+    '1', '2', '3', '⌫',
+    '4', '5', '6', '.',
+    '7', '8', '9', ':',
+    'Clear', '0', 'Pair',
+  ];
 
   function renderModal() {
     if (!appState.modal) return '';
-    var isPin = appState.modal === 'pair-pin';
-    var keys = isPin ? PIN_KEYS : ADDR_KEYS;
-    var title = isPin ? 'Enter pairing code' : 'Add PC';
-    var subtitle = isPin
-      ? 'Type the 4-digit code shown on ' + esc(appState.pendingPc ? appState.pendingPc.host : 'your PC') + '.'
-      : 'Enter a PC address (or paste https://host:47990).';
-    var valueText = isPin ? (appState.pinInput || '····') : (appState.addressInput || 'my-pc.local:47989');
+    if (appState.modal === 'pair-pin') {
+      var pcLabel = appState.pendingPc ? (appState.pendingPc.name || appState.pendingPc.host) : 'your PC';
+      return (
+        '<div style="position:absolute;inset:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
+        glass(
+          'panel',
+          { style: 'width:520px;border-radius:var(--radius-sheet);padding:28px 30px;text-align:center' },
+          '<div class="t-title" style="font-size:24px">Pair with ' + esc(pcLabel) + '</div>' +
+          '<div class="t-sub sec" style="margin-top:8px">Enter this code in Rubylight on your PC.</div>' +
+          '<div class="num" style="margin-top:20px;padding:18px 20px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:700 42px/48px Figtree;letter-spacing:.38em;color:var(--color-label)">' +
+          esc(appState.pinInput || '····') + '</div>' +
+          (appState.modalError ? '<div style="margin-top:12px;color:var(--color-dangerText);font:600 15px/20px Figtree">' + esc(appState.modalError) + '</div>' : '') +
+          (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:12px">Waiting for your PC…</div>' : '') +
+          '<div style="display:flex;gap:12px;justify-content:center;margin-top:22px">' +
+          (!appState.modalBusy
+            ? '<button class="play press' + (appState.focusId === 'pair-retry' ? ' fx' : '') + '" data-focus-id="pair-retry" data-action="pair-retry" style="height:48px;padding:0 24px">Try again</button>'
+            : '') +
+          '<button class="ctl press' + (appState.focusId === 'pair-cancel' ? ' fx' : '') + '" data-focus-id="pair-cancel" data-action="pair-cancel" style="height:48px;padding:0 24px">Cancel</button>' +
+          '</div>',
+        ) + '</div>'
+      );
+    }
 
+    var valueText = appState.addressInput || 'my-pc.local';
     return (
       '<div style="position:absolute;inset:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
       glass(
         'panel',
-        { style: 'width:560px;border-radius:var(--radius-sheet);padding:26px 28px' },
-        '<div class="t-title" style="font-size:24px">' + title + '</div>' +
-        '<div class="t-sub sec" style="margin-top:6px">' + subtitle + '</div>' +
-        '<div class="num" style="margin-top:16px;padding:14px 18px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:600 22px/28px Figtree;letter-spacing:' +
-        (isPin ? '.35em' : '.02em') + ';color:' + ((isPin ? appState.pinInput : appState.addressInput) ? 'var(--color-label)' : 'var(--color-labelSecondary)') + '">' +
+        { style: 'width:480px;border-radius:var(--radius-sheet);padding:26px 28px' },
+        '<div class="t-title" style="font-size:24px">Enter address</div>' +
+        '<div class="t-sub sec" style="margin-top:6px">Use remote number keys or arrows, or paste https://host:47990.</div>' +
+        '<div class="num" style="margin-top:16px;padding:14px 18px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:600 22px/28px Figtree;letter-spacing:.02em;color:' +
+        (appState.addressInput ? 'var(--color-label)' : 'var(--color-labelSecondary)') + '">' +
         esc(valueText) + '</div>' +
         (appState.modalError ? '<div style="margin-top:10px;color:var(--color-dangerText);font:600 14px/19px Figtree">' + esc(appState.modalError) + '</div>' : '') +
-        (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:10px">Connecting…</div>' : '') +
-        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:18px">' +
-        keys.map(function (k, idx) {
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px">' +
+        ADDR_KEYS.map(function (k, idx) {
           var fid = 'key-' + idx;
-          var isPrimary = k === 'Next' || k === 'Pair';
+          var isPrimary = k === 'Pair';
+          var span = isPrimary ? 'grid-column:span 2;' : '';
           var cls = (isPrimary ? 'play' : 'ctl') + ' press' + (appState.focusId === fid ? ' fx' : '');
           return '<button class="' + cls + '" data-focus-id="' + fid + '" data-action="modal-key-' + idx +
-            '" style="height:48px;min-height:48px;padding:0 6px;font-size:16px">' + esc(k) + '</button>';
+            '" style="height:48px;min-height:48px;padding:0 8px;font-size:16px;' + span + '">' + esc(k) + '</button>';
         }).join('') +
         '</div>' +
         '<div style="margin-top:16px;display:flex;gap:16px">' + hint('OK', 'Select') + hint('Back', 'Cancel') + '</div>',
@@ -1136,15 +1371,14 @@
   function focusRows() {
     if (appState.modal === 'add-pc') {
       return [
-        ['key-0', 'key-1', 'key-2', 'key-3', 'key-4', 'key-5', 'key-6'],
-        ['key-7', 'key-8', 'key-9', 'key-10', 'key-11', 'key-12', 'key-13'],
+        ['key-0', 'key-1', 'key-2', 'key-3'],
+        ['key-4', 'key-5', 'key-6', 'key-7'],
+        ['key-8', 'key-9', 'key-10', 'key-11'],
+        ['key-12', 'key-13', 'key-14'],
       ];
     }
     if (appState.modal === 'pair-pin') {
-      return [
-        ['key-0', 'key-1', 'key-2', 'key-3', 'key-4', 'key-5', 'key-6'],
-        ['key-7', 'key-8', 'key-9', 'key-10', 'key-11'],
-      ];
+      return [appState.modalBusy ? ['pair-cancel'] : ['pair-retry', 'pair-cancel']];
     }
     var hasGames = appState.apps.length > 0 || previewMode;
     var topBar = [];
@@ -1159,8 +1393,19 @@
       return [topBar, ['stage-play', 'stage-details'], shelf];
     }
     if (appState.page === 'pcs') {
-      if (appState.hosts.length === 0) return [topBar, ['btn-add-pc', 'btn-search-lan']];
-      return [topBar, appState.hosts.map(function (_h, i) { return 'pc-' + i; })];
+      if (appState.hosts.length > 0) {
+        var rowCards = appState.hosts.map(function (_h, i) { return 'pc-' + i; })
+          .concat(appState.discoveredHosts.map(function (_d, i) { return 'disc-' + i; }));
+        return [topBar, rowCards];
+      }
+      if (appState.discoveredHosts.length > 0) {
+        var discRow = appState.discoveredHosts.map(function (_d, i) { return 'disc-' + i; });
+        return [topBar, discRow, ['btn-search-again', 'btn-enter-address']];
+      }
+      if (appState.discoveryState === 'searching') {
+        return [topBar, ['btn-enter-address']];
+      }
+      return [topBar, ['btn-search-again', 'btn-enter-address']];
     }
     if (appState.page === 'apps') {
       var r1 = appState.apps.slice(0, 7).map(function (_g, i) { return 'app-' + i; });
@@ -1239,11 +1484,17 @@
   }
 
   function navigate(page) {
+    if (page !== 'pcs') stopAutoDiscovery();
     appState.page = page;
     appState.modal = null;
     appState.error = '';
     if (page === 'home') appState.focusId = appState.apps.length > 0 ? 'item-' + Math.min(appState.selectedAppIndex, 6) : 'btn-add-pc';
-    else if (page === 'pcs') appState.focusId = appState.hosts.length > 0 ? 'pc-' + appState.activeHostIndex : 'btn-add-pc';
+    else if (page === 'pcs') {
+      if (appState.hosts.length > 0) appState.focusId = 'pc-' + appState.activeHostIndex;
+      else if (appState.discoveredHosts.length > 0) appState.focusId = 'disc-0';
+      else if (appState.discoveryState === 'searching') appState.focusId = 'btn-enter-address';
+      else appState.focusId = 'btn-search-again';
+    }
     else if (page === 'apps') appState.focusId = 'app-' + appState.selectedAppIndex;
     else if (page === 'game') appState.focusId = 'game-play';
     else if (page === 'settings') appState.focusId = 'set-delay';
@@ -1254,47 +1505,54 @@
   function handleAction(action) {
     var s = appState.settings;
     if (action === 'open-add-pc') {
+      stopAutoDiscovery();
+      var prefix = bridge && typeof bridge.subnetPrefixFromIp === 'function'
+        ? bridge.subnetPrefixFromIp(bridge.getLocalIp())
+        : '';
       appState.modal = 'add-pc';
-      appState.addressInput = '';
+      appState.addressInput = prefix;
       appState.modalError = '';
-      appState.focusId = 'key-0';
+      appState.focusId = 'key-5'; // Center digit '5' (<=2 arrows to any digit)
       render();
     } else if (action === 'search-lan') {
-      appState.notice = 'Automatic search is not available on this TV. Select Add PC and enter your PC address or paste its https://…:47990 link.';
+      startAutoDiscovery();
+    } else if (/^pair-disc-(\d+)$/.test(action)) {
+      var d = appState.discoveredHosts[Number(RegExp.$1)];
+      if (d) {
+        beginPairingPc({
+          name: d.name,
+          host: d.host,
+          httpPort: d.httpPort,
+          httpsPort: d.httpsPort,
+        });
+      }
+    } else if (action === 'pair-retry') {
+      if (appState.pendingPc) beginPairingPc(appState.pendingPc);
+    } else if (action === 'pair-cancel') {
+      appState.modal = null;
+      appState.modalBusy = false;
+      appState.pendingPc = null;
+      appState.focusId = appState.discoveredHosts.length > 0 ? 'disc-0' : (appState.hosts.length > 0 ? 'pc-0' : 'btn-search-again');
       render();
     } else if (/^modal-key-(\d+)$/.test(action)) {
       var idx = Number(RegExp.$1);
       if (appState.modal === 'add-pc') {
         var k = ADDR_KEYS[idx];
         if (k === '⌫') appState.addressInput = appState.addressInput.slice(0, -1);
-        else if (k === 'Next') {
+        else if (k === 'Clear') appState.addressInput = '';
+        else if (k === 'Pair') {
           var parsed = parsePcAddress(appState.addressInput);
           if (!parsed) {
             appState.modalError = 'Enter a PC address, such as my-pc.local or https://my-pc.local:47990.';
           } else {
-            appState.pendingPc = parsed;
-            appState.modal = 'pair-pin';
-            appState.pinInput = '';
-            appState.modalError = '';
-            appState.focusId = 'key-0';
+            beginPairingPc(parsed);
+            return;
           }
         } else {
           appState.addressInput += k;
           appState.modalError = '';
         }
         render();
-      } else if (appState.modal === 'pair-pin') {
-        var pk = PIN_KEYS[idx];
-        if (pk === '⌫') {
-          appState.pinInput = appState.pinInput.slice(0, -1);
-          render();
-        } else if (pk === 'Pair') {
-          submitPair();
-        } else if (appState.pinInput.length < 4) {
-          appState.pinInput += pk;
-          appState.modalError = '';
-          render();
-        }
       }
     } else if (/^pick-home-(\d+)$/.test(action)) {
       appState.selectedAppIndex = Number(RegExp.$1);
@@ -1439,7 +1697,8 @@
     runtimeState.backCount += 1;
     if (appState.modal) {
       appState.modal = null;
-      appState.focusId = appState.hosts.length > 0 ? 'pc-0' : 'btn-add-pc';
+      appState.modalBusy = false;
+      appState.focusId = appState.hosts.length > 0 ? 'pc-0' : (appState.discoveredHosts.length > 0 ? 'disc-0' : 'btn-search-again');
       render();
     } else if (appState.page === 'stream') {
       appState.streamOverlayOpen = !appState.streamOverlayOpen;
@@ -1452,6 +1711,8 @@
   globalThis.NightjarTizenApp = {
     navigate: navigate,
     handleAction: handleAction,
+    startAutoDiscovery: startAutoDiscovery,
+    stopAutoDiscovery: stopAutoDiscovery,
     parsePcAddress: parsePcAddress,
     friendlyError: friendlyError,
     resolveSettingsForEngine: resolveSettingsForEngine,
@@ -1516,14 +1777,37 @@
         event.preventDefault();
         appState.keyPressCount += 1;
         activateFocused();
-      } else if (appState.modal === 'add-pc' && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+      } else if (appState.modal === 'add-pc' && (event.key === 'Backspace' || event.keyCode === 8)) {
         event.preventDefault();
+        appState.keyPressCount += 1;
+        appState.addressInput = appState.addressInput.slice(0, -1);
+        appState.modalError = '';
+        render();
+      } else if (appState.modal === 'add-pc' && ((event.keyCode >= 48 && event.keyCode <= 57) || (event.keyCode >= 96 && event.keyCode <= 105))) {
+        event.preventDefault();
+        appState.keyPressCount += 1;
+        var digit = event.keyCode >= 96 ? String(event.keyCode - 96) : String(event.keyCode - 48);
+        appState.addressInput += digit;
+        appState.modalError = '';
+        render();
+      } else if (appState.modal === 'add-pc' && event.key && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        appState.keyPressCount += 1;
         appState.addressInput += event.key;
+        appState.modalError = '';
         render();
-      } else if (appState.modal === 'pair-pin' && /^[0-9]$/.test(event.key) && appState.pinInput.length < 4) {
-        event.preventDefault();
-        appState.pinInput += event.key;
-        render();
+      }
+    });
+
+    document.addEventListener('paste', function (event) {
+      if (appState.modal === 'add-pc' && event.clipboardData) {
+        var text = event.clipboardData.getData('text');
+        if (text) {
+          event.preventDefault();
+          appState.addressInput = text.trim();
+          appState.modalError = '';
+          render();
+        }
       }
     });
 
@@ -1549,6 +1833,10 @@
     setInterval(pollMenuGamepad, 50);
     globalThis.addEventListener('resize', applyTvScale);
     render();
+    // On an empty first start, search for PCs immediately without requiring a button press.
+    if (!previewMode && appState.hosts.length === 0 && appState.page === 'pcs') {
+      startAutoDiscovery();
+    }
   }
 
   boot();

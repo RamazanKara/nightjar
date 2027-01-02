@@ -73,11 +73,13 @@
       var codes = (tw && tw.ErrorCodes) || {};
       var code = mgr ? (sockFd == null ? mgr.getErrorCode() : mgr.getErrorCode(sockFd)) : 0;
       if (code === codes.EAGAIN || code === codes.EWOULDBLOCK) return -11;
+      if (code === codes.EINPROGRESS || code === 115) return -115;
       if (code === codes.ETIMEDOUT) return -110;
       if (code === codes.ECONNREFUSED) return -111;
       if (code === codes.ECONNRESET) return -104;
       if (code === codes.EPIPE) return -32;
       if (code === codes.EBADF) return -9;
+      if (code === codes.EOPNOTSUPP || code === codes.ENOPROTOOPT || code === 95) return -95;
       return code ? -Math.abs(code) : -22;
     } catch (_err) {
       return -9;
@@ -346,6 +348,37 @@
           return mapSocketError(tw, sockFd);
         }
       },
+      sock_poll_many: function (handlesPtr, eventsPtr, reventsPtr, count, timeoutMs) {
+        if (!tw || !tw.SocketsManager || count === 0) return 0;
+        try {
+          var dv = new DataView(getMemory().buffer);
+          var pf = tw.PollFlags || { POLLIN: 1, POLLOUT: 4, POLLERR: 8, POLLHUP: 16 };
+          var pollFds = [];
+          for (var i = 0; i < count; i++) {
+            var h = dv.getInt32(handlesPtr + i * 4, true);
+            var ev = dv.getUint16(eventsPtr + i * 2, true);
+            var sockFd = sockets.get(h);
+            var nativeEv = 0;
+            if (ev & 1) nativeEv |= pf.POLLIN || 1;
+            if (ev & 4) nativeEv |= pf.POLLOUT || 4;
+            pollFds.push(new tw.PollFd(sockFd != null ? sockFd : -1, nativeEv));
+          }
+          var rc = tw.SocketsManager.poll(pollFds, timeoutMs);
+          dv = new DataView(getMemory().buffer);
+          for (var j = 0; j < count; j++) {
+            var rev = pollFds[j].revents || 0;
+            var mapped = 0;
+            if (rev & (pf.POLLIN || 1)) mapped |= 1;
+            if (rev & (pf.POLLOUT || 4)) mapped |= 4;
+            if (rev & (pf.POLLERR || 8)) mapped |= 8;
+            if (rev & (pf.POLLHUP || 16)) mapped |= 16;
+            dv.setUint16(reventsPtr + j * 2, mapped, true);
+          }
+          return rc;
+        } catch (_err) {
+          return mapSocketError(tw, null);
+        }
+      },
       sock_set_recv_buffer: function (handle, byteCount) {
         var sockFd = sockets.get(handle);
         if (sockFd == null) return -9;
@@ -354,6 +387,49 @@
           return 0;
         } catch (_err) {
           return 0;
+        }
+      },
+      sock_set_reuse_addr: function (handle) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          tw.SocketsManager.setSockOpt(sockFd, 'sol_socket', 'so_reuseaddr', 1);
+          return 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
+        }
+      },
+      sock_join_multicast_v4: function (handle, groupPtr, ifacePtr) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          var mem = memU8();
+          var group = new Uint8Array(mem.slice(groupPtr, groupPtr + 4));
+          var iface = new Uint8Array(mem.slice(ifacePtr, ifacePtr + 4));
+          var mreq =
+            tw.IpMreq && tw.InetAddress
+              ? new tw.IpMreq(new tw.InetAddress(group), new tw.InetAddress(iface))
+              : { multiaddr: group, interface: iface };
+          tw.SocketsManager.setSockOpt(sockFd, 'ipproto_ip', 'ip_add_membership', mreq);
+          try {
+            tw.SocketsManager.setSockOpt(sockFd, 'ipproto_ip', 'ip_multicast_ttl', 1);
+          } catch (_ignore) {}
+          return 0;
+        } catch (_err) {
+          return -95;
+        }
+      },
+      sock_get_error: function (handle) {
+        var sockFd = sockets.get(handle);
+        if (sockFd == null) return -9;
+        try {
+          if (typeof tw.SocketsManager.getSockOpt === 'function') {
+            var val = tw.SocketsManager.getSockOpt(sockFd, 'sol_socket', 'so_error');
+            return typeof val === 'number' ? val : 0;
+          }
+          return 0;
+        } catch (_err) {
+          return mapSocketError(tw, sockFd);
         }
       },
       sock_close: function (handle) {
@@ -642,6 +718,31 @@
       },
       cancelGame: function (req) {
         return callJsonExport(exp.nj_host_cancel, req, 4096);
+      },
+      startDiscovery: function (cfg) {
+        var reqBytes = encoder.encode(JSON.stringify(cfg || {}));
+        var ptr = exp.nj_alloc(reqBytes.length);
+        try {
+          new Uint8Array(exp.memory.buffer, ptr, reqBytes.length).set(reqBytes);
+          var rc = exp.nj_discover_start(ptr, reqBytes.length);
+          if (rc !== 0) throw new Error(lastError() || 'nj_discover_start failed (' + rc + ')');
+        } finally {
+          exp.nj_dealloc(ptr, reqBytes.length);
+        }
+      },
+      stepDiscovery: function (nowMs) {
+        var outSize = 32768;
+        var outPtr = exp.nj_alloc(outSize);
+        try {
+          var rc = exp.nj_discover_step(BigInt(Math.max(0, Math.round(nowMs || 0))), outPtr, outSize);
+          if (rc < 0) throw new Error(lastError() || 'nj_discover_step failed (' + rc + ')');
+          return JSON.parse(decoder.decode(new Uint8Array(exp.memory.buffer, outPtr, rc)));
+        } finally {
+          exp.nj_dealloc(outPtr, outSize);
+        }
+      },
+      stopDiscovery: function () {
+        if (typeof exp.nj_discover_stop === 'function') exp.nj_discover_stop();
       },
       openVideo: function (opts) {
         var rc = exp.nj_video_open(

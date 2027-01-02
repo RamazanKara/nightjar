@@ -6,9 +6,15 @@
 use std::io;
 #[cfg(target_arch = "wasm32")]
 use std::net::IpAddr;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use crate::emss::{EmssAudioConfig, EmssError, EmssLatencyMode, EmssPacket, EmssVideoConfig};
+
+/// Poll event bitmask shared between [`TizenSockets::poll_many`] and `tizen-wasm-runtime.js`.
+pub const POLL_IN: u16 = 0x0001;
+pub const POLL_OUT: u16 = 0x0004;
+pub const POLL_ERR: u16 = 0x0008;
+pub const POLL_HUP: u16 = 0x0010;
 
 /// Opaque socket handle returned by `tizentvwasm.SocketsManager.create`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +53,33 @@ pub trait TizenSockets {
     fn recv_from(&mut self, handle: SocketHandle, buf: &mut [u8]) -> io::Result<(usize, SocketAddr)>;
     fn poll_readable(&mut self, handle: SocketHandle, timeout_ms: i32) -> io::Result<bool>;
     fn set_recv_buffer(&mut self, handle: SocketHandle, bytes: usize) -> io::Result<()>;
+    fn set_reuse_addr(&mut self, _handle: SocketHandle) -> io::Result<()> {
+        Ok(())
+    }
+    fn join_multicast_v4(
+        &mut self,
+        _handle: SocketHandle,
+        _multiaddr: Ipv4Addr,
+        _interface: Ipv4Addr,
+    ) -> io::Result<()> {
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
+    fn poll_many(
+        &mut self,
+        handles: &[(SocketHandle, u16)],
+        timeout_ms: i32,
+    ) -> io::Result<Vec<u16>> {
+        let mut out = vec![0u16; handles.len()];
+        for (idx, (h, events)) in handles.iter().enumerate() {
+            if (*events & POLL_IN) != 0 && self.poll_readable(*h, timeout_ms)? {
+                out[idx] |= POLL_IN;
+            }
+        }
+        Ok(out)
+    }
+    fn socket_error(&mut self, _handle: SocketHandle) -> io::Result<i32> {
+        Ok(0)
+    }
     fn close(&mut self, handle: SocketHandle) -> io::Result<()>;
 }
 
@@ -153,7 +186,21 @@ pub mod wasm_host {
             peer_out: *mut u8,
         ) -> i32;
         fn sock_poll_readable(handle: i32, timeout_ms: i32) -> i32;
+        fn sock_poll_many(
+            handles_ptr: *const i32,
+            events_ptr: *const u16,
+            revents_ptr: *mut u16,
+            count: usize,
+            timeout_ms: i32,
+        ) -> i32;
         fn sock_set_recv_buffer(handle: i32, bytes: u32) -> i32;
+        fn sock_set_reuse_addr(handle: i32) -> i32;
+        fn sock_join_multicast_v4(
+            handle: i32,
+            group_ptr: *const u8,
+            iface_ptr: *const u8,
+        ) -> i32;
+        fn sock_get_error(handle: i32) -> i32;
         fn sock_close(handle: i32) -> i32;
 
         fn emss_open_video(
@@ -264,12 +311,13 @@ pub mod wasm_host {
 
     fn map_errno(code: i32) -> io::Error {
         match -code {
-            11 => io::Error::from(io::ErrorKind::WouldBlock),
+            11 | 115 => io::Error::from(io::ErrorKind::WouldBlock),
             110 => io::Error::from(io::ErrorKind::TimedOut),
             111 => io::Error::from(io::ErrorKind::ConnectionRefused),
             104 => io::Error::from(io::ErrorKind::ConnectionReset),
             32 => io::Error::from(io::ErrorKind::BrokenPipe),
             9 => io::Error::new(io::ErrorKind::InvalidInput, "bad socket descriptor"),
+            95 | 38 => io::Error::from(io::ErrorKind::Unsupported),
             other => io::Error::other(format!("tizen socket error ({other})")),
         }
     }
@@ -381,6 +429,59 @@ pub mod wasm_host {
             // SAFETY: pure integer FFI call.
             let rc = unsafe { sock_set_recv_buffer(handle.0, capped) };
             if rc < 0 { Err(map_errno(rc)) } else { Ok(()) }
+        }
+
+        fn set_reuse_addr(&mut self, handle: SocketHandle) -> io::Result<()> {
+            // SAFETY: pure integer FFI call.
+            let rc = unsafe { sock_set_reuse_addr(handle.0) };
+            if rc < 0 { Err(map_errno(rc)) } else { Ok(()) }
+        }
+
+        fn join_multicast_v4(
+            &mut self,
+            handle: SocketHandle,
+            multiaddr: Ipv4Addr,
+            interface: Ipv4Addr,
+        ) -> io::Result<()> {
+            let group = multiaddr.octets();
+            let iface = interface.octets();
+            // SAFETY: both 4-byte arrays are readable for the call duration.
+            let rc = unsafe { sock_join_multicast_v4(handle.0, group.as_ptr(), iface.as_ptr()) };
+            if rc < 0 { Err(map_errno(rc)) } else { Ok(()) }
+        }
+
+        fn poll_many(
+            &mut self,
+            handles: &[(SocketHandle, u16)],
+            timeout_ms: i32,
+        ) -> io::Result<Vec<u16>> {
+            if handles.is_empty() {
+                return Ok(Vec::new());
+            }
+            let fds: Vec<i32> = handles.iter().map(|(h, _)| h.0).collect();
+            let events: Vec<u16> = handles.iter().map(|(_, ev)| *ev).collect();
+            let mut revents = vec![0u16; handles.len()];
+            // SAFETY: all slices have length `handles.len()` and live for the call.
+            let rc = unsafe {
+                sock_poll_many(
+                    fds.as_ptr(),
+                    events.as_ptr(),
+                    revents.as_mut_ptr(),
+                    handles.len(),
+                    timeout_ms,
+                )
+            };
+            if rc < 0 {
+                Err(map_errno(rc))
+            } else {
+                Ok(revents)
+            }
+        }
+
+        fn socket_error(&mut self, handle: SocketHandle) -> io::Result<i32> {
+            // SAFETY: pure integer FFI call.
+            let rc = unsafe { sock_get_error(handle.0) };
+            if rc < 0 { Err(map_errno(rc)) } else { Ok(rc) }
         }
 
         fn close(&mut self, handle: SocketHandle) -> io::Result<()> {

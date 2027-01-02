@@ -11,6 +11,16 @@
   var WEBOS_BACK_KEY_CODE = 461;
 
   var REMOTE_KEYS = [
+    '0',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
     'ColorF0Red',
     'ColorF1Green',
     'ColorF2Yellow',
@@ -22,6 +32,37 @@
     'MediaRewind',
     'MediaFastForward',
   ];
+
+  function isValidIpv4(ip) {
+    if (typeof ip !== 'string') return false;
+    var parts = ip.trim().split('.');
+    if (parts.length !== 4) return false;
+    for (var i = 0; i < 4; i++) {
+      if (!/^\d{1,3}$/.test(parts[i])) return false;
+      var n = Number(parts[i]);
+      if (n < 0 || n > 255) return false;
+    }
+    return ip.trim() !== '0.0.0.0' && ip.trim() !== '255.255.255.255';
+  }
+
+  /** Read the TV's own IPv4 address from Samsung's Product API (`webapis.network.getIp()`). */
+  function getLocalIp(webapisObj) {
+    var api = webapisObj || root.webapis;
+    try {
+      if (api && api.network && typeof api.network.getIp === 'function') {
+        var ip = api.network.getIp();
+        if (isValidIpv4(ip)) return ip.trim();
+      }
+    } catch (_err) {}
+    return null;
+  }
+
+  /** Returns the `/24` prefix (e.g. `203.0.113.`) for pre-filling the manual PC address box. */
+  function subnetPrefixFromIp(ip) {
+    if (!isValidIpv4(ip)) return '';
+    var parts = ip.trim().split('.');
+    return parts[0] + '.' + parts[1] + '.' + parts[2] + '.';
+  }
 
   /**
    * Parse and validate a user-entered host address (`203.0.113.10`, `203.0.113.10:8000`,
@@ -178,6 +219,8 @@
     saveHost: saveHost,
     isBackKeyEvent: isBackKeyEvent,
     registerRemoteKeys: registerRemoteKeys,
+    getLocalIp: getLocalIp,
+    subnetPrefixFromIp: subnetPrefixFromIp,
     exitApp: exitApp,
     probeCapabilities: probeCapabilities,
   };
