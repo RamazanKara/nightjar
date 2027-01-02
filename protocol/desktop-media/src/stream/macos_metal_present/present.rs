@@ -274,6 +274,8 @@ impl Streaming {
             issued_us,
             (serial == before.wrapping_add(1)).then_some(serial),
         );
+        #[cfg(target_os = "macos")]
+        self.awake.presented(issued_us);
         if let (None, Some(fixed)) = (was_fixed, self.follows.fixed()) {
             match fixed {
                 Fixed::Steps => eprintln!(
@@ -376,6 +378,9 @@ impl Streaming {
             }
         }
         for (serial, shown_us) in told() {
+            if self.follows.shown_by_vsync(serial, shown_us) {
+                eprintln!("nightjar: Real VRR: this display follows the stream again");
+            }
             let kept = self.one_waiting.depth.reserve();
             let Some(way_us) = self.one_waiting.shown(serial, shown_us) else {
                 continue;

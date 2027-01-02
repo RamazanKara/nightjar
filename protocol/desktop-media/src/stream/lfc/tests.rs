@@ -430,6 +430,49 @@ fn the_line_names_what_was_done() {
     );
 }
 
+/// A Mac's 48-180 Hz display tells its range.
+#[test]
+fn a_still_desktop_at_the_floors_own_rate_is_shown_twice_as_often_on_a_mac() {
+    let (scan, floor) = (5_556, 20_833);
+    let mut keeper = Keeper::new(scan);
+    keeper.set_range(scan, floor);
+    let mut at = 1_000_000;
+    for number in 0..200_u64 {
+        // The PC sends the picture again every 1/48 s, give or take 0.2 ms.
+        at += floor - 200 + (number * 7 % 5) * 100;
+        keeper.picture(at, (number as u32, rtp(at)));
+        let due = keeper.repeat_due_us(None, None, at);
+        if number < 3 {
+            continue;
+        }
+        let due = due.expect("a repeat between two pictures");
+        assert!((10_000..=11_000).contains(&(due - at)), "{}", due - at);
+        keeper.repeated(due);
+        // One is enough: the next picture comes before the display refreshes by itself.
+        let next = at + floor;
+        assert_eq!(keeper.repeat_due_us(Some(next), None, due), None);
+    }
+}
+
+#[test]
+fn a_told_range_is_kept_until_the_display_tells_another() {
+    let (mut keeper, at) = shown(5_556, 25_000, 6);
+    keeper.set_range(5_556, 20_833);
+    assert!(keeper.expected_us().is_some(), "the same panel goes on");
+    keeper.repeated(at + 12_500);
+    assert_eq!(
+        keeper.line(),
+        "1 repeat presents submitted, the display waits 20.8 ms"
+    );
+    keeper.set_range(8_333, 25_000);
+    assert_eq!(keeper.expected_us(), None);
+    assert_eq!(keeper.panel.floor_us, 25_000);
+    // A range with no room for a repeat, as of a 75 Hz display, gets none.
+    let (mut narrow, at) = shown(13_333, 25_000, 6);
+    narrow.set_range(13_333, 20_833);
+    assert_eq!(narrow.repeat_due_us(None, None, at), None);
+}
+
 /// A panel that scans a picture when it is presented to, and again by itself `floor` after a
 /// scan began. A picture presented during a scan waits for its end.
 struct Screen {
@@ -695,6 +738,12 @@ fn the_stream_repeats_by_itself_only_for_whole_pictures_at_the_pcs_times() {
     assert!(!auto.runs(Vsync, VrrSync::Scan));
     for sync in [VrrSync::Off, VrrSync::Present1, VrrSync::Blank] {
         assert!(!auto.runs(HostTimes, sync), "{sync:?}");
+    }
+    // A display that tells its range never tears, whatever the sync.
+    assert!(auto.runs_told(HostTimes));
+    assert!(!auto.runs_told(Immediate) && !auto.runs_told(Vsync));
+    for text in ["0", "count"] {
+        assert!(!Repeats::choose(Some(text)).runs_told(HostTimes), "{text}");
     }
 }
 

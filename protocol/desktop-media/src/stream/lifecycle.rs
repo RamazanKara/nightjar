@@ -227,7 +227,7 @@ impl Streaming {
             );
         }
         // Whether the stream repeats pictures for a VRR panel itself (`lfc::Repeats`), from the
-        // scan line, which is read on Windows.
+        // scan line, which is read on Windows. A Mac's display tells its range (`sync_keeper`).
         let repeats = lfc::Repeats::choose(std::env::var("NIGHTJAR_VRR_LFC").ok().as_deref());
         let vrr_lfc =
             cfg!(windows) && connecting.plan.vrr && repeats.runs(connecting.pacing, vrr_sync);
@@ -410,6 +410,8 @@ impl Streaming {
             one_waiting_said: Default::default(),
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
             follows: Default::default(),
+            #[cfg(target_os = "macos")]
+            awake: macos_metal_present::Awake::from_env(),
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
             _macos_activity: macos_activity::LatencyActivity::begin(),
             #[cfg(windows)]
@@ -856,7 +858,10 @@ impl Streaming {
                 )
             );
         }
-        if self.vrr.sync == present::VrrSync::Scan || self.vrr.distrusted || self.keeper.is_some() {
+        if self.vrr.sync == present::VrrSync::Scan
+            || self.vrr.distrusted
+            || (self.keeper.is_some() && self.vrr.lfc)
+        {
             let (waits, ns) = self.scan_waits;
             eprintln!(
                 "nightjar: VRR: {waits} presents waited for a scan under way, {:.2} ms each",

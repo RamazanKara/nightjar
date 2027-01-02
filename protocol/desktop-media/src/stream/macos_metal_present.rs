@@ -3,12 +3,16 @@
 
 use crate::mac_display::DisplayLatch;
 
+#[cfg(target_os = "macos")]
+mod awake;
 mod depth;
 mod fill;
 mod follows;
 mod grid;
 mod lead;
 mod one_waiting;
+#[cfg(target_os = "macos")]
+pub use awake::Awake;
 pub use depth::{Reserve, Watch};
 pub use fill::{Fill, Filling};
 pub use follows::{Fixed, Follows};
