@@ -262,7 +262,7 @@ pub struct Sink<'a, R> {
 }
 
 impl<R: DecoderFeedback> VideoSink for Sink<'_, R> {
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     fn incoming_frame(&mut self, frame: u32, timestamp_90khz: u32) {
         // The receive thread alone writes this. Keep the first block's timestamp even if
         // another block of this frame or a late packet from the other FEC path follows.

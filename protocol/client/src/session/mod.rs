@@ -347,7 +347,7 @@ impl Session {
 
     /// The newest video frame number and its 90 kHz stream timestamp, available from
     /// the first accepted packet. Both wrap. The frame may still be incomplete or lost.
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub fn incoming_video_timestamp(&self) -> Option<(u32, u32)> {
         self.parts.video_shared.as_ref()?.incoming_video_timestamp()
     }

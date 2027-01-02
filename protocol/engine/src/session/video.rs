@@ -101,9 +101,9 @@ pub struct VideoPipeline<R> {
     pub stats: Mutex<VideoStats>,
     packets_received: AtomicU64,
     /// A single atomic snapshot for presentation. Even (0, 0) is a valid pair after wrap.
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     incoming_video: AtomicU64,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     has_incoming_video: AtomicBool,
     pub queue: FrameQueue,
     pub counters: VideoCounters,
@@ -154,9 +154,9 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
         Self {
             stats: Mutex::new(stats),
             packets_received: AtomicU64::new(stats.packets_received),
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             incoming_video: AtomicU64::new(0),
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             has_incoming_video: AtomicBool::new(false),
             receiver: Mutex::new(receiver),
             queue: FrameQueue::with_bound(bound),
@@ -173,7 +173,7 @@ impl<R: DecoderFeedback> VideoPipeline<R> {
         }
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     pub fn incoming_video_timestamp(&self) -> Option<(u32, u32)> {
         if !self.has_incoming_video.load(Ordering::Acquire) {
             return None;

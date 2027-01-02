@@ -168,9 +168,10 @@ first packet also tells it to repeat sooner, so that refresh is over when the fr
 all. It has no Wayland feedback or wait trial, and its log counts successful submissions. **Fastest**,
 frame generation and split screen leave the repeats to the graphics driver.
 
-A Mac's display has no scan line to read but tells its range, and Nightjar repeats by that. It matters
-most on a still desktop, which the PC sends again 48 times a second: on a display whose lowest rate is
-48 Hz too, the display's own refreshes kept crossing those pictures, and the screen could flicker.
+A Mac's display has no scan line to read but tells its range, and Nightjar repeats by that. The next
+frame's first packet counts here too. Repeats matter most on a still desktop, which the PC sends again
+48 times a second: on a display whose lowest rate is 48 Hz too, the display's own refreshes kept
+crossing those pictures, and the screen could flicker.
 
 A quiet Mac lets its processor doze between two pictures, and they then reach the display unevenly.
 On Apple silicon with Variable refresh rate on, **Settings → Display & image → Steadier frames on a
