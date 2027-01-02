@@ -63,7 +63,9 @@ impl Awake {
         if self.off {
             return;
         }
-        self.shared.until_us.store(now_us + HOLD_US, SeqCst);
+        self.shared
+            .until_us
+            .store(now_us.saturating_add(HOLD_US), SeqCst);
         if let Some(thread) = &self.thread {
             if self.shared.rests.load(SeqCst) {
                 thread.thread().unpark();
@@ -87,17 +89,18 @@ impl Awake {
 impl Drop for Awake {
     fn drop(&mut self) {
         self.shared.ends.store(true, SeqCst);
-        if let Some(thread) = &self.thread {
+        if let Some(thread) = self.thread.take() {
             thread.thread().unpark();
+            let _ = thread.join();
         }
     }
 }
 
 fn stay(shared: &Shared) {
-    // Below the stream's own threads, and still on the performance cores.
-    // SAFETY: a plain call for this thread.
+    // Lowest priority on the performance cores, below the stream's and other interactive work.
+    // SAFETY: a plain call for this thread; relative priority -15 is QOS_MIN_RELATIVE_PRIORITY.
     unsafe {
-        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INITIATED, 0);
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INITIATED, -15);
     }
     let (mut looked_us, mut allowed) = (None, false);
     while !shared.ends.load(SeqCst) {
@@ -111,7 +114,7 @@ fn stay(shared: &Shared) {
             shared.rests.store(false, SeqCst);
             continue;
         }
-        if looked_us.is_none_or(|looked_us| now_us >= looked_us + LOOK_US) {
+        if looked_us.is_none_or(|looked_us: u64| now_us >= looked_us.saturating_add(LOOK_US)) {
             let first = looked_us.replace(now_us).is_none();
             let was = allowed;
             allowed = may(macos_activity::battery().on_battery, macos_activity::heat());
@@ -129,6 +132,10 @@ fn stay(shared: &Shared) {
         if allowed {
             for _ in 0..TICKS {
                 wait_for_tick();
+                #[cfg(not(target_arch = "aarch64"))]
+                if shared.ends.load(SeqCst) {
+                    break;
+                }
             }
         } else {
             thread::park_timeout(Duration::from_micros(LOOK_US));
@@ -179,12 +186,31 @@ mod tests {
             assert!(rests_within(&awake, false));
         }
         let shared = Arc::clone(&awake.shared);
-        let thread = awake.thread.take().unwrap();
-        thread.thread().unpark();
         drop(awake);
-        thread.thread().unpark();
-        thread.join().unwrap();
         assert!(shared.ends.load(SeqCst));
+        assert_eq!(
+            Arc::strong_count(&shared),
+            1,
+            "drop must wake and join the awake thread before returning"
+        );
+    }
+
+    #[test]
+    fn drop_joins_even_while_parked() {
+        let mut awake = Awake {
+            off: false,
+            shared: Arc::default(),
+            thread: None,
+        };
+        awake.presented(0);
+        assert!((0..400).any(|_| {
+            thread::sleep(Duration::from_millis(5));
+            awake.shared.rests.load(SeqCst)
+        }));
+        let shared = Arc::clone(&awake.shared);
+        drop(awake);
+        assert!(shared.ends.load(SeqCst));
+        assert_eq!(Arc::strong_count(&shared), 1);
     }
 
     #[test]
