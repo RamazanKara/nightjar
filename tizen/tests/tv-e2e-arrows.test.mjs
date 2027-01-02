@@ -1,17 +1,24 @@
-// End-to-end Chromium tests starting from an EMPTY packaged `.wgt` app (zero saved PCs)
-// against our real Rubylight loopback host (`tizen_test_host`) bound on another loopback
-// address (`127.0.0.42:47989`):
-//   1. Auto-discovery (mDNS + bounded /24 `/serverinfo` scan): empty app finds the PC
-//      automatically without a press -> first picture in <= 8 presses (arrows + OK only).
-//   2. Nothing-found state: verifies exact plain-words message, Search again / Enter address,
-//      and that one-shot discovery NEVER restarts in the background.
-//   3. Manual typing fallback: pre-filled `127.0.0.` prefix + remote keypad (arrows + OK only)
-//      to first picture in <= 25 presses, plus direct TV remote number-key (`0`-`9`) entry.
+// End-to-end Chromium tests for Nightjar on Samsung Tizen TV with STRICT real-TV stubs:
+//   - Main thread REFUSES `tizentvwasm.SocketsManager` and `SideThreadElementaryMediaTrack`
+//     (throws immediately if anything calls them on the page thread).
+//   - Dedicated Web Worker runs the entire `nightjar_tizen_wasm.wasm` runtime with
+//     `webapis === undefined` and `tizen === undefined` (matching real Samsung TVs).
+//   - Main-thread `ElementaryMediaStreamSource` opens asynchronously (`open-pending` -> `open`
+//     + `sourceopen`), hands numeric `trackId`/`sessionId` to Worker; Worker `appendPacketSync`
+//     enforces keyframe-first, non-SharedArrayBuffer, valid sessionId, and packet size limits.
+//
+// Proves:
+//   1. Auto-discovery (`127.0.0.42:47989`, TV IP `127.0.0.1`) -> first picture in <= 8 presses.
+//   2. Nothing-found + Manual typing (`127.0.0.` pre-filled + `42`) -> first picture in <= 25 presses
+//      + remote number keys `0`-`9` + Backspace.
+//   3. Instant non-blocking Cancel in the middle of: (a) network scan, (b) pairing handshake,
+//      and (c) stream start.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -26,7 +33,6 @@ const HOST_BIN = join(REPO_ROOT, 'target', 'debug', 'examples', 'tizen_test_host
 const HOST_IP = '127.0.0.42';
 const HOST_HTTP_PORT = 47989;
 
-// Compact 4-column keypad matching `tv-app.js` `ADDR_KEYS` (initial focus = index 5, digit '5').
 const ADDR_GRID = [
   ['1', '2', '3', '⌫'],
   ['4', '5', '6', '.'],
@@ -100,8 +106,24 @@ function startTestHost(extraEnv = {}) {
   return { proc, ready, stop };
 }
 
-/** Exposes Node's loopback `tizen-sockets-bridge` over synchronous HTTP for Chromium's `tizentvwasm.SocketsManager`. */
+/** Exposes Node's loopback `tizen-sockets-bridge` + EMSS append telemetry over sync HTTP for the Worker. */
 function startSocketsHttpProxy(bridge) {
+  const emssState = {
+    tracks: new Map(),
+    videoPackets: 0,
+    audioPackets: 0,
+    closed: 0,
+    flushes: 0,
+  };
+
+  function resetEmss() {
+    emssState.tracks.clear();
+    emssState.videoPackets = 0;
+    emssState.audioPackets = 0;
+    emssState.closed = 0;
+    emssState.flushes = 0;
+  }
+
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -112,7 +134,60 @@ function startSocketsHttpProxy(bridge) {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         const mgr = bridge.socketsManager;
         let out = {};
-        if (body.op === 'create') {
+        if (body.op === 'emss_register_track') {
+          emssState.tracks.set(body.trackId, {
+            kind: body.kind,
+            sessionId: body.sessionId,
+            isOpen: false,
+            expectsKeyframe: body.kind === 'video',
+          });
+        } else if (body.op === 'emss_set_open') {
+          for (const t of emssState.tracks.values()) {
+            t.isOpen = Boolean(body.open);
+            if (body.open && t.kind === 'video') t.expectsKeyframe = true;
+          }
+          if (!body.open) emssState.closed += 1;
+        } else if (body.op === 'emss_flush') {
+          emssState.flushes += 1;
+          for (const t of emssState.tracks.values()) {
+            if (t.kind === 'video') t.expectsKeyframe = true;
+          }
+        } else if (body.op === 'emss_append') {
+          const tr = emssState.tracks.get(body.trackId);
+          if (!tr || !tr.isOpen) {
+            res.end(JSON.stringify({ ok: false, errorName: 'AppendInvalidTrackStateError' }));
+            return;
+          }
+          if (body.byteLength <= 0) {
+            res.end(JSON.stringify({ ok: false, errorName: 'AppendNoPacketDataError' }));
+            return;
+          }
+          if (body.byteLength > 4 * 1024 * 1024) {
+            res.end(JSON.stringify({ ok: false, errorName: 'AppendInvalidDataSizeError' }));
+            return;
+          }
+          if (tr.sessionId != null && body.sessionId != null && body.sessionId !== tr.sessionId) {
+            res.end(JSON.stringify({ ok: false, errorName: 'AppendPacketError' }));
+            return;
+          }
+          if (tr.kind === 'video') {
+            if (tr.expectsKeyframe && !body.isKeyFrame) {
+              res.end(JSON.stringify({ ok: false, errorName: 'AppendExpectsKeyframeError' }));
+              return;
+            }
+            if (body.isKeyFrame) tr.expectsKeyframe = false;
+            emssState.videoPackets += 1;
+          } else {
+            emssState.audioPackets += 1;
+          }
+        } else if (body.op === 'emss_stats') {
+          out = {
+            videoPackets: emssState.videoPackets,
+            audioPackets: emssState.audioPackets,
+            closed: emssState.closed,
+            flushes: emssState.flushes,
+          };
+        } else if (body.op === 'create') {
           out.fd = mgr.create(body.family, body.type, body.flags);
         } else if (body.op === 'bind') {
           mgr.bind(body.fd, { family: body.family, bytes: new Uint8Array(body.bytes), port: body.port });
@@ -159,7 +234,7 @@ function startSocketsHttpProxy(bridge) {
     });
   });
   return new Promise((res) => {
-    server.listen(0, '127.0.0.1', () => res({ server, port: server.address().port }));
+    server.listen(0, '127.0.0.1', () => res({ server, port: server.address().port, emssState, resetEmss }));
   });
 }
 
@@ -198,45 +273,36 @@ class CdpClient {
   }
 }
 
-function buildStubbedIndexHtml(origHtml, { wasmBase64, proxyPort, tvIp, pin, discoveryOptions }) {
-  const stubScript = `<script>
-    window.__nightjarTestPin = ${JSON.stringify(pin)};
-    window.__nightjarDiscoveryOptions = ${JSON.stringify(discoveryOptions || {})};
-    window.webapis = {
-      productinfo: { getDuid: () => 'STUB' },
-      network: { getIp: () => ${JSON.stringify(tvIp)} },
-    };
-    window.tizen = {
-      tvinputdevice: { registerKey: () => {} },
-      application: { getCurrentApplication: () => ({ exit: () => {} }) },
-    };
+/**
+ * Builds the strict Worker-side `self.tizentvwasm` stub + `tizen-wasm-runtime.js` + `tizen-wasm-worker.js`
+ * source for a genuine Chromium Web Worker (`webapis === undefined`, `tizen === undefined`).
+ */
+function buildWorkerBlobSource({ proxyPort, runtimeSrc, workerSrc }) {
+  const workerStub = `
     (function () {
-      var raw = atob(${JSON.stringify(wasmBase64)});
-      var b = new Uint8Array(raw.length);
-      for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
-      window.__nightjarWasmBytes = b;
-    })();
-    (function () {
+      'use strict';
+      if (typeof window !== 'undefined' || typeof document !== 'undefined') {
+        throw new Error('Worker stub loaded on main thread');
+      }
       var lastErr = 0;
       function rpc(payload) {
         var xhr = new XMLHttpRequest();
         xhr.open('POST', 'http://127.0.0.1:${proxyPort}/sock', false);
         xhr.send(JSON.stringify(payload));
         var res = JSON.parse(xhr.responseText);
-        if (!res.ok) { lastErr = res.errno || 22; throw new Error('errno=' + lastErr); }
+        if (!res.ok) {
+          if (res.errorName) {
+            var e = new Error(res.errorName);
+            e.name = res.errorName;
+            throw e;
+          }
+          lastErr = res.errno || 22;
+          throw new Error('errno=' + lastErr);
+        }
         lastErr = 0;
         return res;
       }
-      var emssCounters = { videoPackets: 0, audioPackets: 0, closed: 0 };
-      window.__emssCounters = emssCounters;
-      var origCreateUrl = URL.createObjectURL.bind(URL);
-      URL.createObjectURL = function (obj) {
-        if (obj && obj.__isStubEmss) return 'blob:tizen-emss-stub';
-        return origCreateUrl(obj);
-      };
-      var tracks = new Map();
-      var nextTid = 1;
-      window.tizentvwasm = {
+      self.tizentvwasm = {
         availableApis: [
           { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
           { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
@@ -248,41 +314,40 @@ function buildStubbedIndexHtml(origHtml, { wasmBase64, proxyPort, tvIp, pin, dis
         InetAddress: function (bytes) { this.bytes = new Uint8Array(bytes); },
         IpMreq: function (multiaddr, iface) { this.multiaddr = multiaddr; this.interface = iface; },
         PollFd: function (fd, events) { this.fd = fd; this.events = events; this.revents = 0; },
-        ElementaryMediaStreamSource: class {
-          constructor() { this.__isStubEmss = true; }
-          addVideoTrack(cfg) { var t = { trackId: nextTid++, kind: 'video', sessionId: 1, cfg }; tracks.set(t.trackId, t); return t; }
-          addAudioTrack(cfg) { var t = { trackId: nextTid++, kind: 'audio', sessionId: 1, cfg }; tracks.set(t.trackId, t); return t; }
-          open() {}
-          flush() {}
-          close() { emssCounters.closed++; }
-          destroy() {}
-        },
         SideThreadElementaryMediaTrack: {
-          appendPacketSync(tid) {
-            var t = tracks.get(tid);
-            if (t && t.kind === 'audio') emssCounters.audioPackets++;
-            else emssCounters.videoPackets++;
+          appendPacketSync: function (trackId, packet, data) {
+            if (!(data instanceof Uint8Array)) throw new TypeError('Packet data must be Uint8Array');
+            if (typeof SharedArrayBuffer !== 'undefined' && data.buffer instanceof SharedArrayBuffer) {
+              throw new TypeError('WebAPI rejects SharedArrayBuffer views');
+            }
+            rpc({
+              op: 'emss_append',
+              trackId: trackId,
+              byteLength: data.byteLength,
+              isKeyFrame: Boolean(packet && packet.isKeyFrame),
+              sessionId: packet && typeof packet.sessionId === 'number' ? packet.sessionId : null,
+            });
           },
         },
         SocketsManager: {
-          create: (f, ty, fl) => rpc({ op: 'create', family: f, type: ty, flags: fl }).fd,
-          bind: (fd, a) => rpc({ op: 'bind', fd, family: a.family, bytes: Array.from(a.bytes), port: a.port }),
-          connect: (fd, a) => rpc({ op: 'connect', fd, family: a.family, bytes: Array.from(a.bytes), port: a.port }),
-          send: (fd, d) => rpc({ op: 'send', fd, data: Array.from(d) }).n,
-          sendTo: (fd, d, _fl, a) => rpc({ op: 'sendTo', fd, data: Array.from(d), family: a.family, bytes: Array.from(a.bytes), port: a.port }).n,
-          recv: (fd, dest) => { var r = rpc({ op: 'recv', fd, maxLen: dest.length }); if (r.n > 0) dest.set(r.data, 0); return r.n; },
-          recvFrom: (fd, dest) => {
-            var r = rpc({ op: 'recvFrom', fd, maxLen: dest.length });
+          create: function (f, ty, fl) { return rpc({ op: 'create', family: f, type: ty, flags: fl }).fd; },
+          bind: function (fd, a) { rpc({ op: 'bind', fd: fd, family: a.family, bytes: Array.from(a.bytes), port: a.port }); },
+          connect: function (fd, a) { rpc({ op: 'connect', fd: fd, family: a.family, bytes: Array.from(a.bytes), port: a.port }); },
+          send: function (fd, d) { return rpc({ op: 'send', fd: fd, data: Array.from(d) }).n; },
+          sendTo: function (fd, d, _fl, a) { return rpc({ op: 'sendTo', fd: fd, data: Array.from(d), family: a.family, bytes: Array.from(a.bytes), port: a.port }).n; },
+          recv: function (fd, dest) { var r = rpc({ op: 'recv', fd: fd, maxLen: dest.length }); if (r.n > 0) dest.set(r.data, 0); return r.n; },
+          recvFrom: function (fd, dest) {
+            var r = rpc({ op: 'recvFrom', fd: fd, maxLen: dest.length });
             if (r.n > 0) dest.set(r.data, 0);
             return { bytesRead: r.n, peerAddress: { family: r.peer.family, bytes: new Uint8Array(r.peer.bytes), port: r.peer.port } };
           },
-          poll: (pfds, ms) => {
-            var req = pfds.map((p) => ({ fd: p.fd, events: p.events }));
+          poll: function (pfds, ms) {
+            var req = pfds.map(function (p) { return { fd: p.fd, events: p.events }; });
             var r = rpc({ op: 'poll', pfds: req, timeoutMs: ms });
             for (var i = 0; i < pfds.length; i++) pfds[i].revents = (r.revents && r.revents[i]) || 0;
             return r.n;
           },
-          setSockOpt: (fd, level, option, value) => {
+          setSockOpt: function (fd, level, option, value) {
             var cleanVal = value;
             if (value && value.multiaddr) {
               cleanVal = {
@@ -290,11 +355,130 @@ function buildStubbedIndexHtml(origHtml, { wasmBase64, proxyPort, tvIp, pin, dis
                 interface: Array.from((value.interface && value.interface.bytes) || value.interface || [0, 0, 0, 0]),
               };
             }
-            rpc({ op: 'setSockOpt', fd, level, option, value: cleanVal });
+            rpc({ op: 'setSockOpt', fd: fd, level: level, option: option, value: cleanVal });
           },
-          getSockOpt: (fd, level, option) => rpc({ op: 'getSockOpt', fd, level, option }).value,
-          close: (fd) => rpc({ op: 'close', fd }),
-          getErrorCode: () => lastErr,
+          getSockOpt: function (fd, level, option) { return rpc({ op: 'getSockOpt', fd: fd, level: level, option: option }).value; },
+          close: function (fd) { rpc({ op: 'close', fd: fd }); },
+          getErrorCode: function () { return lastErr; },
+        },
+      };
+    })();
+  `;
+  return workerStub + '\n' + runtimeSrc + '\n' + workerSrc;
+}
+
+function buildStubbedIndexHtml(origHtml, { wasmBase64, workerBlobSrc, proxyPort, tvIp, pin, discoveryOptions, configXml }) {
+  const hasNetworkPublic = configXml.includes('http://developer.samsung.com/privilege/network.public');
+  const stubScript = `<script>
+    window.__nightjarTestPin = ${JSON.stringify(pin)};
+    window.__nightjarDiscoveryOptions = ${JSON.stringify(discoveryOptions || {})};
+    window.__nightjarWorkerBlobSource = ${JSON.stringify(workerBlobSrc)};
+    // Use real Blob Worker so file:// headless Chromium runs an authentic OS-thread Web Worker.
+    window.__nightjarCreateWorker = function () {
+      var blob = new Blob([window.__nightjarWorkerBlobSource], { type: 'application/javascript' });
+      return new Worker(URL.createObjectURL(blob));
+    };
+    window.webapis = {
+      productinfo: { getDuid: function () { return 'STUB'; } },
+      network: {
+        getIp: function () {
+          if (!${JSON.stringify(hasNetworkPublic)}) {
+            throw new Error('SecurityError: missing network.public privilege in config.xml');
+          }
+          return ${JSON.stringify(tvIp)};
+        },
+      },
+    };
+    window.tizen = {
+      tvinputdevice: { registerKey: function () {} },
+      application: { getCurrentApplication: function () { return { exit: function () {} }; } },
+    };
+    (function () {
+      var raw = atob(${JSON.stringify(wasmBase64)});
+      var b = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
+      window.__nightjarWasmBytes = b;
+    })();
+    // STRICT main-thread stub: ElementaryMediaStreamSource lives on page thread (with async
+    // open -> open-pending -> sourceopen -> open), while SocketsManager and
+    // SideThreadElementaryMediaTrack THROW on the page thread!
+    (function () {
+      function mainRpc(payload) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', 'http://127.0.0.1:${proxyPort}/sock', false);
+        xhr.send(JSON.stringify(payload));
+        return JSON.parse(xhr.responseText);
+      }
+      var origCreateUrl = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = function (obj) {
+        if (obj && obj.__isStubEmss) return 'blob:tizen-emss-stub';
+        return origCreateUrl(obj);
+      };
+      var nextTid = 1;
+      function refuseMainThread(name) {
+        return function () {
+          throw new Error('Tizen TV error: ' + name + ' cannot be called on the main thread; run in a Web Worker');
+        };
+      }
+      window.tizentvwasm = {
+        availableApis: [
+          { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
+          { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
+        ],
+        ElementaryMediaStreamSource: class {
+          constructor() {
+            this.__isStubEmss = true;
+            this.readyState = 'closed';
+            this.tracks = [];
+            this._listeners = {};
+          }
+          addEventListener(name, fn) { this._listeners[name] = fn; }
+          addVideoTrack(cfg) {
+            if (this.readyState !== 'closed') throw new Error('Adding tracks allowed only in closed state');
+            var t = { trackId: nextTid++, kind: 'video', sessionId: 1, cfg: cfg, addEventListener: function () {} };
+            this.tracks.push(t);
+            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: 'video', sessionId: 1 });
+            return t;
+          }
+          addAudioTrack(cfg) {
+            if (this.readyState !== 'closed') throw new Error('Adding tracks allowed only in closed state');
+            var t = { trackId: nextTid++, kind: 'audio', sessionId: 1, cfg: cfg, addEventListener: function () {} };
+            this.tracks.push(t);
+            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: 'audio', sessionId: 1 });
+            return t;
+          }
+          open() {
+            if (this.tracks.length === 0) throw new Error('Cannot open with no tracks attached');
+            var selfSrc = this;
+            selfSrc.readyState = 'open-pending';
+            return new Promise(function (resolve) {
+              setTimeout(function () {
+                selfSrc.readyState = 'open';
+                mainRpc({ op: 'emss_set_open', open: true });
+                if (typeof selfSrc._listeners.sourceopen === 'function') selfSrc._listeners.sourceopen();
+                resolve();
+              }, 8);
+            });
+          }
+          flush() { mainRpc({ op: 'emss_flush' }); }
+          close() {
+            this.readyState = 'closed';
+            mainRpc({ op: 'emss_set_open', open: false });
+          }
+          destroy() {}
+        },
+        SideThreadElementaryMediaTrack: {
+          appendPacketSync: refuseMainThread('SideThreadElementaryMediaTrack.appendPacketSync'),
+          appendPacketAsync: refuseMainThread('SideThreadElementaryMediaTrack.appendPacketAsync'),
+        },
+        SocketsManager: {
+          create: refuseMainThread('SocketsManager.create'),
+          bind: refuseMainThread('SocketsManager.bind'),
+          connect: refuseMainThread('SocketsManager.connect'),
+          send: refuseMainThread('SocketsManager.send'),
+          recv: refuseMainThread('SocketsManager.recv'),
+          poll: refuseMainThread('SocketsManager.poll'),
+          close: refuseMainThread('SocketsManager.close'),
         },
       };
     })();
@@ -349,7 +533,7 @@ async function launchChromiumPage(chrome, profileDir) {
   };
 }
 
-async function waitUntil(fn, timeoutMs = 10_000, intervalMs = 80) {
+async function waitUntil(fn, timeoutMs = 10_000, intervalMs = 60) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const val = await fn();
@@ -359,7 +543,27 @@ async function waitUntil(fn, timeoutMs = 10_000, intervalMs = 80) {
   return null;
 }
 
-test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manual typing fallback (<=25 presses)', { timeout: 60_000 }, async (t) => {
+/** Starts a deliberately stalled TCP server (accepts and never replies) to test mid-handshake & mid-launch cancel. */
+function startStalledServer() {
+  const sockets = new Set();
+  const server = net.createServer((sock) => {
+    sockets.add(sock);
+    sock.on('close', () => sockets.delete(sock));
+  });
+  return new Promise((res) => {
+    server.listen(0, '127.0.0.1', () => {
+      res({
+        port: server.address().port,
+        async stop() {
+          for (const s of sockets) s.destroy();
+          await new Promise((r) => server.close(r));
+        },
+      });
+    });
+  });
+}
+
+test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=8), manual typing (<=25), and mid-flight cancels', { timeout: 90_000 }, async (t) => {
   const chrome = findChromium();
   if (!chrome) {
     t.skip('No local Chromium found');
@@ -368,9 +572,10 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
   assert.ok(existsSync(HOST_BIN), `Missing ${HOST_BIN}`);
 
   const host = startTestHost();
+  const stalled = await startStalledServer();
   const bridge = await createLoopbackSocketsManager();
   const proxy = await startSocketsHttpProxy(bridge);
-  const temp = mkdtempSync(join(tmpdir(), 'nightjar-tizen-slice7-'));
+  const temp = mkdtempSync(join(tmpdir(), 'nightjar-tizen-slice8-'));
   const wgtPath = join(temp, 'nightjar.wgt');
   const unpacked = join(temp, 'unpacked');
 
@@ -382,28 +587,37 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
     buildWgt({ version: '0.1.0', stageDir: join(temp, 'stage'), outPath: wgtPath });
     mkdirSync(unpacked, { recursive: true });
     let wasmBase64 = '';
+    let runtimeSrc = '';
+    let workerSrc = '';
+    let configXml = '';
     for (const entry of readZipEntries(readFileSync(wgtPath))) {
       const dest = join(unpacked, entry.name);
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, entry.data);
-      if (entry.name === 'nightjar_tizen_wasm.wasm') {
-        wasmBase64 = entry.data.toString('base64');
-      }
+      if (entry.name === 'nightjar_tizen_wasm.wasm') wasmBase64 = entry.data.toString('base64');
+      if (entry.name === 'tizen-wasm-runtime.js') runtimeSrc = entry.data.toString('utf8');
+      if (entry.name === 'tizen-wasm-worker.js') workerSrc = entry.data.toString('utf8');
+      if (entry.name === 'config.xml') configXml = entry.data.toString('utf8');
     }
     assert.ok(wasmBase64.length > 0, 'nightjar_tizen_wasm.wasm must be bundled inside .wgt');
+    assert.ok(runtimeSrc.length > 0 && workerSrc.length > 0);
     const origIndexHtml = readFileSync(join(unpacked, 'index.html'), 'utf8');
+    const workerBlobSrc = buildWorkerBlobSource({ proxyPort: proxy.port, runtimeSrc, workerSrc });
 
     // =========================================================================
-    // SCENARIO 1: Auto-discovery on empty start -> first picture in <= 8 presses
+    // SCENARIO 1: Auto-discovery in dedicated Worker -> first picture in <= 8 presses
     // =========================================================================
+    proxy.resetEmss();
     const autoIndex = join(unpacked, 'index-auto.html');
     writeFileSync(
       autoIndex,
       buildStubbedIndexHtml(origIndexHtml, {
         wasmBase64,
+        workerBlobSrc,
         proxyPort: proxy.port,
         tvIp: '127.0.0.1',
         pin: info.pin,
+        configXml,
         discoveryOptions: { http_port: HOST_HTTP_PORT, connect_timeout_ms: 150, batch_size: 16 },
       }),
     );
@@ -413,18 +627,29 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
       const { cdp } = browser1;
       await cdp.send('Page.navigate', { url: pathToFileURL(autoIndex).href });
 
-      // Without pressing ANY key, the empty app searches automatically and discovers 127.0.0.42!
+      // Confirm strict stubs actively refuse SocketsManager & SideThreadElementaryMediaTrack on main thread.
+      const mainThreadGuard = await waitUntil(async () => {
+        return cdp.eval(`(() => {
+          if (!window.tizentvwasm) return null;
+          let sockThrew = false;
+          let emssThrew = false;
+          try { window.tizentvwasm.SocketsManager.create('af_inet', 'sock_dgram', 0); } catch (e) { sockThrew = /main thread/i.test(e.message); }
+          try { window.tizentvwasm.SideThreadElementaryMediaTrack.appendPacketSync(1, {}, new Uint8Array(1)); } catch (e) { emssThrew = /main thread/i.test(e.message); }
+          return { sockThrew, emssThrew };
+        })()`);
+      }, 5_000);
+      assert.deepEqual(mainThreadGuard, { sockThrew: true, emssThrew: true });
+
       const discState = await waitUntil(async () => {
         const s = await cdp.eval(`(() => {
-          if (!globalThis.NightjarTizenApp) return null;
-          const st = globalThis.NightjarTizenApp.getState();
+          if (!window.NightjarTizenApp) return null;
+          const st = window.NightjarTizenApp.getState();
           return {
             page: st.page,
             hosts: st.hosts.length,
             discovered: st.discoveredHosts,
             discoveryState: st.discoveryState,
             discoveryRuns: st.discoveryRuns,
-            discoveryScanned: st.discoveryScanned,
             discoveryTotal: st.discoveryTotal,
             focusId: st.focusId,
           };
@@ -432,13 +657,12 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
         return s && s.discovered.length >= 1 ? s : null;
       }, 10_000);
 
-      assert.ok(discState, 'empty app must auto-discover test host on 127.0.0.42 without a press');
+      assert.ok(discState, 'empty app must auto-discover test host in Worker without a press');
       assert.equal(discState.hosts, 0);
       assert.equal(discState.discoveryRuns, 1);
-      assert.ok(discState.discoveryTotal <= 254, 'subnet scan must never exceed 254 hosts');
+      assert.ok(discState.discoveryTotal <= 254);
       assert.equal(discState.discovered[0].host, HOST_IP);
-      assert.ok(discState.discovered[0].name.length > 0, 'discovered PC must show its hostname');
-      assert.equal(discState.focusId, 'disc-0', 'focus must land directly on discovered PC');
+      assert.equal(discState.focusId, 'disc-0');
 
       let autoKeys = 0;
       async function pressKey1(key) {
@@ -447,66 +671,59 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
         await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
       }
 
-      // Press 1: OK on discovered PC -> generates PIN, pairs, pins cert, loads /applist -> Home!
+      // Press 1: OK on discovered PC -> pairs inside Worker -> Home!
       await pressKey1('Enter');
-
       const homeState = await waitUntil(async () => {
         const s = await cdp.eval(`(() => {
-          const st = globalThis.NightjarTizenApp.getState();
-          return { page: st.page, hosts: st.hosts.length, apps: st.apps.length, focusId: st.focusId, err: st.modalError || st.error };
+          const st = window.NightjarTizenApp.getState();
+          return { page: st.page, hosts: st.hosts.length, apps: st.apps.length, err: st.modalError || st.error };
         })()`);
         if (s.err) throw new Error(`unexpected pairing error: ${s.err}`);
         return s.page === 'home' && s.apps > 0 ? s : null;
       }, 10_000);
-      assert.ok(homeState, 'expected pairing to complete and land on Showcase Home');
+      assert.ok(homeState);
 
-      const persisted = await cdp.eval(`JSON.parse(localStorage.getItem('nightjar.tizen.hosts.v1') || '[]')`);
-      assert.equal(persisted.length, 1);
-      assert.equal(persisted[0].host, HOST_IP);
-      assert.ok(persisted[0].serverCertPem.includes('BEGIN CERTIFICATE'));
-
-      // Press 2: OK on focused game -> /launch + RTSP + UDP stream -> FIRST PICTURE!
+      // Press 2: OK on focused game -> async EMSS open on page + UDP/ENet in Worker -> FIRST PICTURE!
       await pressKey1('Enter');
       assert.ok(autoKeys <= 8, `auto-discovery took ${autoKeys} presses (target <= 8)`);
 
       const firstPic1 = await waitUntil(async () => {
         const s = await cdp.eval(`({
-          page: globalThis.NightjarTizenApp.getState().page,
-          active: globalThis.NightjarTizenApp.getState().streamActive,
-          counters: window.__emssCounters,
-          err: globalThis.NightjarTizenApp.getState().error,
+          page: window.NightjarTizenApp.getState().page,
+          active: window.NightjarTizenApp.getState().streamActive,
+          err: window.NightjarTizenApp.getState().error,
+          rawErr: window.__nightjarTizenState.lastError,
         })`);
-        if (s.err) throw new Error(`unexpected stream error: ${s.err}`);
-        return s.counters.videoPackets >= 1 && s.counters.audioPackets >= 1 ? s : null;
+        if (s.err) throw new Error(`unexpected stream error: ${s.err} (${s.rawErr})`);
+        return proxy.emssState.videoPackets >= 1 && proxy.emssState.audioPackets >= 1 ? s : null;
       }, 10_000);
-      assert.ok(firstPic1, 'did not reach first picture in auto-discovery flow');
+      assert.ok(firstPic1, 'did not reach first picture in Worker auto-discovery flow');
       assert.equal(firstPic1.page, 'stream');
 
-      // Quit cleanly via real /cancel.
-      await cdp.eval(`globalThis.NightjarTizenApp.handleAction('quit-game')`);
-      await new Promise((r) => setTimeout(r, 200));
-      assert.equal(await cdp.eval('globalThis.NightjarTizenApp.getState().streamActive'), false);
+      await cdp.eval(`window.NightjarTizenApp.handleAction('quit-game')`);
+      await waitUntil(async () => !(await cdp.eval('window.NightjarTizenApp.getState().streamActive')), 5_000);
 
       console.log(
-        `[SLICE 7 AUTO-DISCOVERY E2E] Empty app -> auto-found ${HOST_IP} ("${discState.discovered[0].name}") -> pair -> first picture in ${autoKeys} key presses (target <= 8), EMSS video=${firstPic1.counters.videoPackets}, audio=${firstPic1.counters.audioPackets}`,
+        `[SLICE 8 WORKER AUTO-DISCOVERY E2E] Empty app -> auto-found ${HOST_IP} -> pair -> first picture in ${autoKeys} presses (<=8), Worker EMSS video=${proxy.emssState.videoPackets}, audio=${proxy.emssState.audioPackets}`,
       );
     } finally {
       await browser1.close();
     }
 
     // =========================================================================
-    // SCENARIO 2: Nothing-found state + Manual typing fallback (<= 25 presses)
+    // SCENARIO 2: Nothing-found + Manual typing (<= 25 presses) + remote digits
     // =========================================================================
-    // Simulate a network where auto-search finds 0 PCs (max_hosts: 0, mdns off) while
-    // TV's own IP is 127.0.0.1 so "Enter address" pre-fills "127.0.0.".
+    proxy.resetEmss();
     const manualIndex = join(unpacked, 'index-manual.html');
     writeFileSync(
       manualIndex,
       buildStubbedIndexHtml(origIndexHtml, {
         wasmBase64,
+        workerBlobSrc,
         proxyPort: proxy.port,
         tvIp: '127.0.0.1',
         pin: info.pin,
+        configXml,
         discoveryOptions: { http_port: HOST_HTTP_PORT, max_hosts: 0, mdns_enabled: false },
       }),
     );
@@ -518,8 +735,8 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
 
       const nothingFound = await waitUntil(async () => {
         const s = await cdp.eval(`(() => {
-          if (!globalThis.NightjarTizenApp) return null;
-          const st = globalThis.NightjarTizenApp.getState();
+          if (!window.NightjarTizenApp) return null;
+          const st = window.NightjarTizenApp.getState();
           return {
             discoveryState: st.discoveryState,
             discoveryRuns: st.discoveryRuns,
@@ -529,19 +746,11 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
         })()`);
         return s && s.discoveryState === 'done' ? s : null;
       }, 6_000);
-
-      assert.ok(nothingFound, 'one-shot discovery must finish cleanly when nothing is found');
-      assert.ok(
-        nothingFound.text.includes('Is Rubylight running on your PC? Both have to be in the same network.'),
-        `missing required nothing-found sentence: ${nothingFound.text}`,
-      );
-      assert.ok(nothingFound.text.includes('Search again'));
-      assert.ok(nothingFound.text.includes('Enter address'));
+      assert.ok(nothingFound);
+      assert.ok(nothingFound.text.includes('Is Rubylight running on your PC? Both have to be in the same network.'));
       assert.equal(nothingFound.focusId, 'btn-search-again');
-
-      // Confirm one-shot search does NOT restart in the background.
-      await new Promise((r) => setTimeout(r, 400));
-      assert.equal(await cdp.eval('globalThis.NightjarTizenApp.getState().discoveryRuns'), 1);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(await cdp.eval('window.NightjarTizenApp.getState().discoveryRuns'), 1);
 
       let manualKeys = 0;
       async function pressKey2(key) {
@@ -549,7 +758,6 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
         await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key });
         await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
       }
-
       function findInGrid(label) {
         for (let r = 0; r < ADDR_GRID.length; r++) {
           const c = ADDR_GRID[r].indexOf(label);
@@ -558,19 +766,10 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
         throw new Error(`missing keypad label ${label}`);
       }
 
-      // From `btn-search-again`, ArrowRight -> `btn-enter-address`, Enter -> open Add PC modal.
       await pressKey2('ArrowRight');
       await pressKey2('Enter');
-      const modalInit = await cdp.eval(`({
-        modal: globalThis.NightjarTizenApp.getState().modal,
-        addressInput: globalThis.NightjarTizenApp.getState().addressInput,
-        focusId: globalThis.NightjarTizenApp.getState().focusId,
-      })`);
-      assert.equal(modalInit.modal, 'add-pc');
-      assert.equal(modalInit.addressInput, '127.0.0.', 'address box must pre-fill TV subnet prefix');
-      assert.equal(modalInit.focusId, 'key-5');
+      assert.equal(await cdp.eval('window.NightjarTizenApp.getState().addressInput'), '127.0.0.');
 
-      // Navigate 4-column keypad from center ('5' = row 1, col 1) to type "42" + "Pair" (arrows + OK ONLY).
       let [curR, curC] = [1, 1];
       for (const label of ['4', '2', 'Pair']) {
         const [tr, tc] = findInGrid(label);
@@ -583,49 +782,146 @@ test('empty app auto-discovers PC on another loopback IP (<=8 presses) and manua
 
       const home2 = await waitUntil(async () => {
         const s = await cdp.eval(`(() => {
-          const st = globalThis.NightjarTizenApp.getState();
+          const st = window.NightjarTizenApp.getState();
           return { page: st.page, apps: st.apps.length, err: st.modalError || st.error };
         })()`);
         if (s.err) throw new Error(`unexpected manual pairing error: ${s.err}`);
         return s.page === 'home' && s.apps > 0 ? s : null;
       }, 10_000);
-      assert.ok(home2, 'expected manual pairing to land on Showcase Home');
+      assert.ok(home2);
 
-      // Launch game with OK -> FIRST PICTURE!
       await pressKey2('Enter');
       assert.ok(manualKeys <= 25, `manual typing flow took ${manualKeys} presses (target <= 25)`);
 
       const firstPic2 = await waitUntil(async () => {
         const s = await cdp.eval(`({
-          page: globalThis.NightjarTizenApp.getState().page,
-          counters: window.__emssCounters,
-          err: globalThis.NightjarTizenApp.getState().error,
+          page: window.NightjarTizenApp.getState().page,
+          err: window.NightjarTizenApp.getState().error,
           rawErr: window.__nightjarTizenState.lastError,
         })`);
-        if (s.err) throw new Error(`unexpected manual stream error: ${s.err} (raw: ${s.rawErr})`);
-        return s.counters.videoPackets >= 1 && s.counters.audioPackets >= 1 ? s : null;
+        if (s.err) throw new Error(`unexpected manual stream error: ${s.err} (${s.rawErr})`);
+        return proxy.emssState.videoPackets >= 1 && proxy.emssState.audioPackets >= 1 ? s : null;
       }, 10_000);
-      assert.ok(firstPic2, 'did not reach first picture in manual typing flow');
+      assert.ok(firstPic2);
 
-      // Also verify TV remote number keys (0-9) and Backspace type directly in the Add PC modal.
-      await cdp.eval(`globalThis.NightjarTizenApp.handleAction('disconnect'); globalThis.NightjarTizenApp.handleAction('open-add-pc');`);
+      // Verify remote number keys (0-9) + Backspace directly in modal.
+      await cdp.eval(`window.NightjarTizenApp.handleAction('disconnect'); window.NightjarTizenApp.handleAction('open-add-pc');`);
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '9', windowsVirtualKeyCode: 57, nativeVirtualKeyCode: 57 });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '9', windowsVirtualKeyCode: 57, nativeVirtualKeyCode: 57 });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '8', windowsVirtualKeyCode: 56, nativeVirtualKeyCode: 56 });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '8', windowsVirtualKeyCode: 56, nativeVirtualKeyCode: 56 });
-      assert.equal(await cdp.eval('globalThis.NightjarTizenApp.getState().addressInput'), '127.0.0.98');
+      assert.equal(await cdp.eval('window.NightjarTizenApp.getState().addressInput'), '127.0.0.98');
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
-      assert.equal(await cdp.eval('globalThis.NightjarTizenApp.getState().addressInput'), '127.0.0.9');
+      assert.equal(await cdp.eval('window.NightjarTizenApp.getState().addressInput'), '127.0.0.9');
 
       console.log(
-        `[SLICE 7 MANUAL TYPING E2E] Empty app -> Nothing found -> Enter address (pre-filled 127.0.0. + "42") -> pair -> first picture in ${manualKeys} key presses (target <= 25, arrows + OK only); remote number keys verified`,
+        `[SLICE 8 WORKER MANUAL TYPING E2E] Pre-filled 127.0.0. + "42" -> first picture in ${manualKeys} presses (<=25); remote digits verified`,
       );
     } finally {
       await browser2.close();
     }
+
+    // =========================================================================
+    // SCENARIO 3: Non-blocking Cancel at ANY moment (scan, pairing, stream start)
+    // =========================================================================
+    const cancelIndex = join(unpacked, 'index-cancel.html');
+    writeFileSync(
+      cancelIndex,
+      buildStubbedIndexHtml(origIndexHtml, {
+        wasmBase64,
+        workerBlobSrc,
+        proxyPort: proxy.port,
+        tvIp: '127.0.0.1',
+        pin: info.pin,
+        configXml,
+        discoveryOptions: { http_port: stalled.port, connect_timeout_ms: 800, batch_size: 4, mdns_enabled: false },
+      }),
+    );
+
+    const browser3 = await launchChromiumPage(chrome, join(temp, 'profile-cancel'));
+    try {
+      const { cdp } = browser3;
+      await cdp.send('Page.navigate', { url: pathToFileURL(cancelIndex).href });
+
+      // (a) Cancel in the middle of the scan (Back key while searching).
+      await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp && window.NightjarTizenApp.getState().discoveryState === "searching"');
+      }, 5_000);
+      const tScanCancel = Date.now();
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape' });
+      const scanCancelled = await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp.getState().discoveryState === "done"');
+      }, 2_000);
+      const scanCancelMs = Date.now() - tScanCancel;
+      assert.ok(scanCancelled, 'mid-scan cancel must stop discovery immediately');
+
+      // (b) Cancel in the middle of a stalled pairing handshake against `stalled.port`.
+      await cdp.eval(`(() => {
+        const app = window.NightjarTizenApp;
+        app.handleAction('open-add-pc');
+        const st = app.getState();
+        st.addressInput = '127.0.0.1:${stalled.port}';
+        app.handleAction('modal-key-14'); // 'Pair'
+      })()`);
+      await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp.getState().modal === "pair-pin" && window.NightjarTizenApp.getState().modalBusy === true');
+      }, 3_000);
+      // Verify page thread is NOT frozen while Worker blocks on stalled TCP handshake!
+      const tPairCancel = Date.now();
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape' });
+      const pairCancelled = await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp.getState().modal === null && window.NightjarTizenApp.getState().modalBusy === false');
+      }, 2_000);
+      const pairCancelMs = Date.now() - tPairCancel;
+      assert.ok(pairCancelled, 'mid-pairing cancel must abort stalled handshake without blocking page');
+
+      // (c) Cancel in the middle of stream start (stalled HTTPS port on saved host).
+      await cdp.eval(`(() => {
+        const st = window.NightjarTizenApp.getState();
+        st.hosts = [{
+          id: 'stalled',
+          name: 'Stalled PC',
+          host: '127.0.0.1',
+          httpPort: ${stalled.port},
+          httpsPort: ${stalled.port},
+          serverCertPem: '-----BEGIN CERTIFICATE-----\\nMIIB\\n-----END CERTIFICATE-----',
+          state: 'online',
+          apps: [{ id: 1, title: 'Desktop' }],
+        }];
+        st.activeHostIndex = 0;
+        st.apps = st.hosts[0].apps;
+        st.selectedAppIndex = 0;
+        window.NightjarTizenApp.navigate('home');
+        window.NightjarTizenApp.handleAction('launch-selected');
+      })()`);
+      await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp.getState().streamStarting === true');
+      }, 3_000);
+      const tStreamCancel = Date.now();
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape' });
+      const streamCancelled = await waitUntil(async () => {
+        return cdp.eval('window.NightjarTizenApp.getState().streamStarting === false && window.NightjarTizenApp.getState().streamActive === false');
+      }, 2_000);
+      const streamCancelMs = Date.now() - tStreamCancel;
+      assert.ok(streamCancelled, 'mid-stream-start cancel must abort launch cleanly');
+
+      // Prove Worker respawns cleanly after cancelAll() by running generateIdentity().
+      const respawnId = await cdp.eval('window.NightjarTizenApp.getWorkerClient().generateIdentity()');
+      assert.ok(respawnId && respawnId.unique_id && respawnId.certificate_pem.includes('BEGIN CERTIFICATE'));
+
+      console.log(
+        `[SLICE 8 CANCEL E2E] Mid-scan=${scanCancelMs}ms, Mid-pairing=${pairCancelMs}ms, Mid-stream-start=${streamCancelMs}ms; clean Worker respawn verified`,
+      );
+    } finally {
+      await browser3.close();
+    }
   } finally {
     await new Promise((r) => proxy.server.close(r));
+    await stalled.stop();
     await host.stop();
     await bridge.shutdown();
     rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

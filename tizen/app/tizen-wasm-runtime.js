@@ -99,6 +99,14 @@
       return new Uint8Array(getMemory().buffer);
     }
 
+    function writeU64Le(outPtr, value) {
+      var v = view();
+      var lo = value >>> 0;
+      var hi = Math.floor(value / 4294967296) >>> 0;
+      v.setUint32(outPtr, lo, true);
+      v.setUint32(outPtr + 4, hi, true);
+    }
+
     return {
       args_sizes_get: function (argcPtr, argvBufSizePtr) {
         var v = view();
@@ -119,18 +127,18 @@
         return 0;
       },
       clock_time_get: function (clockId, _precision, outPtr) {
-        var ns;
-        if (clockId === 0) {
-          ns = BigInt(Date.now()) * 1000000n;
-        } else {
-          var ms = perf && typeof perf.now === 'function' ? perf.now() : Date.now();
-          ns = BigInt(Math.round(ms * 1000)) * 1000n;
-        }
-        view().setBigUint64(outPtr, ns, true);
+        var ms =
+          clockId === 0
+            ? Date.now()
+            : perf && typeof perf.now === 'function'
+              ? perf.now()
+              : Date.now();
+        // Write integer nanoseconds as two u32s (no BigInt/setBigUint64 needed on M69).
+        writeU64Le(outPtr, Math.floor(ms) * 1000000);
         return 0;
       },
       clock_res_get: function (_clockId, outPtr) {
-        view().setBigUint64(outPtr, 1000n, true);
+        writeU64Le(outPtr, 1000);
         return 0;
       },
       random_get: function (bufPtr, bufLen) {
@@ -203,6 +211,9 @@
     var perf = (options && options.performance) || root.performance;
     var isWorker = Boolean(options && options.isWorker);
     var onEvent = (options && options.onEvent) || function () {};
+    var getEmssHandles = (options && options.getEmssHandles) || null;
+    var onEmssControl = (options && options.onEmssControl) || null;
+    var onEmssFallbackAppend = (options && options.onEmssFallbackAppend) || null;
 
     var activeSource = null;
     var activeObjectUrl = null;
@@ -228,10 +239,10 @@
     return {
       clock_monotonic_us: function () {
         var ms = perf && typeof perf.now === 'function' ? perf.now() : Date.now();
-        return BigInt(Math.round(ms * 1000));
+        return Math.round(ms * 1000);
       },
       clock_unix_secs: function () {
-        return BigInt(Math.floor(Date.now() / 1000));
+        return Math.floor(Date.now() / 1000);
       },
       thread_is_worker: function () {
         return isWorker ? 1 : 0;
@@ -455,6 +466,30 @@
         audioChannels,
         audioSampleRate,
       ) {
+        // Real-TV Worker path: page thread owns ElementaryMediaStreamSource + <video>
+        // and hands numeric trackId/sessionId handles into this Worker.
+        var preopened = getEmssHandles ? getEmssHandles() : null;
+        if (preopened && typeof preopened.videoTrackId === 'number' && preopened.videoTrackId >= 0) {
+          activeTracks.clear();
+          activeTracks.set(preopened.videoTrackId, {
+            trackId: preopened.videoTrackId,
+            get sessionId() {
+              var cur = getEmssHandles ? getEmssHandles() : preopened;
+              return cur && typeof cur.videoSessionId === 'number' ? cur.videoSessionId : -1;
+            },
+          });
+          activeAudioTrack =
+            typeof preopened.audioTrackId === 'number' && preopened.audioTrackId >= 0
+              ? {
+                  trackId: preopened.audioTrackId,
+                  get sessionId() {
+                    var cur = getEmssHandles ? getEmssHandles() : preopened;
+                    return cur && typeof cur.audioSessionId === 'number' ? cur.audioSessionId : -1;
+                  },
+                }
+              : null;
+          return preopened.videoTrackId;
+        }
         if (!tw || !tw.ElementaryMediaStreamSource) return -1;
         try {
           if (activeSource) {
@@ -531,7 +566,6 @@
         dataPtr,
         dataLen,
       ) {
-        if (!tw || !tw.SideThreadElementaryMediaTrack) return -1;
         try {
           // Copy into an unshared Uint8Array: Samsung's EMSS rejects SharedArrayBuffer views
           // (`library_tizen_emss.js:542`).
@@ -550,8 +584,15 @@
           if (sessionId >= 0) {
             packet.sessionId = sessionId;
           }
-          tw.SideThreadElementaryMediaTrack.appendPacketSync(trackHandle, packet, payload);
-          return 0;
+          if (tw && tw.SideThreadElementaryMediaTrack && typeof tw.SideThreadElementaryMediaTrack.appendPacketSync === 'function') {
+            tw.SideThreadElementaryMediaTrack.appendPacketSync(trackHandle, packet, payload);
+            return 0;
+          }
+          if (onEmssFallbackAppend) {
+            onEmssFallbackAppend('video', packet, payload);
+            return 0;
+          }
+          return -1;
         } catch (err) {
           var name = err && err.name;
           if (name === 'AppendBufferFullError') return -29;
@@ -561,24 +602,33 @@
       },
 
       emss_append_audio_packet: function (ptsSec, durationSec, dataPtr, dataLen) {
-        if (!tw || !tw.SideThreadElementaryMediaTrack || !activeAudioTrack) return -1;
+        if (!activeAudioTrack) return -1;
         try {
           var payload = new Uint8Array(memU8().slice(dataPtr, dataPtr + dataLen));
+          var sid = typeof activeAudioTrack.sessionId === 'number' ? activeAudioTrack.sessionId : -1;
           var packet = {
             pts: ptsSec,
             dts: ptsSec,
             duration: durationSec,
             isKeyFrame: true,
             isEncrypted: false,
-            sessionId:
-              typeof activeAudioTrack.sessionId === 'number' ? activeAudioTrack.sessionId : 0,
           };
-          tw.SideThreadElementaryMediaTrack.appendPacketSync(
-            activeAudioTrack.trackId,
-            packet,
-            payload,
-          );
-          return 0;
+          if (sid >= 0) {
+            packet.sessionId = sid;
+          }
+          if (tw && tw.SideThreadElementaryMediaTrack && typeof tw.SideThreadElementaryMediaTrack.appendPacketSync === 'function') {
+            tw.SideThreadElementaryMediaTrack.appendPacketSync(
+              activeAudioTrack.trackId,
+              packet,
+              payload,
+            );
+            return 0;
+          }
+          if (onEmssFallbackAppend) {
+            onEmssFallbackAppend('audio', packet, payload);
+            return 0;
+          }
+          return -1;
         } catch (err) {
           var name = err && err.name;
           if (name === 'AppendBufferFullError') return -29;
@@ -587,6 +637,10 @@
       },
 
       emss_flush: function () {
+        if (onEmssControl) {
+          onEmssControl('flush');
+          return 0;
+        }
         if (activeSource && typeof activeSource.flush === 'function') {
           try {
             activeSource.flush();
@@ -602,6 +656,9 @@
       },
 
       emss_close: function () {
+        if (onEmssControl) {
+          onEmssControl('close');
+        }
         if (activeSource) {
           try {
             activeSource.close();
@@ -734,7 +791,7 @@
         var outSize = 32768;
         var outPtr = exp.nj_alloc(outSize);
         try {
-          var rc = exp.nj_discover_step(BigInt(Math.max(0, Math.round(nowMs || 0))), outPtr, outSize);
+          var rc = exp.nj_discover_step(Math.max(0, Math.round(nowMs || 0)), outPtr, outSize);
           if (rc < 0) throw new Error(lastError() || 'nj_discover_step failed (' + rc + ')');
           return JSON.parse(decoder.decode(new Uint8Array(exp.memory.buffer, outPtr, rc)));
         } finally {
@@ -761,7 +818,7 @@
         var ptr = exp.nj_alloc(datagramBytes.length);
         try {
           new Uint8Array(exp.memory.buffer, ptr, datagramBytes.length).set(datagramBytes);
-          var rc = exp.nj_video_push_datagram(ptr, datagramBytes.length, BigInt(nowUs));
+          var rc = exp.nj_video_push_datagram(ptr, datagramBytes.length, Number(nowUs || 0));
           if (rc !== 0) {
             throw new Error(lastError() || 'nj_video_push_datagram failed (' + rc + ')');
           }
@@ -770,7 +827,7 @@
         }
       },
       expireVideoReorder: function (nowUs) {
-        exp.nj_video_expire_reorder(BigInt(nowUs));
+        exp.nj_video_expire_reorder(Number(nowUs || 0));
       },
       videoStats: function () {
         var text = readStringExport(exp.nj_video_stats_json, 4096);
@@ -787,7 +844,7 @@
         var ptr = exp.nj_alloc(reqBytes.length);
         try {
           new Uint8Array(exp.memory.buffer, ptr, reqBytes.length).set(reqBytes);
-          var rc = exp.nj_stream_start(ptr, reqBytes.length, BigInt(nowUs));
+          var rc = exp.nj_stream_start(ptr, reqBytes.length, Number(nowUs || 0));
           if (rc !== 0) {
             throw new Error(lastError() || 'nj_stream_start failed (' + rc + ')');
           }
@@ -796,7 +853,7 @@
         }
       },
       tickStream: function (nowUs) {
-        return exp.nj_stream_tick(BigInt(nowUs));
+        return exp.nj_stream_tick(Number(nowUs || 0));
       },
       pauseStream: function () {
         var rc = exp.nj_stream_pause();
@@ -877,4 +934,4 @@
     getAvailableApis: getAvailableApis,
     LATENCY_MODES: LATENCY_MODES,
   };
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+})(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

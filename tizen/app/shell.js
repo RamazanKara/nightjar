@@ -4,7 +4,8 @@
 (function () {
   'use strict';
 
-  var bridge = globalThis.NightjarTizen;
+  var win = typeof window !== 'undefined' ? window : self;
+  var bridge = win.NightjarTizen;
   var statusEl = document.getElementById('status');
   var diagEl = document.getElementById('diag');
 
@@ -45,6 +46,6 @@
     state.lastError = String(err);
   }
 
-  globalThis.__nightjarTizenState = state;
+  win.__nightjarTizenState = state;
   render();
 })();

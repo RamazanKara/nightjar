@@ -8,6 +8,9 @@ export function createTizenWasmStub({
   rejectVideoMime = null,
   socketsBackend = null,
   maxRecordedPackets = 512,
+  enforceWorkerThread = true,
+  asyncOpen = false,
+  maxPacketBytes = 4 * 1024 * 1024,
 } = {}) {
   const sources = [];
   const tracks = new Map();
@@ -15,13 +18,20 @@ export function createTizenWasmStub({
   const counters = { videoPackets: 0, audioPackets: 0, audioBytes: 0, flushes: 0 };
   let nextTrackId = 1;
 
+  function assertWorkerThread(apiName) {
+    if (enforceWorkerThread && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      throw new Error(`Tizen TV error: ${apiName} cannot be called on the main thread; run in a Web Worker`);
+    }
+  }
+
   class StubElementaryMediaTrack {
     constructor(kind, config) {
       this.trackId = nextTrackId++;
       this.kind = kind;
       this.config = { ...config, extradata: new Uint8Array(config.extradata ?? []) };
-      this.sessionId = 1;
+      this.sessionId = legacyTizen55 ? undefined : 1;
       this.isOpen = false;
+      this.expectsKeyframe = kind === 'video';
       this.listeners = {};
     }
     addEventListener(name, fn) {
@@ -53,9 +63,13 @@ export function createTizenWasmStub({
       this.renderingMode = renderingMode ?? 'rendering-mode-media-element';
       this.readyState = 'closed';
       this.tracks = [];
+      this.listeners = {};
       this.closed = false;
       this.destroyed = false;
       sources.push(this);
+    }
+    addEventListener(name, fn) {
+      this.listeners[name] = fn;
     }
     addVideoTrack(config) {
       if (this.readyState !== 'closed') {
@@ -84,8 +98,26 @@ export function createTizenWasmStub({
       if (this.tracks.length === 0) {
         throw new Error('Cannot open ElementaryMediaStreamSource with no tracks attached.');
       }
+      if (asyncOpen) {
+        this.readyState = 'open-pending';
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            this.readyState = 'open';
+            for (const track of this.tracks) {
+              track.isOpen = true;
+              if (track.kind === 'video') track.expectsKeyframe = true;
+            }
+            if (typeof this.listeners.sourceopen === 'function') this.listeners.sourceopen();
+            resolve();
+          }, 5);
+        });
+      }
       this.readyState = 'open';
-      for (const track of this.tracks) track.isOpen = true;
+      for (const track of this.tracks) {
+        track.isOpen = true;
+        if (track.kind === 'video') track.expectsKeyframe = true;
+      }
+      if (typeof this.listeners.sourceopen === 'function') this.listeners.sourceopen();
       return Promise.resolve();
     }
     close() {
@@ -96,6 +128,9 @@ export function createTizenWasmStub({
     }
     flush() {
       counters.flushes += 1;
+      for (const track of this.tracks) {
+        if (track.kind === 'video') track.expectsKeyframe = true;
+      }
     }
     destroy() {
       this.destroyed = true;
@@ -120,6 +155,7 @@ export function createTizenWasmStub({
 
   const SideThreadElementaryMediaTrack = {
     appendPacketSync(trackId, packet, data) {
+      assertWorkerThread('SideThreadElementaryMediaTrack.appendPacketSync');
       const track = tracks.get(trackId);
       if (!track || !track.isOpen) {
         const err = new Error('Append failed: invalid track state');
@@ -136,6 +172,24 @@ export function createTizenWasmStub({
         const err = new Error('Packet has no data.');
         err.name = 'AppendNoPacketDataError';
         throw err;
+      }
+      if (data.byteLength > maxPacketBytes) {
+        const err = new Error('Packet exceeds maximum EMSS buffer size.');
+        err.name = 'AppendInvalidDataSizeError';
+        throw err;
+      }
+      if (typeof track.sessionId === 'number' && packet.sessionId !== undefined && packet.sessionId !== track.sessionId) {
+        const err = new Error(`Stale sessionId ${packet.sessionId} != ${track.sessionId}`);
+        err.name = 'AppendPacketError';
+        throw err;
+      }
+      if (track.kind === 'video') {
+        if (track.expectsKeyframe && !packet.isKeyFrame) {
+          const err = new Error('First video packet after open/flush must be a keyframe');
+          err.name = 'AppendExpectsKeyframeError';
+          throw err;
+        }
+        if (packet.isKeyFrame) track.expectsKeyframe = false;
       }
       if (track.kind === 'audio') {
         counters.audioPackets += 1;
@@ -200,14 +254,26 @@ export function createTizenWasmStub({
       ETIMEDOUT: 110,
       ECONNREFUSED: 111,
     },
-    SocketsManager: socketsBackend ?? {
-      create() {
-        throw new Error('No socketsBackend attached to tizen-stub');
-      },
-      getErrorCode() {
-        return 38;
-      },
-    },
+    SocketsManager: socketsBackend
+      ? new Proxy(socketsBackend, {
+          get(target, prop) {
+            const v = target[prop];
+            if (typeof v !== 'function') return v;
+            return (...args) => {
+              assertWorkerThread(`SocketsManager.${String(prop)}`);
+              return v.apply(target, args);
+            };
+          },
+        })
+      : {
+          create() {
+            assertWorkerThread('SocketsManager.create');
+            throw new Error('No socketsBackend attached to tizen-stub');
+          },
+          getErrorCode() {
+            return 38;
+          },
+        },
   };
 
   return {

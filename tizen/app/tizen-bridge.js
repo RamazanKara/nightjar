@@ -224,4 +224,4 @@
     exitApp: exitApp,
     probeCapabilities: probeCapabilities,
   };
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+})(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

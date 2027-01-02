@@ -138,6 +138,16 @@ pub extern "C" fn nj_video_open(
     })
 }
 
+#[cfg(target_arch = "wasm32")]
+#[inline]
+fn f64_to_u64(v: f64) -> u64 {
+    if v.is_finite() && v > 0.0 {
+        v as u64
+    } else {
+        0
+    }
+}
+
 /// Feeds one raw GameStream RTP/FEC UDP video datagram into `VideoReceiver`.
 ///
 /// # Safety
@@ -147,7 +157,7 @@ pub extern "C" fn nj_video_open(
 pub unsafe extern "C" fn nj_video_push_datagram(
     ptr: *const u8,
     len: usize,
-    now_us: u64,
+    now_us: f64,
 ) -> i32 {
     if ptr.is_null() || len == 0 {
         set_last_error("empty datagram");
@@ -161,7 +171,7 @@ pub unsafe extern "C" fn nj_video_push_datagram(
             set_last_error("video session not open");
             return -1;
         };
-        stream.push_datagram(datagram, now_us);
+        stream.push_datagram(datagram, f64_to_u64(now_us));
         0
     })
 }
@@ -169,13 +179,13 @@ pub unsafe extern "C" fn nj_video_push_datagram(
 /// Expires any pending reorder hold in `VideoReceiver` at `now_us`.
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
-pub extern "C" fn nj_video_expire_reorder(now_us: u64) -> i32 {
+pub extern "C" fn nj_video_expire_reorder(now_us: f64) -> i32 {
     VIDEO_STREAM.with(|slot| {
         let mut guard = slot.borrow_mut();
         let Some(stream) = guard.as_mut() else {
             return -1;
         };
-        stream.expire_reorder(now_us);
+        stream.expire_reorder(f64_to_u64(now_us));
         0
     })
 }
@@ -435,7 +445,7 @@ pub unsafe extern "C" fn nj_discover_start(cfg_ptr: *const u8, cfg_len: usize) -
 /// `DiscoveryStepResult` to `out_ptr[..out_cap]`.
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nj_discover_step(now_ms: u64, out_ptr: *mut u8, out_cap: usize) -> i32 {
+pub unsafe extern "C" fn nj_discover_step(now_ms: f64, out_ptr: *mut u8, out_cap: usize) -> i32 {
     clear_last_error();
     DISCOVERY.with(|slot| {
         let mut guard = slot.borrow_mut();
@@ -443,7 +453,7 @@ pub unsafe extern "C" fn nj_discover_step(now_ms: u64, out_ptr: *mut u8, out_cap
             let empty = r#"{"done":true,"scanned":0,"total":0,"mdns_mode":"none","newly_found":[]}"#;
             return write_output(empty.as_bytes(), out_ptr, out_cap);
         };
-        let res = session.step(now_ms);
+        let res = session.step(f64_to_u64(now_ms));
         let done = res.done;
         let json = serde_json::to_string(&res).unwrap_or_default();
         if done {
@@ -472,7 +482,7 @@ pub extern "C" fn nj_discover_stop() -> i32 {
 pub unsafe extern "C" fn nj_stream_start(
     cfg_ptr: *const u8,
     cfg_len: usize,
-    now_us: u64,
+    now_us: f64,
 ) -> i32 {
     clear_last_error();
     if cfg_ptr.is_null() || cfg_len == 0 {
@@ -492,7 +502,7 @@ pub unsafe extern "C" fn nj_stream_start(
         if let Some(mut prev) = slot.borrow_mut().take() {
             prev.stop();
         }
-        match StreamSession::start(WasmSockets, WasmMediaDecoder, &cfg, now_us) {
+        match StreamSession::start(WasmSockets, WasmMediaDecoder, &cfg, f64_to_u64(now_us)) {
             Ok(session) => {
                 *slot.borrow_mut() = Some(session);
                 0
@@ -509,13 +519,13 @@ pub unsafe extern "C" fn nj_stream_start(
 /// Returns state code: 0=connecting, 1=streaming, 2=paused, 3=host_gone, 4=closed, -1=none.
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
-pub extern "C" fn nj_stream_tick(now_us: u64) -> i32 {
+pub extern "C" fn nj_stream_tick(now_us: f64) -> i32 {
     LIVE_SESSION.with(|slot| {
         let mut guard = slot.borrow_mut();
         let Some(session) = guard.as_mut() else {
             return -1;
         };
-        match session.tick(now_us) {
+        match session.tick(f64_to_u64(now_us)) {
             crate::stream_session::StreamState::Connecting => 0,
             crate::stream_session::StreamState::Streaming => 1,
             crate::stream_session::StreamState::Paused => 2,

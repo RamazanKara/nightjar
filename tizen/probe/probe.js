@@ -4,10 +4,12 @@
 (function () {
   'use strict';
 
+  var win = typeof window !== 'undefined' ? window : self;
   var statusEl = document.getElementById('status');
   var reportEl = document.getElementById('report');
-  var bridge = globalThis.NightjarTizen;
-  var wasmRuntime = globalThis.NightjarTizenWasm;
+  var bridge = win.NightjarTizen;
+  var emssHostApi = win.NightjarTizenEmssHost;
+  var wasmRuntime = win.NightjarTizenWasm;
 
   var VIDEO_PROBES = [
     { id: 'h264_1080p60', mimeType: 'video/mp4; codecs="avc1.64002A"', width: 1920, height: 1080, fps: 60 },
@@ -128,7 +130,7 @@
 
   function probeWebAudio() {
     try {
-      var Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      var Ctx = win.AudioContext || win.webkitAudioContext;
       if (!Ctx) return { available: false, sampleRate: null };
       var ctx = new Ctx();
       var rate = ctx.sampleRate || null;
@@ -137,6 +139,41 @@
     } catch (_err) {
       return { available: false, sampleRate: null };
     }
+  }
+
+  function probeEmssHandoff(tw) {
+    if (!emssHostApi || !tw || !tw.ElementaryMediaStreamSource) {
+      return Promise.resolve({ ok: false, reason: 'emss-unavailable' });
+    }
+    var host = emssHostApi.createEmssHost({ tizentvwasm: tw });
+    var videoEl = document.getElementById('probe-video');
+    return host
+      .openMedia({
+        videoElement: videoEl,
+        videoFormat: 1,
+        width: 1920,
+        height: 1080,
+        fps: 60,
+        latencyMode: 2,
+        audioChannels: 2,
+        audioSampleRate: 48000,
+        timeoutMs: 3000,
+      })
+      .then(function (handles) {
+        host.close();
+        return {
+          ok: true,
+          ctorMode: handles.ctorMode,
+          addMode: handles.addMode,
+          hasNativeSessionId: handles.hasNativeSessionId,
+          emssVersion: handles.emssVersion,
+          hasAudioTrack: handles.audioTrackId >= 0,
+        };
+      })
+      .catch(function (err) {
+        host.close();
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      });
   }
 
   function runWorkerProbe(wasmBytes, runtimeSource) {
@@ -185,7 +222,7 @@
 
   function saveReportIfPossible(jsonText) {
     try {
-      var fsApi = globalThis.tizen && globalThis.tizen.filesystem;
+      var fsApi = win.tizen && win.tizen.filesystem;
       if (!fsApi || typeof fsApi.resolve !== 'function') return 'memory-only';
       fsApi.resolve(
         'documents',
@@ -208,12 +245,11 @@
   }
 
   async function run() {
-    var tw = globalThis.tizentvwasm;
-    var nav = globalThis.navigator || {};
+    var tw = win.tizentvwasm;
+    var nav = win.navigator || {};
     var versions = parseVersions(nav.userAgent);
     var apis = wasmRuntime ? sanitizeApis(wasmRuntime.getAvailableApis(tw)) : [];
 
-    var wasmSelfTest = { loaded: false, target: null, error: null };
     var wasmBytes = null;
     try {
       if (typeof fetch === 'function') {
@@ -246,46 +282,38 @@
       });
     }
 
-    if (wasmBytes && wasmRuntime) {
-      try {
-        var mod = await wasmRuntime.instantiate(wasmBytes, { tizentvwasm: tw, isWorker: false });
-        var info = mod.engineInfo();
-        wasmSelfTest = {
-          loaded: Boolean(info && info.crate === 'nightjar-tizen-wasm'),
-          target: info ? String(info.target) : null,
-          error: null,
-        };
-      } catch (err) {
-        wasmSelfTest.error = String(err && err.message ? err.message : err);
-      }
-    }
-
+    var emssHandoff = await probeEmssHandoff(tw);
     var workerProbe = await runWorkerProbe(wasmBytes, null);
 
     var report = {
-      schema: 'nightjar.tizen.probe.v1',
+      schema: 'nightjar.tizen.probe.v2',
       personalDataIncluded: false,
       tizenVersion: versions.tizenVersion,
       chromiumMajor: versions.chromiumMajor,
       screen: {
-        width: globalThis.screen ? Number(globalThis.screen.width) : null,
-        height: globalThis.screen ? Number(globalThis.screen.height) : null,
+        width: win.screen ? Number(win.screen.width) : null,
+        height: win.screen ? Number(win.screen.height) : null,
       },
       hasTizenTvWasm: typeof tw !== 'undefined',
       hasWebAssembly: typeof WebAssembly === 'object',
       hasSharedArrayBuffer: typeof SharedArrayBuffer === 'function',
       hasGamepadApi: typeof nav.getGamepads === 'function',
+      networkInfo: {
+        hasWebApisNetwork: Boolean(win.webapis && win.webapis.network),
+        hasLocalIp: Boolean(bridge && typeof bridge.getLocalIp === 'function' && bridge.getLocalIp()),
+      },
       availableApis: apis,
       emssModes: probeEmssModes(tw),
+      emssHandoff: emssHandoff,
+      emssAppendPath: workerProbe && workerProbe.emssAppendPath ? workerProbe.emssAppendPath : 'unknown',
       validators: probeValidators(tw),
       webAudio: probeWebAudio(),
-      wasmSelfTest: wasmSelfTest,
       workerProbe: workerProbe,
     };
 
     var jsonText = JSON.stringify(report, null, 2);
     report.savedTo = saveReportIfPossible(jsonText);
-    globalThis.__nightjarProbeReport = report;
+    win.__nightjarProbeReport = report;
 
     if (statusEl) {
       var summary = report.hasTizenTvWasm
@@ -308,6 +336,6 @@
   run().catch(function (err) {
     if (statusEl) statusEl.textContent = 'Probe error (press Back to exit): ' + String(err);
     if (reportEl) reportEl.textContent = String(err);
-    globalThis.__nightjarProbeReport = { schema: 'nightjar.tizen.probe.v1', error: String(err) };
+    win.__nightjarProbeReport = { schema: 'nightjar.tizen.probe.v2', error: String(err) };
   });
 })();

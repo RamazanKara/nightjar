@@ -143,8 +143,11 @@ pub mod wasm_host {
 
     #[link(wasm_import_module = "tizen")]
     unsafe extern "C" {
-        fn clock_monotonic_us() -> u64;
-        fn clock_unix_secs() -> i64;
+        // Use f64 across the JS<->WASM boundary (53-bit exact integer range = 285 years
+        // of microseconds) because Chromium M69 (Tizen 5.5) and M76 (Tizen 6.0) lack
+        // WASM JS-BigInt integration for i64 imports/exports.
+        fn clock_monotonic_us() -> f64;
+        fn clock_unix_secs() -> f64;
         fn thread_is_worker() -> i32;
         fn thread_post_event(
             kind_ptr: *const u8,
@@ -244,13 +247,15 @@ pub mod wasm_host {
 
     impl TizenClock for WasmClock {
         fn monotonic_us(&self) -> u64 {
-            // SAFETY: pure host time query.
-            unsafe { clock_monotonic_us() }
+            // SAFETY: pure host time query returning non-negative integer microseconds in f64.
+            let v = unsafe { clock_monotonic_us() };
+            if v.is_finite() && v > 0.0 { v as u64 } else { 0 }
         }
 
         fn unix_time_secs(&self) -> i64 {
-            // SAFETY: pure host time query.
-            unsafe { clock_unix_secs() }
+            // SAFETY: pure host time query returning Unix epoch seconds in f64.
+            let v = unsafe { clock_unix_secs() };
+            if v.is_finite() { v as i64 } else { 0 }
         }
 
         fn sleep_ms(&self, ms: u32) {

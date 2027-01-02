@@ -119,6 +119,23 @@ export function verifyWgtBuffer(buffer) {
         errors.push(`forbidden word "experimental" found in ${name}`);
       }
     }
+    if (name.endsWith('.js')) {
+      // Enforce Chromium M69 (Tizen 5.5, 2020) ES2017 syntax safety on packaged JS.
+      const stripped = data.toString('utf8').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+      const M69_FORBIDDEN = [
+        [/\bglobalThis\b/, 'globalThis (Chrome 71+)'],
+        [/\?\./, 'optional chaining ?. (Chrome 80+)'],
+        [/\?\?/, 'nullish coalescing ?? (Chrome 80+)'],
+        [/\b\d+n\b/, 'BigInt literal (unsafe on M69 WASM/JS)'],
+        [/\.replaceAll\s*\(/, 'String.prototype.replaceAll (Chrome 85+)'],
+        [/\bObject\.fromEntries\b/, 'Object.fromEntries (Chrome 73+)'],
+      ];
+      for (const [re, label] of M69_FORBIDDEN) {
+        if (re.test(stripped)) {
+          errors.push(`Chromium M69-incompatible JS (${label}) in ${name}`);
+        }
+      }
+    }
   }
 
   const rawConfigXml = byName.get('config.xml')?.toString('utf8') ?? '';

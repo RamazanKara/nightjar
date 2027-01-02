@@ -7,9 +7,10 @@
 (function () {
   'use strict';
 
-  var bridge = globalThis.NightjarTizen;
-  var wasmApi = globalThis.NightjarTizenWasm;
-  var inputApi = globalThis.NightjarTizenInput;
+  var win = typeof window !== 'undefined' ? window : self;
+  var bridge = win.NightjarTizen;
+  var workerClientApi = win.NightjarTizenWorkerClient;
+  var inputApi = win.NightjarTizenInput;
 
   var STORAGE_HOSTS = 'nightjar.tizen.hosts.v1';
   var STORAGE_IDENTITY = 'nightjar.tizen.identity.v1';
@@ -249,7 +250,7 @@
 
   function readStorage(key, fallback) {
     try {
-      var raw = globalThis.localStorage && globalThis.localStorage.getItem(key);
+      var raw = win.localStorage && win.localStorage.getItem(key);
       return raw ? JSON.parse(raw) : fallback;
     } catch (_e) {
       return fallback;
@@ -258,7 +259,7 @@
 
   function writeStorage(key, val) {
     try {
-      if (globalThis.localStorage) globalThis.localStorage.setItem(key, JSON.stringify(val));
+      if (win.localStorage) win.localStorage.setItem(key, JSON.stringify(val));
     } catch (_e) {}
   }
 
@@ -298,7 +299,7 @@
     { id: 14, title: 'Frostline' },
   ];
 
-  var query = new URLSearchParams(globalThis.location ? globalThis.location.search : '');
+  var query = new URLSearchParams(win.location ? win.location.search : '');
   var previewMode = query.get('preview') === '1';
 
   var savedHosts = readStorage(STORAGE_HOSTS, []);
@@ -320,6 +321,7 @@
     settingsCat: 0,
     streamTab: 0,
     streamOverlayOpen: query.get('overlay') !== '0',
+    streamStarting: false,
     streamActive: false,
     streamStats: null,
     notice: '',
@@ -350,37 +352,33 @@
     page: initialPage,
     settings: appState.settings,
   };
-  globalThis.__nightjarTizenState = runtimeState;
+  win.__nightjarTizenState = runtimeState;
 
-  // Active WASM instance + streaming loop + one-shot discovery timer
-  var wasmMod = null;
-  var streamTimer = null;
-  var discoveryTimer = null;
+  // Single dedicated WASM Web Worker client + page-side gamepad poller
+  var workerClient = workerClientApi ? workerClientApi.createWorkerClient() : null;
+  var gamepadTimer = null;
   var discoveryGen = 0;
+  var streamStartGen = 0;
   var inputCtrl = null;
   var coverCache = {};
 
   function generatePairingPin() {
-    if (typeof globalThis.__nightjarTestPin === 'string' && /^\d{4}$/.test(globalThis.__nightjarTestPin)) {
-      return globalThis.__nightjarTestPin;
+    if (typeof win.__nightjarTestPin === 'string' && /^\d{4}$/.test(win.__nightjarTestPin)) {
+      return win.__nightjarTestPin;
     }
     var arr = new Uint16Array(1);
-    if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
-      globalThis.crypto.getRandomValues(arr);
+    if (win.crypto && typeof win.crypto.getRandomValues === 'function') {
+      win.crypto.getRandomValues(arr);
     } else {
       arr[0] = Math.floor(Math.random() * 10000);
     }
     return String(arr[0] % 10000).padStart(4, '0');
   }
 
-  function stopAutoDiscovery() {
+  function stopAutoDiscovery(forceTerminate) {
     discoveryGen += 1;
-    if (discoveryTimer) {
-      clearTimeout(discoveryTimer);
-      discoveryTimer = null;
-    }
-    if (wasmMod && typeof wasmMod.stopDiscovery === 'function') {
-      try { wasmMod.stopDiscovery(); } catch (_e) {}
+    if (workerClient) {
+      workerClient.stopDiscovery(Boolean(forceTerminate));
     }
     if (appState.discoveryState === 'searching') {
       appState.discoveryState = 'done';
@@ -388,7 +386,7 @@
   }
 
   async function startAutoDiscovery() {
-    stopAutoDiscovery();
+    stopAutoDiscovery(false);
     var myGen = ++discoveryGen;
     appState.discoveredHosts = [];
     appState.discoveryState = 'searching';
@@ -403,15 +401,24 @@
     }
     render();
 
-    var mod = null;
+    if (!workerClient) {
+      appState.discoveryState = 'done';
+      if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+        appState.focusId = 'btn-search-again';
+      }
+      render();
+      return;
+    }
+
+    var initInfo = null;
     try {
-      mod = await ensureWasm();
+      initInfo = await workerClient.init();
     } catch (_e) {
-      mod = null;
+      initInfo = null;
     }
     if (myGen !== discoveryGen) return;
 
-    if (!mod || typeof mod.startDiscovery !== 'function' || !globalThis.tizentvwasm || !globalThis.tizentvwasm.SocketsManager) {
+    if (!initInfo || !initInfo.hasSockets) {
       appState.discoveryState = 'done';
       if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
         appState.focusId = 'btn-search-again';
@@ -421,82 +428,65 @@
     }
 
     var localIp = bridge && typeof bridge.getLocalIp === 'function' ? bridge.getLocalIp() : null;
-    var discOpts = globalThis.__nightjarDiscoveryOptions || {};
+    var discOpts = win.__nightjarDiscoveryOptions || {};
     try {
-      mod.startDiscovery({
-        local_ip: localIp,
-        http_port: discOpts.http_port || 47989,
-        batch_size: discOpts.batch_size || 16,
-        connect_timeout_ms: discOpts.connect_timeout_ms || 250,
-        mdns_enabled: discOpts.mdns_enabled !== false,
-        mdns_port: discOpts.mdns_port || 5353,
-        max_hosts: discOpts.max_hosts != null ? discOpts.max_hosts : 254,
-      });
+      await workerClient.startDiscovery(
+        {
+          local_ip: localIp,
+          http_port: discOpts.http_port || 47989,
+          batch_size: discOpts.batch_size || 16,
+          connect_timeout_ms: discOpts.connect_timeout_ms || 250,
+          mdns_enabled: discOpts.mdns_enabled !== false,
+          mdns_port: discOpts.mdns_port || 5353,
+          max_hosts: discOpts.max_hosts != null ? discOpts.max_hosts : 254,
+        },
+        function (res) {
+          if (myGen !== discoveryGen || !res) return;
+          appState.discoveryScanned = res.scanned || 0;
+          appState.discoveryTotal = res.total || 0;
+          appState.discoveryMdnsMode = res.mdns_mode || '';
+
+          var hadNone = appState.discoveredHosts.length === 0;
+          var list = Array.isArray(res.newly_found) ? res.newly_found : [];
+          for (var i = 0; i < list.length; i++) {
+            var h = list[i];
+            var id = h.host + ':' + h.http_port;
+            var alreadySaved = appState.hosts.some(function (s) { return s.id === id || s.host === h.host; });
+            var alreadyDisc = appState.discoveredHosts.some(function (d) { return d.id === id; });
+            if (!alreadySaved && !alreadyDisc) {
+              appState.discoveredHosts.push({
+                id: id,
+                name: h.hostname || h.host,
+                host: h.host,
+                httpPort: h.http_port,
+                httpsPort: h.https_port,
+                currentGame: h.current_game || 0,
+                source: h.source || 'subnet',
+                state: 'unpaired',
+                sub: h.host,
+              });
+            }
+          }
+          if (hadNone && appState.discoveredHosts.length > 0 && appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+            appState.focusId = 'disc-0';
+          }
+          if (res.done) {
+            appState.discoveryState = 'done';
+            if (appState.hosts.length === 0 && appState.discoveredHosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+              appState.focusId = 'btn-search-again';
+            }
+          }
+          render();
+        },
+      );
     } catch (_err) {
+      if (myGen !== discoveryGen) return;
       appState.discoveryState = 'done';
       if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
         appState.focusId = 'btn-search-again';
       }
       render();
-      return;
     }
-
-    function stepOnce() {
-      if (myGen !== discoveryGen) return;
-      var res;
-      try {
-        res = mod.stepDiscovery(performance.now());
-      } catch (_err) {
-        appState.discoveryState = 'done';
-        if (appState.hosts.length === 0 && appState.discoveredHosts.length === 0 && !appState.modal) {
-          appState.focusId = 'btn-search-again';
-        }
-        render();
-        return;
-      }
-      appState.discoveryScanned = res.scanned || 0;
-      appState.discoveryTotal = res.total || 0;
-      appState.discoveryMdnsMode = res.mdns_mode || '';
-
-      var hadNone = appState.discoveredHosts.length === 0;
-      var list = Array.isArray(res.newly_found) ? res.newly_found : [];
-      for (var i = 0; i < list.length; i++) {
-        var h = list[i];
-        var id = h.host + ':' + h.http_port;
-        var alreadySaved = appState.hosts.some(function (s) { return s.id === id || s.host === h.host; });
-        var alreadyDisc = appState.discoveredHosts.some(function (d) { return d.id === id; });
-        if (!alreadySaved && !alreadyDisc) {
-          appState.discoveredHosts.push({
-            id: id,
-            name: h.hostname || h.host,
-            host: h.host,
-            httpPort: h.http_port,
-            httpsPort: h.https_port,
-            currentGame: h.current_game || 0,
-            source: h.source || 'subnet',
-            state: 'unpaired',
-            sub: h.host,
-          });
-        }
-      }
-      if (hadNone && appState.discoveredHosts.length > 0 && appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
-        appState.focusId = 'disc-0';
-      }
-
-      if (res.done) {
-        discoveryTimer = null;
-        appState.discoveryState = 'done';
-        if (appState.hosts.length === 0 && appState.discoveredHosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
-          appState.focusId = 'btn-search-again';
-        }
-        render();
-        return;
-      }
-      render();
-      discoveryTimer = setTimeout(stepOnce, 0);
-    }
-
-    discoveryTimer = setTimeout(stepOnce, 0);
   }
 
   function getActiveHost() {
@@ -535,41 +525,10 @@
     };
   }
 
-  async function ensureWasm() {
-    if (wasmMod) return wasmMod;
-    if (globalThis.__nightjarWasmInstance) {
-      wasmMod = globalThis.__nightjarWasmInstance;
-      return wasmMod;
-    }
-    if (!wasmApi) throw new Error('WASM runtime unavailable');
-    var bytes = null;
-    if (globalThis.__nightjarWasmBytes) {
-      bytes = globalThis.__nightjarWasmBytes;
-    } else {
-      try {
-        var resp = await fetch('./nightjar_tizen_wasm.wasm');
-        if (resp && resp.ok) bytes = new Uint8Array(await resp.arrayBuffer());
-      } catch (_e) {}
-      if (!bytes && typeof XMLHttpRequest === 'function') {
-        bytes = await new Promise(function (res) {
-          var xhr = new XMLHttpRequest();
-          xhr.open('GET', './nightjar_tizen_wasm.wasm', true);
-          xhr.responseType = 'arraybuffer';
-          xhr.onload = function () {
-            res(xhr.response ? new Uint8Array(xhr.response) : null);
-          };
-          xhr.onerror = function () { res(null); };
-          xhr.send();
-        });
-      }
-    }
-    if (!bytes) throw new Error('Could not load Nightjar engine');
-    wasmMod = await wasmApi.instantiate(bytes, {
-      tizentvwasm: globalThis.tizentvwasm,
-      videoElement: document.getElementById('stream-video'),
-      isWorker: true,
-    });
-    return wasmMod;
+  async function ensureWorkerReady() {
+    if (!workerClient) throw new Error('WASM worker unavailable');
+    await workerClient.init();
+    return workerClient;
   }
 
   async function ensureIdentity() {
@@ -577,8 +536,8 @@
     if (stored && stored.unique_id && stored.certificate_pem && stored.private_key_pem) {
       return stored;
     }
-    var mod = await ensureWasm();
-    var id = mod.generateIdentity();
+    var wc = await ensureWorkerReady();
+    var id = await wc.generateIdentity();
     writeStorage(STORAGE_IDENTITY, id);
     return id;
   }
@@ -592,9 +551,9 @@
   }
 
   async function refreshHostLibrary(host) {
-    var mod = await ensureWasm();
+    var wc = await ensureWorkerReady();
     var id = await ensureIdentity();
-    var conn = mod.connectHost({
+    var conn = await wc.connectHost({
       host_ip: host.host,
       http_port: host.httpPort,
       https_port: host.httpsPort,
@@ -613,12 +572,12 @@
     var apps = (conn.apps || []).map(function (a) {
       return { id: a.id, title: a.title, hdrSupported: a.hdr_supported, coverUrl: coverCache[host.id + ':' + a.id] || null };
     });
-    // Fetch real cover art over pinned mTLS HTTPS (/appasset).
+    // Fetch real cover art over pinned mTLS HTTPS (/appasset) inside the Worker.
     for (var i = 0; i < apps.length && i < 16; i++) {
       var cacheKey = host.id + ':' + apps[i].id;
       if (!coverCache[cacheKey]) {
         try {
-          var imgBytes = mod.fetchAppAsset({
+          var imgBytes = await wc.fetchAppAsset({
             host_ip: host.host,
             https_port: host.httpsPort,
             unique_id: id.unique_id,
@@ -643,7 +602,7 @@
   }
 
   function beginPairingPc(pc) {
-    stopAutoDiscovery();
+    stopAutoDiscovery(true);
     var pin = generatePairingPin();
     appState.pendingPc = pc;
     appState.pinInput = pin;
@@ -652,11 +611,7 @@
     appState.modalError = '';
     appState.focusId = 'pair-cancel';
     render();
-    setTimeout(function () {
-      if (appState.modal === 'pair-pin' && appState.pendingPc === pc && appState.pinInput === pin) {
-        submitPair();
-      }
-    }, 20);
+    submitPair();
   }
 
   async function submitPair() {
@@ -666,22 +621,25 @@
       render();
       return;
     }
+    var pc = appState.pendingPc;
+    var pin = appState.pinInput;
     appState.modalBusy = true;
     appState.modalError = '';
     render();
     try {
-      var mod = await ensureWasm();
+      var wc = await ensureWorkerReady();
       var id = await ensureIdentity();
-      var pc = appState.pendingPc;
-      var pair = mod.pairHost({
+      if (appState.modal !== 'pair-pin' || appState.pendingPc !== pc) return;
+      var pair = await wc.pairHost({
         host_ip: pc.host,
         http_port: pc.httpPort,
         https_port: pc.httpsPort,
-        pin: appState.pinInput,
+        pin: pin,
         unique_id: id.unique_id,
         certificate_pem: id.certificate_pem,
         private_key_pem: id.private_key_pem,
       });
+      if (appState.modal !== 'pair-pin' || appState.pendingPc !== pc) return;
       if (pair.status !== 'paired' || !pair.server_certificate_pem) {
         appState.modalBusy = false;
         appState.modalError = friendlyError(pair.detail || pair.status, 'The code did not match. Try again.');
@@ -713,6 +671,7 @@
       }
       persistHosts();
       await refreshHostLibrary(saved);
+      if (appState.modal !== 'pair-pin' || appState.pendingPc !== pc) return;
       appState.modal = null;
       appState.modalBusy = false;
       appState.pinInput = '';
@@ -721,6 +680,7 @@
       appState.focusId = 'item-0';
       render();
     } catch (err) {
+      if (err && err.cancelled) return;
       appState.modalBusy = false;
       appState.modalError = friendlyError(err);
       appState.focusId = 'pair-retry';
@@ -735,12 +695,16 @@
       navigate('pcs');
       return;
     }
+    var myStart = ++streamStartGen;
+    appState.streamStarting = true;
     appState.error = '';
+    render();
     try {
-      var mod = await ensureWasm();
+      var wc = await ensureWorkerReady();
       var id = await ensureIdentity();
+      if (myStart !== streamStartGen) return;
       var eng = resolveSettingsForEngine();
-      var conn = mod.connectHost({
+      var conn = await wc.connectHost({
         host_ip: host.host,
         http_port: host.httpPort,
         https_port: host.httpsPort,
@@ -759,11 +723,13 @@
         audio_channels: eng.audioChannels,
         run_rtsp: true,
       });
+      if (myStart !== streamStartGen) return;
       if (!conn.rtsp || !conn.rtsp.video_port) {
         throw new Error('Host did not return stream ports');
       }
       var r = conn.rtsp;
-      mod.startStream(
+      var videoEl = document.getElementById('stream-video');
+      await wc.startStream(
         {
           host_ip: host.host,
           video_port: r.video_port,
@@ -788,62 +754,71 @@
           audio_ping_hex: r.audio_ping_hex,
           host_timeout_ms: 10000,
         },
-        Math.round(performance.now() * 1000),
+        { videoElement: videoEl },
+        {
+          onStreamEvents: function (events, st, stats) {
+            if (!appState.streamActive) return;
+            appState.streamStats = stats || appState.streamStats;
+            for (var i = 0; i < events.length; i++) {
+              var ev = events[i];
+              if (ev.type === 'rumble' && inputCtrl) {
+                inputCtrl.handleRumble(ev.controller, ev.low, ev.high);
+              } else if (ev.type === 'host_gone') {
+                disconnectStream('Connection to your PC was lost. Try reconnecting from PCs.');
+                return;
+              }
+            }
+            if (st === 3 || st === 4) {
+              disconnectStream('The stream ended.');
+            }
+          },
+        },
       );
+      if (myStart !== streamStartGen) return;
       host.currentGame = app.id;
+      appState.streamStarting = false;
       appState.streamActive = true;
       appState.streamOverlayOpen = false;
       appState.page = 'stream';
-      var videoEl = document.getElementById('stream-video');
       if (videoEl) videoEl.style.display = 'block';
-      startStreamLoop(mod);
+      startPageInputLoop(wc);
       render();
     } catch (err) {
+      appState.streamStarting = false;
+      if (err && err.cancelled) {
+        render();
+        return;
+      }
       runtimeState.lastError = String((err && err.message) || err || '');
       appState.error = friendlyError(err, 'Could not start the stream. Check your PC and try again.');
       render();
     }
   }
 
-  function startStreamLoop(mod) {
-    stopStreamLoop();
+  function startPageInputLoop(wc) {
+    stopPageInputLoop();
     if (inputApi) {
       inputCtrl = inputApi.createInputController({
-        sendGamepad: function (pad) { mod.sendGamepad(pad); },
-        sendKey: function (vk, down, mods) { mod.sendKey(vk, down, mods); },
-        sendMouseMove: function (dx, dy) { mod.sendMouseMove(dx, dy); },
-        sendMouseButton: function (b, d) { mod.sendMouseButton(b, d); },
+        sendGamepad: function (pad) { wc.sendGamepad(pad); },
+        sendKey: function (vk, down, mods) { wc.sendKey(vk, down, mods); },
+        sendMouseMove: function (dx, dy) { wc.sendMouseMove(dx, dy); },
+        sendMouseButton: function (b, d) { wc.sendMouseButton(b, d); },
         onRemoteBack: function () {
           appState.streamOverlayOpen = !appState.streamOverlayOpen;
           render();
         },
       });
     }
-    streamTimer = setInterval(function () {
-      if (!appState.streamActive || !wasmMod) return;
-      var st = wasmMod.tickStream(Math.round(performance.now() * 1000));
-      var events = wasmMod.drainStreamEvents();
-      for (var i = 0; i < events.length; i++) {
-        var ev = events[i];
-        if (ev.type === 'rumble' && inputCtrl) {
-          inputCtrl.handleRumble(ev.controller, ev.low, ev.high);
-        } else if (ev.type === 'host_gone') {
-          disconnectStream('Connection to your PC was lost. Try reconnecting from PCs.');
-          return;
-        }
-      }
+    gamepadTimer = setInterval(function () {
+      if (!appState.streamActive) return;
       if (inputCtrl && !appState.streamOverlayOpen) inputCtrl.pollGamepads();
-      appState.streamStats = wasmMod.streamStats();
-      if (st === 3 || st === 4) {
-        disconnectStream('The stream ended.');
-      }
     }, 8);
   }
 
-  function stopStreamLoop() {
-    if (streamTimer) {
-      clearInterval(streamTimer);
-      streamTimer = null;
+  function stopPageInputLoop() {
+    if (gamepadTimer) {
+      clearInterval(gamepadTimer);
+      gamepadTimer = null;
     }
     if (inputCtrl) {
       inputCtrl.stopAllRumble();
@@ -852,9 +827,11 @@
   }
 
   function disconnectStream(errMsg) {
-    stopStreamLoop();
-    if (wasmMod && appState.streamActive) {
-      try { wasmMod.stopStream(); } catch (_e) {}
+    streamStartGen += 1;
+    appState.streamStarting = false;
+    stopPageInputLoop();
+    if (workerClient && appState.streamActive) {
+      workerClient.stopStream();
     }
     appState.streamActive = false;
     var videoEl = document.getElementById('stream-video');
@@ -865,18 +842,20 @@
 
   async function quitRunningGame() {
     var host = getActiveHost();
-    stopStreamLoop();
-    if (wasmMod && appState.streamActive) {
-      try { wasmMod.stopStream(); } catch (_e) {}
+    streamStartGen += 1;
+    appState.streamStarting = false;
+    stopPageInputLoop();
+    if (workerClient && appState.streamActive) {
+      await workerClient.stopStream();
     }
     appState.streamActive = false;
     var videoEl = document.getElementById('stream-video');
     if (videoEl) videoEl.style.display = 'none';
     if (host && host.serverCertPem) {
       try {
-        var mod = await ensureWasm();
+        var wc = await ensureWorkerReady();
         var id = await ensureIdentity();
-        mod.cancelGame({
+        await wc.cancelGame({
           host_ip: host.host,
           https_port: host.httpsPort,
           unique_id: id.unique_id,
@@ -888,21 +867,23 @@
         host.sub = 'Online';
         persistHosts();
       } catch (err) {
-        appState.error = friendlyError(err, 'Could not quit the game on your PC.');
+        if (!(err && err.cancelled)) {
+          appState.error = friendlyError(err, 'Could not quit the game on your PC.');
+        }
       }
     }
     navigate('home');
   }
 
   function applyTvScale() {
-    var root = document.getElementById('app');
-    if (!root) return;
-    root.style.width = '1280px';
-    root.style.height = '720px';
-    var sx = (globalThis.innerWidth || 1920) / 1280;
-    var sy = (globalThis.innerHeight || 1080) / 720;
+    var rootEl = document.getElementById('app');
+    if (!rootEl) return;
+    rootEl.style.width = '1280px';
+    rootEl.style.height = '720px';
+    var sx = (win.innerWidth || 1920) / 1280;
+    var sy = (win.innerHeight || 1080) / 720;
     var zoom = Math.min(sx, sy);
-    root.style.zoom = String(zoom > 0 ? zoom : 1);
+    rootEl.style.zoom = String(zoom > 0 ? zoom : 1);
   }
 
   // ONE unified ShellBar on every page (left: 64px, right: 64px, top: 36px — >=5% TV overscan safe area).
@@ -1529,6 +1510,7 @@
     } else if (action === 'pair-retry') {
       if (appState.pendingPc) beginPairingPc(appState.pendingPc);
     } else if (action === 'pair-cancel') {
+      if (workerClient) workerClient.cancelAll();
       appState.modal = null;
       appState.modalBusy = false;
       appState.pendingPc = null;
@@ -1695,10 +1677,23 @@
 
   function handleBackKey() {
     runtimeState.backCount += 1;
-    if (appState.modal) {
+    if (appState.streamStarting) {
+      streamStartGen += 1;
+      appState.streamStarting = false;
+      if (workerClient) workerClient.cancelAll();
+      render();
+    } else if (appState.modal) {
+      if (appState.modal === 'pair-pin' && workerClient) {
+        workerClient.cancelAll();
+      }
       appState.modal = null;
       appState.modalBusy = false;
+      appState.pendingPc = null;
       appState.focusId = appState.hosts.length > 0 ? 'pc-0' : (appState.discoveredHosts.length > 0 ? 'disc-0' : 'btn-search-again');
+      render();
+    } else if (appState.discoveryState === 'searching') {
+      stopAutoDiscovery(true);
+      appState.focusId = appState.discoveredHosts.length > 0 ? 'disc-0' : 'btn-search-again';
       render();
     } else if (appState.page === 'stream') {
       appState.streamOverlayOpen = !appState.streamOverlayOpen;
@@ -1708,7 +1703,7 @@
     }
   }
 
-  globalThis.NightjarTizenApp = {
+  win.NightjarTizenApp = {
     navigate: navigate,
     handleAction: handleAction,
     startAutoDiscovery: startAutoDiscovery,
@@ -1716,6 +1711,7 @@
     parsePcAddress: parsePcAddress,
     friendlyError: friendlyError,
     resolveSettingsForEngine: resolveSettingsForEngine,
+    getWorkerClient: function () { return workerClient; },
     getState: function () { return appState; },
     setPreviewData: function () {
       previewMode = true;
@@ -1819,19 +1815,19 @@
 
     document.addEventListener('visibilitychange', function () {
       runtimeState.visibility = document.visibilityState;
-      if (appState.streamActive && wasmMod) {
+      if (appState.streamActive && workerClient) {
         if (document.visibilityState === 'hidden') {
-          try { wasmMod.pauseStream(); } catch (_e) {}
+          workerClient.pauseStream().catch(function () {});
           if (inputCtrl) inputCtrl.setPaused(true);
         } else {
-          try { wasmMod.resumeStream(); } catch (_e) {}
+          workerClient.resumeStream().catch(function () {});
           if (inputCtrl) inputCtrl.setPaused(false);
         }
       }
     });
 
     setInterval(pollMenuGamepad, 50);
-    globalThis.addEventListener('resize', applyTvScale);
+    win.addEventListener('resize', applyTvScale);
     render();
     // On an empty first start, search for PCs immediately without requiring a button press.
     if (!previewMode && appState.hosts.length === 0 && appState.page === 'pcs') {

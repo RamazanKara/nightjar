@@ -122,17 +122,28 @@ test('probe .wgt builds cleanly, omits use.game.mode, and produces a redacted re
     const html = readFileSync(indexPath, 'utf8').replace(
       '<script src="$WEBAPIS/webapis/webapis.js"></script>',
       `<script>
+        window.webapis = { network: { getIp: () => '203.0.113.42' } };
         window.tizentvwasm = {
           availableApis: [
             { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
             { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] }
           ],
-          ElementaryMediaStreamSource: class { constructor() {} close() {} destroy() {} },
+          ElementaryMediaStreamSource: class {
+            constructor() { this.readyState = 'closed'; }
+            addVideoTrack() { return { trackId: 1, sessionId: 1, addEventListener() {} }; }
+            addAudioTrack() { return { trackId: 2, sessionId: 1, addEventListener() {} }; }
+            addEventListener(n, fn) { if (n === 'sourceopen') this._onopen = fn; }
+            open() { this.readyState = 'open'; if (this._onopen) this._onopen(); return Promise.resolve(); }
+            close() {}
+            destroy() {}
+          },
           ElementaryMediaTrack: {
             ValidateVideoConfig: () => 'ConfigSupported',
             ValidateAudioConfig: () => 'ConfigSupported',
           },
         };
+        const origUrl = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = (obj) => (obj && obj.readyState !== undefined ? 'blob:probe-emss' : origUrl(obj));
       </script>`,
     );
     writeFileSync(indexPath, html);
@@ -182,17 +193,21 @@ test('probe .wgt builds cleanly, omits use.game.mode, and produces a redacted re
       if (report) break;
     }
     assert.ok(report, 'probe did not publish __nightjarProbeReport');
-    assert.equal(report.schema, 'nightjar.tizen.probe.v1');
+    assert.equal(report.schema, 'nightjar.tizen.probe.v2');
     assert.equal(report.personalDataIncluded, false);
     assert.equal(report.hasTizenTvWasm, true);
+    assert.equal(report.networkInfo.hasLocalIp, true);
     assert.equal(report.emssModes.ultra_low, 'ok');
     assert.equal(report.emssModes.low, 'ok');
+    assert.equal(report.emssHandoff.ok, true);
+    assert.equal(report.emssHandoff.ctorMode, 'construct-with-modes');
+    assert.equal(report.emssHandoff.addMode, 'sync');
     assert.equal(report.validators.video.hevc_4k60_hdr10, 'ConfigSupported');
     assert.equal(report.validators.audio.pcm_5_1_48k, 'ConfigSupported');
 
     // Redaction check: report JSON must contain zero personal identifiers or addresses.
     const serialized = JSON.stringify(report);
-    assert.ok(!/duid|serial|mac|192\.168\.|10\.0\.|127\.0\.0\.1/i.test(serialized), serialized);
+    assert.ok(!/duid|serial|mac|192\.168\.|10\.0\.|127\.0\.0\.1|203\.0\.113\.42/i.test(serialized), serialized);
   } finally {
     ws?.close();
     if (proc && proc.exitCode === null) {
