@@ -71,6 +71,9 @@ pub mod feature {
     /// `POST /session/continue-here` moves the running game's stream to the caller, and the
     /// session carries `playing_on` and `moved_to`.
     pub const CONTINUE_HERE: &str = "session.continue_here";
+    /// `GET` and `POST /session/switch-user` show Windows' own sign-in screen so another
+    /// Windows account can sign in, one person at a time.
+    pub const SWITCH_USER: &str = "session.switch_user";
     /// `GET /wake` lists the PC's wake targets.
     pub const WAKE: &str = "wake";
     /// `GET /audio` and its writes carry `audio.night_mode`, and launches take

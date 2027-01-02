@@ -116,6 +116,21 @@ pub struct SessionApp {
     pub title: String,
 }
 
+/// Availability of `POST /session/switch-user` for the calling device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitchUserStatus {
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Accepted response from `POST /session/switch-user`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitchUserAccepted {
+    pub expires_in_s: u32,
+    pub message: String,
+}
+
 /// What a launcher (Steam, Epic, EA app, Ubisoft Connect) is showing in place of the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
