@@ -72,7 +72,9 @@ public final class BluetoothRumblePermission {
 
     /** Whether any connected Bluetooth controller currently needs Nearby devices for full use or vibration. */
     public static boolean needsPermission(Context context) {
-        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasBluetoothConnect(context)) {
+        // Every screen asks when it comes up. Reading the preferences also tidies them, so only for a
+        // controller that could need the permission.
+        if (!needsPermission(context, true, false)) {
             return false;
         }
         PreferenceConfiguration config = PreferenceConfiguration.readPreferences(context);
