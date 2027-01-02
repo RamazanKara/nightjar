@@ -40,8 +40,9 @@ What it needs:
   fullscreen and visible, and starts anew after another Space or app. A stream at the display's own
   rate shows the difference only when a picture comes late, so until the first answer up to six
   pictures go about a millisecond later, a few seconds after the start. If they say nothing, Real VRR
-  stays on. ProMotion refreshes in fixed steps, which
-  would make an even stream uneven, so it keeps V-Sync. The environment variable
+  stays on. Around Mission Control macOS may draw the stream with the desktop for a while; once
+  pictures show between two whole refreshes again, Real VRR comes back. ProMotion refreshes in fixed
+  steps, which would make an even stream uneven, so it keeps V-Sync. The environment variable
   `NIGHTJAR_MAC_VRR=0` turns Real VRR off there, `1` turns it on for ProMotion too and skips the check.
 - **A PC:** any Moonlight-compatible host sends a timestamp with every frame, and Real VRR follows
   it. Rubylight stamps each frame with the moment the game presented it; other hosts' stamps follow
@@ -164,6 +165,15 @@ with **On**. It reads from the screen's scan line how long the screen really wai
 first packet also tells it to repeat sooner, so that refresh is over when the frame comes, or not at
 all. It has no Wayland feedback or wait trial, and its log counts successful submissions. **Fastest**,
 frame generation and split screen leave the repeats to the graphics driver.
+
+A Mac's display has no scan line to read but tells its range, and Nightjar repeats by that. It matters
+most on a still desktop, which the PC sends again 48 times a second: on a display whose lowest rate is
+48 Hz too, the display's own refreshes kept crossing those pictures, and the screen could flicker.
+
+A quiet Mac lets its processor doze between two pictures, and they then reach the display unevenly.
+While Real VRR pictures are shown, Nightjar on Apple silicon keeps one core lightly awake, which
+Activity Monitor shows as a busy core. It does not on battery or when the Mac is hot, and
+`NIGHTJAR_MAC_AWAKE=0` turns it off.
 
 On the desktop, the overlay's **Pacing** line reads **VRR, PC frame times**, with the average hold,
 and how many frames came later than the delay. On Android the decoder line of a PyroWave stream ends in **PC frame times**.

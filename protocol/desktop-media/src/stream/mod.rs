@@ -426,6 +426,9 @@ pub struct Streaming {
     /// Whether a Mac's display follows a Real VRR stream (`present_to_follow`).
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     follows: macos_metal_present::Follows,
+    /// Keeps a core from dozing between the pictures of a Real VRR stream.
+    #[cfg(target_os = "macos")]
+    awake: macos_metal_present::Awake,
     /// `NSProcessInfo` latency-critical activity token inhibiting App Nap and timer coalescing
     /// while streaming (nightjar#274).
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]

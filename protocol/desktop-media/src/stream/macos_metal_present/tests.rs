@@ -1058,6 +1058,8 @@ struct Shows {
     /// The shortest and longest time between two refreshes.
     shortest: i64,
     longest: i64,
+    /// How long it waits for a picture before it shows the last one again, where that is not `longest`.
+    repeats: Option<i64>,
     /// It refreshes on its own, once each `shortest`; else at any moment from then on.
     alone: bool,
     /// Between two pictures of the stream, and how much later than that one may come.
@@ -1105,8 +1107,9 @@ impl Shows {
             if !self.alone && serial > 1 {
                 // It repeats a picture by itself, and the next one waits until that is drawn.
                 let mut refreshed = before;
-                while shown > refreshed + self.longest {
-                    refreshed += self.longest;
+                let waits = self.repeats.unwrap_or(self.longest);
+                while shown > refreshed + waits {
+                    refreshed += waits;
                     shown = shown.max(refreshed + self.shortest);
                 }
             }
@@ -1144,6 +1147,7 @@ struct Followed {
 const FOLLOWS_120: Shows = Shows {
     shortest: 8_333,
     longest: 25_000,
+    repeats: None,
     alone: false,
     frame: 16_667.0,
     uneven: 800,
@@ -1187,6 +1191,32 @@ fn real_vrr_stays_on_a_mac_display_that_follows() {
         }
         .after(3_000);
         assert_eq!(outcome.fixed, None, "busy, {frame}");
+    }
+}
+
+#[test]
+fn real_vrr_stays_on_a_mac_display_whose_way_differs_by_more_than_half_a_refresh() {
+    // A 48-180 Hz display on an M4 Max: most pictures came 3.5 to 4 ms after their present, others 5.5
+    // to 7.5 ms, whether the stream ran at 60, 90 or 120 pictures a second.
+    for frame in [16_667.0, 11_111.0, 8_333.0] {
+        for noise in [3_600, 4_500] {
+            let display = Shows {
+                shortest: 5_556,
+                longest: 20_833,
+                frame,
+                uneven: 1_200,
+                way: 3_300,
+                noise,
+                ..FOLLOWS_120
+            };
+            assert_eq!(display.after(6_000).fixed, None, "{frame} {noise}");
+            // One that refreshes on its own is found out with the same noise.
+            let alone = Shows {
+                alone: true,
+                ..display
+            };
+            assert!(alone.after(6_000).fixed.is_some(), "{frame} {noise} alone");
+        }
     }
 }
 
@@ -1268,6 +1298,28 @@ fn below_the_displays_lowest_rate_no_picture_goes_later_on_purpose() {
                 assert_eq!(outcome.fixed, None, "{shortest} {frame} {noise}");
                 assert_eq!(outcome.held, 0, "{shortest} {frame} {noise}");
             }
+        }
+    }
+}
+
+#[test]
+fn a_game_below_the_displays_lowest_rate_keeps_real_vrr_when_the_way_differs() {
+    // The 48-180 Hz display again. At 40 fps it repeated a picture 16.5 ms after showing it, and the next
+    // was shown 22 ms after that one: four refreshes, as on a display that refreshes on its own. The
+    // others, 23 to 31 ms apart, show that it follows.
+    for frame in [33_333.0, 25_000.0, 22_727.0] {
+        for noise in [3_600, 4_500] {
+            let display = Shows {
+                shortest: 5_556,
+                longest: 20_833,
+                frame,
+                uneven: 1_200,
+                way: 3_300,
+                noise,
+                repeats: Some(16_500),
+                ..FOLLOWS_120
+            };
+            assert_eq!(display.after(6_000).fixed, None, "{frame} {noise}");
         }
     }
 }
@@ -1410,8 +1462,9 @@ fn a_hitch_gets_one_real_vrr_retry_but_a_fixed_display_does_not_flap() {
         for _ in 0..count {
             serial += 1;
             let issued = serial * 16_667;
-            let delay = if hitch && serial.is_multiple_of(2) {
-                8_000
+            // Two pictures in a row come one whole refresh late, as on a display that goes by its own.
+            let delay = if hitch && serial % 4 < 2 {
+                2_500 + 8_333
             } else {
                 2_500
             };
@@ -1420,7 +1473,7 @@ fn a_hitch_gets_one_real_vrr_retry_but_a_fixed_display_does_not_flap() {
         }
     };
     let verdict = |f: &Follows| told_vrr_verdict(true, f.follows().unwrap());
-    pictures(&mut follows, 121, true);
+    pictures(&mut follows, 242, true);
     assert!(matches!(follows.fixed(), Some(Fixed::Rounds(_))));
     pacing.step(&mut mode, Some(&verdict(&follows)), 0);
     pacing.step(&mut mode, Some(&verdict(&follows)), 0);
@@ -1447,7 +1500,7 @@ fn a_hitch_gets_one_real_vrr_retry_but_a_fixed_display_does_not_flap() {
     assert_eq!(follows.follows_verdict(false, || true), Some(true));
     pacing.step(&mut mode, Some(&verdict(&follows)), 31_000_000);
     assert_eq!(mode, PacingMode::HostTimes);
-    pictures(&mut follows, 121, true);
+    pictures(&mut follows, 242, true);
     pacing.step(&mut mode, Some(&verdict(&follows)), 33_000_000);
     pacing.step(&mut mode, Some(&verdict(&follows)), 33_000_001);
     assert_eq!(mode, PacingMode::Vsync);
@@ -1455,6 +1508,76 @@ fn a_hitch_gets_one_real_vrr_retry_but_a_fixed_display_does_not_flap() {
         !pacing.recheck_due(u64::MAX),
         "the second failure is remembered"
     );
+}
+
+/// When a 180 Hz display shows a present: after its way, or at its own next refresh.
+fn shows_at_180(issued: i64, serial: u64, alone: bool) -> i64 {
+    // Real refreshes are a little longer than the 5,555 us macOS tells.
+    const REFRESH: i64 = 5_565;
+    let ready = issued + 2_500 + (serial * 7_919 % 400) as i64;
+    if alone {
+        // Drawn with the rest of the desktop, for some pictures in a row a refresh later still.
+        let more = (serial / 8 % 2) as i64 * REFRESH;
+        (ready + more + REFRESH - 1).div_euclid(REFRESH) * REFRESH
+    } else {
+        ready
+    }
+}
+
+#[test]
+fn a_second_or_two_on_its_own_refreshes_does_not_end_real_vrr() {
+    // 61 fps comes within 0.3 ms of every third refresh of 180 Hz. Another app came to the front, and
+    // macOS drew the stream with the desktop for a moment.
+    let mut follows = Follows::default();
+    follows.asked(Some((5_555, 20_833)), false);
+    for serial in 1..=3_000_u64 {
+        let issued = serial as i64 * 16_393;
+        follows.presented(issued as u64, Some(serial));
+        let alone = (1_000..1_120).contains(&serial);
+        follows.shown(serial, Some(shows_at_180(issued, serial, alone)));
+        assert_eq!(follows.fixed(), None, "{serial}");
+    }
+}
+
+#[test]
+fn a_display_that_follows_again_gets_real_vrr_back() {
+    let mut follows = Follows::default();
+    follows.asked(Some((5_555, 20_833)), false);
+    let mut serial = 0_u64;
+    let mut needed = Vec::new();
+    for _ in 0..3 {
+        // Mission Control, and the display refreshes on its own.
+        while follows.fixed().is_none() {
+            serial += 1;
+            let issued = serial as i64 * 16_393;
+            follows.presented(issued as u64, Some(serial));
+            follows.shown(serial, Some(shows_at_180(issued, serial, true)));
+            assert!(serial < 10_000);
+        }
+        assert!(matches!(follows.fixed(), Some(Fixed::Rounds(_))));
+        // However long that lasts, nothing says that it follows.
+        for _ in 0..4_000 {
+            serial += 1;
+            let shown = shows_at_180(serial as i64 * 16_393, serial, true);
+            assert!(!follows.shown_by_vsync(serial, Some(shown)));
+        }
+        let before = serial;
+        loop {
+            serial += 1;
+            let shown = shows_at_180(serial as i64 * 16_393, serial, false);
+            if follows.shown_by_vsync(serial, Some(shown)) {
+                break;
+            }
+            assert!(serial < before + 4_000);
+        }
+        assert_eq!(follows.follows(), Some(true));
+        needed.push(serial - before);
+    }
+    // Two rounds of pictures at most, the first ones partly from before, and later returns take longer.
+    assert!(needed[0] <= 240 && needed[2] > needed[0], "{needed:?}");
+    // A display with fixed refreshes only never gets it, whatever its pictures look like.
+    follows.asked(None, false);
+    assert!((1..2_000).all(|n| !follows.shown_by_vsync(n, Some(n as i64 * 16_393))));
 }
 
 #[test]
@@ -1477,4 +1600,17 @@ fn fullscreen_retries_missing_metal_times_but_never_a_fixed_rate_screen() {
     let _ = follows.follows_verdict(false, || true);
     follows.recheck();
     assert_eq!(follows.fixed(), Some(Fixed::Steps));
+}
+
+#[test]
+fn only_a_display_that_follows_tells_its_range_for_repeats() {
+    let mut follows = Follows::default();
+    assert_eq!(follows.panel_us(), None, "not asked yet");
+    follows.asked(Some((5_556, 20_833)), false);
+    assert_eq!(follows.panel_us(), Some((5_556, 20_833)));
+    // Fixed steps, and Real VRR asked for by hand where no range is known.
+    for forced in [false, true] {
+        follows.asked(None, forced);
+        assert_eq!(follows.panel_us(), None, "{forced}");
+    }
 }
