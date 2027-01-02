@@ -623,6 +623,26 @@
       connectHost: function (req) {
         return callJsonExport(exp.nj_host_connect, req, 65536);
       },
+      fetchAppAsset: function (req) {
+        var outSize = 512 * 1024;
+        var reqBytes = encoder.encode(JSON.stringify(req));
+        var reqPtr = exp.nj_alloc(reqBytes.length);
+        var outPtr = exp.nj_alloc(outSize);
+        try {
+          new Uint8Array(exp.memory.buffer, reqPtr, reqBytes.length).set(reqBytes);
+          var rc = exp.nj_host_app_asset(reqPtr, reqBytes.length, outPtr, outSize);
+          if (rc < 0) {
+            throw new Error(lastError() || 'nj_host_app_asset failed (' + rc + ')');
+          }
+          return new Uint8Array(exp.memory.buffer.slice(outPtr, outPtr + rc));
+        } finally {
+          exp.nj_dealloc(reqPtr, reqBytes.length);
+          exp.nj_dealloc(outPtr, outSize);
+        }
+      },
+      cancelGame: function (req) {
+        return callJsonExport(exp.nj_host_cancel, req, 4096);
+      },
       openVideo: function (opts) {
         var rc = exp.nj_video_open(
           opts.videoFormat,

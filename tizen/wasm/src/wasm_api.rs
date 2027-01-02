@@ -330,6 +330,76 @@ pub unsafe extern "C" fn nj_host_connect(
     }
 }
 
+/// Fetches raw app cover image bytes (`/appasset`) over pinned mutual-TLS HTTPS.
+/// Returns byte count written into `out_ptr[..out_cap]`, or negative on error.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_host_app_asset(
+    req_ptr: *const u8,
+    req_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    clear_last_error();
+    if req_ptr.is_null() || req_len == 0 {
+        set_last_error("empty app asset request");
+        return -1;
+    }
+    // SAFETY: caller provides readable slice in WASM linear memory.
+    let raw = unsafe { std::slice::from_raw_parts(req_ptr, req_len) };
+    let req: crate::net_http::AppAssetRequest = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(err) => {
+            set_last_error(format!("invalid app asset request JSON: {err}"));
+            return -1;
+        }
+    };
+    let mut sockets = crate::platform::wasm_host::WasmSockets;
+    match crate::net_http::fetch_app_asset(&mut sockets, &req) {
+        Ok(bytes) => write_output(&bytes, out_ptr, out_cap),
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    }
+}
+
+/// Quits the running game on the host (`/cancel`) over pinned mutual-TLS HTTPS.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_host_cancel(
+    req_ptr: *const u8,
+    req_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    clear_last_error();
+    if req_ptr.is_null() || req_len == 0 {
+        set_last_error("empty cancel request");
+        return -1;
+    }
+    // SAFETY: caller provides readable slice in WASM linear memory.
+    let raw = unsafe { std::slice::from_raw_parts(req_ptr, req_len) };
+    let req: crate::net_http::CancelRequest = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(err) => {
+            set_last_error(format!("invalid cancel request JSON: {err}"));
+            return -1;
+        }
+    };
+    let mut sockets = crate::platform::wasm_host::WasmSockets;
+    match crate::net_http::cancel_game(&mut sockets, &req) {
+        Ok(resp) => {
+            let json = serde_json::to_string(&resp).unwrap_or_default();
+            write_output(json.as_bytes(), out_ptr, out_cap)
+        }
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    }
+}
+
 /// Starts a full live streaming session (UDP video + UDP audio + Opus decode + ENet control).
 /// Takes JSON `StreamStartConfig` in `cfg_ptr[..cfg_len]`. Returns `0` on success, `-1` on error.
 #[cfg(target_arch = "wasm32")]

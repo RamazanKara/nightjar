@@ -24,7 +24,7 @@
   ];
 
   /**
-   * Parse and validate a user-entered host address (`192.168.1.20`, `192.168.1.20:8000`,
+   * Parse and validate a user-entered host address (`203.0.113.10`, `203.0.113.10:8000`,
    * `[fd00::10]:8000`, `gaming-pc.local`). Returns `{ host, port }` or null when invalid.
    */
   function parseHostInput(raw, defaultPort) {

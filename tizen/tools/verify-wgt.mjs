@@ -87,9 +87,37 @@ export function verifyWgtBuffer(buffer) {
     errors.push('missing icon.png');
   }
 
-  for (const { name } of entries) {
+  const PRIVATE_PATTERNS = [
+    [/\/home\/[a-z0-9._-]+\//i, 'local /home/<user>/ path'],
+    [/\/Users\/[a-z0-9._-]+\//i, 'local /Users/<user>/ path'],
+    [/[A-Z]:\\Users\\/i, 'local Windows user path'],
+    [/\b192\.168\.\d+\.\d+\b/, 'private LAN IPv4'],
+    [/\b10\.\d+\.\d+\.\d+\b/, 'private 10.x IPv4'],
+    [/\bTESTDUID[A-Z0-9]*\b/, 'test DUID'],
+  ];
+
+  for (const { name, data } of entries) {
     if (name.endsWith('.map')) {
       errors.push(`source map must not be packaged: ${name}`);
+    }
+    if (name.endsWith('.wasm')) {
+      const latin1 = data.toString('latin1');
+      for (const [re, label] of PRIVATE_PATTERNS.slice(0, 3)) {
+        if (re.test(latin1)) {
+          errors.push(`private path (${label}) embedded in ${name}`);
+        }
+      }
+    }
+    if (/\.(html|js|mjs|css|xml|json|txt)$/i.test(name)) {
+      const text = data.toString('utf8');
+      for (const [re, label] of PRIVATE_PATTERNS) {
+        if (re.test(text)) {
+          errors.push(`private data (${label}) found in ${name}`);
+        }
+      }
+      if (/\bexperimental\b/i.test(text)) {
+        errors.push(`forbidden word "experimental" found in ${name}`);
+      }
     }
   }
 

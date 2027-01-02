@@ -12,8 +12,9 @@ use nightjar_engine::http::{ClientIdentity, Error as HttpError, pinned_tls_confi
 use nightjar_gamestream::pairing::pair as gamestream_pair;
 use nightjar_gamestream::rtsp::{Handshake, HandshakeParams, RtspOutcome};
 use nightjar_gamestream::sdp::{
-    AudioConfiguration, COLOR_RANGE_LIMITED, COLORSPACE_REC_709, ENCFLG_NONE, SCM_H264, SCM_HEVC,
-    SCM_HEVC_MAIN10, StreamConfig, VIDEO_FORMAT_H264,
+    AudioConfiguration, COLOR_RANGE_LIMITED, COLORSPACE_REC_709, COLORSPACE_REC_2020, ENCFLG_NONE,
+    SCM_H264, SCM_HEVC, SCM_HEVC_MAIN10, StreamConfig, VIDEO_FORMAT_AV1_MAIN8,
+    VIDEO_FORMAT_AV1_MAIN10, VIDEO_FORMAT_H264, VIDEO_FORMAT_H265, VIDEO_FORMAT_H265_MAIN10,
 };
 use nightjar_policy::http::{App, ServerInfo, parse_app_list, xml};
 use rustls::pki_types::ServerName;
@@ -261,13 +262,13 @@ fn http_get_plain<S: TizenSockets>(
         .map_err(|_| HttpError::Malformed("host HTTP reply is not UTF-8".into()))
 }
 
-fn http_get_tls<S: TizenSockets>(
+fn http_get_tls_bytes<S: TizenSockets>(
     sockets: &mut S,
     ip: IpAddr,
     port: u16,
     tls: &Arc<ClientConfig>,
     target: &str,
-) -> Result<String, HttpError> {
+) -> Result<Vec<u8>, HttpError> {
     let tcp = TizenTcpStream::connect(sockets, SocketAddr::new(ip, port))
         .map_err(HttpError::Io)?;
     let conn = ClientConnection::new(tls.clone(), ServerName::from(ip))
@@ -286,7 +287,18 @@ fn http_get_tls<S: TizenSockets>(
             message: resp.reason,
         });
     }
-    String::from_utf8(resp.body)
+    Ok(resp.body)
+}
+
+fn http_get_tls<S: TizenSockets>(
+    sockets: &mut S,
+    ip: IpAddr,
+    port: u16,
+    tls: &Arc<ClientConfig>,
+    target: &str,
+) -> Result<String, HttpError> {
+    let body = http_get_tls_bytes(sockets, ip, port, tls, target)?;
+    String::from_utf8(body)
         .map_err(|_| HttpError::Malformed("host HTTPS reply is not UTF-8".into()))
 }
 
@@ -489,6 +501,9 @@ pub struct ConnectRequest {
     pub height: Option<i32>,
     pub fps: Option<i32>,
     pub bitrate_kbps: Option<i32>,
+    pub hdr: Option<bool>,
+    pub codec: Option<String>,
+    pub audio_channels: Option<u32>,
     pub run_rtsp: Option<bool>,
 }
 
@@ -527,9 +542,38 @@ pub struct ConnectResponse {
     pub app_version: String,
     pub https_port: u16,
     pub paired: bool,
+    pub current_game: i32,
     pub server_codec_mode_support: u32,
     pub apps: Vec<AppSummary>,
     pub rtsp: Option<RtspSummary>,
+}
+
+/// Request payload for `nj_host_app_asset`.
+#[derive(Debug, Deserialize)]
+pub struct AppAssetRequest {
+    pub host_ip: String,
+    pub https_port: u16,
+    pub unique_id: String,
+    pub certificate_pem: String,
+    pub private_key_pem: String,
+    pub server_certificate_pem: String,
+    pub app_id: i32,
+}
+
+/// Request payload for `nj_host_cancel`.
+#[derive(Debug, Deserialize)]
+pub struct CancelRequest {
+    pub host_ip: String,
+    pub https_port: u16,
+    pub unique_id: String,
+    pub certificate_pem: String,
+    pub private_key_pem: String,
+    pub server_certificate_pem: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CancelResponse {
+    pub cancelled: bool,
 }
 
 fn rtsp_exchange_over_tizen<S: TizenSockets>(
@@ -635,11 +679,19 @@ pub fn connect_and_handshake<S: TizenSockets>(
         } else {
             "launch"
         };
+        let hdr_enabled = req.hdr.unwrap_or(false);
+        let audio_ch = req.audio_channels.unwrap_or(2);
+        let (surround_info, audio_cfg) = match audio_ch {
+            6 => (4128774u32, AudioConfiguration::SURROUND_51),
+            8 => (16711688u32, AudioConfiguration::SURROUND_71),
+            _ => (196610u32, AudioConfiguration::STEREO),
+        };
+        let hdr_param = if hdr_enabled { "&hdrMode=1" } else { "" };
         let launch_target = format!(
             "/{endpoint}?uniqueid={uid}&uuid=00000000-0000-4000-8000-4e4a545a0103\
              &appid={app_id}&mode={width}x{height}x{fps}&additionalStates=1&sops=0\
              &rikey={rikey_hex}&rikeyid={rikeyid}&localAudioPlayMode=0\
-             &surroundAudioInfo=196610&remoteControllersBitmap=0&gcmap=0"
+             &surroundAudioInfo={surround_info}{hdr_param}&remoteControllersBitmap=0&gcmap=0"
         );
         let launch_xml = http_get_tls(sockets, ip, req.https_port, &tls, &launch_target)
             .map_err(|e| format!("HTTPS /{endpoint} failed: {e}"))?;
@@ -650,17 +702,45 @@ pub fn connect_and_handshake<S: TizenSockets>(
             .ok_or_else(|| format!("/{endpoint} missing sessionUrl0: {launch_xml}"))?;
 
         if req.run_rtsp.unwrap_or(true) {
+            let formats = match req.codec.as_deref().unwrap_or("Automatic") {
+                "H.264" => VIDEO_FORMAT_H264,
+                "HEVC" => {
+                    if hdr_enabled {
+                        VIDEO_FORMAT_H265 | VIDEO_FORMAT_H265_MAIN10 | VIDEO_FORMAT_H264
+                    } else {
+                        VIDEO_FORMAT_H265 | VIDEO_FORMAT_H264
+                    }
+                }
+                "AV1" => {
+                    if hdr_enabled {
+                        VIDEO_FORMAT_AV1_MAIN8 | VIDEO_FORMAT_AV1_MAIN10 | VIDEO_FORMAT_H265_MAIN10 | VIDEO_FORMAT_H264
+                    } else {
+                        VIDEO_FORMAT_AV1_MAIN8 | VIDEO_FORMAT_H265 | VIDEO_FORMAT_H264
+                    }
+                }
+                _ => {
+                    if hdr_enabled {
+                        VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265 | VIDEO_FORMAT_H265_MAIN10 | VIDEO_FORMAT_AV1_MAIN8 | VIDEO_FORMAT_AV1_MAIN10
+                    } else {
+                        VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265 | VIDEO_FORMAT_AV1_MAIN8
+                    }
+                }
+            };
             let mut stream_cfg = StreamConfig::default();
             stream_cfg.width = width;
             stream_cfg.height = height;
             stream_cfg.fps = fps;
             stream_cfg.bitrate_kbps = bitrate;
             stream_cfg.packet_size = 1024;
-            stream_cfg.supported_video_formats = VIDEO_FORMAT_H264;
-            stream_cfg.color_space = COLORSPACE_REC_709;
+            stream_cfg.supported_video_formats = formats;
+            stream_cfg.color_space = if hdr_enabled {
+                COLORSPACE_REC_2020
+            } else {
+                COLORSPACE_REC_709
+            };
             stream_cfg.color_range = COLOR_RANGE_LIMITED;
             stream_cfg.encryption_flags = ENCFLG_NONE;
-            stream_cfg.audio = AudioConfiguration::STEREO;
+            stream_cfg.audio = audio_cfg;
             stream_cfg.remote_input_aes_key = rikey;
             stream_cfg.remote_input_aes_iv = {
                 let mut iv = [0u8; 16];
@@ -742,10 +822,79 @@ pub fn connect_and_handshake<S: TizenSockets>(
         app_version,
         https_port: info.https_port,
         paired: info.paired,
+        current_game: info.current_game,
         server_codec_mode_support: info.server_codec_mode_support,
         apps,
         rtsp,
     })
+}
+
+/// Fetches an app's cover art bytes (`/appasset`) over pinned mutual-TLS HTTPS.
+pub fn fetch_app_asset<S: TizenSockets>(
+    sockets: &mut S,
+    req: &AppAssetRequest,
+) -> Result<Vec<u8>, String> {
+    let ip: IpAddr = req
+        .host_ip
+        .parse()
+        .map_err(|e| format!("invalid host IP {}: {e}", req.host_ip))?;
+    let identity = ClientIdentity::from_pem(
+        req.unique_id.clone(),
+        &req.certificate_pem,
+        &req.private_key_pem,
+    )
+    .map_err(|e| format!("invalid client identity: {e}"))?;
+    let server_der = der::pem_decode_certificate(&req.server_certificate_pem)
+        .map_err(|e| format!("invalid server certificate PEM: {e}"))?;
+    let tls = pinned_tls_config(
+        &server_der,
+        identity.certificate_der(),
+        identity.private_key_pkcs8(),
+    )
+    .map_err(|e| format!("TLS config failed: {e}"))?;
+    let target = format!(
+        "/appasset?uniqueid={}&uuid=00000000-0000-4000-8000-4e4a545a0104&appid={}&AssetType=2&AssetIdx=0",
+        identity.unique_id(),
+        req.app_id
+    );
+    http_get_tls_bytes(sockets, ip, req.https_port, &tls, &target)
+        .map_err(|e| format!("HTTPS /appasset failed: {e}"))
+}
+
+/// Quits the currently running game on the host (`/cancel`) over pinned mutual-TLS HTTPS.
+pub fn cancel_game<S: TizenSockets>(
+    sockets: &mut S,
+    req: &CancelRequest,
+) -> Result<CancelResponse, String> {
+    let ip: IpAddr = req
+        .host_ip
+        .parse()
+        .map_err(|e| format!("invalid host IP {}: {e}", req.host_ip))?;
+    let identity = ClientIdentity::from_pem(
+        req.unique_id.clone(),
+        &req.certificate_pem,
+        &req.private_key_pem,
+    )
+    .map_err(|e| format!("invalid client identity: {e}"))?;
+    let server_der = der::pem_decode_certificate(&req.server_certificate_pem)
+        .map_err(|e| format!("invalid server certificate PEM: {e}"))?;
+    let tls = pinned_tls_config(
+        &server_der,
+        identity.certificate_der(),
+        identity.private_key_pkcs8(),
+    )
+    .map_err(|e| format!("TLS config failed: {e}"))?;
+    let target = format!(
+        "/cancel?uniqueid={}&uuid=00000000-0000-4000-8000-4e4a545a0105",
+        identity.unique_id()
+    );
+    let body = http_get_tls(sockets, ip, req.https_port, &tls, &target)
+        .map_err(|e| format!("HTTPS /cancel failed: {e}"))?;
+    let cancelled = xml::parse_reply(&body)
+        .ok()
+        .and_then(|r| r.find_text("cancel"))
+        .is_some_and(|v| v == "1");
+    Ok(CancelResponse { cancelled })
 }
 
 #[cfg(test)]

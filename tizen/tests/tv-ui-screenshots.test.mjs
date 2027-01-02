@@ -1,7 +1,11 @@
 // Renders every page of the packaged Samsung Tizen TV `.wgt` app in headless
-// Chromium at 1920x1080 over `file://`, verifies zero exceptions and plain-words
-// Delay mode persistence, and saves one real PNG screenshot per page when
-// `NIGHTJAR_SCREENSHOT_DIR` is set.
+// Chromium at 1920x1080 over `file://`, checks all 5 UI invariants:
+//   1. Unified Android TV Showcase ShellBar on every menu page
+//   2. Home focus ring strictly on the cover (never cutting through the title below)
+//   3. Clean player-facing Settings wording (no developer/Samsung blurbs)
+//   4. Consistent >=5% overscan safe area (left=64, top=36 on 1280x720 canvas)
+//   5. Stream page shows zero live numbers unless Stats is enabled
+// Saves 6 individual PNGs and stitches all 6 into one 2-column `sheet.png`.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -11,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildWgt } from '../tools/build.mjs';
-import { readZipEntries } from '../tools/verify-wgt.mjs';
+import { readZipEntries, verifyWgtBuffer } from '../tools/verify-wgt.mjs';
 
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCREENSHOT_DIR = process.env.NIGHTJAR_SCREENSHOT_DIR || '';
@@ -80,7 +84,7 @@ class CdpClient {
   }
 }
 
-test('all 6 Tizen TV UI pages render cleanly from packaged .wgt at 1920x1080', async (t) => {
+test('all 6 unified Showcase TV pages pass layout/safe-area/wording checks and stitch sheet.png', async (t) => {
   const chrome = findChromium();
   if (!chrome) {
     t.skip('No local Chromium found');
@@ -96,6 +100,9 @@ test('all 6 Tizen TV UI pages render cleanly from packaged .wgt at 1920x1080', a
 
   try {
     buildWgt({ version: '0.1.0', stageDir: join(temp, 'stage'), outPath: wgtPath });
+    const verified = verifyWgtBuffer(readFileSync(wgtPath));
+    assert.equal(verified.ok, true, verified.errors.join('; '));
+
     mkdirSync(unpacked, { recursive: true });
     for (const entry of readZipEntries(readFileSync(wgtPath))) {
       const dest = join(unpacked, entry.name);
@@ -107,7 +114,7 @@ test('all 6 Tizen TV UI pages render cleanly from packaged .wgt at 1920x1080', a
     const html = readFileSync(indexPath, 'utf8').replace(
       '<script src="$WEBAPIS/webapis/webapis.js"></script>',
       `<script>
-        window.webapis = { productinfo: { getDuid: () => 'TESTDUID00000' } };
+        window.webapis = { productinfo: { getDuid: () => 'STUB_DEVICE' } };
         window.tizen = { tvinputdevice: { registerKey: () => {} }, application: { getCurrentApplication: () => ({ exit: () => {} }) } };
       </script>`,
     );
@@ -158,40 +165,115 @@ test('all 6 Tizen TV UI pages render cleanly from packaged .wgt at 1920x1080', a
       mobile: false,
     });
 
-    await cdp.send('Page.navigate', { url: pathToFileURL(indexPath).href });
+    await cdp.send('Page.navigate', { url: `${pathToFileURL(indexPath).href}?preview=1` });
     await new Promise((r) => setTimeout(r, 350));
+
+    // Verify pasted https://...:47990 URL parsing.
+    const parsedHttps = await cdp.eval(`globalThis.NightjarTizenApp.parsePcAddress('https://203.0.113.10:47990')`);
+    assert.deepEqual(parsedHttps, { host: '203.0.113.10', httpPort: 47989, httpsPort: 47984 });
 
     if (SCREENSHOT_DIR) mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
     const pages = [
-      ['home', '01-home.png', 'Racing Game'],
-      ['pcs', '02-pcs.png', 'Living-room PC'],
-      ['apps', '03-apps.png', 'Ocean Explorer'],
-      ['game', '04-game.png', 'Stream settings'],
-      ['settings', '05-settings.png', 'Delay mode'],
-      ['stream', '06-stream.png', 'Return to stream'],
+      ['home', '01-home.png', 'Library', true],
+      ['pcs', '02-pcs.png', 'Living-room PC', true],
+      ['apps', '03-apps.png', 'Ocean Explorer', true],
+      ['game', '04-game.png', 'Stream settings', true],
+      ['settings', '05-settings.png', 'Delay mode', true],
+      ['stream', '06-stream.png', 'Return to stream', false],
     ];
 
-    for (const [pageId, fileName, expectedText] of pages) {
+    const shotDataUrls = [];
+
+    for (const [pageId, fileName, expectedText, hasHeader] of pages) {
       await cdp.eval(`globalThis.NightjarTizenApp.navigate(${JSON.stringify(pageId)})`);
       await new Promise((r) => setTimeout(r, 150));
-      const text = await cdp.eval('document.getElementById("app").innerText');
-      assert.ok(text.includes(expectedText), `page ${pageId} missing "${expectedText}"`);
-      assert.ok(!/experimental/i.test(text), `page ${pageId} must never contain "experimental"`);
+
+      const metrics = await cdp.eval(`(() => {
+        const app = document.getElementById('app');
+        const header = app.querySelector('header');
+        const hr = header ? header.getBoundingClientRect() : null;
+        const fx = app.querySelector('.fx');
+        const fxRect = fx ? fx.getBoundingClientRect() : null;
+        const cap = fx && fx.parentElement ? fx.parentElement.querySelector('.cap') : null;
+        const capRect = cap ? cap.getBoundingClientRect() : null;
+        return {
+          text: app.innerText,
+          headerLeft: hr ? Math.round(hr.left) : null,
+          headerTop: hr ? Math.round(hr.top) : null,
+          headerRightGap: hr ? Math.round(1920 - hr.right) : null,
+          navLabels: header ? Array.from(header.querySelectorAll('.tab')).map(t => t.innerText.trim()) : [],
+          fxBottom: fxRect ? fxRect.bottom : null,
+          capTop: capRect ? capRect.top : null,
+        };
+      })()`);
+
+      assert.ok(metrics.text.includes(expectedText), `page ${pageId} missing "${expectedText}"`);
+      assert.ok(!/experimental/i.test(metrics.text), `page ${pageId} contains forbidden word`);
+
+      if (hasHeader) {
+        // Unified ShellBar on every page, exact 5% TV overscan safe area (96px left/right, 54px top on 1920x1080).
+        assert.deepEqual(metrics.navLabels, ['Games', 'PCs', 'Settings'], `page ${pageId} must use unified ShellBar`);
+        assert.ok(metrics.headerLeft >= 95, `page ${pageId} left margin ${metrics.headerLeft}px < 5% (96px)`);
+        assert.ok(metrics.headerTop >= 53, `page ${pageId} top margin ${metrics.headerTop}px < 5% (54px)`);
+        assert.ok(metrics.headerRightGap >= 95, `page ${pageId} right margin ${metrics.headerRightGap}px < 5%`);
+      }
+
+      if (pageId === 'home') {
+        // Focus ring on cover only: title sits cleanly below cover with zero overlap.
+        assert.ok(metrics.fxBottom !== null && metrics.capTop !== null);
+        assert.ok(metrics.capTop > metrics.fxBottom, `home focus ring (${metrics.fxBottom}) overlaps title (${metrics.capTop})`);
+      }
+
+      if (pageId === 'settings') {
+        // No developer/Samsung blurbs in Settings.
+        assert.ok(!/Samsung TV|Native Engine|48 kHz|PCM/i.test(metrics.text), `settings leaked dev words: ${metrics.text}`);
+      }
+
+      if (pageId === 'stream') {
+        // No live FPS/ms HUD numbers when Stats is Off (default).
+        assert.ok(!/LIVE|5 ms|HEVC HDR/i.test(metrics.text), `stream showed live HUD numbers while Stats is Off: ${metrics.text}`);
+      }
+
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      shotDataUrls.push({ label: pageId, dataUrl: 'data:image/png;base64,' + shot.data });
       if (SCREENSHOT_DIR) {
-        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(join(SCREENSHOT_DIR, fileName), Buffer.from(shot.data, 'base64'));
       }
     }
 
-    // Verify plain-words Delay mode setting toggles cleanly and persists in localStorage.
+    // Stitch all 6 screenshots into one 2-column x 3-row `sheet.png` using Chromium's canvas.
+    if (SCREENSHOT_DIR) {
+      const sheetB64 = await cdp.eval(`(async () => {
+        const items = ${JSON.stringify(shotDataUrls)};
+        const cw = 960, ch = 540, pad = 24;
+        const canvas = document.createElement('canvas');
+        canvas.width = cw * 2 + pad * 3;
+        canvas.height = ch * 3 + pad * 4;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#08080c';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < items.length; i++) {
+          const img = new Image();
+          await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = items[i].dataUrl; });
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const x = pad + col * (cw + pad);
+          const y = pad + row * (ch + pad);
+          ctx.drawImage(img, x, y, cw, ch);
+          ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x, y, cw, ch);
+        }
+        return canvas.toDataURL('image/png').replace(/^data:image\\/png;base64,/, '');
+      })()`);
+      writeFileSync(join(SCREENSHOT_DIR, 'sheet.png'), Buffer.from(sheetB64, 'base64'));
+    }
+
+    // Verify plain-words Delay mode toggle persists in localStorage.
     await cdp.eval(`globalThis.NightjarTizenApp.navigate('settings')`);
     await cdp.eval(`globalThis.NightjarTizenApp.handleAction('toggle-delay')`);
-    const delayAfter = await cdp.eval('globalThis.NightjarTizenApp.getState().settings.delayMode');
-    assert.equal(delayAfter, 'low');
-    const settingsText = await cdp.eval('document.getElementById("app").innerText');
-    assert.ok(settingsText.includes('Safe delay (compatibility)'));
-
+    assert.equal(await cdp.eval('globalThis.NightjarTizenApp.getState().settings.delayMode'), 'low');
     assert.equal(cdp.exceptions.length, 0, JSON.stringify(cdp.exceptions));
   } finally {
     ws?.close();

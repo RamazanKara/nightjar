@@ -6,6 +6,7 @@
   "description": "Samsung Tizen TV (.wgt) packager for Nightjar",
   "scripts": {
     "icon": "node tools/icon.mjs",
+    "build:wasm": "node tools/build-wasm.mjs",
     "build": "node tools/build.mjs",
     "build:probe": "node tools/build-probe.mjs",
     "verify": "node tools/verify-wgt.mjs",
@@ -14,6 +15,7 @@
     "test:wasm": "node --test tests/wasm-video.test.mjs",
     "test:pair": "node --test tests/wasm-pair-connect.test.mjs",
     "test:e2e": "node --test tests/wasm-stream-e2e.test.mjs",
+    "test:arrows": "node --test tests/tv-e2e-arrows.test.mjs",
     "test:perf": "node --test tests/wasm-perf-4x.test.mjs",
     "test:ui": "node --test tests/tv-ui-screenshots.test.mjs",
     "test:probe": "node --test tests/probe.test.mjs",
