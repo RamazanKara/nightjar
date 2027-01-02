@@ -15,6 +15,7 @@ public final class InviteLink {
     public static final String KEYBOARD_MOUSE = "controller-keyboard-mouse";
 
     public final String text;
+    public final int version;
     public final String name;
     public final long expires;
     public final String permission;
@@ -24,6 +25,7 @@ public final class InviteLink {
 
     private InviteLink(Json.Obj o, String text) {
         this.text = text;
+        this.version = o.optInt("version", 1);
         this.name = o.getString("name");
         this.shownName = o.getString("shown_name");
         this.expires = o.getLong("expires");
@@ -35,6 +37,12 @@ public final class InviteLink {
     public static boolean looksLikeLink(String text) {
         if (text == null) return false;
         String raw = NightjarJni.uriCall(Json.obj().put("op", "invite_is_link").put("text", text).toString());
+        return Json.parseObject(raw).optBoolean("ok", false);
+    }
+
+    public static boolean fromNewer(String text) {
+        if (text == null) return false;
+        String raw = NightjarJni.uriCall(Json.obj().put("op", "invite_is_newer").put("text", text).toString());
         return Json.parseObject(raw).optBoolean("ok", false);
     }
 

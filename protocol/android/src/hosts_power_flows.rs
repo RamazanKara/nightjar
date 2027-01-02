@@ -175,16 +175,78 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlow
     device_name: JString,
     now_sec: jlong,
 ) -> jstring {
+    redeem_invite_jni(&mut env, &link, &unique_id, &cert_pem, &key_pem, &device_name, now_sec, None)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlowRedeemInviteWithCode(
+    mut env: JNIEnv,
+    _: JClass,
+    link: JString,
+    unique_id: JString,
+    cert_pem: JString,
+    key_pem: JString,
+    device_name: JString,
+    now_sec: jlong,
+    code_listener: JObject,
+) -> jstring {
+    let listener = (!code_listener.is_null()).then_some(&code_listener);
+    redeem_invite_jni(
+        &mut env,
+        &link,
+        &unique_id,
+        &cert_pem,
+        &key_pem,
+        &device_name,
+        now_sec,
+        listener,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn redeem_invite_jni(
+    env: &mut JNIEnv,
+    link: &JString,
+    unique_id: &JString,
+    cert_pem: &JString,
+    key_pem: &JString,
+    device_name: &JString,
+    now_sec: jlong,
+    code_listener: Option<&JObject>,
+) -> jstring {
+    let jvm = code_listener
+        .and_then(|obj| env.get_java_vm().ok().zip(env.new_global_ref(obj).ok()));
     let out = (|| -> Result<Value, String> {
-        let link_text = jstr(&mut env, &link).ok_or_else(|| "missing link".to_owned())?;
+        let link_text = jstr(env, link).ok_or_else(|| "missing link".to_owned())?;
         let parsed = nightjar_core::invite::parse(&link_text)?;
-        let uid = jstr(&mut env, &unique_id).ok_or_else(|| "missing uniqueId".to_owned())?;
-        let cert = jstr(&mut env, &cert_pem).ok_or_else(|| "missing certificate".to_owned())?;
-        let key = jstr(&mut env, &key_pem).ok_or_else(|| "missing key".to_owned())?;
-        let name = jstr(&mut env, &device_name).unwrap_or_else(|| "Nightjar".into());
+        let uid = jstr(env, unique_id).ok_or_else(|| "missing uniqueId".to_owned())?;
+        let cert = jstr(env, cert_pem).ok_or_else(|| "missing certificate".to_owned())?;
+        let key = jstr(env, key_pem).ok_or_else(|| "missing key".to_owned())?;
+        let name = jstr(env, device_name).unwrap_or_else(|| "Nightjar".into());
         let id = ClientIdentity::from_pem(&uid, &cert, &key).map_err(|e| e.to_string())?;
-        let redeemed =
-            nightjar_core::invite::redeem(&parsed, Arc::new(id), &name, now_sec.max(0) as u64)?;
+        let redeemed = nightjar_core::invite::redeem_with_lan_and_code(
+            &parsed,
+            &[],
+            Arc::new(id),
+            &name,
+            now_sec.max(0) as u64,
+            move |code| {
+                if let Some((vm, global)) = &jvm
+                    && let Ok(mut guard) = vm.attach_current_thread()
+                    && let Ok(jcode) = guard.new_string(code)
+                {
+                    let _ = guard.call_method(
+                        global.as_obj(),
+                        "onCode",
+                        "(Ljava/lang/String;)V",
+                        &[JValue::Object(&jcode)],
+                    );
+                    if guard.exception_check().unwrap_or(false) {
+                        let _ = guard.exception_clear();
+                    }
+                }
+            },
+        )?;
         Ok(json!({
             "uniqueId": redeemed.unique_id,
             "name": redeemed.name,
@@ -200,7 +262,7 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHostsJni_hostFlow
         Ok(v) => json!({ "ok": v }).to_string(),
         Err(e) => json!({ "error": e }).to_string(),
     };
-    new_jstring(&env, &json)
+    new_jstring(env, &json)
 }
 
 struct FlowBridge<'a, 'local> {

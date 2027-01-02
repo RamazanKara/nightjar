@@ -55,8 +55,25 @@ public final class Invites {
             // The PC's own words, cleaned by the engine: no such quotation mark is left inside them.
             case 8: return context.getString(R.string.pair_pc_says,
                     english.substring(english.indexOf('“') + 1, english.lastIndexOf('”')));
+            case 9: return context.getString(R.string.invite_declined);
+            case 10: return context.getString(R.string.invite_newer);
             default: return english;
         }
+    }
+
+    /** Relative expiry line ("Ends in 45 min", "Ends in 1 hour", "Ends in 24 hours"). */
+    public static String endsIn(Context context, long expires) {
+        long now = System.currentTimeMillis() / 1000;
+        long secs = Math.max(0L, expires - now);
+        long mins = Math.max(1L, (secs + 59) / 60);
+        if (mins < 60) {
+            return context.getString(R.string.invite_ends_in_min, mins);
+        }
+        long hours = (mins + 59) / 60;
+        if (hours == 1) {
+            return context.getString(R.string.invite_ends_in_one_hour);
+        }
+        return context.getString(R.string.invite_ends_in_hours, hours);
     }
 
     /** The PC's name an invite shows, or words for "the PC" when it names none. */
@@ -108,6 +125,16 @@ public final class Invites {
      */
     public static ComputerDetails redeem(Context context, String link, ComputerManagerService.ComputerManagerBinder binder)
             throws InternetPlay.Unreachable {
+        return redeem(context, link, binder, null);
+    }
+
+    /**
+     * Opens {@code link} and keeps the PC: blocks while the PC is reached and paired. For v2 invites,
+     * {@code onCode} receives the 6-digit visual confirmation code while waiting for the PC owner.
+     */
+    public static ComputerDetails redeem(Context context, String link, ComputerManagerService.ComputerManagerBinder binder,
+                                         NightjarHostsJni.InviteCodeListener onCode)
+            throws InternetPlay.Unreachable {
         // Before anything is sent, so the invite is not spent either: the PC it names is known here with another
         // certificate, which the invite's PC cannot be.
         InviteLink invite = InviteLink.parse(link);
@@ -122,13 +149,14 @@ public final class Invites {
         InternetPlay.setEnabled(PreferenceManager.getDefaultSharedPreferences(context)
                 .getBoolean(PreferenceConfiguration.INTERNET_PLAY_PREF_STRING, true));
         try {
-            String raw = NightjarHostsJni.hostFlowRedeemInvite(
-                    link,
-                    binder.getUniqueId(),
-                    pem("CERTIFICATE", crypto.getClientCertificate().getEncoded()),
-                    pem("PRIVATE KEY", crypto.getClientPrivateKey().getEncoded()),
-                    Build.MODEL,
-                    System.currentTimeMillis() / 1000);
+            String certPem = pem("CERTIFICATE", crypto.getClientCertificate().getEncoded());
+            String keyPem = pem("PRIVATE KEY", crypto.getClientPrivateKey().getEncoded());
+            long now = System.currentTimeMillis() / 1000;
+            String raw = onCode != null
+                    ? NightjarHostsJni.hostFlowRedeemInviteWithCode(
+                            link, binder.getUniqueId(), certPem, keyPem, Build.MODEL, now, onCode)
+                    : NightjarHostsJni.hostFlowRedeemInvite(
+                            link, binder.getUniqueId(), certPem, keyPem, Build.MODEL, now);
             JSONObject envelope = new JSONObject(raw);
             if (envelope.has("error")) {
                 throw new InternetPlay.Unreachable(envelope.optString("error"));

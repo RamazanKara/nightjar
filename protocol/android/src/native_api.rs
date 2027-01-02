@@ -35,7 +35,7 @@ use nightjar_core::http::{
     AddedGame, ClientIdentity, Coop, CoopJoined, Error, GuestAction, HostClient, HostUpdate,
     InviteCreate, InviteCreated, NativeCapabilities, NativeLibrary, PairingApprove,
     PairingApproved, PairingRequests, PcPower, PcPowerOffer, PowerError, PowerReply, Refusal,
-    SessionGuests, StreamMove, pem_decode_certificate, update_arrived, valid_pairing_pin,
+    SessionGuests, StreamMove, pem_decode_certificate, update_arrived,
 };
 
 /// What the client of one host needs; Java builds it from the paired host's stored data.
@@ -724,10 +724,13 @@ pub fn execute(host: &dyn Host, op: &str, argument: &str) -> String {
         "update.install" => update_json(host.install_host_update(), ""),
         "pairing.requests" => ok(host.pairing_requests()),
         "pairing.approve" => match serde_json::from_str::<PairingApprove>(argument) {
-            Ok(approve) if valid_pairing_pin(&approve.pin) => {
+            Ok(approve) if nightjar_policy::http::valid_any_pairing_approval(&approve.pin) => {
                 ok(host.approve_pairing(&approve.id, &approve.pin))
             }
-            Ok(_) => argument_error("pairing approval: the PIN has four digits".to_owned()),
+            Ok(_) => argument_error(
+                "pairing approval: enter four digits for a PIN or six digits for an invite code"
+                    .to_owned(),
+            ),
             Err(e) => argument_error(format!("pairing approval: {e}")),
         },
         "pairing.deny" => ok(host.deny_pairing(argument)),

@@ -430,6 +430,14 @@
                 <data android:scheme="rubylight" android:host="invite" />
                 <data android:scheme="rubylight" android:host="play" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="rubylight.de" android:pathPrefix="/invite" />
+            </intent-filter>
         </activity>
         <!-- A result of the system's search, and "search for … on Nightjar". Never shows: it hands a link on to
              PairLinkActivity as text, or opens All games with the words. -->
