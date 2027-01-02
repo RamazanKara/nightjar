@@ -170,14 +170,40 @@ fn plugin_showcase_search_missing_art_and_offline_pc() {
     f.settle();
     assert!(part(&f, "game-play").is_some());
 
-    // Offline PC without Wake-on-LAN: second press on cover opens the game's page.
+    // Offline PCs without Wake-on-LAN: second press on cover triggers a refresh check;
+    // a non-installed game opens its game page instead.
     let mut f = keys("tv", [960., 540.], "showcase", "en", false);
-    f.hosts.list[0].reach = Reach::Offline;
-    f.hosts.list[0].record.mac = None;
-    f.hosts.list[0].info = None;
+    for host in &mut f.hosts.list {
+        host.reach = Reach::Offline;
+        host.record.mac = None;
+        host.info = None;
+    }
     f.settle();
     go(&mut f, Key::ArrowDown, 4, in_grid);
     assert!(in_grid(&at(&f)), "offline grid reachable: {}", at(&f));
+    pad_press(&mut f, Key::Enter);
+    assert!(f.l.pressed.cover.is_some());
+    let sent = f.press(Key::Enter);
+    assert!(
+        sent.iter().any(|c| matches!(c, Command::Refresh(_))),
+        "second press on offline PC without WoL checks host"
+    );
+    pad_press(&mut f, Key::Escape);
+    assert!(f.l.pressed.cover.is_none());
+
+    // Non-installed game on an online PC: second press on cover opens the game's page.
+    let mut f = keys("tv", [960., 540.], "showcase", "en", false);
+    for host in &mut f.hosts.list {
+        if let Some(lib) = host.native.library.as_mut() {
+            for game in &mut Arc::make_mut(lib).games {
+                game.installed = Some(false);
+                game.running = false;
+            }
+        }
+    }
+    f.settle();
+    go(&mut f, Key::ArrowDown, 4, in_grid);
+    assert!(in_grid(&at(&f)), "uninstalled grid reachable: {}", at(&f));
     pad_press(&mut f, Key::Enter);
     assert!(f.l.pressed.cover.is_some());
     pad_press(&mut f, Key::Enter);
@@ -238,8 +264,10 @@ fn plugin_showcase_long_names_longest_languages_and_window_sizes() {
 fn plugin_showcase_idle_frames_schedule_no_repaint() {
     for is_game in [false, true] {
         let mut f = keys("tv", [960., 540.], "showcase", "en", is_game);
-        rest(&mut f);
-        f.frame(Vec::new());
+        // Step through opening springs/fades (each spring caps dt at 1/15 s).
+        for _ in 0..40 {
+            f.frame(Vec::new());
+        }
         assert!(
             !f.ctx.has_requested_repaint(),
             "game={is_game}: idle Showcase requested repaint"
