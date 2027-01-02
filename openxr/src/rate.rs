@@ -1,0 +1,146 @@
+//! Display refresh rate selection and restore (`XR_FB_display_refresh_rate`).
+//!
+//! Ported from Moonlight XR (`Gilleece/moonlight-android-xr` commit `c5f4d08`,
+//! `app/src/main/jni/xr-renderer/xr_rate.c` and `xr_rate.h`), GPL-3.0-only,
+//! Copyright (c) Sean Gilleece and Moonlight Android contributors.
+//! Changed by Rubylight, 2027-01-02: adapted to Rust with automatic system-default
+//! restore (`0.0f`) on session exit so the headset never stays stuck at an altered rate.
+
+use crate::abi::XrSession;
+use crate::runtime::{OpenXrError, OpenXrRuntime};
+
+/// Runtimes report 90.0 and 119.88 alike, so rates within this tolerance match.
+pub const RATE_TOLERANCE_HZ: f32 = 0.5;
+
+/// Returns the matching offered rate if `hz` is within [`RATE_TOLERANCE_HZ`], else `None`.
+pub fn rate_offered(hz: f32, rates: &[f32]) -> Option<f32> {
+    if !hz.is_finite() || hz <= 0.0 {
+        return None;
+    }
+    rates
+        .iter()
+        .copied()
+        .find(|&r| r.is_finite() && (r - hz).abs() <= RATE_TOLERANCE_HZ)
+}
+
+fn is_whole_multiple(hz: f32, fps: f32) -> bool {
+    let n = (hz / fps).round();
+    n >= 2.0 && (hz - n * fps).abs() <= RATE_TOLERANCE_HZ
+}
+
+/// Chooses the best runtime-offered display refresh rate for a stream at `fps`:
+/// 1. exact match (within 0.5 Hz);
+/// 2. lowest whole multiple `>= 2x` when `allow_multiples` is true (e.g. 120 Hz for 60 fps);
+/// 3. nearest rate strictly above `fps`;
+/// 4. highest rate the headset offers.
+pub fn rate_for_stream(fps: f32, rates: &[f32], allow_multiples: bool) -> Option<f32> {
+    if !fps.is_finite() || fps <= 0.0 || rates.is_empty() {
+        return None;
+    }
+    if let Some(exact) = rate_offered(fps, rates) {
+        return Some(exact);
+    }
+    let (mut multiple, mut above, mut highest) = (None, None, None);
+    for &hz in rates {
+        if !hz.is_finite() || hz <= 0.0 {
+            continue;
+        }
+        if highest.is_none_or(|cur| hz > cur) {
+            highest = Some(hz);
+        }
+        if hz > fps && above.is_none_or(|cur| hz < cur) {
+            above = Some(hz);
+        }
+        if allow_multiples && is_whole_multiple(hz, fps) && multiple.is_none_or(|cur| hz < cur) {
+            multiple = Some(hz);
+        }
+    }
+    multiple.or(above).or(highest)
+}
+
+/// Tracks the headset's supported refresh rates and restores system default on exit.
+#[derive(Clone, Debug, Default)]
+pub struct DisplayRateGuard {
+    supported: Vec<f32>,
+    original_hz: Option<f32>,
+    current_hz: Option<f32>,
+}
+
+impl DisplayRateGuard {
+    pub fn probe<R: OpenXrRuntime>(runtime: &R, session: XrSession) -> Self {
+        let supported = runtime
+            .enumerate_display_refresh_rates(session)
+            .unwrap_or_default();
+        let original_hz = runtime
+            .get_display_refresh_rate(session)
+            .ok()
+            .filter(|&r| r > 0.0);
+        Self {
+            supported,
+            original_hz,
+            current_hz: original_hz,
+        }
+    }
+
+    pub fn supported_rates(&self) -> &[f32] {
+        &self.supported
+    }
+
+    pub fn current_hz(&self) -> Option<f32> {
+        self.current_hz
+    }
+
+    pub fn note_runtime_rate(&mut self, hz: f32) {
+        if hz.is_finite() && hz > 0.0 {
+            self.current_hz = Some(hz);
+        }
+    }
+
+    /// Requests the best supported refresh rate for `stream_fps` (always allowing whole multiples
+    /// such as 120 Hz for 60 fps even when room passthrough is visible, avoiding 6:5 judder — H3).
+    pub fn apply_for_stream<R: OpenXrRuntime>(
+        &mut self,
+        runtime: &mut R,
+        session: XrSession,
+        stream_fps: f32,
+        _passthrough_active: bool,
+    ) -> Result<Option<f32>, OpenXrError> {
+        let Some(hz) = rate_for_stream(stream_fps, &self.supported, true) else {
+            return Ok(None);
+        };
+        if self
+            .current_hz
+            .is_some_and(|cur| (cur - hz).abs() <= RATE_TOLERANCE_HZ)
+        {
+            return Ok(Some(hz));
+        }
+        runtime.request_display_refresh_rate(session, hz)?;
+        self.current_hz = Some(hz);
+        Ok(Some(hz))
+    }
+
+    /// Restores the headset's system-default refresh rate (`0.0f`) before session teardown (H3).
+    pub fn restore<R: OpenXrRuntime>(&mut self, runtime: &mut R, session: XrSession) {
+        if !self.supported.is_empty() {
+            let _ = runtime.request_display_refresh_rate(session, 0.0);
+            self.current_hz = self.original_hz;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUEST3_RATES: [f32; 4] = [72.0, 80.0, 90.0, 120.0];
+
+    #[test]
+    fn picks_exact_then_whole_multiple_then_above_then_highest() {
+        assert_eq!(rate_for_stream(90.0, &QUEST3_RATES, true), Some(90.0));
+        assert_eq!(rate_for_stream(60.0, &QUEST3_RATES, true), Some(120.0));
+        assert_eq!(rate_for_stream(60.0, &QUEST3_RATES, false), Some(72.0));
+        assert_eq!(rate_for_stream(75.0, &QUEST3_RATES, true), Some(80.0));
+        assert_eq!(rate_for_stream(144.0, &QUEST3_RATES, true), Some(120.0));
+        assert_eq!(rate_for_stream(119.88, &QUEST3_RATES, true), Some(120.0));
+    }
+}

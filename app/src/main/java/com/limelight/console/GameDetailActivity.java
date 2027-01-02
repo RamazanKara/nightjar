@@ -198,15 +198,34 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         return ConsoleRepository.create(this, uniqueId);
     }
 
+    /** Starts the stream in the opt-in OpenXR Big Screen activity from the game page. */
+    void playBigScreenFromPage(ComputerDetails pc) {
+        playFromPage(pc, true);
+    }
+
     /** Starts the stream; the debug demo overrides this so no stream is opened. */
     protected void play(NvApp app, ComputerDetails computer) {
+        startStream(app, computer, false);
+    }
+
+    private void launchPlay(NvApp app, ComputerDetails computer, boolean bigScreen) {
+        if (bigScreen) startStream(app, computer, true);
+        else play(app, computer);
+    }
+
+    private void startStream(NvApp app, ComputerDetails computer, boolean bigScreen) {
         boolean automatic = auto == Auto.GOING;
         openPlay.endAuto();
         // Only a start somebody pressed for just now is felt.
         if (!automatic && !playsAfterWake) {
             com.limelight.ui.Haptics.feedback(getWindow().getDecorView(), com.limelight.ui.Haptics.Event.LAUNCH_START);
         }
-        ServerHelper.doStart(this, app, computer, feed.binder(), automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY);
+        String source = automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY;
+        if (bigScreen) {
+            ServerHelper.doStartBigScreen(this, app, computer, feed.binder(), source);
+        } else {
+            ServerHelper.doStart(this, app, computer, feed.binder(), source);
+        }
         // The stream's end lands on Home, not on this page.
         if (automatic) {
             leftForStream = true;
@@ -887,6 +906,10 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
 
     /** Manual Play and Wake must still match the PC and permissions used to label the button. */
     void playFromPage(ComputerDetails expected) {
+        playFromPage(expected, false);
+    }
+
+    private void playFromPage(ComputerDetails expected, boolean bigScreen) {
         if (!shown || isFinishing() || isDestroyed() || playWhenReady || isWakeWaiting() || feed.rechecking()) return;
         ComputerDetails current = currentHost();
         if (feed.binder() == null || !HostFeed.samePc(expected, current) || expected.state != current.state
@@ -894,7 +917,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             scheduleReload();
             return;
         }
-        onPlay();
+        onPlay(true, bigScreen);
     }
 
     /** Draws the page again from what it has, so notes that depended on the wait (waiting for the PC) clear. */
@@ -1121,9 +1144,9 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
 
     private final PauseAndPlay pauseAndPlay = new PauseAndPlay();
 
-    void onPlay() { onPlay(true); }
+    void onPlay() { onPlay(true, false); }
 
-    private void onPlay(boolean offerPause) {
+    private void onPlay(boolean offerPause, boolean bigScreen) {
         ComputerDetails computer = currentHost();
         if (model != null && wakeable(model)) {
             wakeAndPlay();
@@ -1151,7 +1174,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             return;
         }
         if (offerPause && auto != Auto.GOING && pauseAndPlay.ask(this, feed, worker, computer, app,
-                model.otherRunningTitle, () -> model == null ? null : model.app(), () -> onPlay(false))) return;
+                model.otherRunningTitle, () -> model == null ? null : model.app(), () -> onPlay(false, bigScreen))) return;
         boolean confirms = computer.caps.has(HostCapabilities.Feature.HOST_CONFIRMS_REPLACEMENT);
         boolean launch = computer.hasPermission(ComputerDetails.PERMISSION_LAUNCH);
         boolean nativeHost = computer.caps.has(HostCapabilities.Feature.NATIVE_API);
@@ -1164,7 +1187,7 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
                 openPlay.autoFailed(WakeFeedback.said(this, model.hostName, getString(R.string.open_play_no_list, model.hostName)));
                 return;
             }
-            play(app, computer);
+            launchPlay(app, computer, bigScreen);
             return;
         }
         if (auto == Auto.GOING) {
@@ -1183,11 +1206,11 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
             }
 
             @Override public void start(NvApp starting, ComputerDetails on) {
-                play(starting, on);
+                launchPlay(starting, on, bigScreen);
             }
 
             @Override public void resume(NvApp running, ComputerDetails on) {
-                play(running, on);
+                launchPlay(running, on, bigScreen);
             }
 
             @Override public void close(NvApp running, ComputerDetails on, Consumer<Boolean> onDone) {

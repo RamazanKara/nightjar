@@ -1,9 +1,13 @@
 package com.limelight;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 
+import com.google.android.material.button.MaterialButton;
 import com.limelight.ui.NightjarActivity;
 
 import com.limelight.ui.TopAppBar;
@@ -34,7 +38,31 @@ public class HelpTopicsActivity extends NightjarActivity {
         link(topics, R.id.help_problems_link, "TROUBLESHOOTING.md", canOpenLinks);
         link(topics, R.id.help_report_link, "TROUBLESHOOTING.md#export-a-problem-report", canOpenLinks);
         topics.findViewById(R.id.help_report).setOnClickListener(v -> ProblemReport.show(this));
+        addOpenXrProbeButtonIfPresent(topics);
         UiHelper.notifyNewRootView(this);
+    }
+
+    private void addOpenXrProbeButtonIfPresent(View topics) {
+        Intent probeIntent = new Intent().setClassName(this, "com.limelight.xr.OpenXrProbeActivity");
+        if (getPackageManager().resolveActivity(probeIntent, 0) == null) {
+            return;
+        }
+        View reportButton = topics.findViewById(R.id.help_report);
+        if (!(reportButton.getParent() instanceof LinearLayout)) {
+            return;
+        }
+        LinearLayout container = (LinearLayout) reportButton.getParent();
+        int idx = container.indexOfChild(reportButton);
+        MaterialButton probeBtn = new MaterialButton(
+                new android.view.ContextThemeWrapper(this, R.style.Widget_Nightjar_Button_Tonal),
+                null,
+                0);
+        probeBtn.setText("Headset XR Probe");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = getResources().getDimensionPixelSize(R.dimen.space_s);
+        probeBtn.setOnClickListener(v -> startActivity(probeIntent));
+        container.addView(probeBtn, idx + 1, lp);
     }
 
     private void link(View topics, int id, String page, boolean canOpenLinks) {

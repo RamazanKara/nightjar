@@ -266,8 +266,7 @@ final class HostStreamProfileSummary {
                 activity.getString(pc ? R.string.host_profile_status_global : R.string.layers_status_empty) :
                 activity.getString(pc ? R.string.host_profile_status_custom : R.string.layers_status_custom));
         int destination = SwitchPairChoice.soundDestination(config.playHostAudio, config.muteAudio);
-        Field audioField = own.playHostAudio == null && own.muteAudio != null
-                ? Field.MUTE_AUDIO : Field.PLAY_HOST_AUDIO;
+        Field audioField = soundDestinationField(activity);
         fragment.setting("sound_destination").setValue(audioField,
                 SwitchPairChoice.soundDestinationLabel(activity, destination),
                 activity.getString(R.string.summary_sound_destination));
@@ -354,6 +353,15 @@ final class HostStreamProfileSummary {
     static String inheritMain(HostStreamSettings activity, String value) {
         return activity.getString(R.string.settings_joined,
                 activity.getString(R.string.settings_using_main), value);
+    }
+
+    static Field soundDestinationField(HostStreamSettings activity) {
+        HostStreamProfile own = activity.overrides;
+        if (own.playHostAudio != null) return Field.PLAY_HOST_AUDIO;
+        if (own.muteAudio != null) return Field.MUTE_AUDIO;
+        return activity.below.source(Field.MUTE_AUDIO).ordinal()
+                > activity.below.source(Field.PLAY_HOST_AUDIO).ordinal()
+                ? Field.MUTE_AUDIO : Field.PLAY_HOST_AUDIO;
     }
 
     static HostStreamProfile.Field switchField(String key) {

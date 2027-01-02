@@ -725,6 +725,14 @@ scope = "layer"
 override_allowed = true
 
 [[desktop_setting]]
+key = "mac_vrr_awake_core"
+search = ["vrr", "uneven", "jitter", "awake core"]
+rust_type = "bool"
+default_expr = "false"
+scope = "global"
+override_allowed = false
+
+[[desktop_setting]]
 key = "vsync"
 search = ["vsync", "screen tearing", "input lag", "torn picture"]
 rust_type = "bool"

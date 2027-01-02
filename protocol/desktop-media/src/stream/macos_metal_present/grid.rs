@@ -8,8 +8,18 @@
 
 use std::collections::VecDeque;
 
-/// Two pictures this close to whole refreshes apart lie on them.
-const ON_GRID_US: i64 = 500;
+/// Two pictures this close to whole refreshes apart lie on them. A display that refreshes on its own keeps
+/// to them within 50 us, and its refresh may differ by 0.2 % from the one macOS tells. One that follows a
+/// 60 fps stream at 180 Hz comes within 500 us of them with four pictures in five.
+const ON_GRID_US: i64 = 150;
+
+/// Whether two pictures shown `gap_us` apart lie a whole number of refreshes of `shortest_us` apart.
+pub fn on_grid(gap_us: i64, shortest_us: i64) -> bool {
+    // A display without a known range has no refreshes to lie between.
+    let shortest_us = shortest_us.max(1);
+    let refreshes = ((gap_us + shortest_us / 2) / shortest_us).max(1);
+    (gap_us - refreshes * shortest_us).abs() <= ON_GRID_US
+}
 
 /// How many of the last pictures tell the display's quickest way.
 const RECENT: usize = 60;
@@ -121,10 +131,12 @@ impl Grid {
         // When a display that follows would have shown it.
         let possible_us = (idle_us + quickest).max(shortest);
         let refreshes = ((gap_us + shortest / 2) / shortest).max(1);
-        if (gap_us - refreshes * shortest).abs() > ON_GRID_US {
-            if gap_us <= longest {
+        if !on_grid(gap_us, shortest) {
+            // Beyond the longest refresh too, after one repeat by the display itself: a picture that lies
+            // on a refresh there counts as one that waited.
+            if gap_us <= 2 * longest {
                 self.between += 1;
-                self.follows = true;
+                self.follows |= gap_us <= longest;
             }
             return None;
         }

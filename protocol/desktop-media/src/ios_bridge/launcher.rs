@@ -4,7 +4,11 @@
 use std::ffi::{CString, c_char, c_void};
 
 unsafe extern "C" {
-    fn nj_ios_stream_activity(state: i32);
+    fn nj_ios_stream_activity(state: i32, token: u64);
+    fn nj_ios_set_stream_leave_handler(
+        on_leave: Option<unsafe extern "C" fn(u64) -> bool>,
+        teardown_busy: Option<unsafe extern "C" fn() -> bool>,
+    );
     fn nj_ios_launcher_update(
         window: *mut c_void,
         back: bool,
@@ -50,9 +54,17 @@ pub fn detach() {
     unsafe { nj_ios_launcher_detach() }
 }
 
-pub fn stream_activity(state: i32) {
+pub fn stream_activity(state: i32, token: u64) {
     // SAFETY: called only by SDL's UIKit main-thread callbacks, with no borrowed data.
-    unsafe { nj_ios_stream_activity(state) }
+    unsafe { nj_ios_stream_activity(state, token) }
+}
+
+pub fn set_stream_leave_handler(
+    on_leave: Option<unsafe extern "C" fn(u64) -> bool>,
+    teardown_busy: Option<unsafe extern "C" fn() -> bool>,
+) {
+    // SAFETY: registered on the UIKit main thread in app_init and cleared in app_quit.
+    unsafe { nj_ios_set_stream_leave_handler(on_leave, teardown_busy) }
 }
 
 pub fn share_link(link: &str) -> bool {

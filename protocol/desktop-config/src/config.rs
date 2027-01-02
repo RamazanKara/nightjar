@@ -138,6 +138,10 @@ pub struct Settings {
     /// Wayland; Fastest (`false`) presents immediately (`IMMEDIATE` on Wayland, async flips on
     /// KMS, no scan-wait on Windows) for lowest latency and may tear.
     pub vrr_tear_free: bool,
+    /// macOS on Apple silicon, with Variable refresh rate on: keep one processor core lightly
+    /// awake while a Real VRR stream presents pictures, so they reach the display on time. Off by
+    /// default, and rests on battery or when the Mac gets hot. `NIGHTJAR_MAC_AWAKE` overrides it.
+    pub mac_vrr_awake_core: bool,
     /// Without VRR: wait for the display's refresh (no tearing).
     pub vsync: bool,
     /// Without VRR: how pictures wait for the display (Android's `frame_pacing`).

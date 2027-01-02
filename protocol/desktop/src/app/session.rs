@@ -820,6 +820,9 @@ impl App {
     /// Use the same choice for the Control Center's warning and the actual
     /// disconnect. An explicit CLI choice wins over this game's saved preference.
     pub(crate) fn disconnect_quits(&self, streaming: &Streaming) -> bool {
+        if streaming.keep_game_on_leave {
+            return false;
+        }
         let host = streaming.host_id;
         let app = streaming.app();
         let given = self

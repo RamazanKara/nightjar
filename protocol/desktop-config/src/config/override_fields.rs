@@ -319,6 +319,7 @@ settings_fields!(
     bool align_video_top,
     bool vrr,
     bool vrr_tear_free,
+    bool mac_vrr_awake_core,
     bool vsync,
     bool fractional_vsync,
     bool phase_lock,

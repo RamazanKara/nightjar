@@ -495,7 +495,14 @@ impl<'a> App<'a> {
                             (sdl::pad::A, sdl::pad::B)
                         };
                         if button == ok {
-                            self.curtain_show_screen();
+                            if self
+                                .overlay
+                                .curtain
+                                .as_ref()
+                                .is_some_and(|c| c.view().dismissible)
+                            {
+                                self.curtain_show_screen();
+                            }
                         } else if button == back || button == sdl::pad::BACK {
                             self.curtain_cancel();
                         }
@@ -726,7 +733,16 @@ impl<'a> App<'a> {
             if down && !key.repeat {
                 match input::nav_for_key(&key) {
                     Some(Nav::Back) => self.curtain_cancel(),
-                    Some(Nav::Ok) => self.curtain_show_screen(),
+                    Some(Nav::Ok) => {
+                        if self
+                            .overlay
+                            .curtain
+                            .as_ref()
+                            .is_some_and(|c| c.view().dismissible)
+                        {
+                            self.curtain_show_screen();
+                        }
+                    }
                     _ => {}
                 }
             }
