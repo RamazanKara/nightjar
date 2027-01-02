@@ -168,11 +168,13 @@ pub(super) enum Press {
     Swipe(u16),
     /// The remote becomes the mouse.
     Mouse,
+    /// The button was held long enough, and let go before [`RemoteKeys::held`] was asked.
+    Held(Held),
     Nothing,
 }
 
 #[derive(Debug, PartialEq)]
-enum Held {
+pub(super) enum Held {
     /// Play/Pause: the app reads its page anew.
     Refresh,
     /// Select: Nightjar's Control Center.
@@ -243,8 +245,15 @@ impl RemoteKeys {
         };
         if down {
             self.pending = Some((key, now));
-            Press::Nothing
-        } else if let Some((_, since)) = self.pending.take_if(|(held, _)| *held == key)
+            return Press::Nothing;
+        }
+        if raw != REMOTE_CANCELED
+            && self.pending.is_some_and(|(held, _)| held == key)
+            && let Some(held) = self.held(now)
+        {
+            return Press::Held(held);
+        }
+        if let Some((_, since)) = self.pending.take_if(|(held, _)| *held == key)
             && raw != REMOTE_CANCELED
         {
             // The app got the first two, which undo each other, so none has to wait for the next.
@@ -387,7 +396,12 @@ impl Streaming {
     }
 
     /// Takes a button or a swipe for the PC; false leaves it to Nightjar.
-    pub(super) fn remote_press(&mut self, k: &SDL_KeyboardEvent) -> bool {
+    pub(super) fn remote_press(
+        &mut self,
+        k: &SDL_KeyboardEvent,
+        window: *mut SDL_Window,
+        pads: &mut Gamepads,
+    ) -> bool {
         if !self.remote_keys.on() {
             return false;
         }
@@ -417,6 +431,7 @@ impl Streaming {
                 ));
             }
             Press::Mouse => self.remote_tap(SPACE),
+            Press::Held(held) => self.remote_held(held, window, pads),
             Press::Nothing => {}
         }
         if k.down {
@@ -518,10 +533,16 @@ impl Streaming {
         if !self.remote_keys_go_out() {
             return self.leave_remote_keys();
         }
-        match self.remote_keys.held(Instant::now()) {
-            Some(Held::Refresh) => self.remote_tap(F5),
-            Some(Held::ControlCenter) => self.toggle_menu(window, pads),
-            Some(Held::Home) | None => {}
+        if let Some(held) = self.remote_keys.held(Instant::now()) {
+            self.remote_held(held, window, pads);
+        }
+    }
+
+    fn remote_held(&mut self, held: Held, window: *mut SDL_Window, pads: &mut Gamepads) {
+        match held {
+            Held::Refresh => self.remote_tap(F5),
+            Held::ControlCenter => self.toggle_menu(window, pads),
+            Held::Home => {}
         }
     }
 }
@@ -711,6 +732,26 @@ mod tests {
             keys.press(SDL_SCANCODE_A, true, BUTTON, now, none),
             Press::Nothing
         );
+    }
+
+    /// The passes are some milliseconds apart, and a button can come up between two of them.
+    #[test]
+    fn a_hold_that_ends_before_the_next_pass_is_no_tap() {
+        let t = Instant::now();
+        let ms = Duration::from_millis;
+        for (key, long) in [
+            (SDL_SCANCODE_RETURN, Held::ControlCenter),
+            (SDL_SCANCODE_ESCAPE, Held::Home),
+            (SDL_SCANCODE_PAUSE, Held::Refresh),
+        ] {
+            let mut keys = RemoteKeys::start(true, Use::TvRemote);
+            let mut press = |down, raw, at| keys.press(key, down, raw, t + ms(at), none);
+            press(true, REMOTE_BUTTON, 0);
+            assert_eq!(press(false, REMOTE_BUTTON, 505), Press::Held(long));
+            press(true, REMOTE_BUTTON, 1000);
+            assert_eq!(press(false, REMOTE_CANCELED, 1505), Press::Nothing);
+            assert_eq!(keys.held(t + ms(2000)), None, "once for each press");
+        }
     }
 
     #[test]
