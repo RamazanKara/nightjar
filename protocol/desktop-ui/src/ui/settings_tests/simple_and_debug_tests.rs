@@ -1198,6 +1198,7 @@ const DEFAULT_ROWS: &[(&str, &str)] = &[
     ("Audio", "play_audio_on_host"),
     ("Audio", "sound_buffer"),
     ("Audio", "spatial_sound"),
+    ("Controller", "controller_button_combos"),
     ("Controller", "analog_scrolling"),
     ("Controller", "back_opens_menu"),
     ("Controller", "background_controllers"),
