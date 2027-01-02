@@ -3988,7 +3988,6 @@
 ["Check the layout names, button labels and keys.", "Sprawdź nazwy układów, etykiety i klawisze."]
 ["Pin keys and mouse buttons beside the picture or open them with a gesture. Choose what Apple Pencil does.", "Przypnij klawisze i przyciski myszy obok obrazu lub pokaż je gestem. Wybierz działania Apple Pencil."]
 ["When pressed", "Po naciśnięciu"]
-["From the next stream, use the Steam store game's layout on this device. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "Od następnej transmisji używaj na tym urządzeniu układu gry ze sklepu Steam. Włącz Steam Input dla Nightjar i wybierz dla gry układ kontrolera."]
 ["Nightjar can't tell which Steam game is running on the PC. Its controller layout will stay on for now.", "Nightjar nie rozpoznaje gry Steam uruchomionej na komputerze. Na razie pozostanie aktywny układ kontrolera Nightjar."]
 ["To use the game's layout, start Nightjar through Steam with Steam Input on and connect a controller.", "Aby użyć układu gry, uruchom Nightjar przez Steam z włączonym Steam Input i podłącz kontroler."]
 ["Nightjar couldn't switch the Steam controller layout. Check that Steam is running and no other stream is using it.", "Nightjar nie mógł zmienić układu kontrolera Steam. Sprawdź, czy Steam działa i czy inna transmisja nie korzysta z układu."]

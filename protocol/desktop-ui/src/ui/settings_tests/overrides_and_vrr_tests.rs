@@ -106,6 +106,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "macos_command_key" | "mic_input_channel" | "shift_wheel_vertical" | "raw_mouse" => {
             cfg!(target_os = "macos")
         }
+        "mac_vrr_awake_core" => cfg!(all(target_os = "macos", target_arch = "aarch64")) && vrr,
         "siri_remote_use" => cfg!(target_os = "tvos"),
         "webos_root_tune" => false,
         "webos_game_mode" => false,
@@ -2133,4 +2134,243 @@ fn scroll_speed_reaches_one_percent_with_room_for_slow_speeds() {
         "{}",
         f.l.settings.scroll_speed
     );
+}
+
+#[test]
+fn mac_vrr_awake_core_row_shows_only_on_apple_silicon_vrr_main_settings() {
+    let apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    let label = "Steadier frames on a variable refresh display";
+
+    let mut f = settings_read_with(Settings {
+        vrr: true,
+        ..Settings::default()
+    });
+    f.l.tearing_supported = true;
+    in_section(&mut f, "Display & image");
+
+    let keys = setting_keys(&f);
+    assert_eq!(shows(&f, label), apple_silicon, "{:?}", f.drawn);
+    assert_eq!(
+        keys.contains(&"mac_vrr_awake_core"),
+        apple_silicon,
+        "{keys:?}"
+    );
+    if apple_silicon {
+        let vrr_pos = keys.iter().position(|k| *k == "vrr").expect("vrr row");
+        assert_eq!(
+            keys.get(vrr_pos + 1),
+            Some(&"mac_vrr_awake_core"),
+            "directly below Variable refresh rate: {keys:?}"
+        );
+        assert!(!f.l.settings.mac_vrr_awake_core);
+        let bounds = f
+            .access
+            .as_ref()
+            .expect("AccessKit is on")
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some(label) && n.toggled().is_some())
+            .map(|(_, n)| n.bounds().expect("laid out"))
+            .unwrap_or_else(|| panic!("switch {label} not found"));
+        let at = Pos2::new(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        f.click_at(at, egui::PointerButton::Primary);
+        f.settle();
+        assert!(f.l.settings.mac_vrr_awake_core);
+    }
+
+    // Hidden when VRR is off.
+    f.l.settings.vrr = false;
+    f.settle();
+    assert!(!shows(&f, label), "{:?}", f.drawn);
+
+    // Hidden when display cannot follow VRR.
+    f.l.settings.vrr = true;
+    f.l.tearing_supported = false;
+    f.settle();
+    assert!(!shows(&f, label), "{:?}", f.drawn);
+
+    // Hidden on layered (PC/profile) settings.
+    f.l.tearing_supported = true;
+    f.l.go(Screen::HostSettings(1));
+    f.settle();
+    in_section(&mut f, "Display & image");
+    assert!(!shows(&f, label), "{:?}", f.drawn);
+}
+
+#[test]
+fn mac_vrr_own_space_hint_matches_window_mode() {
+    use crate::config::WindowMode;
+    use crate::ui::settings::mac_vrr_needs_own_space;
+
+    // Non-macOS never shows the macOS Own Space hint.
+    for mode in [
+        WindowMode::Fullscreen,
+        WindowMode::Borderless,
+        WindowMode::Space,
+        WindowMode::Windowed,
+    ] {
+        assert!(!mac_vrr_needs_own_space(false, false, mode, false));
+        assert!(!mac_vrr_needs_own_space(false, true, mode, true));
+    }
+
+    // macOS main settings: every mode except Own Space needs Own Space.
+    assert!(!mac_vrr_needs_own_space(
+        true,
+        false,
+        WindowMode::Space,
+        false
+    ));
+    assert!(!mac_vrr_needs_own_space(
+        true,
+        false,
+        WindowMode::Space,
+        true
+    ));
+    assert!(mac_vrr_needs_own_space(
+        true,
+        false,
+        WindowMode::Borderless,
+        false
+    ));
+    assert!(mac_vrr_needs_own_space(
+        true,
+        false,
+        WindowMode::Fullscreen,
+        false
+    ));
+    assert!(mac_vrr_needs_own_space(
+        true,
+        false,
+        WindowMode::Windowed,
+        false
+    ));
+
+    // macOS layered settings: Borderless inherits Own Space only when Nightjar started in Spaces.
+    assert!(!mac_vrr_needs_own_space(
+        true,
+        true,
+        WindowMode::Borderless,
+        true
+    ));
+    assert!(mac_vrr_needs_own_space(
+        true,
+        true,
+        WindowMode::Borderless,
+        false
+    ));
+    assert!(mac_vrr_needs_own_space(
+        true,
+        true,
+        WindowMode::Fullscreen,
+        true
+    ));
+
+    let hint = "Choose Own Space as the window mode to use it.";
+    let mut f = settings_with(Settings {
+        vrr: true,
+        window_mode: WindowMode::Borderless,
+        ..Settings::default()
+    });
+    f.l.tearing_supported = true;
+    in_section(&mut f, "Display & image");
+    assert_eq!(shows(&f, hint), cfg!(target_os = "macos"), "{:?}", f.drawn);
+
+    f.l.settings.window_mode = WindowMode::Space;
+    f.settle();
+    assert!(!shows(&f, hint), "{:?}", f.drawn);
+
+    // Windowed keeps its existing V-Sync fallback note when VRR is on.
+    f.l.settings.window_mode = WindowMode::Windowed;
+    f.settle();
+    assert!(
+        shows(
+            &f,
+            "In Windowed mode, Variable refresh rate falls back to your V-Sync setting."
+        ),
+        "{:?}",
+        f.drawn
+    );
+}
+
+#[test]
+fn mac_vrr_rows_draw_on_preview_canvas() {
+    use crate::config::{Language, Theme, WindowMode};
+    use crate::ui::settings::draw_mac_vrr_rows_preview;
+
+    let dir = std::env::var_os("NIGHTJAR_SHOTS").map(std::path::PathBuf::from);
+    if let Some(ref d) = dir {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let path = dir.as_ref().map(|d| d.join("row.png"));
+    let look = crate::theme::Look::of(Theme::Dark, false, false);
+    crate::theme::own_look(look);
+    crate::strings::set(crate::strings::Lang::En);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    crate::theme::fonts_for(&ctx, crate::strings::Lang::En);
+    let size = vec2(920.0, 500.0);
+    let defaults: &'static Settings = Box::leak(Box::new(Settings::default()));
+    let mut settings = Settings {
+        language: Language::English,
+        theme: Theme::Dark,
+        window_mode: WindowMode::Borderless,
+        vrr: true,
+        mac_vrr_awake_core: false,
+        ..Settings::default()
+    };
+    let mut canvas = path
+        .as_ref()
+        .map(|_| crate::shot::Canvas::new(size.x as usize, size.y as usize));
+    let mut open_previews = Vec::new();
+    for pass in 0..6 {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            time: Some(f64::from(pass) * 0.05),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(*crate::theme::SURFACE_LOWEST)
+                        .inner_margin(egui::Margin::same(32)),
+                )
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("Display & image")
+                            .size(crate::ui::design_tokens::TYPE_TITLE_SIZE)
+                            .strong()
+                            .color(*crate::theme::ON_SURFACE),
+                    );
+                    ui.add_space(16.0);
+                    egui::Frame::new()
+                        .fill(*crate::theme::SURFACE)
+                        .corner_radius(egui::CornerRadius::same(crate::theme::radius::PANEL))
+                        .inner_margin(egui::Margin::symmetric(20, 14))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            draw_mac_vrr_rows_preview(
+                                ui,
+                                &mut settings,
+                                defaults,
+                                &mut open_previews,
+                            );
+                        });
+                });
+        });
+        if let Some(c) = canvas.as_mut() {
+            c.update_textures(&out.textures_delta);
+            if pass == 5 {
+                let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
+                c.paint(&primitives, out.pixels_per_point);
+            }
+        }
+        out.textures_delta.clear();
+    }
+    if let (Some(c), Some(p)) = (canvas, path) {
+        c.save(&p);
+    }
 }

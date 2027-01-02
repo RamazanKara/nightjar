@@ -248,8 +248,8 @@ impl Streaming {
         // SAFETY: the renderer's live window; no window has no flags.
         let flags = unsafe { SDL_GetWindowFlags(SDL_GetRenderWindow(renderer)) };
         let away = SDL_WINDOW_OCCLUDED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN;
-        self.follows
-            .seen(flags & SDL_WINDOW_FULLSCREEN != 0 && flags & away == 0);
+        let seen = flags & SDL_WINDOW_FULLSCREEN != 0 && flags & away == 0;
+        self.follows.seen(seen);
         let was_fixed = self.follows.fixed();
         for (serial, shown_us) in told() {
             self.follows.shown(serial, shown_us);
@@ -274,6 +274,10 @@ impl Streaming {
             issued_us,
             (serial == before.wrapping_add(1)).then_some(serial),
         );
+        #[cfg(target_os = "macos")]
+        if seen && self.follows.fixed().is_none() {
+            self.awake.presented(issued_us);
+        }
         if let (None, Some(fixed)) = (was_fixed, self.follows.fixed()) {
             match fixed {
                 Fixed::Steps => eprintln!(
@@ -376,6 +380,9 @@ impl Streaming {
             }
         }
         for (serial, shown_us) in told() {
+            if self.follows.shown_by_vsync(serial, shown_us) {
+                eprintln!("nightjar: Real VRR: this display follows the stream again");
+            }
             let kept = self.one_waiting.depth.reserve();
             let Some(way_us) = self.one_waiting.shown(serial, shown_us) else {
                 continue;
