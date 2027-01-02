@@ -3,8 +3,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::{env, fs};
 use toml::{Table, Value};
+
+static SOURCES: OnceLock<Vec<(PathBuf, String)>> = OnceLock::new();
+
+fn key_loc(t: &Table, key: &str) -> String {
+    let ctx = t.get("key").and_then(Value::as_str);
+    find_key_loc(SOURCES.get().map(Vec::as_slice).unwrap_or(&[]), key, ctx)
+}
 
 const BUILT_INS: [&str; 5] = ["showcase", "panorama", "almanac", "high-score", "ledger"];
 
@@ -55,9 +63,10 @@ fn rs_str(s: &str) -> String {
     out
 }
 
-fn parse_toml_file(path: &Path) -> Table {
+fn parse_toml_file(path: &Path) -> (Table, String) {
     let raw = fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    toml::from_str::<Table>(&raw).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    let tbl = toml::from_str::<Table>(&raw).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    (tbl, raw)
 }
 
 fn merge_table(dst: &mut Table, src: Table, file: &Path) {
@@ -73,9 +82,34 @@ fn merge_table(dst: &mut Table, src: Table, file: &Path) {
     }
 }
 
-fn load_split(base: &Path, dir: &Path) -> Table {
+fn find_key_loc(files: &[(PathBuf, String)], key: &str, context_key: Option<&str>) -> String {
+    for (path, raw) in files {
+        let mut in_context = context_key.is_none();
+        for (idx, line) in raw.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if let Some(ctx) = context_key
+                && trimmed.starts_with("key =")
+            {
+                in_context = trimmed.contains(&format!("\"{ctx}\""));
+            }
+            if in_context
+                && trimmed.starts_with(key)
+                && trimmed[key.len()..].trim_start().starts_with('=')
+            {
+                return format!("{}:{}", path.display(), idx + 1);
+            }
+        }
+    }
+    files
+        .first()
+        .map(|(p, _)| format!("{}:1", p.display()))
+        .unwrap_or_else(|| "settings.toml:1".to_owned())
+}
+
+fn load_split(base: &Path, dir: &Path) -> (Table, Vec<(PathBuf, String)>) {
     println!("cargo:rerun-if-changed={}", base.display());
-    let mut cat = parse_toml_file(base);
+    let (mut cat, base_raw) = parse_toml_file(base);
+    let mut files = vec![(base.to_path_buf(), base_raw)];
     if dir.is_dir() {
         println!("cargo:rerun-if-changed={}", dir.display());
         let mut parts: Vec<PathBuf> = fs::read_dir(dir)
@@ -86,32 +120,37 @@ fn load_split(base: &Path, dir: &Path) -> Table {
         parts.sort();
         for part in parts {
             println!("cargo:rerun-if-changed={}", part.display());
-            let sub = parse_toml_file(&part);
+            let (sub, raw) = parse_toml_file(&part);
             merge_table(&mut cat, sub, &part);
+            files.push((part, raw));
         }
     }
-    cat
+    (cat, files)
 }
 
 fn req_table<'a>(t: &'a Table, key: &str) -> &'a Table {
     t.get(key)
         .and_then(Value::as_table)
-        .unwrap_or_else(|| panic!("expected table for key {key:?}"))
+        .unwrap_or_else(|| panic!("{}: expected table for key {key:?}", key_loc(t, key)))
 }
 
 fn req_array<'a>(t: &'a Table, key: &str) -> &'a [Value] {
     t.get(key)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
-        .unwrap_or_else(|| panic!("expected array for key {key:?}"))
+        .unwrap_or_else(|| panic!("{}: expected array for key {key:?}", key_loc(t, key)))
 }
 
 fn req_tables<'a>(t: &'a Table, key: &str) -> Vec<&'a Table> {
     req_array(t, key)
         .iter()
         .map(|v| {
-            v.as_table()
-                .unwrap_or_else(|| panic!("expected table in array {key:?}, got {v:?}"))
+            v.as_table().unwrap_or_else(|| {
+                panic!(
+                    "{}: expected table in array {key:?}, got {v:?}",
+                    key_loc(t, key)
+                )
+            })
         })
         .collect()
 }
@@ -119,31 +158,36 @@ fn req_tables<'a>(t: &'a Table, key: &str) -> Vec<&'a Table> {
 fn req_str<'a>(t: &'a Table, key: &str) -> &'a str {
     t.get(key)
         .and_then(Value::as_str)
-        .unwrap_or_else(|| panic!("expected string for key {key:?}"))
+        .unwrap_or_else(|| panic!("{}: expected string for key {key:?}", key_loc(t, key)))
 }
 
 fn opt_str<'a>(t: &'a Table, key: &str) -> Option<&'a str> {
     match t.get(key) {
         None => None,
-        Some(v) => Some(
-            v.as_str()
-                .unwrap_or_else(|| panic!("expected string for optional key {key:?}, got {v:?}")),
-        ),
+        Some(v) => Some(v.as_str().unwrap_or_else(|| {
+            panic!(
+                "{}: expected string for optional key {key:?}, got {v:?}",
+                key_loc(t, key)
+            )
+        })),
     }
 }
 
 fn req_int(t: &Table, key: &str) -> i64 {
     t.get(key)
         .and_then(Value::as_integer)
-        .unwrap_or_else(|| panic!("expected integer for key {key:?}"))
+        .unwrap_or_else(|| panic!("{}: expected integer for key {key:?}", key_loc(t, key)))
 }
 
 fn bool_or(t: &Table, key: &str, default: bool) -> bool {
     match t.get(key) {
         None => default,
-        Some(v) => v
-            .as_bool()
-            .unwrap_or_else(|| panic!("expected bool for key {key:?}, got {v:?}")),
+        Some(v) => v.as_bool().unwrap_or_else(|| {
+            panic!(
+                "{}: expected bool for key {key:?}, got {v:?}",
+                key_loc(t, key)
+            )
+        }),
     }
 }
 
@@ -151,8 +195,12 @@ fn req_str_vec<'a>(t: &'a Table, key: &str) -> Vec<&'a str> {
     req_array(t, key)
         .iter()
         .map(|v| {
-            v.as_str()
-                .unwrap_or_else(|| panic!("expected string in array {key:?}, got {v:?}"))
+            v.as_str().unwrap_or_else(|| {
+                panic!(
+                    "{}: expected string in array {key:?}, got {v:?}",
+                    key_loc(t, key)
+                )
+            })
         })
         .collect()
 }
@@ -160,11 +208,20 @@ fn req_str_vec<'a>(t: &'a Table, key: &str) -> Vec<&'a str> {
 fn opt_str_vec<'a>(t: &'a Table, key: &str) -> Option<Vec<&'a str>> {
     t.get(key).map(|v| {
         v.as_array()
-            .unwrap_or_else(|| panic!("expected array for key {key:?}, got {v:?}"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: expected array for key {key:?}, got {v:?}",
+                    key_loc(t, key)
+                )
+            })
             .iter()
             .map(|item| {
-                item.as_str()
-                    .unwrap_or_else(|| panic!("expected string in array {key:?}, got {item:?}"))
+                item.as_str().unwrap_or_else(|| {
+                    panic!(
+                        "{}: expected string in array {key:?}, got {item:?}",
+                        key_loc(t, key)
+                    )
+                })
             })
             .collect()
     })
@@ -174,10 +231,14 @@ fn req_u32_vec(t: &Table, key: &str) -> Vec<u32> {
     req_array(t, key)
         .iter()
         .map(|v| {
-            let n = v
-                .as_integer()
-                .unwrap_or_else(|| panic!("expected integer in array {key:?}, got {v:?}"));
-            u32::try_from(n).unwrap_or_else(|_| panic!("u32 out of range in {key:?}: {n}"))
+            let n = v.as_integer().unwrap_or_else(|| {
+                panic!(
+                    "{}: expected integer in array {key:?}, got {v:?}",
+                    key_loc(t, key)
+                )
+            });
+            u32::try_from(n)
+                .unwrap_or_else(|_| panic!("{}: u32 out of range in {key:?}: {n}", key_loc(t, key)))
         })
         .collect()
 }
@@ -247,7 +308,8 @@ fn main() {
 }
 
 fn generate_settings_catalog(out_dir: &Path) {
-    let cat = load_split(Path::new("settings.toml"), Path::new("settings.d"));
+    let (cat, files) = load_split(Path::new("settings.toml"), Path::new("settings.d"));
+    let _ = SOURCES.set(files);
     let c = req_table(&cat, "constants");
     let android_settings = req_tables(&cat, "android_setting");
     let desktop_settings = req_tables(&cat, "desktop_setting");
