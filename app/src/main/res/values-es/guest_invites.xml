@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">No se pudo crear una invitación. Comprueba que el PC está encendido y en línea y vuelve a intentarlo.</string>
     <string name="invite_pc_silent">El PC de esta invitación no respondió. Pide a tu amigo que compruebe que está encendido, activo y conectado a internet, y vuelve a abrir la invitación. Aún no se ha gastado.</string>
     <string name="invite_network_blocks">Desde esta red no es posible conectarse directamente al PC de tu amigo. Prueba con otra red o con el punto de acceso de un teléfono y vuelve a abrir la invitación. Sigue siendo válida.</string>
+    <string name="invite_declined">El dueño del PC no dejó entrar este dispositivo o la solicitud caducó. Pídele que lo intente de nuevo.</string>
+    <string name="invite_newer">Actualiza Nightjar para abrir esta invitación.</string>
+    <string name="invite_confirm_join_title">¿Unirse a %1$s?</string>
+    <string name="invite_sees_address">Este PC verá tu dirección de internet.</string>
+    <string name="invite_waiting_title">Esperando a %1$s…</string>
+    <string name="invite_waiting_code">Código %1$s\nEl dueño del PC ya puede dejarte entrar.</string>
+    <string name="invite_ends_in_min">Termina en %1$d min</string>
+    <string name="invite_ends_in_one_hour">Termina en 1 hora</string>
+    <string name="invite_ends_in_hours">Termina en %1$d horas</string>
+    <string name="invite_approval_device_title">Nombre del dispositivo: %1$s</string>
+    <string name="invite_wants_watch">Quiere mirar</string>
+    <string name="invite_wants_controller">Quiere jugar con mando</string>
+    <string name="invite_wants_keyboard_mouse">Quiere jugar con teclado y ratón</string>
+    <string name="invite_origin_internet">Desde internet</string>
+    <string name="invite_origin_network">Desde tu red</string>
+    <string name="invite_code_both_screens">Código en ambas pantallas: %1$s</string>
+    <string name="invite_let_in">Dejar entrar</string>
+    <string name="invite_dont_let_in">No dejar entrar</string>
+    <string name="invite_reason_two_devices">Dos dispositivos usaron este enlace. Pídele el código a tu amigo.</string>
+    <string name="invite_reason_refused_once">Este enlace ya se rechazó una vez. Pídele el código a tu amigo.</string>
+    <string name="invite_reason_keyboard_mouse">Las invitaciones con teclado y ratón requieren el código de la pantalla de tu amigo.</string>
 </resources>

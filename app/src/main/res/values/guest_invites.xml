@@ -24,4 +24,25 @@
     <string name="invite_this_pc">the PC</string>
     <string name="invite_pc_silent">The PC this invite is for didn’t answer. Ask your friend to check that it’s on, awake and online, then open the invite again. It hasn’t been used up.</string>
     <string name="invite_network_blocks">No direct connection to your friend’s PC is possible from this network. Try another network or a phone’s hotspot, then open the invite again. It hasn’t been used up.</string>
+    <string name="invite_declined">The PC owner didn’t let this device in, or the request timed out. Ask them to try again.</string>
+    <string name="invite_newer">Update Nightjar to open this invite.</string>
+    <string name="invite_confirm_join_title">Join %1$s?</string>
+    <string name="invite_sees_address">This PC will see your internet address.</string>
+    <string name="invite_waiting_title">Waiting for %1$s…</string>
+    <string name="invite_waiting_code">Code %1$s\nThe PC owner can let you in now.</string>
+    <string name="invite_ends_in_min">Ends in %1$d min</string>
+    <string name="invite_ends_in_one_hour">Ends in 1 hour</string>
+    <string name="invite_ends_in_hours">Ends in %1$d hours</string>
+    <string name="invite_approval_device_title">Device name: %1$s</string>
+    <string name="invite_wants_watch">Wants to watch</string>
+    <string name="invite_wants_controller">Wants to play with a controller</string>
+    <string name="invite_wants_keyboard_mouse">Wants to play with keyboard and mouse</string>
+    <string name="invite_origin_internet">From the internet</string>
+    <string name="invite_origin_network">From your network</string>
+    <string name="invite_code_both_screens">Code on both screens: %1$s</string>
+    <string name="invite_let_in">Let in</string>
+    <string name="invite_dont_let_in">Don’t let in</string>
+    <string name="invite_reason_two_devices">Two devices used this link. Ask your friend for the code.</string>
+    <string name="invite_reason_refused_once">This link was refused once. Ask your friend for the code.</string>
+    <string name="invite_reason_keyboard_mouse">Keyboard and mouse invites need the code from your friend’s screen.</string>
 </resources>

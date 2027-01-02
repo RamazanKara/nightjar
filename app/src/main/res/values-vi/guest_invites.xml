@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Không thể tạo lời mời. Hãy kiểm tra PC đang bật và trực tuyến, rồi thử lại.</string>
     <string name="invite_pc_silent">PC của lời mời này không trả lời. Hãy nhờ bạn của bạn kiểm tra xem PC đã bật, đang thức và có mạng chưa, rồi mở lại lời mời. Lời mời vẫn chưa được sử dụng.</string>
     <string name="invite_network_blocks">Không thể kết nối trực tiếp với PC của bạn bè từ mạng này. Hãy thử mạng khác hoặc điểm phát sóng của điện thoại rồi mở lại lời mời. Lời mời vẫn chưa được sử dụng.</string>
+    <string name="invite_declined">Chủ PC đã không cho thiết bị này vào hoặc yêu cầu đã hết thời gian. Hãy nhờ họ thử lại.</string>
+    <string name="invite_newer">Cập nhật Nightjar để mở lời mời này.</string>
+    <string name="invite_confirm_join_title">Tham gia %1$s?</string>
+    <string name="invite_sees_address">PC này sẽ thấy địa chỉ internet của bạn.</string>
+    <string name="invite_waiting_title">Đang chờ %1$s…</string>
+    <string name="invite_waiting_code">Mã %1$s\nChủ PC giờ có thể cho bạn vào.</string>
+    <string name="invite_ends_in_min">Kết thúc sau %1$d phút</string>
+    <string name="invite_ends_in_one_hour">Kết thúc sau 1 giờ</string>
+    <string name="invite_ends_in_hours">Kết thúc sau %1$d giờ</string>
+    <string name="invite_approval_device_title">Tên thiết bị: %1$s</string>
+    <string name="invite_wants_watch">Muốn xem</string>
+    <string name="invite_wants_controller">Muốn chơi bằng tay cầm</string>
+    <string name="invite_wants_keyboard_mouse">Muốn chơi bằng bàn phím và chuột</string>
+    <string name="invite_origin_internet">Từ internet</string>
+    <string name="invite_origin_network">Từ mạng của bạn</string>
+    <string name="invite_code_both_screens">Mã trên cả hai màn hình: %1$s</string>
+    <string name="invite_let_in">Cho vào</string>
+    <string name="invite_dont_let_in">Không cho vào</string>
+    <string name="invite_reason_two_devices">Hai thiết bị đã dùng liên kết này. Hãy hỏi bạn bè mã xác nhận.</string>
+    <string name="invite_reason_refused_once">Liên kết này đã bị từ chối một lần. Hãy hỏi bạn bè mã xác nhận.</string>
+    <string name="invite_reason_keyboard_mouse">Lời mời có bàn phím và chuột cần mã trên màn hình của bạn bè.</string>
 </resources>
