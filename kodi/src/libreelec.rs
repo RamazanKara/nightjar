@@ -1,5 +1,5 @@
-//! LibreELEC launcher helper: invokes the packaged or fetched `nightjar-desktop` binary
-//! with `--kms`, clean ALSA audio handoff, and companion shared-library paths.
+//! LibreELEC launcher helper: invokes the verified `nightjar-desktop` binary with `--kms`,
+//! one shared `NIGHTJAR_CONFIG_DIR`, clean ALSA audio handoff, and companion library paths.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -20,10 +20,8 @@ pub fn audio_config_for_sink(audio_device: Option<&str>) -> &'static str {
     }
 }
 
-/// Build the `Command` that launches `nightjar-desktop --kms` with ALSA and library paths set.
-///
-/// Note: `nightjar-desktop` does not accept a `--language` CLI flag; only verified flags
-/// (`--kms`, `--audio-config`) are passed.
+/// Build the `Command` that launches `nightjar-desktop --kms` with `NIGHTJAR_CONFIG_DIR`,
+/// ALSA sink, and companion library paths configured.
 pub fn build_command(desktop_bin: &Path, options: &Options) -> Command {
     let mut cmd = Command::new(desktop_bin);
     cmd.arg("--kms");
@@ -37,12 +35,17 @@ pub fn build_command(desktop_bin: &Path, options: &Options) -> Command {
         cmd.arg("--quit-on-exit");
     }
     if let Some(sink) = options.audio_device.as_deref() {
-        cmd.arg("--audio-config").arg(audio_config_for_sink(Some(sink)));
+        cmd.arg("--audio-config")
+            .arg(audio_config_for_sink(Some(sink)));
         cmd.env("SDL_AUDIO_DRIVER", "alsa");
         if sink != "default" && !sink.is_empty() {
             cmd.env("SDL_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE", sink);
         }
     }
+
+    // One shared settings folder across default.py, nightjar-kodi pair, nightjar json, and --kms.
+    let config_dir = options.resolved_config_dir();
+    cmd.env("NIGHTJAR_CONFIG_DIR", &config_dir);
 
     let mut lib_paths: Vec<OsString> = Vec::new();
     if let Some(extra) = options.extra_lib_dir.as_deref()
@@ -96,7 +99,7 @@ mod tests {
     }
 
     #[test]
-    fn builds_kms_command_with_audio_and_extra_lib_dir() {
+    fn builds_kms_command_with_shared_config_dir_and_extra_lib_dir() {
         let dir = std::env::temp_dir().join(format!("nightjar-le-cmd-{}", std::process::id()));
         let extra = dir.join("addon-lib");
         let bundled = dir.join("desktop/lib");
@@ -107,7 +110,6 @@ mod tests {
         let opts = Options {
             data_dir: dir.join("data"),
             audio_device: Some("surround51:CARD=HDMI,DEV=0".to_owned()),
-            language: Some("de-DE".to_owned()),
             extra_lib_dir: Some(extra.clone()),
             host: Some("PC-1".to_owned()),
             app: Some("APP-9".to_owned()),
@@ -142,6 +144,12 @@ mod tests {
                 )
             })
             .collect();
+        assert_eq!(
+            envs.get("NIGHTJAR_CONFIG_DIR"),
+            Some(&Some(
+                dir.join("data/config").to_string_lossy().into_owned()
+            ))
+        );
         assert_eq!(envs.get("SDL_AUDIO_DRIVER"), Some(&Some("alsa".to_owned())));
         assert_eq!(
             envs.get("SDL_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE"),

@@ -1,15 +1,16 @@
-//! Nightjar for Kodi, CoreELEC and LibreELEC boxes.
+//! Nightjar for Kodi (LibreELEC companion binary, protocol pairing helper, and box probe).
 //!
-//! Standalone companion binary started by `script.nightjar` after Kodi releases the display.
-//! Slice 1 provides CLI parsing, backend detection, and a headless mock runner that lets the
-//! add-on zip be built and exercised end-to-end on x86_64 without a TV box.
+//! Invoked by `script.nightjar/default.py` for:
+//! - `pair --data-dir <dir> --address <ip> [--port <port>]`
+//! - `--probe --data-dir <dir> [--report <path>]`
+//! - LibreELEC stream handoff to `nightjar-desktop --kms` with shared `NIGHTJAR_CONFIG_DIR`.
 
 use std::process::ExitCode;
 
 use nightjar_kodi::backend::{self, Backend, Probes};
-use nightjar_kodi::kodi_mock;
 use nightjar_kodi::libreelec;
-use nightjar_kodi::options::Options;
+use nightjar_kodi::options::{Mode, Options};
+use nightjar_kodi::pair;
 use nightjar_kodi::probe;
 
 fn main() -> ExitCode {
@@ -21,103 +22,79 @@ fn main() -> ExitCode {
         }
     };
 
-    if options.probe {
-        let report_path = options
-            .report_path
-            .clone()
-            .unwrap_or_else(|| options.data_dir.join(probe::DEFAULT_REPORT_FILE));
-        return match probe::run_and_write_with_desktop(
-            &options.sysfs_root,
-            &options.dev_root,
-            options.desktop_bin.as_deref(),
-            options.extra_lib_dir.as_deref(),
-            &report_path,
-        ) {
-            Ok(summary) => {
-                print!("{summary}");
-                ExitCode::SUCCESS
-            }
-            Err(err) => {
-                eprintln!("nightjar-kodi: probe failed: {err}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-
-    let backend = backend::select(
-        options.backend,
-        options.no_display,
-        Probes::from_filesystem(),
-    );
-
-    if options.kodi_mock || options.no_display {
-        return match kodi_mock::run(&options, backend) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("nightjar-kodi: {err}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-
-    match backend {
-        Backend::Headless => {
-            if let Err(err) = kodi_mock::run(&options, backend) {
-                eprintln!("nightjar-kodi: {err}");
-                return ExitCode::FAILURE;
-            }
-            ExitCode::SUCCESS
-        }
-        Backend::CoreElec => {
-            eprintln!(
-                "nightjar-kodi: CoreELEC Amlogic video backend is planned for Slice 2+; \
-                 pass --no-display --kodi-mock for headless verification"
-            );
-            ExitCode::from(3)
-        }
-        Backend::LibreElec => {
-            if let Some(desktop_bin) = &options.desktop_bin {
-                if let Err(err) = run_libreelec_desktop(desktop_bin, &options) {
-                    eprintln!("nightjar-kodi: {err}");
-                    return ExitCode::FAILURE;
+    match &options.mode {
+        Mode::Pair { address, http_port } => {
+            let mut stdout = std::io::stdout().lock();
+            match pair::run_pair(
+                &options.resolved_config_dir(),
+                address,
+                *http_port,
+                &mut stdout,
+            ) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("nightjar-kodi: pair failed: {err}");
+                    ExitCode::FAILURE
                 }
-                ExitCode::SUCCESS
-            } else {
-                eprintln!(
-                    "nightjar-kodi: LibreELEC backend delegates to nightjar-desktop --kms; \
-                     pass --desktop-bin <path> or --no-display --kodi-mock"
-                );
-                ExitCode::from(3)
             }
         }
-    }
-}
-
-fn run_libreelec_desktop(desktop_bin: &std::path::Path, options: &Options) -> std::io::Result<()> {
-    let status = libreelec::build_command(desktop_bin, options).status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!(
-            "nightjar-desktop exited with {status}"
-        )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn explicit_headless_selects_headless_backend() {
-        let backend = backend::select(
-            nightjar_kodi::options::RequestedBackend::Headless,
-            false,
-            Probes {
-                has_amvideo: true,
-                has_drm_card: true,
-            },
-        );
-        assert_eq!(backend, Backend::Headless);
+        Mode::Probe => {
+            let report_path = options
+                .report_path
+                .clone()
+                .unwrap_or_else(|| options.data_dir.join(probe::DEFAULT_REPORT_FILE));
+            match probe::run_and_write(
+                &options.sysfs_root,
+                &options.dev_root,
+                options.desktop_bin.as_deref(),
+                options.extra_lib_dir.as_deref(),
+                &report_path,
+            ) {
+                Ok(summary) => {
+                    print!("{summary}");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("nightjar-kodi: probe failed: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Mode::Launch => {
+            let backend = backend::select(options.backend, &Probes::from_filesystem());
+            match backend {
+                Backend::CoreElec => {
+                    eprintln!(
+                        "nightjar-kodi: CoreELEC (Amlogic) streaming is not supported yet; \
+                         run --probe to check this box"
+                    );
+                    ExitCode::from(3)
+                }
+                Backend::Unsupported => {
+                    eprintln!(
+                        "nightjar-kodi: LibreELEC or a Kodi systemd appliance is required \
+                         for display handoff"
+                    );
+                    ExitCode::from(3)
+                }
+                Backend::LibreElec => {
+                    let Some(desktop_bin) = &options.desktop_bin else {
+                        eprintln!("nightjar-kodi: --desktop-bin is required on LibreELEC");
+                        return ExitCode::from(2);
+                    };
+                    match libreelec::build_command(desktop_bin, &options).status() {
+                        Ok(status) if status.success() => ExitCode::SUCCESS,
+                        Ok(status) => {
+                            eprintln!("nightjar-kodi: nightjar-desktop exited with {status}");
+                            ExitCode::FAILURE
+                        }
+                        Err(err) => {
+                            eprintln!("nightjar-kodi: failed to start nightjar-desktop: {err}");
+                            ExitCode::FAILURE
+                        }
+                    }
+                }
+            }
+        }
     }
 }

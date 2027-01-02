@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Downloads pinned Debian Bookworm .deb packages for LibreELEC companion libraries,
-verifies exact SHA-256, extracts only the shared libraries and copyright files, and
-checks ELF GLIBC/GLIBCXX symbol ceilings against LibreELEC 12.2.1 (glibc 2.38, libstdc++ 6.0.32).
+verifies HTTPS-only URLs, exact size cap, and SHA-256, extracts only the shared libraries
+and copyright files, and checks ELF GLIBC/GLIBCXX symbol ceilings against LibreELEC 12.2.1.
 
 Requires only Python 3 stdlib, `ar`, and `readelf` (no root, no dpkg-deb, no system installs).
 """
@@ -15,7 +15,20 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.parse
 import urllib.request
+
+
+def _require_https(url):
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError(f"refusing non-HTTPS URL: {url}")
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _require_https(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def sha256_file(path):
@@ -45,6 +58,24 @@ def check_abi(so_path, max_glibc, max_glibcxx):
     return top_glibc, top_glibcxx, needed
 
 
+def download_capped(url, dest_path, max_bytes):
+    _require_https(url)
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
+    written = 0
+    with opener.open(url, timeout=60) as resp, open(dest_path, "wb") as out:
+        _require_https(resp.geturl())
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > max_bytes:
+                raise RuntimeError(f"{url}: exceeded size cap {max_bytes}")
+            out.write(chunk)
+    if written != max_bytes:
+        raise RuntimeError(f"{url}: size mismatch {written} != {max_bytes}")
+
+
 def extract_deb(deb_path, out_lib_dir, out_lic_dir, pkg):
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["ar", "x", deb_path], cwd=tmp, check=True)
@@ -61,8 +92,10 @@ def extract_deb(deb_path, out_lib_dir, out_lic_dir, pkg):
                 name = member.name.lstrip("./")
                 base = os.path.basename(name)
                 if name.endswith(f"share/doc/{pkg['name']}/copyright") and member.isfile():
+                    # libva-drm2 shares the identical libva2 copyright file.
+                    lic_name = "libva2-copyright.txt" if pkg["name"] == "libva-drm2" else f"{pkg['name']}-copyright.txt"
                     src = tf.extractfile(member)
-                    with open(os.path.join(out_lic_dir, f"{pkg['name']}-copyright.txt"), "wb") as dst:
+                    with open(os.path.join(out_lic_dir, lic_name), "wb") as dst:
                         shutil.copyfileobj(src, dst)
                 elif "/lib/" in f"/{name}" and any(base == s or base.startswith(s + ".") for s in pkg["sonames"]):
                     dest = os.path.join(out_lib_dir, base)
@@ -96,8 +129,12 @@ def fetch_all(manifest_path, cache_dir, out_dir, lic_dir):
             deb_path = os.path.join(deb_dir, filename)
             if not os.path.isfile(deb_path):
                 tmp = deb_path + ".part"
-                urllib.request.urlretrieve(pkg["url"], tmp)
-                os.replace(tmp, deb_path)
+                try:
+                    download_capped(pkg["url"], tmp, int(pkg["size"]))
+                    os.replace(tmp, deb_path)
+                finally:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
             actual = sha256_file(deb_path)
             if actual != pkg["sha256"]:
                 os.remove(deb_path)

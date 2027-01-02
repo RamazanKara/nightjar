@@ -12,7 +12,11 @@
 #   lib/aarch64/: libopus.so.0, libva.so.2, libva-drm.so.2 (absent from stock LibreELEC 12 RPi5)
 #   lib/x86_64/:  libopus.so.0 only (keeps LibreELEC Generic's own libva matching its drivers)
 #
-# Pass --bundle-libs when packaging an ARM64 CoreELEC 21 build (64-bit kernel, 32-bit userspace).
+# The --bundle-libs shared-library closure helper is adapted from Punktfunk
+# (https://git.unom.io/unom/punktfunk), packaging/kodi/bundle.sh.
+# Copyright (c) 2026 unom - Enrico Bühler (MIT OR Apache-2.0, used under MIT).
+# Changed by Rubylight, 2027-01-02: added LibreELEC companion library packaging,
+# addon.xml validation, SHA-256 output, and bundled third-party license notices.
 set -eu
 
 if [ $# -lt 3 ]; then
@@ -26,11 +30,13 @@ out=$3
 shift 3
 
 bundle_libs=0
+max_glibc=
 companion_dir=${HOME}/.cache/more-devices/kodi/companion-libs
 while [ $# -gt 0 ]; do
     case "$1" in
         --bundle-libs) bundle_libs=1; shift ;;
         --companion-dir) companion_dir=$2; shift 2 ;;
+        --max-glibc) max_glibc=$2; shift 2 ;;
         *) echo "bundle.sh: unknown option '$1'" >&2; exit 2 ;;
     esac
 done
@@ -40,17 +46,17 @@ repo=$(cd "$here/../.." && pwd)
 addon=$out/script.nightjar
 
 rm -rf "$addon"
-mkdir -p "$addon/bin"
+mkdir -p "$addon/bin" "$addon/licenses"
 cp "$here/addon/script.nightjar/default.py" "$addon/default.py"
-cp "$here/addon/script.nightjar/probe.py" "$addon/probe.py"
 cp "$here/addon/script.nightjar/discovery.py" "$addon/discovery.py"
 cp "$here/addon/script.nightjar/fetch_desktop.py" "$addon/fetch_desktop.py"
 cp "$here/addon/script.nightjar/desktop_release.json" "$addon/desktop_release.json"
 cp "$here/TESTER.txt" "$addon/TESTER.txt"
 cp -r "$here/addon/script.nightjar/resources" "$addon/resources"
 if [ -d "$here/addon/script.nightjar/licenses" ]; then
-    cp -r "$here/addon/script.nightjar/licenses" "$addon/licenses"
+    cp -r "$here/addon/script.nightjar/licenses/." "$addon/licenses/"
 fi
+cp "$repo/third-party/licenses/punktfunk-LICENSE-MIT.txt" "$addon/licenses/punktfunk-LICENSE-MIT.txt"
 install -m 755 "$here/addon/script.nightjar/session.sh" "$addon/session.sh"
 sed "s/@VERSION@/$version/g" "$here/addon/script.nightjar/addon.xml" >"$addon/addon.xml"
 cp "$repo/client/protocol/webos/package/icon.png" "$addon/icon.png"
@@ -63,6 +69,17 @@ else
     install -m 755 "$bin" "$addon/bin/nightjar-kodi"
 fi
 chmod 755 "$addon/bin/nightjar-kodi"
+
+if [ -n "$max_glibc" ] && command -v readelf >/dev/null 2>&1; then
+    python3 - "$addon/bin/nightjar-kodi" "$max_glibc" <<'PY'
+import re, subprocess, sys
+out = subprocess.check_output(["readelf", "--version-info", sys.argv[1]], text=True)
+cap = tuple(int(x) for x in sys.argv[2].split("."))
+vers = sorted({m.group(1) for m in re.finditer(r"GLIBC_([0-9.]+)", out)}, key=lambda v: tuple(int(x) for x in v.split(".")))
+if vers and tuple(int(x) for x in vers[-1].split(".")) > cap:
+    sys.exit(f"bundle.sh: {sys.argv[1]} requires GLIBC_{vers[-1]} > {sys.argv[2]}")
+PY
+fi
 
 # Bundle LibreELEC companion libraries strictly inside lib/<arch>/ (by SONAME) so Kodi never loads them.
 if [ -d "$companion_dir/aarch64" ]; then

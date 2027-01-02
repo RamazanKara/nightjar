@@ -1,13 +1,8 @@
-//! Library modules for `nightjar-kodi` (CoreELEC Amlogic decoder, HDR10 sysfs control,
-//! input handling, backend detection, and headless mock runner).
+//! Library modules for `nightjar-kodi` (backend detection, LibreELEC launcher, protocol pairing
+//! sharing `NIGHTJAR_CONFIG_DIR` with `nightjar-desktop`, and read-only box probe).
 
-pub mod amcodec;
-pub mod amhdr;
 pub mod backend;
-pub mod keys;
-pub mod kodi_mock;
 pub mod libreelec;
 pub mod options;
+pub mod pair;
 pub mod probe;
-#[cfg(feature = "protocol")]
-pub mod session_bridge;

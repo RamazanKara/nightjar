@@ -39,10 +39,6 @@ msgctxt "#30007"
 msgid "On the PC, a message about this device has appeared. Click it and enter the PIN above."
 msgstr ""
 
-msgctxt "#30008"
-msgid "Connected to {0}."
-msgstr ""
-
 msgctxt "#30009"
 msgid "Could not connect to {0}. Please try again."
 msgstr ""
@@ -57,10 +53,6 @@ msgstr ""
 
 msgctxt "#30012"
 msgid "Make sure Rubylight is running on your PC on the same home network."
-msgstr ""
-
-msgctxt "#30013"
-msgid "Wake PC"
 msgstr ""
 
 msgctxt "#30014"
@@ -84,7 +76,7 @@ msgid "This box is not supported yet."
 msgstr ""
 
 msgctxt "#30019"
-msgid "Games on {0}"
+msgid "Playing games on CoreELEC boxes is not ready yet. You can run 'Check this box' to help us test your hardware."
 msgstr ""
 
 msgctxt "#30020"
@@ -117,8 +109,4 @@ msgstr ""
 
 msgctxt "#30027"
 msgid "Cancel"
-msgstr ""
-
-msgctxt "#30028"
-msgid "Pairing cancelled."
 msgstr ""

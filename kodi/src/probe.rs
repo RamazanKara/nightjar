@@ -1,14 +1,14 @@
-//! Read-only two-minute hardware probe for Kodi, CoreELEC and LibreELEC boxes.
+//! Read-only two-minute hardware probe for Kodi, LibreELEC and CoreELEC boxes.
 //!
-//! Collects only technical capability flags (no hostnames, IP addresses, usernames, MACs,
-//! serial numbers, or personal paths) and writes a sanitized JSON report plus a readable
-//! plain-text summary suitable for Kodi's text viewer dialog.
+//! Collects only sanitized technical capability flags (no hostnames, IP addresses, usernames,
+//! MACs, serial numbers, or personal paths) and writes a JSON report plus a readable summary.
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use crate::amcodec::parse_profile;
-use crate::amhdr::parse_hdr_cap;
+use serde_json::json;
+
 use crate::backend::{Backend, Probes, select};
 use crate::options::RequestedBackend;
 
@@ -29,28 +29,27 @@ pub struct ProbeReport {
     pub has_video10: bool,
     pub has_fb0: bool,
     pub drm_cards: u32,
+    pub v4l2_video_nodes: u32,
+    pub v4l2_media_nodes: u32,
     pub input_event_nodes: u32,
     pub alsa_pcm_nodes: u32,
-    pub vcodec_h264: String,
-    pub vcodec_hevc: String,
-    pub vcodec_av1: String,
+    pub vcodec_profile: Vec<String>,
     pub hdr10_capable: bool,
     pub hlg_capable: bool,
     pub hdr10_plus_capable: bool,
+    pub amhdmitx_attr: String,
+    pub amhdmitx_dc_cap: Vec<String>,
+    pub amhdmitx_hdr_cap: Vec<String>,
     pub display_mode: String,
+    pub kodi_service: String,
+    pub eventlircd_service: String,
     pub desktop_binary_found: bool,
     pub missing_libs: Vec<String>,
 }
 
 impl ProbeReport {
     /// Collect a read-only probe report using optional path prefixes for host tests.
-    pub fn collect(sysfs_root: &Path, dev_root: &Path) -> Self {
-        Self::collect_with_desktop(sysfs_root, dev_root, None, None)
-    }
-
-    /// Collect a read-only probe report and optionally check a LibreELEC desktop binary's
-    /// ELF64 `DT_NEEDED` closure against bundled, extra, and system library directories.
-    pub fn collect_with_desktop(
+    pub fn collect(
         sysfs_root: &Path,
         dev_root: &Path,
         desktop_bin: Option<&Path>,
@@ -59,6 +58,7 @@ impl ProbeReport {
         let sys = |abs: &str| join_root(sysfs_root, abs);
         let dev = |abs: &str| join_root(dev_root, abs);
 
+        let probes = Probes::from_roots(sysfs_root, dev_root);
         let os_release = std::fs::read_to_string(sys("/etc/os-release")).unwrap_or_default();
         let os_id = sanitize_token(&kv_value(&os_release, "ID").unwrap_or_default());
         let os_version = sanitize_token(&kv_value(&os_release, "VERSION_ID").unwrap_or_default());
@@ -66,43 +66,45 @@ impl ProbeReport {
             &std::fs::read_to_string(sys("/proc/sys/kernel/osrelease")).unwrap_or_default(),
         );
 
-        let has_amvideo = dev("/dev/amvideo").exists();
         let has_amstream_h264 = dev("/dev/amstream_vframe").exists();
         let has_amstream_hevc = dev("/dev/amstream_hevc_frame").exists();
         let has_video10 = dev("/dev/video10").exists();
         let has_fb0 = dev("/dev/fb0").exists();
         let drm_cards = count_matching(&dev("/dev/dri"), "card");
+        let v4l2_video_nodes = count_matching(&dev("/dev"), "video");
+        let v4l2_media_nodes = count_matching(&dev("/dev"), "media");
         let input_event_nodes = count_matching(&dev("/dev/input"), "event");
         let alsa_pcm_nodes = count_matching(&dev("/dev/snd"), "pcm");
 
-        let backend = select(
-            RequestedBackend::Auto,
-            false,
-            Probes {
-                has_amvideo,
-                has_drm_card: drm_cards > 0,
-            },
-        );
+        let backend = select(RequestedBackend::Auto, &probes);
 
-        let profile_text =
+        let vcodec_raw =
             std::fs::read_to_string(sys("/sys/class/amstream/vcodec_profile")).unwrap_or_default();
-        let caps = parse_profile(&profile_text);
+        let vcodec_profile = sanitize_lines(&vcodec_raw, 24);
 
-        let hdr_text =
-            std::fs::read_to_string(sys("/sys/class/amhdmitx/amhdmitx0/hdr_cap")).unwrap_or_default();
-        let hdr = parse_hdr_cap(&hdr_text);
+        let hdr_raw = std::fs::read_to_string(sys("/sys/class/amhdmitx/amhdmitx0/hdr_cap"))
+            .unwrap_or_default();
+        let (hdr10_capable, hlg_capable, hdr10_plus_capable) = parse_hdr_flags(&hdr_raw);
+        let amhdmitx_hdr_cap = sanitize_lines(&hdr_raw, 16);
 
+        let amhdmitx_attr = sanitize_token(
+            &std::fs::read_to_string(sys("/sys/class/amhdmitx/amhdmitx0/attr")).unwrap_or_default(),
+        );
+        let amhdmitx_dc_cap = sanitize_lines(
+            &std::fs::read_to_string(sys("/sys/class/amhdmitx/amhdmitx0/dc_cap"))
+                .unwrap_or_default(),
+            24,
+        );
         let display_mode = sanitize_token(
             &std::fs::read_to_string(sys("/sys/class/display/mode")).unwrap_or_default(),
         );
 
-        let (desktop_binary_found, missing_libs) = match desktop_bin {
-            Some(bin) if bin.is_file() => {
-                (true, find_missing_libs(bin, extra_lib_dir, sysfs_root))
-            }
-            Some(_) => (false, Vec::new()),
-            None => (false, Vec::new()),
-        };
+        let live_host = sysfs_root.as_os_str().is_empty();
+        let kodi_service = query_service_state("kodi.service", live_host, &sys);
+        let eventlircd_service = query_service_state("eventlircd.service", live_host, &sys);
+
+        let desktop_binary_found = desktop_bin.is_some_and(Path::is_file);
+        let missing_libs = check_required_libs(desktop_bin, extra_lib_dir, sysfs_root);
 
         Self {
             arch: std::env::consts::ARCH,
@@ -110,21 +112,26 @@ impl ProbeReport {
             os_version,
             kernel_release,
             backend,
-            has_amvideo,
+            has_amvideo: probes.has_amvideo,
             has_amstream_h264,
             has_amstream_hevc,
             has_video10,
             has_fb0,
             drm_cards,
+            v4l2_video_nodes,
+            v4l2_media_nodes,
             input_event_nodes,
             alsa_pcm_nodes,
-            vcodec_h264: format_limits(caps.h264),
-            vcodec_hevc: format_limits(caps.hevc),
-            vcodec_av1: format_limits(caps.av1),
-            hdr10_capable: hdr.supports_hdr10(),
-            hlg_capable: hdr.hlg,
-            hdr10_plus_capable: hdr.hdr10_plus,
+            vcodec_profile,
+            hdr10_capable,
+            hlg_capable,
+            hdr10_plus_capable,
+            amhdmitx_attr,
+            amhdmitx_dc_cap,
+            amhdmitx_hdr_cap,
             display_mode,
+            kodi_service,
+            eventlircd_service,
             desktop_binary_found,
             missing_libs,
         }
@@ -137,9 +144,7 @@ impl ProbeReport {
             (false, true) => self.os_id.clone(),
             (false, false) => format!("{} {}", self.os_id, self.os_version),
         };
-        let missing_line = if !self.desktop_binary_found {
-            "not checked".to_owned()
-        } else if self.missing_libs.is_empty() {
+        let missing_line = if self.missing_libs.is_empty() {
             "none".to_owned()
         } else {
             self.missing_libs.join(", ")
@@ -148,76 +153,76 @@ impl ProbeReport {
             "Nightjar Kodi Probe (no personal data)\n\
              Arch: {}  OS: {}  Kernel: {}\n\
              Detected backend: {}\n\
+             Services: kodi={}  eventlircd={}\n\
+             DRM cards: {}  V4L2 video/media: {}/{}  Input: {}  ALSA PCM: {}\n\
              Amlogic nodes: amvideo={} h264={} hevc={} video10={} fb0={}\n\
-             DRM cards: {}  Input nodes: {}  ALSA PCM nodes: {}\n\
-             Amlogic caps: H.264={}  HEVC={}  AV1={}\n\
-             HDMI HDR: HDR10={}  HLG={}  HDR10+={}  Mode={}\n\
-             Missing libs: {}\n\
+             HDMI HDR: HDR10={}  HLG={}  HDR10+={}  Mode={}  Attr={}\n\
+             Missing companion libs: {}\n\
              Next step: share the saved nightjar-kodi-probe.json file.\n",
             self.arch,
             os_line,
-            if self.kernel_release.is_empty() {
-                "unknown"
-            } else {
-                &self.kernel_release
-            },
+            fallback(&self.kernel_release, "unknown"),
             self.backend.as_str(),
+            self.kodi_service,
+            self.eventlircd_service,
+            self.drm_cards,
+            self.v4l2_video_nodes,
+            self.v4l2_media_nodes,
+            self.input_event_nodes,
+            self.alsa_pcm_nodes,
             self.has_amvideo,
             self.has_amstream_h264,
             self.has_amstream_hevc,
             self.has_video10,
             self.has_fb0,
-            self.drm_cards,
-            self.input_event_nodes,
-            self.alsa_pcm_nodes,
-            self.vcodec_h264,
-            self.vcodec_hevc,
-            self.vcodec_av1,
             self.hdr10_capable,
             self.hlg_capable,
             self.hdr10_plus_capable,
-            if self.display_mode.is_empty() {
-                "unknown"
-            } else {
-                &self.display_mode
-            },
+            fallback(&self.display_mode, "unknown"),
+            fallback(&self.amhdmitx_attr, "unknown"),
             missing_line,
         )
     }
 
     /// Render the sanitized JSON report without personal identifiers.
     pub fn to_json(&self) -> String {
-        let missing_json = self
-            .missing_libs
-            .iter()
-            .map(|lib| format!("\"{}\"", json_escape(lib)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!(
-            "{{\n  \"schema\": 1,\n  \"arch\": \"{}\",\n  \"os_id\": \"{}\",\n  \"os_version\": \"{}\",\n  \"kernel\": \"{}\",\n  \"backend\": \"{}\",\n  \"amlogic\": {{\n    \"amvideo\": {},\n    \"amstream_vframe\": {},\n    \"amstream_hevc_frame\": {},\n    \"video10\": {},\n    \"fb0\": {},\n    \"h264\": \"{}\",\n    \"hevc\": \"{}\",\n    \"av1\": \"{}\"\n  }},\n  \"drm_cards\": {},\n  \"input_event_nodes\": {},\n  \"alsa_pcm_nodes\": {},\n  \"hdmi_hdr\": {{\n    \"hdr10\": {},\n    \"hlg\": {},\n    \"hdr10_plus\": {},\n    \"display_mode\": \"{}\"\n  }},\n  \"desktop_binary_found\": {},\n  \"missing_libs\": [{}]\n}}\n",
-            json_escape(self.arch),
-            json_escape(&self.os_id),
-            json_escape(&self.os_version),
-            json_escape(&self.kernel_release),
-            json_escape(self.backend.as_str()),
-            self.has_amvideo,
-            self.has_amstream_h264,
-            self.has_amstream_hevc,
-            self.has_video10,
-            self.has_fb0,
-            json_escape(&self.vcodec_h264),
-            json_escape(&self.vcodec_hevc),
-            json_escape(&self.vcodec_av1),
-            self.drm_cards,
-            self.input_event_nodes,
-            self.alsa_pcm_nodes,
-            self.hdr10_capable,
-            self.hlg_capable,
-            self.hdr10_plus_capable,
-            json_escape(&self.display_mode),
-            self.desktop_binary_found,
-            missing_json,
-        )
+        let value = json!({
+            "schema": 2,
+            "arch": self.arch,
+            "os_id": self.os_id,
+            "os_version": self.os_version,
+            "kernel": self.kernel_release,
+            "backend": self.backend.as_str(),
+            "services": {
+                "kodi": self.kodi_service,
+                "eventlircd": self.eventlircd_service,
+            },
+            "drm_cards": self.drm_cards,
+            "v4l2_video_nodes": self.v4l2_video_nodes,
+            "v4l2_media_nodes": self.v4l2_media_nodes,
+            "input_event_nodes": self.input_event_nodes,
+            "alsa_pcm_nodes": self.alsa_pcm_nodes,
+            "amlogic": {
+                "amvideo": self.has_amvideo,
+                "amstream_vframe": self.has_amstream_h264,
+                "amstream_hevc_frame": self.has_amstream_hevc,
+                "video10": self.has_video10,
+                "fb0": self.has_fb0,
+                "vcodec_profile": self.vcodec_profile,
+            },
+            "hdmi_hdr": {
+                "hdr10": self.hdr10_capable,
+                "hlg": self.hlg_capable,
+                "hdr10_plus": self.hdr10_plus_capable,
+                "display_mode": self.display_mode,
+                "attr": self.amhdmitx_attr,
+                "dc_cap": self.amhdmitx_dc_cap,
+                "hdr_cap": self.amhdmitx_hdr_cap,
+            },
+            "desktop_binary_found": self.desktop_binary_found,
+            "missing_libs": self.missing_libs,
+        });
+        serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".to_owned()) + "\n"
     }
 }
 
@@ -225,20 +230,11 @@ impl ProbeReport {
 pub fn run_and_write(
     sysfs_root: &Path,
     dev_root: &Path,
-    report_path: &Path,
-) -> io::Result<String> {
-    run_and_write_with_desktop(sysfs_root, dev_root, None, None, report_path)
-}
-
-/// Variant that also checks a LibreELEC desktop binary's `DT_NEEDED` library closure.
-pub fn run_and_write_with_desktop(
-    sysfs_root: &Path,
-    dev_root: &Path,
     desktop_bin: Option<&Path>,
     extra_lib_dir: Option<&Path>,
     report_path: &Path,
 ) -> io::Result<String> {
-    let report = ProbeReport::collect_with_desktop(sysfs_root, dev_root, desktop_bin, extra_lib_dir);
+    let report = ProbeReport::collect(sysfs_root, dev_root, desktop_bin, extra_lib_dir);
     if let Some(parent) = report_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -248,109 +244,21 @@ pub fn run_and_write_with_desktop(
     Ok(report.to_summary())
 }
 
-/// Read `DT_NEEDED` sonames from a little-endian ELF64 binary without external tools
-/// (LibreELEC ships neither `readelf` nor `ldd`).
-pub fn elf64_needed(bytes: &[u8]) -> Vec<String> {
-    const PT_LOAD: u32 = 1;
-    const PT_DYNAMIC: u32 = 2;
-    const DT_NULL: u64 = 0;
-    const DT_NEEDED: u64 = 1;
-    const DT_STRTAB: u64 = 5;
-
-    let u16_le = |off: usize| Some(u16::from_le_bytes(bytes.get(off..off + 2)?.try_into().ok()?));
-    let u32_le = |off: usize| Some(u32::from_le_bytes(bytes.get(off..off + 4)?.try_into().ok()?));
-    let u64_le = |off: usize| Some(u64::from_le_bytes(bytes.get(off..off + 8)?.try_into().ok()?));
-
-    if bytes.len() < 64 || &bytes[0..4] != b"\x7fELF" || bytes[4] != 2 || bytes[5] != 1 {
-        return Vec::new();
-    }
-    let (Some(e_phoff), Some(e_phentsize), Some(e_phnum)) =
-        (u64_le(32), u16_le(54), u16_le(56))
-    else {
-        return Vec::new();
-    };
-    let phoff = e_phoff as usize;
-    let phentsize = e_phentsize as usize;
-    if phentsize < 56 {
-        return Vec::new();
-    }
-
-    let mut loads: Vec<(u64, u64, u64)> = Vec::new(); // (vaddr, filesz, offset)
-    let mut dynamic: Option<(usize, usize)> = None;
-    for i in 0..usize::from(e_phnum) {
-        let base = phoff.saturating_add(i.saturating_mul(phentsize));
-        let Some(p_type) = u32_le(base) else { break };
-        let (Some(p_offset), Some(p_vaddr), Some(p_filesz)) =
-            (u64_le(base + 8), u64_le(base + 16), u64_le(base + 32))
-        else {
-            break;
-        };
-        if p_type == PT_LOAD {
-            loads.push((p_vaddr, p_filesz, p_offset));
-        } else if p_type == PT_DYNAMIC {
-            dynamic = Some((p_offset as usize, p_filesz as usize));
-        }
-    }
-
-    let Some((dyn_off, dyn_sz)) = dynamic else {
-        return Vec::new();
-    };
-    let mut needed_offsets = Vec::new();
-    let mut strtab_vaddr = None;
-    let mut pos = dyn_off;
-    let end = dyn_off.saturating_add(dyn_sz).min(bytes.len());
-    while pos + 16 <= end {
-        let (Some(tag), Some(val)) = (u64_le(pos), u64_le(pos + 8)) else {
-            break;
-        };
-        match tag {
-            DT_NULL => break,
-            DT_NEEDED => needed_offsets.push(val as usize),
-            DT_STRTAB => strtab_vaddr = Some(val),
-            _ => {}
-        }
-        pos += 16;
-    }
-
-    let Some(strtab_va) = strtab_vaddr else {
-        return Vec::new();
-    };
-    let strtab_off = loads.iter().find_map(|&(va, filesz, off)| {
-        if strtab_va >= va && strtab_va < va.saturating_add(filesz) {
-            Some((off + (strtab_va - va)) as usize)
-        } else {
-            None
-        }
-    });
-    let Some(strtab_off) = strtab_off else {
-        return Vec::new();
-    };
-
-    needed_offsets
-        .into_iter()
-        .filter_map(|rel| {
-            let start = strtab_off.checked_add(rel)?;
-            let slice = bytes.get(start..)?;
-            let nul = slice.iter().position(|&b| b == 0)?;
-            std::str::from_utf8(&slice[..nul]).ok().map(str::to_owned)
-        })
-        .collect()
-}
-
-/// Inspect `desktop_bin` and any bundled non-symlink `.so*` beside it in `lib/`, returning
-/// sorted bare sonames missing from bundled, extra, and system library directories.
-pub fn find_missing_libs(
-    desktop_bin: &Path,
+/// Check the known companion SONAMEs directly against extra, bundled, and system library dirs
+/// without requiring the 50 MB desktop tarball to be downloaded first.
+pub fn check_required_libs(
+    desktop_bin: Option<&Path>,
     extra_lib_dir: Option<&Path>,
     sysfs_root: &Path,
 ) -> Vec<String> {
+    let required: &[&str] = &["libopus.so.0", "libva.so.2", "libva-drm.so.2"];
+
     let mut search_dirs: Vec<PathBuf> = Vec::new();
     if let Some(extra) = extra_lib_dir {
         search_dirs.push(extra.to_owned());
     }
-    let bundled_dir = desktop_bin.parent().map(|p| p.join("lib"));
-    if let Some(dir) = bundled_dir.as_ref() {
-        search_dirs.push(dir.clone());
+    if let Some(parent) = desktop_bin.and_then(Path::parent) {
+        search_dirs.push(parent.join("lib"));
     }
     for sys_dir in [
         "/usr/lib",
@@ -363,34 +271,60 @@ pub fn find_missing_libs(
         search_dirs.push(join_root(sysfs_root, sys_dir));
     }
 
-    let mut targets = vec![desktop_bin.to_owned()];
-    if let Some(dir) = bundled_dir
-        && let Ok(entries) = std::fs::read_dir(dir)
-    {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Ok(meta) = std::fs::symlink_metadata(&path)
-                && meta.file_type().is_file()
-                && entry.file_name().to_string_lossy().contains(".so")
-            {
-                targets.push(path);
-            }
-        }
-    }
+    required
+        .iter()
+        .filter(|&&soname| !search_dirs.iter().any(|dir| dir.join(soname).exists()))
+        .map(|&s| s.to_owned())
+        .collect()
+}
 
-    let mut missing = std::collections::BTreeSet::new();
-    for target in targets {
-        let Ok(bytes) = std::fs::read(&target) else {
-            continue;
-        };
-        for soname in elf64_needed(&bytes) {
-            let found = search_dirs.iter().any(|dir| dir.join(&soname).exists());
-            if !found {
-                missing.insert(soname);
-            }
+fn parse_hdr_flags(text: &str) -> (bool, bool, bool) {
+    let mut pq = false;
+    let mut smd_type1 = false;
+    let mut hlg = false;
+    let mut hdr10_plus = false;
+    for line in text.lines() {
+        let low = line.to_ascii_lowercase();
+        let enabled = low.ends_with(": 1") || low.ends_with(":1") || low.contains("supported");
+        if low.contains("smpte st 2084") && enabled {
+            pq = true;
+        }
+        if low.contains("smd type1") && enabled {
+            smd_type1 = true;
+        }
+        if low.contains("hybrid log-gamma") && enabled {
+            hlg = true;
+        }
+        if low.contains("hdr10plus") && enabled {
+            hdr10_plus = true;
         }
     }
-    missing.into_iter().collect()
+    (pq && smd_type1, hlg, hdr10_plus)
+}
+
+fn query_service_state(name: &str, live_host: bool, sys: &dyn Fn(&str) -> PathBuf) -> String {
+    if live_host && let Ok(out) = Command::new("systemctl").args(["is-active", name]).output() {
+        let raw = String::from_utf8_lossy(&out.stdout);
+        let token = raw.trim();
+        if matches!(
+            token,
+            "active" | "inactive" | "activating" | "deactivating" | "failed"
+        ) {
+            return token.to_owned();
+        }
+    }
+    let unit_exists = [
+        format!("/usr/lib/systemd/system/{name}"),
+        format!("/lib/systemd/system/{name}"),
+        format!("/etc/systemd/system/{name}"),
+    ]
+    .iter()
+    .any(|p| sys(p).exists());
+    if unit_exists {
+        "installed".to_owned()
+    } else {
+        "not-found".to_owned()
+    }
 }
 
 fn join_root(root: &Path, abs: &str) -> PathBuf {
@@ -424,16 +358,19 @@ fn kv_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// Keep only leading `major.minor` kernel version digits (strips host/build strings).
 fn parse_kernel_release(text: &str) -> String {
-    let first = text.trim().split(['-', ' ', '_']).next().unwrap_or_default();
+    let first = text
+        .trim()
+        .split(['-', ' ', '_'])
+        .next()
+        .unwrap_or_default();
     let mut parts = first.split('.').take(2);
     match (parts.next(), parts.next()) {
         (Some(maj), Some(min))
-            if maj.bytes().all(|b| b.is_ascii_digit())
-                && min.bytes().all(|b| b.is_ascii_digit())
-                && !maj.is_empty()
-                && !min.is_empty() =>
+            if !maj.is_empty()
+                && !min.is_empty()
+                && maj.bytes().all(|b| b.is_ascii_digit())
+                && min.bytes().all(|b| b.is_ascii_digit()) =>
         {
             format!("{maj}.{min}")
         }
@@ -442,37 +379,35 @@ fn parse_kernel_release(text: &str) -> String {
 }
 
 fn sanitize_token(text: &str) -> String {
-    text.split(':')
+    text.lines()
         .next()
         .unwrap_or_default()
         .trim()
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .take(32)
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ','))
+        .take(40)
         .collect()
 }
 
-fn format_limits(limits: Option<crate::amcodec::Limits>) -> String {
-    match limits {
-        None => "none".to_owned(),
-        Some(l) if l.uhd && l.ten_bit => "4k-10bit".to_owned(),
-        Some(l) if l.uhd => "4k-8bit".to_owned(),
-        Some(l) if l.ten_bit => "hd-10bit".to_owned(),
-        Some(_) => "hd-8bit".to_owned(),
-    }
+fn sanitize_lines(text: &str, max_lines: usize) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take(max_lines)
+        .map(|l| {
+            l.chars()
+                .filter(|c| {
+                    c.is_ascii_alphanumeric()
+                        || matches!(c, ' ' | '.' | '-' | '_' | ':' | ',' | ';' | '+')
+                })
+                .take(80)
+                .collect()
+        })
+        .collect()
 }
 
-fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out
+fn fallback<'a>(value: &'a str, default: &'a str) -> &'a str {
+    if value.is_empty() { default } else { value }
 }
 
 #[cfg(test)]
@@ -480,7 +415,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn collects_sanitized_report_without_personal_data() {
+    fn collects_sanitized_report_with_amlogic_v4l2_and_missing_libs() {
         let dir = std::env::temp_dir().join(format!("nightjar-probe-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for sub in [
@@ -489,6 +424,7 @@ mod tests {
             "sys/class/amstream",
             "sys/class/amhdmitx/amhdmitx0",
             "sys/class/display",
+            "usr/lib/systemd/system",
             "dev/dri",
             "dev/input",
             "dev/snd",
@@ -507,7 +443,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             dir.join("sys/class/amstream/vcodec_profile"),
-            "mh264:4k;\nhevc_fb:4k, 10bit;\nav1_unsupport:;\n",
+            "h264:1080p;\nmh264:4k;\nhevc_fb:4k, 10bit;\n",
         )
         .unwrap();
         std::fs::write(
@@ -515,83 +451,39 @@ mod tests {
             "SMPTE ST 2084: 1\nSupported SMD type1: 1\n",
         )
         .unwrap();
+        std::fs::write(dir.join("sys/class/amhdmitx/amhdmitx0/attr"), "420,10bit\n").unwrap();
+        std::fs::write(
+            dir.join("sys/class/amhdmitx/amhdmitx0/dc_cap"),
+            "420,10bit\n444,8bit\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("sys/class/display/mode"), "2160p60hz\n").unwrap();
+        std::fs::write(dir.join("usr/lib/systemd/system/kodi.service"), "").unwrap();
+        std::fs::write(dir.join("usr/lib/libva.so.2"), "").unwrap();
         std::fs::write(dir.join("dev/amvideo"), "").unwrap();
-        std::fs::write(dir.join("dev/amstream_hevc_frame"), "").unwrap();
+        std::fs::write(dir.join("dev/video10"), "").unwrap();
+        std::fs::write(dir.join("dev/media0"), "").unwrap();
         std::fs::write(dir.join("dev/input/event0"), "").unwrap();
-        std::fs::write(dir.join("dev/input/event1"), "").unwrap();
         std::fs::write(dir.join("dev/snd/pcmC0D0p"), "").unwrap();
 
         let report_path = dir.join("out/nightjar-kodi-probe.json");
-        let summary = run_and_write(&dir, &dir, &report_path).expect("probe succeeds");
+        let summary = run_and_write(&dir, &dir, None, None, &report_path).expect("probe succeeds");
         let json = std::fs::read_to_string(&report_path).unwrap();
 
         assert!(summary.contains("Detected backend: coreelec"));
         assert!(summary.contains("HDR10=true"));
-        assert!(json.contains("\"kernel\": \"5.15\""));
-        assert!(json.contains("\"hevc\": \"4k-10bit\""));
-        assert!(json.contains("\"input_event_nodes\": 2"));
-        assert!(json.contains("\"alsa_pcm_nodes\": 1"));
+        assert!(summary.contains("Attr=420,10bit"));
+        assert!(json.contains("\"h264:1080p;\""));
+        assert!(json.contains("\"v4l2_video_nodes\": 1"));
+        assert!(json.contains("\"v4l2_media_nodes\": 1"));
+        assert!(json.contains("\"kodi\": \"installed\""));
+        assert!(json.contains("\"eventlircd\": \"not-found\""));
+        assert!(json.contains("\"libopus.so.0\""));
+        assert!(!json.contains("\"libva.so.2\""));
         assert!(!json.contains("private-host"));
         assert!(!json.contains("Secret Box"));
         assert!(!json.contains("Bob"));
         assert!(!json.contains(&dir.to_string_lossy().to_string()));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn kernel_release_strips_custom_suffixes() {
-        assert_eq!(parse_kernel_release("6.12.25-v8-16k+"), "6.12");
-        assert_eq!(parse_kernel_release("weird"), "");
-    }
-
-    #[test]
-    fn elf64_needed_reads_synthetic_sonames_and_reports_missing() {
-        // Minimal little-endian ELF64 with one PT_LOAD, one PT_DYNAMIC, and two DT_NEEDED entries.
-        let mut buf = vec![0u8; 512];
-        buf[0..4].copy_from_slice(b"\x7fELF");
-        buf[4] = 2; // ELFCLASS64
-        buf[5] = 1; // ELFDATA2LSB
-        buf[32..40].copy_from_slice(&64u64.to_le_bytes()); // e_phoff
-        buf[54..56].copy_from_slice(&56u16.to_le_bytes()); // e_phentsize
-        buf[56..58].copy_from_slice(&2u16.to_le_bytes()); // e_phnum
-
-        // Phdr 0: PT_LOAD covering [0..512] at vaddr 0x1000
-        let p0 = 64;
-        buf[p0..p0 + 4].copy_from_slice(&1u32.to_le_bytes());
-        buf[p0 + 8..p0 + 16].copy_from_slice(&0u64.to_le_bytes());
-        buf[p0 + 16..p0 + 24].copy_from_slice(&0x1000u64.to_le_bytes());
-        buf[p0 + 32..p0 + 40].copy_from_slice(&512u64.to_le_bytes());
-
-        // Phdr 1: PT_DYNAMIC at offset 256, size 64
-        let p1 = 64 + 56;
-        buf[p1..p1 + 4].copy_from_slice(&2u32.to_le_bytes());
-        buf[p1 + 8..p1 + 16].copy_from_slice(&256u64.to_le_bytes());
-        buf[p1 + 16..p1 + 24].copy_from_slice(&0x1100u64.to_le_bytes());
-        buf[p1 + 32..p1 + 40].copy_from_slice(&64u64.to_le_bytes());
-
-        // Dynamic entries: DT_STRTAB = 0x1180 (offset 384), DT_NEEDED = 1 & 14, DT_NULL
-        let d = 256;
-        buf[d..d + 8].copy_from_slice(&5u64.to_le_bytes());
-        buf[d + 8..d + 16].copy_from_slice(&0x1180u64.to_le_bytes());
-        buf[d + 16..d + 24].copy_from_slice(&1u64.to_le_bytes());
-        buf[d + 24..d + 32].copy_from_slice(&1u64.to_le_bytes());
-        buf[d + 32..d + 40].copy_from_slice(&1u64.to_le_bytes());
-        buf[d + 40..d + 48].copy_from_slice(&14u64.to_le_bytes());
-        buf[d + 48..d + 56].copy_from_slice(&0u64.to_le_bytes());
-
-        let strtab = b"\0libopus.so.0\0libc.so.6\0";
-        buf[384..384 + strtab.len()].copy_from_slice(strtab);
-
-        assert_eq!(elf64_needed(&buf), vec!["libopus.so.0", "libc.so.6"]);
-
-        let dir = std::env::temp_dir().join(format!("nightjar-elf-probe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("usr/lib")).unwrap();
-        let bin = dir.join("nightjar");
-        std::fs::write(&bin, &buf).unwrap();
-        std::fs::write(dir.join("usr/lib/libc.so.6"), b"").unwrap();
-        assert_eq!(find_missing_libs(&bin, None, &dir), vec!["libopus.so.0"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

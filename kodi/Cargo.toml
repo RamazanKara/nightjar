@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "nightjar-kodi"
-description = "Nightjar Kodi add-on launcher and CoreELEC/LibreELEC companion binary"
+description = "Nightjar Kodi add-on launcher, protocol pairing helper, and LibreELEC box probe"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
@@ -14,27 +14,11 @@ publish = false
 name = "nightjar-kodi"
 path = "src/main.rs"
 
-[features]
-default = []
-protocol = ["dep:nightjar-core", "dep:nightjar-policy"]
-
 [dependencies]
-nightjar-core = { path = "../protocol/client", optional = true }
-nightjar-policy = { path = "../protocol/policy", optional = true }
-
-[dev-dependencies]
-aes-gcm = "0.10"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-nightjar-gamestream = { path = "../protocol/gamestream" }
-rubylight-protocol = { path = "../protocol/core" }
-rubylight-wire = { path = "../protocol/wire" }
-rusty_enet = { version = "0.4", path = "../protocol/vendor/rusty_enet" }
-libc = "0.2"
-
-[[test]]
-name = "core_loopback"
-path = "tests/core_loopback.rs"
-required-features = ["protocol"]
+nightjar-core = { path = "../protocol/client" }
+nightjar-desktop-config = { path = "../protocol/desktop-config" }
+nightjar-policy = { path = "../protocol/policy" }
+serde_json = "1"
 
 [profile.release]
 opt-level = "s"

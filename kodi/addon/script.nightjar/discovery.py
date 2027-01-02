@@ -1,9 +1,12 @@
-"""Lightweight local-network discovery for Nightjar PCs (_nvstream._tcp.local.).
+"""Lightweight private-LAN discovery for Rubylight PCs (_nvstream._tcp.local.).
 
 Uses only Python 3.8+ standard library sockets so it works on both Kodi 21 (Omega) and
-Kodi 22 (Piers) without extra dependencies.
+Kodi 22 (Piers) without extra dependencies. Strictly accepts only RFC1918 private IPv4
+addresses (rejecting public, loopback, link-local, and multicast addresses) and honors
+the advertised SRV port.
 """
 
+import ipaddress
 import socket
 import struct
 import time
@@ -11,6 +14,29 @@ import time
 MDNS_ADDR = ("224.0.0.251", 5353)
 SERVICE = "_nvstream._tcp.local"
 DEFAULT_HTTP_PORT = 47989
+
+_RFC1918_NETWORKS = (
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+    ipaddress.IPv4Network("192.168.0.0/16"),
+)
+
+
+def is_private_lan_ipv4(ip_text):
+    """Return True strictly for RFC1918 private unicast IPv4 addresses."""
+    try:
+        addr = ipaddress.IPv4Address(ip_text)
+    except ValueError:
+        return False
+    if (
+        addr.is_loopback
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_unspecified
+        or addr.is_reserved
+    ):
+        return False
+    return any(addr in net for net in _RFC1918_NETWORKS)
 
 
 def _encode_qname(name):
@@ -59,7 +85,7 @@ def _read_name(packet, offset):
 
 
 def parse_mdns_response(packet):
-    """Extract SRV/A/PTR records describing _nvstream._tcp.local. hosts."""
+    """Extract SRV/A/PTR records describing private-LAN _nvstream._tcp.local. hosts."""
     if len(packet) < 12:
         return []
     _tid, _flags, qdcount, ancount, nscount, arcount = struct.unpack("!HHHHHH", packet[:12])
@@ -102,15 +128,18 @@ def parse_mdns_response(packet):
             continue
         target, port = srv
         ip = addrs.get(target)
-        if not ip:
+        if not ip or not is_private_lan_ipv4(ip):
             continue
-        short_name = instance.split("._nvstream", 1)[0]
+        short_name = instance.split("._nvstream", 1)[0].strip()
+        if not short_name:
+            continue
+        http_port = port if 1 <= port <= 65535 else DEFAULT_HTTP_PORT
         found.append(
             {
                 "id": "",
                 "name": short_name,
                 "address": ip,
-                "http_port": DEFAULT_HTTP_PORT if port == 0 else DEFAULT_HTTP_PORT,
+                "http_port": http_port,
                 "state": "unpaired",
                 "paired": False,
                 "can_wake": False,
@@ -120,7 +149,7 @@ def parse_mdns_response(packet):
 
 
 def discover_lan(timeout=1.5):
-    """Send a single _nvstream._tcp.local. mDNS query and collect responding PCs."""
+    """Send a single _nvstream._tcp.local. mDNS query and collect responding LAN PCs."""
     results = {}
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     sock.settimeout(0.25)
@@ -136,7 +165,7 @@ def discover_lan(timeout=1.5):
             except OSError:
                 break
             for host in parse_mdns_response(data):
-                key = (host["address"], host["name"].lower())
+                key = (host["address"], host["http_port"], host["name"].lower())
                 results[key] = host
     except OSError:
         return []
