@@ -82,6 +82,10 @@ test('buildWgt packages the shell slice and passes verifyWgtBuffer', () => {
     assert.equal(verified.ok, true, verified.errors.join('; '));
     assert.equal(verified.entryNames[0], 'config.xml');
     assert.ok(verified.entryNames.includes('tizen-bridge.js'));
+    assert.ok(verified.entryNames.includes('tokens.css'), 'shared tokens.css must be generated');
+    assert.ok(verified.entryNames.includes('glass.css'), 'shared glass.css must be packaged');
+    assert.ok(verified.entryNames.includes('assets/nightjar.svg'), 'shared nightjar.svg mark must be packaged');
+    assert.ok(verified.entryNames.includes('assets/Figtree-400.ttf'), 'shared Figtree font must be packaged');
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -113,9 +117,15 @@ test('buildWgt packages a synthetic dist/play, strips maps and rewrites /play/',
   }
 });
 
-test('verifyWgtBuffer rejects non-public privileges and allow-navigation', () => {
+test('verifyWgtBuffer rejects non-public privileges, forced use.game.mode, and allow-navigation', () => {
   const badXml = readFileSync(join(HERE, 'tizen', 'config.xml'), 'utf8')
-    .replace('</widget>', '  <tizen:allow-navigation>http://*</tizen:allow-navigation>\n  <tizen:privilege name="http://tizen.org/privilege/systemsettings"/>\n</widget>');
+    .replace(
+      '</widget>',
+      '  <tizen:allow-navigation>http://*</tizen:allow-navigation>\n' +
+        '  <tizen:privilege name="http://tizen.org/privilege/systemsettings"/>\n' +
+        '  <tizen:metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true"/>\n' +
+        '</widget>',
+    );
   const bad = createWgtZip([
     ['config.xml', Buffer.from(badXml)],
     ['index.html', Buffer.from('<script src="$WEBAPIS/webapis/webapis.js"></script>')],
@@ -126,6 +136,7 @@ test('verifyWgtBuffer rejects non-public privileges and allow-navigation', () =>
   assert.equal(res.ok, false);
   assert.ok(res.errors.some((e) => e.includes('allow-navigation')));
   assert.ok(res.errors.some((e) => e.includes('non-allowlisted privilege')));
+  assert.ok(res.errors.some((e) => e.includes('use.game.mode')));
   assert.ok(res.errors.some((e) => e.includes('leak.js.map')));
 });
 

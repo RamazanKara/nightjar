@@ -121,8 +121,8 @@ export function verifyWgtBuffer(buffer) {
     if (/<tizen:allow-navigation\b/.test(configXml)) {
       errors.push('must not declare <tizen:allow-navigation> (breaks inline styles via strict CSP)');
     }
-    if (!/key="http:\/\/samsung\.com\/tv\/metadata\/use\.game\.mode"\s+value="true"/.test(configXml)) {
-      errors.push('missing use.game.mode=true metadata');
+    if (/use\.game\.mode/.test(configXml)) {
+      errors.push('must not force use.game.mode metadata (causes frame-1 freeze on Tizen 9/10)');
     }
     for (const match of configXml.matchAll(/<tizen:privilege\s+name="([^"]+)"/g)) {
       if (!PUBLIC_PRIVILEGES.has(match[1])) {

@@ -18,11 +18,24 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  generateTokensCss,
+  GLASS_CSS_PATH,
+} from '../../design/prototype/tokens-css.mjs';
 import { renderIconPng } from './icon.mjs';
 import { createWgtZip } from './wgt.mjs';
 
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CLIENT_DIR = resolve(HERE, '..');
 const DEFAULT_BUILD = join(HERE, 'build');
+const DEFAULT_WASM = join(
+  HERE,
+  'wasm',
+  'target',
+  'wasm32-wasip1',
+  'release',
+  'nightjar_tizen_wasm.wasm',
+);
 const WEBAPIS_TAG = '<script src="$WEBAPIS/webapis/webapis.js"></script>';
 
 function parseArgs(argv) {
@@ -123,6 +136,30 @@ export function buildWgt({
   const bridgeTarget = join(stageDir, 'tizen-bridge.js');
   if (!existsSync(bridgeTarget)) {
     cpSync(join(HERE, 'app', 'tizen-bridge.js'), bridgeTarget);
+  }
+
+  // Pull Nightjar's canonical shared TV design tokens, stylesheet, mark, and fonts
+  // directly from client/design/ and client/protocol/desktop/assets/ (zero copies in client/tizen/).
+  if (!dist) {
+    writeFileSync(join(stageDir, 'tokens.css'), generateTokensCss());
+    const sharedGlass = readFileSync(GLASS_CSS_PATH, 'utf8').replaceAll(
+      '../../protocol/desktop/assets/',
+      './assets/',
+    );
+    writeFileSync(join(stageDir, 'glass.css'), sharedGlass);
+
+    const assetsDir = join(stageDir, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    for (const font of ['Figtree-400.ttf', 'Figtree-600.ttf', 'Figtree-700.ttf']) {
+      const src = join(CLIENT_DIR, 'protocol', 'desktop', 'assets', font);
+      if (existsSync(src)) cpSync(src, join(assetsDir, font));
+    }
+    const markSvg = join(CLIENT_DIR, 'site', 'assets', 'nightjar.svg');
+    if (existsSync(markSvg)) cpSync(markSvg, join(assetsDir, 'nightjar.svg'));
+
+    if (existsSync(DEFAULT_WASM)) {
+      cpSync(DEFAULT_WASM, join(stageDir, 'nightjar_tizen_wasm.wasm'));
+    }
   }
 
   const configXml = stampConfigXml(readFileSync(join(HERE, 'tizen', 'config.xml'), 'utf8'), version);

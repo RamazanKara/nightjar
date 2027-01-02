@@ -9,12 +9,13 @@
     "build": "node tools/build.mjs",
     "build:probe": "node tools/build-probe.mjs",
     "verify": "node tools/verify-wgt.mjs",
-    "test": "node --test tests/packager.test.mjs tests/wasm-video.test.mjs tests/probe.test.mjs tests/browser.test.mjs",
+    "test": "node --test tests/packager.test.mjs tests/wasm-video.test.mjs tests/probe.test.mjs tests/browser.test.mjs tests/tv-ui-screenshots.test.mjs",
     "test:unit": "node --test tests/packager.test.mjs",
     "test:wasm": "node --test tests/wasm-video.test.mjs",
     "test:pair": "node --test tests/wasm-pair-connect.test.mjs",
     "test:e2e": "node --test tests/wasm-stream-e2e.test.mjs",
     "test:perf": "node --test tests/wasm-perf-4x.test.mjs",
+    "test:ui": "node --test tests/tv-ui-screenshots.test.mjs",
     "test:probe": "node --test tests/probe.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs"
   }
