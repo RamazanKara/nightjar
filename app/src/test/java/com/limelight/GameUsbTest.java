@@ -10,6 +10,8 @@ import android.view.InputDevice;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 
+import com.limelight.binding.input.driver.UsbControllerPrompts;
+import com.limelight.binding.input.driver.UsbPads;
 import com.limelight.binding.usb.UsbAnswers;
 import com.limelight.binding.usb.UsbGear;
 import com.limelight.binding.usb.UsbTable;
@@ -79,6 +81,7 @@ public class GameUsbTest {
         controller.pause().stop().destroy();
         UsbAnswers.streamStarts(false, "pc");
         UsbAnswers.before(context, "pc");
+        UsbControllerPrompts.resetForTests(context);
         idle(0);
     }
 
@@ -425,5 +428,43 @@ public class GameUsbTest {
         assertNotNull(question());
         game.usb.stop();
         assertNull(question());
+    }
+
+    @Test
+    public void dualSenseWaitsWhileWheelPanelIsOpenAndRoutesThroughStreamDialog() {
+        UsbControllerPrompts.resetForTests(context);
+        game.streamConnection.launchCurtain.end();
+        game.usbControllerPrompt.resume();
+        asked();
+        assertTrue(game.usb.isQuestionOpen());
+
+        // Plug in a DualSense while the wheel/stick panel is open: must wait instead of stacking.
+        UsbGear.plugIn(context, UsbPads.dualSense("/dev/bus/usb/001/005"), false);
+        idle(UsbTable.SETTLED_MS + 1500);
+        assertTrue(game.usb.isQuestionOpen());
+        assertFalse("DualSense prompt must wait while wheel panel is open",
+                game.usbControllerPrompt.isShowing());
+
+        // Closing the wheel panel allows the DualSense prompt to open through showStreamDialog.
+        assertTrue(press(KeyEvent.KEYCODE_ESCAPE, InputDevice.SOURCE_KEYBOARD));
+        assertNull(question());
+        assertFalse(game.usb.isQuestionOpen());
+        idle(1200);
+        assertTrue("DualSense prompt must open after wheel panel closes",
+                game.usbControllerPrompt.isShowing());
+        assertSame("DualSense prompt must own streamMenu via showStreamDialog",
+                game.usbControllerPrompt.dialog(), game.streamMenu);
+
+        // Control Center does not stack over it; a terminal failure dialog replaces it cleanly.
+        game.showStreamMenu();
+        assertFalse("Control Center must not stack over DualSense prompt",
+                game.menuActions.streamMenuOpen());
+        assertTrue(game.usbControllerPrompt.isShowing());
+
+        game.streamRecovery.showStartupFailure("Connection refused", false, false);
+        assertFalse("terminal failure dialog must replace DualSense prompt",
+                game.usbControllerPrompt.isShowing());
+        assertNotNull(game.streamMenu);
+        assertTrue(game.streamMenu.isShowing());
     }
 }

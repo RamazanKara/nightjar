@@ -81,9 +81,7 @@
     <string name="wired_xbox_rumble_note_on">Android can’t make this controller vibrate. Nightjar tries to while you play.</string>
     <string name="wired_xbox_rumble_note_off">Android can’t make this controller vibrate. Nightjar may be able to while you play.</string>
     <string name="wired_xbox_rumble_note_always">Android can’t make this controller vibrate. To let Nightjar do it, turn on “%1$s” in the settings and connect the controller again.</string>
-    <string name="bluetooth_rumble_question">Android can’t make this controller vibrate. Nightjar can do it over Bluetooth, but needs Android’s permission for nearby devices. You can change this later in %1$s.</string>
     <string name="bluetooth_rumble_yes">Allow vibration</string>
-    <string name="bluetooth_rumble_no">Not now</string>
     <string name="bluetooth_rumble_note">Android can’t make this controller vibrate. Nightjar can do it over Bluetooth once you allow access to nearby devices.</string>
     <string name="bluetooth_rumble_settings_note">Android didn’t show its permission question. Open Settings › Apps › %1$s › Permissions › Nearby devices and allow it, then come back here.</string>
     <string name="bluetooth_rumble_open_settings">Open app settings</string>

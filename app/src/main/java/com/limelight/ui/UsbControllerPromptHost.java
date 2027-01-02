@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -49,6 +50,10 @@ public final class UsbControllerPromptHost {
     private final boolean overStream;
     private final BooleanSupplier readyToShow;
     private final Consumer<Kind> onTurnedOn;
+    @Nullable
+    private final BiConsumer<AlertDialog, Runnable> streamPresenter;
+    @Nullable
+    private final Runnable onClosed;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
     private final Map<String, Long> seen = new HashMap<>();
@@ -89,10 +94,19 @@ public final class UsbControllerPromptHost {
 
     public UsbControllerPromptHost(Activity activity, boolean overStream,
                                    BooleanSupplier readyToShow, @Nullable Consumer<Kind> onTurnedOn) {
+        this(activity, overStream, readyToShow, onTurnedOn, null, null);
+    }
+
+    public UsbControllerPromptHost(Activity activity, boolean overStream,
+                                   BooleanSupplier readyToShow, @Nullable Consumer<Kind> onTurnedOn,
+                                   @Nullable BiConsumer<AlertDialog, Runnable> streamPresenter,
+                                   @Nullable Runnable onClosed) {
         this.activity = activity;
         this.overStream = overStream;
         this.readyToShow = readyToShow;
         this.onTurnedOn = onTurnedOn;
+        this.streamPresenter = streamPresenter;
+        this.onClosed = onClosed;
     }
 
     public void restore(@Nullable Bundle savedInstanceState) {
@@ -278,7 +292,7 @@ public final class UsbControllerPromptHost {
                 scheduleLook(AGAIN_MS);
             });
         }
-        dialog.setOnDismissListener(d -> {
+        Runnable onDismiss = () -> {
             String closedName = openDeviceName;
             dialog = null;
             openDeviceName = null;
@@ -286,12 +300,20 @@ public final class UsbControllerPromptHost {
             if (!quietDismiss && !userAnswered && closedName != null) {
                 dismissedForPlug.add(closedName);
             }
-        });
-        if (overStream && StreamGlass.overStream(activity)) {
-            ActionSheet.keepSystemBarsHidden(dialog, activity);
-            StreamGlass.show(dialog);
+            if (onClosed != null) {
+                handler.post(onClosed);
+            }
+        };
+        if (streamPresenter != null) {
+            streamPresenter.accept(dialog, onDismiss);
         } else {
-            dialog.show();
+            dialog.setOnDismissListener(d -> onDismiss.run());
+            if (overStream && StreamGlass.overStream(activity)) {
+                ActionSheet.keepSystemBarsHidden(dialog, activity);
+                StreamGlass.show(dialog);
+            } else {
+                dialog.show();
+            }
         }
     }
 

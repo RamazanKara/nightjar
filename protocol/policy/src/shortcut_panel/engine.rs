@@ -221,6 +221,10 @@ impl Engine {
         !self.output.pending.is_empty()
     }
 
+    pub fn holding(&self) -> bool {
+        self.active.iter().any(|a| a.contact.is_some())
+    }
+
     pub(super) fn playing_tap(&self) -> bool {
         self.active
             .iter()

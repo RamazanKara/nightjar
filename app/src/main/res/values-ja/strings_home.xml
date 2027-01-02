@@ -25,4 +25,6 @@
     <string name="first_run_wifi_settings">Wi-Fi 設定</string>
     <string name="first_run_vpn_settings">VPN 設定</string>
     <string name="home_setup_line">ゲームを選ぶとプレイできます。設定は Nightjar がこのデバイスと %1$s に合わせて選んであるので、何も変更する必要はありません。</string>
+    <string name="first_run_transfer_action">PC と設定を引き継ぐ</string>
+    <string name="first_run_transfer_title">別の端末で Nightjar を使っていますか？</string>
 </resources>

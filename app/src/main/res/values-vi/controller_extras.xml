@@ -80,12 +80,22 @@
     <string name="controller_players_help">Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi %1$d mới rung nhẹ.</string>
     <string name="controller_player_line">Người chơi %1$d: %2$s</string>
     <string name="controller_player_first">Đặt làm người chơi %1$d</string>
-    <string name="bluetooth_rumble_question">Android không thể làm tay cầm này rung. Nightjar có thể làm việc đó qua Bluetooth nhưng cần quyền của Android đối với thiết bị ở gần. Bạn có thể thay đổi sau trong %1$s.</string>
     <string name="bluetooth_rumble_yes">Cho phép rung</string>
-    <string name="bluetooth_rumble_no">Để sau</string>
     <string name="bluetooth_rumble_note">Android không thể làm tay cầm này rung. Nightjar có thể làm việc đó qua Bluetooth khi bạn cho phép truy cập thiết bị ở gần.</string>
     <string name="bluetooth_rumble_settings_note">Android không hiển thị hộp thoại xin quyền. Hãy mở Cài đặt › Ứng dụng › %1$s › Quyền › Thiết bị ở gần, cho phép rồi quay lại đây.</string>
     <string name="bluetooth_rumble_open_settings">Mở cài đặt ứng dụng</string>
     <string name="bluetooth_rumble_question_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm. Bạn có thể thay đổi sau trong %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm.</string>
+    <string name="bluetooth_controller_allow">Cho phép</string>
+    <string name="bluetooth_controller_not_now">Để sau</string>
+    <string name="bluetooth_controller_open_settings">Mở cài đặt</string>
+    <string name="bluetooth_controller_permission_body">Android gọi quyền này là “Thiết bị ở gần”.</string>
+    <string name="bluetooth_controller_permission_body_tv">TV của bạn gọi quyền này là “Thiết bị ở gần”.</string>
+    <string name="bluetooth_controller_permission_title">Cho phép Nightjar dùng hết tính năng tay cầm</string>
+    <string name="usb_prompt_dualsense_body">Dùng cò thích ứng, rung tinh tế và loa của tay cầm?</string>
+    <string name="usb_prompt_dualsense_title">Đã cắm DualSense</string>
+    <string name="usb_prompt_not_now">Để sau</string>
+    <string name="usb_prompt_switch_pro_body">Dùng điều khiển chuyển động, rung và các nút Home, Chụp?</string>
+    <string name="usb_prompt_switch_pro_title">Đã cắm Switch Pro</string>
+    <string name="usb_prompt_turn_on">Bật</string>
 </resources>

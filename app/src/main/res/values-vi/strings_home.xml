@@ -25,4 +25,6 @@
     <string name="first_run_wifi_settings">Cài đặt Wi-Fi</string>
     <string name="first_run_vpn_settings">Cài đặt VPN</string>
     <string name="home_setup_line">Chọn một trò chơi để chơi. Nightjar đã chọn sẵn cài đặt cho thiết bị này và %1$s, bạn không cần thay đổi gì.</string>
+    <string name="first_run_transfer_action">Chuyển PC và cài đặt của tôi</string>
+    <string name="first_run_transfer_title">Bạn đã dùng Nightjar trên thiết bị khác?</string>
 </resources>

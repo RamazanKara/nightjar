@@ -4,6 +4,7 @@
 pub mod audio_recv;
 pub mod microphone;
 pub mod parts;
+mod peer_settle;
 pub mod ping;
 pub mod roam;
 pub mod start;

@@ -12,9 +12,13 @@ import android.content.pm.PackageManager;
 import android.view.ViewGroup;
 import android.widget.Button;
 
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
 import com.limelight.R;
+import com.limelight.binding.input.InputRumbleThrottle;
+
+import java.util.function.BiConsumer;
 
 public final class BluetoothPermissionCard {
     private final Activity activity;
@@ -22,6 +26,7 @@ public final class BluetoothPermissionCard {
     private final Runnable onAllow;
     private final Runnable onOpenSettings;
     private final Runnable onNotNow;
+    private final Runnable onClosed;
     private boolean openSettingsState;
     private boolean quietDismiss;
     private boolean userAnswered;
@@ -38,20 +43,38 @@ public final class BluetoothPermissionCard {
     public BluetoothPermissionCard(Activity activity, boolean startInOpenSettings,
                                    Runnable onAllow, Runnable onOpenSettings,
                                    Runnable onNotNow, Runnable onClosed) {
+        this(activity, startInOpenSettings, false, false, onAllow, onOpenSettings, onNotNow, onClosed);
+    }
+
+    public BluetoothPermissionCard(Activity activity, boolean startInOpenSettings,
+                                   boolean directRumble, boolean startOnCancel,
+                                   Runnable onAllow, Runnable onOpenSettings,
+                                   Runnable onNotNow, Runnable onClosed) {
         this.activity = activity;
         this.openSettingsState = startInOpenSettings;
         this.onAllow = onAllow;
         this.onOpenSettings = onOpenSettings;
         this.onNotNow = onNotNow;
-        int bodyRes = isTelevision(activity)
-                ? R.string.bluetooth_controller_permission_body_tv
-                : R.string.bluetooth_controller_permission_body;
+        this.onClosed = onClosed;
+        CharSequence body;
+        if (directRumble && InputRumbleThrottle.isAndroid14Tv(activity)) {
+            body = activity.getString(R.string.bluetooth_rumble_question_android14_tv,
+                    activity.getString(R.string.controller_test_title));
+        } else {
+            body = activity.getString(isTelevision(activity)
+                    ? R.string.bluetooth_controller_permission_body_tv
+                    : R.string.bluetooth_controller_permission_body);
+        }
         int positiveRes = startInOpenSettings
                 ? R.string.bluetooth_controller_open_settings
                 : R.string.bluetooth_controller_allow;
-        dialog = new NavigationDialogBuilder(activity)
+        NavigationDialogBuilder builder = new NavigationDialogBuilder(activity);
+        if (startOnCancel) {
+            builder.startOnCancel();
+        }
+        dialog = builder
                 .setTitle(R.string.bluetooth_controller_permission_title)
-                .setMessage(bodyRes)
+                .setMessage(body)
                 .setPositiveButton(positiveRes, null)
                 .setNegativeButton(R.string.bluetooth_controller_not_now, null)
                 .create();
@@ -74,15 +97,26 @@ public final class BluetoothPermissionCard {
                 dialog.dismiss();
             });
         }
-        dialog.setOnDismissListener(d -> {
-            if (!quietDismiss && !userAnswered && onClosed != null) {
-                onClosed.run();
-            }
-        });
+    }
+
+    private void handleDismiss() {
+        if (!quietDismiss && !userAnswered && onClosed != null) {
+            onClosed.run();
+        }
     }
 
     public void show() {
+        show(null);
+    }
+
+    /** Shows the card directly, or through a stream presenter that owns {@link AlertDialog#setOnDismissListener}. */
+    public void show(@Nullable BiConsumer<AlertDialog, Runnable> presenter) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (presenter != null) {
+            presenter.accept(dialog, this::handleDismiss);
+            return;
+        }
+        dialog.setOnDismissListener(d -> handleDismiss());
         if (StreamGlass.overStream(activity)) {
             ActionSheet.keepSystemBarsHidden(dialog, activity);
             StreamGlass.show(dialog);

@@ -1,0 +1,2 @@
+## desktop
+- On iPad, holding a button in the shortcut pop-up now keeps the key down and the pop-up open while drawing with Apple Pencil (closing on the next stroke outside after release without losing its first point), each button can override whether the pop-up stays open after pressing, and double-tap or squeeze without hover opens the pop-up where the Pencil last touched for up to a minute. Thanks to **IDFWT** (@IDFWT, [nightjar#536](https://github.com/RamazanKara/nightjar/issues/536)).
