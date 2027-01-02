@@ -352,4 +352,26 @@ public class OverlayPlacementTest {
             detach.run();
         }
     }
+
+    @Test
+    public void placeCollectedPlacesWithoutRecollectingAndSkipsHiddenOverlay() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        FrameLayout parent = new FrameLayout(activity);
+        View overlay = new View(activity);
+        parent.addView(overlay, new FrameLayout.LayoutParams(WIDTH, HEIGHT, Gravity.TOP | Gravity.START));
+        activity.setContentView(parent);
+        parent.measure(View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        parent.layout(0, 0, 2400, 1080);
+
+        overlay.setVisibility(View.GONE);
+        assertNull(OverlayPlacement.placeCollected(overlay, parent, Collections.emptyList(), 8,
+                OverlayPlacement.Corner.TOP_LEFT));
+
+        overlay.setVisibility(View.VISIBLE);
+        List<Rect> obstacles = Collections.singletonList(new Rect(0, 0, 120, 120));
+        assertEquals(OverlayPlacement.Spot.TOP_END,
+                OverlayPlacement.placeCollected(overlay, parent, obstacles, 8, OverlayPlacement.Corner.TOP_LEFT));
+        assertEquals(Gravity.TOP | Gravity.END, ((FrameLayout.LayoutParams) overlay.getLayoutParams()).gravity);
+    }
 }

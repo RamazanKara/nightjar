@@ -531,6 +531,20 @@ public class VulkanRendererBridge {
         }
     }
 
+    /**
+     * Runs {@code reads}, which call this renderer, unless a call hangs in the graphics driver for longer than {@code waitMs}.
+     * Once the renderer has stopped they get what it counted last, without waiting.
+     */
+    void whileItAnswers(long waitMs, Runnable reads) {
+        boolean entered = gate.enter(waitMs);
+        if (!entered && !gate.closed()) return;
+        try {
+            reads.run();
+        } finally {
+            if (entered) gate.exit();
+        }
+    }
+
     /** Frames presented since the last call; the last ones once the renderer has stopped. */
     public int takePresentedFrames() {
         if (!gate.enter()) return lastPresentedFrames.getAndSet(0);

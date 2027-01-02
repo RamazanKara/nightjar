@@ -31,6 +31,9 @@ import com.limelight.ui.StreamMessages;
  * metadata updates for {@link MediaCodecDecoderRenderer}.
  */
 final class MediaCodecSession {
+    /** How long the end of a stream waits for the renderer's last numbers; with its stop (2.5 s) well under Android's 5 s. */
+    private static final long REPORT_WAIT_MS = 250;
+
     // How long stop() waits for the renderer thread before abandoning it (see stop()).
     private static final long RENDERER_JOIN_MS = 2000L;
 
@@ -978,11 +981,14 @@ final class MediaCodecSession {
         // waits for the GPU at most 2.5 s; destroy() on the shutdown worker waits for the rest (#73).
         VulkanRendererBridge vulkan = r.vulkanRenderer;
         if (vulkan != null) {
-            // The problem report's row is written after the stop, which the renderer no longer answers
-            String diagnostics = vulkan.getDiagnosticsText();
-            if (diagnostics != null) r.vulkanHelper.vulkanDiagnostics = diagnostics;
-            r.vulkanHelper.noteHdr10PlusSeen();
-            r.vulkanHelper.report.drain(r, vulkan);
+            // The problem report's row is written after the stop, which the renderer no longer answers. From the UI, so a
+            // call hanging in the graphics driver costs the row its last numbers and never the UI its answer.
+            vulkan.whileItAnswers(REPORT_WAIT_MS, () -> {
+                String diagnostics = vulkan.getDiagnosticsText();
+                if (diagnostics != null) r.vulkanHelper.vulkanDiagnostics = diagnostics;
+                r.vulkanHelper.noteHdr10PlusSeen();
+                r.vulkanHelper.report.drain(r, vulkan);
+            });
             vulkan.stop();  // addRecentStreamRow takes what it still counted
         }
         // Volatile read, never the recovery monitor: a publish racing this stop is either seen

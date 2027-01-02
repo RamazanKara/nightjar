@@ -26,10 +26,19 @@ final class RendererGate {
      * false, without the lock, once stop() or free() has begun. Release it with {@link #exit()}.
      */
     boolean enter() {
+        return enter(Long.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #enter()}, but gives up after {@code waitMs}: a call that hangs in the graphics driver keeps the lock, and the
+     * UI must not wait for it. Calls made between this and {@link #exit()} on the same thread don't wait either.
+     */
+    boolean enter(long waitMs) {
+        long startNs = System.nanoTime();
         // An interrupted caller still gets its call, as with synchronized; its flag is kept for it.
         boolean interrupted = false;
         boolean locked = lock.tryLock();
-        while (!locked && !stopping.get()) {
+        while (!locked && !stopping.get() && TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs) < waitMs) {
             try {
                 locked = lock.tryLock(POLL_MS, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
@@ -47,6 +56,11 @@ final class RendererGate {
 
     void exit() {
         lock.unlock();
+    }
+
+    /** Whether teardown has begun: from then on no call gets in, and none waits. */
+    boolean closed() {
+        return stopping.get();
     }
 
     /**

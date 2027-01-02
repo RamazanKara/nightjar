@@ -19,6 +19,38 @@ import static org.junit.Assert.*;
 public class Surround714Test {
     private static final int S_V2 = 32;
 
+    @org.junit.After public void forget() {
+        Surround714.forgetForTest(null);
+    }
+
+    /** A start from a shortcut reads the settings first thing: it gets the real answer, not a no because nobody asked yet. */
+    @Test(timeout = 10_000) public void theFirstReadGetsTheSoundServicesAnswer() {
+        Surround714.forgetForTest(context -> true);
+        assertTrue(Surround714.playable(org.robolectric.RuntimeEnvironment.getApplication()));
+        Surround714.forgetForTest(context -> false);
+        assertFalse(Surround714.playable(org.robolectric.RuntimeEnvironment.getApplication()));
+    }
+
+    /** Google Play, 7.9.0: the app didn't respond while the sound service hung. */
+    @Test(timeout = 10_000) public void aSoundServiceThatHangsHoldsACallerOnlySoLongAndItsAnswerCountsLater() throws Exception {
+        java.util.concurrent.CountDownLatch service = new java.util.concurrent.CountDownLatch(1);
+        Surround714.forgetForTest(context -> {
+            try {
+                service.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return true;
+        });
+        android.content.Context context = org.robolectric.RuntimeEnvironment.getApplication();
+        long start = System.nanoTime();
+        assertFalse(Surround714.playable(context));
+        long waited = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue("" + waited, waited < 4 * Surround714.WAIT_MS);
+        service.countDown();
+        while (!Surround714.playable(context)) Thread.sleep(5);
+    }
+
     @Test public void offeredOnlyWhereAnOutputReportsTwelveChannels() {
         int[][] phone = {{1, 2}, {2}};
         int[][] interfaceWith12 = {{2}, {2, 6, 8, 12}};
