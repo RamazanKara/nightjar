@@ -25,6 +25,7 @@ public final class FakeBtHidTransport implements BluetoothHidRumbleCompanion.Hid
     private boolean held;
     private boolean sending;
     public volatile boolean refuseSends;
+    public volatile boolean failOnOpen;
 
     public FakeBtHidTransport(boolean initiallyConnected, BluetoothDevice... initialDevices) {
         this.connected = initiallyConnected;
@@ -38,6 +39,14 @@ public final class FakeBtHidTransport implements BluetoothHidRumbleCompanion.Hid
         return new BluetoothHidRumbleCompanion(context, handler, transport, false, 20L);
     }
 
+    public static BluetoothHidRumbleCompanion createCompanion(
+            Context context,
+            ControllerHandler handler,
+            FakeBtHidTransport transport,
+            long connectTimeoutMs) {
+        return new BluetoothHidRumbleCompanion(context, handler, transport, false, 20L, connectTimeoutMs);
+    }
+
     public static android.os.Looper workerLooper(BluetoothHidRumbleCompanion companion) {
         return companion == null ? null : companion.workerLooperForTest();
     }
@@ -45,12 +54,15 @@ public final class FakeBtHidTransport implements BluetoothHidRumbleCompanion.Hid
     @Override
     public void open(Listener listener) {
         boolean notify;
+        boolean fail;
         synchronized (this) {
             this.listener = listener;
-            notify = connected && !closed;
+            fail = failOnOpen;
+            notify = !fail && connected && !closed;
         }
-        if (notify && listener != null) {
-            listener.onConnected();
+        if (listener != null) {
+            if (fail) listener.onDisconnected();
+            else if (notify) listener.onConnected();
         }
     }
 

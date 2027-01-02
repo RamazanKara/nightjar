@@ -270,4 +270,28 @@ public class GameBluetoothRumbleQuestionTest {
         assertNeverAgain();
         assertTrue(ReflectionHelpers.getField(game.controllerHandler, "throttleInputRumble"));
     }
+
+    @Test
+    public void realStreamStartOnAndroid14TvWithPermissionStartsBtHidCompanion() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        screen.destroy();
+        ControllerMotors.reset();
+        ControllerMotors.offered = 2;
+        shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        screen = Robolectric.buildActivity(Game.class, new Intent(app, Game.class)
+                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
+                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7)).create();
+        game = screen.get();
+        if (game.streamMenu != null) {
+            game.streamMenu.dismiss();
+            game.streamMenu = null;
+        }
+        assertNotNull("real stream start must create btHidRumbleCompanion", game.btHidRumbleCompanion);
+        assertNotNull("real stream start must start btHidRumbleCompanion worker",
+                com.limelight.binding.input.haptics.FakeBtHidTransport.workerLooper(game.btHidRumbleCompanion));
+        assertFalse(game.controllerHandler.rumbleNeedsBluetoothPermission());
+    }
 }

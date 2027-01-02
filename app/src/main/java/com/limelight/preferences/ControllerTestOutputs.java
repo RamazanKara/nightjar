@@ -490,9 +490,14 @@ final class ControllerTestOutputs {
             return;
         }
         InputDevice current = deviceSupplier.get();
-        if (current != null && usbSupplier.get() == null
-                && bluetoothRumble.androidVibrates() && vibratorManager == null && vibrator == null) {
-            attachAndroidVibrators(current);
+        if (current != null && usbSupplier.get() == null) {
+            if (bluetoothRumble.ready() && (vibratorManager != null || vibrator != null)) {
+                // Direct BT took over after a temporary fallback: drop Android refs without cancel().
+                vibratorManager = null;
+                vibrator = null;
+            } else if (bluetoothRumble.androidVibrates() && vibratorManager == null && vibrator == null) {
+                attachAndroidVibrators(current);
+            }
         }
         buildActions();
     }

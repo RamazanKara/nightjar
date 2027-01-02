@@ -23,10 +23,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 public final class BluetoothRumbleTest {
     private final Context context;
     private final Runnable changed;
+    private final Supplier<BluetoothHidRumbleCompanion.HidHostTransport> transportFactory;
+    private final long lookupRetryMs;
+    private final long connectTimeoutMs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable timeout = this::stop;
 
@@ -43,12 +47,28 @@ public final class BluetoothRumbleTest {
     private int consecutiveFailures;
     private boolean hasVibrated;
     private volatile boolean directFailed;
+    private volatile boolean hardFailed;
     private volatile boolean closed;
 
     /** {@code changed} runs on the main thread when {@link #ready()} changes. */
     public BluetoothRumbleTest(Context context, Runnable changed) {
+        this(context, changed, () -> new BluetoothHidRumbleCompanion.AndroidHidHostTransport(context),
+                BluetoothHidRumbleCompanion.DEVICE_LOOKUP_RETRY_MS,
+                BluetoothHidRumbleCompanion.SERVICE_CONNECT_TIMEOUT_MS);
+    }
+
+    /** Test constructor allowing a deterministic fake {@link BluetoothHidRumbleCompanion.HidHostTransport}. */
+    BluetoothRumbleTest(
+            Context context,
+            Runnable changed,
+            Supplier<BluetoothHidRumbleCompanion.HidHostTransport> transportFactory,
+            long lookupRetryMs,
+            long connectTimeoutMs) {
         this.context = context;
         this.changed = changed;
+        this.transportFactory = transportFactory;
+        this.lookupRetryMs = lookupRetryMs;
+        this.connectTimeoutMs = connectTimeoutMs;
     }
 
     /** Turns to {@code device}, or away from any for null. The same device with the same route stays open. */
@@ -63,6 +83,7 @@ public final class BluetoothRumbleTest {
         }
         closed = false;
         directFailed = false;
+        hardFailed = false;
         consecutiveFailures = 0;
         selectedDevice = device;
         deviceId = device.getId();
@@ -93,22 +114,32 @@ public final class BluetoothRumbleTest {
         workerHandler = new Handler(workerThread.getLooper());
         lookupRetriesRemaining = BluetoothHidRumbleCompanion.MAX_DEVICE_LOOKUP_RETRIES;
 
-        BluetoothHidRumbleCompanion.HidHostTransport t =
-                new BluetoothHidRumbleCompanion.AndroidHidHostTransport(context);
+        BluetoothHidRumbleCompanion.HidHostTransport t = transportFactory.get();
         transport = t;
+        workerHandler.postDelayed(serviceConnectTimeoutRunnable, connectTimeoutMs);
         t.open(new BluetoothHidRumbleCompanion.HidHostTransport.Listener() {
             @Override
             public void onConnected() {
-                scheduleMatch();
+                Handler h = workerHandler;
+                if (h != null) {
+                    h.removeCallbacks(serviceConnectTimeoutRunnable);
+                }
+                if (!hardFailed) {
+                    scheduleMatch();
+                }
             }
 
             @Override
             public void onDisconnected() {
+                Handler h = workerHandler;
+                if (h != null) {
+                    h.removeCallbacks(serviceConnectTimeoutRunnable);
+                }
                 boolean wasReady = matchedBtDevice != null;
-                boolean wasDirect = way == PadRumbleRoute.Way.BLUETOOTH && !directFailed;
+                boolean wasDirect = way == PadRumbleRoute.Way.BLUETOOTH && !hardFailed;
                 matchedBtDevice = null;
                 if ((wasReady || wasDirect) && !closed) {
-                    handleDirectFailure(device);
+                    handleDirectFailure(device, !wasReady);
                 }
             }
         });
@@ -135,11 +166,20 @@ public final class BluetoothRumbleTest {
     }
 
     private final Runnable matchRunnable = this::matchOnWorker;
+    private final Runnable serviceConnectTimeoutRunnable = this::handleServiceConnectTimeoutOnWorker;
+
+    private void handleServiceConnectTimeoutOnWorker() {
+        BluetoothHidRumbleCompanion.HidHostTransport t = transport;
+        if (closed || hardFailed || matchedBtDevice != null || (t != null && t.isConnected())) {
+            return;
+        }
+        handleDirectFailure(selectedDevice, true);
+    }
 
     private void matchOnWorker() {
         BluetoothHidRumbleCompanion.HidHostTransport t = transport;
         InputDevice dev = selectedDevice;
-        if (closed || t == null || !t.isConnected() || dev == null || protocol == null) {
+        if (closed || hardFailed || t == null || !t.isConnected() || dev == null || protocol == null) {
             return;
         }
         String details = "";
@@ -161,6 +201,11 @@ public final class BluetoothRumbleTest {
                 BluetoothHidRumbleCompanion.matchCandidates(Collections.singletonList(candidate), connected);
         BluetoothDevice bt = matched.get(candidate);
         if (bt != null) {
+            Handler h = workerHandler;
+            if (h != null) {
+                h.removeCallbacks(serviceConnectTimeoutRunnable);
+            }
+            directFailed = false;
             matchedBtDevice = bt;
             ControllerHandler.recordRumbleRoute(dev, "bt-hid");
             main.post(changed);
@@ -169,18 +214,24 @@ public final class BluetoothRumbleTest {
         Handler h = workerHandler;
         if (!closed && h != null && lookupRetriesRemaining > 0) {
             lookupRetriesRemaining--;
-            h.postDelayed(matchRunnable, BluetoothHidRumbleCompanion.DEVICE_LOOKUP_RETRY_MS);
+            h.postDelayed(matchRunnable, lookupRetryMs);
+        } else {
+            handleDirectFailure(dev, true);
         }
     }
 
-    private void handleDirectFailure(InputDevice device) {
-        if (closed || device == null || directFailed) {
+    private void handleDirectFailure(InputDevice device, boolean allowTakeover) {
+        if (closed || device == null || (allowTakeover ? directFailed : hardFailed)) {
             return;
         }
         boolean canFallBack = PadRumbleRoute.androidVibrates(device);
         if (canFallBack) {
             directFailed = true;
-            ControllerHandler.recordRumbleRoute(device, "bt-hid-lost-" + androidRouteName(device));
+            if (!allowTakeover) {
+                hardFailed = true;
+            }
+            ControllerHandler.recordRumbleRoute(device,
+                    (allowTakeover ? "bt-hid-off," : "bt-hid-lost,") + androidRouteName(device));
         } else {
             ControllerHandler.recordRumbleRoute(device, "bt-hid-lost");
         }
@@ -188,6 +239,11 @@ public final class BluetoothRumbleTest {
     }
 
     /** Whether Android's own vibrators should be used for the selected controller. */
+    Looper workerLooperForTest() {
+        HandlerThread t = workerThread;
+        return t != null ? t.getLooper() : null;
+    }
+
     public boolean androidVibrates() {
         return way == PadRumbleRoute.Way.ANDROID
                 || ((directFailed || way == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION)
@@ -240,7 +296,7 @@ public final class BluetoothRumbleTest {
                 consecutiveFailures = 0;
             } else if (++consecutiveFailures >= BluetoothHidRumbleCompanion.MAX_SEND_FAILURES) {
                 matchedBtDevice = null;
-                handleDirectFailure(selectedDevice);
+                handleDirectFailure(selectedDevice, false);
             }
         });
         if (durationMs > 0L) {
@@ -286,6 +342,7 @@ public final class BluetoothRumbleTest {
 
         if (h != null) {
             h.removeCallbacks(matchRunnable);
+            h.removeCallbacks(serviceConnectTimeoutRunnable);
         }
         if (hasVibrated && bt != null && proto != null && h != null && t != null) {
             hasVibrated = false;

@@ -615,23 +615,45 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     /**
-     * Falls back to the paced Android vibrator path when direct Bluetooth HID rumble fails
-     * (service disconnect or repeated send failures) on a controller that had Android vibrators.
+     * Falls back to the paced Android vibrator path when direct Bluetooth HID rumble fails or
+     * never gets going on a controller that had Android vibrators. When {@code allowTakeover} is
+     * true (service unavailable / lookup exhausted), a later BT HID match may take over again.
      */
-    public void fallbackToAndroidRumble(int deviceId) {
+    public void fallbackToAndroidRumble(int deviceId, boolean allowTakeover) {
         if (stopped) {
             return;
         }
         InputDeviceContext ctx = inputDeviceContexts.getInt(deviceId);
-        if (ctx == null || ctx.destroyed || ctx.inputDevice == null || !ctx.btDirectPreferred) {
+        if (ctx == null || ctx.destroyed || ctx.inputDevice == null || !ctx.btDirectPreferred
+                || ctx.vibratorManager != null || ctx.vibrator != null) {
             return;
         }
         String route = classifier.attachAndroidVibrators(ctx, ctx.inputDevice);
         if (!"none".equals(route)) {
-            ctx.btDirectPreferred = false;
-            ctx.btDirectFailed = true;
-            ControllerDeviceClassifier.reportRumbleRoute(ctx, ctx.inputDevice, "bt-hid-lost-" + route);
+            if (!allowTakeover) {
+                ctx.btDirectPreferred = false;
+                ctx.btDirectFailed = true;
+            }
+            ControllerDeviceClassifier.reportRumbleRoute(
+                    ctx, ctx.inputDevice, (allowTakeover ? "bt-hid-off," : "bt-hid-lost,") + route);
             resendControllerArrivals();
+        }
+    }
+
+    /** Direct BT HID attached (possibly taking over after a temporary Android fallback): drop Android refs without cancel(). */
+    public void directBluetoothAttached(int deviceId) {
+        if (stopped) {
+            return;
+        }
+        InputDeviceContext ctx = inputDeviceContexts.getInt(deviceId);
+        if (ctx == null || ctx.destroyed) {
+            return;
+        }
+        if (ctx.vibratorManager != null || ctx.vibrator != null) {
+            ctx.vibratorManager = null;
+            ctx.vibrator = null;
+            ctx.quadVibrators = false;
+            ctx.vibratorThrottle.clearPending();
         }
     }
 
@@ -724,9 +746,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 continue;
             }
             if (ctx.btDirectFailed
-                    || ctx.vibratorManager != null || ctx.vibrator != null
                     || sceManager.isRecognizedDevice(ctx.inputDevice)
-                    || (!ctx.btDirectPreferred && PadRumbleRoute.androidVibrates(ctx.inputDevice))) {
+                    || (!ctx.btDirectPreferred
+                        && (ctx.vibratorManager != null || ctx.vibrator != null
+                            || PadRumbleRoute.androidVibrates(ctx.inputDevice)))) {
                 continue;
             }
             if (!PadRumbleRoute.isBluetoothFallbackCandidate(activityContext, ctx.inputDevice)) {
