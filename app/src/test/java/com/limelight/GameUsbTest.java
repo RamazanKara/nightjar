@@ -211,8 +211,12 @@ public class GameUsbTest {
         assertTrue(took + " ms", took >= 1800 && took < 4000);
         assertNull("the game starts without it", game.usbForwarding);
         assertTrue("a stopped launch waits no longer", launch(() -> true, () -> { }) < 1000);
-        KnownCapabilities.clear();
         over.countDown();
+        // A stopped launch leaves its question behind: on a busy machine the answer comes later than this line.
+        for (Thread question : Thread.getAllStackTraces().keySet()) {
+            if (question.getName().equals("USB before the launch")) question.join(20_000);
+        }
+        KnownCapabilities.clear();
 
         pc = null;
         assertTrue("a PC without the native API", launch(() -> false, () -> { }) < 1000);
