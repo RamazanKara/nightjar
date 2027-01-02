@@ -46,8 +46,6 @@ pub struct ProbeExtensions {
     pub composition_layer_cylinder: bool,
     pub fb_passthrough: bool,
     pub fb_display_refresh_rate: bool,
-    pub ext_hand_tracking: bool,
-    pub fb_hand_tracking_aim: bool,
 }
 
 /// Zero-PII result of a two-minute headset probe run.
@@ -73,13 +71,12 @@ impl ProbeReport {
             "FALLBACK"
         };
         format!(
-            "Nightjar Headset Probe: {status}\nVideo path: {}\nQuad frames: {} | Cylinder frames: {}\nPassthrough: {} | Refresh rate: {} | Hands: {}",
+            "Nightjar Headset Probe: {status}\nVideo path: {}\nQuad frames: {} | Cylinder frames: {}\nPassthrough: {} | Refresh rate: {}",
             self.video_path.short_label(),
             self.quad_frames_submitted,
             self.cylinder_frames_submitted,
             yes_no(self.extensions.fb_passthrough),
             yes_no(self.extensions.fb_display_refresh_rate),
-            yes_no(self.extensions.ext_hand_tracking || self.extensions.fb_hand_tracking_aim),
         )
     }
 
@@ -130,16 +127,6 @@ impl ProbeReport {
             "adv fb_refresh_rate: {}",
             self.extensions.fb_display_refresh_rate
         );
-        let _ = writeln!(
-            out,
-            "adv hand_tracking: {}",
-            self.extensions.ext_hand_tracking
-        );
-        let _ = writeln!(
-            out,
-            "adv hand_aim: {}",
-            self.extensions.fb_hand_tracking_aim
-        );
         let _ = writeln!(out, "quad_frames: {}", self.quad_frames_submitted);
         let _ = writeln!(out, "cylinder_frames: {}", self.cylinder_frames_submitted);
         let _ = writeln!(
@@ -173,13 +160,31 @@ pub fn run_probe<R: OpenXrRuntime>(
 /// can clear/draw into the acquired texture), and submitting both flat quad and curved cylinder
 /// layers. Always releases all OpenXR handles before returning.
 pub fn run_probe_with_wait<R: OpenXrRuntime, F: FnMut(u32)>(
-    runtime: R,
+    mut runtime: R,
     config: SessionConfig,
     android_api_level: u32,
     frames_per_shape: u32,
     max_ready_wait: Duration,
     mut on_gles_texture: F,
 ) -> ProbeReport {
+    // Android Khronos OpenXR loader requires xrInitializeLoaderKHR BEFORE enumerating extensions!
+    if let Some(android) = config.android
+        && let Err(err) =
+            runtime.initialize_loader_android(android.application_vm, android.loader_context)
+    {
+        return ProbeReport {
+            android_api_level,
+            runtime_name: "loader_init_failed".into(),
+            extensions: ProbeExtensions::default(),
+            video_path: VideoPathRecommendation::FlatWindowFallback,
+            ready_reached: false,
+            gles_image_released: false,
+            quad_frames_submitted: 0,
+            cylinder_frames_submitted: 0,
+            failure_reason: Some(err.to_string()),
+        };
+    }
+
     let available = match runtime.enumerate_instance_extensions() {
         Ok(list) => list,
         Err(err) => {
@@ -205,8 +210,6 @@ pub fn run_probe_with_wait<R: OpenXrRuntime, F: FnMut(u32)>(
         composition_layer_cylinder: has(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXT),
         fb_passthrough: has(XR_FB_PASSTHROUGH_EXT),
         fb_display_refresh_rate: has(XR_FB_DISPLAY_REFRESH_RATE_EXT),
-        ext_hand_tracking: has(XR_EXT_HAND_TRACKING_EXT),
-        fb_hand_tracking_aim: has(XR_FB_HAND_TRACKING_AIM_EXT),
     };
 
     let mut session = match OpenXrScreenSession::open(runtime, config) {

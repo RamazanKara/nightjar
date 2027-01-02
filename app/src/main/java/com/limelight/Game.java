@@ -352,6 +352,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     com.limelight.ui.GameTouchControls gameTouchControls;
     boolean outputSwitchPending;
     Surface videoSurface;
+    int xrVideoWidth;
+    int xrVideoHeight;
 
     boolean isHidingOverlays;
     TextView notificationOverlayView;
@@ -1140,12 +1142,70 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         controllerHandler.handleSteamSettings(controllerNumber, command, triples);
     }
 
+    /** Returns true when a subclass (such as an OpenXR headset activity) supplies its own video surface. */
+    protected boolean usesExternalXrSurface() { return false; }
+
+    /** Attaches an external OpenXR video surface and starts/updates the stream decoder on it. */
+    protected final void attachXrVideoSurface(Surface surface, int width, int height) {
+        if (surface == null || isFinishing() || isDestroyed()) return;
+        xrVideoWidth = Math.max(1, width);
+        xrVideoHeight = Math.max(1, height);
+        streamConnection.configureVideoSurface(surface);
+        if (decoderRenderer != null) decoderRenderer.updateRenderSize(xrVideoWidth, xrVideoHeight);
+        streamConnection.startConnectionOnSurface();
+    }
+
+    /** Detaches the decoder from the XR surface onto a draining sink during headset sleep. */
+    protected final boolean hideXrStreamOutput() {
+        return decoderRenderer != null && decoderRenderer.hideOutput();
+    }
+
+    /** Rebinds the decoder onto the XR surface on headset wake and requests a fresh keyframe. */
+    protected final boolean showXrStreamOutput(Surface surface) {
+        if (decoderRenderer == null || surface == null) return false;
+        boolean rebound = decoderRenderer.showOutput(surface);
+        if (rebound) {
+            decoderRenderer.requestIdrFrame();
+        }
+        return rebound;
+    }
+
+    /** Reconnects the active stream when live surface rebind is unsupported by the codec. */
+    protected final void reconnectXrStream() {
+        if (!isFinishing() && !isDestroyed()) {
+            streamRecovery.reconnectStream();
+        }
+    }
+
+    /** Returns true when Nightjar's own controller pipeline sees an external Bluetooth or USB gamepad. */
+    protected boolean hasExternalHardwareGamepad() {
+        return controllerHandler != null
+                && (controllerHandler.hasExternalControllers() || controllerHandler.hasUsbControllers());
+    }
+
+    protected final boolean hasUsbHardwareGamepad() {
+        return controllerHandler != null && controllerHandler.hasUsbControllers();
+    }
+
+    protected NvConnection getActiveConnection() { return conn; }
+    protected final MediaCodecDecoderRenderer getDecoderRenderer() { return decoderRenderer; }
+    protected final int getRequestedStreamWidth() { return prefConfig != null && prefConfig.width > 0 ? prefConfig.width : 1920; }
+    protected final int getRequestedStreamHeight() { return prefConfig != null && prefConfig.height > 0 ? prefConfig.height : 1080; }
+    protected final float getRequestedStreamFps() { return prefConfig != null && prefConfig.fps > 0 ? (float) prefConfig.fps : 60.0f; }
+
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (usesExternalXrSurface()) return;
         if (decoderRenderer != null) decoderRenderer.updateRenderSize(width, height);
         streamConnection.startConnectionOnSurface();
     }
-    @Override public void surfaceCreated(SurfaceHolder holder) { streamConnection.configureVideoSurface(holder.getSurface()); }
-    @Override public void surfaceDestroyed(SurfaceHolder holder) { streamConnection.destroyVideoSurface(); }
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        if (usesExternalXrSurface()) return;
+        streamConnection.configureVideoSurface(holder.getSurface());
+    }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        if (usesExternalXrSurface()) return;
+        streamConnection.destroyVideoSurface();
+    }
 
     static int hdrStatusText(HdrPolicy.Status status) { return hdrStatusText(status, false, false); }
     static int hdrStatusText(HdrPolicy.Status status, boolean pyroWaveHostUpdate, boolean pyroWaveHlgRefused) {

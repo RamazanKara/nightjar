@@ -19,15 +19,20 @@ pub type XrSystemId = u64;
 pub type XrSession = u64;
 pub type XrSpace = u64;
 pub type XrSwapchain = u64;
+pub type XrActionSet = u64;
+pub type XrAction = u64;
+pub type XrPath = u64;
 
 pub type XrInstanceCreateFlags = XrFlags64;
 pub type XrSessionCreateFlags = XrFlags64;
 pub type XrSwapchainCreateFlags = XrFlags64;
 pub type XrSwapchainUsageFlags = XrFlags64;
 pub type XrCompositionLayerFlags = XrFlags64;
+pub type XrSpaceLocationFlags = XrFlags64;
 
 pub const XR_NULL_HANDLE: u64 = 0;
 pub const XR_NULL_SYSTEM_ID: u64 = 0;
+pub const XR_NULL_PATH: u64 = 0;
 pub const XR_FALSE: XrBool32 = 0;
 pub const XR_TRUE: XrBool32 = 1;
 
@@ -35,6 +40,10 @@ pub const XR_MAX_APPLICATION_NAME_SIZE: usize = 128;
 pub const XR_MAX_ENGINE_NAME_SIZE: usize = 128;
 pub const XR_MAX_EXTENSION_NAME_SIZE: usize = 128;
 pub const XR_MAX_RUNTIME_NAME_SIZE: usize = 128;
+pub const XR_MAX_ACTION_SET_NAME_SIZE: usize = 64;
+pub const XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE: usize = 128;
+pub const XR_MAX_ACTION_NAME_SIZE: usize = 64;
+pub const XR_MAX_LOCALIZED_ACTION_NAME_SIZE: usize = 128;
 pub const XR_INFINITE_DURATION: XrDuration = i64::MAX;
 pub const XR_MIN_COMPOSITION_LAYERS_SUPPORTED: u32 = 16;
 /// Preferred OpenGL ES swapchain format (`GL_SRGB8_ALPHA8`, matching `moonlight-android-xr` `xr_session.c:568`).
@@ -86,16 +95,27 @@ pub const XR_TYPE_FRAME_END_INFO: XrStructureType = 12;
 pub const XR_TYPE_EVENT_DATA_BUFFER: XrStructureType = 16;
 pub const XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING: XrStructureType = 17;
 pub const XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: XrStructureType = 18;
+pub const XR_TYPE_ACTION_STATE_BOOLEAN: XrStructureType = 23;
+pub const XR_TYPE_ACTION_STATE_FLOAT: XrStructureType = 24;
+pub const XR_TYPE_ACTION_STATE_VECTOR2F: XrStructureType = 25;
+pub const XR_TYPE_ACTION_SET_CREATE_INFO: XrStructureType = 28;
+pub const XR_TYPE_ACTION_CREATE_INFO: XrStructureType = 29;
 pub const XR_TYPE_INSTANCE_PROPERTIES: XrStructureType = 32;
 pub const XR_TYPE_FRAME_WAIT_INFO: XrStructureType = 33;
 pub const XR_TYPE_COMPOSITION_LAYER_QUAD: XrStructureType = 36;
 pub const XR_TYPE_REFERENCE_SPACE_CREATE_INFO: XrStructureType = 37;
+pub const XR_TYPE_ACTION_SPACE_CREATE_INFO: XrStructureType = 38;
 pub const XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING: XrStructureType = 40;
+pub const XR_TYPE_SPACE_LOCATION: XrStructureType = 42;
 pub const XR_TYPE_FRAME_STATE: XrStructureType = 44;
 pub const XR_TYPE_FRAME_BEGIN_INFO: XrStructureType = 46;
+pub const XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING: XrStructureType = 51;
 pub const XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO: XrStructureType = 55;
 pub const XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO: XrStructureType = 56;
 pub const XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO: XrStructureType = 57;
+pub const XR_TYPE_ACTION_STATE_GET_INFO: XrStructureType = 58;
+pub const XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO: XrStructureType = 60;
+pub const XR_TYPE_ACTIONS_SYNC_INFO: XrStructureType = 61;
 pub const XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR: XrStructureType = 1_000_008_000;
 pub const XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: XrStructureType = 1_000_017_000;
 pub const XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR: XrStructureType = 1_000_024_001;
@@ -104,6 +124,15 @@ pub const XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR: XrStructureType = 1_000_0
 pub const XR_TYPE_GRAPHICS_BINDING_EGL_MNDX: XrStructureType = 1_000_048_004;
 pub const XR_TYPE_ANDROID_SURFACE_SWAPCHAIN_CREATE_INFO_FB: XrStructureType = 1_000_070_000;
 pub const XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR: XrStructureType = 1_000_089_000;
+pub const XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB: XrStructureType = 1_000_101_000;
+
+pub const XR_ACTION_TYPE_BOOLEAN_INPUT: i32 = 1;
+pub const XR_ACTION_TYPE_FLOAT_INPUT: i32 = 2;
+pub const XR_ACTION_TYPE_VECTOR2F_INPUT: i32 = 3;
+pub const XR_ACTION_TYPE_POSE_INPUT: i32 = 4;
+
+pub const XR_SPACE_LOCATION_ORIENTATION_VALID_BIT: XrSpaceLocationFlags = 0x0000_0001;
+pub const XR_SPACE_LOCATION_POSITION_VALID_BIT: XrSpaceLocationFlags = 0x0000_0002;
 pub const XR_TYPE_PASSTHROUGH_CREATE_INFO_FB: XrStructureType = 1_000_118_001;
 pub const XR_TYPE_PASSTHROUGH_LAYER_CREATE_INFO_FB: XrStructureType = 1_000_118_002;
 pub const XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB: XrStructureType = 1_000_118_003;
@@ -595,6 +624,201 @@ pub struct XrEventDataReferenceSpaceChangePending {
     pub pose_valid: XrBool32,
     pub pose_in_previous_space: XrPosef,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrEventDataDisplayRefreshRateChangedFB {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub from_display_refresh_rate: f32,
+    pub to_display_refresh_rate: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionSetCreateInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub action_set_name: [c_char; XR_MAX_ACTION_SET_NAME_SIZE],
+    pub localized_action_set_name: [c_char; XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE],
+    pub priority: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionCreateInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub action_name: [c_char; XR_MAX_ACTION_NAME_SIZE],
+    pub action_type: i32,
+    pub count_subaction_paths: u32,
+    pub subaction_paths: *const XrPath,
+    pub localized_action_name: [c_char; XR_MAX_LOCALIZED_ACTION_NAME_SIZE],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionSuggestedBinding {
+    pub action: XrAction,
+    pub binding: XrPath,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrInteractionProfileSuggestedBinding {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub interaction_profile: XrPath,
+    pub count_suggested_bindings: u32,
+    pub suggested_bindings: *const XrActionSuggestedBinding,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSessionActionSetsAttachInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub count_action_sets: u32,
+    pub action_sets: *const XrActionSet,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionSpaceCreateInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub action: XrAction,
+    pub subaction_path: XrPath,
+    pub pose_in_action_space: XrPosef,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActiveActionSet {
+    pub action_set: XrActionSet,
+    pub subaction_path: XrPath,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionsSyncInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub count_active_action_sets: u32,
+    pub active_action_sets: *const XrActiveActionSet,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionStateGetInfo {
+    pub ty: XrStructureType,
+    pub next: *const c_void,
+    pub action: XrAction,
+    pub subaction_path: XrPath,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct XrVector2f {
+    pub x: f32,
+    pub y: f32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionStateBoolean {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub current_state: XrBool32,
+    pub changed_since_last_sync: XrBool32,
+    pub last_change_time: XrTime,
+    pub is_active: XrBool32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionStateFloat {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub current_state: f32,
+    pub changed_since_last_sync: XrBool32,
+    pub last_change_time: XrTime,
+    pub is_active: XrBool32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrActionStateVector2f {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub current_state: XrVector2f,
+    pub changed_since_last_sync: XrBool32,
+    pub last_change_time: XrTime,
+    pub is_active: XrBool32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct XrSpaceLocation {
+    pub ty: XrStructureType,
+    pub next: *mut c_void,
+    pub location_flags: XrSpaceLocationFlags,
+    pub pose: XrPosef,
+}
+
+pub type PfnXrStringToPath = unsafe extern "C" fn(
+    instance: XrInstance,
+    path_string: *const c_char,
+    path: *mut XrPath,
+) -> XrResult;
+pub type PfnXrCreateActionSet = unsafe extern "C" fn(
+    instance: XrInstance,
+    create_info: *const XrActionSetCreateInfo,
+    action_set: *mut XrActionSet,
+) -> XrResult;
+pub type PfnXrDestroyActionSet = unsafe extern "C" fn(action_set: XrActionSet) -> XrResult;
+pub type PfnXrCreateAction = unsafe extern "C" fn(
+    action_set: XrActionSet,
+    create_info: *const XrActionCreateInfo,
+    action: *mut XrAction,
+) -> XrResult;
+pub type PfnXrDestroyAction = unsafe extern "C" fn(action: XrAction) -> XrResult;
+pub type PfnXrSuggestInteractionProfileBindings = unsafe extern "C" fn(
+    instance: XrInstance,
+    suggested_bindings: *const XrInteractionProfileSuggestedBinding,
+) -> XrResult;
+pub type PfnXrAttachSessionActionSets = unsafe extern "C" fn(
+    session: XrSession,
+    attach_info: *const XrSessionActionSetsAttachInfo,
+) -> XrResult;
+pub type PfnXrCreateActionSpace = unsafe extern "C" fn(
+    session: XrSession,
+    create_info: *const XrActionSpaceCreateInfo,
+    space: *mut XrSpace,
+) -> XrResult;
+pub type PfnXrSyncActions =
+    unsafe extern "C" fn(session: XrSession, sync_info: *const XrActionsSyncInfo) -> XrResult;
+pub type PfnXrGetActionStateBoolean = unsafe extern "C" fn(
+    session: XrSession,
+    get_info: *const XrActionStateGetInfo,
+    state: *mut XrActionStateBoolean,
+) -> XrResult;
+pub type PfnXrGetActionStateFloat = unsafe extern "C" fn(
+    session: XrSession,
+    get_info: *const XrActionStateGetInfo,
+    state: *mut XrActionStateFloat,
+) -> XrResult;
+pub type PfnXrGetActionStateVector2f = unsafe extern "C" fn(
+    session: XrSession,
+    get_info: *const XrActionStateGetInfo,
+    state: *mut XrActionStateVector2f,
+) -> XrResult;
+pub type PfnXrLocateSpace = unsafe extern "C" fn(
+    space: XrSpace,
+    base_space: XrSpace,
+    time: XrTime,
+    location: *mut XrSpaceLocation,
+) -> XrResult;
 
 // OpenXR C function pointer types.
 pub type PfnXrVoidFunction = unsafe extern "C" fn();

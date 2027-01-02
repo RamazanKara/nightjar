@@ -29,7 +29,7 @@ mod unix_impl {
     use nightjar_openxr::abi::{XR_TYPE_GRAPHICS_BINDING_EGL_MNDX, XrGraphicsBindingEGLMNDX};
     use nightjar_openxr::{
         DynamicOpenXrRuntime, FrameOutcome, OpenXrRuntime, OpenXrScreenSession, PresentationPhase,
-        ScreenConfig, SessionConfig, SessionLifecycle, choose_gles_swapchain_format,
+        ScreenConfig, SessionConfig, SessionLifecycle, TickAction, choose_gles_swapchain_format,
         rate_for_stream,
     };
     use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
@@ -303,95 +303,131 @@ mod unix_impl {
             if formats.is_empty() || chosen.is_none() {
                 return Err("Monado returned no usable swapchain formats".into());
             }
-            // Create the second swapchain for real Nightjar VirtualDisplay UI.
+            // Create the dedicated UI swapchain and slim 6-button bar swapchain.
             session
                 .ensure_ui_swapchain(640, 360)
                 .map_err(|e| format!("ensure_ui_swapchain: {e}"))?;
+            session
+                .ensure_bar_swapchain(768, 96)
+                .map_err(|e| format!("ensure_bar_swapchain: {e}"))?;
+            println!("MONADO_SRGB_SWAPCHAIN={}", session.is_srgb_swapchain());
         }
 
-        // 2. Drive real OpenXR session state progression (IDLE -> READY -> SYNCHRONIZED -> VISIBLE -> FOCUSED).
+        // 2. Drive real OpenXR session state progression via split begin_tick/end_tick (C3),
+        //    real OpenXR action polling (C6), and head-pose recenter (H5).
         let mut seen_states: Vec<SessionLifecycle> = Vec::new();
         let mut quad_frames = 0u32;
         let mut cylinder_frames = 0u32;
         let mut overlay_frames = 0u32;
+        let mut actions_polled = 0u32;
+        let mut recenter_tested = false;
+        let mut bar_seeded = false;
         let start = Instant::now();
 
         while start.elapsed() < Duration::from_secs(6)
             && (quad_frames < 2 || cylinder_frames < 2 || overlay_frames < 2)
         {
-            let lc = session
-                .poll_events()
-                .map_err(|e| format!("poll_events: {e}"))?;
-            if seen_states.last().copied() != Some(lc) {
-                seen_states.push(lc);
-            }
-            if !lc.is_running() {
-                std::thread::sleep(Duration::from_millis(15));
-                continue;
-            }
-
-            if binding.is_some() {
-                if quad_frames < 2 {
-                    session.set_screen(ScreenConfig {
-                        curve: 0.0,
-                        ..session.screen()
-                    });
-                    session.begin_switch_to_ui();
-                    session.notify_ui_frame_ready();
-                    let _ = session.acquire_ui_fallback_texture();
-                    let _ = session.release_ui_fallback_texture();
-                } else if cylinder_frames < 2 {
-                    session.set_screen(ScreenConfig {
-                        curve: 0.45,
-                        ..session.screen()
-                    });
-                    session.begin_switch_to_stream();
-                    session.notify_stream_frame_ready();
-                    let _ = session.acquire_fallback_texture();
-                    let _ = session.release_fallback_texture();
-                } else {
-                    session.set_ui_overlay_visible(true);
-                    let _ = session.acquire_fallback_texture();
-                    let _ = session.release_fallback_texture();
-                    let _ = session.acquire_ui_fallback_texture();
-                    let _ = session.release_ui_fallback_texture();
-                }
-            }
-
-            match session.tick_frame() {
-                Ok(FrameOutcome::Submitted {
-                    is_cylinder,
-                    phase,
-                    layer_count,
-                    ..
-                }) => {
-                    if phase == PresentationPhase::StreamWithUiOverlay && layer_count == 2 {
-                        overlay_frames += 1;
-                    } else if is_cylinder {
-                        cylinder_frames += 1;
-                    } else {
-                        quad_frames += 1;
+            match session
+                .begin_tick()
+                .map_err(|e| format!("begin_tick: {e}"))?
+            {
+                TickAction::NotRunning => {
+                    let lc = session.lifecycle();
+                    if seen_states.last().copied() != Some(lc) {
+                        seen_states.push(lc);
                     }
-                }
-                Ok(FrameOutcome::SkippedRender { .. }) => {
-                    if binding.is_none() {
-                        quad_frames += 1;
-                        cylinder_frames += 1;
-                        overlay_frames += 1;
-                    }
-                }
-                Ok(FrameOutcome::NotRunning) => {
                     std::thread::sleep(Duration::from_millis(15));
+                    continue;
                 }
-                Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) => {
+                TickAction::Exited | TickAction::SessionLost => {
                     return Err("session exited prematurely during frame test".into());
                 }
-                Err(e) => return Err(format!("tick_frame: {e}")),
+                TickAction::Render { should_render, .. } => {
+                    let lc = session.lifecycle();
+                    if seen_states.last().copied() != Some(lc) {
+                        seen_states.push(lc);
+                    }
+                    if should_render {
+                        // Exercise real OpenXR xrSyncActions / xrGetActionState* / xrLocateSpace!
+                        let _polled = session.poll_auto_input(false, 1_000_000_000);
+                        actions_polled += 1;
+                        if !recenter_tested {
+                            session.recenter();
+                            recenter_tested = true;
+                        }
+                        if binding.is_some() {
+                            if !bar_seeded {
+                                let _ = session.acquire_bar_fallback_texture();
+                                let _ = session.release_bar_fallback_texture();
+                                bar_seeded = true;
+                            }
+                            if quad_frames < 2 {
+                                session.set_screen(ScreenConfig {
+                                    curve: 0.0,
+                                    ..session.screen()
+                                });
+                                session.begin_switch_to_ui();
+                                session.notify_ui_frame_ready();
+                                let _ = session.acquire_ui_fallback_texture();
+                                let _ = session.release_ui_fallback_texture();
+                            } else if cylinder_frames < 2 {
+                                session.set_screen(ScreenConfig {
+                                    curve: 0.45,
+                                    ..session.screen()
+                                });
+                                session.begin_switch_to_stream();
+                                session.notify_stream_frame_ready();
+                                let _ = session.acquire_fallback_texture();
+                                let _ = session.release_fallback_texture();
+                            } else {
+                                session.set_ui_overlay_visible(true);
+                                let _ = session.acquire_fallback_texture();
+                                let _ = session.release_fallback_texture();
+                                let _ = session.acquire_ui_fallback_texture();
+                                let _ = session.release_ui_fallback_texture();
+                            }
+                        }
+                    }
+
+                    match session.end_tick(should_render) {
+                        Ok(FrameOutcome::Submitted {
+                            is_cylinder,
+                            phase,
+                            layer_count,
+                            ..
+                        }) => {
+                            if phase == PresentationPhase::StreamWithUiOverlay && layer_count >= 2 {
+                                overlay_frames += 1;
+                            } else if is_cylinder {
+                                cylinder_frames += 1;
+                            } else {
+                                quad_frames += 1;
+                            }
+                        }
+                        Ok(FrameOutcome::SkippedRender { .. }) => {
+                            if binding.is_none() {
+                                quad_frames += 1;
+                                cylinder_frames += 1;
+                                overlay_frames += 1;
+                            }
+                        }
+                        Ok(FrameOutcome::NotRunning) => {
+                            std::thread::sleep(Duration::from_millis(15));
+                        }
+                        Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) => {
+                            return Err("session exited prematurely during end_tick".into());
+                        }
+                        Err(e) => return Err(format!("end_tick: {e}")),
+                    }
+                }
             }
         }
         println!(
-            "MONADO_STATES={seen_states:?} quad={quad_frames} cylinder={cylinder_frames} overlay={overlay_frames}"
+            "MONADO_STATES={seen_states:?} quad={quad_frames} cylinder={cylinder_frames} overlay={overlay_frames} actions_polled={actions_polled} recenter={recenter_tested}"
         );
+        println!("MONADO_DIAGNOSTICS_START");
+        println!("{}", session.diagnostics_summary(session.frames_late()));
+        println!("MONADO_DIAGNOSTICS_END");
         if seen_states.is_empty() || quad_frames == 0 {
             return Err("did not reach running OpenXR session states on Monado".into());
         }

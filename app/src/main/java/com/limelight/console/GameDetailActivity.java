@@ -198,15 +198,30 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         return ConsoleRepository.create(this, uniqueId);
     }
 
+    private boolean pendingBigScreen;
+
+    /** Starts the stream in the opt-in OpenXR Big Screen activity from the game page. */
+    void playBigScreenFromPage(ComputerDetails pc) {
+        pendingBigScreen = true;
+        playFromPage(pc);
+    }
+
     /** Starts the stream; the debug demo overrides this so no stream is opened. */
     protected void play(NvApp app, ComputerDetails computer) {
+        boolean bigScreen = pendingBigScreen;
+        pendingBigScreen = false;
         boolean automatic = auto == Auto.GOING;
         openPlay.endAuto();
         // Only a start somebody pressed for just now is felt.
         if (!automatic && !playsAfterWake) {
             com.limelight.ui.Haptics.feedback(getWindow().getDecorView(), com.limelight.ui.Haptics.Event.LAUNCH_START);
         }
-        ServerHelper.doStart(this, app, computer, feed.binder(), automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY);
+        String source = automatic ? LaunchSource.OPEN_PLAY : LaunchSource.CONSOLE_PLAY;
+        if (bigScreen) {
+            ServerHelper.doStartBigScreen(this, app, computer, feed.binder(), source);
+        } else {
+            ServerHelper.doStart(this, app, computer, feed.binder(), source);
+        }
         // The stream's end lands on Home, not on this page.
         if (automatic) {
             leftForStream = true;

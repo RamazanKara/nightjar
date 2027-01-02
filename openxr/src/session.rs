@@ -2,13 +2,18 @@
 //! ownership, event polling, and per-frame quad/cylinder layer submission.
 
 use crate::abi::*;
+use crate::actions::{HeadsetActions, yaw_from_quaternion};
+use crate::bar::{BarAction, BarOutcome, apply_bar_action, bar_layer_config};
 use crate::gles_fallback::GlesSwapchainFallback;
-use crate::input::{ControllerHand, HeadsetInputRouter, InputFrameResult, InputMode};
+use crate::input::{
+    AutoInputContext, AutoInputResult, ControllerHand, HeadsetInputRouter, InputMode, InputTarget,
+};
 use crate::passthrough::{PassthroughController, PassthroughMode};
 use crate::rate::DisplayRateGuard;
 use crate::runtime::{OpenXrError, OpenXrRuntime};
 use crate::screen::{BlendMode, LockMode, ScreenConfig, ScreenLayer};
 use std::ffi::c_void;
+use std::time::Instant;
 
 /// Android JVM, application context (for process-global `xrInitializeLoaderKHR`), and Activity
 /// global reference (for `XR_KHR_android_create_instance`).
@@ -149,6 +154,22 @@ impl SessionLifecycle {
     }
 }
 
+/// Outcome of [`OpenXrScreenSession::begin_tick`] (C3: split wait/begin from draw/end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickAction {
+    /// Session is `Idle` or `Stopping`; caller should sleep ~10 ms (zero busy-spin) and skip draw.
+    NotRunning,
+    /// `xrWaitFrame` + `xrBeginFrame` succeeded; caller draws only if `should_render` is true and
+    /// a fresh video/UI/bar image arrived, then calls [`OpenXrScreenSession::end_tick`].
+    Render {
+        should_render: bool,
+        predicted_display_time: XrTime,
+        predicted_display_period: XrDuration,
+    },
+    SessionLost,
+    Exited,
+}
+
 /// Outcome of one [`OpenXrScreenSession::tick_frame`] step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameOutcome {
@@ -232,6 +253,12 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     view_space: XrSpace,
     backing: Option<SwapchainBacking>,
     ui_backing: Option<SwapchainBacking>,
+    bar_backing: Option<SwapchainBacking>,
+    bar_width: u32,
+    bar_height: u32,
+    bar_visible: bool,
+    bar_hovered: Option<BarAction>,
+    actions: Option<HeadsetActions>,
     surface_hooks: Option<SurfaceRefHooks>,
     ui_width: u32,
     ui_height: u32,
@@ -250,10 +277,17 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     session_state: i32,
     session_running: bool,
     had_stopping: bool,
+    stopping_pending: bool,
     needs_stream_rebind: bool,
     resume_count: u32,
     recenter_events: u32,
+    pending_space_reset_time: Option<XrTime>,
+    last_display_time: XrTime,
+    last_display_period: XrDuration,
+    last_frame_instant: Option<Instant>,
     frames_submitted: u64,
+    frames_late: u64,
+    in_frame: bool,
     loss_pending: bool,
     exiting: bool,
 }
@@ -341,10 +375,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             fb_hand_tracking_aim: false,
             alpha_blend_supported: false,
         };
-        let fb_surface_flags = fb_android_surface_swapchain_create.then_some(
-            XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
-                | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
-        );
+        // M2: Omit SYNCHRONOUS_BIT_FB on live video swapchains so late frames drop cleanly rather
+        // than backpressuring MediaCodec or holding on mismatched timestamps.
+        let fb_surface_flags: Option<XrAndroidSurfaceSwapchainFlagsFB> = None;
 
         let android_pair = if android_create_instance {
             config.android.map(|a| (a.application_vm, a.activity))
@@ -479,11 +512,12 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             };
         extensions.alpha_blend_supported = alpha_blend_supported;
 
-        let rate_guard = if extensions.fb_display_refresh_rate {
-            DisplayRateGuard::probe(&runtime, session)
-        } else {
-            DisplayRateGuard::default()
-        };
+        // C6: Attach real OpenXR action sets (Quest Touch, Steam Frame, KHR Simple).
+        let actions = HeadsetActions::create_and_attach(&mut runtime, instance, session).ok();
+
+        // H3: Do not probe/request XR_FB_display_refresh_rate in IDLE; probe & apply on READY
+        // right after xrBeginSession.
+        let rate_guard = DisplayRateGuard::default();
         let passthrough =
             PassthroughController::new(extensions.fb_passthrough, extensions.alpha_blend_supported);
 
@@ -498,6 +532,12 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             view_space,
             backing: Some(backing),
             ui_backing: None,
+            bar_backing: None,
+            bar_width: 0,
+            bar_height: 0,
+            bar_visible: true,
+            bar_hovered: None,
+            actions,
             surface_hooks: config.surface_hooks,
             ui_width: 0,
             ui_height: 0,
@@ -516,10 +556,17 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             session_state: XR_SESSION_STATE_IDLE,
             session_running: false,
             had_stopping: false,
+            stopping_pending: false,
             needs_stream_rebind: false,
             resume_count: 0,
             recenter_events: 0,
+            pending_space_reset_time: None,
+            last_display_time: 0,
+            last_display_period: 0,
+            last_frame_instant: None,
             frames_submitted: 0,
+            frames_late: 0,
+            in_frame: false,
             loss_pending: false,
             exiting: false,
         })
@@ -594,6 +641,94 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         Ok(self.ui_surface_ptr())
     }
 
+    /// Returns `true` when the active GLES fallback swapchain uses `GL_SRGB8_ALPHA8` so the
+    /// shader applies exact `sRGB -> Linear` conversion before writing to the sRGB FBO (C4).
+    pub fn is_srgb_swapchain(&self) -> bool {
+        matches!(
+            self.backing.as_ref(),
+            Some(SwapchainBacking::GlesFallback(fb)) if fb.format() == GL_SRGB8_ALPHA8
+        )
+    }
+
+    /// Releases the idle UI swapchain to free GPU memory on low-memory events (H7).
+    pub fn release_ui_swapchain(&mut self) {
+        if let Some(old) = self.ui_backing.take() {
+            old.destroy(&mut self.runtime, self.surface_hooks);
+        }
+        self.ui_width = 0;
+        self.ui_height = 0;
+        self.ui_frame_ready = false;
+    }
+
+    /// Ensures the small slim-bar swapchain (`width x height`, e.g. 768x96) for the drawn
+    /// 6-button bar beneath the virtual screen.
+    pub fn ensure_bar_swapchain(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<*mut c_void, OpenXrError> {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.bar_backing.is_some() && self.bar_width == width && self.bar_height == height {
+            return Ok(self.bar_surface_ptr());
+        }
+        let next = self.create_swapchain_backing(width, height)?;
+        if let Some(old) = self.bar_backing.replace(next) {
+            old.destroy(&mut self.runtime, self.surface_hooks);
+        }
+        self.bar_width = width;
+        self.bar_height = height;
+        Ok(self.bar_surface_ptr())
+    }
+
+    pub fn bar_surface_ptr(&self) -> *mut c_void {
+        self.bar_backing
+            .as_ref()
+            .map_or(std::ptr::null_mut(), SwapchainBacking::surface_ptr)
+    }
+
+    pub fn bar_swapchain(&self) -> XrSwapchain {
+        self.bar_backing
+            .as_ref()
+            .map_or(XR_NULL_HANDLE, SwapchainBacking::swapchain)
+    }
+
+    pub fn acquire_bar_fallback_texture(&mut self) -> Result<u32, OpenXrError> {
+        match self.bar_backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.acquire_texture(&mut self.runtime),
+            _ => Ok(0),
+        }
+    }
+
+    pub fn release_bar_fallback_texture(&mut self) -> Result<(), OpenXrError> {
+        match self.bar_backing.as_mut() {
+            Some(SwapchainBacking::GlesFallback(fb)) => fb.release_texture(&mut self.runtime),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn set_bar_visible(&mut self, visible: bool) {
+        self.bar_visible = visible;
+    }
+
+    pub fn bar_hovered(&self) -> Option<BarAction> {
+        self.bar_hovered
+    }
+
+    pub fn frames_late(&self) -> u64 {
+        self.frames_late
+    }
+
+    pub fn predicted_display_period_ns(&self) -> XrDuration {
+        self.last_display_period
+    }
+
+    /// Sticky `STOPPING` flag consumed once by the caller so `STOPPING -> IDLE` in one
+    /// `poll_events()` drain is never swallowed (C7).
+    pub fn take_stopping_event(&mut self) -> bool {
+        std::mem::take(&mut self.stopping_pending)
+    }
+
     fn create_swapchain_backing(
         &mut self,
         width: u32,
@@ -601,18 +736,12 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     ) -> Result<SwapchainBacking, OpenXrError> {
         match self.video_surface_path() {
             VideoSurfacePath::DirectAndroidSurface => {
-                let fb_surface_flags = self
-                    .extensions
-                    .fb_android_surface_swapchain_create
-                    .then_some(
-                        XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
-                            | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
-                    );
+                // M2: Non-blocking video swapchain (omit SYNCHRONOUS_BIT_FB).
                 let (swapchain, raw_surface) = self.runtime.create_android_surface_swapchain(
                     self.session,
                     width,
                     height,
-                    fb_surface_flags,
+                    None,
                 )?;
                 let surface = if let Some(h) = self.surface_hooks {
                     (h.promote_global)(h.vm, raw_surface)
@@ -743,8 +872,21 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
     }
 
-    /// Recenters the virtual screen straight ahead (resets yaw, pitch, and vertical offset).
+    /// Recenters the virtual screen straight ahead of the player's current head pose in `LOCAL`
+    /// space via `xrLocateSpace(view_space, local_space, last_display_time)` (H5).
     pub fn recenter(&mut self) {
+        if self.session_running
+            && self.last_display_time > 0
+            && let Ok(Some(head)) =
+                self.runtime
+                    .locate_space(self.view_space, self.local_space, self.last_display_time)
+        {
+            self.screen.yaw_radians = yaw_from_quaternion(head.orientation);
+            self.screen.pitch_radians = 0.0;
+            self.screen.vertical_offset_meters = head.position.y.clamp(-1.0, 1.0);
+            self.recenter_events = self.recenter_events.saturating_add(1);
+            return;
+        }
         self.screen.yaw_radians = 0.0;
         self.screen.pitch_radians = 0.0;
         self.screen.vertical_offset_meters = 0.0;
@@ -846,8 +988,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
     }
 
-    /// Requests the best headset display refresh rate for `stream_fps` (and remembers the
-    /// original headset rate so `Drop` always restores it).
+    /// Requests the best headset display refresh rate for `stream_fps`. If the session is still
+    /// `IDLE`, remembers `stream_fps` and applies it on `XR_SESSION_STATE_READY` after
+    /// `xrBeginSession` (H3).
     pub fn request_stream_refresh_rate(
         &mut self,
         stream_fps: f32,
@@ -855,6 +998,12 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     ) -> Result<Option<f32>, OpenXrError> {
         self.desired_stream_fps = Some(stream_fps);
         self.desired_passthrough = passthrough_active;
+        if !self.session_running {
+            return Ok(None);
+        }
+        if self.extensions.fb_display_refresh_rate && self.rate_guard.supported_rates().is_empty() {
+            self.rate_guard = DisplayRateGuard::probe(&self.runtime, self.session);
+        }
         self.rate_guard.apply_for_stream(
             &mut self.runtime,
             self.session,
@@ -886,6 +1035,10 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         self.passthrough.mode()
     }
 
+    pub fn is_passthrough_enabled(&self) -> bool {
+        self.desired_passthrough
+    }
+
     pub fn input_mode(&self) -> InputMode {
         self.input_router.mode()
     }
@@ -894,22 +1047,58 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         self.input_router.set_mode(mode);
     }
 
-    /// Routes one frame of left/right controller + hand pinch state into gamepad or pointer output.
-    pub fn step_input(
+    /// Polls real OpenXR actions (`xrSyncActions` + `xrGetActionState*` + `xrLocateSpace`),
+    /// arbitrates controllers / external gamepad / slim bar, and applies any clicked slim bar
+    /// layout/passthrough/recenter action directly in Rust (C6, H2, M3, M4).
+    pub fn poll_auto_input(
         &mut self,
-        left: ControllerHand,
-        right: ControllerHand,
-        hand_pinch: bool,
+        external_gamepad_connected: bool,
         now_ns: i64,
-    ) -> InputFrameResult {
-        self.input_router.step(
-            left,
-            right,
-            hand_pinch,
-            self.screen,
-            self.extensions.composition_layer_cylinder,
-            now_ns,
-        )
+    ) -> AutoInputResult {
+        let focused = self.lifecycle().accepts_input();
+        let (left, right) = if focused {
+            let space = match self.screen.lock_mode {
+                LockMode::RoomLocal => self.local_space,
+                LockMode::HeadFollow => self.view_space,
+            };
+            if let Some(ref actions) = self.actions {
+                actions
+                    .poll_hands(
+                        &mut self.runtime,
+                        self.session,
+                        space,
+                        self.last_display_time,
+                    )
+                    .unwrap_or_default()
+            } else {
+                (ControllerHand::default(), ControllerHand::default())
+            }
+        } else {
+            (ControllerHand::default(), ControllerHand::default())
+        };
+        let ctx = AutoInputContext {
+            focused,
+            phase: self.phase,
+            external_gamepad_connected,
+            screen: self.screen,
+            cylinder_supported: self.extensions.composition_layer_cylinder,
+        };
+        let res = self.input_router.step_auto(left, right, ctx, now_ns);
+        self.bar_hovered = match res.target {
+            InputTarget::SlimBar(action) => Some(action),
+            _ => None,
+        };
+        if let Some(clicked) = res.bar_clicked {
+            match apply_bar_action(clicked, self.screen, self.desired_passthrough) {
+                BarOutcome::UpdatedScreen(next) => self.set_screen(next),
+                BarOutcome::TogglePassthrough(want) => {
+                    let _ = self.set_passthrough_enabled(want);
+                }
+                BarOutcome::RecenterRequested => self.recenter(),
+                BarOutcome::ExitRequested => {}
+            }
+        }
+        res
     }
 
     /// Updates virtual screen size, distance, curvature, orientation, lock mode, and blend mode.
@@ -953,15 +1142,29 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                     self.exiting = true;
                 }
                 XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING => {
-                    // SAFETY: OpenXR guarantees XrEventDataReferenceSpaceChangePending fits in
-                    // XrEventDataBuffer when event.ty matches.
+                    // H5: Only react to LOCAL space resets and apply at/after `change_time`.
                     let recenter = unsafe {
                         *(&event as *const XrEventDataBuffer)
                             .cast::<XrEventDataReferenceSpaceChangePending>()
                     };
-                    if recenter.session == self.session {
-                        self.recenter();
+                    if recenter.session == self.session
+                        && recenter.reference_space_type == XR_REFERENCE_SPACE_TYPE_LOCAL
+                    {
+                        if recenter.change_time <= self.last_display_time {
+                            self.reset_local_space_offsets();
+                        } else {
+                            self.pending_space_reset_time = Some(recenter.change_time);
+                        }
                     }
+                }
+                XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB => {
+                    // H3: Track thermal/system-initiated display refresh-rate shifts.
+                    let changed = unsafe {
+                        *(&event as *const XrEventDataBuffer)
+                            .cast::<XrEventDataDisplayRefreshRateChangedFB>()
+                    };
+                    self.rate_guard
+                        .note_runtime_rate(changed.to_display_refresh_rate);
                 }
                 XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED => {
                     // SAFETY: OpenXR guarantees XrEventDataSessionStateChanged fits in
@@ -980,6 +1183,13 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         Ok(self.lifecycle())
     }
 
+    fn reset_local_space_offsets(&mut self) {
+        self.screen.yaw_radians = 0.0;
+        self.screen.pitch_radians = 0.0;
+        self.screen.vertical_offset_meters = 0.0;
+        self.recenter_events = self.recenter_events.saturating_add(1);
+    }
+
     fn handle_session_state(&mut self, state: i32) -> Result<(), OpenXrError> {
         self.session_state = state;
         match state {
@@ -987,20 +1197,23 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 if !self.session_running {
                     self.runtime.begin_session(self.session)?;
                     self.session_running = true;
+                    // H3: Probe and apply refresh rate on EVERY READY right after xrBeginSession.
+                    if self.extensions.fb_display_refresh_rate {
+                        self.rate_guard = DisplayRateGuard::probe(&self.runtime, self.session);
+                    }
+                    let _ = self.set_passthrough_enabled(self.desired_passthrough);
+                    if let Some(fps) = self.desired_stream_fps {
+                        let _ = self.rate_guard.apply_for_stream(
+                            &mut self.runtime,
+                            self.session,
+                            fps,
+                            self.desired_passthrough,
+                        );
+                    }
                     if self.had_stopping {
                         self.had_stopping = false;
                         self.resume_count = self.resume_count.saturating_add(1);
                         self.needs_stream_rebind = true;
-                        // Re-apply remembered passthrough & refresh rate on wake/return.
-                        let _ = self.set_passthrough_enabled(self.desired_passthrough);
-                        if let Some(fps) = self.desired_stream_fps {
-                            let _ = self.rate_guard.apply_for_stream(
-                                &mut self.runtime,
-                                self.session,
-                                fps,
-                                self.desired_passthrough,
-                            );
-                        }
                     }
                 }
             }
@@ -1010,30 +1223,36 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                     self.session_running = false;
                 }
                 self.had_stopping = true;
+                self.stopping_pending = true;
                 self.needs_stream_rebind = true;
+                self.last_frame_instant = None;
+                self.input_router.reset_held_state();
             }
             XR_SESSION_STATE_LOSS_PENDING => {
                 self.session_running = false;
                 self.loss_pending = true;
                 self.exiting = true;
+                self.input_router.reset_held_state();
             }
             XR_SESSION_STATE_EXITING => {
                 self.session_running = false;
                 self.exiting = true;
+                self.input_router.reset_held_state();
             }
             _ => {}
         }
         Ok(())
     }
 
-    /// Runs one compositor tick: polls events, waits/begins the OpenXR frame, and submits the
-    /// active quad or cylinder composition layer(s) to `xrEndFrame`.
-    pub fn tick_frame(&mut self) -> Result<FrameOutcome, OpenXrError> {
+    /// First half of a frame tick (C3): polls events, waits on `xrWaitFrame`, calls `xrBeginFrame`,
+    /// updates late-frame counts against the headset's own `predicted_display_period` (H3), and
+    /// applies deferred `LOCAL` recenter at `change_time` (H5).
+    pub fn begin_tick(&mut self) -> Result<TickAction, OpenXrError> {
         match self.poll_events()? {
-            SessionLifecycle::LossPending => return Ok(FrameOutcome::SessionLost),
-            SessionLifecycle::Exiting => return Ok(FrameOutcome::Exited),
+            SessionLifecycle::LossPending => return Ok(TickAction::SessionLost),
+            SessionLifecycle::Exiting => return Ok(TickAction::Exited),
             SessionLifecycle::Idle | SessionLifecycle::Stopping => {
-                return Ok(FrameOutcome::NotRunning);
+                return Ok(TickAction::NotRunning);
             }
             SessionLifecycle::Synchronized
             | SessionLifecycle::Visible
@@ -1046,7 +1265,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 self.loss_pending = true;
                 self.exiting = true;
                 self.session_running = false;
-                return Ok(FrameOutcome::SessionLost);
+                return Ok(TickAction::SessionLost);
             }
             Err(e) => return Err(e),
         };
@@ -1058,17 +1277,61 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 self.loss_pending = true;
                 self.exiting = true;
                 self.session_running = false;
-                return Ok(FrameOutcome::SessionLost);
+                return Ok(TickAction::SessionLost);
             }
             return Err(err);
         }
 
-        if frame_state.should_render == XR_FALSE
-            || self.video_surface_path() == VideoSurfacePath::HeadlessSimulated
+        self.in_frame = true;
+        self.last_display_time = frame_state.predicted_display_time;
+        if frame_state.predicted_display_period > 0 {
+            self.last_display_period = frame_state.predicted_display_period;
+        }
+        // H3: Count late frames against the headset's own `predicted_display_period`.
+        let now = Instant::now();
+        if let Some(prev) = self.last_frame_instant
+            && self.last_display_period > 0
         {
+            let elapsed_ns = now.saturating_duration_since(prev).as_nanos() as i64;
+            let late_threshold = (self.last_display_period.saturating_mul(3)) / 2;
+            if elapsed_ns > late_threshold {
+                self.frames_late = self.frames_late.saturating_add(1);
+            }
+        }
+        self.last_frame_instant = Some(now);
+
+        // H5: Apply deferred LOCAL reference-space recenter once predicted_display_time reaches it.
+        if let Some(change_t) = self.pending_space_reset_time
+            && frame_state.predicted_display_time >= change_t
+        {
+            self.pending_space_reset_time = None;
+            self.reset_local_space_offsets();
+        }
+
+        let should_render = frame_state.should_render != XR_FALSE
+            && self.video_surface_path() != VideoSurfacePath::HeadlessSimulated;
+        Ok(TickAction::Render {
+            should_render,
+            predicted_display_time: frame_state.predicted_display_time,
+            predicted_display_period: frame_state.predicted_display_period,
+        })
+    }
+
+    /// Second half of a frame tick (C3): submits the active opaque stream layer, optional
+    /// premultiplied-alpha UI overlay layer, and optional slim 6-button bar layer to `xrEndFrame`
+    /// (M1).
+    pub fn end_tick(&mut self, should_render: bool) -> Result<FrameOutcome, OpenXrError> {
+        if !self.in_frame {
+            return Ok(FrameOutcome::NotRunning);
+        }
+        self.in_frame = false;
+        let display_time = self.last_display_time;
+        let display_period = self.last_display_period;
+
+        if !should_render {
             if let Err(err) = self.runtime.end_frame(
                 self.session,
-                frame_state.predicted_display_time,
+                display_time,
                 self.screen.blend_mode,
                 None,
                 &[],
@@ -1085,7 +1348,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 return Err(err);
             }
             return Ok(FrameOutcome::SkippedRender {
-                predicted_display_time: frame_state.predicted_display_time,
+                predicted_display_time: display_time,
             });
         }
 
@@ -1095,6 +1358,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         };
         let ui_sc = self.ui_swapchain();
         let stream_sc = self.swapchain();
+        let bar_sc = self.bar_swapchain();
         let cyl = self.extensions.composition_layer_cylinder;
 
         let ui_screen = if self.ui_width > 0 && self.ui_height > 0 {
@@ -1107,6 +1371,9 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             self.screen
         };
 
+        // M1: Stream video layer is opaque (`alpha_premultiplied = false`); Android UI overlay and
+        // slim bar layers use premultiplied source alpha (`alpha_premultiplied = true`, no
+        // UNPREMULTIPLIED_ALPHA_BIT).
         let (primary_layer, overlay_layer) = match self.phase {
             PresentationPhase::UiPage | PresentationPhase::SwitchingToStream => {
                 let sc = if ui_sc != XR_NULL_HANDLE {
@@ -1119,20 +1386,27 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                 } else {
                     self.screen
                 };
-                (cfg.build_layer(space, sc, cyl), None)
+                (
+                    cfg.build_layer_with_alpha(space, sc, cyl, ui_sc != XR_NULL_HANDLE),
+                    None,
+                )
             }
-            PresentationPhase::LiveStream | PresentationPhase::SwitchingToUi => {
-                (self.screen.build_layer(space, stream_sc, cyl), None)
-            }
+            PresentationPhase::LiveStream | PresentationPhase::SwitchingToUi => (
+                self.screen
+                    .build_layer_with_alpha(space, stream_sc, cyl, false),
+                None,
+            ),
             PresentationPhase::StreamWithUiOverlay => {
-                let base = self.screen.build_layer(space, stream_sc, cyl);
+                let base = self
+                    .screen
+                    .build_layer_with_alpha(space, stream_sc, cyl, false);
                 let overlay = if ui_sc != XR_NULL_HANDLE {
-                    // Place Control Center overlay 2 cm closer to prevent Z-fighting.
+                    // M1: Strictly closer than primary even at MIN_DISTANCE_METERS (0.6 m).
                     let overlay_cfg = ScreenConfig {
-                        distance_meters: (ui_screen.distance_meters - 0.02).max(0.8),
+                        distance_meters: (ui_screen.distance_meters - 0.02).max(0.55),
                         ..ui_screen
                     };
-                    Some(overlay_cfg.build_layer(space, ui_sc, cyl))
+                    Some(overlay_cfg.build_layer_with_alpha(space, ui_sc, cyl, true))
                 } else {
                     None
                 };
@@ -1140,18 +1414,30 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             }
         };
 
+        let bar_layer = if self.bar_visible && bar_sc != XR_NULL_HANDLE {
+            let mut bar_cfg = bar_layer_config(self.screen);
+            bar_cfg.video_width = self.bar_width;
+            bar_cfg.video_height = self.bar_height;
+            Some(bar_cfg.build_layer_with_alpha(space, bar_sc, false, true))
+        } else {
+            None
+        };
+
         let is_cylinder = matches!(primary_layer, ScreenLayer::Cylinder(_));
         let underlay = self.passthrough.underlay_header();
-        let mut submit_layers: Vec<&ScreenLayer> = Vec::with_capacity(2);
+        let mut submit_layers: Vec<&ScreenLayer> = Vec::with_capacity(3);
         submit_layers.push(&primary_layer);
         if let Some(ref ov) = overlay_layer {
             submit_layers.push(ov);
+        }
+        if let Some(ref b) = bar_layer {
+            submit_layers.push(b);
         }
         let layer_count = submit_layers.len() as u8;
 
         if let Err(err) = self.runtime.end_frame(
             self.session,
-            frame_state.predicted_display_time,
+            display_time,
             self.screen.blend_mode,
             underlay,
             &submit_layers,
@@ -1170,12 +1456,23 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
 
         self.frames_submitted = self.frames_submitted.saturating_add(1);
         Ok(FrameOutcome::Submitted {
-            predicted_display_time: frame_state.predicted_display_time,
-            predicted_display_period: frame_state.predicted_display_period,
+            predicted_display_time: display_time,
+            predicted_display_period: display_period,
             is_cylinder,
             phase: self.phase,
             layer_count,
         })
+    }
+
+    /// Convenience one-shot tick (`begin_tick` + `end_tick`) used by probes, Monado tests, and
+    /// unit tests.
+    pub fn tick_frame(&mut self) -> Result<FrameOutcome, OpenXrError> {
+        match self.begin_tick()? {
+            TickAction::NotRunning => Ok(FrameOutcome::NotRunning),
+            TickAction::SessionLost => Ok(FrameOutcome::SessionLost),
+            TickAction::Exited => Ok(FrameOutcome::Exited),
+            TickAction::Render { should_render, .. } => self.end_tick(should_render),
+        }
     }
 
     #[cfg(test)]
@@ -1191,6 +1488,12 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
         if self.session_running {
             let _ = self.runtime.end_session(self.session);
             self.session_running = false;
+        }
+        if let Some(actions) = self.actions.take() {
+            actions.destroy(&mut self.runtime);
+        }
+        if let Some(bar) = self.bar_backing.take() {
+            bar.destroy(&mut self.runtime, self.surface_hooks);
         }
         if let Some(ui) = self.ui_backing.take() {
             ui.destroy(&mut self.runtime, self.surface_hooks);
@@ -1360,21 +1663,30 @@ mod tests {
             OpenXrScreenSession::open(fake, SessionConfig::default()).expect("open quest3");
         assert_eq!(session.passthrough_mode(), PassthroughMode::FbLayer);
         assert!(session.set_passthrough_enabled(true).expect("enable pt"));
+        // H3: Calling request_stream_refresh_rate in IDLE queues it for READY (60 fps + passthrough
+        // chooses smooth 120 Hz whole multiple, not juddery 72 Hz!).
         assert_eq!(
             session
-                .request_stream_refresh_rate(90.0, true)
-                .expect("request 90Hz"),
-            Some(90.0)
+                .request_stream_refresh_rate(60.0, true)
+                .expect("queue 60fps"),
+            None
         );
         let out = session.tick_frame().expect("frame with pt");
         assert!(matches!(out, FrameOutcome::Submitted { .. }));
+        assert_eq!(session.display_refresh_rate_hz(), Some(120.0));
         assert!(session.runtime_mut().submitted_frames[0].has_passthrough_underlay);
 
-        // Dropping restores the original 72 Hz rate and frees all passthrough/swapchain handles.
+        // Runtime-initiated refresh-rate change event updates current_hz (H3).
+        session.runtime_mut().push_refresh_rate_changed(120.0, 90.0);
+        session.poll_events().expect("poll rate change");
+        assert_eq!(session.display_refresh_rate_hz(), Some(90.0));
+
+        // Dropping restores system default rate (0.0f per XR_FB_display_refresh_rate spec)
+        // and frees all passthrough/swapchain/action handles.
         drop(session);
         assert_eq!(leaks.live_objects(), 0);
         let rates = rate_log.lock().expect("lock").clone();
-        assert_eq!(rates, vec![90.0, 72.0]);
+        assert_eq!(rates, vec![120.0, 0.0]);
     }
 
     #[test]
@@ -1527,13 +1839,34 @@ mod tests {
         shifted.vertical_offset_meters = 0.25;
         session.set_screen(shifted);
 
-        // Focused frame renders and accepts input.
+        // Focused frame renders, accepts input, and syncs real OpenXR actions (C6).
         assert!(matches!(
             session.tick_frame().expect("focused"),
             FrameOutcome::Submitted { .. }
         ));
         assert_eq!(session.lifecycle(), SessionLifecycle::Focused);
         assert!(session.lifecycle().accepts_input());
+        let auto = session.poll_auto_input(false, 1_000);
+        assert_eq!(auto.target, InputTarget::StreamGamepad);
+        assert_eq!(session.runtime_mut().synced_action_count, 1);
+
+        // Manual Recenter aligns to actual head pose via xrLocateSpace (H5).
+        session.runtime_mut().head_pose = XrPosef {
+            orientation: XrQuaternionf {
+                x: 0.0,
+                y: (0.25_f32).sin(),
+                z: 0.0,
+                w: (0.25_f32).cos(),
+            },
+            position: XrVector3f {
+                x: 0.0,
+                y: 0.15,
+                z: 0.0,
+            },
+        };
+        session.recenter();
+        assert!((session.screen().yaw_radians - 0.5).abs() < 0.01);
+        assert!((session.screen().vertical_offset_meters - 0.15).abs() < 0.01);
 
         // System menu opens on top (VISIBLE): still renders frames, suppresses input.
         session
@@ -1546,24 +1879,35 @@ mod tests {
         assert_eq!(session.lifecycle(), SessionLifecycle::Visible);
         assert!(!session.lifecycle().accepts_input());
 
-        // System recenter event resets screen yaw and vertical offset.
+        // STAGE space change is ignored; LOCAL space change resets offsets (H5).
+        let before_recenter = session.recenter_count();
+        session
+            .runtime_mut()
+            .push_reference_space_change(XR_REFERENCE_SPACE_TYPE_STAGE);
+        session.poll_events().expect("ignore stage");
+        assert_eq!(session.recenter_count(), before_recenter);
+
         session
             .runtime_mut()
             .push_reference_space_change(XR_REFERENCE_SPACE_TYPE_LOCAL);
-        session.poll_events().expect("poll recenter");
-        assert_eq!(session.recenter_count(), 1);
+        session.poll_events().expect("poll local recenter");
+        assert_eq!(session.recenter_count(), before_recenter + 1);
         assert_eq!(session.screen().yaw_radians, 0.0);
         assert_eq!(session.screen().vertical_offset_meters, 0.0);
 
-        // Headset sleep / leave app (STOPPING -> IDLE) stops session cleanly.
+        // Headset sleep: STOPPING + IDLE queued together in one drain MUST NOT lose stopping (C7)!
         session
             .runtime_mut()
             .push_session_state(XR_SESSION_STATE_STOPPING);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_IDLE);
         assert_eq!(
-            session.tick_frame().expect("stopping"),
+            session.tick_frame().expect("stopping+idle"),
             FrameOutcome::NotRunning
         );
-        assert_eq!(session.lifecycle(), SessionLifecycle::Stopping);
+        assert!(session.take_stopping_event());
+        assert!(!session.take_stopping_event());
 
         // Wake / return (READY -> FOCUSED) resumes, flags stream rebind, re-applies 90 Hz.
         session
@@ -1598,7 +1942,7 @@ mod tests {
 
         drop(session);
         assert_eq!(leaks.live_objects(), 0);
-        // Original 72 Hz rate is restored at the end.
-        assert_eq!(rate_log.lock().expect("lock").last().copied(), Some(72.0));
+        // System default rate (0.0f) is restored at the end (H3).
+        assert_eq!(rate_log.lock().expect("lock").last().copied(), Some(0.0));
     }
 }

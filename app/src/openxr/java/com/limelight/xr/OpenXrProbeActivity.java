@@ -27,6 +27,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -35,11 +39,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class OpenXrProbeActivity extends Activity {
     public static final String REPORT_FILE_NAME = "nightjar-xr-probe-report.txt";
 
+    // Reusable single daemon thread: Khronos's Android OpenXR loader calls dlclose() on the
+    // runtime .so inside xrDestroyInstance, so exiting the calling pthread immediately afterwards
+    // triggers SIGSEGV in Bionic __cxa_thread_finalize when the runtime registered C++ thread_local
+    // destructors (verified on real Android 13 ARM64 + Monado XR v25.1.0).
+    private static final ExecutorService XR_PROBE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Nightjar-XR-Probe");
+        t.setDaemon(true);
+        return t;
+    });
+
     private TextView statusView;
     private TextView reportView;
     private Button sendButton;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
-    private Thread workerThread;
+    private Future<?> probeFuture;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,22 +110,20 @@ public final class OpenXrProbeActivity extends Activity {
     @Override
     protected void onDestroy() {
         cancelled.set(true);
-        Thread worker = workerThread;
-        workerThread = null;
-        if (worker != null && worker != Thread.currentThread()) {
-            worker.interrupt();
+        Future<?> future = probeFuture;
+        probeFuture = null;
+        if (future != null) {
             try {
-                worker.join(1500L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                future.get(1500L, TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) {
+                // Best-effort wait; cancelled flag prevents any late UI callback.
             }
         }
         super.onDestroy();
     }
 
     private void startProbeThread() {
-        workerThread = new Thread(this::runProbeWorker, "Nightjar-XR-Probe");
-        workerThread.start();
+        probeFuture = XR_PROBE_EXECUTOR.submit(this::runProbeWorker);
     }
 
     private void runProbeWorker() {

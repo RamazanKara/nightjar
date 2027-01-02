@@ -43,6 +43,7 @@ final class AppViewMenu {
     private static final int OPEN_ON_START_ID = 8;
     private static final int COPY_LINK_ID = 9;
     private static final int CHOOSE_PICTURE_ID = 10;
+    private static final int START_BIG_SCREEN_ID = 11;
 
     private final AppView view;
     private ActionSheet activeSheet;
@@ -110,6 +111,12 @@ final class AppViewMenu {
         } else if (canLaunch) {
             addAppAction(sheet, selectedApp, selectedView, START_OR_RESUME_ID,
                     R.drawable.ic_play, view.getString(R.string.library_play));
+        }
+        CharSequence bigScreenLabel = ServerHelper.headsetBigScreenLabel(view);
+        if (bigScreenLabel != null && selectedApp.app.getControl() == NvApp.Control.NONE
+                && (selectedApp.isRunning || canLaunch)) {
+            addAppAction(sheet, selectedApp, selectedView, START_BIG_SCREEN_ID,
+                    R.drawable.ic_play, bigScreenLabel.toString());
         }
         addSmallStreamInputOnlyAction(sheet, selectedApp);
         addProfileAction(sheet);
@@ -305,7 +312,7 @@ final class AppViewMenu {
         if (sheet != activeSheet) return false;
         AppView.GameSelection choice = selection;
         sheet.dismiss();
-        if (action == START_OR_RESUME_ID || action == START_INSTEAD_ID || action == QUIT_ID) {
+        if (action == START_OR_RESUME_ID || action == START_INSTEAD_ID || action == START_BIG_SCREEN_ID || action == QUIT_ID) {
             if (choice == null) return true;
             boolean launch = action == QUIT_ID || choice.selected.getControl() == NvApp.Control.TERMINATE
                     || choice.selected.getControl() == NvApp.Control.NONE && !choice.resume;
@@ -319,6 +326,10 @@ final class AppViewMenu {
             case START_OR_RESUME_ID:
                 // Resume is the same as start for us
                 ServerHelper.doStart(view, choice.selected, view.computer, view.managerBinder, LaunchSource.LIBRARY_MENU);
+                return true;
+
+            case START_BIG_SCREEN_ID:
+                ServerHelper.doStartBigScreen(view, choice.selected, view.computer, view.managerBinder, LaunchSource.LIBRARY_MENU);
                 return true;
 
             case QUIT_ID:

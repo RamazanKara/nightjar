@@ -4,7 +4,11 @@
  * <p>Provides either an Android {@link Surface} created by {@code XR_KHR_android_surface_swapchain}
  * (zero-copy compositor sampling on Meta Quest 3/3S) or OpenGL ES swapchain texture handles for
  * {@link GlSurfaceTextureFallback} on runtimes without native surface swapchains (Valve Steam Frame
- * under Lepton), plus the two-minute zero-PII probe runner.
+ * under Lepton), plus real OpenXR controller action polling, slim bar swapchain management, and the
+ * two-minute zero-PII probe runner.
+ *
+ * <p><strong>Threading contract (C2):</strong> Every instance method on {@code OpenXrScreenBridge}
+ * MUST be invoked exclusively on the single {@code Nightjar-OpenXR} render thread that opened it.
  *
  * <p>This source root ({@code client/app/src/openxr}) is excluded from default builds and only
  * compiled when building with {@code -Popenxr=true}.
@@ -16,7 +20,7 @@ import android.content.Context;
 import android.view.Surface;
 
 /**
- * Owns one native OpenXR screen session and its video swapchain handles.
+ * Owns one native OpenXR screen session and its video/UI/bar swapchain handles on the render thread.
  */
 public final class OpenXrScreenBridge implements AutoCloseable {
     public static final int LIFECYCLE_IDLE = 0;
@@ -26,6 +30,32 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     public static final int LIFECYCLE_STOPPING = 4;
     public static final int LIFECYCLE_LOSS_PENDING = 5;
     public static final int LIFECYCLE_EXITING = 6;
+
+    /** {@link #beginTick()} return codes (C3). */
+    public static final int TICK_EXIT = 0;
+    public static final int TICK_NOT_RUNNING = 1;
+    public static final int TICK_SKIP_RENDER = 2;
+    public static final int TICK_SHOULD_RENDER = 3;
+
+    /** Authoritative Rust {@code InputTarget} codes written to {@code outBuf[0]} by {@link #pollInputInto}. */
+    public static final int TARGET_SUPPRESSED = 0;
+    public static final int TARGET_SLIM_BAR = 1;
+    public static final int TARGET_UI_POINTER = 2;
+    public static final int TARGET_EXTERNAL_GAMEPAD_WINS = 3;
+    public static final int TARGET_STREAM_GAMEPAD = 4;
+    public static final int TARGET_STREAM_POINTER = 5;
+
+    /** Slim bar slot codes written to {@code outBuf[2]} (hover) and {@code outBuf[3]} (click). */
+    public static final int BAR_NONE = -1;
+    public static final int BAR_SIZE = 0;
+    public static final int BAR_DISTANCE = 1;
+    public static final int BAR_CURVE = 2;
+    public static final int BAR_ROOM_DARK = 3;
+    public static final int BAR_RECENTER = 4;
+    public static final int BAR_EXIT = 5;
+
+    /** Buffer length required by {@link #pollInputInto(boolean, long, int[])}. */
+    public static final int INPUT_BUF_LEN = 20;
 
     private static final int OP_BEGIN_SWITCH_TO_UI = 0;
     private static final int OP_BEGIN_SWITCH_TO_STREAM = 1;
@@ -93,38 +123,29 @@ public final class OpenXrScreenBridge implements AutoCloseable {
                 androidApiLevel);
     }
 
-    /**
-     * Returns the direct {@link Surface} from {@code XR_KHR_android_surface_swapchain}, or
-     * {@code null} when {@link #isGlesFallback()} is {@code true}.
-     */
     public Surface getSurface() {
-        long handle = nativeHandle;
-        return handle == 0L ? null : nativeGetSurface(handle);
+        return nativeHandle == 0L ? null : nativeGetSurface(nativeHandle);
     }
 
-    /** Returns {@code true} when using {@link GlSurfaceTextureFallback} -> GLES OpenXR swapchain. */
     public boolean isGlesFallback() {
-        long handle = nativeHandle;
-        return handle != 0L && nativeIsGlesFallback(handle);
+        return nativeHandle != 0L && nativeIsGlesFallback(nativeHandle);
     }
 
-    /** Acquires the next OpenXR GLES swapchain texture ID in fallback mode ({@code 0} otherwise). */
+    /** Returns {@code true} when GLES fallback uses {@code GL_SRGB8_ALPHA8} (linearize in shader, C4). */
+    public boolean isSrgbSwapchain() {
+        return nativeHandle != 0L && nativeIsSrgbSwapchain(nativeHandle);
+    }
+
     public int acquireFallbackTexture() {
-        long handle = nativeHandle;
-        return handle == 0L ? 0 : nativeAcquireFallbackTexture(handle);
+        return nativeHandle == 0L ? 0 : nativeAcquireFallbackTexture(nativeHandle);
     }
 
-    /** Releases the previously acquired OpenXR GLES swapchain texture before {@link #tickFrame()}. */
     public void releaseFallbackTexture() {
-        long handle = nativeHandle;
-        if (handle != 0L) {
-            nativeReleaseFallbackTexture(handle);
+        if (nativeHandle != 0L) {
+            nativeReleaseFallbackTexture(nativeHandle);
         }
     }
 
-    /**
-     * Updates virtual screen width, distance, curvature, vertical offset, lock mode, and passthrough.
-     */
     public void setScreenLayout(
             float widthMeters,
             float distanceMeters,
@@ -132,10 +153,9 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             float verticalOffsetMeters,
             boolean headLocked,
             boolean passthrough) {
-        long handle = nativeHandle;
-        if (handle != 0L) {
+        if (nativeHandle != 0L) {
             nativeSetLayout(
-                    handle,
+                    nativeHandle,
                     widthMeters,
                     distanceMeters,
                     curve,
@@ -145,43 +165,52 @@ public final class OpenXrScreenBridge implements AutoCloseable {
         }
     }
 
-    /**
-     * Recreates the OpenXR swapchain when the stream changes pixel dimensions.
-     */
     public Surface reconfigureVideoSize(int videoWidth, int videoHeight) {
-        long handle = nativeHandle;
-        return handle == 0L ? null : nativeReconfigureVideoSize(handle, videoWidth, videoHeight);
+        return nativeHandle == 0L ? null : nativeReconfigureVideoSize(nativeHandle, videoWidth, videoHeight);
     }
 
-    /** Requests the best headset display refresh rate for {@code streamFps} (restored on close). */
     public float requestStreamRefreshRate(float streamFps, boolean passthrough) {
-        long handle = nativeHandle;
-        return handle == 0L ? 0.0f : nativeRequestRefreshRate(handle, streamFps, passthrough);
+        return nativeHandle == 0L ? 0.0f : nativeRequestRefreshRate(nativeHandle, streamFps, passthrough);
     }
 
-    /** Returns {@code true} when the runtime entered {@code STOPPING} (detach/flush MediaCodec). */
-    public boolean isStopping() {
-        long handle = nativeHandle;
-        return handle != 0L && nativeIsStopping(handle);
+    /** Returns {@code true} once whenever {@code XR_SESSION_STATE_STOPPING} occurred (sticky, C7). */
+    public boolean takeStoppingEvent() {
+        return nativeHandle != 0L && nativeTakeStoppingEvent(nativeHandle);
     }
 
-    /** Creates or reuses the dedicated UI swapchain for {@link OpenXrVirtualDisplayHost}. */
     public Surface ensureUiSurface(int width, int height) {
-        long handle = nativeHandle;
-        return handle == 0L ? null : nativeEnsureUiSurface(handle, width, height);
+        return nativeHandle == 0L ? null : nativeEnsureUiSurface(nativeHandle, width, height);
     }
 
-    /** Acquires the next GLES texture ID for the UI swapchain in fallback mode ({@code 0} otherwise). */
+    /** Releases the idle UI swapchain on low-memory events (H7). */
+    public void releaseUiSwapchain() {
+        if (nativeHandle != 0L) {
+            nativeReleaseUiSwapchain(nativeHandle);
+        }
+    }
+
     public int acquireUiFallbackTexture() {
-        long handle = nativeHandle;
-        return handle == 0L ? 0 : nativeAcquireUiFallbackTexture(handle);
+        return nativeHandle == 0L ? 0 : nativeAcquireUiFallbackTexture(nativeHandle);
     }
 
-    /** Releases the previously acquired UI GLES fallback texture before {@link #tickFrame()}. */
     public void releaseUiFallbackTexture() {
-        long handle = nativeHandle;
-        if (handle != 0L) {
-            nativeReleaseUiFallbackTexture(handle);
+        if (nativeHandle != 0L) {
+            nativeReleaseUiFallbackTexture(nativeHandle);
+        }
+    }
+
+    /** Creates or reuses the slim 6-button bar swapchain (768x96). */
+    public Surface ensureBarSurface(int width, int height) {
+        return nativeHandle == 0L ? null : nativeEnsureBarSurface(nativeHandle, width, height);
+    }
+
+    public int acquireBarFallbackTexture() {
+        return nativeHandle == 0L ? 0 : nativeAcquireBarFallbackTexture(nativeHandle);
+    }
+
+    public void releaseBarFallbackTexture() {
+        if (nativeHandle != 0L) {
+            nativeReleaseBarFallbackTexture(nativeHandle);
         }
     }
 
@@ -209,83 +238,44 @@ public final class OpenXrScreenBridge implements AutoCloseable {
         transition(OP_RECENTER);
     }
 
-    /** Returns one of {@code LIFECYCLE_*} describing the active OpenXR session state. */
     public int getLifecycleCode() {
-        long handle = nativeHandle;
-        return handle == 0L ? LIFECYCLE_EXITING : nativeGetLifecycleCode(handle);
+        return nativeHandle == 0L ? LIFECYCLE_EXITING : nativeGetLifecycleCode(nativeHandle);
     }
 
-    /** Returns {@code true} once after sleep/wake or return when MediaCodec must rebind. */
     public boolean takeStreamRebindNeeded() {
-        long handle = nativeHandle;
-        return handle != 0L && nativeTakeStreamRebindNeeded(handle);
+        return nativeHandle != 0L && nativeTakeStreamRebindNeeded(nativeHandle);
     }
 
-    /** Returns zero-PII headset facts (runtime, extensions, refresh rate, path, frames late). */
-    public String getDiagnosticsSummary(long framesLate) {
-        long handle = nativeHandle;
-        return handle == 0L ? "" : nativeGetDiagnosticsSummary(handle, framesLate);
+    /** Returns zero-PII headset facts using Rust's own {@code frames_late} count (H1, H3). */
+    public String getDiagnosticsSummary() {
+        return nativeHandle == 0L ? "" : nativeGetDiagnosticsSummary(nativeHandle);
+    }
+
+    /**
+     * Polls real OpenXR controller actions and authoritative Rust input arbitration into
+     * {@code out20} (length {@link #INPUT_BUF_LEN}) with zero Java re-clamping (C6, M3, M4).
+     */
+    public boolean pollInputInto(boolean externalGamepadConnected, long nowNs, int[] out20) {
+        return nativeHandle != 0L
+                && out20 != null
+                && out20.length >= INPUT_BUF_LEN
+                && nativePollInputInto(nativeHandle, externalGamepadConnected, nowNs, out20);
+    }
+
+    /** First half of frame tick: polls events, waits/begins frame. Returns {@code TICK_*}. */
+    public int beginTick() {
+        return nativeHandle == 0L ? TICK_EXIT : nativeBeginTick(nativeHandle);
+    }
+
+    /** Second half of frame tick: submits composition layers via {@code xrEndFrame}. */
+    public boolean endTick(boolean shouldRender) {
+        return nativeHandle != 0L && nativeEndTick(nativeHandle, shouldRender);
     }
 
     private void transition(int op) {
-        long handle = nativeHandle;
-        if (handle != 0L) {
-            nativeTransition(handle, op);
+        if (nativeHandle != 0L) {
+            nativeTransition(nativeHandle, op);
         }
-    }
-
-    /**
-     * Routes one frame of left/right controller and hand-pinch input into a 14-element packed
-     * array for {@link OpenXrScreenHost#dispatchRoutedInput}.
-     */
-    public int[] stepInput(
-            float lTrigger, float lGrip, float lStickX, float lStickY, int lBtnMask,
-            float rTrigger, float rGrip, float rStickX, float rStickY, int rBtnMask,
-            float aimOx, float aimOy, float aimOz,
-            float aimDx, float aimDy, float aimDz,
-            boolean aimValid, boolean handPinch, long nowNs) {
-        int[] out = new int[14];
-        long handle = nativeHandle;
-        if (handle == 0L) {
-            return out;
-        }
-        long packed = nativeStepInputPacked(
-                handle,
-                lTrigger, lGrip, lStickX, lStickY, lBtnMask,
-                rTrigger, rGrip, rStickX, rStickY, rBtnMask,
-                aimOx, aimOy, aimOz, aimDx, aimDy, aimDz,
-                aimValid, handPinch, nowNs);
-        out[0] = (int) (packed & 1L);
-        out[1] = (int) ((packed >>> 1) & 1L);
-        out[2] = (int) ((packed >>> 48) & 0xFFFFL);
-        out[3] = clampTrigger(lTrigger);
-        out[4] = clampTrigger(rTrigger);
-        out[5] = clampStick(lStickX);
-        out[6] = clampStick(lStickY);
-        out[7] = clampStick(rStickX);
-        out[8] = clampStick(rStickY);
-        out[9] = (int) ((packed >>> 2) & 1L);
-        out[10] = (short) ((packed >>> 16) & 0xFFFFL);
-        out[11] = (short) ((packed >>> 32) & 0xFFFFL);
-        out[12] = (int) ((packed >>> 3) & 0x7L);
-        out[13] = Math.abs(rStickY) > 0.2f ? (int) (Math.max(-1.0f, Math.min(1.0f, rStickY)) * 120.0f) : 0;
-        return out;
-    }
-
-    private static int clampTrigger(float v) {
-        return v <= 0.13f ? 0 : (int) (Math.min(1.0f, v) * 255.0f);
-    }
-
-    private static int clampStick(float v) {
-        return Math.abs(v) <= 0.07f ? 0 : (int) (Math.max(-1.0f, Math.min(1.0f, v)) * 32766.0f);
-    }
-
-    /**
-     * Advances one OpenXR frame loop iteration. Returns {@code false} once the session exits.
-     */
-    public boolean tickFrame() {
-        long handle = nativeHandle;
-        return handle != 0L && nativeTickFrame(handle);
     }
 
     @Override
@@ -328,6 +318,8 @@ public final class OpenXrScreenBridge implements AutoCloseable {
 
     private static native boolean nativeIsGlesFallback(long handle);
 
+    private static native boolean nativeIsSrgbSwapchain(long handle);
+
     private static native int nativeAcquireFallbackTexture(long handle);
 
     private static native void nativeReleaseFallbackTexture(long handle);
@@ -349,21 +341,21 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     private static native float nativeRequestRefreshRate(
             long handle, float streamFps, boolean passthrough);
 
-    private static native boolean nativeIsStopping(long handle);
-
-    private static native long nativeStepInputPacked(
-            long handle,
-            float lTrigger, float lGrip, float lStickX, float lStickY, int lBtnMask,
-            float rTrigger, float rGrip, float rStickX, float rStickY, int rBtnMask,
-            float aimOx, float aimOy, float aimOz,
-            float aimDx, float aimDy, float aimDz,
-            boolean aimValid, boolean handPinch, long nowNs);
+    private static native boolean nativeTakeStoppingEvent(long handle);
 
     private static native Surface nativeEnsureUiSurface(long handle, int width, int height);
+
+    private static native void nativeReleaseUiSwapchain(long handle);
 
     private static native int nativeAcquireUiFallbackTexture(long handle);
 
     private static native void nativeReleaseUiFallbackTexture(long handle);
+
+    private static native Surface nativeEnsureBarSurface(long handle, int width, int height);
+
+    private static native int nativeAcquireBarFallbackTexture(long handle);
+
+    private static native void nativeReleaseBarFallbackTexture(long handle);
 
     private static native void nativeTransition(long handle, int op);
 
@@ -371,9 +363,14 @@ public final class OpenXrScreenBridge implements AutoCloseable {
 
     private static native boolean nativeTakeStreamRebindNeeded(long handle);
 
-    private static native String nativeGetDiagnosticsSummary(long handle, long framesLate);
+    private static native String nativeGetDiagnosticsSummary(long handle);
 
-    private static native boolean nativeTickFrame(long handle);
+    private static native boolean nativePollInputInto(
+            long handle, boolean externalGamepadConnected, long nowNs, int[] outBuf);
+
+    private static native int nativeBeginTick(long handle);
+
+    private static native boolean nativeEndTick(long handle, boolean shouldRender);
 
     private static native void nativeDestroy(long handle);
 }

@@ -99,14 +99,15 @@ pub fn apply_bar_action(
     }
 }
 
-/// Hit-tests a 3D pointer ray against the slim bar quad placed directly below `screen`.
-pub fn hit_test_bar(screen: ScreenConfig, origin: Vec3, direction: Vec3) -> Option<BarAction> {
+/// Virtual quad placement for the slim 6-button bar positioned directly below `screen`.
+/// Shared by both layer submission and ray hit-testing so drawn buttons align 1:1 with pointer hits.
+pub fn bar_layer_config(screen: ScreenConfig) -> ScreenConfig {
     let s = screen.sanitized();
     let bar_width = (s.width_meters * 0.55).clamp(0.8, 1.8);
     let bar_height = 0.14;
-    let bar_cfg = ScreenConfig {
+    ScreenConfig {
         width_meters: bar_width,
-        distance_meters: s.distance_meters,
+        distance_meters: (s.distance_meters - 0.01).max(0.55),
         curve: 0.0,
         vertical_offset_meters: s.vertical_offset_meters - s.height_meters() * 0.5 - 0.16,
         yaw_radians: s.yaw_radians,
@@ -114,7 +115,12 @@ pub fn hit_test_bar(screen: ScreenConfig, origin: Vec3, direction: Vec3) -> Opti
         video_width: (bar_width * 1000.0) as u32,
         video_height: (bar_height * 1000.0) as u32,
         ..s
-    };
+    }
+}
+
+/// Hit-tests a 3D pointer ray against the slim bar quad placed directly below `screen`.
+pub fn hit_test_bar(screen: ScreenConfig, origin: Vec3, direction: Vec3) -> Option<BarAction> {
+    let bar_cfg = bar_layer_config(screen);
     let hit = bar_cfg.intersect_ray(origin, direction, false)?;
     let idx =
         ((hit.u * BarAction::ALL.len() as f32).floor() as usize).min(BarAction::ALL.len() - 1);

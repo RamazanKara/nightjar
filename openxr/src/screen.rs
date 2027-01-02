@@ -3,8 +3,7 @@
 //! Coordinates follow OpenXR's right-handed reference space: `+X` right, `+Y` up, `-Z` forward.
 
 use crate::abi::{
-    XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
-    XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT, XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND,
+    XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT, XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND,
     XR_ENVIRONMENT_BLEND_MODE_OPAQUE, XR_EYE_VISIBILITY_BOTH, XR_REFERENCE_SPACE_TYPE_LOCAL,
     XR_REFERENCE_SPACE_TYPE_VIEW, XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR,
     XR_TYPE_COMPOSITION_LAYER_QUAD, XrCompositionLayerBaseHeader, XrCompositionLayerCylinderKHR,
@@ -338,12 +337,25 @@ impl ScreenConfig {
         })
     }
 
-    /// Builds the OpenXR quad or cylinder composition layer pointing at `swapchain`.
+    /// Builds an opaque OpenXR quad or cylinder composition layer (for the live video stream).
     pub fn build_layer(
         self,
         space: XrSpace,
         swapchain: XrSwapchain,
         cylinder_supported: bool,
+    ) -> ScreenLayer {
+        self.build_layer_with_alpha(space, swapchain, cylinder_supported, false)
+    }
+
+    /// Builds an OpenXR quad or cylinder composition layer with explicit premultiplied-alpha
+    /// blending (`alpha_premultiplied = true` for Android `Canvas`/`VirtualDisplay` overlays and
+    /// slim bar; `false` for opaque video streams, avoiding `UNPREMULTIPLIED_ALPHA_BIT` fringes — M1).
+    pub fn build_layer_with_alpha(
+        self,
+        space: XrSpace,
+        swapchain: XrSwapchain,
+        cylinder_supported: bool,
+        alpha_premultiplied: bool,
     ) -> ScreenLayer {
         let s = self.sanitized();
         let sub_image = XrSwapchainSubImage {
@@ -357,12 +369,10 @@ impl ScreenConfig {
             },
             image_array_index: 0,
         };
-        let layer_flags = match s.blend_mode {
-            BlendMode::Opaque => 0,
-            BlendMode::PassthroughAlpha => {
-                XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT
-                    | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT
-            }
+        let layer_flags = if alpha_premultiplied {
+            XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT
+        } else {
+            0
         };
 
         match s.resolve_shape(cylinder_supported) {

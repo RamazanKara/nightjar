@@ -8,14 +8,13 @@
     public <methods>;
 }
 
-# Manifest-registered headset VR activities and their session/input/VirtualDisplay collaborators.
+# Manifest-registered headset VR activities and their session/bar/VirtualDisplay collaborators.
 -keep class com.limelight.xr.OpenXrProbeActivity { *; }
 -keep class com.limelight.xr.OpenXrBigScreenActivity { *; }
 -keep class com.limelight.xr.OpenXrScreenHost { *; }
 -keep class com.limelight.xr.OpenXrScreenHost$LifecycleListener { *; }
 -keep class com.limelight.xr.OpenXrVirtualDisplayHost { *; }
--keep class com.limelight.xr.OpenXrInputArbiter { *; }
--keep class com.limelight.xr.OpenXrSessionCoordinator { *; }
+-keep class com.limelight.xr.OpenXrBarRenderer { *; }
 -keep class com.limelight.xr.GlSurfaceTextureFallback { *; }
 
 # Khronos OpenXR Android loader classes loaded via JNI / manifest.

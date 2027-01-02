@@ -8,6 +8,7 @@
 //! zero compile time and never link it.
 
 pub mod abi;
+pub mod actions;
 pub mod bar;
 pub mod gles_fallback;
 pub mod input;
@@ -24,12 +25,14 @@ pub mod jni;
 #[cfg(test)]
 mod fake;
 
-pub use bar::{BarAction, BarOutcome, HeadsetRoute, apply_bar_action, hit_test_bar};
+pub use actions::{HeadsetActions, rotate_forward, yaw_from_quaternion};
+pub use bar::{
+    BarAction, BarOutcome, HeadsetRoute, apply_bar_action, bar_layer_config, hit_test_bar,
+};
 pub use gles_fallback::{GlesSwapchainFallback, choose_gles_swapchain_format};
 pub use input::{
-    AutoInputContext, AutoInputResult, ControllerHand, GamepadState, HandPointer,
-    HeadsetInputRouter, InputFrameResult, InputMode, InputSource, InputTarget, PinchSource,
-    PointerState,
+    AutoInputContext, AutoInputResult, ControllerHand, GamepadState, HeadsetInputRouter, InputMode,
+    InputSource, InputTarget, PointerState,
 };
 pub use passthrough::{PassthroughController, PassthroughMode};
 pub use probe::{
@@ -43,5 +46,6 @@ pub use screen::{
 };
 pub use session::{
     AndroidInit, FrameOutcome, NegotiatedExtensions, OpenXrScreenSession, PacingWaitPoint,
-    PresentationPhase, SessionConfig, SessionLifecycle, SurfaceRefHooks, VideoSurfacePath,
+    PresentationPhase, SessionConfig, SessionLifecycle, SurfaceRefHooks, TickAction,
+    VideoSurfacePath,
 };

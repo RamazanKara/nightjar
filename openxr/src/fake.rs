@@ -29,6 +29,8 @@ struct LiveCounts {
     swapchains: HashSet<XrSwapchain>,
     passthroughs: HashSet<XrPassthroughFB>,
     passthrough_layers: HashSet<XrPassthroughLayerFB>,
+    action_sets: HashSet<XrActionSet>,
+    actions: HashSet<XrAction>,
 }
 
 impl LeakTracker {
@@ -40,6 +42,8 @@ impl LeakTracker {
             + g.swapchains.len()
             + g.passthroughs.len()
             + g.passthrough_layers.len()
+            + g.action_sets.len()
+            + g.actions.len()
     }
 }
 
@@ -51,6 +55,8 @@ pub struct FakeOpenXrRuntime {
     frame_period_ns: XrDuration,
     pub next_should_render: bool,
     pub fail_next_wait_with_session_lost: bool,
+    pub head_pose: XrPosef,
+    pub synced_action_count: u32,
     loader_initialized: bool,
     session_running: bool,
     frame_waited: bool,
@@ -73,6 +79,8 @@ impl FakeOpenXrRuntime {
             frame_period_ns: 11_111_111, // ~90 Hz
             next_should_render: true,
             fail_next_wait_with_session_lost: false,
+            head_pose: XrPosef::IDENTITY,
+            synced_action_count: 0,
             loader_initialized: false,
             session_running: false,
             frame_waited: false,
@@ -145,13 +153,17 @@ impl FakeOpenXrRuntime {
     }
 
     pub fn push_reference_space_change(&mut self, space_type: i32) {
+        self.push_reference_space_change_at(space_type, self.frame_clock_ns);
+    }
+
+    pub fn push_reference_space_change_at(&mut self, space_type: i32, change_time: XrTime) {
         let mut buf = XrEventDataBuffer::empty();
         let ev = XrEventDataReferenceSpaceChangePending {
             ty: XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING,
             next: std::ptr::null(),
             session: self.active_session,
             reference_space_type: space_type,
-            change_time: self.frame_clock_ns,
+            change_time,
             pose_valid: XR_TRUE,
             pose_in_previous_space: XrPosef::IDENTITY,
         };
@@ -160,6 +172,25 @@ impl FakeOpenXrRuntime {
             std::ptr::write(
                 (&mut buf as *mut XrEventDataBuffer)
                     .cast::<XrEventDataReferenceSpaceChangePending>(),
+                ev,
+            );
+        }
+        self.events.push_back(buf);
+    }
+
+    pub fn push_refresh_rate_changed(&mut self, from_hz: f32, to_hz: f32) {
+        let mut buf = XrEventDataBuffer::empty();
+        let ev = XrEventDataDisplayRefreshRateChangedFB {
+            ty: XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB,
+            next: std::ptr::null(),
+            from_display_refresh_rate: from_hz,
+            to_display_refresh_rate: to_hz,
+        };
+        // SAFETY: XrEventDataDisplayRefreshRateChangedFB fits inside XrEventDataBuffer.
+        unsafe {
+            std::ptr::write(
+                (&mut buf as *mut XrEventDataBuffer)
+                    .cast::<XrEventDataDisplayRefreshRateChangedFB>(),
                 ev,
             );
         }
@@ -514,6 +545,135 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         let mut g = self.leaks.inner.lock().expect("lock");
         g.passthrough_layers.remove(&layer);
         g.passthroughs.remove(&passthrough);
+    }
+
+    fn string_to_path(&self, _instance: XrInstance, path: &str) -> Result<XrPath, OpenXrError> {
+        let mut hash: u64 = 14695981039346656037;
+        for b in path.bytes() {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(1099511628211);
+        }
+        Ok(hash.max(1))
+    }
+
+    fn create_action_set(
+        &mut self,
+        _instance: XrInstance,
+        _name: &str,
+        _localized: &str,
+    ) -> Result<XrActionSet, OpenXrError> {
+        let id = self.alloc_id();
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .action_sets
+            .insert(id);
+        Ok(id)
+    }
+
+    fn destroy_action_set(&mut self, action_set: XrActionSet) {
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .action_sets
+            .remove(&action_set);
+    }
+
+    fn create_action(
+        &mut self,
+        _action_set: XrActionSet,
+        _name: &str,
+        _localized: &str,
+        _action_type: i32,
+        _subaction_paths: &[XrPath],
+    ) -> Result<XrAction, OpenXrError> {
+        let id = self.alloc_id();
+        self.leaks.inner.lock().expect("lock").actions.insert(id);
+        Ok(id)
+    }
+
+    fn destroy_action(&mut self, action: XrAction) {
+        self.leaks
+            .inner
+            .lock()
+            .expect("lock")
+            .actions
+            .remove(&action);
+    }
+
+    fn suggest_interaction_profile_bindings(
+        &mut self,
+        _instance: XrInstance,
+        _profile_path: XrPath,
+        _bindings: &[XrActionSuggestedBinding],
+    ) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn attach_session_action_sets(
+        &mut self,
+        _session: XrSession,
+        _action_sets: &[XrActionSet],
+    ) -> Result<(), OpenXrError> {
+        Ok(())
+    }
+
+    fn create_action_space(
+        &mut self,
+        _session: XrSession,
+        _action: XrAction,
+        _subaction_path: XrPath,
+    ) -> Result<XrSpace, OpenXrError> {
+        let id = self.alloc_id();
+        self.leaks.inner.lock().expect("lock").spaces.insert(id);
+        Ok(id)
+    }
+
+    fn sync_actions(
+        &mut self,
+        _session: XrSession,
+        _action_set: XrActionSet,
+    ) -> Result<(), OpenXrError> {
+        self.synced_action_count = self.synced_action_count.saturating_add(1);
+        Ok(())
+    }
+
+    fn get_action_state_boolean(
+        &self,
+        _session: XrSession,
+        _action: XrAction,
+        _subaction_path: XrPath,
+    ) -> Result<bool, OpenXrError> {
+        Ok(false)
+    }
+
+    fn get_action_state_float(
+        &self,
+        _session: XrSession,
+        _action: XrAction,
+        _subaction_path: XrPath,
+    ) -> Result<f32, OpenXrError> {
+        Ok(0.0)
+    }
+
+    fn get_action_state_vector2f(
+        &self,
+        _session: XrSession,
+        _action: XrAction,
+        _subaction_path: XrPath,
+    ) -> Result<(f32, f32), OpenXrError> {
+        Ok((0.0, 0.0))
+    }
+
+    fn locate_space(
+        &self,
+        _space: XrSpace,
+        _base_space: XrSpace,
+        _time: XrTime,
+    ) -> Result<Option<XrPosef>, OpenXrError> {
+        Ok(Some(self.head_pose))
     }
 
     fn end_frame(

@@ -922,8 +922,10 @@ final class GameConnection {
             game.videoOutput.updateCompositorHeartbeat();
             LimeLog.info("Stream starting");
             UiHelper.notifyStreamConnecting(game);
-            game.decoderRenderer.setRenderTarget(game.videoSurface, game.renderView.getWidth(), game.renderView.getHeight());
-            game.decoderRenderer.setVideoView(game.renderView.getSurfaceView());
+            int targetWidth = game.xrVideoWidth > 0 ? game.xrVideoWidth : game.renderView.getWidth();
+            int targetHeight = game.xrVideoHeight > 0 ? game.xrVideoHeight : game.renderView.getHeight();
+            game.decoderRenderer.setRenderTarget(game.videoSurface, targetWidth, targetHeight);
+            game.decoderRenderer.setVideoView(game.usesExternalXrSurface() ? null : game.renderView.getSurfaceView());
             Renderers renderers = renderers(game.app.isSmallStreamInputOnly(), game.prefConfig.muteAudio,
                     game.decoderRenderer, game, game.prefConfig.enableAudioFx,
                     game.prefConfig.usbDualSenseHaptics ? game.controllerHandler.headphoneAudioSink() : null,

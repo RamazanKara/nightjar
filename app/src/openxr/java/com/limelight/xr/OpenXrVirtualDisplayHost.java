@@ -4,9 +4,9 @@
  * {@link Presentation}, translating OpenXR pointer rays into standard Android {@link MotionEvent}s
  * with zero privileged permissions.
  *
- * <p>When a live game stream starts, {@link #releaseSurfaceForStream()} detaches the virtual
- * display so {@code MediaCodecDecoderRenderer.setRenderTarget} takes the exact same OpenXR
- * {@link Surface} directly with zero copy.
+ * <p>Intentionally does NOT set {@code VIRTUAL_DISPLAY_FLAG_SECURE}: {@code FLAG_SECURE} screens
+ * such as {@code PinGate} and {@code PrivateNetworks} stay on the headset's native 2D panel before
+ * entering Big Screen (H7).
  */
 package com.limelight.xr;
 
@@ -43,6 +43,8 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
     private View rootView;
     private boolean pointerDown;
     private long pointerDownTimeMs;
+    private float lastPointerX;
+    private float lastPointerY;
 
     public OpenXrVirtualDisplayHost(Context context, int width, int height, int densityDpi) {
         this.context = context;
@@ -94,16 +96,23 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
         }
     }
 
+    /** Returns {@code true} while a {@link Presentation} is currently attached and showing. */
+    public boolean isAttached() {
+        return presentation != null && rootView != null;
+    }
+
     /**
-     * Forwards an OpenXR controller or hand-pinch ray hit in virtual display pixel coordinates
-     * straight into the hosted Nightjar view via {@link View#dispatchTouchEvent(MotionEvent)}
-     * (no {@code INJECT_EVENTS} signature permission needed).
+     * Forwards an OpenXR controller ray hit in virtual display pixel coordinates straight into the
+     * hosted Nightjar view via {@link View#dispatchTouchEvent(MotionEvent)} (no
+     * {@code INJECT_EVENTS} signature permission needed).
      */
     public boolean dispatchPointerRay(float x, float y, boolean primaryDown, float scrollV) {
         View target = rootView;
         if (target == null) {
             return false;
         }
+        lastPointerX = x;
+        lastPointerY = y;
         long now = SystemClock.uptimeMillis();
         boolean handled = false;
         if (primaryDown && !pointerDown) {
@@ -146,6 +155,27 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
             scroll.recycle();
         }
         return handled;
+    }
+
+    /**
+     * Cancels any active touch gesture via {@link MotionEvent#ACTION_CANCEL} on focus loss,
+     * mode switch, or teardown so Android UI buttons never stay stuck pressed (H2).
+     */
+    public void cancelPointer() {
+        if (!pointerDown) {
+            return;
+        }
+        pointerDown = false;
+        View target = rootView;
+        if (target == null) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(
+                pointerDownTimeMs, now, MotionEvent.ACTION_CANCEL, lastPointerX, lastPointerY, 0);
+        cancel.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        target.dispatchTouchEvent(cancel);
+        cancel.recycle();
     }
 
     /**
@@ -250,7 +280,7 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
     }
 
     private void detach() {
-        pointerDown = false;
+        cancelPointer();
         rootView = null;
         if (presentation != null) {
             try {

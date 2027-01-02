@@ -1,0 +1,183 @@
+/**
+ * Renders Nightjar's slim 6-button headset control bar ({@code Size}, {@code Distance},
+ * {@code Curve}, {@code Room}/{@code Dark}, {@code Recenter}, {@code Exit}) onto the dedicated
+ * OpenXR bar swapchain ({@code 768x96}, premultiplied ARGB_8888).
+ *
+ * <p>Slot geometry matches {@code client/openxr/src/bar.rs} (6 equal horizontal cells across the
+ * full width) so controller ray hover and click hit-tests align 1:1 with the drawn buttons. Only
+ * redraws when hover or layout state actually changes.
+ */
+package com.limelight.xr;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.RectF;
+import android.view.Surface;
+
+import java.util.Locale;
+
+/**
+ * Software Canvas renderer for the slim in-headset bar (works on both direct Android swapchain
+ * {@link Surface} and GLES fallback {@link Bitmap} upload).
+ */
+public final class OpenXrBarRenderer {
+    public static final int BAR_WIDTH = 768;
+    public static final int BAR_HEIGHT = 96;
+    public static final int SLOT_COUNT = 6;
+
+    private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cellPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint exitHoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint valuePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF outerRect = new RectF();
+    private final RectF cellRect = new RectF();
+
+    private Bitmap backingBitmap;
+    private Canvas backingCanvas;
+
+    public OpenXrBarRenderer() {
+        bgPaint.setColor(0xD8111722);
+        bgPaint.setStyle(Paint.Style.FILL);
+
+        borderPaint.setColor(0x55FFFFFF);
+        borderPaint.setStyle(Paint.Style.STROKE);
+        borderPaint.setStrokeWidth(2.0f);
+
+        cellPaint.setColor(0x28FFFFFF);
+        cellPaint.setStyle(Paint.Style.FILL);
+
+        hoverPaint.setColor(0xEE2B7DE9);
+        hoverPaint.setStyle(Paint.Style.FILL);
+
+        exitHoverPaint.setColor(0xEEC53030);
+        exitHoverPaint.setStyle(Paint.Style.FILL);
+
+        titlePaint.setColor(Color.WHITE);
+        titlePaint.setTextSize(21.0f);
+        titlePaint.setFakeBoldText(true);
+        titlePaint.setTextAlign(Paint.Align.CENTER);
+
+        valuePaint.setColor(0xFFD0DCEB);
+        valuePaint.setTextSize(15.0f);
+        valuePaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    /** Formats the primary label for one of the 6 slim bar slots (`0..5`). */
+    public static String formatSlotTitle(int slot, boolean roomOn) {
+        switch (slot) {
+            case OpenXrScreenBridge.BAR_SIZE: return "Size";
+            case OpenXrScreenBridge.BAR_DISTANCE: return "Distance";
+            case OpenXrScreenBridge.BAR_CURVE: return "Curve";
+            case OpenXrScreenBridge.BAR_ROOM_DARK: return roomOn ? "Room" : "Dark";
+            case OpenXrScreenBridge.BAR_RECENTER: return "Recenter";
+            case OpenXrScreenBridge.BAR_EXIT: return "Exit";
+            default: return "";
+        }
+    }
+
+    /** Formats the live value subtitle for one of the 6 slim bar slots (`0..5`). */
+    public static String formatSlotValue(
+            int slot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        switch (slot) {
+            case OpenXrScreenBridge.BAR_SIZE:
+                return String.format(Locale.US, "%.1f m", widthCm / 100.0f);
+            case OpenXrScreenBridge.BAR_DISTANCE:
+                return String.format(Locale.US, "%.1f m", distCm / 100.0f);
+            case OpenXrScreenBridge.BAR_CURVE:
+                return curvePct <= 1 ? "Flat" : String.format(Locale.US, "%d%%", curvePct);
+            case OpenXrScreenBridge.BAR_ROOM_DARK:
+                return roomOn ? "Passthrough" : "Theater";
+            case OpenXrScreenBridge.BAR_RECENTER:
+                return "Reset view";
+            case OpenXrScreenBridge.BAR_EXIT:
+                return "2D panel";
+            default:
+                return "";
+        }
+    }
+
+    /** Draws the bar directly onto an OpenXR Android swapchain {@link Surface}. */
+    public boolean drawToSurface(
+            Surface surface, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        if (surface == null || !surface.isValid()) {
+            return false;
+        }
+        Canvas canvas = null;
+        try {
+            canvas = surface.lockCanvas(null);
+            if (canvas == null) {
+                return false;
+            }
+            draw(canvas, hoveredSlot, widthCm, distCm, curvePct, roomOn);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            if (canvas != null) {
+                try {
+                    surface.unlockCanvasAndPost(canvas);
+                } catch (Throwable ignored) {
+                    // Best-effort unlock if surface closed mid-frame.
+                }
+            }
+        }
+    }
+
+    /** Draws the bar into a reusable ARGB_8888 {@link Bitmap} for GLES fallback upload. */
+    public Bitmap drawToBitmap(
+            int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        if (backingBitmap == null || backingBitmap.isRecycled()) {
+            backingBitmap = Bitmap.createBitmap(BAR_WIDTH, BAR_HEIGHT, Bitmap.Config.ARGB_8888);
+            backingCanvas = new Canvas(backingBitmap);
+        }
+        draw(backingCanvas, hoveredSlot, widthCm, distCm, curvePct, roomOn);
+        return backingBitmap;
+    }
+
+    public void draw(
+            Canvas canvas, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        int w = canvas.getWidth();
+        int h = canvas.getHeight();
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+
+        outerRect.set(2.0f, 2.0f, w - 2.0f, h - 2.0f);
+        float outerRadius = h * 0.32f;
+        canvas.drawRoundRect(outerRect, outerRadius, outerRadius, bgPaint);
+        canvas.drawRoundRect(outerRect, outerRadius, outerRadius, borderPaint);
+
+        float padX = 8.0f;
+        float padY = 10.0f;
+        float gap = 6.0f;
+        float slotWidth = (w - 2.0f * padX - gap * (SLOT_COUNT - 1)) / SLOT_COUNT;
+        float cellRadius = (h - 2.0f * padY) * 0.28f;
+
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            float left = padX + i * (slotWidth + gap);
+            cellRect.set(left, padY, left + slotWidth, h - padY);
+            Paint fill = (i == hoveredSlot)
+                    ? (i == OpenXrScreenBridge.BAR_EXIT ? exitHoverPaint : hoverPaint)
+                    : cellPaint;
+            canvas.drawRoundRect(cellRect, cellRadius, cellRadius, fill);
+
+            float cx = cellRect.centerX();
+            String title = formatSlotTitle(i, roomOn);
+            String value = formatSlotValue(i, widthCm, distCm, curvePct, roomOn);
+            canvas.drawText(title, cx, cellRect.top + 32.0f, titlePaint);
+            canvas.drawText(value, cx, cellRect.top + 56.0f, valuePaint);
+        }
+    }
+
+    public void release() {
+        if (backingBitmap != null) {
+            backingBitmap.recycle();
+            backingBitmap = null;
+        }
+        backingCanvas = null;
+    }
+}

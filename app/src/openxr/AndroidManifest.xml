@@ -56,6 +56,7 @@
         <!-- Immersive "Big screen" stream activity launched internally from Nightjar's 2D panel. -->
         <activity
             android:name="com.limelight.xr.OpenXrBigScreenActivity"
+            android:label="Big screen"
             android:exported="false"
             android:resizeableActivity="false"
             android:launchMode="singleTask"

@@ -8,10 +8,13 @@
  * Changed by Rubylight, 2027-01-02: adapted into an offscreen EGL3 pbuffer provider for
  * {@code XrGraphicsBindingOpenGLESAndroidKHR} and a {@code SurfaceTexture} OES-to-FBO blitter
  * targeting OpenXR GLES swapchain textures on runtimes without
- * {@code XR_KHR_android_surface_swapchain} (such as Steam Frame via Lepton).
+ * {@code XR_KHR_android_surface_swapchain} (such as Steam Frame via Lepton), with exact
+ * sRGB-to-linear linearization for {@code GL_SRGB8_ALPHA8} FBO targets (C4) and bitmap upload
+ * for the slim in-headset bar.
  */
 package com.limelight.xr;
 
+import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
@@ -20,6 +23,7 @@ import android.opengl.EGLDisplay;
 import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES30;
+import android.opengl.GLUtils;
 import android.view.Surface;
 
 import java.nio.ByteBuffer;
@@ -44,13 +48,23 @@ public final class GlSurfaceTextureFallback {
             "    v_texcoord = (u_texmatrix * a_texcoord).xy;\n" +
             "}\n";
 
-    private static final String FRAGMENT_SHADER =
+    static final String FRAGMENT_SHADER =
             "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float;\n" +
             "varying vec2 v_texcoord;\n" +
             "uniform samplerExternalOES u_texture;\n" +
+            "uniform int u_srgb_to_linear;\n" +
+            "vec3 srgbToLinear(vec3 c) {\n" +
+            "    vec3 low = c / 12.92;\n" +
+            "    vec3 high = pow((c + vec3(0.055)) / 1.055, vec3(2.4));\n" +
+            "    return mix(low, high, step(vec3(0.04045), c));\n" +
+            "}\n" +
             "void main() {\n" +
-            "    gl_FragColor = texture2D(u_texture, v_texcoord);\n" +
+            "    vec4 color = texture2D(u_texture, v_texcoord);\n" +
+            "    if (u_srgb_to_linear != 0) {\n" +
+            "        color.rgb = srgbToLinear(clamp(color.rgb, 0.0, 1.0));\n" +
+            "    }\n" +
+            "    gl_FragColor = color;\n" +
             "}\n";
 
     // Fullscreen triangle strip: x, y, u, v (matches moonlight-android-xr GlPassthroughRenderer).
@@ -70,6 +84,7 @@ public final class GlSurfaceTextureFallback {
     private int positionAttrib;
     private int texCoordAttrib;
     private int texMatrixUniform;
+    private int srgbToLinearUniform = -1;
     private int fboId;
     private int oesTextureId;
     private FloatBuffer vertexBuffer;
@@ -148,15 +163,14 @@ public final class GlSurfaceTextureFallback {
         positionAttrib = GLES30.glGetAttribLocation(program, "a_position");
         texCoordAttrib = GLES30.glGetAttribLocation(program, "a_texcoord");
         texMatrixUniform = GLES30.glGetUniformLocation(program, "u_texmatrix");
+        srgbToLinearUniform = GLES30.glGetUniformLocation(program, "u_srgb_to_linear");
 
         vertexBuffer = ByteBuffer.allocateDirect(VERTEX_DATA.length * 4)
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer();
         vertexBuffer.put(VERTEX_DATA).position(0);
 
-        int[] fbos = new int[1];
-        GLES30.glGenFramebuffers(1, fbos, 0);
-        fboId = fbos[0];
+        ensureFbo();
 
         int[] textures = new int[1];
         GLES30.glGenTextures(1, textures, 0);
@@ -172,6 +186,14 @@ public final class GlSurfaceTextureFallback {
         surfaceTexture.setOnFrameAvailableListener(st -> framePending = true);
         inputSurface = new Surface(surfaceTexture);
         return true;
+    }
+
+    private void ensureFbo() {
+        if (fboId == 0) {
+            int[] fbos = new int[1];
+            GLES30.glGenFramebuffers(1, fbos, 0);
+            fboId = fbos[0];
+        }
     }
 
     /** Native EGLDisplay handle for {@code XrGraphicsBindingOpenGLESAndroidKHR}. */
@@ -194,6 +216,11 @@ public final class GlSurfaceTextureFallback {
         return inputSurface;
     }
 
+    /** Returns {@code true} when a fresh frame has been queued on the {@link SurfaceTexture} (C3). */
+    public boolean hasPendingFrame() {
+        return framePending;
+    }
+
     /** Updates buffer size when the stream changes resolution. */
     public void setDefaultBufferSize(int videoWidth, int videoHeight) {
         if (surfaceTexture != null) {
@@ -202,10 +229,12 @@ public final class GlSurfaceTextureFallback {
     }
 
     /**
-     * Latches the newest decoded {@code MediaCodec} frame (if any) and blits it into the target
-     * OpenXR GLES 2D swapchain texture. Returns {@code true} if a new frame was blitted.
+     * Latches the newest decoded frame (if any) and blits it into the target OpenXR GLES 2D
+     * swapchain texture. When {@code srgbToLinear} is {@code true} ({@code GL_SRGB8_ALPHA8}
+     * swapchain), linearizes the sRGB OES sample so the FBO sRGB encode does not double-gamma (C4).
      */
-    public boolean blitLatestToTexture(int targetTextureId, int width, int height) {
+    public boolean blitLatestToTexture(
+            int targetTextureId, int width, int height, boolean srgbToLinear) {
         if (surfaceTexture == null || program == 0 || targetTextureId == 0 || !framePending) {
             return false;
         }
@@ -219,6 +248,7 @@ public final class GlSurfaceTextureFallback {
         drawnAnyFrame = true;
         surfaceTexture.getTransformMatrix(texMatrix);
 
+        ensureFbo();
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId);
         GLES30.glFramebufferTexture2D(
                 GLES30.GL_FRAMEBUFFER,
@@ -236,6 +266,9 @@ public final class GlSurfaceTextureFallback {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId);
         GLES30.glUniformMatrix4fv(texMatrixUniform, 1, false, texMatrix, 0);
+        if (srgbToLinearUniform >= 0) {
+            GLES30.glUniform1i(srgbToLinearUniform, srgbToLinear ? 1 : 0);
+        }
 
         vertexBuffer.position(0);
         GLES30.glVertexAttribPointer(positionAttrib, 2, GLES30.GL_FLOAT, false, 16, vertexBuffer);
@@ -246,6 +279,48 @@ public final class GlSurfaceTextureFallback {
 
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glFlush();
+        return true;
+    }
+
+    /** Clears one acquired GLES swapchain texture once to seed an empty swapchain before first video. */
+    public boolean clearTexture(
+            int targetTextureId, int width, int height, float r, float g, float b, float a) {
+        if (targetTextureId == 0) {
+            return false;
+        }
+        ensureFbo();
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId);
+        GLES30.glFramebufferTexture2D(
+                GLES30.GL_FRAMEBUFFER,
+                GLES30.GL_COLOR_ATTACHMENT0,
+                GLES30.GL_TEXTURE_2D,
+                targetTextureId,
+                0);
+        if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+            return false;
+        }
+        GLES30.glViewport(0, 0, Math.max(1, width), Math.max(1, height));
+        GLES30.glClearColor(r, g, b, a);
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glFlush();
+        return true;
+    }
+
+    /**
+     * Uploads an ARGB_8888 sRGB {@link Bitmap} (such as the slim 6-button bar) directly into an
+     * acquired OpenXR GLES 2D swapchain texture and flushes before {@code xrReleaseSwapchainImage}.
+     */
+    public boolean uploadBitmapToTexture(Bitmap bitmap, int targetTextureId) {
+        if (bitmap == null || bitmap.isRecycled() || targetTextureId == 0) {
+            return false;
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, targetTextureId);
+        GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, bitmap);
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0);
+        GLES30.glFlush();
         return true;
     }
 

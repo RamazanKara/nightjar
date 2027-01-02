@@ -9,13 +9,14 @@
 use crate::abi::{
     XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR, XrGraphicsBindingOpenGLESAndroidKHR,
 };
-use crate::input::{ControllerHand, InputMode};
+use crate::bar::BarAction;
+use crate::input::{InputSource, InputTarget};
 use crate::probe::run_probe_with_wait;
 use crate::runtime::DynamicOpenXrRuntime;
-use crate::screen::{LockMode, ScreenConfig, Vec3};
+use crate::screen::{LockMode, ScreenConfig};
 use crate::session::{
     AndroidInit, FrameOutcome, OpenXrScreenSession, SessionConfig, SessionLifecycle,
-    SurfaceRefHooks, VideoSurfacePath,
+    SurfaceRefHooks, TickAction, VideoSurfacePath,
 };
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -742,12 +743,13 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRequestR
     .unwrap_or(0.0)
 }
 
-/// Returns `1` when the OpenXR session is in `STOPPING`.
+/// Returns `1` when the GLES fallback swapchain uses `GL_SRGB8_ALPHA8` so Java linearizes sRGB
+/// inputs before writing into the sRGB FBO (C4).
 ///
 /// # Safety
 /// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsStopping(
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsSrgbSwapchain(
     _env: JniEnvPtr,
     _class: JObject,
     handle: JLong,
@@ -759,41 +761,21 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsStoppi
         let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
         holder
             .session()
-            .map_or(0, |s| u8::from(s.lifecycle() == SessionLifecycle::Stopping))
+            .map_or(0, |s| u8::from(s.is_srgb_swapchain()))
     }))
     .unwrap_or(0)
 }
 
-/// Routes one frame of controller/hand input.
+/// First half of a frame tick (C3): returns `0=Exit/Lost, 1=NotRunning(sleep), 2=SkipRender, 3=ShouldRender`.
 ///
 /// # Safety
 /// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeStepInputPacked(
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeBeginTick(
     _env: JniEnvPtr,
     _class: JObject,
     handle: JLong,
-    l_trigger: JFloat,
-    l_grip: JFloat,
-    l_sx: JFloat,
-    l_sy: JFloat,
-    l_btn_mask: JInt,
-    r_trigger: JFloat,
-    r_grip: JFloat,
-    r_sx: JFloat,
-    r_sy: JFloat,
-    r_btn_mask: JInt,
-    aim_ox: JFloat,
-    aim_oy: JFloat,
-    aim_oz: JFloat,
-    aim_dx: JFloat,
-    aim_dy: JFloat,
-    aim_dz: JFloat,
-    aim_valid: JBoolean,
-    hand_pinch: JBoolean,
-    now_ns: JLong,
-) -> JLong {
+) -> JInt {
     if handle == 0 {
         return 0;
     }
@@ -802,44 +784,251 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeStepInpu
         let Some(session) = holder.session_mut() else {
             return 0;
         };
-        let left = ControllerHand {
-            trigger: l_trigger,
-            grip: l_grip,
-            stick_x: l_sx,
-            stick_y: l_sy,
-            stick_click: (l_btn_mask & 1) != 0,
-            lower: (l_btn_mask & 2) != 0,
-            upper: (l_btn_mask & 4) != 0,
-            menu: (l_btn_mask & 8) != 0,
-            aim_origin: Vec3::new(aim_ox, aim_oy, aim_oz),
-            aim_direction: Vec3::new(aim_dx, aim_dy, aim_dz),
-            aim_valid: false,
+        match session.begin_tick() {
+            Ok(TickAction::NotRunning) => 1,
+            Ok(TickAction::Render {
+                should_render: false,
+                ..
+            }) => 2,
+            Ok(TickAction::Render {
+                should_render: true,
+                ..
+            }) => 3,
+            Ok(TickAction::Exited | TickAction::SessionLost) | Err(_) => 0,
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// Second half of a frame tick (C3): calls `xrEndFrame`. Returns `1` while active, `0` on exit/loss.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEndTick(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    should_render: JBoolean,
+) -> JBoolean {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        let Some(session) = holder.session_mut() else {
+            return 0;
         };
-        let right = ControllerHand {
-            trigger: r_trigger,
-            grip: r_grip,
-            stick_x: r_sx,
-            stick_y: r_sy,
-            stick_click: (r_btn_mask & 1) != 0,
-            lower: (r_btn_mask & 2) != 0,
-            upper: (r_btn_mask & 4) != 0,
-            menu: false,
-            aim_origin: Vec3::new(aim_ox, aim_oy, aim_oz),
-            aim_direction: Vec3::new(aim_dx, aim_dy, aim_dz),
-            aim_valid: aim_valid != 0,
+        match session.end_tick(should_render != 0) {
+            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) | Err(_) => 0,
+            Ok(_) => 1,
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// Returns `1` once when `XR_SESSION_STATE_STOPPING` occurred (sticky across `STOPPING -> IDLE`, C7).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStoppingEvent(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JBoolean {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        holder
+            .session_mut()
+            .map_or(0, |s| u8::from(s.take_stopping_event()))
+    }))
+    .unwrap_or(0)
+}
+
+/// Releases the idle UI swapchain on low-memory events (H7).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseUiSwapchain(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) {
+    if handle == 0 {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        if let Some(session) = holder.session_mut() {
+            session.release_ui_swapchain();
+        }
+    }));
+}
+
+/// Ensures the slim 6-button bar swapchain (`768x96`) and returns a local `Surface` ref (or null in GLES).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEnsureBarSurface(
+    env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    width: JInt,
+    height: JInt,
+) -> JObject {
+    if env.is_null() || handle == 0 {
+        return std::ptr::null_mut();
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        let Some(session) = holder.session_mut() else {
+            return std::ptr::null_mut();
         };
-        let res = session.step_input(left, right, hand_pinch != 0, now_ns);
-        let mode_bit = i64::from(res.mode == InputMode::Gamepad);
-        let toggled_bit = i64::from(res.mode_toggled) << 1;
-        let on_screen_bit = i64::from(res.pointer.on_screen) << 2;
-        let mouse_bits = (i64::from(res.pointer.left_down)
-            | (i64::from(res.pointer.right_down) << 1)
-            | (i64::from(res.pointer.middle_down) << 2))
-            << 3;
-        let px_bits = (i64::from(res.pointer.pixel_x as u16)) << 16;
-        let py_bits = (i64::from(res.pointer.pixel_y as u16)) << 32;
-        let pad_bits = (i64::from(res.gamepad.buttons as u16)) << 48;
-        mode_bit | toggled_bit | on_screen_bit | mouse_bits | px_bits | py_bits | pad_bits
+        match session.ensure_bar_swapchain(width.max(1) as u32, height.max(1) as u32) {
+            Ok(global_surface) => unsafe { new_local_ref(env, global_surface) },
+            Err(_) => std::ptr::null_mut(),
+        }
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Acquires the next GLES texture ID for the slim bar swapchain (`0` otherwise).
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireBarFallbackTexture(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) -> JInt {
+    if handle == 0 {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        holder
+            .session_mut()
+            .and_then(|s| s.acquire_bar_fallback_texture().ok())
+            .unwrap_or(0) as JInt
+    }))
+    .unwrap_or(0)
+}
+
+/// Releases the previously acquired slim bar GLES fallback texture.
+///
+/// # Safety
+/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseBarFallbackTexture(
+    _env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+) {
+    if handle == 0 {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        if let Some(session) = holder.session_mut() {
+            let _ = session.release_bar_fallback_texture();
+        }
+    }));
+}
+
+fn bar_action_code(action: Option<BarAction>) -> JInt {
+    match action {
+        None => -1,
+        Some(BarAction::Size) => 0,
+        Some(BarAction::Distance) => 1,
+        Some(BarAction::Curve) => 2,
+        Some(BarAction::RoomDark) => 3,
+        Some(BarAction::Recenter) => 4,
+        Some(BarAction::Exit) => 5,
+    }
+}
+
+/// Polls real OpenXR actions, runs authoritative Rust input arbitration (including hold-back,
+/// radial deadzone, D-pad/Back, and slim bar actions), and writes 20 integers into `out_buf` via
+/// `SetIntArrayRegion` (zero Java re-clamping — C6, H2, M3, M4):
+/// `[0]target [1]source [2]barHover [3]barClick [4]padButtons [5]lt [6]rt [7]lx [8]ly [9]rx [10]ry`
+/// `[11]onScreen [12]px [13]py [14]mouseMask [15]scrollV [16]widthCm [17]distCm [18]curvePct [19]roomOn`
+///
+/// # Safety
+/// `env` and `out_buf` (length >= 20) must be valid JNI references; `handle` owned by render thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativePollInputInto(
+    env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    external_gamepad_connected: JBoolean,
+    now_ns: JLong,
+    out_buf: JIntArray,
+) -> JBoolean {
+    if env.is_null() || handle == 0 || out_buf.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        let Some(session) = holder.session_mut() else {
+            return 0;
+        };
+        let res = session.poll_auto_input(external_gamepad_connected != 0, now_ns);
+        let target_code = match res.target {
+            InputTarget::Suppressed => 0,
+            InputTarget::SlimBar(_) => 1,
+            InputTarget::UiPointer => 2,
+            InputTarget::ExternalGamepadWins => 3,
+            InputTarget::StreamGamepad => 4,
+            InputTarget::StreamPointer => 5,
+        };
+        let source_code = match res.source {
+            InputSource::None => 0,
+            InputSource::ControllerRay => 1,
+            InputSource::ControllerGamepad => 2,
+            InputSource::ExternalGamepad => 3,
+        };
+        let mouse_mask = i32::from(res.pointer.left_down)
+            | (i32::from(res.pointer.right_down) << 1)
+            | (i32::from(res.pointer.middle_down) << 2);
+        let scr = session.screen();
+        let vals: [JInt; 20] = [
+            target_code,
+            source_code,
+            bar_action_code(session.bar_hovered()),
+            bar_action_code(res.bar_clicked),
+            res.gamepad.buttons as JInt,
+            i32::from(res.gamepad.left_trigger),
+            i32::from(res.gamepad.right_trigger),
+            i32::from(res.gamepad.left_x),
+            i32::from(res.gamepad.left_y),
+            i32::from(res.gamepad.right_x),
+            i32::from(res.gamepad.right_y),
+            i32::from(res.pointer.on_screen),
+            i32::from(res.pointer.pixel_x),
+            i32::from(res.pointer.pixel_y),
+            mouse_mask,
+            i32::from(res.pointer.scroll_v),
+            (scr.width_meters * 100.0).round() as JInt,
+            (scr.distance_meters * 100.0).round() as JInt,
+            (scr.curve * 100.0).round() as JInt,
+            i32::from(session.is_passthrough_enabled()),
+        ];
+        // SAFETY: `env` and `out_buf` (Java int[20]) come from the caller.
+        let vtable = unsafe { *env };
+        if vtable.is_null() {
+            return 0;
+        }
+        unsafe {
+            ((*vtable).set_int_array_region)(env, out_buf, 0, vals.len() as JInt, vals.as_ptr());
+        }
+        1
     }))
     .unwrap_or(0)
 }
@@ -1028,7 +1217,8 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStre
     .unwrap_or(0)
 }
 
-/// Returns a zero-personal-data diagnostics summary for Nightjar's built-in ProblemReport page.
+/// Returns a zero-personal-data diagnostics summary for Nightjar's built-in ProblemReport page
+/// using the session's own late-frame count against `predicted_display_period` (H3).
 ///
 /// # Safety
 /// Must be called by the Android JVM with a valid `JNIEnv*` and an active session handle (or `0`).
@@ -1037,7 +1227,6 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagn
     env: JniEnvPtr,
     _class: JObject,
     handle: JLong,
-    frames_late: JLong,
 ) -> JString {
     if env.is_null() || handle == 0 {
         return std::ptr::null_mut();
@@ -1047,7 +1236,7 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagn
         let Some(session) = holder.session() else {
             return std::ptr::null_mut();
         };
-        let text = session.diagnostics_summary(frames_late.max(0) as u64);
+        let text = session.diagnostics_summary(session.frames_late());
         if text.is_empty() {
             return std::ptr::null_mut();
         }

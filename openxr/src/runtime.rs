@@ -157,6 +157,82 @@ pub trait OpenXrRuntime {
 
     fn destroy_passthrough_fb(&mut self, passthrough: XrPassthroughFB, layer: XrPassthroughLayerFB);
 
+    fn string_to_path(&self, instance: XrInstance, path: &str) -> Result<XrPath, OpenXrError>;
+
+    fn create_action_set(
+        &mut self,
+        instance: XrInstance,
+        name: &str,
+        localized: &str,
+    ) -> Result<XrActionSet, OpenXrError>;
+
+    fn destroy_action_set(&mut self, action_set: XrActionSet);
+
+    fn create_action(
+        &mut self,
+        action_set: XrActionSet,
+        name: &str,
+        localized: &str,
+        action_type: i32,
+        subaction_paths: &[XrPath],
+    ) -> Result<XrAction, OpenXrError>;
+
+    fn destroy_action(&mut self, action: XrAction);
+
+    fn suggest_interaction_profile_bindings(
+        &mut self,
+        instance: XrInstance,
+        profile_path: XrPath,
+        bindings: &[XrActionSuggestedBinding],
+    ) -> Result<(), OpenXrError>;
+
+    fn attach_session_action_sets(
+        &mut self,
+        session: XrSession,
+        action_sets: &[XrActionSet],
+    ) -> Result<(), OpenXrError>;
+
+    fn create_action_space(
+        &mut self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<XrSpace, OpenXrError>;
+
+    fn sync_actions(
+        &mut self,
+        session: XrSession,
+        action_set: XrActionSet,
+    ) -> Result<(), OpenXrError>;
+
+    fn get_action_state_boolean(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<bool, OpenXrError>;
+
+    fn get_action_state_float(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<f32, OpenXrError>;
+
+    fn get_action_state_vector2f(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<(f32, f32), OpenXrError>;
+
+    fn locate_space(
+        &self,
+        space: XrSpace,
+        base_space: XrSpace,
+        time: XrTime,
+    ) -> Result<Option<XrPosef>, OpenXrError>;
+
     fn end_frame(
         &mut self,
         session: XrSession,
@@ -200,6 +276,19 @@ struct InstanceProcs {
     passthrough_pause_fb: Option<PfnXrPassthroughPauseFB>,
     create_passthrough_layer_fb: Option<PfnXrCreatePassthroughLayerFB>,
     destroy_passthrough_layer_fb: Option<PfnXrDestroyPassthroughLayerFB>,
+    string_to_path: PfnXrStringToPath,
+    create_action_set: PfnXrCreateActionSet,
+    destroy_action_set: PfnXrDestroyActionSet,
+    create_action: PfnXrCreateAction,
+    destroy_action: PfnXrDestroyAction,
+    suggest_bindings: PfnXrSuggestInteractionProfileBindings,
+    attach_action_sets: PfnXrAttachSessionActionSets,
+    create_action_space: PfnXrCreateActionSpace,
+    sync_actions: PfnXrSyncActions,
+    get_action_bool: PfnXrGetActionStateBoolean,
+    get_action_float: PfnXrGetActionStateFloat,
+    get_action_vec2: PfnXrGetActionStateVector2f,
+    locate_space: PfnXrLocateSpace,
 }
 
 /// Runtime-loaded OpenXR client using `libopenxr_loader.so`.
@@ -283,14 +372,11 @@ impl DynamicOpenXrRuntime {
 
 impl Drop for DynamicOpenXrRuntime {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        if !self.lib_handle.is_null() {
-            // SAFETY: lib_handle was opened with dlopen and has not been closed yet.
-            unsafe {
-                unix_dl::dlclose(self.lib_handle);
-            }
-            self.lib_handle = std::ptr::null_mut();
-        }
+        // Intentionally do NOT dlclose libopenxr_loader.so: Khronos's C++ OpenXR loader
+        // registers thread_local destructors (__cxa_thread_atexit) and process-global
+        // xrInitializeLoaderKHR state; unmapping it before worker threads exit triggers
+        // SIGSEGV in Bionic __cxa_thread_finalize (verified on real Android 13 ARM64 + Monado).
+        self.lib_handle = std::ptr::null_mut();
     }
 }
 
@@ -321,14 +407,14 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let mut count = 0u32;
         // SAFETY: two-call OpenXR enumeration idiom with null output buffer first.
         let res = unsafe { enum_fn(std::ptr::null(), 0, &mut count, std::ptr::null_mut()) };
-        check_xr("xrEnumerateInstanceExtensionProperties(count)", res)?;
+        check_xr("enum_inst_exts count", res)?;
         if count == 0 {
             return Ok(Vec::new());
         }
         let mut props = vec![XrExtensionProperties::empty(); count as usize];
         // SAFETY: props has `count` initialized XrExtensionProperties slots.
         let res = unsafe { enum_fn(std::ptr::null(), count, &mut count, props.as_mut_ptr()) };
-        check_xr("xrEnumerateInstanceExtensionProperties(list)", res)?;
+        check_xr("enum_inst_exts list", res)?;
         props.truncate(count as usize);
         Ok(props
             .iter()
@@ -440,6 +526,20 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 destroy_passthrough_layer_fb: self
                     .load_proc(instance, "xrDestroyPassthroughLayerFB")
                     .ok(),
+                string_to_path: self.load_proc(instance, "xrStringToPath")?,
+                create_action_set: self.load_proc(instance, "xrCreateActionSet")?,
+                destroy_action_set: self.load_proc(instance, "xrDestroyActionSet")?,
+                create_action: self.load_proc(instance, "xrCreateAction")?,
+                destroy_action: self.load_proc(instance, "xrDestroyAction")?,
+                suggest_bindings: self
+                    .load_proc(instance, "xrSuggestInteractionProfileBindings")?,
+                attach_action_sets: self.load_proc(instance, "xrAttachSessionActionSets")?,
+                create_action_space: self.load_proc(instance, "xrCreateActionSpace")?,
+                sync_actions: self.load_proc(instance, "xrSyncActions")?,
+                get_action_bool: self.load_proc(instance, "xrGetActionStateBoolean")?,
+                get_action_float: self.load_proc(instance, "xrGetActionStateFloat")?,
+                get_action_vec2: self.load_proc(instance, "xrGetActionStateVector2f")?,
+                locate_space: self.load_proc(instance, "xrLocateSpace")?,
             }
         };
         self.procs = Some(procs);
@@ -500,7 +600,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         };
         // SAFETY: required by OpenXR spec before xrCreateSession with GLES binding.
         let res = unsafe { req_fn(instance, system_id, &mut reqs) };
-        check_xr("xrGetOpenGLESGraphicsRequirementsKHR", res)
+        check_xr("gles_graphics_reqs", res)
     }
 
     fn enumerate_environment_blend_modes(
@@ -521,7 +621,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 std::ptr::null_mut(),
             )
         };
-        check_xr("xrEnumerateEnvironmentBlendModes(count)", res)?;
+        check_xr("enum_blend_modes count", res)?;
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -537,7 +637,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 modes.as_mut_ptr(),
             )
         };
-        check_xr("xrEnumerateEnvironmentBlendModes(list)", res)?;
+        check_xr("enum_blend_modes list", res)?;
         modes.truncate(count as usize);
         Ok(modes)
     }
@@ -658,7 +758,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let mut surface: *mut c_void = std::ptr::null_mut();
         // SAFETY: session is valid and info matches XR_KHR_android_surface_swapchain requirements.
         let res = unsafe { create_fn(session, &info, &mut swapchain, &mut surface) };
-        check_xr("xrCreateSwapchainAndroidSurfaceKHR", res)?;
+        check_xr("create_android_surface", res)?;
         if surface.is_null() {
             // SAFETY: avoid leaking the swapchain if runtime returned a null Surface.
             unsafe {
@@ -676,7 +776,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let res = unsafe {
             (procs.enumerate_swapchain_formats)(session, 0, &mut count, std::ptr::null_mut())
         };
-        check_xr("xrEnumerateSwapchainFormats(count)", res)?;
+        check_xr("enum_swap_formats count", res)?;
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -685,7 +785,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let res = unsafe {
             (procs.enumerate_swapchain_formats)(session, count, &mut count, formats.as_mut_ptr())
         };
-        check_xr("xrEnumerateSwapchainFormats(list)", res)?;
+        check_xr("enum_swap_formats list", res)?;
         formats.truncate(count as usize);
         Ok(formats)
     }
@@ -728,7 +828,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let res = unsafe {
             (procs.enumerate_swapchain_images)(swapchain, 0, &mut count, std::ptr::null_mut())
         };
-        check_xr("xrEnumerateSwapchainImages(count)", res)?;
+        check_xr("enum_swap_images count", res)?;
         if count == 0 {
             return Ok(Vec::new());
         }
@@ -749,7 +849,7 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 images.as_mut_ptr().cast(),
             )
         };
-        check_xr("xrEnumerateSwapchainImages(list)", res)?;
+        check_xr("enum_swap_images list", res)?;
         images.truncate(count as usize);
         Ok(images.iter().map(|img| img.image).collect())
     }
@@ -852,14 +952,14 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         let mut count = 0u32;
         // SAFETY: two-call OpenXR enumeration idiom.
         let res = unsafe { enum_fn(session, 0, &mut count, std::ptr::null_mut()) };
-        check_xr("xrEnumerateDisplayRefreshRatesFB(count)", res)?;
+        check_xr("enum_refresh_rates count", res)?;
         if count == 0 {
             return Ok(Vec::new());
         }
         let mut rates = vec![0.0f32; count as usize];
         // SAFETY: rates has `count` slots.
         let res = unsafe { enum_fn(session, count, &mut count, rates.as_mut_ptr()) };
-        check_xr("xrEnumerateDisplayRefreshRatesFB(list)", res)?;
+        check_xr("enum_refresh_rates list", res)?;
         rates.truncate(count as usize);
         Ok(rates)
     }
@@ -978,6 +1078,276 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
                 }
             }
         }
+    }
+
+    fn string_to_path(&self, instance: XrInstance, path: &str) -> Result<XrPath, OpenXrError> {
+        let procs = self.procs()?;
+        let c_path = CString::new(path).map_err(|_| OpenXrError::InvalidConfig("path NUL"))?;
+        let mut out = XR_NULL_PATH;
+        // SAFETY: instance is valid and c_path is NUL-terminated.
+        let res = unsafe { (procs.string_to_path)(instance, c_path.as_ptr(), &mut out) };
+        check_xr("xrStringToPath", res)?;
+        Ok(out)
+    }
+
+    fn create_action_set(
+        &mut self,
+        instance: XrInstance,
+        name: &str,
+        localized: &str,
+    ) -> Result<XrActionSet, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionSetCreateInfo {
+            ty: XR_TYPE_ACTION_SET_CREATE_INFO,
+            next: std::ptr::null(),
+            action_set_name: copy_cstr_buf(name),
+            localized_action_set_name: copy_cstr_buf(localized),
+            priority: 0,
+        };
+        let mut set = XR_NULL_HANDLE;
+        // SAFETY: instance and info are valid.
+        let res = unsafe { (procs.create_action_set)(instance, &info, &mut set) };
+        check_xr("xrCreateActionSet", res)?;
+        Ok(set)
+    }
+
+    fn destroy_action_set(&mut self, action_set: XrActionSet) {
+        if action_set != XR_NULL_HANDLE
+            && let Ok(procs) = self.procs()
+        {
+            // SAFETY: action_set is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_action_set)(action_set);
+            }
+        }
+    }
+
+    fn create_action(
+        &mut self,
+        action_set: XrActionSet,
+        name: &str,
+        localized: &str,
+        action_type: i32,
+        subaction_paths: &[XrPath],
+    ) -> Result<XrAction, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionCreateInfo {
+            ty: XR_TYPE_ACTION_CREATE_INFO,
+            next: std::ptr::null(),
+            action_name: copy_cstr_buf(name),
+            action_type,
+            count_subaction_paths: subaction_paths.len() as u32,
+            subaction_paths: if subaction_paths.is_empty() {
+                std::ptr::null()
+            } else {
+                subaction_paths.as_ptr()
+            },
+            localized_action_name: copy_cstr_buf(localized),
+        };
+        let mut action = XR_NULL_HANDLE;
+        // SAFETY: action_set, info, and subaction_paths are valid for this call.
+        let res = unsafe { (procs.create_action)(action_set, &info, &mut action) };
+        check_xr("xrCreateAction", res)?;
+        Ok(action)
+    }
+
+    fn destroy_action(&mut self, action: XrAction) {
+        if action != XR_NULL_HANDLE
+            && let Ok(procs) = self.procs()
+        {
+            // SAFETY: action is owned and destroyed once.
+            unsafe {
+                let _ = (procs.destroy_action)(action);
+            }
+        }
+    }
+
+    fn suggest_interaction_profile_bindings(
+        &mut self,
+        instance: XrInstance,
+        profile_path: XrPath,
+        bindings: &[XrActionSuggestedBinding],
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrInteractionProfileSuggestedBinding {
+            ty: XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
+            next: std::ptr::null(),
+            interaction_profile: profile_path,
+            count_suggested_bindings: bindings.len() as u32,
+            suggested_bindings: bindings.as_ptr(),
+        };
+        // SAFETY: instance and bindings slice remain alive across the call.
+        let res = unsafe { (procs.suggest_bindings)(instance, &info) };
+        check_xr("suggest_bindings", res)
+    }
+
+    fn attach_session_action_sets(
+        &mut self,
+        session: XrSession,
+        action_sets: &[XrActionSet],
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrSessionActionSetsAttachInfo {
+            ty: XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO,
+            next: std::ptr::null(),
+            count_action_sets: action_sets.len() as u32,
+            action_sets: action_sets.as_ptr(),
+        };
+        // SAFETY: session and action_sets remain alive across the call.
+        let res = unsafe { (procs.attach_action_sets)(session, &info) };
+        check_xr("xrAttachSessionActionSets", res)
+    }
+
+    fn create_action_space(
+        &mut self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<XrSpace, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionSpaceCreateInfo {
+            ty: XR_TYPE_ACTION_SPACE_CREATE_INFO,
+            next: std::ptr::null(),
+            action,
+            subaction_path,
+            pose_in_action_space: XrPosef::IDENTITY,
+        };
+        let mut space = XR_NULL_HANDLE;
+        // SAFETY: session, action, and info are valid.
+        let res = unsafe { (procs.create_action_space)(session, &info, &mut space) };
+        check_xr("xrCreateActionSpace", res)?;
+        Ok(space)
+    }
+
+    fn sync_actions(
+        &mut self,
+        session: XrSession,
+        action_set: XrActionSet,
+    ) -> Result<(), OpenXrError> {
+        let procs = self.procs()?;
+        let active = XrActiveActionSet {
+            action_set,
+            subaction_path: XR_NULL_PATH,
+        };
+        let info = XrActionsSyncInfo {
+            ty: XR_TYPE_ACTIONS_SYNC_INFO,
+            next: std::ptr::null(),
+            count_active_action_sets: 1,
+            active_action_sets: &active,
+        };
+        // SAFETY: session and active stay alive across xrSyncActions.
+        let res = unsafe { (procs.sync_actions)(session, &info) };
+        check_xr("xrSyncActions", res)
+    }
+
+    fn get_action_state_boolean(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<bool, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionStateGetInfo {
+            ty: XR_TYPE_ACTION_STATE_GET_INFO,
+            next: std::ptr::null(),
+            action,
+            subaction_path,
+        };
+        let mut state = XrActionStateBoolean {
+            ty: XR_TYPE_ACTION_STATE_BOOLEAN,
+            next: std::ptr::null_mut(),
+            current_state: XR_FALSE,
+            changed_since_last_sync: XR_FALSE,
+            last_change_time: 0,
+            is_active: XR_FALSE,
+        };
+        // SAFETY: session, info, and state are valid.
+        let res = unsafe { (procs.get_action_bool)(session, &info, &mut state) };
+        check_xr("xrGetActionStateBoolean", res)?;
+        Ok(state.is_active != XR_FALSE && state.current_state != XR_FALSE)
+    }
+
+    fn get_action_state_float(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<f32, OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionStateGetInfo {
+            ty: XR_TYPE_ACTION_STATE_GET_INFO,
+            next: std::ptr::null(),
+            action,
+            subaction_path,
+        };
+        let mut state = XrActionStateFloat {
+            ty: XR_TYPE_ACTION_STATE_FLOAT,
+            next: std::ptr::null_mut(),
+            current_state: 0.0,
+            changed_since_last_sync: XR_FALSE,
+            last_change_time: 0,
+            is_active: XR_FALSE,
+        };
+        // SAFETY: session, info, and state are valid.
+        let res = unsafe { (procs.get_action_float)(session, &info, &mut state) };
+        check_xr("xrGetActionStateFloat", res)?;
+        Ok(if state.is_active != XR_FALSE {
+            state.current_state
+        } else {
+            0.0
+        })
+    }
+
+    fn get_action_state_vector2f(
+        &self,
+        session: XrSession,
+        action: XrAction,
+        subaction_path: XrPath,
+    ) -> Result<(f32, f32), OpenXrError> {
+        let procs = self.procs()?;
+        let info = XrActionStateGetInfo {
+            ty: XR_TYPE_ACTION_STATE_GET_INFO,
+            next: std::ptr::null(),
+            action,
+            subaction_path,
+        };
+        let mut state = XrActionStateVector2f {
+            ty: XR_TYPE_ACTION_STATE_VECTOR2F,
+            next: std::ptr::null_mut(),
+            current_state: XrVector2f::default(),
+            changed_since_last_sync: XR_FALSE,
+            last_change_time: 0,
+            is_active: XR_FALSE,
+        };
+        // SAFETY: session, info, and state are valid.
+        let res = unsafe { (procs.get_action_vec2)(session, &info, &mut state) };
+        check_xr("xrGetActionStateVector2f", res)?;
+        Ok(if state.is_active != XR_FALSE {
+            (state.current_state.x, state.current_state.y)
+        } else {
+            (0.0, 0.0)
+        })
+    }
+
+    fn locate_space(
+        &self,
+        space: XrSpace,
+        base_space: XrSpace,
+        time: XrTime,
+    ) -> Result<Option<XrPosef>, OpenXrError> {
+        let procs = self.procs()?;
+        let mut loc = XrSpaceLocation {
+            ty: XR_TYPE_SPACE_LOCATION,
+            next: std::ptr::null_mut(),
+            location_flags: 0,
+            pose: XrPosef::IDENTITY,
+        };
+        // SAFETY: space, base_space, and loc are valid.
+        let res = unsafe { (procs.locate_space)(space, base_space, time, &mut loc) };
+        check_xr("xrLocateSpace", res)?;
+        let valid = (loc.location_flags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0
+            && (loc.location_flags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+        Ok(valid.then_some(loc.pose))
     }
 
     fn end_frame(

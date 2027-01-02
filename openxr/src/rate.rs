@@ -114,26 +114,26 @@ impl DisplayRateGuard {
         self.original_hz
     }
 
-    /// Requests the best supported refresh rate for `stream_fps`. When `passthrough_active` is
-    /// true and the runtime offers 72 Hz, prefers 72 Hz if `stream_fps <= 72` (Meta Horizon MR
-    /// camera-sync recommendation).
+    /// Records a runtime-initiated display refresh-rate change (`XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB`).
+    pub fn note_runtime_rate(&mut self, hz: f32) {
+        if hz.is_finite() && hz > 0.0 {
+            self.current_hz = Some(hz);
+        }
+    }
+
+    /// Requests the best supported refresh rate for `stream_fps` (always allowing whole multiples
+    /// such as 120 Hz for 60 fps even when room passthrough is visible, avoiding 6:5 judder — H3).
     pub fn apply_for_stream<R: OpenXrRuntime>(
         &mut self,
         runtime: &mut R,
         session: XrSession,
         stream_fps: f32,
-        passthrough_active: bool,
+        _passthrough_active: bool,
     ) -> Result<Option<f32>, OpenXrError> {
         if self.supported.is_empty() {
             return Ok(None);
         }
-        let target = if passthrough_active && stream_fps <= RATE_FLOOR_HZ + RATE_TOLERANCE_HZ {
-            rate_offered(RATE_FLOOR_HZ, &self.supported)
-                .or_else(|| rate_for_stream(stream_fps, &self.supported, true))
-        } else {
-            rate_for_stream(stream_fps, &self.supported, true)
-        };
-        let Some(hz) = target else {
+        let Some(hz) = rate_for_stream(stream_fps, &self.supported, true) else {
             return Ok(None);
         };
         if self
@@ -147,15 +147,12 @@ impl DisplayRateGuard {
         Ok(Some(hz))
     }
 
-    /// Restores the headset's original refresh rate before tearing down the session.
+    /// Restores the headset's system-default refresh rate (`0.0f` per `XR_FB_display_refresh_rate`
+    /// spec) before tearing down the session (H3).
     pub fn restore<R: OpenXrRuntime>(&mut self, runtime: &mut R, session: XrSession) {
-        if let Some(orig) = self.original_hz
-            && self
-                .current_hz
-                .is_some_and(|cur| (cur - orig).abs() > RATE_TOLERANCE_HZ)
-        {
-            let _ = runtime.request_display_refresh_rate(session, orig);
-            self.current_hz = Some(orig);
+        if !self.supported.is_empty() {
+            let _ = runtime.request_display_refresh_rate(session, 0.0);
+            self.current_hz = self.original_hz;
         }
     }
 }
