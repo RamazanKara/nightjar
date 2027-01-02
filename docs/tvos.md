@@ -12,7 +12,7 @@ Nightjar runs on Apple TV 4K with tvOS 17 or later. It uses the iPhone app’s V
 
 When a text field on the PC gets the focus, also one in a web page, the Apple TV keyboard opens, and a nearby iPhone offers its own. It stays closed while the Siri Remote is the mouse or you play with a controller. **Done** sends Enter. **Back** only closes the keyboard.
 
-The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. After a click with the remote in a field of one line, you go on typing at the end of the text, wherever you clicked. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it.
+The keyboard covers the PC’s text field and shows what you type in a field of its own. To also see and delete the text that is already there, turn on **Send text context for suggestions** in the Rubylight console, for all apps or for one. After a click with the remote in a field of one line, you go on typing at the end of the text, wherever you clicked. It is off by default and never sends passwords. A password field therefore opens empty, also when it has a password already: what you type is added to that, and **Delete** while you see nothing clears all of it. A line over the keyboard says so, and tells you once it is done.
 
 Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text fields** to open the keyboard manually. With a paired keyboard, **Right Option as Windows key** sends that key to the PC.
 
@@ -21,7 +21,7 @@ Under **Settings › Mouse & keyboard**, turn off **Auto-open keyboard for text 
 **Settings › Controller › Remote use** decides what the remote does in every new stream. **TV remote mode** also works with the Apple TV Remote in an iPhone’s Control Center, **Mouse** only with a physical Siri Remote (1st or 2nd generation). A PC’s and a game’s own settings have the row too, so one app can differ from the others. The row is there with or without a controller, also with controllers off.
 
 - **Default**: the remote controls only Nightjar. **Play/Pause** opens the Control Center.
-- **Mouse**: the clickpad moves the PC’s mouse.
+- **Mouse**: the clickpad moves the PC’s mouse. A slow finger moves it less far than a quick one, to aim at small things.
 - **TV remote mode**: the remote’s buttons go to the app on the PC as keys, for apps laid out for a TV.
 
 ### TV remote mode
