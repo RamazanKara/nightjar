@@ -445,8 +445,10 @@ class ProvisioningTests(unittest.TestCase):
                   mock.patch.object(verify_ios_bundle, "check_info_plist"),
                   mock.patch.object(verify_ios_bundle, "check_widget_info"),
                   mock.patch.object(verify_ios_bundle, "check_binary"),
+                  mock.patch.object(verify_ios_bundle, "check_weak_link"),
                   mock.patch.object(verify_ios_bundle, "check_extension_entry") as entry,
                   mock.patch.object(verify_ios_bundle, "check_widget_main") as widget_main,
+                  mock.patch.object(verify_ios_bundle, "check_widget_intents") as widget_intents,
                   mock.patch.object(verify_ios_bundle, "check_tvos_extensions", return_value=None),
                   mock.patch.object(verify_ios_bundle, "signed_entitlements", return_value={}),
                   mock.patch.object(verify_ios_bundle.subprocess, "run", return_value=mock.Mock(stderr="")),
@@ -456,6 +458,7 @@ class ProvisioningTests(unittest.TestCase):
                         verify_ios_bundle.verify_app(app, platform=platform, arch="arm64", resigned=True)
                 entry.assert_called_once_with(widget / "nightjar")
                 widget_main.assert_called_once_with(widget / "nightjar")
+                widget_intents.assert_called_once_with(widget)
 
     def test_static_tv_still_requires_resigned_app_profile(self):
         self.verify("tvos", top_shelf=False)
@@ -585,19 +588,24 @@ class IosPackagingTests(unittest.TestCase):
                 info["DTPlatformName"] = sdk
                 app = Path(work)
                 with mock.patch.object(package_ios.subprocess, "run") as run, \
-                        mock.patch.object(package_ios, "output", return_value="/SDK"), \
+                        mock.patch.object(package_ios, "output", return_value="/Xcode/usr/bin/swiftc"), \
                         mock.patch.object(package_ios, "check_extension_entry") as entry, \
                         mock.patch.object(package_ios, "check_binary") as check:
                     package_ios.build_widget(app, info, sdk, arch)
                 bundle = app / "PlugIns/NightjarWidget.appex"
                 widget = plistlib.loads((bundle / "Info.plist").read_bytes())
                 verify_ios_bundle.check_widget_info(info, widget)
-                command, sign = [call.args[0] for call in run.call_args_list]
+                command, const_vals, metadata_cmd, sign = [call.args[0] for call in run.call_args_list]
                 self.assertIn(f"{arch}-apple-ios16.0" + ("-simulator" if sim else ""), command)
                 self.assertIn("-application-extension", command)
                 self.assertIn("NIGHTJAR_WIDGET", command)
+                for fw in ("ActivityKit", "AppIntents", "_AppIntents_SwiftUI"):
+                    self.assertIn(fw, command)
                 self.assertEqual(command[command.index("-e") - 1:command.index("-e") + 3],
                                  ["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
+                self.assertIn("-emit-const-values-path", const_vals)
+                self.assertEqual(metadata_cmd[:2], ["xcrun", "appintentsmetadataprocessor"])
+                self.assertEqual(metadata_cmd[metadata_cmd.index("--output") + 1], str(bundle))
                 entry.assert_called_once_with(bundle / "NightjarWidget")
                 self.assertTrue(all(Path(item).is_file() for item in command if item.endswith(".swift")))
                 check.assert_called_once_with(bundle / "NightjarWidget", arch, "ios", sim, "16.0")
@@ -608,7 +616,7 @@ class IosPackagingTests(unittest.TestCase):
                 for locale in locales:
                     strings = plistlib.loads((bundle / f"{locale}.lproj/Localizable.strings").read_bytes())
                     for key in ("Continue", "Games", "PCs", "Recently played", "Streaming",
-                                "Open", "Reconnecting…", "Return to stream"):
+                                "Open", "Reconnecting…", "Return to stream", "Leave"):
                         self.assertTrue(strings[key])
 
     def test_rejects_mismatched_widget_identity_or_platform(self):
@@ -689,9 +697,14 @@ class IosPackagingTests(unittest.TestCase):
                 # Siri drops a phrase without the app's name.
                 self.assertTrue(all(text.count("${applicationName}") == 1 for text in spoken.values()))
                 strings = plistlib.loads((locale / "Localizable.strings").read_bytes())
-                self.assertTrue(all(strings[key] for key in shown))
+                self.assertTrue(all(strings[key] for key in (*shown, "Leave")))
 
     def test_a_bundle_without_its_siri_actions_is_rejected(self):
+        leave = {
+            "isDiscoverable": False,
+            "openAppWhenRun": False,
+            "parameters": [{"name": "token"}],
+        }
         with tempfile.TemporaryDirectory() as folder:
             app = Path(folder)
             with self.assertRaisesRegex(ValueError, "metadata is missing"):
@@ -701,7 +714,8 @@ class IosPackagingTests(unittest.TestCase):
             (app / "en.lproj/nlu.appintents").mkdir(parents=True)
             names = ["ContinueLastGame", "ShowGames", "ShowPCs"]
             for offered in (names, names[:2]):
-                path.write_text(json.dumps({"actions": dict.fromkeys(names, {}),
+                actions = {**dict.fromkeys(names, {}), "LeaveStreamIntent": dict(leave)}
+                path.write_text(json.dumps({"actions": actions,
                                             "autoShortcuts": [{"actionIdentifier": n} for n in offered]}))
                 if offered == names:
                     verify_ios_bundle.check_shortcuts(app)
@@ -709,7 +723,26 @@ class IosPackagingTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Unexpected"):
                         verify_ios_bundle.check_shortcuts(app)
 
-            metadata = {"actions": {n: {} for n in names},
+            # Missing LeaveStreamIntent is rejected.
+            path.write_text(json.dumps({"actions": dict.fromkeys(names, {}),
+                                        "autoShortcuts": [{"actionIdentifier": n} for n in names]}))
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                verify_ios_bundle.check_shortcuts(app)
+
+            # Discoverable or openAppWhenRun or wrong-parameter LeaveStreamIntent is rejected.
+            for bad_leave in (
+                {**leave, "isDiscoverable": True},
+                {**leave, "openAppWhenRun": True},
+                {**leave, "parameters": [{"name": "game"}]},
+                {**leave, "parameters": []},
+            ):
+                actions = {**dict.fromkeys(names, {}), "LeaveStreamIntent": bad_leave}
+                path.write_text(json.dumps({"actions": actions,
+                                            "autoShortcuts": [{"actionIdentifier": n} for n in names]}))
+                with self.assertRaises(ValueError):
+                    verify_ios_bundle.check_shortcuts(app)
+
+            metadata = {"actions": {**{n: {} for n in names}, "LeaveStreamIntent": dict(leave)},
                         "autoShortcuts": [{"actionIdentifier": n} for n in names]}
             metadata["actions"]["ContinueLastGame"]["parameters"] = [{"name": "game"}]
             path.write_text(json.dumps(metadata))
@@ -719,6 +752,23 @@ class IosPackagingTests(unittest.TestCase):
             path.write_text(json.dumps(metadata))
             with self.assertRaisesRegex(ValueError, "Unexpected"):
                 verify_ios_bundle.check_shortcuts(app)
+
+        with tempfile.TemporaryDirectory() as folder:
+            widget = Path(folder)
+            with self.assertRaisesRegex(ValueError, "metadata is missing"):
+                verify_ios_bundle.check_widget_intents(widget)
+            wpath = widget / "Metadata.appintents/extract.actionsdata"
+            wpath.parent.mkdir()
+            wpath.write_text(json.dumps({"actions": {"LeaveStreamIntent": dict(leave)}, "autoShortcuts": []}))
+            verify_ios_bundle.check_widget_intents(widget)
+            wpath.write_text(json.dumps({"actions": {"LeaveStreamIntent": {**leave, "openAppWhenRun": True}},
+                                         "autoShortcuts": []}))
+            with self.assertRaises(ValueError):
+                verify_ios_bundle.check_widget_intents(widget)
+            wpath.write_text(json.dumps({"actions": {"LeaveStreamIntent": dict(leave), "Other": {}},
+                                         "autoShortcuts": []}))
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                verify_ios_bundle.check_widget_intents(widget)
 
     def test_extensions_have_to_start_at_the_systems_entry_point(self):
         commands = ("Load command 1\n      cmd LC_SEGMENT_64\n  cmdsize 1032\n  segname __TEXT\n"

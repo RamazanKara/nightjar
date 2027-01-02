@@ -38,7 +38,7 @@ Press and hold a game to see its actions. **Share** opens the iOS share sheet wi
 
 Add Nightjar’s widget to the Home Screen or Lock Screen. **Continue** opens the most recent visible, installed game of a paired PC after Nightjar’s usual PIN check, or returns to the start page if there is none. The medium widget also opens **Games** and **PCs**. The widget opens the selected page without automatically launching a game. If you’re still streaming, a tap returns to the stream.
 
-On iOS 16.2 or later, a Live Activity shows elapsed time and stream status on supported devices. It leaves out game titles and PC names. A Nightjar PIN lock turns it off. You can dismiss it or turn off Live Activities in iOS. The indicator can go stale after three minutes without an update. It does not keep a background stream connected.
+On iOS 16.2 or later, a Live Activity shows elapsed time and stream status on supported devices. On iOS and iPadOS 17 or later, press **Leave** in the expanded Dynamic Island or on the Lock Screen to end the stream without opening Nightjar; it keeps the game running on the PC (even if **Quit game when I leave** is on, since the indicator cannot ask first) and hides itself once the indicator goes stale. The Live Activity leaves out game titles and PC names. A Nightjar PIN lock turns it off. You can dismiss it or turn off Live Activities in iOS. The indicator can go stale after three minutes without an update. It does not keep a background stream connected.
 
 ## Stream on a monitor or TV
 

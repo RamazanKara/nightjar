@@ -128,7 +128,23 @@ private struct NowPlaying: Widget {
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .lineLimit(1)
-                .frame(maxWidth: 86)
+                .frame(maxWidth: 64)
+        }
+    }
+
+    @ViewBuilder private func leaveButton(_ context: ActivityViewContext<StreamAttributes>) -> some View {
+        if #available(iOSApplicationExtension 17.0, *), !context.isStale {
+            Button(intent: LeaveStreamIntent(token: context.attributes.token)) {
+                Text("Leave")
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .tint(.secondary)
+            .accessibilityLabel(Text("Leave"))
         }
     }
 
@@ -141,10 +157,14 @@ private struct NowPlaying: Widget {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading) {
                     Text("Nightjar").font(.headline)
-                    Text(title(context)).font(.subheadline)
+                    Text(title(context))
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 elapsed(context)
+                leaveButton(context)
             }
             .padding()
         } dynamicIsland: { context in
@@ -156,7 +176,19 @@ private struct NowPlaying: Widget {
                     elapsed(context)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(title(context)).font(.headline)
+                    if #available(iOSApplicationExtension 17.0, *), !context.isStale {
+                        HStack(spacing: 12) {
+                            Text(title(context))
+                                .font(.headline)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 8)
+                            leaveButton(context)
+                        }
+                        .padding(.horizontal, 4)
+                    } else {
+                        Text(title(context)).font(.headline)
+                    }
                 }
             } compactLeading: {
                 Image(systemName: symbol(context)).accessibilityLabel(Text(title(context)))
