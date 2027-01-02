@@ -36,6 +36,7 @@ public final class OpenXrBigScreenActivity extends Game
     private static final float DEFAULT_WIDTH_METERS = 2.6f, DEFAULT_DISTANCE_METERS = 2.5f, DEFAULT_CURVE = 0.35f;
     private static final int VENDOR_META_OCULUS = 0x2833, VENDOR_VALVE = 0x28DE;
     private static final long POLL_INTERVAL_MS = 100L, RECONNECT_RETRY_DELAY_MS = 750L, DECODER_STOP_WAIT_MS = 1500L;
+    private static java.lang.ref.WeakReference<OpenXrBigScreenActivity> activeBigScreen;
 
     private OpenXrScreenHost screenHost;
     private Surface currentSurface;
@@ -110,6 +111,7 @@ public final class OpenXrBigScreenActivity extends Game
             return;
         }
         currentSurface = screenHost.getVideoSurface();
+        activeBigScreen = new java.lang.ref.WeakReference<>(this);
         attachXrVideoSurface(currentSurface, currentVideoWidth, currentVideoHeight);
     }
 
@@ -134,7 +136,18 @@ public final class OpenXrBigScreenActivity extends Game
         return super.dispatchKeyEvent(event);
     }
 
-    private void leaveBigScreen() { if (!isFinishing()) finish(); }
+    private void leaveBigScreen() {
+        if (!isFinishing()) finishAndRemoveTask();
+    }
+
+    /** Called by {@link com.limelight.Game#finishActiveXrBigScreenIfAny()} when 2D panel resumes. */
+    public static void finishActiveIfRunning() {
+        java.lang.ref.WeakReference<OpenXrBigScreenActivity> ref = activeBigScreen;
+        OpenXrBigScreenActivity act = ref == null ? null : ref.get();
+        if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+            act.runOnUiThread(act::leaveBigScreen);
+        }
+    }
 
     private void applyAction(OpenXrWakeCoordinator.Action action) {
         if (action == OpenXrWakeCoordinator.Action.NONE || isFinishing() || isDestroyed() || screenHost == null) return;
@@ -278,6 +291,8 @@ public final class OpenXrBigScreenActivity extends Game
         // 3) Run Game.onDestroy(), release LinkGate, and ONLY THEN close OpenXrScreenHost so the
         //    render thread destroys swapchains and EGL strictly after MediaCodec has detached.
         coordinator.onLeave();
+        java.lang.ref.WeakReference<OpenXrBigScreenActivity> ref = activeBigScreen;
+        if (ref != null && ref.get() == this) activeBigScreen = null;
         uiHandler.removeCallbacksAndMessages(null);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backInvokedCallback);

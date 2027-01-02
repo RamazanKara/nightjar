@@ -1242,6 +1242,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return connected && conn != null;
     }
 
+    /** Finishes an active OpenXR Big Screen task if the player switched back to the 2D panel. */
+    public static void finishActiveXrBigScreenIfAny() {
+        try {
+            Class<?> cls = Class.forName(com.limelight.utils.ServerHelper.OPENXR_BIG_SCREEN_CLASS);
+            cls.getMethod("finishActiveIfRunning").invoke(null);
+        } catch (Throwable ignored) {
+            // Ordinary builds do not include OpenXrBigScreenActivity.
+        }
+    }
+
     /**
      * Hook called on the UI thread when the stream disconnects or fails to start during an OpenXR
      * Big Screen session. Returning {@code true} lets the headset activity handle in-place

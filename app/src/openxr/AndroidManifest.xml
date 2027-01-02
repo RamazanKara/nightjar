@@ -45,6 +45,7 @@
             android:exported="true"
             android:resizeableActivity="false"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.xrprobe"
             android:excludeFromRecents="true"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode">
             <intent-filter>
@@ -64,6 +65,7 @@
             android:exported="false"
             android:resizeableActivity="false"
             android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.bigscreen"
             android:excludeFromRecents="true"
             android:preferMinimalPostProcessing="true"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode">

@@ -478,6 +478,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
     @Override
     protected void onResume() {
         super.onResume();
+        if (com.limelight.update.UpdateFlow.isHeadsetAlphaBuild()) Game.finishActiveXrBigScreenIfAny();
 
         // Display a decoder crash notification if we've returned after a crash
         if (!UiHelper.showDecoderCrashDialog(this) && completeOnCreateCalled) BalancedPacingNotice.show(this);
