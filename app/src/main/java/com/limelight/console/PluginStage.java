@@ -509,7 +509,7 @@ final class PluginStage {
         if (!bare) measure(label, inner);
         int under = bare ? 0 : m.px(playSize > m.px(64) ? 12 : 4);
         int labelH = bare ? 0 : label.getMeasuredHeight();
-        actions.center(playSize, m.px(compactTv || tightSlim ? 44 : 52), m.px(phone ? 12 : 22), p.below,
+        actions.center(playSize, m.px(compactTv || tightSlim ? 48 : 52), m.px(phone ? 20 : 28), p.below,
                 bare ? m.px(12) : under + labelH + m.px(16));
         stage.play().setIconSize(playSize * 7 / 16);
         measure(actions, inner);
@@ -557,7 +557,7 @@ final class PluginStage {
         words.setGravity(Gravity.START);
         for (TextView text : new TextView[] {status, title, facts}) text.setGravity(Gravity.START);
         label.setVisibility(View.GONE);
-        actions.strip(p.play, m.px(44), m.px(12));
+        actions.strip(p.play, m.px(48), m.px(12));
         stage.play().setIconSize(p.play * 7 / 16);
         int taken = actions.stripWidth() + p.gap;
         int wordsWidth = Math.max(m.px(160), inner - taken);

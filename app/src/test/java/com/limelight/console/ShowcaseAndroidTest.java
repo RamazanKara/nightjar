@@ -480,6 +480,85 @@ public class ShowcaseAndroidTest extends PluginHomeCase {
         }
     }
 
+    /** Showcase Home stage has Star (left), Play (center), Options (right, tune icon), >=48dp touch targets, Star fill/toggle, and D-pad Left/Right across all forms; other looks untouched. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test public void showcaseStageHasStarPlayOptionsAcrossForms() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        String[] sizes = {
+                "w411dp-h960dp-port",
+                "w852dp-h393dp-land",
+                "w750dp-h832dp-port",
+                "w832dp-h750dp-land",
+                "w800dp-h1280dp-port",
+                "w1280dp-h800dp-land",
+                "w832dp-h468dp-land",
+                "w960dp-h540dp-land-television",
+        };
+        for (String size : sizes) {
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                HomeShellTest.Home home = controller.get();
+                seedShowcaseWithYours(home);
+                if (size.contains("television")) {
+                    RecyclerView yours = list(home).findViewById(R.id.shelf_cards);
+                    if (yours != null && yours.getChildCount() > 0) yours.getChildAt(0).requestFocus();
+                    ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+                    lay(home);
+                }
+                View stage = home.findViewById(R.id.home_stage);
+                assertNotNull(size + " has stage", stage);
+                com.google.android.material.button.MaterialButton star = stage.findViewById(R.id.hero_favourite);
+                View play = stage.findViewById(R.id.hero_play);
+                com.google.android.material.button.MaterialButton options = stage.findViewById(R.id.hero_more);
+                assertNotNull(size + " has Star button on Showcase stage", star);
+                assertEquals(size + " Star visible", View.VISIBLE, star.getVisibility());
+                assertEquals(size + " Options visible", View.VISIBLE, options.getVisibility());
+
+                Rect starR = bounds(home, star), playR = bounds(home, play), optR = bounds(home, options);
+                assertTrue(size + " Star left of Play: " + starR + " vs " + playR, starR.right < playR.left);
+                assertTrue(size + " Play left of Options: " + playR + " vs " + optR, playR.right < optR.left);
+                assertTrue(size + " Star smaller than Play", starR.width() < playR.width());
+                assertEquals(size + " Star and Options same size", starR.width(), optR.width());
+
+                int minTouchPx = Math.round(48f * home.getResources().getDisplayMetrics().density) - 1;
+                assertTrue(size + " Star touch width >= 48dp: " + starR.width(), starR.width() >= minTouchPx);
+                assertTrue(size + " Star touch height >= 48dp: " + starR.height(), starR.height() >= minTouchPx);
+                assertTrue(size + " Options touch width >= 48dp: " + optR.width(), optR.width() >= minTouchPx);
+                assertTrue(size + " Options touch height >= 48dp: " + optR.height(), optR.height() >= minTouchPx);
+
+                // D-pad Left/Right moves Star <-> Play <-> Options cleanly.
+                assertTrue(size + " focus Play", play.requestFocus());
+                lay(home);
+                press(home, KeyEvent.KEYCODE_DPAD_LEFT);
+                assertEquals(size + " Left from Play goes to Star", star, root(home).findFocus());
+                press(home, KeyEvent.KEYCODE_DPAD_RIGHT);
+                assertEquals(size + " Right from Star goes to Play", play, root(home).findFocus());
+                press(home, KeyEvent.KEYCODE_DPAD_RIGHT);
+                assertEquals(size + " Right from Play goes to Options", options, root(home).findFocus());
+                press(home, KeyEvent.KEYCODE_DPAD_LEFT);
+                assertEquals(size + " Left from Options goes to Play", play, root(home).findFocus());
+
+                // Star fills when toggled to favourite and reflects favourite state.
+                boolean before = star.isSelected();
+                star.performClick();
+                lay(home);
+                assertEquals(size + " Star toggles selected/filled state", !before, star.isSelected());
+                assertEquals(size + " Star icon reflects filled state",
+                        !before ? R.drawable.ic_star_filled : R.drawable.ic_star,
+                        shadowOf(star.getIcon()).getCreatedFromResId());
+                assertEquals(size + " Options icon matches game detail tune icon",
+                        R.drawable.ic_tune, shadowOf(options.getIcon()).getCreatedFromResId());
+            }
+        }
+
+        // Only Showcase gets the Star button on Home's stage; Panorama and Almanac stay untouched.
+        for (String other : new String[] {"panorama", "almanac"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open(other, "w411dp-h960dp-port")) {
+                assertNull(other + " must not have hero_favourite",
+                        controller.get().findViewById(R.id.home_stage).findViewById(R.id.hero_favourite));
+            }
+        }
+    }
+
     /** Retroid (1920x1080 landscape), phone (upright & sideways), and TV: moving D-pad down onto the first row or heading never slides stage status or title under the top bar. */
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test public void stageTitleAndStatusStayBelowTopBarWhenFocusingFirstRow() throws Exception {

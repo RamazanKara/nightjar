@@ -1041,6 +1041,10 @@ final class HomeFocusManager {
         int at = focused == null ? -1 : list.getChildAdapterPosition(focused);
         String key = at < 0 ? null : adapter.keyAt(at);
         adapter.submit(model, host.view().group);
+        if (host.isTelevision() && host.ambience() != null && host.ambience().current() != null) {
+            HomeModel.GameCard refreshed = HomeHero.find(model, host.ambience().current());
+            if (refreshed != null) host.ambience().refresh(new ShelfAdapter.Item(refreshed.key, refreshed, null));
+        }
         if (shelfFocused != null) {
             final String shelfKey = shelfFocused.key;
             list.post(() -> {

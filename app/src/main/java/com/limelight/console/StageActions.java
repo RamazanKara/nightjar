@@ -114,6 +114,7 @@ public final class StageActions extends LinearLayout {
         getChildAt(0).setNextFocusLeftId(NO_ID);
         getChildAt(0).setNextFocusRightId(NO_ID);
         int n = 0;
+        java.util.List<View> rowButtons = separate ? null : new java.util.ArrayList<>(count + 1);
         for (int i = 1; i < getChildCount(); i++) {
             View button = getChildAt(i);
             if (button.getVisibility() == GONE) continue;
@@ -124,10 +125,21 @@ public final class StageActions extends LinearLayout {
                 int first = (width - Math.min(per, count - row * per) * step + between) / 2;
                 put(button, first + n % per * step, circle + drop + row * step, width);
             } else {
+                if (n == before) rowButtons.add(getChildAt(0));
+                rowButtons.add(button);
                 int x = n < before ? middle - (before - n) * step : middle + circle + between + (n - before) * step;
                 put(button, x, (circle - icon) / 2, width);
             }
             n++;
+        }
+        if (rowButtons != null) {
+            if (n <= before) rowButtons.add(getChildAt(0));
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) java.util.Collections.reverse(rowButtons);
+            for (int i = 0; i < rowButtons.size(); i++) {
+                View cur = rowButtons.get(i);
+                cur.setNextFocusLeftId(i > 0 ? rowButtons.get(i - 1).getId() : NO_ID);
+                cur.setNextFocusRightId(i + 1 < rowButtons.size() ? rowButtons.get(i + 1).getId() : NO_ID);
+            }
         }
     }
 

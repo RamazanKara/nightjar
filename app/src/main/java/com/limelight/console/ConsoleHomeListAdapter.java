@@ -294,7 +294,9 @@ final class ConsoleHomeListAdapter extends RecyclerView.Adapter<RecyclerView.Vie
         rows.clear();
         hero = HomeHero.pick(model, group);
         if (hero != null) {
-            String key = hero.shownAfterRefresh(heroKey, heroLead);
+            HomeModel.GameCard kept = showcase && heroKey != null && hero.source != HomeHero.Source.CONTINUE
+                    ? HomeHero.find(model, heroKey) : null;
+            String key = kept != null ? kept.key : hero.shownAfterRefresh(heroKey, heroLead);
             if (turns) hero.turn(HomeHero.find(model, key));
             heroKey = hero.shown(key).key;
             heroLead = hero.games.get(0).key;

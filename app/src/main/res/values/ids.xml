@@ -29,6 +29,7 @@
     <item name="page_count" type="id" />
     <item name="page_name" type="id" />
     <item name="home_stage" type="id" />
+    <item name="hero_favourite" type="id" />
     <item name="hero_profile" type="id" />
     <item name="hero_more" type="id" />
     <item name="console_view" type="id" />
