@@ -279,6 +279,11 @@ final class GameUsb {
         forwarding().use(row);
     }
 
+    /** Whether the in-stream wheel, stick or tablet question panel is currently open. */
+    boolean isQuestionOpen() {
+        return question != null;
+    }
+
     /** Closes it with nothing decided: the device stays in the list. */
     private void closeQuestion() {
         game.bitrateHandler.removeCallbacks(timeUp);
@@ -287,6 +292,7 @@ final class GameUsb {
         question = null;
         about = null;
         lookIn(AGAIN_MS);
+        game.bitrateHandler.post(game.usbControllerPrompt::look);
     }
 
     /** A device stands elsewhere with the PC now. */

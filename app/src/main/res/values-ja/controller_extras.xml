@@ -80,9 +80,7 @@
     <string name="controller_players_help">Nightjarを閉じるまで有効です。新しいプレイヤー%1$dが短く振動します。</string>
     <string name="controller_player_line">プレイヤー%1$d：%2$s</string>
     <string name="controller_player_first">プレイヤー%1$dにする</string>
-    <string name="bluetooth_rumble_question">Android ではこのコントローラーを振動させられません。Nightjar は Bluetooth 経由で振動させられますが、付近のデバイスに対する Android の権限が必要です。あとで「%1$s」で変更できます。</string>
     <string name="bluetooth_rumble_yes">振動を許可</string>
-    <string name="bluetooth_rumble_no">今はしない</string>
     <string name="bluetooth_rumble_note">Android ではこのコントローラーを振動させられません。付近のデバイスへのアクセスを許可すると、Nightjar が Bluetooth 経由で振動させます。</string>
     <string name="bluetooth_rumble_settings_note">Android の権限ダイアログが表示されませんでした。設定 › アプリ › %1$s › 権限 › 付近のデバイス を開いて許可してから、ここに戻ってください。</string>
     <string name="bluetooth_rumble_open_settings">アプリの設定を開く</string>
