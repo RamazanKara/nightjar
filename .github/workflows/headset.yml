@@ -185,12 +185,16 @@ jobs:
           python3 scripts/headset_release.py publish \
             --beta-tag "$BETA_TAG" \
             --target "$TARGET_SHA" \
-            --dir headset
+            --dir headset \
+            --marker "$RUNNER_TEMP/headset-draft-marker.json"
       - name: Clean up half-made draft release on failure
         if: failure() && steps.publish.outcome == 'failure' && env.VERSION != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/headset_release.py cleanup --beta-tag "$BETA_TAG"
+        run: |
+          python3 scripts/headset_release.py cleanup \
+            --beta-tag "$BETA_TAG" \
+            --marker "$RUNNER_TEMP/headset-draft-marker.json"
       - name: Ensure keystore is removed
         if: always()
-        run: rm -f "$RUNNER_TEMP/nightjar-release.keystore" "$RUNNER_TEMP/validation.keystore"
+        run: rm -f "$RUNNER_TEMP/nightjar-release.keystore" "$RUNNER_TEMP/validation.keystore" "$RUNNER_TEMP/headset-draft-marker.json"

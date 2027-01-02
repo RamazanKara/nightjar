@@ -75,7 +75,8 @@ final class OpenXrWakeCoordinator {
     }
 
     /** Asynchronous completion posted by the render thread after recreating the video swapchain. */
-    Action onSurfaceRecreated(int gen, boolean surfaceValid, int renderedFrames, long nowMs) {
+    Action onSurfaceRecreated(
+            int gen, boolean surfaceValid, int renderedFrames, int reconnectBaselineFrames, long nowMs) {
         if (state != State.RECREATING_SURFACE || gen != generation) return Action.NONE;
         if (!surfaceValid) {
             generation++;
@@ -88,18 +89,19 @@ final class OpenXrWakeCoordinator {
             baselineRenderedFrames = renderedFrames;
             return Action.REATTACH_DECODER;
         }
-        return enterReconnecting(nowMs, false);
+        return enterReconnecting(nowMs, false, reconnectBaselineFrames);
     }
 
     /** Decoder rejected live restart on the fresh surface; escalate to in-place reconnect. */
-    Action onReattachFailed(long nowMs) {
+    Action onReattachFailed(long nowMs, int reconnectBaselineFrames) {
         if (state != State.REATTACHING) return Action.NONE;
         streamAlive = false;
-        return enterReconnecting(nowMs, true);
+        return enterReconnecting(nowMs, true, reconnectBaselineFrames);
     }
 
     /** Periodic 100 ms tick while reattaching or reconnecting in-place. */
-    Action onTick(int gen, int renderedFrames, long nowMs, boolean streamConnected) {
+    Action onTick(
+            int gen, int renderedFrames, int reconnectBaselineFrames, long nowMs, boolean streamConnected) {
         if (gen != generation) return Action.NONE;
         if (state == State.REATTACHING) {
             if (renderedFrames > baselineRenderedFrames) {
@@ -107,7 +109,9 @@ final class OpenXrWakeCoordinator {
                 streamAlive = true;
                 return Action.RECOVERED_TO_LIVE;
             }
-            if (!streamConnected || nowMs - phaseStartedMs >= REATTACH_WATCHDOG_MS) return onReattachFailed(nowMs);
+            if (!streamConnected || nowMs - phaseStartedMs >= REATTACH_WATCHDOG_MS) {
+                return onReattachFailed(nowMs, reconnectBaselineFrames);
+            }
         } else if (state == State.RECONNECTING) {
             if (streamConnected && renderedFrames > baselineRenderedFrames) {
                 state = State.LIVE;
@@ -129,12 +133,12 @@ final class OpenXrWakeCoordinator {
         state = State.EXITED;
     }
 
-    private Action enterReconnecting(long nowMs, boolean bumpGen) {
+    private Action enterReconnecting(long nowMs, boolean bumpGen, int baselineFrames) {
         if (bumpGen) generation++;
         state = State.RECONNECTING;
         if (reconnectStartedMs == 0L || bumpGen) reconnectStartedMs = nowMs;
         phaseStartedMs = nowMs;
-        baselineRenderedFrames = 0;
+        baselineRenderedFrames = baselineFrames;
         return Action.START_IN_PLACE_RECONNECT;
     }
 }

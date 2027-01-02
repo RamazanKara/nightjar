@@ -195,10 +195,10 @@ public final class OpenXrHeadsetFlowTest {
         int gen1 = wc.generation();
         assertEquals("Duplicate wake while recreating must be ignored",
                 OpenXrWakeCoordinator.Action.NONE, wc.onWake(1050L));
-        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen1, true, 100, 1100L));
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen1, true, 100, 0, 1100L));
         assertEquals(OpenXrWakeCoordinator.State.REATTACHING, wc.state());
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(gen1, 100, 1500L, true));
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen1, 101, 1600L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(gen1, 100, 0, 1500L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen1, 101, 0, 1600L, true));
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
 
         // 2. Rapid double sleep: stale surface callback & stale poll ticks are ignored.
@@ -206,12 +206,12 @@ public final class OpenXrHeadsetFlowTest {
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(5000L));
         int staleGen = wc.generation();
         assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSurfaceRecreated(staleGen, true, 200, 5100L));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSurfaceRecreated(staleGen, true, 200, 0, 5100L));
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(5200L));
         int gen2 = wc.generation();
-        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen2, true, 205, 5250L));
-        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(staleGen, 210, 5300L, true));
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen2, 206, 5350L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen2, true, 205, 0, 5250L));
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(staleGen, 210, 0, 5300L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen2, 206, 0, 5350L, true));
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
 
         // 3. Stream drops while asleep -> wake -> fresh surface -> in-place reconnect + retry -> live!
@@ -220,29 +220,30 @@ public final class OpenXrHeadsetFlowTest {
         assertEquals(OpenXrWakeCoordinator.State.SLEEPING, wc.state());
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(12_000L));
         int gen3 = wc.generation();
-        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT, wc.onSurfaceRecreated(gen3, true, 300, 12_100L));
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
+                wc.onSurfaceRecreated(gen3, true, 300, 0, 12_100L));
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
         // Host still restarting: stageFailed schedules an in-place retry without leaving!
         assertEquals(OpenXrWakeCoordinator.Action.SCHEDULE_IN_PLACE_RETRY, wc.onStreamEnded(12_500L));
         int gen3b = wc.generation();
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen3b, 1, 14_000L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen3b, 1, 0, 14_000L, true));
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
 
         // 4. Live stream drop recreates swapchain Surface first, then reconnects in-place.
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onStreamEnded(20_000L));
         int genLiveDrop = wc.generation();
         assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
-                wc.onSurfaceRecreated(genLiveDrop, true, 350, 20_100L));
-        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(genLiveDrop, 1, 20_600L, true));
+                wc.onSurfaceRecreated(genLiveDrop, true, 350, 0, 20_100L));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(genLiveDrop, 1, 0, 20_600L, true));
 
         // 5. Reattach watchdog (2.5 s) escalates to in-place reconnect (no second Activity).
         assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(30_000L));
         int gen4 = wc.generation();
-        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen4, true, 400, 30_100L));
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER, wc.onSurfaceRecreated(gen4, true, 400, 0, 30_100L));
         assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
-                wc.onTick(gen4, 400, 30_100L + OpenXrWakeCoordinator.REATTACH_WATCHDOG_MS, true));
+                wc.onTick(gen4, 400, 0, 30_100L + OpenXrWakeCoordinator.REATTACH_WATCHDOG_MS, true));
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
 
         // 6. Leave during Reconnecting cancels cleanly and ignores all subsequent events.
@@ -251,6 +252,36 @@ public final class OpenXrHeadsetFlowTest {
         assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSleep());
         assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWake(40_000L));
         assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onStreamEnded(40_100L));
+    }
+
+    @Test
+    public void glesFallbackReconnectWaitsForFrameBeyondPreDropBaseline() {
+        OpenXrWakeCoordinator wc = new OpenXrWakeCoordinator();
+        // On GLES fallback, glesFramesDrawn is a session-lifetime counter (already 500 before drop).
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.STOP_DEAD_STREAM, wc.onStreamEnded(1000L));
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(2000L));
+        int gen = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
+                wc.onSurfaceRecreated(gen, true, 500, 500, 2100L));
+        // Stream reports connected while GLES counter is still 500: must keep showing "Reconnecting".
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(gen, 500, 500, 2200L, true));
+        assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
+        // Only clears once a brand-new post-reconnect GLES frame (501) is drawn.
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen, 501, 500, 2300L, true));
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+
+        // Escalation from REATTACHING -> RECONNECTING on GLES fallback also snapshots baseline (501).
+        assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(5000L));
+        int gen2 = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.REATTACH_DECODER,
+                wc.onSurfaceRecreated(gen2, true, 501, 501, 5100L));
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
+                wc.onTick(gen2, 501, 501, 5100L + OpenXrWakeCoordinator.REATTACH_WATCHDOG_MS, true));
+        int gen2b = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onTick(gen2b, 501, 501, 8000L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen2b, 502, 501, 8100L, true));
     }
 
     @Test

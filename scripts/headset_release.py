@@ -2,13 +2,13 @@
 """Publish the standalone Nightjar Headset alpha pre-release (tag headset-alpha-<version>).
 
     check-new --beta-tag vX.Y.Z-beta.N
-    publish   --beta-tag vX.Y.Z-beta.N --target <sha> --dir <folder>
-    cleanup   --beta-tag vX.Y.Z-beta.N
+    publish   --beta-tag vX.Y.Z-beta.N --target <sha> --dir <folder> [--marker <path>]
+    cleanup   --beta-tag vX.Y.Z-beta.N --marker <path>
 
 Publishes an own GitHub pre-release (never latest) whose tag prefix `headset-alpha-` is ignored
 by every shipped Nightjar / Rubylight / website / store parser. Running twice for the same tag
-refuses immediately; any failure after creating the draft deletes both the draft release and its
-tag so no half-made release is ever left behind.
+refuses immediately; any failure after creating the draft deletes ONLY the exact draft release
+ID recorded in this run's marker file so pre-existing drafts or tags are never touched.
 """
 import argparse
 import hashlib
@@ -121,17 +121,29 @@ def write_headset_checksums(directory: Path, version: str) -> tuple[Path, dict[s
     return listing, {apk_ver.name: d_ver, apk_fix.name: d_fix, listing.name: digest(listing)}
 
 
-def delete_half_made(tag: str) -> None:
-    """Deletes any draft release and tag for `tag`; never deletes an already-published release."""
+def write_marker(marker: Path | None, release_id: int, tag: str) -> None:
+    if marker is not None:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"id": release_id, "tag": tag}), encoding="utf-8")
+
+
+def clear_marker(marker: Path | None) -> None:
+    if marker is not None and marker.exists():
+        marker.unlink()
+
+
+def delete_half_made(tag: str, release_id: int) -> None:
+    """Deletes ONLY the draft release `release_id` created by this run; never touches others or published releases."""
     slug = repo_slug()
-    releases = find_releases_for_tag(tag)
-    if any(not r.get("draft", False) for r in releases):
-        print(f"::notice::{tag} is already published; leaving it intact")
+    matches = [r for r in find_releases_for_tag(tag) if r.get("id") == release_id]
+    if not matches:
+        print(f"::notice::draft release {release_id} for {tag} is already gone; leaving remote state untouched")
         return
-    for rel in releases:
-        rel_id = rel.get("id")
-        if rel_id is not None:
-            gh("api", "-X", "DELETE", f"repos/{slug}/releases/{rel_id}")
+    rel = matches[0]
+    if not rel.get("draft", False):
+        print(f"::notice::{tag} (id {release_id}) is already published; leaving it intact")
+        return
+    gh("api", "-X", "DELETE", f"repos/{slug}/releases/{release_id}")
     if tag_ref_exists(tag):
         gh("api", "-X", "DELETE", f"repos/{slug}/git/refs/tags/{tag}")
 
@@ -146,8 +158,8 @@ def verify_uploaded(tag: str, expected_digests: dict[str, str]) -> None:
         if not asset or asset.get("state") != "uploaded":
             raise RuntimeError(f"asset {name} missing or incomplete on {tag}")
         got = asset.get("digest") or ""
-        if got and got != f"sha256:{want_hex}":
-            raise RuntimeError(f"asset {name} digest mismatch: got {got}, want sha256:{want_hex}")
+        if got != f"sha256:{want_hex}":
+            raise RuntimeError(f"asset {name} digest mismatch or missing: got {got!r}, want sha256:{want_hex}")
 
 
 def cmd_check_new(args) -> None:
@@ -170,7 +182,7 @@ def cmd_publish(args) -> None:
     if mapping.is_file():
         files.append(mapping)
 
-    created_draft = False
+    created_id: int | None = None
     try:
         gh(
             "release", "create", tag,
@@ -181,14 +193,20 @@ def cmd_publish(args) -> None:
             "--title", f"Nightjar Headset alpha {version}",
             "--notes-file", str(notes_file),
         )
-        created_draft = True
+        drafts = [r for r in find_releases_for_tag(tag) if r.get("draft", False) and r.get("id") is not None]
+        if len(drafts) != 1:
+            raise RuntimeError(f"expected 1 created draft release for {tag}, found {len(drafts)}")
+        created_id = int(drafts[0]["id"])
+        write_marker(args.marker, created_id, tag)
         gh("release", "upload", tag, *map(str, files))
         verify_uploaded(tag, expected_digests)
         gh("release", "edit", tag, "--draft=false", "--prerelease", "--latest=false")
+        clear_marker(args.marker)
     except Exception:
-        if created_draft:
+        if created_id is not None:
             try:
-                delete_half_made(tag)
+                delete_half_made(tag, created_id)
+                clear_marker(args.marker)
             except Exception as cleanup_err:
                 print(f"::warning::cleanup of half-made {tag} failed: {cleanup_err}", file=sys.stderr)
         raise
@@ -197,7 +215,17 @@ def cmd_publish(args) -> None:
 
 def cmd_cleanup(args) -> None:
     version = parse_beta_version(args.beta_tag)
-    delete_half_made(headset_tag(version))
+    expected_tag = headset_tag(version)
+    if not args.marker.is_file():
+        print(f"::notice::no draft marker for {expected_tag}; leaving remote state untouched")
+        return
+    data = json.loads(args.marker.read_text(encoding="utf-8"))
+    marker_tag = data.get("tag")
+    marker_id = data.get("id")
+    if marker_tag != expected_tag or not isinstance(marker_id, int):
+        raise SystemExit(f"::error::draft marker {args.marker} does not match {expected_tag}")
+    delete_half_made(expected_tag, marker_id)
+    clear_marker(args.marker)
 
 
 def main(argv=None) -> None:
@@ -211,9 +239,11 @@ def main(argv=None) -> None:
     p_pub.add_argument("--beta-tag", required=True)
     p_pub.add_argument("--target", required=True)
     p_pub.add_argument("--dir", type=Path, required=True)
+    p_pub.add_argument("--marker", type=Path, default=None)
 
     p_clean = sub.add_parser("cleanup")
     p_clean.add_argument("--beta-tag", required=True)
+    p_clean.add_argument("--marker", type=Path, required=True)
 
     args = parser.parse_args(argv)
     if args.command == "check-new":

@@ -62,8 +62,10 @@ class HeadsetReleaseTest(unittest.TestCase):
                     return ""
                 return ""
 
+            marker = d / "draft-marker.json"
             with patch.object(hr, "gh", side_effect=fake_gh):
-                hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d)])
+                hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d), "--marker", str(marker)])
+            self.assertFalse(marker.exists())
 
             create_call = next(c for c in calls if c[:2] == ("release", "create"))
             self.assertIn("--draft", create_call)
@@ -100,12 +102,79 @@ class HeadsetReleaseTest(unittest.TestCase):
                     raise subprocess.CalledProcessError(1, ["gh", "release", "upload"], stderr="network boom")
                 return ""
 
+            marker = d / "draft-marker.json"
             with patch.object(hr, "gh", side_effect=fake_gh):
                 with self.assertRaises(subprocess.CalledProcessError):
-                    hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d)])
+                    hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d), "--marker", str(marker)])
 
             self.assertIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/releases/99"), calls)
             self.assertIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/git/refs/tags/headset-alpha-8.3.2-beta.4"), calls)
+            self.assertFalse(marker.exists())
+
+    def test_refused_start_with_foreign_draft_or_tag_leaves_both_untouched_on_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            (d / "nightjar-headset-alpha-8.3.2-beta.4.apk").write_bytes(b"apk")
+            (d / "nightjar-headset-alpha.apk").write_bytes(b"apk")
+            marker = d / "draft-marker.json"
+
+            # Scenario A: pre-existing foreign draft release; Scenario B: pre-existing orphan tag.
+            for foreign_releases, foreign_tags in [
+                ([{"id": 555, "tag_name": "headset-alpha-8.3.2-beta.4", "draft": True}], []),
+                ([], [{"ref": "refs/tags/headset-alpha-8.3.2-beta.4"}]),
+            ]:
+                calls = []
+
+                def fake_gh(*args):
+                    calls.append(args)
+                    if args[:2] == ("api", "repos/RamazanKara/nightjar/releases?per_page=100"):
+                        return json.dumps(foreign_releases)
+                    if args[:2] == ("api", "repos/RamazanKara/nightjar/git/matching-refs/tags/headset-alpha-8.3.2-beta.4"):
+                        return json.dumps(foreign_tags)
+                    raise AssertionError(f"unexpected mutating gh call: {args}")
+
+                with patch.object(hr, "gh", side_effect=fake_gh):
+                    with self.assertRaises(SystemExit):
+                        hr.main(["publish", "--beta-tag", "v8.3.2-beta.4", "--target", "deadbeef", "--dir", str(d), "--marker", str(marker)])
+                    self.assertFalse(marker.exists())
+                    # Workflow failure cleanup step runs immediately after refused publish: must delete nothing.
+                    hr.main(["cleanup", "--beta-tag", "v8.3.2-beta.4", "--marker", str(marker)])
+                self.assertFalse(any("DELETE" in c for c in calls))
+
+    def test_cleanup_by_marker_deletes_only_recorded_release_id(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = pathlib.Path(tmp) / "draft-marker.json"
+            hr.write_marker(marker, 99, "headset-alpha-8.3.2-beta.4")
+
+            def fake_gh(*args):
+                calls.append(args)
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/releases?per_page=100"):
+                    return json.dumps([
+                        {"id": 99, "tag_name": "headset-alpha-8.3.2-beta.4", "draft": True},
+                        {"id": 100, "tag_name": "headset-alpha-8.3.2-beta.4", "draft": True},
+                    ])
+                if args[:2] == ("api", "repos/RamazanKara/nightjar/git/matching-refs/tags/headset-alpha-8.3.2-beta.4"):
+                    return "[]"
+                return ""
+
+            with patch.object(hr, "gh", side_effect=fake_gh):
+                hr.main(["cleanup", "--beta-tag", "v8.3.2-beta.4", "--marker", str(marker)])
+            self.assertIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/releases/99"), calls)
+            self.assertNotIn(("api", "-X", "DELETE", "repos/RamazanKara/nightjar/releases/100"), calls)
+            self.assertFalse(marker.exists())
+
+    def test_verify_uploaded_fails_closed_when_digest_is_missing(self):
+        with patch.object(hr, "find_releases_for_tag", return_value=[{
+            "id": 77,
+            "tag_name": "headset-alpha-8.3.2-beta.4",
+            "draft": True,
+            "assets": [
+                {"name": "nightjar-headset-alpha-8.3.2-beta.4.apk", "state": "uploaded", "digest": None},
+            ],
+        }]):
+            with self.assertRaisesRegex(RuntimeError, "digest mismatch or missing"):
+                hr.verify_uploaded("headset-alpha-8.3.2-beta.4", {"nightjar-headset-alpha-8.3.2-beta.4.apk": "deadbeef"})
 
     def test_headset_workflow_is_manual_isolated_and_release_yml_has_no_headset(self):
         client_root = pathlib.Path(__file__).resolve().parents[1]
@@ -120,6 +189,10 @@ class HeadsetReleaseTest(unittest.TestCase):
             if "secrets." in json.dumps(step)
         ]
         self.assertEqual(secret_steps, ["Sign the verified headset alpha APK"])
+        publish_step = next(s for s in steps if s.get("id") == "publish")
+        cleanup_step = next(s for s in steps if s.get("name") == "Clean up half-made draft release on failure")
+        self.assertIn("--marker", publish_step["run"])
+        self.assertIn("--marker", cleanup_step["run"])
 
         # Ordinary release.yml must have zero headset references.
         release_text = (client_root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")

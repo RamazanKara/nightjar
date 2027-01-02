@@ -1262,25 +1262,28 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return false;
     }
 
+    private Thread startStoppingXrStream() {
+        if (decoderRenderer != null) decoderRenderer.prepareForStop();
+        streamConnection.stopConnection();
+        if (connectionStopThread == null && decoderRenderer != null) decoderRenderer.stop();
+        return connectionStopThread;
+    }
+
+    private static void joinQuietly(Thread thread, long timeoutMs) {
+        try {
+            thread.join(timeoutMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /**
      * Stops the active stream and waits (bounded) for the decoder to release its {@link Surface}
      * before the OpenXR swapchain and EGL context are destroyed.
      */
     protected final void stopXrStreamAndWaitForDecoder(long timeoutMs) {
-        if (decoderRenderer != null) {
-            decoderRenderer.prepareForStop();
-        }
-        streamConnection.stopConnection();
-        Thread stopping = connectionStopThread;
-        if (stopping != null) {
-            try {
-                stopping.join(timeoutMs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        } else if (decoderRenderer != null) {
-            decoderRenderer.stop();
-        }
+        Thread stopping = startStoppingXrStream();
+        if (stopping != null) joinQuietly(stopping, timeoutMs);
     }
 
     /**
@@ -1288,22 +1291,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
      * on the UI thread once the previous {@code NvConnection} and decoder have exited (bounded).
      */
     protected final void stopXrStreamAsync(long timeoutMs, Runnable onStopped) {
-        if (decoderRenderer != null) {
-            decoderRenderer.prepareForStop();
-        }
-        streamConnection.stopConnection();
-        final Thread stopping = connectionStopThread;
+        final Thread stopping = startStoppingXrStream();
         if (stopping == null) {
-            if (decoderRenderer != null) decoderRenderer.stop();
             if (onStopped != null) onStopped.run();
             return;
         }
         new Thread(() -> {
-            try {
-                stopping.join(timeoutMs);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            joinQuietly(stopping, timeoutMs);
             if (onStopped != null) runOnUiThread(onStopped);
         }, "XR stop wait").start();
     }

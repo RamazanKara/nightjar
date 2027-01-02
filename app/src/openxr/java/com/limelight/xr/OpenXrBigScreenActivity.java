@@ -51,7 +51,8 @@ public final class OpenXrBigScreenActivity extends Game
         @Override public void run() {
             if (isFinishing() || isDestroyed() || screenHost == null) return;
             applyAction(coordinator.onTick(
-                    pollGen, currentRenderedFrameCount(), SystemClock.uptimeMillis(), isXrStreamConnected()));
+                    pollGen, currentRenderedFrameCount(), currentReconnectBaselineFrames(),
+                    SystemClock.uptimeMillis(), isXrStreamConnected()));
             if (coordinator.isRecovering() && pollGen == coordinator.generation()) {
                 uiHandler.postDelayed(this, POLL_INTERVAL_MS);
             }
@@ -183,7 +184,8 @@ public final class OpenXrBigScreenActivity extends Game
                 restoreXrStreamAfterWake();
                 boolean ok = reattachXrStreamOutput(currentSurface);
                 logXrWakeEvent("wake_reattach_" + ok);
-                if (!ok) applyAction(coordinator.onReattachFailed(SystemClock.uptimeMillis()));
+                if (!ok) applyAction(coordinator.onReattachFailed(
+                        SystemClock.uptimeMillis(), currentReconnectBaselineFrames()));
                 else startRecoveryPoll(gen);
                 break;
             case START_IN_PLACE_RECONNECT:
@@ -237,6 +239,11 @@ public final class OpenXrBigScreenActivity extends Game
         return dr == null ? 0 : dr.getFramesRendered();
     }
 
+    /** Baseline for in-place reconnect: session-lifetime GLES counter on fallback, 0 for a fresh decoder. */
+    private int currentReconnectBaselineFrames() {
+        return (screenHost != null && screenHost.isGlesFallbackActive()) ? screenHost.getGlesFramesDrawn() : 0;
+    }
+
     private void logXrWakeEvent(String event) {
         MediaCodecDecoderRenderer dr = getDecoderRenderer();
         LimeLog.info(String.format(Locale.US, "XR-WAKE event=%s state=%s rx=%d in=%d idr=%d out=%d ren=%d xrSub=%d",
@@ -252,7 +259,8 @@ public final class OpenXrBigScreenActivity extends Game
         runOnUiThread(() -> {
             if (fresh != null && fresh.isValid()) currentSurface = fresh;
             applyAction(coordinator.onSurfaceRecreated(
-                    gen, fresh != null && fresh.isValid(), currentRenderedFrameCount(), SystemClock.uptimeMillis()));
+                    gen, fresh != null && fresh.isValid(), currentRenderedFrameCount(),
+                    currentReconnectBaselineFrames(), SystemClock.uptimeMillis()));
         });
     }
     @Override public void onXrSessionExited() { runOnUiThread(this::leaveBigScreen); }
