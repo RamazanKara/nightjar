@@ -179,6 +179,21 @@ pub enum Press {
     Toggle,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepOpen {
+    #[default]
+    Panel,
+    Close,
+    Stay,
+}
+
+impl KeepOpen {
+    pub fn is_default(&self) -> bool {
+        *self == Self::Panel
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Button {
     pub id: String,
@@ -186,6 +201,8 @@ pub struct Button {
     pub icon: String,
     pub binding: Binding,
     pub press: Press,
+    #[serde(default, skip_serializing_if = "KeepOpen::is_default")]
+    pub keep_open: KeepOpen,
     pub group: String,
     pub opacity: u8,
     /// Top left and size, as fractions of the usable Android control surface.
@@ -221,6 +238,7 @@ impl Button {
             icon: String::new(),
             binding: Binding::Keys(chord.split('+').map(|s| s.trim().to_owned()).collect()),
             press,
+            keep_open: KeepOpen::Panel,
             group: String::new(),
             opacity: 90,
             x: 0.02 + (index % 2) as f32 * 0.105,
@@ -282,12 +300,21 @@ impl Layout {
 
     /// The player chose how `id` is pressed: a newer app's way, kept since the import, goes.
     pub fn press_chosen(&mut self, id: &str) {
+        self.clear_preserved_button_field(id, "press");
+    }
+
+    /// The player chose whether `id` keeps the pop-up open: a newer app's value goes.
+    pub fn keep_open_chosen(&mut self, id: &str) {
+        self.clear_preserved_button_field(id, "keep_open");
+    }
+
+    fn clear_preserved_button_field(&mut self, id: &str, field: &str) {
         for kept in [
             &mut self.preserve.button_fields,
             &mut self.preserve.custom_fields,
         ] {
             if let Some(fields) = kept.get_mut(id) {
-                fields.remove("press");
+                fields.remove(field);
                 if fields.is_empty() {
                     kept.remove(id);
                 }

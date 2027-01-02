@@ -4084,3 +4084,7 @@
 ["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "Từ lần stream sau, dùng bố cục bạn đã chọn cho trò chơi trong Steam trên thiết bị này thay vì trên PC. Bật Steam Input cho Nightjar và chọn bố cục tay cầm cho trò chơi."]
 ["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "Giữ một lõi bộ xử lý luôn thức khi chơi để mỗi khung hình hiện đúng lúc. Cần cắm sạc, tốn thêm một chút điện và Trình giám sát hoạt động sẽ hiện một lõi bận. Tự tắt khi dùng pin hoặc khi Mac nóng."]
 ["Steadier frames on a variable refresh display", "Khung hình ổn định hơn trên màn hình tần số quét thích ứng"]
+["Keep open after pressing", "Giữ mở sau khi nhấn"]
+["As the panel says", "Theo cài đặt bảng"]
+["Always close", "Luôn đóng"]
+["Always stay", "Luôn giữ mở"]

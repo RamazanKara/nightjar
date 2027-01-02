@@ -172,9 +172,34 @@ impl Shortcuts {
         self.grid.refresh(&self.state);
         self.state.visible()
             && (self.grid.hit(pos) != Target::Outside
-                || self.state.popup.is_some()
                 || self.state.layouts
-                || self.state.group.is_some())
+                || (self.state.popup.is_none()
+                    && self.state.group.is_some()
+                    && !self.state.holding_button()))
+    }
+
+    fn handle_pen_down(&mut self, allowed: bool, pos: [f32; 2], contact_lost: bool) -> bool {
+        use nightjar_policy::shortcut_panel::Target;
+        if !allowed {
+            return false;
+        }
+        self.grid.refresh(&self.state);
+        if !self.state.visible() {
+            return false;
+        }
+        if self.grid.hit(pos) != Target::Outside {
+            return true;
+        }
+        if contact_lost {
+            return self.state.popup.is_some() || self.state.layouts || self.state.group.is_some();
+        }
+        let was_popup = self.state.popup.is_some();
+        let consume = self.state.pen_outside();
+        if !consume && was_popup && self.state.popup.is_none() {
+            self.deferred.clear();
+            self.grid.refresh(&self.state);
+        }
+        consume
     }
 
     /// Routes one direct finger or synthetic pen-finger event against the panel.
@@ -197,9 +222,16 @@ impl Shortcuts {
         contact_lost: bool,
     ) -> FingerOutcome {
         if is_pen_finger {
+            if matches!(phase, Contact::Down | Contact::Move | Contact::Up)
+                && size[0] > 0.0
+                && size[1] > 0.0
+            {
+                self.state
+                    .pen_touch([pos[0] / size[0], pos[1] / size[1]], now);
+            }
             let consumed = match phase {
                 Contact::Down => {
-                    if self.pen_captured || self.wants_pen_down(pos) {
+                    if self.pen_captured || self.handle_pen_down(true, pos, contact_lost) {
                         self.pen_fingers.insert(id);
                         true
                     } else {
@@ -300,8 +332,13 @@ impl Shortcuts {
         contact_lost: bool,
     ) -> Option<(bool, Vec<DeferredFinger>)> {
         const PEN: u64 = u64::MAX - 1;
+        if allowed && matches!(phase, Contact::Down | Contact::Up) && size[0] > 0.0 && size[1] > 0.0
+        {
+            self.state
+                .pen_touch([pos[0] / size[0], pos[1] / size[1]], now);
+        }
         if phase == Contact::Down {
-            self.pen_captured = allowed && self.wants_pen_down(pos);
+            self.pen_captured = self.handle_pen_down(allowed, pos, contact_lost);
         }
         if !self.pen_captured {
             return None;
@@ -1655,5 +1692,453 @@ mod fix_tests {
                 FingerOutcome::Consumed { .. }
             ));
         }
+    }
+
+    #[test]
+    fn popup_hold_lets_pencil_draw_and_first_stroke_after_release_closes_without_losing_first_point()
+     {
+        use crate::config::Settings;
+        use nightjar_policy::panel_follow::Rect;
+        use nightjar_policy::shortcut_panel::{KeepOpen, Layout, Placement, Target};
+        use nightjar_policy::touch_modes::VideoViewport;
+
+        let size = [1194.0f32, 834.0f32];
+        let viewport = Rect {
+            x: 0.0,
+            y: 24.0,
+            w: 1194.0,
+            h: 790.0,
+        };
+        let vp = VideoViewport {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            window_w: size[0],
+            window_h: size[1],
+        };
+        let keys = HashSet::new();
+        let mouse = HashSet::new();
+        let settings = Settings {
+            touch_mode: TouchMode::Direct,
+            ..Settings::default()
+        };
+
+        for pen_first in [true, false] {
+            let mut panel = Panel {
+                placement: Placement::Popup,
+                squeeze: nightjar_policy::shortcut_panel::Pencil::Popup,
+                layouts: Layout::examples(|s| s),
+                ..Panel::default()
+            };
+            // Pick color (Alt, button 7) stays open so we can verify both while-holding and
+            // first-stroke-after-release closing without losing the first point.
+            panel.layouts[0].buttons[7].keep_open = KeepOpen::Stay;
+
+            let mut mobile = MobileRuntime::new();
+            mobile.shortcuts = Some(Box::new(Shortcuts::new(panel, TouchMode::Direct)));
+            let caps = HostCapabilities {
+                app_version: [7, 1, 0, -1],
+                ..Default::default()
+            };
+            let mut q = InputQueue::new(&caps);
+            let mut drain = Vec::new();
+            q.drain(Instant::now(), false, &mut drain);
+
+            // Open pop-up near the left.
+            let p = mobile.shortcuts.as_mut().unwrap();
+            p.state.pencil(true, Some([0.2, 0.5]), 0);
+            p.grid.arrange(&p.state, size, viewport);
+            assert!(p.state.popup.is_some());
+
+            // Finger 1 holds Alt (button 7) inside the pop-up.
+            let alt_rect = p
+                .grid
+                .targets
+                .iter()
+                .find(|(_, t)| *t == Target::Button(7))
+                .unwrap()
+                .0;
+            let alt_pos = [alt_rect.x + alt_rect.w / 2., alt_rect.y + alt_rect.h / 2.];
+            let alt_down = make_finger(
+                SDL_EVENT_FINGER_DOWN,
+                SDL_TouchID(1),
+                1,
+                alt_pos[0] / size[0],
+                alt_pos[1] / size[1],
+                10,
+            );
+            assert!(matches!(
+                p.route_finger(
+                    alt_down,
+                    1,
+                    false,
+                    Contact::Down,
+                    alt_pos,
+                    size,
+                    10.0,
+                    10,
+                    true,
+                    false
+                ),
+                FingerOutcome::Consumed { reset: false, .. }
+            ));
+            p.flush(&keys, &mouse, &mut q);
+            assert_eq!(key_packets(&mut q), [(0xA4, true, modifier::ALT)]);
+
+            // While finger 1 holds Alt, Pencil draws outside the pop-up.
+            let draw1 = [900.0f32, 400.0f32];
+            let draw2 = [940.0f32, 420.0f32];
+            let pen_down_ev = make_finger(
+                SDL_EVENT_FINGER_DOWN,
+                SDL_PEN_TOUCHID,
+                50,
+                draw1[0] / size[0],
+                draw1[1] / size[1],
+                20,
+            );
+            let pen_up_ev = make_finger(
+                SDL_EVENT_FINGER_UP,
+                SDL_PEN_TOUCHID,
+                50,
+                draw2[0] / size[0],
+                draw2[1] / size[1],
+                40,
+            );
+            if pen_first {
+                assert!(
+                    p.route_pen(true, Contact::Down, draw1, size, 20, false)
+                        .is_none(),
+                    "pen_first={pen_first}: Pencil down outside while holding Alt must reach PC"
+                );
+                assert!(matches!(
+                    p.route_finger(
+                        pen_down_ev,
+                        50,
+                        true,
+                        Contact::Down,
+                        draw1,
+                        size,
+                        0.0,
+                        20,
+                        true,
+                        false
+                    ),
+                    FingerOutcome::Pass { .. }
+                ));
+            } else {
+                assert!(matches!(
+                    p.route_finger(
+                        pen_down_ev,
+                        50,
+                        true,
+                        Contact::Down,
+                        draw1,
+                        size,
+                        0.0,
+                        20,
+                        true,
+                        false
+                    ),
+                    FingerOutcome::Pass { .. }
+                ));
+                assert!(
+                    p.route_pen(true, Contact::Down, draw1, size, 20, false)
+                        .is_none()
+                );
+            }
+            assert!(
+                p.state.popup.is_some(),
+                "pop-up must stay open while holding Alt and drawing"
+            );
+            p.flush(&keys, &mouse, &mut q);
+            assert!(
+                key_packets(&mut q).is_empty(),
+                "Alt must stay down while Pencil draws"
+            );
+            assert!(p.holds_key(0xA4));
+
+            // Forward Pencil stroke through TouchStateMachine and verify mouse down/up reach PC.
+            let cfg = mobile.touch_config_for_source(&settings, false, true);
+            let mut actions = Vec::new();
+            mobile.touch_sm.finger_down(
+                50,
+                draw1[0] / size[0],
+                draw1[1] / size[1],
+                20,
+                &cfg,
+                vp,
+                &mut actions,
+            );
+            mobile.touch_sm.finger_up(
+                50,
+                draw2[0] / size[0],
+                draw2[1] / size[1],
+                40,
+                false,
+                &cfg,
+                &mut actions,
+            );
+            mobile.apply_touch_actions(&actions, (1920, 1080), &mut q);
+            assert_eq!(
+                mouse_packets(&mut q),
+                [(mouse_button::LEFT, true), (mouse_button::LEFT, false)]
+            );
+            let p = mobile.shortcuts.as_mut().unwrap();
+            assert!(
+                p.route_pen(true, Contact::Up, draw2, size, 40, false)
+                    .is_none()
+            );
+            assert!(matches!(
+                p.route_finger(
+                    pen_up_ev,
+                    50,
+                    true,
+                    Contact::Up,
+                    draw2,
+                    size,
+                    0.0,
+                    40,
+                    true,
+                    false
+                ),
+                FingerOutcome::Pass { .. }
+            ));
+
+            // Finger 1 lets go of Alt -> Alt released, pop-up stays open (KeepOpen::Stay).
+            let alt_up = make_finger(
+                SDL_EVENT_FINGER_UP,
+                SDL_TouchID(1),
+                1,
+                alt_pos[0] / size[0],
+                alt_pos[1] / size[1],
+                60,
+            );
+            assert!(matches!(
+                p.route_finger(
+                    alt_up,
+                    1,
+                    false,
+                    Contact::Up,
+                    alt_pos,
+                    size,
+                    10.0,
+                    60,
+                    true,
+                    false
+                ),
+                FingerOutcome::Consumed { reset: false, .. }
+            ));
+            p.flush(&keys, &mouse, &mut q);
+            assert_eq!(key_packets(&mut q), [(0xA4, false, 0)]);
+            assert!(p.state.popup.is_some());
+
+            // First Pencil stroke outside after release: closes pop-up AND reaches PC from first point!
+            let next_pt = [960.0f32, 460.0f32];
+            let next_down = make_finger(
+                SDL_EVENT_FINGER_DOWN,
+                SDL_PEN_TOUCHID,
+                51,
+                next_pt[0] / size[0],
+                next_pt[1] / size[1],
+                80,
+            );
+            if pen_first {
+                assert!(
+                    p.route_pen(true, Contact::Down, next_pt, size, 80, false)
+                        .is_none(),
+                    "pen_first={pen_first}: first stroke outside must reach PC from first point"
+                );
+                assert!(
+                    p.state.popup.is_none(),
+                    "pen_first={pen_first}: first stroke outside must close pop-up"
+                );
+                assert!(matches!(
+                    p.route_finger(
+                        next_down,
+                        51,
+                        true,
+                        Contact::Down,
+                        next_pt,
+                        size,
+                        0.0,
+                        80,
+                        true,
+                        false
+                    ),
+                    FingerOutcome::Pass { .. }
+                ));
+            } else {
+                assert!(matches!(
+                    p.route_finger(
+                        next_down,
+                        51,
+                        true,
+                        Contact::Down,
+                        next_pt,
+                        size,
+                        0.0,
+                        80,
+                        true,
+                        false
+                    ),
+                    FingerOutcome::Pass { .. }
+                ));
+                assert!(
+                    p.state.popup.is_none(),
+                    "pen_first={pen_first}: first stroke outside must close pop-up"
+                );
+                assert!(
+                    p.route_pen(true, Contact::Down, next_pt, size, 80, false)
+                        .is_none()
+                );
+            }
+            actions.clear();
+            mobile.touch_sm.finger_down(
+                51,
+                next_pt[0] / size[0],
+                next_pt[1] / size[1],
+                80,
+                &cfg,
+                vp,
+                &mut actions,
+            );
+            mobile.apply_touch_actions(&actions, (1920, 1080), &mut q);
+            assert_eq!(
+                mouse_packets(&mut q),
+                [(mouse_button::LEFT, true)],
+                "pen_first={pen_first}: first point of closing stroke must reach PC"
+            );
+        }
+
+        // Verify all release triggers while holding Alt in the pop-up:
+        // finger cancelled, background/Control Center/stream end (cancel), layout changed.
+        for trigger in ["cancel_finger", "session_cancel", "layout_change"] {
+            let mut shortcuts = Shortcuts::new(
+                Panel {
+                    placement: Placement::Popup,
+                    squeeze: nightjar_policy::shortcut_panel::Pencil::Popup,
+                    layouts: Layout::examples(|s| s),
+                    ..Panel::default()
+                },
+                TouchMode::Direct,
+            );
+            let caps = HostCapabilities {
+                app_version: [7, 1, 0, -1],
+                ..Default::default()
+            };
+            let mut q = InputQueue::new(&caps);
+            let mut drain = Vec::new();
+            q.drain(Instant::now(), false, &mut drain);
+            shortcuts.state.pencil(true, Some([0.2, 0.5]), 0);
+            shortcuts.grid.arrange(&shortcuts.state, size, viewport);
+            let alt_rect = shortcuts
+                .grid
+                .targets
+                .iter()
+                .find(|(_, t)| *t == Target::Button(7))
+                .unwrap()
+                .0;
+            let alt_pos = [alt_rect.x + alt_rect.w / 2., alt_rect.y + alt_rect.h / 2.];
+            let down = make_finger(
+                SDL_EVENT_FINGER_DOWN,
+                SDL_TouchID(1),
+                1,
+                alt_pos[0] / size[0],
+                alt_pos[1] / size[1],
+                10,
+            );
+            shortcuts.route_finger(
+                down,
+                1,
+                false,
+                Contact::Down,
+                alt_pos,
+                size,
+                10.0,
+                10,
+                true,
+                false,
+            );
+            shortcuts.flush(&keys, &mouse, &mut q);
+            assert_eq!(key_packets(&mut q), [(0xA4, true, modifier::ALT)]);
+
+            match trigger {
+                "cancel_finger" => {
+                    let cancel = make_finger(
+                        SDL_EVENT_FINGER_CANCELED,
+                        SDL_TouchID(1),
+                        1,
+                        alt_pos[0] / size[0],
+                        alt_pos[1] / size[1],
+                        20,
+                    );
+                    shortcuts.route_finger(
+                        cancel,
+                        1,
+                        false,
+                        Contact::Cancel,
+                        alt_pos,
+                        size,
+                        10.0,
+                        20,
+                        true,
+                        false,
+                    );
+                }
+                "session_cancel" => shortcuts.cancel(),
+                "layout_change" => shortcuts.state.select(1),
+                _ => unreachable!(),
+            }
+            shortcuts.flush(&keys, &mouse, &mut q);
+            assert_eq!(
+                key_packets(&mut q),
+                [(0xA4, false, 0)],
+                "trigger={trigger}: held Alt must be released"
+            );
+        }
+    }
+
+    #[test]
+    fn route_pen_records_last_touch_for_hoverless_popup_until_cleared_by_turn() {
+        use nightjar_policy::shortcut_panel::{Layout, Pencil, Placement};
+
+        let size = [1194.0f32, 834.0f32];
+        let mut mobile = MobileRuntime::new();
+        mobile.shortcuts = Some(Box::new(Shortcuts::new(
+            Panel {
+                placement: Placement::Popup,
+                double_tap: Pencil::Popup,
+                squeeze: Pencil::Popup,
+                layouts: Layout::examples(|s| s),
+                ..Panel::default()
+            },
+            TouchMode::Direct,
+        )));
+
+        // Pen touches down and lifts at [955.2, 667.2] -> [0.8, 0.8].
+        let p = mobile.shortcuts.as_mut().unwrap();
+        assert!(
+            p.route_pen(true, Contact::Down, [955.2, 667.2], size, 1_000, false)
+                .is_none()
+        );
+        assert!(
+            p.route_pen(true, Contact::Up, [955.2, 667.2], size, 1_050, false)
+                .is_none()
+        );
+
+        // Double-tap with hover == None opens at last Pencil touch.
+        let (redraw, reset) = mobile.dispatch_pencil_event(true, false, None, 2_000);
+        assert!(redraw && reset);
+        let popup = mobile.shortcuts.as_ref().unwrap().state.popup.unwrap();
+        assert!((popup[0] - 0.8).abs() < 0.001 && (popup[1] - 0.8).abs() < 0.001);
+
+        // Device turns -> clears last pen touch -> squeeze without hover opens in middle.
+        mobile.shortcuts.as_mut().unwrap().state.clear_pen_touch();
+        mobile.dispatch_pencil_event(true, true, None, 2_500);
+        assert_eq!(
+            mobile.shortcuts.as_ref().unwrap().state.popup,
+            Some([0.5, 0.5])
+        );
     }
 }
