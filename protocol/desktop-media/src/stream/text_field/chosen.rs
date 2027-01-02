@@ -16,6 +16,9 @@ use super::{Props, TextField, props};
 /// once it has loaded.
 const ANSWER: Duration = Duration::from_millis(3000);
 
+/// A press this long is no click: it began a drag, or let go of it.
+const HELD: Duration = Duration::from_millis(400);
+
 /// How far the pointer goes with the button down before it drags, in pixels of a 1080p picture. The
 /// press itself moves the finger a little.
 const DRAG: f32 = 24.0;
@@ -110,7 +113,7 @@ impl TextField {
             return;
         };
         self.chosen = None;
-        if chosen.at.elapsed() >= ANSWER {
+        if chosen.at.elapsed() >= HELD {
             return;
         }
         let here = at.zip(self.host).is_some_and(|(at, host)| host.holds(at));
