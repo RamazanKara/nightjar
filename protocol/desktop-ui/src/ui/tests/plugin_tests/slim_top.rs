@@ -169,11 +169,6 @@ fn plugin_keys_walk_a_phone_held_sideways() {
             assert_eq!(at(&f), "hero-play", "{phone:?}");
             focus(&mut f, from);
             pad_press(&mut f, Key::ArrowUp);
-            if from == "hero-play" {
-                // The name is on the way to the bar, as on a phone held upright.
-                assert_eq!(at(&f), "hero-cover", "{phone:?}");
-                pad_press(&mut f, Key::ArrowUp);
-            }
             assert!(at(&f).starts_with("top-"), "{phone:?}: {}", at(&f));
         }
     }
@@ -302,5 +297,107 @@ fn plugin_the_slim_line_has_the_whole_profile_button() {
             pad_press(&mut f, Key::ArrowDown);
             assert!(at(&f).starts_with("continue:"), "{size:?}: {}", at(&f));
         }
+    }
+}
+
+/// A phone held sideways, its texts at 130%.
+fn larger((size, side, bottom): ([f32; 2], f32, f32)) -> ([f32; 2], f32, f32) {
+    (size.map(|points| points / 1.3), side / 1.3, bottom / 1.3)
+}
+
+/// What stands over the name is under the bar with its PC picker, in every language, and an error is not cut.
+#[test]
+fn plugin_the_line_over_the_name_keeps_clear_of_the_bar() {
+    use crate::config::Language;
+    let long = "The PC took too long to answer and then closed the connection, so its list of games is not known";
+    for phone in PHONES.into_iter().chain(PHONES.map(larger)) {
+        for language in [Language::English, Language::German, Language::Russian] {
+            let mut f = sideways(phone);
+            f.l.settings.language = language;
+            f.hosts.list[0].record.name = "DESKTOP-4F7K2QX in the living room".into();
+            for error in [None, Some("No answer"), Some(long)] {
+                if let Some(error) = error {
+                    f.hosts.list[0].apps = crate::hosts::Apps::Failed(error.into());
+                }
+                rest(&mut f);
+                let what = format!("{phone:?} {language:?} {error:?}");
+                let bar = ["top-pc", "top-search-button"].map(|id| part(&f, id));
+                let bar = bar.into_iter().flatten().reduce(Rect::union).unwrap();
+                let play = part(&f, "hero-play").unwrap();
+                let name = home::placed(&f.ctx).unwrap().title;
+                let over = f.placed.iter().filter(|(text, at, _)| {
+                    !text.is_empty() && at.center().y > bar.bottom() && at.center().y < play.top()
+                });
+                let over: Vec<_> = over.collect();
+                assert!(over.len() >= 2, "{what}: {over:?}");
+                for (text, at, _) in over {
+                    assert!(at.top() >= bar.bottom(), "{what}: {text:?} {at:?} {bar:?}");
+                    assert!(at.bottom() <= play.top(), "{what}: {text:?} {at:?}");
+                }
+                assert!(name.bottom() <= play.top(), "{what}");
+                if home::placed(&f.ctx)
+                    .unwrap()
+                    .round
+                    .is_some_and(|round| round.bare)
+                {
+                    let cut = f.shapes.iter().any(|clipped| match &clipped.shape {
+                        egui::Shape::Text(text) => {
+                            text.galley.elided && text.galley.text().contains("No answer")
+                                || text.galley.elided
+                                    && text.galley.text().contains("took too long")
+                        }
+                        _ => false,
+                    });
+                    assert!(!cut, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// From every button of the stage Up comes to the bar.
+#[test]
+fn plugin_up_from_the_stage_reaches_the_bar_of_a_phone_held_sideways() {
+    use crate::config::Profile;
+    for phone in PHONES.into_iter().chain(PHONES.map(larger)) {
+        let mut f = sideways(phone);
+        f.l.input_source = InputSource::Keyboard;
+        f.l.profiles.entries = vec![
+            Profile::new(1, "Living room, 120 fps", Default::default()),
+            Profile::new(2, "Desk", Default::default()),
+        ];
+        for failed in [false, true] {
+            if failed {
+                f.hosts.list[0].apps = crate::hosts::Apps::Failed("No answer".into());
+            }
+            rest(&mut f);
+            for from in [
+                "hero-play",
+                "hero-profile",
+                "hero-retry",
+                "hero-options",
+                "hero-star",
+            ] {
+                // Without its games Play is off.
+                if part(&f, from).is_none() || failed && from == "hero-play" {
+                    continue;
+                }
+                focus(&mut f, from);
+                let by = super::walking::go(&mut f, Key::ArrowUp, 4, |key| key.starts_with("top-"));
+                assert!(at(&f).starts_with("top-"), "{phone:?} {from}: {by:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn plugin_a_long_error_fits_the_slim_line_of_a_flat_window() {
+    let error = "The PC took too long to answer and then closed the connection";
+    for size in FLAT {
+        let mut f = flat(size);
+        f.hosts.list[0].apps = crate::hosts::Apps::Failed(error.into());
+        rest(&mut f);
+        let all = ["hero-retry", "hero-star", "hero-options", "hero-play"];
+        whole(&mut f, &all, &format!("{size:?}"));
     }
 }

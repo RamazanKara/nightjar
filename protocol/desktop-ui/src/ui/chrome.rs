@@ -372,10 +372,8 @@ impl Launcher {
             let home_action = matches!(self.screen, Screen::Home)
                 && home::HeroActions::focused(&ctx)
                     .is_some_and(|key| home::HeroActions::read(&ctx).below(key) != Some(true));
-            // On a phone held sideways no part of the bar stands over the buttons beside Play.
-            let beside = home_action
-                && self.slims(&ctx)
-                && home::HeroActions::focused(&ctx) != Some("hero-play");
+            // On a phone held sideways no part of the bar stands over the buttons, and over Play is the name.
+            let beside = home_action && self.slims(&ctx);
             // Play is where the bar's Down goes: on Home once there is a game on the stage.
             let play = match self.screen {
                 Screen::Home => self.hero.as_ref().map(|_| "hero-play"),

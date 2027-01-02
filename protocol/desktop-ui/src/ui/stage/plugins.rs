@@ -93,8 +93,10 @@ fn room(ctx: &egui::Context, page: &Page, over: f32, cover: f32, game: bool, par
     room
 }
 
-/// How far the words of a phone held sideways stand up into the bar.
+/// How far the words of a phone held sideways stand up towards the bar, and how far down in their first line its words start: they
+/// stay under what the bar has.
 const SLIM_RISE: f32 = 14.0;
+const SLIM_LOWER: f32 = 2.0;
 
 /// Whether Home is a phone's that is held sideways: its stage in the middle stands over a whole row, and its bar has icons alone.
 pub(in crate::ui) fn slims(ctx: &egui::Context, look: &Recipe) -> bool {
@@ -618,7 +620,7 @@ impl Stage<'_> {
         let around = p.after + height;
         let free = p.most - p.top - p.foot - around;
         let words = if p.slim {
-            self.slim_words(ui, p.title, inner)
+            self.slim_words(ui, p.title, inner, SLIM_LOWER)
         } else {
             self.words(ui, setting, inner, free, setting.screen - around)
                 .0
@@ -636,19 +638,21 @@ impl Stage<'_> {
         }
     }
 
-    /// The name in one line, with one over it.
-    fn slim_words(&self, ui: &Ui, sizes: [f32; 2], width: f32) -> Words {
+    /// The name in one line, with one over it that is `lower` in its place. What went wrong may take two.
+    fn slim_words(&self, ui: &Ui, sizes: [f32; 2], width: f32, lower: f32) -> Words {
         let mut words = Words::default();
         // What went wrong comes before what the game is doing.
         let wrong = self.lines.iter().find(|line| line.rows > 1);
         if let Some(line) = wrong.or(self.status.as_ref()).or(self.lines.first()) {
             let line = Line {
-                rows: 1,
+                rows: if wrong.is_some() { 2 } else { 1 },
                 ink: wrong.map_or(Color32::from_gray(230), |line| line.ink),
                 ..line.clone()
             };
             let galley = line_galley(ui, &line, width);
-            words.say(0.0, Said::Line(line, galley));
+            let high = galley.size().y;
+            words.put(pos2(0.0, lower), Said::Line(line, galley));
+            words.size.y = high;
         } else {
             words.size.y = t::TYPE_BODY_LINE;
         }
@@ -672,8 +676,8 @@ impl Stage<'_> {
             width = width.min(fold.min - x);
         }
         let width = width.max(COLUMN);
-        let words = self.slim_words(ui, p.title, width);
-        let height = p.most - p.top - p.foot;
+        let words = self.slim_words(ui, p.title, width, 0.0);
+        let height = (p.most - p.top - p.foot).max(words.size.y);
         Parts {
             words_at: pos2(x, top + ((height - words.size.y) * 0.5).round()),
             words,
