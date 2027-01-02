@@ -627,7 +627,7 @@ android {
         minSdk 25
         targetSdk 36
 
-        versionName "8.3.2-beta.3"
+        versionName "8.3.2-beta.4"
         versionCode = 468
 
         resValue "string", "app_name", brandName

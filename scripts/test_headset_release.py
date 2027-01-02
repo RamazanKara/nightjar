@@ -3,13 +3,15 @@
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import yaml
 
-from client.scripts import headset_release as hr
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import headset_release as hr
 
 
 class HeadsetReleaseTest(unittest.TestCase):
