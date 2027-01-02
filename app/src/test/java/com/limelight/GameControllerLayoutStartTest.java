@@ -42,7 +42,7 @@ import static org.robolectric.Shadows.shadowOf;
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36, application = Application.class, qualifiers = "w832dp-h750dp-land-420dpi",
-        shadows = PcViewLifecycleTest.NoNativeMoonBridge.class,
+        shadows = {PcViewLifecycleTest.NoNativeMoonBridge.class, com.limelight.binding.input.ControllerMotors.class},
         instrumentedPackages = "com.limelight.nvstream.jni")
 public class GameControllerLayoutStartTest {
     private static final String PC = "pc-uuid";
