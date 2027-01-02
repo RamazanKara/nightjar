@@ -746,8 +746,12 @@ final class ControllerContextLifecycle {
         if (handler.sceManager.isRecognizedDevice(context.inputDevice)) {
             capabilities |= MoonBridge.LI_CCAP_RUMBLE | MoonBridge.LI_CCAP_BATTERY_STATE;
         }
-        if (handler.companionRumbleSinks.containsKey(context.controllerNumber)) {
+        UsbRumbleSink companionRumble = handler.companionRumbleSinks.get(context.controllerNumber);
+        if (companionRumble != null) {
             capabilities |= MoonBridge.LI_CCAP_RUMBLE;
+            if (companionRumble.hasTriggerMotors()) {
+                capabilities |= MoonBridge.LI_CCAP_TRIGGER_RUMBLE;
+            }
         }
         if (context.hasPadBattery || (handler.prefConfig.reportDeviceBattery && hasDeviceBattery())) {
             capabilities |= MoonBridge.LI_CCAP_BATTERY_STATE;

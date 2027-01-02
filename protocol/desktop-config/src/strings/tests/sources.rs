@@ -1,7 +1,27 @@
 //! Source inventories for the desktop localization table tests (`SOURCES` and `MARKED_ONLY`).
 
 /// The UI sources, up to their test modules.
-pub(super) const SOURCES: [(&str, &str); 220] = [
+pub(super) const SOURCES: [(&str, &str); 225] = [
+    (
+        "ui/shortcut_panel.rs",
+        include_str!("../../../../desktop-ui/src/ui/shortcut_panel.rs"),
+    ),
+    (
+        "ui/shortcut_panel/keys.rs",
+        include_str!("../../../../desktop-ui/src/ui/shortcut_panel/keys.rs"),
+    ),
+    (
+        "ui/settings/shortcut_panel.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/shortcut_panel.rs"),
+    ),
+    (
+        "ui/settings/shortcut_panel/button.rs",
+        include_str!("../../../../desktop-ui/src/ui/settings/shortcut_panel/button.rs"),
+    ),
+    (
+        "ui/widgets/settings_page.rs",
+        include_str!("../../../../desktop-ui/src/ui/widgets/settings_page.rs"),
+    ),
     (
         "ui/settings/private_networks.rs",
         include_str!("../../../../desktop-ui/src/ui/settings/private_networks.rs"),
@@ -846,7 +866,11 @@ pub(super) const SOURCES: [(&str, &str); 220] = [
 ];
 
 /// Read for its marked texts and its toasts only. The desktop HUD belongs in SOURCES.
-pub(super) const MARKED_ONLY: [(&str, &str); 90] = [
+pub(super) const MARKED_ONLY: [(&str, &str); 91] = [
+    (
+        "policy/shortcut_panel.rs",
+        include_str!("../../../../policy/src/shortcut_panel.rs"),
+    ),
     (
         "stream/text_field.rs",
         include_str!("../../../../desktop-media/src/stream/text_field.rs"),

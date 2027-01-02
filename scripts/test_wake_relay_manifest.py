@@ -47,6 +47,17 @@ class WakeRelayManifestTest(unittest.TestCase):
         )
         self.assertEqual([s.get(ANDROID + "name") for s in all_bind], [".binding.input.KeyboardAccessibilityService"])
 
+    def test_store_caps_legacy_bluetooth_permission_at_api_30(self):
+        main = ElementTree.parse(SRC / "main/AndroidManifest.xml")
+        store = ElementTree.parse(SRC / "store/AndroidManifest.xml")
+        selector = f"uses-permission[@{ANDROID}name='android.permission.BLUETOOTH']"
+        main_bt = main.findall(selector)
+        store_bt = store.findall(selector)
+        self.assertEqual(len(main_bt), 1)
+        self.assertIsNone(main_bt[0].get(ANDROID + "maxSdkVersion"))
+        self.assertEqual(len(store_bt), 1)
+        self.assertEqual(store_bt[0].get(ANDROID + "maxSdkVersion"), "30")
+
 
 if __name__ == "__main__":
     unittest.main()

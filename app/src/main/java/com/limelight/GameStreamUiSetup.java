@@ -671,6 +671,13 @@ final class GameStreamUiSetup {
                         game.prefConfig.audioHapticsNoiseGate));
             }
             if (game.prefConfig.sendControllers) {
+                if (com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.isBuildSupported()) {
+                    game.btHidRumbleCompanion = new com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion(
+                            game, game.controllerHandler);
+                    if (com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasPermission(game)) {
+                        game.btHidRumbleCompanion.start();
+                    }
+                }
                 game.steamControllerBleManager = new SteamControllerBleManager(
                         game, game.controllerHandler, game.prefConfig.gamepadMotionSensors);
                 if (SteamControllerBleManager.hasPermission(game)) {

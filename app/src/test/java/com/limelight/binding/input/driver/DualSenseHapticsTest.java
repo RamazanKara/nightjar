@@ -85,6 +85,17 @@ public class DualSenseHapticsTest {
         @Implementation protected void close() { closed = true; }
     }
 
+    /** An output whose worker already waits in its first write, so that the sound a test queues stays queued. */
+    private static DualSenseHaptics stuckOutput(boolean speedUnknown) throws InterruptedException {
+        FailingWaveformBridge.writeFails = new CountDownLatch(1);
+        CountDownLatch writing = FailingWaveformBridge.writing = new CountDownLatch(1);
+        DualSenseHaptics output = new DualSenseHaptics(usbAudio(speedUnknown), active -> { });
+        boolean stuck = writing.await(5, TimeUnit.SECONDS);
+        FailingWaveformBridge.writing = null;
+        assertTrue(stuck);
+        return output;
+    }
+
     private static DualSenseUsbAudio usbAudio(boolean speedUnknown) {
         UsbDeviceConnection connection = ReflectionHelpers.callConstructor(UsbDeviceConnection.class,
                 from(UsbDevice.class, null));
@@ -257,7 +268,6 @@ public class DualSenseHapticsTest {
     @Config(shadows = UsbPads.Connection.class)
     public void explicitUnmuteAfterWriterFailureClearsTheHidLightAndResumesOnlyThePhoneFake() throws Exception {
         UsbPads.Connection.reset();
-        FailingWaveformBridge.writeFails = new CountDownLatch(1);
         FailingWaveformBridge.status = null;
         AtomicBoolean requestedUsbCapture = new AtomicBoolean();
         CountDownLatch released = new CountDownLatch(1);
@@ -277,7 +287,7 @@ public class DualSenseHapticsTest {
                 42, listener, null);
         ReflectionHelpers.setField(pad, "output", new DualSenseReport.Output(true));
         ReflectionHelpers.setField(pad, "outEndpoint", device.getInterface(0).getEndpoint(1));
-        DualSenseHaptics playback = new DualSenseHaptics(usbAudio(true), active -> { });
+        DualSenseHaptics playback = stuckOutput(true);
         ReflectionHelpers.setField(pad, "haptics", playback);
         pad.startOutput();
         try {
@@ -359,9 +369,8 @@ public class DualSenseHapticsTest {
 
     @Test
     public void aHostThatSendsOnlySpeakerSoundIsPlayedWithoutTheMicrophoneOrMuteButton() throws Exception {
-        FailingWaveformBridge.writeFails = new CountDownLatch(1);
         FailingWaveformBridge.controllerAudioHost = false;
-        DualSenseHaptics haptics = new DualSenseHaptics(usbAudio(false), active -> { });
+        DualSenseHaptics haptics = stuckOutput(false);
         try {
             DualSenseController controller = new DualSenseController(
                     Shadow.newInstanceOf(UsbDevice.class), null, 42, null, null);

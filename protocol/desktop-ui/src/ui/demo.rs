@@ -371,7 +371,7 @@ fn fill_demo_facts(hosts: &mut Hosts) {
             year: 2025,
             publisher: "Apex Horizon Interactive",
             genres: &["Racing", "Arcade"],
-            themes: &["Action", "Open world"],
+            themes: &["Open world"],
             hours: [12, 28, 64],
         },
         DemoFact {
@@ -422,8 +422,8 @@ fn fill_demo_facts(hosts: &mut Hosts) {
             critic_count: 39,
             year: 2023,
             publisher: "CRT Collective",
-            genres: &["Arcade", "Action"],
-            themes: &["Action"],
+            genres: &["Arcade", "Platform"],
+            themes: &["Comedy"],
             hours: [6, 14, 30],
         },
         DemoFact {

@@ -1380,3 +1380,50 @@ fn game_profile_numeric_ownership() {
         }
     }
 }
+
+#[test]
+fn shortcut_panel_follows_the_named_profile_and_game_layers() {
+    use crate::network_types::Kind;
+    use nightjar_policy::shortcut_panel::{Layout, Panel, Placement};
+    let base = Settings::default();
+    assert!(base.shortcut_panel.is_none());
+    let mut drawing = base.clone();
+    drawing.shortcut_panel = Some(Box::new(Panel {
+        placement: Placement::Left,
+        layouts: Layout::examples(|s| s),
+        ..Default::default()
+    }));
+    let mut own = Overrides::default();
+    own.capture(&drawing, &["shortcut_panel"]);
+    let profiles = Profiles {
+        entries: vec![
+            Profile::new(1, "Game", Overrides::default()),
+            Profile::new(2, "Drawing", own.clone()),
+        ],
+        ..Default::default()
+    };
+    let mut pc = HostRecord::default();
+    pc.save_app_profile("", 7, "Sketch", Some(&profiles.entries[1]));
+    drawing.shortcut_panel.as_mut().unwrap().selected = 1;
+    own.capture(&drawing, &["shortcut_panel"]);
+    pc.save_app_settings("", 7, own);
+    let pc: HostRecord = serde_json::from_str(&serde_json::to_string(&pc).unwrap()).unwrap();
+    let chosen = profiles
+        .for_game(pc.app_profile("", 7, "Sketch"), None, Kind::Wifi)
+        .unwrap();
+    assert!(pc.app_profile("", 7, "Other").is_none());
+    let from_profile = chosen.apply(&base);
+    assert_eq!(
+        from_profile
+            .shortcut_panel
+            .as_ref()
+            .unwrap()
+            .active()
+            .unwrap()
+            .name,
+        "Photoshop"
+    );
+    let game = pc.app_settings("", 7).unwrap().apply(&from_profile);
+    assert_eq!(game.shortcut_panel, drawing.shortcut_panel);
+    assert!(base.shortcut_panel.is_none());
+}

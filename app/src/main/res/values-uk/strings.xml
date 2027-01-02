@@ -1036,6 +1036,7 @@
     <string name="ws_msg_browser_grant_issued">Код для браузера готовий.</string>
     <string name="ws_msg_browser_grant_revoked">Доступ із браузера припинено.</string>
     <string name="ws_err_action_failed">На другому робочому столі не вдалося виконати запит.</string>
+    <string name="ws_err_timeout">ПК не відповів вчасно.</string>
     <string name="ws_err_download_aborted">Завантаження скасовано до збереження.</string>
     <string name="ws_err_download_fd_unavailable">Перевірений нативний дескриптор завантаження недоступний.</string>
     <string name="ws_err_download_destination_unauthorized">Для завантаженого файлу не вибрано дозволене місце призначення.</string>

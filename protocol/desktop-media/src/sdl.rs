@@ -329,6 +329,18 @@ fn free_path(folder: &Path, name: &str) -> PathBuf {
         .expect("some number is free")
 }
 
+/// Save a new file beside shortcut exports. The share sheet can put a copy elsewhere.
+#[cfg(target_os = "ios")]
+pub fn share_shortcut_layout(text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let folder = nightjar_desktop_config::downloads_dir()
+        .ok_or_else(|| std::io::Error::other("No documents directory"))?;
+    let path = free_path(&folder, "nightjar-layout.json");
+    std::fs::File::create_new(&path)?.write_all(text.as_bytes())?;
+    crate::ios_bridge::share_file(std::ptr::null_mut(), &path);
+    Ok(())
+}
+
 /// The name an export of the shortcuts is offered or saved under.
 const SHORTCUTS_FILE: &CStr = c"nightjar-shortcuts.json";
 

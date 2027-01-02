@@ -217,9 +217,13 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         studio.syncFromPreferences(android.preference.PreferenceManager.getDefaultSharedPreferences(this));
         showControllerMappings();
         // Pausing turned a USB pad's motion reports off.
+        if (device == null && usbController == null) {
+            selectSingleConnectedController();
+        }
         outputs.armUsbMotion(usbController);
         outputs.registerSensors();
         outputs.resumeCompanionRumble();
+        studio.refreshRumbleButtonState();
         if (opensTesting) {
             opensTesting = false;
             setTesting(true);
@@ -239,11 +243,19 @@ public class ControllerTestActivity extends NightjarActivity implements UsbDrive
         super.onWindowFocusChanged(hasFocus);
         // Something stands over the page: the controller belongs to that.
         if (!hasFocus) {
+            outputs.noteWindowFocusLost();
             if (usbController != null) outputs.stopRumble();
             if (testing) setTesting(false);
             // Cancel an unfinished hold, but keep the USB state until the physical release.
             if (usbBackDown && !mode.leaving()) mode.back(false);
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        outputs.onRequestPermissionsResult(requestCode, grantResults);
+        studio.onBluetoothPermissionResult(requestCode, grantResults);
     }
 
     @Override

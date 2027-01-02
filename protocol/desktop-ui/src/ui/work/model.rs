@@ -1047,6 +1047,7 @@ pub enum WorkIntent {
     Start,
     Resume,
     Watch,
+    CancelStart,
     Handoff,
     Disconnect,
     RestartConfirmed {

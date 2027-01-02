@@ -1030,6 +1030,7 @@
     <string name="ws_msg_browser_grant_issued">ブラウザー用コードを作成しました。</string>
     <string name="ws_msg_browser_grant_revoked">ブラウザーアクセスを終了しました。</string>
     <string name="ws_err_action_failed">「2 つ目のデスクトップ」でリクエストを完了できませんでした。</string>
+    <string name="ws_err_timeout">PC から時間内に応答がありませんでした。</string>
     <string name="ws_err_download_aborted">保存前にダウンロードがキャンセルされました。</string>
     <string name="ws_err_download_fd_unavailable">検証済みのダウンロード先ファイルを開けませんでした。</string>
     <string name="ws_err_download_destination_unauthorized">ダウンロードしたファイルの保存先として、許可された場所が選択されていません。</string>

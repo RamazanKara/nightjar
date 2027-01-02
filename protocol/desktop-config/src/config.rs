@@ -530,6 +530,8 @@ pub struct Settings {
     /// Show a draggable translucent ruby button inside the stream window to open the Control
     /// Center on tap or click. Defaults on on iOS; auto-hides in desktop Captured mouse mode.
     pub floating_stream_button: bool,
+    /// Touch shortcuts and Pencil actions, absent until configured in this settings layer.
+    pub shortcut_panel: Option<Box<nightjar_policy::shortcut_panel::Panel>>,
     /// Mobile / touchscreen stream input mode (Android's `touch_mode`).
     pub touch_mode: nightjar_policy::touch_modes::TouchMode,
     /// Action for a 3-finger quick tap during a stream (Android's `list_three_finger_tap`).

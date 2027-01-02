@@ -1103,6 +1103,7 @@
     <string name="ws_msg_browser_grant_issued">Browser code ready.</string>
     <string name="ws_msg_browser_grant_revoked">Browser access ended.</string>
     <string name="ws_err_action_failed">The second desktop couldn’t complete that request.</string>
+    <string name="ws_err_timeout">The PC did not answer in time.</string>
     <string name="ws_err_download_aborted">Download was cancelled before saving.</string>
     <string name="ws_err_download_fd_unavailable">Verified native download handle was unavailable.</string>
     <string name="ws_err_download_destination_unauthorized">No authorized destination was selected for the downloaded file.</string>

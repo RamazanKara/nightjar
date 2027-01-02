@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Drawing",
+  "touch_mode": "off",
+  "order": ["tools", "undo", "zoom"],
+  "buttons": [
+    {"id":"undo","name":"Undo","type":"keyboard","keys":"CTRL + Z","toggle":false,"press":"tap","group":"tools","icon":"","opacity":90,"x":0.125,"y":0.25,"width":0.125,"height":0.055}
+  ],
+  "touch_zones": [],
+  "custom_buttons": [
+    {"id":"tools","label":"Tools","shape":"rect","binding_kind":"group","close_after_press":false,"toggle":false,"press":"tap","group":"","icon":"","opacity":90,"cx":0.25,"cy":0.125,"width_scale":1,"height_scale":1},
+    {"id":"undo","label":"Undo","shape":"rect","binding_kind":"key_chord","keys":[162,90],"toggle":false,"press":"tap","group":"tools","icon":"","opacity":90,"cx":0.1875,"cy":0.2775,"width_scale":1.25,"height_scale":1},
+    {"id":"zoom","label":"Zoom","shape":"rect","binding_kind":"mouse_scroll","scroll_direction":1,"toggle":false,"press":"repeat","group":"tools","icon":"","opacity":90,"cx":0.375,"cy":0.375,"width_scale":1,"height_scale":1}
+  ],
+  "macros": []
+}

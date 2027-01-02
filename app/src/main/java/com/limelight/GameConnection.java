@@ -523,6 +523,7 @@ final class GameConnection {
         if (game.audioHapticsEngine != null) { game.audioHapticsEngine.stop(); game.audioHapticsEngine = null; }
         if (game.usbWaveformCompanion != null) { game.usbWaveformCompanion.stop(); game.usbWaveformCompanion = null; }
         if (game.usbRumbleCompanion != null) { game.usbRumbleCompanion.stop(); game.usbRumbleCompanion = null; }
+        if (game.btHidRumbleCompanion != null) { game.btHidRumbleCompanion.stop(); game.btHidRumbleCompanion = null; }
         game.usb.stop();
         com.limelight.binding.usb.UsbForwarding detaching = game.usbForwarding;
         if (detaching != null) { detaching.stop(); game.usbForwarding = null; }
@@ -601,6 +602,7 @@ final class GameConnection {
     private com.limelight.binding.input.driver.SteamControllerBleManager releaseUsbDriverBinder(boolean deferAwait) {
         game.usbDriverReleased = true;
         game.xboxRumbleQuestion.stop();
+        game.bluetoothRumbleQuestion.stop();
         com.limelight.binding.input.driver.SteamControllerBleManager bleManager = game.steamControllerBleManager;
         if (bleManager != null) {
             game.steamControllerBleManager = null;
