@@ -315,6 +315,7 @@ pub fn download_headset_alpha_apk(
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn download_android_apk_with(
     net: &dyn Transport,
@@ -339,6 +340,7 @@ pub(crate) fn download_android_apk_with(
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn download_headset_alpha_apk_with(
     net: &dyn Transport,
