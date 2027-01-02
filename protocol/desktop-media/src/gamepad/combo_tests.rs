@@ -245,12 +245,13 @@ fn menu_open_focus_loss_and_disconnect_always_release_held_target() {
     s.event(&press(1, P1, false), false);
     assert!(s.sent_buttons().iter().all(|b| *b == 0));
 
-    // 3. Control Center combo wins over button combinations.
-    let mut s = Stream::new(rules.clone());
-    s.down(P1);
-    s.down(P2);
-    assert_eq!(s.sent_buttons().last(), Some(&button::SPECIAL));
-    s.down(START);
+    // 3. Control Center combo wins over button combinations (even if the same buttons are in a rule
+    // or a combo using Start is pending).
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PLAY | button::BACK,
+        target: button::SPECIAL,
+    }]);
+    assert_eq!(s.down(START), None);
     assert_eq!(s.down(SELECT), Some(Action::Menu));
     assert_eq!(s.sent_buttons().last(), Some(&0));
 

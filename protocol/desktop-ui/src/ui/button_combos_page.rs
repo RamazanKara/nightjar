@@ -705,11 +705,12 @@ mod tests {
     fn run_frame(l: &mut Launcher, pads: &PadsView) -> Vec<Command> {
         let ctx = egui::Context::default();
         let mut cmds = Vec::new();
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
                 l.button_combos_page(ui, pads, &mut cmds);
             });
         });
+        out.textures_delta.clear();
         cmds
     }
 
