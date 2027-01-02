@@ -589,6 +589,8 @@ public class HomeEmptyStateTest {
     public void invitedFriendWithNoRunningGameSeesNobodyPlayingAndKeepsButtons() throws Exception {
         ComputerDetails pc = nativeHost("studio", "Studio PC", true);
         pc.permission = ComputerDetails.PERMISSION_LIST | ComputerDetails.PERMISSION_VIEW;
+        rig.transport.reply("studio", "library", com.limelight.nativeapi.NativeApiFixtures.ok(
+                com.limelight.nativeapi.NativeApiFixtures.library("empty")));
         Home home = open(pc);
         settle(home);
         assertEquals(home.getString(R.string.library_nobody_playing), label(home, R.id.app_list_status));
