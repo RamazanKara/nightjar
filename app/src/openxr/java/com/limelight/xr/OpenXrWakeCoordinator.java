@@ -55,7 +55,13 @@ final class OpenXrWakeCoordinator {
             }
             return Action.SCHEDULE_IN_PLACE_RETRY;
         }
-        return enterReconnecting(nowMs, true);
+        // Stream ended while LIVE or REATTACHING: recreate the swapchain Surface first so the
+        // new MediaCodec never configures onto a Surface still wedged by the previous codec.
+        generation++;
+        state = State.RECREATING_SURFACE;
+        reconnectStartedMs = nowMs;
+        phaseStartedMs = nowMs;
+        return Action.REQUEST_SURFACE_RECREATE;
     }
 
     /** Headset wake ({@code READY} after {@code STOPPING} or {@code onStart} on running session). */
@@ -63,6 +69,7 @@ final class OpenXrWakeCoordinator {
         if (state != State.SLEEPING) return Action.NONE;
         generation++;
         state = State.RECREATING_SURFACE;
+        reconnectStartedMs = 0L;
         phaseStartedMs = nowMs;
         return Action.REQUEST_SURFACE_RECREATE;
     }
@@ -125,7 +132,7 @@ final class OpenXrWakeCoordinator {
     private Action enterReconnecting(long nowMs, boolean bumpGen) {
         if (bumpGen) generation++;
         state = State.RECONNECTING;
-        reconnectStartedMs = nowMs;
+        if (reconnectStartedMs == 0L || bumpGen) reconnectStartedMs = nowMs;
         phaseStartedMs = nowMs;
         baselineRenderedFrames = 0;
         return Action.START_IN_PLACE_RECONNECT;

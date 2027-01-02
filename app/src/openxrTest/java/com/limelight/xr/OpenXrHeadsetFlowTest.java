@@ -229,7 +229,14 @@ public final class OpenXrHeadsetFlowTest {
         assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(gen3b, 1, 14_000L, true));
         assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
 
-        // 4. Reattach watchdog (2.5 s) escalates to in-place reconnect (no second Activity).
+        // 4. Live stream drop recreates swapchain Surface first, then reconnects in-place.
+        assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onStreamEnded(20_000L));
+        int genLiveDrop = wc.generation();
+        assertEquals(OpenXrWakeCoordinator.Action.START_IN_PLACE_RECONNECT,
+                wc.onSurfaceRecreated(genLiveDrop, true, 350, 20_100L));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onTick(genLiveDrop, 1, 20_600L, true));
+
+        // 5. Reattach watchdog (2.5 s) escalates to in-place reconnect (no second Activity).
         assertEquals(OpenXrWakeCoordinator.Action.PARK_FOR_SLEEP, wc.onSleep());
         assertEquals(OpenXrWakeCoordinator.Action.REQUEST_SURFACE_RECREATE, wc.onWake(30_000L));
         int gen4 = wc.generation();
@@ -238,7 +245,7 @@ public final class OpenXrHeadsetFlowTest {
                 wc.onTick(gen4, 400, 30_100L + OpenXrWakeCoordinator.REATTACH_WATCHDOG_MS, true));
         assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
 
-        // 5. Leave during Reconnecting cancels cleanly and ignores all subsequent events.
+        // 6. Leave during Reconnecting cancels cleanly and ignores all subsequent events.
         wc.onLeave();
         assertEquals(OpenXrWakeCoordinator.State.EXITED, wc.state());
         assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onSleep());

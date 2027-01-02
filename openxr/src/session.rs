@@ -1093,9 +1093,24 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
     fn drop(&mut self) {
         self.rate_guard.restore(&mut self.runtime, self.session);
         self.passthrough.destroy(&mut self.runtime);
-        if self.session_running && self.session_state == XR_SESSION_STATE_STOPPING {
-            let _ = self.runtime.end_session(self.session);
-            self.session_running = false;
+        if self.session_running {
+            if self.session_state == XR_SESSION_STATE_STOPPING {
+                let _ = self.runtime.end_session(self.session);
+                self.session_running = false;
+            } else if self.runtime.request_exit_session(self.session).is_ok() {
+                // Drain boundedly until the runtime emits STOPPING -> poll_events() calls
+                // xrEndSession cleanly before xrDestroySession (prevents stale Android XR CPM
+                // client state when leaving and re-entering Big Screen in the same process).
+                for step in 0..25 {
+                    let _ = self.poll_events();
+                    if !self.session_running || self.exiting || self.loss_pending {
+                        break;
+                    }
+                    if step < 24 {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                }
+            }
         }
         if let Some(actions) = self.actions.take() {
             actions.destroy(&mut self.runtime);
@@ -1205,6 +1220,26 @@ mod tests {
         ));
         drop(probe_sess);
         assert_eq!(*end_calls.lock().unwrap(), 0);
+
+        // When a running session exits on a runtime that responds to xrRequestExitSession with
+        // STOPPING (e.g. Android XR / Quest), Drop must call xrRequestExitSession -> poll STOPPING
+        // -> xrEndSession before destroying the session so re-entering Big Screen works cleanly.
+        let mut exit_fake = FakeOpenXrRuntime::quest3_like();
+        exit_fake.emit_stopping_on_exit_request = true;
+        let req_calls = exit_fake.request_exit_calls();
+        let end_calls2 = exit_fake.end_session_calls();
+        let exit_leaks = exit_fake.leak_tracker();
+        exit_fake.push_session_state(XR_SESSION_STATE_READY);
+        exit_fake.push_session_state(XR_SESSION_STATE_VISIBLE);
+        let mut exit_sess = OpenXrScreenSession::open(exit_fake, SessionConfig::default()).unwrap();
+        assert!(matches!(
+            exit_sess.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        drop(exit_sess);
+        assert_eq!(*req_calls.lock().unwrap(), 1);
+        assert_eq!(*end_calls2.lock().unwrap(), 1);
+        assert_eq!(exit_leaks.live_objects(), 0);
     }
 
     #[test]

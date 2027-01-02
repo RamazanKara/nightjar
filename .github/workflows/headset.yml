@@ -55,9 +55,9 @@ jobs:
             echo "::error::tag $BETA_TAG does not match versionName \"$app_version\" in app/build.gradle"
             exit 1
           fi
+          python3 scripts/headset_release.py check-new --beta-tag "$BETA_TAG"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TARGET_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          python3 scripts/headset_release.py check-new --beta-tag "$BETA_TAG"
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin
@@ -178,6 +178,7 @@ jobs:
             python3 protocol/traverse/verify_networks.py apk "$apk" --android-abi arm64-v8a
           fi
       - name: Publish standalone headset alpha pre-release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -186,7 +187,7 @@ jobs:
             --target "$TARGET_SHA" \
             --dir headset
       - name: Clean up half-made draft release on failure
-        if: failure() && env.VERSION != ''
+        if: failure() && steps.publish.outcome == 'failure' && env.VERSION != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/headset_release.py cleanup --beta-tag "$BETA_TAG"
