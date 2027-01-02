@@ -155,9 +155,11 @@ fn host_serial(serial: &str) -> bool {
         serial
             .strip_prefix(prefix)
             .is_some_and(|s| s.parse::<u8>().is_ok_and(|n| n < 16 && s == n.to_string()))
-    }) || serial
-        .strip_prefix("02-59-42-55-52-0")
-        .is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_hexdigit())
+    }) || ["02-59-42-55-52-0", "02594255520"].iter().any(|prefix| {
+        serial
+            .strip_prefix(prefix)
+            .is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_hexdigit())
+    })
 }
 
 /// SDL's XInput path has no PnP identity. The driver assigns the light
@@ -272,8 +274,14 @@ mod tests {
         ] {
             assert!(!host_phys(s));
         }
-        for s in ["RUBYDS50", "BUTTERPOLLO15", "02-59-42-55-52-0a"] {
-            assert!(host_serial(s));
+        for s in [
+            "RUBYDS50",
+            "BUTTERPOLLO15",
+            "02-59-42-55-52-0a",
+            "025942555200",
+            "02594255520f",
+        ] {
+            assert!(host_serial(s), "expected host serial: {s}");
         }
         for s in [
             "",
@@ -281,8 +289,11 @@ mod tests {
             "RUBYDS516",
             "02-59-42-55-52-10",
             "02-59-42-55-52-",
+            "025942555210",
+            "02594255520",
+            "0259425552000",
         ] {
-            assert!(!host_serial(s));
+            assert!(!host_serial(s), "unexpected host serial: {s}");
         }
     }
 }
@@ -296,6 +307,7 @@ fn local_outputs_linux_reads_evdev_uhid_and_usbip_ancestors() {
         ("input/phys", "usb-0000:01:00.0-1/input0", false),
         ("hid/uevent", "HID_PHYS=rubylight/input-early1\n", true),
         ("usb/serial", "BUTTERPOLLO3\n", true),
+        ("usb/serial", "025942555203\n", true),
     ] {
         assert_eq!(
             linux_device(input, |file| if file.ends_with(attr) {
