@@ -75,6 +75,13 @@ public class PluginHomeTest extends PluginHomeCase {
             try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
                 HomeShellTest.Home home = controller.get();
                 View button = home.findViewById(R.id.console_view);
+                if ("showcase".equals(look) && size.contains("television") && (button == null || !button.isShown())) {
+                    // On TV, Showcase's "Your games" heading is plain text and View sits beside "All games" below the fold.
+                    list(home).scrollBy(0, root(home).getHeight() / 2);
+                    lay(home);
+                    button = home.findViewById(R.id.console_view);
+                }
+                assertNotNull(look + " " + size, button);
                 assertTrue(look + " " + size, button.isShown());
                 int margin = com.limelight.ui.PageMetrics.of(home).marginPx();
                 Rect target = bounds(home, button);
@@ -190,6 +197,7 @@ public class PluginHomeTest extends PluginHomeCase {
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
             try (ActivityController<HomeShellTest.Home> controller = open(look, size)) {
                 HomeShellTest.Home home = controller.get();
+                if ("showcase".equals(look)) seedShowcaseYours(home);
                 int width = root(home).getWidth(), height = root(home).getHeight();
                 if (half) fold(home, new Rect(0, height / 2 - 10, width, height / 2 + 10), false);
                 String at = look + " " + size + (half ? " half open" : "");
@@ -227,11 +235,36 @@ public class PluginHomeTest extends PluginHomeCase {
         }
     }
 
-    /** A finger moves a shelf and no focus: the first whole game of it is the one the player is at. */
+    private void seedShowcaseYours(HomeShellTest.Home home) throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try {
+            com.limelight.nvstream.http.ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            long now = System.currentTimeMillis() / 1000L;
+            String[] games = new String[14];
+            for (int i = 0; i < games.length; i++) {
+                String title = i == 0 ? "Portal" : "Game " + i;
+                games[i] = "{\"install_id\":\"tower-g" + i + "\",\"app_id\":" + (i + 1)
+                        + ",\"title\":\"" + title + "\",\"installed\":true"
+                        + (i < 6 ? ",\"last_played\":" + (now - (i + 1) * 3600L) : "") + "}";
+            }
+            rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("r1", games)));
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.IDLE));
+            HomeModel next = HomeModel.of(rig.repository.refresh(java.util.Collections.singletonList(pc)),
+                    java.util.Collections.singleton("tower"));
+            ReflectionHelpers.<HomeFocusManager>getField(home, "focus").submitKeepingFocus(next);
+            ReflectionHelpers.<HomeChrome>getField(home, "chrome").onContent();
+            lay(home);
+        } finally {
+            rig.close();
+        }
+    }
+
+    /** A finger moves a shelf and no focus: Panorama turns to the first whole game; Showcase keeps its stage until tapped. */
     @Test public void showcaseTurnsToTheShelfAFingerMoved() throws Exception {
         for (String look : new String[] {"showcase", "panorama"}) {
             try (ActivityController<HomeShellTest.Home> controller = open(look, "w411dp-h960dp-port")) {
                 HomeShellTest.Home home = controller.get();
+                if ("showcase".equals(look)) seedShowcaseYours(home);
                 RecyclerView shelf = null;
                 for (View row : shown(home, all(list(home), R.id.shelf_cards))) if (shelf == null) shelf = (RecyclerView) row;
                 assertNotNull(look, shelf);
@@ -246,6 +279,10 @@ public class PluginHomeTest extends PluginHomeCase {
                 }
                 for (int i = 0; i < 40; i++) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16));
                 lay(home);
+                if ("showcase".equals(look)) {
+                    assertEquals("Showcase keeps the stage game on touch swipe", first, title(home));
+                    continue;
+                }
                 View whole = null, nearest = null;
                 for (int i = 0; i < shelf.getChildCount(); i++) {
                     View card = shelf.getChildAt(i);

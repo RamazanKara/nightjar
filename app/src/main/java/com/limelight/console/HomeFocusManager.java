@@ -68,6 +68,10 @@ final class HomeFocusManager {
     private PluginPlace.Part part = PluginPlace.Part.WHOLE;
     /** Where a stage outside the list stands. */
     private StageAt outside = StageAt.ABOVE;
+    /** The game card key left in Showcase's "Your games" shelf when moving Down into "All games". */
+    private String leftShelfKey;
+    /** Last card focused in a grid before moving Up to Stage Play, so Down returns to it. */
+    private String gridBeforeStage;
 
     /** Where the stage of the game to continue stands, seen from the games. Whatever asks which way leads from one to the other asks this. */
     enum StageAt {
@@ -167,14 +171,110 @@ final class HomeFocusManager {
 
             @Override public void getItemOffsets(android.graphics.Rect out, View view, RecyclerView parent, RecyclerView.State state) {
                 int at = parent.getChildAdapterPosition(view);
-                if (at >= 0 && host.adapter().viewTypeAt(at) == ConsoleHomeListAdapter.COVER_GAME
+                if (at < 0) return;
+                if (host.adapter().viewTypeAt(at) == ConsoleHomeListAdapter.COVER_GAME
                         && !((HomeGridLayoutManager) grid).inLastRow(at)) out.bottom = between;
+                // On TV in Showcase, push "All games" below the viewport while "Your games" is at the top so no half-cut covers peek in.
+                if (host.isTelevision() && host.adapter().showcase && at == host.adapter().firstHeaderAfterShelf()) {
+                    int shelfH = host.adapter().yoursShelfHeight();
+                    int viewport = parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom();
+                    if (shelfH > 0 && viewport > shelfH) out.top = viewport - shelfH;
+                }
             }
         });
         list.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitColumns(r - l));
         ConsoleHomeListAdapter adapter = new ConsoleHomeListAdapter(list.getContext(), null, host.feed()::host, listener);
         adapter.setListLayout(host.view().layout == HomeView.Layout.LIST);
         adapter.setWithStage(!host.isTelevision());
+        if (adapter.showcase) {
+            ((HomeGridLayoutManager) grid).setShelfHandoff(new HomeGridLayoutManager.ShelfHandoff() {
+                @Override public boolean isShelf(int position) {
+                    return position >= 0 && position < adapter.getItemCount()
+                            && adapter.viewTypeAt(position) == ConsoleHomeListAdapter.SHELF;
+                }
+
+                @Override public View downFromShelf(RecyclerView rv, View focused, int shelfPos) {
+                    // Remember the card in Your games that we left, and jump to the matching column in the first row of All games.
+                    ShelfAdapter.Item focusedItem = adapter.focusedShelfItem();
+                    if (focusedItem != null) leftShelfKey = focusedItem.key;
+                    int firstCard = -1;
+                    for (int i = shelfPos + 1; i < adapter.getItemCount(); i++) {
+                        int t = adapter.viewTypeAt(i);
+                        if (t == ConsoleHomeListAdapter.COVER_GAME || t == ConsoleHomeListAdapter.LIST_GAME) {
+                            firstCard = i;
+                            break;
+                        }
+                    }
+                    if (firstCard < 0) return null;
+                    int col = 0;
+                    if (adapter.viewTypeAt(firstCard) == ConsoleHomeListAdapter.COVER_GAME && columns > 1) {
+                        int[] cardLoc = new int[2], listLoc = new int[2];
+                        focused.getLocationInWindow(cardLoc);
+                        rv.getLocationInWindow(listLoc);
+                        int contentWidth = Math.max(1, rv.getWidth() - rv.getPaddingLeft() - rv.getPaddingRight());
+                        int centerX = cardLoc[0] + focused.getWidth() / 2 - (listLoc[0] + rv.getPaddingLeft());
+                        col = Math.max(0, Math.min(columns - 1, centerX * columns / contentWidth));
+                    }
+                    int targetPos = firstCard;
+                    for (int c = 0; c < col && firstCard + c + 1 < adapter.getItemCount(); c++) {
+                        int nextType = adapter.viewTypeAt(firstCard + c + 1);
+                        if (nextType != ConsoleHomeListAdapter.COVER_GAME) break;
+                        targetPos = firstCard + c + 1;
+                    }
+                    View target = grid.findViewByPosition(targetPos);
+                    if (target != null) return target;
+                    // On TV, All games sits below the viewport until scrolled into view.
+                    int headerPos = adapter.firstHeaderAfterShelf();
+                    grid.scrollToPositionWithOffset(headerPos >= 0 ? headerPos : targetPos, 0);
+                    final int focusPos = targetPos;
+                    rv.post(() -> {
+                        View laid = grid.findViewByPosition(focusPos);
+                        if (laid != null) laid.requestFocus();
+                    });
+                    return focused;
+                }
+
+                @Override public View upFromGrid(RecyclerView rv, View focused, int position, boolean onHeader) {
+                    int shelfPos = adapter.shelfPosition();
+                    if (shelfPos < 0) return null;
+                    int headerAfterShelf = adapter.firstHeaderAfterShelf();
+                    if (headerAfterShelf < 0) return null;
+                    // Only intercept Up from the header right after Your games or the first row immediately under it.
+                    if (onHeader) {
+                        if (position != headerAfterShelf) return null;
+                    } else {
+                        int rowStart = position;
+                        GridLayoutManager.SpanSizeLookup spans = grid.getSpanSizeLookup();
+                        int rowIdx = spans.getSpanGroupIndex(position, columns);
+                        while (rowStart > 0 && spans.getSpanGroupIndex(rowStart - 1, columns) == rowIdx) rowStart--;
+                        if (rowStart - 1 != headerAfterShelf) return null;
+                        // If the focused card is horizontally under the clickable "All games" heading, stop on the heading first
+                        // (on TV never trap on the View button).
+                        View headerRow = grid.findViewByPosition(headerAfterShelf);
+                        if (headerRow != null) {
+                            View titleWrap = (View) headerRow.findViewById(R.id.section_title).getParent();
+                            if (titleWrap.isFocusable()) {
+                                int[] cardLoc = new int[2], headLoc = new int[2];
+                                focused.getLocationInWindow(cardLoc);
+                                titleWrap.getLocationInWindow(headLoc);
+                                int cardLeft = cardLoc[0], cardRight = cardLeft + focused.getWidth();
+                                int headLeft = headLoc[0], headRight = headLeft + titleWrap.getWidth();
+                                if (cardLeft < headRight && cardRight > headLeft) return titleWrap;
+                            }
+                        }
+                    }
+                    // Return to the remembered card in Your games, or fall back to its first card if missing or scrolled by touch/mouse.
+                    View target = adapter.yoursFocusTarget(leftShelfKey);
+                    if (target != null) return target;
+                    grid.scrollToPositionWithOffset(shelfPos, 0);
+                    rv.post(() -> {
+                        View back = adapter.yoursFocusTarget(leftShelfKey);
+                        if (back != null) back.requestFocus();
+                    });
+                    return focused;
+                }
+            });
+        }
         host.setAdapter(adapter);
         list.setAdapter(adapter);
     }
@@ -209,6 +309,14 @@ final class HomeFocusManager {
             return;
         }
         if (host.shelves() == null) {
+            if (host.adapter() != null && host.adapter().showcase) {
+                PluginPlace place = PluginPlace.of(look, false, content, room, 0, host.view().coverScale(activity), part);
+                int inset = activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
+                int slot = place.shelf + 2 * inset;
+                int spare = content + slot - place.shelf - place.columns * slot;
+                host.adapter().setShelfMetrics(slot, place.names, spare > 0 && spare < place.columns ? spare : 0,
+                        host.isTelevision() || place.slim);
+            }
             fitColumns(host.list().getWidth());
             return;
         }
@@ -216,6 +324,7 @@ final class HomeFocusManager {
         int slot = place.shelf + 2 * activity.getResources().getDimensionPixelSize(R.dimen.cover_inset);
         // Whole columns end at the margin: the pixels that rounding left over go to the first covers. A narrow page's shelf runs on.
         int spare = content + slot - place.shelf - place.columns * slot;
+        host.shelves().setSlim(place.slim);
         host.shelves().setCardWidth(slot, place.names, spare > 0 && spare < place.columns ? spare : 0);
     }
 
@@ -225,6 +334,11 @@ final class HomeFocusManager {
         if (host.shelves() != null) host.shelves().setApart(stage);
         else host.adapter().setApart(stage);
         return stage;
+    }
+
+    /** Whether the grid adapter currently shows Showcase's "Your games" horizontal shelf. */
+    boolean adapterHasYours() {
+        return host.adapter() != null && host.adapter().shelfPosition() >= 0;
     }
 
     /** Whether the games are one row under a stage whose artwork is the page. */
@@ -329,7 +443,7 @@ final class HomeFocusManager {
         HomeHints hints = new HomeHints(activity, PageMetrics.of(activity).phone() ? null : activity.findViewById(R.id.home_hints), start);
         host.setHints(hints);
         ShelfAdapter.FocusListener focus = (shelf, item, card) -> {
-            hints.onFocus(HomeAmbience.goWord(activity, item.host == null), activity.getString(R.string.console_hint_options));
+            hints.onFocus(HomeAmbience.goWord(host.list().getContext(), item.host == null), activity.getString(R.string.console_hint_options));
             ambience.onCardFocus(shelf, item, card);
         };
         if (host.shelves() != null) {
@@ -429,16 +543,45 @@ final class HomeFocusManager {
         if (com.limelight.ui.PluginContext.of(list.getContext()) == null) return false;
         if (oneRow()) return walkStrip(focused, stage, play, up, down, towardsEnd);
         if (down) {
-            if (stage == null || !isUnder(stage, focused)) return false;
+            if (stage == null) return false;
+            if (!isUnder(stage, focused)) {
+                // Down from a focusable section header above a grid returns to the remembered card if we came up from it.
+                if (host.adapter() != null && gridBeforeStage != null && isUnder(list, focused)) {
+                    View item = list.findContainingItemView(focused);
+                    int pos = item == null ? RecyclerView.NO_POSITION : list.getChildAdapterPosition(item);
+                    if (pos != RecyclerView.NO_POSITION && host.adapter().viewTypeAt(pos) == ConsoleHomeListAdapter.HEADER) {
+                        int cardPos = host.adapter().positionOfKey(gridBeforeStage);
+                        View remembered = cardPos >= 0 && list.getLayoutManager() != null
+                                ? list.getLayoutManager().findViewByPosition(cardPos) : null;
+                        if (remembered != null && remembered.isFocusable() && remembered.requestFocus(View.FOCUS_DOWN)) return true;
+                    }
+                }
+                return false;
+            }
             View next = focused.focusSearch(View.FOCUS_DOWN);
             // Under a stage at the foot are the destinations, under every other one the games.
             if (isUnder(stage, next) || at == StageAt.FOOT && !isUnder(list, next)) return false;
+            if (host.adapter() != null && host.adapter().showcase && host.adapter().shelfPosition() >= 0) {
+                View target = host.adapter().yoursFocusTarget(null);
+                if (target != null && target.requestFocus(View.FOCUS_DOWN)) return true;
+            }
+            if (host.adapter() != null && gridBeforeStage != null) {
+                int pos = host.adapter().positionOfKey(gridBeforeStage);
+                View remembered = pos >= 0 && list.getLayoutManager() != null ? list.getLayoutManager().findViewByPosition(pos) : null;
+                if (remembered != null && remembered.isFocusable() && remembered.requestFocus(View.FOCUS_DOWN)) return true;
+            }
             if (isUnder(list, next) && next.findViewById(R.id.console_cover_frame) != null) return false;
             View card = firstCard(list, stage, focused);
             return card != null && card.requestFocus(View.FOCUS_DOWN);
         }
         if (up) {
             if (stage == null || isUnder(stage, focused) || !isUnder(list, focused)) return false;
+            if (host.adapter() != null) {
+                View item = list.findContainingItemView(focused);
+                int pos = item == null ? RecyclerView.NO_POSITION : list.getChildAdapterPosition(item);
+                String cardKey = pos == RecyclerView.NO_POSITION ? null : host.adapter().keyAt(pos);
+                if (cardKey != null) gridBeforeStage = cardKey;
+            }
             View next = focused.focusSearch(View.FOCUS_UP);
             return next != null && next != play && isUnder(stage, next) && play.requestFocus(View.FOCUS_UP);
         }
@@ -579,7 +722,9 @@ final class HomeFocusManager {
         ConsoleHomeListAdapter adapter = host.adapter();
         ShelfAdapter.Item front = shelves != null ? shelves.heroItem() : adapter.heroItem();
         ShelfAdapter.Item start = front != null ? front
-                : shelves != null ? shelves.itemAt(shelves.initialFocus()) : adapter.itemAt(adapter.initialFocus());
+                : shelves != null ? shelves.itemAt(shelves.initialFocus())
+                : adapter.showcase && adapter.firstYoursItem() != null ? adapter.firstYoursItem()
+                : adapter.itemAt(adapter.initialFocus());
         if (start == null) {
             if (ambience != null) ambience.clear();
             return;
@@ -607,6 +752,10 @@ final class HomeFocusManager {
             restoreFocus(shelves.initialFocus(), 0);
         } else {
             list.post(() -> {
+                if (host.adapter().showcase && host.adapter().shelfPosition() >= 0) {
+                    View first = host.adapter().yoursFocusTarget(null);
+                    if (first != null && first.requestFocus()) return;
+                }
                 // Asked again here: the hosts' answer may have changed the list since.
                 int now = host.adapter().initialFocus();
                 if (now < 0) return;
@@ -744,6 +893,8 @@ final class HomeFocusManager {
             return at == null ? null : new Place(shelves.rowKey(at.row), shelves.keyAt(at), focused, false);
         }
         ConsoleHomeListAdapter adapter = host.adapter();
+        ShelfAdapter.Item shelfItem = adapter.focusedShelfItem();
+        if (shelfItem != null) return new Place(ConsoleHomeListAdapter.YOURS_SHELF, shelfItem.key, true, false);
         View card = list.getFocusedChild();
         String key = card == null ? null : adapter.keyAt(list.getChildAdapterPosition(card));
         if (key != null) return new Place(null, key, true, false);
@@ -778,6 +929,22 @@ final class HomeFocusManager {
             return false;
         }
         ConsoleHomeAdapter shelves = host.shelves();
+        if (shelves == null && ConsoleHomeListAdapter.YOURS_SHELF.equals(place.shelf)) {
+            int shelfPos = host.adapter().shelfPosition();
+            if (shelfPos < 0) {
+                if (place.focused) host.setFocusPending(true);
+                return false;
+            }
+            RecyclerView list = host.list();
+            ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(shelfPos, Math.max(0, listTop - list.getPaddingTop()));
+            if (place.focused) {
+                list.post(() -> {
+                    View target = host.adapter().yoursFocusTarget(place.key);
+                    if (target != null) target.requestFocus();
+                });
+            }
+            return true;
+        }
         ConsoleHomeAdapter.Cursor at = shelves == null ? null : shelves.positionOfKey(place.shelf, place.key);
         int row = shelves == null ? host.adapter().positionOfKey(place.key) : at == null ? -1 : at.row;
         if (row < 0) {
@@ -847,10 +1014,19 @@ final class HomeFocusManager {
         RecyclerView list = host.list();
         ConsoleHomeListAdapter adapter = host.adapter();
         boolean stageFocused = stageRowFocused();
+        ShelfAdapter.Item shelfFocused = adapter.focusedShelfItem();
         View focused = list.getFocusedChild();
         int at = focused == null ? -1 : list.getChildAdapterPosition(focused);
         String key = at < 0 ? null : adapter.keyAt(at);
         adapter.submit(model, host.view().group);
+        if (shelfFocused != null) {
+            final String shelfKey = shelfFocused.key;
+            list.post(() -> {
+                View target = adapter.yoursFocusTarget(shelfKey);
+                if (target != null && !target.hasFocus()) target.requestFocus();
+            });
+            return;
+        }
         if (key == null) {
             if (adapter.hasStageRow() && (host.isAtStart() || stageFocused)) list.scrollToPosition(0);
             return;

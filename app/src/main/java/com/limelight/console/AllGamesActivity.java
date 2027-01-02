@@ -132,6 +132,7 @@ public class AllGamesActivity extends LibraryActivity {
             @Override public void onHost(HomeModel.HostCard card) { }
             @Override public void onHostOptions(HomeModel.HostCard card) { }
         });
+        env.gridCovers = true;
         env.focus = (shelf, item, card) -> {
             focusedKey = item.key;
             focusedAt = adapter.positionOfKey(item.key);

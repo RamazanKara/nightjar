@@ -335,6 +335,11 @@ final class HomeChrome {
         // The one row under an artwork page ends over a TV's hints, and its stage is made for what is left.
         if (television && oneRow) room -= HomeHints.foot(metrics, hints);
         if (television && fixedStage.plugin != null && fixedStage.plugin.foot) fixedStage.setRoom(room, 0);
+        if (television && fixedStage.plugin != null) {
+            boolean gridDirect = !shelves && !page.adapterHasYours();
+            fixedStage.plugin.setGridDirectlyUnder(gridDirect);
+            if (gridDirect) fixedStage.setRoom(Math.max(1, room - HomeHints.foot(metrics, hints)), 0);
+        }
         // Nothing covers the top of a list that has the stage over it or beside it.
         page.placeStage(left, frame.windowTop(), right, television || split() ? 0 : top, room, from + side, to + side);
         // A TV's row ends over the hints with its ring, and what comes after it does not show under them.
@@ -342,7 +347,14 @@ final class HomeChrome {
         // That row brings the air under it itself, and ends the page.
         if (oneRow && !television) foot = bottom;
         list.setPadding(from + side, television || page.hasStageRow() || oneRow && split() ? 0 : split() ? metrics.px(GAP_DP) : top + metrics.px(GAP_DP), to + side, foot);
-        page.placeLibrary(width - pageLeft - pageRight - 2 * (centring + margin), room, fold == null ? PluginPlace.Part.WHOLE : PluginPlace.Part.GAMES);
+        int contentWidth = width - pageLeft - pageRight - 2 * (centring + margin);
+        com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(list.getContext());
+        boolean slim = !television && !split() && !destinations.showingWork()
+                && PluginPlace.slims(look, Math.max(1, contentWidth), room, PluginPlace.Part.WHOLE);
+        if (frame.topRow() instanceof com.limelight.ui.ShellTopBar) {
+            ((com.limelight.ui.ShellTopBar) frame.topRow()).setSlim(slim);
+        }
+        page.placeLibrary(contentWidth, room, fold == null ? PluginPlace.Part.WHOLE : PluginPlace.Part.GAMES);
         if (television) placeUnderStage();
     }
 
@@ -364,6 +376,9 @@ final class HomeChrome {
     /** Games and Work switched: the frame's top goes with the page that shows. */
     void onDestination() {
         showApart();
+        if (destinations.showingWork() && frame.topRow() instanceof com.limelight.ui.ShellTopBar) {
+            ((com.limelight.ui.ShellTopBar) frame.topRow()).setSlim(false);
+        }
         placeRecovery();
         followList();
     }
@@ -492,8 +507,11 @@ final class HomeChrome {
     private void fadeHeadings() {
         Rect at = new Rect();
         for (int i = 0; i < list.getChildCount(); i++) {
-            View row = list.getChildAt(i), line = shelves ? row.findViewById(R.id.shelf_line) : row;
-            View words = row.findViewById(shelves ? R.id.shelf_title : R.id.section_title);
+            View row = list.getChildAt(i);
+            View shelfLine = row.findViewById(R.id.shelf_line);
+            boolean shelfRow = shelves || shelfLine != null;
+            View line = shelfRow ? shelfLine : row;
+            View words = row.findViewById(shelfRow ? R.id.shelf_title : R.id.section_title);
             if (line == null || words == null && overHints == 0) continue;
             int over;
             if (words != null) over = in(words, at).top;

@@ -257,7 +257,9 @@ final class HomeGameActions {
                 card.source != null ? card.source.stableId() : "");
         List<CharSequence> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        if (OfflineLook.allAway(card.hostUuids, host.feed()::host)) {
+        android.view.View listView = activity.findViewById(R.id.console_list);
+        if (OfflineLook.allAway(card.hostUuids, host.feed()::host)
+                || (listView != null && PluginLibrary.isShowcase(listView.getContext()))) {
             labels.add(activity.getString(R.string.title_details));
             actions.add(() -> openGame(card));
         }

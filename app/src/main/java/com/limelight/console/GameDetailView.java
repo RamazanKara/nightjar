@@ -202,6 +202,7 @@ final class GameDetailView {
         // A view that changes its place loses the focus.
         if (focused != null && focused != activity.getCurrentFocus()) focused.requestFocus();
         if (row != null) scroll.hold(row, at, fromStart);
+        if (activity.model != null && shownComputer != null) renderWords(activity.model);
     }
 
     /** The first row under the page's head, of how the game streams or of what it is. */
@@ -252,9 +253,120 @@ final class GameDetailView {
 
     /** Down from the bar goes to Play, whichever of its items had the focus; Up from the page's first row to Games. */
     boolean onKeyEvent(KeyEvent event) {
-        if (frame == null || metrics.phone()) return false;
+        if (frame == null) return false;
+        if (handleFrontNavigation(event)) return true;
+        if (metrics.phone()) return false;
         return ShellFocus.downFromTopRow(event, frame.topRow(), play, favourite, scroll)
                 || ShellFocus.upToCurrentTab(activity, event, scroll, frame.topRow());
+    }
+
+    /** Back from the second screen of Showcase's game page returns to Play on the first screen. */
+    boolean onBackPressed() {
+        if (!ShowcaseGameFront.active(stage.getContext(), stageHalf != null)) return false;
+        View focused = activity.getCurrentFocus();
+        if (focused == null || focused.isInTouchMode() || !isInSecondScreen(focused)) return false;
+        scrollToFirstScreen();
+        return true;
+    }
+
+    private boolean handleFrontNavigation(KeyEvent event) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN || !event.hasNoModifiers()) return false;
+        if (!ShowcaseGameFront.active(stage.getContext(), stageHalf != null)) return false;
+        int key = event.getKeyCode();
+        if (key != KeyEvent.KEYCODE_DPAD_DOWN && key != KeyEvent.KEYCODE_DPAD_UP) return false;
+        View focused = activity.getCurrentFocus();
+        if (focused == null || focused.getId() == R.id.detail_back) return false;
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN && isUnder(stage, focused)) {
+            View actions = stage.findViewById(R.id.stage_actions);
+            if (!isUnder(actions, focused)) return false;
+            // Never skip wrapped buttons below Play: only jump to the second screen from the bottom row of stage buttons.
+            int lowestTop = Integer.MIN_VALUE;
+            if (actions instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) actions;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    if (child.getVisibility() == View.VISIBLE) lowestTop = Math.max(lowestTop, child.getTop());
+                }
+            }
+            if (focused.getTop() < lowestTop - 4) return false;
+            View target = firstSecondScreenTarget();
+            if (target == null) return false;
+            scrollToSecondScreen();
+            target.requestFocus();
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_DPAD_UP && isInSecondScreen(focused)) {
+            if (!isTopRowOfSecondScreen(focused)) return false;
+            scrollToFirstScreen();
+            return true;
+        }
+        return false;
+    }
+
+    private void scrollToSecondScreen() {
+        int second = stage.getHeight();
+        if (second <= 0) return;
+        if (com.limelight.ui.Motion.reduced(activity)) scroll.scrollTo(0, second);
+        else scroll.smoothScrollTo(0, second);
+    }
+
+    private void scrollToFirstScreen() {
+        View target = play.isEnabled() ? play : favourite;
+        target.requestFocus();
+        if (com.limelight.ui.Motion.reduced(activity)) scroll.scrollTo(0, 0);
+        else scroll.smoothScrollTo(0, 0);
+    }
+
+    private boolean isInSecondScreen(View view) {
+        return isUnder(activity.findViewById(R.id.detail_rows), view)
+                || isUnder(activity.findViewById(R.id.detail_about), view)
+                || isUnder(activity.findViewById(R.id.detail_more), view);
+    }
+
+    private boolean isTopRowOfSecondScreen(View focused) {
+        int[] loc = new int[2], pageLoc = new int[2];
+        focused.getLocationInWindow(loc);
+        View page = activity.findViewById(R.id.detail_page);
+        if (page == null) return false;
+        page.getLocationInWindow(pageLoc);
+        int topInPage = loc[1] - pageLoc[1];
+        // Within the top band of the second screen (first option, first clip, synopsis, or similar games).
+        int secondStart = stage.getHeight();
+        int band = metrics.px(96);
+        if (topInPage >= secondStart && topInPage <= secondStart + band) return true;
+        View firstOption = rows.first();
+        return focused == firstOption;
+    }
+
+    private View firstSecondScreenTarget() {
+        View first = rows.first();
+        if (first != null && first.isShown() && first.isFocusable()) return first;
+        for (int id : new int[] {R.id.detail_rows, R.id.detail_more, R.id.detail_about}) {
+            View container = activity.findViewById(id);
+            View found = findFirstFocusable(container);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static View findFirstFocusable(View root) {
+        if (root == null || !root.isShown()) return null;
+        if (root.isFocusable() && root.isEnabled()) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findFirstFocusable(g.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isUnder(View parent, View view) {
+        for (View at = view; at != null && parent != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
+            if (at == parent) return true;
+        }
+        return false;
     }
 
     /** Whoever uses the page has chosen where the focus is: a Play that becomes possible later does not take it. */
@@ -381,9 +493,24 @@ final class GameDetailView {
             dot = 0;
         }
         String year = known == null || known.releaseYear == null || known.releaseYear <= 0 ? null : String.valueOf(known.releaseYear);
-        if (state != null) stage.setStatus(state, dot);
-        // With several PCs the line also says which one this copy of the game is on.
-        else stage.setStatus(HomeStage.join(store, activity.severalPcs() || store == null && played == null ? m.hostName : null, played), 0);
+        boolean fronts = ShowcaseGameFront.active(stage.getContext(), stageHalf != null);
+        if (stage.plugin != null) {
+            stage.plugin.setFrontFacts(fronts ? ShowcaseGameFront.shortFacts(activity, m, known) : null,
+                    this::scrollToSecondScreen, () -> {
+                        if (activity.model != null && shownComputer != null) renderWords(activity.model);
+                    });
+        }
+        boolean cleanFront = fronts && (stage.plugin == null || stage.plugin.frontFactsFit());
+        if (state != null) {
+            stage.setStatus(state, dot);
+        } else if (cleanFront) {
+            // Showcase front keeps the header clean (facts live in one row under Play); reserve one blank line so Play stays put.
+            stage.setStatus(activity.severalPcs() ? m.hostName : " ", 0);
+            if (!activity.severalPcs()) stage.findViewById(R.id.stage_status_line).setVisibility(View.INVISIBLE);
+        } else {
+            // With several PCs the line also says which one this copy of the game is on.
+            stage.setStatus(HomeStage.join(store, activity.severalPcs() || store == null && played == null ? m.hostName : null, played), 0);
+        }
         GameUpdate waiting = m.update();
         String replaces = state == null && m.otherRunningTitle != null ? activity.getString(R.string.console_detail_replaces, m.otherRunningTitle) : null;
         // Play still works with an update to come: the store updates the game first, and this says so before the press.
@@ -391,6 +518,7 @@ final class GameDetailView {
                 : waiting == null ? replaces : replaces == null ? waiting.words(activity) : waiting.words(activity) + "\n" + replaces;
         facts.setAccessibilityLiveRegion(note == null ? View.ACCESSIBILITY_LIVE_REGION_NONE : View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (note != null) stage.setFacts(note, R.attr.glassWarn);
+        else if (cleanFront) stage.setFacts(null, 0);
         else stage.setFacts(state != null ? HomeStage.join(store, kinds, played, hdr) : HomeStage.join(kinds, year, hdr), 0);
     }
 

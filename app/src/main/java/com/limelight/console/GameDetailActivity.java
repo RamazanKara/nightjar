@@ -286,6 +286,16 @@ public class GameDetailActivity extends RateCheckPage implements HostFeed.Listen
         setLauncherContent(R.layout.activity_game_detail);
         UiHelper.notifyNewRootView(this);
         ShellBar.install(this, ShellBar.Destination.HOME);
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (!views.onBackPressed()) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
         views.bind(this::onEnd, this::onFavourite, this::onUpdate);
         CoverGlide.Carried cover = state == null ? CoverGlide.take(gameKey()) : null;
         if (cover != null) views.arrive(cover);

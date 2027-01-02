@@ -85,6 +85,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         final boolean names;
         /** Menu stars a game at once (a phone's grid) instead of opening its options. */
         boolean menuStars;
+        /** True for grids of All games / Search / Home grid: Showcase shows poster covers with captions under them here. */
+        boolean gridCovers;
         /** The covers have no words at all: the page names the game the player is at, and a mark says which cover that is. */
         boolean bare;
         /** That game's key. */
@@ -211,9 +213,13 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
 
     /** The same for a card of the given width. */
     static int coverHeight(Context context, boolean television, int cardWidthPx) {
+        return coverHeight(context, television, cardWidthPx, false);
+    }
+
+    static int coverHeight(Context context, boolean television, int cardWidthPx, boolean gridCovers) {
         int inset = context.getResources().getDimensionPixelSize(R.dimen.cover_inset);
         int width = cardWidthPx - 2 * inset;
-        return PluginLibrary.height(context, width);
+        return PluginLibrary.height(context, width, gridCovers);
     }
 
     /** A card's width without its side margins, so the margins stay inside the slot it was given. */
@@ -252,7 +258,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
         /** The host's three dots while the D-pad has marked them; the card keeps focus. */
         private boolean moreMarked;
 
-        private final boolean nameOver, banner, plugin;
+        private final boolean nameOver, banner, plugin, showcaseGrid;
         private BannerTile tile;
         private int wider;
 
@@ -280,11 +286,12 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             subtitle = view.findViewById(R.id.console_subtitle);
             badge = view.findViewById(R.id.console_badge);
             more = view.findViewById(R.id.console_more);
-            nameOver = cover && PluginLibrary.decorate(view, frame, title, subtitle);
+            nameOver = cover && PluginLibrary.decorate(view, frame, title, subtitle, env.gridCovers);
             line = cover ? PluginLine.create(view, frame, title, subtitle, badge) : null;
             com.limelight.ui.PluginContext look = com.limelight.ui.PluginContext.of(view.getContext());
             plugin = look != null;
-            banner = cover && subtitle == null && plugin && ("wide".equals(look.home.optString("covers"))
+            showcaseGrid = env.gridCovers && look != null && look.showcase;
+            banner = cover && subtitle == null && plugin && !showcaseGrid && ("wide".equals(look.home.optString("covers"))
                     || "square".equals(look.home.optString("covers")));
             if (banner && image instanceof com.limelight.ui.PosterImageView) {
                 ((com.limelight.ui.PosterImageView) image).showWhole();
@@ -432,8 +439,8 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             }
             String where = whereOf(context, card);
             title.setText(fitted(card.title));
-            // A TV's posters carry their own titles. A square or wide crop of the banner does not.
-            title.setVisibility(!env.bare && (env.names || nameOver || banner) ? View.VISIBLE : View.GONE);
+            // A TV's posters carry their own titles. A square or wide crop of the banner does not, and Showcase's poster grid shows captions under covers.
+            title.setVisibility(!env.bare && (env.names || nameOver || banner || showcaseGrid) ? View.VISIBLE : View.GONE);
             if (nameOver && imageText instanceof com.limelight.ui.NoArtTile) {
                 ((com.limelight.ui.NoArtTile) imageText).setCaptioned(!env.bare);
             }
@@ -459,7 +466,7 @@ final class ShelfAdapter extends RecyclerView.Adapter<ShelfAdapter.CardHolder> {
             CoverGlide.mark(itemView, card);
             itemView.setOnClickListener(v -> {
                 CoverGlide.pressed(v);
-                env.listener.onGame(card);
+                env.listener.onGamePressed(v, shelf, card, subtitle != null);
             });
             itemView.setOnLongClickListener(v -> {
                 env.listener.onGameMenu(card);

@@ -133,6 +133,8 @@ public final class StageArt extends View {
     private boolean bar = true;
     private float topReach;
     private boolean centered;
+    /** Compact horizontal low-window strip: uniform dark veil across the narrow band. */
+    private boolean stripScrim;
     /** The artwork is the whole page: the words stand at its foot, where {@link #words} says. */
     private boolean page;
     /** Where the name, Play and the games start, from the top; what the scrims are painted for, and what the last layout asked for. */
@@ -148,6 +150,15 @@ public final class StageArt extends View {
 
     /** Words in the middle need the scrim across the entire picture. */
     public void center() { centered = true; }
+
+    /** A low-window strip needs a stronger veil over its narrow band so the name and buttons stay readable. */
+    public void setStrip(boolean strip) {
+        if (stripScrim == strip) return;
+        stripScrim = strip;
+        if (now != null) now.kept = null;
+        if (before != null) before.kept = null;
+        invalidate();
+    }
 
     public void fillPage() { page = true; }
 
@@ -458,7 +469,7 @@ public final class StageArt extends View {
     }
 
     private void drawScrims(Canvas canvas, int w, int h) {
-        if (centered) canvas.drawColor(veil(.62f));
+        if (centered) canvas.drawColor(veil(stripScrim ? .78f : .62f));
         else if (page) canvas.drawRect(0, 0, w, h, bottomScrim);
         else if (!phone) canvas.drawRect(0, 0, w, h, startScrim);
         if (bar || topInset > 0) canvas.drawRect(0, 0, w, h, topScrim);

@@ -65,6 +65,7 @@ public final class ConnectingScreen {
     }
 
     private static final long CANCEL_FOCUS_MS = 600;
+    private static final long SHOWCASE_GRACE_MS = 1000;
     /** After a lost stream OK and Back count once no button came for this long (desktop's QUIET_BEFORE_PRESS). */
     @androidx.annotation.VisibleForTesting
     static final long QUIET_BEFORE_PRESS_MS = 1000;
@@ -108,6 +109,12 @@ public final class ConnectingScreen {
     private volatile boolean dismissed;
     /** The stream was lost under a player who may go on pressing: until a quiet second has passed, buttons are the game's. */
     private boolean forTheGame;
+    /** True when launched from Showcase: artwork, title and round Play stay in place with a ring around Play. */
+    private final boolean showcase;
+    private final com.limelight.console.GameLaunchArt.ShowcaseStage showcaseStage;
+    private View showcaseDot;
+    private TextView showcaseRetryLabel;
+    private int showcasePlayPx;
     private final Runnable offerCancel = this::offerCancel;
 
     public void setOnMenuListener(Runnable onMenu) {
@@ -117,6 +124,11 @@ public final class ConnectingScreen {
     private ConnectingScreen(Activity activity, String title, String pc, Runnable onCancel) {
         this.activity = activity;
         this.title = title == null ? "" : title;
+        android.content.Intent launchIntent = activity.getIntent();
+        this.showcaseStage = com.limelight.console.GameLaunchArt.peekShowcase(launchIntent);
+        this.showcase = showcaseStage != null
+                || com.limelight.console.GameLaunchArt.isShowcase(launchIntent)
+                || "showcase".equals(PluginSession.id());
         // The app's own look, by day too, so the screen a game was picked on goes over into this one.
         dialog = new Dialog(AppTheme.wrapped(activity), R.style.ThemeOverlay_Nightjar_ConnectingWindow) {
             @Override public void cancel() {
@@ -254,7 +266,75 @@ public final class ConnectingScreen {
             v.post(this::fit);
         });
         setForm();
+        if (showcase) configureShowcaseProgress();
         showCover(null);
+    }
+
+    /** Reuses the existing connecting views in Showcase's centered kept-stage layout with the ring around Play. */
+    private void configureShowcaseProgress() {
+        art.center();
+        scrim.setVisibility(View.GONE);
+        coverCard.setVisibility(View.GONE);
+        steps.setVisibility(View.GONE);
+        LinearLayout status = dialog.findViewById(R.id.conn_status);
+        LinearLayout stage = dialog.findViewById(R.id.conn_stage);
+        status.removeView(ring);
+        showcaseDot = new View(context);
+        int dot = px(8);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dot, dot);
+        dlp.setMarginEnd(dot);
+        android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(MaterialColors.getColor(context, R.attr.glassOk, 0xFF4CAF50));
+        showcaseDot.setBackground(circle);
+        status.addView(showcaseDot, 0, dlp);
+
+        stage.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView titleView = dialog.findViewById(R.id.conn_title);
+        titleView.setGravity(Gravity.CENTER);
+        int afterTitle = stage.indexOfChild(titleView) + 1;
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.gravity = Gravity.CENTER_HORIZONTAL;
+        stage.addView(ring, afterTitle, rlp);
+
+        word.setGravity(Gravity.CENTER);
+        word.setTextColor(0xFFFFFFFF);
+        word.setTextSize(16);
+        word.setTypeface(AppTheme.strongFace(context));
+        word.setMaxLines(2);
+        line.setGravity(Gravity.CENTER);
+        hint.setGravity(Gravity.CENTER);
+        TextView attTitle = dialog.findViewById(R.id.conn_attention_title);
+        TextView attHint = dialog.findViewById(R.id.conn_attention_hint);
+        attTitle.setGravity(Gravity.CENTER);
+        attHint.setGravity(Gravity.CENTER);
+        if (cancel instanceof TextView) {
+            ((TextView) cancel).setSingleLine(false);
+            ((TextView) cancel).setMaxLines(2);
+        }
+        TextView showBtn = dialog.findViewById(R.id.conn_show_screen);
+        showBtn.setSingleLine(false);
+        showBtn.setMaxLines(2);
+        updateShowcaseRingMetrics();
+    }
+
+    private void updateShowcaseRingMetrics() {
+        int fallbackDp = metrics.form == GlassForm.TELEVISION ? 84 : metrics.phone() ? 80 : 76;
+        showcasePlayPx = showcaseStage != null && showcaseStage.playSizePx > 0 && !showcaseStage.wasStrip
+                ? showcaseStage.playSizePx : px(fallbackDp);
+        int accent = showcaseStage != null && showcaseStage.accentColor != 0
+                ? showcaseStage.accentColor : context.getColor(R.color.nj_color_moon);
+        int onAccent = showcaseStage != null && showcaseStage.onAccentColor != 0
+                ? showcaseStage.onAccentColor : context.getColor(R.color.nj_color_on_moon);
+        ring.setShowcaseMode(showcasePlayPx, accent, onAccent, R.drawable.ic_glass_play);
+    }
+
+    private void setShowcaseDotColor(int attr) {
+        if (showcaseDot == null) return;
+        android.graphics.drawable.Drawable bg = showcaseDot.getBackground();
+        if (bg instanceof android.graphics.drawable.GradientDrawable) {
+            ((android.graphics.drawable.GradientDrawable) bg).setColor(MaterialColors.getColor(context, attr, 0xFF4CAF50));
+        }
     }
 
     /** Opens the screen, on the main thread. {@code word} is the big word, {@code detail} the small line under it. Null when the activity is ending. */
@@ -273,7 +353,7 @@ public final class ConnectingScreen {
     /** The press that started the game can come twice: for a moment Cancel can't be pressed by keys. Back and B work throughout. */
     private void focusCancelSoon() {
         cancel.setFocusable(false);
-        cancel.postDelayed(offerCancel, CANCEL_FOCUS_MS);
+        cancel.postDelayed(offerCancel, showcase ? SHOWCASE_GRACE_MS : CANCEL_FOCUS_MS);
     }
 
     private void offerCancel() {
@@ -291,6 +371,7 @@ public final class ConnectingScreen {
      */
     public void followsLostStream() {
         forTheGame = true;
+        if (showcase) setShowcaseDotColor(R.attr.glassWarn);
         waitForQuiet();
     }
 
@@ -398,9 +479,14 @@ public final class ConnectingScreen {
     private void countStage(String text) {
         int[] stages = {R.string.conn_stage_finding, R.string.conn_stage_setup, R.string.conn_stage_stream,
                 R.string.conn_stage_video, R.string.conn_stage_audio, R.string.conn_stage_input};
-        if (TextUtils.equals(text, activity.getString(R.string.conn_establishing_title))) steps.setStep(1);
+        int step = -1;
+        if (TextUtils.equals(text, activity.getString(R.string.conn_establishing_title))) step = 1;
         for (int i = 0; i < stages.length; i++) {
-            if (TextUtils.equals(text, activity.getString(stages[i]))) steps.setStep(i + 1);
+            if (TextUtils.equals(text, activity.getString(stages[i]))) step = i + 1;
+        }
+        if (step > 0) {
+            steps.setStep(step);
+            if (showcase) ring.setProgress(step / (float) ConnectingSteps.STEPS);
         }
     }
 
@@ -483,21 +569,39 @@ public final class ConnectingScreen {
         boolean cardChanged = cardToggled;
         // The host speaks once the picture runs: every stage is behind it.
         steps.setStep(ConnectingSteps.STEPS);
-        card.setVisibility(asking ? View.VISIBLE : View.GONE);
-        // The question stands where the PC was, and what the player can do about it where the progress was.
-        for (int id : new int[] {R.id.conn_status, R.id.conn_word, R.id.conn_steps}) {
-            dialog.findViewById(id).setVisibility(asking ? View.GONE : View.VISIBLE);
+        if (showcase) {
+            ring.setProgress(1f);
+            ring.setWaiting(asking);
+            setShowcaseDotColor(asking ? R.attr.glassWarn : R.attr.glassOk);
+            card.setVisibility(View.GONE);
+            CharSequence headline = asking ? attention : (stageWord != null ? stageWord : word.getText());
+            cardChanged |= setIfChanged(word, headline);
+            dialog.findViewById(R.id.conn_status).setVisibility(View.VISIBLE);
+            word.setVisibility(View.VISIBLE);
+            steps.setVisibility(View.GONE);
+            dialog.findViewById(R.id.conn_attention_hint).setVisibility(asking && !download ? View.VISIBLE : View.GONE);
+            hint.setVisibility(asking || hint.getText().length() == 0 ? View.GONE : View.VISIBLE);
+            TextView titleView = dialog.findViewById(R.id.conn_attention_title);
+            if (asking) cardChanged |= setIfChanged(titleView, windowTitle);
+            titleView.setVisibility(!asking || TextUtils.isEmpty(windowTitle) || TextUtils.equals(windowTitle, title)
+                    ? View.GONE : View.VISIBLE);
+        } else {
+            card.setVisibility(asking ? View.VISIBLE : View.GONE);
+            // The question stands where the PC was, and what the player can do about it where the progress was.
+            for (int id : new int[] {R.id.conn_status, R.id.conn_word, R.id.conn_steps}) {
+                dialog.findViewById(id).setVisibility(asking ? View.GONE : View.VISIBLE);
+            }
+            dialog.findViewById(R.id.conn_attention_hint).setVisibility(asking && !download ? View.VISIBLE : View.GONE);
+            hint.setVisibility(asking || hint.getText().length() == 0 ? View.GONE : View.VISIBLE);
+            TextView titleView = dialog.findViewById(R.id.conn_attention_title);
+            if (asking) {
+                // The host's heartbeat repeats a state: unchanged words are not set again, so TalkBack says them once.
+                cardChanged |= setIfChanged(dialog.findViewById(R.id.conn_attention_line), attention);
+                cardChanged |= setIfChanged(titleView, windowTitle);
+            }
+            titleView.setVisibility(!asking || TextUtils.isEmpty(windowTitle) || TextUtils.equals(windowTitle, title)
+                    ? View.GONE : View.VISIBLE);
         }
-        dialog.findViewById(R.id.conn_attention_hint).setVisibility(asking && !download ? View.VISIBLE : View.GONE);
-        hint.setVisibility(asking || hint.getText().length() == 0 ? View.GONE : View.VISIBLE);
-        TextView titleView = dialog.findViewById(R.id.conn_attention_title);
-        if (asking) {
-            // The host's heartbeat repeats a state: unchanged words are not set again, so TalkBack says them once.
-            cardChanged |= setIfChanged(dialog.findViewById(R.id.conn_attention_line), attention);
-            cardChanged |= setIfChanged(titleView, windowTitle);
-        }
-        titleView.setVisibility(!asking || TextUtils.isEmpty(windowTitle) || TextUtils.equals(windowTitle, title)
-                ? View.GONE : View.VISIBLE);
         View show = dialog.findViewById(R.id.conn_show_screen);
         boolean buttonChanged = (onShowScreen != null) != (show.getVisibility() == View.VISIBLE);
         show.setVisibility(onShowScreen == null ? View.GONE : View.VISIBLE);
@@ -625,7 +729,51 @@ public final class ConnectingScreen {
             back.setPaddingRelative(inset, back.getPaddingTop(), inset, back.getPaddingBottom());
         }
         if (test) offerTest(actions);
+        if (showcase) configureShowcaseFailure(retryLabel != 0 ? retry : backIsAll ? back : null);
         focusFirst(retryLabel != 0 ? retry : facts != null ? settings : back);
+    }
+
+    /** Formats the failed-start primary action as a centered round button in Play's place with its label underneath. */
+    private void configureShowcaseFailure(TextView primary) {
+        scrim.setVisibility(View.GONE);
+        coverCard.setVisibility(View.GONE);
+        LinearLayout body = dialog.findViewById(R.id.conn_error_body);
+        for (int id : new int[] {R.id.conn_error_status, R.id.conn_error_details, R.id.conn_rows}) {
+            View v = dialog.findViewById(id);
+            if (v.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) v.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+            }
+        }
+        for (int id : new int[] {R.id.conn_error_title, R.id.conn_error_message, R.id.conn_error_detail_text}) {
+            ((TextView) dialog.findViewById(id)).setGravity(Gravity.CENTER);
+        }
+        if (primary instanceof GlassButton) {
+            GlassButton round = (GlassButton) primary;
+            CharSequence label = round.getText();
+            round.setContentDescription(label);
+            round.setTextSize(0);
+            round.setPadding(0, 0, 0, 0);
+            round.setIconPadding(0);
+            round.setIconGravity(GlassButton.ICON_GRAVITY_TEXT_START);
+            if (round.getIcon() == null) round.setIconResource(backIsAll ? R.drawable.ic_arrow_back : R.drawable.ic_refresh);
+            if (round.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) round.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+            }
+            if (showcaseRetryLabel == null) {
+                showcaseRetryLabel = new TextView(context);
+                showcaseRetryLabel.setGravity(Gravity.CENTER);
+                showcaseRetryLabel.setTextSize(16);
+                showcaseRetryLabel.setTypeface(AppTheme.strongFace(context));
+                showcaseRetryLabel.setTextColor(0xFFFFFFFF);
+                showcaseRetryLabel.setMaxLines(2);
+                showcaseRetryLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.CENTER_HORIZONTAL;
+                lp.topMargin = px(10);
+                body.addView(showcaseRetryLabel, body.indexOfChild(round) + 1, lp);
+            }
+            showcaseRetryLabel.setText(label);
+        }
     }
 
     private void offerTest(Failure actions) {
@@ -697,6 +845,7 @@ public final class ConnectingScreen {
         art = new StageArt(context);
         // There is no bar here: the picture goes up to the window's edge.
         art.setBar(false);
+        if (showcase) art.center();
         host.addView(art, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (pictures > 0) showArt(false);
         int type = metrics.phone() ? R.style.TextAppearance_Nightjar_Stage_Phone
@@ -810,6 +959,10 @@ public final class ConnectingScreen {
 
     /** The words stand at the foot of the window with Cancel under them. What does not fit scrolls; the buttons stay. */
     private void fitProgress(int width, int height, int start, int end, int room, int words) {
+        if (showcase) {
+            fitShowcaseProgress(width, height, start, end, room);
+            return;
+        }
         boolean phone = metrics.phone();
         LinearLayout stage = dialog.findViewById(R.id.conn_stage);
         View text = dialog.findViewById(R.id.conn_text_scroll);
@@ -903,11 +1056,80 @@ public final class ConnectingScreen {
         coverCard.setTranslationY(-scrolled);
     }
 
+    /** Showcase connecting / launch curtain: centered wide artwork, title + round Play with turning ring in place, Cancel at foot. */
+    private void fitShowcaseProgress(int width, int height, int start, int end, int room) {
+        updateShowcaseRingMetrics();
+        resize(art, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        coverCard.setVisibility(View.GONE);
+        scrim.setVisibility(View.GONE);
+
+        LinearLayout stage = dialog.findViewById(R.id.conn_stage);
+        View textScroll = dialog.findViewById(R.id.conn_text_scroll);
+        LinearLayout actions = dialog.findViewById(R.id.conn_actions);
+        TextView titleView = dialog.findViewById(R.id.conn_title);
+        int wordsRoom = Math.round(room * 0.88f);
+        fitTitle(titleView, wordsRoom);
+
+        int outerRing = ConnectingRing.showcaseOuterSize(context, showcasePlayPx);
+        resize(ring, outerRing, outerRing);
+        margins(ring, 0, px(16), 0, px(10));
+
+        fitButtons(room, false);
+        actions.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (actions.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) actions.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+        }
+        int actionsH = measured(actions, room, false);
+
+        int stageH = measured(stage, wordsRoom, true);
+        int safeTopPad = safeTop + px(16);
+        int safeFootPad = safeBottom + px(16);
+        int actionsBottomTarget = Math.min(height - safeFootPad, Math.round(height * 0.864f) + actionsH / 2);
+        int actionsTop = Math.max(safeTopPad + stageH + px(12), actionsBottomTarget - actionsH);
+        int maxStageH = Math.max(1, actionsTop - px(10) - safeTopPad);
+        int shownStageH = Math.min(stageH, maxStageH);
+
+        // Keep Play at the exact Y where it stood on Home / Game detail when window size matches and stage wasn't a low strip.
+        int targetTop;
+        if (showcaseStage != null && !showcaseStage.wasStrip
+                && showcaseStage.playCenterY > 0
+                && Math.abs(showcaseStage.windowHeight - height) <= px(48)) {
+            int ringCenterInStage = ring.getTop() + outerRing / 2;
+            if (ringCenterInStage <= 0) {
+                int statusH = dialog.findViewById(R.id.conn_status).getMeasuredHeight();
+                ringCenterInStage = statusH + titleView.getMeasuredHeight() + px(18) + outerRing / 2;
+            }
+            targetTop = showcaseStage.playCenterY - ringCenterInStage;
+        } else {
+            targetTop = safeTopPad + Math.max(0, (actionsTop - safeTopPad - shownStageH) / 2);
+        }
+        targetTop = Math.max(safeTopPad, Math.min(targetTop, actionsTop - px(10) - shownStageH));
+
+        FrameLayout.LayoutParams plp = (FrameLayout.LayoutParams) progress.getLayoutParams();
+        plp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        plp.width = room;
+        plp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        progress.setLayoutParams(plp);
+        margins(progress, start, 0, end, 0);
+
+        resize(textScroll, wordsRoom, shownStageH);
+        if (textScroll.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) textScroll.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+        }
+        margins(textScroll, 0, targetTop, 0, 0);
+        int gapToActions = Math.max(px(10), actionsTop - (targetTop + shownStageH));
+        margins(actions, 0, gapToActions, 0, 0);
+    }
+
     /**
      * The words and the action stand at the foot of the stage, as on every page with one, and the rows follow. An explanation too long
      * to leave the action in sight moves under it.
      */
     private void fitFailure(int width, int height, int start, int end, int room, int words) {
+        if (showcase) {
+            fitShowcaseFailure(width, height, start, end, room);
+            return;
+        }
         boolean phone = metrics.phone();
         LinearLayout body = dialog.findViewById(R.id.conn_error_body);
         View back = dialog.findViewById(R.id.conn_back);
@@ -986,6 +1208,73 @@ public final class ConnectingScreen {
             failurePlaced = true;
             // Android can remember the scroll position of a preliminary focus pass. The primary
             // control now fits beside its heading. Leave any later scrolling to the user.
+            OneShotPreDrawListener.add(page, () -> page.scrollTo(0, 0));
+        }
+    }
+
+    /** Showcase failed start: centered words, round Try again button in Play's place, Details/Network below, clear of Back. */
+    private void fitShowcaseFailure(int width, int height, int start, int end, int room) {
+        updateShowcaseRingMetrics();
+        resize(art, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        scrim.setVisibility(View.GONE);
+        coverCard.setVisibility(View.GONE);
+
+        LinearLayout body = dialog.findViewById(R.id.conn_error_body);
+        View back = dialog.findViewById(R.id.conn_back);
+        LinearLayout status = dialog.findViewById(R.id.conn_error_status);
+        TextView what = dialog.findViewById(R.id.conn_error_what);
+        TextView heading = dialog.findViewById(R.id.conn_error_title);
+        View message = dialog.findViewById(R.id.conn_error_message);
+        View retry = dialog.findViewById(R.id.conn_retry);
+        View rows = dialog.findViewById(R.id.conn_rows);
+        View primary = retry.getVisibility() == View.VISIBLE ? retry : backIsAll ? back : rows;
+
+        int top = safeTop + (metrics.form == GlassForm.TELEVISION
+                ? body.getResources().getDimensionPixelSize(R.dimen.shell_overscan_vertical) : px(metrics.phone() ? 16 : 12));
+        body.setPaddingRelative(start, top, end, safeBottom + px(24));
+
+        int wordsRoom = Math.round(room * 0.88f);
+        int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+        fitTitle(heading, wordsRoom);
+        resize(heading, wordsRoom, wrap);
+        resize(message, wordsRoom, wrap);
+        int surface = Math.min(room, rows.getResources().getDimensionPixelSize(R.dimen.connecting_rows_width));
+        resize(rows, surface, wrap);
+
+        if (primary instanceof GlassButton && (primary == retry || backIsAll)) {
+            GlassButton round = (GlassButton) primary;
+            round.setIconSize(showcasePlayPx * 7 / 16);
+            resize(round, showcasePlayPx, showcasePlayPx);
+            margins(round, 0, px(16), 0, 0);
+        }
+
+        int statusHigh = 0;
+        if (status.getVisibility() == View.VISIBLE) {
+            HyphenBreaks.fit(what, what.getTextSize(), wordsRoom - 2 * px(8));
+            statusHigh = fitDot(status, what, wordsRoom);
+        }
+        int titleHigh = measured(heading, wordsRoom, true) + px(metrics.titleTop);
+        int messageHigh = measured(message, wordsRoom, true) + px(metrics.factsTop);
+        int primaryHigh = primary == rows ? measured(rows, surface, true) : showcasePlayPx + px(16);
+        int labelHigh = showcaseRetryLabel != null ? measured(showcaseRetryLabel, wordsRoom, false) + px(10) : 0;
+        int blockH = statusHigh + titleHigh + messageHigh + primaryHigh + labelHigh;
+
+        // Keep clear of the top-start Back button when multi-line error words are centered.
+        int backH = backIsAll ? 0 : measured(back, room, false);
+        int minGap = backIsAll ? px(16) : px(12);
+        int desiredTop;
+        if (showcaseStage != null && !showcaseStage.wasStrip
+                && showcaseStage.playCenterY > 0
+                && Math.abs(showcaseStage.windowHeight - height) <= px(48)) {
+            int primaryCenterInBlock = statusHigh + titleHigh + messageHigh + px(16) + showcasePlayPx / 2;
+            desiredTop = showcaseStage.playCenterY - primaryCenterInBlock;
+        } else {
+            desiredTop = top + backH + Math.max(minGap, (height - top - backH - safeBottom - blockH) / 2);
+        }
+        int gap = Math.max(minGap, desiredTop - (top + backH));
+        resize(dialog.findViewById(R.id.conn_error_gap), ViewGroup.LayoutParams.MATCH_PARENT, gap);
+        if (!failurePlaced) {
+            failurePlaced = true;
             OneShotPreDrawListener.add(page, () -> page.scrollTo(0, 0));
         }
     }

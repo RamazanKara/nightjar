@@ -22,6 +22,13 @@
         <item quantity="many">Jugado hace %d días</item>
         <item quantity="other">Jugado hace %d días</item>
     </plurals>
+    <string name="console_day_today">Hoy</string>
+    <string name="console_day_yesterday">Ayer</string>
+    <plurals name="console_day_days_ago">
+        <item quantity="one">Hace %d día</item>
+        <item quantity="many">Hace %d días</item>
+        <item quantity="other">Hace %d días</item>
+    </plurals>
     <string name="home_view_group_collection">Colección</string>
     <string name="console_row_no_collection">Sin colección</string>
     <string name="console_filter_hidden">Ocultos</string>

@@ -20,6 +20,11 @@
     <plurals name="console_list_played_days">
         <item quantity="other">%d 天前玩過</item>
     </plurals>
+    <string name="console_day_today">今天</string>
+    <string name="console_day_yesterday">昨天</string>
+    <plurals name="console_day_days_ago">
+        <item quantity="other">%d 天前</item>
+    </plurals>
     <string name="home_view_group_collection">收藏集</string>
     <string name="console_row_no_collection">未分類</string>
     <string name="console_filter_hidden">已隱藏</string>

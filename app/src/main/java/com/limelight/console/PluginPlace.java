@@ -15,7 +15,14 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class PluginPlace {
-    enum Order { ABOVE, UNDER, BESIDE, LINE, CENTER, FOOT }
+    enum Order { ABOVE, UNDER, BESIDE, LINE, CENTER, STRIP, FOOT }
+
+    /** How much lower a heading is that is no button, in dp (matches policy's PLAIN_HEAD). */
+    static final int PLAIN_HEAD_DP = 14;
+    /** How far a sideways phone's words rise towards the bar, in dp (matches desktop-ui's SLIM_RISE). */
+    static final int SLIM_RISE_DP = 14;
+    /** A flat Home window below this height (dp) uses the slim stage on touch or the horizontal strip without touch. */
+    private static final float STRIP_BELOW_DP = 390f;
 
     /** The one row of covers under a stage at the foot of its artwork, in pixels. */
     static final class Strip {
@@ -44,6 +51,8 @@ final class PluginPlace {
     final float title, smallTitle;
     /** Play takes what its line has left; else it hugs its word. */
     final boolean widePlay;
+    /** Name and Play in the middle of a phone held sideways: one line over the name, and no word under Play. */
+    final boolean slim;
     /** The other buttons stand under a round Play. */
     final boolean below;
     /** Home's stage stands right over a phone's destinations. */
@@ -77,6 +86,7 @@ final class PluginPlace {
         title = (float) titles.getDouble(0);
         smallTitle = (float) titles.getDouble(1);
         widePlay = place.getBoolean("wide_play");
+        slim = place.optBoolean("slim", false);
         below = place.getBoolean("below");
         dock = place.getBoolean("dock");
         JSONObject row = place.optJSONObject("strip");
@@ -102,19 +112,72 @@ final class PluginPlace {
      * player's size of a cover, {@code hints} what the button hints take of the page's foot.
      */
     static PluginPlace of(PluginContext look, boolean game, int width, int height, int hints, float cover, Part part) {
+        return ofPage(look, game ? look.game : look.home, game, width, height, hints, cover, part, false);
+    }
+
+    /**
+     * Grid cells for a look's grids (All games on Home, AllGamesActivity, Search). Where the look's rows use wide
+     * cards, grids use poster covers with captions under them in their own columns.
+     */
+    static PluginPlace gridOf(PluginContext look, int width, int height, float cover, Part part) {
+        return gridStageOf(look, width, height, 0, cover, Part.GAMES);
+    }
+
+    /** Stage + poster-grid metrics for Showcase on TV when "Your games" is empty and "All games" stands directly under the stage. */
+    static PluginPlace gridStageOf(PluginContext look, int width, int height, int hints, float cover, Part part) {
+        if (!"wide".equals(look.home.optString("covers"))) {
+            return of(look, false, width, height, hints, cover, part);
+        }
+        try {
+            JSONObject page = new JSONObject(look.home.toString());
+            page.put("library", "grid");
+            page.put("covers", "poster");
+            page.put("names", "under");
+            page.put("rows", new org.json.JSONArray().put("all"));
+            return ofPage(look, page, false, width, height, hints, cover, part, true);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** Whether Home is a phone held sideways in Showcase: compact centered stage over a whole row, icon-only bar. */
+    static boolean slims(PluginContext look, int width, int height, Part part) {
+        if (look == null || !look.showcase || part != Part.WHOLE) return false;
+        return of(look, false, width, height, 0, 1f, part).slim;
+    }
+
+    private static boolean isTouchHandheld(PluginContext look, PageMetrics m, Part part) {
+        if (m.form != GlassForm.HANDHELD || part != Part.WHOLE) return false;
+        int touch = look.getResources().getConfiguration().touchscreen;
+        return touch != android.content.res.Configuration.TOUCHSCREEN_NOTOUCH;
+    }
+
+    private static PluginPlace ofPage(PluginContext look, JSONObject page, boolean game, int width, int height, int hints,
+                                      float cover, Part part, boolean gridPoster) {
         PageMetrics m = PageMetrics.of(look);
         float unit = unit(m);
-        JSONObject page = game ? look.game : look.home;
-        String key = System.identityHashCode(page) + ":" + width + "x" + height + "-" + hints + "@" + unit + ":" + cover + game + part
-                + look.getResources().getConfiguration().fontScale + m.form;
+        boolean beside = look.showcase;
+        boolean touch = !game && !gridPoster && isTouchHandheld(look, m, part);
+        float widthDp = width / unit;
+        float heightDp = height / unit;
+        float fontScale = look.getResources().getConfiguration().fontScale;
+        boolean willSlim = beside && touch && !game && part == Part.WHOLE
+                && m.form != GlassForm.TELEVISION
+                && widthDp >= 560f + 260f * Math.max(0f, fontScale - 1f)
+                && heightDp < STRIP_BELOW_DP;
+        float overDp = willSlim ? SLIM_RISE_DP : 0f;
+        float roomHeightDp = willSlim ? Math.min(STRIP_BELOW_DP - 0.5f, heightDp + SLIM_RISE_DP) : heightDp;
+        String key = (gridPoster ? "grid:" : "") + System.identityHashCode(game ? look.game : look.home) + ":" + width + "x" + height
+                + "-" + hints + "@" + unit + ":" + cover + game + part + fontScale + m.form + touch;
         PluginPlace known = KNOWN.get(key);
         if (known != null) return known;
         try {
-            JSONObject room = new JSONObject().put("width", width / unit).put("height", height / unit).put("hints", hints / unit)
-                    .put("text", look.getResources().getConfiguration().fontScale).put("cover", cover)
+            JSONObject room = new JSONObject().put("width", widthDp).put("height", roomHeightDp).put("hints", hints / unit)
+                    .put("text", fontScale).put("cover", cover).put("over", overDp)
                     .put("gap", 2 * (look.artPage && !game ? look.getResources().getDimensionPixelSize(R.dimen.cover_inset)
                             : look.getResources().getDimension(R.dimen.cover_inset)) / unit)
                     .put("aside", game ? Math.max(GamePage.aside(look, m, width), m.px(GameAbout.BETWEEN_TILES)) / unit : 0)
+                    .put("beside", beside).put("touch", touch)
                     .put("tv", m.form == GlassForm.TELEVISION).put("game", game).put("part", part.name().toLowerCase(java.util.Locale.ROOT));
             JSONObject answer = new JSONObject(NightjarPolicyJni.plugin(new JSONObject().put("op", "place").put("page", page)
                     .put("spacing", look.spacing).put("room", room).toString()));

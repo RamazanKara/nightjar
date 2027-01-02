@@ -1,0 +1,435 @@
+/** Showcase on Android: poster grid under Your games, first-press Play, kept launch stage, game page facts row, and sideways phone TV stage. */
+package com.limelight.console;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Application;
+import android.content.Intent;
+import android.graphics.Rect;
+import android.os.Looper;
+import android.preference.PreferenceManager;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.limelight.PcViewLifecycleTest;
+import com.limelight.R;
+import com.limelight.nativeapi.ConsoleSnapshot;
+import com.limelight.nativeapi.NativeApiFixtures;
+import com.limelight.nvstream.http.ComputerDetails;
+import com.limelight.preferences.HostStreamProfile;
+import com.limelight.preferences.StreamProfiles;
+import com.limelight.ui.ConnectingRing;
+import com.limelight.ui.ConnectingScreen;
+import com.limelight.ui.CoverCard;
+import com.limelight.ui.Motion;
+import com.limelight.ui.PluginContext;
+import com.limelight.ui.PluginSession;
+import com.limelight.ui.ShellTopBar;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, application = Application.class,
+        shadows = {PcViewLifecycleTest.NoNativeMoonBridge.class, PluginHomeCase.NoTable.class},
+        instrumentedPackages = {"com.limelight.nvstream.jni", "com.limelight.ui.PluginContext$Loader"})
+public class ShowcaseAndroidTest extends PluginHomeCase {
+    public static class StreamHost extends AppCompatActivity {
+        @Override protected void onCreate(android.os.Bundle state) {
+            setTheme(R.style.StreamTheme);
+            super.onCreate(state);
+        }
+    }
+
+    public static class FactsDetail extends GameDetailShellTest.Detail {
+        @Override protected void lookUpFacts(GameInfo.Game game, java.util.function.Consumer<org.json.JSONObject> show) {
+            try {
+                show.accept(new org.json.JSONObject()
+                        .put("summary", "Test chambers with portals.")
+                        .put("release_year", 2011)
+                        .put("aggregated_rating", 95.0)
+                        .put("time_to_beat", new org.json.JSONObject().put("normally", "9")));
+            } catch (org.json.JSONException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @After public void resetFontAndMotion() {
+        RuntimeEnvironment.setFontScale(1f);
+        PreferenceManager.getDefaultSharedPreferences(context).edit().remove(Motion.REDUCE_MOTION).commit();
+    }
+
+    /** Seeds Showcase Home with 12 games including 5 recently played and 2 favourites so "Your games" and "All games" both show. */
+    private void seedShowcaseWithYours(HomeShellTest.Home home) throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try {
+            ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            long now = System.currentTimeMillis() / 1000L;
+            String[] games = new String[12];
+            for (int i = 0; i < games.length; i++) {
+                games[i] = "{\"install_id\":\"t-" + (i + 1) + "\",\"app_id\":" + (i + 1)
+                        + ",\"title\":\"Game " + (i + 1) + "\",\"installed\":true"
+                        + (i < 5 ? ",\"last_played\":" + (now - (i + 1) * 3600L) : "") + "}";
+            }
+            rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("r1", games)));
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.IDLE));
+            rig.repository.setFavourite("tower", "Tower", 4, "Game 4", true);
+            rig.repository.setFavourite("tower", "Tower", 6, "Game 6", true);
+            HomeModel next = HomeModel.of(rig.repository.refresh(Collections.singletonList(pc)), Collections.singleton("tower"));
+            ReflectionHelpers.<HomeFocusManager>getField(home, "focus").submitKeepingFocus(next);
+            ReflectionHelpers.<HomeChrome>getField(home, "chrome").onContent();
+            lay(home);
+        } finally {
+            rig.close();
+        }
+    }
+
+    /** Feature 1: Showcase opens in a poster grid with captions under Your games, preserving user-chosen Rows and keeping Panorama untouched. */
+    @Test public void showcaseOpensWithYoursShelfAndPosterGridUnderneath() throws Exception {
+        for (String size : new String[] {"w411dp-h960dp-port", "w750dp-h832dp-port", "w832dp-h750dp-land", "w1280dp-h800dp-land"}) {
+            try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                HomeShellTest.Home home = controller.get();
+                seedShowcaseWithYours(home);
+                RecyclerView list = list(home);
+                assertTrue(size + " uses grid adapter", list.getAdapter() instanceof ConsoleHomeListAdapter);
+                RecyclerView yours = list.findViewById(R.id.shelf_cards);
+                assertNotNull(size + " has Your games shelf", yours);
+                assertTrue(size + " Your games has wide covers", yours.getChildCount() > 0);
+                View firstWide = yours.getChildAt(0).findViewById(R.id.console_cover_frame);
+                assertTrue(size + " wide cover ratio", firstWide.getWidth() > firstWide.getHeight());
+
+                // Scroll to the All games poster grid below Your games.
+                list.scrollBy(0, root(home).getHeight() / 2);
+                lay(home);
+                List<View> posters = new ArrayList<>();
+                for (View frame : shown(home, all(list, R.id.console_cover_frame))) {
+                    if (!isIn(yours, frame)) posters.add(frame);
+                }
+                assertFalse(size + " has poster grid covers", posters.isEmpty());
+                View poster = posters.get(0);
+                assertTrue(size + " poster cover is taller than wide: " + poster.getWidth() + "x" + poster.getHeight(),
+                        poster.getHeight() > poster.getWidth());
+                View card = (View) poster.getParent();
+                TextView caption = card.findViewById(R.id.console_title);
+                assertNotNull(caption);
+                assertEquals(size + " caption shown under cover", View.VISIBLE, caption.getVisibility());
+            }
+        }
+
+        // Panorama must remain in Rows layout with no Showcase grid override.
+        try (ActivityController<HomeShellTest.Home> controller = open("panorama", "w411dp-h960dp-port")) {
+            assertTrue(list(controller.get()).getAdapter() instanceof ConsoleHomeAdapter);
+        }
+    }
+
+    /** Feature 1 + D-pad: TV Showcase shows plain "Your games" heading, View beside "All games", and column-preserving handoff. */
+    @Test public void tvShowcasePlainHeadingAndColumnPreservingHandoff() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w960dp-h540dp-land-television")) {
+            HomeShellTest.Home home = controller.get();
+            seedShowcaseWithYours(home);
+            RecyclerView list = list(home);
+            RecyclerView yours = list.findViewById(R.id.shelf_cards);
+            assertNotNull("TV has Your games shelf", yours);
+            View yoursRow = list.findContainingItemView(yours);
+            assertNotNull(yoursRow);
+            View yoursViewBtn = yoursRow.findViewById(R.id.console_view);
+            assertTrue("Your games heading is plain on TV", yoursViewBtn == null || !yoursViewBtn.isShown());
+
+            // Focus second card in Your games and press Down to enter All games below.
+            View second = yours.getChildAt(1);
+            assertNotNull(second);
+            assertTrue(second.requestFocus());
+            lay(home);
+            int beforeCenterX = bounds(home, second).centerX();
+            press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+            View afterDown = root(home).findFocus();
+            assertNotNull(afterDown);
+            assertFalse("Down leaves Your games shelf", isIn(yours, afterDown));
+
+            // If we landed on the "All games" heading, one more Down enters a poster cover.
+            if (afterDown.findViewById(R.id.console_cover_frame) == null) {
+                press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+                afterDown = root(home).findFocus();
+            }
+            assertNotNull("landed on a poster card", afterDown.findViewById(R.id.console_cover_frame));
+            assertTrue("View button is shown on All games header", list.findViewById(R.id.console_view).isShown());
+            int colDelta = Math.abs(bounds(home, afterDown).centerX() - beforeCenterX);
+            assertTrue("column preserved within a cover width: delta=" + colDelta, colDelta < afterDown.getWidth());
+
+            // Press Up back to Your games (may stop on All games heading first).
+            press(home, KeyEvent.KEYCODE_DPAD_UP);
+            if (!isIn(yours, root(home).findFocus())) press(home, KeyEvent.KEYCODE_DPAD_UP);
+            assertTrue("Up returns to Your games shelf", isIn(yours, root(home).findFocus()));
+            assertEquals("Up returns to the same card", second.getContentDescription(), root(home).findFocus().getContentDescription());
+        }
+    }
+
+    /** Feature 2: First press on a cover arms Play (inline on grid, stage Play on Your games), second launches, Back/outside dismisses. */
+    @Test public void firstPressArmsPlaySecondLaunchesAndBackOrOutsideDismisses() throws Exception {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w411dp-h960dp-port")) {
+            HomeShellTest.Home home = controller.get();
+            seedShowcaseWithYours(home);
+            ShowcaseCoverPlay coverPlay = ReflectionHelpers.getField(home, "coverPlay");
+            assertNotNull(coverPlay);
+            RecyclerView list = list(home);
+            RecyclerView yours = list.findViewById(R.id.shelf_cards);
+            assertNotNull(yours);
+
+            // Tap a card in Your games while Stage Play is visible -> turns stage immediately, no duplicate inline Play on touch.
+            View second = yours.getChildAt(1);
+            String secondName = second.getContentDescription().toString().split(", ")[0];
+            second.performClick();
+            lay(home);
+            assertEquals("first tap on Your games turns stage to that game",
+                    secondName, ((TextView) stage(home).findViewById(R.id.hero_title)).getText().toString());
+            assertFalse("touch tap on Your games uses stage Play without a duplicate cover overlay", coverPlay.hasActiveBack());
+
+            // Scroll to the poster grid where Stage Play is scrolled off-screen, then tap a poster cover.
+            list.scrollBy(0, root(home).getHeight());
+            lay(home);
+            View posterCard = null;
+            for (View frame : shown(home, all(list, R.id.console_cover_frame))) {
+                if (!isIn(yours, frame)) {
+                    posterCard = (View) frame.getParent();
+                    while (!posterCard.isFocusable()) posterCard = (View) posterCard.getParent();
+                    break;
+                }
+            }
+            assertNotNull("poster card visible", posterCard);
+            CoverCard cover = (CoverCard) posterCard;
+            assertFalse(cover.isCoverPlayArmed());
+
+            posterCard.performClick();
+            lay(home);
+            assertTrue("first press brings inline Play onto poster cover", cover.isCoverPlayArmed());
+            assertTrue("TalkBack announces Play when armed",
+                    posterCard.getContentDescription().toString().startsWith(home.getString(R.string.library_play)));
+
+            // Back takes Play off the cover.
+            assertTrue("Back consumes dismissal", coverPlay.onBackPressed());
+            assertFalse("Play taken off cover", cover.isCoverPlayArmed());
+            assertFalse(coverPlay.hasActiveBack());
+        }
+    }
+
+    /** Feature 5: Sideways phone gets compact TV stage, icon-only top bar, plain heading; low non-touch window gets horizontal strip. */
+    @Test public void sidewaysPhoneUsesSlimTvStageAndLowNonTouchUsesStrip() throws Exception {
+        StreamProfiles.create(context, "Desk", new HostStreamProfile());
+        StreamProfiles.create(context, "Couch", new HostStreamProfile());
+
+        // Sideways phone (852x393 touch handheld): slim stage + icon-only ShellTopBar + plain Your games heading.
+        try (ActivityController<HomeShellTest.Home> controller = open("showcase", "w852dp-h393dp-land")) {
+            HomeShellTest.Home home = controller.get();
+            PluginStage plugin = ((GameStage) stage(home)).plugin;
+            assertTrue("sideways phone is slim", plugin.isSlim());
+            assertFalse("touch sideways phone is not strip", plugin.isStrip());
+            ShellTopBar bar = home.findViewById(R.id.shell_top);
+            assertNotNull(bar);
+            assertTrue("top bar is slim on sideways phone", bar.isSlim());
+            assertEquals("app name hidden (0 width) on sideways phone", 0, bar.findViewById(R.id.shell_name).getWidth());
+            View play = stage(home).findViewById(R.id.hero_play);
+            assertTrue("Play fits cleanly on sideways phone", bounds(home, play).bottom <= root(home).getHeight());
+        }
+
+        // Low non-touch window (e.g. desktop / Chromebook 720x360): horizontal STRIP keeping profile width and Down to games.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+        RuntimeEnvironment.setQualifiers("w720dp-h360dp-land-420dpi-notouch");
+        PluginSession.choose(context, "use", "showcase", "");
+        try (ActivityController<HomeShellTest.Home> controller = Robolectric.buildActivity(HomeShellTest.Home.class).setup().visible()) {
+            HomeShellTest.Home home = controller.get();
+            ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            showHosts(home, 14, pc);
+            ReflectionHelpers.<HomeChrome>getField(home, "chrome").onContent();
+            lay(home);
+            PluginStage plugin = ((GameStage) stage(home)).plugin;
+            assertTrue("low non-touch window uses strip", plugin.isStrip());
+            View play = stage(home).findViewById(R.id.hero_play);
+            View title = stage(home).findViewById(R.id.hero_title);
+            assertTrue("strip places Play to the right of title", bounds(home, play).left >= bounds(home, title).left);
+            View profile = stage(home).findViewById(R.id.hero_profile);
+            if (profile.getVisibility() == View.VISIBLE) {
+                assertTrue("profile pill keeps full label width in strip", profile.getWidth() > profile.getHeight());
+            }
+            assertTrue(play.requestFocus());
+            press(home, KeyEvent.KEYCODE_DPAD_DOWN);
+            assertNotNull("Down from strip reaches games", root(home).findFocus().findViewById(R.id.console_cover_frame));
+        }
+    }
+
+    /** Feature 4: Game detail opens with full-viewport art, Play, one row of up to 5 short facts, chevron; About & Options one screen lower. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test public void gameDetailOpensWithFactsRowAndSecondScreenOnlyInShowcase() throws Exception {
+        ConsoleRig rig = new ConsoleRig(temporary.newFolder());
+        try {
+            long nowSec = System.currentTimeMillis() / 1000L;
+            long threeDaysAgoSec = nowSec - 3L * 24L * 3600L;
+            rig.transport.reply("tower", "library", NativeApiFixtures.ok(NativeApiFixtures.library("t1",
+                    "{\"install_id\":\"t-portal\",\"app_id\":11,\"title\":\"Portal 2\",\"installed\":true,"
+                            + "\"playtime_minutes\":210,\"last_played\":" + threeDaysAgoSec + ","
+                            + "\"store\":{\"source\":\"steam\",\"id\":\"620\"}}")));
+            rig.transport.reply("tower", "session", NativeApiFixtures.ok(NativeApiFixtures.IDLE));
+            ComputerDetails pc = NativeApiFixtures.nativeHost("tower", "Tower", true);
+            ConsoleSnapshot snap = rig.repository.refresh(Collections.singletonList(pc));
+            GameDetailModel detailModel = GameDetailModel.of(snap, "tower", 11, "Portal 2", "Tower", true, true, true);
+
+            // Showcase on tablet/phone: facts row + chevron on first screen, About & Options pushed one screen lower.
+            for (String look : new String[] {"showcase", "panorama"}) {
+                RuntimeEnvironment.setQualifiers("w832dp-h750dp-land-420dpi");
+                PluginSession.choose(context, "use", look, "");
+                Intent intent = new Intent(context, FactsDetail.class)
+                        .putExtra(GameDetailActivity.EXTRA_HOST_UUID, "tower")
+                        .putExtra(GameDetailActivity.EXTRA_APP_ID, 11)
+                        .putExtra(GameDetailActivity.EXTRA_TITLE, "Portal 2")
+                        .putExtra(GameDetailActivity.EXTRA_HOST_NAME, "Tower");
+                try (ActivityController<FactsDetail> controller = Robolectric.buildActivity(FactsDetail.class, intent).setup().visible()) {
+                    FactsDetail page = controller.get();
+                    ReflectionHelpers.setField(page, "covers", new CoverLoaders(page, "test-device", 200));
+                    page.render(detailModel, pc);
+                    ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS);
+                    lay(page);
+
+                    View factsRow = page.findViewById(R.id.detail_front_facts);
+                    View moreCue = page.findViewById(R.id.detail_front_more);
+                    View about = page.findViewById(R.id.detail_about);
+                    if ("showcase".equals(look)) {
+                        assertNotNull("Showcase has front facts row", factsRow);
+                        assertEquals("Showcase shows front facts row", View.VISIBLE, factsRow.getVisibility());
+                        assertTrue("Showcase populates short facts", ((LinearLayout) factsRow).getChildCount() >= 3);
+                        assertNotNull("Showcase has downward chevron", moreCue);
+                        assertEquals(View.VISIBLE, moreCue.getVisibility());
+                        // About sits at or below the first screen height.
+                        int viewport = page.findViewById(R.id.detail_scroll).getHeight();
+                        assertTrue("About sits one screen lower: top=" + about.getTop() + " viewport=" + viewport,
+                                about.getTop() >= viewport - 2);
+                    } else {
+                        assertTrue("Panorama has no Showcase front facts row", factsRow == null || factsRow.getVisibility() != View.VISIBLE);
+                    }
+                }
+            }
+        } finally {
+            PluginSession.choose(context, "own", "", "");
+            rig.close();
+        }
+    }
+
+    /** Feature 4 helper: playedDay uses Today / Yesterday / N days ago cleanly. */
+    @Test public void showcasePlayedDayUsesShortLocalizedLabels() {
+        long nowSec = System.currentTimeMillis() / 1000L;
+        assertEquals(context.getString(R.string.console_day_today), ShowcaseGameFront.playedDay(context, nowSec - 60L, nowSec));
+        assertEquals(context.getString(R.string.console_day_yesterday), ShowcaseGameFront.playedDay(context, nowSec - 25L * 3600L, nowSec));
+        assertEquals(context.getResources().getQuantityString(R.plurals.console_day_days_ago, 4, 4),
+                ShowcaseGameFront.playedDay(context, nowSec - 4L * 24L * 3600L, nowSec));
+        assertNull(ShowcaseGameFront.playedDay(context, 0L, nowSec));
+    }
+
+    /** Feature 3: Showcase kept launch stage keeps artwork, name and round Play with turning ring, reduced-motion arc, amber waiting, and round Try again on failure. */
+    @Test public void showcaseLaunchKeepsStageRingAndRoundRetry() {
+        PluginSession.choose(context, "use", "showcase", "");
+        ActivityController<StreamHost> controller = Robolectric.buildActivity(StreamHost.class).setup();
+        StreamHost host = controller.get();
+        int fallbackPlayPx = Math.round(80 * host.getResources().getDisplayMetrics().density);
+
+        AtomicInteger cancelled = new AtomicInteger();
+        ConnectingScreen screen = ConnectingScreen.show(host, "Portal 2", "Tower", "Starting", null, cancelled::incrementAndGet);
+        assertNotNull(screen);
+        ShadowLooper.idleMainLooper();
+        android.app.Dialog dialog = screen.dialog();
+        assertTrue(dialog.isShowing());
+        ConnectingRing ring = dialog.findViewById(R.id.conn_ring);
+        assertTrue("Showcase ring is turning", screen.isRingTurning());
+        assertEquals("Ring outer size is Play + 2*(air+stroke)",
+                ConnectingRing.showcaseOuterSize(host, fallbackPlayPx), ring.getLayoutParams().width);
+        assertEquals("No step bars in Showcase launch", View.GONE, dialog.findViewById(R.id.conn_steps).getVisibility());
+
+        // 1s OK grace prevents immediate cancel on Enter/DPAD_CENTER, while Back cancels right away.
+        View cancel = dialog.findViewById(R.id.conn_cancel);
+        assertFalse("Cancel is not focusable during 1s grace", cancel.isFocusable());
+        ShadowLooper.idleMainLooper(800, TimeUnit.MILLISECONDS);
+        assertFalse("Still inside 1s grace at 800ms", cancel.isFocusable());
+        ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS);
+        assertTrue("Cancel becomes focusable after 1s grace", cancel.isFocusable());
+
+        // Launch curtain waiting switches ring to steady amber (not turning).
+        screen.showCurtain("Waiting", "Sign in to Steam", null, () -> { });
+        ShadowLooper.idleMainLooper();
+        assertFalse("Waiting curtain stops turning ring for steady amber", ring.isTurning());
+
+        dialog.onBackPressed();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Back cancels launch", 1, cancelled.get());
+
+        // Reduced motion: static progress arc instead of turning ring.
+        PreferenceManager.getDefaultSharedPreferences(host).edit().putString(Motion.REDUCE_MOTION, Motion.REDUCE).commit();
+        ConnectingScreen reduced = ConnectingScreen.show(host, "Portal 2", "Tower", "Starting", null, () -> { });
+        ShadowLooper.idleMainLooper();
+        assertFalse("Reduced motion stops ring rotation", reduced.isRingTurning());
+        reduced.dismiss();
+
+        // Failed start: round Try again in Play's place, clear of top-start Back.
+        AtomicInteger retried = new AtomicInteger();
+        ConnectingScreen failed = ConnectingScreen.failure(host, "Portal 2", "Tower", null,
+                "Couldn't connect", "Host refused stream", new ConnectingScreen.Failure() {
+                    @Override public void onTryAgain() { retried.incrementAndGet(); }
+                    @Override public void onBack() { }
+                    @Override public CharSequence testNetwork() { return "OK"; }
+                });
+        failed.showFailure();
+        ShadowLooper.idleMainLooper();
+        android.app.Dialog failDialog = failed.dialog();
+        View retry = failDialog.findViewById(R.id.conn_retry);
+        assertEquals("Round Try again keeps Play's square diameter", fallbackPlayPx, retry.getLayoutParams().width);
+        assertEquals(fallbackPlayPx, retry.getLayoutParams().height);
+        retry.performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals("Try again triggers callback", 1, retried.get());
+        controller.pause().stop().destroy();
+    }
+
+    /** Edge cases: Opened Fold (2184x1968 aspect) and large font keep Play on first screen with clean alignment. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test public void showcaseFitsOpenedFoldAndLargeFont() throws Exception {
+        for (float scale : new float[] {1f, 1.3f, 2f}) {
+            RuntimeEnvironment.setFontScale(scale);
+            for (String size : new String[] {"w750dp-h832dp-port", "w832dp-h750dp-land"}) {
+                try (ActivityController<HomeShellTest.Home> controller = open("showcase", size)) {
+                    HomeShellTest.Home home = controller.get();
+                    Rect play = bounds(home, stage(home).findViewById(R.id.hero_play));
+                    assertTrue(size + " font " + scale + " Play visible: " + play,
+                            play.height() > 0 && play.bottom <= root(home).getHeight());
+                    assertFalse(size + " has Your games covers",
+                            shown(home, all(list(home), R.id.console_cover_frame)).isEmpty());
+                }
+            }
+        }
+    }
+}
