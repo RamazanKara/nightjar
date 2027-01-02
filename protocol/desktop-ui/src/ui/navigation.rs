@@ -147,6 +147,13 @@ impl Launcher {
             self.search_pushed = false;
             self.library_query.clear();
         }
+        // Only a start straight from Home or a game's page keeps that stage's placement.
+        if !matches!(screen, Screen::Home | Screen::Game { .. }) {
+            self.before_start = None;
+        }
+        if screen != Screen::Home {
+            self.pressed.from = None;
+        }
         // A TV's stage goes back to the game to continue, unless the player only looked at one.
         if !matches!(
             screen,

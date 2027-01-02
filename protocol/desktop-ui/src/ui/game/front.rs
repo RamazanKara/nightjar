@@ -179,8 +179,8 @@ impl Launcher {
         };
         let card = front.cards.is_some_and(|row| row.contains(at.center()));
         let (key, next) = if at.top() < front.second {
-            if at.bottom() <= front.lowest {
-                // The others stand under Play.
+            if at.bottom() <= front.lowest || front.option.is_none() {
+                // The others stand under Play, or no option below can take the focus.
                 return;
             }
             (Key::ArrowDown, front.option.clone())

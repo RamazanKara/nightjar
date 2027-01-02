@@ -138,20 +138,48 @@ pub(crate) fn set(value: Option<Prepared>) {
     super::plugin_metrics::set(value.as_ref());
 }
 
+/// Restores the active plugin state even if the closure panics.
+struct Restore {
+    was: Option<Prepared>,
+    metrics: bool,
+}
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        if self.metrics {
+            set(self.was);
+        } else {
+            ACTIVE.set(self.was);
+        }
+    }
+}
+
+/// Runs `draw` with `value` active (including metrics), restoring the previous look on return or unwind.
+pub(crate) fn with<R>(value: Option<Prepared>, draw: impl FnOnce() -> R) -> R {
+    let _restore = Restore {
+        was: active(),
+        metrics: true,
+    };
+    set(value);
+    draw()
+}
+
 /// A look's wide cards are for its rows: a grid that `draw`s here has whole covers with their names under them.
 pub(crate) fn in_grid<R>(draw: impl FnOnce() -> R) -> R {
     use nightjar_policy::plugin::Covers;
     let Some(rows) = active().filter(|look| look.covers == Covers::Wide) else {
         return draw();
     };
+    let _restore = Restore {
+        was: Some(rows),
+        metrics: false,
+    };
     ACTIVE.set(Some(Prepared {
         covers: Covers::Poster,
         over: false,
         ..rows
     }));
-    let result = draw();
-    ACTIVE.set(Some(rows));
-    result
+    draw()
 }
 
 /// Dialogs, pairing and the first run: Nightjar's own look in the launcher's roles and sizes and in

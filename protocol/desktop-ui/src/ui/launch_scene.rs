@@ -346,7 +346,17 @@ impl Launcher {
                 .as_deref()
                 .filter(|look| front::keeps_stage(Some(look)));
             let kept = look
-                .map(|look| (look, front::Before::of(&ctx, self.before_start.as_ref())))
+                .map(|look| {
+                    (
+                        look,
+                        front::Before::of(
+                            &ctx,
+                            self.before_start.as_ref(),
+                            launch.host_id,
+                            launch.app_id as u32,
+                        ),
+                    )
+                })
                 .filter(|(_, before)| !before.strip);
             let action = page.draw(ui, picture, first, kept.as_ref());
             // A simultaneous Enter or pointer release must not retry a page dismissed with B.

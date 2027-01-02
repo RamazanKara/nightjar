@@ -57,10 +57,11 @@ pub(in crate::ui) struct Before {
 }
 
 impl Before {
-    /// The `last` one in this window, else Home's.
-    pub fn of(ctx: &egui::Context, last: Option<&Self>) -> Self {
+    /// The `last` one in this window for the same game, else Home's.
+    pub fn of(ctx: &egui::Context, last: Option<&Self>, host: u64, app: u32) -> Self {
         let window = ctx.content_rect().size();
-        let last = last.filter(|last| last.window == window);
+        let last =
+            last.filter(|last| last.window == window && (last.host, last.app) == (host, app));
         last.cloned().unwrap_or_else(|| Self::home(ctx))
     }
 
@@ -172,12 +173,7 @@ impl Kept {
 
     /// Draws in the look: over a stream Nightjar's own is on.
     pub(in crate::ui) fn draw<R>(&self, add: impl FnOnce() -> R) -> R {
-        use crate::theme::plugin;
-        let was = plugin::active();
-        plugin::set(self.prepared);
-        let drawn = add();
-        plugin::set(was);
-        drawn
+        crate::theme::plugin::with(self.prepared, add)
     }
 }
 
@@ -246,7 +242,7 @@ impl Start<'_> {
         let shown = Id::unique(("start", self.host, self.app));
         let come = transition::turned(&ctx, Id::unique("launcher-page"), shown);
         transition::set_arriving(&ctx, false);
-        let before = Before::of(&ctx, self.before);
+        let before = Before::of(&ctx, self.before, self.host, self.app);
         let own = (before.host, before.app) == (self.host, self.app);
         let stage = Stage {
             id: before.stage_id(),
