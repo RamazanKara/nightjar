@@ -1324,6 +1324,7 @@ fn expected_default_rows() -> Vec<(&'static str, &'static str)> {
     }
     if cfg!(target_os = "macos") {
         rows.push(("Controller", "steam_controller_access"));
+        rows.push(("Mouse & keyboard", "macos_command_key"));
         rows.push(("Mouse & keyboard", "raw_mouse"));
         rows.push(("Mouse & keyboard", "shift_wheel_vertical"));
         rows.push(("Mouse & keyboard", "swap_macos_modifiers"));
