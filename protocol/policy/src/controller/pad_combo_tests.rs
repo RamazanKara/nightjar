@@ -528,6 +528,16 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
         list.add(PLAY | BACK | LB | RB, Target::Guide, reserved),
         Err(Refusal::MenuCombo)
     );
+    // Subsets of the active Control Center or Quit combo are also refused so a player can never
+    // lock themselves out of Nightjar's own escape shortcuts.
+    assert_eq!(
+        list.add(PLAY | BACK | LB, Target::Guide, reserved),
+        Err(Refusal::MenuCombo)
+    );
+    assert_eq!(
+        list.add(BACK | LB | RB, Target::Guide, reserved),
+        Err(Refusal::QuitCombo)
+    );
     assert_eq!(
         list.add(BACK | LB | RB | Y, Target::Guide, reserved),
         Err(Refusal::QuitCombo)
@@ -613,4 +623,96 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
     assert_eq!(parsed.entries().len(), 1);
     assert!(parsed.encode().contains("future_btn"));
     assert!(PadCombos::parse(r#"{"version":2,"data":[]}"#).is_err());
+    assert!(PadCombos::parse("{bad json").is_err());
+    assert!(PadCombos::parse(&" ".repeat(MAX_BYTES + 1)).is_ok()); // trimmed empty
+    assert!(
+        PadCombos::parse(&format!(
+            "{{\"version\":1,\"data\":[\"{}\"]}}",
+            "a".repeat(MAX_BYTES)
+        ))
+        .is_err()
+    );
+
+    // Duplicate buttons in one JSON entry deduplicate cleanly and enforce MIN_BUTTONS.
+    let dup_btn = r#"{"version":1,"data":[{"buttons":["paddle1","paddle1"],"target":"guide"}]}"#;
+    assert!(PadCombos::parse(dup_btn).unwrap().entries().is_empty());
+}
+
+#[test]
+fn add_refuses_when_unknown_entries_would_exceed_max_bytes() {
+    // Build a valid JSON just under MAX_BYTES full of preserved unknown future entries.
+    let filler = "x".repeat(16_300);
+    let raw = format!(r#"{{"version":1,"data":[{{"future":"{filler}"}}]}}"#);
+    assert!(raw.len() <= MAX_BYTES);
+    let mut combos = PadCombos::parse(&raw).unwrap();
+    assert_eq!(
+        combos.add(PADDLE1 | PADDLE2, Target::Guide, Reserved::default()),
+        Err(Refusal::ListFull)
+    );
+    let encoded = combos.encode();
+    assert!(encoded.len() <= MAX_BYTES);
+    assert!(PadCombos::parse(&encoded).is_ok());
+}
+
+#[test]
+fn max_combos_limit_enforced_at_sixteen() {
+    let mut combos = PadCombos::default();
+    let pairs: [(u32, u32); 17] = [
+        (PADDLE1, PADDLE2),
+        (PADDLE1, PADDLE3),
+        (PADDLE1, PADDLE4),
+        (PADDLE2, PADDLE3),
+        (PADDLE2, PADDLE4),
+        (PADDLE3, PADDLE4),
+        (PADDLE1, A),
+        (PADDLE1, B),
+        (PADDLE1, X),
+        (PADDLE1, Y),
+        (PADDLE2, A),
+        (PADDLE2, B),
+        (PADDLE2, X),
+        (PADDLE2, Y),
+        (PADDLE3, A),
+        (PADDLE3, B),
+        (PADDLE3, X),
+    ];
+    for (i, (a, b)) in pairs.into_iter().enumerate() {
+        let res = combos.add(a | b, Target::Guide, Reserved::default());
+        if i < MAX_COMBOS {
+            assert_eq!(res, Ok(()), "slot {i}");
+        } else {
+            assert_eq!(res, Err(Refusal::ListFull));
+        }
+    }
+}
+
+#[test]
+fn backward_clock_never_stalls_pending_or_tap_timers() {
+    let rules = [rule(PADDLE1 | PADDLE2, SPECIAL)];
+    let mut g = Gate::new();
+    g.step(PADDLE1, &rules, 500);
+    // Clock steps backward to 100 ms: due_in is 0 and tick expires pending immediately.
+    assert_eq!(g.due_in(100), Some(0));
+    assert!(g.tick(&rules, 100));
+    assert_eq!(
+        g.output(PADDLE1),
+        Output {
+            physical: PADDLE1,
+            injected: 0
+        }
+    );
+
+    // Same for an active 50 ms tap when clock steps backward.
+    let mut g2 = Gate::new();
+    g2.step(PADDLE1, &rules, 500);
+    g2.step(0, &rules, 520);
+    assert_eq!(g2.due_in(100), Some(0));
+    assert!(g2.tick(&rules, 100));
+    assert_eq!(
+        g2.output(0),
+        Output {
+            physical: 0,
+            injected: 0
+        }
+    );
 }

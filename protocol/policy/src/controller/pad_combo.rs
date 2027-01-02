@@ -9,6 +9,9 @@
 //!
 //! With no combinations saved, callers never construct or consult a [`Gate`].
 
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
 use serde::{Deserialize, Serialize};
 
 use crate::controller::pad_shortcut;
@@ -119,6 +122,31 @@ impl PaddleNames {
 }
 
 impl ComboButton {
+    /// `(button, moonlight_flag, json_key)` in SDL3 `SDL_GamepadButton` index order (`0..21`).
+    const SPECS: [(Self, u32, &'static str); 21] = [
+        (Self::A, button::A, "a"),
+        (Self::B, button::B, "b"),
+        (Self::X, button::X, "x"),
+        (Self::Y, button::Y, "y"),
+        (Self::Back, button::BACK, "back"),
+        (Self::Guide, button::SPECIAL, "guide"),
+        (Self::Start, button::PLAY, "start"),
+        (Self::Ls, button::LS_CLK, "ls"),
+        (Self::Rs, button::RS_CLK, "rs"),
+        (Self::Lb, button::LB, "lb"),
+        (Self::Rb, button::RB, "rb"),
+        (Self::Up, button::UP, "up"),
+        (Self::Down, button::DOWN, "down"),
+        (Self::Left, button::LEFT, "left"),
+        (Self::Right, button::RIGHT, "right"),
+        (Self::Misc, button::MISC, "misc"),
+        (Self::Paddle1, button::PADDLE1, "paddle1"),
+        (Self::Paddle2, button::PADDLE2, "paddle2"),
+        (Self::Paddle3, button::PADDLE3, "paddle3"),
+        (Self::Paddle4, button::PADDLE4, "paddle4"),
+        (Self::Touchpad, button::TOUCHPAD, "touchpad"),
+    ];
+
     /// All 21 physical buttons in SDL3 `SDL_GamepadButton` index order.
     pub const ALL: [Self; 21] = [
         Self::A,
@@ -144,8 +172,8 @@ impl ComboButton {
         Self::Touchpad,
     ];
 
-    /// Display order when formatting a chord (`Paddle 1 + Paddle 2`, `LB + RB`, `Select + X`, ...).
-    const DISPLAY_ORDER: [Self; 21] = [
+    /// Display order when formatting a chord (`Paddle 1 + Paddle 2`, `LB + RB`, ...).
+    pub const DISPLAY_ORDER: [Self; 21] = [
         Self::Paddle1,
         Self::Paddle2,
         Self::Paddle3,
@@ -171,29 +199,7 @@ impl ComboButton {
 
     /// Canonical Moonlight wire flag for this button.
     pub const fn flag(self) -> u32 {
-        match self {
-            Self::A => button::A,
-            Self::B => button::B,
-            Self::X => button::X,
-            Self::Y => button::Y,
-            Self::Back => button::BACK,
-            Self::Guide => button::SPECIAL,
-            Self::Start => button::PLAY,
-            Self::Ls => button::LS_CLK,
-            Self::Rs => button::RS_CLK,
-            Self::Lb => button::LB,
-            Self::Rb => button::RB,
-            Self::Up => button::UP,
-            Self::Down => button::DOWN,
-            Self::Left => button::LEFT,
-            Self::Right => button::RIGHT,
-            Self::Misc => button::MISC,
-            Self::Paddle1 => button::PADDLE1,
-            Self::Paddle2 => button::PADDLE2,
-            Self::Paddle3 => button::PADDLE3,
-            Self::Paddle4 => button::PADDLE4,
-            Self::Touchpad => button::TOUCHPAD,
-        }
+        Self::SPECS[self as usize].1
     }
 
     /// Bit in desktop/webOS `1 << SDL_GamepadButton` bitmasks.
@@ -203,29 +209,7 @@ impl ComboButton {
 
     /// Stable JSON key for this button.
     pub const fn key(self) -> &'static str {
-        match self {
-            Self::A => "a",
-            Self::B => "b",
-            Self::X => "x",
-            Self::Y => "y",
-            Self::Back => "back",
-            Self::Guide => "guide",
-            Self::Start => "start",
-            Self::Ls => "ls",
-            Self::Rs => "rs",
-            Self::Lb => "lb",
-            Self::Rb => "rb",
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Left => "left",
-            Self::Right => "right",
-            Self::Misc => "misc",
-            Self::Paddle1 => "paddle1",
-            Self::Paddle2 => "paddle2",
-            Self::Paddle3 => "paddle3",
-            Self::Paddle4 => "paddle4",
-            Self::Touchpad => "touchpad",
-        }
+        Self::SPECS[self as usize].2
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
@@ -436,58 +420,48 @@ impl Target {
         Self::Paddle4,
     ];
 
+    /// The corresponding physical button, or `None` for Quick Access (which maps to `button::MISC`
+    /// with its own name and Steam Controller hint).
+    pub const fn button(self) -> Option<ComboButton> {
+        match self {
+            Self::Guide => Some(ComboButton::Guide),
+            Self::QuickAccess => None,
+            Self::A => Some(ComboButton::A),
+            Self::B => Some(ComboButton::B),
+            Self::X => Some(ComboButton::X),
+            Self::Y => Some(ComboButton::Y),
+            Self::Lb => Some(ComboButton::Lb),
+            Self::Rb => Some(ComboButton::Rb),
+            Self::Ls => Some(ComboButton::Ls),
+            Self::Rs => Some(ComboButton::Rs),
+            Self::Start => Some(ComboButton::Start),
+            Self::Back => Some(ComboButton::Back),
+            Self::Up => Some(ComboButton::Up),
+            Self::Down => Some(ComboButton::Down),
+            Self::Left => Some(ComboButton::Left),
+            Self::Right => Some(ComboButton::Right),
+            Self::Touchpad => Some(ComboButton::Touchpad),
+            Self::Misc => Some(ComboButton::Misc),
+            Self::Paddle1 => Some(ComboButton::Paddle1),
+            Self::Paddle2 => Some(ComboButton::Paddle2),
+            Self::Paddle3 => Some(ComboButton::Paddle3),
+            Self::Paddle4 => Some(ComboButton::Paddle4),
+        }
+    }
+
     /// Canonical Moonlight wire flag sent to the PC for this target.
     pub const fn wire_flag(self) -> u32 {
-        match self {
-            Self::Guide => button::SPECIAL,
-            Self::QuickAccess | Self::Misc => button::MISC,
-            Self::A => button::A,
-            Self::B => button::B,
-            Self::X => button::X,
-            Self::Y => button::Y,
-            Self::Lb => button::LB,
-            Self::Rb => button::RB,
-            Self::Ls => button::LS_CLK,
-            Self::Rs => button::RS_CLK,
-            Self::Start => button::PLAY,
-            Self::Back => button::BACK,
-            Self::Up => button::UP,
-            Self::Down => button::DOWN,
-            Self::Left => button::LEFT,
-            Self::Right => button::RIGHT,
-            Self::Touchpad => button::TOUCHPAD,
-            Self::Paddle1 => button::PADDLE1,
-            Self::Paddle2 => button::PADDLE2,
-            Self::Paddle3 => button::PADDLE3,
-            Self::Paddle4 => button::PADDLE4,
+        match self.button() {
+            Some(b) => b.flag(),
+            None => button::MISC,
         }
     }
 
     /// Stable JSON key for this target.
     pub const fn key(self) -> &'static str {
-        match self {
-            Self::Guide => "guide",
-            Self::QuickAccess => "quick_access",
-            Self::A => "a",
-            Self::B => "b",
-            Self::X => "x",
-            Self::Y => "y",
-            Self::Lb => "lb",
-            Self::Rb => "rb",
-            Self::Ls => "ls",
-            Self::Rs => "rs",
-            Self::Start => "start",
-            Self::Back => "back",
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Left => "left",
-            Self::Right => "right",
-            Self::Touchpad => "touchpad",
-            Self::Misc => "misc",
-            Self::Paddle1 => "paddle1",
-            Self::Paddle2 => "paddle2",
-            Self::Paddle3 => "paddle3",
-            Self::Paddle4 => "paddle4",
+        match self.button() {
+            Some(b) => b.key(),
+            None => "quick_access",
         }
     }
 
@@ -518,26 +492,10 @@ impl Target {
         match self {
             Self::Guide => "Guide",
             Self::QuickAccess => "Quick Access",
-            Self::A => ComboButton::A.label_for(style, paddles),
-            Self::B => ComboButton::B.label_for(style, paddles),
-            Self::X => ComboButton::X.label_for(style, paddles),
-            Self::Y => ComboButton::Y.label_for(style, paddles),
-            Self::Lb => ComboButton::Lb.label_for(style, paddles),
-            Self::Rb => ComboButton::Rb.label_for(style, paddles),
-            Self::Ls => ComboButton::Ls.label_for(style, paddles),
-            Self::Rs => ComboButton::Rs.label_for(style, paddles),
-            Self::Start => ComboButton::Start.label_for(style, paddles),
-            Self::Back => ComboButton::Back.label_for(style, paddles),
-            Self::Up => ComboButton::Up.label_for(style, paddles),
-            Self::Down => ComboButton::Down.label_for(style, paddles),
-            Self::Left => ComboButton::Left.label_for(style, paddles),
-            Self::Right => ComboButton::Right.label_for(style, paddles),
-            Self::Touchpad => ComboButton::Touchpad.label_for(style, paddles),
-            Self::Misc => ComboButton::Misc.label_for(style, paddles),
-            Self::Paddle1 => ComboButton::Paddle1.label_for(style, paddles),
-            Self::Paddle2 => ComboButton::Paddle2.label_for(style, paddles),
-            Self::Paddle3 => ComboButton::Paddle3.label_for(style, paddles),
-            Self::Paddle4 => ComboButton::Paddle4.label_for(style, paddles),
+            other => other
+                .button()
+                .expect("non-QuickAccess target has button")
+                .label_for(style, paddles),
         }
     }
 }
@@ -739,12 +697,14 @@ impl PadCombos {
         if self.entries.iter().any(|e| e.buttons == mask) {
             return Err(Refusal::Duplicate);
         }
-        if (reserved.menu != 0 && mask == reserved.menu)
-            || (reserved.menu_also != 0 && mask == reserved.menu_also)
+        // Refuse combinations that equal OR are a subset of the active Control Center or Quit
+        // shortcut so a player can never lock themselves out of Nightjar's own escape chords.
+        if (reserved.menu != 0 && (mask & reserved.menu) == mask)
+            || (reserved.menu_also != 0 && (mask & reserved.menu_also) == mask)
         {
             return Err(Refusal::MenuCombo);
         }
-        if reserved.quit != 0 && mask == reserved.quit {
+        if reserved.quit != 0 && (mask & reserved.quit) == mask {
             return Err(Refusal::QuitCombo);
         }
         for shortcut in pad_shortcut::Combo::ALL {
@@ -759,13 +719,18 @@ impl PadCombos {
         Ok(mask)
     }
 
-    /// Adds a validated combination to the list.
+    /// Adds a validated combination to the list, refusing if preserving unknown future entries
+    /// would push the serialized JSON past [`MAX_BYTES`].
     pub fn add(&mut self, buttons: u32, target: Target, reserved: Reserved) -> Result<(), Refusal> {
         let mask = self.validate(buttons, reserved)?;
         self.entries.push(ComboEntry {
             buttons: mask,
             target,
         });
+        if self.encode().len() > MAX_BYTES {
+            self.entries.pop();
+            return Err(Refusal::ListFull);
+        }
         Ok(())
     }
 
@@ -842,6 +807,30 @@ fn is_prefix(rules: &[Rule], mask: u32) -> bool {
     mask != 0 && rules.iter().any(|r| (r.buttons & mask) == mask)
 }
 
+const fn timer_expired(now_ms: u64, since: u64, window: u64) -> bool {
+    now_ms < since || now_ms >= since.saturating_add(window)
+}
+
+const fn timer_remaining(now_ms: u64, since: u64, window: u64) -> u64 {
+    if now_ms < since {
+        0
+    } else {
+        since.saturating_add(window).saturating_sub(now_ms)
+    }
+}
+
+/// Union of all physical Moonlight button flags that participate in at least one rule.
+pub fn member_mask(rules: &[Rule]) -> u32 {
+    rules.iter().fold(0u32, |acc, r| acc | r.buttons)
+}
+
+/// Shared monotonic millisecond clock for desktop/Apple/webOS [`SdlGate`] callers.
+pub fn gate_ms(at: Instant) -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let start = *START.get_or_init(Instant::now);
+    at.saturating_duration_since(start).as_millis() as u64
+}
+
 impl Gate {
     pub const fn new() -> Self {
         Self {
@@ -909,7 +898,7 @@ impl Gate {
 
         // Protect recently flushed buttons against too-short releases (< TAP_MS).
         if self.passed_physical != 0 {
-            if now_ms >= self.passed_since.saturating_add(TAP_MS) {
+            if timer_expired(now_ms, self.passed_since, TAP_MS) {
                 self.passed_physical = 0;
             } else {
                 let short_release = released & self.passed_physical;
@@ -991,18 +980,8 @@ impl Gate {
                     return out;
                 }
                 // New press cannot extend pending: settle pending first in a leading report.
-                if let Some(rule) = exact_match(rules, self.pending) {
-                    self.activate(rule, &mut out);
-                    out.before = Some(self.output(before & held));
-                } else {
-                    let kept = self.pending & held;
-                    self.pending = 0;
-                    if kept != 0 {
-                        self.passed_physical |= kept;
-                        self.passed_since = now_ms;
-                    }
-                    out.before = Some(self.output(before & held));
-                }
+                self.settle_pending(rules, now_ms, Some(&mut out));
+                out.before = Some(self.output(before & held));
             }
         }
 
@@ -1031,19 +1010,16 @@ impl Gate {
         out.activated = Some(rule.target);
     }
 
-    /// Something outside the button mask was pressed (e.g. a trigger pulled past
-    /// [`pad_shortcut::trigger_pulled`]): settles any pending buttons so they reach the PC first.
-    /// Returns `true` when [`Self::output`] changed and must be sent before the trigger/button.
-    pub fn pass_on(&mut self, rules: &[Rule], now_ms: u64) -> bool {
-        if self.pending == 0 {
-            return false;
-        }
+    fn settle_pending(&mut self, rules: &[Rule], now_ms: u64, out: Option<&mut Step>) {
         if let Some(rule) = exact_match(rules, self.pending) {
             self.pending = 0;
             self.active_combo = rule.buttons;
             self.swallowed_combo |= rule.buttons;
             self.active_target = rule.target;
             self.tap_target &= !rule.target;
+            if let Some(step) = out {
+                step.activated = Some(rule.target);
+            }
         } else {
             let kept = self.pending & self.held;
             self.pending = 0;
@@ -1052,6 +1028,16 @@ impl Gate {
                 self.passed_since = now_ms;
             }
         }
+    }
+
+    /// Something outside the button mask was pressed (e.g. a trigger pulled past
+    /// [`pad_shortcut::trigger_pulled`]): settles any pending buttons so they reach the PC first.
+    /// Returns `true` when [`Self::output`] changed and must be sent before the trigger/button.
+    pub fn pass_on(&mut self, rules: &[Rule], now_ms: u64) -> bool {
+        if self.pending == 0 {
+            return false;
+        }
+        self.settle_pending(rules, now_ms, None);
         true
     }
 
@@ -1060,27 +1046,14 @@ impl Gate {
     pub fn tick(&mut self, rules: &[Rule], now_ms: u64) -> bool {
         let mut changed = false;
         if (self.tap_physical | self.tap_target) != 0
-            && now_ms >= self.tap_since.saturating_add(TAP_MS)
+            && timer_expired(now_ms, self.tap_since, TAP_MS)
         {
             self.tap_physical = 0;
             self.tap_target = 0;
             changed = true;
         }
-        if self.pending != 0 && now_ms >= self.pending_since.saturating_add(CHORD_WINDOW_MS) {
-            if let Some(rule) = exact_match(rules, self.pending) {
-                self.pending = 0;
-                self.active_combo = rule.buttons;
-                self.swallowed_combo |= rule.buttons;
-                self.active_target = rule.target;
-                self.tap_target &= !rule.target;
-            } else {
-                let kept = self.pending & self.held;
-                self.pending = 0;
-                if kept != 0 {
-                    self.passed_physical |= kept;
-                    self.passed_since = now_ms;
-                }
-            }
+        if self.pending != 0 && timer_expired(now_ms, self.pending_since, CHORD_WINDOW_MS) {
+            self.settle_pending(rules, now_ms, None);
             changed = true;
         }
         changed
@@ -1088,13 +1061,10 @@ impl Gate {
 
     /// Milliseconds until [`Self::tick`] has work to do, or `None` when no timer is armed.
     pub fn due_in(&self, now_ms: u64) -> Option<u64> {
-        let pending_due = (self.pending != 0).then(|| {
-            self.pending_since
-                .saturating_add(CHORD_WINDOW_MS)
-                .saturating_sub(now_ms)
-        });
+        let pending_due = (self.pending != 0)
+            .then(|| timer_remaining(now_ms, self.pending_since, CHORD_WINDOW_MS));
         let tap_due = ((self.tap_physical | self.tap_target) != 0)
-            .then(|| self.tap_since.saturating_add(TAP_MS).saturating_sub(now_ms));
+            .then(|| timer_remaining(now_ms, self.tap_since, TAP_MS));
         match (pending_due, tap_due) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(a), None) | (None, Some(a)) => Some(a),
@@ -1105,8 +1075,11 @@ impl Gate {
     /// The controller is no longer sending to the game (menu opened, focus lost, wheel open,
     /// controller mouse enabled, or disconnect). Always releases any active/tapped target, and
     /// hides any still-held pending/combo buttons until they are physically let go.
-    pub fn off(&mut self, held: u32) {
+    /// Returns `true` when [`Self::output`] changed (e.g. an active target OR an in-flight tap
+    /// lifted) so the caller sends an updated packet.
+    pub fn off(&mut self, held: u32) -> bool {
         let held = held & ALL_BUTTONS;
+        let before = self.output(held);
         self.hidden |= self.pending | self.active_combo | self.swallowed_combo;
         self.hidden &= held;
         self.pending = 0;
@@ -1117,6 +1090,7 @@ impl Gate {
         self.tap_target = 0;
         self.passed_physical = 0;
         self.held = held;
+        self.output(held) != before
     }
 
     /// Packs the gate into 15 ints for JNI callers (Android).
@@ -1156,6 +1130,84 @@ impl Gate {
             tap_since: (raw[11] as u64) | ((raw[12] as u64) << 32),
             passed_since: (raw[13] as u64) | ((raw[14] as u64) << 32),
         }
+    }
+}
+
+/// Shared SDL-bitmask wrapper around [`Gate`] for SDL3 (`desktop-media`), direct SC26 HID, and
+/// LG webOS (`webos`), keeping time conversion, SDL↔Moonlight translation, and `off` change
+/// detection in one place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SdlGate {
+    gate: Gate,
+}
+
+impl SdlGate {
+    pub fn holding_sdl(held_sdl: u32) -> Self {
+        Self {
+            gate: Gate::holding(sdl_mask_to_moonlight(held_sdl)),
+        }
+    }
+
+    /// Creates a gate lazily once rules exist; drops it when no rules remain.
+    pub fn watch(slot: &mut Option<Self>, enabled: bool, held_sdl: u32) {
+        if enabled {
+            slot.get_or_insert_with(|| Self::holding_sdl(held_sdl));
+        } else {
+            *slot = None;
+        }
+    }
+
+    /// Visible `(physical_sdl, injected_ml)` for `raw_sdl`.
+    pub fn visible_sdl(&self, raw_sdl: u32) -> (u32, u32) {
+        let out = self.gate.output(sdl_mask_to_moonlight(raw_sdl));
+        (moonlight_mask_to_sdl(out.physical), out.injected)
+    }
+
+    /// Steps the gate for `raw_sdl`; returns an optional leading `(physical_sdl, injected_ml)`
+    /// report that must be sent first.
+    pub fn step_sdl(
+        &mut self,
+        raw_sdl: u32,
+        rules: &[Rule],
+        here: bool,
+        now: Instant,
+    ) -> Option<(u32, u32)> {
+        let ml = sdl_mask_to_moonlight(raw_sdl);
+        if here {
+            let step = self.gate.step(ml, rules, gate_ms(now));
+            step.before
+                .map(|b| (moonlight_mask_to_sdl(b.physical), b.injected))
+        } else {
+            self.gate.off(ml);
+            None
+        }
+    }
+
+    /// Flushes any pending buttons on a trigger pull or outside input; returns `true` if a leading
+    /// report should be sent before the trigger/input.
+    pub fn pass_on(&mut self, rules: &[Rule], here: bool, now: Instant) -> bool {
+        here && self.gate.pass_on(rules, gate_ms(now))
+    }
+
+    /// Advances due timers; returns `true` when output changed.
+    pub fn tick(&mut self, rules: &[Rule], now: Instant) -> bool {
+        self.gate.tick(rules, gate_ms(now))
+    }
+
+    /// Releases any active target or tap and hides held combo buttons; returns `true` when the
+    /// visible output changed and the PC must be updated (covers both `injected` and `tap_physical`).
+    pub fn off_sdl(&mut self, raw_sdl: u32) -> bool {
+        self.gate.off(sdl_mask_to_moonlight(raw_sdl))
+    }
+
+    /// Time until the next pending/tap deadline, or `None` when idle.
+    pub fn due_in(&self, now: Instant) -> Option<Duration> {
+        self.gate.due_in(gate_ms(now)).map(Duration::from_millis)
+    }
+
+    /// True when any chord window or tap timer is armed.
+    pub fn waiting(&self) -> bool {
+        self.gate.due_in(0).is_some()
     }
 }
 

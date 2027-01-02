@@ -6,7 +6,8 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JIntArray, JString};
 use jni::sys::{jboolean, jint, jintArray, jlong, jstring};
 use nightjar_policy::controller::pad_combo::{
-    ComboButton, Gate, PadCombos, PaddleNames, Reserved, Rule, Target, format_buttons_for,
+    ComboButton, Gate, MAX_COMBOS, PadCombos, PaddleNames, Reserved, Rule, Target,
+    format_buttons_for,
 };
 use nightjar_policy::input_glyphs::Style;
 
@@ -18,15 +19,19 @@ const TICK: i32 = 1;
 const OFF: i32 = 2;
 const PASS: i32 = 3;
 
-fn parse_rules(flat: &[i32]) -> Vec<Rule> {
-    flat.as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| Rule {
+fn parse_rules_into<'a>(flat: &[i32], out: &'a mut [Rule; MAX_COMBOS]) -> &'a [Rule] {
+    let mut n = 0;
+    for pair in flat.as_chunks::<2>().0 {
+        if n >= MAX_COMBOS {
+            break;
+        }
+        out[n] = Rule {
             buttons: pair[0] as u32,
             target: pair[1] as u32,
-        })
-        .collect()
+        };
+        n += 1;
+    }
+    &out[..n]
 }
 
 fn gate_op(state: &mut [i32; 15], op: i32, held: u32, rules: &[Rule], now_ms: u64) -> [i32; 6] {
@@ -80,22 +85,38 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
         write_ints(&mut env, &out, &[held, 0, 0, 0, 0, -1]);
         return;
     }
-    let flat_rules = if rules.is_null() {
-        Vec::new()
-    } else {
-        let len = env.get_array_length(&rules).unwrap_or(0).max(0) as usize;
-        let mut buf = vec![0i32; len];
-        if len > 0 && env.get_int_array_region(&rules, 0, &mut buf).is_err() {
-            buf.clear();
+    let mut flat_buf = [0i32; MAX_COMBOS * 2];
+    let mut flat_len = 0usize;
+    if !rules.is_null() {
+        let len = match env.get_array_length(&rules) {
+            Ok(n) => n.max(0) as usize,
+            Err(_) => {
+                crate::bridge::clear_err(&mut env);
+                0
+            }
+        };
+        let take = len.min(flat_buf.len());
+        if take > 0 {
+            if env
+                .get_int_array_region(&rules, 0, &mut flat_buf[..take])
+                .is_ok()
+            {
+                flat_len = take;
+            } else {
+                crate::bridge::clear_err(&mut env);
+            }
         }
-        buf
-    };
-    let parsed_rules = parse_rules(&flat_rules);
+    }
+    let mut rule_buf = [Rule {
+        buttons: 0,
+        target: 0,
+    }; MAX_COMBOS];
+    let parsed_rules = parse_rules_into(&flat_buf[..flat_len], &mut rule_buf);
     let answer = gate_op(
         &mut raw,
         op,
         held as u32,
-        &parsed_rules,
+        parsed_rules,
         u64::try_from(now_ms).unwrap_or(0),
     );
     write_ints(&mut env, &state, &raw);
@@ -110,19 +131,25 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
 ) -> jintArray {
     let text = string(&mut env, &text).unwrap_or_default();
     let rules = PadCombos::parse_lenient(&text).rules();
-    let mut flat = Vec::with_capacity(rules.len() * 2);
-    for rule in rules {
-        flat.push(rule.buttons as i32);
-        flat.push(rule.target as i32);
+    let mut flat = [0i32; MAX_COMBOS * 2];
+    let mut len = 0usize;
+    for rule in rules.into_iter().take(MAX_COMBOS) {
+        flat[len] = rule.buttons as i32;
+        flat[len + 1] = rule.target as i32;
+        len += 2;
     }
-    match env.new_int_array(flat.len() as i32) {
+    match env.new_int_array(len as i32) {
         Ok(arr) => {
-            if !flat.is_empty() {
-                let _ = env.set_int_array_region(&arr, 0, &flat);
+            if len > 0 && env.set_int_array_region(&arr, 0, &flat[..len]).is_err() {
+                crate::bridge::clear_err(&mut env);
+                return std::ptr::null_mut();
             }
             arr.into_raw()
         }
-        Err(_) => std::ptr::null_mut(),
+        Err(_) => {
+            crate::bridge::clear_err(&mut env);
+            std::ptr::null_mut()
+        }
     }
 }
 

@@ -150,16 +150,9 @@ impl Sc26ChordState {
     /// `buttons` (Moonlight flags) with what the gates hold back taken out and taps in.
     /// Injected combination targets are applied after `map_input` via [`Self::injected_buttons`].
     pub(crate) fn visible_buttons(&self, buttons: u32) -> u32 {
+        use nightjar_policy::controller::pad_combo::ALL_BUTTONS;
         let mut buttons = match &self.combo_gate {
-            Some(gate) => {
-                let held_sdl = moonlight_buttons_to_sdl_mask(buttons);
-                let out = gate.output(
-                    nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(held_sdl),
-                );
-                let wanted_sdl =
-                    nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(out.physical);
-                with_sdl_buttons(buttons, held_sdl, wanted_sdl)
-            }
+            Some(gate) => (buttons & !ALL_BUTTONS) | gate.output(buttons).physical,
             None => buttons,
         };
         if let Some(gate) = &self.shortcut_gate {
@@ -196,15 +189,16 @@ impl Sc26ChordState {
             .is_some_and(|gate| gate.tick(now_ms))
     }
 
-    /// Releases any active button-combination target and hides currently held combo buttons.
-    pub(crate) fn pause_combos(&mut self) {
-        if let Some(gate) = &mut self.combo_gate {
+    /// Releases any active button-combination target or physical tap and hides held combo buttons.
+    /// Returns `true` when the visible output changed and a fresh packet must be sent.
+    pub(crate) fn pause_combos(&mut self) -> bool {
+        self.combo_gate.as_mut().is_some_and(|gate| {
             gate.off(
                 nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
                     self.prev_live_buttons,
                 ),
-            );
-        }
+            )
+        })
     }
 
     /// The reports go on while the menu or the curtain has the controller: what a combo hid stays

@@ -1362,8 +1362,10 @@ impl Gamepads {
 
     /// Sends merged controller state for each discrete back-grip or right-trackpad-click
     /// transition reported by a direct Steam Deck hidraw reader since the last frame.
+    /// When user button combinations are configured, routes these physical grips through the same
+    /// `combo_gate` as SDL buttons so Steam Deck Game Mode grips trigger combinations without leaking.
     /// Lock-free when unchanged.
-    pub(crate) fn flush_deck_extra_buttons(&self, input: &InputHandle) {
+    pub(crate) fn flush_deck_extra_buttons(&mut self, input: &InputHandle) {
         if !self.deck_imu_sending {
             return;
         }
@@ -1384,14 +1386,58 @@ impl Gamepads {
             return;
         }
         let mask = self.active_mask();
+        let pad_settings = self.pad_settings();
+        let forced_ctype = self.forced_ctype;
+        let has_combos = !self.button_combos.is_empty();
+        let here = !self.shortcuts_paused;
         input.input(|q| {
+            let now_inst = std::time::Instant::now();
             for (idx, transitions) in updates {
-                let pad = &self.pads[idx];
                 for extra in transitions {
-                    super::protocol::send_state_with_extra(
+                    let extra_sdl =
+                        nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(extra);
+                    if !has_combos && self.pads[idx].combo_gate.is_none() {
+                        self.pads[idx].deck_extra_sdl = extra_sdl;
+                        let pad = &self.pads[idx];
+                        super::protocol::send_state_with_extra(
+                            pad,
+                            self.peers(pad.id, q.controller_identity()),
+                            extra,
+                            mask,
+                            q,
+                        );
+                        continue;
+                    }
+                    let prev_all = self.pads[idx].raw_all_buttons();
+                    nightjar_policy::controller::pad_combo::SdlGate::watch(
+                        &mut self.pads[idx].combo_gate,
+                        has_combos,
+                        prev_all,
+                    );
+                    self.pads[idx].deck_extra_sdl = extra_sdl;
+                    let all_sdl = self.pads[idx].raw_all_buttons();
+                    if let Some((before_sdl, before_inj)) =
+                        self.pads[idx].step_combos(all_sdl, &self.button_combos, here, now_inst)
+                    {
+                        self.pads[idx].update_from_injected(
+                            before_sdl,
+                            before_inj,
+                            pad_settings,
+                            forced_ctype,
+                        );
+                        let pad = &self.pads[idx];
+                        super::protocol::send_state(
+                            pad,
+                            self.peers(pad.id, q.controller_identity()),
+                            mask,
+                            q,
+                        );
+                    }
+                    self.pads[idx].update_with(pad_settings, forced_ctype);
+                    let pad = &self.pads[idx];
+                    super::protocol::send_state(
                         pad,
                         self.peers(pad.id, q.controller_identity()),
-                        extra,
                         mask,
                         q,
                     );

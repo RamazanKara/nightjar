@@ -830,11 +830,13 @@ impl Gamepads {
             };
             let sdl_buttons = moonlight_buttons_to_sdl_mask(decoded.buttons);
             super::pad::watch(&mut c.chord.shortcut_gate, rules, c.chord.prev_live_buttons);
-            super::pad::watch_combos(
-                &mut c.chord.combo_gate,
-                !self.button_combos.is_empty(),
-                c.chord.prev_live_buttons,
-            );
+            if !self.button_combos.is_empty() && c.chord.combo_gate.is_none() {
+                c.chord.combo_gate = Some(nightjar_policy::controller::pad_combo::Gate::holding(
+                    nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
+                        c.chord.prev_live_buttons,
+                    ),
+                ));
+            }
             let changed = sdl_buttons ^ c.chord.prev_live_buttons;
             c.chord.prev_live_buttons = sdl_buttons;
             let triggers = (decoded.left_trigger, decoded.right_trigger);
@@ -992,61 +994,82 @@ impl Gamepads {
                     };
                     decoded.buttons |= tapped;
                 }
-                let mut combo_sdl = sdl_buttons;
+                // Step button combinations on the post-escape-shortcut Moonlight button mask (after
+                // `back_opens_menu` and held `Guide` stripping) so stripped buttons never leak via tap.
+                let post_escape_ml = decoded.buttons & !*radial_tap;
+                let post_escape_sdl = moonlight_buttons_to_sdl_mask(post_escape_ml);
+                let mut combo_sdl = post_escape_sdl;
                 let mut combo_injected = 0u32;
+                let ms = nightjar_policy::controller::pad_combo::gate_ms(now);
+                let pulled = trigger_pulled(old_triggers.0, triggers.0)
+                    || trigger_pulled(old_triggers.1, triggers.1);
                 if let Some(gate) = &mut c.chord.combo_gate {
-                    let ms = super::pad::gate_ms(now);
-                    let ml_held =
-                        nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(sdl_buttons);
                     let ml_prev = nightjar_policy::controller::pad_combo::sdl_mask_to_moonlight(
-                        sdl_buttons & !changed,
+                        post_escape_sdl & !changed,
                     );
-                    let pulled = trigger_pulled(old_triggers.0, triggers.0)
-                        || trigger_pulled(old_triggers.1, triggers.1);
                     let passed = (rules.here && pulled && gate.pass_on(&self.button_combos, ms))
                         .then(|| gate.output(ml_prev));
                     let step = if rules.here {
-                        gate.step(ml_held, &self.button_combos, ms)
+                        gate.step(post_escape_ml, &self.button_combos, ms)
                     } else {
-                        gate.off(ml_held);
+                        gate.off(post_escape_ml);
                         Default::default()
                     };
-                    let current = gate.output(ml_held);
-                    if let Some(before) = passed.or(step.before) {
+                    let current = gate.output(post_escape_ml);
+                    // Emit both `passed` and `step.before` in order when both occurred in one report,
+                    // routing each leading report through `shortcut_gate` too so Select never leaks.
+                    for before in [passed, step.before].into_iter().flatten() {
                         let before_sdl =
                             nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
                                 before.physical,
                             );
-                        let mut first = *decoded;
-                        (first.left_trigger, first.right_trigger) = old_triggers;
-                        first.buttons = with_sdl_buttons(first.buttons, sdl_buttons, before_sdl);
-                        first.buttons |= *radial_tap;
-                        c.map_input(&mut first);
-                        first.buttons |= before.injected;
-                        leading.push((
-                            place,
-                            Sc26QueuedEvent::Input {
-                                connect_as: *connect_as,
-                                index: *index,
-                                slot: *slot,
-                                decoded: first,
-                                radial_tap: 0,
-                                touches: [None, None],
-                                send_accel: false,
-                                send_gyro: false,
-                            },
-                        ));
+                        let mut push_lead = |sdl_mask: u32, inj: u32| {
+                            let mut first = *decoded;
+                            (first.left_trigger, first.right_trigger) = old_triggers;
+                            first.buttons =
+                                with_sdl_buttons(first.buttons, post_escape_sdl, sdl_mask);
+                            first.buttons |= *radial_tap;
+                            c.map_input(&mut first);
+                            first.buttons |= inj;
+                            leading.push((
+                                place,
+                                Sc26QueuedEvent::Input {
+                                    connect_as: *connect_as,
+                                    index: *index,
+                                    slot: *slot,
+                                    decoded: first,
+                                    radial_tap: 0,
+                                    touches: [None, None],
+                                    send_accel: false,
+                                    send_gyro: false,
+                                },
+                            ));
+                        };
+                        if let Some(sc_gate) = &mut c.chord.shortcut_gate {
+                            let sc_step = if rules.here {
+                                sc_gate.step(before_sdl, rules.assigned, ms)
+                            } else {
+                                sc_gate.off(before_sdl);
+                                Default::default()
+                            };
+                            if let Some(sc_before) = sc_step.before {
+                                push_lead(sc_before, before.injected);
+                            }
+                            if let Some(combo) = sc_step.fired {
+                                action = Some(Action::Shortcut(combo));
+                            }
+                            push_lead(sc_gate.visible(before_sdl), before.injected);
+                        } else {
+                            push_lead(before_sdl, before.injected);
+                        }
                     }
                     combo_sdl = nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
                         current.physical,
                     );
                     combo_injected = current.injected;
-                    decoded.buttons = with_sdl_buttons(decoded.buttons, sdl_buttons, combo_sdl);
+                    decoded.buttons = with_sdl_buttons(decoded.buttons, post_escape_sdl, combo_sdl);
                 }
                 if let Some(gate) = &mut c.chord.shortcut_gate {
-                    let ms = super::pad::gate_ms(now);
-                    let pulled = trigger_pulled(old_triggers.0, triggers.0)
-                        || trigger_pulled(old_triggers.1, triggers.1);
                     let passed = (rules.here && pulled && gate.pass_on(ms))
                         .then(|| gate.visible(combo_sdl & !changed));
                     let step = if rules.here {
@@ -1056,7 +1079,7 @@ impl Gamepads {
                         Default::default()
                     };
                     let visible = gate.visible(combo_sdl);
-                    if let Some(before) = passed.or(step.before) {
+                    for before in [passed, step.before].into_iter().flatten() {
                         let mut first = *decoded;
                         (first.left_trigger, first.right_trigger) = old_triggers;
                         first.buttons = with_sdl_buttons(first.buttons, combo_sdl, before);

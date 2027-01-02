@@ -60,6 +60,10 @@ final class ControllerPadShortcuts {
         reload();
     }
 
+    ControllerHandler.PadShortcutHost host() {
+        return host;
+    }
+
     /** Reads the combos again: the player may have changed them, or their shortcuts, in the stream menu. */
     void reload() {
         table = host == null ? PadShortcuts.Table.EMPTY : PadShortcuts.load(handler.activityContext);

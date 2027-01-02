@@ -11,8 +11,9 @@ pub(super) fn no_input_hint(role: AppRole, controllers_only: bool) -> Option<&'s
             "Remote Monitor is view-only. Use Desktop for mouse and keyboard.",
         ));
     }
-    controllers_only
-        .then(|| tr("Use the first controller on this device. Keyboard and mouse stay on the PC."))
+    controllers_only.then(|| {
+        tr("Use the first controller on this device. Keyboard and mouse stay on the PC.")
+    })
 }
 
 /// Whether the player is in the game, as opposed to Nightjar's own controls: where the stream has
@@ -1614,16 +1615,13 @@ impl Streaming {
                     .map_err(|e| e.to_string())
                     .and_then(|info| {
                         if !info.capabilities.has(Feature::Clipboard)
-                            || info.permission.is_some_and(|p| {
-                                p & nightjar_core::http::PERMISSION_CLIPBOARD_SET == 0
-                            })
+                            || info
+                                .permission
+                                .is_some_and(|p| p & nightjar_core::http::PERMISSION_CLIPBOARD_SET == 0)
                         {
                             return Err("The PC denied clipboard access.".into());
                         }
-                        client
-                            .send_clipboard(&text)
-                            .map(|_| None)
-                            .map_err(|e| e.to_string())
+                        client.send_clipboard(&text).map(|_| None).map_err(|e| e.to_string())
                     });
                 shared.notify(Notice::Clipboard(result));
             });
@@ -1838,10 +1836,7 @@ impl Streaming {
             .system_keys_toggled
             .unwrap_or(self.settings.capture_system_keys);
         if let Some(why) = shortcut_refusal(ready, system_keys, &shortcut.keys).or_else(|| {
-            shortcut
-                .steps
-                .iter()
-                .find_map(|step| shortcut_refusal(ready, system_keys, &step.keys))
+            shortcut.steps.iter().find_map(|step| shortcut_refusal(ready, system_keys, &step.keys))
         }) {
             self.show_toast(tr(why));
             return;
@@ -1877,31 +1872,20 @@ impl Streaming {
     }
 
     pub(super) fn release_shortcut_when_due(&mut self, now: Instant) {
-        if self
-            .shortcut_release_in(now)
-            .is_some_and(|wait| wait.is_zero())
-        {
+        if self.shortcut_release_in(now).is_some_and(|wait| wait.is_zero()) {
             self.advance_shortcut(now, !self.focused || !self.captured || self.menu_visible);
         }
     }
 
     pub(super) fn shortcut_release_in(&self, now: Instant) -> Option<Duration> {
-        self.shortcut_held
-            .as_ref()
-            .map(|playback| playback.due_in(now))
+        self.shortcut_held.as_ref().map(|playback| playback.due_in(now))
     }
 
     /// Wait for the keyboard trigger's modifiers to go up before pressing the first macro key.
     pub fn queue_macro(&mut self, shortcut: Option<&crate::shortcuts::Shortcut>) -> bool {
-        let ready = self.focused
-            && self.captured
-            && !self.menu_visible
-            && !self.curtain_down()
-            && !self.audio_only();
-        if !self
-            .pending_macro
-            .queue_macro(shortcut, ready, self.shortcut_held.is_some())
-        {
+        let ready = self.focused && self.captured && !self.menu_visible
+            && !self.curtain_down() && !self.audio_only();
+        if !self.pending_macro.queue_macro(shortcut, ready, self.shortcut_held.is_some()) {
             return false;
         }
         self.advance_shortcut(Instant::now(), true);
@@ -1922,12 +1906,8 @@ impl Streaming {
     }
 
     fn advance_shortcut(&mut self, now: Instant, cancel: bool) {
-        let Some(mut playback) = self.shortcut_held.take() else {
-            return;
-        };
-        let result = self
-            .session
-            .input(|q| playback.advance(now, cancel, &self.keys_down, q));
+        let Some(mut playback) = self.shortcut_held.take() else { return };
+        let result = self.session.input(|q| playback.advance(now, cancel, &self.keys_down, q));
         match result {
             // Only a full queue can recover. A stopped stream must never spin on a past deadline.
             Ok(()) | Err(nightjar_core::input::InputError::QueueFull) if !playback.finished() => {

@@ -31,6 +31,7 @@ impl<'a> App<'a> {
             curtain_down: self.curtain_down(),
             streaming_input: self.streaming_input(),
             mouse_tick_in: self.pads.mouse_next_tick_in(now),
+            combo_due_in: self.pads.combo_due_in(now),
             guide_check_until: self.guide_check_until,
             nav_repeat_in: self.nav_repeat.next(now),
             hold_ok_until: self.held_ok.until(),
@@ -262,6 +263,8 @@ pub(super) struct WaitSchedule {
     pub(super) streaming_input: bool,
     /// Until the next 250 Hz controller-mouse tick, or `None` when inactive.
     pub(super) mouse_tick_in: Option<Duration>,
+    /// Until a pending button-combination chord window or tap expires, or `None` when idle.
+    pub(super) combo_due_in: Option<Duration>,
     pub(super) guide_check_until: Option<Instant>,
     /// Until a held direction steps again.
     pub(super) nav_repeat_in: Option<Duration>,
@@ -320,6 +323,11 @@ impl WaitSchedule {
                 if let Some(next) = self.mouse_tick_in {
                     // SDL waits whole milliseconds. Rounding 3.99 down to 3 would wake
                     // twice per tick, first too early to send any input.
+                    cap(Duration::from_millis(
+                        next.as_nanos().div_ceil(1_000_000) as u64
+                    ));
+                }
+                if let Some(next) = self.combo_due_in {
                     cap(Duration::from_millis(
                         next.as_nanos().div_ceil(1_000_000) as u64
                     ));
@@ -410,6 +418,24 @@ pub(super) fn trim_stream_art(
 mod art_tests {
     use super::*;
     use nightjar_desktop_ui::{ambient, hosts_model::Hosts};
+
+    #[test]
+    fn wait_schedule_wakes_for_pending_button_combo_deadline() {
+        let now = Instant::now();
+        let idle = WaitSchedule {
+            has_waker: true,
+            streaming: true,
+            streaming_input: true,
+            ..Default::default()
+        };
+        assert_eq!(idle.wait_ms(now), 200);
+
+        let waiting = WaitSchedule {
+            combo_due_in: Some(Duration::from_millis(50)),
+            ..idle
+        };
+        assert_eq!(waiting.wait_ms(now), 50);
+    }
 
     #[test]
     fn stream_releases_posters_except_the_curtain_and_back_can_read_the_same_versions() {

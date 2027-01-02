@@ -72,6 +72,9 @@ enum Step {
 /// Interactive state for `Screen::ButtonCombos`.
 pub(super) struct Editor {
     step: Step,
+    /// True while testing saved combinations with a controller so tested buttons (including A/B/D-pad)
+    /// never navigate away from the page or click Remove.
+    testing: bool,
     /// Live recognition gate for the test line at the bottom of the page.
     test_gate: Gate,
     /// Last recognised combination: `(buttons_mask, target, still_held, at)`.
@@ -84,6 +87,7 @@ impl Default for Editor {
     fn default() -> Self {
         Self {
             step: Step::Idle,
+            testing: false,
             test_gate: Gate::new(),
             last_recognised: None,
             clock_start: Instant::now(),
@@ -92,20 +96,25 @@ impl Default for Editor {
 }
 
 impl Editor {
-    /// True only while actively listening for arbitrary controller buttons (or mid-chord), so
-    /// controllers can still navigate the "Or pick buttons" chips, Next and Cancel freely.
+    /// True while actively listening for arbitrary controller buttons, mid-chord, or testing saved
+    /// combinations, so tested buttons never navigate away from the page.
     pub(super) fn capturing(&self) -> bool {
-        matches!(
-            self.step,
-            Step::Capture {
-                listening: true,
-                ..
-            } | Step::Capture { saw_down: true, .. }
-        )
+        self.testing
+            || matches!(
+                self.step,
+                Step::Capture {
+                    listening: true,
+                    ..
+                } | Step::Capture { saw_down: true, .. }
+            )
     }
 
-    /// Cancels an in-progress Add flow; returns true if it was active.
+    /// Cancels an in-progress Add flow or live test capture; returns true if either was active.
     pub(super) fn cancel(&mut self) -> bool {
+        if self.testing {
+            self.testing = false;
+            return true;
+        }
         if self.step == Step::Idle {
             return false;
         }
@@ -116,6 +125,7 @@ impl Editor {
     /// Resets transient capture and test state when leaving the page.
     pub(super) fn reset(&mut self) {
         self.step = Step::Idle;
+        self.testing = false;
         self.test_gate = Gate::new();
         self.last_recognised = None;
     }
@@ -683,11 +693,40 @@ impl Launcher {
                 .inner_margin(egui::Margin::same(space::M as i8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(tr("Test combinations"))
-                            .font(semibold(text::CAPTION))
-                            .color(*ON_SURFACE_VARIANT),
-                    );
+                    if combos.entries().is_empty() {
+                        self.button_combos_editor.testing = false;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(tr("Test combinations"))
+                                .font(semibold(text::CAPTION))
+                                .color(*ON_SURFACE_VARIANT),
+                        );
+                        if !combos.entries().is_empty() {
+                            ui.add_space(space::S);
+                            let testing = self.button_combos_editor.testing;
+                            let toggle = button_with(
+                                ui,
+                                Some(egui::Id::new("combo-test-toggle")),
+                                None,
+                                tr(if testing {
+                                    "Stop testing"
+                                } else {
+                                    "Test on controller"
+                                }),
+                                None,
+                                if testing { Tone::Selected } else { Tone::Quiet },
+                                Size::CONTROL,
+                            );
+                            self.focus_item(&toggle, "combo-test-toggle", false);
+                            if toggle.clicked() {
+                                self.button_combos_editor.testing = !testing;
+                                if !testing {
+                                    self.button_combos_editor.step = Step::Idle;
+                                }
+                            }
+                        }
+                    });
                     ui.add_space(space::XS);
                     let recent =
                         self.button_combos_editor
@@ -879,6 +918,13 @@ mod tests {
         assert_eq!(recognised.0, PADDLE1 | PADDLE2);
         assert_eq!(recognised.1, Target::QuickAccess);
         assert!(recognised.2, "currently held");
+
+        // Testing mode captures controller buttons so testing face/D-pad combos never navigates.
+        assert!(!l.controllers_captured());
+        l.button_combos_editor.testing = true;
+        assert!(l.controllers_captured());
+        assert!(l.button_combos_editor.cancel());
+        assert!(!l.controllers_captured());
     }
 
     #[test]

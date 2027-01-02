@@ -406,13 +406,18 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         if (!capturing && testRules.length > 0 && isGamepadEvent(event)) {
             int flag = NightjarInputJni.padComboButtonFlag(event.getKeyCode(), event.getScanCode(), true);
             if (flag != 0) {
+                int memberMask = 0;
+                for (int i = 0; i + 1 < testRules.length; i += 2) memberMask |= testRules[i];
+                boolean inCombo = (flag & memberMask) != 0;
                 boolean recognised = false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                     recognised = stepTest(testHeld | flag);
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
                     recognised = stepTest(testHeld & ~flag);
                 }
-                if (recognised) {
+                // Consume buttons that belong to a saved combination while testing so they cannot
+                // accidentally click Remove or navigate away from the page.
+                if (recognised || (inCombo && (testHeld != 0 || testGateOut[1] != 0))) {
                     return true;
                 }
             }

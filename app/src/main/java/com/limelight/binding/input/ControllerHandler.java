@@ -1305,10 +1305,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         boolean shortcutReplaying;
         /** Set once user button combinations exist and this controller is used; see {@link ControllerPadCombos}. */
         volatile ControllerPadCombos.Gate comboGate;
-        /** Injected target wire flag(s) from an active button combination, ORed after remapping. */
-        volatile int comboInjected;
-        /** A button the combination gate held back is running through the button handling now. */
-        boolean comboReplaying;
+        /** Wire button flags produced by {@link ControllerPadCombos} (mapped physical combo members + injected targets). */
+        volatile int comboButtons;
+        /** Raw physical key flags held on this controller (Moonlight bits, including paddles and diagonals). */
+        int physicalKeys;
+        /** Raw physical hat D-pad flags held on this controller (Moonlight bits). */
+        int physicalHat;
         boolean usbStartDown;
         boolean usbStartTapping;
         boolean usbWheelSwallowB;

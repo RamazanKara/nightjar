@@ -150,6 +150,8 @@ final class ControllerGamepadRouter {
         // A quit combo held as input went away (focus lost, the menu opened) is no longer held.
         context.quitComboPending = false;
         context.quitButtons = 0;
+        context.physicalKeys = 0;
+        context.physicalHat = 0;
         // So is a Guide waiting to open the stream menu: no menu or tap follows, and like one that opened
         // the menu it stays held back until let go.
         if (context.guideHold.cancelPending()) {
@@ -384,7 +386,7 @@ final class ControllerGamepadRouter {
                     context.axisMap.apply(context.inputMap, context.leftTrigger, context.rightTrigger,
                             context.leftStickX, context.leftStickY, context.rightStickX, context.rightStickY, context.mappedReport);
                     ControllerAxisMap.Report mapped = context.mappedReport;
-                    count = packFusionContext(count, mapped.buttons | context.comboInjected, mapped.lt, mapped.rt,
+                    count = packFusionContext(count, mapped.buttons | context.comboButtons, mapped.lt, mapped.rt,
                             mapped.lx, mapped.ly, mapped.rx, mapped.ry);
                 }
             }
@@ -395,12 +397,12 @@ final class ControllerGamepadRouter {
                     context.axisMap.apply(context.inputMap, context.leftTrigger, context.rightTrigger,
                             context.leftStickX, context.leftStickY, context.rightStickX, context.rightStickY, context.mappedReport);
                     ControllerAxisMap.Report mapped = context.mappedReport;
-                    count = packFusionContext(count, mapped.buttons | context.comboInjected, mapped.lt, mapped.rt,
+                    count = packFusionContext(count, mapped.buttons | context.comboButtons, mapped.lt, mapped.rt,
                             mapped.lx, mapped.ly, mapped.rx, mapped.ry);
                 }
             }
             if (handler.defaultContext.controllerNumber == controllerNumber) {
-                count = packFusionContext(count, handler.defaultContext.inputMap | handler.defaultContext.comboInjected, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
+                count = packFusionContext(count, handler.defaultContext.inputMap | handler.defaultContext.comboButtons, handler.defaultContext.leftTrigger, handler.defaultContext.rightTrigger,
                         handler.defaultContext.leftStickX, handler.defaultContext.leftStickY, handler.defaultContext.rightStickX, handler.defaultContext.rightStickY);
                 long rear = handler.coverState;
                 if (rear != 0) count = packFusionContext(count, (int) rear, (byte) (rear >>> 32),
@@ -409,7 +411,7 @@ final class ControllerGamepadRouter {
                         handler.layoutLeftStickX, handler.layoutLeftStickY, handler.layoutRightStickX, handler.layoutRightStickY);
             }
             if (physical && handler.handheldContext != handler.defaultContext && handler.handheldContext.controllerNumber == controllerNumber) {
-                count = packFusionContext(count, handler.handheldContext.inputMap | handler.handheldContext.comboInjected, handler.handheldContext.leftTrigger, handler.handheldContext.rightTrigger,
+                count = packFusionContext(count, handler.handheldContext.inputMap | handler.handheldContext.comboButtons, handler.handheldContext.leftTrigger, handler.handheldContext.rightTrigger,
                         handler.handheldContext.leftStickX, handler.handheldContext.leftStickY, handler.handheldContext.rightStickX, handler.handheldContext.rightStickY);
             }
             NightjarInputJni.fuseControllerInputs(
@@ -751,10 +753,14 @@ final class ControllerGamepadRouter {
             return true;
         }
 
+        int newHat = (hatX < -0.5f ? ControllerPacket.LEFT_FLAG : hatX > 0.5f ? ControllerPacket.RIGHT_FLAG : 0)
+                | (hatY < -0.5f ? ControllerPacket.UP_FLAG : hatY > 0.5f ? ControllerPacket.DOWN_FLAG : 0);
+        int prevHat = context.physicalHat;
+        context.physicalHat = newHat;
         if (handler.padCombos.watches(context)) {
-            int hidden = handler.padCombos.hat(context, hatX, hatY);
-            if ((hidden & (ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG)) != 0) hatX = 0;
-            if ((hidden & (ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG)) != 0) hatY = 0;
+            int owned = handler.padCombos.hat(context, prevHat, newHat);
+            if ((owned & (ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG)) != 0) hatX = 0;
+            if ((owned & (ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG)) != 0) hatY = 0;
         }
         if (handler.padShortcuts.watches(context)) {
             int hidden = handler.padShortcuts.hat(context, hatX, hatY);
@@ -957,6 +963,13 @@ final class ControllerGamepadRouter {
         }
         handler.mainThreadHandler.removeCallbacks(context.mouseEmulationRunnable);
         boolean active = !context.mouseEmulationActive;
+        if (active) {
+            // Release any active combo target or shortcut before entering mouse mode so the target
+            // never stays stuck on the PC gamepad or fires stray mouse clicks.
+            handler.padCombos.release(context);
+            handler.padShortcuts.release(context);
+            handler.sendControllerInputPacket(context);
+        }
         context.mouseEmulationActive = active;
         context.resetMouseEmulationState();
         releaseMouseButtons(context);

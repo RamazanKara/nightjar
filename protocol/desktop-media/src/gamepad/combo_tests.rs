@@ -351,4 +351,192 @@ fn direct_sc26_paddles_trigger_quick_access_and_release_on_focus_loss() {
     report(&mut s, 0, true);
     s.tick(100);
     assert!(s.sent_buttons().iter().all(|b| *b == 0));
+
+    // Finding #10: SC26 `back_opens_menu = true` with Back in a combo never leaks `button::BACK`
+    // via a short tap, and SC26 80 ms solo hold passes R4 through on guide_tick.
+    let mut s_back = Stream::new(vec![
+        Rule {
+            buttons: button::BACK | button::A,
+            target: button::SPECIAL,
+        },
+        Rule {
+            buttons: button::PADDLE1 | button::PADDLE2,
+            target: button::MISC,
+        },
+    ]);
+    s_back.pads.pads.clear();
+    s_back.pads.back_opens_menu = true;
+    let reports2 = Reports::default();
+    s_back.pads.sc26 = Sc26Manager::with_backend(Arc::new(Backend(Arc::clone(&reports2))));
+    s_back.pads.prepare_sc26_announce();
+    s_back.pads.announce_all(&mut s_back.queue);
+    s_back.sent_buttons();
+    let mut seq2 = 0u8;
+    let mut report2 = |s: &mut Stream, buttons: u32| {
+        seq2 += 1;
+        let mut data = vec![0u8; INPUT_REPORT_SIZE];
+        data[0] = INPUT_REPORT_ID;
+        data[1] = seq2;
+        data[2..6].copy_from_slice(&buttons.to_le_bytes());
+        reports2.lock().unwrap().push_back(data);
+        s.pads
+            .poll_sc26_with_local_actions(Some(&mut s.queue), true, true)
+    };
+    // Pressing Back with `back_opens_menu` opens Menu and never leaks Back on release.
+    let act = report2(&mut s_back, sc26_btn::SELECT);
+    assert_eq!(act, Some(Action::Menu));
+    report2(&mut s_back, 0);
+    assert!(
+        s_back
+            .sent_buttons()
+            .iter()
+            .all(|b| (*b & button::BACK) == 0)
+    );
+
+    // Solo R4 hold on SC26 passes through after 80 ms tick.
+    report2(&mut s_back, sc26_btn::R4);
+    assert_eq!(s_back.sent_buttons(), [0]);
+    s_back.tick(100);
+    assert_eq!(s_back.sent_buttons().last(), Some(&button::PADDLE1));
+    report2(&mut s_back, 0);
+}
+
+/// Finding #9: Focus loss with `background_controllers` must clear an in-flight 50 ms physical tap,
+/// not only an injected target.
+#[test]
+fn focus_loss_with_background_controllers_clears_inflight_physical_tap() {
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::SPECIAL,
+    }]);
+    // Quick-tap Paddle 1 (< 80 ms) -> `tap_physical = PADDLE1` is down on the PC for 50 ms.
+    s.down(P1);
+    s.up(P1);
+    assert_eq!(s.sent_buttons().last(), Some(&button::PADDLE1));
+    // Window loses focus with `background_controllers` on before 50 ms elapses.
+    s.pads.release_active_combos(&mut s.queue);
+    assert_eq!(s.sent_buttons().last(), Some(&0));
+    assert!(!s.pads.guide_waiting());
+}
+
+/// Finding #8: Opening the PC keyboard overlay or OSC layout editor pauses combos and releases any
+/// active target or in-flight tap immediately.
+#[test]
+fn pause_shortcuts_and_release_active_combos_clears_held_target_and_tap() {
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::SPECIAL,
+    }]);
+    s.down(P1);
+    s.down(P2);
+    assert_eq!(s.sent_buttons().last(), Some(&button::SPECIAL));
+    assert!(!s.pads.shortcuts_paused());
+    s.pads.release_active_combos(&mut s.queue);
+    s.pads.pause_shortcuts(true);
+    assert!(s.pads.shortcuts_paused());
+    assert_eq!(s.sent_buttons().last(), Some(&0));
+}
+
+/// Finding #11: SDL `combo_gate` + `shortcut_gate` must return a keyboard shortcut fired on the
+/// leading `before` report, and pulling a trigger must flush BOTH gates without short-circuiting.
+#[test]
+fn sdl_combo_and_select_shortcut_interaction_fires_shortcut_and_flushes_both_on_trigger() {
+    use nightjar_policy::controller::pad_shortcut::Combo as ShortcutCombo;
+
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::X,
+        target: button::SPECIAL,
+    }]);
+    s.pads.set_shortcuts(vec![(
+        ShortcutCombo::X,
+        crate::shortcuts::Shortcut {
+            id: "s1".into(),
+            name: "Win".into(),
+            keys: vec!["WIN".into()],
+            steps: vec![],
+        },
+    )]);
+    let x_btn = SDL_GAMEPAD_BUTTON_WEST.0;
+
+    // 1. Hold Select (waiting in shortcut_gate), press X (pending in combo_gate), then A (< 80 ms):
+    // combo_gate flushes `before = {Select | X}` into shortcut_gate -> MUST return Action::Shortcut(X).
+    assert_eq!(s.down(SELECT), None);
+    assert_eq!(s.down(x_btn), None);
+    assert_eq!(s.down(A_BTN), Some(Action::Shortcut(ShortcutCombo::X)));
+    s.up(A_BTN);
+    s.up(x_btn);
+    s.up(SELECT);
+    s.sent_buttons();
+
+    // 2. Hold Select (waiting in shortcut_gate) AND Paddle 1 (waiting in combo_gate), then pull RT:
+    // BOTH gates must flush before the trigger report (no `||` short-circuit).
+    s.down(SELECT);
+    s.down(P1);
+    s.sent_buttons();
+    s.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 24_000);
+    let sent = s.sent_buttons();
+    assert!(
+        sent.iter()
+            .any(|b| (*b & (button::BACK | button::PADDLE1)) == (button::BACK | button::PADDLE1)),
+        "expected both Select and Paddle 1 flushed on trigger pull, got {sent:?}"
+    );
+}
+
+/// Finding #4: Steam Deck Game Mode hidraw extra buttons (`L4/R4/L5/R5`) merge into the controller's
+/// physical mask and trigger combinations through `combo_gate` without leaking raw paddles.
+#[test]
+fn steam_deck_hidraw_extra_buttons_trigger_combos_without_leaking() {
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::MISC,
+    }]);
+    let pad_settings = s.pads.pad_settings();
+    let forced_ctype = s.pads.forced_ctype;
+    let now = Instant::now();
+
+    // Simulate hidraw DeckImu reporting R4 (PADDLE1), then R4 | L4 (PADDLE1 | PADDLE2).
+    nightjar_policy::controller::pad_combo::SdlGate::watch(&mut s.pads.pads[0].combo_gate, true, 0);
+    s.pads.pads[0].deck_extra_sdl =
+        nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(button::PADDLE1);
+    let all = s.pads.pads[0].raw_all_buttons();
+    s.pads.pads[0].step_combos(all, &s.pads.button_combos, true, now);
+    s.pads.pads[0].update_with(pad_settings, forced_ctype);
+    assert_eq!(s.pads.pads[0].report().buttons, 0, "R4 alone waits in gate");
+
+    s.pads.pads[0].deck_extra_sdl = nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
+        button::PADDLE1 | button::PADDLE2,
+    );
+    let all = s.pads.pads[0].raw_all_buttons();
+    s.pads.pads[0].step_combos(
+        all,
+        &s.pads.button_combos,
+        true,
+        now + Duration::from_millis(20),
+    );
+    s.pads.pads[0].update_with(pad_settings, forced_ctype);
+    assert_eq!(
+        s.pads.pads[0].report().buttons,
+        button::MISC,
+        "R4+L4 from hidraw injects Quick Access without leaking R4/L4"
+    );
+}
+
+/// Two controllers in Single player mode never cross-combine.
+#[test]
+fn two_controllers_never_cross_combine() {
+    let mut s = Stream::new(vec![Rule {
+        buttons: button::PADDLE1 | button::PADDLE2,
+        target: button::SPECIAL,
+    }]);
+    s.pads.push_test_mouse_pad((0, 0), (0, 0));
+    s.pads.pads[1].id = SDL_JoystickID(2);
+    s.pads.pads[1].mouse.active = false;
+    s.pads.pads[1].sent_as = 0;
+
+    s.event(&press(1, P1, true), true);
+    s.event(&press(2, P2, true), true);
+    assert!(
+        s.sent_buttons().iter().all(|b| (*b & button::SPECIAL) == 0),
+        "Pad 1 holding P1 + Pad 2 holding P2 must never cross-combine"
+    );
 }

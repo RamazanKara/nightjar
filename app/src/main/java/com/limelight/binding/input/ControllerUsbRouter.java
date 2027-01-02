@@ -475,6 +475,37 @@ final class ControllerUsbRouter {
             int touches = buttonFlags & ~buttons;
             int ltByte = triggerByte(context, leftTrigger);
             int rtByte = triggerByte(context, rightTrigger);
+            // Nightjar's own Control Center and Quit shortcuts inspect raw physical buttons first
+            // and always win over user button combinations, releasing any held combo target.
+            if (watchCombos) {
+                boolean tapping = handler.padShortcuts.tapping(context);
+                int menuMask = handler.effectiveMenuComboMask();
+                int quitMask = handler.effectiveQuitComboMask();
+                boolean menuArmed = !tapping && buttons != 0
+                        && ControllerHandler.shouldArmMenuComboWith(buttons, menuMask);
+                boolean quitArmed = !tapping && quitMask != 0 && buttons == quitMask;
+                if (menuArmed || quitArmed) {
+                    synchronized (context) {
+                        if (menuArmed) context.menuComboPending = true;
+                        if (quitArmed) context.quitComboPending = true;
+                    }
+                    handler.padCombos.release(context);
+                    handler.padShortcuts.release(context);
+                    sendControllerState(context, controllerId, touches, leftStickX, leftStickY,
+                            rightStickX, rightStickY, leftTrigger, rightTrigger);
+                    return;
+                }
+                if (buttons == 0 && (context.menuComboPending || context.quitComboPending)) {
+                    handler.padCombos.release(context);
+                    handler.padShortcuts.release(context);
+                    if (context.quitComboPending) {
+                        handler.buttons.releaseQuitCombo(context, 0);
+                    }
+                    sendControllerState(context, controllerId, touches, leftStickX, leftStickY,
+                            rightStickX, rightStickY, leftTrigger, rightTrigger);
+                    return;
+                }
+            }
             float oldLeft, oldRight;
             synchronized (context) {
                 oldLeft = context.lastRawLeftTrigger;
@@ -491,7 +522,7 @@ final class ControllerUsbRouter {
             for (int c = 0; c < comboCount; c++) {
                 boolean lastCombo = c == comboCount - 1;
                 int comboButtons = context.comboPhysicalReports[c];
-                context.comboInjected = context.comboInjectedReports[c];
+                context.comboButtons = context.comboInjectedReports[c];
                 float sendLeft = lastCombo ? leftTrigger : oldLeft;
                 float sendRight = lastCombo ? rightTrigger : oldRight;
                 if (!watchShortcuts) {
@@ -536,7 +567,16 @@ final class ControllerUsbRouter {
                 rt = context.lastRawRightTrigger;
             }
             int phys = handler.padCombos.tickReport(context, gate);
-            sendControllerState(context, controllerId, phys, lsX, lsY, rsX, rsY, lt, rt);
+            if (!handler.padShortcuts.watches(context)) {
+                sendControllerState(context, controllerId, phys, lsX, lsY, rsX, rsY, lt, rt);
+            } else {
+                int pButtons = chordButtonMask(context, phys);
+                int count = handler.padShortcuts.report(context, pButtons, phys & ~pButtons,
+                        triggerByte(context, lt), triggerByte(context, rt), context.shortcutReports);
+                for (int i = 0; i < count; i++) {
+                    sendControllerState(context, controllerId, context.shortcutReports[i], lsX, lsY, rsX, rsY, lt, rt);
+                }
+            }
         }
     }
 

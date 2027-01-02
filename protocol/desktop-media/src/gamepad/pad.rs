@@ -6,8 +6,7 @@ use crate::gamepad_types::{
 use crate::pads_view::PadBrand;
 use nightjar_core::input::packets::button;
 use nightjar_policy::controller::pad_combo::{
-    Gate as ComboGate, Output as ComboOutput, Rule as ComboRule, moonlight_mask_to_sdl,
-    sdl_mask_to_moonlight,
+    Rule as ComboRule, SdlGate as ComboGate, gate_ms, moonlight_mask_to_sdl,
 };
 use nightjar_policy::controller::pad_shortcut::{Combo, Gate, SDL, trigger_pulled};
 use sdl3_sys::everything::*;
@@ -30,6 +29,8 @@ pub struct Pad {
     pub name: String,
     pub mapping: Mapping,
     pub(super) raw_buttons: u32,
+    /// Extra back-grip / right-pad-click buttons from Steam Deck hidraw (`DeckImu`), in SDL bits.
+    pub(super) deck_extra_sdl: u32,
     pub(super) raw_axes: [i16; 6],
     /// The left and right trigger as Steam's menu, another window or Nightjar's menu left them.
     pub(super) triggers_elsewhere: [TriggerElsewhere; 2],
@@ -108,32 +109,10 @@ pub(crate) enum Guide {
     Opened,
 }
 
-/// `at` as the gate's clock: milliseconds since this first ran.
-pub(super) fn gate_ms(at: std::time::Instant) -> u64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    let start = *START.get_or_init(std::time::Instant::now);
-    at.saturating_duration_since(start).as_millis() as u64
-}
-
-/// The combos a stream listens for, and whether a controller's buttons are the game's now.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ShortcutRules {
-    /// [`Combo::bit`]s.
-    pub assigned: u8,
-    pub here: bool,
-}
-
 /// Makes the gate when a combo is in use and there is none yet: `held` is what the PC has.
 pub(super) fn watch(gate: &mut Option<Gate>, rules: ShortcutRules, held: u32) {
     if rules.assigned != 0 && gate.is_none() {
         *gate = Some(Gate::holding(&SDL, held));
-    }
-}
-
-/// Makes the button-combination gate when combinations exist and there is none yet.
-pub(super) fn watch_combos(gate: &mut Option<ComboGate>, active: bool, held_sdl: u32) {
-    if active && gate.is_none() {
-        *gate = Some(ComboGate::holding(sdl_mask_to_moonlight(held_sdl)));
     }
 }
 
@@ -275,13 +254,23 @@ impl Pad {
         }
     }
 
-    /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread).
+    /// Combined raw physical SDL button mask including Steam Deck hidraw extra grips.
+    pub(super) fn raw_all_buttons(&self) -> u32 {
+        self.raw_buttons | self.deck_extra_sdl
+    }
+
+    /// Physical `(buttons, axes)` as SDL reports them right now (must run on the UI thread),
+    /// including Steam Deck hidraw back grips when attached.
     pub fn raw_physical(&self) -> (u32, [i16; 6]) {
         // Read physical state so the test view works without sending input to a PC.
+        let extra = self
+            .deck_imu
+            .as_ref()
+            .map_or(0, |imu| moonlight_mask_to_sdl(imu.extra_buttons()));
         unsafe {
             let buttons = (0..21)
                 .filter(|i| SDL_GetGamepadButton(self.handle, SDL_GamepadButton(*i)))
-                .fold(0, |bits, i| bits | (1 << i));
+                .fold(extra, |bits, i| bits | (1 << i));
             let axes =
                 std::array::from_fn(|i| SDL_GetGamepadAxis(self.handle, SDL_GamepadAxis(i as i32)));
             (buttons, axes)
@@ -329,7 +318,7 @@ impl Pad {
     }
 
     pub(super) fn update_with(&mut self, settings: PadSettings, forced_ctype: u8) {
-        let (mut visible, injected) = self.combo_visible_sdl(self.raw_buttons);
+        let (mut visible, injected) = self.combo_visible_sdl(self.raw_all_buttons());
         if let Some(gate) = &self.shortcut_gate {
             visible = gate.visible(visible);
         }
@@ -339,30 +328,24 @@ impl Pad {
     /// Physical SDL buttons that pass through the button-combination gate, plus injected wire flags.
     pub(super) fn combo_visible_sdl(&self, held_sdl: u32) -> (u32, u32) {
         match &self.combo_gate {
-            Some(gate) => {
-                let out = gate.output(sdl_mask_to_moonlight(held_sdl));
-                (moonlight_mask_to_sdl(out.physical), out.injected)
-            }
+            Some(gate) => gate.visible_sdl(held_sdl),
             None => (held_sdl, 0),
         }
     }
 
-    /// Advances the button-combination gate; returns any leading output to send before the current one.
+    /// Advances the button-combination gate; returns any leading `(physical_sdl, injected_ml)`
+    /// report to send before the current one.
     pub(super) fn step_combos(
         &mut self,
         held_sdl: u32,
         combos: &[ComboRule],
         here: bool,
         now: std::time::Instant,
-    ) -> Option<ComboOutput> {
+    ) -> Option<(u32, u32)> {
         let here = here && !self.mouse.active && !self.refused;
-        let gate = self.combo_gate.as_mut()?;
-        let held_ml = sdl_mask_to_moonlight(held_sdl);
-        if !here {
-            gate.off(held_ml);
-            return None;
-        }
-        gate.step(held_ml, combos, gate_ms(now)).before
+        self.combo_gate
+            .as_mut()?
+            .step_sdl(held_sdl, combos, here, now)
     }
 
     /// Settles a pending button combination before a trigger pull or extra button.
@@ -374,9 +357,9 @@ impl Pad {
     ) -> bool {
         let here = here && !self.mouse.active && !self.refused;
         match &mut self.combo_gate {
-            Some(gate) if here => gate.pass_on(combos, gate_ms(now)),
+            Some(gate) if here => gate.pass_on(combos, true, now),
             Some(gate) => {
-                gate.off(sdl_mask_to_moonlight(self.raw_buttons));
+                gate.off_sdl(self.raw_all_buttons());
                 false
             }
             None => false,
@@ -474,7 +457,13 @@ impl Pad {
     }
 
     pub(super) fn report(&self) -> Report {
-        let deck_extra = self.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons());
+        // When combo_gate is active, Steam Deck hidraw grips are already merged into `self.buttons`
+        // through `self.deck_extra_sdl` -> `combo_gate` -> `mapping`, so never OR them raw again.
+        let deck_extra = if self.combo_gate.is_some() {
+            0
+        } else {
+            self.deck_imu.as_ref().map_or(0, |imu| imu.extra_buttons())
+        };
         self.report_with_extra(deck_extra)
     }
 
