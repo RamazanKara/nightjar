@@ -3,6 +3,7 @@ use super::placing::first_game;
 use super::walking::{at, focus, go, keys, rest, shown};
 use super::*;
 use crate::input_source::InputSource;
+use crate::ui::tests::coast_tests::finger;
 
 const KEYS: [(&str, [f32; 2]); 3] = [
     ("tv", [960., 540.]),
@@ -29,7 +30,17 @@ fn middle(f: &Frames, key: &str) -> Pos2 {
 
 /// Home with a pointer over nothing, and the middle of a card of the row and of one in all games, in view with the row or not.
 fn pointed(form: &str, size: [f32; 2], touch: bool, all: bool) -> (Frames, Pos2, Id) {
-    let mut f = keys(form, size, "showcase", "en", false);
+    pointed_in("showcase", form, size, touch, all)
+}
+
+fn pointed_in(
+    look: &str,
+    form: &str,
+    size: [f32; 2],
+    touch: bool,
+    all: bool,
+) -> (Frames, Pos2, Id) {
+    let mut f = keys(form, size, look, "en", false);
     crate::ui::safe_area::set_mobile_context(
         &f.ctx,
         crate::ui::safe_area::MobileContext {
@@ -179,6 +190,68 @@ fn plugin_a_finger_puts_a_game_on_the_stage_and_plays_on_covers() {
     assert!(f.l.pressed.cover.is_some());
     let commands = f.click_at(card, egui::PointerButton::Primary);
     assert!(starts(&f, &commands), "the second tap starts it");
+}
+
+/// A finger moves the row at `y` by most of a phone's width and lifts. The game on the stage after each step.
+fn swipe_row(f: &mut Frames, y: f32) -> Vec<String> {
+    // egui scrolls under a finger once it has seen one.
+    let touch = |phase| egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase,
+        pos: Pos2::ZERO,
+        force: None,
+    };
+    f.frame(vec![
+        touch(egui::TouchPhase::Start),
+        touch(egui::TouchPhase::End),
+    ]);
+    let (from, to) = (pos2(350., y), pos2(60., y));
+    f.frame(finger(from, true));
+    let mut stage = Vec::new();
+    for step in 1..=8 {
+        let at = from.lerp(to, step as f32 / 8.);
+        f.time -= 0.034;
+        f.frame(vec![egui::Event::PointerMoved(at)]);
+        stage.push(shown(f));
+    }
+    f.frame(finger(to, false));
+    // A tap on a row that still glides only stops it.
+    for _ in 0..200 {
+        f.time -= 0.034;
+        f.frame(Vec::new());
+    }
+    rest(f);
+    stage.push(shown(f));
+    stage
+}
+
+#[test]
+fn plugin_a_swiped_row_leaves_the_stage_alone() {
+    let size = [412., 915.];
+    let (mut f, card, id) = pointed("phone", size, true, false);
+    f.click_at(card, egui::PointerButton::Primary);
+    rest(&mut f);
+    let tapped = shown(&f);
+    let was = f.ctx.read_response(id).expect("it is drawn").rect;
+    let stage = swipe_row(&mut f, card.y);
+    let moved = f
+        .ctx
+        .read_response(id)
+        .is_none_or(|r| (r.rect.left() - was.left()).abs() > 50.);
+    assert!(moved, "the row moved");
+    assert!(stage.iter().all(|game| *game == tapped), "{stage:?}");
+    f.click_at(pos2(size[0] / 2., card.y), egui::PointerButton::Primary);
+    assert_ne!(shown(&f), tapped, "a tap turns it");
+}
+
+/// Panorama's row has its choice at the start: a swipe there still turns the stage.
+#[test]
+fn plugin_a_swiped_row_turns_panoramas_stage() {
+    let (mut f, card, _) = pointed_in("panorama", "phone", [412., 915.], true, false);
+    let before = shown(&f);
+    let stage = swipe_row(&mut f, card.y);
+    assert_ne!(stage.last(), Some(&before));
 }
 
 #[test]

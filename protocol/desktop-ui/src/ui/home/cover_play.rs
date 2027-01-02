@@ -22,8 +22,6 @@ pub(in crate::ui) struct Pressed {
     pub(super) from: Option<String>,
     /// The stage's Play was whole in the window.
     pub(super) stage_seen: bool,
-    /// A tap moved the row last, not a swipe: the stage keeps the game that was tapped.
-    pub(super) tapped: bool,
 }
 
 #[derive(Debug)]
@@ -70,8 +68,6 @@ impl Launcher {
             // The game comes to the middle of the row, as far as the row goes.
             let by = ctx.content_rect().center().x - image.center().x;
             ui.scroll_with_delta(vec2(by, 0.0));
-            self.follow.swiped = Some(item.key.clone());
-            self.pressed.tapped = true;
         }
         if in_row && self.pressed.stage_seen {
             if self.uses_keys() {
