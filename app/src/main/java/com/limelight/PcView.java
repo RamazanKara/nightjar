@@ -208,6 +208,15 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
         findViewById(R.id.discovery_scan).setOnClickListener(v -> viewActions.scanCode());
         findViewById(R.id.discovery_help).setOnClickListener(v -> viewActions.showPairingGuide());
         findViewById(R.id.first_run_transfer_action).setOnClickListener(v -> com.limelight.backup.BackupSyncActivity.open(this));
+        View headsetAlpha = findViewById(R.id.first_run_headset_alpha);
+        if (headsetAlpha != null) {
+            boolean showAlpha = com.limelight.update.UpdateFlow.isHeadsetAlphaBuild();
+            headsetAlpha.setVisibility(showAlpha ? View.VISIBLE : View.GONE);
+            if (showAlpha) {
+                findViewById(R.id.first_run_headset_alpha_report).setOnClickListener(
+                        v -> com.limelight.utils.ProblemReport.show(this));
+            }
+        }
         findViewById(R.id.pc_list_help).setOnClickListener(v -> viewActions.showPairingGuide());
         viewChrome.updateEmptyState();
         pcGridAdapter.notifyDataSetChanged();

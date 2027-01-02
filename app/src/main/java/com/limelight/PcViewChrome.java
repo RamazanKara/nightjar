@@ -215,7 +215,7 @@ final class PcViewChrome {
                 view.refreshVisibility();
             });
         }
-        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn, R.id.first_run_transfer_action}) {
+        for (int id : new int[] {R.id.discovery_settings, R.id.discovery_scan, R.id.discovery_add, R.id.discovery_help, R.id.discovery_vpn, R.id.first_run_transfer_action, R.id.first_run_headset_alpha_report}) {
             view.findViewById(id).setOnFocusChangeListener(back);
         }
         setUpTip();

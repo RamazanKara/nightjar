@@ -921,4 +921,37 @@ public class PcViewFirstRunTest {
     public void pcsTv() throws Exception {
         picture("pcs-tv", 1920, 1080, ready("r", "Desk"), unpaired("p", "Living room PC"), away("o", "Attic"));
     }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-night-mdpi")
+    public void headsetAlphaFirstRunCardShowsOnlyInHeadsetAlphaBuild() {
+        com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(Boolean.FALSE);
+        try {
+            ActivityController<Library> ordinary = support.emptyScreen(new CountDownLatch(0));
+            try {
+                assertEquals(View.GONE, ordinary.get().findViewById(R.id.first_run_headset_alpha).getVisibility());
+            } finally {
+                ordinary.pause().stop().destroy();
+            }
+
+            com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(Boolean.TRUE);
+            ActivityController<Library> headset = support.emptyScreen(new CountDownLatch(0));
+            try {
+                Library screen = headset.get();
+                ScreenShots.fit(screen, 1280, 800);
+                View card = screen.findViewById(R.id.first_run_headset_alpha);
+                assertEquals(View.VISIBLE, card.getVisibility());
+                TextView title = screen.findViewById(R.id.first_run_headset_alpha_title);
+                TextView summary = screen.findViewById(R.id.first_run_headset_alpha_summary);
+                TextView report = screen.findViewById(R.id.first_run_headset_alpha_report);
+                assertEquals(screen.getString(R.string.headset_alpha_title), title.getText().toString());
+                assertEquals(screen.getString(R.string.headset_alpha_summary), summary.getText().toString());
+                assertEquals(screen.getString(R.string.headset_alpha_report), report.getText().toString());
+                assertFalse(summary.getText().toString().toLowerCase(java.util.Locale.ROOT).contains("experimental"));
+            } finally {
+                headset.pause().stop().destroy();
+            }
+        } finally {
+            com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(null);
+        }
+    }
 }

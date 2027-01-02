@@ -362,8 +362,13 @@ final class StreamSettingsRowBindings {
     private static final String SUPPORT_URL = "https://buymeacoffee.com/RamazanKara";
 
     private static void showAbout(Activity activity) {
+        String header = activity.getString(R.string.summary_about, BuildConfig.VERSION_NAME);
+        if (UpdateFlow.isHeadsetAlphaBuild()) {
+            header = activity.getString(R.string.headset_alpha_title) + " · " + header
+                    + "\n\n" + activity.getString(R.string.headset_alpha_summary);
+        }
         AlertDialog about = new NavigationDialogBuilder(activity).setTitle(R.string.title_about)
-                .setMessage(activity.getString(R.string.summary_about, BuildConfig.VERSION_NAME) + "\n\n"
+                .setMessage(header + "\n\n"
                         + activity.getString(R.string.game_info_credits))
                 .setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(R.string.settings_support_development, (dialog, which) ->
@@ -601,7 +606,11 @@ final class StreamSettingsRowBindings {
                 return true;
             });
         }
-        fragment.findPreference("about_app").setSummary(fragment.getString(R.string.settings_version, BuildConfig.VERSION_NAME));
+        String aboutSummary = fragment.getString(R.string.settings_version, BuildConfig.VERSION_NAME);
+        if (UpdateFlow.isHeadsetAlphaBuild()) {
+            aboutSummary = aboutSummary + " · " + fragment.getString(R.string.headset_alpha_title);
+        }
+        fragment.findPreference("about_app").setSummary(aboutSummary);
         fragment.findPreference("about_app").setOnPreferenceClickListener(preference -> {
             showAbout(fragment.getActivity());
             return true;

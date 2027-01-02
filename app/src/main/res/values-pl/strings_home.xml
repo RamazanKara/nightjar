@@ -27,4 +27,7 @@
     <string name="home_setup_line">Wybierz grę, aby w nią zagrać. Nightjar dobrał już ustawienia dla tego urządzenia i %1$s, więc nie musisz niczego zmieniać.</string>
     <string name="first_run_transfer_action">Przenieś moje PC i ustawienia</string>
     <string name="first_run_transfer_title">Używasz już Nightjar na innym urządzeniu?</string>
+    <string name="headset_alpha_title">Alfa dla gogli</string>
+    <string name="headset_alpha_summary">Działają duży ekran z transmisją oraz kontrolery gogli jako gamepad. Gry VR i śledzenie dłoni nie są jeszcze dostępne.</string>
+    <string name="headset_alpha_report">Wyślij raport o problemie</string>
 </resources>

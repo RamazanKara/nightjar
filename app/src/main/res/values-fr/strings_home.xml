@@ -27,4 +27,7 @@
     <string name="home_setup_line">Choisissez un jeu pour y jouer. Nightjar a déjà choisi les réglages pour cet appareil et %1$s : vous n’avez rien à changer.</string>
     <string name="first_run_transfer_action">Importer mes PC et réglages</string>
     <string name="first_run_transfer_title">Vous utilisez déjà Nightjar sur un autre appareil ?</string>
+    <string name="headset_alpha_title">Alpha casque</string>
+    <string name="headset_alpha_summary">Le grand écran avec votre flux et les manettes du casque comme manette fonctionnent. Les jeux VR et le suivi des mains ne sont pas encore là.</string>
+    <string name="headset_alpha_report">Envoyer un rapport de problème</string>
 </resources>

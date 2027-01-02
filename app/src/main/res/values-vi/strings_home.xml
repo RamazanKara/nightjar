@@ -27,4 +27,7 @@
     <string name="home_setup_line">Chọn một trò chơi để chơi. Nightjar đã chọn sẵn cài đặt cho thiết bị này và %1$s, bạn không cần thay đổi gì.</string>
     <string name="first_run_transfer_action">Chuyển PC và cài đặt của tôi</string>
     <string name="first_run_transfer_title">Bạn đã dùng Nightjar trên thiết bị khác?</string>
+    <string name="headset_alpha_title">Bản alpha cho kính thực tế ảo</string>
+    <string name="headset_alpha_summary">Màn hình lớn với luồng phát và tay cầm kính hoạt động như tay cầm chơi game đã dùng được. Trò chơi VR và theo dõi bàn tay chưa có.</string>
+    <string name="headset_alpha_report">Gửi báo cáo sự cố</string>
 </resources>

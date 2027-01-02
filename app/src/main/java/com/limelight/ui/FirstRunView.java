@@ -179,6 +179,20 @@ public final class FirstRunView extends ScrollView {
             }
             transfer.forceLayout();
         }
+        View headsetAlpha = column.findViewById(R.id.first_run_headset_alpha);
+        if (headsetAlpha != null && headsetAlpha.getVisibility() == VISIBLE) {
+            MarginLayoutParams hlp = (MarginLayoutParams) headsetAlpha.getLayoutParams();
+            int alphaTop = getResources().getDimensionPixelSize(
+                    low ? R.dimen.space_xs : tight ? R.dimen.space_s : R.dimen.space_m);
+            if (hlp.width != targetWidth || hlp.topMargin != alphaTop
+                    || headsetAlpha.getPaddingTop() != padV || headsetAlpha.getPaddingBottom() != padV) {
+                hlp.width = targetWidth;
+                hlp.topMargin = alphaTop;
+                headsetAlpha.setPadding(padH, padV, padH, padV);
+                headsetAlpha.forceLayout();
+                changed = true;
+            }
+        }
         View found = column.findViewById(R.id.first_run_found);
         if (found != null) {
             int foundTop = getResources().getDimensionPixelSize(tight ? R.dimen.space_m : R.dimen.first_run_found_top);

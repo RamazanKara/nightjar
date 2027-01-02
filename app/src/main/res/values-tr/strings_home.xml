@@ -27,4 +27,7 @@
     <string name="home_setup_line">Oynamak için bir oyun seçin. Nightjar bu cihaz ve %1$s için ayarları zaten seçti, hiçbir şeyi değiştirmeniz gerekmez.</string>
     <string name="first_run_transfer_action">PC’lerimi ve ayarlarımı getir</string>
     <string name="first_run_transfer_title">Nightjar’ı başka bir cihazda zaten kullanıyor musunuz?</string>
+    <string name="headset_alpha_title">Başlık alfa</string>
+    <string name="headset_alpha_summary">Yayınınız için büyük ekran ve gamepad olarak başlık kumandaları çalışıyor. VR oyunları ve el takibi henüz yok.</string>
+    <string name="headset_alpha_report">Sorun raporu gönder</string>
 </resources>

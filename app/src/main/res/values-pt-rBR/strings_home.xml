@@ -27,4 +27,7 @@
     <string name="home_setup_line">Escolha um jogo para jogar. O Nightjar já escolheu as configurações para este dispositivo e %1$s, então você não precisa mudar nada.</string>
     <string name="first_run_transfer_action">Trazer meus PCs e configurações</string>
     <string name="first_run_transfer_title">Já usa o Nightjar em outro dispositivo?</string>
+    <string name="headset_alpha_title">Alfa para headsets</string>
+    <string name="headset_alpha_summary">A tela grande com sua transmissão e os controles do headset como gamepad funcionam. Jogos de RV e rastreamento de mãos ainda não estão incluídos.</string>
+    <string name="headset_alpha_report">Enviar relatório de problema</string>
 </resources>
