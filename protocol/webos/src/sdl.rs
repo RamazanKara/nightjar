@@ -207,7 +207,9 @@ impl Event {
     }
 
     pub fn of_taken_wheel(id: u16, x: i32, y: i32) -> Self {
-        Self::of_taken(MOUSEWHEEL, id).with_i32(16, x).with_i32(20, y)
+        Self::of_taken(MOUSEWHEEL, id)
+            .with_i32(16, x)
+            .with_i32(20, y)
     }
 
     /// Which [`crate::usb_mouse::UsbMouse`] sent this mouse event, if one did.
@@ -369,6 +371,7 @@ sdl_api! {
         game_controller_get_player_index = b"SDL_GameControllerGetPlayerIndex\0": fn(*mut GameController) -> c_int;
         game_controller_set_player_index = b"SDL_GameControllerSetPlayerIndex\0": fn(*mut GameController, c_int) -> ();
         game_controller_get_serial = b"SDL_GameControllerGetSerial\0": fn(*mut GameController) -> *const c_char;
+        game_controller_path = b"SDL_GameControllerPath\0": fn(*mut GameController) -> *const c_char;
         webos_cursor_visibility = b"SDL_webOSCursorVisibility\0": fn(c_int) -> c_int;
         get_relative_mouse_mode = b"SDL_GetRelativeMouseMode\0": fn() -> c_int;
         set_relative_mouse_mode = b"SDL_SetRelativeMouseMode\0": fn(c_int) -> c_int;
@@ -520,7 +523,8 @@ impl Sdl {
 
     pub fn relative_mouse_active(&self) -> Option<bool> {
         // SAFETY: SDL_GetRelativeMouseMode() on the main thread after SDL_Init.
-        self.get_relative_mouse_mode.map(|get| unsafe { get() != 0 })
+        self.get_relative_mouse_mode
+            .map(|get| unsafe { get() != 0 })
     }
 
     /// Switches SDL relative mouse mode (locks/warps pointer and reports `xrel`/`yrel` deltas).
@@ -667,6 +671,8 @@ pub struct Controller {
     pub name: String,
     /// Tells two of one model apart; empty when it doesn't say. Never logged.
     pub serial: String,
+    /// OS device path SDL opened (`/dev/hidrawN` or `/dev/input/eventN`), when SDL exposes it.
+    pub path: Option<String>,
     pub vendor: u16,
     pub product: u16,
     pub kind: i32,
@@ -744,12 +750,20 @@ impl Controller {
                 }
                 _ => String::new(),
             };
+            let path = match sdl.game_controller_path.map(|f| f(gc)) {
+                Some(path) if !path.is_null() => {
+                    let s = CStr::from_ptr(path).to_string_lossy().into_owned();
+                    (!s.is_empty()).then_some(s)
+                }
+                _ => None,
+            };
             let touchpads = sdl.game_controller_get_num_touchpads.map_or(0, |f| f(gc));
             Some(Self {
                 handle,
                 instance_id,
                 name,
                 serial,
+                path,
                 vendor,
                 product,
                 kind,

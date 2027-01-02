@@ -16,8 +16,8 @@ use nightjar_desktop_config::config::{AnalogScrolling, GamepadMenuCombo, Setting
 use nightjar_desktop_config::controller_layers::MappingLayers;
 use nightjar_desktop_config::gamepad_types::{
     CTYPE_NINTENDO, CTYPE_PS, CTYPE_UNKNOWN, CTYPE_XBOX, MAX_PADS, Mapping, PadSettings, Report,
-    arrival_capabilities_for, clickpad, drops_motion_and_touchpad_for, host_buttons, menu_also_mask,
-    menu_combo_mask, quit_mask,
+    arrival_capabilities_for, clickpad, drops_motion_and_touchpad_for, host_buttons,
+    menu_also_mask, menu_combo_mask, quit_mask,
 };
 use nightjar_desktop_config::pads_view::{PadBrand, PadEntry, PadsView};
 use nightjar_desktop_config::strings::{tr, trf};
@@ -26,8 +26,7 @@ use nightjar_policy::controller::gyro_button::GyroButton;
 use nightjar_policy::controller::player_order::{PlayerOrder, Who};
 use nightjar_policy::controller::resolve_emulated_controller;
 use nightjar_policy::controller::state_machine::{
-    MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent,
-    mouse_tick_step,
+    MOUSE_EMULATION_REPORT_PERIOD_MS, ScrollStick, clamp_mouse_sensitivity_percent, mouse_tick_step,
 };
 use nightjar_policy::controllers::Controllers;
 use nightjar_policy::rumble::{self, RumbleFeel};
@@ -53,7 +52,8 @@ const GUIDE_TAP: Duration = Duration::from_millis(50);
 /// How long Start is held to switch the controller mouse.
 const MOUSE_HOLD: Duration = Duration::from_millis(750);
 /// Nominal period of [`mouse_tick_step`] deltas in `nightjar-policy` (10 ms).
-const MOUSE_POLICY_PERIOD: Duration = Duration::from_millis(MOUSE_EMULATION_REPORT_PERIOD_MS as u64);
+const MOUSE_POLICY_PERIOD: Duration =
+    Duration::from_millis(MOUSE_EMULATION_REPORT_PERIOD_MS as u64);
 /// Target period between controller mouse-emulation ticks (4 ms / 250 Hz), matching desktop so
 /// 120 Hz TV streams receive fresh cursor motion on every refresh without beat-frequency judder.
 const MOUSE_TICK_PERIOD: Duration = Duration::from_millis(4);
@@ -84,8 +84,7 @@ impl DeltaAccumulator {
 /// time since the previous tick, clamped to `[0.1, 5.0]` so travel speed stays constant across
 /// 250 Hz ticks and occasional wake jitter.
 fn dt_compensation(last_tick: Option<Instant>, now: Instant) -> f32 {
-    let nominal_ratio =
-        MOUSE_TICK_PERIOD.as_nanos() as f32 / MOUSE_POLICY_PERIOD.as_nanos() as f32;
+    let nominal_ratio = MOUSE_TICK_PERIOD.as_nanos() as f32 / MOUSE_POLICY_PERIOD.as_nanos() as f32;
     let Some(last) = last_tick else {
         return nominal_ratio;
     };
@@ -142,12 +141,23 @@ impl Mouse {
         self.from_menu = on;
     }
 
-    fn update(&mut self, report: Report, enabled: bool, precision: bool, now: Instant, queue: &mut InputQueue) -> Option<bool> {
+    fn update(
+        &mut self,
+        report: Report,
+        enabled: bool,
+        precision: bool,
+        now: Instant,
+        queue: &mut InputQueue,
+    ) -> Option<bool> {
         let mut changed = None;
         if enabled {
             if report.buttons & button::PLAY != 0 {
                 self.start.get_or_insert(now);
-            } else if self.start.take().is_some_and(|at| now.saturating_duration_since(at) >= MOUSE_HOLD) {
+            } else if self
+                .start
+                .take()
+                .is_some_and(|at| now.saturating_duration_since(at) >= MOUSE_HOLD)
+            {
                 self.release();
                 self.active = !self.active;
                 self.from_menu = false;
@@ -163,7 +173,11 @@ impl Mouse {
         }
         let pressed = report.buttons & !self.buttons;
         if precision && pressed & button::Y != 0 {
-            self.step = if self.step >= 128 { 1 } else { self.step.max(1) * 2 };
+            self.step = if self.step >= 128 {
+                1
+            } else {
+                self.step.max(1) * 2
+            };
         }
         if pressed & button::UP != 0 {
             let _ = queue.send_scroll(1);
@@ -274,7 +288,11 @@ impl Touchpad {
 
     fn button(&mut self, down: bool) {
         if down && self.button.is_none() {
-            self.button = Some(if self.contacts.len() > 1 { mouse_button::RIGHT } else { mouse_button::LEFT });
+            self.button = Some(if self.contacts.len() > 1 {
+                mouse_button::RIGHT
+            } else {
+                mouse_button::LEFT
+            });
         } else if !down {
             self.button = None;
         }
@@ -290,7 +308,11 @@ impl Touchpad {
         } else if let Some(previous) = self.contacts.get_mut(&key) {
             let delta = (x - previous.0, y - previous.1);
             *previous = (x, y);
-            if self.contacts.first_key_value().is_some_and(|(first, _)| *first == key) {
+            if self
+                .contacts
+                .first_key_value()
+                .is_some_and(|(first, _)| *first == key)
+            {
                 let scrolling = self.contacts.len() > 1;
                 let (dx, dy) = if scrolling {
                     (delta.0 * 720.0, -delta.1 * 720.0)
@@ -346,6 +368,8 @@ struct Pad {
     trigger_motors: Motors,
     /// A game chose the light's colour ([`Pads::set_led`]).
     game_light: bool,
+    /// Direct DualSense HID/Luna output worker (triggers, lightbar; `None` for other controllers).
+    dualsense: Option<crate::dualsense::DualSensePad>,
 }
 
 /// What the PC wants of a controller's motors, and what they were last told. The PC says once that
@@ -367,7 +391,10 @@ impl Motors {
         let (low, high) = if still {
             (0, 0)
         } else {
-            (rumble::shape(self.wanted.0, feel), rumble::shape(self.wanted.1, feel))
+            (
+                rumble::shape(self.wanted.0, feel),
+                rumble::shape(self.wanted.1, feel),
+            )
         };
         match self.running {
             None if (low, high) == (0, 0) => return None,
@@ -413,15 +440,19 @@ impl Pad {
     }
 
     fn has_touchpad_click(&self) -> bool {
-        matches!(self.controller.kind, pad::TYPE_PS3 | pad::TYPE_PS4 | pad::TYPE_PS5)
-            || self.controller.buttons & (1 << pad::TOUCHPAD) != 0
+        matches!(
+            self.controller.kind,
+            pad::TYPE_PS3 | pad::TYPE_PS4 | pad::TYPE_PS5
+        ) || self.controller.buttons & (1 << pad::TOUCHPAD) != 0
     }
 
     fn update(&mut self, settings: PadSettings) {
         if let Ok(mut raw) = self.raw.lock() {
             *raw = (self.raw_buttons, self.raw_axes);
         }
-        let state = self.mapping.apply(self.raw_buttons, self.raw_axes, settings);
+        let state = self
+            .mapping
+            .apply(self.raw_buttons, self.raw_axes, settings);
         let buttons = if self
             .mapping
             .emulates_clickpad_for(self.has_touchpad_click(), self.connect_as)
@@ -521,6 +552,8 @@ pub struct Pads {
     order: PlayerOrder,
     /// What the game asked of each controller number.
     asked: [players::Asked; MAX_PADS],
+    /// Direct control-thread audio/haptics router for connected DualSense pads.
+    dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 impl Default for Pads {
@@ -550,6 +583,7 @@ impl Default for Pads {
             forced_ctype: CTYPE_UNKNOWN,
             order: PlayerOrder::new(),
             asked: Default::default(),
+            dualsense_hub: Arc::new(crate::dualsense::audio::DualSenseHub::new()),
         }
     }
 }
@@ -564,7 +598,8 @@ impl Pads {
         self.menu = menu_combo_mask(settings.gamepad_menu_combo, settings.gamepad_quit_combo);
         self.menu_combo = settings.gamepad_menu_combo;
         self.back_opens_menu = settings.back_opens_menu;
-        self.guide_hold = (settings.guide_hold_ms > 0).then(|| Duration::from_millis(u64::from(settings.guide_hold_ms)));
+        self.guide_hold = (settings.guide_hold_ms > 0)
+            .then(|| Duration::from_millis(u64::from(settings.guide_hold_ms)));
         self.mouse_emulation = settings.controller_mouse;
         self.analog_scrolling = settings.analog_scrolling;
         self.precision = settings.mouse_fixed_step;
@@ -586,6 +621,61 @@ impl Pads {
                 pad.guide = Guide::Up;
             }
         }
+        self.sync_dualsense_hub();
+    }
+
+    /// Returns the shared DualSense audio/haptics hub so the stream control thread can deliver
+    /// `0x5601` waveform haptics without touching the UI thread.
+    pub fn dualsense_hub(&self) -> Arc<crate::dualsense::audio::DualSenseHub> {
+        Arc::clone(&self.dualsense_hub)
+    }
+
+    pub(super) fn sync_dualsense_hub(&self) {
+        let allowed = self.sends() && !self.rumble_feel.is_off() && !self.still;
+        self.dualsense_hub.set_haptics_allowed(allowed);
+        self.dualsense_hub
+            .set_speaker_allowed(self.sends() && !self.still);
+        let assignments: Vec<(u8, Arc<crate::dualsense::audio::AudioLane>)> = self
+            .pads
+            .values()
+            .filter_map(|pad| {
+                let ds = pad.dualsense.as_ref()?;
+                Some((pad.sent_as, ds.audio_lane()))
+            })
+            .collect();
+        self.dualsense_hub.sync_slots(&assignments);
+    }
+
+    /// Rubylight `ControllerAudioStatus` flags per controller slot: `1` (`PLAYBACK` only — never
+    /// headphones `4` or microphone `2`, so the TV's own sound output is never silenced or moved).
+    /// Only advertised when the controller arrives as PlayStation (`CTYPE_PS`), matching
+    /// [`Self::capabilities`].
+    pub fn controller_audio_status(&self) -> [u8; MAX_PADS] {
+        let mut status = [0u8; MAX_PADS];
+        if !self.sends() {
+            return status;
+        }
+        for pad in self.pads.values() {
+            if pad.arrival_kind() == CTYPE_PS
+                && pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
+                && let Some(slot) = status.get_mut(usize::from(pad.sent_as))
+            {
+                *slot = 1;
+            }
+        }
+        status
+    }
+
+    fn known_dualsense_count(&self) -> usize {
+        self.pads
+            .values()
+            .filter(|pad| {
+                pad.controller.vendor == nightjar_desktop_config::dualsense_reports::SONY_VENDOR_ID
+                    && nightjar_desktop_config::dualsense_reports::is_dualsense_pid(
+                        pad.controller.product,
+                    )
+            })
+            .count()
     }
 
     /// Takes the saved mappings; each controller streams with its model's.
@@ -610,6 +700,17 @@ impl Pads {
 
     /// The controllers for the launcher's Controller pages.
     pub fn view(&self) -> PadsView {
+        let feedback_routes = self
+            .pads
+            .values()
+            .filter_map(|pad| {
+                let route = pad
+                    .dualsense
+                    .as_ref()
+                    .and_then(|ds| ds.route().controller_test_label())?;
+                Some((pad.controller.instance_id as u32, route))
+            })
+            .collect();
         PadsView {
             stream_players: None,
             pads: self
@@ -623,12 +724,15 @@ impl Pads {
                         key: pad.key.clone(),
                         name: pad.controller.name.clone(),
                         brand: pad.brand(),
-                        read_raw: Some(Arc::new(move || raw.lock().map(|r| *r).unwrap_or_default())),
+                        read_raw: Some(Arc::new(move || {
+                            raw.lock().map(|r| *r).unwrap_or_default()
+                        })),
                     }
                 })
                 .collect(),
             mappings: self.mappings.clone(),
             swap_face_buttons: self.settings.swap,
+            feedback_routes,
         }
     }
 
@@ -661,7 +765,23 @@ impl Pads {
         let instance_id = controller.instance_id;
         let mapping = self.layers.resolve(&key, self.mappings.get(&key));
         let connect_as = mapping.effective_connect_as(self.forced_ctype);
-        let sent_as = if self.controllers == Controllers::OnePlayer { 0 } else { index };
+        let sent_as = if self.controllers == Controllers::OnePlayer {
+            0
+        } else {
+            index
+        };
+        let is_sony_ds = controller.vendor
+            == nightjar_desktop_config::dualsense_reports::SONY_VENDOR_ID
+            && nightjar_desktop_config::dualsense_reports::is_dualsense_pid(controller.product);
+        let known_dualsense_pads = self.known_dualsense_count() + usize::from(is_sony_ds);
+        let dualsense = crate::dualsense::DualSensePad::spawn(crate::dualsense::PadSpec {
+            slot: index,
+            vendor: controller.vendor,
+            product: controller.product,
+            path: controller.path.clone(),
+            serial: controller.serial.clone(),
+            known_dualsense_pads,
+        });
         self.pads.insert(
             instance_id,
             Pad {
@@ -686,19 +806,29 @@ impl Pads {
                 motors: Motors::default(),
                 trigger_motors: Motors::default(),
                 game_light: false,
+                dualsense,
             },
         );
+        self.sync_dualsense_hub();
         Some((name, instance_id))
     }
 
     /// One PC button can be held by any number of controllers and touchpads at once.
     /// Keep each pad's existing state as the authority, including on removal or mode changes.
     fn sync_mouse_buttons(&mut self, queue: &mut InputQueue) {
-        for (flag, button) in [(button::A, mouse_button::LEFT), (button::B, mouse_button::RIGHT)] {
-            let down = self.pads.values().any(|pad| {
-                pad.mouse.buttons & flag != 0 || pad.touchpad.button == Some(button)
-            });
-            if crate::input::ButtonSource::Controllers.changed(&mut self.held_mouse_buttons, button, down) {
+        for (flag, button) in [
+            (button::A, mouse_button::LEFT),
+            (button::B, mouse_button::RIGHT),
+        ] {
+            let down = self
+                .pads
+                .values()
+                .any(|pad| pad.mouse.buttons & flag != 0 || pad.touchpad.button == Some(button));
+            if crate::input::ButtonSource::Controllers.changed(
+                &mut self.held_mouse_buttons,
+                button,
+                down,
+            ) {
                 let _ = queue.send_mouse_button(button, down);
             }
         }
@@ -715,19 +845,27 @@ impl Pads {
 
     /// Forgets a removed controller; returns the gamepad number the PC knew it as.
     pub fn removed(&mut self, sdl: &Sdl, instance_id: i32) -> Option<u8> {
-        let pad = self.pads.remove(&instance_id)?;
+        let mut pad = self.pads.remove(&instance_id)?;
+        if let Some(ds) = pad.dualsense.take() {
+            ds.close(false);
+        }
         pad.controller.close(sdl);
         if !self.pads.values().any(|p| p.sent_as == pad.sent_as) {
             self.asked[usize::from(pad.sent_as)] = Default::default();
         }
+        self.sync_dualsense_hub();
         Some(pad.sent_as)
     }
 
     pub fn close_all(&mut self, sdl: &Sdl) {
-        for pad in self.pads.values() {
+        for (_, mut pad) in std::mem::take(&mut self.pads) {
+            if let Some(ds) = pad.dualsense.take() {
+                ds.close(true);
+            }
             pad.controller.close(sdl);
         }
-        self.pads.clear();
+        self.sync_dualsense_hub();
+        crate::dualsense::settle(Duration::from_millis(200));
     }
 
     /// The gamepads the PC sees: none with Controllers off, player 1 alone with One player.
@@ -761,7 +899,9 @@ impl Pads {
     pub fn doubled_by_tv(&self) -> Vec<i32> {
         self.pads
             .iter()
-            .filter(|(_, pad)| crate::pad_grab::doubled_by_tv(pad.controller.vendor, pad.controller.product))
+            .filter(|(_, pad)| {
+                crate::pad_grab::doubled_by_tv(pad.controller.vendor, pad.controller.product)
+            })
             .map(|(id, _)| *id)
             .collect()
     }
@@ -773,7 +913,11 @@ impl Pads {
     /// The controllers whose Start and Back open the Control Center, for the hints that say so:
     /// none where another combo or no combo is chosen.
     pub fn start_back_count(&self) -> usize {
-        if self.menu_combo == GamepadMenuCombo::StartSelect { self.count() } else { 0 }
+        if self.menu_combo == GamepadMenuCombo::StartSelect {
+            self.count()
+        } else {
+            0
+        }
     }
 
     /// Whether the currently configured controller settings swap the south/east face buttons.
@@ -790,8 +934,10 @@ impl Pads {
     pub fn triggers_held(&self) -> [bool; 2] {
         let mut held = [false; 2];
         for pad in self.pads.values() {
-            held[0] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERLEFT)] > crate::input::Triggers::RELEASED;
-            held[1] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERRIGHT)] > crate::input::Triggers::RELEASED;
+            held[0] |=
+                pad.raw_axes[usize::from(pad::AXIS_TRIGGERLEFT)] > crate::input::Triggers::RELEASED;
+            held[1] |= pad.raw_axes[usize::from(pad::AXIS_TRIGGERRIGHT)]
+                > crate::input::Triggers::RELEASED;
         }
         held
     }
@@ -881,10 +1027,13 @@ impl Pads {
         if c.rumble {
             caps |= capability::RUMBLE;
         }
+        if !self.rumble_feel.is_off() && pad.dualsense.as_ref().is_some_and(|ds| ds.has_haptics()) {
+            caps |= nightjar_core::control::haptics::CAPABILITY;
+        }
         if c.trigger_rumble {
             caps |= capability::TRIGGER_RUMBLE;
         }
-        if c.led {
+        if c.led || pad.dualsense.as_ref().is_some_and(|ds| ds.has_direct_hid()) {
             caps |= capability::RGB_LED;
         }
         if c.touchpads > 0 {
@@ -899,7 +1048,13 @@ impl Pads {
         if motion && c.gyro {
             caps |= capability::GYRO;
         }
-        arrival_capabilities_for(caps, pad.connect_as)
+        let mut caps = arrival_capabilities_for(caps, pad.connect_as);
+        if pad.arrival_kind() == CTYPE_PS
+            && pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
+        {
+            caps |= rubylight_protocol::ps_speaker_pcm::PS_SPEAKER_CAPABILITY;
+        }
+        caps
     }
 
     pub fn announce(&self, queue: &mut InputQueue, instance_id: i32) {
@@ -914,9 +1069,15 @@ impl Pads {
         let kind = pad.arrival_kind();
         let supported = pad.mapping.map_buttons(c.buttons, self.settings.swap);
         let caps = self.capabilities(pad);
-        if c.vendor != 0 || queue.replaces_controllers() {
-            let product = if c.vendor == 0 { 0 } else { c.product };
-            let _ = queue.send_controller_identity(pad.sent_as, c.vendor, product);
+        let (vendor, product) = if c.vendor != 0 {
+            (c.vendor, c.product)
+        } else if let Some((v, p)) = pad.dualsense.as_ref().and_then(|ds| ds.route().identity) {
+            (v, p)
+        } else {
+            (0, 0)
+        };
+        if vendor != 0 || queue.replaces_controllers() {
+            let _ = queue.send_controller_identity(pad.sent_as, vendor, product);
         }
         if self.controllers == Controllers::OnePlayer && self.pads.len() > 1 {
             let _ = queue.send_controller_capabilities(pad.sent_as, kind, supported, caps);
@@ -958,13 +1119,7 @@ impl Pads {
         let mask = self.mask();
         let buttons = host_buttons(report.buttons, queue.controller_identity());
         let _ = queue.send_controller(
-            number,
-            mask,
-            buttons,
-            report.lt,
-            report.rt,
-            report.ls,
-            report.rs,
+            number, mask, buttons, report.lt, report.rt, report.ls, report.rs,
         );
     }
 
@@ -992,9 +1147,16 @@ impl Pads {
     }
 
     /// A button press or release in a stream; what it asks the app to do, if anything.
-    pub fn button(&mut self, queue: &mut InputQueue, instance_id: i32, b: u8, down: bool) -> Option<Action> {
+    pub fn button(
+        &mut self,
+        queue: &mut InputQueue,
+        instance_id: i32,
+        b: u8,
+        down: bool,
+    ) -> Option<Action> {
         let (settings, sends) = (self.settings, self.sends());
-        let (guide_hold, quit, back_opens_menu) = (self.guide_hold, self.quit, self.back_opens_menu);
+        let (guide_hold, quit, back_opens_menu) =
+            (self.guide_hold, self.quit, self.back_opens_menu);
         let (mouse_emulation, precision, menu) = (self.mouse_emulation, self.precision, self.menu);
         let menu_also = self.menu_also;
         let mut pad = self.pads.get_mut(&instance_id)?;
@@ -1058,7 +1220,8 @@ impl Pads {
             }
             let held = pad.raw_buttons | flag;
             if held != quit && held != menu && held != menu_also {
-                pad.back_waiting = pad.raw_buttons != 0 && (held & !quit == 0 || held & !menu_also == 0);
+                pad.back_waiting =
+                    pad.raw_buttons != 0 && (held & !quit == 0 || held & !menu_also == 0);
                 return (!pad.back_waiting).then_some(Action::Menu);
             }
             pad.back_waiting = true;
@@ -1069,7 +1232,11 @@ impl Pads {
         }
         let held = pad.raw_buttons | if pad.back_waiting { 1 << pad::BACK } else { 0 };
         if down && (held == quit || held == menu || held == menu_also) {
-            let action = if held == quit { Action::Quit } else { Action::Menu };
+            let action = if held == quit {
+                Action::Quit
+            } else {
+                Action::Menu
+            };
             pad.raw_buttons = 0;
             pad.back_waiting = false;
             pad.raw_axes = [0; 6];
@@ -1087,7 +1254,13 @@ impl Pads {
             self.sync_mouse_buttons(queue);
             return None;
         }
-        let action = pad.mouse.update(pad.report, mouse_emulation, precision, Instant::now(), queue);
+        let action = pad.mouse.update(
+            pad.report,
+            mouse_emulation,
+            precision,
+            Instant::now(),
+            queue,
+        );
         self.sync_mouse_buttons(queue);
         self.send(queue, instance_id);
         action.map(Action::Mouse)
@@ -1140,7 +1313,8 @@ impl Pads {
             }
             _ => touch_event::MOVE,
         };
-        let _ = queue.send_controller_touch(pad.sent_as, phase, contact.0, contact.1, x, y, pressure);
+        let _ =
+            queue.send_controller_touch(pad.sent_as, phase, contact.0, contact.1, x, y, pressure);
     }
 
     /// A motion sensor's reading, which the PC asked for.
@@ -1181,17 +1355,26 @@ impl Pads {
         if let Some(asked) = self.asked.get_mut(usize::from(number)) {
             asked.motion[usize::from(kind == motion_type::GYRO)] = rate_hz;
         }
-        for pad in self.pads.values().filter(|p| u16::from(p.sent_as) == number) {
+        for pad in self
+            .pads
+            .values()
+            .filter(|p| u16::from(p.sent_as) == number)
+        {
             let on = rate_hz != 0 && !drops_motion_and_touchpad_for(pad.connect_as);
             if !pad.controller.set_sensor(sdl, sensor, on) && on {
-                crate::logf!("controller {}: motion sensor {sensor} did not start", pad.index);
+                crate::logf!(
+                    "controller {}: motion sensor {sensor} did not start",
+                    pad.index
+                );
             }
         }
     }
 
-    /// The stream ended: stops every motion sensor and gives the lights back.
+    /// The stream ended: stops every motion sensor, relaxes adaptive triggers and gives the
+    /// lights back.
     pub fn stream_ended(&mut self, sdl: &Sdl) {
         self.asked = Default::default();
+        self.dualsense_hub.clear_all();
         for pad in self.pads.values_mut() {
             if pad.controller.accel {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_ACCEL, false);
@@ -1199,10 +1382,18 @@ impl Pads {
             if pad.controller.gyro {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_GYRO, false);
             }
+            if let Some(ds) = &mut pad.dualsense {
+                ds.set_paused(false);
+                ds.release_triggers();
+            }
             if std::mem::take(&mut pad.game_light) {
                 let player = pad.controller.player(sdl);
-                pad.controller
-                    .set_led(sdl, pad.brand().resting_light(player));
+                let resting = pad.brand().resting_light(player);
+                if let Some(ds) = pad.dualsense.as_mut().filter(|ds| ds.has_direct_hid()) {
+                    ds.set_lightbar(resting);
+                } else {
+                    pad.controller.set_led(sdl, resting);
+                }
             }
         }
     }
@@ -1215,7 +1406,11 @@ impl Pads {
         let mut let_go = Vec::new();
         for (&id, pad) in &mut self.pads {
             match pad.guide {
-                Guide::Held(at) if self.guide_hold.is_some_and(|hold| now.duration_since(at) >= hold) => {
+                Guide::Held(at)
+                    if self
+                        .guide_hold
+                        .is_some_and(|hold| now.duration_since(at) >= hold) =>
+                {
                     pad.guide = Guide::Opened;
                     open = true;
                 }
@@ -1287,10 +1482,15 @@ impl Pads {
         if !self.sends() {
             return;
         }
-        let (scrolling, precision, sensitivity) = (self.analog_scrolling, self.precision, self.mouse_sensitivity);
+        let (scrolling, precision, sensitivity) = (
+            self.analog_scrolling,
+            self.precision,
+            self.mouse_sensitivity,
+        );
         for pad in self.pads.values_mut() {
             if pad.sticks_moving() {
-                pad.mouse.tick(pad.report, scrolling, precision, sensitivity, now, queue);
+                pad.mouse
+                    .tick(pad.report, scrolling, precision, sensitivity, now, queue);
             }
         }
     }
@@ -1365,7 +1565,9 @@ impl Pads {
             .filter(|p| u16::from(p.sent_as) == number && p.controller.rumble)
         {
             pad.motors.wanted = (low, high);
-            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still) {
+            let waveform_owns = pad.dualsense.as_ref().is_some_and(|ds| ds.haptics_active());
+            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still || waveform_owns)
+            {
                 pad.controller.rumble(sdl, low, high);
             }
         }
@@ -1391,11 +1593,92 @@ impl Pads {
         if let Some(asked) = self.asked.get_mut(usize::from(number)) {
             asked.light = Some(rgb);
         }
-        let shown = |p: &&mut Pad| u16::from(p.sent_as) == number && p.controller.led;
-        for pad in self.pads.values_mut().filter(shown) {
-            pad.controller.set_led(sdl, rgb);
-            pad.game_light = true;
+        for pad in self
+            .pads
+            .values_mut()
+            .filter(|p| u16::from(p.sent_as) == number)
+        {
+            if let Some(ds) = pad.dualsense.as_mut().filter(|ds| ds.has_direct_hid()) {
+                ds.set_lightbar(rgb);
+                pad.game_light = true;
+            } else if pad.controller.led {
+                pad.controller.set_led(sdl, rgb);
+                pad.game_light = true;
+            }
         }
+    }
+
+    /// Adaptive trigger effect sent by the host for gamepad `number` (DualSense / DualSense Edge).
+    pub fn adaptive_triggers(
+        &mut self,
+        number: u16,
+        flags: u8,
+        type_left: u8,
+        type_right: u8,
+        left: &[u8; 10],
+        right: &[u8; 10],
+    ) {
+        if let Some(asked) = self.asked.get_mut(usize::from(number)) {
+            asked
+                .triggers
+                .record(flags, type_left, type_right, left, right);
+        }
+        for pad in self
+            .pads
+            .values_mut()
+            .filter(|p| u16::from(p.sent_as) == number)
+        {
+            if let Some(ds) = &mut pad.dualsense {
+                ds.set_adaptive_triggers(flags, type_left, type_right, left, right);
+            }
+        }
+    }
+
+    /// Polls background DualSense workers for route changes (probe completion or runtime fallback).
+    /// Returns the SDL instance IDs whose route changed since the previous poll.
+    pub fn poll_dualsense_routes(&mut self) -> Vec<i32> {
+        let mut changed = Vec::new();
+        for (&id, pad) in &mut self.pads {
+            if pad
+                .dualsense
+                .as_mut()
+                .is_some_and(crate::dualsense::DualSensePad::take_route_changed)
+            {
+                changed.push(id);
+            }
+        }
+        changed
+    }
+
+    /// Re-probes DualSense pads whose direct worker stopped (for example after the TV or pad woke
+    /// from sleep while remaining paired in SDL), replaying remembered triggers, light, and pause
+    /// state onto each freshly spawned worker.
+    pub fn reprobe_inactive_dualsense(&mut self) {
+        let known_dualsense_pads = self.known_dualsense_count().max(1);
+        let still = self.still;
+        for pad in self.pads.values_mut() {
+            if let Some(ds) = &pad.dualsense
+                && !ds.has_direct_hid()
+                && ds.route().transport == crate::dualsense::Transport::StandardSdl
+            {
+                let spec = crate::dualsense::PadSpec {
+                    slot: pad.index,
+                    vendor: pad.controller.vendor,
+                    product: pad.controller.product,
+                    path: pad.controller.path.clone(),
+                    serial: pad.controller.serial.clone(),
+                    known_dualsense_pads,
+                };
+                if let Some(mut fresh) = crate::dualsense::DualSensePad::spawn(spec) {
+                    let asked = self.asked[usize::from(pad.sent_as)];
+                    fresh.replay_memory(asked.triggers, asked.light, still);
+                    if let Some(old) = pad.dualsense.replace(fresh) {
+                        old.close(false);
+                    }
+                }
+            }
+        }
+        self.sync_dualsense_hub();
     }
 
     /// The controller test's pulse, as strong as on the desktop, on the controller with `key` or the
@@ -1415,9 +1698,17 @@ impl Pads {
     /// then go on with what the PC wants by that time.
     pub fn keep_rumbling(&mut self, sdl: &Sdl, now: Instant, still: bool) {
         self.still = still;
+        self.dualsense_hub
+            .set_haptics_allowed(self.sends() && !self.rumble_feel.is_off() && !still);
+        self.dualsense_hub
+            .set_speaker_allowed(self.sends() && !still);
         let feel = self.rumble_feel;
         for pad in self.pads.values_mut() {
-            if let Some((low, high)) = pad.motors.due(now, feel, still) {
+            if let Some(ds) = &mut pad.dualsense {
+                ds.set_paused(still);
+            }
+            let waveform_owns = pad.dualsense.as_ref().is_some_and(|ds| ds.haptics_active());
+            if let Some((low, high)) = pad.motors.due(now, feel, still || waveform_owns) {
                 pad.controller.rumble(sdl, low, high);
             }
             if let Some((left, right)) = pad.trigger_motors.due(now, feel, still) {
@@ -1429,9 +1720,9 @@ impl Pads {
 
 #[cfg(test)]
 mod tests {
-    use nightjar_core::input::packets::InputWire;
     use super::*;
     use nightjar_core::control::HostCapabilities;
+    use nightjar_core::input::packets::InputWire;
 
     pub(super) fn test_pad(instance_id: i32, index: u8, buttons: u32) -> Pad {
         Pad {
@@ -1440,6 +1731,7 @@ mod tests {
                 instance_id,
                 name: format!("Test Pad {instance_id}"),
                 serial: String::new(),
+                path: None,
                 vendor: 0,
                 product: 0,
                 kind: 0,
@@ -1475,6 +1767,7 @@ mod tests {
             motors: Motors::default(),
             trigger_motors: Motors::default(),
             game_light: false,
+            dualsense: None,
         }
     }
 
@@ -1541,9 +1834,16 @@ mod tests {
         let mut layer = ControlLayer::default();
         layer.set_button(PADDLE1, Some(Target::Own));
         let game = BTreeMap::from([("test:1".to_owned(), layer)]);
-        pads.set_layers(MappingLayers { game, ..Default::default() });
+        pads.set_layers(MappingLayers {
+            game,
+            ..Default::default()
+        });
         assert_eq!(pads.pads[&1].mapping.buttons[PADDLE1], None);
-        assert_eq!(pads.pads[&1].arrival_kind(), CTYPE_NINTENDO, "Connect as is the main one's");
+        assert_eq!(
+            pads.pads[&1].arrival_kind(),
+            CTYPE_NINTENDO,
+            "Connect as is the main one's"
+        );
         assert_eq!(pads.mappings["test:1"], main);
         pads.set_layers(MappingLayers::default());
         assert_eq!(pads.pads[&1].mapping, main);
@@ -1633,11 +1933,19 @@ mod tests {
         for at in [now, now + Motors::AGAIN] {
             assert_eq!(motors.due(at, feel, true), None);
         }
-        assert_eq!(motors.due(now, feel, false), Some((9_000, 0)), "it still goes on");
+        assert_eq!(
+            motors.due(now, feel, false),
+            Some((9_000, 0)),
+            "it still goes on"
+        );
         assert_eq!(motors.due(now, feel, true), Some((0, 0)));
         motors.wanted = (0, 4_000);
         assert_eq!(motors.due(now, feel, true), None);
-        assert_eq!(motors.due(now, feel, false), Some((0, 4_000)), "the newest one");
+        assert_eq!(
+            motors.due(now, feel, false),
+            Some((0, 4_000)),
+            "the newest one"
+        );
         assert_eq!(motors.due(now, feel, true), Some((0, 0)));
         motors.wanted = (0, 0);
         assert_eq!(motors.due(now, feel, false), None, "it ended meanwhile");
@@ -1664,7 +1972,10 @@ mod tests {
         pads.button(&mut queue, 2, pad::B, false);
         let reports = drain_controller_reports(&mut queue);
         assert!(!reports.is_empty());
-        assert!(reports.iter().all(|&(_, _, buttons)| buttons == 0), "{reports:?}");
+        assert!(
+            reports.iter().all(|&(_, _, buttons)| buttons == 0),
+            "{reports:?}"
+        );
 
         // The next press is the game's again.
         pads.button(&mut queue, 2, pad::B, true);
@@ -1692,7 +2003,10 @@ mod tests {
             buttons.map(|b| pads.button(&mut queue, 1, b, true))
         };
         let last = [four[0], four[1], four[3], four[2]];
-        assert_eq!(Settings::default().gamepad_quit_combo, GamepadQuitCombo::Off);
+        assert_eq!(
+            Settings::default().gamepad_quit_combo,
+            GamepadQuitCombo::Off
+        );
         for back_opens in [false, true] {
             for order in [four, last] {
                 let by_default = hold(GamepadQuitCombo::Off, back_opens, order);
@@ -1801,11 +2115,20 @@ mod tests {
         };
         let start_back = [pad::START, pad::BACK];
         let shoulders = [pad::LEFTSHOULDER, pad::RIGHTSHOULDER, pad::A, pad::B];
-        let chosen = Settings { gamepad_menu_combo: GamepadMenuCombo::LbRbAB, ..Settings::default() };
-        assert_eq!(press(&Settings::default(), &start_back), (Some(Action::Menu), 1));
+        let chosen = Settings {
+            gamepad_menu_combo: GamepadMenuCombo::LbRbAB,
+            ..Settings::default()
+        };
+        assert_eq!(
+            press(&Settings::default(), &start_back),
+            (Some(Action::Menu), 1)
+        );
         assert_eq!(press(&chosen, &start_back), (None, 0));
         assert_eq!(press(&chosen, &shoulders), (Some(Action::Menu), 0));
-        let unset = Settings { gamepad_menu_combo: GamepadMenuCombo::Unset, ..Settings::default() };
+        let unset = Settings {
+            gamepad_menu_combo: GamepadMenuCombo::Unset,
+            ..Settings::default()
+        };
         assert_eq!(press(&unset, &start_back), (None, 0));
     }
 
@@ -1833,9 +2156,15 @@ mod tests {
     #[test]
     fn controller_mouse_cadence_sensitivity_subpixel_and_dt_match_desktop() {
         let mut pads = Pads::default();
-        pads.configure(&Settings { mouse_emulation_sensitivity: 150, ..Settings::default() });
+        pads.configure(&Settings {
+            mouse_emulation_sensitivity: 150,
+            ..Settings::default()
+        });
         assert_eq!(pads.mouse_sensitivity, 150);
-        pads.configure(&Settings { mouse_emulation_sensitivity: 0, ..Settings::default() });
+        pads.configure(&Settings {
+            mouse_emulation_sensitivity: 0,
+            ..Settings::default()
+        });
         assert_eq!(pads.mouse_sensitivity, 100);
 
         // 250 Hz (4 ms) ticks over 100 ms (25 ticks) preserve desktop/Android's exact total
@@ -1873,7 +2202,10 @@ mod tests {
                     sum.1 += i32::from(dy);
                 }
             }
-            assert_eq!(sum, expected_100ms, "stick={stick:?} sensitivity={sensitivity}");
+            assert_eq!(
+                sum, expected_100ms,
+                "stick={stick:?} sensitivity={sensitivity}"
+            );
         }
 
         // Gentle stick deflection accumulates sub-pixel remainders instead of stalling at 0.
@@ -2009,7 +2341,10 @@ mod tests {
         // Release resets `last_tick` and accumulators so re-entering starts cleanly.
         mouse.move_accum_x.remainder = 0.4;
         mouse.release();
-        assert_eq!(mouse.next_tick_in(now + Duration::from_secs(1)), Some(Duration::ZERO));
+        assert_eq!(
+            mouse.next_tick_in(now + Duration::from_secs(1)),
+            Some(Duration::ZERO)
+        );
         assert_eq!(mouse.move_accum_x.remainder, 0.0);
     }
 
@@ -2026,7 +2361,10 @@ mod tests {
             pads.pads.get_mut(&1).unwrap().report.ls = (32_766, 0);
             assert_eq!(pads.mouse_next_tick_in(t), Some(Duration::ZERO));
             pads.mouse_tick(&mut queue, t);
-            assert_eq!(decode_mouse_moves(&mut queue, t + Duration::from_millis(2)), [(5, 0)]);
+            assert_eq!(
+                decode_mouse_moves(&mut queue, t + Duration::from_millis(2)),
+                [(5, 0)]
+            );
             pads.axis(&mut queue, 1, pad::AXIS_LEFTX, 0);
         }
     }
@@ -2152,7 +2490,13 @@ mod tests {
         // AnalogScrolling::Right scrolls with right stick; Left scrolls with left stick;
         // Off moves the pointer with both sticks and emits no scroll.
         for (mode, ls, rs, expect_move, expect_scroll) in [
-            (AnalogScrolling::Right, (0, 0), (32_766, 32_766), false, true),
+            (
+                AnalogScrolling::Right,
+                (0, 0),
+                (32_766, 32_766),
+                false,
+                true,
+            ),
             (AnalogScrolling::Left, (32_766, 32_766), (0, 0), false, true),
             (AnalogScrolling::Off, (0, 0), (32_766, 0), true, false),
         ] {
@@ -2207,13 +2551,16 @@ mod tests {
         use nightjar_core::input::packets::magic;
         let mut packets = Vec::new();
         queue.drain(Instant::now(), false, &mut packets);
-        packets.into_iter()
+        packets
+            .into_iter()
             .filter(|p| p.data.len() == 9 && p.data[8] == mouse_button::RIGHT)
-            .map(|p| match u32::from_le_bytes(p.data[4..8].try_into().unwrap()) {
-                magic::MOUSE_BUTTON_DOWN => true,
-                magic::MOUSE_BUTTON_UP => false,
-                other => panic!("unexpected button packet {other}"),
-            })
+            .map(
+                |p| match u32::from_le_bytes(p.data[4..8].try_into().unwrap()) {
+                    magic::MOUSE_BUTTON_DOWN => true,
+                    magic::MOUSE_BUTTON_UP => false,
+                    other => panic!("unexpected button packet {other}"),
+                },
+            )
             .collect()
     }
 
@@ -2246,7 +2593,13 @@ mod tests {
         assert!(pads.toggle_mouse(&mut queue));
         let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
         for finger in 0..2 {
-            touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+            touch.touch(
+                sdl::CONTROLLERTOUCHPADDOWN,
+                (0, finger),
+                0.5,
+                0.5,
+                &mut queue,
+            );
         }
         for source in [Mouse, Remote] {
             if source.changed(&mut pads.held_mouse_buttons, mouse_button::RIGHT, true) {
@@ -2284,7 +2637,13 @@ mod tests {
                 assert!(pads.toggle_mouse(&mut queue));
                 let touch = &mut pads.pads.get_mut(&1).unwrap().touchpad;
                 for finger in 0..2 {
-                    touch.touch(sdl::CONTROLLERTOUCHPADDOWN, (0, finger), 0.5, 0.5, &mut queue);
+                    touch.touch(
+                        sdl::CONTROLLERTOUCHPADDOWN,
+                        (0, finger),
+                        0.5,
+                        0.5,
+                        &mut queue,
+                    );
                 }
                 let remote = |pads: &mut Pads, queue: &mut InputQueue, down| {
                     if ButtonSource::Remote.changed(&mut pads.held_mouse_buttons, right, down) {
@@ -2485,11 +2844,87 @@ mod tests {
         // If a remaining pad has live buttons held, its report is sent instead of zeroing active input.
         pads.pads.insert(3, test_pad(3, 2, button::B));
         pads.send_removed(&mut queue, 0);
-        assert_eq!(drain_controller_reports(&mut queue), vec![(0, 1, button::B as u16)]);
+        assert_eq!(
+            drain_controller_reports(&mut queue),
+            vec![(0, 1, button::B as u16)]
+        );
 
         // Once the last pad is removed, Slot 0 clears with active mask 0.
         pads.pads.clear();
         pads.send_removed(&mut queue, 0);
         assert_eq!(drain_controller_reports(&mut queue), vec![(0, 0, 0)]);
+    }
+
+    #[test]
+    fn dualsense_speaker_sets_ps_capability_and_playback_only_audio_status() {
+        use crate::dualsense::{Backend, DualSensePad, audio::SpeakerEncoder, ls2::SendOutcome};
+        use nightjar_desktop_config::dualsense_reports::{
+            DUALSENSE_PRODUCT_ID, OPUS_BYTES, OPUS_FRAMES, SONY_VENDOR_ID,
+        };
+        use rubylight_protocol::ps_speaker_pcm::PS_SPEAKER_CAPABILITY;
+
+        struct StubSvc;
+        impl crate::dualsense::BtServiceSend for StubSvc {
+            fn send(&mut self, _slot: u8, _address: &str, _report: &[u8]) -> SendOutcome {
+                SendOutcome::Sent
+            }
+        }
+        struct StubEnc;
+        impl SpeakerEncoder for StubEnc {
+            fn encode_480(&mut self, _pcm: &[i16; OPUS_FRAMES * 2]) -> Option<[u8; OPUS_BYTES]> {
+                Some([0u8; OPUS_BYTES])
+            }
+        }
+
+        let ds = DualSensePad::spawn_with_backend(
+            0,
+            Backend::Bluetooth {
+                address: Some("aa:bb:cc:dd:ee:ff".into()),
+                service: Some(Box::new(StubSvc)),
+                hid: None,
+                identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
+                haptics: true,
+                encoder: Some(Box::new(StubEnc)),
+            },
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !ds.has_speaker() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ds.has_speaker());
+
+        let mut pad = test_pad(1, 0, 0);
+        pad.controller.kind = pad::TYPE_PS5;
+        pad.dualsense = Some(ds);
+
+        let mut pads = Pads::default();
+        pads.pads.insert(1, pad);
+
+        // PS5 arrival includes PS_SPEAKER_CAPABILITY, haptics::CAPABILITY, and PLAYBACK (1)
+        // only — never headphones (4) or mic (2).
+        let caps_ps = pads.capabilities(pads.pads.get(&1).unwrap());
+        assert_ne!(caps_ps & PS_SPEAKER_CAPABILITY, 0);
+        assert_ne!(caps_ps & nightjar_core::control::haptics::CAPABILITY, 0);
+        let status_ps = pads.controller_audio_status();
+        assert_eq!(status_ps[0], 1);
+        assert!(status_ps[1..].iter().all(|&f| f == 0));
+
+        // Emulating Xbox must advertise neither PS_SPEAKER_CAPABILITY nor ControllerAudioStatus.
+        pads.pads.get_mut(&1).unwrap().connect_as = CTYPE_XBOX;
+        assert_eq!(
+            pads.capabilities(pads.pads.get(&1).unwrap()) & PS_SPEAKER_CAPABILITY,
+            0
+        );
+        assert_eq!(pads.controller_audio_status()[0], 0);
+
+        // Restoring PlayStation arrival restores PLAYBACK (1), and Controllers Off clears it.
+        pads.pads.get_mut(&1).unwrap().connect_as = CTYPE_PS;
+        assert_eq!(pads.controller_audio_status()[0], 1);
+        pads.controllers = Controllers::Off;
+        assert_eq!(pads.controller_audio_status()[0], 0);
+
+        if let Some(ds) = pads.pads.remove(&1).and_then(|mut p| p.dualsense.take()) {
+            ds.close_and_join(false);
+        }
     }
 }

@@ -488,6 +488,7 @@ impl Gamepads {
             pads,
             mappings: self.mappings.clone(),
             swap_face_buttons: self.swap_face_buttons,
+            feedback_routes: Default::default(),
         }
     }
 

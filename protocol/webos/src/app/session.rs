@@ -391,6 +391,16 @@ impl<'a> App<'a> {
         let Some(running) = self.running.take() else {
             return;
         };
+        for (index, &flags) in running.controller_audio_status.0.iter().enumerate() {
+            if flags != 0 {
+                let _ = running
+                    .session
+                    .send(nightjar_core::control::ClientMessage::ControllerAudioStatus {
+                        controller: index as u16,
+                        flags: 0,
+                    });
+            }
+        }
         if let Some(mut display) = self.overlay.telemetry.take() {
             display.sample(&running.media.telemetry, true);
             self.overlay.stats.clear();

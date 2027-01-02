@@ -1,0 +1,2 @@
+## desktop
+- **LG TVs:** Added direct USB and Bluetooth support built for PlayStation DualSense and DualSense Edge controllers on LG TVs, covering adaptive triggers, fine vibration, the light bar, and the controller speaker while targeting only the controller's own device. Where a TV restricts direct access or a path fails, Nightjar falls back to standard vibration and light and shows the active path in **Controller test**. Thanks to **PeterVive** (@PeterVive, [#556](https://github.com/RamazanKara/nightjar/issues/556)).

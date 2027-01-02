@@ -170,6 +170,10 @@ pub struct PadsView {
     pub stream_players: Option<Vec<PlayerRow>>,
     pub mappings: BTreeMap<String, Mapping>,
     pub swap_face_buttons: bool,
+    /// Human-readable feedback route per controller (`PadEntry::id`), shown in Controller test
+    /// when a platform overrides or falls back from SDL's standard path (for example DualSense
+    /// adaptive triggers, waveform haptics and speaker on LG webOS).
+    pub feedback_routes: BTreeMap<u32, String>,
 }
 
 #[cfg(test)]

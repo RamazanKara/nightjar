@@ -1247,6 +1247,7 @@ impl<'a> App<'a> {
             pause,
             names_other_device,
             recovery: recovery.map(|r| r.backoff),
+            dualsense_hub: self.pads.dualsense_hub(),
         };
         self.hdr_cal.close();
         if self.launcher.screen == Screen::HdrCalibration {

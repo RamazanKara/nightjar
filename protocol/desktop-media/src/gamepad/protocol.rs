@@ -1503,13 +1503,9 @@ pub(super) fn trigger_effect(
     left: &[u8; 10],
     right: &[u8; 10],
 ) -> [u8; 47] {
-    let mut effect = [0; 47];
-    effect[0] = flags & 0x0C;
-    effect[10] = type_right;
-    effect[11..21].copy_from_slice(right);
-    effect[21] = type_left;
-    effect[22..32].copy_from_slice(left);
-    effect
+    nightjar_desktop_config::dualsense_reports::trigger_effect(
+        flags, type_left, type_right, left, right,
+    )
 }
 
 /// The host's adaptive trigger effect, on a DualSense.
@@ -2658,7 +2654,8 @@ mod tests {
             poll(&mut pads, true, sc26_btn::STEAM, 0);
             pads.release(&mut InputQueue::new(&HostCapabilities::default()));
             for _ in 0..2 {
-                let (buttons, ..) = poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
+                let (buttons, ..) =
+                    poll(&mut pads, true, sc26_btn::STEAM | sc26_btn::A, 0).unwrap();
                 assert_eq!(buttons, button::A | special, "hold {hold}");
             }
             poll(&mut pads, true, 0, 0);

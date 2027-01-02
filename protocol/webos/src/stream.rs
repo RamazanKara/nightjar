@@ -23,9 +23,7 @@ use nightjar_core::route::{
     RouteChecks, RouteWaitOutcome, WaitWords, WaitingFor, stream_started, wait_for_route,
 };
 use nightjar_core::sdp::*;
-use nightjar_core::session::{
-    Interrupt, Listener, Location, Session, SessionConfig, Stage,
-};
+use nightjar_core::session::{Interrupt, Listener, Location, Session, SessionConfig, Stage};
 use nightjar_desktop_config::failure_text;
 use nightjar_desktop_config::strings::{en, tr, trf};
 use nightjar_policy::connect_text::{LaunchFailureKind, StageKey};
@@ -182,7 +180,10 @@ pub struct LaunchIntent {
 
 impl LaunchIntent {
     fn fresh_game(self) -> bool {
-        !self.join_running && !self.resume_only && !self.confirm_replace && !self.continue_here
+        !self.join_running
+            && !self.resume_only
+            && !self.confirm_replace
+            && !self.continue_here
             && !self.control_tile
     }
 }
@@ -209,6 +210,8 @@ pub struct Request {
     pub names_other_device: bool,
     /// This start brings back a stream that dropped, within what is left of the retry budget.
     pub recovery: Option<Backoff>,
+    /// Shared DualSense audio/haptics router for direct control-thread PCM delivery.
+    pub dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 /// A decoder failure after the PC accepted the launch. Carry the actual bitrate across a retry,
@@ -271,6 +274,8 @@ pub struct Running {
     pub steam_account_kept: Option<String>,
     /// What Nightjar Root does with the TV while this stream runs.
     pub rooted: crate::rooted::Stream,
+    /// Last `ControllerAudioStatus` flags sent per controller slot and when they were sent.
+    pub controller_audio_status: ([u8; 16], Instant),
 }
 
 /// The session's clock, which the retry budget outlives streams on.
@@ -480,6 +485,7 @@ struct EventListener {
     said: Mutex<Option<String>>,
     events: Sender<Event>,
     media: Arc<MediaShared>,
+    dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 /// How long the end of a stream waits for the PC's own reason, as the desktop's `REASON_WAIT`.
@@ -637,6 +643,36 @@ impl Listener for EventListener {
                     },
                 );
             }
+            ControlEvent::AdaptiveTriggers {
+                controller,
+                event_flags,
+                type_left,
+                type_right,
+                left,
+                right,
+            } => {
+                send_event(
+                    &self.events,
+                    Event::AdaptiveTriggers {
+                        session_id: self.session_id,
+                        controller,
+                        event_flags,
+                        type_left,
+                        type_right,
+                        left,
+                        right,
+                    },
+                );
+            }
+            ControlEvent::ControllerHaptics(pcm) => {
+                self.dualsense_hub.push_haptics(&pcm);
+            }
+            ControlEvent::ControllerSpeaker(pcm) => {
+                self.dualsense_hub.push_speaker(&pcm);
+            }
+            ControlEvent::ControllerAudioControl(payload) => {
+                self.dualsense_hub.apply_audio_control(&payload);
+            }
             ControlEvent::SetMotionEventState {
                 controller,
                 motion_type,
@@ -668,7 +704,12 @@ impl Listener for EventListener {
                 send_event(&self.events, event);
             }
             ControlEvent::GuestsChanged => {
-                send_event(&self.events, Event::GuestsChanged { session_id: self.session_id });
+                send_event(
+                    &self.events,
+                    Event::GuestsChanged {
+                        session_id: self.session_id,
+                    },
+                );
             }
             ControlEvent::LaunchCurtain(state) => {
                 send_event(
@@ -747,7 +788,9 @@ impl Listener for EventListener {
             ControlEvent::CaptureClock { reply, received } if self.media.telemetry.enabled() => {
                 let receive_us = nightjar_core::session::now_us()
                     .saturating_sub(received.elapsed().as_micros() as u64);
-                self.media.telemetry.accept_capture_clock(&reply, receive_us);
+                self.media
+                    .telemetry
+                    .accept_capture_clock(&reply, receive_us);
             }
             ControlEvent::ConnectionStatus(status) => {
                 send_event(
@@ -1439,6 +1482,8 @@ fn connect(
         // The ordinary code: on a 32-bit chip the one in GF(2^16) has no fast path, and a picture
         // of 100 KiB with four lost packets took 8 ms to repair instead of up to 2.5.
         fec_gf16: false,
+        haptics_pcm: role != AppRole::RemoteMonitor,
+        ps_speaker_pcm: role != AppRole::RemoteMonitor,
         ..Default::default()
     };
     let keeps_why = info.capabilities.keeps_failure_reason();
@@ -1485,6 +1530,7 @@ fn connect(
         said: Mutex::new(None),
         events: events.clone(),
         media: shared.clone(),
+        dualsense_hub: request.dualsense_hub.clone(),
     });
     logf!(
         "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}",
@@ -1610,6 +1656,7 @@ fn connect(
         one_byte_commands,
         recovery: None,
         rooted: Default::default(),
+        controller_audio_status: ([0; 16], Instant::now() - Duration::from_secs(1)),
     })
 }
 
@@ -1778,15 +1825,33 @@ mod tests {
 
     #[test]
     fn only_a_fresh_game_can_ask_for_an_auto_rate_check() {
-        let game = LaunchIntent { ask_first: true, ..Default::default() };
+        let game = LaunchIntent {
+            ask_first: true,
+            ..Default::default()
+        };
         assert!(game.fresh_game());
         assert!(LaunchIntent::default().fresh_game());
         for excluded in [
-            LaunchIntent { join_running: true, ..game },
-            LaunchIntent { resume_only: true, ..game },
-            LaunchIntent { continue_here: true, ..game },
-            LaunchIntent { confirm_replace: true, ..game },
-            LaunchIntent { control_tile: true, ..game },
+            LaunchIntent {
+                join_running: true,
+                ..game
+            },
+            LaunchIntent {
+                resume_only: true,
+                ..game
+            },
+            LaunchIntent {
+                continue_here: true,
+                ..game
+            },
+            LaunchIntent {
+                confirm_replace: true,
+                ..game
+            },
+            LaunchIntent {
+                control_tile: true,
+                ..game
+            },
         ] {
             assert!(!excluded.fresh_game());
         }
@@ -1805,6 +1870,7 @@ mod tests {
             said: Mutex::new(said.map(str::to_owned)),
             events,
             media: MediaShared::new(AudioConfiguration::STEREO, false),
+            dualsense_hub: Arc::new(crate::dualsense::audio::DualSenseHub::new()),
         };
         listener.connection_terminated(code);
         match received.recv_timeout(Duration::from_secs(20)) {
@@ -2557,7 +2623,8 @@ mod tests {
                 rooted.idle();
 
                 assert_eq!(
-                    tv.now().modes[range], original,
+                    tv.now().modes[range],
+                    original,
                     "Leave must restore {range} before NDL unloads"
                 );
                 assert_eq!(tv.all(), before, "Leave {range}");
@@ -2603,7 +2670,8 @@ mod tests {
                 rooted.idle();
 
                 assert_eq!(
-                    tv.now().modes[range], original,
+                    tv.now().modes[range],
+                    original,
                     "PC end must restore {range} without Skipped"
                 );
                 assert_eq!(tv.all(), before, "PC end {range}");
@@ -2682,7 +2750,8 @@ mod tests {
             rooted.idle();
 
             assert_eq!(
-                tv.now().modes["hdrALLM"], "hdrCinema",
+                tv.now().modes["hdrALLM"],
+                "hdrCinema",
                 "the player's newer choice counts more than an older leftover"
             );
             assert!(!folder.file().exists());

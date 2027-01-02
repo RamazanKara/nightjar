@@ -63,6 +63,7 @@ impl Hand<'_> {
 pub(in crate::ui) struct Shown {
     pub parts: Vec<(Part, Response)>,
     pub rumble_supported: Option<bool>,
+    pub feedback_route: Option<String>,
     pub(super) pad: Option<PadEntry>,
     pub(super) map: Mapping,
     pub(super) layout: StudioLayout,
@@ -203,9 +204,13 @@ impl Card<'_> {
         let supported = pad
             .as_ref()
             .map(|p| self.rumble.get(&p.key).copied().unwrap_or(true));
+        let feedback_route = pad
+            .as_ref()
+            .and_then(|p| self.pads.feedback_routes.get(&p.id).cloned());
         Shown {
             parts: callouts.iter().map(|c| c.part).zip(responses).collect(),
             rumble_supported: supported,
+            feedback_route,
             pad,
             map,
             layout,

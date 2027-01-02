@@ -42,29 +42,20 @@ use nightjar_core::control::haptics::Pcm;
 use sdl3_sys::everything::*;
 
 use crate::stream::pipeline::lock;
+#[cfg(test)]
+use nightjar_desktop_config::dualsense_reports::crc32;
+pub use nightjar_desktop_config::dualsense_reports::{
+    DUALSENSE_EDGE_PRODUCT_ID, DUALSENSE_PRODUCT_ID, FEATURE_REPORT_CALIBRATION,
+    FEATURE_REPORT_CALIBRATION_BYTES, HAPTICS_FRAMES, OPUS_BYTES, OPUS_FRAMES, PAIR_BYTES, PERIOD,
+    REPORT_BYTES, REPORT_FRAMES, SONY_VENDOR_ID, decimate, is_dualsense_pid, normalize_serial,
+    pair_report, report, resample, seal,
+};
 
-/// One report: the bytes the controller takes.
-pub const REPORT_BYTES: usize = 398;
-/// The report with two blocks of haptics and no speaker sound: the bytes the controller takes.
-pub const PAIR_BYTES: usize = 142;
-/// Sony Interactive Entertainment USB/Bluetooth HID vendor ID.
-pub const SONY_VENDOR_ID: u16 = 0x054C;
-/// DualSense wireless controller product ID.
-pub const DUALSENSE_PRODUCT_ID: u16 = 0x0CE6;
-/// DualSense Edge wireless controller product ID.
-pub const DUALSENSE_EDGE_PRODUCT_ID: u16 = 0x0DF2;
-/// DualSense Bluetooth calibration feature report ID; reading it switches a Bluetooth DualSense
-/// from basic report 0x01 into enhanced report mode (0x31..0x39).
-pub const FEATURE_REPORT_CALIBRATION: u8 = 0x05;
-/// Full size of DualSense Bluetooth feature report 0x05 (ID + 36-byte calibration + CRC-32).
-pub const FEATURE_REPORT_CALIBRATION_BYTES: usize = 41;
 /// HID Usage Page: Generic Desktop Controls.
 pub const HID_USAGE_PAGE_GENERIC_DESKTOP: u16 = 0x01;
 /// HID Usage: Gamepad (0x05) and Joystick (0x04).
 pub const HID_USAGE_GAMEPAD: u16 = 0x05;
 pub const HID_USAGE_JOYSTICK: u16 = 0x04;
-/// Host frames (48 kHz stereo) per report.
-pub const REPORT_FRAMES: usize = 512;
 
 /// Whether `os` (`std::env::consts::OS`) supports DualSense speaker and haptics over Bluetooth.
 pub fn supports_bt_audio_os(os: &str) -> bool {
@@ -89,21 +80,6 @@ pub fn supports_bt_audio_connection(
     }
     connection == SDL_JOYSTICK_CONNECTION_WIRELESS
         || (os == "macos" && !has_hid_path && connection == SDL_JOYSTICK_CONNECTION_UNKNOWN)
-}
-
-/// Whether `pid` is a known Sony DualSense or DualSense Edge product ID.
-pub fn is_dualsense_pid(pid: u16) -> bool {
-    matches!(pid, DUALSENSE_PRODUCT_ID | DUALSENSE_EDGE_PRODUCT_ID)
-}
-
-/// Normalizes a controller serial/MAC string for cross-driver matching (strips `:`, `-`, and
-/// whitespace; lowercases ASCII characters).
-pub fn normalize_serial(serial: &str) -> String {
-    serial
-        .chars()
-        .filter(|c| !matches!(c, ':' | '-' | ' ' | '\t'))
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
 }
 
 /// Snapshot of a HID device discovered via `SDL_hid_enumerate` for pure Bluetooth DualSense
@@ -199,11 +175,6 @@ pub fn select_bt_hid_path(
 
     (pid_pool.len() == 1).then(|| pid_pool[0].path.clone())
 }
-/// How often a report goes: 512 frames at 48 kHz.
-pub const PERIOD: Duration = Duration::from_nanos(10_666_667);
-const OPUS_FRAMES: usize = 480;
-const OPUS_BYTES: usize = 200;
-const HAPTICS_FRAMES: usize = 32;
 /// Frames a stream holds before it starts, against the host's 5 ms blocks arriving unevenly.
 const START_FRAMES: usize = 768;
 /// Frames a stream holds at most; past it, it drops back to [`START_FRAMES`].
@@ -237,166 +208,6 @@ pub fn settle(limit: Duration) {
     while RUNNING.load(Ordering::Acquire) > 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
-}
-
-/// Precomputed slice-by-4 IEEE 802.3 CRC-32 lookup tables (reflected polynomial `0xEDB8_8320`).
-const CRC32_TABLES: [[u32; 256]; 4] = {
-    let mut tables = [[0u32; 256]; 4];
-    let mut i = 0usize;
-    while i < 256 {
-        let mut c = i as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            c = (c >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(c & 1));
-            bit += 1;
-        }
-        tables[0][i] = c;
-        i += 1;
-    }
-    let mut t = 1usize;
-    while t < 4 {
-        let mut j = 0usize;
-        while j < 256 {
-            let prev = tables[t - 1][j];
-            tables[t][j] = (prev >> 8) ^ tables[0][(prev & 0xFF) as usize];
-            j += 1;
-        }
-        t += 1;
-    }
-    tables
-};
-
-/// The standard CRC-32 (IEEE 802.3, reflected) of `bytes`, continuing from `crc`.
-fn crc32(mut crc: u32, bytes: &[u8]) -> u32 {
-    crc = !crc;
-    let (chunks, tail) = bytes.as_chunks::<4>();
-    let [t0, t1, t2, t3] = &CRC32_TABLES;
-    for &chunk in chunks {
-        crc ^= u32::from_le_bytes(chunk);
-        crc = t3[(crc & 0xFF) as usize]
-            ^ t2[((crc >> 8) & 0xFF) as usize]
-            ^ t1[((crc >> 16) & 0xFF) as usize]
-            ^ t0[(crc >> 24) as usize];
-    }
-    for &byte in tail {
-        crc = (crc >> 8) ^ t0[((crc ^ u32::from(byte)) & 0xFF) as usize];
-    }
-    !crc
-}
-
-/// Precomputed CRC-32 of the single-byte Bluetooth output report seed `[0xA2]`.
-const BT_OUTPUT_SEED_CRC: u32 = !(0xFFFF_FFFFu32 >> 8 ^ CRC32_TABLES[0][(0xFF ^ 0xA2) as usize]);
-
-/// Writes the report's checksum into its last four bytes: CRC-32 of the Bluetooth output seed
-/// 0xA2 and everything before them, little-endian.
-pub fn seal(report: &mut [u8]) {
-    let body = report.len() - 4;
-    let crc = crc32(BT_OUTPUT_SEED_CRC, &report[..body]);
-    report[body..].copy_from_slice(&crc.to_le_bytes());
-}
-
-/// Report 0x36 with `opus` as its speaker packet and `haptics`, if any, as its actuator frames.
-/// `report` counts reports (its low four bits are sent), `audio` counts audio packets.
-pub fn report(
-    report: u8,
-    audio: u8,
-    opus: &[u8; OPUS_BYTES],
-    haptics: Option<&[u8; 64]>,
-) -> [u8; REPORT_BYTES] {
-    let mut out = [0u8; REPORT_BYTES];
-    out[0] = 0x36;
-    out[1] = (report & 15) << 4;
-    // Audio configuration: speaker on, microphone capture off.
-    out[2..5].copy_from_slice(&[0x91, 7, 0xFE]);
-    out[5..10].fill(0x30);
-    out[10] = audio;
-    // Output state: only the speaker volume and audio routing; SDL keeps the rest.
-    out[11..15].copy_from_slice(&[0x90, 63, 0xA0, 0x80]);
-    out[18] = 0x64;
-    out[20] = 0x30;
-    out[50] = 0x02;
-    let mut at = 76;
-    if let Some(haptics) = haptics {
-        out[at..at + 2].copy_from_slice(&[0x92, 64]);
-        out[at + 2..at + 66].copy_from_slice(haptics);
-        at += 66;
-    }
-    out[at..at + 2].copy_from_slice(&[0x93, OPUS_BYTES as u8]);
-    out[at + 2..at + 2 + OPUS_BYTES].copy_from_slice(opus);
-    seal(&mut out);
-    out
-}
-
-/// Report 0x32 with two consecutive blocks of actuator frames behind a short audio control
-/// (microphone off, the same buffer as report 0x36 asks for). `audio` counts blocks, so it goes
-/// up by two. It carries no output state: speaker, lights and triggers stay as they are.
-fn pair_report(report: u8, audio: u8, blocks: [&[u8; 64]; 2]) -> [u8; PAIR_BYTES] {
-    let mut out = [0u8; PAIR_BYTES];
-    out[0] = 0x32;
-    out[1] = (report & 15) << 4;
-    out[2..8].copy_from_slice(&[0x91, 4, 0x66, 0x30, 0x30, audio]);
-    // Bit 0x40 says two blocks follow; the length stays that of one.
-    out[8..10].copy_from_slice(&[0xD2, 64]);
-    out[10..74].copy_from_slice(blocks[0]);
-    out[74..138].copy_from_slice(blocks[1]);
-    seal(&mut out);
-    out
-}
-
-/// 512 stereo frames resampled onto the 480 one Opus packet holds at exact
-/// continuous `16:15` phase (`512 / 480 = 16 / 15`), so consecutive 512-frame
-/// blocks advance by exact `16/15` input frames across block boundaries without
-/// an endpoint-pinned phase reset.
-pub fn resample(frames: &[[i16; 2]; REPORT_FRAMES]) -> [i16; OPUS_FRAMES * 2] {
-    #[inline(always)]
-    fn interp(a: i16, b: i16, num: i32) -> i16 {
-        let sum = i32::from(a) * (15 - num) + i32::from(b) * num;
-        // Exact for every `sum` in `-491_520..=491_505` (15 * i16::MIN..=15 * i16::MAX):
-        // shifting by `32768 * 15 + 7` turns signed round-half-away-from-zero division by 15 into
-        // branchless unsigned 32-bit exact reciprocal division (`4369 * 15 == 65535`).
-        let x = ((sum + 491_527) as u32).wrapping_mul(4369);
-        let q = x.wrapping_add(x >> 16).wrapping_add(1) >> 16;
-        (q as i32 - 32768) as i16
-    }
-
-    let mut out = [std::mem::MaybeUninit::<i16>::uninit(); OPUS_FRAMES * 2];
-    // 512 = 32 * 16 input frames -> 480 = 32 * 15 output frames. Within each 16->15 block,
-    // `k * 16 = k * 15 + k` for `k in 0..15`, so index is `k` and fractional weight is `k / 15`
-    // with zero runtime division/remainder.
-    for (src, dst) in frames
-        .as_chunks::<16>()
-        .0
-        .iter()
-        .zip(out.as_chunks_mut::<30>().0.iter_mut())
-    {
-        dst[0].write(src[0][0]);
-        dst[1].write(src[0][1]);
-        for k in 1..15 {
-            let weight = k as i32;
-            dst[k * 2].write(interp(src[k][0], src[k + 1][0], weight));
-            dst[k * 2 + 1].write(interp(src[k][1], src[k + 1][1], weight));
-        }
-    }
-    // SAFETY: all 32 * 30 = 960 elements of `out` were written above.
-    unsafe {
-        std::mem::transmute::<[std::mem::MaybeUninit<i16>; OPUS_FRAMES * 2], [i16; OPUS_FRAMES * 2]>(
-            out,
-        )
-    }
-}
-
-/// 512 actuator frames at 48 kHz as the 32 signed 8-bit stereo frames at 3 kHz a report
-/// carries: each the mean of its 16.
-pub fn decimate(frames: &[[i16; 2]; REPORT_FRAMES]) -> [u8; HAPTICS_FRAMES * 2] {
-    let mut out = [0u8; HAPTICS_FRAMES * 2];
-    let step = REPORT_FRAMES / HAPTICS_FRAMES;
-    for (i, group) in frames.chunks_exact(step).enumerate() {
-        for channel in 0..2 {
-            let sum: i32 = group.iter().map(|frame| i32::from(frame[channel])).sum();
-            out[i * 2 + channel] = ((sum / step as i32) >> 8) as i8 as u8;
-        }
-    }
-    out
 }
 
 unsafe extern "C" {
