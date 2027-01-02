@@ -34,7 +34,9 @@ What it needs:
 - **Android:** Variable refresh rate. On a screen with adaptive refresh (ARR, Android 16) the
   screen follows the frames; on any other the frames keep the game's times on its refresh grid.
 - **macOS:** an Adaptive-Sync display with a variable refresh rate chosen in System Settings, and the
-  stream in fullscreen. No call says whether macOS then follows the stream, so Nightjar looks at the
+  stream in **Own Space**. There it stays on while you work on another display. macOS draws a
+  Borderless stream with the rest of the desktop, on the display's own refreshes. No call says
+  whether macOS then follows the stream, so Nightjar looks at the
   times Metal shows its pictures at: a display that rounds them up to its own refreshes gets V-Sync
   after a few seconds, and the overlay and the log say so. It looks only while the stream is in
   fullscreen and visible, and starts anew after another Space or app. A stream at the display's own
