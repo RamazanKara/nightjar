@@ -683,6 +683,7 @@ impl<'a> App<'a> {
                     &mut self.model,
                     &self.egui,
                     (connecting.launch.host, connecting.launch.app),
+                    self.launcher.kept_start().is_some(),
                 );
                 self.art_used.clear();
                 self.art_landed = false;
@@ -755,6 +756,8 @@ impl<'a> App<'a> {
                 let mut curtain = nightjar_policy::launch_curtain::Curtain::new(Instant::now());
                 if running.role == AppRole::Stream && curtain.offered(curtain_offered).is_none() {
                     self.overlay.curtain = Some(curtain);
+                } else {
+                    self.release_curtain_art();
                 }
                 let mut running = *running;
                 let recovered = running.recovery.as_mut().and_then(|b| b.take_video_restored())
@@ -1293,6 +1296,7 @@ impl<'a> App<'a> {
             return;
         };
         self.overlay.curtain = None;
+        self.release_curtain_art();
         self.sync_stream_input_mode();
         if let Some(words) = lift.notice() {
             let text = match lift.reason() {
@@ -1302,6 +1306,14 @@ impl<'a> App<'a> {
             self.toast(text);
         }
         self.dirty = true;
+    }
+
+    /// The launch curtain is up, or never came: nothing of a start is kept during play.
+    fn release_curtain_art(&mut self) {
+        if let Some(launch) = self.running_launch {
+            let playing = (launch.host, launch.app);
+            super::render::release_wide(&mut self.model, &self.egui, playing);
+        }
     }
 
     /// Only the statistics switch subscribes. Opening the menu alone keeps normal playback.

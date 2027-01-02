@@ -22,6 +22,8 @@ pub(in crate::ui) struct Ask<'a> {
     pub dock: bool,
     /// Where the way back on a game's page ends.
     pub back: Option<f32>,
+    /// What words in the middle go under where they would run into it.
+    pub clear: Option<Rect>,
     /// How much of a TV's hidden bar is there: it comes over the words of a stage in the middle.
     pub bar: f32,
     pub details: Option<&'a Details>,
@@ -207,6 +209,22 @@ impl Words {
             *rect = rect.translate(vec2(0.0, by));
         }
         self.size.y += by;
+    }
+
+    /// How far down the words go, each line in the middle of `width` from `at` on, to have none in `taken`.
+    fn under(&self, at: Pos2, width: f32, taken: Rect) -> f32 {
+        let mut by = 0.0;
+        loop {
+            let hit = self.parts.iter().find_map(|(rect, _)| {
+                let x = at.x + (width - rect.width()) * 0.5;
+                let rect = Rect::from_min_size(pos2(x, at.y + rect.top() + by), rect.size());
+                rect.intersects(taken).then_some(rect.top())
+            });
+            let Some(top) = hit else {
+                return by;
+            };
+            by += (taken.bottom() - top).ceil().max(1.0);
+        }
     }
 
     /// Each of `text`'s facts on a fill of its own, as many beside each other as `width` holds.
@@ -870,7 +888,11 @@ impl Stage<'_> {
             () if center || alone => 0.5,
             () => 0.0,
         };
-        let down = vec2(0.0, (spare * share - up).round());
+        let mut down = vec2(0.0, (spare * share - up).round());
+        if let Some(taken) = setting.ask.clear.filter(|_| center) {
+            down.y += parts.words.under(parts.words_at + down, parts.width, taken);
+            end = end.max(bottom + down.y + p.foot);
+        }
         if let Some(fold) = safe_area::duo_fold_across(&ctx).filter(|_| alone) {
             end = end.max(body.top() + fold.bottom() - screen.top());
         }
@@ -912,6 +934,11 @@ impl Stage<'_> {
             rows_in_middle: recipe.parts.home.stage == Kind::Center,
             ..parts.words
         };
+        let size = vec2(words.size.x.min(parts.width), words.size.y);
+        let mut said = Rect::from_min_size(parts.words_at + down, size);
+        if center {
+            said.set_center(pos2(parts.words_at.x + parts.width * 0.5, said.center().y));
+        }
         let title = ui
             .scope(|ui| {
                 ui.multiply_opacity(1.0 - setting.ask.bar);
@@ -922,6 +949,7 @@ impl Stage<'_> {
         Placed {
             stage: Rect::from_x_y_ranges(screen.x_range(), body.top()..=end),
             title,
+            words: said,
             actions: parts.actions.translate(down),
             cover,
             upright: false,

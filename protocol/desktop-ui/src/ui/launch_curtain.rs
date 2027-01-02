@@ -161,11 +161,18 @@ fn on_stage(ui: &mut Ui, scene: &Scene<'_>, kept: &KeptStart) -> Option<Pressed>
         words,
         ink: *ON_SURFACE_VARIANT,
         rows,
+        spare: false,
     };
     let amount = asked.and_then(downloaded);
     let lines = match asked {
         Some(asked) if asked.is_download() => vec![line(amount.as_deref().unwrap_or(""), 2)],
-        Some(asked) => vec![line(asked.title.as_str(), 1), line(curtain_words(HINT), 3)],
+        Some(asked) => {
+            let window = front::Under {
+                spare: true,
+                ..line(asked.title.as_str(), 1)
+            };
+            vec![window, line(curtain_words(HINT), 3)]
+        }
         None => vec![line(stage_word(scene.view), 1)],
     };
     let show = front::KeyHint {

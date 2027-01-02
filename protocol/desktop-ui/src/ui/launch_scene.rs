@@ -26,6 +26,8 @@ const RECONNECT_FRAME: std::time::Duration = std::time::Duration::from_millis(50
 const ROW_PAD: f32 = 18.0;
 const ROW_LEAST: f32 = t::SIZE_ROW_HEIGHT;
 const ROW_END: f32 = 18.0;
+/// Over and under the word of the way back.
+const WAY_AIR: f32 = 10.0;
 /// How far the line on the Control Center runs past the words' column.
 const HINT_MORE: f32 = 96.0;
 
@@ -382,7 +384,7 @@ impl Launcher {
         picture: Picture,
     ) -> bool {
         let ctx = ui.ctx().clone();
-        front::drop_ok(&ctx);
+        let new = front::begin(&ctx, Id::unique(("start", launch.host_id, launch.app_id)));
         let again = self.reconnecting;
         let step = if again && launch.stage == en("Starting the app on the PC") {
             tr("Reconnecting…")
@@ -403,11 +405,19 @@ impl Launcher {
             .filter(|s| !s.is_empty() && !again)
             .map(|words| trf("In the game: {}", &[&tr(words)]));
         let quiet = *ON_SURFACE_VARIANT;
-        let line = |words, ink, rows| front::Under { words, ink, rows };
+        let line = |words, ink, rows| front::Under {
+            words,
+            ink,
+            rows,
+            spare: false,
+        };
         let lines = [
             Some(line(step, quiet, 1)),
             notice.map(|words| line(words, *WARN, 3)),
-            hint.as_deref().map(|words| line(words, quiet, 2)),
+            hint.as_deref().map(|words| front::Under {
+                spare: true,
+                ..line(words, quiet, 2)
+            }),
         ];
         let cancel = Id::unique("launch-cancel");
         let swap = self.settings.swap_face_buttons;
@@ -464,7 +474,9 @@ impl Launcher {
             }],
         }
         .show(ui);
-        ctx.memory_mut(|m| m.request_focus(cancel));
+        if new {
+            ctx.memory_mut(|m| m.request_focus(cancel));
+        }
         pressed.is_some()
     }
 
@@ -783,24 +795,32 @@ impl FailurePage<'_> {
         None
     }
 
-    fn way_back(&self, ui: &mut Ui, page: Rect) -> Option<Remedy> {
-        let ctx = ui.ctx().clone();
-        // The way back stands where every page has it, and comes last for the keys.
-        let top = page.top() + frame::bar_band(&ctx).min;
-        let back = if Form::of(&ctx) == Form::Phone {
+    fn back_face(ctx: &egui::Context) -> Face<'static> {
+        let back = if Form::of(ctx) == Form::Phone {
             Face::new(Some(Icon::Back), "", Tone::Quiet, Size::CONTROL)
         } else {
             Face::new(Some(Icon::Back), tr("Back"), Tone::Plain, Size::CONTROL)
         };
-        let back = back.said(tr("Back"));
+        back.said(tr("Back"))
+    }
+
+    fn back_rect(ui: &Ui, page: Rect, back: &Face<'_>) -> Rect {
+        // The way back stands where every page has it.
+        let top = page.top() + frame::bar_band(ui.ctx()).min;
         // Its icon lines up with the words, not its fill.
-        let out = if Form::of(&ctx) == Form::Phone {
+        let out = if Form::of(ui.ctx()) == Form::Phone {
             0.0
         } else {
             Size::CONTROL.pad - 3.0
         };
         let size = vec2(back.width(ui), Size::CONTROL.height);
-        let rect = Rect::from_min_size(pos2(page.left() - out, top), size);
+        Rect::from_min_size(pos2(page.left() - out, top), size)
+    }
+
+    fn way_back(&self, ui: &mut Ui, page: Rect) -> Option<Remedy> {
+        // It comes last for the keys.
+        let back = Self::back_face(ui.ctx());
+        let rect = Self::back_rect(ui, page, &back);
         let back = button_in(ui, rect, Id::unique("launch-back"), back, true);
         back.clicked().then_some(Remedy::Back)
     }
@@ -834,8 +854,11 @@ impl FailurePage<'_> {
         };
         let down = page.top() - ctx.content_rect().top();
         let room = before.room.translate(vec2(0.0, down));
+        // Home has no way back, which stands in its bar's place here. The air over and under its word is no trouble.
+        let way = Self::back_rect(ui, page, &Self::back_face(&ctx));
+        let clear = (self.primary != Remedy::Back).then(|| way.shrink2(vec2(0.0, WAY_AIR)));
         let mut inside = ui.new_child(UiBuilder::new().max_rect(room));
-        let placed = before.place(&mut inside, look, stage, room);
+        let placed = before.place(&mut inside, look, stage, room, clear);
 
         let (rect, _) = placed.buttons(&stage::Fit::default());
         let (label, icon, id) = self.answer();
@@ -850,7 +873,7 @@ impl FailurePage<'_> {
         };
         let face = Face::new(Some(icon), "", Tone::Primary, size).said(label);
         let main = button_in(ui, rect, Id::unique(id), face, true);
-        let end = placed.say_anyway(ui, rect, label);
+        let end = placed.say_anyway(ui, rect, label, 2);
         self.focus_main(ui, &main, rect.with_max_y(end), first);
         let mut pressed = main.clicked().then_some(self.primary);
 

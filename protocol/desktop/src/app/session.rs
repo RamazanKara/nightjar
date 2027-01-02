@@ -177,8 +177,14 @@ impl App {
         if cfg!(any(target_os = "ios", target_os = "tvos"))
             || hosts::trim_stream_art(unsafe { SDL_GetSystemRAM() })
         {
-            self.hosts
-                .trim_for_stream(&self.gui.ctx, connecting.host_id, connecting.plan().app.id);
+            let wide = self.launcher.kept_start().is_some();
+            self.hosts.trim_for_stream(
+                &self.gui.ctx,
+                connecting.host_id,
+                connecting.plan().app.id,
+                wide,
+            );
+            self.overlay.curtain_holds_wide = wide;
             self.gui.release_unused_textures();
         }
         self.stick_nav.clear();
@@ -859,6 +865,9 @@ impl App {
             streaming.release_agent_held(&held);
         }
         self.overlay.clear_editor_keypad();
+        // Cancelled, or failed, with the curtain down: the launcher has its own hold on the art.
+        self.overlay.drop_curtain_art();
+        self.overlay.curtain_kept = None;
         // A second Mac process can send a page link during play without an SDL event.
         // Leave the return page alone, just as for links delivered by Launch Services.
         #[cfg(target_os = "macos")]
@@ -1837,6 +1846,11 @@ impl App {
                 .and_then(|_| host.hero_art.get(&streaming.app().id).cloned());
         } else {
             self.overlay.session_snapshot = Default::default();
+        }
+        if self.overlay.curtain_holds_wide && !streaming.curtain_down() {
+            self.overlay.curtain_holds_wide = false;
+            self.hosts
+                .release_wide(&self.gui.ctx, streaming.host_id, streaming.app().id);
         }
         if std::mem::take(&mut streaming.close_session_page_requested) {
             self.overlay.close_session_page(streaming);

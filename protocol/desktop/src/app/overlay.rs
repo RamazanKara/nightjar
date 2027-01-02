@@ -498,8 +498,7 @@ pub(crate) fn switch_overlay_target(
     }
     gui.release_renderer();
     gui.renderer_changed();
-    overlay.curtain_art = None;
-    overlay.curtain_wide = None;
+    overlay.drop_curtain_art();
     *gui_overlay = target;
     true
 }
@@ -609,6 +608,8 @@ pub(crate) struct StreamOverlay {
     /// Its wide art, and the launcher's stage where the start kept it.
     pub(crate) curtain_wide: Option<nightjar_desktop_ui::hosts::Art>,
     pub(crate) curtain_kept: Option<ui::KeptStart>,
+    /// The wide art stayed in a small memory for the curtain, and goes as it lifts.
+    pub(crate) curtain_holds_wide: bool,
     /// Whether the previous overlay pass had the Control Center open, so closing it flushes
     /// egui's platform cursor reset once instead of leaving `PointingHand` stuck.
     pub(crate) menu_was_visible: bool,
@@ -1067,6 +1068,12 @@ impl StreamOverlay {
         } else {
             self.clear_editor_keypad();
         }
+    }
+
+    /// Lets go of the pictures the launch curtain shows.
+    pub(super) fn drop_curtain_art(&mut self) {
+        self.curtain_art = None;
+        self.curtain_wide = None;
     }
 
     pub(super) fn clear_editor_keypad(&mut self) {

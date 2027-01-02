@@ -255,6 +255,7 @@ impl Launcher {
                 choice: 0.0,
                 between: 0.0,
                 one_row: false,
+                clear: None,
                 fit: &|ui, offer| {
                     // Decide whether the icons wrap with room for Quit, so Play stays
                     // put when the game starts or ends. Only draw the actions available now.

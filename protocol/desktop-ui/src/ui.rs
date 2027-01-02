@@ -113,6 +113,7 @@ pub use library::{
 };
 use nightjar_policy::http::PcPower;
 pub use settings::{DISPLAY_CHOICES, overlay_metrics_list, overlay_size_list, pick_display_choice};
+pub use stage::release_art as release_stage_art;
 use widgets::*;
 pub use widgets::{Combo, Tone, field_name};
 pub(crate) use widgets::{

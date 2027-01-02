@@ -202,12 +202,12 @@ impl Placed {
     /// `words` under `button`, in the line under a round Play, where that line has a place.
     pub(in crate::ui) fn say(&self, ui: &Ui, button: Rect, words: &str) {
         if self.round.is_some_and(|round| !round.bare) {
-            self.say_anyway(ui, button, words);
+            self.say_anyway(ui, button, words, 1);
         }
     }
 
-    /// [`Self::say`] for a start, which has the page to itself. Returns where the line ends.
-    pub(in crate::ui) fn say_anyway(&self, ui: &Ui, button: Rect, words: &str) -> f32 {
+    /// [`Self::say`] for a start, which has the page to itself, in at most so many `rows`. Returns where the last one ends.
+    pub(in crate::ui) fn say_anyway(&self, ui: &Ui, button: Rect, words: &str, rows: usize) -> f32 {
         let Some(round) = self.round else {
             return self.actions.bottom();
         };
@@ -216,13 +216,20 @@ impl Placed {
             semibold(16.0),
             Color32::WHITE,
         );
-        job.wrap = egui::text::TextWrapping::truncate_at_width(self.actions.width());
+        job.wrap = egui::text::TextWrapping {
+            max_rows: rows,
+            break_anywhere: rows == 1,
+            ..egui::text::TextWrapping::wrap_at_width(self.actions.width())
+        };
+        job.halign = Align::Center;
         let word = ui.painter().layout_job(job);
         let most = (self.actions.right() - word.size().x).max(self.actions.left());
-        let x = (button.center().x - word.size().x / 2.0).clamp(self.actions.left(), most);
+        let x = (button.center().x - word.size().x / 2.0).clamp(self.actions.left(), most)
+            + word.size().x / 2.0;
         let y = (self.actions.top() + round.play).max(button.bottom()) + WORD_GAP;
+        let more = word.size().y * (1.0 - 1.0 / word.rows.len().max(1) as f32);
         ui.painter().galley(pos2(x, y), word, Color32::WHITE);
-        y + WORD_LINE
+        y + WORD_LINE + more
     }
 
     /// Where Play stands, and each of the others.

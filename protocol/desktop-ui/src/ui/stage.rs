@@ -11,6 +11,7 @@ mod buttons;
 mod foot;
 mod movement;
 mod plugins;
+pub use art::release_art;
 #[cfg(test)]
 pub(super) use art::words_scrim;
 use art::{Above, FOCUS_UPRIGHT, Fade, fill_uv};
@@ -82,6 +83,7 @@ impl Line {
 }
 
 /// What a stage shows.
+#[derive(Clone)]
 pub(super) struct Stage<'a> {
     /// Home's stage or one game's page: each fades for itself.
     pub id: Id,
@@ -114,6 +116,8 @@ pub(super) struct Placed {
     pub stage: Rect,
     /// The title as drawn.
     pub title: Rect,
+    /// With the lines around it. In the title's place alone where no page asks for more.
+    pub words: Rect,
     /// The room of the actions: from the start side to as far as they may go.
     pub actions: Rect,
     /// The sharp cover.
@@ -743,6 +747,7 @@ impl Stage<'_> {
         Placed {
             stage,
             title: title_rect,
+            words: title_rect,
             actions,
             cover,
             upright: plan.upright,

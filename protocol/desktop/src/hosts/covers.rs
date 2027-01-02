@@ -338,6 +338,10 @@ impl Hosts {
                 self.sharpen_wide(store, Wide::Card(card));
             }
         }
+        if nightjar_desktop_ui::hosts_model::wide_goes(ctx) {
+            self.trim_art(COVER_BUDGET, 0);
+            self.art_landed = true;
+        }
         if std::mem::take(&mut self.art_landed) {
             self.drop_covers(COVER_BUDGET);
             let mut live = std::collections::HashSet::new();
@@ -453,14 +457,46 @@ impl Hosts {
     }
 
     /// Keep the last launcher page ready for Back, and the playing game's poster
-    /// for the curtain even when the stream started from another page.
-    pub(crate) fn trim_for_stream(&mut self, ctx: &egui::Context, host: u64, app: i32) {
-        if let Some(Art::Ready(texture)) = self.get(host).and_then(|h| h.art.get(&app)) {
-            let id = texture.id();
-            self.art_used.insert(id, self.art_frame);
+    /// for the curtain even when the stream started from another page. With `wide` its
+    /// wide art stays as well, until [`Self::release_wide`].
+    pub(crate) fn trim_for_stream(
+        &mut self,
+        ctx: &egui::Context,
+        host: u64,
+        app: i32,
+        wide: bool,
+    ) {
+        let mut kept = Vec::new();
+        if let Some(host) = self.get(host) {
+            let wide = host.hero_art.get(&app).filter(|_| wide);
+            for art in host.art.get(&app).into_iter().chain(wide) {
+                if let Art::Ready(texture) = art {
+                    kept.push((texture.id(), self.art_frame));
+                }
+            }
         }
+        self.art_used.extend(kept);
         self.trim_art(0, 0);
         crate::ambient::retain_covers(ctx, |id| self.art_used.contains_key(&id));
+        nightjar_desktop_ui::ui::release_stage_art(ctx);
+    }
+
+    /// The curtain has lifted: gives up the wide art it stood on, also what is still on its way.
+    pub(crate) fn release_wide(&mut self, ctx: &egui::Context, host: u64, app: i32) {
+        nightjar_desktop_ui::ui::release_stage_art(ctx);
+        let Some(host) = self.get_mut(host) else {
+            return;
+        };
+        let Some(art) = Arc::make_mut(&mut host.hero_art).get_mut(&app) else {
+            return;
+        };
+        if let Art::Ready(texture) = art {
+            let id = texture.id();
+            crate::ambient::retain_covers(ctx, |kept| kept != id);
+        } else if !matches!(art, Art::Loading) {
+            return;
+        }
+        *art = Art::Dropped;
     }
 
     fn trim_art(&mut self, budget: usize, hero_cap: usize) {

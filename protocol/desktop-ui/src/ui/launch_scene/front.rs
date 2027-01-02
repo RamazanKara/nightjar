@@ -12,16 +12,24 @@ const RING_AIR: f32 = 3.0;
 const RING_LINE: f32 = 4.0;
 const TURN_SECONDS: f64 = 1.1;
 const RING_PART: f32 = 0.35;
+/// The least of it: a start that has come nowhere yet is under way too.
+const RING_LEAST: f32 = 0.06;
 /// Between the word in Play's line and the lines under it, and how much of the page they may take.
 const LINES_GAP: f32 = 4.0;
 const LINES_SHARE: f32 = 0.84;
+const WORD_ROWS: usize = 2;
+/// In a window lower than this the lines can need more room than there is between Play and the keys.
+const LOW: f32 = 600.0;
 /// The keys stand here, as a share of the window's height, and at least this far under the lines.
 const KEYS_AT: f32 = 0.864;
 const KEYS_GAP: f32 = 10.0;
 const KEYS_H: f32 = t::SIZE_TOUCH_MIN;
 const KEYS_PAD: f32 = 20.0;
+const KEYS_AIR: f32 = 8.0;
 const KEYS_BETWEEN: f32 = 12.0;
 const CAP_GAP: f32 = 8.0;
+/// For this many seconds a second press of Play does not press what has the focus by then.
+const GRACE: f64 = 1.0;
 
 /// The stage with a round Play that was drawn last: a start keeps its places.
 #[derive(Clone, Debug)]
@@ -75,8 +83,15 @@ impl Before {
         })
     }
 
-    /// Puts `stage` in `room` the way this one stood in its own.
-    pub fn place(&self, ui: &mut Ui, look: &Recipe, stage: Stage<'_>, room: Rect) -> Placed {
+    /// Puts `stage` in `room` the way this one stood in its own, its words [`Ask::clear`] of something.
+    pub fn place(
+        &self,
+        ui: &mut Ui,
+        look: &Recipe,
+        stage: Stage<'_>,
+        room: Rect,
+        clear: Option<Rect>,
+    ) -> Placed {
         let fit = |_: &Ui, _| Fit {
             rest: self.rest.clone(),
             ..Fit::default()
@@ -92,12 +107,19 @@ impl Before {
             choice: 0.0,
             between: 0.0,
             one_row: false,
+            clear,
             fit: &fit,
         };
         ui.scope_builder(UiBuilder::new().max_rect(room), |ui| {
             stage.on_page(ui, None, &ask)
         })
         .inner
+    }
+
+    /// Where [`Self::place`] would put it, without a trace on the screen.
+    fn measure(&self, ui: &mut Ui, look: &Recipe, stage: Stage<'_>, room: Rect) -> Placed {
+        let mut hidden = ui.new_child(UiBuilder::new().max_rect(room).invisible());
+        self.place(&mut hidden, look, stage, room, None)
     }
 
     fn home(ctx: &egui::Context) -> Self {
@@ -188,11 +210,12 @@ pub(in crate::ui) struct KeyHint<'a> {
     pub does: &'a str,
 }
 
-/// A line under the word. It is left out where there is no room for it.
+/// A line under the word. Where there is no room for all, the `spare` ones are left out first, then the last.
 pub(in crate::ui) struct Under<'a> {
     pub words: &'a str,
     pub ink: Color32,
     pub rows: usize,
+    pub spare: bool,
 }
 
 pub(in crate::ui) struct Start<'a> {
@@ -233,7 +256,40 @@ impl Start<'_> {
             },
             over: before.over,
         };
-        let placed = before.place(ui, self.look, stage, before.room);
+        let safe = safe_area::safe_area(&ctx);
+        let lowest = window.bottom() - safe.bottom - space::S;
+        let rows = key_rows(ui, self.keys, window.width() - 2.0 * space::L);
+        let gaps = rows.len().saturating_sub(1) as f32 * KEYS_BETWEEN;
+        let high = rows.iter().map(|row| row.1).sum::<f32>() + gaps;
+        let most = lowest - high - KEYS_GAP;
+        let set = |line: &Under<'_>| {
+            let format = egui::TextFormat {
+                font_id: regular(text::BODY),
+                color: line.ink,
+                line_height: Some(t::TYPE_BODY_LINE),
+                ..Default::default()
+            };
+            let mut job = egui::text::LayoutJob::single_section(line.words.to_owned(), format);
+            job.wrap.max_width = before.room.width() * LINES_SHARE;
+            job.wrap.max_rows = line.rows;
+            job.halign = Align::Center;
+            ctx.fonts_mut(|f| f.layout_job(job))
+        };
+        let mut lines: Vec<_> = self.lines.iter().map(|line| (line, set(line))).collect();
+        let mut room = before.room;
+        if window.height() < LOW {
+            // The bar is gone: the stage goes up into its place as far as the lines need that.
+            let placed = before.measure(ui, self.look, stage.clone(), room);
+            let hidden = ui.new_child(UiBuilder::new().invisible());
+            let (play, _) = placed.buttons(&Fit::default());
+            let needed = lines.iter().filter(|(line, _)| !line.spare);
+            let needed: f32 = needed.map(|(_, galley)| galley.size().y).sum();
+            let end = placed.say_anyway(&hidden, play, self.word, WORD_ROWS) + LINES_GAP;
+            let free = placed.words.top() - window.top() - safe.top - space::S;
+            let up = (end + needed - most).ceil().clamp(0.0, free.max(0.0));
+            room = room.translate(vec2(0.0, -up));
+        }
+        let placed = before.place(ui, self.look, stage, room, None);
         let (play, _) = placed.buttons(&Fit::default());
         // A strip has Play at its end, and the words in the middle under it.
         let middle = placed.actions.center().x;
@@ -246,40 +302,28 @@ impl Start<'_> {
         ui.multiply_opacity(come);
         ring(ui, play, self.ring);
 
-        let safe = safe_area::safe_area(&ctx);
-        let lowest = window.bottom() - safe.bottom - space::S - KEYS_H / 2.0;
-        let rows = key_rows(ui, self.keys, window.width() - 2.0 * space::L);
-        let above = (rows.len().saturating_sub(1)) as f32 * (KEYS_H + KEYS_BETWEEN);
-        let most = lowest - above - KEYS_H / 2.0 - KEYS_GAP;
         let under = Rect::from_center_size(pos2(middle, play.center().y), play.size());
-        let mut y = placed.say_anyway(ui, under, self.word) + LINES_GAP;
-        for line in &self.lines {
-            let format = egui::TextFormat {
-                font_id: regular(text::BODY),
-                color: line.ink,
-                line_height: Some(t::TYPE_BODY_LINE),
-                ..Default::default()
-            };
-            let mut job = egui::text::LayoutJob::single_section(line.words.to_owned(), format);
-            job.wrap.max_width = before.room.width() * LINES_SHARE;
-            job.wrap.max_rows = line.rows;
-            job.halign = Align::Center;
-            let galley = ui.painter().layout_job(job);
-            let h = galley.size().y;
-            if y + h > most {
+        let mut y = placed.say_anyway(ui, under, self.word, WORD_ROWS) + LINES_GAP;
+        while lines.iter().map(|(_, galley)| galley.size().y).sum::<f32>() > most - y {
+            let spare = lines.iter().rposition(|(line, _)| line.spare);
+            let Some(last) = spare.or(lines.len().checked_sub(1)) else {
                 break;
-            }
-            let at = pos2(middle, y);
-            ui.painter().galley(at, galley, line.ink);
+            };
+            lines.remove(last);
+        }
+        for (line, galley) in lines {
+            let h = galley.size().y;
+            ui.painter().galley(pos2(middle, y), galley, line.ink);
             y += h;
         }
-        let keys = (window.top() + window.height() * KEYS_AT)
-            .max(y + KEYS_GAP + KEYS_H / 2.0 + above)
+        let foot = (window.top() + window.height() * KEYS_AT + KEYS_H / 2.0)
+            .max(y + KEYS_GAP + high)
             .min(lowest);
         let mut pressed = None;
-        for (n, row) in rows.into_iter().enumerate() {
-            let y = keys - above + n as f32 * (KEYS_H + KEYS_BETWEEN);
-            pressed = key_line(ui, pos2(middle, y), row).or(pressed);
+        let mut top = foot - high;
+        for (row, high) in rows {
+            pressed = key_line(ui, pos2(middle, top), high, row).or(pressed);
+            top += high + KEYS_BETWEEN;
         }
         pressed
     }
@@ -308,11 +352,8 @@ fn ring(ui: &Ui, play: Rect, ring: Ring) {
         let time = ctx.input(|i| i.time);
         ((time / TURN_SECONDS).fract() as f32, RING_PART)
     } else {
-        (0.0, done.unwrap_or(RING_PART))
+        (0.0, done.map_or(RING_PART, |done| done.max(RING_LEAST)))
     };
-    if part <= 0.0 {
-        return;
-    }
     let arc: Vec<Pos2> = (0..=POINTS)
         .map(|n| {
             let turn = from + part * n as f32 / POINTS as f32;
@@ -325,59 +366,67 @@ fn ring(ui: &Ui, play: Rect, ring: Ring) {
     painter.add(egui::Shape::line(arc, Stroke::new(RING_LINE, ink)));
 }
 
-/// A key's words, what its cap takes before them, and how wide it is.
-fn key_size(ui: &Ui, key: &KeyHint<'_>) -> (std::sync::Arc<egui::Galley>, f32, f32) {
-    let font = semibold(t::TYPE_SUB_SIZE);
-    let does = ui
-        .painter()
-        .layout_no_wrap(key.does.to_owned(), font, *ON_SURFACE);
+/// A key's words in as many rows as `room` makes them take, what its cap takes before them, and how large it is.
+fn key_size(ui: &Ui, key: &KeyHint<'_>, room: f32) -> (std::sync::Arc<egui::Galley>, f32, Vec2) {
     let cap = if key.pieces.is_empty() {
         0.0
     } else {
         glyphs::width(ui, key.pieces) + CAP_GAP
     };
-    let width = cap + does.size().x + 2.0 * KEYS_PAD;
-    (does, cap, width)
+    let sides = cap + 2.0 * KEYS_PAD;
+    let mut job = egui::text::LayoutJob::simple(
+        key.does.to_owned(),
+        semibold(t::TYPE_SUB_SIZE),
+        *ON_SURFACE,
+        (room - sides).max(1.0),
+    );
+    job.halign = Align::Center;
+    let does = ui.painter().layout_job(job);
+    let size = vec2(
+        sides + does.size().x,
+        (does.size().y + 2.0 * KEYS_AIR).max(KEYS_H),
+    );
+    (does, cap, size)
 }
 
-/// The keys in one row, or one under the other where `room` is too narrow for that.
-fn key_rows<'a, 'k>(ui: &Ui, keys: &'a [KeyHint<'k>], room: f32) -> Vec<&'a [KeyHint<'k>]> {
-    let all: f32 = keys
+/// The keys in one row, or one under the other where `room` is too narrow for that, each row with its height.
+fn key_rows<'a, 'k>(ui: &Ui, keys: &'a [KeyHint<'k>], room: f32) -> Vec<(&'a [KeyHint<'k>], f32)> {
+    let widths = keys
         .iter()
-        .map(|key| key_size(ui, key).2 + KEYS_BETWEEN)
-        .sum();
-    if all - KEYS_BETWEEN <= room {
-        vec![keys]
-    } else {
-        keys.chunks(1).collect()
+        .map(|key| key_size(ui, key, f32::INFINITY).2.x + KEYS_BETWEEN);
+    if widths.sum::<f32>() - KEYS_BETWEEN <= room {
+        return vec![(keys, KEYS_H)];
     }
+    keys.chunks(1)
+        .map(|row| (row, key_size(ui, &row[0], room).2.y))
+        .collect()
 }
 
-/// The keys side by side with their middle `at`. Without a key to show, each is a button for a finger or a mouse.
-fn key_line(ui: &Ui, at: Pos2, keys: &[KeyHint<'_>]) -> Option<Id> {
+/// The keys side by side, `high`, with the middle of their top `at`. Without a key to show, each is a button for a finger or a
+/// mouse.
+fn key_line(ui: &Ui, at: Pos2, high: f32, keys: &[KeyHint<'_>]) -> Option<Id> {
     let ink = *ON_SURFACE;
+    let room = ui.ctx().content_rect().width() - 2.0 * space::L;
     let set: Vec<_> = keys
         .iter()
-        .map(|key| {
-            let (does, cap, width) = key_size(ui, key);
-            (key, does, cap, width)
-        })
+        .map(|key| (key, key_size(ui, key, room)))
         .collect();
-    let all: f32 = set.iter().map(|(.., width)| width).sum();
+    let all: f32 = set.iter().map(|(_, (.., size))| size.x).sum();
     let gaps = KEYS_BETWEEN * set.len().saturating_sub(1) as f32;
     let mut x = at.x - (all + gaps) / 2.0;
     let mut pressed = None;
-    for (key, does, cap, width) in set {
-        let rect = Rect::from_min_size(pos2(x, at.y - KEYS_H / 2.0), vec2(width, KEYS_H));
+    for (key, (does, cap, size)) in set {
+        let rect = Rect::from_min_size(pos2(x, at.y), vec2(size.x, high));
         let response = ui.interact(rect, key.id, Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, key.does));
         if key.pieces.is_empty() {
             ui.painter().rect_filled(rect, KEYS_H / 2.0, *SURFACE_HIGH);
         } else {
-            glyphs::paint(ui, pos2(x + KEYS_PAD, at.y), key.pieces);
+            glyphs::paint(ui, pos2(x + KEYS_PAD, rect.center().y), key.pieces);
         }
-        let words = pos2(x + KEYS_PAD + cap, at.y - does.size().y / 2.0);
+        let words = rect.center() + vec2(cap / 2.0, -does.size().y / 2.0);
         ui.painter().galley(words, does, ink);
+        focus_ring(ui, rect, &response, (KEYS_H / 2.0) as u8);
         if response.clicked() {
             pressed = Some(key.id);
         }
@@ -386,9 +435,37 @@ fn key_line(ui: &Ui, at: Pos2, keys: &[KeyHint<'_>]) -> Option<Id> {
     pressed
 }
 
-/// Takes OK away: only Back ends a start here, so a second press of Play does not. A screen reader's press of what has the
-/// focus still counts.
-pub(super) fn drop_ok(ctx: &egui::Context) {
+/// Since when a start is on the screen.
+#[derive(Clone, Copy)]
+struct Since {
+    start: Id,
+    time: f64,
+    drawn: u64,
+}
+
+/// Takes OK away while it may be a second press of Play, and as long as the press of Play itself is held. Whether the start is
+/// new, and the focus goes to what ends it: a screen reader can move on from there.
+pub(super) fn begin(ctx: &egui::Context, start: Id) -> bool {
+    let (now, frame) = (ctx.input(|i| i.time), ctx.cumulative_frame_nr());
+    let id = Id::unique("start-since");
+    let before = ctx
+        .data(|d| d.get_temp::<Since>(id))
+        .filter(|since| since.start == start && since.drawn + 1 >= frame);
+    let time = before.map_or(now, |since| since.time);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            id,
+            Since {
+                start,
+                time,
+                drawn: frame,
+            },
+        )
+    });
+    let left = GRACE - (now - time);
+    if left > 0.0 {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
     ctx.input_mut(|i| {
         i.events.retain(|e| {
             !matches!(
@@ -396,9 +473,11 @@ pub(super) fn drop_ok(ctx: &egui::Context) {
                 egui::Event::Key {
                     key: Key::Enter | Key::Space,
                     pressed: true,
+                    repeat,
                     ..
-                }
+                } if *repeat || left > 0.0
             )
         });
     });
+    before.is_none()
 }

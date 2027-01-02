@@ -441,6 +441,7 @@ impl Launcher {
                 choice,
                 between: self.walk.cards,
                 one_row: self.one_row(),
+                clear: None,
                 fit: &|ui, offer| {
                     let fit = self
                         .home_buttons(ui, host, game, &state, problem.is_some(), offer)
