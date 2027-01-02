@@ -193,14 +193,15 @@ impl Launcher {
     }
 
     /// Whether the player is at the game of `response`: with the focus, with a pointer that rests there, or because it is the
-    /// first whole one of the shelf they swiped.
+    /// first whole one of the shelf they swiped. Under a stage in the middle a finger that moves a shelf only looks: its tap puts a
+    /// game on the stage.
     fn is_at(&self, response: &Response, key: &str) -> bool {
         let ctx = &response.ctx;
         if self.tv || self.input_source != crate::input_source::InputSource::None {
             return response.has_focus();
         }
         if safe_area::is_touch_device(ctx) {
-            return self.follow.swiped.as_deref() == Some(key);
+            return !self.stage_is_center() && self.follow.swiped.as_deref() == Some(key);
         }
         if !response.hovered() || ctx.input(|i| i.any_touches()) {
             return false;
