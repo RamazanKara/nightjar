@@ -6,16 +6,15 @@ use nightjar_policy::game_info::{cache::Facts, library::hours};
 use super::*;
 use crate::input_source::InputSource;
 
-/// From the buttons to the facts, and about how high those are.
+/// From the buttons to the facts, and how high those are at least.
 const OVER: f32 = 22.0;
 const HIGH: f32 = 44.0;
-/// What a stage keeps for them.
-pub(in crate::ui) const ROOM: f32 = OVER + HIGH;
 /// The air at each side of a fact: the most, and the least of it where they need the width.
 const PAD: f32 = 22.0;
 const PAD_LEAST: f32 = 6.0;
 /// The mark at the foot that says there is more.
 const MORE: f32 = 24.0;
+const MORE_HIT: f32 = t::SIZE_TOUCH_MIN;
 /// How far into a column its first row may start: a line of words can stand over it. No row is that low.
 const FIRST: f32 = 40.0;
 
@@ -23,13 +22,17 @@ const FIRST: f32 = 40.0;
 #[derive(Debug)]
 pub(in crate::ui) struct Front {
     /// Where the second one starts.
-    second: f32,
+    pub(super) second: f32,
+    /// Where the lowest row of the buttons on the first one starts.
+    pub(super) lowest: f32,
     /// Its first option, by its focus key.
-    option: Option<String>,
+    pub(super) option: Option<String>,
     /// Where its columns start.
-    columns: Vec<Pos2>,
+    pub(super) columns: Vec<Pos2>,
+    /// The cards in one row that come first in a column.
+    pub(super) cards: Option<Rect>,
     /// The focus is there, and the player moves it with keys.
-    down: bool,
+    pub(super) down: bool,
 }
 
 /// What a player asks first of a game. What nobody knows is left out.
@@ -59,21 +62,59 @@ pub(super) fn short_facts(
     .collect()
 }
 
-/// The facts under the buttons and the mark at the foot of the first screen, each where there is room for it.
-pub(super) fn show(ui: &Ui, placed: &Placed, facts: &[(&'static str, String)]) {
+/// A fact and its name, as [`facts_line`] sets them.
+fn set(ui: &Ui, (name, value): &(&'static str, String)) -> [std::sync::Arc<egui::Galley>; 2] {
+    let set = |text: &str, font, ink| ui.painter().layout_no_wrap(text.into(), font, ink);
+    [
+        set(value, bold(20.0), Color32::WHITE),
+        set(name, regular(t::TYPE_SUB_SIZE), Color32::from_gray(230)),
+    ]
+}
+
+/// What a stage keeps for the facts. Some languages have taller letters.
+pub(in crate::ui) fn room(ui: &Ui, facts: &[(&'static str, String)]) -> f32 {
+    let high = facts.iter().map(|fact| {
+        let [value, name] = set(ui, fact);
+        value.size().y + name.size().y
+    });
+    OVER + high.fold(HIGH, f32::max).ceil()
+}
+
+/// Whether the facts stand on the first screen, which kept `room` for them.
+pub(super) fn fits(ctx: &egui::Context, placed: &Placed, room: f32) -> bool {
+    placed.actions.bottom() + room <= placed.stage.bottom() - frame::planned_foot(ctx)
+}
+
+/// The facts under the buttons and the mark at the foot of the first screen, each where there is room for it. Whether the mark
+/// was pressed.
+pub(super) fn show(ui: &Ui, placed: &Placed, facts: &[(&'static str, String)], room: f32) -> bool {
     let foot = placed.stage.bottom() - frame::planned_foot(ui.ctx());
     let mut end = placed.actions.bottom();
-    if end + ROOM <= foot {
-        let room = placed.actions.with_min_y(end + OVER);
-        facts_line(ui, room, facts);
-        end += ROOM;
+    if fits(ui.ctx(), placed, room) {
+        facts_line(ui, placed.actions.with_min_y(end + OVER), facts);
+        end += room;
     }
     let middle = pos2(placed.actions.center().x, foot - MORE / 2.0);
     let mark = Rect::from_center_size(middle, Vec2::splat(MORE));
     if end <= mark.top() {
         let ink = Color32::from_gray(230);
         ui.painter().extend(icons::shapes(Icon::Down, mark, ink));
+        let hit = Rect::from_center_size(middle, Vec2::splat(MORE_HIT));
+        let hit = hit.with_min_y(hit.top().max(end));
+        // Keys go down by themselves.
+        let more = ui.interact(hit, Id::unique("game-more"), Sense::CLICK);
+        more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("More")));
+        return more.clicked();
     }
+    false
+}
+
+/// Slides the screen that starts at `top` in whole.
+pub(super) fn slide(ui: &Ui, top: f32) {
+    // egui stops this much short of what it scrolls to.
+    let air = ui.ctx().global_style().spacing.item_spacing.y;
+    let to = Rect::from_min_size(pos2(ui.max_rect().left(), top + air), Vec2::splat(1.0));
+    ui.scroll_to_rect(to, Some(Align::TOP));
 }
 
 /// The facts side by side in the middle of `room`, each over its name. Where not all fit, the last ones are left out.
@@ -82,10 +123,8 @@ fn facts_line(ui: &Ui, room: Rect, facts: &[(&'static str, String)]) {
     let mut words = 0.0;
     let set: Vec<_> = facts
         .iter()
-        .map(|(name, value)| {
-            let set = |text: &str, font, ink| ui.painter().layout_no_wrap(text.into(), font, ink);
-            let value = set(value, bold(20.0), ink);
-            let name = set(name, regular(t::TYPE_SUB_SIZE), quiet);
+        .map(|fact| {
+            let [value, name] = set(ui, fact);
             let width = value.size().x.max(name.size().x);
             (value, name, width)
         })
@@ -138,9 +177,14 @@ impl Launcher {
             let down = at.top() - column.y;
             (at.left() - column.x).abs() < FIRST && down > -1.0 && down < FIRST
         };
+        let card = front.cards.is_some_and(|row| row.contains(at.center()));
         let (key, next) = if at.top() < front.second {
+            if at.bottom() <= front.lowest {
+                // The others stand under Play.
+                return;
+            }
             (Key::ArrowDown, front.option.clone())
-        } else if front.columns.iter().any(first) {
+        } else if card || front.columns.iter().any(first) {
             (Key::ArrowUp, Some("play".to_owned()))
         } else {
             return;
@@ -168,35 +212,28 @@ impl Launcher {
     pub(super) fn follow_front(
         &mut self,
         ui: &Ui,
-        second: f32,
-        option: Option<String>,
-        columns: Vec<Pos2>,
+        placed: &Placed,
+        mut front: Front,
         before: Option<&str>,
     ) {
         let ctx = ui.ctx();
         let keys = self.tv || self.input_source != InputSource::None;
         let at = focused(ctx).filter(|_| keys);
-        let down = at.is_some_and(|at| at.top() >= second);
+        let second = front.second;
+        front.down = at.is_some_and(|at| at.top() >= second);
         if let Some(at) = at {
             let room = frame::page_rect(ctx).height() - frame::focus_foot(ctx);
-            let to = if down {
+            // The first one can be higher than the window.
+            let to = if front.down {
                 second
             } else {
-                second - ctx.content_rect().height()
+                placed.stage.top()
             };
             if self.focused_key.as_deref() != before && at.bottom() - to <= room {
-                // egui stops this much short of what it scrolls to.
-                let air = ctx.global_style().spacing.item_spacing.y;
-                let to = Rect::from_min_size(pos2(at.left(), to + air), Vec2::splat(1.0));
-                ui.scroll_to_rect(to, Some(Align::TOP));
+                slide(ui, to);
             }
         }
-        self.walk.front = Some(Front {
-            second,
-            option,
-            columns,
-            down,
-        });
+        self.walk.front = Some(front);
     }
 }
 

@@ -186,7 +186,16 @@ impl Launcher {
         let look = self.plugins.look.as_deref();
         let fronts = look.is_some_and(|look| stage::fronts(ui.ctx(), look));
         let store = known.store.clone();
+        let facts = view
+            .hosts
+            .facts(&facts_key)
+            .filter(|f| about::says_something(f));
+        let minutes = minutes.or(game.playtime_minutes);
+        let (mut short, mut under, mut usual) = (Vec::new(), 0.0, None);
         if fronts {
+            short = front::short_facts(minutes, about::last_played(source, game), facts);
+            under = front::room(ui, &short);
+            usual = Some(game_lines(host, &state, running, known, String::new()));
             // The line of facts and About say the rest.
             known = Known {
                 update,
@@ -215,6 +224,9 @@ impl Launcher {
                 Line::new(words, *ON_SURFACE_VARIANT).dot(*WARN).rows(2)
             });
         // That it ends another game is the one fact that matters then.
+        if let Some((_, line)) = usual.as_mut().filter(|_| note.is_some()) {
+            *line = None;
+        }
         let mut lines: Vec<Line> = note.or(facts_line).into_iter().collect();
         if let Some(why) = &problem {
             lines.push(Line::new(why.clone(), *ERROR).rows(3));
@@ -227,7 +239,7 @@ impl Launcher {
             favourite: false,
         };
         let quit = self.end_game_prompt(host, target);
-        let facts = lines.iter().filter(|l| l.rows == 1).cloned().collect();
+        let mut said: Vec<Line> = lines.iter().filter(|l| l.rows == 1).cloned().collect();
         let room = ui.available_rect_before_wrap();
         let back = ui.ctx().read_response(Id::unique("back"));
         let back = back.map(|back| back.rect.right());
@@ -256,6 +268,8 @@ impl Launcher {
                 between: 0.0,
                 one_row: false,
                 clear: None,
+                facts: under,
+                usual: usual.as_ref(),
                 fit: &|ui, offer| {
                     // Decide whether the icons wrap with room for Quit, so Play stays
                     // put when the game starts or ends. Only draw the actions available now.
@@ -277,6 +291,20 @@ impl Launcher {
                 },
             },
         );
+        let rest = rest.take();
+        let lowest = match placed.round {
+            Some(round) if round.below => {
+                let fit = stage::Fit {
+                    rest: rest.clone(),
+                    ..Default::default()
+                };
+                placed.buttons(&fit).1.first().map(Rect::top)
+            }
+            _ => None,
+        };
+        if let Some((_, line)) = usual.filter(|_| !front::fits(ui.ctx(), &placed, under)) {
+            said.splice(0..0, line);
+        }
         self.before_start = placed.round.map(|_| Before {
             strip: placed.is_strip(),
             host: host_id,
@@ -288,8 +316,9 @@ impl Launcher {
             cover: 1.0,
             dock: false,
             back,
-            facts,
-            rest: rest.take(),
+            facts: said,
+            under,
+            rest,
         });
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
@@ -322,16 +351,12 @@ impl Launcher {
             Form::Desktop => crate::theme::plugin_metrics::gap(space::L),
             _ => crate::theme::plugin_metrics::gap(space::XS),
         });
-        let facts = view
-            .hosts
-            .facts(&facts_key)
-            .filter(|f| about::says_something(f));
         use nightjar_policy::plugin::{Block, Facts as Style};
-        let minutes = minutes.or(game.playtime_minutes);
         let mut personal = about::personal(source, game, steam);
         if fronts {
-            let played = about::last_played(source, game);
-            front::show(ui, &placed, &front::short_facts(minutes, played, facts));
+            if front::show(ui, &placed, &short, under) {
+                front::slide(ui, placed.stage.bottom());
+            }
             if !store.is_empty() {
                 personal.insert(0, (tr("Store"), store));
             }
@@ -400,6 +425,7 @@ impl Launcher {
         let mut bottom = page.top();
         // Where the first row of each column may start.
         let mut columns = Vec::new();
+        let mut cards = None;
         let room = |rect: Rect| {
             UiBuilder::new()
                 .max_rect(rect)
@@ -419,10 +445,13 @@ impl Launcher {
                     about::show(ui, facts, personal, low, blocks, style, minutes);
                 }
                 if alike {
+                    let top = ui.cursor().top();
                     self.alike(ui, view, &sources, &facts_key, commands);
+                    let row = Rect::from_x_y_ranges(left.x_range(), top..=ui.cursor().top());
+                    cards = (!clips && row.height() > 0.0).then_some(row);
                 }
                 if !online.is_empty() {
-                    if !clips {
+                    if !clips && cards.is_none() {
                         columns.push(ui.cursor().min);
                     }
                     self.paint_rows(ui, &online, host, commands);
@@ -462,7 +491,10 @@ impl Launcher {
             if open {
                 rows.splice(at + 1..at + 1, self.stream_controls(host, &state));
             }
-            columns.push(ui.cursor().min);
+            // In one column with them the cards come before it.
+            if beside || cards.is_none() {
+                columns.push(ui.cursor().min);
+            }
             option = rows.iter().find(|row| row.enabled).map(|r| r.key.clone());
             self.paint_rows(ui, &rows, host, commands);
             flush_group_run(ui.ctx());
@@ -479,7 +511,15 @@ impl Launcher {
         });
         if fronts {
             let second = placed.stage.bottom();
-            self.follow_front(ui, second, option, columns, before.as_deref());
+            let front = front::Front {
+                second,
+                lowest: lowest.unwrap_or(f32::NEG_INFINITY),
+                option,
+                columns,
+                cards,
+                down: false,
+            };
+            self.follow_front(ui, &placed, front, before.as_deref());
             // A few rows leave room for the page to go up whole.
             bottom = bottom.max(second + frame::page_rect(ui.ctx()).height());
         }

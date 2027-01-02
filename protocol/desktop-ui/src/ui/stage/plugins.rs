@@ -34,6 +34,10 @@ pub(in crate::ui) struct Ask<'a> {
     pub one_row: bool,
     /// How the page's buttons would use the width they are offered.
     pub fit: &'a dyn Fn(&Ui, Offer) -> Fit,
+    /// What the line of facts takes under the buttons of a game's page that opens on its stage alone, see [`fronts`], and the
+    /// lines over and under the name that stand in for it where it has no room.
+    pub facts: f32,
+    pub usual: Option<&'a (Option<Line>, Option<Line>)>,
 }
 
 /// The least a word needs beside what stands next to it.
@@ -830,7 +834,13 @@ impl Stage<'_> {
         }
     }
 
-    fn arrange(self, ui: &mut Ui, recipe: &Recipe, room: &Room, setting: &Setting<'_>) -> Placed {
+    fn arrange(
+        mut self,
+        ui: &mut Ui,
+        recipe: &Recipe,
+        room: &Room,
+        setting: &Setting<'_>,
+    ) -> Placed {
         let (p, page, dock) = (&setting.place, setting.page, setting.ask.dock);
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
@@ -849,28 +859,41 @@ impl Stage<'_> {
         let inner = (body.width() - 2.0 * p.pad).max(1.0);
         let left = body.left() + p.pad;
         let slot = ui.painter().add(egui::Shape::Noop);
+        let fronts = setting.fronts;
+        // The line of facts leaves the words and Play as they are. On a low page they make room for it where the words can stand
+        // beside the way back, not under it.
+        let lifted = |parts: &Parts| {
+            let over = parts.bottom + setting.ask.facts + p.foot - bar - room.height;
+            let over = over.max(0.0);
+            let beside = setting
+                .ask
+                .back
+                .is_some_and(|back| parts.words.size.x * 0.5 + p.gap <= body.center().x - back);
+            (over == 0.0 || over <= self.over && beside).then_some(over)
+        };
         let parts = if center {
-            self.center(ui, setting, left, inner, top)
+            let parts = self.center(ui, setting, left, inner, top);
+            match setting
+                .ask
+                .usual
+                .filter(|_| fronts && lifted(&parts).is_none())
+            {
+                Some((status, line)) => {
+                    self.status.clone_from(status);
+                    self.lines.splice(0..0, line.clone());
+                    self.center(ui, setting, left, inner, top)
+                }
+                None => parts,
+            }
         } else if strip {
             self.strip(ui, setting, left, inner, top)
         } else {
             self.beside(ui, setting, left, inner, top + p.pad)
         };
-        let fronts = setting.fronts;
         let mut bottom = parts.bottom + if over_art { 0.0 } else { p.pad };
         let mut up = 0.0;
-        if fronts {
-            // The line of facts leaves the words and Play as they are. On a low page they make room for it where the words can
-            // stand beside the way back, not under it.
-            let with = bottom + super::super::game::front::ROOM;
-            let over = (with + p.foot - bar - room.height).max(0.0);
-            let beside = setting
-                .ask
-                .back
-                .is_some_and(|back| parts.words.size.x * 0.5 + p.gap <= body.center().x - back);
-            if over == 0.0 || over <= self.over && beside {
-                (bottom, up) = (with - over, over);
-            }
+        if fronts && let Some(over) = lifted(&parts) {
+            (bottom, up) = (bottom + setting.ask.facts - over, over);
         }
         let mut end = bottom + p.foot;
         if center {

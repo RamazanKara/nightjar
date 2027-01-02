@@ -50,6 +50,8 @@ pub(in crate::ui) struct Before {
     pub strip: bool,
     /// The facts under the name.
     pub facts: Vec<Line>,
+    /// [`Ask::facts`].
+    pub under: f32,
     /// How wide the buttons beside Play or under it were.
     pub rest: Vec<f32>,
 }
@@ -108,6 +110,8 @@ impl Before {
             between: 0.0,
             one_row: false,
             clear,
+            facts: self.under,
+            usual: None,
             fit: &fit,
         };
         ui.scope_builder(UiBuilder::new().max_rect(room), |ui| {
@@ -139,6 +143,7 @@ impl Before {
             back: None,
             strip: false,
             facts: Vec::new(),
+            under: 0.0,
             rest: vec![Size::STAGE.height],
         }
     }

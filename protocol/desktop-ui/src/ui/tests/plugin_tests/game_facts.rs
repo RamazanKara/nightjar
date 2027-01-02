@@ -1,6 +1,6 @@
 //! A game's page on Showcase: its art, its name, Play and one line of facts first, and About and Options one screen lower.
 use super::placing::{SIZES, page, part};
-use super::walking::{LOOKS, at, focus, keys, rest};
+use super::walking::{LOOKS, at, focus, go, keys, rest};
 use super::*;
 use nightjar_policy::game_info::cache::Facts;
 
@@ -141,8 +141,21 @@ fn plugin_showcase_goes_down_to_a_games_options_and_back_to_play() {
             focus(&mut f, from);
             rest(&mut f);
             assert_eq!(f.l.page_scrolled, 0., "{what} {from}");
+            let [play, star] = ["game-play", "game-star"].map(|id| part(&f, id).unwrap());
             pad_press(&mut f, Key::ArrowDown);
             rest(&mut f);
+            if from == "play" && star.top() >= play.bottom() {
+                // The others stand under it.
+                let under = at(&f);
+                let others = ["monitor", "favourite", "options"];
+                assert!(others.contains(&under.as_str()), "{what}: {under}");
+                assert_eq!(f.l.page_scrolled, 0., "{what}");
+                pad_press(&mut f, Key::ArrowUp);
+                assert_eq!(at(&f), "play", "{what}");
+                focus(&mut f, &under);
+                pad_press(&mut f, Key::ArrowDown);
+                rest(&mut f);
+            }
             assert_eq!(at(&f), "stream", "{what} from {from}");
             let second = f.l.page_scrolled;
             assert!((second - f.size.y).abs() < 1., "{what}: at {second}");
@@ -153,7 +166,7 @@ fn plugin_showcase_goes_down_to_a_games_options_and_back_to_play() {
             assert_eq!(f.l.page_scrolled, 0., "{what} from {from}");
         }
         // The rows under the first one are left one by one.
-        pad_press(&mut f, Key::ArrowDown);
+        go(&mut f, Key::ArrowDown, 2, |key| key == "stream");
         pad_press(&mut f, Key::Enter);
         pad_press(&mut f, Key::ArrowDown);
         let second = at(&f);
@@ -293,4 +306,151 @@ fn plugin_the_last_day_is_said_in_a_few_words() {
     assert_eq!(day(864_000).as_deref(), Some("Today"));
     assert_eq!(day(777_600).as_deref(), Some("Yesterday"));
     assert_eq!(day(604_800).as_deref(), Some("3 days ago"));
+}
+
+/// With large texts the first screen can be higher than the window: back on it, all of its top shows.
+#[test]
+fn plugin_the_way_back_to_play_shows_the_top_of_a_high_first_screen() {
+    for (form, size) in [
+        ("phone", [246., 437.]),
+        ("phone", [246., 380.]),
+        ("phone", [246., 350.]),
+        ("phone", [246., 320.]),
+        ("desktop", [420., 380.]),
+        ("desktop", [420., 350.]),
+        ("desktop", [420., 320.]),
+    ] {
+        let mut f = keys(form, size, "showcase", "de", true);
+        offer_monitors(&mut f, &["Odyssey G9", "Living room TV"]);
+        f.hosts.list[0].info.as_mut().unwrap().current_game = 0;
+        games(&mut f).iter_mut().for_each(|g| g.running = false);
+        all_known(&mut f);
+        focus(&mut f, "options");
+        pad_press(&mut f, Key::ArrowDown);
+        rest(&mut f);
+        assert_eq!(at(&f), "stream", "{form} {size:?}");
+        pad_press(&mut f, Key::ArrowUp);
+        rest(&mut f);
+        assert_eq!(at(&f), "play", "{form} {size:?}");
+        assert_eq!(f.l.page_scrolled, 0., "{form} {size:?}");
+    }
+}
+
+/// Where the line of facts has no room, the lines at the name say what they say on every page.
+#[test]
+fn plugin_a_low_page_keeps_its_facts_at_the_name() {
+    let mut without = 0;
+    for (form, size) in SIZES.into_iter().chain([
+        ("desktop", [853., 480.]),
+        ("desktop", [700., 400.]),
+        ("phone", [874., 402.]),
+        ("phone", [667., 375.]),
+        ("phone", [317., 560.]),
+    ]) {
+        let mut f = page(form, size, "showcase", "en", true);
+        f.hosts.list[0].info.as_mut().unwrap().current_game = 0;
+        games(&mut f).iter_mut().for_each(|g| g.running = false);
+        all_known(&mut f);
+        let name = part(&f, "game-title").unwrap();
+        let played = f.placed.iter().filter(|(text, at, _)| {
+            text.contains("played") && at.bottom() <= name.top() + 1. && at.top() >= 0.
+        });
+        let (line, over) = (!line(&f).is_empty(), played.count() > 0);
+        assert_ne!(line, over, "{form} {size:?}: {:?}", f.placed);
+        without += usize::from(!line);
+        if let Some(back) = part(&f, "back") {
+            assert!(!name.intersects(back), "{form} {size:?}");
+        }
+        let play = part(&f, "game-play").unwrap();
+        let foot = f.size.y - frame::planned_foot(&f.ctx);
+        assert!(play.bottom() <= foot, "{form} {size:?}: {play:?}");
+    }
+    assert!(without > 0, "{without}");
+}
+
+/// The mark at the foot is a button for a finger, a mouse and a screen reader, clear of the facts in every language.
+#[test]
+fn plugin_the_mark_at_the_foot_goes_down() {
+    use crate::config::Language;
+    for (form, size) in [("phone", [412., 915.]), ("desktop", [1280., 800.])] {
+        for language in [Language::English, Language::Japanese] {
+            let mut f = page(form, size, "showcase", "en", true);
+            f.l.settings.language = language;
+            f.ctx.enable_accesskit();
+            all_known(&mut f);
+            let more = part(&f, "game-more").unwrap();
+            assert!(more.width() >= 44. && more.height() >= 34., "{more:?}");
+            let fact = f
+                .ctx
+                .read_response(Id::unique(("game-fact", 0usize)))
+                .unwrap();
+            assert!(fact.rect.bottom() <= more.center().y - 12., "{form}");
+            let tree = f.access.as_ref().unwrap();
+            let id = Id::unique("game-more").accesskit_id();
+            let node = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+            assert!(node.1.label().is_some_and(|name| !name.is_empty()));
+            f.click_at(more.center(), egui::PointerButton::Primary);
+            rest(&mut f);
+            assert!((f.l.page_scrolled - f.size.y).abs() < 1., "{form}");
+        }
+    }
+}
+
+/// Taller letters get the room they take.
+#[test]
+fn plugin_the_line_of_facts_has_the_height_of_its_words() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        let low = [("Play time", "42 h".to_owned())];
+        let high = [("Play time", "42 h\n42 h".to_owned())];
+        let [low, high] = [&low, &high].map(|facts| game::front::room(ui, facts));
+        assert!(high > low + 10., "{low} {high}");
+    });
+    output.textures_delta.clear();
+}
+
+/// A look with similar games under About: Up from them goes back to Play.
+#[test]
+fn plugin_up_from_similar_games_goes_to_play() {
+    let look =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/showcase/plugin.json");
+    let look = std::fs::read_to_string(look).unwrap();
+    let mut look: serde_json::Value = serde_json::from_str(&look).unwrap();
+    look["id"] = "alike".into();
+    look["game"]["blocks"] = serde_json::json!(["stream", "about", "alike"]);
+    let file = std::env::temp_dir().join(format!("nightjar-alike-{}.json", std::process::id()));
+    std::fs::write(&file, look.to_string()).unwrap();
+    let mut first: Option<String> = None;
+    for (form, size) in [
+        ("tv", [960., 540.]),
+        ("desktop", [1280., 800.]),
+        ("phone", [412., 915.]),
+    ] {
+        let mut f = keys(form, size, "", "en", true);
+        f.l.plugins.preview(file.clone());
+        rest(&mut f);
+        all_known(&mut f);
+        for facts in Arc::make_mut(&mut f.hosts.facts).values_mut() {
+            facts.genres = vec!["Adventure".into()];
+        }
+        rest(&mut f);
+        focus(&mut f, "options");
+        pad_press(&mut f, Key::ArrowDown);
+        rest(&mut f);
+        match &first {
+            Some(card) => focus(&mut f, card),
+            None => pad_press(&mut f, Key::ArrowLeft),
+        }
+        rest(&mut f);
+        first.get_or_insert(at(&f));
+        assert!(at(&f).starts_with("alike:"), "{form}: {}", at(&f));
+        pad_press(&mut f, Key::ArrowRight);
+        assert!(at(&f).starts_with("alike:"), "{form}: {}", at(&f));
+        pad_press(&mut f, Key::ArrowUp);
+        rest(&mut f);
+        assert_eq!(at(&f), "play", "{form}");
+        assert_eq!(f.l.page_scrolled, 0., "{form}");
+    }
+    std::fs::remove_file(file).unwrap();
 }
