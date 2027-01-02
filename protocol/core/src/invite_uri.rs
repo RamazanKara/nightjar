@@ -481,6 +481,92 @@ impl ParsedInvite {
     pub fn extract(text: &str) -> Option<&str> {
         InviteUriV2::extract(text).or_else(|| InviteUri::extract(text))
     }
+
+    /// Whether `text` begins with any invite link prefix (app scheme or static web wrapper).
+    pub fn is_link(text: &str) -> bool {
+        InviteUriV2::is_link(text)
+    }
+
+    /// Whether `text` looks like an invite link from a newer protocol version (`v > 2`).
+    pub fn is_newer(text: &str) -> bool {
+        let trimmed = text.trim();
+        let Some(fragment) = trimmed
+            .strip_prefix(PREFIX)
+            .or_else(|| trimmed.strip_prefix(SHELL_PREFIX))
+            .or_else(|| trimmed.strip_prefix(WEB_PREFIX))
+        else {
+            return false;
+        };
+        fragment
+            .split('&')
+            .find_map(|part| part.strip_prefix("v="))
+            .and_then(|v| v.parse::<u32>().ok())
+            .is_some_and(|v| v > VERSION_V2)
+    }
+
+    pub fn is_v2(&self) -> bool {
+        matches!(self, Self::V2(_))
+    }
+
+    pub fn version(&self) -> u32 {
+        match self {
+            Self::V2(_) => VERSION_V2,
+            Self::V1(_) => VERSION,
+        }
+    }
+
+    pub fn unique_id(&self) -> &str {
+        match self {
+            Self::V2(v2) => &v2.unique_id,
+            Self::V1(v1) => &v1.unique_id,
+        }
+    }
+
+    pub fn cert_sha256(&self) -> [u8; 32] {
+        match self {
+            Self::V2(v2) => v2.cert_sha256,
+            Self::V1(v1) => v1.cert_sha256,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::V2(v2) => &v2.name,
+            Self::V1(v1) => &v1.name,
+        }
+    }
+
+    pub fn shown_name(&self) -> String {
+        match self {
+            Self::V2(v2) => v2.shown_name(),
+            Self::V1(v1) => v1.shown_name(),
+        }
+    }
+
+    pub fn expires(&self) -> u64 {
+        match self {
+            Self::V2(v2) => v2.expires,
+            Self::V1(v1) => v1.expires,
+        }
+    }
+
+    pub fn permission(&self) -> &str {
+        match self {
+            Self::V2(v2) => &v2.permission,
+            Self::V1(v1) => &v1.permission,
+        }
+    }
+
+    pub fn expired(&self, now: u64) -> bool {
+        now >= self.expires()
+    }
+
+    pub fn to_uri(&self) -> String {
+        match self {
+            Self::V2(v2) => v2.to_uri(),
+            Self::V1(v1) => v1.to_uri(),
+        }
+    }
 }
 
 /// The host's streaming ports, in the order of `ports=`.
@@ -1108,5 +1194,20 @@ mod tests {
         assert!(!shown.contains(&encoded), "{shown}");
         assert!(!shown.contains("secret"), "{shown}");
         assert!(!shown.contains("000102"), "{shown}");
+    }
+
+    #[test]
+    fn parsed_invite_helpers_and_newer_version_detection() {
+        let v2 = ParsedInvite::parse(&invite_v2().to_web_uri()).unwrap();
+        assert!(v2.is_v2());
+        assert_eq!(v2.version(), VERSION_V2);
+        assert_eq!(v2.unique_id(), invite_v2().unique_id);
+        assert_eq!(v2.cert_sha256(), invite_v2().cert_sha256);
+        assert_eq!(v2.permission(), "controller");
+        assert!(ParsedInvite::is_link(&invite_v2().to_web_uri()));
+        assert!(!ParsedInvite::is_newer(&invite_v2().to_uri()));
+        assert!(ParsedInvite::is_newer("rubylight://invite#v=3&k=abc"));
+        assert!(ParsedInvite::is_newer("https://rubylight.de/invite#v=99&k=abc"));
+        assert!(!ParsedInvite::is_newer("rubylight://invite#v=1&k=abc"));
     }
 }

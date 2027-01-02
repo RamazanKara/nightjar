@@ -101,6 +101,24 @@ impl HostClientPool {
         state.device_name = name.into();
     }
 
+    /// Returns the active client identity.
+    pub fn identity(&self) -> Arc<ClientIdentity> {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .identity
+            .clone()
+    }
+
+    /// Returns the device name sent during pairing requests.
+    pub fn device_name(&self) -> String {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .device_name
+            .clone()
+    }
+
     /// Borrows a pooled [`HostClient`] in an RAII guard that returns it to the pool on drop.
     pub fn borrow(
         self: &Arc<Self>,
