@@ -148,6 +148,29 @@ fn typed_before(notice: &TextInputNotice) -> String {
         .collect()
 }
 
+/// How much text a field of one line holds, in characters, and how much of it follows the cursor.
+/// The TV's keyboard types at the end only, and shows no more than what is before the cursor. So the
+/// cursor goes there after a click with the remote, which may put it anywhere, on a Mac to the very
+/// front when it is a little too high. 0 where it stays: in other fields, for selected text, which
+/// the first letter replaces, and where Right goes towards the front.
+fn line(notice: &TextInputNotice) -> (usize, usize) {
+    let right_to_left = |c| matches!(c, '\u{590}'..='\u{8FF}' | '\u{FB1D}'..='\u{FEFC}');
+    let other = matches!(
+        notice.input_type,
+        InputType::Password | InputType::Multiline
+    );
+    if other
+        || notice.sensitive
+        || notice.selection_start != notice.selection_end
+        || notice.text.len() + 4 > usize::from(TV_TEXT)
+        || notice.text.contains(right_to_left)
+    {
+        return (0, 0);
+    }
+    let all = notice.text.chars().count();
+    (all, all - typed_before(notice).chars().count())
+}
+
 /// What a stream asks of a host that offers notices: raises and lowers. `place`: also where the
 /// field is. A PC asks a browser about the text fields of its pages only for a device that wants
 /// this, so an Apple TV asks too, though its keyboard is full screen. `tv`: also the text in the
@@ -172,6 +195,8 @@ pub struct TextField {
     focused: Option<Props>,
     /// The text before the cursor in that field, where the PC tells it.
     text: String,
+    /// Apple TV: what opens the keyboard, until it does.
+    clicked: Option<Click>,
     /// What SDL text input was started with, if this started it.
     started: Option<Props>,
     /// A key that types went to the host since the last text event, so that text is its echo.
@@ -188,6 +213,10 @@ pub struct TextField {
     chosen: Option<chosen::Chosen>,
     /// The field that has the focus on the PC, also where no keyboard opened.
     host: Option<chosen::HostField>,
+    /// The length of its text, and of what follows the cursor: [`line`].
+    line: (usize, usize),
+    /// [`typed_before`] of that field.
+    before: String,
     /// Apple TV: the keyboard was seen up since it was started.
     seen: bool,
     /// Apple TV: the field the keyboard was started for, as [`Self::element`].
@@ -250,6 +279,29 @@ impl Closing {
 /// How long tvOS's keyboard takes to leave the screen. Asked for another one before that, tvOS gives
 /// the field the focus and shows nothing, and the remote types on a keyboard that is not there.
 const TV_LEAVES: Duration = Duration::from_millis(1000);
+
+/// How long a keyboard waits after a click, as its text can't be changed later: the PC first tells of
+/// the field, and then where the click put the cursor or that it selected the text.
+const SETTLES: Duration = Duration::from_millis(200);
+
+/// How long the cursor may take to the end after that.
+const ARRIVES: Duration = Duration::from_millis(300);
+
+/// A click with the remote that opens the keyboard.
+struct Click {
+    at: Instant,
+    /// The cursor was sent to the end.
+    passed: bool,
+}
+
+impl Click {
+    fn now() -> Self {
+        Self {
+            at: Instant::now(),
+            passed: false,
+        }
+    }
+}
 
 /// How long after the keyboard closed its Done may still arrive. Back sends none.
 const DONE_ARRIVES: Duration = Duration::from_millis(500);
@@ -447,6 +499,9 @@ impl TextField {
             };
         }
         self.look(window);
+        if self.focused.is_none() {
+            self.clicked = None;
+        }
         if self.focused.is_none() && self.started.is_none() {
             return;
         }
@@ -473,6 +528,9 @@ impl TextField {
             if self.closing.as_mut().is_some_and(|closing| {
                 !closing.over(crate::ios_bridge::keyboard_height(), Instant::now())
             }) {
+                return;
+            }
+            if cfg!(target_os = "tvos") && wanted.is_some() && !self.settled(Instant::now()) {
                 return;
             }
             self.closing = None;
@@ -547,6 +605,31 @@ impl TextField {
                 );
             }
         }
+    }
+
+    /// Apple TV: whether the keyboard may open now. After a click the cursor first goes to the end,
+    /// and the PC tells of it. A PC may take the words in an empty field for its text: no cursor
+    /// passes those, so they never show.
+    fn settled(&mut self, now: Instant) -> bool {
+        const RIGHT: u16 = 0x27;
+        let Some(click) = &mut self.clicked else {
+            return true;
+        };
+        let (all, after) = self.line;
+        let age = now.duration_since(click.at);
+        // With no text there is nothing to see, nor to pass.
+        if all > 0 && age < SETTLES {
+            return false;
+        }
+        if !std::mem::replace(&mut click.passed, true) {
+            let right = clearing::Out::Keys(vec![(RIGHT, true, 0, 0), (RIGHT, false, 0, 0)]);
+            self.out.extend(std::iter::repeat_n(right, all));
+        }
+        if after > 0 && age < SETTLES + ARRIVES {
+            return false;
+        }
+        self.clicked = None;
+        true
     }
 
     /// Whether SDL text input is actively running for a host text field (OSK).
@@ -1035,6 +1118,26 @@ mod tests {
         assert!(asked.surrounding_text && asked.max_text > 0 && asked.element_ids);
         let asked = request(true, false, &HostCapabilities::UNKNOWN);
         assert!(!asked.surrounding_text && !asked.element_ids);
+    }
+
+    #[test]
+    fn the_cursor_passes_the_rest_of_a_line() {
+        let mut told = notice(NoticeKind::Update, InputType::Email);
+        told.text = "a 😀 c".to_owned();
+        for (at, after) in [(0, 5), (2, 3), (4, 2), (6, 0)] {
+            (told.selection_start, told.selection_end) = (at, at);
+            assert_eq!(line(&told), (5, after), "{at}");
+        }
+        told.selection_start = 0;
+        assert_eq!(line(&told), (0, 0), "selected");
+        told.selection_end = 0;
+        for other in [InputType::Multiline, InputType::Password] {
+            let mut told = told.clone();
+            told.input_type = other;
+            assert_eq!(line(&told), (0, 0), "{other:?}");
+        }
+        told.text = "שלום".to_owned();
+        assert_eq!(line(&told), (0, 0), "right to left");
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::text_input::{FieldRect, NoticeKind, TextInputNotice};
 
-use super::{Props, TextField, props};
+use super::{Click, Props, TextField, line, props, typed_before};
 
 /// How long after the click the field it chose may come. A page can bring up its next field only
 /// once it has loaded.
@@ -152,6 +152,11 @@ impl TextField {
             props: props(notice),
             rect: notice.rect,
         });
+        (self.line, self.before) = if self.host.is_some() {
+            (line(notice), typed_before(notice))
+        } else {
+            Default::default()
+        };
         let Some(chosen) = &mut self.chosen else {
             return false;
         };
@@ -161,18 +166,23 @@ impl TextField {
             return false;
         }
         let late = chosen.at.elapsed() >= ANSWER;
+        let clicked = matches!(chosen.step, Step::Clicked);
         if means || late {
             self.chosen = None;
+        }
+        if means && !late && clicked {
+            self.clicked = Some(Click::now());
         }
         means && !late
     }
 
-    /// The text in the field is not known here, so the keyboard starts empty.
+    /// With the text the PC told of last, until it tells where the click put the cursor.
     fn open_chosen(&mut self, host: HostField) {
         eprintln!("nightjar: text field: clicked");
         self.accept();
         self.element = host.element;
-        self.text.clear();
+        self.text.clone_from(&self.before);
+        self.clicked = Some(Click::now());
         self.lowered = None;
         self.focused = Some(host.props);
     }
