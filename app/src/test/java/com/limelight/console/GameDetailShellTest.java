@@ -447,6 +447,30 @@ public class GameDetailShellTest {
         assertTrue("pages that scroll: " + scrolled, scrolled > 12);
     }
 
+    /** Showcase's first screen is as high as the page. Somebody who never left it sees it again after folding, with Play on it. */
+    @Test
+    @Config(sdk = 33, shadows = PluginHomeCase.NoTable.class, instrumentedPackages = "com.limelight.ui.PluginContext$Loader")
+    public void foldingShowcaseAtItsStartKeepsTheFirstScreen() throws Exception {
+        for (int[] dp : new int[][] {{832, 750}, {750, 832}}) for (boolean book : new boolean[] {false, true}) {
+            RuntimeEnvironment.setQualifiers("w" + dp[0] + "dp-h" + dp[1] + "dp-" + (dp[0] > dp[1] ? "land" : "port") + "-320dpi");
+            com.limelight.ui.PluginSession.choose(context, "use", "showcase", "");
+            ActivityController<Detail> controller = detail();
+            try {
+                Detail page = loaded(controller);
+                page.render(portal(",\"installed\":true,\"playtime_minutes\":150"), tower());
+                PluginHomeCase.lay(page);
+                android.widget.ScrollView scroll = page.findViewById(R.id.detail_scroll);
+                assertEquals(0, scroll.getScrollY());
+                PluginHomeCase.fold(page, book ? new android.graphics.Rect(dp[0] - 10, 0, dp[0] + 10, 2 * dp[1]) : new android.graphics.Rect(0, dp[1] - 10, 2 * dp[0], dp[1] + 10), book);
+                PluginHomeCase.fold(page, null, book);
+                assertEquals(dp[0] + (book ? " book" : " table"), 0, scroll.getScrollY());
+            } finally {
+                controller.pause().stop().destroy();
+                com.limelight.ui.PluginSession.choose(context, "own", "", "");
+            }
+        }
+    }
+
     private static void inSight(Detail page, View row, String at, List<String> lost) {
         android.graphics.Rect now = PluginHomeCase.bounds(page, row), all = PluginHomeCase.bounds(page, page.findViewById(R.id.detail_scroll));
         android.graphics.Rect bar = PluginHomeCase.bounds(page, page.findViewById(R.id.shell_bar));

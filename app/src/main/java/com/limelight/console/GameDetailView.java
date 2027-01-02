@@ -179,14 +179,22 @@ final class GameDetailView {
 
     /** The stage's own half of a half-open screen, else null. */
     private GamePage stageHalf;
+    /** Whether the page stood at its start when it was folded. */
+    private boolean foldedAtStart;
 
     /** Half open the stage and the way back stand in one half and everything else scrolls in the other. */
     private void split(boolean halves) {
         if (halves == (stageHalf != null)) return;
         GamePage page = activity.findViewById(R.id.detail_page);
         View focused = activity.getCurrentFocus(), row = rowAtTop();
+        View scrollFocus = scroll.findFocus();
+        boolean focusInScroll = scrollFocus != null && scrollFocus != scroll;
         int at = row == null ? 0 : scroll.under(row);
-        boolean fromStart = scroll.getScrollY() == 0;
+        boolean start = scroll.getScrollY() == 0, front = ShowcaseGameFront.active(stage.getContext(), false);
+        if (halves) foldedAtStart = start;
+        // Showcase's first screen fills the whole page: who never left it gets it back, and everybody else the row at the top.
+        else if (front && start && foldedAtStart) row = null;
+        boolean fromStart = start && (halves || !front);
         if (halves) {
             ViewGroup root = activity.findViewById(R.id.detail_root);
             stageHalf = new GamePage(page.getContext(), null);
@@ -206,7 +214,8 @@ final class GameDetailView {
         }
         // A view that changes its place loses the focus.
         if (focused != null && focused != activity.getCurrentFocus()) focused.requestFocus();
-        if (row != null) scroll.hold(row, at, fromStart);
+        // The stage's button has the focus without being in the scrolled half: then the row counts.
+        if (row != null || !halves) scroll.hold(row, at, fromStart, focusInScroll);
         if (activity.model != null && shownComputer != null) renderWords(activity.model);
     }
 
