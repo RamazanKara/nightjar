@@ -7,3 +7,4 @@
 - **iPhone and iPad.** Hold a finger still to drag, and leave a stream from the Dynamic Island or the Lock Screen. The Pencil's first press lands where you put it.
 - **On a Mac,** the Command key can act as Ctrl or the Windows key, you can pick the microphone's input, and Real VRR stays even. Thanks to Jason.
 - **Touch on Linux and the Steam Deck.** Drag to scroll in Game Mode, and tap to click in games that don't take touch.
+- **Nightjar for Quest and Steam Frame, as a first alpha.**
