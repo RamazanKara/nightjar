@@ -1,0 +1,2 @@
+## desktop
+- **Hold then drag on iPhone and iPad.** In Trackpad and Local cursor modes on iPhone and iPad, resting one finger still for about two-thirds of a second now holds the left mouse button (with a light tap feel on iPhone) so you can drag windows, select text and move files, and lifting releases it cleanly. Thanks to **Felitendo** (@Felitendo, [nightjar#555](https://github.com/RamazanKara/nightjar/issues/555)).
