@@ -586,7 +586,7 @@ public class HomeEmptyStateTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
-    public void invitedFriendWithNoRunningGameSeesNobodyPlayingAndKeepsButtons() {
+    public void invitedFriendWithNoRunningGameSeesNobodyPlayingAndKeepsButtons() throws Exception {
         ComputerDetails pc = nativeHost("studio", "Studio PC", true);
         pc.permission = ComputerDetails.PERMISSION_LIST | ComputerDetails.PERMISSION_VIEW;
         Home home = open(pc);
