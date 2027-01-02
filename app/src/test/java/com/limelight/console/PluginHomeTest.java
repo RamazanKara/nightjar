@@ -216,6 +216,8 @@ public class PluginHomeTest extends PluginHomeCase {
                     press(home, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
                 }
                 assertTrue(at + " " + names, names.size() >= 4);
+                // The last press still has its rest ahead: without it the next lines would see the game change.
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2 * HomeAmbience.REST_MS));
                 // A new read of the PCs, or the page after a turn of the screen, keeps the game.
                 String now = title(home);
                 showHosts(home, 14, NativeApiFixtures.nativeHost("tower", "Tower", true));
