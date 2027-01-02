@@ -122,6 +122,9 @@ pub fn call(request: Option<&str>) -> String {
             let listed = req.get("listed").and_then(Value::as_bool).unwrap_or(false);
             json!({"ok": decide(pc, listed).id()}).to_string()
         }
+        Some("clean_manual_address") => {
+            json!({"ok": nightjar_policy::hosts::clean_manual_address(text)}).to_string()
+        }
         _ => json!({"error": "invalid", "message": "unknown uri op"}).to_string(),
     }
 }
@@ -231,5 +234,22 @@ mod tests {
         .unwrap();
         assert_eq!(parsed_inv["ok"]["name"], "Room\u{0}PC");
         assert_eq!(parsed_inv["ok"]["shown_name"], "RoomPC");
+    }
+
+    #[test]
+    fn cleans_pasted_console_urls_over_uri_call() {
+        let clean = |text: &str| -> String {
+            let reply: Value = serde_json::from_str(&call(Some(
+                &json!({"op": "clean_manual_address", "text": text}).to_string(),
+            )))
+            .unwrap();
+            reply["ok"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(clean("https://192.168.1.20:47990"), "192.168.1.20");
+        assert_eq!(clean("homepc:47990/"), "homepc");
+        assert_eq!(clean("https://[fe80::1]:47990/pin"), "[fe80::1]");
+        assert_eq!(clean("homepc:47989"), "homepc:47989");
+        assert_eq!(clean("https://user@homepc:47990"), "https://user@homepc:47990");
+        assert_eq!(clean("ftp://homepc"), "ftp://homepc");
     }
 }

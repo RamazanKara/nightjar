@@ -23,6 +23,48 @@ public class AddComputerManuallyTest {
     }
 
     @Test
+    public void pastedConsoleUrlsAreCleanedWhileStrictParserStaysStrict() {
+        AddComputerManually.HostPort consoleHttps = AddComputerManually.parseEnteredAddress("https://192.168.1.20:47990");
+        assertNotNull(consoleHttps);
+        assertEquals("192.168.1.20", consoleHttps.host);
+        assertEquals(-1, consoleHttps.port);
+
+        AddComputerManually.HostPort slashConsole = AddComputerManually.parseEnteredAddress("homepc:47990/");
+        assertNotNull(slashConsole);
+        assertEquals("homepc", slashConsole.host);
+        assertEquals(-1, slashConsole.port);
+
+        AddComputerManually.HostPort ipv6Console = AddComputerManually.parseEnteredAddress("https://[fe80::1]:47990/devices");
+        assertNotNull(ipv6Console);
+        assertEquals("[fe80::1]", ipv6Console.host);
+        assertEquals(-1, ipv6Console.port);
+
+        AddComputerManually.HostPort moonlightPort = AddComputerManually.parseEnteredAddress("homepc:47989");
+        assertNotNull(moonlightPort);
+        assertEquals("homepc", moonlightPort.host);
+        assertEquals(47989, moonlightPort.port);
+
+        AddComputerManually.HostPort httpMoonlight = AddComputerManually.parseEnteredAddress("http://192.168.1.20:47989/pin");
+        assertNotNull(httpMoonlight);
+        assertEquals("192.168.1.20", httpMoonlight.host);
+        assertEquals(-1, httpMoonlight.port);
+
+        for (String bad : new String[]{
+                "https://user@192.168.1.20:47990",
+                "user@homepc",
+                "ftp://192.168.1.20",
+                "ssh://homepc",
+                "https://192.168.1.20:99999",
+                "https://",
+                "pc.local/path",
+                "192.168.1.20/24",
+                "https://192.168.1.20:47990/my games",
+        }) {
+            assertNull(bad, AddComputerManually.parseEnteredAddress(bad));
+        }
+    }
+
+    @Test
     public void hostInputAcceptsNamesAndIpv6ButRejectsIgnoredUrlPartsAndInvalidPorts() {
         for (String value : new String[]{"gaming-pc", "pc.local",
                 "192.168.1.10:47989", "[::1]:47989", "::1"}) {
