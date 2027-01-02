@@ -103,6 +103,22 @@ impl<'a> App<'a> {
         if self.running.is_some() {
             let still = self.overlay.open || self.background;
             self.pads.keep_rumbling(self.sdl, Instant::now(), still);
+            if let Some(running) = &mut self.running {
+                let status = self.pads.controller_audio_status();
+                if status != running.controller_audio_status.0
+                    || running.controller_audio_status.1.elapsed() >= Duration::from_secs(1)
+                {
+                    for (index, &flags) in status.iter().enumerate() {
+                        if flags != 0 || running.controller_audio_status.0[index] != 0 {
+                            let _ = running.session.send(ClientMessage::ControllerAudioStatus {
+                                controller: index as u16,
+                                flags,
+                            });
+                        }
+                    }
+                    running.controller_audio_status = (status, Instant::now());
+                }
+            }
             if self.overlay.telemetry.is_some() {
                 self.poll_clock_probe();
             }

@@ -1,0 +1,2 @@
+## desktop
+- **LG TVs:** PlayStation DualSense and DualSense Edge controllers now support adaptive triggers, fine vibration, the light bar, and the controller speaker over both USB and Bluetooth, without changing the TV's own sound output. On older TVs or where the TV restricts direct controller access, Nightjar falls back cleanly to standard vibration and light, and shows the active path in **Controller test**. Thanks to **PeterVive** (@PeterVive, [#556](https://github.com/RamazanKara/nightjar/issues/556)).

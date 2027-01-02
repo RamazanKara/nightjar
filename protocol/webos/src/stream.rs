@@ -274,6 +274,8 @@ pub struct Running {
     pub steam_account_kept: Option<String>,
     /// What Nightjar Root does with the TV while this stream runs.
     pub rooted: crate::rooted::Stream,
+    /// Last `ControllerAudioStatus` flags sent per controller slot and when they were sent.
+    pub controller_audio_status: ([u8; 16], Instant),
 }
 
 /// The session's clock, which the retry budget outlives streams on.
@@ -664,6 +666,12 @@ impl Listener for EventListener {
             }
             ControlEvent::ControllerHaptics(pcm) => {
                 self.dualsense_hub.push_haptics(&pcm);
+            }
+            ControlEvent::ControllerSpeaker(pcm) => {
+                self.dualsense_hub.push_speaker(&pcm);
+            }
+            ControlEvent::ControllerAudioControl(payload) => {
+                self.dualsense_hub.apply_audio_control(&payload);
             }
             ControlEvent::SetMotionEventState {
                 controller,
@@ -1475,6 +1483,7 @@ fn connect(
         // of 100 KiB with four lost packets took 8 ms to repair instead of up to 2.5.
         fec_gf16: false,
         haptics_pcm: role != AppRole::RemoteMonitor,
+        ps_speaker_pcm: role != AppRole::RemoteMonitor,
         ..Default::default()
     };
     let keeps_why = info.capabilities.keeps_failure_reason();
@@ -1647,6 +1656,7 @@ fn connect(
         one_byte_commands,
         recovery: None,
         rooted: Default::default(),
+        controller_audio_status: ([0; 16], Instant::now() - Duration::from_secs(1)),
     })
 }
 

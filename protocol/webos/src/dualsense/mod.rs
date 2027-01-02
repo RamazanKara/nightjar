@@ -9,8 +9,9 @@
 //! GPL-3.0) and Punktfunk `client-webos` (`src/platform/webos/dualsense.rs`, Copyright (c) 2026
 //! unom - Enrico Bühler, MIT OR Apache-2.0), changed by Rubylight, 2027-01-02: reuses Nightjar's
 //! shared DualSense report builders in `nightjar_desktop_config::dualsense_reports`, runs
-//! Bluetooth `0x31` triggers/lightbar and `0x32` waveform haptics on one unified worker thread
-//! per pad, never blocks the main loop, and reports live routes to both logs and Controller test.
+//! Bluetooth `0x31` triggers/lightbar and `0x32`/`0x36` haptics/speaker on one unified worker
+//! thread per pad, honors host/player speaker volume without touching TV sound, never blocks the
+//! main loop, and reports live routes to both logs and Controller test.
 
 pub mod audio;
 pub mod hidraw;
@@ -23,15 +24,18 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nightjar_desktop_config::dualsense_reports::{
-    HAPTICS_FRAMES, OutputState, PERIOD, SONY_VENDOR_ID, is_dualsense_pid,
+    HAPTICS_FRAMES, OutputState, PERIOD, REPORT_BYTES, REPORT_FRAMES, SONY_VENDOR_ID,
+    SPEAKER_VOLUME_MAX, bt_speaker_volume_and_gain, is_dualsense_pid, report_with_config,
 };
 use nightjar_desktop_config::strings::tr;
 
 use crate::sdl::pad;
 
 use self::audio::{
-    AudioLane, BT_HAP_PRIME_FRAMES, HAP_ACTIVE_HOLD, HAP_MAX_FRAMES, HAP_TARGET_FRAMES,
-    bt_haptic_report_0x32, pull_bt_haptics, spawn_usb_worker,
+    AudioLane, BT_AUDIO_CONFIG_WEBOS, BT_HAP_PRIME_FRAMES, BT_SPEAKER_HOLD, BT_SPEAKER_PREFILL,
+    BT_SPEAKER_QUIET, HAP_ACTIVE_HOLD, HAP_MAX_FRAMES, HAP_TARGET_FRAMES, SpeakerEncoder,
+    bt_haptic_report_0x32, bt_reports_for_tick, prepare_bt_speaker_mono, pull_bt_haptics,
+    spawn_usb_worker,
 };
 use self::hidraw::{BusKind, DiscoveredPad, HidWrite, HidWriteOutcome};
 use self::ls2::{LunaBus, SendOutcome};
@@ -39,7 +43,7 @@ use self::usb_audio::{AlsaSink, PcmSink};
 
 /// Persistent write failures in a row before declaring a hidraw transport gone and falling back.
 const MAX_CONSECUTIVE_ERRORS: u32 = 3;
-/// Periodic Bluetooth haptics diagnostic counter interval while a long effect plays.
+/// Periodic Bluetooth diagnostic counter interval while long audio or haptics play.
 const BT_LOG_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Active transport path for one DualSense controller.
@@ -50,9 +54,9 @@ pub enum Transport {
     Probing,
     /// Wired USB `/dev/hidraw*` (`0x02` output reports, optional ALSA `hw:N,0` audio).
     UsbHidraw,
-    /// Bluetooth via `com.webos.service.bluetooth2/hid/internal/sendData` (`0x31` / `0x32`).
+    /// Bluetooth via `com.webos.service.bluetooth2/hid/internal/sendData` (`0x31`/`0x32`/`0x36`).
     BluetoothService,
-    /// Bluetooth via `/dev/hidraw*` (`0x31` / `0x32`).
+    /// Bluetooth via `/dev/hidraw*` (`0x31`/`0x32`/`0x36`).
     BluetoothHidraw,
     /// Direct path unavailable or failed; ordinary SDL rumble + light bar stay active.
     StandardSdl,
@@ -66,6 +70,8 @@ pub struct RouteStatus {
     pub identity: Option<(u16, u16)>,
     /// Whether fine vibration (waveform haptics `0x5601`) is active on this controller.
     pub haptics: bool,
+    /// Whether the controller speaker (`0x5533` / `0x5602`) is active on this controller.
+    pub speaker: bool,
     /// Incremented whenever transport or capabilities change so the UI refreshes `PadsView`.
     pub revision: u64,
 }
@@ -81,27 +87,36 @@ impl RouteStatus {
 
     /// Plain localized description shown in Controller test (no raw paths or protocol codes).
     pub fn controller_test_label(&self) -> Option<String> {
-        let text = match (self.transport, self.haptics) {
-            (Transport::Probing, _) => return None,
-            (Transport::UsbHidraw, true) => {
+        let text = match (self.transport, self.haptics, self.speaker) {
+            (Transport::Probing, ..) => return None,
+            (Transport::UsbHidraw, true, true) => {
+                tr("DualSense over USB: triggers, light, fine vibration, and speaker")
+            }
+            (Transport::UsbHidraw, true, false) => {
                 tr("DualSense over USB: triggers, light, and fine vibration")
             }
-            (Transport::UsbHidraw, false) => {
+            (Transport::UsbHidraw, false, _) => {
                 tr("DualSense over USB: triggers and light (ordinary vibration)")
             }
-            (Transport::BluetoothService, true) => {
+            (Transport::BluetoothService, true, true) => tr(
+                "DualSense over Bluetooth (TV service): triggers, light, fine vibration, and speaker",
+            ),
+            (Transport::BluetoothService, true, false) => {
                 tr("DualSense over Bluetooth (TV service): triggers, light, and fine vibration")
             }
-            (Transport::BluetoothService, false) => {
+            (Transport::BluetoothService, false, _) => {
                 tr("DualSense over Bluetooth (TV service): triggers and light (ordinary vibration)")
             }
-            (Transport::BluetoothHidraw, true) => {
+            (Transport::BluetoothHidraw, true, true) => {
+                tr("DualSense over Bluetooth: triggers, light, fine vibration, and speaker")
+            }
+            (Transport::BluetoothHidraw, true, false) => {
                 tr("DualSense over Bluetooth: triggers, light, and fine vibration")
             }
-            (Transport::BluetoothHidraw, false) => {
+            (Transport::BluetoothHidraw, false, _) => {
                 tr("DualSense over Bluetooth: triggers and light (ordinary vibration)")
             }
-            (Transport::StandardSdl, _) => {
+            (Transport::StandardSdl, ..) => {
                 tr("Standard controller path: ordinary vibration and light")
             }
         };
@@ -224,15 +239,23 @@ impl Shared {
         self.wake.notify_one();
     }
 
-    fn set_route(&self, transport: Transport, identity: Option<(u16, u16)>, haptics: bool) {
+    fn set_route(
+        &self,
+        transport: Transport,
+        identity: Option<(u16, u16)>,
+        haptics: bool,
+        speaker: bool,
+    ) {
         let mut route = self.route.lock().unwrap_or_else(|p| p.into_inner());
         let next_identity = identity.or(route.identity);
         let changed = route.transport != transport
             || route.identity != next_identity
-            || route.haptics != haptics;
+            || route.haptics != haptics
+            || route.speaker != speaker;
         route.transport = transport;
         route.identity = next_identity;
         route.haptics = haptics;
+        route.speaker = speaker;
         if changed {
             route.revision = route.revision.wrapping_add(1);
             drop(route);
@@ -240,10 +263,11 @@ impl Shared {
         }
     }
 
-    fn set_haptics(&self, haptics: bool) {
+    fn set_audio_caps(&self, haptics: bool, speaker: bool) {
         let mut route = self.route.lock().unwrap_or_else(|p| p.into_inner());
-        if route.haptics != haptics {
+        if route.haptics != haptics || route.speaker != speaker {
             route.haptics = haptics;
+            route.speaker = speaker;
             route.revision = route.revision.wrapping_add(1);
             drop(route);
             crate::sdl::wake();
@@ -350,6 +374,13 @@ impl DualSensePad {
             && self.route().haptics
     }
 
+    /// Whether the controller speaker (`0x5533` / `0x5602`) is available on this controller.
+    pub fn has_speaker(&self) -> bool {
+        self.shared.alive.load(Ordering::Acquire)
+            && self.audio.speaker_ready()
+            && self.route().speaker
+    }
+
     /// Whether live waveform haptics currently own this pad's actuators (suppressing SDL rumble).
     pub fn haptics_active(&self) -> bool {
         self.has_haptics() && self.audio.haptics_active(Instant::now())
@@ -389,8 +420,8 @@ impl DualSensePad {
         self.shared.post(self.state);
     }
 
-    /// Pauses adaptive triggers and waveform haptics while the Control Center is open or the app
-    /// is in the background, and replays remembered triggers on resume.
+    /// Pauses adaptive triggers, waveform haptics, and speaker while the Control Center is open
+    /// or the app is in the background, and replays remembered triggers on resume.
     pub fn set_paused(&mut self, paused: bool) {
         if self.paused == paused {
             return;
@@ -398,6 +429,7 @@ impl DualSensePad {
         self.paused = paused;
         if paused {
             self.audio.clear_haptics();
+            self.audio.clear_speaker();
             if self.state.triggers_owned {
                 let mut relaxed = self.state;
                 relaxed.release_triggers();
@@ -413,8 +445,6 @@ impl DualSensePad {
     pub fn close(mut self, release: bool) {
         self.audio.stop();
         self.shared.stop(release);
-        // Intentionally detach on live disconnect so a sleeping Bluetooth link never stalls the
-        // UI/render thread.
         self.worker = None;
     }
 
@@ -447,15 +477,15 @@ impl BtServiceSend for LunaBus {
     }
 }
 
+/// Factory closure opening one USB DualSense ALSA playback sink.
+pub(crate) type UsbSinkFactory = Box<dyn FnMut() -> Result<Box<dyn PcmSink>, String> + Send>;
+
 /// Concrete transport owned exclusively by the DualSense worker thread.
 pub(crate) enum Backend {
     Usb {
         hid: Box<dyn HidWrite>,
         identity: (u16, u16),
-        usb_audio: Option<(
-            String,
-            Box<dyn FnMut() -> Result<Box<dyn PcmSink>, String> + Send>,
-        )>,
+        usb_audio: Option<(String, UsbSinkFactory)>,
     },
     Bluetooth {
         address: Option<String>,
@@ -463,6 +493,7 @@ pub(crate) enum Backend {
         hid: Option<Box<dyn HidWrite>>,
         identity: (u16, u16),
         haptics: bool,
+        encoder: Option<Box<dyn SpeakerEncoder>>,
     },
 }
 
@@ -486,7 +517,7 @@ fn run_live_worker(spec: PadSpec, shared: Arc<Shared>, audio: Arc<AudioLane>) {
             "dualsense pad {}: direct path unavailable (no hidraw or Bluetooth match); using standard controller path",
             spec.slot
         );
-        shared.set_route(Transport::StandardSdl, None, false);
+        shared.set_route(Transport::StandardSdl, None, false, false);
         shared.alive.store(false, Ordering::Release);
         return;
     };
@@ -499,7 +530,7 @@ fn run_live_worker(spec: PadSpec, shared: Arc<Shared>, audio: Arc<AudioLane>) {
                     "dualsense pad {}: USB hidraw unavailable; using standard controller path",
                     spec.slot
                 );
-                shared.set_route(Transport::StandardSdl, Some(identity), false);
+                shared.set_route(Transport::StandardSdl, Some(identity), false, false);
                 shared.alive.store(false, Ordering::Release);
                 return;
             };
@@ -511,7 +542,7 @@ fn run_live_worker(spec: PadSpec, shared: Arc<Shared>, audio: Arc<AudioLane>) {
                     Ok(()) => {
                         let label = format!("hw:{card},0");
                         crate::logf!(
-                            "dualsense pad {}: USB via {} and {} (triggers, light, fine vibration)",
+                            "dualsense pad {}: USB via {} and {} (triggers, light, fine vibration, speaker)",
                             spec.slot,
                             hid.path(),
                             label
@@ -526,7 +557,7 @@ fn run_live_worker(spec: PadSpec, shared: Arc<Shared>, audio: Arc<AudioLane>) {
                     }
                     Err(e) => {
                         crate::logf!(
-                            "dualsense pad {}: USB via {} (triggers, light); fine vibration unavailable on hw:{card},0 ({e}); ordinary vibration stays on",
+                            "dualsense pad {}: USB via {} (triggers, light); fine vibration and speaker unavailable on hw:{card},0 ({e}); ordinary vibration stays on",
                             spec.slot,
                             hid.path()
                         );
@@ -558,7 +589,7 @@ fn run_live_worker(spec: PadSpec, shared: Arc<Shared>, audio: Arc<AudioLane>) {
                 "dualsense pad {}: Bluetooth direct path unavailable; using standard controller path",
                 spec.slot
             );
-            shared.set_route(Transport::StandardSdl, Some(identity), false);
+            shared.set_route(Transport::StandardSdl, Some(identity), false, false);
             shared.alive.store(false, Ordering::Release);
         }
     }
@@ -572,26 +603,78 @@ fn open_bluetooth_backend(
 ) -> Option<Backend> {
     let mut service: Option<Box<dyn BtServiceSend>> = None;
     let mut haptics = false;
+
+    let mut encoder: Option<Box<dyn SpeakerEncoder>> =
+        match crate::opus::StereoEncoder::new_dualsense() {
+            Ok(enc) => Some(Box::new(enc)),
+            Err(e) => {
+                crate::logf!(
+                    "dualsense pad {slot}: Opus stereo encoder unavailable ({e}); Bluetooth speaker stays off"
+                );
+                None
+            }
+        };
+
     let silent_haptics = bt_haptic_report_0x32(0, false, &[0u8; HAPTICS_FRAMES * 2]);
+    let silent_speaker = encoder.as_mut().and_then(|enc| {
+        let opus = enc.encode_480(&[0i16; 960])?;
+        Some(report_with_config(
+            0,
+            0,
+            BT_AUDIO_CONFIG_WEBOS,
+            SPEAKER_VOLUME_MAX,
+            &opus,
+            None,
+        ))
+    });
 
     if let Some(addr) = discovered.bt_address.as_deref() {
         match LunaBus::open() {
             Ok(mut bus) => {
-                // Probe with a no-op 0x31 report (zero valid flags) first.
                 let probe_31 = OutputState::default().bt_report(0);
                 match bus.probe(addr, &probe_31) {
                     Ok(()) => {
-                        match bus.probe(addr, &silent_haptics) {
-                            Ok(()) => {
-                                haptics = true;
-                                crate::logf!(
-                                    "dualsense pad {slot}: Bluetooth via webOS service (triggers, light, fine vibration)"
-                                );
+                        if let Some(ref probe_36) = silent_speaker {
+                            match bus.probe(addr, probe_36) {
+                                Ok(()) => {
+                                    haptics = true;
+                                    crate::logf!(
+                                        "dualsense pad {slot}: Bluetooth via webOS service (triggers, light, fine vibration, speaker)"
+                                    );
+                                }
+                                Err(e) => {
+                                    encoder = None;
+                                    crate::logf!(
+                                        "dualsense pad {slot}: Bluetooth service declined speaker report 0x36 ({e}); trying fine vibration 0x32"
+                                    );
+                                    match bus.probe(addr, &silent_haptics) {
+                                        Ok(()) => {
+                                            haptics = true;
+                                            crate::logf!(
+                                                "dualsense pad {slot}: Bluetooth via webOS service (triggers, light, fine vibration; speaker off)"
+                                            );
+                                        }
+                                        Err(e2) => {
+                                            crate::logf!(
+                                                "dualsense pad {slot}: Bluetooth service accepted triggers/light but declined fine vibration ({e2}); ordinary vibration stays on"
+                                            );
+                                        }
+                                    }
+                                }
                             }
-                            Err(e) => {
-                                crate::logf!(
-                                    "dualsense pad {slot}: Bluetooth service accepted triggers/light but declined fine vibration ({e}); ordinary vibration stays on"
-                                );
+                        } else {
+                            match bus.probe(addr, &silent_haptics) {
+                                Ok(()) => {
+                                    haptics = true;
+                                    crate::logf!(
+                                        "dualsense pad {slot}: Bluetooth via webOS service (triggers, light, fine vibration)"
+                                    );
+                                }
+                                Err(e) => {
+                                    crate::logf!(
+                                        "dualsense pad {slot}: Bluetooth service accepted triggers/light but declined fine vibration ({e}); ordinary vibration stays on"
+                                    );
+                                }
                             }
                         }
                         service = Some(Box::new(bus));
@@ -614,17 +697,33 @@ fn open_bluetooth_backend(
     if service.is_none()
         && let Some(hid) = hid_opt.as_mut()
     {
-        if probe_hidraw_report(hid, &silent_haptics) {
+        if let Some(ref probe_36) = silent_speaker
+            && probe_hidraw_report(hid, probe_36)
+        {
             haptics = true;
             crate::logf!(
-                "dualsense pad {slot}: Bluetooth via {} (triggers, light, fine vibration)",
+                "dualsense pad {slot}: Bluetooth via {} (triggers, light, fine vibration, speaker)",
                 hid.path()
             );
         } else {
-            crate::logf!(
-                "dualsense pad {slot}: Bluetooth via {} (triggers, light); fine vibration refused by hidraw; ordinary vibration stays on",
-                hid.path()
-            );
+            if silent_speaker.is_some() {
+                encoder = None;
+                crate::logf!(
+                    "dualsense pad {slot}: Bluetooth hidraw declined speaker report 0x36; trying fine vibration 0x32"
+                );
+            }
+            if probe_hidraw_report(hid, &silent_haptics) {
+                haptics = true;
+                crate::logf!(
+                    "dualsense pad {slot}: Bluetooth via {} (triggers, light, fine vibration; speaker off)",
+                    hid.path()
+                );
+            } else {
+                crate::logf!(
+                    "dualsense pad {slot}: Bluetooth via {} (triggers, light); fine vibration refused by hidraw; ordinary vibration stays on",
+                    hid.path()
+                );
+            }
         }
     }
 
@@ -639,6 +738,7 @@ fn open_bluetooth_backend(
         hid,
         identity,
         haptics,
+        encoder,
     })
 }
 
@@ -655,8 +755,9 @@ fn run_worker_with_backend(slot: u8, backend: Backend, shared: Arc<Shared>, audi
             hid,
             identity,
             haptics,
+            encoder,
         } => run_bt_worker(
-            slot, address, service, hid, identity, haptics, shared, audio,
+            slot, address, service, hid, identity, haptics, encoder, shared, audio,
         ),
     }
 }
@@ -665,15 +766,12 @@ fn run_usb_worker(
     slot: u8,
     mut hid: Box<dyn HidWrite>,
     identity: (u16, u16),
-    usb_audio: Option<(
-        String,
-        Box<dyn FnMut() -> Result<Box<dyn PcmSink>, String> + Send>,
-    )>,
+    usb_audio: Option<(String, UsbSinkFactory)>,
     shared: Arc<Shared>,
     audio: Arc<AudioLane>,
 ) {
     let mut audio_worker = None;
-    let mut has_haptics = false;
+    let mut has_audio = false;
     if let Some((card_label, open_sink)) = usb_audio {
         let on_lost_shared = Arc::clone(&shared);
         if let Some(handle) = spawn_usb_worker(
@@ -681,21 +779,40 @@ fn run_usb_worker(
             card_label,
             Arc::clone(&audio),
             open_sink,
-            Box::new(move || on_lost_shared.set_haptics(false)),
+            Box::new(move || on_lost_shared.set_audio_caps(false, false)),
         ) {
             audio_worker = Some(handle);
-            has_haptics = true;
+            has_audio = true;
         }
     }
-    shared.set_route(Transport::UsbHidraw, Some(identity), has_haptics);
+    shared.set_route(Transport::UsbHidraw, Some(identity), has_audio, has_audio);
 
     let mut consecutive_errors: u32 = 0;
     let mut write_fail_logged = false;
+    let mut last_state = OutputState::default();
+    let mut applied_spk_rev: Option<u64> = None;
+
+    // Route USB internal speaker immediately at attach so ch0/ch1 play through the controller's
+    // own speaker rather than waiting for a trigger/lightbar report (never touching TV sound).
+    if has_audio {
+        let ctrl = audio.speaker_control();
+        let init = OutputState {
+            usb_audio: Some(ctrl.to_usb_audio_state()),
+            mic_led: ctrl.mic_led,
+            ..OutputState::default()
+        };
+        if hid.write_report(&init.usb_report(), 20) == HidWriteOutcome::Written {
+            applied_spk_rev = Some(ctrl.revision);
+        }
+    }
 
     loop {
+        let spk_ctrl = has_audio.then(|| audio.speaker_control());
+        let spk_dirty = spk_ctrl.is_some_and(|c| applied_spk_rev != Some(c.revision));
+
         let (state, stopping) = {
             let mut m = shared.mailbox.lock().unwrap_or_else(|p| p.into_inner());
-            while m.pending.is_none() && !m.stop {
+            if m.pending.is_none() && !m.stop && !spk_dirty {
                 let (guard, _) = shared
                     .wake
                     .wait_timeout(m, Duration::from_millis(250))
@@ -705,12 +822,32 @@ fn run_usb_worker(
             (m.pending.take(), m.stop)
         };
 
-        let Some(state) = state else {
+        let spk_ctrl = has_audio.then(|| audio.speaker_control());
+        let spk_dirty = spk_ctrl.is_some_and(|c| applied_spk_rev != Some(c.revision));
+
+        let mut to_send = if let Some(s) = state {
+            last_state = s;
+            Some(s)
+        } else if spk_dirty {
+            Some(last_state)
+        } else {
+            None
+        };
+
+        let Some(ref mut state) = to_send else {
             if stopping {
                 break;
             }
             continue;
         };
+
+        if let Some(ctrl) = spk_ctrl {
+            state.usb_audio = Some(ctrl.to_usb_audio_state());
+            if ctrl.mic_led.is_some() {
+                state.mic_led = ctrl.mic_led;
+            }
+            applied_spk_rev = Some(ctrl.revision);
+        }
 
         let report = state.usb_report();
         let ok = match hid.write_report(&report, 20) {
@@ -741,7 +878,7 @@ fn run_usb_worker(
                 "dualsense pad {slot}: USB direct path stopped after write errors; falling back to standard controller path"
             );
             audio.stop();
-            shared.set_route(Transport::StandardSdl, Some(identity), false);
+            shared.set_route(Transport::StandardSdl, Some(identity), false, false);
             break;
         }
         if !ok {
@@ -764,6 +901,7 @@ fn run_bt_worker(
     mut hid: Option<Box<dyn HidWrite>>,
     identity: (u16, u16),
     mut haptics_enabled: bool,
+    mut encoder: Option<Box<dyn SpeakerEncoder>>,
     shared: Arc<Shared>,
     audio: Arc<AudioLane>,
 ) {
@@ -772,32 +910,54 @@ fn run_bt_worker(
     } else if hid.is_some() {
         Transport::BluetoothHidraw
     } else {
-        shared.set_route(Transport::StandardSdl, Some(identity), false);
+        shared.set_route(Transport::StandardSdl, Some(identity), false, false);
         shared.alive.store(false, Ordering::Release);
         return;
     };
+    let mut speaker_enabled = haptics_enabled && encoder.is_some();
     audio.set_haptics_ready(haptics_enabled);
-    shared.set_route(initial_transport, Some(identity), haptics_enabled);
+    audio.set_speaker_ready(speaker_enabled);
+    shared.set_route(
+        initial_transport,
+        Some(identity),
+        haptics_enabled,
+        speaker_enabled,
+    );
 
     let mut bt_state_seq: u8 = 1;
-    let mut bt_hap_seq: u8 = 1;
+    let mut bt_audio_report_seq: u8 = 1;
+    let mut bt_audio_pkt_seq: u8 = 1;
     let mut consecutive_errors: u32 = 0;
     let mut write_fail_logged = false;
 
     let mut audio_active = false;
     let mut was_haptics = false;
-    let mut next_tick: Option<Instant> = None;
-    let mut last_log = Instant::now();
+    let mut spk_was_on = false;
+    let mut spk_live = false;
+    let mut prefill_left: usize = 0;
+    let mut spk_owed: usize = 0;
+    let mut pad_playing = false;
+    let mut pad_fifo: i32 = 0;
+    let mut pad_fifo_min: i32 = 0;
+    let mut pad_starved: u32 = 0;
+    let mut spk_restarts: u32 = 0;
+    let mut waited: u32 = 0;
+    let mut caught_up: u32 = 0;
     let mut sent_audio: u32 = 0;
     let mut busy_audio: u32 = 0;
+    let mut pending_0x36: Option<[u8; REPORT_BYTES]> = None;
+
+    let mut next_tick: Option<Instant> = None;
+    let mut last_log = Instant::now();
 
     let send_bt = |report: &[u8],
-                       wait_ms: i32,
-                       service: &mut Option<Box<dyn BtServiceSend>>,
-                       hid: &mut Option<Box<dyn HidWrite>>,
-                       haptics_now: bool,
-                       consecutive_errors: &mut u32,
-                       write_fail_logged: &mut bool|
+                   wait_ms: i32,
+                   service: &mut Option<Box<dyn BtServiceSend>>,
+                   hid: &mut Option<Box<dyn HidWrite>>,
+                   haptics_now: bool,
+                   speaker_now: bool,
+                   consecutive_errors: &mut u32,
+                   write_fail_logged: &mut bool|
      -> SendOutcome {
         if let (Some(svc), Some(addr)) = (service.as_mut(), address.as_deref()) {
             match svc.send(slot, addr, report) {
@@ -816,7 +976,12 @@ fn run_bt_worker(
                             "dualsense pad {slot}: Bluetooth service failed; falling back to {}",
                             h.path()
                         );
-                        shared.set_route(Transport::BluetoothHidraw, Some(identity), haptics_now);
+                        shared.set_route(
+                            Transport::BluetoothHidraw,
+                            Some(identity),
+                            haptics_now,
+                            speaker_now,
+                        );
                     }
                 }
             }
@@ -847,38 +1012,64 @@ fn run_bt_worker(
         }
     };
 
+    #[allow(clippy::too_many_arguments)]
     let log_bt = |why: &str,
                   audio: &AudioLane,
                   sent: &mut u32,
                   busy: &mut u32,
+                  waited: &mut u32,
+                  caught_up: &mut u32,
+                  spk_restarts: &mut u32,
+                  pad_fifo: i32,
+                  pad_fifo_min: &mut i32,
+                  pad_starved: &mut u32,
                   via_service: bool| {
         let mut inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
-        let (rx, dropped, trimmed) = (
+        let (hap_rx, spk_rx, spk_gaps, dropped) = (
             inner.hap.rx_blocks,
-            inner.hap.dropped_blocks,
-            inner.hap.trimmed,
+            inner.spk.rx_blocks,
+            inner.spk.sequence_gaps,
+            inner.hap.dropped_blocks
+                + inner.hap.trimmed
+                + inner.spk.dropped_blocks
+                + inner.spk.trimmed,
         );
         inner.hap.rx_blocks = 0;
+        inner.spk.rx_blocks = 0;
+        inner.spk.sequence_gaps = 0;
         inner.hap.dropped_blocks = 0;
         inner.hap.trimmed = 0;
+        inner.spk.dropped_blocks = 0;
+        inner.spk.trimmed = 0;
         drop(inner);
-        if rx > 0 || *sent > 0 || *busy > 0 {
+        if hap_rx > 0 || spk_rx > 0 || *sent > 0 || *busy > 0 {
             let via = if via_service { "service" } else { "hidraw" };
             crate::logf!(
-                "dualsense pad {slot}: BT {why}: hap rx {rx}, sent {}, busy {}, dropped {} ({via})",
+                "dualsense pad {slot}: BT {why}: spk rx {spk_rx}, hap rx {hap_rx}, sent {}, busy {}, waited {}, catch-up {}, lost {spk_gaps}, restarts {}, pad FIFO min {}, dry {}, dropped {dropped} ({via})",
                 *sent,
                 *busy,
-                dropped + trimmed
+                *waited,
+                *caught_up,
+                *spk_restarts,
+                *pad_fifo_min,
+                *pad_starved
             );
         }
         *sent = 0;
         *busy = 0;
+        *waited = 0;
+        *caught_up = 0;
+        *spk_restarts = 0;
+        *pad_starved = 0;
+        *pad_fifo_min = pad_fifo;
     };
 
     loop {
-        let has_audio_work = if haptics_enabled {
+        let has_audio_work = if haptics_enabled || speaker_enabled {
             let inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
-            audio_active || !inner.hap.is_empty()
+            audio_active
+                || (haptics_enabled && !inner.hap.is_empty())
+                || (speaker_enabled && !inner.spk.is_empty())
         } else {
             false
         };
@@ -916,6 +1107,7 @@ fn run_bt_worker(
                 &mut service,
                 &mut hid,
                 haptics_enabled,
+                speaker_enabled,
                 &mut consecutive_errors,
                 &mut write_fail_logged,
             );
@@ -927,47 +1119,57 @@ fn run_bt_worker(
                     "dualsense pad {slot}: Bluetooth direct path stopped after write errors; falling back to standard controller path"
                 );
                 audio.set_haptics_ready(false);
-                shared.set_route(Transport::StandardSdl, Some(identity), false);
+                audio.set_speaker_ready(false);
+                shared.set_route(Transport::StandardSdl, Some(identity), false, false);
                 break;
             }
         } else if stopping {
             break;
         }
 
-        if !haptics_enabled {
+        if !haptics_enabled && !speaker_enabled {
             continue;
         }
 
         let now = Instant::now();
         if !audio_active {
-            let has_queued = !audio
-                .inner
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .hap
-                .is_empty();
+            let has_queued = {
+                let inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
+                (haptics_enabled && !inner.hap.is_empty())
+                    || (speaker_enabled && !inner.spk.is_empty())
+            };
             if !has_queued {
                 continue;
             }
             audio_active = true;
+            pending_0x36 = None;
+            spk_was_on = false;
+            spk_live = false;
+            prefill_left = 0;
+            spk_owed = 0;
+            pad_playing = false;
             last_log = now;
             next_tick = Some(now);
-            crate::logf!("dualsense pad {slot}: Bluetooth fine vibration started");
+            crate::logf!("dualsense pad {slot}: Bluetooth audio started");
         }
 
         if next_tick.is_some_and(|t| now < t) {
             continue;
         }
-        // Keep exact phase relative to the pad's 93.75 Hz (10.667 ms) report clock.
+        // Whole periods from the last tick preserve the controller's 93.75 Hz phase.
+        let mut skipped: usize = 0;
         if let Some(tick) = next_tick.as_mut() {
+            let mut ticks = 0usize;
             while *tick <= now {
                 *tick += PERIOD;
+                ticks += 1;
             }
+            skipped = ticks.saturating_sub(1);
         }
 
-        let (hap_live, samples) = {
+        let (hap_live, spk_on, spk_queued, spk_burst_on, spk_ctrl) = {
             let mut inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
-            let hap_live = inner.hap.is_active(now, HAP_ACTIVE_HOLD);
+            let hap_live = haptics_enabled && inner.hap.is_active(now, HAP_ACTIVE_HOLD);
             if hap_live {
                 inner.hap.trim_if_over(HAP_MAX_FRAMES, HAP_TARGET_FRAMES);
                 let flush_short = !inner.hap.is_empty()
@@ -980,58 +1182,189 @@ fn run_bt_worker(
             } else {
                 inner.hap.clear();
             }
-            let samples = if hap_live || was_haptics {
-                Some(pull_bt_haptics(&mut inner.hap, hap_live))
-            } else {
-                None
-            };
-            (hap_live, samples)
+
+            let spk_on = speaker_enabled && inner.spk.is_active(now, BT_SPEAKER_HOLD);
+            if spk_was_on && !spk_on {
+                inner.spk.clear();
+            }
+            spk_was_on = spk_on;
+            let spk_quiet = inner
+                .spk
+                .last_push
+                .is_some_and(|at| now.saturating_duration_since(at) >= BT_SPEAKER_QUIET);
+            if !spk_on {
+                spk_live = false;
+                prefill_left = 0;
+                spk_owed = 0;
+                pending_0x36 = None;
+            } else if !spk_live
+                && (inner.spk.len() >= BT_SPEAKER_PREFILL * REPORT_FRAMES || spk_quiet)
+            {
+                spk_live = true;
+                inner.spk.primed = true;
+                prefill_left = BT_SPEAKER_PREFILL - 1;
+                spk_restarts = spk_restarts.saturating_add(1);
+                pad_playing = false;
+                pad_fifo = 0;
+                pad_fifo_min = 0;
+            }
+            (
+                hap_live,
+                spk_on,
+                inner.spk.len(),
+                !spk_quiet,
+                inner.speaker_control,
+            )
         };
 
-        let send_haptics = hap_live || was_haptics;
-        was_haptics = hap_live;
-        audio_active = hap_live;
+        let mut base = 1usize;
+        let mut reports_due = 0usize;
+        if !spk_live {
+            pad_playing = false;
+        } else if pad_playing {
+            pad_fifo -= 1 + skipped as i32;
+            if pad_fifo < 0 {
+                pad_starved = pad_starved.saturating_add(1);
+                pad_fifo = 0;
+            }
+            if pad_fifo < pad_fifo_min {
+                pad_fifo_min = pad_fifo;
+            }
+        }
+        if spk_live {
+            if prefill_left > 0 && spk_queued >= 2 * REPORT_FRAMES {
+                prefill_left -= 1;
+                base = 2;
+            }
+            if pending_0x36.is_none() && spk_queued < REPORT_FRAMES && spk_burst_on {
+                if spk_owed < BT_SPEAKER_PREFILL {
+                    spk_owed += 1;
+                }
+                waited = waited.saturating_add(1);
+            } else {
+                reports_due = bt_reports_for_tick(base, skipped + spk_owed, spk_queued);
+            }
+        }
 
-        if send_haptics && let Some(samples) = samples {
-            let report = bt_haptic_report_0x32(bt_hap_seq, false, &samples);
-            bt_hap_seq = bt_hap_seq.wrapping_add(1);
-            match send_bt(
+        let prev_haptics = was_haptics;
+        was_haptics = hap_live;
+        audio_active = hap_live || spk_on;
+
+        let mut last_outcome = SendOutcome::Sent;
+        if spk_live {
+            for i in 0..reports_due {
+                if last_outcome != SendOutcome::Sent {
+                    break;
+                }
+                if pending_0x36.is_none() {
+                    let (speaker_frames, hap_samples) = {
+                        let mut inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
+                        let hap_samples =
+                            hap_live.then(|| pull_bt_haptics(&mut inner.hap, hap_live));
+                        let mut spk_buf = [[0i16; 2]; REPORT_FRAMES];
+                        inner.spk.pull_stereo(&mut spk_buf);
+                        (spk_buf, hap_samples)
+                    };
+                    let (hw_vol, pcm_gain) =
+                        bt_speaker_volume_and_gain(spk_ctrl.volume, spk_ctrl.muted);
+                    let resampled = prepare_bt_speaker_mono(&speaker_frames, pcm_gain);
+                    if let Some(enc) = encoder.as_mut()
+                        && let Some(opus) = enc.encode_480(&resampled)
+                    {
+                        let rpt = report_with_config(
+                            bt_audio_report_seq,
+                            bt_audio_pkt_seq,
+                            BT_AUDIO_CONFIG_WEBOS,
+                            hw_vol,
+                            &opus,
+                            hap_samples.as_ref(),
+                        );
+                        bt_audio_report_seq = bt_audio_report_seq.wrapping_add(1);
+                        bt_audio_pkt_seq = bt_audio_pkt_seq.wrapping_add(1);
+                        pending_0x36 = Some(rpt);
+                    }
+                }
+                if let Some(ref rpt) = pending_0x36 {
+                    last_outcome = send_bt(
+                        rpt,
+                        3,
+                        &mut service,
+                        &mut hid,
+                        haptics_enabled,
+                        speaker_enabled,
+                        &mut consecutive_errors,
+                        &mut write_fail_logged,
+                    );
+                    match last_outcome {
+                        SendOutcome::Sent => {
+                            pending_0x36 = None;
+                            sent_audio = sent_audio.saturating_add(1);
+                            pad_fifo += 1;
+                            pad_playing = true;
+                            if i >= base {
+                                caught_up = caught_up.saturating_add(1);
+                                spk_owed = spk_owed.saturating_sub(1);
+                            }
+                        }
+                        SendOutcome::Busy => {
+                            busy_audio = busy_audio.saturating_add(1);
+                        }
+                        SendOutcome::Failed => {}
+                    }
+                }
+            }
+        } else if hap_live || prev_haptics {
+            let samples = {
+                let mut inner = audio.inner.lock().unwrap_or_else(|p| p.into_inner());
+                pull_bt_haptics(&mut inner.hap, hap_live)
+            };
+            let seq = bt_audio_report_seq;
+            bt_audio_report_seq = bt_audio_report_seq.wrapping_add(1);
+            let report = bt_haptic_report_0x32(seq, speaker_enabled, &samples);
+            last_outcome = send_bt(
                 &report,
                 3,
                 &mut service,
                 &mut hid,
                 haptics_enabled,
+                speaker_enabled,
                 &mut consecutive_errors,
                 &mut write_fail_logged,
-            ) {
+            );
+            match last_outcome {
                 SendOutcome::Sent => {
                     sent_audio = sent_audio.saturating_add(1);
                 }
                 SendOutcome::Busy => {
                     busy_audio = busy_audio.saturating_add(1);
                 }
-                SendOutcome::Failed if consecutive_errors >= MAX_CONSECUTIVE_ERRORS => {
-                    haptics_enabled = false;
-                    audio.set_haptics_ready(false);
-                    audio.clear_haptics();
-                    audio_active = false;
-                    was_haptics = false;
-                    next_tick = None;
-                    if service.is_none() && hid.is_none() {
-                        crate::logf!(
-                            "dualsense pad {slot}: Bluetooth direct path stopped after write errors; falling back to standard controller path"
-                        );
-                        shared.set_route(Transport::StandardSdl, Some(identity), false);
-                        break;
-                    }
-                    crate::logf!(
-                        "dualsense pad {slot}: Bluetooth fine vibration stopped after write errors; ordinary vibration stays on"
-                    );
-                    shared.set_haptics(false);
-                    continue;
-                }
                 SendOutcome::Failed => {}
             }
+        }
+
+        if last_outcome == SendOutcome::Failed && consecutive_errors >= MAX_CONSECUTIVE_ERRORS {
+            haptics_enabled = false;
+            speaker_enabled = false;
+            audio.set_haptics_ready(false);
+            audio.set_speaker_ready(false);
+            audio.clear_all();
+            audio_active = false;
+            was_haptics = false;
+            spk_live = false;
+            pending_0x36 = None;
+            next_tick = None;
+            if service.is_none() && hid.is_none() {
+                crate::logf!(
+                    "dualsense pad {slot}: Bluetooth direct path stopped after write errors; falling back to standard controller path"
+                );
+                shared.set_route(Transport::StandardSdl, Some(identity), false, false);
+                break;
+            }
+            crate::logf!(
+                "dualsense pad {slot}: Bluetooth audio stopped after write errors; ordinary vibration stays on"
+            );
+            shared.set_audio_caps(false, false);
+            continue;
         }
 
         if !audio_active {
@@ -1041,6 +1374,12 @@ fn run_bt_worker(
                 &audio,
                 &mut sent_audio,
                 &mut busy_audio,
+                &mut waited,
+                &mut caught_up,
+                &mut spk_restarts,
+                pad_fifo,
+                &mut pad_fifo_min,
+                &mut pad_starved,
                 service.is_some(),
             );
         } else if now.saturating_duration_since(last_log) >= BT_LOG_INTERVAL {
@@ -1049,6 +1388,12 @@ fn run_bt_worker(
                 &audio,
                 &mut sent_audio,
                 &mut busy_audio,
+                &mut waited,
+                &mut caught_up,
+                &mut spk_restarts,
+                pad_fifo,
+                &mut pad_fifo_min,
+                &mut pad_starved,
                 service.is_some(),
             );
             last_log = now;
@@ -1060,9 +1405,16 @@ fn run_bt_worker(
         &audio,
         &mut sent_audio,
         &mut busy_audio,
+        &mut waited,
+        &mut caught_up,
+        &mut spk_restarts,
+        pad_fifo,
+        &mut pad_fifo_min,
+        &mut pad_starved,
         service.is_some(),
     );
     audio.set_haptics_ready(false);
+    audio.set_speaker_ready(false);
     shared.alive.store(false, Ordering::Release);
 }
 
@@ -1071,7 +1423,8 @@ mod tests {
     use super::*;
     use nightjar_core::control::haptics::Pcm;
     use nightjar_desktop_config::dualsense_reports::{
-        BT_REPORT_BYTES, DUALSENSE_PRODUCT_ID, PAIR_BYTES, USB_REPORT_BYTES, crc32,
+        BT_REPORT_BYTES, DUALSENSE_PRODUCT_ID, OPUS_BYTES, OPUS_FRAMES, PAIR_BYTES, REPORT_BYTES,
+        USB_REPORT_BYTES, crc32,
     };
 
     struct FakeHid {
@@ -1114,6 +1467,34 @@ mod tests {
         }
     }
 
+    struct FakeEncoder {
+        seen_samples: Arc<Mutex<Vec<i16>>>,
+    }
+
+    impl SpeakerEncoder for FakeEncoder {
+        fn encode_480(&mut self, pcm: &[i16; OPUS_FRAMES * 2]) -> Option<[u8; OPUS_BYTES]> {
+            self.seen_samples.lock().unwrap().push(pcm[0]);
+            let mut packet = [0xA5u8; OPUS_BYTES];
+            packet[0] = (pcm[0] >> 8) as u8;
+            Some(packet)
+        }
+    }
+
+    struct FakeSink;
+
+    impl PcmSink for FakeSink {
+        fn write_period(
+            &mut self,
+            _interleaved: &[i16],
+            _stop: &AtomicBool,
+        ) -> Result<usb_audio::WriteOutcome, String> {
+            std::thread::sleep(Duration::from_millis(2));
+            Ok(usb_audio::WriteOutcome::Written)
+        }
+
+        fn drop_pending(&mut self) {}
+    }
+
     fn wait_for(predicate: impl Fn() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {
@@ -1125,7 +1506,7 @@ mod tests {
         panic!("condition did not become true within 2s");
     }
 
-    fn make_haptics_pcm(seq: u32, frames: usize, sample: [i16; 2]) -> Pcm {
+    fn make_pcm(seq: u32, frames: usize, sample: [i16; 2]) -> Pcm {
         let mut samples = Vec::with_capacity(frames * 4);
         for _ in 0..frames {
             samples.extend_from_slice(&sample[0].to_le_bytes());
@@ -1157,16 +1538,16 @@ mod tests {
         wait_for(|| pad.route().transport == Transport::UsbHidraw);
         assert!(pad.has_direct_hid());
         assert!(!pad.has_haptics());
+        assert!(!pad.has_speaker());
         assert_eq!(
             pad.route().controller_test_label().as_deref(),
             Some("DualSense over USB: triggers and light (ordinary vibration)")
         );
 
         pad.set_adaptive_triggers(0x0C, 0x02, 0x06, &[3; 10], &[4; 10]);
-        wait_for(|| written.lock().unwrap().len() >= 1);
+        wait_for(|| !written.lock().unwrap().is_empty());
         pad.set_lightbar([0xAA, 0xBB, 0xCC]);
         wait_for(|| written.lock().unwrap().len() >= 2);
-        // Opening Control Center or entering background relaxes triggers without losing memory.
         pad.set_paused(true);
         wait_for(|| written.lock().unwrap().len() >= 3);
         pad.set_paused(false);
@@ -1191,6 +1572,57 @@ mod tests {
     }
 
     #[test]
+    fn usb_worker_routes_internal_speaker_and_updates_volume_via_audio_control() {
+        let written = Arc::new(Mutex::new(Vec::new()));
+        let pad = DualSensePad::spawn_with_backend(
+            0,
+            Backend::Usb {
+                hid: Box::new(FakeHid {
+                    path: "/dev/hidraw0".into(),
+                    written: Arc::clone(&written),
+                    fail_after: None,
+                    delay_first: None,
+                }),
+                identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
+                usb_audio: Some((
+                    "hw:3,0".into(),
+                    Box::new(|| Ok(Box::new(FakeSink) as Box<dyn PcmSink>)),
+                )),
+            },
+        );
+        wait_for(|| pad.has_speaker() && pad.has_haptics());
+        assert_eq!(
+            pad.route().controller_test_label().as_deref(),
+            Some("DualSense over USB: triggers, light, fine vibration, and speaker")
+        );
+        // Initial USB 0x02 routes internal speaker (0x30) at full volume (0x64).
+        wait_for(|| !written.lock().unwrap().is_empty());
+        {
+            let r = &written.lock().unwrap()[0];
+            assert_eq!(r[0], 0x02);
+            assert_eq!(r[6], 0x64);
+            assert_eq!(r[8], 0x30);
+        }
+
+        // Host lowers speaker volume to 0x35 via ControllerAudioControl (0x5535).
+        let lane = pad.audio_lane();
+        lane.apply_audio_control(&audio::AudioControlUpdate {
+            controller: 0,
+            speaker_volume: Some(0x35),
+            speaker_muted: Some(false),
+            mic_led: None,
+        });
+        wait_for(|| {
+            written
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r[6] == 0x35 && r[8] == 0x30)
+        });
+        pad.close_and_join(false);
+    }
+
+    #[test]
     fn bluetooth_service_failure_falls_back_to_hidraw_then_standard_sdl() {
         let svc_log = Arc::new(Mutex::new(Vec::new()));
         let hid_log = Arc::new(Mutex::new(Vec::new()));
@@ -1210,6 +1642,7 @@ mod tests {
                 })),
                 identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
                 haptics: false,
+                encoder: None,
             },
         );
         wait_for(|| pad.route().transport == Transport::BluetoothService);
@@ -1229,7 +1662,6 @@ mod tests {
             );
         }
 
-        // Subsequent hidraw failures hit MAX_CONSECUTIVE_ERRORS and fall back cleanly to SDL.
         for i in 0..MAX_CONSECUTIVE_ERRORS + 2 {
             pad.set_lightbar([i as u8, 2, 3]);
             std::thread::sleep(Duration::from_millis(15));
@@ -1257,19 +1689,20 @@ mod tests {
                 hid: None,
                 identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
                 haptics: true,
+                encoder: None,
             },
         );
         wait_for(|| pad.route().transport == Transport::BluetoothService && pad.has_haptics());
+        assert!(!pad.has_speaker());
         assert_eq!(
             pad.route().controller_test_label().as_deref(),
             Some("DualSense over Bluetooth (TV service): triggers, light, and fine vibration")
         );
 
         let lane = pad.audio_lane();
-        // Queue 1024 frames (two 512-frame reports) of non-zero actuator PCM + a trigger update.
         pad.set_adaptive_triggers(0x04, 0x00, 0x02, &[0; 10], &[7; 10]);
         for seq in 1..=5u32 {
-            lane.push_haptics(&make_haptics_pcm(seq, 240, [16_384, -16_384]));
+            lane.push_haptics(&make_pcm(seq, 240, [16_384, -16_384]));
         }
         assert!(pad.haptics_active());
 
@@ -1292,6 +1725,72 @@ mod tests {
         assert_eq!(hap[14] as i8, -64);
         let crc = crc32(crc32(0, &[0xA2]), &hap[..138]);
         assert_eq!(u32::from_le_bytes(hap[138..142].try_into().unwrap()), crc);
+    }
+
+    #[test]
+    fn bluetooth_worker_sends_0x36_speaker_reports_with_player_volume_and_crc32() {
+        let svc_log = Arc::new(Mutex::new(Vec::new()));
+        let seen_samples = Arc::new(Mutex::new(Vec::new()));
+        let pad = DualSensePad::spawn_with_backend(
+            0,
+            Backend::Bluetooth {
+                address: Some("aa:bb:cc:dd:ee:ff".into()),
+                service: Some(Box::new(FakeBtService {
+                    written: Arc::clone(&svc_log),
+                    fail: false,
+                })),
+                hid: None,
+                identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
+                haptics: true,
+                encoder: Some(Box::new(FakeEncoder {
+                    seen_samples: Arc::clone(&seen_samples),
+                })),
+            },
+        );
+        wait_for(|| pad.has_speaker() && pad.has_haptics());
+        assert_eq!(
+            pad.route().controller_test_label().as_deref(),
+            Some(
+                "DualSense over Bluetooth (TV service): triggers, light, fine vibration, and speaker"
+            )
+        );
+
+        let lane = pad.audio_lane();
+        // Set player/host speaker volume to 0x4E (within BT firmware's native hardware range).
+        lane.apply_audio_control(&audio::AudioControlUpdate {
+            controller: 0,
+            speaker_volume: Some(0x4E),
+            speaker_muted: Some(false),
+            mic_led: None,
+        });
+        // Feed 10 reports (5120 frames = 22 blocks of 240 frames) to satisfy pre-fill immediately.
+        for seq in 1..=22u32 {
+            lane.push_speaker(&make_pcm(seq, 240, [4_000, 6_000]));
+        }
+
+        wait_for(|| {
+            svc_log
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.len() == REPORT_BYTES && r[0] == 0x36)
+        });
+        pad.close_and_join(false);
+
+        let log = svc_log.lock().unwrap();
+        let spk = log
+            .iter()
+            .find(|r| r.len() == REPORT_BYTES && r[0] == 0x36)
+            .expect("expected 0x36 speaker report");
+        // Audio config = 64 (webOS verified), speaker volume = 0x4E, routing = 0x30 (internal speaker).
+        assert_eq!(&spk[2..10], &[0x91, 7, 0xFE, 64, 64, 64, 64, 64]);
+        assert_eq!(spk[18], 0x4E);
+        assert_eq!(spk[20], 0x30);
+        // Valid 0xA2 CRC-32 across 394 body bytes.
+        let crc = crc32(crc32(0, &[0xA2]), &spk[..394]);
+        assert_eq!(u32::from_le_bytes(spk[394..398].try_into().unwrap()), crc);
+        // Mono average of (4000, 6000) = 5000 passed into encoder.
+        assert!(seen_samples.lock().unwrap().contains(&5_000));
     }
 
     #[test]

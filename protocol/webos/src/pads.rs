@@ -633,6 +633,8 @@ impl Pads {
     pub(super) fn sync_dualsense_hub(&self) {
         let allowed = self.sends() && !self.rumble_feel.is_off() && !self.still;
         self.dualsense_hub.set_haptics_allowed(allowed);
+        self.dualsense_hub
+            .set_speaker_allowed(self.sends() && !self.still);
         let assignments: Vec<(u8, Arc<crate::dualsense::audio::AudioLane>)> = self
             .pads
             .values()
@@ -642,6 +644,23 @@ impl Pads {
             })
             .collect();
         self.dualsense_hub.sync_slots(&assignments);
+    }
+
+    /// Rubylight `ControllerAudioStatus` flags per controller slot: `1` (`PLAYBACK` only — never
+    /// headphones `4` or microphone `2`, so the TV's own sound output is never silenced or moved).
+    pub fn controller_audio_status(&self) -> [u8; MAX_PADS] {
+        let mut status = [0u8; MAX_PADS];
+        if !self.sends() {
+            return status;
+        }
+        for pad in self.pads.values() {
+            if pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
+                && let Some(slot) = status.get_mut(usize::from(pad.sent_as))
+            {
+                *slot = 1;
+            }
+        }
+        status
     }
 
     /// Takes the saved mappings; each controller streams with its model's.
@@ -1011,7 +1030,13 @@ impl Pads {
         if motion && c.gyro {
             caps |= capability::GYRO;
         }
-        arrival_capabilities_for(caps, pad.connect_as)
+        let mut caps = arrival_capabilities_for(caps, pad.connect_as);
+        if pad.arrival_kind() == CTYPE_PS
+            && pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
+        {
+            caps |= rubylight_protocol::ps_speaker_pcm::PS_SPEAKER_CAPABILITY;
+        }
+        caps
     }
 
     pub fn announce(&self, queue: &mut InputQueue, instance_id: i32) {
@@ -1622,10 +1647,10 @@ impl Pads {
                     path: pad.controller.path.clone(),
                     serial: pad.controller.serial.clone(),
                 };
-                if let Some(fresh) = crate::dualsense::DualSensePad::spawn(spec) {
-                    if let Some(old) = pad.dualsense.replace(fresh) {
-                        old.close(false);
-                    }
+                if let Some(fresh) = crate::dualsense::DualSensePad::spawn(spec)
+                    && let Some(old) = pad.dualsense.replace(fresh)
+                {
+                    old.close(false);
                 }
             }
         }
@@ -1651,6 +1676,8 @@ impl Pads {
         self.still = still;
         self.dualsense_hub
             .set_haptics_allowed(self.sends() && !self.rumble_feel.is_off() && !still);
+        self.dualsense_hub
+            .set_speaker_allowed(self.sends() && !still);
         let feel = self.rumble_feel;
         for pad in self.pads.values_mut() {
             if let Some(ds) = &mut pad.dualsense {
@@ -2802,5 +2829,76 @@ mod tests {
         pads.pads.clear();
         pads.send_removed(&mut queue, 0);
         assert_eq!(drain_controller_reports(&mut queue), vec![(0, 0, 0)]);
+    }
+
+    #[test]
+    fn dualsense_speaker_sets_ps_capability_and_playback_only_audio_status() {
+        use crate::dualsense::{Backend, DualSensePad, audio::SpeakerEncoder, ls2::SendOutcome};
+        use nightjar_desktop_config::dualsense_reports::{
+            DUALSENSE_PRODUCT_ID, OPUS_BYTES, OPUS_FRAMES, SONY_VENDOR_ID,
+        };
+        use rubylight_protocol::ps_speaker_pcm::PS_SPEAKER_CAPABILITY;
+
+        struct StubSvc;
+        impl crate::dualsense::BtServiceSend for StubSvc {
+            fn send(&mut self, _slot: u8, _address: &str, _report: &[u8]) -> SendOutcome {
+                SendOutcome::Sent
+            }
+        }
+        struct StubEnc;
+        impl SpeakerEncoder for StubEnc {
+            fn encode_480(&mut self, _pcm: &[i16; OPUS_FRAMES * 2]) -> Option<[u8; OPUS_BYTES]> {
+                Some([0u8; OPUS_BYTES])
+            }
+        }
+
+        let ds = DualSensePad::spawn_with_backend(
+            0,
+            Backend::Bluetooth {
+                address: Some("aa:bb:cc:dd:ee:ff".into()),
+                service: Some(Box::new(StubSvc)),
+                hid: None,
+                identity: (SONY_VENDOR_ID, DUALSENSE_PRODUCT_ID),
+                haptics: true,
+                encoder: Some(Box::new(StubEnc)),
+            },
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !ds.has_speaker() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ds.has_speaker());
+
+        let mut pad = test_pad(1, 0, 0);
+        pad.controller.kind = pad::TYPE_PS5;
+        pad.dualsense = Some(ds);
+
+        let mut pads = Pads::default();
+        pads.pads.insert(1, pad);
+
+        // PS5 arrival includes PS_SPEAKER_CAPABILITY and haptics::CAPABILITY.
+        let caps_ps = pads.capabilities(pads.pads.get(&1).unwrap());
+        assert_ne!(caps_ps & PS_SPEAKER_CAPABILITY, 0);
+        assert_ne!(caps_ps & nightjar_core::control::haptics::CAPABILITY, 0);
+
+        // Emulating Xbox must never advertise PS_SPEAKER_CAPABILITY.
+        pads.pads.get_mut(&1).unwrap().connect_as = CTYPE_XBOX;
+        assert_eq!(
+            pads.capabilities(pads.pads.get(&1).unwrap()) & PS_SPEAKER_CAPABILITY,
+            0
+        );
+
+        // ControllerAudioStatus reports PLAYBACK (1) only — never headphones (4) or mic (2).
+        let status = pads.controller_audio_status();
+        assert_eq!(status[0], 1);
+        assert!(status[1..].iter().all(|&f| f == 0));
+
+        // Controllers Off clears audio status.
+        pads.controllers = Controllers::Off;
+        assert_eq!(pads.controller_audio_status()[0], 0);
+
+        if let Some(ds) = pads.pads.remove(&1).and_then(|mut p| p.dualsense.take()) {
+            ds.close_and_join(false);
+        }
     }
 }
