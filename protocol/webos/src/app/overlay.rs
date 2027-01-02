@@ -604,7 +604,9 @@ impl<'a> App<'a> {
         };
         let question = match page {
             MenuPage::Confirm(exit) => stream_menu::Page::Confirm(exit).question(leaving),
-            MenuPage::ConfirmDisconnect => stream_menu::Page::ConfirmDisconnect.question(leaving),
+            MenuPage::ConfirmDisconnect => {
+                stream_menu::Page::ConfirmDisconnect.question(leaving)
+            }
             _ => None,
         };
         let back = Some(back_hint.as_str());
