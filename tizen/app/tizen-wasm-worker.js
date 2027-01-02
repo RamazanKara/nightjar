@@ -10,6 +10,11 @@
 (function (workerSelf) {
   'use strict';
 
+  if (typeof workerSelf.NightjarTizenQuirks === 'undefined' && typeof workerSelf.importScripts === 'function') {
+    try {
+      workerSelf.importScripts('./tizen-tv-quirks.js');
+    } catch (_e) {}
+  }
   if (typeof workerSelf.NightjarTizenWasm === 'undefined' && typeof workerSelf.importScripts === 'function') {
     try {
       workerSelf.importScripts('./tizen-wasm-runtime.js');
@@ -182,6 +187,12 @@
     try {
       if (op === 'generate_identity') {
         reply(id, true, wasmMod.generateIdentity());
+      } else if (op === 'select_video_mime') {
+        reply(
+          id,
+          true,
+          wasmMod.selectVideoMime(msg.videoFormat, msg.width, msg.height, msg.fps),
+        );
       } else if (op === 'pair_host') {
         stopDiscoveryLoop();
         reply(id, true, wasmMod.pairHost(msg.req));
@@ -243,8 +254,13 @@
         reply(id, true, { started: true });
       } else if (op === 'stream_pause') {
         wasmMod.pauseStream();
+        emssHandles = null;
         reply(id, true, { paused: true });
       } else if (op === 'stream_resume') {
+        // Page thread reopened EMSS and handed fresh trackId/sessionId handles.
+        if (msg.emssHandles) {
+          emssHandles = msg.emssHandles;
+        }
         wasmMod.resumeStream();
         reply(id, true, { resumed: true });
       } else if (op === 'stream_request_idr') {

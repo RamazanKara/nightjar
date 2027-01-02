@@ -191,8 +191,8 @@ test('4x CPU-throttled Chromium input latency benchmark: page-to-packet before v
         feature_flags: 0,
         control_connect_data: 0,
         app_version: '7.1.431.-1',
-        rikey_hex: '6e696768746a61722d74697a656e2d31',
-        rikeyid: 17,
+        rikey_hex: Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join(''),
+        rikeyid: (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) || 1,
         host_timeout_ms: 60000,
       };
 

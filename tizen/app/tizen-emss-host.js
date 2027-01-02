@@ -20,40 +20,30 @@
   };
   var EMSS_SETUP_TIMEOUT_MS = 10000;
 
+  function getQuirks(options) {
+    if (root.NightjarTizenQuirks && typeof root.NightjarTizenQuirks.getQuirks === 'function') {
+      return root.NightjarTizenQuirks.getQuirks(options && options.quirks);
+    }
+    return {
+      emssCtorMode: 'auto',
+      emssAddTrackMode: 'auto',
+      emssSendSessionId: 'auto',
+      validateCodecBeforeLaunch: true,
+      videoCodecProfileOverrides: {},
+    };
+  }
+
   function getAvailableApis(tw) {
+    if (root.NightjarTizenQuirks && typeof root.NightjarTizenQuirks.getAvailableApis === 'function') {
+      return root.NightjarTizenQuirks.getAvailableApis(tw);
+    }
     if (root.NightjarTizenWasm && typeof root.NightjarTizenWasm.getAvailableApis === 'function') {
       return root.NightjarTizenWasm.getAvailableApis(tw);
     }
-    if (!tw) return [];
-    if (Array.isArray(tw.availableApis)) {
-      return tw.availableApis.map(function (info) {
-        if (Array.isArray(info.features)) return info;
-        var features = info.name === 'ElementaryMediaStreamSource' ? ['base-emss'] : [];
-        if (info.name === 'ElementaryMediaStreamSource' && Array.isArray(info.apiLevels)) {
-          if (info.apiLevels.indexOf(2) !== -1) features.push('video-texture');
-          if (info.apiLevels.indexOf(3) !== -1) features.push('software-decoding');
-        }
-        return Object.assign({}, info, { features: features });
-      });
-    }
-    var legacy = [{ name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] }];
-    if (tw.ElementaryMediaStreamSource) {
-      var hasSessionId = Boolean(
-        tw.ElementaryMediaTrack &&
-          tw.ElementaryMediaTrack.prototype &&
-          Object.prototype.hasOwnProperty.call(tw.ElementaryMediaTrack.prototype, 'sessionId'),
-      );
-      legacy.push({
-        name: 'ElementaryMediaStreamSource',
-        version: hasSessionId ? '0.9' : '0.1',
-        apiLevels: [hasSessionId ? 1 : 0],
-        features: [hasSessionId ? 'base-emss' : 'legacy-emss'],
-      });
-    }
-    return legacy;
+    return tw && Array.isArray(tw.availableApis) ? tw.availableApis : [];
   }
 
-  function createSource(tw, latencyIndex) {
+  function createSource(tw, latencyIndex, quirks) {
     var apis = getAvailableApis(tw);
     var emssInfo = null;
     for (var i = 0; i < apis.length; i++) {
@@ -68,7 +58,11 @@
     if (mode === 2 && features.indexOf('ultra-low-latency') === -1) {
       mode = 1;
     }
-    if (features.indexOf('construct-with-modes') !== -1) {
+    var ctorMode = (quirks && quirks.emssCtorMode) || 'auto';
+    var useModernCtor =
+      ctorMode === 'construct-with-modes' ||
+      (ctorMode === 'auto' && features.indexOf('construct-with-modes') !== -1);
+    if (useModernCtor) {
       return {
         source: new tw.ElementaryMediaStreamSource(
           LATENCY_MODES[mode] || 'latency-mode-low',
@@ -87,11 +81,12 @@
     };
   }
 
-  function addTrackCompat(source, kind, cfg) {
+  function addTrackCompat(source, kind, cfg, quirks) {
     var asyncName = kind === 'audio' ? 'addAudioTrackAsync' : 'addVideoTrackAsync';
     var syncName = kind === 'audio' ? 'addAudioTrack' : 'addVideoTrack';
+    var mode = (quirks && quirks.emssAddTrackMode) || 'auto';
     // Prefer async variant when exposed (recommended on Tizen 6.0+ to avoid blocking UI).
-    if (typeof source[asyncName] === 'function') {
+    if (mode !== 'sync' && typeof source[asyncName] === 'function') {
       return source[asyncName](cfg).then(function (track) {
         return { track: track, addMode: 'async' };
       });
@@ -106,6 +101,67 @@
       return Promise.resolve({ track: res, addMode: 'sync' });
     }
     return Promise.reject(new Error('EMSS missing ' + syncName));
+  }
+
+  function resolveMimeWithOverrides(mimeType, quirks) {
+    var map = quirks && quirks.videoCodecProfileOverrides;
+    if (map && typeof map[mimeType] === 'string' && map[mimeType]) {
+      return map[mimeType];
+    }
+    return mimeType;
+  }
+
+  /**
+   * Probes Samsung's `ElementaryMediaTrack.ValidateVideoConfig` on the TV for each
+   * candidate `{ formatBit, label, mimeType, width, height, fps }` before `/launch` (Q10).
+   */
+  function probeVideoCodecs(tizenApi, candidates, options) {
+    var tw = tizenApi || root.tizentvwasm;
+    var quirks = getQuirks(options);
+    var validator =
+      tw &&
+      tw.ElementaryMediaTrack &&
+      typeof tw.ElementaryMediaTrack.ValidateVideoConfig === 'function'
+        ? tw.ElementaryMediaTrack.ValidateVideoConfig
+        : null;
+    var results = [];
+    var supportedMask = 0;
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      var mime = resolveMimeWithOverrides(c.mimeType, quirks);
+      var status = 'ConfigSupported';
+      var supported = true;
+      if (quirks.validateCodecBeforeLaunch !== false && validator) {
+        try {
+          status = validator({
+            mimeType: mime,
+            extradata: new Uint8Array(0),
+            decodingMode: 'hardware',
+            width: c.width,
+            height: c.height,
+            framerateNum: c.fps,
+            framerateDen: 1,
+          });
+          supported = status === 'ConfigSupported' || status === true;
+        } catch (err) {
+          status = (err && err.name) || String(err);
+          supported = false;
+        }
+      }
+      if (supported) supportedMask |= c.formatBit;
+      results.push({
+        formatBit: c.formatBit,
+        label: c.label,
+        mimeType: mime,
+        supported: supported,
+        status: String(status),
+      });
+    }
+    return {
+      validatorAvailable: Boolean(validator),
+      supportedMask: supportedMask,
+      results: results,
+    };
   }
 
   function waitWithTimeout(promise, ms, label) {
@@ -144,8 +200,12 @@
     var activeVideoTrack = null;
     var activeAudioTrack = null;
     var activeVideoEl = null;
+    var closingPromise = null;
 
     function close() {
+      if (!activeSource && closingPromise) {
+        return closingPromise;
+      }
       var src = activeSource;
       var vid = activeVideoEl;
       var url = activeUrl;
@@ -169,7 +229,7 @@
         } catch (_e2) {}
       }
 
-      return closePromise.then(function () {
+      var pending = closePromise.then(function () {
         if (src && typeof src.destroy === 'function') {
           try { src.destroy(); } catch (_e3) {}
         }
@@ -180,7 +240,10 @@
         if (url && urlApi && typeof urlApi.revokeObjectURL === 'function') {
           try { urlApi.revokeObjectURL(url); } catch (_e6) {}
         }
+        if (closingPromise === pending) closingPromise = null;
       });
+      closingPromise = pending;
+      return pending;
     }
 
     function flush() {
@@ -191,13 +254,14 @@
 
     function openMedia(cfg) {
       var timeoutMs = (cfg && cfg.timeoutMs) || EMSS_SETUP_TIMEOUT_MS;
+      var quirks = getQuirks(cfg || options);
       var transitions = [];
       return close().then(function () {
         var tizenApi = (cfg && cfg.tizentvwasm) || tw || root.tizentvwasm;
         if (!tizenApi || !tizenApi.ElementaryMediaStreamSource) {
           throw new Error('ElementaryMediaStreamSource unavailable');
         }
-        var created = createSource(tizenApi, cfg.latencyMode != null ? cfg.latencyMode : 2);
+        var created = createSource(tizenApi, cfg.latencyMode != null ? cfg.latencyMode : 2, quirks);
         if (!created || !created.source) {
           throw new Error('Failed to create ElementaryMediaStreamSource');
         }
@@ -243,14 +307,19 @@
             // Step 2: Add audio & video tracks while readyState === 'closed'.
             var audioCh = cfg.audioChannels || 0;
             if (audioCh > 0 && CHANNEL_LAYOUTS[audioCh]) {
-              return addTrackCompat(source, 'audio', {
-                mimeType: 'audio/webm; codecs="pcm"',
-                extradata: new Uint8Array(0),
-                decodingMode: 'hardware',
-                sampleFormat: 'SampleFormatS16',
-                channelLayout: CHANNEL_LAYOUTS[audioCh],
-                samplesPerSecond: cfg.audioSampleRate || 48000,
-              });
+              return addTrackCompat(
+                source,
+                'audio',
+                {
+                  mimeType: 'audio/webm; codecs="pcm"',
+                  extradata: new Uint8Array(0),
+                  decodingMode: 'hardware',
+                  sampleFormat: 'SampleFormatS16',
+                  channelLayout: CHANNEL_LAYOUTS[audioCh],
+                  samplesPerSecond: cfg.audioSampleRate || 48000,
+                },
+                quirks,
+              );
             }
             return { track: null, addMode: 'none' };
           })
@@ -259,15 +328,21 @@
             if (!cfg.mimeType) {
               throw new Error('EMSS openMedia requires explicit validated mimeType');
             }
-            return addTrackCompat(source, 'video', {
-              mimeType: cfg.mimeType,
-              extradata: new Uint8Array(0),
-              decodingMode: 'hardware',
-              width: cfg.width || 1920,
-              height: cfg.height || 1080,
-              framerateNum: cfg.fps || 60,
-              framerateDen: 1,
-            });
+            var resolvedMime = resolveMimeWithOverrides(cfg.mimeType, quirks);
+            return addTrackCompat(
+              source,
+              'video',
+              {
+                mimeType: resolvedMime,
+                extradata: new Uint8Array(0),
+                decodingMode: 'hardware',
+                width: cfg.width || 1920,
+                height: cfg.height || 1080,
+                framerateNum: cfg.fps || 60,
+                framerateDen: 1,
+              },
+              quirks,
+            );
           })
           .then(function (videoRes) {
             activeVideoTrack = videoRes.track;
@@ -277,7 +352,13 @@
             }
             transitions.push('tracks-added:' + addMode);
 
-            var hasNativeSessionId = !isLegacy && typeof activeVideoTrack.sessionId === 'number';
+            var sidMode = quirks.emssSendSessionId || 'auto';
+            var hasNativeSessionId =
+              sidMode === 'never'
+                ? false
+                : sidMode === 'always'
+                  ? typeof activeVideoTrack.sessionId === 'number'
+                  : !isLegacy && typeof activeVideoTrack.sessionId === 'number';
             var tracksToOpen = [activeVideoTrack];
             if (activeAudioTrack) tracksToOpen.push(activeAudioTrack);
 
@@ -430,11 +511,15 @@
       flush: flush,
       close: close,
       appendFallbackPacket: appendFallbackPacket,
+      probeVideoCodecs: function (candidates, probeOpts) {
+        return probeVideoCodecs(tw || root.tizentvwasm, candidates, probeOpts || options);
+      },
     };
   }
 
   root.NightjarTizenEmssHost = {
     createEmssHost: createEmssHost,
     getAvailableApis: getAvailableApis,
+    probeVideoCodecs: probeVideoCodecs,
   };
 })(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

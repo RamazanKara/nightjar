@@ -780,6 +780,7 @@ impl NextSocket {
     }
 }
 
+// OS: Unix (Linux, Android, macOS, iOS) and Windows share OS poll; wasm32 uses TizenSockets.
 #[cfg(any(unix, windows))]
 fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Result<(bool, bool)> {
     let ms = i32::try_from(timeout.as_micros().div_ceil(1000)).unwrap_or(i32::MAX);
@@ -820,6 +821,7 @@ fn wait_media(socket: &UdpSocket, wake: &UdpSocket, timeout: Duration) -> io::Re
     Ok((fds[0].revents != 0, fds[1].revents != 0))
 }
 
+// OS: non-Unix, non-Windows targets (e.g. wasm32-wasip1): fallback unsupported stub.
 #[cfg(not(any(unix, windows)))]
 fn wait_media(
     _socket: &UdpSocket,

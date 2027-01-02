@@ -185,8 +185,12 @@ function makeStartCfg(conn, overrides = {}) {
     latency_mode: 2, // ultra-low
     audio_channels: 2,
     audio_packet_duration_ms: r.audio_packet_duration_ms || 5,
+    opus_streams: r.opus_streams,
+    opus_coupled_streams: r.opus_coupled_streams,
+    opus_mapping: r.opus_mapping,
     encryption_enabled: r.encryption_enabled,
     cipher_choice: r.cipher_choice,
+    audio_aead: Boolean(r.audio_aead),
     feature_flags: r.feature_flags,
     control_connect_data: r.control_connect_data,
     app_version: conn.app_version,
@@ -305,7 +309,7 @@ test('full streaming E2E: first picture, Opus PCM audio, gamepad/remote/rumble, 
     // --- 2. Lost-packet run (UDP drops on video & audio) ---
     const beforeLoss = wasm.streamStats();
     bridge.setDropPolicy({ port: info.videoPort, everyN: 5, burstStart: 10, burstCount: 6 });
-    bridge.setDropPolicy({ port: info.audioSenderPort, everyN: 6 });
+    bridge.setDropPolicy({ port: info.audioSenderPort, everyN: 6, burstStart: 12, burstCount: 5 });
     const lossEnd = Date.now() + 900;
     while (Date.now() < lossEnd) {
       wasm.tickStream(nowUs());

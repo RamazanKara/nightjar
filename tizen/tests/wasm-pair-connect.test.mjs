@@ -183,6 +183,32 @@ test('compiled nightjar_tizen_wasm.wasm pairs, fetches serverinfo/applist, launc
     assert.ok(connected.rtsp.video_port > 0, `expected video_port > 0, got ${connected.rtsp.video_port}`);
     assert.ok(connected.rtsp.control_port > 0, `expected control_port > 0, got ${connected.rtsp.control_port}`);
     assert.ok(connected.rtsp.negotiated_video_format > 0);
+    assert.notEqual(
+      connected.rtsp.rikey_hex,
+      '6e696768746a61722d74697a656e2d31',
+      'launch MUST use a fresh CSPRNG rikey, never static nightjar-tizen-1',
+    );
+    assert.equal(connected.rtsp.rikey_hex.length, 32);
+
+    // Second launch must produce a fresh random session key (never reused across launches).
+    const connected2 = mod.connectHost({
+      host_ip: '127.0.0.1',
+      http_port: server.info.httpPort,
+      https_port: server.info.httpsPort,
+      unique_id: identity.unique_id,
+      certificate_pem: identity.certificate_pem,
+      private_key_pem: identity.private_key_pem,
+      server_certificate_pem: paired.server_certificate_pem,
+      launch_app_id: server.info.appId,
+      resume: true,
+      width: 1920,
+      height: 1080,
+      fps: 60,
+      bitrate_kbps: 20_000,
+      run_rtsp: false,
+    });
+    assert.ok(connected2.rtsp && connected2.rtsp.rikey_hex.length === 32);
+    assert.notEqual(connected2.rtsp.rikey_hex, connected.rtsp.rikey_hex, 'consecutive launches must not reuse rikey');
     assert.ok(bridge.stats.connected >= 8, `expected TCP sockets for pair+HTTPS+RTSP, got ${bridge.stats.connected}`);
     assert.equal(bridge.stats.closed, bridge.stats.created, 'every opened socket must be closed cleanly');
   } finally {

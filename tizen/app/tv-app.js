@@ -1,9 +1,9 @@
 // Nightjar Samsung Tizen TV app — modeled on Android TV's unified Showcase
 // navigation (`ShellBar` + `GameStage` + cover-only focus ring), sharing
-// Nightjar's canonical `tokens.json`, `glass.css`, Figtree fonts, and mark.
-// Supports Add PC (plain address or pasted https://...:47990), PIN pairing,
-// saved PCs with pinned certificates, live /applist + /appasset covers,
-// Start/Resume/Quit, live settings, and full remote (arrows/OK/Back) + gamepad nav.
+// Nightjar's canonical `tokens.json`, `glass.css`, 15-language string tables,
+// Figtree fonts, and mark.
+// Strictly ES2017 / Chromium M69-M76 compatible (no global-this, optional
+// chaining, nullish coalescing, BigInt, CSS inset/aspect-ratio/flex-gap, or zoom).
 (function () {
   'use strict';
 
@@ -11,10 +11,45 @@
   var bridge = win.NightjarTizen;
   var workerClientApi = win.NightjarTizenWorkerClient;
   var inputApi = win.NightjarTizenInput;
+  var quirksApi = win.NightjarTizenQuirks;
+  var localesApi = win.NightjarLocales;
 
   var STORAGE_HOSTS = 'nightjar.tizen.hosts.v1';
   var STORAGE_IDENTITY = 'nightjar.tizen.identity.v1';
   var STORAGE_SETTINGS = 'nightjar.tizen.settings.v1';
+
+  var VIDEO_FMT = {
+    H264: 0x0001,
+    H265: 0x0100,
+    H265_MAIN10: 0x0200,
+    AV1_MAIN8: 0x1000,
+    AV1_MAIN10: 0x2000,
+  };
+
+  function t(en) {
+    if (localesApi && typeof localesApi.t === 'function') {
+      return localesApi.t.apply(localesApi, arguments);
+    }
+    if (arguments.length > 1) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      var idx = 0;
+      return String(en).replace(/\{(\d*)\}/g, function (_m, n) {
+        var i = n === '' ? idx++ : Number(n);
+        return args[i] != null ? String(args[i]) : '';
+      });
+    }
+    return en;
+  }
+
+  function getQuirks() {
+    if (quirksApi && typeof quirksApi.getQuirks === 'function') {
+      return quirksApi.getQuirks();
+    }
+    return {
+      defaultLatencyMode: 'ultra-low',
+      mdnsBind5353: true,
+    };
+  }
 
   var ICONS = {
     home: '<path d="M6.8 7.5h10.4a4.6 4.6 0 0 1 4.5 3.7l.8 4.2a2.7 2.7 0 0 1-4.7 2.3l-1.6-1.9H8.8l-1.6 1.9a2.7 2.7 0 0 1-4.7-2.3l.8-4.2a4.6 4.6 0 0 1 4.5-3.7Z"/><path d="M8.2 10.2v3M6.7 11.7h3"/><circle cx="15.3" cy="12.9" r=".5" fill="currentColor"/><circle cx="17.3" cy="10.9" r=".5" fill="currentColor"/>',
@@ -22,21 +57,18 @@
     settings: '<circle cx="12" cy="12" r="3.1"/><path d="M12 2.9v2.3M12 18.8v2.3M21.1 12h-2.3M5.2 12H2.9M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6M18.4 18.4l-1.6-1.6M7.2 7.2 5.6 5.6"/>',
     search: '<circle cx="11" cy="11" r="6.6"/><path d="m16 16 4.6 4.6"/>',
     right: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+    left: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
     down: '<path d="m5.5 9.5 6.5 6.5 6.5-6.5"/>',
     play: '<path d="M8 5.4c0-1 1.1-1.6 2-1.1l10.4 6.6c.8.5.8 1.7 0 2.2L10 19.7c-.9.5-2-.1-2-1.1Z" fill="currentColor" stroke="none"/>',
-    star: '<path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8Z"/>',
     x: '<path d="m6 6 12 12M18 6 6 18"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
-    keyboard: '<rect x="2.6" y="6" width="18.8" height="12" rx="2.8"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14.2h8"/>',
-    mouse: '<rect x="6.4" y="2.8" width="11.2" height="18.4" rx="5.6"/><path d="M12 6.5v3.4"/>',
-    pad: '<path d="M6.8 7.5h10.4a4.6 4.6 0 0 1 4.5 3.7l.8 4.2a2.7 2.7 0 0 1-4.7 2.3l-1.6-1.9H8.8l-1.6 1.9a2.7 2.7 0 0 1-4.7-2.3l.8-4.2a4.6 4.6 0 0 1 4.5-3.7Z"/>',
+    trash: '<path d="M4 7h16M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7M6.5 7l1 13h9l1-13"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7"/>',
     power: '<path d="M12 3.4v8"/><path d="M6.6 6.8a8 8 0 1 0 10.8 0"/>',
     bars: '<path d="M5 20v-7M12 20V5M19 20v-11"/>',
     video: '<rect x="2.8" y="5" width="13" height="14" rx="3"/><path d="m15.8 10.4 5.4-3v9.2l-5.4-3"/>',
-    display: '<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
     speaker: '<path d="M4 9.6v4.8h3.2l5 4V5.6l-5 4Z"/><path d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a8 8 0 0 1 0 11.2"/>',
     stream: '<path d="M4 8.5a11 11 0 0 1 16 0"/><path d="M7.6 12.2a6 6 0 0 1 8.8 0"/><path d="M12 15.5v5"/>',
-    app: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M9 12h6"/>',
     moon: '<path d="M20 14.2A8.4 8.4 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2Z"/>',
     more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
@@ -107,7 +139,6 @@
     var httpsPort = 47984;
     if (port !== null) {
       if (scheme === 'https') {
-        // Pasted Rubylight Web UI URL (https://host:47990) maps to standard GameStream ports.
         if (port === 47990) {
           httpPort = 47989;
           httpsPort = 47984;
@@ -125,19 +156,54 @@
 
   function friendlyError(err, fallbackNext) {
     var msg = String((err && err.message) || err || '');
+    if (/secure random|csprng|random generator/i.test(msg)) {
+      return t('This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.');
+    }
+    if (/does not support (AV1|HEVC|H\.264)/i.test(msg)) {
+      return msg;
+    }
     if (/pin|wrong|mismatch/i.test(msg)) {
-      return 'The code did not match. Check the 4-digit code on your PC and try again.';
+      return t('The code did not match. Enter the 4-digit code shown on this TV into your PC and try again.');
     }
     if (/refused|timeout|timed out|unreachable|connect/i.test(msg)) {
-      return 'Could not reach this PC. Check that Rubylight is running on the same network, then try again.';
+      return t('Could not reach this PC. Check that your PC streaming host is running on the same network, then try again.');
     }
     if (/pair/i.test(msg)) {
-      return 'Pairing did not finish. Accept the prompt on your PC and try again.';
+      return t('Pairing did not finish. Accept the prompt on your PC and try again.');
     }
     if (/tls|cert/i.test(msg)) {
-      return 'This PC certificate changed. Remove the PC and pair it again.';
+      return t('This PC certificate changed. Remove the PC on the PCs screen and pair it again.');
     }
-    return fallbackNext || 'Something went wrong. Check your PC and try again.';
+    return fallbackNext || t('Something went wrong. Check your PC and try again.');
+  }
+
+  function codecNameFromFormat(fmt) {
+    if (fmt & VIDEO_FMT.AV1_MAIN10) return 'AV1 10-bit';
+    if (fmt & VIDEO_FMT.AV1_MAIN8) return 'AV1';
+    if (fmt & VIDEO_FMT.H265_MAIN10) return 'HEVC 10-bit';
+    if (fmt & VIDEO_FMT.H265) return 'HEVC';
+    if (fmt & VIDEO_FMT.H264) return 'H.264';
+    return 'Video';
+  }
+
+  function describeCodecChoice(requestedCodec, negotiatedFmt, probeInfo) {
+    var activeName = codecNameFromFormat(negotiatedFmt);
+    if (requestedCodec && requestedCodec !== 'Automatic') {
+      return t('Using {} (selected in Settings)', activeName);
+    }
+    var unsupported = [];
+    if (probeInfo && Array.isArray(probeInfo.results)) {
+      for (var i = 0; i < probeInfo.results.length; i++) {
+        var r = probeInfo.results[i];
+        if (!r.supported && unsupported.indexOf(r.label) === -1) {
+          unsupported.push(r.label);
+        }
+      }
+    }
+    if (unsupported.length > 0) {
+      return t('Using {} ({} not supported on this TV)', activeName, unsupported.join(', '));
+    }
+    return t('Using {} (supported by your TV and PC)', activeName);
   }
 
   // Exact Nightjar FNV-1a hashed palette for games without cover art.
@@ -155,10 +221,12 @@
     return 'var(--tile-pair' + (fnv(name) % 12) + '-top)';
   }
 
-  // Cover-only card: focus ring (.fx) goes strictly on .cover, title cleanly below it.
+  // Cover-only card: explicit pixel 2:3 height (M69-safe, no CSS aspect-ratio),
+  // focus ring (.fx) strictly on .cover, title cleanly below it.
   function coverCard(game, opts) {
     var o = opts || {};
     var w = o.w || 132;
+    var h = Math.round(w * 1.5);
     var name = game.title || game.name || 'App';
     var pair = DISC_AT[(fnv(name) >>> 8) % 4];
     var parts = String(name).split(/\s+/);
@@ -171,17 +239,18 @@
     var actionAttr = o.action ? ' data-action="' + esc(o.action) + '"' : '';
     var coverInner = game.coverUrl
       ? '<img src="' + esc(game.coverUrl) + '" alt="' + esc(name) + '"><div class="lip"></div>' + badge
-      : '<i class="disc" style="width:' + d + ';height:' + d + ';left:calc(' + w + 'px * ' + pair[0] + ' - ' + d + ' / 2);top:calc(' + w * 1.5 + 'px * ' + pair[1] + ' - ' + d + ' / 2)"></i>' +
+      : '<i class="disc" style="width:' + d + ';height:' + d + ';left:calc(' + w + 'px * ' + pair[0] + ' - ' + d + ' / 2);top:calc(' + h + 'px * ' + pair[1] + ' - ' + d + ' / 2)"></i>' +
         '<div class="na-t" style="left:calc(' + w + 'px * var(--tile-insetScale));right:calc(' + w + 'px * var(--tile-insetScale));top:calc(' + w + 'px * var(--tile-insetScale));font-size:calc(' + w + 'px * ' + scale + ')">' + esc(name) + '</div>' +
         '<div class="lip"></div>' + badge;
     var coverCls = 'cover' + (game.coverUrl ? '' : ' na') + (o.focused ? ' fx' : '');
-    var coverStyle = (game.coverUrl ? '' : 'background:' + tileFill(name) + ';') +
+    var coverStyle = 'width:' + w + 'px;height:' + h + 'px;' +
+      (game.coverUrl ? '' : 'background:' + tileFill(name) + ';') +
       (o.focused ? 'transform:scale(var(--focus-scaleCoverTv));z-index:4;' : '') + (o.style || '');
     return (
-      '<button class="press"' + focusAttr + actionAttr + ' style="flex:none;width:' + w + 'px;text-align:left;display:flex;flex-direction:column">' +
+      '<button class="press"' + focusAttr + actionAttr + ' style="flex:none;width:' + w + 'px;text-align:left;display:flex;flex-direction:column;' + (o.wrapStyle || '') + '">' +
       '<div class="' + coverCls + '" style="' + coverStyle + '">' + coverInner + '</div>' +
       (o.showTitle !== false
-        ? '<div class="cap" style="margin-top:10px;color:' + (o.focused ? 'var(--color-label)' : 'var(--color-labelSecondary)') + ';font-weight:' + (o.focused ? 600 : 500) + '">' + esc(name) + '</div>'
+        ? '<div class="cap" style="margin-top:10px;width:' + w + 'px;color:' + (o.focused ? 'var(--color-label)' : 'var(--color-labelSecondary)') + ';font-weight:' + (o.focused ? 600 : 500) + '">' + esc(name) + '</div>'
         : '') +
       '</button>'
     );
@@ -214,7 +283,7 @@
 
   function hint(keyText, label) {
     var wide = keyText.length > 2 ? ' wide' : '';
-    return '<span class="hint"><span class="key' + wide + '">' + esc(keyText) + '</span>' + esc(label) + '</span>';
+    return '<span class="hint"><span class="key' + wide + '">' + esc(keyText) + '</span><span>' + esc(label) + '</span></span>';
   }
 
   function row(title, opts) {
@@ -225,7 +294,7 @@
       '<div class="row press ' + (o.cls || '') + '"' + focusAttr + actionAttr + ' style="' + (o.style || '') + '">' +
       '<div class="ti"><div class="t-body" style="font-weight:600;font-size:16px">' + esc(title) + '</div>' +
       (o.sub ? '<div class="t-sub sec num">' + esc(o.sub) + '</div>' : '') + '</div>' +
-      (o.val || o.chev ? '<span class="val t-body num">' + esc(o.val || '') + (o.chev ? icon('right', 16, 2.2) : '') + '</span>' : '') +
+      (o.val || o.chev ? '<span class="val t-body num"><span>' + esc(o.val || '') + '</span>' + (o.chev ? icon('right', 16, 2.2) : '') + '</span>' : '') +
       (o.right || '') + '</div>'
     );
   }
@@ -234,16 +303,12 @@
     return '<span class="sw ' + (on ? 'on' : '') + (fx ? ' fx' : '') + '"></span>';
   }
 
-  function slider(pct) {
-    return '<div class="sl"><b style="width:' + pct + '%"></b><u style="left:' + pct + '%"></u></div>';
-  }
-
   function dd(val, fx, focusId, action) {
     return (
       '<button class="ctl press ' + (fx ? 'fx' : '') + '"' +
       (focusId ? ' data-focus-id="' + esc(focusId) + '"' : '') +
       (action ? ' data-action="' + esc(action) + '"' : '') +
-      ' style="min-height:46px;height:46px;padding:0 12px 0 16px;font:400 15px/20px Figtree;gap:8px;min-width:196px;justify-content:space-between"><span class="num">' +
+      ' style="min-height:46px;height:46px;padding:0 12px 0 16px;font:400 15px/20px Figtree;min-width:196px;justify-content:space-between"><span class="num">' +
       esc(val) + '</span>' + icon('down', 16, 2.2) + '</button>'
     );
   }
@@ -263,8 +328,9 @@
     } catch (_e) {}
   }
 
+  var initialQuirks = getQuirks();
   var DEFAULT_SETTINGS = {
-    delayMode: 'ultra-low', // 'ultra-low' | 'low'
+    delayMode: initialQuirks.defaultLatencyMode || 'ultra-low',
     resolution: '1920 × 1080',
     fps: 60,
     hdr: false,
@@ -272,7 +338,7 @@
     bitrateMbps: 20,
     codec: 'Automatic',
     audioChannels: 'Stereo',
-    showStats: false, // Off by default: no live numbers on Stream unless player turns on Stats.
+    showStats: false,
   };
 
   var DEMO_PCS = [
@@ -306,28 +372,33 @@
   var initialPage = query.get('page') || (savedHosts.length > 0 || previewMode ? 'home' : 'pcs');
 
   var appState = {
+    unsupportedReason: '',
     page: initialPage,
     hosts: previewMode && savedHosts.length === 0 ? DEMO_PCS.slice() : savedHosts,
     discoveredHosts: [],
-    discoveryState: 'idle', // 'idle' | 'searching' | 'done'
+    discoveryState: 'idle',
     discoveryScanned: 0,
     discoveryTotal: 0,
     discoveryMdnsMode: '',
     discoveryRuns: 0,
     activeHostIndex: 0,
     apps: previewMode && savedHosts.length === 0 ? DEMO_APPS.slice() : [],
+    appsPage: 0,
     selectedAppIndex: previewMode ? 1 : 0,
     settings: Object.assign({}, DEFAULT_SETTINGS, readStorage(STORAGE_SETTINGS, {})),
-    settingsCat: 0,
-    streamTab: 0,
+    settingsCat: 0, // 0=Video, 1=Audio, 2=Streaming
     streamOverlayOpen: query.get('overlay') !== '0',
     streamStarting: false,
     streamActive: false,
     streamStats: null,
+    activeCodecName: '',
+    activeMimeType: '',
+    codecNotice: '',
+    codecNoticeVisible: false,
     notice: '',
     error: '',
-    // Add PC / Pairing modal state (100% navigable with Arrows + OK + Back + remote digits)
-    modal: null, // null | 'add-pc' | 'pair-pin'
+    modal: null, // null | 'add-pc' | 'pair-pin' | 'exit-confirm' | 'remove-pc'
+    removePcIndex: -1,
     addressInput: '',
     pendingPc: null,
     pinInput: '',
@@ -344,8 +415,10 @@
   var runtimeState = {
     ready: false,
     capabilities: null,
+    compatibility: null,
     remoteKeys: null,
     savedHost: null,
+    screenSaverDisabled: false,
     visibility: typeof document !== 'undefined' ? document.visibilityState : 'visible',
     backCount: 0,
     lastError: null,
@@ -354,24 +427,50 @@
   };
   win.__nightjarTizenState = runtimeState;
 
-  // Single dedicated WASM Web Worker client + page-side gamepad poller
   var workerClient = workerClientApi ? workerClientApi.createWorkerClient() : null;
   var gamepadTimer = null;
+  var codecNoticeTimer = null;
   var discoveryGen = 0;
   var streamStartGen = 0;
+  var coverFetchGen = 0;
   var inputCtrl = null;
   var coverCache = {};
 
+  function setScreenSaverOff(off) {
+    runtimeState.screenSaverDisabled = Boolean(off);
+    if (bridge && typeof bridge.setScreenSaver === 'function') {
+      bridge.setScreenSaver(Boolean(off));
+    }
+  }
+
+  function setLiveVideoLayer(live) {
+    var rootEl = document.getElementById('app');
+    if (document.body) {
+      if (live) document.body.classList.add('streaming-live');
+      else document.body.classList.remove('streaming-live');
+    }
+    if (rootEl) {
+      if (live) rootEl.classList.add('streaming-live');
+      else rootEl.classList.remove('streaming-live');
+    }
+  }
+
+  // Strictly cryptographic PIN generation: NEVER falls back to Math.random().
   function generatePairingPin() {
     if (typeof win.__nightjarTestPin === 'string' && /^\d{4}$/.test(win.__nightjarTestPin)) {
       return win.__nightjarTestPin;
     }
-    var arr = new Uint16Array(1);
-    if (win.crypto && typeof win.crypto.getRandomValues === 'function') {
-      win.crypto.getRandomValues(arr);
-    } else {
-      arr[0] = Math.floor(Math.random() * 10000);
+    if (!win.crypto || typeof win.crypto.getRandomValues !== 'function') {
+      throw new Error(
+        'This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.',
+      );
     }
+    // Rejection sampling avoids modulo bias across 0..9999.
+    var arr = new Uint16Array(1);
+    var limit = 60000;
+    do {
+      win.crypto.getRandomValues(arr);
+    } while (arr[0] >= limit);
     return String(arr[0] % 10000).padStart(4, '0');
   }
 
@@ -429,6 +528,7 @@
 
     var localIp = bridge && typeof bridge.getLocalIp === 'function' ? bridge.getLocalIp() : null;
     var discOpts = win.__nightjarDiscoveryOptions || {};
+    var quirks = getQuirks();
     try {
       await workerClient.startDiscovery(
         {
@@ -437,8 +537,11 @@
           batch_size: discOpts.batch_size || 16,
           connect_timeout_ms: discOpts.connect_timeout_ms || 250,
           mdns_enabled: discOpts.mdns_enabled !== false,
+          mdns_bind_5353:
+            discOpts.mdns_bind_5353 != null ? Boolean(discOpts.mdns_bind_5353) : quirks.mdnsBind5353 !== false,
           mdns_port: discOpts.mdns_port || 5353,
           max_hosts: discOpts.max_hosts != null ? discOpts.max_hosts : 254,
+          allow_loopback: Boolean(discOpts.allow_loopback),
         },
         function (res) {
           if (myGen !== discoveryGen || !res) return;
@@ -513,12 +616,13 @@
     var height = parts ? Number(parts[2]) : 1080;
     var audioCh = s.audioChannels === '7.1 surround' ? 8 : s.audioChannels === '5.1 surround' ? 6 : 2;
     var latencyMode = s.delayMode === 'ultra-low' ? 2 : 1;
+    var bitrateMbps = s.autoBitrate ? (width >= 3840 ? 40 : 20) : (s.bitrateMbps || 20);
     return {
       width: width,
       height: height,
       fps: s.fps === 120 ? 120 : 60,
       hdr: Boolean(s.hdr),
-      bitrateKbps: (s.bitrateMbps || 50) * 1000,
+      bitrateKbps: bitrateMbps * 1000,
       codec: s.codec || 'Automatic',
       audioChannels: audioCh,
       latencyMode: latencyMode,
@@ -550,6 +654,49 @@
     return 'data:' + mime + ';base64,' + btoa(bin);
   }
 
+  // Loads /appasset covers asynchronously in the background after landing on Home
+  // so pairing/PC-open never stalls on 16 sequential TLS handshakes on TV CPUs.
+  async function loadCoversAsync(host, id, apps) {
+    var myGen = ++coverFetchGen;
+    var wc = null;
+    try {
+      wc = await ensureWorkerReady();
+    } catch (_e) {
+      return;
+    }
+    for (var i = 0; i < apps.length && i < 28; i++) {
+      if (myGen !== coverFetchGen || appState.streamActive || appState.streamStarting) return;
+      var cacheKey = host.id + ':' + apps[i].id;
+      if (coverCache[cacheKey]) {
+        apps[i].coverUrl = coverCache[cacheKey];
+        continue;
+      }
+      try {
+        var imgBytes = await wc.fetchAppAsset({
+          host_ip: host.host,
+          https_port: host.httpsPort,
+          unique_id: id.unique_id,
+          certificate_pem: id.certificate_pem,
+          private_key_pem: id.private_key_pem,
+          server_certificate_pem: host.serverCertPem,
+          app_id: apps[i].id,
+        });
+        if (myGen !== coverFetchGen) return;
+        var url = bytesToDataUrl(imgBytes);
+        if (url) {
+          coverCache[cacheKey] = url;
+          apps[i].coverUrl = url;
+          if (appState.page === 'home' || appState.page === 'apps' || appState.page === 'game') {
+            render();
+          }
+        }
+      } catch (_e) {
+        // Fallback to Nightjar's hashed palette tile when host has no cover art.
+      }
+    }
+    if (myGen === coverFetchGen) persistHosts();
+  }
+
   async function refreshHostLibrary(host) {
     var wc = await ensureWorkerReady();
     var id = await ensureIdentity();
@@ -568,42 +715,58 @@
     host.httpsPort = conn.https_port || host.httpsPort;
     host.currentGame = conn.current_game || 0;
     host.state = 'online';
-    host.sub = host.currentGame ? 'Running' : 'Online';
+    host.sub = host.currentGame ? t('Running') : t('Online');
     var apps = (conn.apps || []).map(function (a) {
-      return { id: a.id, title: a.title, hdrSupported: a.hdr_supported, coverUrl: coverCache[host.id + ':' + a.id] || null };
+      return {
+        id: a.id,
+        title: a.title,
+        hdrSupported: a.hdr_supported,
+        coverUrl: coverCache[host.id + ':' + a.id] || null,
+      };
     });
-    // Fetch real cover art over pinned mTLS HTTPS (/appasset) inside the Worker.
-    for (var i = 0; i < apps.length && i < 16; i++) {
-      var cacheKey = host.id + ':' + apps[i].id;
-      if (!coverCache[cacheKey]) {
-        try {
-          var imgBytes = await wc.fetchAppAsset({
-            host_ip: host.host,
-            https_port: host.httpsPort,
-            unique_id: id.unique_id,
-            certificate_pem: id.certificate_pem,
-            private_key_pem: id.private_key_pem,
-            server_certificate_pem: host.serverCertPem,
-            app_id: apps[i].id,
-          });
-          var url = bytesToDataUrl(imgBytes);
-          if (url) coverCache[cacheKey] = url;
-        } catch (_e) {
-          // Fallback to Nightjar's hashed palette tile when host has no cover image.
-        }
-      }
-      apps[i].coverUrl = coverCache[cacheKey] || null;
-    }
     host.apps = apps;
     appState.apps = apps;
+    appState.appsPage = 0;
     appState.selectedAppIndex = 0;
     persistHosts();
+    // Kick off non-blocking background cover fetches after Home can render.
+    setTimeout(function () {
+      loadCoversAsync(host, id, apps);
+    }, 0);
     return conn;
+  }
+
+  function removeSavedPc(idx) {
+    if (idx < 0 || idx >= appState.hosts.length) return;
+    appState.hosts.splice(idx, 1);
+    if (appState.activeHostIndex >= appState.hosts.length) {
+      appState.activeHostIndex = Math.max(0, appState.hosts.length - 1);
+    }
+    if (appState.hosts.length === 0) {
+      appState.apps = [];
+      appState.selectedAppIndex = 0;
+    } else {
+      appState.apps = appState.hosts[appState.activeHostIndex].apps || [];
+      appState.selectedAppIndex = 0;
+    }
+    persistHosts();
+    appState.modal = null;
+    appState.removePcIndex = -1;
+    appState.focusId = appState.hosts.length > 0 ? 'pc-' + appState.activeHostIndex : 'btn-search-again';
+    render();
   }
 
   function beginPairingPc(pc) {
     stopAutoDiscovery(true);
-    var pin = generatePairingPin();
+    var pin = '';
+    try {
+      pin = generatePairingPin();
+    } catch (err) {
+      appState.modal = null;
+      appState.error = friendlyError(err);
+      render();
+      return;
+    }
     appState.pendingPc = pc;
     appState.pinInput = pin;
     appState.modal = 'pair-pin';
@@ -617,7 +780,7 @@
   async function submitPair() {
     if (!appState.pendingPc) return;
     if (appState.pinInput.length !== 4) {
-      appState.modalError = 'Enter all 4 digits shown on your PC.';
+      appState.modalError = t('Enter the 4-digit code shown on this TV into your PC.');
       render();
       return;
     }
@@ -642,7 +805,10 @@
       if (appState.modal !== 'pair-pin' || appState.pendingPc !== pc) return;
       if (pair.status !== 'paired' || !pair.server_certificate_pem) {
         appState.modalBusy = false;
-        appState.modalError = friendlyError(pair.detail || pair.status, 'The code did not match. Try again.');
+        appState.modalError = friendlyError(
+          pair.detail || pair.status,
+          t('The code did not match. Enter the 4-digit code shown on this TV into your PC and try again.'),
+        );
         appState.focusId = 'pair-retry';
         render();
         return;
@@ -656,7 +822,7 @@
         serverCertPem: pair.server_certificate_pem,
         serverCertSha256: pair.server_cert_sha256,
         state: 'online',
-        sub: 'Online',
+        sub: t('Online'),
         currentGame: 0,
         apps: [],
       };
@@ -688,13 +854,53 @@
     }
   }
 
+  // Probe the TV's hardware decoder via ValidateVideoConfig using exact `emss.rs` MIME strings.
+  async function probeTvVideoSupport(wc, eng) {
+    var specs = eng.hdr
+      ? [
+          { formatBit: VIDEO_FMT.AV1_MAIN10, label: 'AV1' },
+          { formatBit: VIDEO_FMT.H265_MAIN10, label: 'HEVC' },
+          { formatBit: VIDEO_FMT.AV1_MAIN8, label: 'AV1' },
+          { formatBit: VIDEO_FMT.H265, label: 'HEVC' },
+          { formatBit: VIDEO_FMT.H264, label: 'H.264' },
+        ]
+      : [
+          { formatBit: VIDEO_FMT.AV1_MAIN8, label: 'AV1' },
+          { formatBit: VIDEO_FMT.H265, label: 'HEVC' },
+          { formatBit: VIDEO_FMT.H264, label: 'H.264' },
+        ];
+    var candidates = [];
+    for (var i = 0; i < specs.length; i++) {
+      try {
+        var mime = await wc.selectVideoMime(specs[i].formatBit, eng.width, eng.height, eng.fps);
+        candidates.push({
+          formatBit: specs[i].formatBit,
+          label: specs[i].label,
+          mimeType: mime,
+          width: eng.width,
+          height: eng.height,
+          fps: eng.fps,
+        });
+      } catch (_e) {
+        // Codec/level outside emss.rs bounds for this WxH@fps.
+      }
+    }
+    return wc.probeVideoCodecs(candidates);
+  }
+
   async function launchOrResumeApp(app, resume) {
     var host = getActiveHost();
     if (!host || !host.serverCertPem) {
-      appState.error = 'Pair a PC first before starting a stream.';
+      appState.error = t('Pair a PC first before starting a stream.');
       navigate('pcs');
       return;
     }
+    if (!win.crypto || typeof win.crypto.getRandomValues !== 'function') {
+      appState.error = t('This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.');
+      render();
+      return;
+    }
+    coverFetchGen += 1; // Stop any background cover fetches immediately.
     var myStart = ++streamStartGen;
     appState.streamStarting = true;
     appState.error = '';
@@ -704,6 +910,31 @@
       var id = await ensureIdentity();
       if (myStart !== streamStartGen) return;
       var eng = resolveSettingsForEngine();
+      var tvProbe = await probeTvVideoSupport(wc, eng);
+      if (myStart !== streamStartGen) return;
+
+      // Enforce user-pinned codec check immediately with zero silent fallback.
+      if (eng.codec === 'AV1' && (tvProbe.supportedMask & (VIDEO_FMT.AV1_MAIN8 | VIDEO_FMT.AV1_MAIN10)) === 0) {
+        throw new Error(
+          t('This TV does not support AV1 at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
+        );
+      }
+      if (eng.codec === 'HEVC' && (tvProbe.supportedMask & (VIDEO_FMT.H265 | VIDEO_FMT.H265_MAIN10)) === 0) {
+        throw new Error(
+          t('This TV does not support HEVC at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
+        );
+      }
+      if (eng.codec === 'H.264' && (tvProbe.supportedMask & VIDEO_FMT.H264) === 0) {
+        throw new Error(
+          t('This TV does not support H.264 at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
+        );
+      }
+      if (tvProbe.supportedMask === 0) {
+        throw new Error(
+          t('This TV rejected all video formats at {} × {} {} FPS. Try a lower resolution or frame rate in Settings.', eng.width, eng.height, eng.fps),
+        );
+      }
+
       var conn = await wc.connectHost({
         host_ip: host.host,
         http_port: host.httpPort,
@@ -720,6 +951,7 @@
         bitrate_kbps: eng.bitrateKbps,
         hdr: eng.hdr,
         codec: eng.codec,
+        supported_video_formats: tvProbe.supportedMask,
         audio_channels: eng.audioChannels,
         run_rtsp: true,
       });
@@ -728,14 +960,25 @@
         throw new Error('Host did not return stream ports');
       }
       var r = conn.rtsp;
+      var negotiatedFmt = r.negotiated_video_format || VIDEO_FMT.H264;
+      var exactMime = await wc.selectVideoMime(negotiatedFmt, eng.width, eng.height, eng.fps);
+      if (myStart !== streamStartGen) return;
+
+      // Make <video> visible and unmuted BEFORE openMedia() so EMSS attaches to a live surface.
       var videoEl = document.getElementById('stream-video');
+      if (videoEl) {
+        videoEl.muted = false;
+        videoEl.style.display = 'block';
+      }
+      setLiveVideoLayer(true);
+
       await wc.startStream(
         {
           host_ip: host.host,
           video_port: r.video_port,
           audio_port: r.audio_port,
           control_port: r.control_port,
-          video_format: r.negotiated_video_format || 1,
+          video_format: negotiatedFmt,
           width: eng.width,
           height: eng.height,
           fps: eng.fps,
@@ -743,8 +986,12 @@
           latency_mode: eng.latencyMode,
           audio_channels: eng.audioChannels,
           audio_packet_duration_ms: r.audio_packet_duration_ms || 5,
+          opus_streams: r.opus_streams,
+          opus_coupled_streams: r.opus_coupled_streams,
+          opus_mapping: r.opus_mapping,
           encryption_enabled: r.encryption_enabled,
           cipher_choice: r.cipher_choice,
+          audio_aead: Boolean(r.audio_aead),
           feature_flags: r.feature_flags,
           control_connect_data: r.control_connect_data,
           app_version: conn.app_version,
@@ -754,7 +1001,7 @@
           audio_ping_hex: r.audio_ping_hex,
           host_timeout_ms: 10000,
         },
-        { videoElement: videoEl },
+        { videoElement: videoEl, mimeType: exactMime },
         {
           onStreamEvents: function (events, st, stats) {
             if (!appState.streamActive) return;
@@ -764,12 +1011,16 @@
               if (ev.type === 'rumble' && inputCtrl) {
                 inputCtrl.handleRumble(ev.controller, ev.low, ev.high);
               } else if (ev.type === 'host_gone') {
-                disconnectStream('Connection to your PC was lost. Try reconnecting from PCs.');
+                disconnectStream(t('Connection to your PC was lost. Try reconnecting from PCs.'));
                 return;
               }
             }
             if (st === 3 || st === 4) {
-              disconnectStream('The stream ended.');
+              disconnectStream(t('The stream ended.'));
+              return;
+            }
+            if (appState.settings.showStats && appState.page === 'stream') {
+              render();
             }
           },
         },
@@ -779,18 +1030,31 @@
       appState.streamStarting = false;
       appState.streamActive = true;
       appState.streamOverlayOpen = false;
+      appState.activeCodecName = codecNameFromFormat(negotiatedFmt);
+      appState.activeMimeType = exactMime;
+      appState.codecNotice = describeCodecChoice(eng.codec, negotiatedFmt, tvProbe);
+      appState.codecNoticeVisible = true;
+      if (codecNoticeTimer) clearTimeout(codecNoticeTimer);
+      codecNoticeTimer = setTimeout(function () {
+        appState.codecNoticeVisible = false;
+        if (appState.page === 'stream') render();
+      }, 4500);
       appState.page = 'stream';
-      if (videoEl) videoEl.style.display = 'block';
+      setScreenSaverOff(true);
       startPageInputLoop(wc);
       render();
     } catch (err) {
       appState.streamStarting = false;
+      setLiveVideoLayer(false);
+      setScreenSaverOff(false);
+      var vidFail = document.getElementById('stream-video');
+      if (vidFail) vidFail.style.display = 'none';
       if (err && err.cancelled) {
         render();
         return;
       }
       runtimeState.lastError = String((err && err.message) || err || '');
-      appState.error = friendlyError(err, 'Could not start the stream. Check your PC and try again.');
+      appState.error = friendlyError(err, t('Could not start the stream. Check your PC and try again.'));
       render();
     }
   }
@@ -805,6 +1069,7 @@
         sendMouseButton: function (b, d) { wc.sendMouseButton(b, d); },
         onRemoteBack: function () {
           appState.streamOverlayOpen = !appState.streamOverlayOpen;
+          if (appState.streamOverlayOpen) appState.focusId = 'ov-return';
           render();
         },
       });
@@ -826,14 +1091,22 @@
     }
   }
 
-  function disconnectStream(errMsg) {
+  async function disconnectStream(errMsg) {
     streamStartGen += 1;
     appState.streamStarting = false;
     stopPageInputLoop();
-    if (workerClient && appState.streamActive) {
-      workerClient.stopStream();
-    }
+    var wasActive = appState.streamActive;
     appState.streamActive = false;
+    appState.codecNoticeVisible = false;
+    if (codecNoticeTimer) {
+      clearTimeout(codecNoticeTimer);
+      codecNoticeTimer = null;
+    }
+    setScreenSaverOff(false);
+    setLiveVideoLayer(false);
+    if (workerClient && wasActive) {
+      await workerClient.stopStream();
+    }
     var videoEl = document.getElementById('stream-video');
     if (videoEl) videoEl.style.display = 'none';
     if (errMsg) appState.error = errMsg;
@@ -845,10 +1118,14 @@
     streamStartGen += 1;
     appState.streamStarting = false;
     stopPageInputLoop();
-    if (workerClient && appState.streamActive) {
+    var wasActive = appState.streamActive;
+    appState.streamActive = false;
+    appState.codecNoticeVisible = false;
+    setScreenSaverOff(false);
+    setLiveVideoLayer(false);
+    if (workerClient && wasActive) {
       await workerClient.stopStream();
     }
-    appState.streamActive = false;
     var videoEl = document.getElementById('stream-video');
     if (videoEl) videoEl.style.display = 'none';
     if (host && host.serverCertPem) {
@@ -864,17 +1141,18 @@
           server_certificate_pem: host.serverCertPem,
         });
         host.currentGame = 0;
-        host.sub = 'Online';
+        host.sub = t('Online');
         persistHosts();
       } catch (err) {
         if (!(err && err.cancelled)) {
-          appState.error = friendlyError(err, 'Could not quit the game on your PC.');
+          appState.error = friendlyError(err, t('Could not quit the game on your PC.'));
         }
       }
     }
     navigate('home');
   }
 
+  // Standard CSS transform scaling (replaces non-standard style.zoom for Chromium 69-120).
   function applyTvScale() {
     var rootEl = document.getElementById('app');
     if (!rootEl) return;
@@ -882,36 +1160,39 @@
     rootEl.style.height = '720px';
     var sx = (win.innerWidth || 1920) / 1280;
     var sy = (win.innerHeight || 1080) / 720;
-    var zoom = Math.min(sx, sy);
-    rootEl.style.zoom = String(zoom > 0 ? zoom : 1);
+    var scale = Math.min(sx, sy);
+    if (!(scale > 0)) scale = 1;
+    rootEl.style.transformOrigin = 'top left';
+    rootEl.style.transform = 'scale(' + scale + ')';
   }
 
-  // ONE unified ShellBar on every page (left: 64px, right: 64px, top: 36px — >=5% TV overscan safe area).
+  // ONE unified ShellBar on every page (left: 64px, right: 64px, top: 36px — >=5% TV safe area).
   function renderShellBar(activeDest) {
     var host = getActiveHost();
     var hasGames = appState.apps.length > 0 || previewMode;
     var items = [];
-    if (hasGames || activeDest === 'home') items.push(['home', 'Games', 'nav-games', 'home']);
-    items.push(['pcs', 'PCs', 'nav-pcs', 'pcs']);
-    items.push(['settings', 'Settings', 'nav-settings', 'settings']);
+    if (hasGames || activeDest === 'home') items.push(['home', t('Games'), 'nav-games', 'home']);
+    items.push(['pcs', t('PCs'), 'nav-pcs', 'pcs']);
+    items.push(['settings', t('Settings'), 'nav-settings', 'settings']);
 
-    var tabsHtml = items.map(function (it) {
+    var tabsHtml = items.map(function (it, idx) {
       var isOn = it[3] === activeDest;
       var isFx = appState.focusId === it[2];
       return (
         '<button class="tab tab-h press ' + (isOn ? 'on' : '') + (isFx ? ' fx' : '') +
-        '" data-focus-id="' + it[2] + '" data-nav="' + it[3] + '">' +
-        icon(it[0], 20, isOn ? 2 : 1.8) + '<span>' + it[1] + '</span></button>'
+        '" data-focus-id="' + it[2] + '" data-nav="' + it[3] + '"' +
+        (idx > 0 ? ' style="margin-left:4px"' : '') + '>' +
+        icon(it[0], 20, isOn ? 2 : 1.8) + '<span>' + esc(it[1]) + '</span></button>'
       );
     }).join('');
 
     var pcPill = host
       ? glass(
           'chrome',
-          { style: 'border-radius:var(--radius-group);height:48px;flex:none' },
+          { style: 'border-radius:var(--radius-group);height:48px;flex:none;margin-right:12px' },
           '<button class="press' + (appState.focusId === 'nav-pc-pill' ? ' fx' : '') +
-            '" data-focus-id="nav-pc-pill" data-nav="pcs" style="height:48px;display:flex;align-items:center;gap:9px;padding:0 14px 0 16px;border-radius:var(--radius-control);font:600 15px/20px Figtree;white-space:nowrap"><span class="dot' +
-            (host.state === 'offline' ? ' off' : '') + '"></span>' + esc(host.name) + icon('down', 16, 2.2) + '</button>',
+            '" data-focus-id="nav-pc-pill" data-nav="pcs" style="height:48px;display:flex;align-items:center;padding:0 14px 0 16px;border-radius:var(--radius-control);font:600 15px/20px Figtree;white-space:nowrap"><span class="dot' +
+            (host.state === 'offline' ? ' off' : '') + '" style="margin-right:9px"></span><span style="margin-right:8px">' + esc(host.name) + '</span>' + icon('down', 16, 2.2) + '</button>',
         )
       : '';
 
@@ -920,23 +1201,23 @@
           'chrome',
           { style: 'border-radius:var(--radius-control);height:48px;flex:none' },
           '<button class="press' + (appState.focusId === 'btn-add-pc' ? ' fx' : '') +
-            '" data-focus-id="btn-add-pc" data-action="open-add-pc" style="height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;border-radius:var(--radius-control);font:600 15px/20px Figtree">' +
-            icon('plus', 19) + 'Add PC</button>',
+            '" data-focus-id="btn-add-pc" data-action="open-add-pc" style="height:48px;display:flex;align-items:center;padding:0 16px;border-radius:var(--radius-control);font:600 15px/20px Figtree">' +
+            icon('plus', 19) + '<span style="margin-left:8px">' + esc(t('Add PC')) + '</span></button>',
         )
       : glass(
           'chrome',
           { style: 'width:48px;height:48px;border-radius:var(--radius-control);flex:none' },
           '<button class="press' + (appState.focusId === 'nav-search' ? ' fx' : '') +
-            '" data-focus-id="nav-search" data-nav="apps" aria-label="Library" style="width:48px;height:48px;display:grid;place-items:center;border-radius:var(--radius-control)">' +
+            '" data-focus-id="nav-search" data-nav="apps" aria-label="' + esc(t('Library')) + '" style="width:48px;height:48px;display:grid;place-items:center;border-radius:var(--radius-control)">' +
             icon('search', 20) + '</button>',
         );
 
     return (
-      '<header style="position:absolute;left:64px;right:64px;top:36px;height:48px;display:flex;align-items:center;gap:14px;z-index:6">' +
-      '<div style="display:flex;align-items:center;gap:10px;font:700 20px/24px Figtree;letter-spacing:-.02em;margin-right:4px">' +
-      mark(30) + 'Nightjar</div>' +
+      '<header style="position:absolute;left:64px;right:64px;top:36px;height:48px;display:flex;align-items:center;z-index:6">' +
+      '<div style="display:flex;align-items:center;font:700 20px/24px Figtree;letter-spacing:-.02em;margin-right:18px">' +
+      mark(30) + '<span style="margin-left:10px">Nightjar</span></div>' +
       glass('chrome', { style: 'border-radius:var(--radius-group);height:48px;flex:none' },
-        '<div style="display:flex;align-items:center;height:48px;gap:2px;padding:0 2px">' + tabsHtml + '</div>') +
+        '<div style="display:flex;align-items:center;height:48px;padding:0 2px">' + tabsHtml + '</div>') +
       '<div style="flex:1"></div>' +
       pcPill + rightBtn +
       '</header>'
@@ -952,7 +1233,20 @@
     );
   }
 
-  // Page 1: Android TV Showcase Home (unified ShellBar + fixed GameStage + cover-only focus shelf)
+  // Unsupported TV screen (Q2: Tizen < 6.0 / Chrome < 76 / missing WebAssembly or CSPRNG).
+  function renderUnsupportedTv() {
+    return (
+      '<section style="position:absolute;left:64px;right:64px;top:140px;max-width:720px">' +
+      '<div style="display:flex;align-items:center;margin-bottom:24px">' + mark(40) +
+      '<span style="margin-left:14px;font:700 26px/30px Figtree">Nightjar</span></div>' +
+      '<div class="t-hero" style="font-size:36px;line-height:42px">' + esc(t('This TV is not supported')) + '</div>' +
+      '<p class="t-body sec" style="margin-top:16px;font-size:20px;line-height:28px">' + esc(appState.unsupportedReason) + '</p>' +
+      '<div style="margin-top:32px"><button class="play press fx" data-focus-id="unsupported-exit" data-action="exit-app" style="height:54px;padding:0 28px;font-size:18px">' +
+      icon('exit', 22) + '<span>' + esc(t('Quit')) + '</span></button></div></section>'
+    );
+  }
+
+  // Page 1: Android TV Showcase Home
   function renderHome() {
     var host = getActiveHost();
     var apps = appState.apps;
@@ -961,47 +1255,47 @@
         renderShellBar('home') +
         renderErrorBanner() +
         '<section style="position:absolute;left:64px;right:64px;top:160px;max-width:620px">' +
-        '<div class="t-hero">No PC paired yet</div>' +
-        '<p class="t-body sec" style="margin-top:12px;font-size:18px;line-height:26px">Add a PC running Rubylight on your network to see your games here.</p>' +
+        '<div class="t-hero">' + esc(t('No PCs added yet.')) + '</div>' +
+        '<p class="t-body sec" style="margin-top:12px;font-size:18px;line-height:26px">' +
+        esc(t('Add a PC running Rubylight on your network to see your games here.')) + '</p>' +
         '<div style="margin-top:28px"><button class="play press' + (appState.focusId === 'btn-add-pc' ? ' fx' : '') +
         '" data-focus-id="btn-add-pc" data-action="open-add-pc" style="height:56px;padding:0 28px;font-size:18px">' +
-        icon('plus', 22) + 'Add PC</button></div></section>'
+        icon('plus', 22) + '<span>' + esc(t('Add PC')) + '</span></button></div></section>' +
+        renderModal()
       );
     }
 
     var featured = getSelectedApp() || apps[0];
     var isRunning = Boolean(host && host.currentGame && host.currentGame === featured.id);
-    var stageMeta = (host ? host.name : 'PC') + (isRunning ? ' · Running' : '');
+    var stageMeta = (host ? host.name : 'PC') + (isRunning ? ' · ' + t('Running') : '');
     var shelfApps = apps.slice(0, 7);
 
     return (
       renderShellBar('home') +
       renderErrorBanner() +
-      // Showcase fixed GameStage (matches activity_console_home.xml GameStage)
-      '<section style="position:absolute;left:64px;right:64px;top:114px;height:212px;display:flex;align-items:center;justify-content:space-between;gap:32px">' +
-      '<div style="flex:1;min-width:0">' +
-      (isRunning ? '<span class="chip tint" style="margin-bottom:10px"><span class="dot"></span>Running</span>' : '') +
+      '<section style="position:absolute;left:64px;right:64px;top:114px;height:212px;display:flex;align-items:center;justify-content:space-between">' +
+      '<div style="flex:1;min-width:0;margin-right:32px">' +
+      (isRunning ? '<span class="chip tint" style="margin-bottom:10px"><span class="dot"></span><span>' + esc(t('Running')) + '</span></span>' : '') +
       '<div class="t-hero" style="font-size:42px;line-height:48px">' + esc(featured.title) + '</div>' +
       '<div class="t-body sec" style="margin-top:8px;font-size:18px">' + esc(stageMeta) + '</div>' +
-      '<div style="display:flex;gap:14px;margin-top:22px;align-items:center">' +
+      '<div class="nj-flex-row" style="margin-top:22px">' +
       '<button class="play press' + (appState.focusId === 'stage-play' ? ' fx' : '') +
       '" data-focus-id="stage-play" data-action="launch-selected" style="height:52px;min-width:190px;font-size:18px;padding:0 26px">' +
-      icon('play', 22) + (isRunning ? 'Resume' : 'Play') + '</button>' +
+      icon('play', 22) + '<span>' + esc(isRunning ? t('Resume') : t('Play')) + '</span></button>' +
       '<button class="ctl press' + (appState.focusId === 'stage-details' ? ' fx' : '') +
       '" data-focus-id="stage-details" data-nav="game" style="height:52px;font-size:16px;padding:0 22px">' +
-      icon('more', 20) + 'Details</button>' +
+      icon('more', 20) + '<span>' + esc(t('Details')) + '</span></button>' +
       '</div></div>' +
       '<div style="flex:none;width:440px;height:210px;border-radius:var(--radius-panel);overflow:hidden;position:relative;background:' + tileFill(featured.title) + '">' +
       (featured.coverUrl
         ? '<img src="' + esc(featured.coverUrl) + '" alt="" style="width:100%;height:100%;object-fit:cover">'
         : '<i class="disc" style="width:240px;height:240px;right:32px;top:24px"></i>') +
       '<div class="lip"></div></div></section>' +
-      // Shelf heading + portrait 2:3 cover shelf (ring strictly on .cover, title below!)
       '<section style="position:absolute;left:64px;right:64px;top:352px">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
-      '<h2 class="t-section" style="font-size:20px">Library</h2>' +
-      '<button class="t-sub sec press" data-nav="apps" style="padding:4px 8px">All games ›</button></div>' +
-      '<div style="display:flex;gap:22px;align-items:flex-start">' +
+      '<h2 class="t-section" style="font-size:20px">' + esc(t('Library')) + '</h2>' +
+      '<button class="t-sub sec press" data-nav="apps" style="padding:4px 8px">' + esc(t('All games')) + ' ›</button></div>' +
+      '<div style="display:flex;align-items:flex-start">' +
       shelfApps.map(function (g, i) {
         var fid = 'item-' + i;
         return coverCard(g, {
@@ -1010,17 +1304,19 @@
           focusId: fid,
           action: 'pick-home-' + i,
           running: Boolean(host && host.currentGame === g.id),
+          wrapStyle: i > 0 ? 'margin-left:22px;' : '',
         });
       }).join('') +
       '</div></section>' +
-      '<footer style="position:absolute;left:64px;bottom:36px;display:flex;gap:24px">' +
-      hint('OK', isRunning ? 'Resume' : 'Play') +
-      hint('Back', 'Return') +
-      '</footer>'
+      '<footer class="nj-flex-row nj-flex-row-lg" style="position:absolute;left:64px;bottom:36px">' +
+      hint(t('OK'), isRunning ? t('Resume') : t('Play')) +
+      hint(t('Back'), t('Quit')) +
+      '</footer>' +
+      renderModal()
     );
   }
 
-  // Page 2: PCs (unified ShellBar + saved & auto-discovered PCs + Add PC / PIN pairing)
+  // Page 2: PCs (unified ShellBar + saved & auto-discovered PCs + Remove PC + Add PC)
   function renderPcs() {
     var hosts = appState.hosts;
     var discovered = appState.discoveredHosts;
@@ -1031,79 +1327,97 @@
       return (
         '<button class="group press ' + (isFx ? 'fx' : '') + '" data-focus-id="' + fid + '" data-action="open-pc-' + i +
         '" style="flex:0 0 258px;border-radius:var(--radius-panel);background:var(--tint-groupOnSky-fill);text-align:center;' +
+        (i > 0 ? 'margin-left:20px;' : '') +
         (isFx ? 'transform:scale(var(--focus-scaleControl));z-index:3;' : '') + '">' +
         '<div style="display:flex;flex-direction:column;align-items:center;padding:26px 16px 24px;' +
         (pc.state === 'offline' && !isFx ? 'opacity:.85' : '') + '">' +
         pcScreen(pc.name, pc.state || 'online', 184) +
         '<div class="t-section" style="margin-top:18px;white-space:nowrap">' + esc(pc.name) + '</div>' +
-        '<div class="t-body ' + (pc.state === 'online' ? '' : 'sec') + ' num" style="display:flex;align-items:center;gap:8px;margin-top:4px;white-space:nowrap">' +
-        (pc.state === 'online' ? '<span class="dot"></span>' : pc.state === 'offline' ? '<span class="dot off"></span>' : icon('lock', 15)) +
-        esc(pc.sub || 'Online') + '</div></div></button>'
+        '<div class="t-body ' + (pc.state === 'online' ? '' : 'sec') + ' num" style="display:flex;align-items:center;margin-top:4px;white-space:nowrap">' +
+        (pc.state === 'online' ? '<span class="dot" style="margin-right:8px"></span>' : pc.state === 'offline' ? '<span class="dot off" style="margin-right:8px"></span>' : '<span style="margin-right:8px">' + icon('lock', 15) + '</span>') +
+        esc(pc.sub || t('Online')) + '</div></div></button>'
       );
     }).join('');
 
     var discCards = discovered.map(function (pc, i) {
       var fid = 'disc-' + i;
       var isFx = appState.focusId === fid;
+      var marginLeft = hosts.length > 0 || i > 0 ? 'margin-left:20px;' : '';
       return (
         '<button class="group press ' + (isFx ? 'fx' : '') + '" data-focus-id="' + fid + '" data-action="pair-disc-' + i +
         '" style="flex:0 0 258px;border-radius:var(--radius-panel);background:var(--tint-groupOnSky-fill);text-align:center;' +
+        marginLeft +
         (isFx ? 'transform:scale(var(--focus-scaleControl));z-index:3;' : '') + '">' +
         '<div style="display:flex;flex-direction:column;align-items:center;padding:26px 16px 24px">' +
         pcScreen(pc.name, 'unpaired', 184) +
         '<div class="t-section" style="margin-top:18px;white-space:nowrap">' + esc(pc.name) + '</div>' +
-        '<div class="t-body sec num" style="display:flex;align-items:center;gap:8px;margin-top:4px;white-space:nowrap">' +
-        icon('lock', 15) + esc(pc.host) + '</div></div></button>'
+        '<div class="t-body sec num" style="display:flex;align-items:center;margin-top:4px;white-space:nowrap">' +
+        '<span style="margin-right:8px">' + icon('lock', 15) + '</span>' + esc(pc.host) + '</div></div></button>'
       );
     }).join('');
 
     var bodyHtml = '';
-    var heading = focusedHost ? focusedHost.name : 'PCs';
+    var heading = focusedHost ? focusedHost.name : t('PCs');
     var hintHtml = '';
 
     if (hosts.length > 0) {
       hintHtml =
-        '<div style="display:flex;gap:18px;align-items:center;margin-top:12px">' +
-        hint('OK', focusedHost && focusedHost.state === 'unpaired' ? 'Pair' : 'Open') +
-        hint('Back', 'Return') + '</div>';
-      bodyHtml = '<div style="display:flex;gap:20px;margin-top:34px;align-items:stretch">' + cards + discCards + '</div>';
+        '<div class="nj-flex-row nj-flex-row-lg" style="margin-top:12px">' +
+        hint(t('OK'), focusedHost && focusedHost.state === 'unpaired' ? t('Pair') : t('Open')) +
+        hint(t('Back'), t('Games')) + '</div>';
+      var removeBtn =
+        '<div class="nj-flex-row" style="margin-top:26px">' +
+        '<button class="ctl press' + (appState.focusId === 'btn-search-again' ? ' fx' : '') +
+        '" data-focus-id="btn-search-again" data-action="search-lan" style="height:48px;padding:0 22px;font-size:16px">' +
+        icon('wifi', 18) + '<span>' + esc(t('Search again')) + '</span></button>' +
+        (focusedHost && !previewMode
+          ? '<button class="ctl danger press' + (appState.focusId === 'btn-remove-pc' ? ' fx' : '') +
+            '" data-focus-id="btn-remove-pc" data-action="ask-remove-pc" style="height:48px;padding:0 22px;font-size:16px">' +
+            icon('trash', 18) + '<span>' + esc(t('Remove PC')) + '</span></button>'
+          : '') +
+        '</div>';
+      bodyHtml =
+        '<div style="display:flex;margin-top:34px;align-items:stretch">' + cards + discCards + '</div>' +
+        removeBtn;
     } else if (discovered.length > 0) {
       var activeDisc = discovered[0];
       if (/^disc-(\d+)$/.test(appState.focusId) && discovered[Number(RegExp.$1)]) {
         activeDisc = discovered[Number(RegExp.$1)];
       }
-      heading = activeDisc ? activeDisc.name : 'PCs';
+      heading = activeDisc ? activeDisc.name : t('PCs');
       hintHtml =
-        '<div style="display:flex;gap:18px;align-items:center;margin-top:12px">' +
-        hint('OK', 'Pair') + hint('Back', 'Return') + '</div>';
+        '<div class="nj-flex-row nj-flex-row-lg" style="margin-top:12px">' +
+        hint(t('OK'), t('Pair')) + hint(t('Back'), t('Quit')) + '</div>';
       bodyHtml =
-        '<div style="display:flex;gap:20px;margin-top:28px;align-items:stretch">' + discCards + '</div>' +
-        '<div style="display:flex;gap:14px;margin-top:28px">' +
+        '<div style="display:flex;margin-top:28px;align-items:stretch">' + discCards + '</div>' +
+        '<div class="nj-flex-row" style="margin-top:28px">' +
         '<button class="ctl press' + (appState.focusId === 'btn-search-again' ? ' fx' : '') +
         '" data-focus-id="btn-search-again" data-action="search-lan" style="height:48px;padding:0 22px;font-size:16px">' +
-        icon('wifi', 18) + 'Search again</button>' +
+        icon('wifi', 18) + '<span>' + esc(t('Search again')) + '</span></button>' +
         '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
         '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:48px;padding:0 22px;font-size:16px">' +
-        icon('plus', 18) + 'Enter address</button></div>';
+        icon('plus', 18) + '<span>' + esc(t('Enter address')) + '</span></button></div>';
     } else if (appState.discoveryState === 'searching') {
-      heading = 'Looking for your PC…';
+      heading = t('Searching for PCs…');
       bodyHtml =
-        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:600px">Checking your network for Rubylight.</p>' +
-        '<div style="display:flex;gap:14px;margin-top:24px">' +
+        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:600px">' +
+        esc(t('Looking for other PCs on this network')) + '</p>' +
+        '<div class="nj-flex-row" style="margin-top:24px">' +
         '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
         '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:54px;padding:0 26px;font-size:18px">' +
-        icon('plus', 20) + 'Enter address</button></div></div>';
+        icon('plus', 20) + '<span>' + esc(t('Enter address')) + '</span></button></div></div>';
     } else {
-      heading = 'No PC found';
+      heading = t('No PC found yet');
       bodyHtml =
-        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:640px">Is Rubylight running on your PC? Both have to be in the same network.</p>' +
-        '<div style="display:flex;gap:14px;margin-top:26px">' +
+        '<div style="margin-top:20px"><p class="t-body sec" style="font-size:18px;max-width:640px">' +
+        esc(t('Is Rubylight running on your PC? Both have to be in the same network.')) + '</p>' +
+        '<div class="nj-flex-row" style="margin-top:26px">' +
         '<button class="play press' + (appState.focusId === 'btn-search-again' ? ' fx' : '') +
         '" data-focus-id="btn-search-again" data-action="search-lan" style="height:54px;padding:0 28px;font-size:18px">' +
-        icon('wifi', 20) + 'Search again</button>' +
+        icon('wifi', 20) + '<span>' + esc(t('Search again')) + '</span></button>' +
         '<button class="ctl press' + (appState.focusId === 'btn-enter-address' ? ' fx' : '') +
         '" data-focus-id="btn-enter-address" data-action="open-add-pc" style="height:54px;padding:0 26px;font-size:18px">' +
-        icon('plus', 20) + 'Enter address</button></div></div>';
+        icon('plus', 20) + '<span>' + esc(t('Enter address')) + '</span></button></div></div>';
     }
 
     return (
@@ -1118,78 +1432,158 @@
     );
   }
 
-  // Page 3: All Games / Library grid (unified ShellBar + 5% safe area + cover-only ring)
+  // Page 3: All Games / Library grid (supports >14 games via 14-item pages)
   function renderApps() {
     var host = getActiveHost();
     var apps = appState.apps;
-    var focused = getSelectedApp() || { title: 'Library' };
+    var pageSize = 14;
+    var totalPages = Math.max(1, Math.ceil(apps.length / pageSize));
+    if (appState.appsPage >= totalPages) appState.appsPage = totalPages - 1;
+    if (appState.appsPage < 0) appState.appsPage = 0;
+    var start = appState.appsPage * pageSize;
+    var pageApps = apps.slice(start, start + pageSize);
+    var focused = getSelectedApp() || { title: t('Library') };
+
+    var row1 = pageApps.slice(0, 7);
+    var row2 = pageApps.slice(7, 14);
+    function renderRow(items, rowOffset) {
+      return (
+        '<div style="display:flex;align-items:flex-start;' + (rowOffset > 0 ? 'margin-top:18px;' : '') + '">' +
+        items.map(function (g, col) {
+          var globalIdx = start + rowOffset + col;
+          var fid = 'app-' + globalIdx;
+          return coverCard(g, {
+            w: 140,
+            focused: appState.focusId === fid,
+            focusId: fid,
+            action: 'launch-app-' + globalIdx,
+            running: Boolean(host && host.currentGame === g.id),
+            wrapStyle: col > 0 ? 'margin-left:28px;' : '',
+          });
+        }).join('') +
+        '</div>'
+      );
+    }
+
+    var pagerHtml = totalPages > 1
+      ? '<div class="nj-flex-row" style="align-items:center">' +
+        '<button class="ctl press' + (appState.focusId === 'apps-prev' ? ' fx' : '') +
+        '" data-focus-id="apps-prev" data-action="apps-prev" style="height:40px;min-height:40px;padding:0 14px;font-size:14px">' +
+        icon('left', 16, 2.2) + '</button>' +
+        '<span class="t-sub sec num">' + (appState.appsPage + 1) + ' / ' + totalPages + '</span>' +
+        '<button class="ctl press' + (appState.focusId === 'apps-next' ? ' fx' : '') +
+        '" data-focus-id="apps-next" data-action="apps-next" style="height:40px;min-height:40px;padding:0 14px;font-size:14px">' +
+        icon('right', 16, 2.2) + '</button></div>'
+      : '';
+
     return (
       renderShellBar('home') +
       renderErrorBanner() +
       '<section style="position:absolute;left:64px;right:64px;top:114px">' +
-      '<div class="t-hero" style="font-size:32px;line-height:38px">' + esc(focused.title) + '</div>' +
-      '<div style="display:flex;gap:18px;align-items:center;margin-top:10px">' +
-      hint('OK', 'Play') + hint('Back', 'Return') + '</div>' +
-      '<div style="margin-top:24px;display:grid;grid-template-columns:repeat(7,140px);gap:18px 28px">' +
-      apps.slice(0, 14).map(function (g, i) {
-        var fid = 'app-' + i;
-        return coverCard(g, {
-          w: 140,
-          focused: appState.focusId === fid,
-          focusId: fid,
-          action: 'launch-app-' + i,
-          running: Boolean(host && host.currentGame === g.id),
-        });
-      }).join('') +
-      '</div></section>'
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+      '<div><div class="t-hero" style="font-size:32px;line-height:38px">' + esc(focused.title) + '</div>' +
+      '<div class="nj-flex-row nj-flex-row-lg" style="margin-top:10px">' +
+      hint(t('OK'), t('Play')) + hint(t('Back'), t('Games')) + '</div></div>' +
+      pagerHtml + '</div>' +
+      '<div style="margin-top:24px">' +
+      renderRow(row1, 0) +
+      (row2.length > 0 ? renderRow(row2, 7) : '') +
+      '</div></section>' +
+      renderModal()
     );
   }
 
-  // Page 4: Game Details (unified ShellBar + 5% safe area)
+  // Page 4: Game Details (only real working actions: Play/Resume, Quit game, Stream settings)
   function renderGame() {
     var host = getActiveHost();
     var g = getSelectedApp() || { id: 2, title: 'Racing Game' };
     var isRunning = Boolean(host && host.currentGame === g.id);
     var s = appState.settings;
-    var summary = s.resolution + ', ' + s.fps + ' FPS, ' + s.bitrateMbps + ' Mbps';
+    var summary = s.resolution + ', ' + s.fps + ' FPS, ' + (s.autoBitrate ? t('Automatic bitrate') : s.bitrateMbps + ' Mbps');
     return (
       renderShellBar('home') +
       renderErrorBanner() +
-      '<section style="position:absolute;left:64px;right:64px;top:128px;display:flex;gap:36px;align-items:flex-start">' +
-      coverCard(g, { w: 168, showTitle: false, running: isRunning }) +
+      '<section style="position:absolute;left:64px;right:64px;top:128px;display:flex;align-items:flex-start">' +
+      coverCard(g, { w: 168, showTitle: false, running: isRunning, wrapStyle: 'margin-right:36px;' }) +
       '<div style="flex:1;min-width:0">' +
-      '<div style="display:flex;gap:8px">' +
-      (isRunning ? '<span class="chip tint" style="height:34px;font-size:15px;padding:0 14px"><span class="dot"></span>Running</span>' : '') +
+      '<div class="nj-flex-row nj-flex-row-sm">' +
+      (isRunning ? '<span class="chip tint" style="height:34px;font-size:15px;padding:0 14px"><span class="dot"></span><span>' + esc(t('Running')) + '</span></span>' : '') +
       '<span class="chip tint" style="height:34px;font-size:15px;padding:0 14px">' + esc(host ? host.name : 'PC') + '</span></div>' +
       '<div class="t-hero" style="margin-top:14px">' + esc(g.title) + '</div>' +
-      '<div style="display:flex;gap:14px;margin-top:26px;align-items:center">' +
+      '<div class="nj-flex-row" style="margin-top:26px">' +
       '<button class="play press' + (appState.focusId === 'game-play' ? ' fx' : '') +
       '" data-focus-id="game-play" data-action="launch-selected" style="height:56px;min-width:220px;font-size:19px;padding:0 30px">' +
-      icon('play', 24) + (isRunning ? 'Resume' : 'Play') + '</button>' +
-      '<button class="ctl press' + (appState.focusId === 'game-fav' ? ' fx' : '') +
-      '" data-focus-id="game-fav" style="height:56px;font-size:17px;padding:0 24px">' + icon('star', 20) + 'Favourite</button>' +
+      icon('play', 24) + '<span>' + esc(isRunning ? t('Resume') : t('Play')) + '</span></button>' +
       '<button class="ctl danger press' + (appState.focusId === 'game-quit' ? ' fx' : '') +
       '" data-focus-id="game-quit" data-action="quit-game" style="height:56px;font-size:17px;padding:0 24px">' +
-      icon('power', 20) + 'Quit game</button></div>' +
+      icon('power', 20) + '<span>' + esc(t('Quit game')) + '</span></button></div>' +
       '<div class="group" style="margin-top:28px;background:var(--tint-groupOnArt-fill)">' +
-      row('Stream settings', { sub: summary, chev: true, focusId: 'game-settings', action: 'go-settings', style: 'min-height:62px;padding:10px 20px' }) +
-      row('Quit game when I leave', { right: sw(false), style: 'min-height:62px;padding:10px 20px' }) +
-      '</div></div></section>'
+      row(t('Stream settings'), {
+        sub: summary,
+        chev: true,
+        focusId: 'game-settings',
+        action: 'go-settings',
+        cls: appState.focusId === 'game-settings' ? 'fx' : '',
+        style: 'min-height:62px;padding:10px 20px',
+      }) +
+      '</div></div></section>' +
+      renderModal()
     );
   }
 
-  // Page 5: Settings (unified ShellBar + 5% safe area + clean player-facing wording)
+  // Page 5: Settings (3 real working categories: Video, Audio, Streaming)
   function renderSettings() {
     var s = appState.settings;
     var cats = [
-      ['video', 'Video'],
-      ['display', 'Display and image'],
-      ['pad', 'Controls'],
-      ['speaker', 'Audio'],
-      ['stream', 'Streaming'],
-      ['app', 'App'],
+      ['video', t('Video')],
+      ['speaker', t('Audio')],
+      ['stream', t('Streaming')],
     ];
-    var delayLabel = s.delayMode === 'ultra-low' ? 'Lowest delay' : 'Safe delay';
+    var delayLabel = s.delayMode === 'ultra-low' ? t('Lowest delay') : t('Safe delay');
+    var audioLabel =
+      s.audioChannels === '7.1 surround'
+        ? t('7.1 surround')
+        : s.audioChannels === '5.1 surround'
+          ? t('5.1 surround')
+          : t('Stereo');
+    var codecLabel = s.codec === 'Automatic' ? t('Automatic') : s.codec;
+
+    var panelTitle = cats[appState.settingsCat] ? cats[appState.settingsCat][1] : t('Video');
+    var panelBody = '';
+    if (appState.settingsCat === 0) {
+      panelBody =
+        '<div class="group" style="margin-top:14px;background:var(--tint-group-fill)">' +
+        row(t('Delay mode'), { right: dd(delayLabel, appState.focusId === 'set-delay', 'set-delay', 'toggle-delay') }) +
+        row(t('Resolution'), { right: dd(s.resolution, appState.focusId === 'set-res', 'set-res', 'toggle-res') }) +
+        row(t('Frame rate'), { right: dd(s.fps + ' FPS', appState.focusId === 'set-fps', 'set-fps', 'toggle-fps') }) +
+        row(t('HDR'), { focusId: 'set-hdr', action: 'toggle-hdr', right: sw(s.hdr, appState.focusId === 'set-hdr') }) +
+        row(t('Codec'), { right: dd(codecLabel, appState.focusId === 'set-codec', 'set-codec', 'toggle-codec') }) +
+        '</div>';
+    } else if (appState.settingsCat === 1) {
+      panelBody =
+        '<div class="group" style="margin-top:14px;background:var(--tint-group-fill)">' +
+        row(t('Audio'), { right: dd(audioLabel, appState.focusId === 'set-audio', 'set-audio', 'toggle-audio') }) +
+        '</div>';
+    } else {
+      panelBody =
+        '<div class="group" style="margin-top:14px;background:var(--tint-group-fill)">' +
+        row(t('Automatic bitrate'), {
+          sub: s.autoBitrate ? t('Automatic') : s.bitrateMbps + ' Mbps',
+          focusId: 'set-bitrate',
+          action: 'toggle-bitrate',
+          right: sw(s.autoBitrate, appState.focusId === 'set-bitrate'),
+        }) +
+        row(t('Bitrate'), {
+          right: dd(s.bitrateMbps + ' Mbps', appState.focusId === 'set-bitrate-step', 'set-bitrate-step', 'cycle-bitrate'),
+        }) +
+        row(t('Performance overlay'), {
+          focusId: 'set-stats',
+          action: 'toggle-stats',
+          right: sw(s.showStats, appState.focusId === 'set-stats'),
+        }) +
+        '</div>';
+    }
+
     return (
       renderShellBar('settings') +
       renderErrorBanner() +
@@ -1199,79 +1593,89 @@
         var fid = 'cat-' + i;
         return (
           '<button class="press' + (appState.focusId === fid ? ' fx' : '') + '" data-focus-id="' + fid + '" data-action="cat-' + i +
-          '" style="width:100%;height:46px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:var(--radius-control);font:' +
+          '" style="width:100%;height:46px;display:flex;align-items:center;padding:0 12px;border-radius:var(--radius-control);font:' +
           (on ? 600 : 400) + ' 15px/20px Figtree;' +
           (on ? 'background:var(--tint-selected-fill);color:var(--color-onSelected);box-shadow:inset 0 0 0 1px var(--tint-selected-rimTop)' : 'color:var(--color-label)') +
-          '">' + icon(c[0], 20) + esc(c[1]) + '</button>'
+          '">' + icon(c[0], 20) + '<span style="margin-left:12px">' + esc(c[1]) + '</span></button>'
         );
       }).join('') + '</div></div>' +
       '<section style="position:absolute;left:328px;top:110px;right:64px">' +
-      '<div class="t-large">Video</div>' +
-      '<div class="group" style="margin-top:14px;background:var(--tint-group-fill)">' +
-      row('Delay mode', { right: dd(delayLabel, appState.focusId === 'set-delay', 'set-delay', 'toggle-delay') }) +
-      row('Resolution', { right: dd(s.resolution, appState.focusId === 'set-res', 'set-res', 'toggle-res') }) +
-      row('Frame rate', { right: dd(s.fps + ' FPS', appState.focusId === 'set-fps', 'set-fps', 'toggle-fps') }) +
-      row('HDR10', { focusId: 'set-hdr', action: 'toggle-hdr', right: sw(s.hdr, appState.focusId === 'set-hdr') }) +
-      '</div>' +
-      '<div class="group" style="margin-top:14px;background:var(--tint-group-fill)">' +
-      row('Automatic bitrate', { sub: s.bitrateMbps + ' Mbps now', focusId: 'set-bitrate', action: 'toggle-bitrate', right: sw(s.autoBitrate, appState.focusId === 'set-bitrate') }) +
-      row('Codec', { right: dd(s.codec, appState.focusId === 'set-codec', 'set-codec', 'toggle-codec') }) +
-      row('Audio', { right: dd(s.audioChannels, appState.focusId === 'set-audio', 'set-audio', 'toggle-audio') }) +
-      row('Performance stats', { focusId: 'set-stats', action: 'toggle-stats', right: sw(s.showStats, appState.focusId === 'set-stats') }) +
-      '</div></section>'
+      '<div class="t-large">' + esc(panelTitle) + '</div>' +
+      panelBody +
+      '</section>' +
+      renderModal()
     );
   }
 
-  // Page 6: Stream (NO live numbers unless player turned on Stats!)
+  // Page 6: Stream — transparent over live <video> (gradient ONLY in ?preview=1).
+  // No live numbers unless the player turned on Performance overlay; HUD shows REAL stats.
   function renderStream() {
     var s = appState.settings;
     var g = getSelectedApp() || { title: 'Racing Game' };
-    var tabs = ['Quick', 'Picture', 'Audio', 'Controls & PC'];
+    var st = appState.streamStats;
+    var fpsText = st && st.fps_measured > 0 ? st.fps_measured.toFixed(1) + ' FPS' : s.fps + ' FPS';
+    var codecText = appState.activeCodecName || (s.codec === 'Automatic' ? 'HEVC' : s.codec);
+    var driftText = st && typeof st.av_drift_ms === 'number' ? Math.round(Math.abs(st.av_drift_ms)) + ' ms' : '--';
+    var framesText = st && typeof st.video_frames_decoded === 'number' ? st.video_frames_decoded + ' f' : '';
+
     var hud = s.showStats
-      ? '<div style="position:absolute;left:64px;top:36px;border-radius:var(--radius-control);height:36px;background:var(--surface-hud-fill);box-shadow:inset 0 0 0 1px var(--surface-hud-rim)">' +
-        '<div class="num" style="display:flex;align-items:center;gap:9px;height:36px;padding:0 14px;font:600 15px/20px Figtree"><span class="dot"></span>' +
-        s.fps + '.0 FPS<span style="opacity:.5">·</span>5 ms<span style="opacity:.5">·</span>' + esc(s.codec === 'Automatic' ? 'HEVC' : s.codec) +
-        (s.hdr ? ' HDR' : '') + '</div></div>'
+      ? '<div data-hud="stats" style="position:absolute;left:64px;top:36px;border-radius:var(--radius-control);height:36px;background:var(--surface-hud-fill);box-shadow:inset 0 0 0 1px var(--surface-hud-rim)">' +
+        '<div class="num" style="display:flex;align-items:center;height:36px;padding:0 14px;font:600 15px/20px Figtree"><span class="dot" style="margin-right:9px"></span>' +
+        esc(fpsText) + '<span style="opacity:.5;margin:0 8px">·</span>' + esc(driftText) +
+        '<span style="opacity:.5;margin:0 8px">·</span>' + esc(codecText) +
+        (s.hdr ? ' HDR' : '') +
+        (framesText ? '<span style="opacity:.5;margin:0 8px">·</span>' + esc(framesText) : '') +
+        '</div></div>'
       : '';
+
+    var codecBanner = appState.codecNoticeVisible && appState.codecNotice
+      ? '<div data-notice="codec" style="position:absolute;left:64px;bottom:36px;border-radius:var(--radius-control);padding:10px 16px;background:var(--surface-hud-fill);box-shadow:inset 0 0 0 1px var(--surface-hud-rim);font:600 15px/20px Figtree">' +
+        esc(appState.codecNotice) + '</div>'
+      : '';
+
+    var audioLabel =
+      s.audioChannels === '7.1 surround'
+        ? t('7.1 surround')
+        : s.audioChannels === '5.1 surround'
+          ? t('5.1 surround')
+          : t('Stereo');
 
     var overlay = appState.streamOverlayOpen
       ? glass(
           'menu',
           { style: 'position:absolute;right:64px;top:36px;bottom:36px;width:440px;border-radius:var(--radius-control)' },
           '<div style="height:648px;display:flex;flex-direction:column;padding:20px">' +
-            '<div style="display:flex;align-items:center;gap:14px">' +
-            coverCard(g, { w: 42, showTitle: false, style: 'border-radius:9px' }) +
-            '<div style="flex:1;min-width:0"><div class="t-title">' + esc(g.title) + '</div>' +
+            '<div style="display:flex;align-items:center">' +
+            coverCard(g, { w: 42, showTitle: false, style: 'border-radius:9px', wrapStyle: 'margin-right:14px;' }) +
+            '<div style="flex:1;min-width:0;margin-right:10px"><div class="t-title">' + esc(g.title) + '</div>' +
             '<div class="t-sub sec num" style="font-size:14px">' + esc(s.resolution) + ' · ' + s.fps + ' FPS</div></div>' +
-            '<button class="ctl round press" data-focus-id="ov-close" data-action="close-overlay" style="width:46px;min-height:46px;height:46px">' + icon('x', 20, 2.2) + '</button></div>' +
-            '<div style="display:flex;gap:6px;margin-top:14px;padding:4px;border-radius:var(--radius-control);background:var(--surface-controlCenter-rail-fill);box-shadow:inset 0 0 0 1px var(--surface-controlCenter-card-rim)">' +
-            tabs.map(function (label, idx) {
-              var on = idx === appState.streamTab;
-              return '<button class="ctl press" data-action="stream-tab-' + idx + '" style="flex:1;min-height:44px;height:44px;padding:0 8px;border-radius:var(--radius-control);font:600 13px/16px Figtree;' +
-                (on ? 'color:var(--color-onSelected);background:var(--tint-selected-fill);box-shadow:inset 0 0 0 1px var(--tint-selected-rimTop)' : 'color:var(--color-labelSecondary);background:transparent') + '">' + esc(label) + '</button>';
-            }).join('') + '</div>' +
-            '<div style="display:flex;gap:10px;margin-top:14px">' +
-            streamCard('keyboard', 'Keyboard', 'Open', false, 'ov-kb', null) +
-            streamCard('bars', 'Stats', s.showStats ? 'On' : 'Off', s.showStats, 'ov-stats', 'toggle-stats') +
+            '<button class="ctl round press' + (appState.focusId === 'ov-close' ? ' fx' : '') + '" data-focus-id="ov-close" data-action="close-overlay" style="width:46px;min-height:46px;height:46px">' + icon('x', 20, 2.2) + '</button></div>' +
+            (appState.codecNotice
+              ? '<div class="t-sub sec" style="margin-top:14px;padding:10px 12px;border-radius:var(--radius-control);background:var(--surface-controlCenter-card-fill)">' +
+                esc(appState.codecNotice) + '</div>'
+              : '') +
+            '<div class="nj-flex-col" style="margin-top:16px">' +
+            streamCard('bars', t('Performance overlay'), s.showStats ? t('On') : t('Off'), s.showStats, 'ov-stats', 'toggle-stats') +
+            streamCard('speaker', t('Audio'), audioLabel, true, 'ov-audio', 'toggle-audio') +
+            streamCard('refresh', t('Request keyframe'), codecText, false, 'ov-idr', 'request-idr') +
             '</div>' +
-            '<div style="display:flex;gap:10px;margin-top:10px">' +
-            streamCard('mouse', 'Mouse', 'Trackpad', false, 'ov-mouse', null) +
-            streamCard('speaker', 'Audio', s.audioChannels, true, 'ov-audio', 'toggle-audio') +
-            '</div>' +
-            '<div class="group" style="margin-top:14px;background:var(--surface-controlCenter-card-fill)">' +
-            '<div class="row" style="display:block;padding:12px 16px 8px">' +
-            '<div style="display:flex;justify-content:space-between"><span class="t-body" style="font-weight:600;font-size:16px">Bitrate</span><span class="t-body num sec" style="font-size:15px">' + s.bitrateMbps + ' Mbps</span></div>' +
-            slider(Math.min(100, Math.round((s.bitrateMbps / 120) * 100))) + '</div></div>' +
-            '<div style="margin-top:auto;display:flex;flex-direction:column;gap:10px">' +
-            '<button class="play press' + (appState.focusId === 'ov-return' ? ' fx' : '') + '" data-focus-id="ov-return" data-action="close-overlay" style="width:100%;height:50px">Return to stream</button>' +
-            '<div style="display:flex;gap:10px">' +
-            '<button class="ctl press' + (appState.focusId === 'ov-disconnect' ? ' fx' : '') + '" data-focus-id="ov-disconnect" data-action="disconnect" style="flex:1;height:48px">' + icon('exit', 20) + 'Disconnect</button>' +
-            '<button class="ctl press' + (appState.focusId === 'ov-quit' ? ' fx' : '') + '" data-focus-id="ov-quit" data-action="quit-game" style="flex:1;height:48px;color:var(--color-dangerText);background:var(--color-dangerSoftFill);box-shadow:inset 0 0 0 1.5px var(--color-dangerBorder)">' + icon('power', 20) + 'Quit game</button>' +
+            '<div class="nj-flex-col" style="margin-top:auto">' +
+            '<button class="play press' + (appState.focusId === 'ov-return' ? ' fx' : '') + '" data-focus-id="ov-return" data-action="close-overlay" style="width:100%;height:50px">' + esc(t('Return to stream')) + '</button>' +
+            '<div class="nj-flex-row">' +
+            '<button class="ctl press' + (appState.focusId === 'ov-disconnect' ? ' fx' : '') + '" data-focus-id="ov-disconnect" data-action="disconnect" style="flex:1;height:48px">' + icon('exit', 20) + '<span>' + esc(t('Leave')) + '</span></button>' +
+            '<button class="ctl press' + (appState.focusId === 'ov-quit' ? ' fx' : '') + '" data-focus-id="ov-quit" data-action="quit-game" style="flex:1;height:48px;color:var(--color-dangerText);background:var(--color-dangerSoftFill);box-shadow:inset 0 0 0 1.5px var(--color-dangerBorder)">' + icon('power', 20) + '<span>' + esc(t('Quit game')) + '</span></button>' +
             '</div></div></div>',
         )
       : '';
 
-    return '<div style="position:absolute;inset:0;background:radial-gradient(circle at 30% 40%, #24213a 0%, #0d0c14 70%)">' + hud + overlay + '</div>';
+    var bgStyle = appState.streamActive && !previewMode
+      ? 'background:transparent'
+      : 'background:radial-gradient(circle at 30% 40%, #24213a 0%, #0d0c14 70%)';
+
+    return (
+      '<div class="stream-root" style="position:absolute;top:0;right:0;bottom:0;left:0;' + bgStyle + '">' +
+      hud + codecBanner + overlay + '</div>'
+    );
   }
 
   function streamCard(ic, title, sub, on, focusId, action) {
@@ -1279,16 +1683,14 @@
     return (
       '<button class="ctl press ' + (fx ? 'fx' : '') + '" data-focus-id="' + focusId + '"' +
       (action ? ' data-action="' + action + '"' : '') +
-      ' style="flex:1;justify-content:flex-start;gap:12px;height:66px;border-radius:var(--radius-control);padding:0 14px;text-align:left;' +
+      ' style="width:100%;justify-content:flex-start;height:66px;border-radius:var(--radius-control);padding:0 14px;text-align:left;' +
       (on ? 'background:var(--surface-controlCenter-card-fillOn);border:1px solid var(--surface-controlCenter-card-rimOn)' : 'background:var(--surface-controlCenter-card-fill);border:1px solid var(--surface-controlCenter-card-rim)') +
       '"><span style="color:' + (on ? 'var(--color-moonInk)' : 'var(--color-label)') + ';display:grid;place-items:center">' + icon(ic, 22) + '</span>' +
-      '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font:600 15px/19px Figtree">' + esc(title) +
-      '</span><span class="sec" style="font:400 13px/16px Figtree">' + esc(sub) + '</span></span>' + icon('right', 16) + '</button>'
+      '<span style="flex:1;min-width:0;display:flex;flex-direction:column;margin-left:12px"><span style="font:600 15px/19px Figtree">' + esc(title) +
+      '</span><span class="sec" style="font:400 13px/16px Figtree;margin-top:2px">' + esc(sub) + '</span></span>' + icon('right', 16) + '</button>'
     );
   }
 
-  // Compact 4-column remote keypad for Add PC (pre-filled with TV subnet prefix;
-  // also accepts remote number keys 0-9 directly) + TV-generated 4-digit PIN sheet.
   var ADDR_KEYS = [
     '1', '2', '3', '⌫',
     '4', '5', '6', '.',
@@ -1298,58 +1700,103 @@
 
   function renderModal() {
     if (!appState.modal) return '';
-    if (appState.modal === 'pair-pin') {
-      var pcLabel = appState.pendingPc ? (appState.pendingPc.name || appState.pendingPc.host) : 'your PC';
+
+    if (appState.modal === 'exit-confirm') {
       return (
-        '<div style="position:absolute;inset:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
+        '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
         glass(
           'panel',
-          { style: 'width:520px;border-radius:var(--radius-sheet);padding:28px 30px;text-align:center' },
-          '<div class="t-title" style="font-size:24px">Pair with ' + esc(pcLabel) + '</div>' +
-          '<div class="t-sub sec" style="margin-top:8px">Enter this code in Rubylight on your PC.</div>' +
-          '<div class="num" style="margin-top:20px;padding:18px 20px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:700 42px/48px Figtree;letter-spacing:.38em;color:var(--color-label)">' +
-          esc(appState.pinInput || '····') + '</div>' +
-          (appState.modalError ? '<div style="margin-top:12px;color:var(--color-dangerText);font:600 15px/20px Figtree">' + esc(appState.modalError) + '</div>' : '') +
-          (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:12px">Waiting for your PC…</div>' : '') +
-          '<div style="display:flex;gap:12px;justify-content:center;margin-top:22px">' +
-          (!appState.modalBusy
-            ? '<button class="play press' + (appState.focusId === 'pair-retry' ? ' fx' : '') + '" data-focus-id="pair-retry" data-action="pair-retry" style="height:48px;padding:0 24px">Try again</button>'
-            : '') +
-          '<button class="ctl press' + (appState.focusId === 'pair-cancel' ? ' fx' : '') + '" data-focus-id="pair-cancel" data-action="pair-cancel" style="height:48px;padding:0 24px">Cancel</button>' +
+          { style: 'width:460px;border-radius:var(--radius-sheet);padding:28px 30px;text-align:center' },
+          '<div class="t-title" style="font-size:24px">' + esc(t('Quit Nightjar?')) + '</div>' +
+          '<div class="t-sub sec" style="margin-top:10px">' + esc(t('Press Quit to close Nightjar and return to Samsung TV.')) + '</div>' +
+          '<div class="nj-flex-row" style="justify-content:center;margin-top:24px">' +
+          '<button class="play press' + (appState.focusId === 'exit-stay' ? ' fx' : '') + '" data-focus-id="exit-stay" data-action="exit-stay" style="height:48px;min-width:130px;padding:0 24px">' + esc(t('Stay')) + '</button>' +
+          '<button class="ctl danger press' + (appState.focusId === 'exit-quit' ? ' fx' : '') + '" data-focus-id="exit-quit" data-action="exit-app" style="height:48px;min-width:130px;padding:0 24px">' + esc(t('Quit')) + '</button>' +
           '</div>',
         ) + '</div>'
       );
     }
 
-    var valueText = appState.addressInput || 'my-pc.local';
+    if (appState.modal === 'remove-pc') {
+      var victim = appState.hosts[appState.removePcIndex];
+      var victimName = victim ? victim.name : 'PC';
+      return (
+        '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
+        glass(
+          'panel',
+          { style: 'width:480px;border-radius:var(--radius-sheet);padding:28px 30px;text-align:center' },
+          '<div class="t-title" style="font-size:24px">' + esc(t('Remove PC')) + '</div>' +
+          '<div class="t-sub sec" style="margin-top:10px">' + esc(victimName) + '</div>' +
+          '<div class="nj-flex-row" style="justify-content:center;margin-top:24px">' +
+          '<button class="ctl press' + (appState.focusId === 'remove-cancel' ? ' fx' : '') + '" data-focus-id="remove-cancel" data-action="remove-cancel" style="height:48px;min-width:130px;padding:0 24px">' + esc(t('Cancel')) + '</button>' +
+          '<button class="ctl danger press' + (appState.focusId === 'remove-confirm' ? ' fx' : '') + '" data-focus-id="remove-confirm" data-action="remove-confirm" style="height:48px;min-width:130px;padding:0 24px">' + esc(t('Remove')) + '</button>' +
+          '</div>',
+        ) + '</div>'
+      );
+    }
+
+    if (appState.modal === 'pair-pin') {
+      var pcLabel = appState.pendingPc ? (appState.pendingPc.name || appState.pendingPc.host) : 'PC';
+      return (
+        '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
+        glass(
+          'panel',
+          { style: 'width:520px;border-radius:var(--radius-sheet);padding:28px 30px;text-align:center' },
+          '<div class="t-title" style="font-size:24px">' + esc(t('Pair')) + ' · ' + esc(pcLabel) + '</div>' +
+          '<div class="t-sub sec" style="margin-top:8px">' + esc(t('Enter this code on your PC.')) + '</div>' +
+          '<div class="num" style="margin-top:20px;padding:18px 20px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:700 42px/48px Figtree;letter-spacing:.38em;color:var(--color-label)">' +
+          esc(appState.pinInput || '····') + '</div>' +
+          (appState.modalError ? '<div style="margin-top:12px;color:var(--color-dangerText);font:600 15px/20px Figtree">' + esc(appState.modalError) + '</div>' : '') +
+          (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:12px">' + esc(t('Waiting for your PC…')) + '</div>' : '') +
+          '<div class="nj-flex-row" style="justify-content:center;margin-top:22px">' +
+          (!appState.modalBusy
+            ? '<button class="play press' + (appState.focusId === 'pair-retry' ? ' fx' : '') + '" data-focus-id="pair-retry" data-action="pair-retry" style="height:48px;padding:0 24px">' + esc(t('Try again')) + '</button>'
+            : '') +
+          '<button class="ctl press' + (appState.focusId === 'pair-cancel' ? ' fx' : '') + '" data-focus-id="pair-cancel" data-action="pair-cancel" style="height:48px;padding:0 24px">' + esc(t('Cancel')) + '</button>' +
+          '</div>',
+        ) + '</div>'
+      );
+    }
+
+    var valueText = appState.addressInput || t('Address');
     return (
-      '<div style="position:absolute;inset:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
+      '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.72);z-index:20;display:grid;place-items:center">' +
       glass(
         'panel',
         { style: 'width:480px;border-radius:var(--radius-sheet);padding:26px 28px' },
-        '<div class="t-title" style="font-size:24px">Enter address</div>' +
-        '<div class="t-sub sec" style="margin-top:6px">Use remote number keys or arrows, or paste https://host:47990.</div>' +
+        '<div class="t-title" style="font-size:24px">' + esc(t('Enter address')) + '</div>' +
+        '<div class="t-sub sec" style="margin-top:6px">' + esc(t('Use remote number keys or arrows, or paste https://host:47990.')) + '</div>' +
         '<div class="num" style="margin-top:16px;padding:14px 18px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:600 22px/28px Figtree;letter-spacing:.02em;color:' +
         (appState.addressInput ? 'var(--color-label)' : 'var(--color-labelSecondary)') + '">' +
         esc(valueText) + '</div>' +
         (appState.modalError ? '<div style="margin-top:10px;color:var(--color-dangerText);font:600 14px/19px Figtree">' + esc(appState.modalError) + '</div>' : '') +
-        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px">' +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);grid-gap:8px;margin-top:18px">' +
         ADDR_KEYS.map(function (k, idx) {
           var fid = 'key-' + idx;
           var isPrimary = k === 'Pair';
+          var label = k === 'Clear' ? t('Clear') : k === 'Pair' ? t('Pair') : k;
           var span = isPrimary ? 'grid-column:span 2;' : '';
           var cls = (isPrimary ? 'play' : 'ctl') + ' press' + (appState.focusId === fid ? ' fx' : '');
           return '<button class="' + cls + '" data-focus-id="' + fid + '" data-action="modal-key-' + idx +
-            '" style="height:48px;min-height:48px;padding:0 8px;font-size:16px;' + span + '">' + esc(k) + '</button>';
+            '" style="height:48px;min-height:48px;padding:0 8px;font-size:16px;' + span + '">' + esc(label) + '</button>';
         }).join('') +
         '</div>' +
-        '<div style="margin-top:16px;display:flex;gap:16px">' + hint('OK', 'Select') + hint('Back', 'Cancel') + '</div>',
+        '<div class="nj-flex-row nj-flex-row-lg" style="margin-top:16px">' + hint(t('OK'), t('Select')) + hint(t('Back'), t('Cancel')) + '</div>',
       ) + '</div>'
     );
   }
 
-  // Deterministic 2D focus grid per screen/modal so Arrows + OK reach every single control.
+  // Deterministic 2D focus grid per screen/modal so Arrows + OK reach every control.
   function focusRows() {
+    if (appState.unsupportedReason) {
+      return [['unsupported-exit']];
+    }
+    if (appState.modal === 'exit-confirm') {
+      return [['exit-stay', 'exit-quit']];
+    }
+    if (appState.modal === 'remove-pc') {
+      return [['remove-cancel', 'remove-confirm']];
+    }
     if (appState.modal === 'add-pc') {
       return [
         ['key-0', 'key-1', 'key-2', 'key-3'],
@@ -1377,7 +1824,9 @@
       if (appState.hosts.length > 0) {
         var rowCards = appState.hosts.map(function (_h, i) { return 'pc-' + i; })
           .concat(appState.discoveredHosts.map(function (_d, i) { return 'disc-' + i; }));
-        return [topBar, rowCards];
+        var actions = ['btn-search-again'];
+        if (!previewMode) actions.push('btn-remove-pc');
+        return [topBar, rowCards, actions];
       }
       if (appState.discoveredHosts.length > 0) {
         var discRow = appState.discoveredHosts.map(function (_d, i) { return 'disc-' + i; });
@@ -1389,33 +1838,80 @@
       return [topBar, ['btn-search-again', 'btn-enter-address']];
     }
     if (appState.page === 'apps') {
-      var r1 = appState.apps.slice(0, 7).map(function (_g, i) { return 'app-' + i; });
-      var r2 = appState.apps.slice(7, 14).map(function (_g, i) { return 'app-' + (i + 7); });
-      return r2.length ? [topBar, r1, r2] : [topBar, r1];
+      var pageSize = 14;
+      var totalPages = Math.max(1, Math.ceil(appState.apps.length / pageSize));
+      var start = appState.appsPage * pageSize;
+      var slice = appState.apps.slice(start, start + pageSize);
+      var r1 = slice.slice(0, 7).map(function (_g, i) { return 'app-' + (start + i); });
+      var r2 = slice.slice(7, 14).map(function (_g, i) { return 'app-' + (start + 7 + i); });
+      var rows = [topBar];
+      if (totalPages > 1) rows.push(['apps-prev', 'apps-next']);
+      if (r1.length) rows.push(r1);
+      if (r2.length) rows.push(r2);
+      return rows;
     }
     if (appState.page === 'game') {
-      return [topBar, ['game-play', 'game-fav', 'game-quit'], ['game-settings']];
+      return [topBar, ['game-play', 'game-quit'], ['game-settings']];
     }
     if (appState.page === 'settings') {
+      if (appState.settingsCat === 0) {
+        return [
+          topBar,
+          ['cat-0', 'set-delay'],
+          ['cat-1', 'set-res'],
+          ['cat-2', 'set-fps'],
+          ['cat-2', 'set-hdr'],
+          ['cat-2', 'set-codec'],
+        ];
+      }
+      if (appState.settingsCat === 1) {
+        return [
+          topBar,
+          ['cat-0', 'set-audio'],
+          ['cat-1', 'set-audio'],
+          ['cat-2', 'set-audio'],
+        ];
+      }
       return [
         topBar,
-        ['cat-0', 'set-delay'],
-        ['cat-1', 'set-res'],
-        ['cat-2', 'set-fps'],
-        ['cat-3', 'set-hdr'],
-        ['cat-4', 'set-bitrate'],
-        ['cat-5', 'set-codec'],
-        ['cat-5', 'set-audio'],
-        ['cat-5', 'set-stats'],
+        ['cat-0', 'set-bitrate'],
+        ['cat-1', 'set-bitrate-step'],
+        ['cat-2', 'set-stats'],
       ];
     }
     if (appState.page === 'stream' && appState.streamOverlayOpen) {
-      return [['ov-close'], ['ov-kb', 'ov-stats'], ['ov-mouse', 'ov-audio'], ['ov-return'], ['ov-disconnect', 'ov-quit']];
+      return [['ov-close'], ['ov-stats'], ['ov-audio'], ['ov-idr'], ['ov-return'], ['ov-disconnect', 'ov-quit']];
     }
     return [topBar];
   }
 
   function moveFocus(dir) {
+    // Allow automatic page advance in Library when pressing Down at bottom or Up at top.
+    if (appState.page === 'apps' && !appState.modal) {
+      var pageSize = 14;
+      var totalPages = Math.max(1, Math.ceil(appState.apps.length / pageSize));
+      if (totalPages > 1 && /^app-(\d+)$/.test(appState.focusId)) {
+        var curIdx = Number(RegExp.$1);
+        var rel = curIdx - appState.appsPage * pageSize;
+        if (dir === 'down' && rel >= 7 && appState.appsPage + 1 < totalPages) {
+          appState.appsPage += 1;
+          var nextIdx = Math.min(appState.apps.length - 1, appState.appsPage * pageSize + (rel - 7));
+          appState.selectedAppIndex = nextIdx;
+          appState.focusId = 'app-' + nextIdx;
+          render();
+          return;
+        }
+        if (dir === 'up' && rel < 7 && appState.appsPage > 0) {
+          appState.appsPage -= 1;
+          var prevIdx = appState.appsPage * pageSize + 7 + rel;
+          appState.selectedAppIndex = prevIdx;
+          appState.focusId = 'app-' + prevIdx;
+          render();
+          return;
+        }
+      }
+    }
+
     var rows = focusRows().filter(function (r) { return r.length > 0; });
     if (rows.length === 0) return;
     var rIdx = 0;
@@ -1442,13 +1938,14 @@
       cIdx = Math.min(rows[rIdx].length - 1, cIdx);
       appState.focusId = rows[rIdx][cIdx];
     }
-    // Sync selected game/PC preview as focus moves across covers or PC cards.
     if (/^item-(\d+)$/.test(appState.focusId)) {
       appState.selectedAppIndex = Number(RegExp.$1);
     } else if (/^app-(\d+)$/.test(appState.focusId)) {
       appState.selectedAppIndex = Number(RegExp.$1);
     } else if (/^pc-(\d+)$/.test(appState.focusId)) {
       appState.activeHostIndex = Number(RegExp.$1);
+    } else if (/^cat-(\d+)$/.test(appState.focusId)) {
+      appState.settingsCat = Number(RegExp.$1);
     }
     render();
   }
@@ -1475,17 +1972,55 @@
       else if (appState.discoveredHosts.length > 0) appState.focusId = 'disc-0';
       else if (appState.discoveryState === 'searching') appState.focusId = 'btn-enter-address';
       else appState.focusId = 'btn-search-again';
-    }
-    else if (page === 'apps') appState.focusId = 'app-' + appState.selectedAppIndex;
-    else if (page === 'game') appState.focusId = 'game-play';
-    else if (page === 'settings') appState.focusId = 'set-delay';
-    else if (page === 'stream') appState.focusId = 'ov-return';
+    } else if (page === 'apps') {
+      appState.appsPage = Math.floor(appState.selectedAppIndex / 14);
+      appState.focusId = 'app-' + appState.selectedAppIndex;
+    } else if (page === 'game') appState.focusId = 'game-play';
+    else if (page === 'settings') {
+      appState.focusId = appState.settingsCat === 0 ? 'set-delay' : appState.settingsCat === 1 ? 'set-audio' : 'set-bitrate';
+    } else if (page === 'stream') appState.focusId = 'ov-return';
     render();
   }
 
   function handleAction(action) {
     var s = appState.settings;
-    if (action === 'open-add-pc') {
+    if (action === 'exit-stay') {
+      appState.modal = null;
+      appState.focusId = appState.page === 'home' && appState.apps.length > 0 ? 'item-0' : 'btn-search-again';
+      render();
+    } else if (action === 'exit-app') {
+      if (bridge && typeof bridge.exitApp === 'function') bridge.exitApp();
+      runtimeState.exitRequested = true;
+    } else if (action === 'ask-remove-pc') {
+      if (appState.hosts.length > 0) {
+        appState.removePcIndex = appState.activeHostIndex;
+        appState.modal = 'remove-pc';
+        appState.focusId = 'remove-confirm';
+        render();
+      }
+    } else if (action === 'remove-cancel') {
+      appState.modal = null;
+      appState.removePcIndex = -1;
+      appState.focusId = 'btn-remove-pc';
+      render();
+    } else if (action === 'remove-confirm') {
+      removeSavedPc(appState.removePcIndex);
+    } else if (action === 'apps-prev') {
+      if (appState.appsPage > 0) {
+        appState.appsPage -= 1;
+        appState.selectedAppIndex = appState.appsPage * 14;
+        appState.focusId = 'app-' + appState.selectedAppIndex;
+        render();
+      }
+    } else if (action === 'apps-next') {
+      var maxPage = Math.max(0, Math.ceil(appState.apps.length / 14) - 1);
+      if (appState.appsPage < maxPage) {
+        appState.appsPage += 1;
+        appState.selectedAppIndex = appState.appsPage * 14;
+        appState.focusId = 'app-' + appState.selectedAppIndex;
+        render();
+      }
+    } else if (action === 'open-add-pc') {
       stopAutoDiscovery();
       var prefix = bridge && typeof bridge.subnetPrefixFromIp === 'function'
         ? bridge.subnetPrefixFromIp(bridge.getLocalIp())
@@ -1493,7 +2028,7 @@
       appState.modal = 'add-pc';
       appState.addressInput = prefix;
       appState.modalError = '';
-      appState.focusId = 'key-5'; // Center digit '5' (<=2 arrows to any digit)
+      appState.focusId = 'key-5';
       render();
     } else if (action === 'search-lan') {
       startAutoDiscovery();
@@ -1525,7 +2060,7 @@
         else if (k === 'Pair') {
           var parsed = parsePcAddress(appState.addressInput);
           if (!parsed) {
-            appState.modalError = 'Enter a PC address, such as my-pc.local or https://my-pc.local:47990.';
+            appState.modalError = t('That address is not valid');
           } else {
             beginPairingPc(parsed);
             return;
@@ -1567,7 +2102,7 @@
       } else if (pc && pc.state === 'unpaired') {
         appState.modal = 'add-pc';
         appState.addressInput = pc.host || '';
-        appState.focusId = 'key-0';
+        appState.focusId = 'key-5';
         render();
       } else {
         navigate('home');
@@ -1592,6 +2127,13 @@
       s.autoBitrate = !s.autoBitrate;
       persistSettings();
       render();
+    } else if (action === 'cycle-bitrate') {
+      var steps = [10, 20, 40, 60, 80, 100];
+      var nextIdx = (steps.indexOf(s.bitrateMbps) + 1) % steps.length;
+      s.bitrateMbps = steps[nextIdx];
+      s.autoBitrate = false;
+      persistSettings();
+      render();
     } else if (action === 'toggle-codec') {
       var order = ['Automatic', 'HEVC', 'AV1', 'H.264'];
       s.codec = order[(order.indexOf(s.codec) + 1) % order.length];
@@ -1606,6 +2148,12 @@
       s.showStats = !s.showStats;
       persistSettings();
       render();
+    } else if (action === 'request-idr') {
+      if (workerClient && appState.streamActive) {
+        workerClient.requestIdr().catch(function () {});
+      }
+      appState.streamOverlayOpen = false;
+      render();
     } else if (action === 'go-settings') {
       navigate('settings');
     } else if (action === 'close-overlay') {
@@ -1618,9 +2166,6 @@
     } else if (/^cat-(\d+)$/.test(action)) {
       appState.settingsCat = Number(RegExp.$1);
       render();
-    } else if (/^stream-tab-(\d+)$/.test(action)) {
-      appState.streamTab = Number(RegExp.$1);
-      render();
     }
   }
 
@@ -1631,7 +2176,9 @@
     runtimeState.page = appState.page;
     runtimeState.settings = appState.settings;
     root.classList.remove('home-frame');
-    if (appState.page === 'home') root.innerHTML = renderHome();
+    if (appState.unsupportedReason) {
+      root.innerHTML = renderUnsupportedTv();
+    } else if (appState.page === 'home') root.innerHTML = renderHome();
     else if (appState.page === 'pcs') root.innerHTML = renderPcs();
     else if (appState.page === 'apps') root.innerHTML = renderApps();
     else if (appState.page === 'game') root.innerHTML = renderGame();
@@ -1654,7 +2201,6 @@
     });
   }
 
-  // Controller UI navigation poller when not actively in stream video mode.
   var lastPadBtns = 0;
   function pollMenuGamepad() {
     if (appState.streamActive && !appState.streamOverlayOpen) return;
@@ -1677,9 +2223,15 @@
 
   function handleBackKey() {
     runtimeState.backCount += 1;
+    if (appState.unsupportedReason) {
+      if (bridge && typeof bridge.exitApp === 'function') bridge.exitApp();
+      return;
+    }
     if (appState.streamStarting) {
       streamStartGen += 1;
       appState.streamStarting = false;
+      setLiveVideoLayer(false);
+      setScreenSaverOff(false);
       if (workerClient) workerClient.cancelAll();
       render();
     } else if (appState.modal) {
@@ -1689,7 +2241,12 @@
       appState.modal = null;
       appState.modalBusy = false;
       appState.pendingPc = null;
-      appState.focusId = appState.hosts.length > 0 ? 'pc-0' : (appState.discoveredHosts.length > 0 ? 'disc-0' : 'btn-search-again');
+      appState.removePcIndex = -1;
+      if (appState.page === 'home') {
+        appState.focusId = appState.apps.length > 0 ? 'item-0' : 'btn-add-pc';
+      } else {
+        appState.focusId = appState.hosts.length > 0 ? 'pc-0' : (appState.discoveredHosts.length > 0 ? 'disc-0' : 'btn-search-again');
+      }
       render();
     } else if (appState.discoveryState === 'searching') {
       stopAutoDiscovery(true);
@@ -1697,9 +2254,15 @@
       render();
     } else if (appState.page === 'stream') {
       appState.streamOverlayOpen = !appState.streamOverlayOpen;
+      if (appState.streamOverlayOpen) appState.focusId = 'ov-return';
       render();
     } else if (appState.page !== 'home' && appState.hosts.length > 0) {
       navigate('home');
+    } else {
+      // Samsung Seller Office requirement: Back on root screen shows Exit confirmation dialog.
+      appState.modal = 'exit-confirm';
+      appState.focusId = 'exit-stay';
+      render();
     }
   }
 
@@ -1713,6 +2276,7 @@
     resolveSettingsForEngine: resolveSettingsForEngine,
     getWorkerClient: function () { return workerClient; },
     getState: function () { return appState; },
+    render: render,
     setPreviewData: function () {
       previewMode = true;
       appState.hosts = DEMO_PCS.slice();
@@ -1727,8 +2291,13 @@
     try {
       if (bridge) {
         runtimeState.capabilities = bridge.probeCapabilities();
+        runtimeState.compatibility = bridge.checkTvCompatibility();
         runtimeState.remoteKeys = bridge.registerRemoteKeys();
         runtimeState.savedHost = bridge.loadSavedHost();
+        if (runtimeState.compatibility && !runtimeState.compatibility.supported && !previewMode) {
+          appState.unsupportedReason = runtimeState.compatibility.reason;
+          appState.focusId = 'unsupported-exit';
+        }
       }
       runtimeState.ready = true;
     } catch (err) {
@@ -1817,10 +2386,20 @@
       runtimeState.visibility = document.visibilityState;
       if (appState.streamActive && workerClient) {
         if (document.visibilityState === 'hidden') {
+          setScreenSaverOff(false);
           workerClient.pauseStream().catch(function () {});
           if (inputCtrl) inputCtrl.setPaused(true);
         } else {
-          workerClient.resumeStream().catch(function () {});
+          workerClient
+            .resumeStream()
+            .then(function () {
+              if (appState.streamActive) setScreenSaverOff(true);
+            })
+            .catch(function (err) {
+              if (appState.streamActive) {
+                disconnectStream(friendlyError(err, t('Could not resume the stream.')));
+              }
+            });
           if (inputCtrl) inputCtrl.setPaused(false);
         }
       }
@@ -1829,8 +2408,7 @@
     setInterval(pollMenuGamepad, 50);
     win.addEventListener('resize', applyTvScale);
     render();
-    // On an empty first start, search for PCs immediately without requiring a button press.
-    if (!previewMode && appState.hosts.length === 0 && appState.page === 'pcs') {
+    if (!appState.unsupportedReason && !previewMode && appState.hosts.length === 0 && appState.page === 'pcs') {
       startAutoDiscovery();
     }
   }

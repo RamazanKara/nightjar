@@ -43,6 +43,8 @@
 # - src/lib.rs: the `mod test` declaration is dropped together with src/test and src/test.rs, and
 #   the dev-dependencies (rand, rand_chacha) with them.
 # - Cargo.toml: the generated header and the docs.rs and exclude metadata are dropped.
+# - Cargo.toml & src/time.rs: gate `js-sys` to `target_os = "unknown"` so `wasm32-wasip1`
+#   uses `std::time` directly without pulling `wasm-bindgen`/`js-sys` exports.
 [package]
 edition = "2021"
 rust-version = "1.77"
@@ -58,5 +60,5 @@ connected = []
 default = ["std"]
 std = []
 
-[target."cfg(target_arch = \"wasm32\")".dependencies.js-sys]
+[target."cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))".dependencies.js-sys]
 version = "0.3.69"

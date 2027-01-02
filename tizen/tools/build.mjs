@@ -1,7 +1,7 @@
 // Builds an unsigned Samsung Tizen TV `.wgt` package for Nightjar.
 //
 // Usage:
-//   node tools/build.mjs                      # package minimal bootstrap shell
+//   node tools/build.mjs                      # package native Tizen WASM TV app
 //   node tools/build.mjs --dist path/to/play  # package built rust/web/dist/play
 //   node tools/build.mjs --version 1.2.3      # override widget version (x.y.z)
 //   node tools/build.mjs --out path/out.wgt   # override output path
@@ -16,7 +16,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   generateTokensCss,
@@ -27,6 +27,7 @@ import { createWgtZip } from './wgt.mjs';
 
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLIENT_DIR = resolve(HERE, '..');
+const STRINGS_DIR = join(CLIENT_DIR, 'protocol', 'desktop-config', 'src', 'strings');
 const DEFAULT_BUILD = join(HERE, 'build');
 const DEFAULT_WASM = join(
   HERE,
@@ -74,6 +75,143 @@ function collectFiles(dir, prefix = '') {
     }
   }
   return out;
+}
+
+/**
+ * Extract all `t('...')` / `t("...")` English UI keys referenced by `tv-app.js` and
+ * compile a compact M69-compatible `locales.js` directly from Nightjar's canonical
+ * shared 15-language string tables (`client/protocol/desktop-config/src/strings/*.jsonl`).
+ * Zero translation tables are duplicated inside `client/tizen/`.
+ */
+export function generateLocalesJs(appSourcePaths = [join(HERE, 'app', 'tv-app.js')]) {
+  const keys = new Set();
+  const singleRe = /\bt\(\s*'((?:\\'|[^'])+)'/g;
+  const doubleRe = /\bt\(\s*"((?:\\"|[^"])+)"/g;
+  for (const srcPath of appSourcePaths) {
+    if (!existsSync(srcPath)) continue;
+    const text = readFileSync(srcPath, 'utf8');
+    for (const m of text.matchAll(singleRe)) {
+      keys.add(m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
+    }
+    for (const m of text.matchAll(doubleRe)) {
+      keys.add(m[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+    }
+  }
+
+  const tables = {};
+  const supported = ['en'];
+  if (existsSync(STRINGS_DIR)) {
+    const files = readdirSync(STRINGS_DIR)
+      .filter((f) => f.endsWith('.jsonl'))
+      .sort();
+    for (const file of files) {
+      const lang = basename(file, '.jsonl').replace(/_/g, '-');
+      supported.push(lang);
+      const dict = {};
+      const lines = readFileSync(join(STRINGS_DIR, file), 'utf8').split('\n');
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const pair = JSON.parse(trimmed);
+          if (Array.isArray(pair) && pair.length >= 2 && keys.has(pair[0]) && pair[1]) {
+            dict[pair[0]] = pair[1];
+          }
+        } catch {
+          // Ignore malformed line if any.
+        }
+      }
+      tables[lang] = dict;
+    }
+  }
+
+  return `// Auto-generated at package time from client/protocol/desktop-config/src/strings/*.jsonl.
+// All 15 Nightjar languages (en + 14 translated tables); strictly ES2017 / Chromium M69-safe.
+(function (root) {
+  'use strict';
+
+  var SUPPORTED = ${JSON.stringify(supported)};
+  var TABLES = ${JSON.stringify(tables)};
+
+  function normalizeLang(raw) {
+    if (!raw || typeof raw !== 'string') return 'en';
+    var lower = raw.trim().toLowerCase().replace(/_/g, '-');
+    if (lower.indexOf('zh') === 0) {
+      if (lower.indexOf('tw') !== -1 || lower.indexOf('hk') !== -1 || lower.indexOf('mo') !== -1 || lower.indexOf('hant') !== -1) {
+        return 'zh-hant';
+      }
+      return 'zh-hans';
+    }
+    if (lower.indexOf('pt') === 0) return 'pt-br';
+    if (TABLES[lower]) return lower;
+    var base = lower.split('-')[0];
+    if (TABLES[base]) return base;
+    return 'en';
+  }
+
+  function detectInitialLang() {
+    try {
+      if (root.location && root.location.search) {
+        var m = /[?&]lang=([^&]+)/i.exec(root.location.search);
+        if (m && m[1]) return normalizeLang(decodeURIComponent(m[1]));
+      }
+    } catch (_e) {}
+    var nav = root.navigator || {};
+    var cand = (nav.languages && nav.languages[0]) || nav.language || 'en';
+    return normalizeLang(cand);
+  }
+
+  var activeLang = detectInitialLang();
+
+  function setLang(code) {
+    activeLang = normalizeLang(code);
+    try {
+      if (root.document && root.document.documentElement) {
+        root.document.documentElement.setAttribute('lang', activeLang);
+      }
+    } catch (_e) {}
+    return activeLang;
+  }
+
+  function t(en) {
+    var dict = activeLang !== 'en' ? TABLES[activeLang] : null;
+    var text = (dict && dict[en]) || en;
+    if (arguments.length > 1) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      var idx = 0;
+      text = text.replace(/\\{(\\d*)\\}/g, function (_m, n) {
+        var i = n === '' ? idx++ : Number(n);
+        return args[i] != null ? String(args[i]) : '';
+      });
+    }
+    return text;
+  }
+
+  setLang(activeLang);
+
+  root.NightjarLocales = {
+    SUPPORTED: SUPPORTED,
+    TABLES: TABLES,
+    normalizeLang: normalizeLang,
+    getLang: function () { return activeLang; },
+    setLang: setLang,
+    t: t,
+  };
+})(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));
+`;
+}
+
+/**
+ * Make shared `glass.css` Chromium M69/M76 compatible without modifying the shared
+ * prototype source file: replace `inset:0` (Chrome 87+), strip `aspect-ratio` (Chrome 88+,
+ * since `tv-app.js` sets explicit 2:3 pixel heights on `.cover`), and replace flex `gap`
+ * (Chrome 84+, handled via explicit margins in `tizen-compat.css`).
+ */
+export function makeM69CompatibleCss(css) {
+  return css
+    .replace(/\binset\s*:\s*0\b/g, 'top:0;right:0;bottom:0;left:0')
+    .replace(/\baspect-ratio\s*:[^;}\n]+;?/g, '')
+    .replace(/([;{]\s*)gap\s*:[^;}\n]+;?/g, '$1');
 }
 
 /** Rewrite an HTML file to include Samsung's `$WEBAPIS` script and relative `./` paths. */
@@ -138,15 +276,18 @@ export function buildWgt({
     cpSync(join(HERE, 'app', 'tizen-bridge.js'), bridgeTarget);
   }
 
-  // Pull Nightjar's canonical shared TV design tokens, stylesheet, mark, and fonts
-  // directly from client/design/ and client/protocol/desktop/assets/ (zero copies in client/tizen/).
+  // Pull Nightjar's canonical shared TV design tokens, stylesheet, 15-language string tables,
+  // mark, and fonts directly from client/design/ and client/protocol/ (zero copies in client/tizen/).
   if (!dist) {
     writeFileSync(join(stageDir, 'tokens.css'), generateTokensCss());
-    const sharedGlass = readFileSync(GLASS_CSS_PATH, 'utf8').replaceAll(
-      '../../protocol/desktop/assets/',
-      './assets/',
+    const sharedGlass = makeM69CompatibleCss(
+      readFileSync(GLASS_CSS_PATH, 'utf8').replaceAll(
+        '../../protocol/desktop/assets/',
+        './assets/',
+      ),
     );
     writeFileSync(join(stageDir, 'glass.css'), sharedGlass);
+    writeFileSync(join(stageDir, 'locales.js'), generateLocalesJs());
 
     const assetsDir = join(stageDir, 'assets');
     mkdirSync(assetsDir, { recursive: true });

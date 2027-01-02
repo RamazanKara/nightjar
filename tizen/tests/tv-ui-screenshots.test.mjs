@@ -165,7 +165,7 @@ test('all 6 unified Showcase TV pages pass layout/safe-area/wording checks and s
       mobile: false,
     });
 
-    await cdp.send('Page.navigate', { url: `${pathToFileURL(indexPath).href}?preview=1` });
+    await cdp.send('Page.navigate', { url: `${pathToFileURL(indexPath).href}?preview=1&lang=en` });
     await new Promise((r) => setTimeout(r, 350));
 
     // Verify pasted https://...:47990 URL parsing.

@@ -1,5 +1,5 @@
 // Unit tests for the Tizen `.wgt` packager, icon generator, manifest verifier,
-// and runtime bridge helper. Runs in plain Node with zero external dependencies.
+// 15-language shared string compiler, M69 CSS rules, and runtime bridge helper.
 
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { buildWgt, rewriteIndexHtml, stampConfigXml } from '../tools/build.mjs';
+import { buildWgt, generateLocalesJs, rewriteIndexHtml, stampConfigXml } from '../tools/build.mjs';
 import { renderIconPng } from '../tools/icon.mjs';
 import { readZipEntries, verifyWgtBuffer } from '../tools/verify-wgt.mjs';
 import { createWgtZip } from '../tools/wgt.mjs';
@@ -16,15 +16,19 @@ import { createWgtZip } from '../tools/wgt.mjs';
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function loadBridge(globals = {}) {
+  const quirksCode = readFileSync(join(HERE, 'app', 'tizen-tv-quirks.js'), 'utf8');
   const code = readFileSync(join(HERE, 'app', 'tizen-bridge.js'), 'utf8');
   const context = {
     console,
-    navigator: { userAgent: 'Tizen 9.0', getGamepads: () => [] },
+    navigator: { userAgent: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) Chrome/120.0.0.0', getGamepads: () => [] },
     location: { origin: 'null', protocol: 'file:' },
+    crypto: globalThis.crypto,
+    WebAssembly: globalThis.WebAssembly,
     isSecureContext: true,
     ...globals,
   };
   context.globalThis = context;
+  vm.runInNewContext(quirksCode, context);
   vm.runInNewContext(code, context);
   return context.NightjarTizen;
 }
@@ -50,6 +54,7 @@ test('stampConfigXml updates widget version without touching XML declaration', (
   const stamped = stampConfigXml(xml, '2.3.4');
   assert.match(stamped, /<\?xml version="1\.0" encoding="UTF-8"\?>/);
   assert.match(stamped, /<widget\b[^>]*\sversion="2\.3\.4"/);
+  assert.match(stamped, /required_version="6\.0"/);
 });
 
 test('rewriteIndexHtml converts /play/ paths and injects $WEBAPIS script', () => {
@@ -68,7 +73,30 @@ test('icon generator produces a 512x423 valid PNG matching tizen/icon.png', () =
   assert.deepEqual(png, readFileSync(join(HERE, 'tizen', 'icon.png')));
 });
 
-test('buildWgt packages the shell slice and passes verifyWgtBuffer', () => {
+test('generateLocalesJs compiles all 15 Nightjar languages from shared string tables', () => {
+  const code = generateLocalesJs();
+  const ctx = { navigator: { language: 'de-DE' }, location: { search: '' }, console };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(code, ctx);
+  const loc = ctx.NightjarLocales;
+  assert.equal(loc.SUPPORTED.length, 15, `expected 15 languages, got ${loc.SUPPORTED.length}: ${loc.SUPPORTED}`);
+  assert.equal(loc.getLang(), 'de');
+  assert.equal(loc.t('Settings'), 'Einstellungen');
+  assert.equal(loc.t('Remove PC'), 'PC entfernen');
+  assert.equal(loc.t('Quit game'), 'Spiel beenden');
+  loc.setLang('fr-FR');
+  assert.notEqual(loc.t('Settings'), 'Settings');
+  loc.setLang('ja-JP');
+  assert.notEqual(loc.t('Settings'), 'Settings');
+  loc.setLang('zh-TW');
+  assert.equal(loc.getLang(), 'zh-hant');
+  assert.notEqual(loc.t('Settings'), 'Settings');
+  loc.setLang('pt-BR');
+  assert.equal(loc.getLang(), 'pt-br');
+  assert.notEqual(loc.t('Settings'), 'Settings');
+});
+
+test('buildWgt packages the native TV app with 15 locales, M69 CSS, and passes verifyWgtBuffer', () => {
   const temp = mkdtempSync(join(tmpdir(), 'nightjar-tizen-shell-'));
   try {
     const outPath = join(temp, 'nightjar.wgt');
@@ -81,7 +109,11 @@ test('buildWgt packages the shell slice and passes verifyWgtBuffer', () => {
     const verified = verifyWgtBuffer(readFileSync(outPath));
     assert.equal(verified.ok, true, verified.errors.join('; '));
     assert.equal(verified.entryNames[0], 'config.xml');
+    assert.ok(verified.entryNames.includes('tizen-tv-quirks.js'));
+    assert.ok(verified.entryNames.includes('locales.js'));
+    assert.ok(verified.entryNames.includes('tizen-compat.css'));
     assert.ok(verified.entryNames.includes('tizen-bridge.js'));
+    assert.ok(!verified.entryNames.includes('shell.js'), 'obsolete shell.js must not exist');
     assert.ok(verified.entryNames.includes('tokens.css'), 'shared tokens.css must be generated');
     assert.ok(verified.entryNames.includes('glass.css'), 'shared glass.css must be packaged');
     assert.ok(verified.entryNames.includes('assets/nightjar.svg'), 'shared nightjar.svg mark must be packaged');
@@ -117,7 +149,7 @@ test('buildWgt packages a synthetic dist/play, strips maps and rewrites /play/',
   }
 });
 
-test('verifyWgtBuffer rejects non-public privileges, forced use.game.mode, and allow-navigation', () => {
+test('verifyWgtBuffer rejects bad privileges, shell.js, Math.random, inset:0, and static rikey', () => {
   const badXml = readFileSync(join(HERE, 'tizen', 'config.xml'), 'utf8')
     .replace(
       '</widget>',
@@ -130,6 +162,9 @@ test('verifyWgtBuffer rejects non-public privileges, forced use.game.mode, and a
     ['config.xml', Buffer.from(badXml)],
     ['index.html', Buffer.from('<script src="$WEBAPIS/webapis/webapis.js"></script>')],
     ['icon.png', renderIconPng()],
+    ['shell.js', Buffer.from('Math.random();')],
+    ['bad.css', Buffer.from('.x { inset: 0; aspect-ratio: 2/3; }')],
+    ['bad.wasm', Buffer.from('nightjar-tizen-1 __wbindgen_malloc nj_bench_make_opus_packet')],
     ['leak.js.map', Buffer.from('{}')],
   ]);
   const res = verifyWgtBuffer(bad);
@@ -137,20 +172,50 @@ test('verifyWgtBuffer rejects non-public privileges, forced use.game.mode, and a
   assert.ok(res.errors.some((e) => e.includes('allow-navigation')));
   assert.ok(res.errors.some((e) => e.includes('non-allowlisted privilege')));
   assert.ok(res.errors.some((e) => e.includes('use.game.mode')));
+  assert.ok(res.errors.some((e) => e.includes('shell.js')));
+  assert.ok(res.errors.some((e) => e.includes('Math.random')));
+  assert.ok(res.errors.some((e) => e.includes('inset: 0')));
+  assert.ok(res.errors.some((e) => e.includes('aspect-ratio')));
+  assert.ok(res.errors.some((e) => e.includes('static rikey')));
+  assert.ok(res.errors.some((e) => e.includes('wasm-bindgen')));
+  assert.ok(res.errors.some((e) => e.includes('nj_bench_make_opus_packet')));
   assert.ok(res.errors.some((e) => e.includes('leak.js.map')));
 });
 
-test('tizen-bridge validates host addresses and builds ws/wss signalling URLs', () => {
-  const bridge = loadBridge();
-  assert.equal(bridge.signalUrlForHost('192.168.1.20'), 'ws://192.168.1.20:8000/');
-  assert.equal(bridge.signalUrlForHost('192.168.1.20:9100'), 'ws://192.168.1.20:9100/');
-  assert.equal(bridge.signalUrlForHost('[fd00::20]'), 'ws://[fd00::20]:8000/');
-  assert.equal(bridge.signalUrlForHost('gaming-pc.local'), 'ws://gaming-pc.local:8000/');
-  assert.equal(bridge.signalUrlForHost('192.168.1.20', { tls: true }), 'wss://192.168.1.20:47991/play/signal');
+test('tizen-bridge validates hosts, checks TV compatibility, and toggles screensaver', () => {
+  const ssCalls = [];
+  const bridge = loadBridge({
+    webapis: {
+      appcommon: {
+        AppCommonScreenSaverState: { SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1 },
+        setScreenSaver: (state) => ssCalls.push(state),
+      },
+    },
+  });
+  assert.deepEqual({ ...bridge.parseHostInput('203.0.113.20') }, { host: '203.0.113.20', port: 47989 });
+  assert.deepEqual({ ...bridge.parseHostInput('203.0.113.20:48000') }, { host: '203.0.113.20', port: 48000 });
+  assert.deepEqual({ ...bridge.parseHostInput('[fd00::20]') }, { host: '[fd00::20]', port: 47989 });
+  assert.deepEqual({ ...bridge.parseHostInput('gaming-pc.local') }, { host: 'gaming-pc.local', port: 47989 });
 
-  for (const bad of ['', '   ', 'http://192.168.1.20', '192.168.1.20/foo', 'user@192.168.1.20', '192.168.1.20:99999', '192.168.1.20:abc', 'bad..host']) {
-    assert.equal(bridge.signalUrlForHost(bad), null, `expected null for ${JSON.stringify(bad)}`);
+  for (const bad of ['', '   ', 'http://203.0.113.20', '203.0.113.20/foo', 'user@203.0.113.20', '203.0.113.20:99999', '203.0.113.20:abc', 'bad..host']) {
+    assert.equal(bridge.parseHostInput(bad), null, `expected null for ${JSON.stringify(bad)}`);
   }
+
+  assert.equal(bridge.setScreenSaver(true), true);
+  assert.equal(bridge.setScreenSaver(false), true);
+  assert.deepEqual(ssCalls, [0, 1]);
+
+  assert.equal(bridge.checkTvCompatibility().supported, true);
+  const oldTizen = bridge.checkTvCompatibility({
+    navigator: { userAgent: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.5) Chrome/69.0.3497.106' },
+  });
+  assert.equal(oldTizen.supported, false);
+  assert.equal(oldTizen.code, 'tizen-too-old');
+  assert.match(oldTizen.reason, /Tizen 6\.0/);
+
+  const noCsprng = bridge.checkTvCompatibility({ crypto: null });
+  assert.equal(noCsprng.supported, false);
+  assert.equal(noCsprng.code, 'no-csprng');
 });
 
 test('tizen-bridge handles Back key, remote key registration and storage failures', () => {
@@ -173,7 +238,7 @@ test('tizen-bridge handles Back key, remote key registration and storage failure
   assert.equal(bridge.isBackKeyEvent({ key: 'Escape', keyCode: 27 }), true);
   assert.equal(bridge.isBackKeyEvent({ key: 'ArrowUp', keyCode: 38 }), false);
   assert.equal(bridge.loadSavedHost(), null);
-  assert.equal(bridge.saveHost('192.168.1.20'), false);
+  assert.equal(bridge.saveHost('203.0.113.20'), false);
 
   const reg = bridge.registerRemoteKeys();
   assert.equal(reg.available, true);

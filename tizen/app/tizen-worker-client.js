@@ -31,6 +31,14 @@
     var onInputAck = null;
     var initInfo = null;
     var generation = 0;
+    var lastOpenMediaArgs = null;
+
+    function getQuirks() {
+      if (root.NightjarTizenQuirks && typeof root.NightjarTizenQuirks.getQuirks === 'function') {
+        return root.NightjarTizenQuirks.getQuirks(opts.quirks);
+      }
+      return { workerBootstrap: 'script' };
+    }
 
     function rejectAllPending(err) {
       var ids = Object.keys(pending);
@@ -44,6 +52,11 @@
     function spawnRawWorker() {
       if (typeof root.__nightjarCreateWorker === 'function') {
         return root.__nightjarCreateWorker();
+      }
+      var quirks = getQuirks();
+      if (quirks.workerBootstrap === 'blob' && typeof root.__nightjarWorkerBlobSource === 'string') {
+        var blobOnly = new Blob([root.__nightjarWorkerBlobSource], { type: 'application/javascript' });
+        return new Worker(URL.createObjectURL(blobOnly));
       }
       try {
         return new Worker(opts.workerUrl || './tizen-wasm-worker.js');
@@ -124,19 +137,36 @@
       generation += 1;
       onDiscoverStep = null;
       onStreamEvents = null;
+      lastOpenMediaArgs = null;
       rejectAllPending(makeCancelError());
-      if (emssHost) emssHost.close();
       if (worker) {
         try { worker.terminate(); } catch (_e) {}
         worker = null;
       }
       workerReady = null;
+      if (emssHost) emssHost.close();
     }
 
     return {
       init: function () { return ensureWorker(); },
       getInitInfo: function () { return initInfo; },
       generateIdentity: function () { return call('generate_identity'); },
+      selectVideoMime: function (videoFormat, width, height, fps) {
+        return call('select_video_mime', {
+          videoFormat: videoFormat,
+          width: width,
+          height: height,
+          fps: fps,
+        });
+      },
+      probeVideoCodecs: function (candidates) {
+        if (emssHost && typeof emssHost.probeVideoCodecs === 'function') {
+          return emssHost.probeVideoCodecs(candidates);
+        }
+        var mask = 0;
+        for (var i = 0; i < candidates.length; i++) mask |= candidates[i].formatBit;
+        return { validatorAvailable: false, supportedMask: mask, results: candidates };
+      },
       pairHost: function (req) { return call('pair_host', { req: req }); },
       connectHost: function (req) { return call('connect_host', { req: req }); },
       fetchAppAsset: function (req) { return call('fetch_app_asset', { req: req }); },
@@ -163,45 +193,90 @@
         onInputAck = callbacks && callbacks.onInputAck ? callbacks.onInputAck : null;
         return ensureWorker().then(function () {
           if (myGen !== generation) throw makeCancelError();
-          var openPromise = emssHost
-            ? emssHost.openMedia({
-                videoElement: mediaCfg && mediaCfg.videoElement,
-                videoFormat: streamCfg.video_format,
-                width: streamCfg.width,
-                height: streamCfg.height,
-                fps: streamCfg.fps,
-                latencyMode: streamCfg.latency_mode,
-                audioChannels: streamCfg.audio_channels,
-                audioSampleRate: 48000,
-                onSessionId: function (kind, trackId, sid) {
-                  if (worker && myGen === generation) {
-                    worker.postMessage({ op: 'emss_session_id', kind: kind, trackId: trackId, sessionId: sid });
-                  }
-                },
-              })
-            : Promise.resolve(null);
-          return openPromise.then(function (handles) {
-            if (myGen !== generation) {
-              if (emssHost) emssHost.close();
-              throw makeCancelError();
-            }
-            return call('stream_start', { cfg: streamCfg, emssHandles: handles }).then(function (res) {
-              return Object.assign({}, res, { emssHandles: handles });
+          var mimePromise =
+            mediaCfg && mediaCfg.mimeType
+              ? Promise.resolve(mediaCfg.mimeType)
+              : call('select_video_mime', {
+                  videoFormat: streamCfg.video_format,
+                  width: streamCfg.width,
+                  height: streamCfg.height,
+                  fps: streamCfg.fps,
+                });
+          return mimePromise.then(function (mimeType) {
+            if (myGen !== generation) throw makeCancelError();
+            var openArgs = {
+              videoElement: mediaCfg && mediaCfg.videoElement,
+              videoFormat: streamCfg.video_format,
+              mimeType: mimeType,
+              width: streamCfg.width,
+              height: streamCfg.height,
+              fps: streamCfg.fps,
+              latencyMode: streamCfg.latency_mode,
+              audioChannels: streamCfg.audio_channels,
+              audioSampleRate: 48000,
+              onSessionId: function (kind, trackId, sid) {
+                if (worker && myGen === generation) {
+                  worker.postMessage({ op: 'emss_session_id', kind: kind, trackId: trackId, sessionId: sid });
+                }
+              },
+            };
+            lastOpenMediaArgs = openArgs;
+            var openPromise = emssHost ? emssHost.openMedia(openArgs) : Promise.resolve(null);
+            return openPromise.then(function (handles) {
+              if (myGen !== generation) {
+                if (emssHost) emssHost.close();
+                throw makeCancelError();
+              }
+              return call('stream_start', { cfg: streamCfg, emssHandles: handles }).then(function (res) {
+                return Object.assign({}, res, { emssHandles: handles, mimeType: mimeType });
+              });
             });
           });
         });
       },
 
-      pauseStream: function () { return call('stream_pause'); },
-      resumeStream: function () { return call('stream_resume'); },
+      // Pause order: pause Worker first so zero appendPacketSync races happen, then await EMSS close.
+      pauseStream: function () {
+        return call('stream_pause').then(function (res) {
+          if (emssHost) {
+            return emssHost.close().then(function () { return res; });
+          }
+          return res;
+        });
+      },
+
+      // Resume order: reopen EMSS on the page thread first, then pass fresh trackId/sessionId
+      // handles to the Worker before calling stream_resume (which requests a fresh IDR keyframe).
+      resumeStream: function () {
+        var myGen = generation;
+        var reopenPromise =
+          emssHost && lastOpenMediaArgs
+            ? emssHost.openMedia(lastOpenMediaArgs)
+            : Promise.resolve(null);
+        return reopenPromise.then(function (handles) {
+          if (myGen !== generation) {
+            if (emssHost) emssHost.close();
+            throw makeCancelError();
+          }
+          return call('stream_resume', { emssHandles: handles }).then(function (res) {
+            return Object.assign({}, res, { emssHandles: handles });
+          });
+        });
+      },
+
       requestIdr: function () { return call('stream_request_idr'); },
       streamStats: function () { return call('stream_stats'); },
 
+      // Stop order: stop Worker loop FIRST, then await EMSS close + destroy cleanly.
       stopStream: function () {
         onStreamEvents = null;
-        if (emssHost) emssHost.close();
-        if (!worker) return Promise.resolve();
-        return call('stream_stop').catch(function () {});
+        lastOpenMediaArgs = null;
+        var stopWorkerPromise = worker
+          ? call('stream_stop').catch(function () {})
+          : Promise.resolve();
+        return stopWorkerPromise.then(function () {
+          if (emssHost) return emssHost.close();
+        });
       },
 
       // Instant cancellation of any in-flight blocking handshake, scan, or stream start.

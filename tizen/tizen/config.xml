@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Samsung Tizen TV widget manifest for Nightjar (2020-2026 TVs, Tizen 5.5+).
+  Samsung Tizen TV widget manifest for Nightjar (2021-2026 TVs, Tizen 6.0+ / Chromium M76+).
   `tools/build.mjs` stamps `version` (strictly numeric x.y.z as Tizen requires).
+
+  Minimum version is 6.0 because Rust's prebuilt `wasm32-wasip1` standard library emits
+  WebAssembly sign-ext / bulk-memory / trunc-sat opcodes (Chromium M74/M75+); 2020
+  Tizen 5.5 (M69) sets are refused cleanly by Tizen and by an in-app compatibility check
+  (see `client/tizen/app/tizen-tv-quirks.js` Q2).
 
   WARNING: `package` (`ntjrTizen0`) and `id` (`ntjrTizen0.Nightjar`) must stay
   fixed once released publicly: Tizen treats a different package id as a separate app.
@@ -16,7 +21,7 @@
         id="https://github.com/RamazanKara/Rubylight"
         version="0.1.0"
         viewmodes="maximized">
-  <tizen:application id="ntjrTizen0.Nightjar" package="ntjrTizen0" required_version="5.5"/>
+  <tizen:application id="ntjrTizen0.Nightjar" package="ntjrTizen0" required_version="6.0"/>
   <tizen:profile name="tv-samsung"/>
   <content src="index.html"/>
   <icon src="icon.png"/>

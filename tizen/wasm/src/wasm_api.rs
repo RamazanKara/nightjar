@@ -126,6 +126,29 @@ pub unsafe extern "C" fn nj_probe_self_test(out_ptr: *mut u8, out_cap: usize) ->
     write_output(json.as_bytes(), out_ptr, out_cap)
 }
 
+/// Returns the exact Samsung EMSS video MIME profile/level string from `emss.rs`
+/// so JS (`tizen-emss-host.js` / `tv-app.js`) has a single source of truth for
+/// `ValidateVideoConfig` and `addVideoTrack`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_select_video_mime(
+    video_format: u32,
+    width: u32,
+    height: u32,
+    fps: u32,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    clear_last_error();
+    match crate::emss::select_video_mime(video_format, width, height, fps) {
+        Ok(mime) => write_output(mime.as_bytes(), out_ptr, out_cap),
+        Err(err) => {
+            set_last_error(err.to_string());
+            -1
+        }
+    }
+}
+
 /// Opens a GameStream video receiver bound to Samsung EMSS via the `"tizen"` imports.
 /// Returns `0` on success, `-1` on failure (details in [`nj_last_error`]).
 #[cfg(target_arch = "wasm32")]
@@ -279,6 +302,11 @@ fn write_output(bytes: &[u8], out_ptr: *mut u8, out_cap: usize) -> i32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nj_identity_generate(out_ptr: *mut u8, out_cap: usize) -> i32 {
     clear_last_error();
+    let mut probe_entropy = [0u8; 8];
+    if let Err(err) = crate::net_http::csprng_fill(&mut probe_entropy) {
+        set_last_error(err);
+        return -1;
+    }
     match nightjar_engine::http::ClientIdentity::generate() {
         Ok(id) => {
             let json = serde_json::json!({
@@ -801,9 +829,9 @@ pub unsafe extern "C" fn nj_audio_decode_opus(
 }
 
 /// Encodes one synthetic 48 kHz Opus packet of `channels` (2 or 6) and `frame_samples`
-/// (e.g., 240 for 5 ms) into `out_ptr[..out_cap]`. Used by the 4x CPU Chromium benchmark
-/// so it feeds genuine RFC 6716 Opus packets through `nj_audio_decode_opus`.
-#[cfg(target_arch = "wasm32")]
+/// (e.g., 240 for 5 ms) into `out_ptr[..out_cap]`. Gated behind Cargo feature `bench`
+/// so `OpusEncoder` / `OpusMSEncoder` are never packaged into the release TV `.wgt`.
+#[cfg(all(target_arch = "wasm32", feature = "bench"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nj_bench_make_opus_packet(
     channels: u32,

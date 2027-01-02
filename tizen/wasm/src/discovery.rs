@@ -18,7 +18,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use nightjar_policy::http::ServerInfo;
 use serde::{Deserialize, Serialize};
 
-use crate::net_http::read_http_response;
+use crate::net_http::{csprng_fill, csprng_uuid_v4, read_http_response};
 use crate::platform::{
     POLL_ERR, POLL_HUP, POLL_IN, POLL_OUT, SocketFamily, SocketHandle, SocketKind, TizenSockets,
 };
@@ -39,8 +39,16 @@ pub const MDNS_GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 pub const MDNS_PORT: u16 = 5353;
 
 const MDNS_SERVICE_LOWER: &str = "_nvstream._tcp.local";
-const PROBE_UNIQUE_ID: &str = "0123456789ABCDEF";
-const PROBE_UUID: &str = "00000000-0000-4000-8000-4e4a545a0007";
+
+/// Generates a fresh 16-hex-char probe unique ID from the system CSPRNG.
+fn csprng_probe_unique_id() -> Option<String> {
+    let mut b = [0u8; 8];
+    csprng_fill(&mut b).ok()?;
+    Some(format!(
+        "{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]
+    ))
+}
 
 /// Configuration passed from JS to `nj_discover_start`.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -50,8 +58,12 @@ pub struct DiscoveryConfig {
     pub batch_size: Option<usize>,
     pub connect_timeout_ms: Option<u32>,
     pub mdns_enabled: Option<bool>,
+    /// Q7 switch (`tizen-tv-quirks.js`): try binding UDP :5353 + multicast before ephemeral QU=1.
+    pub mdns_bind_5353: Option<bool>,
     pub mdns_port: Option<u16>,
     pub max_hosts: Option<usize>,
+    /// Explicit test-only opt-in to scan loopback (`127.0.0.0/24`). Always `false` in production.
+    pub allow_loopback: Option<bool>,
 }
 
 /// One discovered Rubylight / GameStream PC verified via `/serverinfo`.
@@ -85,12 +97,17 @@ pub struct MdnsCandidate {
 
 /// Generates the bounded `/24` peer address list for `local_ip`, skipping `local_ip`
 /// itself and never returning more than [`MAX_SUBNET_HOSTS`] (254) entries.
-pub fn subnet_candidates(local_ip: Ipv4Addr, max_hosts: usize) -> Vec<Ipv4Addr> {
-    if local_ip.is_unspecified()
-        || local_ip.is_broadcast()
-        || local_ip.is_multicast()
-        || local_ip.is_documentation()
-    {
+///
+/// Strictly refuses public/routable IPv4 addresses (RFC 1918 private networks only:
+/// `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). Loopback (`127.0.0.0/8`) is allowed
+/// ONLY when `allow_loopback` is explicitly `true` for isolated local tests.
+pub fn subnet_candidates(
+    local_ip: Ipv4Addr,
+    max_hosts: usize,
+    allow_loopback: bool,
+) -> Vec<Ipv4Addr> {
+    let allowed = local_ip.is_private() || (allow_loopback && local_ip.is_loopback());
+    if !allowed {
         return Vec::new();
     }
     let [a, b, c, self_last] = local_ip.octets();
@@ -301,8 +318,10 @@ fn query_serverinfo_on_handle<S: TizenSockets>(
     http_port: u16,
     source: &str,
 ) -> Option<DiscoveredHost> {
+    let unique_id = csprng_probe_unique_id()?;
+    let uuid = csprng_uuid_v4().ok()?;
     let req = format!(
-        "GET /serverinfo?uniqueid={PROBE_UNIQUE_ID}&uuid={PROBE_UUID} HTTP/1.1\r\n\
+        "GET /serverinfo?uniqueid={unique_id}&uuid={uuid} HTTP/1.1\r\n\
          Host: {ip}:{http_port}\r\nUser-Agent: Nightjar\r\nConnection: close\r\n\r\n"
     );
     let bytes = req.as_bytes();
@@ -409,16 +428,18 @@ impl<S: TizenSockets> DiscoverySession<S> {
             .unwrap_or(DEFAULT_CONNECT_TIMEOUT_MS)
             .clamp(50, 1000);
         let max_hosts = cfg.max_hosts.unwrap_or(MAX_SUBNET_HOSTS).min(MAX_SUBNET_HOSTS);
+        let allow_loopback = cfg.allow_loopback.unwrap_or(false);
         let candidates = cfg
             .local_ip
             .as_deref()
             .and_then(|s| s.trim().parse::<Ipv4Addr>().ok())
-            .map(|ip| subnet_candidates(ip, max_hosts))
+            .map(|ip| subnet_candidates(ip, max_hosts, allow_loopback))
             .unwrap_or_default();
 
         let (mdns_sock, mdns_mode) = if cfg.mdns_enabled.unwrap_or(true) {
             let mdns_port = cfg.mdns_port.unwrap_or(MDNS_PORT);
-            open_mdns_socket(&mut sockets, mdns_port)
+            let try_bind_5353 = cfg.mdns_bind_5353.unwrap_or(true);
+            open_mdns_socket(&mut sockets, mdns_port, try_bind_5353)
         } else {
             (None, "disabled".to_owned())
         };
@@ -632,23 +653,26 @@ impl<S: TizenSockets> Drop for DiscoverySession<S> {
 fn open_mdns_socket<S: TizenSockets>(
     sockets: &mut S,
     mdns_port: u16,
+    try_bind_5353: bool,
 ) -> (Option<SocketHandle>, String) {
     let query = build_mdns_ptr_query(true);
     let target = SocketAddr::new(IpAddr::V4(MDNS_GROUP), mdns_port);
 
     // Path 1: bind UDP :5353 with SO_REUSEADDR + join IPv4 multicast 224.0.0.251.
-    if let Ok(sock) = sockets.create(SocketFamily::Ipv4, SocketKind::Udp, true) {
-        let bound = sockets.set_reuse_addr(sock).is_ok()
-            && sockets
-                .bind(sock, SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), mdns_port))
-                .is_ok()
-            && sockets
-                .join_multicast_v4(sock, MDNS_GROUP, Ipv4Addr::UNSPECIFIED)
-                .is_ok();
-        if bound && sockets.send_to(sock, &query, target).is_ok() {
-            return (Some(sock), "multicast".to_owned());
+    if try_bind_5353 {
+        if let Ok(sock) = sockets.create(SocketFamily::Ipv4, SocketKind::Udp, true) {
+            let bound = sockets.set_reuse_addr(sock).is_ok()
+                && sockets
+                    .bind(sock, SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), mdns_port))
+                    .is_ok()
+                && sockets
+                    .join_multicast_v4(sock, MDNS_GROUP, Ipv4Addr::UNSPECIFIED)
+                    .is_ok();
+            if bound && sockets.send_to(sock, &query, target).is_ok() {
+                return (Some(sock), "multicast".to_owned());
+            }
+            let _ = sockets.close(sock);
         }
-        let _ = sockets.close(sock);
     }
 
     // Path 2: ephemeral UDP port with QU=1 one-shot query (works even when port 5353
@@ -674,15 +698,29 @@ mod tests {
     use std::io;
 
     #[test]
-    fn subnet_candidates_capped_at_254_and_skips_self() {
-        let list = subnet_candidates(Ipv4Addr::new(192, 168, 1, 42), 500);
+    fn subnet_candidates_private_only_and_capped_at_254() {
+        let list = subnet_candidates(Ipv4Addr::new(192, 168, 1, 42), 500, false);
         assert_eq!(list.len(), 253);
         assert!(list.len() <= MAX_SUBNET_HOSTS);
         assert!(!list.contains(&Ipv4Addr::new(192, 168, 1, 42)));
         assert!(list.contains(&Ipv4Addr::new(192, 168, 1, 1)));
         assert!(list.contains(&Ipv4Addr::new(192, 168, 1, 254)));
-        assert!(subnet_candidates(Ipv4Addr::UNSPECIFIED, 254).is_empty());
-        assert!(subnet_candidates(Ipv4Addr::new(224, 0, 0, 1), 254).is_empty());
+
+        // Private 10.x and 172.16.x work.
+        assert_eq!(subnet_candidates(Ipv4Addr::new(10, 0, 0, 5), 10, false).len(), 10);
+        assert_eq!(subnet_candidates(Ipv4Addr::new(172, 20, 1, 5), 10, false).len(), 10);
+
+        // Public routable IPv4, link-local, multicast, unspecified, and default loopback MUST return 0!
+        assert!(subnet_candidates(Ipv4Addr::new(8, 8, 8, 8), 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::new(1, 1, 1, 1), 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::new(203, 0, 113, 10), 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::new(169, 254, 1, 10), 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::UNSPECIFIED, 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::new(224, 0, 0, 1), 254, false).is_empty());
+        assert!(subnet_candidates(Ipv4Addr::new(127, 0, 0, 1), 254, false).is_empty());
+
+        // Loopback is allowed ONLY when explicitly requested by local tests.
+        assert_eq!(subnet_candidates(Ipv4Addr::new(127, 0, 0, 1), 50, true).len(), 50);
     }
 
     #[test]
@@ -892,6 +930,7 @@ mod tests {
                 mdns_enabled: Some(true),
                 mdns_port: Some(5353),
                 max_hosts: Some(300), // verifies hard cap to 254
+                ..DiscoveryConfig::default()
             },
         );
         let mut found = Vec::new();

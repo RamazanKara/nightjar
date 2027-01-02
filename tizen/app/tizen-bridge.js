@@ -1,12 +1,12 @@
 // Samsung Tizen TV runtime bridge for Nightjar.
 // Classic script so it runs cleanly over `file://` inside a `.wgt` widget as well
 // as in Chromium tests without a bundler or CORS module restrictions.
+// Strictly ES2017 / Chromium M69-compatible.
 (function (root) {
   'use strict';
 
   var HOST_STORAGE_KEY = 'nightjar.tizen.host';
-  var DEFAULT_WS_PORT = 8000;
-  var DEFAULT_TLS_PORT = 47991;
+  var DEFAULT_HTTP_PORT = 47989;
   var TIZEN_BACK_KEY_CODE = 10009;
   var WEBOS_BACK_KEY_CODE = 461;
 
@@ -33,6 +33,18 @@
     'MediaFastForward',
   ];
 
+  function getQuirks() {
+    if (root.NightjarTizenQuirks && typeof root.NightjarTizenQuirks.getQuirks === 'function') {
+      return root.NightjarTizenQuirks.getQuirks();
+    }
+    return {
+      minTizenVersion: '6.0',
+      minChromeMajor: 76,
+      localIpSource: 'webapis-then-systeminfo',
+      screenSaverApi: 'appcommon',
+    };
+  }
+
   function isValidIpv4(ip) {
     if (typeof ip !== 'string') return false;
     var parts = ip.trim().split('.');
@@ -45,15 +57,48 @@
     return ip.trim() !== '0.0.0.0' && ip.trim() !== '255.255.255.255';
   }
 
-  /** Read the TV's own IPv4 address from Samsung's Product API (`webapis.network.getIp()`). */
-  function getLocalIp(webapisObj) {
-    var api = webapisObj || root.webapis;
-    try {
-      if (api && api.network && typeof api.network.getIp === 'function') {
-        var ip = api.network.getIp();
-        if (isValidIpv4(ip)) return ip.trim();
-      }
-    } catch (_err) {}
+  var cachedSystemInfoIp = null;
+  function refreshSystemInfoIp(tizenApi) {
+    var api = tizenApi || root.tizen;
+    if (!api || !api.systeminfo || typeof api.systeminfo.getPropertyValue !== 'function') {
+      return;
+    }
+    var props = ['ETHERNET_NETWORK', 'WIFI_NETWORK'];
+    for (var i = 0; i < props.length; i++) {
+      try {
+        api.systeminfo.getPropertyValue(
+          props[i],
+          function (info) {
+            if (info && isValidIpv4(info.ipAddress)) {
+              cachedSystemInfoIp = info.ipAddress.trim();
+            }
+          },
+          function () {},
+        );
+      } catch (_err) {}
+    }
+  }
+
+  /**
+   * Read the TV's own IPv4 address from Samsung's Product API (`webapis.network.getIp()`),
+   * falling back to `tizen.systeminfo` (`ETHERNET_NETWORK` / `WIFI_NETWORK`) per Q9.
+   */
+  function getLocalIp(webapisObj, tizenApi) {
+    var quirks = getQuirks();
+    var source = quirks.localIpSource || 'webapis-then-systeminfo';
+    if (source !== 'systeminfo-only') {
+      var api = webapisObj || root.webapis;
+      try {
+        if (api && api.network && typeof api.network.getIp === 'function') {
+          var ip = api.network.getIp();
+          if (isValidIpv4(ip)) return ip.trim();
+        }
+      } catch (_err) {}
+    }
+    if (source !== 'webapis-only') {
+      refreshSystemInfoIp(tizenApi);
+      if (isValidIpv4(cachedSystemInfoIp)) return cachedSystemInfoIp;
+    }
     return null;
   }
 
@@ -65,8 +110,8 @@
   }
 
   /**
-   * Parse and validate a user-entered host address (`203.0.113.10`, `203.0.113.10:8000`,
-   * `[fd00::10]:8000`, `gaming-pc.local`). Returns `{ host, port }` or null when invalid.
+   * Parse and validate a user-entered host address (`203.0.113.10`, `203.0.113.10:47989`,
+   * `[fd00::10]:47989`, `gaming-pc.local`). Returns `{ host, port }` or null when invalid.
    */
   function parseHostInput(raw, defaultPort) {
     if (typeof raw !== 'string') return null;
@@ -101,7 +146,7 @@
       }
     }
 
-    var port = defaultPort;
+    var port = defaultPort != null ? defaultPort : DEFAULT_HTTP_PORT;
     if (portStr !== '') {
       if (!/^\d{1,5}$/.test(portStr)) return null;
       port = Number(portStr);
@@ -111,35 +156,23 @@
     return { host: host, port: port };
   }
 
-  /**
-   * Build the WebRTC signalling WebSocket URL for a PC on the LAN.
-   * Defaults to plain `ws://<host>:8000/` (matching `rust/host/webrtc/src/server.rs`
-   * which accepts `Origin: file://` as an app and uses sealed ephemeral-key pairing).
-   */
-  function signalUrlForHost(raw, options) {
-    var tls = Boolean(options && options.tls);
-    var fallbackPort = (options && options.port) || (tls ? DEFAULT_TLS_PORT : DEFAULT_WS_PORT);
-    var parsed = parseHostInput(raw, fallbackPort);
-    if (!parsed) return null;
-    return tls
-      ? 'wss://' + parsed.host + ':' + parsed.port + '/play/signal'
-      : 'ws://' + parsed.host + ':' + parsed.port + '/';
-  }
-
   function loadSavedHost(storage) {
     try {
       var store = storage || root.localStorage;
       var value = store.getItem(HOST_STORAGE_KEY);
-      return typeof value === 'string' && parseHostInput(value, DEFAULT_WS_PORT) ? value.trim() : null;
+      return typeof value === 'string' && parseHostInput(value, DEFAULT_HTTP_PORT)
+        ? value.trim()
+        : null;
     } catch (_err) {
       return null;
     }
   }
 
   function saveHost(raw, storage) {
-    var parsed = parseHostInput(raw, DEFAULT_WS_PORT);
+    var parsed = parseHostInput(raw, DEFAULT_HTTP_PORT);
     if (!parsed) return false;
-    var formatted = parsed.port === DEFAULT_WS_PORT ? parsed.host : parsed.host + ':' + parsed.port;
+    var formatted =
+      parsed.port === DEFAULT_HTTP_PORT ? parsed.host : parsed.host + ':' + parsed.port;
     try {
       var store = storage || root.localStorage;
       store.setItem(HOST_STORAGE_KEY, formatted);
@@ -178,6 +211,94 @@
     return { registered: registered, failed: failed, available: true };
   }
 
+  /**
+   * Suppress Samsung TV screensaver / Ambient Mode while streaming (`off = true`),
+   * and restore it on pause, disconnect, or exit (`off = false`). Q11 switchable.
+   */
+  function setScreenSaver(disableScreenSaver, webapisObj) {
+    var quirks = getQuirks();
+    if (quirks.screenSaverApi === 'none') return false;
+    var api = webapisObj || root.webapis;
+    try {
+      if (api && api.appcommon && typeof api.appcommon.setScreenSaver === 'function') {
+        var states = api.appcommon.AppCommonScreenSaverState || {
+          SCREEN_SAVER_OFF: 0,
+          SCREEN_SAVER_ON: 1,
+        };
+        var state = disableScreenSaver ? states.SCREEN_SAVER_OFF : states.SCREEN_SAVER_ON;
+        api.appcommon.setScreenSaver(
+          state,
+          function () {},
+          function () {},
+        );
+        return true;
+      }
+    } catch (_err) {}
+    return false;
+  }
+
+  /**
+   * Checks whether this Samsung TV firmware meets Nightjar's minimum runtime
+   * requirements (Q2: Tizen 6.0 / Chromium M76+ for prebuilt rust-std WASM,
+   * WebAssembly, and cryptographic random numbers).
+   */
+  function checkTvCompatibility(opts) {
+    var quirks = getQuirks();
+    var nav = opts && 'navigator' in opts ? opts.navigator : root.navigator || {};
+    var cryptoObj = opts && 'crypto' in opts ? opts.crypto : root.crypto;
+    var wasmObj = opts && 'WebAssembly' in opts ? opts.WebAssembly : root.WebAssembly;
+    var ua = typeof nav.userAgent === 'string' ? nav.userAgent : '';
+    var minTizen = parseFloat(quirks.minTizenVersion || '6.0');
+    var minChrome = quirks.minChromeMajor || 76;
+
+    var tizenMatch = /Tizen\s+(\d+(?:\.\d+)?)/i.exec(ua);
+    if (tizenMatch && parseFloat(tizenMatch[1]) < minTizen) {
+      return {
+        supported: false,
+        code: 'tizen-too-old',
+        tizenVersion: tizenMatch[1],
+        reason:
+          'This Samsung TV runs Tizen ' +
+          tizenMatch[1] +
+          '. Nightjar requires a 2021 or newer Samsung TV (Tizen ' +
+          quirks.minTizenVersion +
+          ' or later).',
+      };
+    }
+
+    var chromeMatch = /Chrome\/(\d+)/i.exec(ua);
+    if (chromeMatch && Number(chromeMatch[1]) < minChrome) {
+      return {
+        supported: false,
+        code: 'engine-too-old',
+        chromeMajor: Number(chromeMatch[1]),
+        reason:
+          'This Samsung TV web engine is too old for Nightjar. A 2021 or newer Samsung TV (Tizen ' +
+          quirks.minTizenVersion +
+          ' or later) is required.',
+      };
+    }
+
+    if (!wasmObj || typeof wasmObj.instantiate !== 'function') {
+      return {
+        supported: false,
+        code: 'no-wasm',
+        reason: 'This TV does not support WebAssembly, which Nightjar needs to stream.',
+      };
+    }
+
+    if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
+      return {
+        supported: false,
+        code: 'no-csprng',
+        reason:
+          'This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.',
+      };
+    }
+
+    return { supported: true, code: 'ok', reason: '' };
+  }
+
   function exitApp(tizenApi) {
     var api = tizenApi || root.tizen;
     try {
@@ -197,8 +318,9 @@
     return {
       hasWebApis: Boolean(root.webapis),
       hasTizenInput: Boolean(root.tizen && root.tizen.tvinputdevice),
-      hasRtcPeerConnection: typeof root.RTCPeerConnection === 'function',
+      hasScreenSaverApi: Boolean(root.webapis && root.webapis.appcommon),
       hasSubtleCrypto: Boolean(cryptoObj && cryptoObj.subtle),
+      hasSecureRandom: Boolean(cryptoObj && typeof cryptoObj.getRandomValues === 'function'),
       hasGamepadApi: typeof nav.getGamepads === 'function',
       isSecureContext: Boolean(root.isSecureContext),
       origin: root.location ? String(root.location.origin) : '',
@@ -209,19 +331,27 @@
 
   root.NightjarTizen = {
     HOST_STORAGE_KEY: HOST_STORAGE_KEY,
-    DEFAULT_WS_PORT: DEFAULT_WS_PORT,
-    DEFAULT_TLS_PORT: DEFAULT_TLS_PORT,
+    DEFAULT_HTTP_PORT: DEFAULT_HTTP_PORT,
     TIZEN_BACK_KEY_CODE: TIZEN_BACK_KEY_CODE,
     REMOTE_KEYS: REMOTE_KEYS,
     parseHostInput: parseHostInput,
-    signalUrlForHost: signalUrlForHost,
     loadSavedHost: loadSavedHost,
     saveHost: saveHost,
     isBackKeyEvent: isBackKeyEvent,
     registerRemoteKeys: registerRemoteKeys,
+    setScreenSaver: setScreenSaver,
+    checkTvCompatibility: checkTvCompatibility,
     getLocalIp: getLocalIp,
     subnetPrefixFromIp: subnetPrefixFromIp,
     exitApp: exitApp,
     probeCapabilities: probeCapabilities,
   };
-})(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));
+})(
+  typeof self !== 'undefined'
+    ? self
+    : typeof window !== 'undefined'
+      ? window
+      : typeof global !== 'undefined'
+        ? global
+        : this,
+);

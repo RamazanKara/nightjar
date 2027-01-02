@@ -24,6 +24,7 @@ All Rust is one Cargo workspace in `protocol/`.
 | `nightjar-desktop-{config,ui,media,usb}`, `nightjar-desktop` | `protocol/desktop*/` | Settings, texts and plain state types (`-config`); pages in egui that only draw and return commands (`-ui`); SDL3, FFmpeg, decoders, presentation and gamepads (`-media`); USB through libusb (`-usb`); the thin program for Windows, Linux, macOS, iOS and tvOS. macOS's root helper is built from `-usb` alone, so that it loads no SDL or FFmpeg. |
 | `nightjar-android` | `protocol/android/` | `libnightjar_core.so`, the JNI side of the Android app's engine. |
 | `nightjar-webos` | `protocol/webos/` | The LG TV app: the desktop's pages on OpenGL ES, SDL-webOS and the TV's NDL DirectMedia ([Nightjar on LG webOS TVs](webos.md)). |
+| `nightjar-tizen-wasm` | `tizen/` | Standalone Samsung Tizen TV `.wgt` app and `wasm32-wasip1` engine (`tizen/wasm/`, `tizen/app/`, `tizen/probe/`): dedicated Web Worker running `tizentvwasm` EMSS + `SocketsManager`, shared Showcase UI tokens/15 locales, and two-minute TV hardware probe. |
 | `rubylight-protocol-ffi`, `nightjar-cli` | `protocol/ffi/`, `protocol/cli/` | A C interface to `rubylight-protocol`, and a headless client for tests. |
 
 A feature lands in both apps in one change. What they share goes into `nightjar-policy` or `nightjar-engine`; an app only draws it and binds it to its platform.
@@ -217,6 +218,7 @@ Add it to [`Feature`](../protocol/policy/src/http/capabilities.rs) with the evid
 | A policy | Its module tests, and recorded traces under `protocol/policy/tests/traces/` replayed by `protocol/policy/tests/traces.rs` |
 | Desktop UI | `protocol/desktop-ui/src/ui/tests.rs` draws pages and dialogs without a window; `protocol/desktop-ui/src/shot.rs` rasterises them for screenshots. |
 | Android | `gradlew :app:testDebugUnitTest --tests <class>` (JUnit and Robolectric, under `app/src/test/java/`). The unit tests do not compile the JNI code: `gradlew :app:externalNativeBuildDebug` does. `scripts/test-native.sh` runs the native C tests, `scripts/emulator-smoke.py` drives the app on an emulator. |
+| Samsung Tizen TV | `cargo test --manifest-path client/tizen/wasm/Cargo.toml --lib --release` and `node --test client/tizen/tests/*.test.mjs`. Package with `node client/tizen/tools/build-wasm.mjs && node client/tizen/tools/build.mjs && node client/tizen/tools/verify-wgt.mjs`. |
 | Documentation | `node scripts/check-doc-links.mjs`, and `scripts/generate-settings.py` leaving `docs/settings.md` unchanged. `scripts/demo/readme_pictures.py` makes [the README's pictures](demo/README.md#the-readmes-pictures) from the app again. |
 
 [Building](building.md) has the toolchains each of these needs.

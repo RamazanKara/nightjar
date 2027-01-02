@@ -56,6 +56,7 @@ export function buildProbeWgt({
   for (const name of ['index.html', 'probe.js', 'probe-worker.js']) {
     cpSync(join(probeDir, name), join(stageDir, name));
   }
+  cpSync(join(HERE, 'app', 'tizen-tv-quirks.js'), join(stageDir, 'tizen-tv-quirks.js'));
   cpSync(join(HERE, 'app', 'tizen-bridge.js'), join(stageDir, 'tizen-bridge.js'));
   cpSync(join(HERE, 'app', 'tizen-emss-host.js'), join(stageDir, 'tizen-emss-host.js'));
   cpSync(join(HERE, 'app', 'tizen-wasm-runtime.js'), join(stageDir, 'tizen-wasm-runtime.js'));

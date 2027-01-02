@@ -105,12 +105,24 @@ export function verifyWgtBuffer(buffer, options = {}) {
     if (name.endsWith('.map')) {
       errors.push(`source map must not be packaged: ${name}`);
     }
+    if (name === 'shell.js') {
+      errors.push('obsolete shell.js must not be packaged');
+    }
     if (name.endsWith('.wasm')) {
       const latin1 = data.toString('latin1');
       for (const [re, label] of PRIVATE_PATTERNS.slice(0, 3)) {
         if (re.test(latin1)) {
           errors.push(`private path (${label}) embedded in ${name}`);
         }
+      }
+      if (latin1.includes('nightjar-tizen-1')) {
+        errors.push(`hardcoded static rikey found in ${name}`);
+      }
+      if (latin1.includes('__wbindgen_')) {
+        errors.push(`dead wasm-bindgen export found in ${name}`);
+      }
+      if (latin1.includes('nj_bench_make_opus_packet')) {
+        errors.push(`benchmark-only nj_bench_make_opus_packet must not be packaged in ${name}`);
       }
     }
     if (/\.(html|js|mjs|css|xml|json|txt)$/i.test(name)) {
@@ -124,8 +136,17 @@ export function verifyWgtBuffer(buffer, options = {}) {
         errors.push(`forbidden word "experimental" found in ${name}`);
       }
     }
+    if (name.endsWith('.css') || name.endsWith('.html')) {
+      const text = data.toString('utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+      if (/\binset\s*:\s*0\b/.test(text)) {
+        errors.push(`Chromium M69-M86 incompatible CSS (inset: 0) in ${name}`);
+      }
+      if (/\baspect-ratio\s*:/.test(text)) {
+        errors.push(`Chromium M69-M87 incompatible CSS (aspect-ratio) in ${name}`);
+      }
+    }
     if (name.endsWith('.js')) {
-      // Enforce Chromium M69 (Tizen 5.5, 2020) ES2017 syntax safety on packaged JS.
+      // Enforce Chromium M69 (Tizen 5.5/6.0) ES2017 & CSS safety on packaged JS.
       const stripped = data.toString('utf8').replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
       const M69_FORBIDDEN = [
         [/\bglobalThis\b/, 'globalThis (Chrome 71+)'],
@@ -134,10 +155,14 @@ export function verifyWgtBuffer(buffer, options = {}) {
         [/\b\d+n\b/, 'BigInt literal (unsafe on M69 WASM/JS)'],
         [/\.replaceAll\s*\(/, 'String.prototype.replaceAll (Chrome 85+)'],
         [/\bObject\.fromEntries\b/, 'Object.fromEntries (Chrome 73+)'],
+        [/\.style\.zoom\b/, 'non-standard style.zoom (use CSS transform scale)'],
+        [/\binset\s*:\s*0\b/, 'CSS inset:0 (Chrome 87+)'],
+        [/\baspect-ratio\s*:/, 'CSS aspect-ratio (Chrome 88+)'],
+        [/Math\.random\s*\(/, 'Math.random() forbidden in security/TV runtime'],
       ];
       for (const [re, label] of M69_FORBIDDEN) {
         if (re.test(stripped)) {
-          errors.push(`Chromium M69-incompatible JS (${label}) in ${name}`);
+          errors.push(`Chromium M69/security-incompatible JS (${label}) in ${name}`);
         }
       }
     }

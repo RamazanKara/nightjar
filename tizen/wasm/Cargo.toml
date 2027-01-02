@@ -20,6 +20,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = []
+# Enables benchmark-only Opus encoder helpers (`nj_bench_make_opus_packet`); never
+# enabled in packaged TV `.wgt` release builds.
+bench = []
+
 [dependencies]
 nightjar-core = { path = "../../protocol/client" }
 nightjar-engine = { path = "../../protocol/engine" }

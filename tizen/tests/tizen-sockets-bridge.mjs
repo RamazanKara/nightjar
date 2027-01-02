@@ -124,8 +124,13 @@ export async function createLoopbackSocketsManager() {
     },
     connect(fd, netAddr) {
       const hostBytes = new TextEncoder().encode(formatNetAddress(netAddr));
-      rpc(OP_CONNECT, fd, netAddr.port, hostBytes);
-      stats.connected += 1;
+      try {
+        rpc(OP_CONNECT, fd, netAddr.port, hostBytes);
+        stats.connected += 1;
+      } catch (err) {
+        if (lastErrno === 115) stats.connected += 1;
+        throw err;
+      }
     },
     send(fd, data, _flags) {
       const chunk = data.length > dataBuf.byteLength ? data.subarray(0, dataBuf.byteLength) : data;

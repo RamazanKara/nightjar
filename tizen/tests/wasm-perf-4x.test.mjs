@@ -237,6 +237,37 @@ test('4x CPU-throttled Chromium benchmark measures 1080p60 and 4K60 per-frame WA
         };
       }
 
+      // Genuine RFC 6716 5 ms 48 kHz Opus packets (stereo & 5.1 4-stream self-delimited)
+      // so the 4x CPU benchmark runs directly against the release TV WASM binary (which
+      // excludes OpusEncoder / nj_bench_make_opus_packet).
+      const OPUS_STEREO_5MS = new Uint8Array([
+        236, 179, 109, 121, 150, 37, 119, 249, 189, 175, 200, 158, 150, 144, 44, 111, 160, 216, 23,
+        166, 184, 173, 143, 105, 51, 218, 196, 35, 7, 175, 182, 228, 16, 231, 233, 6, 11, 15, 7, 221,
+        33, 113, 35, 130, 115, 116, 64, 149, 19, 250, 215, 99, 127, 217, 65, 128, 121, 158, 11, 65, 44,
+      ]);
+      // 4-stream 5.1 Opus multistream (2 coupled stereo + 2 mono, 5 ms CELT 48 kHz):
+      // streams 0-2 self-delimited (TOC + 1-byte payload len), stream 3 raw TOC+payload.
+      const OPUS_51_5MS = (() => {
+        const s0 = OPUS_STEREO_5MS;
+        const mToc = 0xe8; // CELT FB 5ms mono
+        const mPayload = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
+        const out = new Uint8Array((1 + 1 + s0.length - 1) * 2 + (1 + 1 + mPayload.length) + (1 + mPayload.length));
+        let off = 0;
+        for (let k = 0; k < 2; k++) {
+          out[off++] = s0[0];
+          out[off++] = s0.length - 1;
+          out.set(s0.subarray(1), off);
+          off += s0.length - 1;
+        }
+        out[off++] = mToc;
+        out[off++] = mPayload.length;
+        out.set(mPayload, off);
+        off += mPayload.length;
+        out[off++] = mToc;
+        out.set(mPayload, off);
+        return out;
+      })();
+
       function benchProfile({ label, width, height, fps, dataShards, audioChannels }) {
         videoAppends = 0;
         audioAppends = 0;
@@ -245,7 +276,7 @@ test('4x CPU-throttled Chromium benchmark measures 1080p60 and 4K60 per-frame WA
         const format = width >= 3840 ? 0x0200 : 0x0100;
         mod.openVideo({ videoFormat: format, width, height, fps, packetSize, latencyMode: 2 });
         mod.openAudioBench(audioChannels, 5);
-        const opusPkt = mod.makeBenchOpusPacket(audioChannels, 240);
+        const opusPkt = audioChannels >= 6 ? OPUS_51_5MS : OPUS_STEREO_5MS;
         const expectedPcmBytes = audioChannels * 240 * 2;
 
         const warmup = 10;

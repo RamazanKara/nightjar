@@ -243,6 +243,7 @@ fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     link_and_unlink(from, to)
 }
 
+// OS: non-Windows, non-Unix targets (e.g. wasm32-wasip1): fallback copy+unlink.
 #[cfg(not(any(windows, unix)))]
 fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     copy_new_and_unlink(from, to)

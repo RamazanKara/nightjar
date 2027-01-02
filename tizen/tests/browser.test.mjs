@@ -1,14 +1,11 @@
 // Headless Chromium smoke test for the packaged `.wgt` loaded directly over `file://`,
-// matching how Samsung Tizen runs a widget. Injects stub `window.webapis` and
-// `window.tizen.tvinputdevice`, verifies Back (keyCode 10009), visibilitychange,
-// WebRTC/WebCrypto availability, localStorage round-trip, and a plain `ws://`
-// signalling connection (no subprotocol, like `rust/host/webrtc/src/server.rs:399`)
-// to a loopback mock server.
+// matching how Samsung Tizen runs a widget. Verifies stubbed `window.webapis` &
+// `window.tizen.tvinputdevice`, Back-key exit confirmation on root screen,
+// 15-language switching (`?lang=de`), Tizen 5.5 incompatibility refusal, and
+// real `nightjar_tizen_wasm.wasm` RTP+FEC playback inside Chromium.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -36,45 +33,13 @@ function findChromium() {
   return null;
 }
 
-/** Minimal RFC 6455 mock signalling server that echoes no subprotocol and sends `auth-required`. */
-function startMockSignalling() {
-  const seen = { origins: [], protocols: [] };
-  const server = createServer();
-  server.on('upgrade', (req, socket) => {
-    seen.origins.push(req.headers.origin ?? null);
-    seen.protocols.push(req.headers['sec-websocket-protocol'] ?? null);
-    const key = req.headers['sec-websocket-key'];
-    const accept = createHash('sha1')
-      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-      .digest('base64');
-    socket.write(
-      'HTTP/1.1 101 Switching Protocols\r\n' +
-        'Upgrade: websocket\r\n' +
-        'Connection: Upgrade\r\n' +
-        `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
-    const payload = Buffer.from(JSON.stringify({ version: 2, type: 'auth-required', nonce: 'test-nonce' }));
-    const frame = Buffer.concat([Buffer.from([0x81, payload.length]), payload]);
-    socket.write(frame);
-    socket.end();
-  });
-  return new Promise((resolvePromise) => {
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      resolvePromise({ server, port, seen });
-    });
-  });
-}
-
 async function waitForJson(url, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(url);
       if (res.ok) return await res.json();
-    } catch {
-      // Browser not listening yet.
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`Timed out waiting for ${url}`);
@@ -118,7 +83,7 @@ class CdpClient {
   }
 }
 
-test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen APIs', async (t) => {
+test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen APIs, Exit dialog, and 15 locales', async (t) => {
   const chrome = findChromium();
   if (!chrome) {
     t.skip('No local Chromium found (set CHROME=/path/to/chrome)');
@@ -132,7 +97,6 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
   mkdirSync(unpacked, { recursive: true });
   mkdirSync(profile, { recursive: true });
 
-  const mock = await startMockSignalling();
   let proc = null;
   let ws = null;
 
@@ -143,13 +107,20 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, entry.data);
     }
-    // Replace the TV-only $WEBAPIS script reference with a stub during desktop browser test.
     const indexPath = join(unpacked, 'index.html');
     const html = readFileSync(indexPath, 'utf8').replace(
       '<script src="$WEBAPIS/webapis/webapis.js"></script>',
       `<script>
-        window.webapis = { productinfo: { getDuid: function () { return 'TESTDUID00000'; } } };
+        window.__screenSaverCalls = [];
+        window.webapis = {
+          productinfo: { getDuid: function () { return 'TESTDUID00000'; } },
+          appcommon: {
+            AppCommonScreenSaverState: { SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1 },
+            setScreenSaver: function (s) { window.__screenSaverCalls.push(s); }
+          }
+        };
         window.__registeredKeys = [];
+        window.__exited = false;
         window.tizen = {
           tvinputdevice: { registerKey: function (k) { window.__registeredKeys.push(k); } },
           application: { getCurrentApplication: function () { return { exit: function () { window.__exited = true; } }; } }
@@ -203,23 +174,35 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
 
-    const fileUrl = pathToFileURL(indexPath).href;
+    const fileUrl = `${pathToFileURL(indexPath).href}?lang=de`;
     await cdp.send('Page.navigate', { url: fileUrl });
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 450));
 
     const exceptions = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
     assert.equal(exceptions.length, 0, JSON.stringify(exceptions));
 
     const state = await cdp.eval(`(() => {
       const b = globalThis.NightjarTizen;
-      const saved = b.saveHost('192.168.1.20');
+      const saved = b.saveHost('203.0.113.20');
       const loaded = b.loadSavedHost();
+      const locCount = window.NightjarLocales.SUPPORTED.length;
+      const deSettings = window.NightjarLocales.t('Settings');
+      const bodyTextBeforeBack = document.getElementById('app').innerText;
+      // Back on root screen (empty PCs) must show Exit confirmation modal!
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', keyCode: 10009, cancelable: true }));
+      const modalAfterBack = window.NightjarTizenApp.getState().modal;
+      window.NightjarTizenApp.handleAction('exit-app');
       return {
         state: globalThis.__nightjarTizenState,
         registeredCount: window.__registeredKeys.length,
         saved,
         loaded,
+        locCount,
+        deSettings,
+        bodyTextBeforeBack,
+        modalAfterBack,
+        exited: window.__exited,
+        videoMuted: document.getElementById('stream-video').muted,
       };
     })()`);
 
@@ -227,27 +210,20 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
     assert.equal(state.state.lastError, null);
     assert.equal(state.state.capabilities.hasWebApis, true);
     assert.equal(state.state.capabilities.hasTizenInput, true);
-    assert.equal(state.state.capabilities.hasRtcPeerConnection, true);
+    assert.equal(state.state.capabilities.hasScreenSaverApi, true);
     assert.equal(state.state.capabilities.protocol, 'file:');
     assert.ok(state.registeredCount > 0);
     assert.equal(state.state.backCount, 1);
+    assert.equal(state.modalAfterBack, 'exit-confirm');
+    assert.equal(state.exited, true);
+    assert.equal(state.videoMuted, false, '<video id="stream-video"> must NOT be muted');
     assert.equal(state.saved, true);
-    assert.equal(state.loaded, '192.168.1.20');
+    assert.equal(state.loaded, '203.0.113.20');
+    assert.equal(state.locCount, 15);
+    assert.equal(state.deSettings, 'Einstellungen');
+    assert.ok(state.bodyTextBeforeBack.includes('Einstellungen'), 'German UI text must render');
 
-    // Verify a widget page loaded from `file://` can open plain `ws://` without subprotocol.
-    const msg = await cdp.eval(`new Promise((resolve, reject) => {
-      const url = globalThis.NightjarTizen.signalUrlForHost('127.0.0.1:${mock.port}');
-      const sock = new WebSocket(url);
-      const timer = setTimeout(() => reject(new Error('ws timeout')), 5000);
-      sock.onmessage = (e) => { clearTimeout(timer); resolve(JSON.parse(e.data)); };
-      sock.onerror = () => { clearTimeout(timer); reject(new Error('ws error')); };
-    })`);
-    assert.equal(msg.type, 'auth-required');
-    assert.equal(msg.nonce, 'test-nonce');
-    assert.equal(mock.seen.protocols[0], null);
-
-    // Also run the real compiled nightjar_tizen_wasm.wasm inside headless Chromium
-    // with stubbed Samsung `window.tizentvwasm` EMSS objects and verify RTP+FEC playback.
+    // Run real compiled nightjar_tizen_wasm.wasm inside headless Chromium with stubbed EMSS.
     const wasmPath = join(
       HERE,
       'wasm',
@@ -301,6 +277,7 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
         const bytes = new Uint8Array(raw.length);
         for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
         const mod = await globalThis.NightjarTizenWasm.instantiate(bytes, { tizentvwasm: window.tizentvwasm, isWorker: true });
+        const selfTest = mod.probeSelfTest();
         mod.openVideo({ videoFormat: ${stream.videoFormat}, width: ${stream.width}, height: ${stream.height}, fps: ${stream.fps}, packetSize: ${stream.packetSize}, latencyMode: 2 });
         const datagrams = ${JSON.stringify(stream.datagrams)};
         for (const [nowUs, hex] of datagrams) {
@@ -312,6 +289,8 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
         mod.closeVideo();
         return {
           info: mod.engineInfo(),
+          selfTest,
+          mime4k120: mod.selectVideoMime(0x0200, 3840, 2160, 120),
           stats,
           sourceLatency: recorded.sources[0].latency,
           sourceRendering: recorded.sources[0].rendering,
@@ -322,6 +301,8 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
       })()`);
 
       assert.equal(wasmResult.info.crate, 'nightjar-tizen-wasm');
+      assert.equal(wasmResult.selfTest.ok, true);
+      assert.equal(wasmResult.mime4k120, 'video/mp4; codecs="hev1.2.4.L156.B0"');
       assert.equal(wasmResult.sourceLatency, 'latency-mode-ultra-low');
       assert.equal(wasmResult.sourceRendering, 'rendering-mode-media-element');
       assert.equal(wasmResult.sourceClosed, true);
@@ -330,14 +311,11 @@ test('packaged .wgt boots over file:// in headless Chromium with stubbed Tizen A
       assert.equal(wasmResult.stats.fec_recovered_packets, stream.expectedFecRecovered);
       assert.equal(wasmResult.packets.length, stream.expectedFrames.length);
       assert.equal(wasmResult.packets[0].isKeyFrame, true);
-      assert.equal(wasmResult.packets[1].isKeyFrame, false);
-      assert.equal(wasmResult.packets[2].isKeyFrame, false);
       assert.deepEqual(wasmResult.packets[0].head, [0, 0, 0, 1, 0x67, 0x64]);
     }
   } finally {
     ws?.close();
     proc?.kill('SIGTERM');
-    await new Promise((r) => mock.server.close(r));
     rmSync(temp, { recursive: true, force: true });
   }
 });

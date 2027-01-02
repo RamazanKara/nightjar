@@ -277,7 +277,7 @@ class CdpClient {
  * Builds the strict Worker-side `self.tizentvwasm` stub + `tizen-wasm-runtime.js` + `tizen-wasm-worker.js`
  * source for a genuine Chromium Web Worker (`webapis === undefined`, `tizen === undefined`).
  */
-function buildWorkerBlobSource({ proxyPort, runtimeSrc, workerSrc }) {
+function buildWorkerBlobSource({ proxyPort, quirksSrc, runtimeSrc, workerSrc }) {
   const workerStub = `
     (function () {
       'use strict';
@@ -364,15 +364,22 @@ function buildWorkerBlobSource({ proxyPort, runtimeSrc, workerSrc }) {
       };
     })();
   `;
-  return workerStub + '\n' + runtimeSrc + '\n' + workerSrc;
+  return quirksSrc + '\n' + workerStub + '\n' + runtimeSrc + '\n' + workerSrc;
 }
 
-function buildStubbedIndexHtml(origHtml, { wasmBase64, workerBlobSrc, proxyPort, tvIp, pin, discoveryOptions, configXml }) {
+function buildStubbedIndexHtml(
+  origHtml,
+  { wasmBase64, workerBlobSrc, proxyPort, tvIp, pin, discoveryOptions, configXml, disableAv1 = false },
+) {
   const hasNetworkPublic = configXml.includes('http://developer.samsung.com/privilege/network.public');
   const stubScript = `<script>
     window.__nightjarTestPin = ${JSON.stringify(pin)};
     window.__nightjarDiscoveryOptions = ${JSON.stringify(discoveryOptions || {})};
     window.__nightjarWorkerBlobSource = ${JSON.stringify(workerBlobSrc)};
+    window.__screenSaverCalls = [];
+    window.__exitCalled = false;
+    window.__emssTransitions = [];
+    window.__emssErrors = [];
     // Use real Blob Worker so file:// headless Chromium runs an authentic OS-thread Web Worker.
     window.__nightjarCreateWorker = function () {
       var blob = new Blob([window.__nightjarWorkerBlobSource], { type: 'application/javascript' });
@@ -380,6 +387,10 @@ function buildStubbedIndexHtml(origHtml, { wasmBase64, workerBlobSrc, proxyPort,
     };
     window.webapis = {
       productinfo: { getDuid: function () { return 'STUB'; } },
+      appcommon: {
+        AppCommonScreenSaverState: { SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1 },
+        setScreenSaver: function (state) { window.__screenSaverCalls.push(state); },
+      },
       network: {
         getIp: function () {
           if (!${JSON.stringify(hasNetworkPublic)}) {
@@ -391,7 +402,11 @@ function buildStubbedIndexHtml(origHtml, { wasmBase64, workerBlobSrc, proxyPort,
     };
     window.tizen = {
       tvinputdevice: { registerKey: function () {} },
-      application: { getCurrentApplication: function () { return { exit: function () {} }; } },
+      application: {
+        getCurrentApplication: function () {
+          return { exit: function () { window.__exitCalled = true; } };
+        },
+      },
     };
     (function () {
       var raw = atob(${JSON.stringify(wasmBase64)});
@@ -399,73 +414,216 @@ function buildStubbedIndexHtml(origHtml, { wasmBase64, workerBlobSrc, proxyPort,
       for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
       window.__nightjarWasmBytes = b;
     })();
-    // STRICT main-thread stub: ElementaryMediaStreamSource lives on page thread (with async
-    // open -> open-pending -> sourceopen -> open), while SocketsManager and
-    // SideThreadElementaryMediaTrack THROW on the page thread!
+    // STRICT main-thread Samsung EMSS stub matching library_tizen_emss.js:1577-1591,1925-1937:
+    //   detached -> video.src = createObjectURL(source) -> sourceclosed ('closed')
+    //   -> addAudioTrackAsync / addVideoTrackAsync (validates real MIME/level!)
+    //   -> source.open() -> 'open-pending' + sourceopenpending
+    //   -> video.play() -> 'open' + sourceopen + trackopen
+    //   -> async close() -> destroy() (throws CloseInProgressError if premature!)
+    // Main-thread SocketsManager and SideThreadElementaryMediaTrack THROW immediately!
     (function () {
+      var disableAv1Flag = ${JSON.stringify(Boolean(disableAv1))};
       function mainRpc(payload) {
         var xhr = new XMLHttpRequest();
         xhr.open('POST', 'http://127.0.0.1:${proxyPort}/sock', false);
         xhr.send(JSON.stringify(payload));
         return JSON.parse(xhr.responseText);
       }
+      var urlToSrc = new Map();
       var origCreateUrl = URL.createObjectURL.bind(URL);
+      var urlSeq = 1;
       URL.createObjectURL = function (obj) {
-        if (obj && obj.__isStubEmss) return 'blob:tizen-emss-stub';
+        if (obj && obj.__isStubEmss) {
+          var u = 'blob:tizen-emss-stub-' + (urlSeq++);
+          urlToSrc.set(u, obj);
+          return u;
+        }
         return origCreateUrl(obj);
       };
+      // Hook HTMLMediaElement.prototype.src and .play so strict EMSS transitions require real <video> attach & play().
+      var srcDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+      var origPlay = HTMLMediaElement.prototype.play;
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+        configurable: true,
+        get: function () { return this.__stubEmssUrl || srcDesc.get.call(this); },
+        set: function (val) {
+          var s = urlToSrc.get(val);
+          if (s) {
+            this.__stubEmssUrl = val;
+            this.__stubEmssSource = s;
+            s._attachToVideo();
+          } else {
+            this.__stubEmssUrl = '';
+            this.__stubEmssSource = null;
+            srcDesc.set.call(this, val);
+          }
+        },
+      });
+      HTMLMediaElement.prototype.play = function () {
+        if (this.__stubEmssSource) {
+          this.__stubEmssSource._onVideoPlay();
+          return Promise.resolve();
+        }
+        return origPlay.apply(this, arguments);
+      };
+
+      function validateVideoConfig(cfg) {
+        if (!cfg || !cfg.mimeType || !cfg.width || !cfg.height || !cfg.framerateNum) return 'ConfigInvalidConfigError';
+        var m = String(cfg.mimeType);
+        if (m === 'video/av1' || /codecs="hvc1\\./i.test(m)) return 'ConfigInvalidCodecError';
+        if (disableAv1Flag && /av01\\./i.test(m)) return 'ConfigInvalidCodecError';
+        if (/avc1\\.640028/i.test(m) && (cfg.width > 1920 || cfg.framerateNum > 30)) return 'ConfigInvalidCodecError';
+        if (/hev1\\..*L153/i.test(m) && cfg.width >= 3840 && cfg.framerateNum > 60) return 'ConfigInvalidCodecError';
+        if (!/codecs="(avc1\\.|hev1\\.|av01\\.)/.test(m)) return 'ConfigInvalidCodecError';
+        return 'ConfigSupported';
+      }
+
       var nextTid = 1;
       function refuseMainThread(name) {
         return function () {
           throw new Error('Tizen TV error: ' + name + ' cannot be called on the main thread; run in a Web Worker');
         };
       }
+      function StubTrack(kind, cfg) {
+        this.trackId = nextTid++;
+        this.kind = kind;
+        this.sessionId = 1;
+        this.cfg = cfg;
+        this.isOpen = false;
+        this._listeners = {};
+      }
+      StubTrack.prototype.addEventListener = function (name, fn) {
+        if (!this._listeners[name]) this._listeners[name] = [];
+        this._listeners[name].push(fn);
+      };
+      StubTrack.prototype._emit = function (name, ev) {
+        var fns = this._listeners[name] || [];
+        for (var i = 0; i < fns.length; i++) fns[i](ev || {});
+      };
+      StubTrack.ValidateVideoConfig = validateVideoConfig;
+      StubTrack.ValidateAudioConfig = function () { return 'ConfigSupported'; };
+
       window.tizentvwasm = {
         availableApis: [
           { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
           { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
         ],
+        ElementaryMediaTrack: StubTrack,
         ElementaryMediaStreamSource: class {
           constructor() {
             this.__isStubEmss = true;
-            this.readyState = 'closed';
+            this.readyState = 'detached';
             this.tracks = [];
             this._listeners = {};
+            this._closing = false;
+            this._playReceived = false;
+            this._openResolve = null;
           }
-          addEventListener(name, fn) { this._listeners[name] = fn; }
-          addVideoTrack(cfg) {
-            if (this.readyState !== 'closed') throw new Error('Adding tracks allowed only in closed state');
-            var t = { trackId: nextTid++, kind: 'video', sessionId: 1, cfg: cfg, addEventListener: function () {} };
+          addEventListener(name, fn) {
+            if (!this._listeners[name]) this._listeners[name] = [];
+            this._listeners[name].push(fn);
+          }
+          _emit(name, ev) {
+            window.__emssTransitions.push(name);
+            var fns = this._listeners[name] || [];
+            for (var i = 0; i < fns.length; i++) fns[i](ev || {});
+          }
+          _attachToVideo() {
+            var selfSrc = this;
+            if (selfSrc.readyState === 'detached') {
+              setTimeout(function () {
+                if (selfSrc.readyState === 'detached') {
+                  selfSrc.readyState = 'closed';
+                  selfSrc._emit('sourceclosed');
+                }
+              }, 3);
+            }
+          }
+          _onVideoPlay() {
+            this._playReceived = true;
+            if (this.readyState === 'open-pending' && this._openResolve) {
+              var done = this._openResolve;
+              this._openResolve = null;
+              var selfSrc = this;
+              setTimeout(function () {
+                selfSrc.readyState = 'open';
+                mainRpc({ op: 'emss_set_open', open: true });
+                for (var i = 0; i < selfSrc.tracks.length; i++) selfSrc.tracks[i].isOpen = true;
+                selfSrc._emit('sourceopen');
+                for (var j = 0; j < selfSrc.tracks.length; j++) selfSrc.tracks[j]._emit('trackopen');
+                done();
+              }, 4);
+            }
+          }
+          _addTrack(kind, cfg) {
+            if (this.readyState !== 'closed') {
+              var err = new Error("Adding new tracks is allowed only in 'closed' state (currently " + this.readyState + ")");
+              window.__emssErrors.push(err.message);
+              throw err;
+            }
+            if (kind === 'video') {
+              var v = validateVideoConfig(cfg);
+              if (v !== 'ConfigSupported') {
+                var ce = new Error('EMSS rejected video config: ' + v + ' (' + cfg.mimeType + ')');
+                ce.name = v;
+                window.__emssErrors.push(ce.message);
+                throw ce;
+              }
+            }
+            var t = new StubTrack(kind, cfg);
             this.tracks.push(t);
-            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: 'video', sessionId: 1 });
+            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: kind, sessionId: 1 });
             return t;
           }
-          addAudioTrack(cfg) {
-            if (this.readyState !== 'closed') throw new Error('Adding tracks allowed only in closed state');
-            var t = { trackId: nextTid++, kind: 'audio', sessionId: 1, cfg: cfg, addEventListener: function () {} };
-            this.tracks.push(t);
-            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: 'audio', sessionId: 1 });
-            return t;
+          addVideoTrackAsync(cfg) {
+            var selfSrc = this;
+            return new Promise(function (resolve, reject) {
+              setTimeout(function () {
+                try { resolve(selfSrc._addTrack('video', cfg)); } catch (e) { reject(e); }
+              }, 2);
+            });
+          }
+          addAudioTrackAsync(cfg) {
+            var selfSrc = this;
+            return new Promise(function (resolve, reject) {
+              setTimeout(function () {
+                try { resolve(selfSrc._addTrack('audio', cfg)); } catch (e) { reject(e); }
+              }, 2);
+            });
           }
           open() {
             if (this.tracks.length === 0) throw new Error('Cannot open with no tracks attached');
             var selfSrc = this;
             selfSrc.readyState = 'open-pending';
+            selfSrc._emit('sourceopenpending');
             return new Promise(function (resolve) {
-              setTimeout(function () {
-                selfSrc.readyState = 'open';
-                mainRpc({ op: 'emss_set_open', open: true });
-                if (typeof selfSrc._listeners.sourceopen === 'function') selfSrc._listeners.sourceopen();
-                resolve();
-              }, 8);
+              selfSrc._openResolve = resolve;
+              if (selfSrc._playReceived) selfSrc._onVideoPlay();
             });
           }
           flush() { mainRpc({ op: 'emss_flush' }); }
           close() {
-            this.readyState = 'closed';
+            var selfSrc = this;
+            for (var i = 0; i < selfSrc.tracks.length; i++) selfSrc.tracks[i].isOpen = false;
             mainRpc({ op: 'emss_set_open', open: false });
+            selfSrc._closing = true;
+            return new Promise(function (resolve) {
+              setTimeout(function () {
+                selfSrc._closing = false;
+                selfSrc.readyState = 'closed';
+                selfSrc._emit('sourceclosed');
+                resolve();
+              }, 4);
+            });
           }
-          destroy() {}
+          destroy() {
+            if (this._closing) {
+              var err = new Error('CloseInProgressError');
+              err.name = 'CloseInProgressError';
+              window.__emssErrors.push('CloseInProgressError');
+              throw err;
+            }
+          }
         },
         SideThreadElementaryMediaTrack: {
           appendPacketSync: refuseMainThread('SideThreadElementaryMediaTrack.appendPacketSync'),
@@ -587,6 +745,7 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
     buildWgt({ version: '0.1.0', stageDir: join(temp, 'stage'), outPath: wgtPath });
     mkdirSync(unpacked, { recursive: true });
     let wasmBase64 = '';
+    let quirksSrc = '';
     let runtimeSrc = '';
     let workerSrc = '';
     let configXml = '';
@@ -595,17 +754,19 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, entry.data);
       if (entry.name === 'nightjar_tizen_wasm.wasm') wasmBase64 = entry.data.toString('base64');
+      if (entry.name === 'tizen-tv-quirks.js') quirksSrc = entry.data.toString('utf8');
       if (entry.name === 'tizen-wasm-runtime.js') runtimeSrc = entry.data.toString('utf8');
       if (entry.name === 'tizen-wasm-worker.js') workerSrc = entry.data.toString('utf8');
       if (entry.name === 'config.xml') configXml = entry.data.toString('utf8');
     }
     assert.ok(wasmBase64.length > 0, 'nightjar_tizen_wasm.wasm must be bundled inside .wgt');
-    assert.ok(runtimeSrc.length > 0 && workerSrc.length > 0);
+    assert.ok(quirksSrc.length > 0 && runtimeSrc.length > 0 && workerSrc.length > 0);
     const origIndexHtml = readFileSync(join(unpacked, 'index.html'), 'utf8');
-    const workerBlobSrc = buildWorkerBlobSource({ proxyPort: proxy.port, runtimeSrc, workerSrc });
+    const workerBlobSrc = buildWorkerBlobSource({ proxyPort: proxy.port, quirksSrc, runtimeSrc, workerSrc });
 
     // =========================================================================
     // SCENARIO 1: Auto-discovery in dedicated Worker -> first picture in <= 8 presses
+    //             + Video Visibility Screenshot Pixel Proof + Pause/Resume + 10x Stop/Start
     // =========================================================================
     proxy.resetEmss();
     const autoIndex = join(unpacked, 'index-auto.html');
@@ -618,14 +779,14 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
         tvIp: '127.0.0.1',
         pin: info.pin,
         configXml,
-        discoveryOptions: { http_port: HOST_HTTP_PORT, connect_timeout_ms: 150, batch_size: 16 },
+        discoveryOptions: { http_port: HOST_HTTP_PORT, connect_timeout_ms: 150, batch_size: 16, allow_loopback: true },
       }),
     );
 
     const browser1 = await launchChromiumPage(chrome, join(temp, 'profile-auto'));
     try {
       const { cdp } = browser1;
-      await cdp.send('Page.navigate', { url: pathToFileURL(autoIndex).href });
+      await cdp.send('Page.navigate', { url: `${pathToFileURL(autoIndex).href}?lang=en` });
 
       // Confirm strict stubs actively refuse SocketsManager & SideThreadElementaryMediaTrack on main thread.
       const mainThreadGuard = await waitUntil(async () => {
@@ -700,14 +861,217 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
       assert.ok(firstPic1, 'did not reach first picture in Worker auto-discovery flow');
       assert.equal(firstPic1.page, 'stream');
 
+      // --- VIDEO VISIBILITY & UNMUTED SCREENSHOT PROOF (REVIEW-TIZEN.md Critical #1) ---
+      // Paint a bright green surface on #stream-video (simulating decoded TV hardware video
+      // plane), verify #stream-video is unmuted, visible, unoccluded by #app, and that a
+      // real Chromium PNG screenshot actually shows the green video pixels at viewport center!
+      const visCheck = await cdp.eval(`(() => {
+        const vid = document.getElementById('stream-video');
+        const app = document.getElementById('app');
+        const streamRoot = document.querySelector('.stream-root');
+        vid.style.background = '#00e640';
+        const appBg = getComputedStyle(app).backgroundColor;
+        const rootBg = streamRoot ? getComputedStyle(streamRoot).backgroundColor : '';
+        const stack = document.elementsFromPoint(960, 540).map(e => e.id || e.className || e.tagName);
+        return {
+          muted: vid.muted,
+          display: getComputedStyle(vid).display,
+          appBg,
+          rootBg,
+          stack,
+          screenSaverCalls: window.__screenSaverCalls.slice(),
+          emssErrors: window.__emssErrors.slice(),
+          transitions: window.__emssTransitions.slice(),
+          codecNotice: window.NightjarTizenApp.getState().codecNotice,
+        };
+      })()`);
+      assert.equal(visCheck.muted, false, '<video> must be unmuted during live stream');
+      assert.equal(visCheck.display, 'block', '<video> must be display:block');
+      assert.ok(visCheck.appBg === 'rgba(0, 0, 0, 0)' || visCheck.appBg === 'transparent', `#app must be transparent during stream, got ${visCheck.appBg}`);
+      assert.ok(visCheck.rootBg === 'rgba(0, 0, 0, 0)' || visCheck.rootBg === 'transparent', `.stream-root must be transparent, got ${visCheck.rootBg}`);
+      assert.ok(visCheck.stack.includes('stream-video'), `stream-video missing from hit stack: ${visCheck.stack}`);
+      assert.equal(visCheck.emssErrors.length, 0, `unexpected EMSS errors: ${visCheck.emssErrors}`);
+      assert.ok(visCheck.transitions.includes('sourceclosed') && visCheck.transitions.includes('sourceopenpending') && visCheck.transitions.includes('sourceopen'));
+      assert.equal(visCheck.screenSaverCalls[visCheck.screenSaverCalls.length - 1], 0, 'screensaver must be OFF during stream');
+      assert.ok(visCheck.codecNotice && visCheck.codecNotice.includes('Using '), `expected plain-words codec notice, got ${visCheck.codecNotice}`);
+
+      // Capture real PNG from Chromium and decode center pixel (960, 540) to prove video isn't occluded!
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      const pngBuf = Buffer.from(shot.data, 'base64');
+      // Verify the rendered center pixel via an in-page 2D canvas draw of the captured PNG!
+      const centerRgb = await cdp.eval(`new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = img.width; c.height = img.height;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const px = ctx.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data;
+          resolve([px[0], px[1], px[2], px[3]]);
+        };
+        img.onerror = reject;
+        img.src = 'data:image/png;base64,' + ${JSON.stringify(shot.data)};
+      })`);
+      assert.ok(
+        centerRgb[1] > 180 && centerRgb[0] < 40,
+        `Captured screenshot center pixel MUST show green video plane (not opaque purple overlay!), got RGBA=${JSON.stringify(centerRgb)}`,
+      );
+
+      // --- REAL WORKER PAUSE / RESUME (visibilitychange hidden -> visible) ---
+      const vBeforePause = proxy.emssState.videoPackets;
+      await cdp.eval(`(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      })()`);
+      await waitUntil(async () => proxy.emssState.closed >= 1, 5_000);
+      assert.equal(
+        await cdp.eval('window.__screenSaverCalls[window.__screenSaverCalls.length - 1]'),
+        1,
+        'screensaver must be restored ON when app is hidden',
+      );
+      await cdp.eval(`(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      })()`);
+      const resumedOk = await waitUntil(async () => proxy.emssState.videoPackets > vBeforePause + 1, 8_000);
+      assert.ok(resumedOk, 'Worker + EMSS must resume video packets cleanly after visibilitychange hidden->visible');
+      assert.equal(
+        await cdp.eval('window.__emssErrors.length'),
+        0,
+        'zero EMSS/CloseInProgress errors after pause/resume',
+      );
+      assert.equal(
+        await cdp.eval('window.__screenSaverCalls[window.__screenSaverCalls.length - 1]'),
+        0,
+        'screensaver must be OFF again after visibility resume',
+      );
+
+      // --- 10x STOP / START CYCLES THROUGH REAL WORKER + STRICT ASYNC EMSS ---
+      for (let cycle = 1; cycle <= 10; cycle++) {
+        await cdp.eval(`window.NightjarTizenApp.handleAction('disconnect')`);
+        await waitUntil(async () => !(await cdp.eval('window.NightjarTizenApp.getState().streamActive')), 5_000);
+        const beforeCycle = proxy.emssState.videoPackets;
+        await cdp.eval(`window.NightjarTizenApp.handleAction('launch-selected')`);
+        const cycleOk = await waitUntil(async () => {
+          const st = await cdp.eval(`({ active: window.NightjarTizenApp.getState().streamActive, err: window.NightjarTizenApp.getState().error })`);
+          if (st.err) throw new Error(`cycle ${cycle} error: ${st.err}`);
+          return st.active && proxy.emssState.videoPackets > beforeCycle ? st : null;
+        }, 10_000);
+        assert.ok(cycleOk, `stop/start cycle ${cycle}/10 failed to deliver video packets`);
+      }
+      assert.equal(await cdp.eval('window.__emssErrors.length'), 0, 'zero EMSS errors across 10x stop/start cycles');
+
+      // --- >14 GAMES PAGINATION + REMOVE PC + BACK EXIT CONFIRM ---
       await cdp.eval(`window.NightjarTizenApp.handleAction('quit-game')`);
       await waitUntil(async () => !(await cdp.eval('window.NightjarTizenApp.getState().streamActive')), 5_000);
+      const uxChecks = await cdp.eval(`(() => {
+        const app = window.NightjarTizenApp;
+        const st = app.getState();
+        // Inject 20 games and verify pagination past 14 works cleanly.
+        const twenty = [];
+        for (let i = 1; i <= 20; i++) twenty.push({ id: i, title: 'Game ' + i });
+        st.apps = twenty;
+        app.navigate('apps');
+        const page0Text = document.getElementById('app').innerText;
+        app.handleAction('apps-next');
+        const page1Text = document.getElementById('app').innerText;
+        // Test Remove PC on PCs page.
+        app.navigate('pcs');
+        const hostsBefore = st.hosts.length;
+        app.handleAction('ask-remove-pc');
+        const removeModal = st.modal;
+        app.handleAction('remove-confirm');
+        const hostsAfter = st.hosts.length;
+        // Test Back on root screen shows exit confirmation and Quit triggers tizen.application.exit().
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, cancelable: true }));
+        const exitModal = st.modal;
+        app.handleAction('exit-app');
+        return {
+          page0Has14: page0Text.includes('Game 14'),
+          page1Has20: page1Text.includes('Game 20'),
+          hostsBefore,
+          removeModal,
+          hostsAfter,
+          exitModal,
+          exitCalled: window.__exitCalled,
+        };
+      })()`);
+      assert.equal(uxChecks.page0Has14, true);
+      assert.equal(uxChecks.page1Has20, true, 'Library must paginate beyond 14 games');
+      assert.equal(uxChecks.hostsBefore, 1);
+      assert.equal(uxChecks.removeModal, 'remove-pc');
+      assert.equal(uxChecks.hostsAfter, 0, 'Remove PC must remove saved PC');
+      assert.equal(uxChecks.exitModal, 'exit-confirm');
+      assert.equal(uxChecks.exitCalled, true);
 
       console.log(
-        `[SLICE 8 WORKER AUTO-DISCOVERY E2E] Empty app -> auto-found ${HOST_IP} -> pair -> first picture in ${autoKeys} presses (<=8), Worker EMSS video=${proxy.emssState.videoPackets}, audio=${proxy.emssState.audioPackets}`,
+        `[STEP B WORKER E2E] Auto-discovery (${autoKeys} presses <=8), video-visible PNG RGB=${JSON.stringify(centerRgb)}, pause/resume, 10x stop/start, screensaver, >14 games, Remove PC, Back exit all PASSED (video=${proxy.emssState.videoPackets}, audio=${proxy.emssState.audioPackets})`,
       );
     } finally {
       await browser1.close();
+    }
+
+    // =========================================================================
+    // SCENARIO 1B: 2021 TV WITHOUT AV1 (ValidateVideoConfig rejects AV1)
+    //              - Pinned AV1 MUST fail with clear message (NO silent H.264 fallback!)
+    //              - Automatic MUST drop AV1 cleanly and show plain-words codec notice!
+    // =========================================================================
+    proxy.resetEmss();
+    const noAv1Index = join(unpacked, 'index-no-av1.html');
+    writeFileSync(
+      noAv1Index,
+      buildStubbedIndexHtml(origIndexHtml, {
+        wasmBase64,
+        workerBlobSrc,
+        proxyPort: proxy.port,
+        tvIp: '127.0.0.1',
+        pin: info.pin,
+        configXml,
+        disableAv1: true,
+        discoveryOptions: { http_port: HOST_HTTP_PORT, connect_timeout_ms: 150, batch_size: 16, allow_loopback: true },
+      }),
+    );
+    const browserNoAv1 = await launchChromiumPage(chrome, join(temp, 'profile-no-av1'));
+    try {
+      const { cdp } = browserNoAv1;
+      await cdp.send('Page.navigate', { url: `${pathToFileURL(noAv1Index).href}?lang=en` });
+      await waitUntil(async () => (await cdp.eval('window.NightjarTizenApp && window.NightjarTizenApp.getState().discoveredHosts.length >= 1')), 8_000);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter' });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter' });
+      await waitUntil(async () => (await cdp.eval('window.NightjarTizenApp.getState().page === "home" && window.NightjarTizenApp.getState().apps.length > 0')), 10_000);
+
+      // Pin AV1 on a TV without AV1 hardware -> MUST refuse immediately, zero silent H.264 fallback!
+      await cdp.eval(`(() => {
+        const st = window.NightjarTizenApp.getState();
+        st.settings.codec = 'AV1';
+        window.NightjarTizenApp.handleAction('launch-selected');
+      })()`);
+      const av1Refused = await waitUntil(async () => {
+        const s = await cdp.eval('({ starting: window.NightjarTizenApp.getState().streamStarting, active: window.NightjarTizenApp.getState().streamActive, err: window.NightjarTizenApp.getState().error })');
+        return !s.starting && s.err ? s : null;
+      }, 6_000);
+      assert.ok(av1Refused, 'Pinned AV1 on non-AV1 TV must refuse with clear error');
+      assert.equal(av1Refused.active, false);
+      assert.match(av1Refused.err, /does not support AV1/i);
+
+      // Switch to Automatic -> probes ValidateVideoConfig, drops AV1, streams cleanly with notice!
+      await cdp.eval(`(() => {
+        const st = window.NightjarTizenApp.getState();
+        st.settings.codec = 'Automatic';
+        window.NightjarTizenApp.handleAction('launch-selected');
+      })()`);
+      const autoOk = await waitUntil(async () => {
+        const s = await cdp.eval('({ active: window.NightjarTizenApp.getState().streamActive, codecNotice: window.NightjarTizenApp.getState().codecNotice, err: window.NightjarTizenApp.getState().error })');
+        if (s.err) throw new Error(`unexpected Auto error on no-AV1 TV: ${s.err}`);
+        return s.active && proxy.emssState.videoPackets >= 1 ? s : null;
+      }, 10_000);
+      assert.ok(autoOk);
+      assert.match(autoOk.codecNotice, /AV1 not supported/i);
+      await cdp.eval(`window.NightjarTizenApp.handleAction('quit-game')`);
+      await waitUntil(async () => !(await cdp.eval('window.NightjarTizenApp.getState().streamActive')), 5_000);
+      console.log(`[STEP B NO-AV1 TV E2E] Pinned AV1 refused cleanly; Automatic streamed with notice: "${autoOk.codecNotice}"`);
+    } finally {
+      await browserNoAv1.close();
     }
 
     // =========================================================================
@@ -731,7 +1095,7 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
     const browser2 = await launchChromiumPage(chrome, join(temp, 'profile-manual'));
     try {
       const { cdp } = browser2;
-      await cdp.send('Page.navigate', { url: pathToFileURL(manualIndex).href });
+      await cdp.send('Page.navigate', { url: `${pathToFileURL(manualIndex).href}?lang=en` });
 
       const nothingFound = await waitUntil(async () => {
         const s = await cdp.eval(`(() => {
@@ -842,7 +1206,7 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
     const browser3 = await launchChromiumPage(chrome, join(temp, 'profile-cancel'));
     try {
       const { cdp } = browser3;
-      await cdp.send('Page.navigate', { url: pathToFileURL(cancelIndex).href });
+      await cdp.send('Page.navigate', { url: `${pathToFileURL(cancelIndex).href}?lang=en` });
 
       // (a) Cancel in the middle of the scan (Back key while searching).
       await waitUntil(async () => {
