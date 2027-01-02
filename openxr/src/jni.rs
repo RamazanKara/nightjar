@@ -2,9 +2,9 @@
 //! `com.limelight.xr.OpenXrScreenBridge` to [`OpenXrScreenSession`] and
 //! [`crate::probe::run_probe_with_wait`].
 //!
-//! Uses raw JNI C ABI pointers so this crate keeps zero external crate dependencies, and promotes
-//! every `Context`, `Activity`, and OpenXR `Surface` object to JNI global references so ART
-//! CheckJNI never sees a deleted local reference across calls (C1).
+//! Promotes `Context`, `Activity`, and OpenXR `Surface` objects to JNI global references (C1),
+//! and checks `GetObjectRefType` before calling `DeleteLocalRef` so runtimes returning a global
+//! `Surface` reference (such as Google's Android XR emulator) never trigger an ART CheckJNI abort.
 
 use crate::abi::{
     XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR, XrGraphicsBindingOpenGLESAndroidKHR,
@@ -36,6 +36,7 @@ pub type JBoolean = u8;
 const JNI_OK: c_int = 0;
 const JNI_EDETACHED: c_int = -2;
 const JNI_VERSION_1_6: c_int = 0x0001_0006;
+const JNI_LOCAL_REF_TYPE: c_int = 1;
 
 /// Prefix of the JNI `JNINativeInterface_` function table verified against NDK 29 `jni.h`.
 #[repr(C)]
@@ -58,6 +59,8 @@ pub struct JniNativeInterface {
     ),
     _reserved_4: [*const c_void; 7],
     pub get_java_vm: unsafe extern "C" fn(env: JniEnvPtr, vm: *mut JavaVmPtr) -> c_int,
+    _reserved_5: [*const c_void; 12],
+    pub get_object_ref_type: unsafe extern "C" fn(env: JniEnvPtr, obj: JObject) -> c_int,
 }
 
 /// JNI `JNIInvokeInterface_` function table verified against NDK 29 `jni.h`.
@@ -72,85 +75,62 @@ pub struct JniInvokeInterface {
 }
 
 type LiveSession = OpenXrScreenSession<DynamicOpenXrRuntime>;
-
-/// Process-global JNI reference to `ApplicationContext` for `xrInitializeLoaderKHR`.
 static LOADER_APP_CONTEXT: OnceLock<usize> = OnceLock::new();
 
-/// Owns a live OpenXR session alongside the Activity global ref it depends on.
-/// `session` is dropped FIRST (calling `xrDestroyInstance`) before `activity_global_ref` is freed.
 struct JniSessionBox {
     session: Option<LiveSession>,
     vm: JavaVmPtr,
     activity_global_ref: JObject,
 }
 
-impl JniSessionBox {
-    fn session(&self) -> Option<&LiveSession> {
-        self.session.as_ref()
-    }
-
-    fn session_mut(&mut self) -> Option<&mut LiveSession> {
-        self.session.as_mut()
-    }
-}
-
 impl Drop for JniSessionBox {
     fn drop(&mut self) {
-        // Destroy OpenXR swapchains, session, and instance while the Activity global ref is valid.
         drop(self.session.take());
         if !self.activity_global_ref.is_null() {
-            // SAFETY: activity_global_ref was created via NewGlobalRef on `self.vm`.
-            unsafe {
-                delete_global_ref_via_vm(self.vm, self.activity_global_ref);
-            }
+            unsafe { delete_global_ref_via_vm(self.vm, self.activity_global_ref) };
             self.activity_global_ref = std::ptr::null_mut();
         }
     }
 }
 
-unsafe fn extract_java_vm(env: JniEnvPtr) -> Option<JavaVmPtr> {
-    if env.is_null() {
-        return None;
+unsafe fn with_session<R: Default>(handle: JLong, f: impl FnOnce(&LiveSession) -> R) -> R {
+    if handle == 0 {
+        return R::default();
     }
-    // SAFETY: caller provides a valid JNIEnv* from the JVM.
-    let vtable = unsafe { *env };
-    if vtable.is_null() {
-        return None;
-    }
-    let mut vm: JavaVmPtr = std::ptr::null_mut();
-    // SAFETY: vtable points to the JVM's JNINativeInterface_.
-    let rc = unsafe { ((*vtable).get_java_vm)(env, &mut vm) };
-    if rc == JNI_OK && !vm.is_null() {
-        Some(vm)
-    } else {
-        None
-    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
+        holder.session.as_ref().map_or_else(R::default, f)
+    }))
+    .unwrap_or_default()
 }
 
-unsafe fn with_jni_env<R, F: FnOnce(JniEnvPtr) -> R>(vm: JavaVmPtr, f: F) -> Option<R> {
-    if vm.is_null() {
-        return None;
+unsafe fn with_session_mut<R: Default>(handle: JLong, f: impl FnOnce(&mut LiveSession) -> R) -> R {
+    if handle == 0 {
+        return R::default();
     }
-    // SAFETY: vm is a valid JavaVM* stored from the active Android process.
-    let invoke = unsafe { *vm };
-    if invoke.is_null() {
-        return None;
-    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
+        holder.session.as_mut().map_or_else(R::default, f)
+    }))
+    .unwrap_or_default()
+}
+
+unsafe fn with_jni_env<R>(vm: JavaVmPtr, f: impl FnOnce(JniEnvPtr) -> R) -> Option<R> {
+    let invoke = (!vm.is_null())
+        .then(|| unsafe { *vm })
+        .filter(|p| !p.is_null())?;
     let mut raw_env: *mut c_void = std::ptr::null_mut();
-    // SAFETY: JNI GetEnv checks whether the current thread is already attached.
     let rc = unsafe { ((*invoke).get_env)(vm, &mut raw_env, JNI_VERSION_1_6) };
     if rc == JNI_OK && !raw_env.is_null() {
         return Some(f(raw_env.cast()));
     }
     if rc == JNI_EDETACHED {
-        let mut attached_env: JniEnvPtr = std::ptr::null_mut();
-        // SAFETY: AttachCurrentThread attaches this thread temporarily so we can call JNI safely.
-        let attach_rc = unsafe {
-            ((*invoke).attach_current_thread)(vm, &mut attached_env, std::ptr::null_mut())
-        };
-        if attach_rc == JNI_OK && !attached_env.is_null() {
-            let out = f(attached_env);
-            // SAFETY: We attached this thread above, so detach it before returning.
+        let mut env: JniEnvPtr = std::ptr::null_mut();
+        if unsafe { ((*invoke).attach_current_thread)(vm, &mut env, std::ptr::null_mut()) }
+            == JNI_OK
+            && !env.is_null()
+        {
+            let out = f(env);
             unsafe {
                 let _ = ((*invoke).detach_current_thread)(vm);
             }
@@ -160,44 +140,40 @@ unsafe fn with_jni_env<R, F: FnOnce(JniEnvPtr) -> R>(vm: JavaVmPtr, f: F) -> Opt
     None
 }
 
-unsafe fn new_global_ref(env: JniEnvPtr, obj: JObject) -> JObject {
+unsafe fn call_ref_fn(
+    env: JniEnvPtr,
+    obj: JObject,
+    pick: fn(&JniNativeInterface) -> unsafe extern "C" fn(JniEnvPtr, JObject) -> JObject,
+) -> JObject {
     if env.is_null() || obj.is_null() {
         return std::ptr::null_mut();
     }
-    // SAFETY: env is a valid JNIEnv*.
     let vtable = unsafe { *env };
     if vtable.is_null() {
-        return std::ptr::null_mut();
+        std::ptr::null_mut()
+    } else {
+        unsafe { (pick(&*vtable))(env, obj) }
     }
-    // SAFETY: obj is a valid JNI object reference.
-    unsafe { ((*vtable).new_global_ref)(env, obj) }
+}
+
+unsafe fn new_global_ref(env: JniEnvPtr, obj: JObject) -> JObject {
+    unsafe { call_ref_fn(env, obj, |v| v.new_global_ref) }
 }
 
 unsafe fn new_local_ref(env: JniEnvPtr, obj: JObject) -> JObject {
-    if env.is_null() || obj.is_null() {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: env is a valid JNIEnv*.
-    let vtable = unsafe { *env };
-    if vtable.is_null() {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: obj is a live JNI global reference.
-    unsafe { ((*vtable).new_local_ref)(env, obj) }
+    unsafe { call_ref_fn(env, obj, |v| v.new_local_ref) }
 }
 
 unsafe fn delete_global_ref_via_vm(vm: JavaVmPtr, global_ref: JObject) {
-    if vm.is_null() || global_ref.is_null() {
-        return;
-    }
-    // SAFETY: vm is valid; deletes global_ref on the current or temporarily attached thread.
-    unsafe {
-        let _ = with_jni_env(vm, |env| {
-            let vtable = *env;
-            if !vtable.is_null() {
-                ((*vtable).delete_global_ref)(env, global_ref);
-            }
-        });
+    if !vm.is_null() && !global_ref.is_null() {
+        unsafe {
+            let _ = with_jni_env(vm, |env| {
+                let vtable = *env;
+                if !vtable.is_null() {
+                    ((*vtable).delete_global_ref)(env, global_ref);
+                }
+            });
+        }
     }
 }
 
@@ -205,17 +181,18 @@ fn promote_surface_global(vm_raw: *mut c_void, raw_surface: *mut c_void) -> *mut
     if vm_raw.is_null() || raw_surface.is_null() {
         return std::ptr::null_mut();
     }
-    let vm: JavaVmPtr = vm_raw.cast();
-    // SAFETY: Called on the OpenXR render thread immediately after xrCreateSwapchainAndroidSurfaceKHR.
+    // Check GetObjectRefType before DeleteLocalRef: Google Android XR returns a global Surface
+    // ref while Meta Quest / Monado return a local ref.
     unsafe {
-        with_jni_env(vm, |env| {
+        with_jni_env(vm_raw.cast(), |env| {
             let vtable = *env;
             if vtable.is_null() {
                 return std::ptr::null_mut();
             }
             let global = ((*vtable).new_global_ref)(env, raw_surface);
-            // Delete the raw local reference returned by OpenXR so the local ref table never leaks.
-            ((*vtable).delete_local_ref)(env, raw_surface);
+            if ((*vtable).get_object_ref_type)(env, raw_surface) == JNI_LOCAL_REF_TYPE {
+                ((*vtable).delete_local_ref)(env, raw_surface);
+            }
             global
         })
         .unwrap_or(std::ptr::null_mut())
@@ -223,56 +200,109 @@ fn promote_surface_global(vm_raw: *mut c_void, raw_surface: *mut c_void) -> *mut
 }
 
 fn release_surface_global(vm_raw: *mut c_void, global_surface: *mut c_void) {
-    if vm_raw.is_null() || global_surface.is_null() {
-        return;
-    }
-    // SAFETY: global_surface was created by promote_surface_global on this JavaVM.
-    unsafe {
-        delete_global_ref_via_vm(vm_raw.cast(), global_surface);
+    if !vm_raw.is_null() && !global_surface.is_null() {
+        unsafe { delete_global_ref_via_vm(vm_raw.cast(), global_surface) };
     }
 }
 
-fn surface_hooks_for_vm(vm: JavaVmPtr) -> SurfaceRefHooks {
-    SurfaceRefHooks {
-        vm: vm.cast(),
-        promote_global: promote_surface_global,
-        release_global: release_surface_global,
-    }
+struct PreparedAndroid {
+    vm: JavaVmPtr,
+    loader_ctx: JObject,
+    activity_global: JObject,
+    binding: Option<XrGraphicsBindingOpenGLESAndroidKHR>,
 }
 
-/// Promotes `app_context` (or `fallback_activity`) once into a process-global ref for
-/// `xrInitializeLoaderKHR`, avoiding dangling local refs or pinned destroyed Activities (C1).
-unsafe fn ensure_loader_context_global(env: JniEnvPtr, app_context: JObject) -> Option<JObject> {
-    if let Some(&addr) = LOADER_APP_CONTEXT.get() {
-        return Some(addr as JObject);
+unsafe fn prepare_android(
+    env: JniEnvPtr,
+    app_context: JObject,
+    activity: JObject,
+    egl_display: JLong,
+    egl_config: JLong,
+    egl_context: JLong,
+) -> Result<PreparedAndroid, &'static str> {
+    if env.is_null() || activity.is_null() {
+        return Err("null_env_or_activity");
     }
-    // SAFETY: env and app_context are valid JNI references from the active call.
-    let global = unsafe { new_global_ref(env, app_context) };
-    if global.is_null() {
-        return None;
+    let vtable = unsafe { *env };
+    if vtable.is_null() {
+        return Err("null_vtable");
     }
-    match LOADER_APP_CONTEXT.set(global as usize) {
-        Ok(()) => Some(global),
-        Err(_) => {
-            // Another thread won the race: delete our duplicate global ref and return the stored one.
-            let vtable = unsafe { *env };
-            if !vtable.is_null() {
-                unsafe {
-                    ((*vtable).delete_global_ref)(env, global);
-                }
+    let mut vm: JavaVmPtr = std::ptr::null_mut();
+    if unsafe { ((*vtable).get_java_vm)(env, &mut vm) } != JNI_OK || vm.is_null() {
+        return Err("GetJavaVM_failed");
+    }
+    let loader_src = if app_context.is_null() {
+        activity
+    } else {
+        app_context
+    };
+    let loader_ctx = if let Some(&addr) = LOADER_APP_CONTEXT.get() {
+        addr as JObject
+    } else {
+        let g = unsafe { new_global_ref(env, loader_src) };
+        if g.is_null() {
+            return Err("global_ctx_failed");
+        }
+        match LOADER_APP_CONTEXT.set(g as usize) {
+            Ok(()) => g,
+            Err(_) => {
+                unsafe { ((*vtable).delete_global_ref)(env, g) };
+                LOADER_APP_CONTEXT
+                    .get()
+                    .map(|&a| a as JObject)
+                    .ok_or("global_ctx_failed")?
             }
-            LOADER_APP_CONTEXT.get().map(|&addr| addr as JObject)
+        }
+    };
+    let activity_global = unsafe { new_global_ref(env, activity) };
+    if activity_global.is_null() {
+        return Err("global_act_failed");
+    }
+    let binding = (egl_display != 0 && egl_config != 0 && egl_context != 0).then_some(
+        XrGraphicsBindingOpenGLESAndroidKHR {
+            ty: XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR,
+            next: std::ptr::null(),
+            display: egl_display as usize as *mut c_void,
+            config: egl_config as usize as *mut c_void,
+            context: egl_context as usize as *mut c_void,
+        },
+    );
+    Ok(PreparedAndroid {
+        vm,
+        loader_ctx,
+        activity_global,
+        binding,
+    })
+}
+
+impl PreparedAndroid {
+    fn session_config(&self, app_name: &'static str, screen: ScreenConfig) -> SessionConfig {
+        SessionConfig {
+            app_name,
+            screen,
+            android: Some(AndroidInit {
+                application_vm: self.vm.cast(),
+                loader_context: self.loader_ctx,
+                activity: self.activity_global,
+            }),
+            surface_hooks: Some(SurfaceRefHooks {
+                vm: self.vm.cast(),
+                promote_global: promote_surface_global,
+                release_global: release_surface_global,
+            }),
+            graphics_binding_next: self
+                .binding
+                .as_ref()
+                .map_or(std::ptr::null(), |b| std::ptr::from_ref(b).cast()),
+            allow_headless: false,
         }
     }
 }
 
-/// Converts a Rust string to a JNI `jstring`, sanitizing to ASCII so ART CheckJNI Modified UTF-8
-/// never aborts on unexpected runtime strings (H6).
 unsafe fn make_java_string(env: JniEnvPtr, text: &str) -> JString {
     if env.is_null() {
         return std::ptr::null_mut();
     }
-    // SAFETY: caller provides a valid JNIEnv*.
     let vtable = unsafe { *env };
     if vtable.is_null() {
         return std::ptr::null_mut();
@@ -287,101 +317,53 @@ unsafe fn make_java_string(env: JniEnvPtr, text: &str) -> JString {
             }
         })
         .collect();
-    let Ok(cstr) = CString::new(ascii) else {
-        return std::ptr::null_mut();
-    };
-    // SAFETY: cstr is pure ASCII NUL-terminated UTF-8 (valid Modified UTF-8) and vtable is valid.
-    unsafe { ((*vtable).new_string_utf)(env, cstr.as_ptr()) }
-}
-
-fn build_egl_binding(
-    egl_display: JLong,
-    egl_config: JLong,
-    egl_context: JLong,
-) -> Option<XrGraphicsBindingOpenGLESAndroidKHR> {
-    if egl_display == 0 || egl_config == 0 || egl_context == 0 {
-        return None;
-    }
-    Some(XrGraphicsBindingOpenGLESAndroidKHR {
-        ty: XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR,
-        next: std::ptr::null(),
-        display: egl_display as usize as *mut c_void,
-        config: egl_config as usize as *mut c_void,
-        context: egl_context as usize as *mut c_void,
+    CString::new(ascii).map_or(std::ptr::null_mut(), |c| unsafe {
+        ((*vtable).new_string_utf)(env, c.as_ptr())
     })
 }
 
-/// Clears one acquired GLES swapchain texture to a clean dark-slate test color and flushes GPU
-/// commands before `xrReleaseSwapchainImage` during the probe (C5).
 #[cfg(unix)]
 fn clear_gles_probe_texture(tex_id: u32) {
     if tex_id == 0 {
         return;
     }
-    const RTLD_NOW: c_int = 2;
-    const GL_FRAMEBUFFER: u32 = 0x8D40;
-    const GL_COLOR_ATTACHMENT0: u32 = 0x8CE0;
-    const GL_TEXTURE_2D: u32 = 0x0DE1;
-    const GL_COLOR_BUFFER_BIT: u32 = 0x0000_4000;
-
     unsafe extern "C" {
         fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
         fn dlclose(handle: *mut c_void) -> c_int;
     }
-
-    type PfnGenFramebuffers = unsafe extern "C" fn(c_int, *mut u32);
-    type PfnBindFramebuffer = unsafe extern "C" fn(u32, u32);
-    type PfnFramebufferTexture2D = unsafe extern "C" fn(u32, u32, u32, u32, c_int);
-    type PfnClearColor = unsafe extern "C" fn(f32, f32, f32, f32);
-    type PfnClear = unsafe extern "C" fn(u32);
-    type PfnFinish = unsafe extern "C" fn();
-    type PfnDeleteFramebuffers = unsafe extern "C" fn(c_int, *const u32);
-
-    // SAFETY: Called on the active EGL3 context thread during the probe; symbols come from libGLESv2.
     unsafe {
-        let lib = dlopen(c"libGLESv2.so".as_ptr(), RTLD_NOW);
+        let lib = dlopen(c"libGLESv2.so".as_ptr(), 2);
         if lib.is_null() {
             return;
         }
-        let s_gen = dlsym(lib, c"glGenFramebuffers".as_ptr());
-        let s_bind = dlsym(lib, c"glBindFramebuffer".as_ptr());
-        let s_att = dlsym(lib, c"glFramebufferTexture2D".as_ptr());
-        let s_col = dlsym(lib, c"glClearColor".as_ptr());
-        let s_clr = dlsym(lib, c"glClear".as_ptr());
-        let s_fin = dlsym(lib, c"glFinish".as_ptr());
-        let s_del = dlsym(lib, c"glDeleteFramebuffers".as_ptr());
-        if !s_gen.is_null()
-            && !s_bind.is_null()
-            && !s_att.is_null()
-            && !s_col.is_null()
-            && !s_clr.is_null()
-            && !s_fin.is_null()
-            && !s_del.is_null()
-        {
-            let gl_gen: PfnGenFramebuffers = std::mem::transmute(s_gen);
-            let gl_bind: PfnBindFramebuffer = std::mem::transmute(s_bind);
-            let gl_att: PfnFramebufferTexture2D = std::mem::transmute(s_att);
-            let gl_col: PfnClearColor = std::mem::transmute(s_col);
-            let gl_clr: PfnClear = std::mem::transmute(s_clr);
-            let gl_fin: PfnFinish = std::mem::transmute(s_fin);
-            let gl_del: PfnDeleteFramebuffers = std::mem::transmute(s_del);
-
+        let syms = [
+            dlsym(lib, c"glGenFramebuffers".as_ptr()),
+            dlsym(lib, c"glBindFramebuffer".as_ptr()),
+            dlsym(lib, c"glFramebufferTexture2D".as_ptr()),
+            dlsym(lib, c"glClearColor".as_ptr()),
+            dlsym(lib, c"glClear".as_ptr()),
+            dlsym(lib, c"glFinish".as_ptr()),
+            dlsym(lib, c"glDeleteFramebuffers".as_ptr()),
+        ];
+        if !syms.iter().any(|p| p.is_null()) {
+            let gl_gen: unsafe extern "C" fn(c_int, *mut u32) = std::mem::transmute(syms[0]);
+            let gl_bind: unsafe extern "C" fn(u32, u32) = std::mem::transmute(syms[1]);
+            let gl_att: unsafe extern "C" fn(u32, u32, u32, u32, c_int) =
+                std::mem::transmute(syms[2]);
+            let gl_col: unsafe extern "C" fn(f32, f32, f32, f32) = std::mem::transmute(syms[3]);
+            let gl_clr: unsafe extern "C" fn(u32) = std::mem::transmute(syms[4]);
+            let gl_fin: unsafe extern "C" fn() = std::mem::transmute(syms[5]);
+            let gl_del: unsafe extern "C" fn(c_int, *const u32) = std::mem::transmute(syms[6]);
             let mut fbo = 0u32;
             gl_gen(1, &mut fbo);
             if fbo != 0 {
-                gl_bind(GL_FRAMEBUFFER, fbo);
-                gl_att(
-                    GL_FRAMEBUFFER,
-                    GL_COLOR_ATTACHMENT0,
-                    GL_TEXTURE_2D,
-                    tex_id,
-                    0,
-                );
+                gl_bind(0x8D40, fbo);
+                gl_att(0x8D40, 0x8CE0, 0x0DE1, tex_id, 0);
                 gl_col(0.08, 0.11, 0.16, 1.0);
-                gl_clr(GL_COLOR_BUFFER_BIT);
+                gl_clr(0x0000_4000);
                 gl_fin();
-                gl_bind(GL_FRAMEBUFFER, 0);
+                gl_bind(0x8D40, 0);
                 gl_del(1, &fbo);
             }
         }
@@ -392,11 +374,34 @@ fn clear_gles_probe_texture(tex_id: u32) {
 #[cfg(not(unix))]
 fn clear_gles_probe_texture(_tex_id: u32) {}
 
-/// Opens an OpenXR session backed by `libopenxr_loader.so` using native EGL3 handles and returns
-/// an opaque handle (`0` on failure).
-///
+fn bar_action_code(action: Option<BarAction>) -> JInt {
+    match action {
+        None => -1,
+        Some(BarAction::Size) => 0,
+        Some(BarAction::Distance) => 1,
+        Some(BarAction::Curve) => 2,
+        Some(BarAction::RoomDark) => 3,
+        Some(BarAction::Recenter) => 4,
+        Some(BarAction::Exit) => 5,
+    }
+}
+
+macro_rules! jni_export {
+    ($name:ident ( $env:ident, $handle:ident $(, $arg:ident : $ty:ty )* ) -> $ret:ty $body:block) => {
+        /// # Safety
+        /// Called by the Android JVM with a valid `JNIEnv*` and a handle owned by the render thread.
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn $name(
+            $env: JniEnvPtr,
+            _class: JObject,
+            $handle: JLong,
+            $( $arg : $ty ),*
+        ) -> $ret $body
+    };
+}
+
 /// # Safety
-/// Must be called by the Android JVM with a valid `JNIEnv*` and non-null `Context` / `Activity`.
+/// Called by the Android JVM with a valid `JNIEnv*` and non-null `Context` / `Activity`.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeCreate(
@@ -413,84 +418,49 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeCreate(
     distance_meters: JFloat,
     curve: JFloat,
 ) -> JLong {
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        if activity.is_null() {
-            return 0;
-        }
-        // SAFETY: `env` comes from the JVM calling this JNI method.
-        let Some(vm) = (unsafe { extract_java_vm(env) }) else {
-            return 0;
-        };
-        let loader_src = if app_context.is_null() {
-            activity
-        } else {
-            app_context
-        };
-        // SAFETY: Promotes ApplicationContext once to a process-global ref for xrInitializeLoaderKHR.
-        let Some(loader_ctx_global) = (unsafe { ensure_loader_context_global(env, loader_src) })
-        else {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Ok(prep) = (unsafe {
+            prepare_android(
+                env,
+                app_context,
+                activity,
+                egl_display,
+                egl_config,
+                egl_context,
+            )
+        }) else {
             return 0;
         };
-        // SAFETY: Promotes Activity to a global ref held for the lifetime of the XrInstance (C1).
-        let activity_global = unsafe { new_global_ref(env, activity) };
-        if activity_global.is_null() {
-            return 0;
-        }
-
         let Ok(runtime) = DynamicOpenXrRuntime::open(DynamicOpenXrRuntime::DEFAULT_LIBRARY_NAME)
         else {
-            unsafe {
-                delete_global_ref_via_vm(vm, activity_global);
-            }
+            unsafe { delete_global_ref_via_vm(prep.vm, prep.activity_global) };
             return 0;
         };
-        let binding = build_egl_binding(egl_display, egl_config, egl_context);
-        let graphics_binding_next = binding
-            .as_ref()
-            .map_or(std::ptr::null(), |b| std::ptr::from_ref(b).cast());
-        let config = SessionConfig {
-            app_name: "Nightjar",
-            screen: ScreenConfig {
-                width_meters,
-                distance_meters,
-                curve,
-                video_width: video_width.max(1) as u32,
-                video_height: video_height.max(1) as u32,
-                ..ScreenConfig::default()
-            },
-            android: Some(AndroidInit {
-                application_vm: vm.cast(),
-                loader_context: loader_ctx_global,
-                activity: activity_global,
-            }),
-            surface_hooks: Some(surface_hooks_for_vm(vm)),
-            graphics_binding_next,
-            allow_headless: false,
+        let screen = ScreenConfig {
+            width_meters,
+            distance_meters,
+            curve,
+            video_width: video_width.max(1) as u32,
+            video_height: video_height.max(1) as u32,
+            ..ScreenConfig::default()
         };
-        match OpenXrScreenSession::open(runtime, config) {
-            Ok(session) => {
-                let boxed = Box::new(JniSessionBox {
-                    session: Some(session),
-                    vm,
-                    activity_global_ref: activity_global,
-                });
-                Box::into_raw(boxed) as usize as JLong
-            }
+        match OpenXrScreenSession::open(runtime, prep.session_config("Nightjar", screen)) {
+            Ok(session) => Box::into_raw(Box::new(JniSessionBox {
+                session: Some(session),
+                vm: prep.vm,
+                activity_global_ref: prep.activity_global,
+            })) as usize as JLong,
             Err(_) => {
-                unsafe {
-                    delete_global_ref_via_vm(vm, activity_global);
-                }
+                unsafe { delete_global_ref_via_vm(prep.vm, prep.activity_global) };
                 0
             }
         }
-    }));
-    result.unwrap_or(0)
+    }))
+    .unwrap_or(0)
 }
 
-/// Runs the two-minute zero-PII headset probe and returns the formatted report string.
-///
 /// # Safety
-/// Must be called by the Android JVM with a valid `JNIEnv*` and non-null `Context` / `Activity`.
+/// Called by the Android JVM with a valid `JNIEnv*` and non-null `Context` / `Activity`.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRunProbe(
@@ -507,178 +477,132 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRunProbe
         return std::ptr::null_mut();
     }
     catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `env` comes from the JVM calling this JNI method.
-        let Some(vm) = (unsafe { extract_java_vm(env) }) else {
-            return unsafe {
-                make_java_string(
-                    env,
-                    "# Nightjar Headset Probe (no personal data)\nfailure: GetJavaVM_failed\n",
-                )
-            };
-        };
-        let loader_src = if app_context.is_null() {
-            activity
-        } else {
-            app_context
-        };
-        let Some(loader_ctx_global) = (unsafe { ensure_loader_context_global(env, loader_src) })
-        else {
-            return unsafe {
-                make_java_string(
-                    env,
-                    "# Nightjar Headset Probe (no personal data)\nfailure: global_ctx_failed\n",
-                )
-            };
-        };
-        let activity_global = unsafe { new_global_ref(env, activity) };
-        if activity_global.is_null() {
-            return unsafe {
-                make_java_string(
-                    env,
-                    "# Nightjar Headset Probe (no personal data)\nfailure: global_act_failed\n",
-                )
-            };
-        }
-
-        let text = match DynamicOpenXrRuntime::open(DynamicOpenXrRuntime::DEFAULT_LIBRARY_NAME) {
-            Ok(runtime) => {
-                let binding = build_egl_binding(egl_display, egl_config, egl_context);
-                let graphics_binding_next = binding
-                    .as_ref()
-                    .map_or(std::ptr::null(), |b| std::ptr::from_ref(b).cast());
-                let config = SessionConfig {
-                    app_name: "Nightjar Probe",
-                    screen: ScreenConfig::default(),
-                    android: Some(AndroidInit {
-                        application_vm: vm.cast(),
-                        loader_context: loader_ctx_global,
-                        activity: activity_global,
-                    }),
-                    surface_hooks: Some(surface_hooks_for_vm(vm)),
-                    graphics_binding_next,
-                    allow_headless: false,
+        let prep = match unsafe {
+            prepare_android(env, app_context, activity, egl_display, egl_config, egl_context)
+        } {
+            Ok(p) => p,
+            Err(tag) => {
+                return unsafe {
+                    make_java_string(
+                        env,
+                        &format!("# Nightjar Headset Probe (no personal data)\nfailure: {tag}\n"),
+                    )
                 };
-                run_probe_with_wait(
-                    runtime,
-                    config,
-                    android_api_level.max(0) as u32,
-                    15,
-                    Duration::from_secs(5),
-                    clear_gles_probe_texture,
-                )
-                .format_report_file()
             }
+        };
+        let text = match DynamicOpenXrRuntime::open(DynamicOpenXrRuntime::DEFAULT_LIBRARY_NAME) {
+            Ok(rt) => run_probe_with_wait(
+                rt,
+                prep.session_config("Nightjar Probe", ScreenConfig::default()),
+                android_api_level.max(0) as u32,
+                15,
+                Duration::from_secs(5),
+                clear_gles_probe_texture,
+            )
+            .format_report_file(),
             Err(err) => format!(
                 "# Nightjar Headset Probe (no personal data)\napi_level: {}\npath: flat_window\nfailure: {err}\n",
                 android_api_level.max(0)
             ),
         };
-        // SAFETY: Probe session has already been dropped above; safe to delete Activity global ref.
         unsafe {
-            delete_global_ref_via_vm(vm, activity_global);
+            delete_global_ref_via_vm(prep.vm, prep.activity_global);
             make_java_string(env, &text)
         }
     }))
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// Returns a new local JNI reference to the `android.view.Surface` produced by
-/// `xrCreateSwapchainAndroidSurfaceKHR`, or null in GLES fallback mode (C1).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle returned by `nativeCreate`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetSurface(
-    env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JObject {
-    if env.is_null() || handle == 0 {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is an active JniSessionBox pointer owned by the render thread.
-        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
-        let Some(session) = holder.session() else {
-            return std::ptr::null_mut();
-        };
-        // SAFETY: session.surface_ptr() is a live JNI global ref; return a fresh local ref to ART.
-        unsafe { new_local_ref(env, session.surface_ptr()) }
-    }))
-    .unwrap_or(std::ptr::null_mut())
-}
-
-/// Returns `1` when the session is using the GLES `SurfaceTexture` fallback path.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle returned by `nativeCreate`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsGlesFallback(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is an active JniSessionBox pointer.
-        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
-        holder.session().map_or(0, |s| {
-            u8::from(s.video_surface_path() == VideoSurfacePath::GlesSurfaceTextureFallback)
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetSurface(env, h) -> JObject {
+    if env.is_null() { std::ptr::null_mut() } else { unsafe { with_session(h, |s| new_local_ref(env, s.surface_ptr())) } }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeIsGlesFallback(_env, h) -> JBoolean {
+    unsafe { with_session(h, |s| u8::from(s.video_surface_path() == VideoSurfacePath::GlesSurfaceTextureFallback)) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeIsSrgbSwapchain(_env, h) -> JBoolean {
+    unsafe { with_session(h, |s| u8::from(s.is_srgb_swapchain())) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireFallbackTexture(_env, h) -> JInt {
+    unsafe { with_session_mut(h, |s| s.acquire_fallback_texture().unwrap_or(0) as JInt) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseFallbackTexture(_env, h) -> () {
+    unsafe { with_session_mut(h, |s| { let _ = s.release_fallback_texture(); }) };
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeRequestRefreshRate(_env, h, fps: JFloat, pt: JBoolean) -> JFloat {
+    unsafe { with_session_mut(h, |s| s.request_stream_refresh_rate(fps, pt != 0).ok().flatten().unwrap_or(0.0)) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeBeginTick(_env, h) -> JInt {
+    unsafe {
+        with_session_mut(h, |s| match s.begin_tick() {
+            Ok(TickAction::NotRunning) => 1,
+            Ok(TickAction::Render { should_render: false, .. }) => 2,
+            Ok(TickAction::Render { should_render: true, .. }) => 3,
+            Ok(TickAction::Exited | TickAction::SessionLost) | Err(_) => 0,
         })
-    }))
-    .unwrap_or(0)
-}
-
-/// Acquires the next GLES swapchain texture ID in fallback mode (`0` otherwise).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JInt {
-    if handle == 0 {
-        return 0;
     }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .and_then(|s| s.acquire_fallback_texture().ok())
-            .unwrap_or(0) as JInt
-    }))
-    .unwrap_or(0)
-}
-
-/// Releases the currently acquired GLES fallback swapchain texture.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) {
-    if handle == 0 {
-        return;
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeEndTick(_env, h, render: JBoolean) -> JBoolean {
+    unsafe {
+        with_session_mut(h, |s| match s.end_tick(render != 0) {
+            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) | Err(_) => 0,
+            Ok(_) => 1,
+        })
     }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            let _ = session.release_fallback_texture();
-        }
-    }));
-}
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStoppingEvent(_env, h) -> JBoolean {
+    unsafe { with_session_mut(h, |s| u8::from(s.take_stopping_event())) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStreamRebindNeeded(_env, h) -> JBoolean {
+    unsafe { with_session_mut(h, |s| u8::from(s.take_stream_rebind_needed())) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeEnsureBarSurface(env, h, w: JInt, ht: JInt) -> JObject {
+    if env.is_null() { return std::ptr::null_mut(); }
+    unsafe {
+        with_session_mut(h, |s| {
+            s.ensure_bar_swapchain(w.max(1) as u32, ht.max(1) as u32)
+                .map_or(std::ptr::null_mut(), |g| new_local_ref(env, g))
+        })
+    }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireBarFallbackTexture(_env, h) -> JInt {
+    unsafe { with_session_mut(h, |s| s.acquire_bar_fallback_texture().unwrap_or(0) as JInt) }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseBarFallbackTexture(_env, h) -> () {
+    unsafe { with_session_mut(h, |s| { let _ = s.release_bar_fallback_texture(); }) };
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(_env, h) -> JInt {
+    if h == 0 { return 6; }
+    unsafe {
+        with_session(h, |s| match s.lifecycle() {
+            SessionLifecycle::Idle => 0,
+            SessionLifecycle::Synchronized => 1,
+            SessionLifecycle::Visible => 2,
+            SessionLifecycle::Focused => 3,
+            SessionLifecycle::Stopping => 4,
+            SessionLifecycle::LossPending => 5,
+            SessionLifecycle::Exiting => 6,
+        })
+    }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagnosticsSummary(env, h) -> JString {
+    if env.is_null() { return std::ptr::null_mut(); }
+    unsafe {
+        with_session(h, |s| {
+            let text = s.diagnostics_summary(s.frames_late());
+            if text.is_empty() { std::ptr::null_mut() } else { make_java_string(env, &text) }
+        })
+    }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeDestroy(_env, h) -> () {
+    if h != 0 {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            drop(unsafe { Box::from_raw(h as usize as *mut JniSessionBox) });
+        }));
+    }
+});
 
-/// Updates virtual screen placement and curvature.
-///
 /// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
+/// `handle` must be `0` or an active handle owned by the calling render thread.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeSetLayout(
@@ -692,13 +616,9 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeSetLayou
     head_locked: JBoolean,
     passthrough: JBoolean,
 ) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            let mut next = session.screen();
+    unsafe {
+        with_session_mut(handle, |s| {
+            let mut next = s.screen();
             next.width_meters = width_meters;
             next.distance_meters = distance_meters;
             next.curve = curve;
@@ -708,258 +628,12 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeSetLayou
             } else {
                 LockMode::RoomLocal
             };
-            session.set_screen(next);
-            let _ = session.set_passthrough_enabled(passthrough != 0);
-        }
-    }));
-}
-
-/// Requests the closest headset display refresh rate for `stream_fps` (restored on destroy).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRequestRefreshRate(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    stream_fps: JFloat,
-    passthrough: JBoolean,
-) -> JFloat {
-    if handle == 0 {
-        return 0.0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .and_then(|s| {
-                s.request_stream_refresh_rate(stream_fps, passthrough != 0)
-                    .ok()
-                    .flatten()
-            })
-            .unwrap_or(0.0)
-    }))
-    .unwrap_or(0.0)
-}
-
-/// Returns `1` when the GLES fallback swapchain uses `GL_SRGB8_ALPHA8` so Java linearizes sRGB
-/// inputs before writing into the sRGB FBO (C4).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeIsSrgbSwapchain(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
-        holder
-            .session()
-            .map_or(0, |s| u8::from(s.is_srgb_swapchain()))
-    }))
-    .unwrap_or(0)
-}
-
-/// First half of a frame tick (C3): returns `0=Exit/Lost, 1=NotRunning(sleep), 2=SkipRender, 3=ShouldRender`.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeBeginTick(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JInt {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return 0;
-        };
-        match session.begin_tick() {
-            Ok(TickAction::NotRunning) => 1,
-            Ok(TickAction::Render {
-                should_render: false,
-                ..
-            }) => 2,
-            Ok(TickAction::Render {
-                should_render: true,
-                ..
-            }) => 3,
-            Ok(TickAction::Exited | TickAction::SessionLost) | Err(_) => 0,
-        }
-    }))
-    .unwrap_or(0)
-}
-
-/// Second half of a frame tick (C3): calls `xrEndFrame`. Returns `1` while active, `0` on exit/loss.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEndTick(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    should_render: JBoolean,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return 0;
-        };
-        match session.end_tick(should_render != 0) {
-            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) | Err(_) => 0,
-            Ok(_) => 1,
-        }
-    }))
-    .unwrap_or(0)
-}
-
-/// Returns `1` once when `XR_SESSION_STATE_STOPPING` occurred (sticky across `STOPPING -> IDLE`, C7).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStoppingEvent(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .map_or(0, |s| u8::from(s.take_stopping_event()))
-    }))
-    .unwrap_or(0)
-}
-
-/// Releases the idle UI swapchain on low-memory events (H7).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseUiSwapchain(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            session.release_ui_swapchain();
-        }
-    }));
-}
-
-/// Ensures the slim 6-button bar swapchain (`768x96`) and returns a local `Surface` ref (or null in GLES).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEnsureBarSurface(
-    env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    width: JInt,
-    height: JInt,
-) -> JObject {
-    if env.is_null() || handle == 0 {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return std::ptr::null_mut();
-        };
-        match session.ensure_bar_swapchain(width.max(1) as u32, height.max(1) as u32) {
-            Ok(global_surface) => unsafe { new_local_ref(env, global_surface) },
-            Err(_) => std::ptr::null_mut(),
-        }
-    }))
-    .unwrap_or(std::ptr::null_mut())
-}
-
-/// Acquires the next GLES texture ID for the slim bar swapchain (`0` otherwise).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireBarFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JInt {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .and_then(|s| s.acquire_bar_fallback_texture().ok())
-            .unwrap_or(0) as JInt
-    }))
-    .unwrap_or(0)
-}
-
-/// Releases the previously acquired slim bar GLES fallback texture.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseBarFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            let _ = session.release_bar_fallback_texture();
-        }
-    }));
-}
-
-fn bar_action_code(action: Option<BarAction>) -> JInt {
-    match action {
-        None => -1,
-        Some(BarAction::Size) => 0,
-        Some(BarAction::Distance) => 1,
-        Some(BarAction::Curve) => 2,
-        Some(BarAction::RoomDark) => 3,
-        Some(BarAction::Recenter) => 4,
-        Some(BarAction::Exit) => 5,
+            s.set_screen(next);
+            let _ = s.set_passthrough_enabled(passthrough != 0);
+        });
     }
 }
 
-/// Polls real OpenXR actions, runs authoritative Rust input arbitration (including hold-back,
-/// radial deadzone, D-pad/Back, and slim bar actions), and writes 20 integers into `out_buf` via
-/// `SetIntArrayRegion` (zero Java re-clamping — C6, H2, M3, M4):
-/// `[0]target [1]source [2]barHover [3]barClick [4]padButtons [5]lt [6]rt [7]lx [8]ly [9]rx [10]ry`
-/// `[11]onScreen [12]px [13]py [14]mouseMask [15]scrollV [16]widthCm [17]distCm [18]curvePct [19]roomOn`
-///
 /// # Safety
 /// `env` and `out_buf` (length >= 20) must be valid JNI references; `handle` owned by render thread.
 #[unsafe(no_mangle)]
@@ -971,438 +645,176 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativePollInpu
     now_ns: JLong,
     out_buf: JIntArray,
 ) -> JBoolean {
-    if env.is_null() || handle == 0 || out_buf.is_null() {
+    if env.is_null() || out_buf.is_null() {
         return 0;
     }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return 0;
-        };
-        let res = session.poll_auto_input(external_gamepad_connected != 0, now_ns);
-        let target_code = match res.target {
-            InputTarget::Suppressed => 0,
-            InputTarget::SlimBar(_) => 1,
-            InputTarget::UiPointer => 2,
-            InputTarget::ExternalGamepadWins => 3,
-            InputTarget::StreamGamepad => 4,
-            InputTarget::StreamPointer => 5,
-        };
-        let source_code = match res.source {
-            InputSource::None => 0,
-            InputSource::ControllerRay => 1,
-            InputSource::ControllerGamepad => 2,
-            InputSource::ExternalGamepad => 3,
-        };
-        let mouse_mask = i32::from(res.pointer.left_down)
-            | (i32::from(res.pointer.right_down) << 1)
-            | (i32::from(res.pointer.middle_down) << 2);
-        let scr = session.screen();
-        let vals: [JInt; 20] = [
-            target_code,
-            source_code,
-            bar_action_code(session.bar_hovered()),
-            bar_action_code(res.bar_clicked),
-            res.gamepad.buttons as JInt,
-            i32::from(res.gamepad.left_trigger),
-            i32::from(res.gamepad.right_trigger),
-            i32::from(res.gamepad.left_x),
-            i32::from(res.gamepad.left_y),
-            i32::from(res.gamepad.right_x),
-            i32::from(res.gamepad.right_y),
-            i32::from(res.pointer.on_screen),
-            i32::from(res.pointer.pixel_x),
-            i32::from(res.pointer.pixel_y),
-            mouse_mask,
-            i32::from(res.pointer.scroll_v),
-            (scr.width_meters * 100.0).round() as JInt,
-            (scr.distance_meters * 100.0).round() as JInt,
-            (scr.curve * 100.0).round() as JInt,
-            i32::from(session.is_passthrough_enabled()),
-        ];
-        // SAFETY: `env` and `out_buf` (Java int[20]) come from the caller.
-        let vtable = unsafe { *env };
-        if vtable.is_null() {
-            return 0;
-        }
-        unsafe {
-            ((*vtable).set_int_array_region)(env, out_buf, 0, vals.len() as JInt, vals.as_ptr());
-        }
-        1
-    }))
-    .unwrap_or(0)
-}
-
-/// Recreates the active video swapchain for a new stream resolution and returns a fresh local JNI
-/// reference to the new `Surface` (or null in GLES fallback mode).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReconfigureVideoSize(
-    env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    video_width: JInt,
-    video_height: JInt,
-) -> JObject {
-    if env.is_null() || handle == 0 {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return std::ptr::null_mut();
-        };
-        match session.reconfigure_video_size(video_width.max(1) as u32, video_height.max(1) as u32)
-        {
-            Ok(global_surface) => unsafe { new_local_ref(env, global_surface) },
-            Err(_) => std::ptr::null_mut(),
-        }
-    }))
-    .unwrap_or(std::ptr::null_mut())
-}
-
-/// Creates or reuses the dedicated UI swapchain for `VirtualDisplay` + `Presentation` and returns
-/// a fresh local JNI reference to its direct Android `Surface` (or null in GLES fallback mode).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeEnsureUiSurface(
-    env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    width: JInt,
-    height: JInt,
-) -> JObject {
-    if env.is_null() || handle == 0 {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return std::ptr::null_mut();
-        };
-        match session.ensure_ui_swapchain(width.max(1) as u32, height.max(1) as u32) {
-            Ok(global_surface) => unsafe { new_local_ref(env, global_surface) },
-            Err(_) => std::ptr::null_mut(),
-        }
-    }))
-    .unwrap_or(std::ptr::null_mut())
-}
-
-/// Acquires the next GLES texture ID for the UI swapchain in fallback mode (`0` otherwise).
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireUiFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JInt {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .and_then(|s| s.acquire_ui_fallback_texture().ok())
-            .unwrap_or(0) as JInt
-    }))
-    .unwrap_or(0)
-}
-
-/// Releases the previously acquired UI GLES fallback texture before `nativeTickFrame`.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseUiFallbackTexture(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            let _ = session.release_ui_fallback_texture();
-        }
-    }));
-}
-
-/// Updates seamless UI/stream presentation phase without a black gap.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTransition(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-    op: JInt,
-) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        if let Some(session) = holder.session_mut() {
-            match op {
-                0 => session.begin_switch_to_ui(),
-                1 => session.begin_switch_to_stream(),
-                2 => session.notify_stream_frame_ready(),
-                3 => session.notify_ui_frame_ready(),
-                4 => session.set_ui_overlay_visible(true),
-                5 => session.set_ui_overlay_visible(false),
-                6 => session.recenter(),
-                _ => {}
+    unsafe {
+        with_session_mut(handle, |s| {
+            let res = s.poll_auto_input(external_gamepad_connected != 0, now_ns);
+            let target_code = match res.target {
+                InputTarget::Suppressed => 0,
+                InputTarget::SlimBar(_) => 1,
+                InputTarget::ExternalGamepadWins => 3,
+                InputTarget::StreamGamepad => 4,
+                InputTarget::StreamPointer => 5,
+            };
+            let source_code = match res.source {
+                InputSource::None => 0,
+                InputSource::ControllerRay => 1,
+                InputSource::ControllerGamepad => 2,
+                InputSource::ExternalGamepad => 3,
+            };
+            let mouse_mask = i32::from(res.pointer.left_down)
+                | (i32::from(res.pointer.right_down) << 1)
+                | (i32::from(res.pointer.middle_down) << 2);
+            let scr = s.screen();
+            let vals: [JInt; 20] = [
+                target_code,
+                source_code,
+                bar_action_code(s.bar_hovered()),
+                bar_action_code(res.bar_clicked),
+                res.gamepad.buttons as JInt,
+                i32::from(res.gamepad.left_trigger),
+                i32::from(res.gamepad.right_trigger),
+                i32::from(res.gamepad.left_x),
+                i32::from(res.gamepad.left_y),
+                i32::from(res.gamepad.right_x),
+                i32::from(res.gamepad.right_y),
+                i32::from(res.pointer.on_screen),
+                i32::from(res.pointer.pixel_x),
+                i32::from(res.pointer.pixel_y),
+                mouse_mask,
+                i32::from(res.pointer.scroll_v),
+                (scr.width_meters * 100.0).round() as JInt,
+                (scr.distance_meters * 100.0).round() as JInt,
+                (scr.curve * 100.0).round() as JInt,
+                i32::from(s.is_passthrough_enabled()),
+            ];
+            let vtable = *env;
+            if vtable.is_null() {
+                return 0;
             }
-        }
-    }));
-}
-
-/// Returns the current lifecycle code.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JInt {
-    if handle == 0 {
-        return 6;
+            ((*vtable).set_int_array_region)(env, out_buf, 0, vals.len() as JInt, vals.as_ptr());
+            1
+        })
     }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
-        match holder.session().map(OpenXrScreenSession::lifecycle) {
-            Some(SessionLifecycle::Idle) => 0,
-            Some(SessionLifecycle::Synchronized) => 1,
-            Some(SessionLifecycle::Visible) => 2,
-            Some(SessionLifecycle::Focused) => 3,
-            Some(SessionLifecycle::Stopping) => 4,
-            Some(SessionLifecycle::LossPending) => 5,
-            Some(SessionLifecycle::Exiting) | None => 6,
-        }
-    }))
-    .unwrap_or(6)
-}
-
-/// Returns `1` once after waking from sleep/return when `MediaCodec` must rebind to the surface.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStreamRebindNeeded(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        holder
-            .session_mut()
-            .map_or(0, |s| u8::from(s.take_stream_rebind_needed()))
-    }))
-    .unwrap_or(0)
-}
-
-/// Returns a zero-personal-data diagnostics summary for Nightjar's built-in ProblemReport page
-/// using the session's own late-frame count against `predicted_display_period` (H3).
-///
-/// # Safety
-/// Must be called by the Android JVM with a valid `JNIEnv*` and an active session handle (or `0`).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagnosticsSummary(
-    env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JString {
-    if env.is_null() || handle == 0 {
-        return std::ptr::null_mut();
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &*(handle as usize as *const JniSessionBox) };
-        let Some(session) = holder.session() else {
-            return std::ptr::null_mut();
-        };
-        let text = session.diagnostics_summary(session.frames_late());
-        if text.is_empty() {
-            return std::ptr::null_mut();
-        }
-        // SAFETY: `env` comes from the JVM calling this JNI method.
-        unsafe { make_java_string(env, &text) }
-    }))
-    .unwrap_or(std::ptr::null_mut())
-}
-
-/// Advances one OpenXR compositor frame. Returns `1` while active, `0` when the session exited or failed.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle owned exclusively by the calling render thread.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTickFrame(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) -> JBoolean {
-    if handle == 0 {
-        return 0;
-    }
-    catch_unwind(AssertUnwindSafe(|| {
-        let holder = unsafe { &mut *(handle as usize as *mut JniSessionBox) };
-        let Some(session) = holder.session_mut() else {
-            return 0;
-        };
-        match session.tick_frame() {
-            Ok(FrameOutcome::Exited | FrameOutcome::SessionLost) | Err(_) => 0,
-            Ok(_) => 1,
-        }
-    }))
-    .unwrap_or(0)
-}
-
-/// Tears down the OpenXR session, swapchain, instance, and JNI global references.
-///
-/// # Safety
-/// `handle` must be `0` or an active handle not previously destroyed and not used after this call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeDestroy(
-    _env: JniEnvPtr,
-    _class: JObject,
-    handle: JLong,
-) {
-    if handle == 0 {
-        return;
-    }
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` was created by `Box::into_raw` in `nativeCreate` and is destroyed once.
-        drop(unsafe { Box::from_raw(handle as usize as *mut JniSessionBox) });
-    }));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::mem::offset_of;
+    use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
-    #[test]
-    fn jni_vtable_offsets_match_openjdk_spec() {
-        let ptr_size = std::mem::size_of::<*const c_void>();
-        assert_eq!(
-            offset_of!(JniNativeInterface, new_global_ref),
-            21 * ptr_size
-        );
-        assert_eq!(
-            offset_of!(JniNativeInterface, delete_global_ref),
-            22 * ptr_size
-        );
-        assert_eq!(
-            offset_of!(JniNativeInterface, delete_local_ref),
-            23 * ptr_size
-        );
-        assert_eq!(offset_of!(JniNativeInterface, new_local_ref), 25 * ptr_size);
-        assert_eq!(
-            offset_of!(JniNativeInterface, new_string_utf),
-            167 * ptr_size
-        );
-        assert_eq!(
-            offset_of!(JniNativeInterface, set_int_array_region),
-            211 * ptr_size
-        );
-        assert_eq!(offset_of!(JniNativeInterface, get_java_vm), 219 * ptr_size);
+    static FAKE_REF_TYPE: AtomicI32 = AtomicI32::new(JNI_LOCAL_REF_TYPE);
+    static DELETE_LOCAL_CALLS: AtomicUsize = AtomicUsize::new(0);
+    static FAKE_ENV_PTR: AtomicUsize = AtomicUsize::new(0);
 
-        assert_eq!(
-            offset_of!(JniInvokeInterface, attach_current_thread),
-            4 * ptr_size
-        );
-        assert_eq!(
-            offset_of!(JniInvokeInterface, detach_current_thread),
-            5 * ptr_size
-        );
-        assert_eq!(offset_of!(JniInvokeInterface, get_env), 6 * ptr_size);
+    unsafe extern "C" fn f_id(_e: JniEnvPtr, o: JObject) -> JObject {
+        o
+    }
+    unsafe extern "C" fn f_nop(_e: JniEnvPtr, _o: JObject) {}
+    unsafe extern "C" fn f_del_local(_e: JniEnvPtr, _o: JObject) {
+        DELETE_LOCAL_CALLS.fetch_add(1, Ordering::SeqCst);
+    }
+    unsafe extern "C" fn f_str(_e: JniEnvPtr, _b: *const c_char) -> JString {
+        std::ptr::null_mut()
+    }
+    unsafe extern "C" fn f_ints(_e: JniEnvPtr, _a: JIntArray, _s: JInt, _l: JInt, _b: *const JInt) {
+    }
+    unsafe extern "C" fn f_vm(_e: JniEnvPtr, _v: *mut JavaVmPtr) -> c_int {
+        JNI_OK
+    }
+    unsafe extern "C" fn f_ref_type(_e: JniEnvPtr, _o: JObject) -> c_int {
+        FAKE_REF_TYPE.load(Ordering::SeqCst)
+    }
+    unsafe extern "C" fn f_att(_v: JavaVmPtr, _e: *mut JniEnvPtr, _a: *mut c_void) -> c_int {
+        JNI_OK
+    }
+    unsafe extern "C" fn f_det(_v: JavaVmPtr) -> c_int {
+        JNI_OK
+    }
+    unsafe extern "C" fn f_env(_v: JavaVmPtr, out: *mut *mut c_void, _ver: c_int) -> c_int {
+        unsafe { *out = FAKE_ENV_PTR.load(Ordering::SeqCst) as *mut c_void };
+        JNI_OK
     }
 
     #[test]
-    fn null_handles_are_safe_no_ops() {
-        // SAFETY: passing null/0 handles explicitly exercises the defensive guards.
+    fn jni_vtable_offsets_and_global_surface_ref_promotion_match_ndk29() {
+        let p = std::mem::size_of::<*const c_void>();
+        assert_eq!(offset_of!(JniNativeInterface, new_global_ref), 21 * p);
+        assert_eq!(offset_of!(JniNativeInterface, delete_global_ref), 22 * p);
+        assert_eq!(offset_of!(JniNativeInterface, delete_local_ref), 23 * p);
+        assert_eq!(offset_of!(JniNativeInterface, new_local_ref), 25 * p);
+        assert_eq!(offset_of!(JniNativeInterface, new_string_utf), 167 * p);
+        assert_eq!(
+            offset_of!(JniNativeInterface, set_int_array_region),
+            211 * p
+        );
+        assert_eq!(offset_of!(JniNativeInterface, get_java_vm), 219 * p);
+        assert_eq!(offset_of!(JniNativeInterface, get_object_ref_type), 232 * p);
+        assert_eq!(offset_of!(JniInvokeInterface, attach_current_thread), 4 * p);
+        assert_eq!(offset_of!(JniInvokeInterface, detach_current_thread), 5 * p);
+        assert_eq!(offset_of!(JniInvokeInterface, get_env), 6 * p);
+
+        let vtable = JniNativeInterface {
+            _reserved_0: [std::ptr::null(); 21],
+            new_global_ref: f_id,
+            delete_global_ref: f_nop,
+            delete_local_ref: f_del_local,
+            _reserved_1: [std::ptr::null(); 1],
+            new_local_ref: f_id,
+            _reserved_2: [std::ptr::null(); 141],
+            new_string_utf: f_str,
+            _reserved_3: [std::ptr::null(); 43],
+            set_int_array_region: f_ints,
+            _reserved_4: [std::ptr::null(); 7],
+            get_java_vm: f_vm,
+            _reserved_5: [std::ptr::null(); 12],
+            get_object_ref_type: f_ref_type,
+        };
+        let mut env_slot: *const JniNativeInterface = &vtable;
+        let invoke = JniInvokeInterface {
+            _reserved_0: [std::ptr::null(); 4],
+            attach_current_thread: f_att,
+            detach_current_thread: f_det,
+            get_env: f_env,
+        };
+        let mut vm_slot: *const JniInvokeInterface = &invoke;
+        FAKE_ENV_PTR.store(
+            (&mut env_slot as *mut *const JniNativeInterface) as usize,
+            Ordering::SeqCst,
+        );
+        let vm_raw = (&mut vm_slot as *mut *const JniInvokeInterface).cast::<c_void>();
+        let surf = 0x1234usize as *mut c_void;
+
+        // Global ref returned by Google Android XR must NOT be passed to DeleteLocalRef.
+        DELETE_LOCAL_CALLS.store(0, Ordering::SeqCst);
+        FAKE_REF_TYPE.store(2, Ordering::SeqCst);
+        assert_eq!(promote_surface_global(vm_raw, surf), surf);
+        assert_eq!(DELETE_LOCAL_CALLS.load(Ordering::SeqCst), 0);
+
+        // Local ref returned by Meta Quest / Monado MUST be passed to DeleteLocalRef.
+        FAKE_REF_TYPE.store(JNI_LOCAL_REF_TYPE, Ordering::SeqCst);
+        assert_eq!(promote_surface_global(vm_raw, surf), surf);
+        assert_eq!(DELETE_LOCAL_CALLS.load(Ordering::SeqCst), 1);
+
         unsafe {
             assert_eq!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeCreate(
+                Java_com_limelight_xr_OpenXrScreenBridge_nativeBeginTick(
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    1920,
-                    1080,
-                    2.6,
-                    2.5,
-                    0.3,
-                ),
-                0
-            );
-            assert!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeRunProbe(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    34,
-                )
-                .is_null()
-            );
-            assert!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeGetSurface(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    0,
-                )
-                .is_null()
-            );
-            assert_eq!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeIsGlesFallback(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    0,
+                    0
                 ),
                 0
             );
             assert_eq!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeAcquireFallbackTexture(
+                Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
-                    0,
+                    0
                 ),
-                0
-            );
-            Java_com_limelight_xr_OpenXrScreenBridge_nativeReleaseFallbackTexture(
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                0,
-            );
-            assert_eq!(
-                Java_com_limelight_xr_OpenXrScreenBridge_nativeTickFrame(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    0,
-                ),
-                0
+                6
             );
             Java_com_limelight_xr_OpenXrScreenBridge_nativeDestroy(
                 std::ptr::null_mut(),

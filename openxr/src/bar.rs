@@ -1,11 +1,13 @@
 //! Minimal six-action in-headset screen bar (`Size`, `Distance`, `Curve`, `Room/Dark`,
-//! `Recenter`, `Exit`) and automatic route/input-mode selection.
+//! `Recenter`, `Exit`).
 //!
-//! Refresh rate and Pointer/Gamepad mode choose themselves automatically and live in Nightjar's
-//! normal settings rather than cluttering the in-game bar.
+//! Matches `OpenXrBarRenderer` (`768x96` swapchain, 6 equal horizontal cells) so drawn quad
+//! dimensions and ray hit-testing align 1:1.
 
-use crate::input::InputMode;
 use crate::screen::{ScreenConfig, Vec3};
+
+pub const BAR_SWAPCHAIN_WIDTH: u32 = 768;
+pub const BAR_SWAPCHAIN_HEIGHT: u32 = 96;
 
 /// The six controls shown on the slim bar beneath the virtual screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,39 +31,16 @@ impl BarAction {
     ];
 }
 
-/// Which presentation route is currently active on the headset.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum HeadsetRoute {
-    /// Ordinary Nightjar UI running in the headset's native 2D system panel (Version 1 browse).
-    #[default]
-    SystemPanel2d,
-    /// Real Nightjar Android view rendered via `VirtualDisplay` + `Presentation` on the OpenXR quad.
-    VirtualDisplayOnQuad,
-    /// Live PC stream decoded directly onto the OpenXR quad/cylinder surface ("Big screen").
-    BigScreenStream,
-}
-
-impl HeadsetRoute {
-    /// Automatic default input mode: Pointer while navigating Nightjar UI, Gamepad while playing.
-    pub const fn automatic_input_mode(self) -> InputMode {
-        match self {
-            Self::SystemPanel2d | Self::VirtualDisplayOnQuad => InputMode::Pointer,
-            Self::BigScreenStream => InputMode::Gamepad,
-        }
-    }
-}
-
 const SIZE_STEPS_M: [f32; 5] = [1.8, 2.2, 2.6, 3.0, 3.6];
 const DISTANCE_STEPS_M: [f32; 4] = [1.8, 2.2, 2.5, 3.2];
 const CURVE_STEPS: [f32; 4] = [0.0, 0.25, 0.45, 0.70];
 
 fn cycle_next(current: f32, steps: &[f32]) -> f32 {
-    for &s in steps {
-        if s > current + 0.02 {
-            return s;
-        }
-    }
-    steps[0]
+    steps
+        .iter()
+        .copied()
+        .find(|&s| s > current + 0.02)
+        .unwrap_or(steps[0])
 }
 
 /// Outcome of triggering a bar action.
@@ -100,11 +79,11 @@ pub fn apply_bar_action(
 }
 
 /// Virtual quad placement for the slim 6-button bar positioned directly below `screen`.
-/// Shared by both layer submission and ray hit-testing so drawn buttons align 1:1 with pointer hits.
+/// Uses the exact `768x96` (`8:1`) swapchain dimensions so `height_meters == width * (96/768)`
+/// identically for both layer submission and ray hit-testing (no height mismatch).
 pub fn bar_layer_config(screen: ScreenConfig) -> ScreenConfig {
     let s = screen.sanitized();
     let bar_width = (s.width_meters * 0.55).clamp(0.8, 1.8);
-    let bar_height = 0.14;
     ScreenConfig {
         width_meters: bar_width,
         distance_meters: (s.distance_meters - 0.01).max(0.55),
@@ -112,8 +91,8 @@ pub fn bar_layer_config(screen: ScreenConfig) -> ScreenConfig {
         vertical_offset_meters: s.vertical_offset_meters - s.height_meters() * 0.5 - 0.16,
         yaw_radians: s.yaw_radians,
         pitch_radians: s.pitch_radians,
-        video_width: (bar_width * 1000.0) as u32,
-        video_height: (bar_height * 1000.0) as u32,
+        video_width: BAR_SWAPCHAIN_WIDTH,
+        video_height: BAR_SWAPCHAIN_HEIGHT,
         ..s
     }
 }
@@ -130,6 +109,7 @@ pub fn hit_test_bar(screen: ScreenConfig, origin: Vec3, direction: Vec3) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::screen::ScreenLayer;
 
     #[test]
     fn bar_cycles_size_distance_curve_room_and_signals_recenter_exit() {
@@ -165,18 +145,27 @@ mod tests {
     }
 
     #[test]
-    fn route_picks_pointer_for_ui_and_gamepad_for_stream() {
+    fn bar_layer_height_matches_768x96_swapchain_aspect_1_to_1() {
+        let screen = ScreenConfig {
+            width_meters: 3.0,
+            distance_meters: 2.5,
+            ..ScreenConfig::default()
+        };
+        let cfg = bar_layer_config(screen);
+        let expected_h =
+            cfg.width_meters * (BAR_SWAPCHAIN_HEIGHT as f32 / BAR_SWAPCHAIN_WIDTH as f32);
+        assert!((cfg.height_meters() - expected_h).abs() < 1e-5);
+        let ScreenLayer::Quad(q) = cfg.build_layer_with_alpha(1, 2, false, true) else {
+            panic!("expected flat quad for bar");
+        };
+        assert!((q.size.height - cfg.height_meters()).abs() < 1e-5);
         assert_eq!(
-            HeadsetRoute::SystemPanel2d.automatic_input_mode(),
-            InputMode::Pointer
+            q.sub_image.image_rect.extent.width,
+            BAR_SWAPCHAIN_WIDTH as i32
         );
         assert_eq!(
-            HeadsetRoute::VirtualDisplayOnQuad.automatic_input_mode(),
-            InputMode::Pointer
-        );
-        assert_eq!(
-            HeadsetRoute::BigScreenStream.automatic_input_mode(),
-            InputMode::Gamepad
+            q.sub_image.image_rect.extent.height,
+            BAR_SWAPCHAIN_HEIGHT as i32
         );
     }
 
@@ -190,14 +179,12 @@ mod tests {
             video_height: 1080,
             ..ScreenConfig::default()
         };
-        // Center of bar sits at y = -(1.125/2) - 0.16 = -0.7225, z = -2.0.
         let hit = hit_test_bar(
             screen,
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.45, -0.7225, -2.0),
         );
         assert_eq!(hit, Some(BarAction::Exit));
-        // Ray at screen center misses the bar.
         assert_eq!(
             hit_test_bar(screen, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0)),
             None

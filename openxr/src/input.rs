@@ -8,14 +8,11 @@
 //! Copyright (c) Sean Gilleece and Moonlight Android contributors.
 //! Changed by Rubylight, 2027-01-02: adapted to Rust with Nightjar's `ControllerPacket` flags
 //! (including D-pad and Back), dual-hand ray selection, slim bar hit-testing, automatic external
-//! controller priority, and focus-loss reset. Hand tracking is intentionally omitted until a real
-//! runtime hand-tracking implementation is wired and tested.
+//! controller priority, and focus-loss reset.
 
 use crate::bar::{BarAction, hit_test_bar};
 use crate::screen::{ScreenConfig, Vec3};
-use crate::session::PresentationPhase;
 
-/// OpenXR interaction profile paths bound by [`crate::actions::HeadsetActions`].
 pub const PROFILE_OCULUS_TOUCH: &str = "/interaction_profiles/oculus/touch_controller";
 pub const PROFILE_VALVE_STEAM_FRAME: &str = "/interaction_profiles/valve/frame_controller";
 pub const PROFILE_KHR_SIMPLE: &str = "/interaction_profiles/khr/simple_controller";
@@ -36,13 +33,11 @@ pub const PAD_B: u32 = 0x2000;
 pub const PAD_X: u32 = 0x4000;
 pub const PAD_Y: u32 = 0x8000;
 
-// Analog hold-back bits (above the 16-bit standard button flags).
 const PAD_HELD_LT: u32 = 0x1_0000;
 const PAD_HELD_RT: u32 = 0x2_0000;
 const PAD_HELD_LS: u32 = 0x4_0000;
 const PAD_HELD_RS: u32 = 0x8_0000;
 
-/// Full-scale thumbstick magnitude (`0x7FFE`, matching `ControllerHandler` and `xr_gamepad.h`).
 pub const PAD_STICK_FULL: i16 = 32_766;
 pub const PAD_TRIGGER_FULL: u8 = 255;
 pub const PAD_TRIGGER_DEADZONE: f32 = 0.13;
@@ -53,17 +48,13 @@ pub const PAD_STICK_DEADZONE_DEFAULT: f32 = 0.07;
 pub const PAD_TOGGLE_HOLD_NS: i64 = 500_000_000;
 const DPAD_STICK_THRESHOLD: f32 = 0.55;
 
-/// Active headset controller routing mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputMode {
-    /// Headset controllers aim a ray cursor and click/scroll.
     #[default]
     Pointer,
-    /// Both headset controllers merge into one Xbox-layout gamepad for the PC stream.
     Gamepad,
 }
 
-/// Raw snapshot of one controller (left or right) sampled from OpenXR actions for this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ControllerHand {
     pub trigger: f32,
@@ -71,20 +62,14 @@ pub struct ControllerHand {
     pub stick_x: f32,
     pub stick_y: f32,
     pub stick_click: bool,
-    /// Lower face button: `X` on left controller, `A` on right controller.
     pub lower: bool,
-    /// Upper face button: `Y` on left controller, `B` on right controller.
     pub upper: bool,
-    /// Left controller menu button (right menu is reserved by Quest/SteamOS system UI).
     pub menu: bool,
-    /// Aim ray origin in the screen's reference space.
     pub aim_origin: Vec3,
-    /// Aim ray forward direction in the screen's reference space.
     pub aim_direction: Vec3,
     pub aim_valid: bool,
 }
 
-/// Standard gamepad packet ready for `NvConnection.sendControllerInput`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GamepadState {
     pub buttons: u32,
@@ -96,7 +81,6 @@ pub struct GamepadState {
     pub right_y: i16,
 }
 
-/// Pointer packet ready for `OpenXrVirtualDisplayHost` or `NvConnection` mouse calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PointerState {
     pub on_screen: bool,
@@ -105,11 +89,9 @@ pub struct PointerState {
     pub left_down: bool,
     pub right_down: bool,
     pub middle_down: bool,
-    /// High-resolution vertical scroll delta (`120` = one wheel notch).
     pub scroll_v: i16,
 }
 
-/// Which physical input device currently owns the action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputSource {
     None,
@@ -118,40 +100,28 @@ pub enum InputSource {
     ExternalGamepad,
 }
 
-/// Destination selected automatically by [`HeadsetInputRouter::step_auto`] (zero player setup).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputTarget {
-    /// System menu on top / sleeping / unfocused: all input suppressed cleanly.
     Suppressed,
-    /// Ray aimed at the six-action slim bar beneath the screen.
     SlimBar(BarAction),
-    /// Pointer ray routed to real Nightjar UI (`VirtualDisplay` + `Presentation`).
-    UiPointer,
-    /// Paired Bluetooth/USB external controller wins during a live stream; XR gamepad muted.
     ExternalGamepadWins,
-    /// Headset controllers merged as Xbox gamepad for the live stream.
     StreamGamepad,
-    /// Headset controller pointer routed as PC mouse on the live stream (manual toggle).
     StreamPointer,
 }
 
-/// Automatic per-frame arbitration outcome with zero manual player setup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AutoInputResult {
     pub target: InputTarget,
     pub source: InputSource,
-    /// Rising-edge click on a slim bar button when `target == InputTarget::SlimBar(action)`.
     pub bar_clicked: Option<BarAction>,
     pub mode_toggled: bool,
     pub gamepad: GamepadState,
     pub pointer: PointerState,
 }
 
-/// Context describing the active headset state for automatic input arbitration.
 #[derive(Clone, Copy, Debug)]
 pub struct AutoInputContext {
     pub focused: bool,
-    pub phase: PresentationPhase,
     pub external_gamepad_connected: bool,
     pub screen: ScreenConfig,
     pub cylinder_supported: bool,
@@ -247,17 +217,6 @@ impl Default for HeadsetInputRouter {
 }
 
 impl HeadsetInputRouter {
-    pub fn mode(&self) -> InputMode {
-        self.mode
-    }
-
-    pub fn set_mode(&mut self, mode: InputMode) {
-        if self.mode != mode {
-            self.mode = mode;
-            self.trigger_click_down = false;
-        }
-    }
-
     /// Resets all stateful button/toggle latches (called on focus loss so nothing sticks — H2).
     pub fn reset_held_state(&mut self) {
         self.grip_down_state = [false, false];
@@ -270,14 +229,12 @@ impl HeadsetInputRouter {
         self.menu_taken = false;
     }
 
-    /// Automatic, zero-setup input arbitration for Nightjar in a headset:
-    /// 1. Unfocused (`Visible` system menu / `Stopping` / `Idle`) -> resets all latches and
-    ///    suppresses all input cleanly (H2).
-    /// 2. Either controller's ray hitting the slim 6-action bar -> routes to `SlimBar`.
-    /// 3. Real Nightjar UI pages or Control Center overlay -> pointer ray (left or right hand).
-    /// 4. Live stream -> paired Bluetooth/USB external gamepad wins automatically; otherwise
-    ///    headset controllers act as Xbox gamepad (including D-pad via `L-Menu + L-Stick` and
-    ///    Back via `L-Menu + L-X`, plus `L-Menu + L-Grip` 500 ms desktop-pointer toggle).
+    /// Automatic, zero-setup input arbitration for Big Screen:
+    /// 1. Unfocused (`Visible` system menu / `Stopping` / `Idle`) -> reset latches and suppress.
+    /// 2. Either controller ray hitting the slim 6-action bar -> `SlimBar`.
+    /// 3. Paired Bluetooth/USB external controller -> `ExternalGamepadWins`.
+    /// 4. Headset controllers -> Xbox gamepad (D-pad via `L-Menu + L-Stick`, Back via `L-Menu + L-X`,
+    ///    and 500 ms `L-Menu + L-Grip` desktop-pointer toggle).
     pub fn step_auto(
         &mut self,
         left: ControllerHand,
@@ -297,18 +254,14 @@ impl HeadsetInputRouter {
             };
         }
 
-        // Let left- or right-handed players aim naturally: whichever hand pulls trigger takes ray
-        // lead, and if only one controller has a valid aim pose, use that hand automatically (M3).
         if left.aim_valid && left.trigger > PAD_GRIP_ON && right.trigger <= PAD_GRIP_OFF {
             self.prefer_left_ray = true;
         } else if right.aim_valid && right.trigger > PAD_GRIP_ON && left.trigger <= PAD_GRIP_OFF {
             self.prefer_left_ray = false;
         }
         let active_ray_hand = match (self.prefer_left_ray, left.aim_valid, right.aim_valid) {
-            (true, true, _) => Some(left),
-            (false, _, true) => Some(right),
-            (_, true, false) => Some(left),
-            (_, false, true) => Some(right),
+            (true, true, _) | (_, true, false) => Some(left),
+            (false, _, true) | (_, false, true) => Some(right),
             _ => None,
         };
 
@@ -338,7 +291,6 @@ impl HeadsetInputRouter {
                 )
             };
 
-        // Slim bar below the virtual screen is reachable with either controller's ray.
         if ray_valid && let Some(action) = hit_test_bar(ctx.screen, ray_origin, ray_dir) {
             let clicked = (ray_click_down && !self.bar_click_was_down).then_some(action);
             self.bar_click_was_down = ray_click_down;
@@ -353,35 +305,6 @@ impl HeadsetInputRouter {
         }
         self.bar_click_was_down = false;
 
-        let is_ui_interactive = matches!(
-            ctx.phase,
-            PresentationPhase::UiPage
-                | PresentationPhase::SwitchingToStream
-                | PresentationPhase::StreamWithUiOverlay
-                | PresentationPhase::SwitchingToUi
-        );
-        if is_ui_interactive {
-            self.mode = InputMode::Pointer;
-            let pointer = self.project_pointer_ray(
-                ray_origin,
-                ray_dir,
-                ray_valid,
-                ray_click_down,
-                active_ray_hand,
-                ctx.screen,
-                ctx.cylinder_supported,
-            );
-            return AutoInputResult {
-                target: InputTarget::UiPointer,
-                source: ray_source,
-                bar_clicked: None,
-                mode_toggled: false,
-                gamepad: GamepadState::default(),
-                pointer,
-            };
-        }
-
-        // Live stream: paired Bluetooth/USB external controller wins automatically.
         if ctx.external_gamepad_connected {
             return AutoInputResult {
                 target: InputTarget::ExternalGamepadWins,
@@ -458,8 +381,7 @@ impl HeadsetInputRouter {
                 self.menu_taken = false;
             }
         }
-        let start_ok = !both && !self.menu_taken;
-        (toggled, start_ok)
+        (toggled, !both && !self.menu_taken)
     }
 
     fn map_gamepad(
@@ -491,10 +413,7 @@ impl HeadsetInputRouter {
             buttons |= PAD_RS_CLICK;
         }
 
-        // Left Menu chorded with Left Stick gives D-pad, chorded with Left X gives Back/Select;
-        // otherwise Left Menu alone acts as Start/Play (M3).
-        let mut left_stick_used_as_dpad = false;
-        let mut left_x_used_as_back = false;
+        let (mut stick_as_dpad, mut x_as_back) = (false, false);
         if left.menu && start_ok {
             let sx = if left.stick_x.is_finite() {
                 left.stick_x
@@ -508,31 +427,31 @@ impl HeadsetInputRouter {
             };
             if sy >= DPAD_STICK_THRESHOLD {
                 buttons |= PAD_UP;
-                left_stick_used_as_dpad = true;
+                stick_as_dpad = true;
             } else if sy <= -DPAD_STICK_THRESHOLD {
                 buttons |= PAD_DOWN;
-                left_stick_used_as_dpad = true;
+                stick_as_dpad = true;
             }
             if sx <= -DPAD_STICK_THRESHOLD {
                 buttons |= PAD_LEFT;
-                left_stick_used_as_dpad = true;
+                stick_as_dpad = true;
             } else if sx >= DPAD_STICK_THRESHOLD {
                 buttons |= PAD_RIGHT;
-                left_stick_used_as_dpad = true;
+                stick_as_dpad = true;
             }
             if left.lower {
                 buttons |= PAD_BACK;
-                left_x_used_as_back = true;
+                x_as_back = true;
             }
-            if !left_stick_used_as_dpad && !left_x_used_as_back {
+            if !stick_as_dpad && !x_as_back {
                 buttons |= PAD_PLAY;
             }
         }
-        if left.lower && !left_x_used_as_back {
+        if left.lower && !x_as_back {
             buttons |= PAD_X;
         }
 
-        let (left_x, left_y) = if left_stick_used_as_dpad {
+        let (left_x, left_y) = if stick_as_dpad {
             (0, 0)
         } else {
             pad_stick(left.stick_x, left.stick_y, self.stick_deadzone)
@@ -608,10 +527,9 @@ impl HeadsetInputRouter {
 mod tests {
     use super::*;
 
-    fn ctx_for(phase: PresentationPhase, external_gamepad_connected: bool) -> AutoInputContext {
+    fn stream_ctx(external_gamepad_connected: bool) -> AutoInputContext {
         AutoInputContext {
             focused: true,
-            phase,
             external_gamepad_connected,
             screen: ScreenConfig {
                 width_meters: 2.0,
@@ -626,29 +544,8 @@ mod tests {
     }
 
     #[test]
-    fn left_and_right_rays_work_on_ui_pages_and_slim_bar() {
+    fn left_ray_hits_slim_bar_and_stream_pointer() {
         let mut router = HeadsetInputRouter::default();
-        let left_ray = ControllerHand {
-            aim_origin: Vec3::new(0.0, 0.0, 0.0),
-            aim_direction: Vec3::new(0.0, 0.0, -1.0),
-            aim_valid: true,
-            trigger: 0.85,
-            ..ControllerHand::default()
-        };
-        // Only left ray active -> hits center of UI page cleanly (M3).
-        let r_left = router.step_auto(
-            left_ray,
-            ControllerHand::default(),
-            ctx_for(PresentationPhase::UiPage, false),
-            1_000,
-        );
-        assert_eq!(r_left.target, InputTarget::UiPointer);
-        assert_eq!(r_left.source, InputSource::ControllerRay);
-        assert!(r_left.pointer.on_screen);
-        assert!((r_left.pointer.pixel_x - 960).abs() <= 1);
-        assert!(r_left.pointer.left_down);
-
-        // Aiming left controller down at the slim bar hits Exit cleanly.
         let bar_ray = ControllerHand {
             aim_origin: Vec3::new(0.0, 0.0, 0.0),
             aim_direction: Vec3::new(0.45, -0.7225, -1.99),
@@ -656,81 +553,106 @@ mod tests {
             trigger: 0.9,
             ..ControllerHand::default()
         };
-        let r_bar = router.step_auto(
-            bar_ray,
-            ControllerHand::default(),
-            ctx_for(PresentationPhase::LiveStream, true),
-            2_000,
-        );
+        let r_bar = router.step_auto(bar_ray, ControllerHand::default(), stream_ctx(true), 1_000);
         assert_eq!(r_bar.target, InputTarget::SlimBar(BarAction::Exit));
         assert_eq!(r_bar.bar_clicked, Some(BarAction::Exit));
-    }
 
-    #[test]
-    fn gamepad_maps_dpad_back_holdback_external_priority_and_resets_on_unfocus() {
-        let mut router = HeadsetInputRouter::default();
-        let stream_ctx = ctx_for(PresentationPhase::LiveStream, false);
-
-        // L-Menu + L-Stick Up maps to D-pad Up without leaking stick motion.
-        let dpad_left = ControllerHand {
-            menu: true,
-            stick_y: 0.9,
-            ..ControllerHand::default()
-        };
-        let r_dpad = router.step_auto(dpad_left, ControllerHand::default(), stream_ctx, 1_000);
-        assert_eq!(r_dpad.target, InputTarget::StreamGamepad);
-        assert_eq!(r_dpad.gamepad.buttons, PAD_UP);
-        assert_eq!(r_dpad.gamepad.left_y, 0);
-
-        // L-Menu + L-X maps to Back/Select without leaking X.
-        let back_left = ControllerHand {
-            menu: true,
-            lower: true,
-            ..ControllerHand::default()
-        };
-        let r_back = router.step_auto(back_left, ControllerHand::default(), stream_ctx, 2_000);
-        assert_eq!(r_back.gamepad.buttons, PAD_BACK);
-
-        // Hold L-Menu + L-Grip for 500 ms -> toggles to StreamPointer, then back to StreamGamepad
-        // with held LB suppressed until released.
+        // Toggle into desktop StreamPointer mode and aim left ray at screen center.
         let chord = ControllerHand {
             menu: true,
             grip: 0.9,
             ..ControllerHand::default()
         };
-        let _ = router.step_auto(chord, ControllerHand::default(), stream_ctx, 10_000);
+        let _ = router.step_auto(chord, ControllerHand::default(), stream_ctx(false), 10_000);
+        let _ = router.step_auto(
+            chord,
+            ControllerHand::default(),
+            stream_ctx(false),
+            10_000 + PAD_TOGGLE_HOLD_NS,
+        );
+        let center_left = ControllerHand {
+            aim_origin: Vec3::new(0.0, 0.0, 0.0),
+            aim_direction: Vec3::new(0.0, 0.0, -1.0),
+            aim_valid: true,
+            trigger: 0.85,
+            ..ControllerHand::default()
+        };
+        let r_ptr = router.step_auto(
+            center_left,
+            ControllerHand::default(),
+            stream_ctx(false),
+            20_000 + PAD_TOGGLE_HOLD_NS,
+        );
+        assert_eq!(r_ptr.target, InputTarget::StreamPointer);
+        assert!(r_ptr.pointer.on_screen);
+        assert!((r_ptr.pointer.pixel_x - 960).abs() <= 1);
+        assert!(r_ptr.pointer.left_down);
+    }
+
+    #[test]
+    fn gamepad_maps_dpad_back_holdback_external_priority_and_resets_on_unfocus() {
+        let mut router = HeadsetInputRouter::default();
+        let ctx = stream_ctx(false);
+
+        let r_dpad = router.step_auto(
+            ControllerHand {
+                menu: true,
+                stick_y: 0.9,
+                ..ControllerHand::default()
+            },
+            ControllerHand::default(),
+            ctx,
+            1_000,
+        );
+        assert_eq!(r_dpad.gamepad.buttons, PAD_UP);
+        assert_eq!(r_dpad.gamepad.left_y, 0);
+
+        let r_back = router.step_auto(
+            ControllerHand {
+                menu: true,
+                lower: true,
+                ..ControllerHand::default()
+            },
+            ControllerHand::default(),
+            ctx,
+            2_000,
+        );
+        assert_eq!(r_back.gamepad.buttons, PAD_BACK);
+
+        let chord = ControllerHand {
+            menu: true,
+            grip: 0.9,
+            ..ControllerHand::default()
+        };
+        let _ = router.step_auto(chord, ControllerHand::default(), ctx, 10_000);
         let r_ptr = router.step_auto(
             chord,
             ControllerHand::default(),
-            stream_ctx,
+            ctx,
             10_000 + PAD_TOGGLE_HOLD_NS,
         );
         assert_eq!(r_ptr.target, InputTarget::StreamPointer);
-        assert!(r_ptr.mode_toggled);
-
-        // Release chord, then toggle back to Gamepad while holding grip -> LB held back!
         let _ = router.step_auto(
             ControllerHand::default(),
             ControllerHand::default(),
-            stream_ctx,
+            ctx,
             20_000 + PAD_TOGGLE_HOLD_NS,
         );
         let _ = router.step_auto(
             chord,
             ControllerHand::default(),
-            stream_ctx,
+            ctx,
             30_000 + PAD_TOGGLE_HOLD_NS,
         );
         let r_pad_back = router.step_auto(
             chord,
             ControllerHand::default(),
-            stream_ctx,
+            ctx,
             30_000 + 2 * PAD_TOGGLE_HOLD_NS,
         );
         assert_eq!(r_pad_back.target, InputTarget::StreamGamepad);
         assert_eq!(r_pad_back.gamepad.buttons & PAD_LB, 0);
 
-        // Paired external controller wins automatically!
         let r_ext = router.step_auto(
             ControllerHand {
                 lower: true,
@@ -741,18 +663,21 @@ mod tests {
                 trigger: 1.0,
                 ..ControllerHand::default()
             },
-            ctx_for(PresentationPhase::LiveStream, true),
+            stream_ctx(true),
             40_000 + 2 * PAD_TOGGLE_HOLD_NS,
         );
         assert_eq!(r_ext.target, InputTarget::ExternalGamepadWins);
         assert_eq!(r_ext.gamepad, GamepadState::default());
 
-        // Focus loss resets ALL toggle & grip latches cleanly (H2).
-        let unfocused = AutoInputContext {
-            focused: false,
-            ..stream_ctx
-        };
-        let r_unfocused = router.step_auto(chord, ControllerHand::default(), unfocused, 999_000);
+        let r_unfocused = router.step_auto(
+            chord,
+            ControllerHand::default(),
+            AutoInputContext {
+                focused: false,
+                ..ctx
+            },
+            999_000,
+        );
         assert_eq!(r_unfocused.target, InputTarget::Suppressed);
         assert!(!router.grip_down_state[0]);
         assert!(!router.toggle_holding);

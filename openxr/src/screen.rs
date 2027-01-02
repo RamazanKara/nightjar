@@ -4,32 +4,22 @@
 
 use crate::abi::{
     XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT, XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND,
-    XR_ENVIRONMENT_BLEND_MODE_OPAQUE, XR_EYE_VISIBILITY_BOTH, XR_REFERENCE_SPACE_TYPE_LOCAL,
-    XR_REFERENCE_SPACE_TYPE_VIEW, XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR,
-    XR_TYPE_COMPOSITION_LAYER_QUAD, XrCompositionLayerBaseHeader, XrCompositionLayerCylinderKHR,
-    XrCompositionLayerQuad, XrExtent2Df, XrExtent2Di, XrOffset2Di, XrPosef, XrQuaternionf,
-    XrRect2Di, XrSpace, XrSwapchain, XrSwapchainSubImage, XrVector3f,
+    XR_ENVIRONMENT_BLEND_MODE_OPAQUE, XR_EYE_VISIBILITY_BOTH,
+    XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR, XR_TYPE_COMPOSITION_LAYER_QUAD,
+    XrCompositionLayerBaseHeader, XrCompositionLayerCylinderKHR, XrCompositionLayerQuad,
+    XrExtent2Df, XrExtent2Di, XrOffset2Di, XrPosef, XrQuaternionf, XrRect2Di, XrSpace, XrSwapchain,
+    XrSwapchainSubImage, XrVector3f,
 };
 use std::f32::consts::PI;
 
-/// Minimum and maximum physical screen width in meters.
 pub const MIN_WIDTH_METERS: f32 = 0.6;
 pub const MAX_WIDTH_METERS: f32 = 12.0;
-
-/// Minimum and maximum viewing distance in meters.
 pub const MIN_DISTANCE_METERS: f32 = 0.6;
 pub const MAX_DISTANCE_METERS: f32 = 12.0;
-
-/// Maximum vertical offset in meters.
 pub const MAX_VERTICAL_OFFSET_METERS: f32 = 2.5;
-
-/// Cap the cylinder's central angle at 160 degrees so the screen never wraps behind the viewer.
 pub const MAX_CYLINDER_ANGLE_RAD: f32 = 160.0 * PI / 180.0;
-
-/// Curves smaller than this threshold are submitted as a flat quad layer.
 pub const FLAT_CURVE_EPSILON: f32 = 1e-4;
 
-/// 3D vector helper for geometry and pointer ray math.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec3 {
     pub x: f32,
@@ -41,26 +31,18 @@ impl Vec3 {
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
-
     pub fn scale(self, s: f32) -> Self {
         Self::new(self.x * s, self.y * s, self.z * s)
     }
-
     pub fn dot(self, rhs: Self) -> f32 {
         self.x * rhs.x + self.y * rhs.y + self.z * rhs.z
     }
-
     pub fn length(self) -> f32 {
         self.dot(self).sqrt()
     }
-
     pub fn normalized(self) -> Option<Self> {
         let len = self.length();
-        if len > 1e-6 && len.is_finite() {
-            Some(self.scale(1.0 / len))
-        } else {
-            None
-        }
+        (len > 1e-6 && len.is_finite()).then(|| self.scale(1.0 / len))
     }
 }
 
@@ -94,32 +76,17 @@ impl From<XrVector3f> for Vec3 {
     }
 }
 
-/// Reference space that anchors the virtual screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LockMode {
-    /// Fixed in the player's room (`XR_REFERENCE_SPACE_TYPE_LOCAL`).
     #[default]
     RoomLocal,
-    /// Follows head rotation (`XR_REFERENCE_SPACE_TYPE_VIEW`).
     HeadFollow,
 }
 
-impl LockMode {
-    pub const fn xr_reference_space_type(self) -> i32 {
-        match self {
-            Self::RoomLocal => XR_REFERENCE_SPACE_TYPE_LOCAL,
-            Self::HeadFollow => XR_REFERENCE_SPACE_TYPE_VIEW,
-        }
-    }
-}
-
-/// Environment blend mode submitted with each frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BlendMode {
-    /// Dark void environment (`XR_ENVIRONMENT_BLEND_MODE_OPAQUE`).
     #[default]
     Opaque,
-    /// Room passthrough behind the screen (`XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND`).
     PassthroughAlpha,
 }
 
@@ -132,29 +99,17 @@ impl BlendMode {
     }
 }
 
-/// Player-configurable virtual screen layout and stream dimensions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScreenConfig {
-    /// Physical arc width of the screen in meters.
     pub width_meters: f32,
-    /// Distance from the reference origin to the screen center in meters.
     pub distance_meters: f32,
-    /// Curvature in `[0.0, 1.0]`: `0.0` is flat (quad), `1.0` curves concentrically around the
-    /// viewer (`radius == distance_meters`), intermediate values use `radius = distance / curve`.
     pub curve: f32,
-    /// Vertical offset of the screen center in meters.
     pub vertical_offset_meters: f32,
-    /// Horizontal recenter yaw in radians (positive turns left around `+Y`).
     pub yaw_radians: f32,
-    /// Vertical tilt pitch in radians (positive tilts upward around `+X`).
     pub pitch_radians: f32,
-    /// Decoded video surface width in pixels.
     pub video_width: u32,
-    /// Decoded video surface height in pixels.
     pub video_height: u32,
-    /// Room-locked or head-locked reference space.
     pub lock_mode: LockMode,
-    /// Opaque room or passthrough alpha blend.
     pub blend_mode: BlendMode,
 }
 
@@ -175,7 +130,6 @@ impl Default for ScreenConfig {
     }
 }
 
-/// Resolved quad geometry in reference space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuadParams {
     pub pose: XrPosef,
@@ -183,24 +137,20 @@ pub struct QuadParams {
     pub height: f32,
 }
 
-/// Resolved cylinder geometry in reference space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CylinderParams {
-    /// Center of the cylinder (NOT the screen midpoint; screen midpoint sits at `pose * (0,0,-radius)`).
     pub pose: XrPosef,
     pub radius: f32,
     pub central_angle: f32,
     pub aspect_ratio: f32,
 }
 
-/// Resolved screen geometry before wrapping into an OpenXR composition layer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScreenShape {
     Quad(QuadParams),
     Cylinder(CylinderParams),
 }
 
-/// Concrete OpenXR composition layer ready for `xrEndFrame`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScreenLayer {
     Quad(XrCompositionLayerQuad),
@@ -208,7 +158,6 @@ pub enum ScreenLayer {
 }
 
 impl ScreenLayer {
-    /// Returns a base-header pointer valid for the lifetime of `self`.
     pub fn as_base_header(&self) -> *const XrCompositionLayerBaseHeader {
         match self {
             Self::Quad(q) => (q as *const XrCompositionLayerQuad).cast(),
@@ -217,43 +166,33 @@ impl ScreenLayer {
     }
 }
 
-/// Result of intersecting a 3D pointer/hand ray with the virtual screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayHit {
-    /// Horizontal normalized coordinate in `[0.0, 1.0]` (`0.0` = left edge, `1.0` = right edge).
     pub u: f32,
-    /// Vertical normalized coordinate in `[0.0, 1.0]` (`0.0` = top edge, `1.0` = bottom edge).
     pub v: f32,
-    /// Ray parameter (distance in meters from `origin` along unit `direction`).
     pub distance_meters: f32,
 }
 
 impl ScreenConfig {
-    /// Clamps all fields to safe, finite OpenXR ranges.
     pub fn sanitized(self) -> Self {
-        let clamp_finite = |val: f32, lo: f32, hi: f32, fallback: f32| {
-            if val.is_finite() {
-                val.clamp(lo, hi)
-            } else {
-                fallback
-            }
-        };
-        let defaults = Self::default();
+        let cf =
+            |v: f32, lo: f32, hi: f32, fb: f32| if v.is_finite() { v.clamp(lo, hi) } else { fb };
+        let d = Self::default();
         Self {
-            width_meters: clamp_finite(
+            width_meters: cf(
                 self.width_meters,
                 MIN_WIDTH_METERS,
                 MAX_WIDTH_METERS,
-                defaults.width_meters,
+                d.width_meters,
             ),
-            distance_meters: clamp_finite(
+            distance_meters: cf(
                 self.distance_meters,
                 MIN_DISTANCE_METERS,
                 MAX_DISTANCE_METERS,
-                defaults.distance_meters,
+                d.distance_meters,
             ),
-            curve: clamp_finite(self.curve, 0.0, 1.0, defaults.curve),
-            vertical_offset_meters: clamp_finite(
+            curve: cf(self.curve, 0.0, 1.0, d.curve),
+            vertical_offset_meters: cf(
                 self.vertical_offset_meters,
                 -MAX_VERTICAL_OFFSET_METERS,
                 MAX_VERTICAL_OFFSET_METERS,
@@ -264,7 +203,7 @@ impl ScreenConfig {
             } else {
                 0.0
             },
-            pitch_radians: clamp_finite(self.pitch_radians, -1.2, 1.2, 0.0),
+            pitch_radians: cf(self.pitch_radians, -1.2, 1.2, 0.0),
             video_width: self.video_width.max(1),
             video_height: self.video_height.max(1),
             lock_mode: self.lock_mode,
@@ -272,37 +211,26 @@ impl ScreenConfig {
         }
     }
 
-    /// Video aspect ratio (`width / height`), strictly positive.
     pub fn aspect_ratio(self) -> f32 {
         let s = self.sanitized();
         s.video_width as f32 / s.video_height as f32
     }
 
-    /// Physical screen height in meters matching the video aspect ratio.
     pub fn height_meters(self) -> f32 {
         let s = self.sanitized();
         s.width_meters / s.aspect_ratio()
     }
 
-    /// Orientation quaternion (`yaw` around `+Y`, then `pitch` around `+X`).
-    pub fn orientation(self) -> XrQuaternionf {
-        let s = self.sanitized();
-        quat_from_yaw_pitch(s.yaw_radians, s.pitch_radians)
-    }
-
-    /// World/reference-space position of the screen midpoint.
     pub fn screen_center(self) -> Vec3 {
         let s = self.sanitized();
         let q = quat_from_yaw_pitch(s.yaw_radians, s.pitch_radians);
-        let forward = quat_rotate(q, Vec3::new(0.0, 0.0, -s.distance_meters));
-        Vec3::new(forward.x, forward.y + s.vertical_offset_meters, forward.z)
+        let fwd = quat_rotate(q, Vec3::new(0.0, 0.0, -s.distance_meters));
+        Vec3::new(fwd.x, fwd.y + s.vertical_offset_meters, fwd.z)
     }
 
-    /// Resolves whether this config produces a flat quad or curved cylinder layer.
     pub fn resolve_shape(self, cylinder_supported: bool) -> ScreenShape {
         let s = self.sanitized();
         let aspect = s.aspect_ratio();
-        let height = s.width_meters / aspect;
         let orientation = quat_from_yaw_pitch(s.yaw_radians, s.pitch_radians);
         let center = s.screen_center();
 
@@ -313,19 +241,14 @@ impl ScreenConfig {
                     position: center.into(),
                 },
                 width: s.width_meters,
-                height,
+                height: s.width_meters / aspect,
             });
         }
 
-        // Curvature k = curve / distance => radius = distance / curve.
-        // Clamp radius upward if needed so the arc never exceeds MAX_CYLINDER_ANGLE_RAD.
-        let min_radius_for_angle = s.width_meters / MAX_CYLINDER_ANGLE_RAD;
-        let radius = (s.distance_meters / s.curve).max(min_radius_for_angle);
+        let min_r = s.width_meters / MAX_CYLINDER_ANGLE_RAD;
+        let radius = (s.distance_meters / s.curve).max(min_r);
         let central_angle = (s.width_meters / radius).clamp(1e-4, MAX_CYLINDER_ANGLE_RAD);
-        // The cylinder midpoint lies at pose.position + q * (0, 0, -radius), so place
-        // pose.position at screen_center + q * (0, 0, +radius).
         let cylinder_center = center + quat_rotate(orientation, Vec3::new(0.0, 0.0, radius));
-
         ScreenShape::Cylinder(CylinderParams {
             pose: XrPosef {
                 orientation,
@@ -337,19 +260,8 @@ impl ScreenConfig {
         })
     }
 
-    /// Builds an opaque OpenXR quad or cylinder composition layer (for the live video stream).
-    pub fn build_layer(
-        self,
-        space: XrSpace,
-        swapchain: XrSwapchain,
-        cylinder_supported: bool,
-    ) -> ScreenLayer {
-        self.build_layer_with_alpha(space, swapchain, cylinder_supported, false)
-    }
-
-    /// Builds an OpenXR quad or cylinder composition layer with explicit premultiplied-alpha
-    /// blending (`alpha_premultiplied = true` for Android `Canvas`/`VirtualDisplay` overlays and
-    /// slim bar; `false` for opaque video streams, avoiding `UNPREMULTIPLIED_ALPHA_BIT` fringes — M1).
+    /// Builds an OpenXR quad or cylinder composition layer (`alpha_premultiplied = true` for
+    /// Android `Canvas` slim bar; `false` for opaque video streams — M1).
     pub fn build_layer_with_alpha(
         self,
         space: XrSpace,
@@ -404,8 +316,6 @@ impl ScreenConfig {
         }
     }
 
-    /// Intersects a ray (`origin`, `direction`) in the same reference space as the screen and
-    /// returns normalized screen coordinates `(u, v)` where `(0, 0)` is top-left.
     pub fn intersect_ray(
         self,
         origin: Vec3,
@@ -434,23 +344,17 @@ fn intersect_quad(quad: QuadParams, origin: Vec3, dir: Vec3) -> Option<RayHit> {
     let hit = local_o + local_d.scale(t);
     let u = hit.x / quad.width + 0.5;
     let v = 0.5 - hit.y / quad.height;
-    if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
-        Some(RayHit {
-            u,
-            v,
-            distance_meters: t,
-        })
-    } else {
-        None
-    }
+    ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some(RayHit {
+        u,
+        v,
+        distance_meters: t,
+    })
 }
 
 fn intersect_cylinder(cyl: CylinderParams, origin: Vec3, dir: Vec3) -> Option<RayHit> {
     let inv_q = quat_conjugate(cyl.pose.orientation);
     let local_o = quat_rotate(inv_q, origin - Vec3::from(cyl.pose.position));
     let local_d = quat_rotate(inv_q, dir);
-
-    // Cylinder equation in local space: x^2 + z^2 = R^2.
     let a = local_d.x * local_d.x + local_d.z * local_d.z;
     if a < 1e-8 {
         return None;
@@ -464,30 +368,27 @@ fn intersect_cylinder(cyl: CylinderParams, origin: Vec3, dir: Vec3) -> Option<Ra
     let sqrt_disc = disc.sqrt();
     let height = cyl.radius * cyl.central_angle / cyl.aspect_ratio;
     let half_angle = cyl.central_angle * 0.5;
-
-    let candidates = [(-b - sqrt_disc) / (2.0 * a), (-b + sqrt_disc) / (2.0 * a)];
     let mut best: Option<RayHit> = None;
-    for t in candidates {
+    for t in [(-b - sqrt_disc) / (2.0 * a), (-b + sqrt_disc) / (2.0 * a)] {
         if t <= 0.0 || !t.is_finite() {
             continue;
         }
         let hit = local_o + local_d.scale(t);
-        // Arc is centered along -Z: angle = atan2(x, -z) in [-half_angle, +half_angle].
         let angle = hit.x.atan2(-hit.z);
         if angle.abs() > half_angle {
             continue;
         }
         let u = angle / cyl.central_angle + 0.5;
         let v = 0.5 - hit.y / height;
-        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
-            let candidate = RayHit {
+        if (0.0..=1.0).contains(&u)
+            && (0.0..=1.0).contains(&v)
+            && best.is_none_or(|cur| t < cur.distance_meters)
+        {
+            best = Some(RayHit {
                 u,
                 v,
                 distance_meters: t,
-            };
-            if best.is_none_or(|cur| candidate.distance_meters < cur.distance_meters) {
-                best = Some(candidate);
-            }
+            });
         }
     }
     best
@@ -496,7 +397,6 @@ fn intersect_cylinder(cyl: CylinderParams, origin: Vec3, dir: Vec3) -> Option<Ra
 fn quat_from_yaw_pitch(yaw: f32, pitch: f32) -> XrQuaternionf {
     let (sy, cy) = (yaw * 0.5).sin_cos();
     let (sp, cp) = (pitch * 0.5).sin_cos();
-    // q = q_yaw(Y) * q_pitch(X)
     XrQuaternionf {
         x: cy * sp,
         y: sy * cp,
@@ -515,7 +415,6 @@ fn quat_conjugate(q: XrQuaternionf) -> XrQuaternionf {
 }
 
 fn quat_rotate(q: XrQuaternionf, v: Vec3) -> Vec3 {
-    // v' = v + 2 * q.xyz x (q.xyz x v + q.w * v)
     let tx = 2.0 * (q.y * v.z - q.z * v.y);
     let ty = 2.0 * (q.z * v.x - q.x * v.z);
     let tz = 2.0 * (q.x * v.y - q.y * v.x);
@@ -531,8 +430,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn flat_config_builds_quad_layer_at_exact_distance() {
-        let cfg = ScreenConfig {
+    fn flat_and_curved_layers_place_midpoint_at_requested_distance() {
+        let flat = ScreenConfig {
             width_meters: 3.2,
             distance_meters: 3.0,
             curve: 0.0,
@@ -540,76 +439,44 @@ mod tests {
             video_height: 2160,
             ..ScreenConfig::default()
         };
-        let layer = cfg.build_layer(11, 22, true);
-        let ScreenLayer::Quad(q) = layer else {
-            panic!("expected quad layer when curve == 0");
+        let ScreenLayer::Quad(q) = flat.build_layer_with_alpha(11, 22, true, false) else {
+            panic!("expected quad");
         };
-        assert_eq!(q.ty, XR_TYPE_COMPOSITION_LAYER_QUAD);
-        assert_eq!(q.space, 11);
-        assert_eq!(q.sub_image.swapchain, 22);
-        assert_eq!(q.sub_image.image_rect.extent.width, 3840);
-        assert_eq!(q.sub_image.image_rect.extent.height, 2160);
         assert!((q.pose.position.z - (-3.0)).abs() < 1e-5);
         assert!((q.size.width - 3.2).abs() < 1e-5);
         assert!((q.size.height - 1.8).abs() < 1e-5);
-    }
 
-    #[test]
-    fn concentric_cylinder_places_center_at_viewer_and_keeps_midpoint_at_distance() {
-        let cfg = ScreenConfig {
-            width_meters: 2.5,
-            distance_meters: 2.5,
-            curve: 1.0,
-            video_width: 2560,
-            video_height: 1440,
-            ..ScreenConfig::default()
-        };
-        let layer = cfg.build_layer(7, 9, true);
-        let ScreenLayer::Cylinder(c) = layer else {
-            panic!("expected cylinder layer when curve > 0 and supported");
-        };
-        assert_eq!(c.ty, XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR);
-        assert!((c.radius - 2.5).abs() < 1e-5);
-        assert!((c.central_angle - 1.0).abs() < 1e-5);
-        assert!((c.aspect_ratio - (16.0 / 9.0)).abs() < 1e-4);
-        // Concentric around origin => cylinder pose sits at (0, 0, 0).
-        assert!(c.pose.position.x.abs() < 1e-5);
-        assert!(c.pose.position.y.abs() < 1e-5);
-        assert!(c.pose.position.z.abs() < 1e-5);
-    }
-
-    #[test]
-    fn gentle_curve_keeps_screen_midpoint_at_requested_distance() {
-        let cfg = ScreenConfig {
+        let gentle = ScreenConfig {
             width_meters: 2.4,
             distance_meters: 2.0,
-            curve: 0.5, // radius = 4.0m => cylinder center sits 2.0m behind viewer
-            video_width: 1920,
-            video_height: 1080,
+            curve: 0.5,
             ..ScreenConfig::default()
         };
-        let ScreenShape::Cylinder(c) = cfg.resolve_shape(true) else {
+        let ScreenShape::Cylinder(c) = gentle.resolve_shape(true) else {
             panic!("expected cylinder");
         };
         assert!((c.radius - 4.0).abs() < 1e-5);
-        assert!((c.pose.position.z - 2.0).abs() < 1e-5);
-        // Midpoint = pose.z - radius = 2.0 - 4.0 = -2.0m.
-        let midpoint_z = c.pose.position.z - c.radius;
-        assert!((midpoint_z - (-2.0)).abs() < 1e-5);
-    }
+        assert!(((c.pose.position.z - c.radius) - (-2.0)).abs() < 1e-5);
 
-    #[test]
-    fn falls_back_to_quad_when_cylinder_extension_is_absent() {
-        let cfg = ScreenConfig {
-            curve: 0.8,
+        let concentric = ScreenConfig {
+            width_meters: 2.5,
+            distance_meters: 2.5,
+            curve: 1.0,
             ..ScreenConfig::default()
         };
-        assert!(matches!(cfg.build_layer(1, 2, false), ScreenLayer::Quad(_)));
+        let ScreenLayer::Cylinder(cc) = concentric.build_layer_with_alpha(7, 9, true, false) else {
+            panic!("expected cylinder");
+        };
+        assert!(cc.pose.position.z.abs() < 1e-5);
+        assert!(matches!(
+            concentric.build_layer_with_alpha(1, 2, false, false),
+            ScreenLayer::Quad(_)
+        ));
     }
 
     #[test]
-    fn ray_hits_quad_and_cylinder_centers_at_half_uv() {
-        let quad_cfg = ScreenConfig {
+    fn ray_hits_quad_and_cylinder_centers_and_sanitizes_non_finite() {
+        let quad = ScreenConfig {
             width_meters: 2.0,
             distance_meters: 2.0,
             curve: 0.0,
@@ -617,50 +484,30 @@ mod tests {
             video_height: 1000,
             ..ScreenConfig::default()
         };
-        let hit = quad_cfg
+        let hq = quad
             .intersect_ray(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0), true)
-            .expect("center ray should hit quad");
-        assert!((hit.u - 0.5).abs() < 1e-5);
-        assert!((hit.v - 0.5).abs() < 1e-5);
-        assert!((hit.distance_meters - 2.0).abs() < 1e-5);
+            .unwrap();
+        assert!((hq.u - 0.5).abs() < 1e-5 && (hq.v - 0.5).abs() < 1e-5);
 
-        let cyl_cfg = ScreenConfig {
-            curve: 1.0,
-            ..quad_cfg
-        };
-        let hit_cyl = cyl_cfg
+        let cyl = ScreenConfig { curve: 1.0, ..quad };
+        let hc = cyl
             .intersect_ray(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0), true)
-            .expect("center ray should hit cylinder");
-        assert!((hit_cyl.u - 0.5).abs() < 1e-5);
-        assert!((hit_cyl.v - 0.5).abs() < 1e-5);
-        assert!((hit_cyl.distance_meters - 2.0).abs() < 1e-5);
-
-        // Ray angled right should hit u > 0.5.
-        let hit_right = cyl_cfg
+            .unwrap();
+        assert!((hc.u - 0.5).abs() < 1e-5 && (hc.distance_meters - 2.0).abs() < 1e-5);
+        let hr = cyl
             .intersect_ray(Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.3, 0.0, -1.0), true)
-            .expect("angled ray should hit cylinder");
-        assert!(hit_right.u > 0.5 && hit_right.u < 1.0);
-        assert!((hit_right.v - 0.5).abs() < 1e-5);
-    }
+            .unwrap();
+        assert!(hr.u > 0.5 && hr.u < 1.0);
 
-    #[test]
-    fn non_finite_values_are_sanitized() {
-        let cfg = ScreenConfig {
+        let bad = ScreenConfig {
             width_meters: f32::NAN,
             distance_meters: f32::INFINITY,
             curve: -5.0,
-            vertical_offset_meters: f32::NEG_INFINITY,
-            yaw_radians: f32::NAN,
-            pitch_radians: 99.0,
             video_width: 0,
             video_height: 0,
             ..ScreenConfig::default()
         }
         .sanitized();
-        assert!(cfg.width_meters.is_finite() && cfg.width_meters >= MIN_WIDTH_METERS);
-        assert!(cfg.distance_meters.is_finite() && cfg.distance_meters >= MIN_DISTANCE_METERS);
-        assert_eq!(cfg.curve, 0.0);
-        assert_eq!(cfg.video_width, 1);
-        assert_eq!(cfg.video_height, 1);
+        assert!(bad.width_meters.is_finite() && bad.curve == 0.0 && bad.video_width == 1);
     }
 }

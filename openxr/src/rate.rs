@@ -3,16 +3,14 @@
 //! Ported from Moonlight XR (`Gilleece/moonlight-android-xr` commit `c5f4d08`,
 //! `app/src/main/jni/xr-renderer/xr_rate.c` and `xr_rate.h`), GPL-3.0-only,
 //! Copyright (c) Sean Gilleece and Moonlight Android contributors.
-//! Changed by Rubylight, 2027-01-02: adapted to Rust with automatic original-rate
-//! restore on session exit so the headset never stays stuck at an altered rate.
+//! Changed by Rubylight, 2027-01-02: adapted to Rust with automatic system-default
+//! restore (`0.0f`) on session exit so the headset never stays stuck at an altered rate.
 
 use crate::abi::XrSession;
 use crate::runtime::{OpenXrError, OpenXrRuntime};
 
 /// Runtimes report 90.0 and 119.88 alike, so rates within this tolerance match.
 pub const RATE_TOLERANCE_HZ: f32 = 0.5;
-/// Never step display rate below 72 Hz automatically.
-pub const RATE_FLOOR_HZ: f32 = 72.0;
 
 /// Returns the matching offered rate if `hz` is within [`RATE_TOLERANCE_HZ`], else `None`.
 pub fn rate_offered(hz: f32, rates: &[f32]) -> Option<f32> {
@@ -42,9 +40,7 @@ pub fn rate_for_stream(fps: f32, rates: &[f32], allow_multiples: bool) -> Option
     if let Some(exact) = rate_offered(fps, rates) {
         return Some(exact);
     }
-    let mut multiple: Option<f32> = None;
-    let mut above: Option<f32> = None;
-    let mut highest: Option<f32> = None;
+    let (mut multiple, mut above, mut highest) = (None, None, None);
     for &hz in rates {
         if !hz.is_finite() || hz <= 0.0 {
             continue;
@@ -62,22 +58,7 @@ pub fn rate_for_stream(fps: f32, rates: &[f32], allow_multiples: bool) -> Option
     multiple.or(above).or(highest)
 }
 
-/// Steps down one tier from `current_hz` without dropping below `floor_hz`.
-pub fn rate_step_down(current_hz: f32, rates: &[f32], floor_hz: f32) -> Option<f32> {
-    let mut best: Option<f32> = None;
-    for &r in rates {
-        if r.is_finite()
-            && r < current_hz - RATE_TOLERANCE_HZ
-            && r >= floor_hz - RATE_TOLERANCE_HZ
-            && best.is_none_or(|cur| r > cur)
-        {
-            best = Some(r);
-        }
-    }
-    best
-}
-
-/// Tracks the headset's supported refresh rates and original rate so every exit restores it.
+/// Tracks the headset's supported refresh rates and restores system default on exit.
 #[derive(Clone, Debug, Default)]
 pub struct DisplayRateGuard {
     supported: Vec<f32>,
@@ -86,7 +67,6 @@ pub struct DisplayRateGuard {
 }
 
 impl DisplayRateGuard {
-    /// Queries supported rates and the active rate on session open.
     pub fn probe<R: OpenXrRuntime>(runtime: &R, session: XrSession) -> Self {
         let supported = runtime
             .enumerate_display_refresh_rates(session)
@@ -110,11 +90,6 @@ impl DisplayRateGuard {
         self.current_hz
     }
 
-    pub fn original_hz(&self) -> Option<f32> {
-        self.original_hz
-    }
-
-    /// Records a runtime-initiated display refresh-rate change (`XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB`).
     pub fn note_runtime_rate(&mut self, hz: f32) {
         if hz.is_finite() && hz > 0.0 {
             self.current_hz = Some(hz);
@@ -130,9 +105,6 @@ impl DisplayRateGuard {
         stream_fps: f32,
         _passthrough_active: bool,
     ) -> Result<Option<f32>, OpenXrError> {
-        if self.supported.is_empty() {
-            return Ok(None);
-        }
         let Some(hz) = rate_for_stream(stream_fps, &self.supported, true) else {
             return Ok(None);
         };
@@ -147,8 +119,7 @@ impl DisplayRateGuard {
         Ok(Some(hz))
     }
 
-    /// Restores the headset's system-default refresh rate (`0.0f` per `XR_FB_display_refresh_rate`
-    /// spec) before tearing down the session (H3).
+    /// Restores the headset's system-default refresh rate (`0.0f`) before session teardown (H3).
     pub fn restore<R: OpenXrRuntime>(&mut self, runtime: &mut R, session: XrSession) {
         if !self.supported.is_empty() {
             let _ = runtime.request_display_refresh_rate(session, 0.0);
@@ -171,12 +142,5 @@ mod tests {
         assert_eq!(rate_for_stream(75.0, &QUEST3_RATES, true), Some(80.0));
         assert_eq!(rate_for_stream(144.0, &QUEST3_RATES, true), Some(120.0));
         assert_eq!(rate_for_stream(119.88, &QUEST3_RATES, true), Some(120.0));
-    }
-
-    #[test]
-    fn steps_down_respecting_floor() {
-        assert_eq!(rate_step_down(120.0, &QUEST3_RATES, 72.0), Some(90.0));
-        assert_eq!(rate_step_down(90.0, &QUEST3_RATES, 72.0), Some(80.0));
-        assert_eq!(rate_step_down(72.0, &QUEST3_RATES, 72.0), None);
     }
 }
