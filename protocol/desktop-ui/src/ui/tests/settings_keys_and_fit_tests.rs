@@ -72,6 +72,7 @@ fn at_150_percent_in_german_a_1280x720_window_clips_no_button() {
             pc: "A long name for a gaming PC".into(),
             pin: "12".into(),
             busy,
+            invite: None,
         };
         let dialogs = [
             Dialog::HostOptions { host: id },

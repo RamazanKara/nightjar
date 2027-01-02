@@ -65,8 +65,8 @@ fn accepted() -> Result<PowerReply, PowerError> {
     ))
 }
 
-fn invite_link(name: &str) -> rubylight_protocol::invite_uri::InviteUri {
-    rubylight_protocol::invite_uri::InviteUri {
+fn invite_link(name: &str) -> rubylight_protocol::invite_uri::ParsedInvite {
+    rubylight_protocol::invite_uri::ParsedInvite::V1(rubylight_protocol::invite_uri::InviteUri {
         secret: [3; 32],
         unique_id: "HOST-1".into(),
         cert_sha256: [7; 32],
@@ -85,7 +85,7 @@ fn invite_link(name: &str) -> rubylight_protocol::invite_uri::InviteUri {
         lan: Vec::new(),
         external_ipv4: None,
         mapped_ports: false,
-    }
+    })
 }
 
 #[test]
@@ -1371,10 +1371,17 @@ fn every_way_to_pair_uses_the_key_that_is_saved() {
         name: "Den".into(),
     };
     // It ran out long ago, so nobody is asked.
-    let invite = InviteUri {
-        expires: 1,
-        ..invite_link("Den")
-    };
+    let invite = rubylight_protocol::invite_uri::ParsedInvite::V2(
+        rubylight_protocol::invite_uri::InviteUriV2 {
+            secret: [3; 32],
+            cert_sha256: [7; 32],
+            unique_id: "HOST-1".into(),
+            name: "Den".into(),
+            expires: 1,
+            permission: "controller".into(),
+            server: None,
+        },
+    );
     // None of them names a PC of the list: the key is looked at first.
     type Pair<'a> = &'a dyn Fn(&mut Hosts);
     let ways: [(&str, Pair); 4] = [

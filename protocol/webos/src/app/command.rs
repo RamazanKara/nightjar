@@ -505,11 +505,37 @@ impl<'a> App<'a> {
             Command::AddHost(text) => {
                 let text = text.trim().to_owned();
                 if !text.is_empty() {
-                    self.launcher.dialog = Dialog::None;
-                    self.hosts.add_manual(text.clone());
-                    self.launcher
-                        .toast(trf("Looking for a PC at {}…", &[&text]));
+                    if rubylight_protocol::invite_uri::ParsedInvite::extract(&text).is_some()
+                        || rubylight_protocol::invite_uri::ParsedInvite::is_newer(&text)
+                    {
+                        match nightjar_desktop_ui::hosts_model::parse_invite(&text) {
+                            Ok(link) => {
+                                self.launcher.dialog = Dialog::ConfirmInvite { link, shown: None };
+                            }
+                            Err(why) => {
+                                self.launcher.message(
+                                    tr("Could not join over the internet"),
+                                    tr(why),
+                                );
+                            }
+                        }
+                    } else {
+                        self.launcher.dialog = Dialog::None;
+                        self.hosts.add_manual(text.clone());
+                        self.launcher
+                            .toast(trf("Looking for a PC at {}…", &[&text]));
+                    }
                 }
+            }
+            Command::RedeemInvite(link) => {
+                let name = link.shown_name();
+                let name = if name.is_empty() {
+                    tr("the PC").to_owned()
+                } else {
+                    name
+                };
+                self.launcher.dialog = Dialog::Inviting { name, code: None };
+                self.hosts.redeem_invite(*link);
             }
             Command::Wake(host) => {
                 if !wake_allowed(&self.launcher, &self.model, host) {

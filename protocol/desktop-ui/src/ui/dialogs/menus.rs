@@ -242,6 +242,23 @@ pub(in crate::ui) fn approve_dialog(host: &Host, request: &PairingRequest) -> Di
         pc: host.display_name().to_owned(),
         pin: String::new(),
         busy: false,
+        invite: request.invite.clone().map(Box::new),
+    }
+}
+
+/// Relative expiry text for an invite's deadline (`expires` and `now` in unix seconds).
+pub(in crate::ui) fn invite_ends_in(expires: u64, now: u64) -> String {
+    let secs = expires.saturating_sub(now);
+    let mins = secs.div_ceil(60).max(1);
+    if mins < 60 {
+        trf("Ends in {} min", &[&mins])
+    } else {
+        let hours = mins.div_ceil(60);
+        if hours == 1 {
+            tr("Ends in 1 hour").to_owned()
+        } else {
+            trf("Ends in {} hours", &[&hours])
+        }
     }
 }
 
@@ -268,6 +285,17 @@ pub(super) fn short_window(ctx: &egui::Context) -> bool {
 pub(super) fn pin_pad(
     ui: &mut Ui,
     pin: &mut String,
+    focus_first: bool,
+    focused: &mut bool,
+) -> bool {
+    pin_pad_len(ui, pin, PIN_LENGTH, focus_first, focused)
+}
+
+/// Digit pad supporting `max_len` digits (4 for ordinary pairing PINs, 6 for invite codes).
+pub(super) fn pin_pad_len(
+    ui: &mut Ui,
+    pin: &mut String,
+    max_len: usize,
     focus_first: bool,
     focused: &mut bool,
 ) -> bool {
@@ -329,8 +357,8 @@ pub(super) fn pin_pad(
             pin.pop();
         }
     });
-    pin.truncate(PIN_LENGTH);
-    before < PIN_LENGTH && pin.len() == PIN_LENGTH
+    pin.truncate(max_len);
+    before < max_len && pin.len() == max_len
 }
 
 /// Where a popover menu opens.

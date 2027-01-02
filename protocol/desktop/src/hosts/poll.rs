@@ -431,6 +431,8 @@ pub enum Event {
         request: u64,
         result: Result<String, String>,
     },
+    /// The 6-digit visual confirmation code for an in-flight v2 invite, once `PAKE_START` replies.
+    InviteCode(String),
     /// An invite opened: the PC reached and paired over the internet, or why not. `id` is the
     /// PC in the list once the answer was taken in.
     Invited {

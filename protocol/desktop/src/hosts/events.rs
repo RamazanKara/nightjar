@@ -288,6 +288,9 @@ impl Hosts {
                         Err(e) => eprintln!("nightjar: STUN failed: {e}"),
                     }
                 }
+                Event::InviteCode(code) => {
+                    out.push(Event::InviteCode(code));
+                }
                 Event::Invited { result, .. } => {
                     let applied = result
                         .and_then(|redeemed| self.apply_invite(&redeemed).map(|id| (redeemed, id)));

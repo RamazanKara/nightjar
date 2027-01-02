@@ -1198,7 +1198,8 @@ Redacted logs, oldest line first; addresses, PC names, user folders, PINs and cr
             Command::AddFromClipboard => match gui::clipboard_text() {
                 Some(text)
                     if rubylight_protocol::pairing_uri::PairingUri::extract(&text).is_some()
-                        || rubylight_protocol::invite_uri::InviteUri::extract(&text).is_some() =>
+                        || rubylight_protocol::invite_uri::ParsedInvite::extract(&text).is_some()
+                        || rubylight_protocol::invite_uri::ParsedInvite::is_newer(&text) =>
                 {
                     self.add_entry(&text)
                 }

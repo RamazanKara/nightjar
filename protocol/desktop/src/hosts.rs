@@ -31,7 +31,7 @@ use nightjar_core::internet::InternetPath;
 use nightjar_desktop_ui::hosts_model::{IgdbLookup, StoreLookup};
 use nightjar_policy::console::pictures::{Chosen, OWN_TILE, is_chosen};
 
-use rubylight_protocol::invite_uri::InviteUri;
+use rubylight_protocol::invite_uri::ParsedInvite;
 use rubylight_protocol::pairing_uri::PairingUri;
 
 use crate::config::{HostRecord, Store};
@@ -76,7 +76,7 @@ pub use nightjar_desktop_config::hosts_types::{Waker, device_name, merge_native}
 pub use nightjar_desktop_ui::hosts_model::{ADDRESS_INVALID, PORT_INVALID};
 pub use nightjar_desktop_ui::hosts_model::{
     ANOTHER_PC_ANSWERS, Apps, Art, CAMERA_NOT_ALLOWED, CLIPBOARD_NO_LINK, Entry, INVITE_INVALID,
-    INVITE_KNOWN_PC, LINK_INVALID, NO_CAMERA, Native, PAIR_DECLINED, PAIR_IN_GAME,
+    INVITE_KNOWN_PC, INVITE_NEWER, LINK_INVALID, NO_CAMERA, Native, PAIR_DECLINED, PAIR_IN_GAME,
     PAIR_IN_PROGRESS, PAIR_LINK_MISMATCH, PAIR_NETWORK, PAIR_OFFLINE, PAIR_OLDER_WAY,
     PAIR_OTP_PIN_WRONG, PAIR_PIN_WRONG, PAIR_UNVERIFIED, PC_POWER_BUSY, QUIT_OTHER_DEVICE, Reach,
     SLEEP_BUSY, SLEEP_NOT_ALLOWED, SLEEP_UNSUPPORTED, UNPAIR_FAILED, UNPAIR_HERE_ONLY,
@@ -684,13 +684,14 @@ impl Hosts {
             .collect()
     }
 
-    /// Opens an invite on a thread: the PC is reached over the internet, paired as a guest and
-    /// added (or updated) once [`Event::Invited`] comes back.
-    pub fn redeem_invite(&mut self, link: InviteUri) {
+    /// Opens an invite on a thread: the PC is reached over the internet (or local network), paired
+    /// as a guest and added (or updated) once [`Event::Invited`] comes back. For v2 invites,
+    /// [`Event::InviteCode`] carries the 6-digit visual code while the PC owner confirms.
+    pub fn redeem_invite(&mut self, link: ParsedInvite) {
         // Anyone can write a link that names a PC of this list: one paired with another
         // certificate than the link's is not what the link leads to, and is neither asked nor
         // changed. Nothing is sent, so the invite is not spent either.
-        if self.invite_claims_known_pc(&link.unique_id, &link.cert_sha256) {
+        if self.invite_claims_known_pc(link.unique_id(), &link.cert_sha256()) {
             eprintln!("nightjar: an invite names a known PC with another certificate; not opened");
             let _ = self.sender.send(Event::Invited {
                 result: Err(tr(INVITE_KNOWN_PC).to_owned()),
@@ -711,27 +712,50 @@ impl Hosts {
             (self.waker)();
             return;
         };
-        let known_lan: Vec<IpAddr> = self
+        let mut known_lan: Vec<IpAddr> = Vec::new();
+        let mut direct: Vec<std::net::SocketAddr> = Vec::new();
+        for h in self
             .list
             .iter()
-            .filter(|h| h.record.unique_id == link.unique_id)
-            .flat_map(|h| {
-                std::iter::once(h.record.address.as_str())
-                    .chain(h.record.other_addresses.iter().map(String::as_str))
-            })
-            .filter_map(|addr| addr.parse::<IpAddr>().ok())
-            .collect();
-        let selected = self.selection(None, &link.unique_id);
+            .filter(|h| h.record.unique_id == link.unique_id())
+        {
+            let port = if h.record.http_port == 0 {
+                DEFAULT_HTTP_PORT
+            } else {
+                h.record.http_port
+            };
+            for raw in std::iter::once(h.record.address.as_str())
+                .chain(h.record.other_addresses.iter().map(String::as_str))
+            {
+                if let Ok(ip) = raw.parse::<IpAddr>() {
+                    if !known_lan.contains(&ip) {
+                        known_lan.push(ip);
+                    }
+                    let sock = std::net::SocketAddr::new(ip, port);
+                    if !direct.contains(&sock) {
+                        direct.push(sock);
+                    }
+                }
+            }
+        }
+        let selected = self.selection(None, link.unique_id());
+        let code_tx = self.sender.clone();
+        let code_wake = self.waker.clone();
         self.spawn("invite", move || {
             let now = SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let result = nightjar_core::invite::redeem_pending(
+            let result = nightjar_core::invite::redeem_pending_with_code(
                 &link,
                 &known_lan,
+                &direct,
                 identity,
                 &device_name(),
                 now,
+                move |code| {
+                    let _ = code_tx.send(Event::InviteCode(code.to_owned()));
+                    (code_wake)();
+                },
             )
             .map(Box::new);
             Some(selected.checked(Event::Invited { result, id: None }))

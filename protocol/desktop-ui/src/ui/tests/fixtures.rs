@@ -588,8 +588,8 @@ pub(super) fn pairs(commands: &[Command]) -> bool {
     commands.iter().any(|c| matches!(c, Command::PairLink(_)))
 }
 
-pub(super) fn invite(name: &str, expires: u64) -> rubylight_protocol::invite_uri::InviteUri {
-    rubylight_protocol::invite_uri::InviteUri {
+pub(super) fn invite(name: &str, expires: u64) -> rubylight_protocol::invite_uri::ParsedInvite {
+    rubylight_protocol::invite_uri::ParsedInvite::V1(rubylight_protocol::invite_uri::InviteUri {
         secret: [3; 32],
         unique_id: "HOST-1".into(),
         cert_sha256: [7; 32],
@@ -608,7 +608,7 @@ pub(super) fn invite(name: &str, expires: u64) -> rubylight_protocol::invite_uri
         lan: Vec::new(),
         external_ipv4: None,
         mapped_ports: false,
-    }
+    })
 }
 
 pub(super) fn redeems(commands: &[Command]) -> bool {
