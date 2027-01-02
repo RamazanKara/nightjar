@@ -274,6 +274,7 @@ mod unix_impl {
                 ..ScreenConfig::default()
             },
             android: None,
+            surface_hooks: None,
             graphics_binding_next: binding
                 .as_ref()
                 .map_or(std::ptr::null(), |b| std::ptr::from_ref(b).cast()),

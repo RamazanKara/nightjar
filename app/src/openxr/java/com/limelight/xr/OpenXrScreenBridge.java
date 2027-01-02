@@ -12,6 +12,7 @@
 package com.limelight.xr;
 
 import android.app.Activity;
+import android.content.Context;
 import android.view.Surface;
 
 /**
@@ -57,7 +58,9 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             float distanceMeters,
             float curve) {
         ensureLoaded();
+        Context appContext = activity == null ? null : activity.getApplicationContext();
         long handle = nativeCreate(
+                appContext,
                 activity,
                 eglDisplayHandle,
                 eglConfigHandle,
@@ -80,7 +83,9 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             long eglContextHandle,
             int androidApiLevel) {
         ensureLoaded();
+        Context appContext = activity == null ? null : activity.getApplicationContext();
         return nativeRunProbe(
+                appContext,
                 activity,
                 eglDisplayHandle,
                 eglConfigHandle,
@@ -300,6 +305,7 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     }
 
     private static native long nativeCreate(
+            Context appContext,
             Activity activity,
             long eglDisplayHandle,
             long eglConfigHandle,
@@ -311,6 +317,7 @@ public final class OpenXrScreenBridge implements AutoCloseable {
             float curve);
 
     private static native String nativeRunProbe(
+            Context appContext,
             Activity activity,
             long eglDisplayHandle,
             long eglConfigHandle,

@@ -10,17 +10,22 @@
  */
 package com.limelight.xr;
 
+import android.app.Activity;
 import android.app.Presentation;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Opt-in bridge hosting real Nightjar views on an OpenXR surface without a duplicate menu UI.
@@ -151,20 +156,41 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
         detach();
     }
 
+    /** Result of probing both {@link VirtualDisplay} creation and real {@link Presentation#show()}. */
+    public static final class ProbeResult {
+        public final boolean virtualDisplayCreated;
+        public final boolean presentationShown;
+
+        public ProbeResult(boolean virtualDisplayCreated, boolean presentationShown) {
+            this.virtualDisplayCreated = virtualDisplayCreated;
+            this.presentationShown = presentationShown;
+        }
+    }
+
     /**
-     * Lightweight capability check used by {@link OpenXrProbeActivity}: tests whether Horizon OS
-     * or Steam Frame / Lepton allows creating an app-owned {@link VirtualDisplay} onto a Surface.
+     * Real capability probe used by {@link OpenXrProbeActivity}: creates a detached
+     * {@link SurfaceTexture} (never colliding with active EGL texture 0), creates an app-owned
+     * {@link VirtualDisplay}, and genuinely calls {@link Presentation#show()} and
+     * {@link Presentation#dismiss()} on the UI thread (H6).
      */
-    public static boolean probeVirtualDisplaySupport(Context context, int width, int height) {
-        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
+    public static ProbeResult probeVirtualDisplayAndPresentation(
+            Activity activity, int width, int height) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return new ProbeResult(false, false);
+        }
+        DisplayManager dm = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
         if (dm == null) {
-            return false;
+            return new ProbeResult(false, false);
         }
         SurfaceTexture st = null;
         Surface surface = null;
         VirtualDisplay vd = null;
+        boolean vdOk = false;
+        final boolean[] presOk = new boolean[1];
         try {
-            st = new SurfaceTexture(0);
+            st = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new SurfaceTexture(false)
+                    : new SurfaceTexture(0);
             st.setDefaultBufferSize(Math.max(1, width), Math.max(1, height));
             surface = new Surface(st);
             vd = dm.createVirtualDisplay(
@@ -174,9 +200,38 @@ public final class OpenXrVirtualDisplayHost implements AutoCloseable {
                     240,
                     surface,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
-            return vd != null && vd.getDisplay() != null;
+            Display display = vd == null ? null : vd.getDisplay();
+            vdOk = display != null;
+            if (vdOk) {
+                final Display targetDisplay = display;
+                final CountDownLatch latch = new CountDownLatch(1);
+                activity.runOnUiThread(() -> {
+                    Presentation testPres = null;
+                    try {
+                        if (!activity.isFinishing() && !activity.isDestroyed()) {
+                            testPres = new Presentation(activity, targetDisplay);
+                            testPres.setContentView(new View(activity));
+                            testPres.show();
+                            presOk[0] = testPres.isShowing();
+                        }
+                    } catch (Throwable ignored) {
+                        presOk[0] = false;
+                    } finally {
+                        if (testPres != null) {
+                            try {
+                                testPres.dismiss();
+                            } catch (Throwable ignored) {
+                                // Best-effort probe cleanup.
+                            }
+                        }
+                        latch.countDown();
+                    }
+                });
+                latch.await(2L, TimeUnit.SECONDS);
+            }
+            return new ProbeResult(vdOk, presOk[0]);
         } catch (Throwable ignored) {
-            return false;
+            return new ProbeResult(vdOk, presOk[0]);
         } finally {
             if (vd != null) {
                 try {

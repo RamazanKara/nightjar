@@ -32,7 +32,9 @@ pub use input::{
     PointerState,
 };
 pub use passthrough::{PassthroughController, PassthroughMode};
-pub use probe::{ProbeExtensions, ProbeReport, VideoPathRecommendation, run_probe};
+pub use probe::{
+    ProbeExtensions, ProbeReport, VideoPathRecommendation, run_probe, run_probe_with_wait,
+};
 pub use rate::{DisplayRateGuard, rate_for_stream, rate_offered, rate_step_down};
 pub use runtime::{DynamicOpenXrRuntime, OpenXrError, OpenXrRuntime};
 pub use screen::{
@@ -41,5 +43,5 @@ pub use screen::{
 };
 pub use session::{
     AndroidInit, FrameOutcome, NegotiatedExtensions, OpenXrScreenSession, PacingWaitPoint,
-    PresentationPhase, SessionConfig, SessionLifecycle, VideoSurfacePath,
+    PresentationPhase, SessionConfig, SessionLifecycle, SurfaceRefHooks, VideoSurfacePath,
 };

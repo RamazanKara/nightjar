@@ -10,12 +10,22 @@ use crate::runtime::{OpenXrError, OpenXrRuntime};
 use crate::screen::{BlendMode, LockMode, ScreenConfig, ScreenLayer};
 use std::ffi::c_void;
 
-/// Android JVM and Activity/Context pointers passed to `xrInitializeLoaderKHR` and
-/// `XR_KHR_android_create_instance`.
+/// Android JVM, application context (for process-global `xrInitializeLoaderKHR`), and Activity
+/// global reference (for `XR_KHR_android_create_instance`).
 #[derive(Clone, Copy, Debug)]
 pub struct AndroidInit {
     pub application_vm: *mut c_void,
-    pub application_context: *mut c_void,
+    pub loader_context: *mut c_void,
+    pub activity: *mut c_void,
+}
+
+/// Optional lifecycle hooks for promoting raw `xrCreateSwapchainAndroidSurfaceKHR` local `jobject`
+/// references to JNI global references and deleting them when the swapchain is destroyed.
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceRefHooks {
+    pub vm: *mut c_void,
+    pub promote_global: fn(vm: *mut c_void, raw_local: *mut c_void) -> *mut c_void,
+    pub release_global: fn(vm: *mut c_void, global_ref: *mut c_void),
 }
 
 /// Configuration used to open an [`OpenXrScreenSession`].
@@ -24,6 +34,7 @@ pub struct SessionConfig {
     pub app_name: &'static str,
     pub screen: ScreenConfig,
     pub android: Option<AndroidInit>,
+    pub surface_hooks: Option<SurfaceRefHooks>,
     /// Optional graphics binding struct pointer chained into `XrSessionCreateInfo.next`
     /// (e.g., `XrGraphicsBindingOpenGLESAndroidKHR` or `XrGraphicsBindingEGLMNDX`).
     pub graphics_binding_next: *const c_void,
@@ -37,6 +48,7 @@ impl Default for SessionConfig {
             app_name: "Nightjar",
             screen: ScreenConfig::default(),
             android: None,
+            surface_hooks: None,
             graphics_binding_next: std::ptr::null(),
             allow_headless: false,
         }
@@ -191,9 +203,16 @@ impl SwapchainBacking {
         }
     }
 
-    fn destroy<R: OpenXrRuntime>(self, runtime: &mut R) {
+    fn destroy<R: OpenXrRuntime>(self, runtime: &mut R, hooks: Option<SurfaceRefHooks>) {
         match self {
-            Self::DirectAndroid { swapchain, .. } => runtime.destroy_swapchain(swapchain),
+            Self::DirectAndroid { swapchain, surface } => {
+                runtime.destroy_swapchain(swapchain);
+                if let Some(h) = hooks
+                    && !surface.is_null()
+                {
+                    (h.release_global)(h.vm, surface);
+                }
+            }
             Self::GlesFallback(fb) => fb.destroy(runtime),
             Self::Headless => {}
         }
@@ -213,6 +232,7 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     view_space: XrSpace,
     backing: Option<SwapchainBacking>,
     ui_backing: Option<SwapchainBacking>,
+    surface_hooks: Option<SurfaceRefHooks>,
     ui_width: u32,
     ui_height: u32,
     swapchain_width: u32,
@@ -244,13 +264,15 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     pub fn open(mut runtime: R, config: SessionConfig) -> Result<Self, OpenXrError> {
         let screen = config.screen.sanitized();
         if let Some(android) = config.android {
-            if android.application_vm.is_null() || android.application_context.is_null() {
+            if android.application_vm.is_null()
+                || android.loader_context.is_null()
+                || android.activity.is_null()
+            {
                 return Err(OpenXrError::InvalidConfig(
-                    "Android JavaVM and Context must be non-null",
+                    "Android JavaVM, loader Context, and Activity must be non-null",
                 ));
             }
-            runtime
-                .initialize_loader_android(android.application_vm, android.application_context)?;
+            runtime.initialize_loader_android(android.application_vm, android.loader_context)?;
         }
 
         let available = runtime.enumerate_instance_extensions()?;
@@ -304,6 +326,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         if fb_display_refresh_rate {
             enabled.push(XR_FB_DISPLAY_REFRESH_RATE_EXT);
         }
+        // M5: Only mark extensions enabled when they are actually passed to xrCreateInstance.
         let mut extensions = NegotiatedExtensions {
             android_surface_swapchain,
             fb_android_surface_swapchain_create,
@@ -314,8 +337,8 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             composition_layer_cylinder,
             fb_passthrough,
             fb_display_refresh_rate,
-            ext_hand_tracking: has(XR_EXT_HAND_TRACKING_EXT),
-            fb_hand_tracking_aim: has(XR_FB_HAND_TRACKING_AIM_EXT),
+            ext_hand_tracking: false,
+            fb_hand_tracking_aim: false,
             alpha_blend_supported: false,
         };
         let fb_surface_flags = fb_android_surface_swapchain_create.then_some(
@@ -324,9 +347,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         );
 
         let android_pair = if android_create_instance {
-            config
-                .android
-                .map(|a| (a.application_vm, a.application_context))
+            config.android.map(|a| (a.application_vm, a.activity))
         } else {
             None
         };
@@ -384,7 +405,19 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                     screen.video_height,
                     fb_surface_flags,
                 ) {
-                    Ok((swapchain, surface)) => {
+                    Ok((swapchain, raw_surface)) => {
+                        let surface = if let Some(h) = config.surface_hooks {
+                            (h.promote_global)(h.vm, raw_surface)
+                        } else {
+                            raw_surface
+                        };
+                        if surface.is_null() {
+                            runtime.destroy_swapchain(swapchain);
+                            runtime.destroy_space(view_space);
+                            runtime.destroy_space(local_space);
+                            runtime.destroy_session(session);
+                            return Err(OpenXrError::NullSurface);
+                        }
                         SwapchainBacking::DirectAndroid { swapchain, surface }
                     }
                     Err(_) if extensions.opengl_es_enable => {
@@ -465,6 +498,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             view_space,
             backing: Some(backing),
             ui_backing: None,
+            surface_hooks: config.surface_hooks,
             ui_width: 0,
             ui_height: 0,
             swapchain_width: screen.video_width,
@@ -552,7 +586,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
         let next = self.create_swapchain_backing(width, height)?;
         if let Some(old) = self.ui_backing.replace(next) {
-            old.destroy(&mut self.runtime);
+            old.destroy(&mut self.runtime, self.surface_hooks);
         }
         self.ui_width = width;
         self.ui_height = height;
@@ -574,12 +608,21 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
                         XR_ANDROID_SURFACE_SWAPCHAIN_SYNCHRONOUS_BIT_FB
                             | XR_ANDROID_SURFACE_SWAPCHAIN_USE_TIMESTAMPS_BIT_FB,
                     );
-                let (swapchain, surface) = self.runtime.create_android_surface_swapchain(
+                let (swapchain, raw_surface) = self.runtime.create_android_surface_swapchain(
                     self.session,
                     width,
                     height,
                     fb_surface_flags,
                 )?;
+                let surface = if let Some(h) = self.surface_hooks {
+                    (h.promote_global)(h.vm, raw_surface)
+                } else {
+                    raw_surface
+                };
+                if surface.is_null() {
+                    self.runtime.destroy_swapchain(swapchain);
+                    return Err(OpenXrError::NullSurface);
+                }
                 Ok(SwapchainBacking::DirectAndroid { swapchain, surface })
             }
             VideoSurfacePath::GlesSurfaceTextureFallback => Ok(SwapchainBacking::GlesFallback(
@@ -720,12 +763,15 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         self.frames_submitted
     }
 
-    /// Formats a zero-personal-data summary of headset runtime, negotiated extensions, refresh
-    /// rate, chosen video path, and late frames for Nightjar's built-in diagnostics report.
+    /// Formats a zero-personal-data summary of headset runtime, enabled extensions, refresh rate,
+    /// chosen video path, and late frames for Nightjar's built-in diagnostics report.
+    ///
+    /// Every contiguous token is kept under 32 characters with `": "` separators so
+    /// `RedactedLog.redact()` never mangles legitimate diagnostics into `[data]` (H1).
     pub fn diagnostics_summary(&self, frames_late: u64) -> String {
         let mut exts: Vec<&str> = Vec::new();
         if self.extensions.android_surface_swapchain {
-            exts.push("android_surface_swapchain");
+            exts.push("surface_swapchain");
         }
         if self.extensions.fb_android_surface_swapchain_create {
             exts.push("fb_surface_create");
@@ -757,21 +803,22 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             .filter(|c| c.is_ascii_graphic() || *c == ' ')
             .take(64)
             .collect();
+        let path_short = match self.video_surface_path() {
+            VideoSurfacePath::DirectAndroidSurface => "direct_surface",
+            VideoSurfacePath::GlesSurfaceTextureFallback => "gles_fallback",
+            VideoSurfacePath::HeadlessSimulated => "headless_sim",
+        };
         let rate_str = self
             .display_refresh_rate_hz()
             .map_or_else(|| "system".to_string(), |hz| format!("{hz:.1} Hz"));
+        let ext_list = if exts.is_empty() {
+            "none".to_string()
+        } else {
+            exts.join(", ")
+        };
         format!(
-            "runtime={}\npath={:?}\nrefresh_rate={}\nextensions={}\nframes_submitted={}\nframes_late={}",
-            runtime_clean,
-            self.video_surface_path(),
-            rate_str,
-            if exts.is_empty() {
-                "none".to_string()
-            } else {
-                exts.join(",")
-            },
+            "runtime: {runtime_clean}\npath: {path_short}\nrefresh_hz: {rate_str}\nextensions: {ext_list}\nframes_submitted: {}\nframes_late: {frames_late}",
             self.frames_submitted,
-            frames_late,
         )
     }
 
@@ -888,7 +935,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
         let next_backing = self.create_swapchain_backing(width, height)?;
         if let Some(old) = self.backing.replace(next_backing) {
-            old.destroy(&mut self.runtime);
+            old.destroy(&mut self.runtime, self.surface_hooks);
         }
         self.swapchain_width = width;
         self.swapchain_height = height;
@@ -1146,10 +1193,10 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
             self.session_running = false;
         }
         if let Some(ui) = self.ui_backing.take() {
-            ui.destroy(&mut self.runtime);
+            ui.destroy(&mut self.runtime, self.surface_hooks);
         }
         if let Some(backing) = self.backing.take() {
-            backing.destroy(&mut self.runtime);
+            backing.destroy(&mut self.runtime, self.surface_hooks);
         }
         self.runtime.destroy_space(self.view_space);
         self.runtime.destroy_space(self.local_space);
@@ -1183,7 +1230,8 @@ mod tests {
             },
             android: Some(AndroidInit {
                 application_vm: (&mut vm_dummy as *mut usize).cast(),
-                application_context: (&mut ctx_dummy as *mut usize).cast(),
+                loader_context: (&mut ctx_dummy as *mut usize).cast(),
+                activity: (&mut ctx_dummy as *mut usize).cast(),
             }),
             ..SessionConfig::default()
         };
@@ -1533,11 +1581,12 @@ mod tests {
         assert!(!session.take_stream_rebind_needed());
 
         let diag = session.diagnostics_summary(2);
-        assert!(diag.contains("runtime=FakeOpenXR"));
-        assert!(diag.contains("path=DirectAndroidSurface"));
-        assert!(diag.contains("refresh_rate=90.0 Hz"));
+        assert!(diag.contains("runtime: FakeOpenXR"));
+        assert!(diag.contains("path: direct_surface"));
+        assert!(diag.contains("refresh_hz: 90.0 Hz"));
         assert!(diag.contains("cylinder"));
-        assert!(diag.contains("frames_late=2"));
+        assert!(diag.contains("frames_late: 2"));
+        assert!(!session.negotiated_extensions().ext_hand_tracking);
 
         // Lost session from runtime exits gracefully without panicking or leaking.
         session.runtime_mut().fail_next_wait_with_session_lost = true;

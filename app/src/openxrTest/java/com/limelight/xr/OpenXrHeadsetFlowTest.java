@@ -196,25 +196,55 @@ public final class OpenXrHeadsetFlowTest {
     }
 
     @Test
-    public void headsetDiagnosticsRecordsFactsAndRedactsAddresses() {
-        ProblemReport.setHeadsetDiagnostics(
-                "runtime=Meta Quest OpenXR\n"
-                        + "path=DirectAndroidSurface\n"
-                        + "refresh_rate=90.0 Hz\n"
-                        + "extensions=android_surface_swapchain,cylinder,fb_passthrough,fb_refresh_rate\n"
-                        + "frames_late=1\n"
-                        + "leaked_ip=192.168.1.42");
+    public void headsetDiagnosticsRecordsFactsWithoutOverRedactingToData() {
+        String fullProbeAndSession =
+                "# Nightjar Headset Probe (no personal data)\n"
+                        + "api_level: 34\n"
+                        + "runtime: Meta Quest OpenXR\n"
+                        + "path: direct_surface\n"
+                        + "ready_reached: true\n"
+                        + "gles_image_released: false\n"
+                        + "adv android_instance: true\n"
+                        + "adv opengl_es: true\n"
+                        + "adv surface_swapchain: true\n"
+                        + "adv fb_surface_create: true\n"
+                        + "adv cylinder_layer: true\n"
+                        + "adv fb_passthrough: true\n"
+                        + "adv fb_refresh_rate: true\n"
+                        + "adv hand_tracking: false\n"
+                        + "adv hand_aim: false\n"
+                        + "quad_frames: 15\n"
+                        + "cylinder_frames: 15\n"
+                        + "virtual_display: true\n"
+                        + "presentation_shown: true\n"
+                        + "refresh_hz: 90.0 Hz\n"
+                        + "extensions: surface_swapchain, fb_surface_create, cylinder, fb_passthrough, fb_refresh_rate\n"
+                        + "frames_submitted: 120\n"
+                        + "frames_late: 1\n"
+                        + "failure: none";
+        ProblemReport.setHeadsetDiagnostics(fullProbeAndSession);
         try {
-            // Invoke package-private helper via reflection-free check through RedactedLog contract.
             java.lang.reflect.Method m = ProblemReport.class.getDeclaredMethod("headsetDiagnosticsSection");
             m.setAccessible(true);
             String section = (String) m.invoke(null);
             assertTrue(section.contains("Headset (OpenXR) diagnostics:"));
-            assertTrue(section.contains("runtime=Meta Quest OpenXR"));
-            assertTrue(section.contains("path=DirectAndroidSurface"));
-            assertTrue(section.contains("refresh_rate=90.0 Hz"));
-            assertTrue(section.contains("frames_late=1"));
-            assertFalse(section.contains("192.168.1.42"));
+            assertTrue(section.contains("runtime: Meta Quest OpenXR"));
+            assertTrue(section.contains("path: direct_surface"));
+            assertTrue(section.contains("adv surface_swapchain: true"));
+            assertTrue(section.contains("adv fb_surface_create: true"));
+            assertTrue(section.contains("adv cylinder_layer: true"));
+            assertTrue(section.contains("virtual_display: true"));
+            assertTrue(section.contains("presentation_shown: true"));
+            assertTrue(section.contains("refresh_hz: 90.0 Hz"));
+            assertTrue(section.contains("frames_late: 1"));
+            assertFalse("H1 regression: RedactedLog turned a headset line into [data]:\n" + section,
+                    section.contains("[data]"));
+
+            // Verify sensitive details (IP addresses and file paths) are still redacted cleanly.
+            String redactedErr = OpenXrProbeActivity.redactMultiline(
+                    "failure: cannot open /data/user/0/foo from 192.168.1.42");
+            assertFalse(redactedErr.contains("192.168.1.42"));
+            assertFalse(redactedErr.contains("/data/user/0/foo"));
         } catch (Exception e) {
             throw new AssertionError(e);
         } finally {

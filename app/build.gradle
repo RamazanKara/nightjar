@@ -881,15 +881,12 @@ android {
         if (storeBuild) {
             release.manifest.srcFile 'src/store/AndroidManifest.xml'
         }
-        // Opt-in OpenXR headset support (-Popenxr=true): adds Java bridge, GLES fallback, and
-        // Horizon OS / Quest / Android XR manifest overlay without affecting normal builds.
+        // Opt-in OpenXR headset support (-Popenxr=true): adds Java bridge, tests, and GLES
+        // fallback without affecting normal builds. The manifest overlay is merged for all
+        // variants (including store builds) via androidComponents below.
         if (openxrBuild) {
             main.java.srcDir 'src/openxr/java'
             test.java.srcDir 'src/openxrTest/java'
-            debug.manifest.srcFile 'src/openxr/AndroidManifest.xml'
-            if (!storeBuild) {
-                release.manifest.srcFile 'src/openxr/AndroidManifest.xml'
-            }
         }
     }
 
@@ -1709,6 +1706,8 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRustEngine) { it.outputDir }
         if (openxrBuild && buildOpenXrEngine != null) {
             variant.sources.jniLibs?.addGeneratedSourceDirectory(buildOpenXrEngine) { it.outputDir }
+            variant.sources.manifests.addStaticManifestFile(
+                    project.layout.projectDirectory.file('src/openxr/AndroidManifest.xml').asFile.absolutePath)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(packPluginPreviews) { it.assetsDir }
         variant.sources.res?.addGeneratedSourceDirectory(packInterfaceSounds) { it.resDir }

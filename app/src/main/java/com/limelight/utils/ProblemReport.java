@@ -157,10 +157,10 @@ public final class ProblemReport {
         headsetDiagnostics = diagnostics == null ? "" : diagnostics;
     }
 
-    static String headsetDiagnosticsSection() {
-        String raw = headsetDiagnostics;
+    /** Redacts a multi-line headset report string line-by-line using {@link RedactedLog}. */
+    public static String redactHeadsetText(String raw) {
         if (raw == null || raw.trim().isEmpty()) return "";
-        StringBuilder out = new StringBuilder("Headset (OpenXR) diagnostics:\n");
+        StringBuilder out = new StringBuilder();
         for (String line : raw.split("\n")) {
             String trimmed = line.trim();
             if (trimmed.isEmpty()) continue;
@@ -169,7 +169,12 @@ public final class ProblemReport {
                 out.append(safe).append('\n');
             }
         }
-        return out.length() > "Headset (OpenXR) diagnostics:\n".length() ? out.append('\n').toString() : "";
+        return out.toString();
+    }
+
+    static String headsetDiagnosticsSection() {
+        String safe = redactHeadsetText(headsetDiagnostics);
+        return safe.isEmpty() ? "" : "Headset (OpenXR) diagnostics:\n" + safe + "\n";
     }
 
     /** Records privacy-safe controller vibrator IDs, amplitude flags, and rumble route for ProblemReport. */

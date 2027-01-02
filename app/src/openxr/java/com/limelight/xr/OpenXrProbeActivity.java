@@ -1,10 +1,11 @@
 /**
  * Two-minute opt-in headset probe activity for Meta Quest 3/3S and Valve Steam Frame.
  *
- * <p>Starts once, runs the OpenXR capability and quad/cylinder layer probe on a worker thread,
- * shows a readable PASS/FALLBACK summary on screen, writes a zero-personal-data report file
- * ({@code nightjar-xr-probe-report.txt}) to app external files, and returns cleanly to the system
- * on exit or any error. Never freezes the headset.
+ * <p>Starts once, runs the OpenXR capability and quad/cylinder layer probe plus a real
+ * {@link android.app.Presentation#show()} check, redacts every line through {@link RedactedLog}
+ * (no personal data or paths), publishes the result to {@link ProblemReport}, writes
+ * {@code nightjar-xr-probe-report.txt}, offers a built-in "Send report" button right inside the
+ * probe (no computer needed), and joins its worker thread cleanly on exit.
  */
 package com.limelight.xr;
 
@@ -26,16 +27,19 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Minimal standalone probe launcher included only when building with {@code -Popenxr=true}.
+ * Standalone probe activity compiled only with {@code -Popenxr=true}.
  */
 public final class OpenXrProbeActivity extends Activity {
     public static final String REPORT_FILE_NAME = "nightjar-xr-probe-report.txt";
 
     private TextView statusView;
     private TextView reportView;
-    private volatile boolean finished;
+    private Button sendButton;
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private Thread workerThread;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,33 +70,53 @@ public final class OpenXrProbeActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f);
         root.addView(scroll, scrollLp);
 
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+
+        sendButton = new Button(this);
+        sendButton.setText("Send report");
+        sendButton.setEnabled(false);
+        sendButton.setOnClickListener(v -> ProblemReport.show(this));
+        actions.addView(sendButton);
+
         Button closeButton = new Button(this);
         closeButton.setText("Exit to System");
         closeButton.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        btnLp.gravity = Gravity.END;
-        root.addView(closeButton, btnLp);
+        closeLp.setMarginStart(dp(12));
+        actions.addView(closeButton, closeLp);
 
+        root.addView(actions);
         setContentView(root);
         startProbeThread();
     }
 
     @Override
     protected void onDestroy() {
-        finished = true;
+        cancelled.set(true);
+        Thread worker = workerThread;
+        workerThread = null;
+        if (worker != null && worker != Thread.currentThread()) {
+            worker.interrupt();
+            try {
+                worker.join(1500L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         super.onDestroy();
     }
 
     private void startProbeThread() {
-        Thread worker = new Thread(this::runProbeWorker, "Nightjar-XR-Probe");
-        worker.setDaemon(true);
-        worker.start();
+        workerThread = new Thread(this::runProbeWorker, "Nightjar-XR-Probe");
+        workerThread.start();
     }
 
     private void runProbeWorker() {
         GlSurfaceTextureFallback egl = new GlSurfaceTextureFallback();
-        String reportText;
+        String rawReport;
         String headline;
         try {
             boolean eglOk = egl.initEgl();
@@ -100,30 +124,37 @@ public final class OpenXrProbeActivity extends Activity {
             long config = eglOk ? egl.getEglConfigHandle() : 0L;
             long context = eglOk ? egl.getEglContextHandle() : 0L;
 
-            boolean virtualDisplayOk = OpenXrVirtualDisplayHost.probeVirtualDisplaySupport(
-                    this, 1920, 1080);
+            if (cancelled.get()) {
+                return;
+            }
+            OpenXrVirtualDisplayHost.ProbeResult vdRes =
+                    OpenXrVirtualDisplayHost.probeVirtualDisplayAndPresentation(this, 1920, 1080);
 
+            if (cancelled.get()) {
+                return;
+            }
             String nativeReport = OpenXrScreenBridge.runProbe(
                     this,
                     display,
                     config,
                     context,
                     Build.VERSION.SDK_INT);
+            String vdLines = "virtual_display: " + vdRes.virtualDisplayCreated + "\n"
+                    + "presentation_shown: " + vdRes.presentationShown + "\n";
             if (nativeReport == null || nativeReport.isEmpty()) {
                 headline = "Nightjar Headset Probe: FALLBACK (native probe unavailable)";
-                reportText = fallbackReport("native_probe_returned_null", eglOk)
-                        + "virtual_display_presentation=" + virtualDisplayOk + "\n";
+                rawReport = fallbackReport("native_probe_null", eglOk) + vdLines;
             } else {
-                boolean passed = nativeReport.contains("failure_reason=none");
+                boolean passed = nativeReport.contains("failure: none")
+                        && nativeReport.contains("ready_reached: true");
                 headline = passed
                         ? "Nightjar Headset Probe: PASS"
                         : "Nightjar Headset Probe: FALLBACK (see details below)";
-                reportText = nativeReport
-                        + "virtual_display_presentation=" + virtualDisplayOk + "\n";
+                rawReport = nativeReport + vdLines;
             }
         } catch (Throwable t) {
             headline = "Nightjar Headset Probe: FALLBACK (" + t.getClass().getSimpleName() + ")";
-            reportText = fallbackReport(t.getClass().getSimpleName() + ": " + safeMessage(t), false);
+            rawReport = fallbackReport(t.getClass().getSimpleName() + ": " + safeMessage(t), false);
         } finally {
             try {
                 egl.releaseEgl();
@@ -133,18 +164,26 @@ public final class OpenXrProbeActivity extends Activity {
             }
         }
 
-        ProblemReport.setHeadsetDiagnostics(reportText);
-        String savedPath = writeReportFile(reportText);
-        final String uiHeadline = headline;
-        final String uiBody = reportText + "\nreport_saved=" + (savedPath != null ? REPORT_FILE_NAME : "write_failed");
-        if (!finished) {
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    statusView.setText(uiHeadline);
-                    reportView.setText(uiBody);
-                }
-            });
+        if (cancelled.get()) {
+            return;
         }
+        String safeReport = redactMultiline(rawReport);
+        ProblemReport.setHeadsetDiagnostics(safeReport);
+        String savedPath = writeReportFile(safeReport);
+        final String uiHeadline = headline;
+        final String uiBody = safeReport + "\nreport_saved: "
+                + (savedPath != null ? REPORT_FILE_NAME : "write_failed");
+        runOnUiThread(() -> {
+            if (!cancelled.get() && !isFinishing() && !isDestroyed()) {
+                statusView.setText(uiHeadline);
+                reportView.setText(uiBody);
+                sendButton.setEnabled(true);
+            }
+        });
+    }
+
+    static String redactMultiline(String raw) {
+        return ProblemReport.redactHeadsetText(raw);
     }
 
     private String writeReportFile(String content) {
@@ -166,11 +205,11 @@ public final class OpenXrProbeActivity extends Activity {
     }
 
     private static String fallbackReport(String reason, boolean eglOk) {
-        return "# Nightjar OpenXR Headset Probe Report (no personal data)\n"
-                + "android_api_level=" + Build.VERSION.SDK_INT + "\n"
-                + "egl3_pbuffer_ready=" + eglOk + "\n"
-                + "video_path=FlatWindowFallback\n"
-                + "failure_reason=" + reason + "\n";
+        return "# Nightjar Headset Probe (no personal data)\n"
+                + "api_level: " + Build.VERSION.SDK_INT + "\n"
+                + "egl3_ready: " + eglOk + "\n"
+                + "path: flat_window\n"
+                + "failure: " + reason + "\n";
     }
 
     private static String safeMessage(Throwable t) {
