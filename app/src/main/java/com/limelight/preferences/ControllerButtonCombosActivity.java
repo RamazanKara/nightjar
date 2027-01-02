@@ -33,6 +33,8 @@ import com.limelight.ui.TopAppBar;
 import com.limelight.ui.WrapRow;
 import com.limelight.utils.UiHelper;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -397,15 +399,18 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         if (window == null) return;
         Window.Callback base = window.getCallback();
         if (base == null) return;
-        window.setCallback(new androidx.appcompat.view.WindowCallbackWrapper(base) {
-            @Override
-            public boolean dispatchGenericMotionEvent(MotionEvent event) {
-                if (capturing && handleCaptureMotion(event)) {
-                    return true;
-                }
-                return super.dispatchGenericMotionEvent(event);
-            }
-        });
+        window.setCallback((Window.Callback) Proxy.newProxyInstance(Window.Callback.class.getClassLoader(),
+                new Class<?>[] {Window.Callback.class}, (proxy, method, args) -> {
+                    if ("dispatchGenericMotionEvent".equals(method.getName())
+                            && capturing && handleCaptureMotion((MotionEvent) args[0])) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(base, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }));
     }
 
     boolean handleCaptureMotion(MotionEvent event) {

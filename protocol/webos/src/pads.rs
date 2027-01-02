@@ -3056,8 +3056,10 @@ mod tests {
         saved
             .add(button::LB | button::RB, Target::GUIDE, Reserved::default())
             .unwrap();
-        let mut cfg = Settings::default();
-        cfg.controller_button_combos = saved.encode();
+        let cfg = Settings {
+            controller_button_combos: saved.encode(),
+            ..Settings::default()
+        };
         pads.configure(&cfg);
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
         last_btn(&mut queue);
@@ -3162,8 +3164,10 @@ mod tests {
             pkts.into_iter().map(|p| p.data).collect::<Vec<_>>()
         };
         let baseline = run(Settings::default());
-        let mut explicit_empty = Settings::default();
-        explicit_empty.controller_button_combos = String::new();
+        let explicit_empty = Settings {
+            controller_button_combos: String::new(),
+            ..Settings::default()
+        };
         assert_eq!(run(explicit_empty), baseline);
     }
 }
