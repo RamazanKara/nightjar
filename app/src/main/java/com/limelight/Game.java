@@ -756,6 +756,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.onStop();
         com.limelight.ui.UiSoundscape.releaseForStream(this);
         endPlayingWhilePaused();
+        if (holdsStreamAcrossXrSleep() && !isFinishing() && !isChangingConfigurations()) {
+            silenceXrStreamForSleep();
+            hideXrStreamOutput();
+            return;
+        }
         if (background.onStop()) return;
         // Home, or the screen going off; a finishing screen has been through finish or is handing off.
         if (!isFinishing() && !isChangingConfigurations()) streamConnection.playerLeft();
@@ -1145,6 +1150,17 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** Returns true when a subclass (such as an OpenXR headset activity) supplies its own video surface. */
     protected boolean usesExternalXrSurface() { return false; }
 
+    /** Returns true while an OpenXR headset activity parks the stream across brief headset sleep. */
+    protected boolean holdsStreamAcrossXrSleep() { return false; }
+
+    protected final void silenceXrStreamForSleep() {
+        if (conn != null) lifecycle.silenceForAppSwitch();
+    }
+
+    protected final void restoreXrStreamAfterWake() {
+        if (conn != null) lifecycle.restoreAfterAppSwitch();
+    }
+
     /** Attaches an external OpenXR video surface and starts/updates the stream decoder on it. */
     protected final void attachXrVideoSurface(Surface surface, int width, int height) {
         if (surface == null || isFinishing() || isDestroyed()) return;
@@ -1162,7 +1178,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     /** Rebinds the decoder onto the XR surface on headset wake and requests a fresh keyframe. */
     protected final boolean showXrStreamOutput(Surface surface) {
-        if (decoderRenderer == null || surface == null) return false;
+        if (!connected || decoderRenderer == null || surface == null) return false;
         boolean rebound = decoderRenderer.showOutput(surface);
         if (rebound) {
             decoderRenderer.requestIdrFrame();

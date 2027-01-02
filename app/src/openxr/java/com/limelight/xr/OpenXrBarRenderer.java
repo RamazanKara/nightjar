@@ -17,6 +17,7 @@ import android.graphics.PorterDuff;
 import android.graphics.RectF;
 import android.view.Surface;
 
+import java.nio.ByteBuffer;
 import java.util.Locale;
 
 /**
@@ -40,6 +41,7 @@ public final class OpenXrBarRenderer {
 
     private Bitmap backingBitmap;
     private Canvas backingCanvas;
+    private byte[] rgbaScratch;
 
     public OpenXrBarRenderer() {
         bgPaint.setColor(0xD8111722);
@@ -68,7 +70,7 @@ public final class OpenXrBarRenderer {
         valuePaint.setTextAlign(Paint.Align.CENTER);
     }
 
-    /** Formats the primary label for one of the 6 slim bar slots (`0..5`). */
+    /** Formats the primary label for one of the 6 slim bar slots ({@code 0..5}). */
     public static String formatSlotTitle(int slot, boolean roomOn) {
         switch (slot) {
             case OpenXrScreenBridge.BAR_SIZE: return "Size";
@@ -81,7 +83,7 @@ public final class OpenXrBarRenderer {
         }
     }
 
-    /** Formats the live value subtitle for one of the 6 slim bar slots (`0..5`). */
+    /** Formats the live value subtitle for one of the 6 slim bar slots ({@code 0..5}). */
     public static String formatSlotValue(
             int slot, int widthCm, int distCm, int curvePct, boolean roomOn) {
         switch (slot) {
@@ -102,7 +104,7 @@ public final class OpenXrBarRenderer {
         }
     }
 
-    /** Draws the bar directly onto an OpenXR Android swapchain {@link Surface}. */
+    /** Draws the bar directly onto an OpenXR Android swapchain {@link Surface} (top-down upright). */
     public boolean drawToSurface(
             Surface surface, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
         if (surface == null || !surface.isValid()) {
@@ -129,15 +131,44 @@ public final class OpenXrBarRenderer {
         }
     }
 
-    /** Draws the bar into a reusable ARGB_8888 {@link Bitmap} for GLES fallback upload. */
+    /**
+     * Draws the bar into a reusable ARGB_8888 {@link Bitmap} and flips rows vertically so
+     * {@code GLUtils.texSubImage2D} uploads row 0 (OpenGL {@code v=0}, bottom of OpenXR quad)
+     * from the bottom of the bar and row {@code BAR_HEIGHT-1} ({@code v=1}, top) from the top.
+     */
     public Bitmap drawToBitmap(
             int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
         if (backingBitmap == null || backingBitmap.isRecycled()) {
             backingBitmap = Bitmap.createBitmap(BAR_WIDTH, BAR_HEIGHT, Bitmap.Config.ARGB_8888);
             backingCanvas = new Canvas(backingBitmap);
+            rgbaScratch = new byte[BAR_WIDTH * BAR_HEIGHT * 4];
         }
         draw(backingCanvas, hoveredSlot, widthCm, distCm, curvePct, roomOn);
+        if (backingBitmap.getByteCount() == rgbaScratch.length) {
+            backingBitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgbaScratch));
+            flipRgbaRowsVertically(rgbaScratch, BAR_WIDTH, BAR_HEIGHT);
+            backingBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgbaScratch));
+        }
         return backingBitmap;
+    }
+
+    /**
+     * Flips tightly-packed 4-byte-per-pixel rows in place so top-down Android Canvas rows become
+     * bottom-up OpenGL ES texture rows ({@code v=0} at bottom) without touching premultiplied alpha.
+     */
+    static void flipRgbaRowsVertically(byte[] rgba, int width, int height) {
+        int stride = width * 4;
+        if (rgba == null || stride <= 0 || height <= 1 || rgba.length < stride * height) {
+            return;
+        }
+        byte[] rowTmp = new byte[stride];
+        for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
+            int topOff = top * stride;
+            int botOff = bottom * stride;
+            System.arraycopy(rgba, topOff, rowTmp, 0, stride);
+            System.arraycopy(rgba, botOff, rgba, topOff, stride);
+            System.arraycopy(rowTmp, 0, rgba, botOff, stride);
+        }
     }
 
     public void draw(
@@ -179,5 +210,6 @@ public final class OpenXrBarRenderer {
             backingBitmap = null;
         }
         backingCanvas = null;
+        rgbaScratch = null;
     }
 }
