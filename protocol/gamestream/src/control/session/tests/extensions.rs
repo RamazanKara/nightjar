@@ -1204,3 +1204,48 @@ fn access_ends_only_on_a_negotiated_valid_notice() {
         assert_eq!(s.terminated(), offered.then_some(0));
     }
 }
+
+/// A Mac announces 0x5542 and not 0x5540: its cursor stays in the video.
+#[test]
+fn a_host_with_positions_alone_is_asked_for_them_and_told_to_stop() {
+    use rubylight_protocol::cursor_shape::{CursorPosition, CursorShape};
+    let mut s = ControlSession::new(
+        HostCapabilities {
+            control_messages: vec![0x5542],
+            ..rubylight()
+        },
+        &KEY,
+        SessionOptions::default(),
+    );
+    let ask = |enabled, want_position, want_state| ClientMessage::CursorShapeRequest {
+        enabled,
+        want_position,
+        want_state,
+    };
+    for shapes_or_state in [ask(true, false, false), ask(true, true, true)] {
+        assert_eq!(s.send(shapes_or_state), Err(SendError::Unsupported));
+    }
+    s.send(ask(true, true, false)).unwrap();
+    let sent = host_reads(&mut s);
+    assert_eq!((sent[0].2, &sent[0].3[..]), (0x5540, &[2, 1, 96, 0, 1][..]));
+    assert!(!s.cursor_shapes_requested());
+
+    let position = CursorPosition {
+        visible: true,
+        x_norm: 1000,
+        y_norm: 2000,
+        seq: 1,
+    };
+    let now = Instant::now();
+    s.handle_datagram(now, &from_host(1, 0x5542, &position.encode()))
+        .unwrap();
+    s.handle_datagram(
+        now,
+        &from_host(2, 0x5541, &CursorShape::Default.encode().unwrap()),
+    )
+    .unwrap();
+    assert_eq!(s.take_events(), [ControlEvent::CursorPosition(position)]);
+
+    s.send(ask(false, false, false)).unwrap();
+    assert_eq!(host_reads(&mut s)[0].3, [1, 0, 96, 0]);
+}

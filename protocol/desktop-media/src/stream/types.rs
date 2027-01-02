@@ -362,7 +362,8 @@ pub struct Facts {
     pub capture_timing: bool,
     pub display_caps: bool,
     pub cursor_shapes: bool,
-    /// The host streams unreliable cursor positions (0x5542) when asked via v2 0x5540.
+    /// The host streams unreliable cursor positions (0x5542) when asked via v2 0x5540. Without
+    /// `cursor_shapes` it sends nothing else, and its cursor stays in the video (a Mac).
     pub cursor_position: bool,
     /// The host says when one of its text fields takes or loses focus (0x553B), once asked.
     pub text_input: bool,
