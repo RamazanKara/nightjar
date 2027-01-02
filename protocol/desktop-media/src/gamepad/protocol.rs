@@ -1023,14 +1023,28 @@ impl Gamepads {
                             nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(
                                 before.physical,
                             );
-                        let mut push_lead = |sdl_mask: u32, inj: u32| {
+                        let sc_leads = if let Some(sc_gate) = &mut c.chord.shortcut_gate {
+                            let sc_step = if rules.here {
+                                sc_gate.step(before_sdl, rules.assigned, ms)
+                            } else {
+                                sc_gate.off(before_sdl);
+                                Default::default()
+                            };
+                            if let Some(combo) = sc_step.fired {
+                                action = Some(Action::Shortcut(combo));
+                            }
+                            [sc_step.before, Some(sc_gate.visible(before_sdl))]
+                        } else {
+                            [Some(before_sdl), None]
+                        };
+                        for sdl_mask in sc_leads.into_iter().flatten() {
                             let mut first = *decoded;
                             (first.left_trigger, first.right_trigger) = old_triggers;
                             first.buttons =
                                 with_sdl_buttons(first.buttons, post_escape_sdl, sdl_mask);
                             first.buttons |= *radial_tap;
                             c.map_input(&mut first);
-                            first.buttons |= inj;
+                            first.buttons |= before.injected;
                             leading.push((
                                 place,
                                 Sc26QueuedEvent::Input {
@@ -1044,23 +1058,6 @@ impl Gamepads {
                                     send_gyro: false,
                                 },
                             ));
-                        };
-                        if let Some(sc_gate) = &mut c.chord.shortcut_gate {
-                            let sc_step = if rules.here {
-                                sc_gate.step(before_sdl, rules.assigned, ms)
-                            } else {
-                                sc_gate.off(before_sdl);
-                                Default::default()
-                            };
-                            if let Some(sc_before) = sc_step.before {
-                                push_lead(sc_before, before.injected);
-                            }
-                            if let Some(combo) = sc_step.fired {
-                                action = Some(Action::Shortcut(combo));
-                            }
-                            push_lead(sc_gate.visible(before_sdl), before.injected);
-                        } else {
-                            push_lead(before_sdl, before.injected);
                         }
                     }
                     combo_sdl = nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(

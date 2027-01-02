@@ -149,105 +149,43 @@ impl ComboButton {
 
     /// All 21 physical buttons in SDL3 `SDL_GamepadButton` index order.
     pub const ALL: [Self; 21] = [
-        Self::A,
-        Self::B,
-        Self::X,
-        Self::Y,
-        Self::Back,
-        Self::Guide,
-        Self::Start,
-        Self::Ls,
-        Self::Rs,
-        Self::Lb,
-        Self::Rb,
-        Self::Up,
-        Self::Down,
-        Self::Left,
-        Self::Right,
-        Self::Misc,
-        Self::Paddle1,
-        Self::Paddle2,
-        Self::Paddle3,
-        Self::Paddle4,
-        Self::Touchpad,
+        Self::A, Self::B, Self::X, Self::Y, Self::Back, Self::Guide, Self::Start,
+        Self::Ls, Self::Rs, Self::Lb, Self::Rb, Self::Up, Self::Down, Self::Left, Self::Right,
+        Self::Misc, Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4, Self::Touchpad,
     ];
 
     /// Display order when formatting a chord (`Paddle 1 + Paddle 2`, `LB + RB`, ...).
     pub const DISPLAY_ORDER: [Self; 21] = [
-        Self::Paddle1,
-        Self::Paddle2,
-        Self::Paddle3,
-        Self::Paddle4,
-        Self::Lb,
-        Self::Rb,
-        Self::Ls,
-        Self::Rs,
-        Self::Back,
-        Self::Start,
-        Self::Guide,
-        Self::A,
-        Self::B,
-        Self::X,
-        Self::Y,
-        Self::Up,
-        Self::Down,
-        Self::Left,
-        Self::Right,
-        Self::Misc,
-        Self::Touchpad,
+        Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4,
+        Self::Lb, Self::Rb, Self::Ls, Self::Rs, Self::Back, Self::Start, Self::Guide,
+        Self::A, Self::B, Self::X, Self::Y, Self::Up, Self::Down, Self::Left, Self::Right,
+        Self::Misc, Self::Touchpad,
     ];
 
     /// Canonical Moonlight wire flag for this button.
-    pub const fn flag(self) -> u32 {
-        Self::SPECS[self as usize].1
-    }
+    pub const fn flag(self) -> u32 { Self::SPECS[self as usize].1 }
 
     /// Bit in desktop/webOS `1 << SDL_GamepadButton` bitmasks.
-    pub const fn sdl_bit(self) -> u32 {
-        1u32 << (self as u8)
-    }
+    pub const fn sdl_bit(self) -> u32 { 1u32 << (self as u8) }
 
     /// Stable JSON key for this button.
-    pub const fn key(self) -> &'static str {
-        Self::SPECS[self as usize].2
-    }
+    pub const fn key(self) -> &'static str { Self::SPECS[self as usize].2 }
 
-    pub fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|b| b.key() == key)
-    }
+    pub fn from_key(key: &str) -> Option<Self> { Self::ALL.into_iter().find(|b| b.key() == key) }
 
-    pub fn from_flag(flag: u32) -> Option<Self> {
-        Self::ALL.into_iter().find(|b| b.flag() == flag)
-    }
+    pub fn from_flag(flag: u32) -> Option<Self> { Self::ALL.into_iter().find(|b| b.flag() == flag) }
 
     /// Display order in formatted combinations and button pickers for `paddles`.
     pub const fn display_order(paddles: PaddleNames) -> [Self; 21] {
-        match paddles {
-            PaddleNames::Steam => [
-                Self::Paddle2, // L4
-                Self::Paddle1, // R4
-                Self::Paddle4, // L5
-                Self::Paddle3, // R5
-                Self::Lb,
-                Self::Rb,
-                Self::Ls,
-                Self::Rs,
-                Self::Back,
-                Self::Start,
-                Self::Guide,
-                Self::A,
-                Self::B,
-                Self::X,
-                Self::Y,
-                Self::Up,
-                Self::Down,
-                Self::Left,
-                Self::Right,
-                Self::Misc,
-                Self::Touchpad,
-            ],
-            PaddleNames::Neutral | PaddleNames::XboxElite => Self::DISPLAY_ORDER,
+        let mut order = Self::DISPLAY_ORDER;
+        if matches!(paddles, PaddleNames::Steam) {
+            // L4, R4, L5, R5 order on Steam Controller / Steam Deck.
+            order[0] = Self::Paddle2;
+            order[1] = Self::Paddle1;
+            order[2] = Self::Paddle4;
+            order[3] = Self::Paddle3;
         }
+        order
     }
 
     /// Controller-aware button name using neutral paddle names.
@@ -300,27 +238,10 @@ impl ComboButton {
 }
 
 /// Union of all 21 valid Moonlight button flags supported in combinations.
-pub const ALL_BUTTONS: u32 = button::A
-    | button::B
-    | button::X
-    | button::Y
-    | button::BACK
-    | button::SPECIAL
-    | button::PLAY
-    | button::LS_CLK
-    | button::RS_CLK
-    | button::LB
-    | button::RB
-    | button::UP
-    | button::DOWN
-    | button::LEFT
-    | button::RIGHT
-    | button::MISC
-    | button::PADDLE1
-    | button::PADDLE2
-    | button::PADDLE3
-    | button::PADDLE4
-    | button::TOUCHPAD;
+pub const ALL_BUTTONS: u32 = button::A | button::B | button::X | button::Y | button::BACK
+    | button::SPECIAL | button::PLAY | button::LS_CLK | button::RS_CLK | button::LB | button::RB
+    | button::UP | button::DOWN | button::LEFT | button::RIGHT | button::MISC | button::PADDLE1
+    | button::PADDLE2 | button::PADDLE3 | button::PADDLE4 | button::TOUCHPAD;
 
 /// Converts a desktop/webOS `1 << SDL_GamepadButton` bitmask to Moonlight button flags.
 pub fn sdl_mask_to_moonlight(sdl: u32) -> u32 {
@@ -396,57 +317,23 @@ pub enum Target {
 impl Target {
     /// Display order in the target picker: Guide and Quick Access first, then today's remap list.
     pub const ALL: [Self; 22] = [
-        Self::Guide,
-        Self::QuickAccess,
-        Self::A,
-        Self::B,
-        Self::X,
-        Self::Y,
-        Self::Lb,
-        Self::Rb,
-        Self::Ls,
-        Self::Rs,
-        Self::Start,
-        Self::Back,
-        Self::Up,
-        Self::Down,
-        Self::Left,
-        Self::Right,
-        Self::Touchpad,
-        Self::Misc,
-        Self::Paddle1,
-        Self::Paddle2,
-        Self::Paddle3,
-        Self::Paddle4,
+        Self::Guide, Self::QuickAccess, Self::A, Self::B, Self::X, Self::Y,
+        Self::Lb, Self::Rb, Self::Ls, Self::Rs, Self::Start, Self::Back,
+        Self::Up, Self::Down, Self::Left, Self::Right, Self::Touchpad, Self::Misc,
+        Self::Paddle1, Self::Paddle2, Self::Paddle3, Self::Paddle4,
     ];
 
-    /// The corresponding physical button, or `None` for Quick Access (which maps to `button::MISC`
-    /// with its own name and Steam Controller hint).
+    /// Corresponding physical button, or `None` for Quick Access (`button::MISC` with Steam hint).
     pub const fn button(self) -> Option<ComboButton> {
-        match self {
-            Self::Guide => Some(ComboButton::Guide),
-            Self::QuickAccess => None,
-            Self::A => Some(ComboButton::A),
-            Self::B => Some(ComboButton::B),
-            Self::X => Some(ComboButton::X),
-            Self::Y => Some(ComboButton::Y),
-            Self::Lb => Some(ComboButton::Lb),
-            Self::Rb => Some(ComboButton::Rb),
-            Self::Ls => Some(ComboButton::Ls),
-            Self::Rs => Some(ComboButton::Rs),
-            Self::Start => Some(ComboButton::Start),
-            Self::Back => Some(ComboButton::Back),
-            Self::Up => Some(ComboButton::Up),
-            Self::Down => Some(ComboButton::Down),
-            Self::Left => Some(ComboButton::Left),
-            Self::Right => Some(ComboButton::Right),
-            Self::Touchpad => Some(ComboButton::Touchpad),
-            Self::Misc => Some(ComboButton::Misc),
-            Self::Paddle1 => Some(ComboButton::Paddle1),
-            Self::Paddle2 => Some(ComboButton::Paddle2),
-            Self::Paddle3 => Some(ComboButton::Paddle3),
-            Self::Paddle4 => Some(ComboButton::Paddle4),
-        }
+        const MAP: [Option<ComboButton>; 22] = [
+            Some(ComboButton::Guide), None, Some(ComboButton::A), Some(ComboButton::B),
+            Some(ComboButton::X), Some(ComboButton::Y), Some(ComboButton::Lb), Some(ComboButton::Rb),
+            Some(ComboButton::Ls), Some(ComboButton::Rs), Some(ComboButton::Start), Some(ComboButton::Back),
+            Some(ComboButton::Up), Some(ComboButton::Down), Some(ComboButton::Left), Some(ComboButton::Right),
+            Some(ComboButton::Touchpad), Some(ComboButton::Misc), Some(ComboButton::Paddle1),
+            Some(ComboButton::Paddle2), Some(ComboButton::Paddle3), Some(ComboButton::Paddle4),
+        ];
+        MAP[self as usize]
     }
 
     /// Canonical Moonlight wire flag sent to the PC for this target.
@@ -834,18 +721,9 @@ pub fn gate_ms(at: Instant) -> u64 {
 impl Gate {
     pub const fn new() -> Self {
         Self {
-            held: 0,
-            hidden: 0,
-            pending: 0,
-            active_combo: 0,
-            swallowed_combo: 0,
-            active_target: 0,
-            tap_physical: 0,
-            tap_target: 0,
-            passed_physical: 0,
-            pending_since: 0,
-            tap_since: 0,
-            passed_since: 0,
+            held: 0, hidden: 0, pending: 0, active_combo: 0, swallowed_combo: 0,
+            active_target: 0, tap_physical: 0, tap_target: 0, passed_physical: 0,
+            pending_since: 0, tap_since: 0, passed_since: 0,
         }
     }
 
@@ -1096,39 +974,22 @@ impl Gate {
     /// Packs the gate into 15 ints for JNI callers (Android).
     pub const fn pack(&self) -> [u32; 15] {
         [
-            self.held,
-            self.hidden,
-            self.pending,
-            self.active_combo,
-            self.swallowed_combo,
-            self.active_target,
-            self.tap_physical,
-            self.tap_target,
-            self.passed_physical,
-            self.pending_since as u32,
-            (self.pending_since >> 32) as u32,
-            self.tap_since as u32,
-            (self.tap_since >> 32) as u32,
-            self.passed_since as u32,
-            (self.passed_since >> 32) as u32,
+            self.held, self.hidden, self.pending, self.active_combo, self.swallowed_combo,
+            self.active_target, self.tap_physical, self.tap_target, self.passed_physical,
+            self.pending_since as u32, (self.pending_since >> 32) as u32,
+            self.tap_since as u32, (self.tap_since >> 32) as u32,
+            self.passed_since as u32, (self.passed_since >> 32) as u32,
         ]
     }
 
     /// Unpacks what [`Self::pack`] wrote.
-    pub const fn unpack(raw: [u32; 15]) -> Self {
+    pub const fn unpack(r: [u32; 15]) -> Self {
         Self {
-            held: raw[0],
-            hidden: raw[1],
-            pending: raw[2],
-            active_combo: raw[3],
-            swallowed_combo: raw[4],
-            active_target: raw[5],
-            tap_physical: raw[6],
-            tap_target: raw[7],
-            passed_physical: raw[8],
-            pending_since: (raw[9] as u64) | ((raw[10] as u64) << 32),
-            tap_since: (raw[11] as u64) | ((raw[12] as u64) << 32),
-            passed_since: (raw[13] as u64) | ((raw[14] as u64) << 32),
+            held: r[0], hidden: r[1], pending: r[2], active_combo: r[3], swallowed_combo: r[4],
+            active_target: r[5], tap_physical: r[6], tap_target: r[7], passed_physical: r[8],
+            pending_since: (r[9] as u64) | ((r[10] as u64) << 32),
+            tap_since: (r[11] as u64) | ((r[12] as u64) << 32),
+            passed_since: (r[13] as u64) | ((r[14] as u64) << 32),
         }
     }
 }

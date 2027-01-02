@@ -88,23 +88,15 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
     let mut flat_buf = [0i32; MAX_COMBOS * 2];
     let mut flat_len = 0usize;
     if !rules.is_null() {
-        let len = match env.get_array_length(&rules) {
-            Ok(n) => n.max(0) as usize,
-            Err(_) => {
-                crate::bridge::clear_err(&mut env);
-                0
-            }
-        };
+        let len = crate::bridge::clear_err(&env, env.get_array_length(&rules))
+            .map(|n| n.max(0) as usize)
+            .unwrap_or(0);
         let take = len.min(flat_buf.len());
-        if take > 0 {
-            if env
-                .get_int_array_region(&rules, 0, &mut flat_buf[..take])
-                .is_ok()
-            {
-                flat_len = take;
-            } else {
-                crate::bridge::clear_err(&mut env);
-            }
+        if take > 0
+            && crate::bridge::clear_err(&env, env.get_int_array_region(&rules, 0, &mut flat_buf[..take]))
+                .is_some()
+        {
+            flat_len = take;
         }
     }
     let mut rule_buf = [Rule {
@@ -138,21 +130,18 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
         flat[len + 1] = rule.target as i32;
         len += 2;
     }
-    match env.new_int_array(len as i32) {
-        Ok(arr) => {
-            if len > 0 && env.set_int_array_region(&arr, 0, &flat[..len]).is_err() {
-                crate::bridge::clear_err(&mut env);
-                return std::ptr::null_mut();
-            }
-            arr.into_raw()
-        }
-        Err(_) => {
-            crate::bridge::clear_err(&mut env);
-            std::ptr::null_mut()
-        }
+    let Some(arr) = crate::bridge::clear_err(&env, env.new_int_array(len as i32)) else {
+        return std::ptr::null_mut();
+    };
+    if len > 0
+        && crate::bridge::clear_err(&env, env.set_int_array_region(&arr, 0, &flat[..len])).is_none()
+    {
+        return std::ptr::null_mut();
     }
+    arr.into_raw()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn edit_json(
     text: &str,
     op: &str,

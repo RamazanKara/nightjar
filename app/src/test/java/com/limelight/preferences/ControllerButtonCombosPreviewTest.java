@@ -78,7 +78,7 @@ public class ControllerButtonCombosPreviewTest {
     private void captureForm(String prefix, boolean touch, int vendor, int product, String padName) throws IOException {
         File dir = ScreenShots.directory("pad-combos");
         shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, touch);
-        InputSource.remember(touch ? InputSource.TOUCH : InputSource.REMOTE);
+        InputSource.remember(touch ? InputSource.NONE : InputSource.REMOTE);
 
         int paddleStyle = PadCombos.paddleStyle(vendor, product, padName);
         assertTrue(PadCombos.add(app, P1 | P2, 0, vendor, paddleStyle).ok);

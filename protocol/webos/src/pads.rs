@@ -551,6 +551,7 @@ impl Default for Pads {
             menu_combo: GamepadMenuCombo::default(),
             back_opens_menu: false,
             guide_hold: None,
+            button_combos: Vec::new(),
             mouse_emulation: true,
             analog_scrolling: AnalogScrolling::default(),
             precision: false,
@@ -2583,6 +2584,9 @@ mod tests {
             ..Default::default()
         });
 
+        let last_btn =
+            |q: &mut InputQueue| drain_controller_reports(q).last().map(|r| u32::from(r.2));
+
         // Empty list: zero gate, no timer deadline.
         let mut pads = Pads::default();
         pads.configure(&Settings::default());
@@ -2590,7 +2594,7 @@ mod tests {
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
         assert!(pads.pads[&1].combo_gate.is_none());
         assert_eq!(pads.combo_due_in(Instant::now()), None);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(button::LB));
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
 
         // Configure LB + RB -> Guide: first button arms combo_due_in (<= 80 ms), second injects Guide.
         let mut saved = PadCombos::default();
@@ -2601,34 +2605,34 @@ mod tests {
         cfg.controller_button_combos = saved.encode();
         pads.configure(&cfg);
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
-        state(&mut queue);
+        last_btn(&mut queue);
 
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(0));
+        assert_eq!(last_btn(&mut queue), Some(0));
         let due = pads.combo_due_in(Instant::now()).expect("combo timer armed");
         assert!(due <= Duration::from_millis(80));
 
         // Solo hold expires on guide_tick after 80 ms, passing LB through.
         let after = Instant::now() + Duration::from_millis(90);
         pads.guide_tick(&mut queue, after);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(button::LB));
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
-        state(&mut queue);
+        last_btn(&mut queue);
 
         // LB + RB held together injects Guide without leaking LB or RB.
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
         pads.button(&mut queue, 1, pad::RIGHTSHOULDER, true);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(button::SPECIAL));
+        assert_eq!(last_btn(&mut queue), Some(button::SPECIAL));
         // Lifting first button lifts Guide while keeping the second hidden.
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, false);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(0));
+        assert_eq!(last_btn(&mut queue), Some(0));
         pads.button(&mut queue, 1, pad::RIGHTSHOULDER, false);
-        state(&mut queue);
+        last_btn(&mut queue);
 
         // Trigger pull flushes pending LB before trigger report.
         pads.button(&mut queue, 1, pad::LEFTSHOULDER, true);
-        state(&mut queue);
-        pads.axis(&mut queue, 1, pad::AXIS_RIGHTTRIGGER, 24_000);
-        assert_eq!(state(&mut queue).map(|s| s.0), Some(button::LB));
+        last_btn(&mut queue);
+        pads.axis(&mut queue, 1, pad::AXIS_TRIGGERRIGHT, 24_000);
+        assert_eq!(last_btn(&mut queue), Some(button::LB));
     }
 }

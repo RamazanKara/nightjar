@@ -1259,6 +1259,8 @@
     <string name="pad_combos_test_title">Test combinations</string>
     <string name="pad_combos_test_idle">Press a saved combination on your controller to test it.</string>
     <string name="pad_combos_test_recognized">Recognised: %1$s → %2$s</string>
+    <string name="pad_combos_test_on_controller">Test on controller</string>
+    <string name="pad_combos_stop_testing">Stop testing</string>
     <string name="pad_combos_count_one">1 combination</string>
     <string name="pad_combos_count_many">%1$d combinations</string>
     <string name="pad_combos_none">None</string>

@@ -181,6 +181,24 @@ fn target_label(
     tr(target.label_for(style, paddles))
 }
 
+/// Framed surface panel used for empty state, inline editor cards, and live test strip.
+fn panel(ui: &mut Ui, fill: Color32, body: impl FnOnce(&mut Ui)) {
+    egui::Frame::NONE
+        .fill(fill)
+        .stroke(Stroke::new(1.0, *OUTLINE_VARIANT))
+        .corner_radius(CornerRadius::same(radius::PANEL))
+        .inner_margin(egui::Margin::same(space::M as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            body(ui);
+        });
+}
+
+fn chip_btn(ui: &mut Ui, id: Id, label: &str, selected: bool) -> Response {
+    let tone = if selected { Tone::Primary } else { Tone::Quiet };
+    button_with(ui, Some(id), None, label, None, tone, Size::COMPACT)
+}
+
 /// Compact pill badge used for captured chords and quick target buttons.
 fn chord_pill(ui: &mut Ui, text_str: &str, fill: Color32, ink: Color32) {
     egui::Frame::NONE
@@ -188,11 +206,7 @@ fn chord_pill(ui: &mut Ui, text_str: &str, fill: Color32, ink: Color32) {
         .corner_radius(CornerRadius::same(radius::SMALL))
         .inner_margin(egui::Margin::symmetric(10, 5))
         .show(ui, |ui| {
-            ui.label(
-                RichText::new(text_str)
-                    .font(semibold(text::BODY))
-                    .color(ink),
-            );
+            ui.label(RichText::new(text_str).font(semibold(text::BODY)).color(ink));
         });
 }
 
@@ -331,19 +345,9 @@ impl Launcher {
 
             // 1. Saved combinations list.
             if combos.entries().is_empty() {
-                egui::Frame::NONE
-                    .fill(*SURFACE_HIGH)
-                    .stroke(Stroke::new(1.0, *OUTLINE_VARIANT))
-                    .corner_radius(CornerRadius::same(radius::PANEL))
-                    .inner_margin(egui::Margin::same(space::M as i8))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(tr(EMPTY_TEXT))
-                                .font(regular(text::BODY))
-                                .color(*ON_SURFACE_VARIANT),
-                        );
-                    });
+                panel(ui, *SURFACE_HIGH, |ui| {
+                    ui.label(RichText::new(tr(EMPTY_TEXT)).font(regular(text::BODY)).color(*ON_SURFACE_VARIANT));
+                });
             } else {
                 for (index, entry) in combos.entries().iter().enumerate() {
                     let chord = format_buttons_for(entry.buttons, style, paddles);
@@ -397,370 +401,207 @@ impl Launcher {
                     mut baseline,
                     mut error,
                 } => {
-                    egui::Frame::NONE
-                        .fill(*SURFACE_HIGH)
-                        .stroke(Stroke::new(1.0, *OUTLINE_VARIANT))
-                        .corner_radius(CornerRadius::same(radius::PANEL))
-                        .inner_margin(egui::Margin::same(space::M as i8))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new(tr("Add combination"))
-                                    .font(semibold(text::TITLE))
-                                    .color(*ON_SURFACE),
-                            );
-                            ui.add_space(space::XS);
-                            ui.label(
-                                RichText::new(tr(if listening {
-                                    LISTENING_PROMPT
-                                } else {
-                                    HOLD_PROMPT
-                                }))
+                    panel(ui, *SURFACE_HIGH, |ui| {
+                        ui.label(RichText::new(tr("Add combination")).font(semibold(text::TITLE)).color(*ON_SURFACE));
+                        ui.add_space(space::XS);
+                        ui.label(
+                            RichText::new(tr(if listening { LISTENING_PROMPT } else { HOLD_PROMPT }))
                                 .font(regular(text::BODY))
                                 .color(*ON_SURFACE_VARIANT),
-                            );
-                            ui.add_space(space::S);
+                        );
+                        ui.add_space(space::S);
 
-                            let shown_mask = if peak != 0 { peak } else { picked };
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = vec2(space::S, space::XS);
-                                if shown_mask == 0 {
-                                    chord_pill(
-                                        ui,
-                                        tr("Waiting for buttons…"),
-                                        *SURFACE_HIGHEST,
-                                        *ON_SURFACE_VARIANT,
-                                    );
-                                } else {
-                                    let label = format_buttons_for(shown_mask, style, paddles);
-                                    chord_pill(ui, &label, *MOON_CONTAINER, *ON_MOON_CONTAINER);
-                                }
-                                let listen_label = if listening {
-                                    tr("Stop holding")
-                                } else {
-                                    tr("Hold on controller")
-                                };
-                                let listen_btn = button_with(
-                                    ui,
-                                    Some(egui::Id::new("combo-listen")),
-                                    None,
-                                    listen_label,
-                                    None,
-                                    if listening {
-                                        Tone::Selected
-                                    } else {
-                                        Tone::Quiet
-                                    },
-                                    Size::CONTROL,
-                                );
-                                self.focus_item(&listen_btn, "combo-listen", false);
-                                if listen_btn.clicked() {
-                                    listening = !listening;
-                                    peak = 0;
-                                    saw_down = false;
-                                    baseline = live_ml;
-                                    error = None;
-                                }
-                            });
-
-                            if let Some(msg) = error {
-                                ui.add_space(space::XS);
-                                ui.label(
-                                    RichText::new(tr(msg))
-                                        .font(semibold(text::CAPTION))
-                                        .color(*ERROR),
-                                );
+                        let shown_mask = if peak != 0 { peak } else { picked };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(space::S, space::XS);
+                            if shown_mask == 0 {
+                                chord_pill(ui, tr("Waiting for buttons…"), *SURFACE_HIGHEST, *ON_SURFACE_VARIANT);
+                            } else {
+                                let label = format_buttons_for(shown_mask, style, paddles);
+                                chord_pill(ui, &label, *MOON_CONTAINER, *ON_MOON_CONTAINER);
                             }
+                            let listen_label = tr(if listening { "Stop holding" } else { "Hold on controller" });
+                            let listen_btn = chip_btn(ui, Id::unique("combo-listen"), listen_label, listening);
+                            self.focus_item(&listen_btn, "combo-listen", false);
+                            if listen_btn.clicked() {
+                                listening = !listening;
+                                peak = 0;
+                                saw_down = false;
+                                baseline = live_ml;
+                                error = None;
+                            }
+                        });
 
-                            ui.add_space(space::S);
-                            ui.label(
-                                RichText::new(tr("Or pick buttons"))
-                                    .font(semibold(text::CAPTION))
-                                    .color(*ON_SURFACE_VARIANT),
-                            );
+                        if let Some(msg) = error {
                             ui.add_space(space::XS);
+                            ui.label(RichText::new(tr(msg)).font(semibold(text::CAPTION)).color(*ERROR));
+                        }
 
-                            // Pressable button chips (Quiet when unpicked, Selected when picked)
-                            // reachable with controller, remote, keyboard, mouse, and touch.
-                            let picked_count = picked.count_ones() as usize;
-                            ui.horizontal_wrapped(|ui| {
+                        ui.add_space(space::S);
+                        ui.label(RichText::new(tr("Or pick buttons")).font(semibold(text::CAPTION)).color(*ON_SURFACE_VARIANT));
+                        ui.add_space(space::XS);
+
+                        let picked_count = picked.count_ones() as usize;
+                        let wrap_w = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            vec2(wrap_w, 0.0),
+                            Layout::left_to_right(Align::Center).with_main_wrap(true),
+                            |ui| {
+                                ui.set_max_width(wrap_w);
                                 ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-                                for (i, button) in
-                                    ComboButton::display_order(paddles).into_iter().enumerate()
-                                {
+                                for (i, button) in ComboButton::display_order(paddles).into_iter().enumerate() {
                                     let selected = picked & button.flag() != 0;
                                     let can_toggle = selected || picked_count < MAX_BUTTONS;
                                     let label = tr(button.label_for(style, paddles));
-                                    let tone = if selected {
-                                        Tone::Selected
-                                    } else {
-                                        Tone::Quiet
-                                    };
-                                    let chip = ui
-                                        .add_enabled_ui(can_toggle, |ui| {
-                                            button_with(
-                                                ui,
-                                                Some(egui::Id::new(("combo-pick", i))),
-                                                None,
-                                                label,
-                                                None,
-                                                tone,
-                                                Size::CONTROL,
-                                            )
-                                        })
-                                        .inner;
+                                    let chip = chip_btn(ui, Id::unique(("combo-pick", i)), label, selected);
                                     self.focus_item(&chip, &format!("combo-pick:{i}"), i == 0);
-                                    if chip.clicked() {
+                                    if chip.clicked() && can_toggle {
                                         listening = false;
-                                        if selected {
-                                            picked &= !button.flag();
-                                        } else {
-                                            picked |= button.flag();
-                                        }
+                                        if selected { picked &= !button.flag(); } else { picked |= button.flag(); }
                                         error = None;
                                     }
                                 }
-                            });
+                            },
+                        );
 
-                            ui.add_space(space::M);
-                            button_line(ui, |ui| {
-                                let candidate = if peak != 0 { peak } else { picked };
-                                let count = candidate.count_ones() as usize;
-                                let next = ui
-                                    .add_enabled_ui(count >= MIN_BUTTONS, |ui| {
-                                        primary_button(ui, "Next")
-                                    })
-                                    .inner;
-                                self.focus_item(&next, "combo-next", false);
-                                if next.clicked() {
-                                    match combos.validate(candidate, reserved) {
-                                        Ok(mask) => {
-                                            next_step = Some(Step::ChooseTarget {
-                                                buttons: mask,
-                                                target: Target::Guide,
-                                                error: None,
-                                            });
-                                            focus_after = Some("combo-quick-target:0".into());
-                                        }
-                                        Err(reason) => {
-                                            error = Some(reason.message());
-                                        }
+                        ui.add_space(space::M);
+                        button_line(ui, |ui| {
+                            let candidate = if peak != 0 { peak } else { picked };
+                            let next = ui
+                                .add_enabled_ui(candidate.count_ones() as usize >= MIN_BUTTONS, |ui| primary_button(ui, "Next"))
+                                .inner;
+                            self.focus_item(&next, "combo-next", false);
+                            if next.clicked() {
+                                match combos.validate(candidate, reserved) {
+                                    Ok(mask) => {
+                                        next_step = Some(Step::ChooseTarget { buttons: mask, target: Target::Guide, error: None });
+                                        focus_after = Some("combo-quick-target:0".into());
                                     }
+                                    Err(reason) => error = Some(reason.message()),
                                 }
-                                let cancel = quiet_button(ui, "Cancel");
-                                self.focus_item(&cancel, "combo-cancel", false);
-                                if cancel.clicked() {
-                                    next_step = Some(Step::Idle);
-                                    focus_after = Some("combo-add".into());
-                                }
-                            });
+                            }
+                            let cancel = quiet_button(ui, "Cancel");
+                            self.focus_item(&cancel, "combo-cancel", false);
+                            if cancel.clicked() {
+                                next_step = Some(Step::Idle);
+                                focus_after = Some("combo-add".into());
+                            }
                         });
+                    });
                     if next_step.is_none() {
-                        next_step = Some(Step::Capture {
-                            listening,
-                            peak,
-                            saw_down,
-                            picked,
-                            baseline,
-                            error,
-                        });
+                        next_step = Some(Step::Capture { listening, peak, saw_down, picked, baseline, error });
                     }
                 }
-                Step::ChooseTarget {
-                    buttons,
-                    mut target,
-                    mut error,
-                } => {
-                    egui::Frame::NONE
-                        .fill(*SURFACE_HIGH)
-                        .stroke(Stroke::new(1.0, *OUTLINE_VARIANT))
-                        .corner_radius(CornerRadius::same(radius::PANEL))
-                        .inner_margin(egui::Margin::same(space::M as i8))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            let chord = format_buttons_for(buttons, style, paddles);
-                            ui.horizontal_wrapped(|ui| {
-                                chord_pill(ui, &chord, *MOON_CONTAINER, *ON_MOON_CONTAINER);
-                                ui.label(
-                                    RichText::new("→")
-                                        .font(semibold(text::TITLE))
-                                        .color(*ON_SURFACE_VARIANT),
-                                );
-                                chord_pill(
+                Step::ChooseTarget { buttons, mut target, mut error } => {
+                    panel(ui, *SURFACE_HIGH, |ui| {
+                        let chord = format_buttons_for(buttons, style, paddles);
+                        ui.horizontal_wrapped(|ui| {
+                            chord_pill(ui, &chord, *MOON_CONTAINER, *ON_MOON_CONTAINER);
+                            ui.label(RichText::new("→").font(semibold(text::TITLE)).color(*ON_SURFACE_VARIANT));
+                            chord_pill(ui, target_label(target, style, paddles), *SURFACE_HIGHEST, *ON_SURFACE);
+                        });
+                        ui.add_space(space::S);
+
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(space::S, space::S);
+                            for (idx, quick) in [Target::Guide, Target::QuickAccess].into_iter().enumerate() {
+                                let chip = chip_btn(
                                     ui,
-                                    target_label(target, style, paddles),
-                                    *SURFACE_HIGHEST,
-                                    *ON_SURFACE,
+                                    Id::unique(("combo-quick-target", idx)),
+                                    target_label(quick, style, paddles),
+                                    target == quick,
                                 );
-                            });
-                            ui.add_space(space::S);
-
-                            // One-tap picks for the two primary targets (Guide and Quick Access).
-                            ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = vec2(space::S, space::S);
-                                for (idx, quick) in
-                                    [Target::Guide, Target::QuickAccess].into_iter().enumerate()
-                                {
-                                    let chosen = target == quick;
-                                    let chip = button_with(
-                                        ui,
-                                        Some(egui::Id::new(("combo-quick-target", idx))),
-                                        None,
-                                        target_label(quick, style, paddles),
-                                        None,
-                                        if chosen { Tone::Selected } else { Tone::Quiet },
-                                        Size::CONTROL,
-                                    );
-                                    self.focus_item(
-                                        &chip,
-                                        &format!("combo-quick-target:{idx}"),
-                                        idx == 0,
-                                    );
-                                    if chip.clicked() {
-                                        target = quick;
-                                        error = None;
-                                    }
+                                self.focus_item(&chip, &format!("combo-quick-target:{idx}"), idx == 0);
+                                if chip.clicked() {
+                                    target = quick;
+                                    error = None;
                                 }
-                            });
-                            ui.add_space(space::S);
-
-                            let picker = row(
-                                ui,
-                                "What the PC gets",
-                                if target.needs_steam_controller() {
-                                    QUICK_ACCESS_NOTE
-                                } else {
-                                    ""
-                                },
-                                |ui| {
-                                    Combo::from_id_salt("combo-target-picker")
-                                        .width(220.0)
-                                        .selected_text(target_label(target, style, paddles))
-                                        .show_ui(ui, |ui| {
-                                            for option in Target::ALL {
-                                                ui.selectable_value(
-                                                    &mut target,
-                                                    option,
-                                                    target_label(option, style, paddles),
-                                                );
-                                            }
-                                        })
-                                        .response
-                                },
-                            );
-                            self.focus_item(&picker, "combo-target-picker", false);
-
-                            if let Some(msg) = error {
-                                ui.add_space(space::XS);
-                                ui.label(
-                                    RichText::new(tr(msg))
-                                        .font(semibold(text::CAPTION))
-                                        .color(*ERROR),
-                                );
                             }
+                        });
+                        ui.add_space(space::S);
 
-                            ui.add_space(space::M);
-                            button_line(ui, |ui| {
-                                let save = primary_button(ui, "Save");
-                                self.focus_item(&save, "combo-save", false);
-                                if save.clicked() {
-                                    save_entry = Some((buttons, target));
-                                }
-                                let cancel = quiet_button(ui, "Cancel");
-                                self.focus_item(&cancel, "combo-target-cancel", false);
-                                if cancel.clicked() {
-                                    next_step = Some(Step::Idle);
-                                    focus_after = Some("combo-add".into());
-                                }
-                            });
+                        let picker = row(
+                            ui,
+                            "What the PC gets",
+                            if target.needs_steam_controller() { QUICK_ACCESS_NOTE } else { "" },
+                            |ui| {
+                                Combo::from_id_salt("combo-target-picker")
+                                    .width(220.0)
+                                    .selected_text(target_label(target, style, paddles))
+                                    .show_ui(ui, |ui| {
+                                        for option in Target::ALL {
+                                            ui.selectable_value(&mut target, option, target_label(option, style, paddles));
+                                        }
+                                    })
+                                    .response
+                            },
+                        );
+                        self.focus_item(&picker, "combo-target-picker", false);
+
+                        if let Some(msg) = error {
+                            ui.add_space(space::XS);
+                            ui.label(RichText::new(tr(msg)).font(semibold(text::CAPTION)).color(*ERROR));
+                        }
+
+                        ui.add_space(space::M);
+                        button_line(ui, |ui| {
+                            let save = primary_button(ui, "Save");
+                            self.focus_item(&save, "combo-save", false);
+                            if save.clicked() { save_entry = Some((buttons, target)); }
+                            let cancel = quiet_button(ui, "Cancel");
+                            self.focus_item(&cancel, "combo-target-cancel", false);
+                            if cancel.clicked() {
+                                next_step = Some(Step::Idle);
+                                focus_after = Some("combo-add".into());
+                            }
                         });
+                    });
                     if next_step.is_none() && save_entry.is_none() {
-                        next_step = Some(Step::ChooseTarget {
-                            buttons,
-                            target,
-                            error,
-                        });
+                        next_step = Some(Step::ChooseTarget { buttons, target, error });
                     }
                 }
             }
 
             // 3. Live test line at the bottom of the page.
             ui.add_space(crate::theme::plugin_metrics::gap(space::L));
-            egui::Frame::NONE
-                .fill(*SURFACE_LOW)
-                .stroke(Stroke::new(1.0, *OUTLINE_VARIANT))
-                .corner_radius(CornerRadius::same(radius::PANEL))
-                .inner_margin(egui::Margin::same(space::M as i8))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if combos.entries().is_empty() {
-                        self.button_combos_editor.testing = false;
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(tr("Test combinations"))
-                                .font(semibold(text::CAPTION))
-                                .color(*ON_SURFACE_VARIANT),
+            panel(ui, *SURFACE_LOW, |ui| {
+                if combos.entries().is_empty() {
+                    self.button_combos_editor.testing = false;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(tr("Test combinations")).font(semibold(text::CAPTION)).color(*ON_SURFACE_VARIANT));
+                    if !combos.entries().is_empty() {
+                        ui.add_space(space::S);
+                        let testing = self.button_combos_editor.testing;
+                        let toggle = chip_btn(
+                            ui,
+                            Id::unique("combo-test-toggle"),
+                            tr(if testing { "Stop testing" } else { "Test on controller" }),
+                            testing,
                         );
-                        if !combos.entries().is_empty() {
-                            ui.add_space(space::S);
-                            let testing = self.button_combos_editor.testing;
-                            let toggle = button_with(
-                                ui,
-                                Some(egui::Id::new("combo-test-toggle")),
-                                None,
-                                tr(if testing {
-                                    "Stop testing"
-                                } else {
-                                    "Test on controller"
-                                }),
-                                None,
-                                if testing { Tone::Selected } else { Tone::Quiet },
-                                Size::CONTROL,
-                            );
-                            self.focus_item(&toggle, "combo-test-toggle", false);
-                            if toggle.clicked() {
-                                self.button_combos_editor.testing = !testing;
-                                if !testing {
-                                    self.button_combos_editor.step = Step::Idle;
-                                }
-                            }
+                        self.focus_item(&toggle, "combo-test-toggle", false);
+                        if toggle.clicked() {
+                            self.button_combos_editor.testing = !testing;
+                            if !testing { self.button_combos_editor.step = Step::Idle; }
                         }
-                    });
-                    ui.add_space(space::XS);
-                    let recent =
-                        self.button_combos_editor
-                            .last_recognised
-                            .filter(|(_, _, held, at)| {
-                                *held || now.saturating_duration_since(*at) < RECOGNISED_HOLD
-                            });
-                    if let Some((buttons, target, _, _)) = recent {
-                        let chord = format_buttons_for(buttons, style, paddles);
-                        let target_name = target_label(target, style, paddles);
-                        let line = trf("Recognised: {} → {}", &[&chord, &target_name]);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("●").font(semibold(text::BODY)).color(*OK));
-                            ui.label(
-                                RichText::new(&line)
-                                    .font(semibold(text::BODY))
-                                    .color(*ON_SURFACE),
-                            );
-                        });
-                    } else {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new("●")
-                                    .font(semibold(text::BODY))
-                                    .color(shade::COLOR_OFFLINE.get()),
-                            );
-                            ui.label(
-                                RichText::new(tr(TEST_IDLE))
-                                    .font(regular(text::BODY))
-                                    .color(*ON_SURFACE_VARIANT),
-                            );
-                        });
                     }
                 });
+                ui.add_space(space::XS);
+                let recent = self.button_combos_editor.last_recognised.filter(|(_, _, held, at)| {
+                    *held || now.saturating_duration_since(*at) < RECOGNISED_HOLD
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if let Some((buttons, target, _, _)) = recent {
+                        let chord = format_buttons_for(buttons, style, paddles);
+                        let line = trf("Recognised: {} → {}", &[&chord, &target_label(target, style, paddles)]);
+                        ui.label(RichText::new("●").font(semibold(text::BODY)).color(*OK));
+                        ui.label(RichText::new(&line).font(semibold(text::BODY)).color(*ON_SURFACE));
+                    } else {
+                        ui.label(RichText::new("●").font(semibold(text::BODY)).color(shade::COLOR_OFFLINE.get()));
+                        ui.label(RichText::new(tr(TEST_IDLE)).font(regular(text::BODY)).color(*ON_SURFACE_VARIANT));
+                    }
+                });
+            });
         });
 
         if let Some(index) = remove_index {

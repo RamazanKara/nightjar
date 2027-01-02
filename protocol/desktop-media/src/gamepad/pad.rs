@@ -109,6 +109,13 @@ pub(crate) enum Guide {
     Opened,
 }
 
+/// Which shortcut combos the player has set, and whether the stream is currently taking them.
+#[derive(Clone, Copy)]
+pub(super) struct ShortcutRules {
+    pub(super) assigned: u8,
+    pub(super) here: bool,
+}
+
 /// Makes the gate when a combo is in use and there is none yet: `held` is what the PC has.
 pub(super) fn watch(gate: &mut Option<Gate>, rules: ShortcutRules, held: u32) {
     if rules.assigned != 0 && gate.is_none() {
@@ -356,10 +363,11 @@ impl Pad {
         now: std::time::Instant,
     ) -> bool {
         let here = here && !self.mouse.active && !self.refused;
+        let raw = self.raw_all_buttons();
         match &mut self.combo_gate {
             Some(gate) if here => gate.pass_on(combos, true, now),
             Some(gate) => {
-                gate.off_sdl(self.raw_all_buttons());
+                gate.off_sdl(raw);
                 false
             }
             None => false,

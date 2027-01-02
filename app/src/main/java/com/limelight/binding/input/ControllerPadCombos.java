@@ -125,6 +125,7 @@ final class ControllerPadCombos {
     }
 
     void destroy(ControllerHandler.GenericControllerContext context) {
+        if (context == null) return;
         context.comboButtons = 0;
         Gate gate = context.comboGate;
         context.comboGate = null;

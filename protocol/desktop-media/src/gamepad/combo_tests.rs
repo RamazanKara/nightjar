@@ -383,7 +383,7 @@ fn direct_sc26_paddles_trigger_quick_access_and_release_on_focus_loss() {
             .poll_sc26_with_local_actions(Some(&mut s.queue), true, true)
     };
     // Pressing Back with `back_opens_menu` opens Menu and never leaks Back on release.
-    let act = report2(&mut s_back, sc26_btn::SELECT);
+    let act = report2(&mut s_back, sc26_btn::MENU);
     assert_eq!(act, Some(Action::Menu));
     report2(&mut s_back, 0);
     assert!(
@@ -466,6 +466,7 @@ fn sdl_combo_and_select_shortcut_interaction_fires_shortcut_and_flushes_both_on_
     s.up(A_BTN);
     s.up(x_btn);
     s.up(SELECT);
+    s.tick(60);
     s.sent_buttons();
 
     // 2. Hold Select (waiting in shortcut_gate) AND Paddle 1 (waiting in combo_gate), then pull RT:

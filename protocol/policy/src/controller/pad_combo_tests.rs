@@ -535,7 +535,7 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
         Err(Refusal::MenuCombo)
     );
     assert_eq!(
-        list.add(BACK | LB | RB, Target::Guide, reserved),
+        list.add(BACK | LB | Y, Target::Guide, reserved),
         Err(Refusal::QuitCombo)
     );
     assert_eq!(

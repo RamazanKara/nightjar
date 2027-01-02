@@ -7,7 +7,6 @@ use sdl3_sys::everything::*;
 use crate::controller_mouse::TickRules;
 use crate::gamepad_types::*;
 use nightjar_policy::controller::pad_combo::gate_ms;
-use nightjar_policy::controller::pad_shortcut::Gate;
 use nightjar_policy::stick_pointer::StickPointer;
 
 use super::pad::{GUIDE_TAP, Guide};
@@ -99,8 +98,11 @@ impl Gamepads {
                 pad.deck_extra_sdl = 0;
                 pad.shortcut_gate = None;
                 pad.combo_gate = None;
-            } else if let Some(gate) = &mut pad.combo_gate {
-                gate.off_sdl(pad.raw_all_buttons());
+            } else {
+                let raw = pad.raw_all_buttons();
+                if let Some(gate) = &mut pad.combo_gate {
+                    gate.off_sdl(raw);
+                }
             }
         }
         for sc in self.sc26.controllers_mut() {
@@ -243,6 +245,7 @@ impl Gamepads {
             self.motion,
         );
         let mut open = false;
+        let rules = self.shortcut_rules(!suppress_host);
         for i in 0..self.pads.len() {
             let pad = &mut self.pads[i];
             let mut changed = false;
@@ -271,6 +274,8 @@ impl Gamepads {
                 .is_some_and(|gate| gate.tick(&self.button_combos, now))
                 && !suppress_host
             {
+                let (visible_sdl, _) = pad.combo_visible_sdl(pad.raw_all_buttons());
+                let _ = pad.step_shortcuts(visible_sdl, rules, now);
                 pad.update_with(pad_settings, forced_ctype);
                 changed = true;
             }
@@ -332,9 +337,29 @@ impl Gamepads {
             if tap_ended {
                 sc.chord.radial_tap = None;
             }
-            if (sc.chord.tick_combos(&self.button_combos, gate_ms(now))
-                || sc.chord.tick_shortcuts(gate_ms(now))
-                || tap_ended)
+            let combo_ticked = sc.chord.tick_combos(&self.button_combos, gate_ms(now));
+            if combo_ticked && !suppress_host {
+                let mut raw = sc.last_input.buttons;
+                #[cfg(target_os = "linux")]
+                if self.local_steam_buttons {
+                    use nightjar_core::input::packets::button;
+                    raw &= !(button::SPECIAL | button::MISC);
+                }
+                if self.back_opens_menu {
+                    raw &= !nightjar_core::input::packets::button::BACK;
+                }
+                let post_combo_ml = sc
+                    .chord
+                    .combo_gate
+                    .as_ref()
+                    .map_or(raw, |g| g.output(raw).physical);
+                let post_combo_sdl =
+                    nightjar_policy::controller::pad_combo::moonlight_mask_to_sdl(post_combo_ml);
+                if let Some(sc_gate) = &mut sc.chord.shortcut_gate {
+                    let _ = sc_gate.step(post_combo_sdl, rules.assigned, gate_ms(now));
+                }
+            }
+            if (combo_ticked || sc.chord.tick_shortcuts(gate_ms(now)) || tap_ended)
                 && !suppress_host
             {
                 let mut buttons = sc.last_input.buttons;

@@ -263,9 +263,10 @@ final class ControllerButtonRouter {
 
         handler.sendControllerInputPacket(context);
 
-        // pressedButtons too: after a clickpad press, a Select or LB still held is not in inputMap.
-        if (ControllerHandler.shouldOpenMenuOnRelease(
-                context.pendingExit, context.inputMap, context.pressedButtons.isEmpty())) {
+        // pressedButtons and physicalKeys/Hat too: raw menu-combo buttons stay held in physicalKeys until lifted.
+        if ((context.physicalKeys | context.physicalHat) == 0
+                && ControllerHandler.shouldOpenMenuOnRelease(
+                        context.pendingExit, context.inputMap, context.pressedButtons.isEmpty())) {
             context.pendingExit = false;
             if (handler.activityContext instanceof Game) {
                 ((Game) handler.activityContext).showStreamMenuFromController();

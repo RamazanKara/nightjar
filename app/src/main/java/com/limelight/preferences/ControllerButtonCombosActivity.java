@@ -16,7 +16,6 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 
-import com.google.android.material.color.MaterialColors;
 import com.limelight.R;
 import com.limelight.binding.input.PadCombos;
 import com.limelight.nvstream.input.ControllerPacket;
@@ -70,6 +69,9 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     private final int[] testGateOut = new int[6];
     private int[] testRules = new int[0];
     private int testHeld;
+    private int testSwallowed;
+    private boolean testing;
+    private GlassButton testToggle;
     private String lastRecognisedButtons;
     private String lastRecognisedTarget;
 
@@ -139,6 +141,18 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         WrapRow actions = page.buttons();
         addButton = page.button(actions, R.string.pad_combos_add, true, this::startAdd);
         addButton.setEnabled(current.entries.size() < 16);
+        testToggle = null;
+        if (!current.entries.isEmpty()) {
+            testToggle = page.button(actions,
+                    testing ? R.string.pad_combos_stop_testing : R.string.pad_combos_test_on_controller,
+                    false, () -> {
+                        testing = !testing;
+                        testSwallowed = 0;
+                        reload(FOCUS_ADD);
+                    });
+        } else {
+            testing = false;
+        }
         if (!removeButtons.isEmpty()) {
             RowPage.downTo(removeButtons.get(removeButtons.size() - 1), addButton);
         }
@@ -252,14 +266,14 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
 
         TextView prompt = new TextView(this);
         prompt.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
-        prompt.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0));
+        prompt.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface_variant));
         prompt.setText(R.string.pad_combos_hold_prompt);
         body.addView(prompt);
 
         captureStatus = new TextView(this);
         captureStatus.setPadding(0, padGap, 0, 0);
         captureStatus.setTextAppearance(this, R.style.TextAppearance_Nightjar_RowName);
-        captureStatus.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, 0));
+        captureStatus.setTextColor(ContextCompat.getColor(this, R.color.text_on_surface));
         if (initialMask != 0) {
             String formatted = PadCombos.formatButtons(initialMask, vendor, paddleStyle);
             captureStatus.setText(getString(R.string.pad_combos_holding, formatted));
@@ -271,7 +285,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         captureError = new TextView(this);
         captureError.setPadding(0, padTop, 0, 0);
         captureError.setTextAppearance(this, R.style.TextAppearance_Nightjar_Supporting);
-        captureError.setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorError, 0));
+        captureError.setTextColor(ContextCompat.getColor(this, R.color.error));
         captureError.setVisibility(View.GONE);
         body.addView(captureError);
 
@@ -401,6 +415,10 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         return false;
     }
 
+    private static final int NAV_FLAGS = ControllerPacket.A_FLAG | ControllerPacket.B_FLAG
+            | ControllerPacket.UP_FLAG | ControllerPacket.DOWN_FLAG
+            | ControllerPacket.LEFT_FLAG | ControllerPacket.RIGHT_FLAG;
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (!capturing && testRules.length > 0 && isGamepadEvent(event)) {
@@ -409,16 +427,22 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
                 int memberMask = 0;
                 for (int i = 0; i + 1 < testRules.length; i += 2) memberMask |= testRules[i];
                 boolean inCombo = (flag & memberMask) != 0;
-                boolean recognised = false;
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    recognised = stepTest(testHeld | flag);
+                boolean eat = testing || (inCombo && (flag & NAV_FLAGS) == 0);
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        boolean recognised = stepTest(testHeld | flag);
+                        if (recognised || eat) {
+                            testSwallowed |= flag;
+                            return true;
+                        }
+                    } else if ((testSwallowed & flag) != 0 || eat) {
+                        return true;
+                    }
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                    recognised = stepTest(testHeld & ~flag);
-                }
-                // Consume buttons that belong to a saved combination while testing so they cannot
-                // accidentally click Remove or navigate away from the page.
-                if (recognised || (inCombo && (testHeld != 0 || testGateOut[1] != 0))) {
-                    return true;
+                    stepTest(testHeld & ~flag);
+                    boolean wasSwallowed = (testSwallowed & flag) != 0;
+                    testSwallowed &= ~flag;
+                    if (wasSwallowed || eat) return true;
                 }
             }
         }

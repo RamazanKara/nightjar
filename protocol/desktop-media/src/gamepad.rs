@@ -1412,11 +1412,12 @@ impl Gamepads {
                     if let Some(imu) = &pad.deck_imu {
                         imu.steam_button(b.button, b.down, b.timestamp);
                     }
-                    pad::watch(&mut pad.shortcut_gate, rules, pad.raw_all_buttons());
+                    let raw = pad.raw_all_buttons();
+                    pad::watch(&mut pad.shortcut_gate, rules, raw);
                     nightjar_policy::controller::pad_combo::SdlGate::watch(
                         &mut pad.combo_gate,
                         !button_combos.is_empty(),
-                        pad.raw_all_buttons(),
+                        raw,
                     );
                     if i32::from(b.button) == SDL_GAMEPAD_BUTTON_MISC2.0 {
                         // The Switch 2 controllers' C button: not mapped, sent as itself.

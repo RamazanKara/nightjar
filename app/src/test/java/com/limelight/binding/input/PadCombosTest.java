@@ -90,6 +90,9 @@ public class PadCombosTest {
         pad.hatYAxis = MotionEvent.AXIS_HAT_Y;
         pad.hatXAxisUsed = true;
         pad.hatYAxisUsed = true;
+        pad.leftTriggerAxis = MotionEvent.AXIS_LTRIGGER;
+        pad.rightTriggerAxis = MotionEvent.AXIS_RTRIGGER;
+        pad.rightTriggerAxisUsed = true;
         connection.buttons.clear();
         connection.mouseDowns.clear();
     }
@@ -207,6 +210,7 @@ public class PadCombosTest {
         idle(90);
         assertEquals(P1, (int) connection.buttons.get(connection.buttons.size() - 1));
         handler.handleButtonUp(paddleKey(KeyEvent.ACTION_UP, 0x2c4));
+        idle(60);
         assertEquals(0, (int) connection.buttons.get(connection.buttons.size() - 1));
 
         // Trigger pull flushes pending Paddle 1 immediately.
@@ -238,6 +242,7 @@ public class PadCombosTest {
         idle(90);
         assertEquals(UP, (int) connection.buttons.get(connection.buttons.size() - 1));
         hatMotion(0f, 0f);
+        idle(60);
         assertEquals(0, (int) connection.buttons.get(connection.buttons.size() - 1));
 
         // 2. Solo quick tap (< 80 ms) delivers UP for 50 ms then releases.
@@ -314,6 +319,8 @@ public class PadCombosTest {
     public void diagonalDpadKeyWorksWhenCombosAreSaved() {
         assertTrue(PadCombos.add(app, P1 | P2, 0, 0).ok);
         begin(new PreferenceConfiguration());
+        pad.hatXAxisUsed = false;
+        pad.hatYAxisUsed = false;
 
         handler.handleButtonDown(padKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP_LEFT));
         assertEquals(UP | LEFT, (int) connection.buttons.get(connection.buttons.size() - 1));
@@ -389,10 +396,10 @@ public class PadCombosTest {
                 new KeyboardShortcuts.Shortcut("s1", "Win", KeyboardShortcuts.parseChord("WIN"))));
         assertTrue(PadShortcuts.assign(app, "s1", 0)); // Select + X
         begin(new PreferenceConfiguration());
-        List<String> fired = new ArrayList<>();
+        List<int[]> fired = new ArrayList<>();
         handler.setPadShortcutHost(new ControllerHandler.PadShortcutHost() {
             @Override public boolean takesPadShortcuts() { return true; }
-            @Override public void sendPadShortcut(KeyboardShortcuts.Shortcut s) { fired.add(s.id); }
+            @Override public void sendPadShortcut(int[] keys) { fired.add(keys); }
         });
         usbPad(9);
         connection.buttons.clear();
@@ -402,7 +409,7 @@ public class PadCombosTest {
         assertTrue("Select must stay hidden in padShortcuts after 80 ms combo tick",
                 connection.buttons.stream().allMatch(b -> (b & BACK) == 0));
         handler.usb.reportControllerState(9, BACK | X, 0, 0, 0, 0, 0, 0);
-        assertEquals(Collections.singletonList("s1"), fired);
+        assertEquals(1, fired.size());
     }
 
     @Test

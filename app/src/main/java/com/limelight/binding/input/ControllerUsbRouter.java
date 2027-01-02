@@ -484,24 +484,10 @@ final class ControllerUsbRouter {
                 boolean menuArmed = !tapping && buttons != 0
                         && ControllerHandler.shouldArmMenuComboWith(buttons, menuMask);
                 boolean quitArmed = !tapping && quitMask != 0 && buttons == quitMask;
-                if (menuArmed || quitArmed) {
-                    synchronized (context) {
-                        if (menuArmed) context.menuComboPending = true;
-                        if (quitArmed) context.quitComboPending = true;
-                    }
+                if (menuArmed || quitArmed || context.menuComboPending || context.quitComboPending) {
                     handler.padCombos.release(context);
                     handler.padShortcuts.release(context);
-                    sendControllerState(context, controllerId, touches, leftStickX, leftStickY,
-                            rightStickX, rightStickY, leftTrigger, rightTrigger);
-                    return;
-                }
-                if (buttons == 0 && (context.menuComboPending || context.quitComboPending)) {
-                    handler.padCombos.release(context);
-                    handler.padShortcuts.release(context);
-                    if (context.quitComboPending) {
-                        handler.buttons.releaseQuitCombo(context, 0);
-                    }
-                    sendControllerState(context, controllerId, touches, leftStickX, leftStickY,
+                    sendControllerState(context, controllerId, buttonFlags, leftStickX, leftStickY,
                             rightStickX, rightStickY, leftTrigger, rightTrigger);
                     return;
                 }
