@@ -208,9 +208,11 @@ public final class WorkOverviewView extends LinearLayout {
         noticeView.setText(context.getString(grants.approvalRequired
                 ? R.string.ws_overview_notice_approval
                 : R.string.ws_overview_notice_biometric));
+        boolean attached = state.hasStatus() && !state.isEnded() && !state.isDetached() && state.hasAttachment();
+        // What has to happen before connecting is no news to somebody who is connected.
+        noticeView.setVisibility(attached ? View.GONE : View.VISIBLE);
 
         boolean primaryIsWatch = false;
-        boolean attached = state.hasStatus() && !state.isEnded() && !state.isDetached() && state.hasAttachment();
         if (!state.hasStatus() || state.isEnded()) {
             continueButton.setText(context.getString(R.string.ws_overview_start));
         } else if (state.isDetached()) {
