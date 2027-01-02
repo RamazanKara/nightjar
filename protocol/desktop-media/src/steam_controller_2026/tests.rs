@@ -3131,6 +3131,10 @@ fn sc26_open_failure_notifies_once_and_rearms_only_on_a_granted_open() {
         .take_permission_notice()
         .expect("first denied open emits permission notice");
     assert!(notice.contains("Input Monitoring"), "{notice}");
+    assert!(
+        notice.contains("remove the entry with − and add this copy with +"),
+        "{notice}"
+    );
     assert_eq!(
         backend.request_calls.load(Ordering::Acquire),
         0,

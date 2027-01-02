@@ -17,6 +17,7 @@ fn update_banner_shows_the_available_and_installed_versions() {
         can_install: true,
         opens_page: true,
         held: false,
+        install_command: None,
     };
     let mut placed = Vec::new();
     // Let the corner area measure itself before checking its final position.
@@ -94,6 +95,7 @@ fn update_banner_fits_an_iphone_and_an_apple_tv() {
             can_install: false,
             opens_page: touch,
             held: false,
+            install_command: None,
         };
         let screen = Rect::from_min_size(Pos2::ZERO, size);
         let mut placed = Vec::new();
@@ -129,6 +131,52 @@ fn update_banner_fits_an_iphone_and_an_apple_tv() {
             "{size:?}: {placed:?}"
         );
     }
+}
+
+#[test]
+fn update_banner_shows_package_install_command_and_copy_button() {
+    use crate::update_banner::{UpdateBannerState, show};
+
+    crate::theme::own_palette();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let command = "sudo apt install ./nightjar-desktop-99.88.77-linux-x86_64.deb";
+    let state = UpdateBannerState {
+        version: "99.88.77".into(),
+        url: String::new(),
+        progress: None,
+        failure_text: None,
+        can_install: false,
+        opens_page: true,
+        held: false,
+        install_command: Some(command.into()),
+    };
+    let mut placed = Vec::new();
+    for frame in 0..4 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960.0, 540.0))),
+                time: Some(frame as f64 * 0.1),
+                ..Default::default()
+            },
+            |ui| {
+                show(ui.ctx(), &state);
+            },
+        );
+        output.textures_delta.clear();
+        placed.clear();
+        for clipped in &output.shapes {
+            collect_placed(&clipped.shape, clipped.clip_rect, &mut placed);
+        }
+    }
+    assert!(
+        placed.iter().any(|(text, ..)| text.contains("sudo apt install")),
+        "missing command in {placed:?}"
+    );
+    assert!(
+        placed.iter().any(|(text, ..)| text == "Copy"),
+        "missing Copy button in {placed:?}"
+    );
 }
 
 #[test]

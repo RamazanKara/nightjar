@@ -2008,7 +2008,7 @@
 ["{} reviews", "리뷰 {}개"]
 ["Publisher", "배급사"]
 ["Released", "출시"]
-["Allow Nightjar in System Settings › Privacy & Security › Input Monitoring, then reopen Nightjar to use your Steam Controller.", "시스템 설정 › 개인정보 보호 및 보안 › 입력 모니터링에서 Nightjar를 허용한 뒤 Nightjar를 다시 열어 Steam Controller를 사용하세요."]
+["Allow Nightjar in System Settings › Privacy & Security › Input Monitoring, then reopen Nightjar to use your Steam Controller. If it’s already on, remove the entry with − and add this copy with +.", "시스템 설정 › 개인정보 보호 및 보안 › 입력 모니터링에서 Nightjar를 허용한 뒤 Nightjar를 다시 열어 Steam Controller를 사용하세요. 이미 켜져 있다면 −로 항목을 삭제한 후 +로 현재 앱을 추가하세요."]
 ["Can’t search this network for PCs. On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, then search again — or use Add PC.", "이 네트워크에서 PC를 검색할 수 없습니다. macOS에서는 시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크에서 Nightjar를 허용한 뒤 다시 검색하거나 PC 추가를 사용하세요."]
 ["On macOS, allow Nightjar in System Settings › Privacy & Security › Local Network, connect both to the same network, or add the PC by its address with Add PC.", "macOS에서는 시스템 설정 › 개인정보 보호 및 보안 › 로컬 네트워크에서 Nightjar를 허용하고, 두 기기를 같은 네트워크에 연결하거나 PC 추가로 주소를 입력해 PC를 추가하세요."]
 ["Choose which microphone is sent to the PC. System default follows your OS input; picking a specific device bypasses system echo cancellation (Windows' Voice Capture DSP and Linux's echo-cancel module), and Nightjar says so in a notice.", "PC로 전송할 마이크를 선택합니다. 시스템 기본값은 OS 입력을 따르며, 특정 장치를 선택하면 시스템 에코 제거를 우회합니다(Windows Voice Capture DSP 및 Linux echo-cancel 모듈). 이 사실은 Nightjar가 알림으로 알려줍니다."]

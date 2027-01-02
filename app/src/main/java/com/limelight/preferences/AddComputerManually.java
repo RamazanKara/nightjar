@@ -30,7 +30,9 @@ import com.limelight.computers.InternetPlay;
 import com.limelight.computers.Invites;
 import com.limelight.nvstream.http.InviteLink;
 import com.limelight.nvstream.http.PairingLink;
+import com.limelight.nvstream.jni.Json;
 import com.limelight.nvstream.jni.MoonBridge;
+import com.limelight.nvstream.jni.NightjarJni;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.SpinnerDialog;
@@ -378,6 +380,27 @@ public class AddComputerManually extends NightjarActivity {
         return address.indexOf(':') == colon ? colon : -1;
     }
 
+    /**
+     * Cleans a pasted web console URL (such as {@code https://192.168.1.20:47990} or
+     * {@code homepc:47990/}) through the shared {@code nightjar-policy} rule before passing it
+     * to the strict {@link #parseHostInput(String)} parser.
+     */
+    static String cleanManualAddress(String rawUserInput) {
+        if (rawUserInput == null) {
+            return "";
+        }
+        String raw = NightjarJni.uriCall(Json.obj()
+                .put("op", "clean_manual_address")
+                .put("text", rawUserInput)
+                .toString());
+        return Json.parseObject(raw).optString("ok", rawUserInput.trim());
+    }
+
+    /** Cleans pasted web console URLs with the shared policy rule, then parses strictly. */
+    static HostPort parseEnteredAddress(String rawUserInput) {
+        return parseHostInput(cleanManualAddress(rawUserInput));
+    }
+
     /** Give a targeted correction only when removing the port leaves a usable address. */
     static int addressError(String address) {
         int colon = portSeparator(address);
@@ -503,7 +526,7 @@ public class AddComputerManually extends NightjarActivity {
 
         try {
             // Check if we parsed a host address successfully
-            HostPort parsed = link != null || invalidLink ? null : parseHostInput(rawUserInput);
+            HostPort parsed = link != null || invalidLink ? null : parseEnteredAddress(rawUserInput);
             if (link != null) {
                 details.manualAddress = new ComputerDetails.AddressTuple(link.host, link.port);
                 ComputerManagerService.LinkAdd added = binder.addComputerForLink(details, link);
@@ -878,7 +901,7 @@ public class AddComputerManually extends NightjarActivity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         String entered = hostText.getText().toString();
-        boolean address = parseHostInput(entered.trim()) != null;
+        boolean address = parseEnteredAddress(entered.trim()) != null;
         if (address) state.putString("address", entered);
         // The PIN or the search on screen ends with this screen; the one in its place asks again.
         boolean open = requested != null && (submitting || addedInBackground != null || hostActions.hasPairingPanel());
@@ -890,9 +913,9 @@ public class AddComputerManually extends NightjarActivity {
         state.putLong("lastRequest", KeptLink.lastRequest);
         state.putBoolean("adding", open && address && requested.equals(entered.trim()));
         // Only that there was a link: its PIN or secret stays out of the saved state.
-        state.putBoolean("link", open && parseHostInput(requested) == null);
+        state.putBoolean("link", open && parseEnteredAddress(requested) == null);
         // A link's PIN is used up by the time its pairing begins, so the link goes on only while its PC is looked for.
-        kept.text = submitting && parseHostInput(requested) == null ? requested : null;
+        kept.text = submitting && parseEnteredAddress(requested) == null ? requested : null;
     }
 
     /** The link did not come along, or its pairing had begun: an empty form alone would not say so. */
@@ -963,7 +986,7 @@ public class AddComputerManually extends NightjarActivity {
             hostInput.setError(getString(R.string.addpc_qr_invalid));
             return true;
         }
-        if (!isLink && parseHostInput(hostAddress) == null) {
+        if (!isLink && parseEnteredAddress(hostAddress) == null) {
             hostInput.setError(getString(addressError(hostAddress)));
             hostText.requestFocus();
             return true;

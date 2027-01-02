@@ -729,6 +729,7 @@ impl Updates {
             can_install: self.steps.is_some() && !refused,
             opens_page: !cfg!(target_os = "tvos"),
             held: self.held,
+            install_command: self_update::downloaded_package_command(&release.version),
         };
         match crate::update_banner::show(ctx, &state) {
             Some(crate::update_banner::UpdateBannerAction::UpdateNow) => self.update_now(),
@@ -739,6 +740,10 @@ impl Updates {
                 }
                 self.found = None;
                 self.failure = None;
+            }
+            Some(crate::update_banner::UpdateBannerAction::CopyCommand(command)) => {
+                crate::sdl::copy_text(&command);
+                ctx.copy_text(command);
             }
             Some(crate::update_banner::UpdateBannerAction::SkipVersion) => self.skip(),
             Some(crate::update_banner::UpdateBannerAction::Close) => {

@@ -262,6 +262,24 @@ pub fn installed_by() -> Option<package::Package> {
     )
 }
 
+/// For a Linux `.deb` or `.rpm` install from the release page, the command that installs `version`.
+pub fn downloaded_package_command(version: &str) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    static KIND: std::sync::OnceLock<Option<package::DownloadedPackage>> =
+        std::sync::OnceLock::new();
+    let kind = (*KIND.get_or_init(|| {
+        let exe = std::env::current_exe().ok()?;
+        package::downloaded_package_kind(&exe, &package::exists)
+    }))?;
+    Some(package::downloaded_package_command(
+        kind,
+        version,
+        std::env::consts::ARCH,
+    ))
+}
+
 /// Resolves the update copy kind for an explicit target OS string (`"windows"`, `"macos"`,
 /// `"linux"`). A Mac copy is a [`CopyKind::MacApp`] where this user can replace its bundle and
 /// [`CopyKind::Sideloaded`] everywhere else, so it always checks and at least links to the release
