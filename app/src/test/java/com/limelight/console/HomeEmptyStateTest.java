@@ -591,9 +591,9 @@ public class HomeEmptyStateTest {
         pc.permission = ComputerDetails.PERMISSION_LIST | ComputerDetails.PERMISSION_VIEW;
         Home home = open(pc);
         settle(home);
-        assertEquals(home.getString(R.string.library_nobody_playing), label(home, R.id.console_empty_body));
+        assertEquals(home.getString(R.string.library_nobody_playing), label(home, R.id.app_list_status));
         assertEquals(home.getString(R.string.library_nobody_playing_hint, "Studio PC"),
-                label(home, R.id.console_empty_hint));
+                label(home, R.id.console_empty_body));
         assertTrue(shows(home, R.id.library_retry));
         assertTrue(shows(home, R.id.console_empty_hosts));
     }
