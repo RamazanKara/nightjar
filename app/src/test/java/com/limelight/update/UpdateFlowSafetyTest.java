@@ -205,6 +205,7 @@ public class UpdateFlowSafetyTest {
         java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1);
         UpdateFlow.Source real = UpdateFlow.source;
+        UpdateFlow.headsetAlphaOverride = Boolean.FALSE;
         UpdateFlow.source = beta -> {
             asking.countDown();
             answer.await();
@@ -228,6 +229,7 @@ public class UpdateFlowSafetyTest {
         } finally {
             answer.countDown();
             UpdateFlow.source = real;
+            UpdateFlow.headsetAlphaOverride = null;
         }
     }
 
@@ -237,6 +239,7 @@ public class UpdateFlowSafetyTest {
         java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
         java.util.List<Boolean> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
         UpdateFlow.Source real = UpdateFlow.source;
+        UpdateFlow.headsetAlphaOverride = Boolean.FALSE;
         UpdateFlow.source = beta -> {
             asked.add(beta);
             asking.countDown();
@@ -265,6 +268,34 @@ public class UpdateFlowSafetyTest {
             answer.countDown();
             settings.edit().clear().commit();
             UpdateFlow.source = real;
+            UpdateFlow.headsetAlphaOverride = null;
+        }
+    }
+
+    @Test
+    public void headsetAlphaCheckNowRefusesOrdinaryOnlyRelease() throws Exception {
+        UpdateFlow.HeadsetSource real = UpdateFlow.headsetSource;
+        UpdateFlow.headsetAlphaOverride = Boolean.TRUE;
+        UpdateFlow.headsetSource = () -> new ReleaseInfo(
+                "v99.0.0", "", false, false,
+                java.util.Collections.singletonList(new ReleaseInfo.Asset(
+                        "nightjar-99.0.0.apk",
+                        "https://github.com/RamazanKara/nightjar/releases/download/v99.0.0/nightjar-99.0.0.apk",
+                        18_000_000)));
+        ShadowDialog.reset();
+        ShadowToast.reset();
+        try (ActivityController<SettingsScreen> screen = Robolectric.buildActivity(SettingsScreen.class).setup()) {
+            UpdateFlow.checkNow(screen.get());
+            for (int i = 0; i < 500 && ShadowToast.getTextOfLatestToast() == null
+                    && ShadowDialog.getLatestDialog() == null; i++) {
+                Thread.sleep(10);
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertNull("Headset alpha must NOT offer an ordinary-only release", ShadowDialog.getLatestDialog());
+            assertEquals(screen.get().getString(R.string.update_up_to_date), ShadowToast.getTextOfLatestToast());
+        } finally {
+            UpdateFlow.headsetSource = real;
+            UpdateFlow.headsetAlphaOverride = null;
         }
     }
 
