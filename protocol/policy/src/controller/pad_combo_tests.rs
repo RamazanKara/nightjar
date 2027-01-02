@@ -561,7 +561,7 @@ fn validation_refuses_reserved_and_invalid_combos_with_clear_messages() {
         format_buttons(PADDLE1 | PADDLE2, Style::Xbox),
         "Paddle 1+Paddle 2"
     );
-    assert_eq!(format_buttons(BACK | A, Style::PlayStation), "Share+✕");
+    assert_eq!(format_buttons(BACK | A, Style::PlayStation), "Share+×");
 
     // Unknown entries from a newer version survive round-trip.
     let newer = r#"{"version":1,"data":[{"buttons":["paddle1","paddle2"],"target":"guide"},{"buttons":["future_btn","a"],"target":"guide"}]}"#;
