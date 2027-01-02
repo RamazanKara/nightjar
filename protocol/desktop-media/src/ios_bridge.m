@@ -279,9 +279,17 @@ bool nj_ios_known_foldable(void) {
 }
 
 // The contact radius of a UITouch that UIKit is delivering now, in points.
+// The iOS Simulator has no capacitive digitizer and synthesizes a fixed large
+// majorRadius (~55 pt on iPadOS), which trips the shortcut panel's palm
+// rejection (> 32 pt) on every finger touch.
 float nj_ios_touch_radius(void *touch) {
+#if TARGET_OS_SIMULATOR
+    (void)touch;
+    return 0.0f;
+#else
     UITouch *live = (__bridge UITouch *)touch;
     return live ? (float)live.majorRadius : 0.0f;
+#endif
 }
 
 // Asks iOS for the screen's full refresh rate while `hold`, and lets go after. SDL's own display link
