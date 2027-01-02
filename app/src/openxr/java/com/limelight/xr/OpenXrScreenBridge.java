@@ -57,12 +57,18 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     }
 
     public Surface getSurface() { return nativeHandle == 0L ? null : nativeGetSurface(nativeHandle); }
+    public Surface recreateVideoSwapchain(int width, int height) {
+        return nativeHandle == 0L ? null : nativeRecreateVideoSwapchain(nativeHandle, width, height);
+    }
     public boolean isGlesFallback() { return nativeHandle != 0L && nativeIsGlesFallback(nativeHandle); }
     public boolean isSrgbSwapchain() { return nativeHandle != 0L && nativeIsSrgbSwapchain(nativeHandle); }
     public int acquireFallbackTexture() { return nativeHandle == 0L ? 0 : nativeAcquireFallbackTexture(nativeHandle); }
     public void releaseFallbackTexture() { if (nativeHandle != 0L) nativeReleaseFallbackTexture(nativeHandle); }
     public void setScreenLayout(float w, float d, float curve, float vOff, boolean headLocked, boolean pt) {
         if (nativeHandle != 0L) nativeSetLayout(nativeHandle, w, d, curve, vOff, headLocked, pt);
+    }
+    public void setVideoSize(int width, int height) {
+        if (nativeHandle != 0L) nativeSetVideoSize(nativeHandle, Math.max(1, width), Math.max(1, height));
     }
     public float requestStreamRefreshRate(float fps, boolean pt) {
         return nativeHandle == 0L ? 0.0f : nativeRequestRefreshRate(nativeHandle, fps, pt);
@@ -73,6 +79,7 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     public void releaseBarFallbackTexture() { if (nativeHandle != 0L) nativeReleaseBarFallbackTexture(nativeHandle); }
     public int getLifecycleCode() { return nativeHandle == 0L ? LIFECYCLE_EXITING : nativeGetLifecycleCode(nativeHandle); }
     public boolean takeStreamRebindNeeded() { return nativeHandle != 0L && nativeTakeStreamRebindNeeded(nativeHandle); }
+    public long getFramesSubmitted() { return nativeHandle == 0L ? 0L : nativeGetFramesSubmitted(nativeHandle); }
     public String getDiagnosticsSummary() { return nativeHandle == 0L ? "" : nativeGetDiagnosticsSummary(nativeHandle); }
     public boolean pollInputInto(boolean extPad, long nowNs, int[] out20) {
         return nativeHandle != 0L && out20 != null && out20.length >= INPUT_BUF_LEN
@@ -98,11 +105,13 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     private static native long nativeCreate(Context app, Activity act, long d, long cfg, long ctx, int w, int h, float wm, float dm, float curve);
     private static native String nativeRunProbe(Context app, Activity act, long d, long cfg, long ctx, int api);
     private static native Surface nativeGetSurface(long h);
+    private static native Surface nativeRecreateVideoSwapchain(long h, int w, int ht);
     private static native boolean nativeIsGlesFallback(long h);
     private static native boolean nativeIsSrgbSwapchain(long h);
     private static native int nativeAcquireFallbackTexture(long h);
     private static native void nativeReleaseFallbackTexture(long h);
     private static native void nativeSetLayout(long h, float w, float d, float curve, float vOff, boolean headLocked, boolean pt);
+    private static native void nativeSetVideoSize(long h, int w, int ht);
     private static native float nativeRequestRefreshRate(long h, float fps, boolean pt);
     private static native boolean nativeTakeStoppingEvent(long h);
     private static native Surface nativeEnsureBarSurface(long h, int w, int hgt);
@@ -110,6 +119,7 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     private static native void nativeReleaseBarFallbackTexture(long h);
     private static native int nativeGetLifecycleCode(long h);
     private static native boolean nativeTakeStreamRebindNeeded(long h);
+    private static native long nativeGetFramesSubmitted(long h);
     private static native String nativeGetDiagnosticsSummary(long h);
     private static native boolean nativePollInputInto(long h, boolean extPad, long nowNs, int[] out);
     private static native int nativeBeginTick(long h);

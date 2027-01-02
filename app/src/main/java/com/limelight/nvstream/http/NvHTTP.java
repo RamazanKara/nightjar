@@ -111,13 +111,19 @@ public class NvHTTP implements AutoCloseable {
         byte[] clientCertDer = encodeCert(cryptoProvider == null ? null : cryptoProvider.getClientCertificate());
         byte[] clientKeyPkcs8 = encodeKey(cryptoProvider == null ? null : cryptoProvider.getClientPrivateKey());
         byte[] serverCertDer = encodeCert(serverCert);
-        String deviceName = Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL : "Nightjar";
+        String deviceName = pairingDeviceName();
         this.handle = NightjarHttpJni.clientCreate(address.address, address.port, httpsPort,
                 uniqueId == null ? "" : uniqueId, clientCertDer, clientKeyPkcs8, serverCertDer, deviceName);
         if (this.handle <= 0) {
             throw new IOException("Invalid host address or identity: " + address.address);
         }
         this.reaper = HandleReaper.register(this, handle, NightjarHttpJni::clientDestroy);
+    }
+
+    /** Device name advertised to Rubylight during pairing so side-by-side Headset installs stay distinct. */
+    public static String pairingDeviceName() {
+        String base = Build.MODEL != null && !Build.MODEL.isEmpty() ? Build.MODEL : "Nightjar";
+        return com.limelight.update.UpdateFlow.isHeadsetAlphaBuild() ? base + " (Headset)" : base;
     }
 
     private static byte[] encodeCert(X509Certificate cert) throws IOException {

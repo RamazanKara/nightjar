@@ -838,6 +838,7 @@ final class MediaCodecSession {
                 @Override
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
                     // Callbacks may be batched; their timestamp, not delivery time, measures rendering.
+                    r.numFramesRendered.incrementAndGet();
                     r.frameLatencyStats.onFrameRendered(presentationTimeUs, renderTimeNanos, System.nanoTime());
                     r.vsyncPacer.onFrameShown(presentationTimeUs, renderTimeNanos);
                     if (r.hostFrameTimes) {
@@ -1093,16 +1094,23 @@ final class MediaCodecSession {
         if (externalHold != null) externalHold.close();
     }
 
-    // Promotes None/Flush to Restart and leaves Reset alone.
-    void requestRestart(String reason) {
+    // Promotes None/Flush to Restart and leaves Reset alone. Returns false if stopping or a
+    // higher-priority recovery/stop state prevented promoting to Restart.
+    boolean requestRestart(String reason) {
+        if (r.stopping) {
+            return false;
+        }
         r.restartReason = reason;
         LimeLog.info("Decoder restart requested: " + reason);
-        if (!r.recovery.promote(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE,
-                MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART)) {
-            r.recovery.promote(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH,
-                    MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART);
+        boolean promoted = r.recovery.promote(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_NONE,
+                MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART)
+                || r.recovery.promote(MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_FLUSH,
+                MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART);
+        if (!promoted && r.codecRecoveryType.get() != MediaCodecDecoderRenderer.CR_RECOVERY_TYPE_RESTART) {
+            return false;
         }
         r.asyncMode.requestQuiesce();
         r.asyncMode.wakeInputWaiters();
+        return !r.stopping;
     }
 }

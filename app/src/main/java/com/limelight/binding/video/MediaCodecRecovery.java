@@ -463,6 +463,7 @@ final class MediaCodecRecovery {
 
             @Override public void configure() {
                 if (r.stopping) return;
+                r.closeBackgroundOutputSinkIfDetached();
                 if (r.packing != null && r.upscalingPolicy.getReason() == UpscalingPolicy.Reason.NONE) {
                     r.vulkanHelper.closeUpscaler();
                     r.vulkanHelper.setupUpscaling();
@@ -474,6 +475,7 @@ final class MediaCodecRecovery {
 
             @Override public void rebuild(boolean codecFailed) {
                 if (r.stopping) return;
+                r.closeBackgroundOutputSinkIfDetached();
                 // It may move to another decoder: no size change is offered until that one is configured.
                 r.reconfigure.startRebuild();
                 if (codecFailed) {

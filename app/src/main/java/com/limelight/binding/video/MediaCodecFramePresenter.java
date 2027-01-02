@@ -421,6 +421,7 @@ final class MediaCodecFramePresenter {
         boolean fullRangeWanted = r.getPreferredColorRange() == MoonBridge.COLOR_RANGE_FULL;
         boolean hdr = r.currentHdrMode != null ? r.currentHdrMode : r.codecSelector.assumesHdr();
         boolean excluded = !fullRangeWanted || hdr || r.dolbyVisionActive || r.packing != null
+                || r.externalXrSurface
                 || (r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_PYROWAVE) != 0;
         if (excluded) {
             if (hdr || r.dolbyVisionActive) {

@@ -247,7 +247,7 @@ public class BackupSyncActivity extends NightjarActivity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(presets ? TouchPresetTransfer.MIME_TYPE : ClientBackupManager.BACKUP_MIME_TYPE);
-        intent.putExtra(Intent.EXTRA_TITLE, presets ? TouchPresetTransfer.FILENAME : ClientBackupManager.BACKUP_FILENAME);
+        intent.putExtra(Intent.EXTRA_TITLE, presets ? TouchPresetTransfer.FILENAME : ClientBackupManager.defaultBackupFilename());
         startSafPicker(intent, request);
     }
 

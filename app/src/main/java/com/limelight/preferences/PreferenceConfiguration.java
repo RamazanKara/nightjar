@@ -504,6 +504,21 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
         return PreferenceResolution.isSquarishScreen(width, height);
     }
 
+    /**
+     * Resolves the initial stream resolution for a headset Big Screen session: when the setting
+     * follows a near-square per-eye display (e.g. {@code 2560x2558} on Android XR or
+     * {@code 2064x2208} on Quest 3), default to {@code 1920x1080} (16:9) so the host never pads a
+     * widescreen desktop into a square frame. Explicit choices (16:9, 16:10, 21:9, 32:9, custom)
+     * stay unchanged.
+     */
+    public static int[] resolveHeadsetStreamSize(int width, int height, boolean resolutionFollowsScreen) {
+        if (resolutionFollowsScreen && width > 0 && height > 0
+                && PreferenceResolution.isSquarishScreen(width, height)) {
+            return new int[] {1920, 1080};
+        }
+        return new int[] {width, height};
+    }
+
     public static boolean isSquarishScreen(Display display) {
         return PreferenceResolution.isSquarishScreen(display);
     }

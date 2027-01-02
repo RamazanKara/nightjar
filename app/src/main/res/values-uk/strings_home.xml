@@ -27,4 +27,7 @@
     <string name="home_setup_line">Виберіть гру, щоб почати. Nightjar уже підібрав налаштування для цього пристрою та %1$s, тож нічого змінювати не потрібно.</string>
     <string name="first_run_transfer_action">Перенести мої ПК і налаштування</string>
     <string name="first_run_transfer_title">Уже користуєтеся Nightjar на іншому пристрої?</string>
+    <string name="headset_alpha_title">Альфа для гарнітур</string>
+    <string name="headset_alpha_summary">Створено на емуляторах — можливі недоліки. Великий екран і контролери гарнітури як геймпад уже є; VR-ігор і відстеження рук ще немає.</string>
+    <string name="headset_alpha_report">Надіслати звіт про проблему</string>
 </resources>

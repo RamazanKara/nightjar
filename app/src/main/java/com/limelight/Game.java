@@ -354,6 +354,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     Surface videoSurface;
     int xrVideoWidth;
     int xrVideoHeight;
+    /** Package-private factory set by GameStreamUiSetup for in-place OpenXR reconnect without a second Activity. */
+    Runnable xrReconnectFactory;
 
     boolean isHidingOverlays;
     TextView notificationOverlayView;
@@ -1194,6 +1196,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** Returns true when a subclass (such as an OpenXR headset activity) supplies its own video surface. */
     protected boolean usesExternalXrSurface() { return false; }
 
+    /** Called on the UI thread whenever the decoded or reconfigured stream picture size changes. */
+    protected void onXrVideoSizeChanged(int width, int height) {}
+
     /** Returns true while an OpenXR headset activity parks the stream across brief headset sleep. */
     protected boolean holdsStreamAcrossXrSleep() { return false; }
 
@@ -1220,21 +1225,106 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return decoderRenderer != null && decoderRenderer.hideOutput();
     }
 
-    /** Rebinds the decoder onto the XR surface on headset wake and requests a fresh keyframe. */
-    protected final boolean showXrStreamOutput(Surface surface) {
-        if (!connected || decoderRenderer == null || surface == null) return false;
-        boolean rebound = decoderRenderer.showOutput(surface);
-        if (rebound) {
-            decoderRenderer.requestIdrFrame();
-        }
-        return rebound;
+    protected final boolean isXrDecoderHidden() {
+        return decoderRenderer != null && decoderRenderer.isOutputHidden();
     }
 
-    /** Reconnects the active stream when live surface rebind is unsupported by the codec. */
-    protected final void reconnectXrStream() {
-        if (!isFinishing() && !isDestroyed()) {
-            streamRecovery.reconnectStream();
+    /**
+     * Reattaches the decoder onto a freshly created XR swapchain surface via a planned decoder
+     * restart (which clears CSD and requests a fresh IDR keyframe without closing NvConnection).
+     */
+    protected final boolean reattachXrStreamOutput(Surface surface) {
+        if (!connected || decoderRenderer == null || surface == null || !surface.isValid()) return false;
+        return decoderRenderer.reattachOutputSurface(surface);
+    }
+
+    protected final boolean isXrStreamConnected() {
+        return connected && conn != null;
+    }
+
+    /** Finishes an active OpenXR Big Screen task if the player switched back to the 2D panel. */
+    public static void finishActiveXrBigScreenIfAny() {
+        try {
+            Class<?> cls = Class.forName(com.limelight.utils.ServerHelper.OPENXR_BIG_SCREEN_CLASS);
+            cls.getMethod("finishActiveIfRunning").invoke(null);
+        } catch (Throwable ignored) {
+            // Ordinary builds do not include OpenXrBigScreenActivity.
         }
+    }
+
+    /**
+     * Hook called on the UI thread when the stream disconnects or fails to start during an OpenXR
+     * Big Screen session. Returning {@code true} lets the headset activity handle in-place
+     * reconnect inside the same Activity and OpenXR session without finishing or spawning another
+     * Activity.
+     */
+    protected boolean handleXrStreamEnded(int errorCode) {
+        return false;
+    }
+
+    private Thread startStoppingXrStream() {
+        if (decoderRenderer != null) decoderRenderer.prepareForStop();
+        streamConnection.stopConnection();
+        if (connectionStopThread == null && decoderRenderer != null) decoderRenderer.stop();
+        return connectionStopThread;
+    }
+
+    private static void joinQuietly(Thread thread, long timeoutMs) {
+        try {
+            thread.join(timeoutMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Stops the active stream and waits (bounded) for the decoder to release its {@link Surface}
+     * before the OpenXR swapchain and EGL context are destroyed.
+     */
+    protected final void stopXrStreamAndWaitForDecoder(long timeoutMs) {
+        Thread stopping = startStoppingXrStream();
+        if (stopping != null) joinQuietly(stopping, timeoutMs);
+    }
+
+    /**
+     * Stops any active stream asynchronously (non-blocking on UI thread) and runs {@code onStopped}
+     * on the UI thread once the previous {@code NvConnection} and decoder have exited (bounded).
+     */
+    protected final void stopXrStreamAsync(long timeoutMs, Runnable onStopped) {
+        final Thread stopping = startStoppingXrStream();
+        if (stopping == null) {
+            if (onStopped != null) onStopped.run();
+            return;
+        }
+        new Thread(() -> {
+            joinQuietly(stopping, timeoutMs);
+            if (onStopped != null) runOnUiThread(onStopped);
+        }, "XR stop wait").start();
+    }
+
+    /**
+     * Rebuilds {@code MediaCodecDecoderRenderer} + {@code NvConnection} and connects onto
+     * {@code surface} inside the same Activity and OpenXR session (never creates a second Activity).
+     */
+    protected final boolean restartXrStreamInPlace(Surface surface, int width, int height) {
+        if (xrReconnectFactory == null || surface == null || !surface.isValid()
+                || isFinishing() || isDestroyed()) {
+            return false;
+        }
+        if (connectionStopThread != null && connectionStopThread.isAlive()) {
+            return false;
+        }
+        streamConnection.dismissConnecting();
+        xrReconnectFactory.run();
+        attemptedConnection = false;
+        connecting = false;
+        connected = false;
+        streamTerminated = false;
+        displayedFailureDialog = false;
+        connectionStopThread = null;
+        streamConnection.streamFailed = false;
+        attachXrVideoSurface(surface, width, height);
+        return true;
     }
 
     /** Returns true when Nightjar's own controller pipeline sees an external Bluetooth or USB gamepad. */

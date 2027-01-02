@@ -76,6 +76,51 @@ public class ReleaseInfoTest {
     }
 
     @Test
+    public void headset_alpha_only_offers_releases_carrying_a_headset_alpha_apk() throws Exception {
+        ReleaseInfo ordinaryFull = ReleaseInfo.parse(release("v8.3.2", "null", false, false,
+                asset("nightjar-8.3.2.apk", 18000000), asset("nightjar.apk", 18000000)));
+        ReleaseInfo ordinaryBeta = ReleaseInfo.parse(release("v8.3.2-beta.5", "null", false, true,
+                asset("nightjar-8.3.2-beta.5.apk", 18000000)));
+        ReleaseInfo wrongTag = ReleaseInfo.parse(release("v8.3.2-beta.4", "null", false, true,
+                asset("nightjar-8.3.2-beta.4.apk", 18000000),
+                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000),
+                asset("SHA256SUMS-8.3.2-beta.4-headset.txt", 200)));
+        ReleaseInfo headsetWithoutSums = ReleaseInfo.parse(release("headset-alpha-8.3.2-beta.4", "null", false, true,
+                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000),
+                asset("SHA256SUMS-8.3.2-beta.4.txt", 400)));
+        ReleaseInfo headsetBeta = ReleaseInfo.parse(release("headset-alpha-8.3.2-beta.4", "null", false, true,
+                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000),
+                asset("SHA256SUMS-8.3.2-beta.4-headset.txt", 200)));
+
+        assertFalse(ordinaryFull.hasHeadsetAlphaApk());
+        assertFalse(ordinaryBeta.hasHeadsetAlphaApk());
+        assertFalse(wrongTag.hasHeadsetAlphaApk());
+        assertFalse(headsetWithoutSums.hasHeadsetAlphaApk());
+        assertTrue(headsetBeta.hasHeadsetAlphaApk());
+        assertEquals("8.3.2-beta.4", headsetBeta.version());
+        // Ordinary updater must completely ignore headset-alpha-* tags even with beta=true.
+        assertFalse(headsetBeta.isUpdateFor("0.0.1", false));
+        assertFalse(headsetBeta.isUpdateFor("0.0.1", true));
+
+        UpdateFlow.headsetAlphaOverride = Boolean.TRUE;
+        try {
+            assertFalse("Headset alpha must never accept an ordinary full release",
+                    UpdateFlow.isEligibleUpdate(ordinaryFull, "8.3.2-beta.3", false));
+            assertFalse("Headset alpha must never accept a beta without a headset APK",
+                    UpdateFlow.isEligibleUpdate(ordinaryBeta, "8.3.2-beta.3", true));
+            assertFalse("Headset alpha auto-offer must reject ordinary-only releases",
+                    UpdateFlow.shouldAutoOffer(ordinaryFull, "8.3.2-beta.3", "", true));
+            assertTrue("Headset alpha accepts the next headset alpha beta even with beta switch off",
+                    UpdateFlow.isEligibleUpdate(headsetBeta, "8.3.2-beta.3", false));
+            assertTrue(UpdateFlow.shouldAutoOffer(headsetBeta, "8.3.2-beta.3", "", false));
+            assertFalse(UpdateFlow.shouldAutoOffer(headsetBeta, "8.3.2-beta.4", "", false));
+            assertFalse(UpdateFlow.shouldAutoOffer(headsetBeta, "8.3.2-beta.3", "8.3.2-beta.4", false));
+        } finally {
+            UpdateFlow.headsetAlphaOverride = null;
+        }
+    }
+
+    @Test
     public void to_json_returns_consistent_cached_payload() throws Exception {
         ReleaseInfo info = v070();
         String first = info.toJson();

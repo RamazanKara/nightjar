@@ -57,7 +57,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     volatile boolean packedHdr10Plus;
     // The announced Dolby Vision 8.1 stream was asked for full range.
     volatile boolean dolbyVisionFullRange;
-    volatile boolean dolbyVisionFailed, dolbyVisionActive, reconfigureRequested, packedTenBitOffered, fullRangeFallbackAttempted, fullRangeVulkanPending, fullRangeVulkanActive, rebuildForVulkan, stopping;
+    volatile boolean dolbyVisionFailed, dolbyVisionActive, reconfigureRequested, packedTenBitOffered, fullRangeFallbackAttempted, fullRangeVulkanPending, fullRangeVulkanActive, rebuildForVulkan, externalXrSurface, stopping;
     String vividSeiDropDecoder, packedTenBitIssue, glRenderer;
     volatile byte[] currentHdrMetadata, uncheckedHdrStaticInfo;
     volatile Boolean currentHdrMode;
@@ -79,7 +79,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     int videoFormat, consecutiveCrashCount, codecRecoveryThreadQuiescedFlags, pyroWaveUnavailableReason, requiredInputBufferSize, heldIndex, lastFrameNumber, hdrStaticInfoOutputs, numSpsIn, numPpsIn, numVpsIn;
     volatile int initialWidth, initialHeight, renderWidth, renderHeight, codecRecoveryAttempts, hangResetGeneration;
     Packed444 packing;
-    volatile int maxDecodeWidth, maxDecodeHeight, expectedWidth, expectedHeight, framesOutAtHangReset = -1, hottestThermalLevel = ThermalMonitor.NORMAL, thermalLevel = ThermalMonitor.NORMAL, refreshRate, streamFrameRateMilliHz, streamBitrateKbps, heldAnchorRefreshes = 1, numFramesIn, numFramesOut, decoderDepthBase;
+    volatile int maxDecodeWidth, maxDecodeHeight, expectedWidth, expectedHeight, framesOutAtHangReset = -1, hottestThermalLevel = ThermalMonitor.NORMAL, thermalLevel = ThermalMonitor.NORMAL, refreshRate, streamFrameRateMilliHz, streamBitrateKbps, heldAnchorRefreshes = 1, numPicturesReceived, numFramesIn, numIdrFramesIn, numFramesOut, decoderDepthBase;
+    final AtomicInteger numFramesRendered = new AtomicInteger();
     int[] coveringSize;
     volatile Surface renderTarget;
     private final BackgroundOutput backgroundOutput = new BackgroundOutput(this);
@@ -448,6 +449,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         renderWidth = width;
         renderHeight = height;
     }
+    /** Marks this decoder as presenting onto an external OpenXR swapchain surface (never hand off to VulkanRendererBridge). */
+    public void setExternalXrSurface(boolean externalXrSurface) { this.externalXrSurface = externalXrSurface; }
     /** The view behind the render target, null for a TextureView: the system tells it when a picture was written. */
     public void setVideoView(android.view.SurfaceView view) { writtenTimes.setView(view); }
     public void updateRenderSize(int width, int height) {
@@ -1004,10 +1007,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     public boolean canHideOutput() { return backgroundOutput.direct(); }
+    public boolean isOutputHidden() { return backgroundOutput.isHidden(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
+    public boolean reattachOutputSurface(Surface surface) { return backgroundOutput.reattachWithRestart(surface); }
+    void closeBackgroundOutputSinkIfDetached() { backgroundOutput.closeIfDetached(); }
     /** Requests an immediate IDR keyframe on the next non-IDR frame (e.g. after surface rebind). */
     public void requestIdrFrame() { decodeLoop.requestIdrFrame(); }
+    public int getPicturesReceived() { return numPicturesReceived; }
+    public int getFramesIn() { return numFramesIn; }
+    public int getIdrFramesIn() { return numIdrFramesIn; }
+    public int getFramesOut() { return numFramesOut; }
+    public int getFramesRendered() { return numFramesRendered.get(); }
     public void prepareForStop() { session.prepareForStop(); }
     @Override public void stop() { session.stop(); }
     @Override public void cleanup() {
@@ -1037,6 +1048,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 int frameNumber, int frameType, char frameHostProcessingLatency,
                                 long receiveTimeUs, long enqueueTimeUs, long receiveTimeNs,
                                 long presentationTimeUs) {
+        if (decodeUnitType == MoonBridge.BUFFER_TYPE_PICDATA) {
+            numPicturesReceived++;
+        }
         SubmitHandoff<MediaCodecDecodeLoop.HandedUnit> handoff = submitHandoff;
         if (handoff == null || stopping) {
             return submitInPlace(decodeUnitData, decodeUnitLength, decodeUnitType, frameNumber, frameType,

@@ -30,4 +30,7 @@
     <string name="first_run_transfer_title">Already use Nightjar on another device?</string>
     <string name="first_run_transfer_action">Bring my PCs and settings</string>
     <string name="home_setup_line">Choose a game to play it. Nightjar has already picked the settings for this device and %1$s, so you don’t need to change anything.</string>
+    <string name="headset_alpha_title">Headset alpha</string>
+    <string name="headset_alpha_summary">Made with emulators — expect rough edges. Big screen and headset controllers as a gamepad are in; VR games and hand tracking aren’t yet.</string>
+    <string name="headset_alpha_report">Send problem report</string>
 </resources>

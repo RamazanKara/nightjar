@@ -27,4 +27,7 @@
     <string name="home_setup_line">Scegli un gioco per giocare. Nightjar ha già scelto le impostazioni per questo dispositivo e %1$s, quindi non devi cambiare nulla.</string>
     <string name="first_run_transfer_action">Porta i miei PC e impostazioni</string>
     <string name="first_run_transfer_title">Usi già Nightjar su un altro dispositivo?</string>
+    <string name="headset_alpha_title">Alpha visore</string>
+    <string name="headset_alpha_summary">Realizzato con emulatori: aspettati qualche imperfezione. Grande schermo e controller del visore come gamepad sono inclusi; giochi VR e tracciamento delle mani non ancora.</string>
+    <string name="headset_alpha_report">Invia segnalazione problema</string>
 </resources>

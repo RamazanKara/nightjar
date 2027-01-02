@@ -67,6 +67,7 @@ pub trait OpenXrRuntime {
     ) -> Result<XrSession, OpenXrError>;
     fn destroy_session(&mut self, session: XrSession);
     fn begin_session(&mut self, session: XrSession) -> Result<(), OpenXrError>;
+    fn request_exit_session(&mut self, session: XrSession) -> Result<(), OpenXrError>;
     fn end_session(&mut self, session: XrSession) -> Result<(), OpenXrError>;
     fn create_reference_space(
         &mut self,
@@ -219,6 +220,7 @@ define_instance_procs! {
         create_session: "xrCreateSession" => unsafe extern "C" fn(XrInstance, *const XrSessionCreateInfo, *mut XrSession) -> XrResult;
         destroy_session: "xrDestroySession" => unsafe extern "C" fn(XrSession) -> XrResult;
         begin_session: "xrBeginSession" => unsafe extern "C" fn(XrSession, *const XrSessionBeginInfo) -> XrResult;
+        request_exit_session: "xrRequestExitSession" => unsafe extern "C" fn(XrSession) -> XrResult;
         end_session: "xrEndSession" => unsafe extern "C" fn(XrSession) -> XrResult;
         create_reference_space: "xrCreateReferenceSpace" => unsafe extern "C" fn(XrSession, *const XrReferenceSpaceCreateInfo, *mut XrSpace) -> XrResult;
         destroy_space: "xrDestroySpace" => unsafe extern "C" fn(XrSpace) -> XrResult;
@@ -566,6 +568,11 @@ impl OpenXrRuntime for DynamicOpenXrRuntime {
         };
         check_xr("xrBeginSession", unsafe {
             (self.procs()?.begin_session)(s, &info)
+        })
+    }
+    fn request_exit_session(&mut self, s: XrSession) -> Result<(), OpenXrError> {
+        check_xr("xrRequestExitSession", unsafe {
+            (self.procs()?.request_exit_session)(s)
         })
     }
     fn end_session(&mut self, s: XrSession) -> Result<(), OpenXrError> {

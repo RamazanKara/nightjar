@@ -283,6 +283,11 @@ final class GameRecovery {
      * new stream rather than handing this one a new intent.
      */
     void handOff(Intent next) {
+        if (game.usesExternalXrSurface() && game.handleXrStreamEnded(-1)) {
+            // An OpenXR Big Screen session reconnects in-place on its existing Activity and
+            // render thread instead of starting a second Activity over XR_RENDER_EXECUTOR.
+            return;
+        }
         if (game instanceof GameSplitSide && SplitScreen.isSide(next)) {
             // A split screen side starts over where it is: a new activity would leave its half, and the other
             // side would take the whole screen. Its stop has already ended (startReconnect waited for it).

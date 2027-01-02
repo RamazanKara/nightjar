@@ -113,6 +113,32 @@
                         android:minHeight="@dimen/touch_target"
                         android:text="@string/first_run_transfer_action" />
                 </LinearLayout>
+                <!-- Headset alpha build only: honest first-start card matching the transfer card. -->
+                <LinearLayout android:id="@+id/first_run_headset_alpha" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_m" android:background="@drawable/surface"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:visibility="gone"
+                    android:clipChildren="false" android:clipToPadding="false"
+                    android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
+                    android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m">
+                    <LinearLayout android:id="@+id/first_run_headset_alpha_text" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:orientation="vertical"
+                        android:layout_marginEnd="@dimen/space_m">
+                        <TextView android:id="@+id/first_run_headset_alpha_title" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="@string/headset_alpha_title"
+                            android:textAppearance="@style/TextAppearance.Nightjar.RowName"
+                            android:textColor="?attr/colorOnSurface" />
+                        <TextView android:id="@+id/first_run_headset_alpha_summary" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs"
+                            android:text="@string/headset_alpha_summary"
+                            android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+                    <com.limelight.ui.GlassButton android:id="@+id/first_run_headset_alpha_report"
+                        style="@style/Widget.Nightjar.Glass.Control" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:minHeight="@dimen/touch_target"
+                        android:text="@string/headset_alpha_report" />
+                </LinearLayout>
                 <!-- Over the PCs found: what they are, and that the search goes on. -->
                 <com.limelight.ui.WrapRow android:id="@+id/first_run_found" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/first_run_found_top" android:visibility="gone">
@@ -145,6 +171,32 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone"
                 android:layout_marginTop="@dimen/space_m" android:nextFocusUp="@id/manuallyAddPc"
                 android:nextFocusDown="@id/fragmentView" app:icon="@drawable/ic_visibility" />
+            <!-- Headset alpha build only: stays visible when discovered or paired PCs switch PcView to the list header. -->
+            <LinearLayout android:id="@+id/pc_head_headset_alpha" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_m" android:background="@drawable/surface"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:visibility="gone"
+                android:clipChildren="false" android:clipToPadding="false"
+                android:paddingStart="@dimen/space_l" android:paddingEnd="@dimen/space_l"
+                android:paddingTop="@dimen/space_m" android:paddingBottom="@dimen/space_m">
+                <LinearLayout android:id="@+id/pc_head_headset_alpha_text" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical"
+                    android:layout_marginEnd="@dimen/space_m">
+                    <TextView android:id="@+id/pc_head_headset_alpha_title" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:text="@string/headset_alpha_title"
+                        android:textAppearance="@style/TextAppearance.Nightjar.RowName"
+                        android:textColor="?attr/colorOnSurface" />
+                    <TextView android:id="@+id/pc_head_headset_alpha_summary" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs"
+                        android:text="@string/headset_alpha_summary"
+                        android:textAppearance="@style/TextAppearance.Nightjar.Supporting"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+                <com.limelight.ui.GlassButton android:id="@+id/pc_head_headset_alpha_report"
+                    style="@style/Widget.Nightjar.Glass.Control" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:minHeight="@dimen/touch_target"
+                    android:text="@string/headset_alpha_report" />
+            </LinearLayout>
             <include layout="@layout/view_stream_tip" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_m" />
         </LinearLayout>

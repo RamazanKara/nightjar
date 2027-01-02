@@ -88,14 +88,15 @@ def check_inventory(library, binary, record, arch, platform=None):
                 raise ValueError(f"{library}: missing {required_notice}")
 
 
-def required(package):
+def required(package, android_abis=None):
     if package in ("host", "windows"):
         base = "butterpollo-rust-release/" if package == "host" else ""
         for name in ("rltsnet.dll", "libzt-shared.dll"):
             yield base + name, base + name + ".notices.txt"
     elif package in ("apk", "aab"):
         base = "base/" if package == "aab" else ""
-        for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
+        abis = tuple(android_abis) if android_abis else ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        for abi in abis:
             for name in ("librltsnet.so", "libzt.so"):
                 yield (f"{base}lib/{abi}/{name}",
                        f"{base}assets/overlay-notices/{abi}/{name}.notices.txt")
@@ -145,7 +146,7 @@ def verify_linux_tar(path, arch):
             check_payload(name, read(name), read(name + ".notices.txt"), arch, "linux")
 
 
-def verify(package, path, windows_arch="amd64"):
+def verify(package, path, windows_arch="amd64", android_abis=None):
     with zipfile.ZipFile(path) as archive:
         files = {}
         for entry in archive.infolist():
@@ -153,7 +154,7 @@ def verify(package, path, windows_arch="amd64"):
             if name in files:
                 raise ValueError(f"{path}: duplicate {name}")
             files[name] = entry
-        for library, notices in required(package):
+        for library, notices in required(package, android_abis=android_abis):
             for item in (library, notices):
                 if item not in files or not files[item].file_size:
                     raise ValueError(f"{path}: missing or empty {item}")
@@ -167,10 +168,16 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("--windows-arch", choices=("amd64", "arm64"), default="amd64")
     parser.add_argument("--linux-arch", choices=("amd64", "arm64"), default="amd64")
+    parser.add_argument(
+        "--android-abi",
+        choices=("arm64-v8a", "armeabi-v7a", "x86", "x86_64"),
+        action="append",
+        help="repeat to check a single-ABI Android APK (default: all four ABIs)",
+    )
     args = parser.parse_args()
     if args.package == "linux":
         verify_linux(args.path, args.linux_arch)
     elif args.package == "linux-tar":
         verify_linux_tar(args.path, args.linux_arch)
     else:
-        verify(args.package, args.path, args.windows_arch)
+        verify(args.package, args.path, args.windows_arch, android_abis=args.android_abi)

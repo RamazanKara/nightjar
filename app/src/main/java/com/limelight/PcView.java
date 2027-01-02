@@ -208,10 +208,25 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
         findViewById(R.id.discovery_scan).setOnClickListener(v -> viewActions.scanCode());
         findViewById(R.id.discovery_help).setOnClickListener(v -> viewActions.showPairingGuide());
         findViewById(R.id.first_run_transfer_action).setOnClickListener(v -> com.limelight.backup.BackupSyncActivity.open(this));
+        boolean showHeadsetAlpha = com.limelight.update.UpdateFlow.isHeadsetAlphaBuild();
+        bindHeadsetAlphaCard(R.id.first_run_headset_alpha, R.id.first_run_headset_alpha_report, showHeadsetAlpha);
+        bindHeadsetAlphaCard(R.id.pc_head_headset_alpha, R.id.pc_head_headset_alpha_report, showHeadsetAlpha);
         findViewById(R.id.pc_list_help).setOnClickListener(v -> viewActions.showPairingGuide());
         viewChrome.updateEmptyState();
         pcGridAdapter.notifyDataSetChanged();
         if (inForeground) viewChrome.resumeTip();
+    }
+
+    private void bindHeadsetAlphaCard(int cardId, int reportId, boolean showAlpha) {
+        View card = findViewById(cardId);
+        if (card == null) return;
+        card.setVisibility(showAlpha ? View.VISIBLE : View.GONE);
+        if (showAlpha) {
+            View report = findViewById(reportId);
+            if (report != null) {
+                report.setOnClickListener(v -> com.limelight.utils.ProblemReport.show(this));
+            }
+        }
     }
 
     /** Its chrome follows the form: a rotation into another form lays it out again. */
@@ -463,6 +478,7 @@ public class PcView extends NightjarActivity implements AdapterFragmentCallbacks
     @Override
     protected void onResume() {
         super.onResume();
+        if (com.limelight.update.UpdateFlow.isHeadsetAlphaBuild()) Game.finishActiveXrBigScreenIfAny();
 
         // Display a decoder crash notification if we've returned after a crash
         if (!UiHelper.showDecoderCrashDialog(this) && completeOnCreateCalled) BalancedPacingNotice.show(this);

@@ -27,4 +27,7 @@
     <string name="home_setup_line">選擇一個遊戲即可開始玩。Nightjar 已為此裝置和 %1$s 選好設定，你不需要變更任何內容。</string>
     <string name="first_run_transfer_action">移轉我的電腦和設定</string>
     <string name="first_run_transfer_title">已在其他裝置上使用 Nightjar？</string>
+    <string name="headset_alpha_title">頭戴裝置 Alpha</string>
+    <string name="headset_alpha_summary">以模擬器開發，難免會有瑕疵。現已支援大螢幕與將頭戴裝置控制器作為遊戲手把；尚不支援 VR 遊戲與手部追蹤。</string>
+    <string name="headset_alpha_report">傳送問題報告</string>
 </resources>

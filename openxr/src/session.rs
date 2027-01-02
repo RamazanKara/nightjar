@@ -471,6 +471,28 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
     }
 
+    /// Recreates the video swapchain (direct Android `Surface` or GLES fallback) at `(width, height)`,
+    /// destroying the previous swapchain cleanly.
+    ///
+    /// **Caller invariant (teardown/wake order):** `MediaCodec` MUST already be detached from the old
+    /// `Surface` (parked on `BackgroundOutput`'s draining sink) before calling this on the render thread.
+    pub fn recreate_video_swapchain(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<*mut c_void, OpenXrError> {
+        let (w, h) = (width.max(1), height.max(1));
+        let next = self.create_swapchain_backing(w, h)?;
+        if let Some(old) = self.backing.replace(next) {
+            old.destroy(&mut self.runtime, self.surface_hooks);
+        }
+        self.swapchain_width = w;
+        self.swapchain_height = h;
+        self.screen.video_width = w;
+        self.screen.video_height = h;
+        Ok(self.surface_ptr())
+    }
+
     pub fn surface_ptr(&self) -> *mut c_void {
         self.backing
             .as_ref()
@@ -565,6 +587,10 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         self.bar_hovered
     }
 
+    pub fn frames_submitted(&self) -> u64 {
+        self.frames_submitted
+    }
+
     pub fn frames_late(&self) -> u64 {
         self.frames_late
     }
@@ -590,9 +616,16 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     }
 
     pub fn set_screen(&mut self, mut next: ScreenConfig) {
-        next.video_width = self.swapchain_width;
-        next.video_height = self.swapchain_height;
+        next.video_width = self.screen.video_width;
+        next.video_height = self.screen.video_height;
         self.screen = next.sanitized();
+    }
+
+    /// Updates the logical picture aspect ratio (16:9, 16:10, 21:9, 32:9, or mid-stream resize)
+    /// without violating `sub_image.image_rect` bounds against the active swapchain.
+    pub fn set_video_size(&mut self, width: u32, height: u32) {
+        self.screen.video_width = width.max(1);
+        self.screen.video_height = height.max(1);
     }
 
     /// Recenters the virtual screen straight ahead of the player's current head pose in `LOCAL`
@@ -846,8 +879,10 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     /// 2. `IDLE`: `begin_tick()` returns `TickAction::NotRunning`; Java sleeps 60 ms.
     /// 3. `READY`: calls `xrBeginSession`, probes/applies refresh rate & passthrough, and ONLY
     ///    when `had_stopping` was true clears `had_stopping`, increments `resume_count`, and sets
-    ///    `needs_stream_rebind = true` so `OpenXrBigScreenActivity` restores audio and reattaches
-    ///    `MediaCodec` to the XR surface + requests an IDR keyframe.
+    ///    `needs_stream_rebind = true`. Java immediately shows "Reconnecting" on the slim bar,
+    ///    confirms `MediaCodec` is parked, recreates the video swapchain via
+    ///    `recreate_video_swapchain` (avoiding stale pre-sleep `SurfaceSwapchain` consumers), and
+    ///    reattaches `MediaCodec` via a planned restart + fresh IDR keyframe.
     fn handle_session_state(&mut self, state: i32) -> Result<(), OpenXrError> {
         self.session_state = state;
         match state {
@@ -997,9 +1032,11 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             LockMode::RoomLocal => self.local_space,
             LockMode::HeadFollow => self.view_space,
         };
-        let primary_layer = self.screen.build_layer_with_alpha(
+        let primary_layer = self.screen.build_layer_with_extent(
             space,
             self.swapchain(),
+            self.swapchain_width,
+            self.swapchain_height,
             self.extensions.composition_layer_cylinder,
             false,
         );
@@ -1056,9 +1093,24 @@ impl<R: OpenXrRuntime> Drop for OpenXrScreenSession<R> {
     fn drop(&mut self) {
         self.rate_guard.restore(&mut self.runtime, self.session);
         self.passthrough.destroy(&mut self.runtime);
-        if self.session_running && self.session_state == XR_SESSION_STATE_STOPPING {
-            let _ = self.runtime.end_session(self.session);
-            self.session_running = false;
+        if self.session_running {
+            if self.session_state == XR_SESSION_STATE_STOPPING {
+                let _ = self.runtime.end_session(self.session);
+                self.session_running = false;
+            } else if self.runtime.request_exit_session(self.session).is_ok() {
+                // Drain boundedly until the runtime emits STOPPING -> poll_events() calls
+                // xrEndSession cleanly before xrDestroySession (prevents stale Android XR CPM
+                // client state when leaving and re-entering Big Screen in the same process).
+                for step in 0..25 {
+                    let _ = self.poll_events();
+                    if !self.session_running || self.exiting || self.loss_pending {
+                        break;
+                    }
+                    if step < 24 {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                }
+            }
         }
         if let Some(actions) = self.actions.take() {
             actions.destroy(&mut self.runtime);
@@ -1107,7 +1159,9 @@ mod tests {
             "STOPPING must NOT trigger rebind while headset is asleep"
         );
 
-        // Headset wakes: READY triggers stream rebind once.
+        // Headset wakes: READY triggers stream rebind once; recreating the video swapchain
+        // produces a brand-new Surface handle and destroys the old one cleanly.
+        let before_surface = session.surface_ptr();
         session
             .runtime_mut()
             .push_session_state(XR_SESSION_STATE_READY);
@@ -1121,6 +1175,36 @@ mod tests {
         assert_eq!(session.resume_count(), 1);
         assert!(session.take_stream_rebind_needed());
         assert!(!session.take_stream_rebind_needed());
+        let after_surface = session.recreate_video_swapchain(1920, 1080).unwrap();
+        assert!(!after_surface.is_null());
+        assert_ne!(after_surface, before_surface);
+
+        // Rapid second sleep/wake cycle also succeeds and leaks zero XR objects on drop.
+        let leaks = session.runtime_mut().leak_tracker();
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_STOPPING);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_IDLE);
+        assert_eq!(session.tick_frame().unwrap(), FrameOutcome::NotRunning);
+        assert!(session.take_stopping_event());
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_READY);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_FOCUSED);
+        assert!(matches!(
+            session.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        assert_eq!(session.resume_count(), 2);
+        assert!(session.take_stream_rebind_needed());
+        let third_surface = session.recreate_video_swapchain(1920, 1080).unwrap();
+        assert_ne!(third_surface, after_surface);
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
 
         // Dropping a READY/VISIBLE session (such as probe exit) must NOT call xrEndSession
         // outside STOPPING (avoids XR_ERROR_SESSION_NOT_STOPPING on Android XR).
@@ -1136,6 +1220,26 @@ mod tests {
         ));
         drop(probe_sess);
         assert_eq!(*end_calls.lock().unwrap(), 0);
+
+        // When a running session exits on a runtime that responds to xrRequestExitSession with
+        // STOPPING (e.g. Android XR / Quest), Drop must call xrRequestExitSession -> poll STOPPING
+        // -> xrEndSession before destroying the session so re-entering Big Screen works cleanly.
+        let mut exit_fake = FakeOpenXrRuntime::quest3_like();
+        exit_fake.emit_stopping_on_exit_request = true;
+        let req_calls = exit_fake.request_exit_calls();
+        let end_calls2 = exit_fake.end_session_calls();
+        let exit_leaks = exit_fake.leak_tracker();
+        exit_fake.push_session_state(XR_SESSION_STATE_READY);
+        exit_fake.push_session_state(XR_SESSION_STATE_VISIBLE);
+        let mut exit_sess = OpenXrScreenSession::open(exit_fake, SessionConfig::default()).unwrap();
+        assert!(matches!(
+            exit_sess.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        drop(exit_sess);
+        assert_eq!(*req_calls.lock().unwrap(), 1);
+        assert_eq!(*end_calls2.lock().unwrap(), 1);
+        assert_eq!(exit_leaks.live_objects(), 0);
     }
 
     #[test]
@@ -1237,6 +1341,43 @@ mod tests {
                 XR_KHR_ANDROID_SURFACE_SWAPCHAIN_EXT
             ))
         );
+    }
+
+    #[test]
+    fn dynamic_video_size_updates_layer_aspect_and_preserves_swapchain_rect() {
+        let mut fake = FakeOpenXrRuntime::quest3_like();
+        fake.push_session_state(XR_SESSION_STATE_READY);
+        fake.push_session_state(XR_SESSION_STATE_FOCUSED);
+        let mut session = OpenXrScreenSession::open(fake, SessionConfig::default()).unwrap();
+        // Starts 1920x1080 (16:9).
+        assert!(matches!(
+            session.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        // Mid-stream resize to 21:9 (2560x1080), then 16:10 (2560x1600), then 32:9 (3840x1080),
+        // including a user layout tweak via set_screen() which must NOT clobber video aspect.
+        for (w, h, want) in [
+            (2560u32, 1080u32, 2560.0 / 1080.0),
+            (2560u32, 1600u32, 16.0 / 10.0),
+            (3840u32, 1080u32, 32.0 / 9.0),
+        ] {
+            session.set_video_size(w, h);
+            let mut tweak = session.screen();
+            tweak.width_meters = 3.0;
+            session.set_screen(tweak);
+            assert!(matches!(
+                session.tick_frame().unwrap(),
+                FrameOutcome::Submitted { .. }
+            ));
+            let Some(ScreenLayer::Cylinder(c)) =
+                session.runtime_mut().submitted_frames.last().unwrap().layer
+            else {
+                panic!("expected cylinder layer");
+            };
+            assert!((c.aspect_ratio - want).abs() < 1e-4, "{w}x{h}");
+            assert_eq!(c.sub_image.image_rect.extent.width, 1920);
+            assert_eq!(c.sub_image.image_rect.extent.height, 1080);
+        }
     }
 
     #[test]

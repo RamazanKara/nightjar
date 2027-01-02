@@ -13,7 +13,8 @@ use jni::objects::{JByteArray, JClass, JObject, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use nightjar_core::update::net::{Url, WebPkiTransport};
 use nightjar_core::update::{
-    UpdateError, UpdateTarget, download_android_apk, fetch_latest, fetch_newest_android,
+    UpdateError, UpdateTarget, download_android_apk, download_headset_alpha_apk, fetch_latest,
+    fetch_newest_android, fetch_newest_headset_alpha,
 };
 use nightjar_policy::http::TransferCancel;
 use nightjar_policy::update::{ChecksumFile, Release, ReleaseNotes, SemVer, UpdatePolicy};
@@ -301,6 +302,21 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateFet
     new_jstring(&env, &json_out)
 }
 
+/// Headset alpha: newest Nightjar beta carrying `nightjar-headset-alpha-*.apk` + checksums,
+/// or `{"ok": null}` when none exists (never returns an ordinary-only release).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateFetchHeadsetAlpha(
+    env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    let net = WebPkiTransport::new(USER_AGENT.to_owned());
+    let json_out = match fetch_newest_headset_alpha(&net) {
+        Ok(release) => ok_json(release),
+        Err(err) => update_error_json(&err),
+    };
+    new_jstring(&env, &json_out)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateDownloadApk(
     mut env: JNIEnv,
@@ -311,14 +327,54 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateDow
     progress: JObject,
     cancel_handle: jlong,
 ) -> jstring {
-    let Some(raw_release) = jstr(&mut env, &release_json) else {
-        return new_jstring(&env, &error_kind_json("malformed", "Missing release"));
+    download_apk_jni(
+        &mut env,
+        release_json,
+        root != JNI_FALSE,
+        false,
+        dir_path,
+        progress,
+        cancel_handle,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateDownloadHeadsetApk(
+    mut env: JNIEnv,
+    _: JClass,
+    release_json: JString,
+    dir_path: JString,
+    progress: JObject,
+    cancel_handle: jlong,
+) -> jstring {
+    download_apk_jni(
+        &mut env,
+        release_json,
+        false,
+        true,
+        dir_path,
+        progress,
+        cancel_handle,
+    )
+}
+
+fn download_apk_jni(
+    env: &mut JNIEnv,
+    release_json: JString,
+    root: bool,
+    headset_alpha: bool,
+    dir_path: JString,
+    progress: JObject,
+    cancel_handle: jlong,
+) -> jstring {
+    let Some(raw_release) = jstr(env, &release_json) else {
+        return new_jstring(env, &error_kind_json("malformed", "Missing release"));
     };
     let Some(release) = parse_release_payload(&raw_release) else {
-        return new_jstring(&env, &error_kind_json("malformed", "Unreadable release"));
+        return new_jstring(env, &error_kind_json("malformed", "Unreadable release"));
     };
-    let Some(dir) = jstr(&mut env, &dir_path) else {
-        return new_jstring(&env, &error_kind_json("io", "Missing cache directory"));
+    let Some(dir) = jstr(env, &dir_path) else {
+        return new_jstring(env, &error_kind_json("io", "Missing cache directory"));
     };
     let cancel: Option<Arc<TransferCancel>> = if cancel_handle > 0 {
         CANCELS.get(cancel_handle)
@@ -329,20 +385,32 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarHttpJni_updateDow
     if let Some(c) = &cancel {
         net = net.with_cancel(c.clone());
     }
-    let out = match download_android_apk(
-        &net,
-        &release,
-        root != JNI_FALSE,
-        Path::new(&dir),
-        cancel.as_deref(),
-        &mut |done, total| {
-            call_folder_progress(&mut env, &progress, done, (total > 0).then_some(total));
-        },
-    ) {
+    let mut on_progress = |done, total| {
+        call_folder_progress(env, &progress, done, (total > 0).then_some(total));
+    };
+    let res = if headset_alpha {
+        download_headset_alpha_apk(
+            &net,
+            &release,
+            Path::new(&dir),
+            cancel.as_deref(),
+            &mut on_progress,
+        )
+    } else {
+        download_android_apk(
+            &net,
+            &release,
+            root,
+            Path::new(&dir),
+            cancel.as_deref(),
+            &mut on_progress,
+        )
+    };
+    let out = match res {
         Ok(path) => ok_json(path.to_string_lossy().as_ref()),
         Err(err) => update_error_json(&err),
     };
-    new_jstring(&env, &out)
+    new_jstring(env, &out)
 }
 
 #[unsafe(no_mangle)]

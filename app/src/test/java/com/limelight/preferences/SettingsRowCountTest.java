@@ -202,7 +202,7 @@ public class SettingsRowCountTest {
         }
     }
 
-    /** Google Play updates its own copy: neither update switch shows there. */
+    /** Google Play updates its own copy: neither update switch shows there; headset alpha hides Beta releases. */
     @Test
     public void betaReleasesShowsOnlyWhereNightjarUpdatesItself() {
         for (String installer : new String[]{null, "com.android.vending"}) {
@@ -211,11 +211,28 @@ public class SettingsRowCountTest {
             org.junit.Assert.assertEquals(installer == null && com.limelight.BuildConfig.GITHUB_UPDATES, shown);
             try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
                 PreferenceScreen screen = open(controller.get(), "app").getPreferenceScreen();
-                for (String key : new String[]{com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING,
-                        com.limelight.update.UpdatePrefs.BETA_PREF_STRING}) {
-                    org.junit.Assert.assertEquals(key + " from " + installer, shown, screen.findPreference(key) != null);
-                }
+                org.junit.Assert.assertEquals(
+                        com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING + " from " + installer,
+                        shown,
+                        screen.findPreference(com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING) != null);
+                boolean betaShown = shown && !com.limelight.update.UpdateFlow.isHeadsetAlphaBuild();
+                org.junit.Assert.assertEquals(
+                        com.limelight.update.UpdatePrefs.BETA_PREF_STRING + " from " + installer,
+                        betaShown,
+                        screen.findPreference(com.limelight.update.UpdatePrefs.BETA_PREF_STRING) != null);
             }
+        }
+        // Explicitly verify headset alpha hides the no-op Beta releases switch while keeping auto-check.
+        context().getPackageManager().setInstallerPackageName(context().getPackageName(), null);
+        com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(Boolean.TRUE);
+        try (ActivityController<StreamSettings> controller = Robolectric.buildActivity(StreamSettings.class).setup()) {
+            PreferenceScreen screen = open(controller.get(), "app").getPreferenceScreen();
+            org.junit.Assert.assertEquals(com.limelight.BuildConfig.GITHUB_UPDATES,
+                    screen.findPreference(com.limelight.update.UpdatePrefs.AUTO_CHECK_PREF_STRING) != null);
+            org.junit.Assert.assertNull("Headset alpha must hide the Beta releases switch",
+                    screen.findPreference(com.limelight.update.UpdatePrefs.BETA_PREF_STRING));
+        } finally {
+            com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(null);
         }
     }
 
@@ -250,15 +267,19 @@ public class SettingsRowCountTest {
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_ID));
             org.junit.Assert.assertFalse(unique.contains(SettingRules.IGDB_SECRET));
             org.junit.Assert.assertTrue(unique.contains(PreferenceConfiguration.MIC_INPUT_DEVICE_PREF_STRING));
+            Set<String> expected = new TreeSet<>(DEFAULT_ROWS);
+            if (com.limelight.update.UpdateFlow.isHeadsetAlphaBuild()) {
+                expected.remove(com.limelight.update.UpdatePrefs.BETA_PREF_STRING);
+            }
             Set<String> actual = new TreeSet<>(unique);
             if (print) System.out.println("ROWS total " + actual.size());
             Set<String> unexpected = new TreeSet<>(actual);
-            unexpected.removeAll(DEFAULT_ROWS);
-            Set<String> missing = new TreeSet<>(DEFAULT_ROWS);
+            unexpected.removeAll(expected);
+            Set<String> missing = new TreeSet<>(expected);
             missing.removeAll(actual);
             org.junit.Assert.assertEquals(
                     "rows shown at the defaults changed (unexpected=" + unexpected + ", missing=" + missing + ")",
-                    DEFAULT_ROWS, actual);
+                    expected, actual);
         }
     }
 

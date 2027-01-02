@@ -55,14 +55,22 @@ public final class UpdateInstaller {
         return new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.getPackageName()));
     }
 
-    /** Streams the APK into an install session and commits it. The result arrives at UpdateInstallReceiver. */
-    public static void install(Context context, File apk) throws IOException {
-        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+    /** Builds install session parameters pinned to this app's package name so cross-package APKs are rejected. */
+    static PackageInstaller.SessionParams buildSessionParams(Context context) {
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(context.getPackageName());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Lets later updates install without a prompt where Android allows it.
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         }
+        return params;
+    }
+
+    /** Streams the APK into an install session and commits it. The result arrives at UpdateInstallReceiver. */
+    public static void install(Context context, File apk) throws IOException {
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = buildSessionParams(context);
         int sessionId = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(sessionId)) {
             try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("nightjar.apk", 0, apk.length())) {

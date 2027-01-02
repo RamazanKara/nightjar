@@ -52,6 +52,12 @@ final class GameTerminationFlow {
         }
         conn.streamFailed = true;
         conn.setEndedWithError(true);
+        if (game.usesExternalXrSurface() && !game.hostExitRequested) {
+            game.runOnUiThread(() -> {
+                if (!game.isFinishing() && !game.isDestroyed()) game.handleXrStreamEnded(errorCode);
+            });
+            return;
+        }
         final boolean packedRefused = NightjarSessionJni.isPacked444Refused(errorCode);
         final boolean transientRecoveryFailure = !packedRefused && game.streamRecovery.isRecoveryAttempt()
                 && (NightjarPolicyJni.recoveryTransientStartup(stage, portFlags, errorCode)
@@ -149,6 +155,12 @@ final class GameTerminationFlow {
         game.streamTerminated = true;
         final boolean exitRequested = game.hostExitRequested;
         conn.streamFailed |= !exitRequested;
+        if (game.usesExternalXrSurface() && !exitRequested) {
+            game.runOnUiThread(() -> {
+                if (!game.isFinishing() && !game.isDestroyed()) game.handleXrStreamEnded(toldErrorCode);
+            });
+            return;
+        }
         // Before a reconnect: the PC may have ended the stream itself meanwhile, such as a guest's.
         final boolean askAfterSilence = toldErrorCode == -1 && !exitRequested && game.conn != null && MoonBridge.hostGaveUp();
         final String silenceReason = askAfterSilence ? game.conn.hostFailureReason() : null;

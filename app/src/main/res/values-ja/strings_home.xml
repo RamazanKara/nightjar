@@ -27,4 +27,7 @@
     <string name="home_setup_line">ゲームを選ぶとプレイできます。設定は Nightjar がこのデバイスと %1$s に合わせて選んであるので、何も変更する必要はありません。</string>
     <string name="first_run_transfer_action">PC と設定を引き継ぐ</string>
     <string name="first_run_transfer_title">別の端末で Nightjar を使っていますか？</string>
+    <string name="headset_alpha_title">ヘッドセット アルファ</string>
+    <string name="headset_alpha_summary">エミュレーターで開発しているため粗い点があります。大画面とヘッドセットコントローラーのゲームパッド動作には対応済みですが、VR ゲームとハンドトラッキングはまだ未対応です。</string>
+    <string name="headset_alpha_report">問題レポートを送信</string>
 </resources>

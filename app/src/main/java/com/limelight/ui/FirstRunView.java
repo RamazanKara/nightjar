@@ -179,6 +179,26 @@ public final class FirstRunView extends ScrollView {
             }
             transfer.forceLayout();
         }
+        View headsetAlpha = column.findViewById(R.id.first_run_headset_alpha);
+        if (headsetAlpha instanceof LinearLayout && headsetAlpha.getVisibility() == VISIBLE) {
+            LinearLayout alphaCard = (LinearLayout) headsetAlpha;
+            MarginLayoutParams hlp = (MarginLayoutParams) alphaCard.getLayoutParams();
+            int alphaTop = getResources().getDimensionPixelSize(
+                    low ? R.dimen.space_xs : tight ? R.dimen.space_s : R.dimen.space_m);
+            if (hlp.width != targetWidth || hlp.topMargin != alphaTop
+                    || alphaCard.getPaddingTop() != padV || alphaCard.getPaddingBottom() != padV) {
+                hlp.width = targetWidth;
+                hlp.topMargin = alphaTop;
+                alphaCard.setPadding(padH, padV, padH, padV);
+                alphaCard.forceLayout();
+                changed = true;
+            }
+            changed |= fitHeadsetAlphaCard(
+                    alphaCard,
+                    alphaCard.findViewById(R.id.first_run_headset_alpha_text),
+                    alphaCard.findViewById(R.id.first_run_headset_alpha_report),
+                    targetWidth, metrics.px(400), innerGap);
+        }
         View found = column.findViewById(R.id.first_run_found);
         if (found != null) {
             int foundTop = getResources().getDimensionPixelSize(tight ? R.dimen.space_m : R.dimen.first_run_found_top);
@@ -189,6 +209,47 @@ public final class FirstRunView extends ScrollView {
                 changed = true;
             }
         }
+        return changed;
+    }
+
+    /**
+     * Switches a headset alpha card between horizontal (wide windows) and stacked vertical
+     * (below 400 dp) so long translated button labels never squeeze the summary column.
+     */
+    public static boolean fitHeadsetAlphaCard(
+            LinearLayout card, View textColumn, View button, int availablePx, int thresholdPx, int gapPx) {
+        if (card == null || card.getVisibility() != VISIBLE) return false;
+        boolean horizontal = availablePx >= thresholdPx;
+        int wantOrientation = horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+        int wantGravity = horizontal ? android.view.Gravity.CENTER_VERTICAL : android.view.Gravity.START;
+        boolean changed = card.getOrientation() != wantOrientation;
+        if (changed) {
+            card.setOrientation(wantOrientation);
+            card.setGravity(wantGravity);
+        }
+        if (textColumn != null && textColumn.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams tlp = (LinearLayout.LayoutParams) textColumn.getLayoutParams();
+            int wantW = horizontal ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+            float wantWeight = horizontal ? 1f : 0f;
+            int wantEnd = horizontal ? gapPx : 0;
+            if (tlp.width != wantW || tlp.weight != wantWeight || tlp.getMarginEnd() != wantEnd) {
+                tlp.width = wantW;
+                tlp.weight = wantWeight;
+                tlp.setMarginEnd(wantEnd);
+                textColumn.forceLayout();
+                changed = true;
+            }
+        }
+        if (button != null && button.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) button.getLayoutParams();
+            int wantTop = horizontal ? 0 : gapPx;
+            if (blp.topMargin != wantTop) {
+                blp.topMargin = wantTop;
+                button.forceLayout();
+                changed = true;
+            }
+        }
+        if (changed) card.forceLayout();
         return changed;
     }
 

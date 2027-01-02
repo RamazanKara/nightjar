@@ -48,7 +48,9 @@ pub struct FakeOpenXrRuntime {
     leaks: LeakTracker,
     current_refresh_hz: f32,
     requested_rates: Arc<Mutex<Vec<f32>>>,
+    pub emit_stopping_on_exit_request: bool,
     end_session_calls: Arc<Mutex<u32>>,
+    request_exit_calls: Arc<Mutex<u32>>,
     pub suggested_profiles: Vec<XrPath>,
     pub reject_profile: Option<XrPath>,
 }
@@ -74,7 +76,9 @@ impl FakeOpenXrRuntime {
             leaks: LeakTracker::default(),
             current_refresh_hz: 72.0,
             requested_rates: Arc::new(Mutex::new(Vec::new())),
+            emit_stopping_on_exit_request: false,
             end_session_calls: Arc::new(Mutex::new(0)),
+            request_exit_calls: Arc::new(Mutex::new(0)),
             suggested_profiles: Vec::new(),
             reject_profile: None,
         }
@@ -113,6 +117,10 @@ impl FakeOpenXrRuntime {
     }
     pub fn end_session_calls(&self) -> Arc<Mutex<u32>> {
         self.end_session_calls.clone()
+    }
+
+    pub fn request_exit_calls(&self) -> Arc<Mutex<u32>> {
+        self.request_exit_calls.clone()
     }
     pub fn leak_tracker(&self) -> LeakTracker {
         self.leaks.clone()
@@ -281,6 +289,25 @@ impl OpenXrRuntime for FakeOpenXrRuntime {
         }
         self.session_running = true;
         Ok(())
+    }
+
+    fn request_exit_session(&mut self, _: XrSession) -> Result<(), OpenXrError> {
+        *self.request_exit_calls.lock().unwrap() += 1;
+        if !self.session_running {
+            return Err(OpenXrError::XrCallFailed(
+                "xrRequestExitSession",
+                XR_ERROR_SESSION_NOT_RUNNING,
+            ));
+        }
+        if self.emit_stopping_on_exit_request {
+            self.push_session_state(XR_SESSION_STATE_STOPPING);
+            Ok(())
+        } else {
+            Err(OpenXrError::XrCallFailed(
+                "xrRequestExitSession",
+                XR_ERROR_SESSION_NOT_RUNNING,
+            ))
+        }
     }
 
     fn end_session(&mut self, _: XrSession) -> Result<(), OpenXrError> {

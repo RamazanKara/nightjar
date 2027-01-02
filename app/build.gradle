@@ -619,6 +619,11 @@ android {
             testInstrumentationRunner "com.limelight.ui.PluginLayoutTest"
         }
         applicationId "com.butterpollo.client"
+        if (openxrBuild) {
+            // Own applicationId so the headset alpha installs side-by-side with ordinary Nightjar
+            // and can never be overwritten by the ordinary APK or Google Play.
+            applicationId "com.butterpollo.client.headset"
+        }
         minSdk 25
         targetSdk 36
 
@@ -836,8 +841,10 @@ android {
     buildTypes {
         debug {
             // -PdebugIdSuffix=.n5 installs a side-by-side debug copy; the default stays ".debug".
-            applicationIdSuffix project.findProperty("debugIdSuffix") ?: ".debug"
-            resValue "string", "game_search_authority", "games.com.butterpollo.client${project.findProperty("debugIdSuffix") ?: ".debug"}"
+            def debugSuffix = project.findProperty("debugIdSuffix") ?: ".debug"
+            def baseId = openxrBuild ? "com.butterpollo.client.headset" : "com.butterpollo.client"
+            applicationIdSuffix debugSuffix
+            resValue "string", "game_search_authority", "games.${baseId}${debugSuffix}"
             // -PdebugNotDebuggable keeps the debug sources (the demo) but runs at a user's speed, for frame-time A/Bs.
             debuggable !project.hasProperty("debugNotDebuggable")
             if (project.hasProperty("debugNotDebuggable")) {
@@ -848,11 +855,12 @@ android {
                     ndkBuild { arguments "APP_OPTIM=release" }
                 }
             }
-            resValue "string", "app_label", "${brandName} (Debug)"
+            resValue "string", "app_label", openxrBuild ? "${brandName} Headset (Debug)" : "${brandName} (Debug)"
         }
         release {
-            resValue "string", "app_label", brandName
-            resValue "string", "game_search_authority", "games.com.butterpollo.client"
+            def baseId = openxrBuild ? "com.butterpollo.client.headset" : "com.butterpollo.client"
+            resValue "string", "app_label", openxrBuild ? "${brandName} Headset" : brandName
+            resValue "string", "game_search_authority", "games.${baseId}"
 
             minifyEnabled true
             // Leaves out what Material and AppCompat bring for widgets this app doesn't have.
