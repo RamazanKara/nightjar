@@ -298,6 +298,9 @@ fn in_rows(
     galley: Arc<egui::Galley>,
     middle: bool,
 ) -> (Pos2, Arc<egui::Galley>) {
+    if galley.job.halign == Align::Center {
+        return (rect.center_top(), galley);
+    }
     if !middle || galley.rows.len() < 2 {
         return (rect.min, galley);
     }
@@ -311,14 +314,27 @@ fn in_rows(
 pub(super) fn title(
     ui: &Ui,
     words: &str,
-    [large, small]: [f32; 2],
+    sizes: [f32; 2],
     width: f32,
     rows: usize,
     ink: Color32,
 ) -> Arc<egui::Galley> {
+    title_aligned(ui, words, sizes, width, rows, ink, Align::LEFT)
+}
+
+fn title_aligned(
+    ui: &Ui,
+    words: &str,
+    [large, small]: [f32; 2],
+    width: f32,
+    rows: usize,
+    ink: Color32,
+    halign: Align,
+) -> Arc<egui::Galley> {
     let job = |size: f32, rows: usize| {
         let font = crate::theme::plugin::game_title(size);
         let mut job = egui::text::LayoutJob::simple(words.to_owned(), font, ink, width);
+        job.halign = halign;
         job.wrap.max_rows = rows;
         job.wrap.overflow_character = Some('\u{2026}');
         job
@@ -516,6 +532,11 @@ impl Stage<'_> {
     ) -> Words {
         let (page, place) = (setting.page, &setting.place);
         let center = place.order == Order::Center;
+        let middle = center
+            && setting
+                .ask
+                .recipe
+                .is_some_and(|recipe| recipe.parts.home.stage == Kind::Center);
         let line = page.stage == Kind::Line;
         let (ink, quiet) = if center {
             (Color32::WHITE, Color32::from_gray(230))
@@ -530,7 +551,12 @@ impl Stage<'_> {
                 ink,
                 ..line.clone()
             };
-            let galley = line_galley(ui, &line, width);
+            let halign = if middle && line.dot.is_none() {
+                Align::Center
+            } else {
+                Align::LEFT
+            };
+            let galley = line_galley_aligned(ui, &line, width, halign);
             Said::Line(line, galley)
         };
         let rows = match given {
@@ -543,7 +569,16 @@ impl Stage<'_> {
         } else {
             place.title
         };
-        let title = Said::Title(title(ui, self.title, sizes, width, rows, ink));
+        let title_align = if middle { Align::Center } else { Align::LEFT };
+        let title = Said::Title(title_aligned(
+            ui,
+            self.title,
+            sizes,
+            width,
+            rows,
+            ink,
+            title_align,
+        ));
         let lines = if given > 0 { 1 } else { 2 };
         let status = self.status.as_ref().map(|line| set(line, lines, quiet));
         let gap = if center { 8.0 } else { 4.0 };

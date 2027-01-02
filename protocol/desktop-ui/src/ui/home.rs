@@ -955,7 +955,7 @@ impl Launcher {
             Some(group.cover(entries, column.min(last)))
         });
         // The game they left for the grid may be gone from the row, and a pointer or a finger comes here without one.
-        let back = match stands.over {
+        let back = match stands.over.filter(|_| walks) {
             Some(over) => self
                 .walk
                 .left_in(over)

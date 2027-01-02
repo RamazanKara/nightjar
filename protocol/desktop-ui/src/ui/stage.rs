@@ -399,6 +399,15 @@ const DOT_GAP: f32 = 8.0;
 /// A line of a stage's words, `width` wide with its dot. One that takes several rows has them about as long as
 /// each other.
 pub(super) fn line_galley(ui: &Ui, line: &Line, width: f32) -> std::sync::Arc<egui::Galley> {
+    line_galley_aligned(ui, line, width, Align::LEFT)
+}
+
+pub(super) fn line_galley_aligned(
+    ui: &Ui,
+    line: &Line,
+    width: f32,
+    halign: Align,
+) -> std::sync::Arc<egui::Galley> {
     let indent = if line.dot.is_some() {
         DOT + DOT_GAP
     } else {
@@ -412,6 +421,7 @@ pub(super) fn line_galley(ui: &Ui, line: &Line, width: f32) -> std::sync::Arc<eg
             ..Default::default()
         };
         let mut job = egui::text::LayoutJob::single_section(line.words.clone(), format);
+        job.halign = halign;
         job.wrap = egui::text::TextWrapping {
             max_width: width,
             max_rows: rows,
