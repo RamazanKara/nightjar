@@ -81,12 +81,18 @@ public class ReleaseInfoTest {
                 asset("nightjar-8.3.2.apk", 18000000), asset("nightjar.apk", 18000000)));
         ReleaseInfo ordinaryBeta = ReleaseInfo.parse(release("v8.3.2-beta.5", "null", false, true,
                 asset("nightjar-8.3.2-beta.5.apk", 18000000)));
+        ReleaseInfo headsetWithoutSums = ReleaseInfo.parse(release("v8.3.2-beta.4", "null", false, true,
+                asset("nightjar-8.3.2-beta.4.apk", 18000000),
+                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000),
+                asset("SHA256SUMS-8.3.2-beta.4.txt", 400)));
         ReleaseInfo headsetBeta = ReleaseInfo.parse(release("v8.3.2-beta.4", "null", false, true,
                 asset("nightjar-8.3.2-beta.4.apk", 18000000),
-                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000)));
+                asset("nightjar-headset-alpha-8.3.2-beta.4.apk", 20000000),
+                asset("SHA256SUMS-8.3.2-beta.4-headset.txt", 200)));
 
         assertFalse(ordinaryFull.hasHeadsetAlphaApk());
         assertFalse(ordinaryBeta.hasHeadsetAlphaApk());
+        assertFalse(headsetWithoutSums.hasHeadsetAlphaApk());
         assertTrue(headsetBeta.hasHeadsetAlphaApk());
 
         UpdateFlow.headsetAlphaOverride = Boolean.TRUE;

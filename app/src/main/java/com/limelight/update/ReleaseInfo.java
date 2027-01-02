@@ -113,16 +113,24 @@ public final class ReleaseInfo {
         return currentVersion != null && NightjarPolicyJni.releaseInfoIsUpdateFor(toJson(), currentVersion, beta);
     }
 
-    /** Whether this release includes a standalone headset alpha APK (`nightjar-headset-alpha*.apk`). */
+    /**
+     * Whether this release includes a standalone headset alpha APK (`nightjar-headset-alpha*.apk`)
+     * AND its dedicated `SHA256SUMS-<version>-headset.txt` checksum file.
+     */
     public boolean hasHeadsetAlphaApk() {
+        boolean hasApk = false;
+        boolean hasHeadsetSums = false;
+        String wantedSums = "sha256sums-" + version().toLowerCase(java.util.Locale.ROOT) + "-headset.txt";
         for (Asset asset : assets) {
             if (asset == null || asset.name == null) continue;
             String lower = asset.name.toLowerCase(java.util.Locale.ROOT);
-            if (!lower.endsWith(".apk")) continue;
-            if (lower.startsWith("nightjar-headset-alpha-") || lower.equals("nightjar-headset-alpha.apk")) {
-                return true;
+            if (lower.endsWith(".apk")
+                    && (lower.startsWith("nightjar-headset-alpha-") || lower.equals("nightjar-headset-alpha.apk"))) {
+                hasApk = true;
+            } else if (lower.equals(wantedSums)) {
+                hasHeadsetSums = true;
             }
         }
-        return false;
+        return hasApk && hasHeadsetSums;
     }
 }

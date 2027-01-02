@@ -122,15 +122,17 @@ pub fn fetch_newest_android(net: &dyn Transport, root: bool) -> Result<Release, 
 }
 
 /// Headset alpha updates: the newest Nightjar beta release that ships `nightjar-headset-alpha-*.apk`
-/// and its checksum file. Never falls back to `/releases/latest` (full releases carry no headset
-/// alpha APK), so the headset build is never offered an ordinary APK.
+/// and its dedicated `SHA256SUMS-<version>-headset.txt` checksum file. Never falls back to
+/// `/releases/latest` (full releases carry no headset alpha APK), so the headset build is never
+/// offered an ordinary APK.
 pub fn fetch_newest_headset_alpha(net: &dyn Transport) -> Result<Option<Release>, UpdateError> {
     let text = fetch_releases_text(net, NIGHTJAR_RELEASES_URL, api_host)?;
     let releases = Release::parse_list(&text).map_err(UpdateError::Malformed)?;
     // waits_for_package = true so final releases (which never ship the headset alpha APK) are
     // skipped rather than returned as an ordinary-only update.
     Ok(Release::newest(releases, true, |release| {
-        release.headset_alpha_apk_asset().is_some() && release.checksum_asset().is_some()
+        release.headset_alpha_apk_asset().is_some()
+            && release.headset_alpha_checksum_asset().is_some()
     }))
 }
 
@@ -382,7 +384,9 @@ fn download_android_apk_inner(
     if !is_safe_asset_name(&apk.name) {
         return Err(UpdateError::Malformed("unsafe asset name".into()));
     }
-    let sums = release.checksum_asset().ok_or(UpdateError::NoChecksums)?;
+    let sums = release
+        .checksum_asset_for(headset_alpha)
+        .ok_or(UpdateError::NoChecksums)?;
     if pin_urls && (!release.is_pinned_download_url(apk) || !release.is_pinned_download_url(sums)) {
         return Err(UpdateError::Address(
             "unexpected release asset address".into(),

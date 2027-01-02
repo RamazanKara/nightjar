@@ -225,13 +225,18 @@ impl Release {
         }
     }
 
-    /// `SHA256SUMS-X.Y.Z.txt`, or `None` when the release has none.
+    /// `SHA256SUMS-X.Y.Z.txt` for ordinary Android builds, excluding sidecar checksum files
+    /// (`-headset.txt`, `-apple.txt`), or `None` when absent.
     pub fn checksum_asset(&self) -> Option<&ReleaseAsset> {
         let wanted = format!("sha256sums-{}.txt", self.version().to_ascii_lowercase());
         let mut fallback = None;
         for asset in &self.assets {
             let lower = asset.name.to_ascii_lowercase();
-            if !lower.starts_with("sha256sums") || !lower.ends_with(".txt") {
+            if !lower.starts_with("sha256sums")
+                || !lower.ends_with(".txt")
+                || lower.ends_with("-headset.txt")
+                || lower.ends_with("-apple.txt")
+            {
                 continue;
             }
             if lower == wanted {
@@ -242,6 +247,27 @@ impl Release {
             }
         }
         fallback
+    }
+
+    /// Dedicated checksum file for the standalone headset alpha APK:
+    /// exact `SHA256SUMS-X.Y.Z-headset.txt`, never the ordinary `SHA256SUMS-X.Y.Z.txt`.
+    pub fn headset_alpha_checksum_asset(&self) -> Option<&ReleaseAsset> {
+        let wanted = format!(
+            "sha256sums-{}-headset.txt",
+            self.version().to_ascii_lowercase()
+        );
+        self.assets
+            .iter()
+            .find(|asset| asset.name.to_ascii_lowercase() == wanted)
+    }
+
+    /// Selects the checksum file matching this Android build (`headset_alpha` vs ordinary).
+    pub fn checksum_asset_for(&self, headset_alpha: bool) -> Option<&ReleaseAsset> {
+        if headset_alpha {
+            self.headset_alpha_checksum_asset()
+        } else {
+            self.checksum_asset()
+        }
     }
 
     /// Whether `asset.url` matches the pinned GitHub release download address for this release tag.
@@ -406,6 +432,131 @@ mod tests {
             headset_only.headset_alpha_apk_asset().unwrap().name,
             "nightjar-headset-alpha.apk"
         );
+
+        // Separate checksum files: ordinary uses SHA256SUMS-<v>.txt and never falls back to
+        // -headset.txt; headset alpha uses exact SHA256SUMS-<v>-headset.txt only.
+        let with_sums = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{}]}}"#,
+            android_asset("SHA256SUMS-8.3.2-beta.3-headset.txt", 200),
+            android_asset("SHA256SUMS-8.3.2-beta.3.txt", 400),
+        ))
+        .unwrap();
+        assert_eq!(
+            with_sums.checksum_asset().unwrap().name,
+            "SHA256SUMS-8.3.2-beta.3.txt"
+        );
+        assert_eq!(
+            with_sums.headset_alpha_checksum_asset().unwrap().name,
+            "SHA256SUMS-8.3.2-beta.3-headset.txt"
+        );
+
+        let headset_sums_only = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{}]}}"#,
+            android_asset("SHA256SUMS-8.3.2-beta.3-headset.txt", 200),
+        ))
+        .unwrap();
+        assert!(headset_sums_only.checksum_asset().is_none());
+        assert_eq!(
+            headset_sums_only
+                .headset_alpha_checksum_asset()
+                .unwrap()
+                .name,
+            "SHA256SUMS-8.3.2-beta.3-headset.txt"
+        );
+    }
+
+    /// Reproduces the exact `apk_asset` and `checksum_asset` logic shipped in v8.3.1 and
+    /// v8.3.2-beta.2 against every possible headset-APK position (including missing ordinary APK).
+    /// Because headset hashes live ONLY in `SHA256SUMS-<v>-headset.txt` and `attach-headset`
+    /// only runs once `SHA256SUMS-<v>.txt` is published, old clients can never verify or install
+    /// `nightjar-headset-alpha-*.apk`.
+    #[test]
+    fn shipped_8_3_1_and_8_3_2_beta_2_updaters_refuse_headset_apk_in_every_position() {
+        fn shipped_v831_apk_asset(rel: &Release, root: bool) -> Option<&ReleaseAsset> {
+            let mut fallback = None;
+            for asset in &rel.assets {
+                let lower = asset.name.to_ascii_lowercase();
+                if !lower.ends_with(".apk") || lower.ends_with("-root.apk") != root {
+                    continue;
+                }
+                if lower.starts_with("nightjar-") {
+                    return Some(asset);
+                }
+                if fallback.is_none() {
+                    fallback = Some(asset);
+                }
+            }
+            fallback
+        }
+        fn shipped_v831_checksum_asset(rel: &Release) -> Option<&ReleaseAsset> {
+            let wanted = format!("sha256sums-{}.txt", rel.version().to_ascii_lowercase());
+            let mut fallback = None;
+            for asset in &rel.assets {
+                let lower = asset.name.to_ascii_lowercase();
+                if !lower.starts_with("sha256sums") || !lower.ends_with(".txt") {
+                    continue;
+                }
+                if lower == wanted {
+                    return Some(asset);
+                }
+                if fallback.is_none() {
+                    fallback = Some(asset);
+                }
+            }
+            fallback
+        }
+
+        let ver = "8.3.2-beta.4";
+        let ord_hash = "1111111111111111111111111111111111111111111111111111111111111111";
+        let xr_hash = "2222222222222222222222222222222222222222222222222222222222222222";
+        let ord_sums = format!(
+            "{ord_hash}  nightjar-{ver}.apk\n{ord_hash}  nightjar.apk\n"
+        );
+        let xr_sums = format!(
+            "{xr_hash}  nightjar-headset-alpha-{ver}.apk\n{xr_hash}  nightjar-headset-alpha.apk\n"
+        );
+
+        let a_ord_v = android_asset(&format!("nightjar-{ver}.apk"), 23_000_000);
+        let a_ord = android_asset("nightjar.apk", 23_000_000);
+        let a_xr_v = android_asset(&format!("nightjar-headset-alpha-{ver}.apk"), 24_000_000);
+        let a_xr = android_asset("nightjar-headset-alpha.apk", 24_000_000);
+        let a_sums = android_asset(&format!("SHA256SUMS-{ver}.txt"), 400);
+        let a_xr_sums = android_asset(&format!("SHA256SUMS-{ver}-headset.txt"), 200);
+
+        let scenarios: [(&str, Vec<&str>); 6] = [
+            ("headset_first", vec![&a_xr_v, &a_xr, &a_ord_v, &a_ord, &a_xr_sums, &a_sums]),
+            ("headset_middle", vec![&a_ord, &a_xr_v, &a_ord_v, &a_xr_sums, &a_sums]),
+            ("headset_last", vec![&a_ord_v, &a_ord, &a_xr_v, &a_xr, &a_sums, &a_xr_sums]),
+            ("versioned_ordinary_missing", vec![&a_ord, &a_xr_v, &a_xr, &a_xr_sums, &a_sums]),
+            ("both_ordinary_apks_missing", vec![&a_xr_v, &a_xr, &a_xr_sums, &a_sums]),
+            ("fixed_headset_only_with_sums", vec![&a_xr, &a_xr_sums, &a_sums]),
+        ];
+
+        for (label, assets) in scenarios {
+            let json = format!(
+                r#"{{"tag_name":"v{ver}","draft":false,"prerelease":true,"assets":[{}]}}"#,
+                assets.join(",")
+            );
+            let rel = Release::parse(&json).unwrap();
+            let picked_apk = shipped_v831_apk_asset(&rel, false).unwrap();
+            let picked_sums = shipped_v831_checksum_asset(&rel).unwrap();
+            // Old client ALWAYS pins exact SHA256SUMS-<ver>.txt regardless of asset order.
+            assert_eq!(picked_sums.name, format!("SHA256SUMS-{ver}.txt"), "{label}");
+            let sums_body = if picked_sums.name.ends_with("-headset.txt") {
+                &xr_sums
+            } else {
+                &ord_sums
+            };
+            let verified = ChecksumFile::find(sums_body, &picked_apk.name);
+            if picked_apk.name.starts_with("nightjar-headset-") {
+                assert!(
+                    verified.is_none(),
+                    "{label}: old client MUST refuse headset APK via ChecksumEntryMissing"
+                );
+            } else {
+                assert_eq!(verified.as_deref(), Some(ord_hash), "{label}");
+            }
+        }
     }
 
     #[test]

@@ -1172,6 +1172,7 @@ jobs:
     continue-on-error: true
     outputs:
       package_id: ${{ steps.upload.outputs.artifact-id }}
+      has_apk: ${{ steps.ready.outputs.has_apk }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -1271,21 +1272,6 @@ jobs:
           if [[ ! -d "$ANDROID_NDK_HOME" ]]; then sdkmanager "ndk;$ndk"; fi
           python3 protocol/traverse/build_android.py "$RUNNER_TEMP/network-sdk" --abi arm64-v8a
           echo "ORG_GRADLE_PROJECT_overlaySdk=$RUNNER_TEMP/network-sdk" >> "$GITHUB_ENV"
-      - name: Decode the keystore
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepare == 'false'
-        env:
-          NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
-        run: |
-          umask 077
-          printf '%s' "$NIGHTJAR_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nightjar-release.keystore"
-      - name: Create a disposable validation identity for main
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepare == 'true'
-        run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/nightjar-release.keystore" -storetype PKCS12 \
-            -alias validation -keyalg RSA -keysize 3072 -validity 2 \
-            -dname 'CN=Nightjar CI validation' -storepass validation -keypass validation
-          digest=$(keytool -exportcert -alias validation -keystore "$RUNNER_TEMP/nightjar-release.keystore" -storepass validation | sha256sum | cut -d' ' -f1)
-          echo "EXPECTED_CERT_SHA256=$digest" >> "$GITHUB_ENV"
       - name: Verify the prepared headset alpha candidate
         if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared != ''
         env:
@@ -1294,56 +1280,82 @@ jobs:
         run: |
           mkdir -p headset
           python3 scripts/beta_packages.py android-headset-candidate headset
-      - name: Sign the prepared headset alpha APK
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared != ''
-        env:
-          BP_KEYSTORE: ${{ runner.temp }}/nightjar-release.keystore
-          BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
-          BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
-          BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
-        run: |
-          apk=app/build/outputs/apk/release/app-release.apk
-          mkdir -p "$(dirname "$apk")"
           cmp "headset/nightjar-headset-alpha-$VERSION.apk" headset/nightjar-headset-alpha.apk
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
-          "$apksigner" sign --ks "$BP_KEYSTORE" --ks-key-alias "$BP_KEY_ALIAS" --ks-pass env:BP_KEYSTORE_PASSWORD \
-            --key-pass env:BP_KEY_PASSWORD --out "$apk" headset/nightjar-headset-alpha.apk
-          python3 scripts/beta_packages.py compare headset/nightjar-headset-alpha.apk "$apk"
-          cp "$apk" "headset/nightjar-headset-alpha-$VERSION.apk"
-          cp "$apk" headset/nightjar-headset-alpha.apk
-      - name: Build the signed headset alpha APK
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared == '' && needs.preflight.outputs.prepare == 'false'
-        env:
-          BP_KEYSTORE: ${{ runner.temp }}/nightjar-release.keystore
-          BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
-          BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
-          BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
-        run: &build-headset |
+      - name: Build the headset alpha candidate with a disposable key
+        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared == ''
+        run: |
           set -euo pipefail
-          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 \
+          # Gradle, Cargo, NDK and Maven never see production signing secrets: build with a
+          # disposable key first, verify the APK, then re-sign in one isolated step below.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/validation.keystore" -storetype PKCS12 \
+            -alias validation -keyalg RSA -keysize 3072 -validity 2 \
+            -dname 'CN=Nightjar CI validation' -storepass validation -keypass validation
+          digest=$(keytool -exportcert -alias validation -keystore "$RUNNER_TEMP/validation.keystore" -storepass validation | sha256sum | cut -d' ' -f1)
+          echo "VALIDATION_CERT_SHA256=$digest" >> "$GITHUB_ENV"
+          BP_KEYSTORE="$RUNNER_TEMP/validation.keystore" \
+            BP_KEYSTORE_PASSWORD=validation BP_KEY_ALIAS=validation BP_KEY_PASSWORD=validation \
+            bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 \
             -PrubylightI18nCut=true -Popenxr=true -PabiFilters=arm64-v8a :app:assembleRelease
-      - name: Build the headset alpha candidate with the disposable key
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepare == 'true'
-        env:
-          BP_KEYSTORE: ${{ runner.temp }}/nightjar-release.keystore
-          BP_KEYSTORE_PASSWORD: validation
-          BP_KEY_ALIAS: validation
-          BP_KEY_PASSWORD: validation
-        run: *build-headset
+          rm -f "$RUNNER_TEMP/validation.keystore"
+          mkdir -p headset
+          cp app/build/outputs/apk/release/app-release.apk "headset/nightjar-headset-alpha-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk headset/nightjar-headset-alpha.apk
+          cp app/build/outputs/mapping/release/mapping.txt "headset/nightjar-headset-alpha-$VERSION-mapping.txt"
       - name: Stop the headset Gradle daemon
         if: always() && steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared == '' && hashFiles('gradlew') != ''
         run: bash gradlew --stop
-      - name: Verify the signature and headset app ID
+      - name: Verify built headset alpha candidate before signing
         if: steps.ready.outputs.has_apk == 'true'
         run: |
+          set -euo pipefail
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          package=$("$aapt2" dump packagename headset/nightjar-headset-alpha.apk)
+          if [ "$package" != "com.butterpollo.client.headset" ]; then
+            echo "::error::the application ID of headset candidate is $package, not com.butterpollo.client.headset"
+            exit 1
+          fi
+          if [ "${RUBYLIGHT_NETWORK_SDKS:-0}" = "1" ]; then
+            python3 protocol/traverse/verify_networks.py apk headset/nightjar-headset-alpha.apk --android-abi arm64-v8a
+          fi
+      - name: Sign the verified headset alpha APK
+        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepare == 'false'
+        env:
+          NIGHTJAR_KEYSTORE_B64: ${{ secrets.NIGHTJAR_KEYSTORE_B64 }}
+          BP_KEYSTORE_PASSWORD: ${{ secrets.NIGHTJAR_KEYSTORE_PASSWORD }}
+          BP_KEY_ALIAS: ${{ secrets.NIGHTJAR_KEY_ALIAS }}
+          BP_KEY_PASSWORD: ${{ secrets.NIGHTJAR_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ks="$RUNNER_TEMP/nightjar-release.keystore"
+          trap 'rm -f "$ks"' EXIT
+          umask 077
+          printf '%s' "$NIGHTJAR_KEYSTORE_B64" | base64 -d > "$ks"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" sign --ks "$ks" --ks-key-alias "$BP_KEY_ALIAS" \
+            --ks-pass env:BP_KEYSTORE_PASSWORD --key-pass env:BP_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/signed-headset.apk" headset/nightjar-headset-alpha.apk
+      - name: Verify the signature, payload and headset app ID
+        if: steps.ready.outputs.has_apk == 'true'
+        run: |
+          set -euo pipefail
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
           digests_of() { sed -n 's/^.*certificate SHA-256 digest: *//p' | tr -d '\r' | tr 'A-F' 'a-f' | sort -u; }
-          apk=app/build/outputs/apk/release/app-release.apk
+          if [ "${{ needs.preflight.outputs.prepare }}" = "false" ]; then
+            python3 scripts/beta_packages.py compare headset/nightjar-headset-alpha.apk "$RUNNER_TEMP/signed-headset.apk"
+            cp "$RUNNER_TEMP/signed-headset.apk" "headset/nightjar-headset-alpha-$VERSION.apk"
+            cp "$RUNNER_TEMP/signed-headset.apk" headset/nightjar-headset-alpha.apk
+            rm -f "$RUNNER_TEMP/signed-headset.apk"
+            expected="$EXPECTED_CERT_SHA256"
+          else
+            expected="$VALIDATION_CERT_SHA256"
+          fi
+          apk="headset/nightjar-headset-alpha-$VERSION.apk"
+          cmp "$apk" headset/nightjar-headset-alpha.apk
           "$apksigner" verify --print-certs "$apk" | tee certs.txt | { grep -i 'certificate SHA-256' || true; }
           digests=$(digests_of < certs.txt)
-          if [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::$apk is signed by '$digests', not by the Nightjar release certificate"
+          if [ "$digests" != "$expected" ]; then
+            echo "::error::$apk is signed by '$digests', not by '$expected'"
             exit 1
           fi
           package=$("$aapt2" dump packagename "$apk")
@@ -1351,20 +1363,9 @@ jobs:
             echo "::error::the application ID of $apk is $package, not com.butterpollo.client.headset"
             exit 1
           fi
-      - name: Verify arm64 network libraries and notices in headset alpha APK
-        if: steps.ready.outputs.has_apk == 'true' && env.RUBYLIGHT_NETWORK_SDKS == '1'
-        run: |
-          python3 protocol/traverse/verify_networks.py apk app/build/outputs/apk/release/app-release.apk --android-abi arm64-v8a
-      - name: Remove the keystore
-        if: steps.ready.outputs.has_apk == 'true'
-        run: rm -f "$RUNNER_TEMP/nightjar-release.keystore"
-      - name: Collect the headset alpha files
-        if: steps.ready.outputs.has_apk == 'true' && needs.preflight.outputs.prepared == ''
-        run: |
-          mkdir -p headset
-          cp app/build/outputs/apk/release/app-release.apk "headset/nightjar-headset-alpha-$VERSION.apk"
-          cp app/build/outputs/apk/release/app-release.apk headset/nightjar-headset-alpha.apk
-          cp app/build/outputs/mapping/release/mapping.txt "headset/nightjar-headset-alpha-$VERSION-mapping.txt"
+          if [ "${RUBYLIGHT_NETWORK_SDKS:-0}" = "1" ]; then
+            python3 protocol/traverse/verify_networks.py apk "$apk" --android-abi arm64-v8a
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: upload
         if: steps.ready.outputs.has_apk == 'true'
@@ -1456,6 +1457,7 @@ jobs:
     continue-on-error: true
     outputs:
       package_id: ${{ steps.upload.outputs.artifact-id }}
+      has_apk: ${{ steps.ready.outputs.has_apk }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1490,7 +1492,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, android-headset, webos, tv-packages, decky]
+    needs: [preflight, desktop-linux, desktop-windows, sign-windows, android, webos, tv-packages, decky]
     # Runs either after all build/sign jobs succeed (normal/dry-run/beta/fallback) OR when
     # preflight selected a verified main dry_run build to promote (all build/sign jobs skipped).
     if: >-
@@ -1585,12 +1587,6 @@ jobs:
         with:
           name: android-release
           path: android
-      - name: Fetch the optional headset alpha APK
-        if: needs.preflight.outputs.promote_run == '' && contains(needs.preflight.outputs.version, '-beta.') && needs.android-headset.outputs.package_id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-headset-release
-          path: headset
       - name: Fetch the webOS package
         if: needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepared == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1746,10 +1742,6 @@ jobs:
           python3 protocol/traverse/verify_networks.py apk "android/nightjar-$VERSION.apk"
           cmp "android/nightjar-$VERSION.apk" android/nightjar.apk
           python3 protocol/traverse/verify_networks.py aab "android/nightjar-$VERSION.aab"
-          if [[ $VERSION == *-beta.* && -s "headset/nightjar-headset-alpha-$VERSION.apk" ]]; then
-            python3 protocol/traverse/verify_networks.py apk "headset/nightjar-headset-alpha-$VERSION.apk" --android-abi arm64-v8a
-            cmp "headset/nightjar-headset-alpha-$VERSION.apk" headset/nightjar-headset-alpha.apk
-          fi
       - name: Check the release packages
         run: |
           mkdir -p desktop windows android webos
@@ -1820,17 +1812,6 @@ jobs:
                   ],
               ),
           ]
-          if "-beta." in version:
-              headset_files = [
-                  f"nightjar-headset-alpha-{version}.apk",
-                  "nightjar-headset-alpha.apk",
-                  f"nightjar-headset-alpha-{version}-mapping.txt",
-              ]
-              groups.append((
-                  "Headset alpha (Quest / Steam Frame)",
-                  "optional",
-                  [f"headset/{name}" for name in headset_files],
-              ))
 
           source_label = f"promoted from dry-run #{promote_run}" if promote_run else "fresh build"
           rows = []
@@ -2028,12 +2009,6 @@ jobs:
           mkdir out
           cp desktop/nightjar-desktop-* android/* webos/*.ipk flatpak-meta/nightjar.flatpakref out/
           if [[ -s decky-plugin/nightjar-decky.zip ]]; then cp decky-plugin/nightjar-decky.zip out/; fi
-          if [[ $VERSION == *-beta.* && -s "headset/nightjar-headset-alpha-$VERSION.apk" && -s headset/nightjar-headset-alpha.apk ]]; then
-            cp "headset/nightjar-headset-alpha-$VERSION.apk" headset/nightjar-headset-alpha.apk out/
-            if [[ -s "headset/nightjar-headset-alpha-$VERSION-mapping.txt" ]]; then
-              cp "headset/nightjar-headset-alpha-$VERSION-mapping.txt" out/
-            fi
-          fi
           if [[ $VERSION != *-* ]]; then
             cp webos-meta/com.butterpollo.nightjar.manifest.json webos-meta/com.butterpollo.nightjar.root.manifest.json out/
           fi
@@ -2068,19 +2043,6 @@ jobs:
           if [[ $VERSION == *-* ]]; then flags+=(--prerelease --latest=false); fi
           published_here=false
           if [[ $VERSION == *-beta.* ]]; then python3 scripts/beta_ready.py "$GITHUB_REF_NAME" "$GITHUB_SHA"; fi
-          # Upload ordinary Android APKs first so older clients scanning release assets never see
-          # nightjar-headset-alpha-*.apk in front of the ordinary nightjar-<version>.apk.
-          upload_files=("out/nightjar-$VERSION.apk" out/nightjar.apk)
-          for file in out/*; do
-            base=$(basename "$file")
-            if [[ "$base" == "nightjar-$VERSION.apk" || "$base" == "nightjar.apk" || "$base" == nightjar-headset-alpha* ]]; then
-              continue
-            fi
-            upload_files+=("$file")
-          done
-          for file in out/nightjar-headset-alpha*; do
-            if [[ -f "$file" ]]; then upload_files+=("$file"); fi
-          done
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             # CI replaces assets only on a draft; a published release keeps what it has.
             if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
@@ -2088,17 +2050,17 @@ jobs:
             else
               clobber=()
               existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
-              for file in "${upload_files[@]}"; do
+              for file in out/*; do
                 if grep -qxF "$(basename "$file")" <<< "$existing"; then
                   echo "::error::$GITHUB_REF_NAME is published and already has $(basename "$file"). CI replaces assets only on a draft release: make it a draft first, or delete that asset by hand."
                   exit 1
                 fi
               done
             fi
-            gh release upload "$GITHUB_REF_NAME" "${upload_files[@]}" "${clobber[@]}"
+            gh release upload "$GITHUB_REF_NAME" out/* "${clobber[@]}"
             if [ "${#flags[@]}" != 0 ]; then gh release edit "$GITHUB_REF_NAME" "${flags[@]}"; fi
           else
-            gh release create "$GITHUB_REF_NAME" "${upload_files[@]}" --verify-tag --title "Nightjar $VERSION" \
+            gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Nightjar $VERSION" \
               --notes-file release-notes.md "${flags[@]}"
             if [[ $VERSION != *-* ]]; then published_here=true; fi
           fi
@@ -2124,6 +2086,64 @@ jobs:
       - name: Dry run result
         if: ${{ env.PUBLISH != 'true' }}
         run: echo "::notice::dry run of $VERSION built and verified (APKs, bundle, desktop client, LG webOS .ipk); nothing was published"
+
+  # Attaches the optional Headset alpha APK strictly AFTER the ordinary beta release is published
+  # and confirmed to carry nightjar-<version>.apk and SHA256SUMS-<version>.txt. Writes hashes only
+  # to SHA256SUMS-<version>-headset.txt and adds the download link only once upload succeeds.
+  attach-headset:
+    needs: [preflight, release, android-headset]
+    if: >-
+      ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' &&
+        needs.android-headset.result == 'success' && needs.android-headset.outputs.has_apk == 'true' &&
+        needs.android-headset.outputs.package_id != '' &&
+        github.ref_type == 'tag' && !inputs.dry_run &&
+        needs.preflight.outputs.promote_run == '' && needs.preflight.outputs.prepare == 'false' &&
+        contains(needs.preflight.outputs.version, '-beta.') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # uploads headset alpha APK + SHA256SUMS-<v>-headset.txt and appends download link
+      actions: read   # downloads android-headset-release artifact
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      EXPECTED_CERT_SHA256: 312ed322c7c29d1aec4fae4a3979ebcb557af44d821d7f4746c0968548eb630b
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            protocol/traverse
+          sparse-checkout-cone-mode: false
+      - name: Fetch the signed headset alpha APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-headset-release
+          path: headset
+      - name: Verify signed headset alpha APK before publishing
+        run: |
+          set -euo pipefail
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          digests_of() { sed -n 's/^.*certificate SHA-256 digest: *//p' | tr -d '\r' | tr 'A-F' 'a-f' | sort -u; }
+          apk="headset/nightjar-headset-alpha-$VERSION.apk"
+          cmp "$apk" headset/nightjar-headset-alpha.apk
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt | { grep -i 'certificate SHA-256' || true; }
+          digests=$(digests_of < certs.txt)
+          if [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::$apk is signed by '$digests', not by the Nightjar release certificate"
+            exit 1
+          fi
+          package=$("$aapt2" dump packagename "$apk")
+          if [ "$package" != "com.butterpollo.client.headset" ]; then
+            echo "::error::the application ID of $apk is $package, not com.butterpollo.client.headset"
+            exit 1
+          fi
+          python3 protocol/traverse/verify_networks.py apk "$apk" --android-abi arm64-v8a
+      - name: Attach headset alpha to the published beta release
+        run: python3 scripts/headset_release.py publish --tag "$GITHUB_REF_NAME" --dir headset
 
   # A beta that was not published leaves no tag, no draft and no signed files: any account could download those.
   # Running this run again then stops at once (scripts/beta_ready.py). The next day's beta may have the same number, so a

@@ -913,18 +913,41 @@ fn headset_alpha_fetch_and_download_never_pick_ordinary_apk() {
         ]},
         {"tag_name":"v8.3.2-beta.5","draft":false,"prerelease":true,"assets":[
             {"name":"nightjar-8.3.2-beta.5.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/nightjar-8.3.2-beta.5.apk"},
+            {"name":"nightjar-headset-alpha-8.3.2-beta.5.apk","size":12,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/nightjar-headset-alpha-8.3.2-beta.5.apk"},
             {"name":"SHA256SUMS-8.3.2-beta.5.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/SHA256SUMS-8.3.2-beta.5.txt"}
         ]},
         {"tag_name":"v8.3.2-beta.4","draft":false,"prerelease":true,"assets":[
             {"name":"nightjar-8.3.2-beta.4.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-8.3.2-beta.4.apk"},
             {"name":"nightjar-headset-alpha-8.3.2-beta.4.apk","size":12,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk"},
-            {"name":"SHA256SUMS-8.3.2-beta.4.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt"}
+            {"name":"SHA256SUMS-8.3.2-beta.4.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt"},
+            {"name":"SHA256SUMS-8.3.2-beta.4-headset.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4-headset.txt"}
         ]}
     ]"#;
+    // v8.3.2-beta.5 lacks SHA256SUMS-8.3.2-beta.5-headset.txt so it must be skipped in favor of beta.4.
     let chosen = fetch_newest_headset_alpha(&Stub(list.into()))
         .unwrap()
         .unwrap();
     assert_eq!(chosen.tag, "v8.3.2-beta.4");
+
+    // download_headset_alpha_apk fails closed with NoChecksums if -headset.txt is absent.
+    let missing_headset_sums = Release::parse(
+        r#"{"tag_name":"v8.3.2-beta.5","draft":false,"prerelease":true,"assets":[
+            {"name":"nightjar-headset-alpha-8.3.2-beta.5.apk","size":12,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/nightjar-headset-alpha-8.3.2-beta.5.apk"},
+            {"name":"SHA256SUMS-8.3.2-beta.5.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/SHA256SUMS-8.3.2-beta.5.txt"}
+        ]}"#,
+    )
+    .unwrap();
+    let dir_sums = temp_dir("headset-no-sums");
+    let err_sums = download_headset_alpha_apk_with(
+        &Stub(String::new()),
+        download_host,
+        &missing_headset_sums,
+        &dir_sums,
+        None,
+        true,
+        &mut |_, _| {},
+    );
+    assert!(matches!(err_sums, Err(UpdateError::NoChecksums)), "{err_sums:?}");
 
     // When NO release carries a headset alpha APK, return Ok(None) (never /releases/latest!).
     let ordinary_only = r#"[{"tag_name":"v8.3.2","draft":false,"prerelease":false,"assets":[
