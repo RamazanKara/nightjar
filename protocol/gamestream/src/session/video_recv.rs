@@ -17,17 +17,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::ping::{PingHandle, Pinger};
-use super::source_recovery::{
-    MAX_PROBE_REJECTS_PER_TURN, MediaSourceRecovery, SourceVerdict, admit_source,
-};
-use super::trace::{PacketTrace, Stream};
-use crate::control::driver::ControlHandle;
 use crate::session::net::{self, NextSocket, REBIND_WAIT};
-use crate::session::shared::{
-    JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome,
-};
+use super::peer_settle::{SettleOutcome, settle_peer};
+use super::ping::{PingHandle, Pinger};
+use crate::session::shared::{JoinOutcome, TEARDOWN_JOIN_BUDGET, join_bounded, join_bounded_outcome};
+use super::trace::{PacketTrace, Stream};
 use crate::session::{Shared, VideoDecoder, error, now_us};
+use crate::control::driver::ControlHandle;
 use crate::video::{FrameType, ReceiveDatagram, VideoReceiver, VideoSignal, VideoStats};
 
 use crate::session::video::{
@@ -115,8 +111,6 @@ pub struct VideoStart {
     pub uplink_keepawake: Option<Duration>,
     /// How long to wait for the first packet ([`crate::session::SessionConfig::first_video_wait`]).
     pub first_video_wait: Duration,
-    /// Authenticated alternate-source recovery when no video arrives for 2 s while control lives.
-    pub recovery: Option<MediaSourceRecovery>,
 }
 
 /// The running video stream.
@@ -163,6 +157,7 @@ impl VideoStream {
         let receive_stop = stop.clone();
         let receive_session = session.clone();
         let direct_submit = start.direct_submit;
+        let target = start.target;
         let coalescing = start.receive_coalescing;
         let fps = start.fps;
         let idr_request_interval = start.idr_request_interval;
@@ -181,22 +176,19 @@ impl VideoStream {
             start.ping_payload,
             start.uplink_keepawake,
         )?;
-        let mut recovery = start.recovery;
-        if let Some(rec) = recovery.as_mut()
-            && rec.ping.is_none()
-        {
-            rec.ping = Some(pinger.handle());
-        }
+        let ping_handle = pinger.handle();
         stream.pinger = Some(pinger);
         stream.receive = Some(std::thread::Builder::new().name("VideoRecv".into()).spawn(
             move || {
                 receive_session.prioritize_receive_thread(direct_submit);
                 receive_thread(
                     socket,
+                    target,
                     next_socket,
                     receive_shared,
                     receive_session,
                     receive_control,
+                    ping_handle,
                     receive_stop,
                     direct_submit.then_some((
                         receiver,
@@ -205,7 +197,6 @@ impl VideoStream {
                     fps,
                     coalescing,
                     first_video_wait,
-                    recovery,
                 )
             },
         )?);
@@ -378,10 +369,12 @@ fn video_start_report(
 #[allow(clippy::too_many_arguments)]
 fn receive_thread(
     mut socket: UdpSocket,
+    target: std::net::SocketAddr,
     next_socket: Arc<NextSocket>,
     shared: Arc<VideoShared>,
     session: Arc<Shared>,
     control: ControlHandle,
+    ping: PingHandle,
     stop: Arc<AtomicBool>,
     mut opening: Option<(
         std::sync::mpsc::Receiver<DecoderCleanupGuard>,
@@ -390,7 +383,6 @@ fn receive_thread(
     fps: i32,
     coalescing: bool,
     first_video_wait: Duration,
-    recovery: Option<MediaSourceRecovery>,
 ) -> Option<Box<dyn VideoDecoder>> {
     let mut signals = Vec::new();
     let mut direct = None;
@@ -398,10 +390,6 @@ fn receive_thread(
     let mut startup_packets = Some(0);
     let mut first_data: Option<Instant> = None;
     let mut reported_wait = false;
-    let mut recovery_attempted = false;
-    let mut recovery_probing = false;
-    let mut recovery_rejected: u64 = 0;
-    let mut probe_buf = Vec::new();
     let (encrypted, max_datagram, hevc) = {
         let receiver = lock(&shared.receiver);
         let encrypted = receiver.config().encryption_key.is_some();
@@ -437,6 +425,8 @@ fn receive_thread(
     let mut reorder_deadline: Option<u64> = None;
     let mut idle = IdleTimer::default();
     let mut last_published_stats: Option<VideoStats> = None;
+    let mut settled = socket.peer_addr().is_ok();
+    let mut rejected_strangers = 0u64;
     while !stop.load(Ordering::Acquire) {
         if let Some((receiver, _)) = &opening {
             match receiver.try_recv() {
@@ -467,153 +457,30 @@ fn receive_thread(
         } else {
             timeout
         };
-        if recovery_probing && let Some(rec) = recovery.as_ref() {
-            let mut rejected_this_turn = 0usize;
-            let mut recovered: Option<(usize, std::net::SocketAddr, SourceVerdict)> = None;
-            let mut fatal = false;
-            loop {
-                let wait = if rejected_this_turn == 0 {
-                    timeout
-                } else {
-                    Duration::ZERO
-                };
-                match next_socket.receive_from(&socket, &mut probe_buf, wait) {
-                    Ok(None) => break,
-                    Ok(Some((len, from))) => {
-                        let pkt = &probe_buf[..len];
-                        if rubylight_protocol::wifi_keepawake::is_datagram(pkt) {
-                            rejected_this_turn += 1;
-                            if rejected_this_turn >= MAX_PROBE_REJECTS_PER_TURN {
-                                break;
-                            }
-                            continue;
-                        }
-                        let authenticated = lock(&shared.receiver).authenticate_datagram(pkt);
-                        match admit_source(rec.target, from, authenticated, &rec.control) {
-                            SourceVerdict::Reject => {
-                                recovery_rejected += 1;
-                                rejected_this_turn += 1;
-                                if rejected_this_turn >= MAX_PROBE_REJECTS_PER_TURN {
-                                    break;
-                                }
-                            }
-                            verdict => {
-                                recovered = Some((len, from, verdict));
-                                break;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        if let Some(next) = next_socket.wait(REBIND_WAIT, &stop) {
-                            session.log(&format!(
-                                "Video receive failed on the recovery socket, moved to the roam's new one: {e}"
-                            ));
-                            socket = next;
-                            recovery_probing = false;
-                            break;
-                        }
-                        if !stop.load(Ordering::Acquire) {
-                            session.log(&format!("Video receive failed: {e}"));
-                            session.terminate(crate::session::shared::lost_code(&e));
-                        }
-                        fatal = true;
-                        break;
-                    }
+        let received = if !settled {
+            match settle_peer(
+                "Video",
+                &socket,
+                &next_socket,
+                &mut batch,
+                target,
+                &control,
+                Some(&ping),
+                timeout,
+                &mut rejected_strangers,
+                |datagram| lock(&shared.receiver).authenticate_datagram(datagram),
+                |line| session.log(line),
+            ) {
+                Ok(SettleOutcome::Settled) => {
+                    settled = true;
+                    next_socket.receive(&mut batch, &socket, Duration::ZERO)
                 }
+                Ok(SettleOutcome::Wait) => Ok(0),
+                Err(e) => Err(e),
             }
-            if fatal || stop.load(Ordering::Acquire) {
-                break;
-            }
-            if let Some((len, from, verdict)) = recovered {
-                recovery_probing = false;
-                if let Err(e) = rec.lock_peer(&socket, from) {
-                    session.warn(&format!(
-                        "Could not lock recovered video socket to {from}: {e}"
-                    ));
-                }
-                match verdict {
-                    SourceVerdict::AcceptAlternate => {
-                        if recovery_rejected > 0 {
-                            session.log(&format!(
-                                "Video arrived from another address of this host ({from}, authenticated); locked video socket to it (rejected {recovery_rejected} unauthenticated datagrams)"
-                            ));
-                        } else {
-                            session.log(&format!(
-                                "Video arrived from another address of this host ({from}, authenticated); locked video socket to it"
-                            ));
-                        }
-                    }
-                    SourceVerdict::AcceptOriginal => {
-                        session.log("Video arrived after re-pinging on a fresh socket");
-                    }
-                    SourceVerdict::Reject => unreachable!(),
-                }
-                if startup_packets.is_some()
-                    && let Some(line) = video_start_report(
-                        &mut startup_packets,
-                        waiting_since.elapsed(),
-                        1,
-                        &socket,
-                    )
-                {
-                    session.log(&line);
-                }
-                idle.video();
-                session.received(len);
-                first_data.get_or_insert_with(|| {
-                    session.log(&format!(
-                        "Received first video packet after {} ms",
-                        waiting_since.elapsed().as_millis()
-                    ));
-                    if let Some((timeline, _)) = &shared.launch {
-                        timeline.mark("first packet");
-                    }
-                    Instant::now()
-                });
-                reorder_deadline = receive_batch_stamped_inner(
-                    ReceiveBatchCtx {
-                        shared: &shared,
-                        direct: direct.as_mut(),
-                        signals: &mut signals,
-                        trace: &mut trace,
-                        staged: &mut staged,
-                        last_published_stats: &mut last_published_stats,
-                    },
-                    1,
-                    SinglePacket(&probe_buf[..len]),
-                    |signals| route(&control, signals),
-                );
-                if let Some(direct) = direct.as_mut()
-                    && direct.send_held(&shared, &mut signals)
-                {
-                    route(&control, &mut signals);
-                }
-                continue;
-            }
-            if let Some(next) = next_socket.take() {
-                session.log("Video moved to the roam's new socket");
-                socket = next;
-                recovery_probing = false;
-                continue;
-            }
-            if startup_packets.is_some()
-                && let Some(line) =
-                    video_start_report(&mut startup_packets, waiting_since.elapsed(), 0, &socket)
-            {
-                session.log(&line);
-            }
-            if first_data.is_none() && waiting_since.elapsed() >= first_video_wait {
-                session.log(&format!(
-                    "Terminating connection due to lack of video traffic (local={:?}, peer={:?})",
-                    socket.local_addr().ok(),
-                    socket.peer_addr().ok(),
-                ));
-                session.terminate(error::NO_VIDEO_TRAFFIC);
-                break;
-            }
-            continue;
-        }
-        let received = next_socket.receive(&mut batch, &socket, timeout);
+        } else {
+            next_socket.receive(&mut batch, &socket, timeout)
+        };
         // Whatever that receive returned: a refusal followed by a timeout or a failure.
         if let Some(e) = batch.take_fallback() {
             session.log(&format!(
@@ -630,6 +497,7 @@ fn receive_thread(
                     session.log(&format!(
                         "Video receive failed on the old socket, moved to the roam's new one: {e}"
                     ));
+                    settled = next.peer_addr().is_ok();
                     socket = next;
                     continue;
                 }
@@ -645,6 +513,7 @@ fn receive_thread(
             && let Some(next) = next_socket.take()
         {
             session.log("Video moved to the roam's new socket");
+            settled = next.peer_addr().is_ok();
             socket = next;
             continue;
         }
@@ -693,30 +562,6 @@ fn receive_thread(
             }
             if !signals.is_empty() {
                 route(&control, &mut signals);
-            }
-            if first_data.is_none()
-                && !recovery_attempted
-                && let Some(rec) = recovery.as_ref()
-                && waiting_since.elapsed() >= rec.after
-                && rec.control.is_alive()
-            {
-                recovery_attempted = true;
-                match rec.open_probe_socket(|m| session.warn(m)) {
-                    Ok(probe_socket) => {
-                        socket = probe_socket;
-                        probe_buf.resize(max_datagram.max(64), 0);
-                        recovery_probing = true;
-                        session.log(
-                            "No video datagrams after 2 s while control is alive; re-pinging and listening for authenticated video from another address of this host",
-                        );
-                        continue;
-                    }
-                    Err(e) => {
-                        session.warn(&format!(
-                            "Could not open recovery video socket after 2 s without video: {e}"
-                        ));
-                    }
-                }
             }
             if first_data.is_none() && waiting_since.elapsed() >= first_video_wait {
                 session.log(&format!(
@@ -907,15 +752,6 @@ impl BatchPackets for &mut net::BatchReceiver {
             ReceiveDatagram::Shared(self.datagram(index))
         };
         (packet, arrival)
-    }
-}
-
-struct SinglePacket<'a>(&'a [u8]);
-
-impl BatchPackets for SinglePacket<'_> {
-    fn packet(&mut self, index: usize, _: bool) -> (ReceiveDatagram<'_>, Option<u64>) {
-        debug_assert_eq!(index, 0);
-        (ReceiveDatagram::Shared(self.0), None)
     }
 }
 

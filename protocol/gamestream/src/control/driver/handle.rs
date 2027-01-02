@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use rubylight_protocol::roaming::PROBE_FLAG_MEDIA_REBOUND;
 
+use super::waker::Waker;
+use super::CONTROL_PEER_TIMEOUT;
 use super::super::messages::ClientMessage;
 use super::super::session::{ControlSession, SendError};
-use super::CONTROL_PEER_TIMEOUT;
-use super::waker::Waker;
 use crate::input::InputQueue;
 use crate::roaming::LaunchSeq;
 
@@ -302,14 +302,6 @@ impl ControlHandle {
         self.shared.contact_lost.load(Ordering::Relaxed)
     }
 
-    /// Whether the control stream is still connected and receiving from the host.
-    pub fn is_alive(&self) -> bool {
-        !self.shared.stop.load(Ordering::Acquire)
-            && !self.shared.contact_lost.load(Ordering::Relaxed)
-            && !self.shared.goodbye.load(Ordering::SeqCst)
-            && !self.shared.gave_up.load(Ordering::SeqCst)
-    }
-
     /// The host IP most recently proved to hold this session's AEAD keys, if any.
     pub(crate) fn authenticated_host_ip(&self) -> Option<IpAddr> {
         *lock(&self.shared.authenticated_host_ip)
@@ -431,7 +423,7 @@ impl ControlHandle {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::control::negotiation::{HostCapabilities, encryption};
+    use crate::control::negotiation::{encryption, HostCapabilities};
     use crate::control::session::SessionOptions;
 
     pub(crate) fn test_handle(bind: &str) -> io::Result<ControlHandle> {

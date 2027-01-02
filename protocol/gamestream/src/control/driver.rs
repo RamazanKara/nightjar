@@ -33,29 +33,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use handle::{Shared, lock};
-use socket::{ControlSocket, ReadinessWaiter, SendFailures, datagram_lost, mark_for_connect};
+use handle::{lock, Shared};
 #[cfg(test)]
-use socket::{Marking, enet_disconnect, poll_millis};
-use waker::Waker;
+use socket::{enet_disconnect, poll_millis, Marking};
+use socket::{datagram_lost, mark_for_connect, ControlSocket, ReadinessWaiter, SendFailures};
 #[cfg(test)]
 use waker::wake_bind;
+use waker::Waker;
 
 use rand_core::{OsRng, RngCore};
 #[cfg(test)]
 use rubylight_protocol::roaming::PROBE_FLAG_MEDIA_REBOUND;
-use rusty_enet::{Event, Host, HostSettings, Packet, PacketKind, Peer, PeerID, PeerState};
 #[cfg(test)]
-use rusty_enet::{MTU_MAX, PacketReceived};
+use rusty_enet::{PacketReceived, MTU_MAX};
+use rusty_enet::{Event, Host, HostSettings, Packet, PacketKind, Peer, PeerID, PeerState};
 
 use super::events::ControlEvent;
 use super::messages::FrameFecStatus;
 use super::negotiation::HostCapabilities;
 use super::session::{ControlSession, SessionOptions};
-use super::wire::{Delivery, channel};
+use super::wire::{channel, Delivery};
 use crate::crypto::Key;
-use crate::input::InputQueue;
 use crate::input::queue::InputBatch;
+use crate::input::InputQueue;
 use crate::priority;
 use crate::roaming::{RoamEvent, RoamTrigger, Roaming};
 use crate::video::VideoSignal;
@@ -431,7 +431,10 @@ pub fn connect(
     lock(&shared.session).start(Instant::now());
     let direct_input = if direct_input_enabled {
         host.socket().socket.try_clone().ok().map(|cloned| {
-            let remote = host.peer(peer).address().unwrap_or(config.remote);
+            let remote = host
+                .peer(peer)
+                .address()
+                .unwrap_or(config.remote);
             let sender = Arc::new(direct_input::DirectInputSender::new(
                 *key,
                 cloned,
@@ -587,10 +590,7 @@ impl ControlClient {
                 channel::GENERIC
             };
             // A peer that is no longer connected reports a disconnect from service().
-            if peer
-                .send(channel, &packet(out.datagram, out.delivery))
-                .is_ok()
-            {
+            if peer.send(channel, &packet(out.datagram, out.delivery)).is_ok() {
                 queued = true;
             }
         }

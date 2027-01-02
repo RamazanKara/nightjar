@@ -4,9 +4,9 @@
 pub mod audio_recv;
 pub mod microphone;
 pub mod parts;
+mod peer_settle;
 pub mod ping;
 pub mod roam;
-pub mod source_recovery;
 pub mod start;
 mod trace;
 pub mod video_recv;

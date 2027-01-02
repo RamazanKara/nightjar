@@ -2,13 +2,13 @@
 
 use std::io;
 use std::mem::{size_of, size_of_val};
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 use std::os::windows::io::AsRawSocket;
 use std::ptr::null_mut;
 
 use windows_sys::core::GUID;
 use windows_sys::Win32::Networking::WinSock::{
-    setsockopt, WSAGetLastError, WSAIoctl, CMSGHDR, IPPROTO_UDP, LPFN_WSARECVMSG,
+    setsockopt, WSAGetLastError, WSAIoctl, CMSGHDR, IPPROTO_UDP, LPFN_WSARECVMSG, MSG_PEEK,
     SIO_GET_EXTENSION_FUNCTION_POINTER, SOCKET, SOCKET_ERROR, UDP_COALESCED_INFO,
     UDP_RECV_MAX_COALESCED_SIZE, WSABUF, WSAID_WSARECVMSG, WSAMSG,
 };
@@ -135,6 +135,59 @@ impl Coalesce {
         let control =
             unsafe { std::slice::from_raw_parts(self.control.as_ptr().cast::<u8>(), length) };
         Ok((received as usize, coalesced_segment(control)))
+    }
+
+    /// Peeks the next queued read without consuming it, returning the first datagram's byte
+    /// length (splitting a coalesced URO read via `UDP_COALESCED_INFO`) and its sender address.
+    pub fn peek_from(
+        &mut self,
+        socket: &UdpSocket,
+        buffer: &mut [u8],
+    ) -> io::Result<(usize, SocketAddr)> {
+        let Some(recv_msg) = self.recv_msg else {
+            return Err(io::ErrorKind::Unsupported.into());
+        };
+        let mut data = WSABUF {
+            len: buffer.len().min(u32::MAX as usize) as u32,
+            buf: buffer.as_mut_ptr(),
+        };
+        let control_ptr = self.control.as_mut_ptr();
+        let control_cap = size_of_val(&self.control);
+        // SAFETY: `try_init` provides writable sockaddr storage; `data` and `control` outlive the
+        // synchronous `WSARecvMsg` call on the open socket.
+        let ((total, segment), peer) = unsafe {
+            socket2::SockAddr::try_init(|storage, len| {
+                let mut message = WSAMSG {
+                    name: storage.cast(),
+                    namelen: *len,
+                    lpBuffers: &mut data,
+                    dwBufferCount: 1,
+                    Control: WSABUF {
+                        len: control_cap as u32,
+                        buf: control_ptr.cast(),
+                    },
+                    dwFlags: MSG_PEEK as u32,
+                };
+                let mut received = 0u32;
+                if recv_msg(raw(socket), &mut message, &mut received, null_mut(), None)
+                    == SOCKET_ERROR
+                {
+                    return Err(last_error());
+                }
+                *len = message.namelen;
+                let ctrl_len = (message.Control.len as usize).min(control_cap);
+                let control = std::slice::from_raw_parts(control_ptr.cast::<u8>(), ctrl_len);
+                Ok((received as usize, coalesced_segment(control)))
+            })?
+        };
+        let from = peer
+            .as_socket()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-IP sender"))?;
+        let first = match segment {
+            Some(seg) if seg > 0 && seg < total => seg,
+            _ => total,
+        };
+        Ok((first.min(buffer.len()), from))
     }
 }
 

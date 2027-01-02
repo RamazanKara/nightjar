@@ -63,11 +63,7 @@ impl Parts {
         receive_decode_priority: bool,
     ) -> Self {
         Self {
-            shared: Arc::new(Shared::new(
-                listener,
-                network_priority,
-                receive_decode_priority,
-            )),
+            shared: Arc::new(Shared::new(listener, network_priority, receive_decode_priority)),
             remote: None,
             local: None,
             outcome: None,
@@ -177,12 +173,7 @@ impl Parts {
         }
         self.audio_socket = None;
         !self.shared.video_abandoned.load(Ordering::Acquire)
-            && self
-                .shared
-                .stuck_audio
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .is_empty()
+            && self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()).is_empty()
     }
 
     /// After [`Self::teardown`]: waits, however long it takes, for an audio thread that was still
@@ -191,11 +182,7 @@ impl Parts {
     /// waiting changes nothing then.
     pub fn outlast_audio(&mut self) -> bool {
         let threads = std::mem::take(
-            &mut *self
-                .shared
-                .stuck_audio
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()),
+            &mut *self.shared.stuck_audio.lock().unwrap_or_else(|p| p.into_inner()),
         );
         for thread in threads {
             let warn = self.shared.clone();
@@ -203,11 +190,7 @@ impl Parts {
             let renderer = thread.join();
             drop(watch);
             if let Ok(Some(renderer)) = renderer {
-                release_audio(
-                    renderer,
-                    Instant::now() + TEARDOWN_JOIN_BUDGET,
-                    &self.shared,
-                );
+                release_audio(renderer, Instant::now() + TEARDOWN_JOIN_BUDGET, &self.shared);
             }
         }
         !self.shared.video_abandoned.load(Ordering::Acquire)
@@ -248,7 +231,6 @@ mod tests {
                 idr_request_interval: Duration::ZERO,
                 uplink_keepawake: None,
                 first_video_wait: Duration::ZERO,
-                recovery: None,
             },
             Arc::new(video::VideoShared::new(records(false))),
             parts.shared.clone(),

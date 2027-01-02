@@ -11,18 +11,18 @@
 //! Modified 2026-12-30 by [Rubylight](https://github.com/RamazanKara/Rubylight) for timed audio recovery.
 //! Modified 2027-01-01 by [Rubylight](https://github.com/RamazanKara/Rubylight) for prompt receiver shutdown.
 
-use std::net::UdpSocket;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use super::source_recovery::{
-    MAX_PROBE_REJECTS_PER_TURN, MediaSourceRecovery, SourceVerdict, admit_source,
-};
-use super::trace::{PacketTrace, Stream};
 use crate::audio::AudioReceiver;
+use crate::control::driver::ControlHandle;
 use crate::session::audio::{AudioPipeline, AudioShared, AudioStream};
 use crate::session::net::{self, NextSocket};
+use super::peer_settle::{SettleOutcome, settle_peer};
+use super::ping::PingHandle;
+use super::trace::{PacketTrace, Stream};
 use crate::session::{AudioRenderer, Shared, now_us};
 
 pub fn start(
@@ -34,7 +34,7 @@ pub fn start(
     shared: Arc<AudioShared>,
     session: Arc<Shared>,
 ) -> std::io::Result<AudioStream> {
-    start_with_recovery(
+    start_with_peer(
         socket,
         next_socket,
         receiver,
@@ -47,7 +47,7 @@ pub fn start(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn start_with_recovery(
+pub fn start_with_peer(
     socket: &UdpSocket,
     next_socket: Arc<NextSocket>,
     receiver: AudioReceiver,
@@ -55,7 +55,7 @@ pub fn start_with_recovery(
     direct_submit: bool,
     shared: Arc<AudioShared>,
     session: Arc<Shared>,
-    recovery: Option<MediaSourceRecovery>,
+    peer: Option<(SocketAddr, ControlHandle, Option<PingHandle>)>,
 ) -> std::io::Result<AudioStream> {
     AudioStream::start(
         || {
@@ -63,15 +63,7 @@ pub fn start_with_recovery(
             next_socket.prepare(&socket)?;
             Ok(
                 move |pipeline: &mut AudioPipeline, session: &Arc<Shared>, stop: &AtomicBool| {
-                    receive_thread(
-                        socket,
-                        next_socket,
-                        receiver,
-                        pipeline,
-                        session,
-                        stop,
-                        recovery,
-                    )
+                    receive_thread(socket, next_socket, receiver, pipeline, session, stop, peer)
                 },
             )
         },
@@ -89,18 +81,15 @@ fn receive_thread(
     pipeline: &mut AudioPipeline,
     session: &Arc<Shared>,
     stop: &AtomicBool,
-    recovery: Option<MediaSourceRecovery>,
+    peer: Option<(SocketAddr, ControlHandle, Option<PingHandle>)>,
 ) {
     // MAX_PACKET_SIZE, or more while AC3 or E-AC3 frames come unchunked.
     let mut batch = net::BatchReceiver::new(&socket, receiver.max_packet_size(), false);
     let mut received = false;
-    let waiting_since = Instant::now();
-    let mut recovery_attempted = false;
-    let mut recovery_probing = false;
-    let mut recovery_rejected: u64 = 0;
-    let mut probe_buf = Vec::new();
     let mut trace = PacketTrace::from_env(Stream::Audio);
     let mut probing = false;
+    let mut settled = socket.peer_addr().is_ok();
+    let mut rejected_strangers = 0u64;
     while !stop.load(Ordering::Acquire) {
         if let Some(trace) = trace.as_mut() {
             trace.waiting();
@@ -112,137 +101,41 @@ fn receive_thread(
         } else {
             net::UDP_RECV_POLL_TIMEOUT
         };
-        if recovery_probing && let Some(rec) = recovery.as_ref() {
-            let mut rejected_this_turn = 0usize;
-            let mut recovered: Option<(usize, std::net::SocketAddr, SourceVerdict)> = None;
-            let mut fatal = false;
-            loop {
-                let wait = if rejected_this_turn == 0 {
-                    timeout
-                } else {
-                    Duration::ZERO
-                };
-                match next_socket.receive_from(&socket, &mut probe_buf, wait) {
-                    Ok(None) => break,
-                    Ok(Some((len, from))) => {
-                        let pkt = &probe_buf[..len];
-                        let authenticated = receiver.authenticate_datagram(pkt);
-                        match admit_source(rec.target, from, authenticated, &rec.control) {
-                            SourceVerdict::Reject => {
-                                recovery_rejected += 1;
-                                rejected_this_turn += 1;
-                                if rejected_this_turn >= MAX_PROBE_REJECTS_PER_TURN {
-                                    break;
-                                }
-                            }
-                            verdict => {
-                                recovered = Some((len, from, verdict));
-                                break;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        if let Some(next) = next_socket.wait(net::REBIND_WAIT, stop) {
-                            session.log(&format!(
-                                "Audio receive failed on the recovery socket, moved to the roam's new one: {e}"
-                            ));
-                            socket = next;
-                            recovery_probing = false;
-                            break;
-                        }
-                        if !stop.load(Ordering::Acquire) {
-                            session.log(&format!("Audio receive failed: {e}"));
-                            session.terminate(crate::session::shared::lost_code(&e));
-                        }
-                        fatal = true;
-                        break;
-                    }
+        let received_batch = if !settled
+            && let Some((target, control, ping)) = peer.as_ref()
+        {
+            match settle_peer(
+                "Audio",
+                &socket,
+                &next_socket,
+                &mut batch,
+                *target,
+                control,
+                ping.as_ref(),
+                timeout,
+                &mut rejected_strangers,
+                |datagram| receiver.authenticate_datagram(datagram),
+                |line| session.log(line),
+            ) {
+                Ok(SettleOutcome::Settled) => {
+                    settled = true;
+                    next_socket.receive(&mut batch, &socket, Duration::ZERO)
                 }
+                Ok(SettleOutcome::Wait) => Ok(0),
+                Err(e) => Err(e),
             }
-            if fatal || stop.load(Ordering::Acquire) {
-                break;
-            }
-            if let Some((len, from, verdict)) = recovered {
-                recovery_probing = false;
-                if let Err(e) = rec.lock_peer(&socket, from) {
-                    session.warn(&format!(
-                        "Could not lock recovered audio socket to {from}: {e}"
-                    ));
-                }
-                match verdict {
-                    SourceVerdict::AcceptAlternate => {
-                        if recovery_rejected > 0 {
-                            session.log(&format!(
-                                "Audio arrived from another address of this host ({from}, authenticated); locked audio socket to it (rejected {recovery_rejected} unauthenticated datagrams)"
-                            ));
-                        } else {
-                            session.log(&format!(
-                                "Audio arrived from another address of this host ({from}, authenticated); locked audio socket to it"
-                            ));
-                        }
-                    }
-                    SourceVerdict::AcceptOriginal => {
-                        session.log("Audio arrived after re-pinging on a fresh socket");
-                    }
-                    SourceVerdict::Reject => unreachable!(),
-                }
-                let datagram = &probe_buf[..len];
-                session.received(len);
-                let arrival = now_us();
-                if !received && datagram.len() >= 12 {
-                    received = true;
-                    session.log("Received first audio packet");
-                }
-                if let Some(trace) = trace.as_mut() {
-                    trace.push(arrival, datagram);
-                }
-                receiver.receive(datagram, arrival, &mut |output| {
-                    pipeline.play(session, arrival, output)
-                });
-                pipeline.publish_stats(receiver.stats());
-                continue;
-            }
-            if let Some(next) = next_socket.take() {
-                session.log("Audio moved to the roam's new socket");
-                socket = next;
-                recovery_probing = false;
-                continue;
-            }
-            receiver.receive_timeout();
-            continue;
-        }
-        let count = match next_socket.receive(&mut batch, &socket, timeout) {
+        } else {
+            next_socket.receive(&mut batch, &socket, timeout)
+        };
+        let count = match received_batch {
             Ok(0) if stop.load(Ordering::Acquire) => break,
             Ok(0) => {
                 probing = false;
                 if let Some(next) = next_socket.take() {
                     session.log("Audio moved to the roam's new socket");
+                    settled = next.peer_addr().is_ok();
                     socket = next;
                     continue;
-                }
-                if !received
-                    && !recovery_attempted
-                    && let Some(rec) = recovery.as_ref()
-                    && waiting_since.elapsed() >= rec.after
-                    && rec.control.is_alive()
-                {
-                    recovery_attempted = true;
-                    match rec.open_probe_socket(|m| session.warn(m)) {
-                        Ok(probe_socket) => {
-                            socket = probe_socket;
-                            probe_buf.resize(receiver.max_packet_size().max(64), 0);
-                            recovery_probing = true;
-                            session.log(
-                                "No audio datagrams after 2 s while control is alive; re-pinging and listening for authenticated audio from another address of this host",
-                            );
-                            continue;
-                        }
-                        Err(e) => {
-                            session.warn(&format!(
-                                "Could not open recovery audio socket after 2 s without audio: {e}"
-                            ));
-                        }
-                    }
                 }
                 receiver.receive_timeout();
                 if receiver.deadline_us().is_some() {
@@ -260,6 +153,7 @@ fn receive_thread(
                     session.log(&format!(
                         "Audio receive failed on the old socket, moved to the roam's new one: {e}"
                     ));
+                    settled = next.peer_addr().is_ok();
                     socket = next;
                     continue;
                 }
