@@ -91,6 +91,22 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
       const modalAfterBack = window.NightjarTizenApp.getState().modal;
       const exitDialogText = document.getElementById('app').innerText;
       window.NightjarTizenApp.handleAction('exit-app');
+      // Fault #5 & #6: disconnectStream(errMsg) must preserve error after navigating,
+      // and error banner must NOT overlap the page heading (.t-large/.t-hero).
+      window.NightjarTizenApp.setPreviewData();
+      window.NightjarTizenApp.navigate('stream');
+      await window.NightjarTizenApp.disconnectStream('Connection to your PC was lost.');
+      const errAfterDisconnect = window.NightjarTizenApp.getState().error;
+      window.NightjarTizenApp.navigate('pcs');
+      window.NightjarTizenApp.getState().error = 'Could not reach this PC.';
+      window.NightjarTizenApp.render();
+      const bannerEl = document.querySelector('[data-banner="error"]');
+      const headingEl = document.querySelector('#app .t-large, #app .t-hero');
+      const br = bannerEl ? bannerEl.getBoundingClientRect() : null;
+      const hr = headingEl ? headingEl.getBoundingClientRect() : null;
+      const bannerOverlapsHeading = Boolean(
+        br && hr && br.top < hr.bottom && br.bottom > hr.top && br.left < hr.right && br.right > hr.left,
+      );
       return {
         state: globalThis.__nightjarTizenState,
         registeredCount: window.__registeredKeys.length,
@@ -114,6 +130,9 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
         exitDialogText,
         exited: window.__exitCalled,
         videoMuted: document.getElementById('stream-video').muted,
+        errAfterDisconnect,
+        hasBannerEl: Boolean(bannerEl),
+        bannerOverlapsHeading,
       };
     })()`);
 
@@ -147,6 +166,21 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
     assert.ok(
       state.errBeforeBack.length > 0 && /Worker|Sockets/i.test(state.errBeforeBack),
       `Missing Worker/Sockets must surface an honest translated error, got: ${state.errBeforeBack}`,
+    );
+    assert.equal(
+      state.errAfterDisconnect,
+      'Connection to your PC was lost.',
+      'disconnectStream(errMsg) must preserve error banner across navigate()',
+    );
+    assert.equal(state.hasBannerEl, true, 'error banner must render with data-banner="error"');
+    assert.equal(state.bannerOverlapsHeading, false, 'error banner must not overlap the page heading');
+
+    // Fault #4: Worker stream loop must periodically push streamStats even when events is empty.
+    const workerSrc = readFileSync(join(HERE, 'app', 'tizen-wasm-worker.js'), 'utf8');
+    assert.match(
+      workerSrc,
+      /lastStatsMs/,
+      'tizen-wasm-worker.js must push periodic streamStats snapshots so Performance overlay updates during steady streaming',
     );
 
     // Run real compiled nightjar_tizen_wasm.wasm inside headless Chromium with stubbed EMSS.

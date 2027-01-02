@@ -14,53 +14,68 @@
 
   var DEFAULT_QUIRKS = {
     // Q1: Worker bootstrap over file:// inside .wgt ('script' | 'blob').
+    // Confirmed on Samsung TV emulator 6.0 (M76) & 7.0.0 (M94): plain script Worker works.
     workerBootstrap: 'script',
 
     // Q2: Minimum supported Tizen version for the compiled WASM binary.
     // Prebuilt stable rust-std for wasm32-wasip1 emits Chrome 74/75 opcodes
-    // (sign-ext, bulk-memory, trunc_sat), which run natively on Tizen 6.0+
-    // (2021+, Chromium M76+). Flip to '5.5' only with a pure-MVP std build.
+    // (sign-ext, bulk-memory, trunc_sat) and requires --compress-relocations so
+    // Tizen 6.0 (M76) & 7.0 (M94) V8 instantiate it cleanly. Real Samsung TV UAs
+    // omit 'Chrome/' (e.g. '76.0.3809.146/6.0 TV', '94.0.4606.31/7.0 TV').
     minTizenVersion: '6.0',
     minChromeMajor: 76,
 
-    // Q3: Route WASI clock_time_get(i32, i64, i32) through a 51-byte pure-MVP
+    // Q3: Route WASI clock_time_get(i32, i64, i32) through a 56-byte pure-MVP
     // Wasm-to-Wasm thunk so zero i64 values cross the JS<->WASM boundary on
-    // Chromium < 85 (Tizen 5.5/6.0).
+    // Chromium < 85 (confirmed ok on Samsung TV emulator 6.0 M76).
     useWasmI64ClockThunk: true,
 
     // Q4: EMSS packet append path ('auto' | 'worker-side-thread' | 'page-fallback').
-    // 'auto' uses SideThreadElementaryMediaTrack.appendPacketSync inside the
-    // Worker when exposed, and falls back to zero-copy transfer to page-thread
-    // track.appendPacket otherwise.
+    // Confirmed on Samsung TV emulator 6.0 & 7.0.0: plain Web Worker exposes both
+    // SocketsManager (absent on page thread) and SideThreadElementaryMediaTrack.
     emssAppendPath: 'auto',
 
     // Q5: EMSS constructor, track-add, and sessionId overrides ('auto' detects from TV).
+    // Confirmed on Samsung TV emulator 6.0 & 7.0.0: construct-with-modes, async track add,
+    // hasNativeSessionId=true, availableApis[*].apiLevels=[], and trackopen fires BEFORE sourceopen.
     emssCtorMode: 'auto', // 'auto' | 'construct-with-modes' | 'legacy-single-arg'
     emssAddTrackMode: 'auto', // 'auto' | 'async' | 'sync'
     emssSendSessionId: 'auto', // 'auto' | 'always' | 'never'
 
     // Q6: Default delay mode ('ultra-low' = Lowest delay, 'low' = Safe delay).
-    // Flip to 'low' if a Tizen firmware version freezes frame 1 in ultra-low mode.
+    // Confirmed open+append ok on Samsung TV emulator 6.0; flip to 'low' if a physical
+    // Tizen 9/10 firmware version freezes frame 1 in ultra-low mode.
     defaultLatencyMode: 'ultra-low',
 
     // Q7: Try binding UDP :5353 + IPv4 multicast 224.0.0.251 before falling back
     // to ephemeral-port QU=1 mDNS + /24 private-LAN scan.
+    // Confirmed bind5353Ok=true & multicastJoinOk=true on Samsung TV emulator 6.0 & 7.0.0.
     mdnsBind5353: true,
 
     // Q8: Optional overrides from Samsung tizentvwasm.ErrorCodes numeric values
     // to negative Linux errno values (empty = use standard ErrorCodes table).
+    // Confirmed on Samsung TV emulator 6.0 & 7.0.0: ErrorCodes is a WebIDL function
+    // constructor with standard Linux errno values 1..133 (EAGAIN=11, ECONNREFUSED=111,
+    // EINPROGRESS=115); SockFlags.SOCK_NONBLOCK=2048; poll([], 100) sleeps ~100ms & returns 0.
     socketErrorCodeOverrides: {},
 
     // Q9: How to read the TV's local IPv4 address for private-LAN discovery.
+    // Confirmed on Samsung TV emulator 6.0 & 7.0.0: both webapis.network.getIp() and
+    // tizen.systeminfo('ETHERNET_NETWORK').ipAddress return the guest IPv4.
     // 'webapis-then-systeminfo' | 'webapis-only' | 'systeminfo-only'
     localIpSource: 'webapis-then-systeminfo',
 
     // Q10: Always probe ElementaryMediaTrack.ValidateVideoConfig before /launch,
     // plus optional MIME overrides keyed by emss.rs MIME string.
+    // Confirmed on Samsung TV emulator: Tizen 6.0 exposes Validate*Config only on
+    // ElementaryMediaTrack.prototype (instance method; static probe gracefully skips),
+    // while Tizen 7.0.0 exposes static ValidateVideoConfig/ValidateAudioConfig (rejecting
+    // bare 'video/av1' with ConfigInvalidMimeTypeError and AV1 4K120 with ConfigInvalidFramerateError).
     validateCodecBeforeLaunch: true,
     videoCodecProfileOverrides: {},
 
     // Q11: Screensaver suppression API ('appcommon' | 'none').
+    // Confirmed available=true & toggleOk=true on Samsung TV emulator 6.0 & 7.0.0.
     screenSaverApi: 'appcommon',
   };
 

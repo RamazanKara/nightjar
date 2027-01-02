@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { HERE, WASM_PATH, loadTizenScriptsInVm } from './test-harness.mjs';
 import { createTizenWasmStub, validateEmssVideoConfig } from './tizen-stub.mjs';
+import { createLoopbackSocketsManager } from './tizen-sockets-bridge.mjs';
 
 const FIXTURE_PATH = join(HERE, 'tests', 'fixtures', 'video_streams.json');
 
@@ -224,4 +225,59 @@ test('fails safely on unsupported 144 FPS, TV-rejected codec, and missing tizent
 
   const mod3 = await runtime.instantiate(wasmBytes, { tizentvwasm: undefined });
   assert.throws(() => mod3.openVideo({ videoFormat: 0x0001, width: 1920, height: 1080, fps: 60 }), /unavailable/);
+});
+
+test('stand-in matches Samsung Tizen 6.0 emulator quirks (prototype validators, trackopen before sourceopen, ErrorCodes function, SockFlags 2048, empty poll sleep)', async () => {
+  const { emssHost } = loadRuntimeAndEmss();
+  const stub = createTizenWasmStub({ strictStateMachine: true, tizen60Quirks: true });
+  assert.equal(typeof stub.tizentvwasm.ErrorCodes, 'function');
+  assert.equal(stub.tizentvwasm.ErrorCodes.EINPROGRESS, 115);
+  assert.equal(stub.tizentvwasm.SockFlags.SOCK_NONBLOCK, 2048);
+  assert.equal(stub.tizentvwasm.ElementaryMediaTrack.ValidateVideoConfig, undefined);
+  assert.equal(typeof stub.tizentvwasm.ElementaryMediaTrack.prototype.ValidateVideoConfig, 'function');
+  assert.throws(() => stub.tizentvwasm.ElementaryMediaTrack.prototype.ValidateVideoConfig({}, 'latency-mode-ultra-low', 'rendering-mode-media-element'), TypeError);
+
+  // probeVideoCodecs gracefully reports validatorAvailable=false on Tizen 6.0 without crashing
+  const probed = emssHost.probeVideoCodecs(stub.tizentvwasm, [
+    { formatBit: 0x0001, label: 'H.264', mimeType: 'video/mp4; codecs="avc1.64002A"', width: 1920, height: 1080, fps: 60 },
+  ]);
+  assert.equal(probed.validatorAvailable, false);
+  assert.equal(probed.supportedMask, 0x0001);
+
+  // EMSS opens cleanly when trackopen fires BEFORE sourceopen (observed on real Tizen 6.0 emulator)
+  const pair = stub.createVideoAndUrlPair();
+  const host = emssHost.createEmssHost({ tizentvwasm: stub.tizentvwasm, URL: pair.URL });
+  const handles = await host.openMedia({
+    videoElement: pair.videoEl,
+    mimeType: 'video/mp4; codecs="avc1.64002A"',
+    width: 1920,
+    height: 1080,
+    fps: 60,
+    latencyMode: 2,
+    audioChannels: 2,
+  });
+  assert.ok(handles.transitions.indexOf('trackopen:video') < handles.transitions.indexOf('sourceopen'));
+  await host.close();
+
+  // SocketsManager.poll([], 50) sleeps ~50ms and returns 0 (observed on real Tizen 6.0 emulator)
+  const bridge = await createLoopbackSocketsManager();
+  try {
+    const t0 = performance.now();
+    const rc = bridge.socketsManager.poll([], 50);
+    const dt = performance.now() - t0;
+    assert.equal(rc, 0);
+    assert.ok(dt >= 35, `expected poll([], 50) to sleep >=35ms like Tizen emulator, got ${dt.toFixed(1)}ms`);
+  } finally {
+    await bridge.shutdown();
+  }
+
+  // Tizen 7.0.0 emulator ValidateVideoConfig exact verdicts
+  assert.equal(validateEmssVideoConfig({ mimeType: 'video/av1', width: 3840, height: 2160, framerateNum: 60 }), 'ConfigInvalidMimeTypeError');
+  assert.equal(validateEmssVideoConfig({ mimeType: 'video/mp4; codecs="av01.0.14M.10"', width: 3840, height: 2160, framerateNum: 120 }), 'ConfigInvalidFramerateError');
+
+  // mapSocketError handles standard Linux errnos even if ErrorCodes is absent
+  const { runtime } = loadRuntimeAndEmss();
+  assert.equal(runtime.mapSocketError({ SocketsManager: { getErrorCode: () => 98 } }, 1), -98);
+  assert.equal(runtime.mapSocketError({ SocketsManager: { getErrorCode: () => 101 } }, 1), -101);
+  assert.equal(runtime.mapSocketError({ SocketsManager: { getErrorCode: () => 113 } }, 1), -113);
 });

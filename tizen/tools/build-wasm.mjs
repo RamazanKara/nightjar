@@ -15,6 +15,10 @@ const CARGO_HOME = process.env.CARGO_HOME || join(HOME, '.cargo');
 
 const flags = [
   '-C', 'target-cpu=mvp',
+  // Compress 5-byte padded LEB128 relocations (e.g. call_indirect table index
+  // 0x80 0x80 0x80 0x80 0x00 -> 0x00); without this, Tizen 6.0 and 7.0 V8
+  // throw CompileError ("expected table index 0, found 128").
+  '-C', 'link-arg=--compress-relocations',
   '--remap-path-prefix', `${CARGO_HOME}=/cargo`,
   '--remap-path-prefix', `${REPO_ROOT}=/nightjar`,
   '--remap-path-prefix', `${HOME}=/user`,
