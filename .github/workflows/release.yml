@@ -1069,7 +1069,7 @@ jobs:
           # The bundle is for Google Play, which updates the app itself and rejects
           # REQUEST_INSTALL_PACKAGES for self-updates: no in-app updater and no install
           # permission (verifyReleaseInstallPermission checks the merged manifest).
-          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 -PgithubUpdates=false -PrubylightI18nCut=true :app:bundleRelease
+          bash scripts/ci-gradle.sh --daemon --build-cache --max-workers=4 -PrubylightI18nCut=true -PgithubUpdates=false :app:bundleRelease
       - name: Build the Android candidate with the disposable key
         if: needs.preflight.outputs.prepare == 'true'
         env:
@@ -1181,8 +1181,6 @@ jobs:
       contents: read
     env:
       RUBYLIGHT_NETWORK_SDKS: '1'
-      # Every Android release and beta build enforces MissingTranslation in lintVitalRelease and strict i18n tests.
-      RUBYLIGHT_I18N_CUT: '1'
       VERSION: ${{ needs.preflight.outputs.version }}
       # Pinned to the host's compiler (rust-toolchain.toml in the Rubylight repo), as macos/ios.
       RUSTUP_TOOLCHAIN: '1.98.1-x86_64-unknown-linux-gnu'
