@@ -210,6 +210,8 @@ pub struct Request {
     pub names_other_device: bool,
     /// This start brings back a stream that dropped, within what is left of the retry budget.
     pub recovery: Option<Backoff>,
+    /// Shared DualSense audio/haptics router for direct control-thread PCM delivery.
+    pub dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 /// A decoder failure after the PC accepted the launch. Carry the actual bitrate across a retry,
@@ -481,6 +483,7 @@ struct EventListener {
     said: Mutex<Option<String>>,
     events: Sender<Event>,
     media: Arc<MediaShared>,
+    dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 /// How long the end of a stream waits for the PC's own reason, as the desktop's `REASON_WAIT`.
@@ -658,6 +661,9 @@ impl Listener for EventListener {
                         right,
                     },
                 );
+            }
+            ControlEvent::ControllerHaptics(pcm) => {
+                self.dualsense_hub.push_haptics(&pcm);
             }
             ControlEvent::SetMotionEventState {
                 controller,
@@ -1468,6 +1474,7 @@ fn connect(
         // The ordinary code: on a 32-bit chip the one in GF(2^16) has no fast path, and a picture
         // of 100 KiB with four lost packets took 8 ms to repair instead of up to 2.5.
         fec_gf16: false,
+        haptics_pcm: role != AppRole::RemoteMonitor,
         ..Default::default()
     };
     let keeps_why = info.capabilities.keeps_failure_reason();
@@ -1514,6 +1521,7 @@ fn connect(
         said: Mutex::new(None),
         events: events.clone(),
         media: shared.clone(),
+        dualsense_hub: request.dualsense_hub.clone(),
     });
     logf!(
         "starting {}x{}@{} at {} kbps, formats 0x{formats:x}, hdr {hdr}, scm 0x{scm:x}, {}, wireless {client_wireless}, fec {:?}",
@@ -1852,6 +1860,7 @@ mod tests {
             said: Mutex::new(said.map(str::to_owned)),
             events,
             media: MediaShared::new(AudioConfiguration::STEREO, false),
+            dualsense_hub: Arc::new(crate::dualsense::audio::DualSenseHub::new()),
         };
         listener.connection_terminated(code);
         match received.recv_timeout(Duration::from_secs(20)) {

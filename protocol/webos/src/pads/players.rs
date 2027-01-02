@@ -110,6 +110,7 @@ impl Pads {
         }
         let now: Vec<_> = (self.pads.values()).map(|p| (p.who(), p.index)).collect();
         self.order.choose(&now);
+        self.sync_dualsense_hub();
     }
 
     /// The lights, adaptive triggers and the motion sensors follow the numbers.
@@ -169,6 +170,9 @@ impl Pads {
                 (pad.index, pad.sent_as) = (number, number);
                 moved.push(number);
             }
+        }
+        if !moved.is_empty() {
+            self.sync_dualsense_hub();
         }
         moved
     }

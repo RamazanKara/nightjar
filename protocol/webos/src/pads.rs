@@ -552,6 +552,8 @@ pub struct Pads {
     order: PlayerOrder,
     /// What the game asked of each controller number.
     asked: [players::Asked; MAX_PADS],
+    /// Direct control-thread audio/haptics router for connected DualSense pads.
+    dualsense_hub: Arc<crate::dualsense::audio::DualSenseHub>,
 }
 
 impl Default for Pads {
@@ -581,6 +583,7 @@ impl Default for Pads {
             forced_ctype: CTYPE_UNKNOWN,
             order: PlayerOrder::new(),
             asked: Default::default(),
+            dualsense_hub: Arc::new(crate::dualsense::audio::DualSenseHub::new()),
         }
     }
 }
@@ -618,6 +621,27 @@ impl Pads {
                 pad.guide = Guide::Up;
             }
         }
+        self.sync_dualsense_hub();
+    }
+
+    /// Returns the shared DualSense audio/haptics hub so the stream control thread can deliver
+    /// `0x5601` waveform haptics without touching the UI thread.
+    pub fn dualsense_hub(&self) -> Arc<crate::dualsense::audio::DualSenseHub> {
+        Arc::clone(&self.dualsense_hub)
+    }
+
+    pub(super) fn sync_dualsense_hub(&self) {
+        let allowed = self.sends() && !self.rumble_feel.is_off() && !self.still;
+        self.dualsense_hub.set_haptics_allowed(allowed);
+        let assignments: Vec<(u8, Arc<crate::dualsense::audio::AudioLane>)> = self
+            .pads
+            .values()
+            .filter_map(|pad| {
+                let ds = pad.dualsense.as_ref()?;
+                Some((pad.sent_as, ds.audio_lane()))
+            })
+            .collect();
+        self.dualsense_hub.sync_slots(&assignments);
     }
 
     /// Takes the saved mappings; each controller streams with its model's.
@@ -747,6 +771,7 @@ impl Pads {
                 dualsense,
             },
         );
+        self.sync_dualsense_hub();
         Some((name, instance_id))
     }
 
@@ -790,6 +815,7 @@ impl Pads {
         if !self.pads.values().any(|p| p.sent_as == pad.sent_as) {
             self.asked[usize::from(pad.sent_as)] = Default::default();
         }
+        self.sync_dualsense_hub();
         Some(pad.sent_as)
     }
 
@@ -800,6 +826,7 @@ impl Pads {
             }
             pad.controller.close(sdl);
         }
+        self.sync_dualsense_hub();
     }
 
     /// The gamepads the PC sees: none with Controllers off, player 1 alone with One player.
@@ -960,6 +987,11 @@ impl Pads {
         }
         if c.rumble {
             caps |= capability::RUMBLE;
+        }
+        if !self.rumble_feel.is_off()
+            && pad.dualsense.as_ref().is_some_and(|ds| ds.has_haptics())
+        {
+            caps |= nightjar_core::control::haptics::CAPABILITY;
         }
         if c.trigger_rumble {
             caps |= capability::TRIGGER_RUMBLE;
@@ -1299,6 +1331,7 @@ impl Pads {
     /// lights back.
     pub fn stream_ended(&mut self, sdl: &Sdl) {
         self.asked = Default::default();
+        self.dualsense_hub.clear_all();
         for pad in self.pads.values_mut() {
             if pad.controller.accel {
                 pad.controller.set_sensor(sdl, sdl::SENSOR_ACCEL, false);
@@ -1489,7 +1522,8 @@ impl Pads {
             .filter(|p| u16::from(p.sent_as) == number && p.controller.rumble)
         {
             pad.motors.wanted = (low, high);
-            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still) {
+            let waveform_owns = pad.dualsense.as_ref().is_some_and(|ds| ds.haptics_active());
+            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still || waveform_owns) {
                 pad.controller.rumble(sdl, low, high);
             }
         }
@@ -1595,6 +1629,7 @@ impl Pads {
                 }
             }
         }
+        self.sync_dualsense_hub();
     }
 
     /// The controller test's pulse, as strong as on the desktop, on the controller with `key` or the
@@ -1614,12 +1649,15 @@ impl Pads {
     /// then go on with what the PC wants by that time.
     pub fn keep_rumbling(&mut self, sdl: &Sdl, now: Instant, still: bool) {
         self.still = still;
+        self.dualsense_hub
+            .set_haptics_allowed(self.sends() && !self.rumble_feel.is_off() && !still);
         let feel = self.rumble_feel;
         for pad in self.pads.values_mut() {
             if let Some(ds) = &mut pad.dualsense {
                 ds.set_paused(still);
             }
-            if let Some((low, high)) = pad.motors.due(now, feel, still) {
+            let waveform_owns = pad.dualsense.as_ref().is_some_and(|ds| ds.haptics_active());
+            if let Some((low, high)) = pad.motors.due(now, feel, still || waveform_owns) {
                 pad.controller.rumble(sdl, low, high);
             }
             if let Some((left, right)) = pad.trigger_motors.due(now, feel, still) {
