@@ -484,6 +484,7 @@ pub struct ConnectRequest {
     pub private_key_pem: String,
     pub server_certificate_pem: String,
     pub launch_app_id: Option<i32>,
+    pub resume: Option<bool>,
     pub width: Option<i32>,
     pub height: Option<i32>,
     pub fps: Option<i32>,
@@ -509,6 +510,14 @@ pub struct RtspSummary {
     pub control_port: u16,
     pub negotiated_video_format: u32,
     pub encryption_enabled: u32,
+    pub cipher_choice: u8,
+    pub feature_flags: u32,
+    pub control_connect_data: u32,
+    pub audio_packet_duration_ms: u8,
+    pub rikey_hex: String,
+    pub rikeyid: i32,
+    pub video_ping_hex: Option<String>,
+    pub audio_ping_hex: Option<String>,
 }
 
 /// Response payload for `nj_host_connect`.
@@ -621,19 +630,24 @@ pub fn connect_and_handshake<S: TizenSockets>(
         let rikey_hex = der::hex_encode(&rikey);
         let rikeyid: i32 = 17;
 
+        let endpoint = if req.resume.unwrap_or(false) {
+            "resume"
+        } else {
+            "launch"
+        };
         let launch_target = format!(
-            "/launch?uniqueid={uid}&uuid=00000000-0000-4000-8000-4e4a545a0103\
+            "/{endpoint}?uniqueid={uid}&uuid=00000000-0000-4000-8000-4e4a545a0103\
              &appid={app_id}&mode={width}x{height}x{fps}&additionalStates=1&sops=0\
              &rikey={rikey_hex}&rikeyid={rikeyid}&localAudioPlayMode=0\
              &surroundAudioInfo=196610&remoteControllersBitmap=0&gcmap=0"
         );
         let launch_xml = http_get_tls(sockets, ip, req.https_port, &tls, &launch_target)
-            .map_err(|e| format!("HTTPS /launch failed: {e}"))?;
+            .map_err(|e| format!("HTTPS /{endpoint} failed: {e}"))?;
         let root = xml::parse_reply(&launch_xml)
-            .map_err(|e| format!("/launch XML parse failed: {e}"))?;
+            .map_err(|e| format!("/{endpoint} XML parse failed: {e}"))?;
         let session_url = root
             .find_text("sessionUrl0")
-            .ok_or_else(|| format!("/launch missing sessionUrl0: {launch_xml}"))?;
+            .ok_or_else(|| format!("/{endpoint} missing sessionUrl0: {launch_xml}"))?;
 
         if req.run_rtsp.unwrap_or(true) {
             let mut stream_cfg = StreamConfig::default();
@@ -691,6 +705,14 @@ pub fn connect_and_handshake<S: TizenSockets>(
                 control_port: outcome.control_port,
                 negotiated_video_format: outcome.negotiated_video_format,
                 encryption_enabled: outcome.encryption_enabled,
+                cipher_choice: outcome.cipher_choice,
+                feature_flags: outcome.sunshine_feature_flags,
+                control_connect_data: outcome.control_connect_data,
+                audio_packet_duration_ms: outcome.audio_packet_duration_ms,
+                rikey_hex,
+                rikeyid,
+                video_ping_hex: outcome.video_ping_payload.map(|p| der::hex_encode(&p)),
+                audio_ping_hex: outcome.audio_ping_payload.map(|p| der::hex_encode(&p)),
             })
         } else {
             Some(RtspSummary {
@@ -701,6 +723,14 @@ pub fn connect_and_handshake<S: TizenSockets>(
                 control_port: 0,
                 negotiated_video_format: 0,
                 encryption_enabled: 0,
+                cipher_choice: 0,
+                feature_flags: 0,
+                control_connect_data: 0,
+                audio_packet_duration_ms: 5,
+                rikey_hex,
+                rikeyid,
+                video_ping_hex: None,
+                audio_ping_hex: None,
             })
         }
     } else {

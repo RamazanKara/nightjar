@@ -13,6 +13,8 @@
     "test:unit": "node --test tests/packager.test.mjs",
     "test:wasm": "node --test tests/wasm-video.test.mjs",
     "test:pair": "node --test tests/wasm-pair-connect.test.mjs",
+    "test:e2e": "node --test tests/wasm-stream-e2e.test.mjs",
+    "test:perf": "node --test tests/wasm-perf-4x.test.mjs",
     "test:probe": "node --test tests/probe.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs"
   }

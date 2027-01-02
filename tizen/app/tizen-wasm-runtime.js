@@ -204,6 +204,7 @@
 
     var activeSource = null;
     var activeObjectUrl = null;
+    var activeAudioTrack = null;
     var activeTracks = new Map();
     var sockets = new Map();
     var nextSockId = 1;
@@ -400,8 +401,9 @@
             videoEl.src = activeObjectUrl;
           }
 
+          activeAudioTrack = null;
           if (audioChannels > 0 && CHANNEL_LAYOUTS[audioChannels]) {
-            source.addAudioTrack({
+            activeAudioTrack = source.addAudioTrack({
               mimeType: 'audio/webm; codecs="pcm"',
               extradata: new Uint8Array(0),
               decodingMode: 'hardware',
@@ -482,6 +484,41 @@
         }
       },
 
+      emss_append_audio_packet: function (ptsSec, durationSec, dataPtr, dataLen) {
+        if (!tw || !tw.SideThreadElementaryMediaTrack || !activeAudioTrack) return -1;
+        try {
+          var payload = new Uint8Array(memU8().slice(dataPtr, dataPtr + dataLen));
+          var packet = {
+            pts: ptsSec,
+            dts: ptsSec,
+            duration: durationSec,
+            isKeyFrame: true,
+            isEncrypted: false,
+            sessionId:
+              typeof activeAudioTrack.sessionId === 'number' ? activeAudioTrack.sessionId : 0,
+          };
+          tw.SideThreadElementaryMediaTrack.appendPacketSync(
+            activeAudioTrack.trackId,
+            packet,
+            payload,
+          );
+          return 0;
+        } catch (err) {
+          var name = err && err.name;
+          if (name === 'AppendBufferFullError') return -29;
+          return -21;
+        }
+      },
+
+      emss_flush: function () {
+        if (activeSource && typeof activeSource.flush === 'function') {
+          try {
+            activeSource.flush();
+          } catch (_ignore) {}
+        }
+        return 0;
+      },
+
       emss_video_session_id: function (trackHandle) {
         var track = activeTracks.get(trackHandle);
         if (track && typeof track.sessionId === 'number') return track.sessionId;
@@ -496,6 +533,7 @@
           } catch (_ignore) {}
           activeSource = null;
         }
+        activeAudioTrack = null;
         if (activeObjectUrl && urlApi && typeof urlApi.revokeObjectURL === 'function') {
           try {
             urlApi.revokeObjectURL(activeObjectUrl);
@@ -621,6 +659,93 @@
         var rc = exp.nj_video_close();
         if (rc !== 0) {
           throw new Error(lastError() || 'nj_video_close failed (' + rc + ')');
+        }
+      },
+      startStream: function (cfg, nowUs) {
+        var reqBytes = encoder.encode(JSON.stringify(cfg));
+        var ptr = exp.nj_alloc(reqBytes.length);
+        try {
+          new Uint8Array(exp.memory.buffer, ptr, reqBytes.length).set(reqBytes);
+          var rc = exp.nj_stream_start(ptr, reqBytes.length, BigInt(nowUs));
+          if (rc !== 0) {
+            throw new Error(lastError() || 'nj_stream_start failed (' + rc + ')');
+          }
+        } finally {
+          exp.nj_dealloc(ptr, reqBytes.length);
+        }
+      },
+      tickStream: function (nowUs) {
+        return exp.nj_stream_tick(BigInt(nowUs));
+      },
+      pauseStream: function () {
+        var rc = exp.nj_stream_pause();
+        if (rc !== 0) throw new Error(lastError() || 'nj_stream_pause failed (' + rc + ')');
+      },
+      resumeStream: function () {
+        var rc = exp.nj_stream_resume();
+        if (rc !== 0) throw new Error(lastError() || 'nj_stream_resume failed (' + rc + ')');
+      },
+      requestIdr: function () {
+        return exp.nj_stream_request_idr();
+      },
+      stopStream: function () {
+        return exp.nj_stream_stop();
+      },
+      streamStats: function () {
+        var text = readStringExport(exp.nj_stream_stats_json, 8192);
+        return text ? JSON.parse(text) : null;
+      },
+      drainStreamEvents: function () {
+        var text = readStringExport(exp.nj_stream_drain_events, 16384);
+        return text ? JSON.parse(text) : [];
+      },
+      sendGamepad: function (pad) {
+        return exp.nj_stream_send_gamepad(
+          pad.number || 0,
+          pad.activeMask != null ? pad.activeMask : 1,
+          pad.buttons || 0,
+          pad.leftTrigger || 0,
+          pad.rightTrigger || 0,
+          pad.leftX || 0,
+          pad.leftY || 0,
+          pad.rightX || 0,
+          pad.rightY || 0,
+        );
+      },
+      sendKey: function (vk, down, mods) {
+        return exp.nj_stream_send_key(vk, down ? 1 : 0, mods || 0);
+      },
+      sendMouseMove: function (dx, dy) {
+        return exp.nj_stream_send_mouse_move(dx | 0, dy | 0);
+      },
+      sendMouseButton: function (button, down) {
+        return exp.nj_stream_send_mouse_button(button | 0, down ? 1 : 0);
+      },
+      openAudioBench: function (channels, durationMs) {
+        var rc = exp.nj_audio_open(channels, durationMs || 5);
+        if (rc !== 0) throw new Error(lastError() || 'nj_audio_open failed (' + rc + ')');
+      },
+      decodeAudioOpus: function (bytes, ptsSec, durationSec) {
+        if (!bytes || bytes.length === 0) {
+          return exp.nj_audio_decode_opus(0, 0, ptsSec || 0, durationSec || 0.005);
+        }
+        var ptr = exp.nj_alloc(bytes.length);
+        try {
+          new Uint8Array(exp.memory.buffer, ptr, bytes.length).set(bytes);
+          return exp.nj_audio_decode_opus(ptr, bytes.length, ptsSec || 0, durationSec || 0.005);
+        } finally {
+          exp.nj_dealloc(ptr, bytes.length);
+        }
+      },
+      makeBenchOpusPacket: function (channels, frameSamples) {
+        var outSize = 1500;
+        var ptr = exp.nj_alloc(outSize);
+        try {
+          var rc = exp.nj_bench_make_opus_packet(channels, frameSamples, ptr, outSize);
+          if (rc < 0) throw new Error(lastError() || 'nj_bench_make_opus_packet failed');
+          return new Uint8Array(exp.memory.buffer.slice(ptr, ptr + rc));
+        } finally {
+          exp.nj_dealloc(ptr, outSize);
         }
       },
     };

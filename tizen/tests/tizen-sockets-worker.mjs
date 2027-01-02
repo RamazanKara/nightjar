@@ -1,6 +1,8 @@
 // Dedicated Node worker_threads event loop backing the synchronous
-// `tizentvwasm.SocketsManager` loopback stub via SharedArrayBuffer + Atomics.waitAsync.
+// `tizentvwasm.SocketsManager` loopback stub (both TCP `sock_stream` and
+// UDP `sock_dgram`) via SharedArrayBuffer + Atomics.
 
+import dgram from 'node:dgram';
 import net from 'node:net';
 import { parentPort, workerData } from 'node:worker_threads';
 
@@ -14,16 +16,27 @@ const OP_SEND = 3;
 const OP_RECV = 4;
 const OP_POLL = 5;
 const OP_CLOSE = 6;
+const OP_BIND = 7;
+const OP_SEND_TO = 8;
+const OP_RECV_FROM = 9;
+const OP_SET_DROP = 10;
 
 const STATE_IDLE = 0;
 const STATE_REQ = 1;
 const STATE_RESP = 2;
 const STATE_SHUTDOWN = 3;
 
+const KIND_TCP = 1;
+const KIND_UDP = 2;
+const MAX_UDP_QUEUE = 1024;
+
 let nextFd = 1;
 const sockets = new Map();
+// Optional simulated UDP receive packet drop rules per source port:
+// { [srcPort]: { everyN: number, burstStart: number, burstCount: number, seen: number, dropped: number } }
+const dropRules = new Map();
 
-function respond(result, errno = 0, outBytes = null) {
+function respond(result, errno = 0, outBytes = null, peerIp = null, peerPort = 0) {
   if (outBytes && outBytes.length > 0) {
     dataBuf.set(outBytes, 0);
     Atomics.store(ctrl, 4, outBytes.length);
@@ -32,6 +45,13 @@ function respond(result, errno = 0, outBytes = null) {
   }
   Atomics.store(ctrl, 5, result);
   Atomics.store(ctrl, 6, errno);
+  if (peerIp) {
+    Atomics.store(ctrl, 7, peerIp[0]);
+    Atomics.store(ctrl, 8, peerIp[1]);
+    Atomics.store(ctrl, 9, peerIp[2]);
+    Atomics.store(ctrl, 10, peerIp[3]);
+    Atomics.store(ctrl, 11, peerPort);
+  }
   Atomics.store(ctrl, 0, STATE_RESP);
   Atomics.notify(ctrl, 0, 1);
 }
@@ -46,10 +66,34 @@ function mapNodeErrno(err) {
   return 22;
 }
 
-function createEntry() {
+function parseIpv4(addrStr) {
+  const parts = String(addrStr || '127.0.0.1').split('.').map(Number);
+  return parts.length === 4 ? parts : [127, 0, 0, 1];
+}
+
+function shouldDropUdp(rinfo) {
+  const rule = dropRules.get(rinfo.port);
+  if (!rule) return false;
+  rule.seen += 1;
+  if (rule.burstCount > 0 && rule.seen >= rule.burstStart && rule.seen < rule.burstStart + rule.burstCount) {
+    rule.dropped += 1;
+    return true;
+  }
+  if (rule.everyN > 0 && rule.seen % rule.everyN === 0) {
+    rule.dropped += 1;
+    return true;
+  }
+  return false;
+}
+
+function createEntry(kind, nonblocking) {
   const entry = {
+    kind,
+    nonblocking: Boolean(nonblocking),
     sock: null,
+    udp: null,
     chunks: [],
+    datagrams: [],
     totalBytes: 0,
     eof: false,
     error: null,
@@ -60,6 +104,29 @@ function createEntry() {
     for (const fn of list) fn();
   };
   return entry;
+}
+
+function ensureUdp(entry) {
+  if (entry.udp) return entry.udp;
+  const udp = dgram.createSocket('udp4');
+  entry.udp = udp;
+  udp.on('message', (msg, rinfo) => {
+    if (shouldDropUdp(rinfo)) return;
+    if (entry.datagrams.length >= MAX_UDP_QUEUE) {
+      entry.datagrams.shift();
+    }
+    entry.datagrams.push({
+      data: Buffer.from(msg),
+      ip: parseIpv4(rinfo.address),
+      port: rinfo.port,
+    });
+    entry.wake();
+  });
+  udp.on('error', (err) => {
+    entry.error = err;
+    entry.wake();
+  });
+  return udp;
 }
 
 function readQueued(entry, maxLen) {
@@ -87,9 +154,36 @@ async function handleRequest() {
   const arg1 = Atomics.load(ctrl, 3);
   const len = Atomics.load(ctrl, 4);
 
+  if (op === OP_SET_DROP) {
+    const json = len > 0 ? Buffer.from(dataBuf.subarray(0, len)).toString('utf8') : '{}';
+    const cfg = JSON.parse(json);
+    if (cfg.clear) {
+      dropRules.clear();
+    } else if (cfg.port) {
+      dropRules.set(cfg.port, {
+        everyN: cfg.everyN || 0,
+        burstStart: cfg.burstStart || 0,
+        burstCount: cfg.burstCount || 0,
+        seen: 0,
+        dropped: 0,
+      });
+    }
+    const summary = {};
+    for (const [p, r] of dropRules.entries()) summary[p] = { seen: r.seen, dropped: r.dropped };
+    const out = Buffer.from(JSON.stringify(summary), 'utf8');
+    respond(out.length, 0, out);
+    return;
+  }
+
   if (op === OP_CREATE) {
+    const kind = fd === KIND_UDP ? KIND_UDP : KIND_TCP;
+    const nonblocking = arg1 !== 0;
     const newFd = nextFd++;
-    sockets.set(newFd, createEntry());
+    const entry = createEntry(kind, nonblocking);
+    if (kind === KIND_UDP) {
+      ensureUdp(entry);
+    }
+    sockets.set(newFd, entry);
     respond(newFd, 0);
     return;
   }
@@ -97,6 +191,28 @@ async function handleRequest() {
   const entry = sockets.get(fd);
   if (!entry) {
     respond(-1, 9);
+    return;
+  }
+
+  if (op === OP_BIND) {
+    if (entry.kind !== KIND_UDP) {
+      respond(0, 0);
+      return;
+    }
+    const host = len > 0 ? Buffer.from(dataBuf.subarray(0, len)).toString('utf8') : '0.0.0.0';
+    const port = arg1;
+    const udp = ensureUdp(entry);
+    await new Promise((resolve) => {
+      udp.once('listening', () => {
+        respond(0, 0);
+        resolve();
+      });
+      udp.once('error', (err) => {
+        respond(-1, mapNodeErrno(err));
+        resolve();
+      });
+      udp.bind(port, host === '0.0.0.0' ? undefined : host);
+    });
     return;
   }
 
@@ -157,6 +273,65 @@ async function handleRequest() {
     return;
   }
 
+  if (op === OP_SEND_TO) {
+    if (entry.kind !== KIND_UDP || !entry.udp) {
+      respond(-1, 9);
+      return;
+    }
+    const ip = [
+      Atomics.load(ctrl, 7),
+      Atomics.load(ctrl, 8),
+      Atomics.load(ctrl, 9),
+      Atomics.load(ctrl, 10),
+    ].join('.');
+    const port = arg1;
+    const payload = Buffer.from(dataBuf.subarray(0, len));
+    await new Promise((resolve) => {
+      entry.udp.send(payload, port, ip, (err) => {
+        if (err) respond(-1, mapNodeErrno(err));
+        else respond(payload.length, 0);
+        resolve();
+      });
+    });
+    return;
+  }
+
+  if (op === OP_RECV_FROM) {
+    if (entry.kind !== KIND_UDP) {
+      respond(-1, 9);
+      return;
+    }
+    const maxLen = Math.min(arg1, dataBuf.byteLength);
+    if (entry.datagrams.length > 0) {
+      const pkt = entry.datagrams.shift();
+      const slice = pkt.data.length > maxLen ? pkt.data.subarray(0, maxLen) : pkt.data;
+      respond(slice.length, 0, slice, pkt.ip, pkt.port);
+      return;
+    }
+    if (entry.nonblocking) {
+      respond(-1, 11); // EAGAIN
+      return;
+    }
+    await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        respond(-1, 11);
+        resolve();
+      }, 100);
+      entry.waiters.push(() => {
+        clearTimeout(timer);
+        if (entry.datagrams.length > 0) {
+          const pkt = entry.datagrams.shift();
+          const slice = pkt.data.length > maxLen ? pkt.data.subarray(0, maxLen) : pkt.data;
+          respond(slice.length, 0, slice, pkt.ip, pkt.port);
+        } else {
+          respond(-1, 11);
+        }
+        resolve();
+      });
+    });
+    return;
+  }
+
   if (op === OP_RECV) {
     const maxLen = Math.min(arg1, dataBuf.byteLength);
     if (entry.totalBytes > 0) {
@@ -195,7 +370,11 @@ async function handleRequest() {
 
   if (op === OP_POLL) {
     const timeoutMs = arg1;
-    if (entry.totalBytes > 0 || entry.eof || entry.error) {
+    const ready =
+      entry.kind === KIND_UDP
+        ? entry.datagrams.length > 0 || Boolean(entry.error)
+        : entry.totalBytes > 0 || entry.eof || Boolean(entry.error);
+    if (ready) {
       respond(1, 0);
       return;
     }
@@ -219,8 +398,11 @@ async function handleRequest() {
 
   if (op === OP_CLOSE) {
     sockets.delete(fd);
-    if (entry.sock) {
-      entry.sock.destroy();
+    if (entry.sock) entry.sock.destroy();
+    if (entry.udp) {
+      try {
+        entry.udp.close();
+      } catch {}
     }
     entry.eof = true;
     entry.wake();
@@ -236,6 +418,11 @@ parentPort.on('message', (msg) => {
   if (msg === 'shutdown') {
     for (const entry of sockets.values()) {
       if (entry.sock) entry.sock.destroy();
+      if (entry.udp) {
+        try {
+          entry.udp.close();
+        } catch {}
+      }
     }
     sockets.clear();
     parentPort.close();

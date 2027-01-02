@@ -3,9 +3,13 @@
 use std::cell::RefCell;
 
 #[cfg(target_arch = "wasm32")]
+use crate::audio_pipeline::AudioPipeline;
+#[cfg(target_arch = "wasm32")]
 use crate::emss::EmssLatencyMode;
 #[cfg(target_arch = "wasm32")]
-use crate::platform::wasm_host::WasmMediaDecoder;
+use crate::platform::wasm_host::{WasmMediaDecoder, WasmSockets};
+#[cfg(target_arch = "wasm32")]
+use crate::stream_session::{StreamSession, StreamStartConfig};
 #[cfg(target_arch = "wasm32")]
 use crate::video_pipeline::VideoStream;
 
@@ -13,6 +17,10 @@ thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
     #[cfg(target_arch = "wasm32")]
     static VIDEO_STREAM: RefCell<Option<VideoStream<WasmMediaDecoder>>> = const { RefCell::new(None) };
+    #[cfg(target_arch = "wasm32")]
+    static AUDIO_BENCH: RefCell<Option<AudioPipeline>> = const { RefCell::new(None) };
+    #[cfg(target_arch = "wasm32")]
+    static LIVE_SESSION: RefCell<Option<StreamSession<WasmSockets, WasmMediaDecoder>>> = const { RefCell::new(None) };
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -315,6 +323,352 @@ pub unsafe extern "C" fn nj_host_connect(
             let json = serde_json::to_string(&resp).unwrap_or_default();
             write_output(json.as_bytes(), out_ptr, out_cap)
         }
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    }
+}
+
+/// Starts a full live streaming session (UDP video + UDP audio + Opus decode + ENet control).
+/// Takes JSON `StreamStartConfig` in `cfg_ptr[..cfg_len]`. Returns `0` on success, `-1` on error.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_stream_start(
+    cfg_ptr: *const u8,
+    cfg_len: usize,
+    now_us: u64,
+) -> i32 {
+    clear_last_error();
+    if cfg_ptr.is_null() || cfg_len == 0 {
+        set_last_error("empty stream start config");
+        return -1;
+    }
+    // SAFETY: caller provides readable JSON slice in WASM linear memory.
+    let raw = unsafe { std::slice::from_raw_parts(cfg_ptr, cfg_len) };
+    let cfg: StreamStartConfig = match serde_json::from_slice(raw) {
+        Ok(v) => v,
+        Err(err) => {
+            set_last_error(format!("invalid stream start config JSON: {err}"));
+            return -1;
+        }
+    };
+    LIVE_SESSION.with(|slot| {
+        if let Some(mut prev) = slot.borrow_mut().take() {
+            prev.stop();
+        }
+        match StreamSession::start(WasmSockets, WasmMediaDecoder, &cfg, now_us) {
+            Ok(session) => {
+                *slot.borrow_mut() = Some(session);
+                0
+            }
+            Err(err) => {
+                set_last_error(err);
+                -1
+            }
+        }
+    })
+}
+
+/// Advances the active streaming session (ENet control, input send, UDP video/audio drain).
+/// Returns state code: 0=connecting, 1=streaming, 2=paused, 3=host_gone, 4=closed, -1=none.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_tick(now_us: u64) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        match session.tick(now_us) {
+            crate::stream_session::StreamState::Connecting => 0,
+            crate::stream_session::StreamState::Streaming => 1,
+            crate::stream_session::StreamState::Paused => 2,
+            crate::stream_session::StreamState::HostGone => 3,
+            crate::stream_session::StreamState::Closed => 4,
+        }
+    })
+}
+
+/// Pauses the active streaming session when the Samsung TV hides the app.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_pause() -> i32 {
+    clear_last_error();
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        match session.pause() {
+            Ok(()) => 0,
+            Err(err) => {
+                set_last_error(err);
+                -1
+            }
+        }
+    })
+}
+
+/// Resumes the active streaming session when the Samsung TV restores visibility.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_resume() -> i32 {
+    clear_last_error();
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        match session.resume() {
+            Ok(()) => 0,
+            Err(err) => {
+                set_last_error(err);
+                -1
+            }
+        }
+    })
+}
+
+/// Requests an IDR keyframe over ENet control.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_request_idr() -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        session.request_idr();
+        0
+    })
+}
+
+/// Cleanly disconnects and closes all sockets and EMSS tracks.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_stop() -> i32 {
+    LIVE_SESSION.with(|slot| {
+        if let Some(mut session) = slot.borrow_mut().take() {
+            session.stop();
+        }
+        0
+    })
+}
+
+/// Writes JSON `StreamSessionStats` into `out_ptr[..out_cap]`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_stream_stats_json(out_ptr: *mut u8, out_cap: usize) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let guard = slot.borrow();
+        let Some(session) = guard.as_ref() else {
+            return 0;
+        };
+        let json = serde_json::to_string(&session.stats()).unwrap_or_default();
+        write_output(json.as_bytes(), out_ptr, out_cap)
+    })
+}
+
+/// Drains pending `StreamEvent`s (rumble, HDR, first_picture, host_gone, state) as JSON array.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_stream_drain_events(out_ptr: *mut u8, out_cap: usize) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return write_output(b"[]", out_ptr, out_cap);
+        };
+        let events = session.drain_events();
+        let json = serde_json::to_string(&events).unwrap_or_else(|_| "[]".to_owned());
+        write_output(json.as_bytes(), out_ptr, out_cap)
+    })
+}
+
+/// Queues a controller/gamepad state packet onto the ENet control stream.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_send_gamepad(
+    number: u32,
+    active_mask: u32,
+    buttons: u32,
+    left_trigger: u32,
+    right_trigger: u32,
+    left_x: i32,
+    left_y: i32,
+    right_x: i32,
+    right_y: i32,
+) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        session.offer_input(nightjar_gamestream::input::InputEvent::Controller {
+            number: number as u16,
+            active_mask: active_mask as u16,
+            buttons,
+            left_trigger: left_trigger.min(255) as u8,
+            right_trigger: right_trigger.min(255) as u8,
+            left_stick: (left_x.clamp(i16::MIN as i32, i16::MAX as i32) as i16, left_y.clamp(i16::MIN as i32, i16::MAX as i32) as i16),
+            right_stick: (right_x.clamp(i16::MIN as i32, i16::MAX as i32) as i16, right_y.clamp(i16::MIN as i32, i16::MAX as i32) as i16),
+        });
+        0
+    })
+}
+
+/// Queues a keyboard or Samsung TV remote key event onto the ENet control stream.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_send_key(key_code: u32, down: u32, modifiers: u32) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        session.offer_input(nightjar_gamestream::input::InputEvent::Keyboard {
+            key_code: key_code as u16,
+            down: down != 0,
+            modifiers: modifiers as u8,
+            flags: 0,
+        });
+        0
+    })
+}
+
+/// Queues a relative mouse move onto the ENet control stream.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_send_mouse_move(dx: i32, dy: i32) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        session.offer_input(nightjar_gamestream::input::InputEvent::MouseMove {
+            dx: dx.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+            dy: dy.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+        });
+        0
+    })
+}
+
+/// Queues a mouse button press/release onto the ENet control stream.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_stream_send_mouse_button(button: u32, down: u32) -> i32 {
+    LIVE_SESSION.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(session) = guard.as_mut() else {
+            return -1;
+        };
+        session.offer_input(nightjar_gamestream::input::InputEvent::MouseButton {
+            button: button as u8,
+            down: down != 0,
+        });
+        0
+    })
+}
+
+/// Opens a standalone Opus audio decoder pipeline (2, 6, or 8 channels) for benchmarks
+/// and isolated audio playback tests.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nj_audio_open(channels: u32, packet_duration_ms: u32) -> i32 {
+    clear_last_error();
+    AUDIO_BENCH.with(|slot| match AudioPipeline::new(channels, packet_duration_ms, None) {
+        Ok(pipe) => {
+            *slot.borrow_mut() = Some(pipe);
+            0
+        }
+        Err(err) => {
+            set_last_error(err);
+            -1
+        }
+    })
+}
+
+/// Feeds a raw Opus packet (or 0-length slice for PLC) into the standalone audio decoder
+/// and appends the resulting S16LE PCM directly to EMSS. Returns PCM byte count or `-1`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_audio_decode_opus(
+    ptr: *const u8,
+    len: usize,
+    pts_sec: f64,
+    duration_sec: f64,
+) -> i32 {
+    let slice = if ptr.is_null() || len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: caller provides readable slice in WASM linear memory.
+        unsafe { std::slice::from_raw_parts(ptr, len) }
+    };
+    AUDIO_BENCH.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        let Some(pipe) = guard.as_mut() else {
+            set_last_error("audio pipeline not open");
+            return -1;
+        };
+        match pipe.decode_raw_opus(slice) {
+            Ok(pcm) => {
+                let mut dec = WasmMediaDecoder;
+                let _ = crate::platform::TizenMediaDecoder::append_audio_packet(
+                    &mut dec,
+                    pts_sec,
+                    duration_sec,
+                    pcm,
+                );
+                pcm.len() as i32
+            }
+            Err(err) => {
+                set_last_error(err);
+                -1
+            }
+        }
+    })
+}
+
+/// Encodes one synthetic 48 kHz Opus packet of `channels` (2 or 6) and `frame_samples`
+/// (e.g., 240 for 5 ms) into `out_ptr[..out_cap]`. Used by the 4x CPU Chromium benchmark
+/// so it feeds genuine RFC 6716 Opus packets through `nj_audio_decode_opus`.
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nj_bench_make_opus_packet(
+    channels: u32,
+    frame_samples: u32,
+    out_ptr: *mut u8,
+    out_cap: usize,
+) -> i32 {
+    let ch = channels as usize;
+    let frame = frame_samples as usize;
+    let mut pcm = vec![0.0f32; frame * ch];
+    for i in 0..frame {
+        let s = (2.0 * std::f32::consts::PI * 440.0 * (i as f32) / 48_000.0).sin() * 0.35;
+        for c in 0..ch {
+            pcm[i * ch + c] = s;
+        }
+    }
+    let encoded: Result<Vec<u8>, String> = if ch <= 2 {
+        rusty_opus::OpusEncoder::new(48_000, ch, rusty_opus::Application::Audio)
+            .and_then(|mut enc| {
+                enc.bitrate_bps = 96_000;
+                let mut buf = vec![0u8; 1024];
+                let n = enc.encode(&pcm, frame, &mut buf)?;
+                buf.truncate(n);
+                Ok(buf)
+            })
+            .map_err(|e| format!("{e:?}"))
+    } else {
+        rusty_opus::multistream::OpusMSEncoder::new(48_000, ch, 1, rusty_opus::Application::Audio)
+            .and_then(|mut enc| {
+                enc.set_bitrate(256_000);
+                enc.encode(&pcm, frame)
+            })
+            .map_err(|e| format!("{e:?}"))
+    };
+    match encoded {
+        Ok(bytes) => write_output(&bytes, out_ptr, out_cap),
         Err(err) => {
             set_last_error(err);
             -1

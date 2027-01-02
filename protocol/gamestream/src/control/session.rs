@@ -341,7 +341,7 @@ impl ControlSession {
     }
 
     /// Queues an input packet as `message_type`: `INPUT_DATA`, or `INPUT_REPEAT` with its number.
-    pub(crate) fn send_input_as(
+    pub fn send_input_as(
         &mut self,
         message_type: u16,
         packet: &[u8],

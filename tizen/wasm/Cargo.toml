@@ -27,6 +27,8 @@ nightjar-gamestream = { path = "../../protocol/gamestream" }
 nightjar-policy = { path = "../../protocol/policy" }
 rubylight-protocol = { path = "../../protocol/core" }
 rubylight-wire = { path = "../../protocol/wire", features = ["video-fec"] }
+rusty_enet = { version = "0.4", path = "../../protocol/vendor/rusty_enet" }
+rusty-opus = "1.2.4"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }

@@ -7,10 +7,12 @@ export function createTizenWasmStub({
   legacyTizen55 = false,
   rejectVideoMime = null,
   socketsBackend = null,
+  maxRecordedPackets = 512,
 } = {}) {
   const sources = [];
   const tracks = new Map();
   const appendedPackets = [];
+  const counters = { videoPackets: 0, audioPackets: 0, audioBytes: 0, flushes: 0 };
   let nextTrackId = 1;
 
   class StubElementaryMediaTrack {
@@ -92,7 +94,9 @@ export function createTizenWasmStub({
       for (const track of this.tracks) track.isOpen = false;
       return Promise.resolve();
     }
-    flush() {}
+    flush() {
+      counters.flushes += 1;
+    }
     destroy() {
       this.destroyed = true;
     }
@@ -133,11 +137,20 @@ export function createTizenWasmStub({
         err.name = 'AppendNoPacketDataError';
         throw err;
       }
-      appendedPackets.push({
-        trackId,
-        packet: { ...packet },
-        data: new Uint8Array(data),
-      });
+      if (track.kind === 'audio') {
+        counters.audioPackets += 1;
+        counters.audioBytes += data.byteLength;
+      } else {
+        counters.videoPackets += 1;
+      }
+      if (appendedPackets.length < maxRecordedPackets) {
+        appendedPackets.push({
+          trackId,
+          kind: track.kind,
+          packet: { ...packet },
+          data: new Uint8Array(data),
+        });
+      }
     },
     appendPacketAsync(trackId, packet, data) {
       this.appendPacketSync(trackId, packet, data);
@@ -203,6 +216,7 @@ export function createTizenWasmStub({
       sources,
       tracks,
       appendedPackets,
+      counters,
     },
   };
 }

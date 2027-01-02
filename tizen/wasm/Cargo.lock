@@ -677,6 +677,8 @@ dependencies = [
  "rubylight-protocol",
  "rubylight-wire",
  "rustls",
+ "rusty-opus",
+ "rusty_enet",
  "serde",
  "serde_json",
 ]
@@ -1061,6 +1063,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty-opus"
+version = "1.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9d452eee1affa04f1a1ab04e9fc935828840df463117af591f5230b8dde57dd"
 
 [[package]]
 name = "rusty_enet"

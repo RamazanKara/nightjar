@@ -82,6 +82,21 @@ pub trait TizenMediaDecoder {
         packet: &EmssPacket<'_>,
     ) -> Result<(), EmssError>;
 
+    /// Appends interleaved 48 kHz S16LE PCM audio bytes to the EMSS audio track.
+    fn append_audio_packet(
+        &mut self,
+        _pts_sec: f64,
+        _duration_sec: f64,
+        _pcm_s16le: &[u8],
+    ) -> Result<(), EmssError> {
+        Ok(())
+    }
+
+    /// Flushes queued packets in the EMSS pipeline (e.g., on pause/seek/recovery).
+    fn flush(&mut self) -> Result<(), EmssError> {
+        Ok(())
+    }
+
     fn session_id(&self, handle: TrackHandle) -> i32;
 
     fn close(&mut self) -> Result<(), EmssError>;
@@ -166,6 +181,13 @@ pub mod wasm_host {
             data_ptr: *const u8,
             data_len: usize,
         ) -> i32;
+        fn emss_append_audio_packet(
+            pts_sec: f64,
+            duration_sec: f64,
+            data_ptr: *const u8,
+            data_len: usize,
+        ) -> i32;
+        fn emss_flush() -> i32;
         fn emss_video_session_id(track_handle: i32) -> i32;
         fn emss_close() -> i32;
     }
@@ -424,6 +446,33 @@ pub mod wasm_host {
                     packet.data.len(),
                 )
             };
+            if rc == 0 {
+                Ok(())
+            } else {
+                Err(EmssError::from_code(rc))
+            }
+        }
+
+        fn append_audio_packet(
+            &mut self,
+            pts_sec: f64,
+            duration_sec: f64,
+            pcm_s16le: &[u8],
+        ) -> Result<(), EmssError> {
+            // SAFETY: `pcm_s16le` is readable for `pcm_s16le.len()` bytes during the call.
+            let rc = unsafe {
+                emss_append_audio_packet(pts_sec, duration_sec, pcm_s16le.as_ptr(), pcm_s16le.len())
+            };
+            if rc == 0 {
+                Ok(())
+            } else {
+                Err(EmssError::from_code(rc))
+            }
+        }
+
+        fn flush(&mut self) -> Result<(), EmssError> {
+            // SAFETY: pure FFI flush call.
+            let rc = unsafe { emss_flush() };
             if rc == 0 {
                 Ok(())
             } else {

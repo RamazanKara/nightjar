@@ -1,7 +1,7 @@
 // Synchronous `tizentvwasm.SocketsManager` loopback bridge for Node.js tests.
-// Runs real Node `net.Socket` TCP connections on a dedicated worker thread and
-// synchronizes calls with `SharedArrayBuffer` + `Atomics.wait`, matching Samsung's
-// blocking Worker socket semantics without any native addons.
+// Supports both TCP (`sock_stream`) and UDP (`sock_dgram`) via Node's `net` and
+// `dgram` running on a dedicated worker thread synchronized with SharedArrayBuffer
+// + Atomics.wait, matching Samsung's blocking Worker socket semantics.
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,11 +15,18 @@ const OP_SEND = 3;
 const OP_RECV = 4;
 const OP_POLL = 5;
 const OP_CLOSE = 6;
+const OP_BIND = 7;
+const OP_SEND_TO = 8;
+const OP_RECV_FROM = 9;
+const OP_SET_DROP = 10;
 
 const STATE_IDLE = 0;
 const STATE_REQ = 1;
 const STATE_RESP = 2;
 const STATE_SHUTDOWN = 3;
+
+const KIND_TCP = 1;
+const KIND_UDP = 2;
 
 function formatNetAddress(netAddr) {
   if (netAddr.family === 'af_inet') {
@@ -45,14 +52,29 @@ export async function createLoopbackSocketsManager() {
     worker.once('exit', (code) => reject(new Error(`sockets worker exited early (${code})`)));
   });
   let lastErrno = 0;
-  const stats = { created: 0, connected: 0, bytesSent: 0, bytesReceived: 0, closed: 0 };
+  const stats = {
+    created: 0,
+    connected: 0,
+    bound: 0,
+    bytesSent: 0,
+    bytesReceived: 0,
+    udpSent: 0,
+    udpReceived: 0,
+    closed: 0,
+  };
 
-  function rpc(op, fd = 0, arg1 = 0, payload = null) {
+  function rpc(op, fd = 0, arg1 = 0, payload = null, peerIp = null) {
     if (payload && payload.length > 0) {
       dataBuf.set(payload, 0);
       Atomics.store(ctrl, 4, payload.length);
     } else {
       Atomics.store(ctrl, 4, 0);
+    }
+    if (peerIp) {
+      Atomics.store(ctrl, 7, peerIp[0]);
+      Atomics.store(ctrl, 8, peerIp[1]);
+      Atomics.store(ctrl, 9, peerIp[2]);
+      Atomics.store(ctrl, 10, peerIp[3]);
     }
     Atomics.store(ctrl, 1, op);
     Atomics.store(ctrl, 2, fd);
@@ -67,18 +89,35 @@ export async function createLoopbackSocketsManager() {
     const errno = Atomics.load(ctrl, 6);
     const outLen = Atomics.load(ctrl, 4);
     const out = outLen > 0 ? new Uint8Array(dataBuf.slice(0, outLen)) : null;
+    const outPeer = {
+      family: 'af_inet',
+      bytes: new Uint8Array([
+        Atomics.load(ctrl, 7),
+        Atomics.load(ctrl, 8),
+        Atomics.load(ctrl, 9),
+        Atomics.load(ctrl, 10),
+      ]),
+      port: Atomics.load(ctrl, 11),
+    };
     Atomics.store(ctrl, 0, STATE_IDLE);
     lastErrno = errno;
     if (res < 0) {
       throw new Error(`Tizen socket error errno=${errno}`);
     }
-    return { res, out };
+    return { res, out, peerAddress: outPeer };
   }
 
   const socketsManager = {
-    create(_family, _type, _flags) {
+    create(_family, type, flags) {
       stats.created += 1;
-      return rpc(OP_CREATE).res;
+      const kind = type === 'sock_dgram' ? KIND_UDP : KIND_TCP;
+      const nonblocking = (flags & 1) !== 0 ? 1 : 0;
+      return rpc(OP_CREATE, kind, nonblocking).res;
+    },
+    bind(fd, netAddr) {
+      const hostBytes = new TextEncoder().encode(formatNetAddress(netAddr));
+      rpc(OP_BIND, fd, netAddr.port, hostBytes);
+      stats.bound += 1;
     },
     connect(fd, netAddr) {
       const hostBytes = new TextEncoder().encode(formatNetAddress(netAddr));
@@ -91,6 +130,14 @@ export async function createLoopbackSocketsManager() {
       stats.bytesSent += res;
       return res;
     },
+    sendTo(fd, data, _flags, netAddr) {
+      const chunk = data.length > dataBuf.byteLength ? data.subarray(0, dataBuf.byteLength) : data;
+      const ip = netAddr.bytes.subarray(0, 4);
+      const { res } = rpc(OP_SEND_TO, fd, netAddr.port, chunk, ip);
+      stats.udpSent += 1;
+      stats.bytesSent += res;
+      return res;
+    },
     recv(fd, dest, _flags) {
       const maxLen = Math.min(dest.length, dataBuf.byteLength);
       const { res, out } = rpc(OP_RECV, fd, maxLen);
@@ -99,6 +146,16 @@ export async function createLoopbackSocketsManager() {
         stats.bytesReceived += res;
       }
       return res;
+    },
+    recvFrom(fd, dest, _flags) {
+      const maxLen = Math.min(dest.length, dataBuf.byteLength);
+      const { res, out, peerAddress } = rpc(OP_RECV_FROM, fd, maxLen);
+      if (res > 0 && out) {
+        dest.set(out.subarray(0, res), 0);
+        stats.udpReceived += 1;
+        stats.bytesReceived += res;
+      }
+      return { bytesRead: res, peerAddress };
     },
     poll(pollFds, timeoutMs) {
       if (!pollFds || pollFds.length === 0) return 0;
@@ -117,11 +174,17 @@ export async function createLoopbackSocketsManager() {
     },
   };
 
+  function setDropPolicy(policy) {
+    const bytes = new TextEncoder().encode(JSON.stringify(policy));
+    const { out } = rpc(OP_SET_DROP, 0, 0, bytes);
+    return out ? JSON.parse(new TextDecoder().decode(out)) : {};
+  }
+
   async function shutdown() {
     Atomics.store(ctrl, 0, STATE_SHUTDOWN);
     worker.postMessage('shutdown');
     await worker.terminate();
   }
 
-  return { socketsManager, stats, shutdown };
+  return { socketsManager, stats, setDropPolicy, shutdown };
 }
