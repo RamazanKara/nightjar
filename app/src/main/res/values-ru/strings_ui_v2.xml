@@ -34,7 +34,7 @@
     <string name="app_hidden">Скрыто</string>
     <string name="app_running_hidden">Запущено · Скрыто</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Введите адрес ПК. Rubylight показывает его на ПК.</string>
+    <string name="add_pc_hint">Введите адрес ПК или его адрес Tailscale либо VPN при подключении через VPN. Rubylight показывает его на ПК.</string>
 
 <string name="add_pc_address_error">Введите IP-адрес или имя ПК, при необходимости с портом (например, 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">Подключение…</string>

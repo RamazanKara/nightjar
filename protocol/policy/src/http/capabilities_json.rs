@@ -310,6 +310,10 @@ impl Evidence {
             Value::from(self.guests_changed_version),
         );
         map.insert(
+            "vpnAddressesOffered".into(),
+            Value::from(self.vpn_addresses_offered),
+        );
+        map.insert(
             "privacyCurtainOffered".into(),
             Value::from(self.privacy_curtain_offered),
         );
@@ -535,6 +539,7 @@ impl Evidence {
             screen_change_version: opt_i32("screenChangeVersion", -1)?,
             access_notice_version: opt_i32("accessNoticeVersion", -1)?,
             guests_changed_version: opt_i32("guestsChangedVersion", -1)?,
+            vpn_addresses_offered: opt_bool("vpnAddressesOffered")?,
             privacy_curtain_offered: opt_bool("privacyCurtainOffered")?,
             privacy_curtain_modes: match obj.get("privacyCurtainModes") {
                 None | Some(Value::Null) => {

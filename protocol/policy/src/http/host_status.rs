@@ -95,6 +95,9 @@ pub struct HostStatus {
     pub last_failure: Option<String>,
     /// The host's private-network online counter; a change asks the device to read its addresses again.
     pub private_networks_epoch: u64,
+    /// System VPN addresses reported by a paired host (`VpnAddresses`); `None` when the host
+    /// did not send the field (older host, unpaired, guest, or invited friend).
+    pub vpn_addresses: Option<Vec<String>>,
 }
 
 /// The protocol a [`HostStatus`] came over, with what only that protocol's side reads.

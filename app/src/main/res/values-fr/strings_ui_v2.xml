@@ -34,7 +34,7 @@
     <string name="app_hidden">Masqué</string>
     <string name="app_running_hidden">En cours · Masqué</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Saisissez l’adresse du PC. Rubylight l’affiche sur le PC.</string>
+    <string name="add_pc_hint">Saisissez l’adresse du PC, ou son adresse Tailscale ou VPN lorsque vous passez par un VPN. Rubylight l’affiche sur le PC.</string>
 
 <string name="add_pc_address_error">Saisissez une adresse IP ou un nom de PC, éventuellement suivi d’un port (par exemple, 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">Connexion…</string>

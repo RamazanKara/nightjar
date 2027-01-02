@@ -21,7 +21,7 @@
     <string name="first_run_pair">Chọn “Ghép đôi”. Sau đó nhập mã PIN trên PC, chỉ một lần này.</string>
     <string name="first_run_offline">Thiết bị này chưa vào mạng nào. Hãy kết nối nó với cùng router với PC, bằng cáp hoặc Wi-Fi.</string>
     <string name="first_run_mobile_data">Thiết bị này chỉ dùng dữ liệu di động. Hãy kết nối nó với Wi-Fi của router mà PC của bạn dùng.</string>
-    <string name="first_run_vpn">VPN đang bật và có thể che mất PC của bạn. Hãy tạm dừng VPN cho đến khi PC xuất hiện.</string>
+    <string name="first_run_vpn">VPN đang bật và có thể che mất các PC trong mạng gia đình. Hãy tạm dừng để tìm PC cục bộ, hoặc chọn Thêm PC và nhập địa chỉ Tailscale hoặc VPN.</string>
     <string name="first_run_wifi_settings">Cài đặt Wi-Fi</string>
     <string name="first_run_vpn_settings">Cài đặt VPN</string>
     <string name="home_setup_line">Chọn một trò chơi để chơi. Nightjar đã chọn sẵn cài đặt cho thiết bị này và %1$s, bạn không cần thay đổi gì.</string>

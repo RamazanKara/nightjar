@@ -34,7 +34,7 @@
     <string name="app_hidden">已隐藏</string>
     <string name="app_running_hidden">运行中 · 已隐藏</string>
     <string name="library_item_description">%1$s，%2$s</string>
-    <string name="add_pc_hint">输入电脑的地址。电脑上的 Rubylight 会显示它。</string>
+    <string name="add_pc_hint">输入电脑的地址，通过 VPN 连接时请输入其 Tailscale 或 VPN 地址。电脑上的 Rubylight 会显示它。</string>
 
 <string name="add_pc_address_error">请输入 IP 地址或电脑名称，可在后面加端口（例如 192.168.1.10:47989）。</string>
     <string name="add_pc_connecting">正在连接…</string>

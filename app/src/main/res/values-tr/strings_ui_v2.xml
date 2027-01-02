@@ -34,7 +34,7 @@
     <string name="app_hidden">Gizli</string>
     <string name="app_running_hidden">Çalışıyor · Gizli</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Bilgisayarın adresini yazın. Rubylight bunu bilgisayarda gösterir.</string>
+    <string name="add_pc_hint">Bilgisayarın adresini veya VPN üzerinden bağlanırken Tailscale ya da VPN adresini yazın. Rubylight bunu bilgisayarda gösterir.</string>
 
 <string name="add_pc_address_error">Bir IP adresi veya bilgisayar adı girin; isteğe bağlı olarak ardından bir bağlantı noktası ekleyin (örneğin 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">Bağlanılıyor…</string>

@@ -557,6 +557,13 @@ impl Evidence {
                 self.screen_change_version,
                 i32::from(rubylight_protocol::screen_change::SERVERINFO_VERSION),
             ),
+            Feature::VpnAddresses => {
+                if self.vpn_addresses_offered {
+                    Supported
+                } else {
+                    self.absent(false)
+                }
+            }
         }
     }
 

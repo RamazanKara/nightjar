@@ -880,7 +880,10 @@ fn clean_manual_address_strips_web_urls_and_console_port_while_preserving_strict
     // Pasted console URLs and slash-terminated browser entries take only the host.
     for (input, expected) in [
         ("https://192.168.1.20:47990", "192.168.1.20"),
-        ("  HTTPS://192.168.1.20:47990/devices?tab=1#top  ", "192.168.1.20"),
+        (
+            "  HTTPS://192.168.1.20:47990/devices?tab=1#top  ",
+            "192.168.1.20",
+        ),
         ("http://192.168.1.20:47989", "192.168.1.20"),
         ("https://192.168.1.20:48590/", "192.168.1.20"),
         ("homepc:47990/", "homepc"),
@@ -943,4 +946,62 @@ fn clean_manual_address_strips_web_urls_and_console_port_while_preserving_strict
     ] {
         assert_eq!(clean_manual_address(rejected), rejected, "{rejected}");
     }
+}
+
+#[test]
+fn probe_plan_with_host_vpn_keeps_home_first_and_survives_vpn_filter() {
+    use super::{
+        CandidateSlot, EndpointSlot, HostSlots, filter_probe_plan_for_vpn, probe_plan_with_host_vpn,
+    };
+
+    let slots = HostSlots {
+        local: Some(EndpointSlot::new("192.168.1.20", 47989).unwrap()),
+        manual: Some(EndpointSlot::new("192.168.1.21", 47989).unwrap()),
+        remote: Some(EndpointSlot::new("203.0.113.10", 47989).unwrap()),
+        ..Default::default()
+    };
+    let extras = vec!["10.0.0.5".to_owned()];
+    let host_vpn = vec![
+        "100.64.0.10".to_owned(),
+        "192.168.1.20".to_owned(), // duplicate of local
+        "10.200.0.1".to_owned(),
+    ];
+
+    let plan = probe_plan_with_host_vpn(&slots, &extras, &host_vpn, 47989, false, None, 0);
+    let addresses: Vec<&str> = plan.iter().map(|c| c.address.as_str()).collect();
+    assert_eq!(
+        addresses,
+        vec![
+            "192.168.1.20",
+            "192.168.1.21",
+            "203.0.113.10",
+            "10.0.0.5",
+            "100.64.0.10",
+            "10.200.0.1",
+        ]
+    );
+    assert_eq!(plan[0].slot, CandidateSlot::Local);
+
+    // With an OS VPN active, WAN is filtered out while home + host VPN addresses remain.
+    let under_vpn = filter_probe_plan_for_vpn(plan, true, None);
+    let under_vpn_addrs: Vec<&str> = under_vpn.iter().map(|c| c.address.as_str()).collect();
+    assert_eq!(
+        under_vpn_addrs,
+        vec![
+            "192.168.1.20",
+            "192.168.1.21",
+            "10.0.0.5",
+            "100.64.0.10",
+            "10.200.0.1",
+        ]
+    );
+
+    // Pinned endpoint suppresses host VPN addresses too.
+    let pinned = HostSlots {
+        pinned: Some(EndpointSlot::new("192.168.1.99", 47989).unwrap()),
+        ..slots
+    };
+    let pinned_plan = probe_plan_with_host_vpn(&pinned, &extras, &host_vpn, 47989, false, None, 0);
+    assert_eq!(pinned_plan.len(), 1);
+    assert_eq!(pinned_plan[0].address, "192.168.1.99");
 }

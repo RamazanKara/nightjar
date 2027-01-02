@@ -10,8 +10,7 @@ use nightjar_policy::hosts::{
 };
 
 use crate::http::{
-    Error, HostApiError, HostCapabilities, HostClient, HostStatus, InfoPath,
-    InternetPlay,
+    Error, HostApiError, HostCapabilities, HostClient, HostStatus, InfoPath, InternetPlay,
 };
 use crate::internet::{self, Tried};
 use crate::session;
@@ -860,11 +859,16 @@ pub fn desktop_poll_addresses(
         return vec![pinned.clone()];
     }
     let remote = shared.remote_address.as_ref();
-    let mut addresses: Vec<String> = std::iter::once(&shared.address)
+    let mut addresses: Vec<String> = Vec::new();
+    for address in std::iter::once(&shared.address)
         .chain(&shared.other_addresses)
+        .chain(&shared.host_vpn_addresses)
         .filter(|a| !a.is_empty() && Some(*a) != remote)
-        .cloned()
-        .collect();
+    {
+        if !addresses.contains(address) {
+            addresses.push(address.clone());
+        }
+    }
 
     let mut away: Vec<String> = Vec::new();
     if let Some(reply) = reply {
@@ -892,6 +896,12 @@ pub fn away_address(
     address: &str,
 ) -> bool {
     if shared.remote_address.as_deref() == Some(address) {
+        return true;
+    }
+    if shared.host_vpn_addresses.iter().any(|a| a == address)
+        && shared.address != address
+        && !shared.other_addresses.iter().any(|a| a == address)
+    {
         return true;
     }
     let Ok(ip) = address.parse::<IpAddr>() else {
@@ -1004,5 +1014,25 @@ mod tests {
                 "prefix {prefix}"
             );
         }
+    }
+
+    #[test]
+    fn desktop_poll_keeps_home_before_host_vpn_and_preserves_home_when_away() {
+        let shared = SharedHostFields {
+            address: "192.168.1.20".into(),
+            other_addresses: vec!["10.0.0.5".into()],
+            host_vpn_addresses: vec!["100.64.0.10".into(), "192.168.1.20".into()],
+            remote_address: Some("203.0.113.10".into()),
+            ..Default::default()
+        };
+        let ordered = desktop_poll_addresses(&shared, None);
+        assert_eq!(
+            ordered,
+            vec!["192.168.1.20", "10.0.0.5", "100.64.0.10", "203.0.113.10"]
+        );
+        // Connecting over a host-reported VPN address does not overwrite the home address.
+        assert!(away_address(&shared, None, "100.64.0.10"));
+        assert!(!away_address(&shared, None, "192.168.1.20"));
+        assert!(!away_address(&shared, None, "10.0.0.5"));
     }
 }

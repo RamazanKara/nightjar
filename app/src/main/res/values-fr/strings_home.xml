@@ -21,7 +21,7 @@
     <string name="first_run_pair">Choisissez « Associer ». Vous saisissez ensuite un code PIN sur le PC, une seule fois.</string>
     <string name="first_run_offline">Cet appareil n’est connecté à aucun réseau. Connectez-le au même routeur que le PC, par câble ou en Wi-Fi.</string>
     <string name="first_run_mobile_data">Cet appareil n’utilise que les données mobiles. Connectez-le au Wi-Fi du routeur de votre PC.</string>
-    <string name="first_run_vpn">Un VPN est actif et peut masquer votre PC. Mettez-le en pause jusqu’à ce que votre PC apparaisse.</string>
+    <string name="first_run_vpn">Un VPN est actif et peut masquer les PC de votre réseau local. Mettez-le en pause pour trouver un PC local, ou choisissez Ajouter un PC et saisissez une adresse Tailscale ou VPN.</string>
     <string name="first_run_wifi_settings">Réglages Wi-Fi</string>
     <string name="first_run_vpn_settings">Réglages VPN</string>
     <string name="home_setup_line">Choisissez un jeu pour y jouer. Nightjar a déjà choisi les réglages pour cet appareil et %1$s : vous n’avez rien à changer.</string>
