@@ -648,19 +648,34 @@ impl Pads {
 
     /// Rubylight `ControllerAudioStatus` flags per controller slot: `1` (`PLAYBACK` only — never
     /// headphones `4` or microphone `2`, so the TV's own sound output is never silenced or moved).
+    /// Only advertised when the controller arrives as PlayStation (`CTYPE_PS`), matching
+    /// [`Self::capabilities`].
     pub fn controller_audio_status(&self) -> [u8; MAX_PADS] {
         let mut status = [0u8; MAX_PADS];
         if !self.sends() {
             return status;
         }
         for pad in self.pads.values() {
-            if pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
+            if pad.arrival_kind() == CTYPE_PS
+                && pad.dualsense.as_ref().is_some_and(|ds| ds.has_speaker())
                 && let Some(slot) = status.get_mut(usize::from(pad.sent_as))
             {
                 *slot = 1;
             }
         }
         status
+    }
+
+    fn known_dualsense_count(&self) -> usize {
+        self.pads
+            .values()
+            .filter(|pad| {
+                pad.controller.vendor == nightjar_desktop_config::dualsense_reports::SONY_VENDOR_ID
+                    && nightjar_desktop_config::dualsense_reports::is_dualsense_pid(
+                        pad.controller.product,
+                    )
+            })
+            .count()
     }
 
     /// Takes the saved mappings; each controller streams with its model's.
@@ -755,13 +770,17 @@ impl Pads {
         } else {
             index
         };
+        let is_sony_ds = controller.vendor
+            == nightjar_desktop_config::dualsense_reports::SONY_VENDOR_ID
+            && nightjar_desktop_config::dualsense_reports::is_dualsense_pid(controller.product);
+        let known_dualsense_pads = self.known_dualsense_count() + usize::from(is_sony_ds);
         let dualsense = crate::dualsense::DualSensePad::spawn(crate::dualsense::PadSpec {
             slot: index,
             vendor: controller.vendor,
             product: controller.product,
-            kind: controller.kind,
             path: controller.path.clone(),
             serial: controller.serial.clone(),
+            known_dualsense_pads,
         });
         self.pads.insert(
             instance_id,
@@ -846,6 +865,7 @@ impl Pads {
             pad.controller.close(sdl);
         }
         self.sync_dualsense_hub();
+        crate::dualsense::settle(Duration::from_millis(200));
     }
 
     /// The gamepads the PC sees: none with Controllers off, player 1 alone with One player.
@@ -1007,9 +1027,7 @@ impl Pads {
         if c.rumble {
             caps |= capability::RUMBLE;
         }
-        if !self.rumble_feel.is_off()
-            && pad.dualsense.as_ref().is_some_and(|ds| ds.has_haptics())
-        {
+        if !self.rumble_feel.is_off() && pad.dualsense.as_ref().is_some_and(|ds| ds.has_haptics()) {
             caps |= nightjar_core::control::haptics::CAPABILITY;
         }
         if c.trigger_rumble {
@@ -1548,7 +1566,8 @@ impl Pads {
         {
             pad.motors.wanted = (low, high);
             let waveform_owns = pad.dualsense.as_ref().is_some_and(|ds| ds.haptics_active());
-            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still || waveform_owns) {
+            if let Some((low, high)) = pad.motors.due(Instant::now(), feel, still || waveform_owns)
+            {
                 pad.controller.rumble(sdl, low, high);
             }
         }
@@ -1632,8 +1651,11 @@ impl Pads {
     }
 
     /// Re-probes DualSense pads whose direct worker stopped (for example after the TV or pad woke
-    /// from sleep while remaining paired in SDL).
+    /// from sleep while remaining paired in SDL), replaying remembered triggers, light, and pause
+    /// state onto each freshly spawned worker.
     pub fn reprobe_inactive_dualsense(&mut self) {
+        let known_dualsense_pads = self.known_dualsense_count().max(1);
+        let still = self.still;
         for pad in self.pads.values_mut() {
             if let Some(ds) = &pad.dualsense
                 && !ds.has_direct_hid()
@@ -1643,14 +1665,16 @@ impl Pads {
                     slot: pad.index,
                     vendor: pad.controller.vendor,
                     product: pad.controller.product,
-                    kind: pad.controller.kind,
                     path: pad.controller.path.clone(),
                     serial: pad.controller.serial.clone(),
+                    known_dualsense_pads,
                 };
-                if let Some(fresh) = crate::dualsense::DualSensePad::spawn(spec)
-                    && let Some(old) = pad.dualsense.replace(fresh)
-                {
-                    old.close(false);
+                if let Some(mut fresh) = crate::dualsense::DualSensePad::spawn(spec) {
+                    let asked = self.asked[usize::from(pad.sent_as)];
+                    fresh.replay_memory(asked.triggers, asked.light, still);
+                    if let Some(old) = pad.dualsense.replace(fresh) {
+                        old.close(false);
+                    }
                 }
             }
         }
@@ -2876,24 +2900,26 @@ mod tests {
         let mut pads = Pads::default();
         pads.pads.insert(1, pad);
 
-        // PS5 arrival includes PS_SPEAKER_CAPABILITY and haptics::CAPABILITY.
+        // PS5 arrival includes PS_SPEAKER_CAPABILITY, haptics::CAPABILITY, and PLAYBACK (1)
+        // only — never headphones (4) or mic (2).
         let caps_ps = pads.capabilities(pads.pads.get(&1).unwrap());
         assert_ne!(caps_ps & PS_SPEAKER_CAPABILITY, 0);
         assert_ne!(caps_ps & nightjar_core::control::haptics::CAPABILITY, 0);
+        let status_ps = pads.controller_audio_status();
+        assert_eq!(status_ps[0], 1);
+        assert!(status_ps[1..].iter().all(|&f| f == 0));
 
-        // Emulating Xbox must never advertise PS_SPEAKER_CAPABILITY.
+        // Emulating Xbox must advertise neither PS_SPEAKER_CAPABILITY nor ControllerAudioStatus.
         pads.pads.get_mut(&1).unwrap().connect_as = CTYPE_XBOX;
         assert_eq!(
             pads.capabilities(pads.pads.get(&1).unwrap()) & PS_SPEAKER_CAPABILITY,
             0
         );
+        assert_eq!(pads.controller_audio_status()[0], 0);
 
-        // ControllerAudioStatus reports PLAYBACK (1) only — never headphones (4) or mic (2).
-        let status = pads.controller_audio_status();
-        assert_eq!(status[0], 1);
-        assert!(status[1..].iter().all(|&f| f == 0));
-
-        // Controllers Off clears audio status.
+        // Restoring PlayStation arrival restores PLAYBACK (1), and Controllers Off clears it.
+        pads.pads.get_mut(&1).unwrap().connect_as = CTYPE_PS;
+        assert_eq!(pads.controller_audio_status()[0], 1);
         pads.controllers = Controllers::Off;
         assert_eq!(pads.controller_audio_status()[0], 0);
 

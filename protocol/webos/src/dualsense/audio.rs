@@ -56,10 +56,10 @@ pub const BT_SPEAKER_QUIET: Duration = Duration::from_millis(40);
 pub const HAP_ACTIVE_HOLD: Duration = Duration::from_millis(120);
 /// Close an idle USB ALSA card after this long without packets.
 const USB_IDLE_CLOSE: Duration = Duration::from_millis(1_500);
-/// Wait before retrying a failed USB ALSA open.
+/// Wait before retrying a failed USB ALSA open or write.
 const USB_RETRY_OPEN: Duration = Duration::from_millis(1_000);
-/// Consecutive USB ALSA open failures before falling back to ordinary SDL rumble.
-const USB_MAX_OPEN_FAILURES: u32 = 3;
+/// Consecutive USB ALSA open/write failures before turning USB audio off until reconnect.
+const USB_MAX_CONSECUTIVE_FAILURES: u32 = 3;
 
 /// Abstract stereo Opus encoder so Bluetooth `0x36` workers can be unit-tested without libopus.
 pub trait SpeakerEncoder: Send {
@@ -103,7 +103,6 @@ impl SpeakerControl {
             audio_control: 0x30,
             preamp_gain: 0x02,
             muted: self.muted,
-            waveform_active: false,
         }
     }
 }
@@ -309,9 +308,10 @@ impl StereoRing {
 pub struct AudioLane {
     pub inner: Mutex<LaneInner>,
     pub wake: Condvar,
-    /// Optional external condvar to notify when frames or speaker volume updates arrive (wakes the
-    /// unified Bluetooth worker or the USB `0x02` HID worker).
-    external_wake: Option<Arc<Condvar>>,
+    /// Optional external wake callback invoked after dropping `inner` (sets the worker's
+    /// `audio_pending` flag under `shared.mailbox` before notifying `shared.wake`, preventing
+    /// lost wakeups on idle Bluetooth/USB workers).
+    external_wake: Option<Arc<dyn Fn() + Send + Sync>>,
     haptics_ready: AtomicBool,
     speaker_ready: AtomicBool,
     stop_flag: Arc<AtomicBool>,
@@ -327,7 +327,7 @@ pub struct LaneInner {
 }
 
 impl AudioLane {
-    pub fn new(external_wake: Option<Arc<Condvar>>) -> Self {
+    pub fn new(external_wake: Option<Arc<dyn Fn() + Send + Sync>>) -> Self {
         Self {
             inner: Mutex::new(LaneInner {
                 hap: StereoRing::new(),
@@ -387,7 +387,7 @@ impl AudioLane {
         if should_wake {
             self.wake.notify_one();
             if let Some(ext) = &self.external_wake {
-                ext.notify_one();
+                ext();
             }
         }
     }
@@ -411,7 +411,7 @@ impl AudioLane {
         if should_wake {
             self.wake.notify_one();
             if let Some(ext) = &self.external_wake {
-                ext.notify_one();
+                ext();
             }
         }
     }
@@ -439,7 +439,7 @@ impl AudioLane {
             changed
         };
         if changed && let Some(ext) = &self.external_wake {
-            ext.notify_one();
+            ext();
         }
     }
 
@@ -481,7 +481,7 @@ impl AudioLane {
         }
         self.wake.notify_all();
         if let Some(ext) = &self.external_wake {
-            ext.notify_all();
+            ext();
         }
     }
 }
@@ -719,8 +719,19 @@ pub fn spawn_usb_worker(
     slot: u8,
     card_label: String,
     lane: Arc<AudioLane>,
+    open_sink: Box<dyn FnMut() -> Result<Box<dyn PcmSink>, String> + Send>,
+    on_lost: Box<dyn Fn() + Send>,
+) -> Option<JoinHandle<()>> {
+    spawn_usb_worker_with_retry(slot, card_label, lane, open_sink, on_lost, USB_RETRY_OPEN)
+}
+
+fn spawn_usb_worker_with_retry(
+    slot: u8,
+    card_label: String,
+    lane: Arc<AudioLane>,
     mut open_sink: Box<dyn FnMut() -> Result<Box<dyn PcmSink>, String> + Send>,
     on_lost: Box<dyn Fn() + Send>,
+    retry_delay: Duration,
 ) -> Option<JoinHandle<()>> {
     lane.set_haptics_ready(true);
     lane.set_speaker_ready(true);
@@ -729,7 +740,10 @@ pub fn spawn_usb_worker(
         .spawn(move || {
             let mut sink: Option<Box<dyn PcmSink>> = None;
             let mut retry_after: Option<Instant> = None;
-            let mut open_failures = 0u32;
+            let mut consecutive_failures = 0u32;
+            let mut total_open_errors = 0u32;
+            let mut total_write_errors = 0u32;
+            let mut started_logged = false;
             let mut period = [0i16; PERIOD_FRAMES * CHANNELS];
             let stop_flag = Arc::clone(&lane.stop_flag);
 
@@ -753,32 +767,34 @@ pub fn spawn_usb_worker(
                     drop(inner);
                     match open_sink() {
                         Ok(opened) => {
-                            open_failures = 0;
+                            // Do NOT reset `consecutive_failures` here: only an actual
+                            // `WriteOutcome::Written` proves the sink works end-to-end.
                             retry_after = None;
-                            crate::logf!(
-                                "dualsense pad {slot}: USB audio started on {card_label}"
-                            );
+                            if !started_logged {
+                                started_logged = true;
+                                crate::logf!(
+                                    "dualsense pad {slot}: USB audio started on {card_label}"
+                                );
+                            }
                             sink = Some(opened);
                         }
                         Err(e) => {
-                            open_failures += 1;
-                            crate::logf!(
-                                "dualsense pad {slot}: USB audio open failed on {card_label} ({e})"
-                            );
+                            consecutive_failures += 1;
+                            total_open_errors += 1;
                             let mut inner = lane.inner.lock().unwrap_or_else(|p| p.into_inner());
                             inner.hap.reset_stream();
                             inner.spk.reset_stream();
-                            if open_failures >= USB_MAX_OPEN_FAILURES {
+                            if consecutive_failures >= USB_MAX_CONSECUTIVE_FAILURES {
                                 lane.set_haptics_ready(false);
                                 lane.set_speaker_ready(false);
                                 drop(inner);
                                 crate::logf!(
-                                    "dualsense pad {slot}: USB fine vibration and speaker stopped after open errors; ordinary vibration stays on"
+                                    "dualsense pad {slot}: USB audio stopped on {card_label} after {consecutive_failures} consecutive errors (open_err {total_open_errors}, write_err {total_write_errors}, last: {e}); ordinary vibration stays on"
                                 );
                                 on_lost();
                                 return;
                             }
-                            retry_after = Some(Instant::now() + USB_RETRY_OPEN);
+                            retry_after = Some(Instant::now() + retry_delay);
                             continue;
                         }
                     }
@@ -811,6 +827,7 @@ pub fn spawn_usb_worker(
                     if let Some(mut s) = sink.take() {
                         s.drop_pending();
                     }
+                    started_logged = false;
                     crate::logf!(
                         "dualsense pad {slot}: USB audio idle: haptics rx {hap_rx}, speaker rx {spk_rx}, dropped {drop_c}, trimmed {trim}, xruns {xruns}"
                     );
@@ -825,22 +842,33 @@ pub fn spawn_usb_worker(
                     .expect("sink open")
                     .write_period(&period, &stop_flag);
                 match write_res {
-                    Ok(WriteOutcome::Written) => {}
+                    Ok(WriteOutcome::Written) => {
+                        consecutive_failures = 0;
+                    }
                     Ok(WriteOutcome::RecoveredXrun) => {
                         let mut inner = lane.inner.lock().unwrap_or_else(|p| p.into_inner());
                         inner.xruns = inner.xruns.saturating_add(1);
                     }
                     Ok(WriteOutcome::Stopped) => break,
                     Err(e) => {
-                        crate::logf!(
-                            "dualsense pad {slot}: USB audio write failed on {card_label} ({e})"
-                        );
+                        consecutive_failures += 1;
+                        total_write_errors += 1;
                         sink = None;
-                        retry_after = Some(Instant::now() + USB_RETRY_OPEN);
                         let mut inner = lane.inner.lock().unwrap_or_else(|p| p.into_inner());
                         inner.xruns = inner.xruns.saturating_add(1);
                         inner.hap.reset_stream();
                         inner.spk.reset_stream();
+                        if consecutive_failures >= USB_MAX_CONSECUTIVE_FAILURES {
+                            lane.set_haptics_ready(false);
+                            lane.set_speaker_ready(false);
+                            drop(inner);
+                            crate::logf!(
+                                "dualsense pad {slot}: USB audio stopped on {card_label} after {consecutive_failures} consecutive errors (open_err {total_open_errors}, write_err {total_write_errors}, last: {e}); ordinary vibration stays on"
+                            );
+                            on_lost();
+                            return;
+                        }
+                        retry_after = Some(Instant::now() + retry_delay);
                     }
                 }
             }
@@ -1074,5 +1102,59 @@ mod tests {
 
         lane.stop();
         let _ = worker.join();
+    }
+
+    struct FailingWriteSink;
+
+    impl PcmSink for FailingWriteSink {
+        fn write_period(
+            &mut self,
+            _interleaved: &[i16],
+            _stop: &AtomicBool,
+        ) -> Result<WriteOutcome, String> {
+            Err("snd_pcm_writei: No such device".into())
+        }
+
+        fn drop_pending(&mut self) {}
+    }
+
+    #[test]
+    fn usb_worker_stops_after_three_write_failures_even_when_reopen_succeeds() {
+        let lane = Arc::new(AudioLane::new(None));
+        let opens = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let lost = Arc::new(AtomicBool::new(false));
+        let opens_c = Arc::clone(&opens);
+        let lost_c = Arc::clone(&lost);
+
+        let worker = spawn_usb_worker_with_retry(
+            0,
+            "hw:2,0".into(),
+            Arc::clone(&lane),
+            Box::new(move || {
+                opens_c.fetch_add(1, Ordering::AcqRel);
+                Ok(Box::new(FailingWriteSink))
+            }),
+            Box::new(move || lost_c.store(true, Ordering::Release)),
+            Duration::from_millis(5),
+        )
+        .expect("spawn usb worker");
+
+        let mut seq = 1u32;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !lost.load(Ordering::Acquire) && Instant::now() < deadline {
+            lane.push_haptics(&make_pcm(0, seq, 240, [2000, -2000]));
+            seq += 1;
+            std::thread::sleep(Duration::from_millis(4));
+        }
+
+        worker.join().expect("usb worker exits after 3 failures");
+        assert!(lost.load(Ordering::Acquire), "on_lost must fire");
+        assert_eq!(
+            opens.load(Ordering::Acquire),
+            USB_MAX_CONSECUTIVE_FAILURES,
+            "reopen must stop after exactly 3 consecutive write failures"
+        );
+        assert!(!lane.haptics_ready());
+        assert!(!lane.speaker_ready());
     }
 }

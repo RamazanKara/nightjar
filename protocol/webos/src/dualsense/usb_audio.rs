@@ -130,14 +130,29 @@ fn describe_alsa(alsa: &AlsaApi, err: c_int) -> String {
 }
 
 /// Finds the ALSA card index for a wired DualSense controller matching `usb_path` (from
-/// `HIDIOCGRAWPHYS`) or `hidraw_path` (`/dev/hidrawN`). Never returns another sound card.
+/// `HIDIOCGRAWPHYS`) or `hidraw_path` (`/dev/hidrawN`). Never returns another sound card or
+/// guesses a lone card when `usb_path` was given and `/proc/asound/cards` did not match it.
 pub fn find_card(usb_path: Option<&str>, hidraw_path: Option<&str>) -> Option<u32> {
-    if let Ok(cards) = std::fs::read_to_string("/proc/asound/cards")
-        && let Some(card) = card_in_proc_cards(&cards, usb_path)
+    let proc_cards = std::fs::read_to_string("/proc/asound/cards").ok();
+    find_card_with_sources(usb_path, proc_cards.as_deref(), |allow_lone_guess| {
+        find_card_via_usbid(hidraw_path, allow_lone_guess)
+    })
+}
+
+fn find_card_with_sources(
+    usb_path: Option<&str>,
+    proc_cards: Option<&str>,
+    usbid_lookup: impl FnOnce(bool) -> Option<u32>,
+) -> Option<u32> {
+    if let Some(cards) = proc_cards
+        && let Some(card) = card_in_proc_cards(cards, usb_path)
     {
         return Some(card);
     }
-    find_card_via_usbid(hidraw_path)
+    // If `/proc/asound/cards` was readable and `usb_path` was known, it already proved no listed
+    // card matches that USB port — never guess a lone unrelated DualSense card via usbid.
+    let allow_lone_guess = usb_path.is_none() || proc_cards.is_none();
+    usbid_lookup(allow_lone_guess)
 }
 
 /// Pure `/proc/asound/cards` parser matching DualSense cards against `usb_path` (including
@@ -199,7 +214,7 @@ fn usb_device_ancestor(sys_link: &Path) -> Option<PathBuf> {
     }
 }
 
-fn find_card_via_usbid(hidraw_path: Option<&str>) -> Option<u32> {
+fn find_card_via_usbid(hidraw_path: Option<&str>, allow_lone_guess: bool) -> Option<u32> {
     let pad_usb = hidraw_path
         .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
         .and_then(|node| {
@@ -224,7 +239,7 @@ fn find_card_via_usbid(hidraw_path: Option<&str>) -> Option<u32> {
             }
         }
     }
-    if ds_count == 1 && pad_usb.is_none() {
+    if allow_lone_guess && ds_count == 1 && pad_usb.is_none() {
         return only_ds;
     }
     None
@@ -468,5 +483,32 @@ mod tests {
         assert!(is_dualsense_usbid("054c:0ce6\n"));
         assert!(is_dualsense_usbid("054C:0DF2"));
         assert!(!is_dualsense_usbid("045e:0b12"));
+    }
+
+    #[test]
+    fn find_card_refuses_lone_usbid_guess_when_proc_cards_proved_usb_path_mismatch() {
+        const OTHER_PORT_CARD: &str = "\
+ 1 [Controller]: USB-Audio - DualSense Wireless Controller
+                 Sony Interactive Entertainment DualSense Wireless Controller at usb-xhci-hcd.1.auto-1, high speed
+";
+        let mut saw_allow_guess = None;
+        let card = find_card_with_sources(
+            Some("usb-xhci-hcd.1.auto-2"),
+            Some(OTHER_PORT_CARD),
+            |allow_lone_guess| {
+                saw_allow_guess = Some(allow_lone_guess);
+                allow_lone_guess.then_some(1)
+            },
+        );
+        assert_eq!(saw_allow_guess, Some(false));
+        assert_eq!(card, None);
+
+        // When `/proc/asound/cards` was unreadable, lone usbid fallback stays allowed.
+        let card_no_proc =
+            find_card_with_sources(Some("usb-xhci-hcd.1.auto-2"), None, |allow_lone_guess| {
+                assert!(allow_lone_guess);
+                Some(1)
+            });
+        assert_eq!(card_no_proc, Some(1));
     }
 }

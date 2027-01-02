@@ -203,8 +203,6 @@ pub struct UsbAudioState {
     pub preamp_gain: u8,
     /// Whether the internal speaker is muted.
     pub muted: bool,
-    /// When true, clears compatible-vibration flags so USB actuator PCM owns the voice coils.
-    pub waveform_active: bool,
 }
 
 impl Default for UsbAudioState {
@@ -214,7 +212,6 @@ impl Default for UsbAudioState {
             audio_control: 0x30,
             preamp_gain: 0x02,
             muted: false,
-            waveform_active: false,
         }
     }
 }
