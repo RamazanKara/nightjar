@@ -59,6 +59,18 @@ public class PcViewFirstRunTest {
 
     private final PcViewTestSupport support = new PcViewTestSupport();
 
+    @org.junit.Before
+    public void defaultToOrdinaryBuildForLayoutTests() {
+        // Existing phone/handheld/TV first-run geometry tests assert ordinary Nightjar layout;
+        // headsetAlphaFirstRunCardShowsOnlyInHeadsetAlphaBuild() exercises both tracks explicitly.
+        com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(Boolean.FALSE);
+    }
+
+    @org.junit.After
+    public void clearHeadsetAlphaOverride() {
+        com.limelight.update.UpdateFlow.setHeadsetAlphaOverrideForTest(null);
+    }
+
     private static void set(String key, Object value) {
         var edit = PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.getApplication()).edit();
         if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
@@ -929,6 +941,7 @@ public class PcViewFirstRunTest {
             ActivityController<Library> ordinary = support.emptyScreen(new CountDownLatch(0));
             try {
                 assertEquals(View.GONE, ordinary.get().findViewById(R.id.first_run_headset_alpha).getVisibility());
+                assertEquals(View.GONE, ordinary.get().findViewById(R.id.pc_head_headset_alpha).getVisibility());
             } finally {
                 ordinary.pause().stop().destroy();
             }
@@ -947,6 +960,14 @@ public class PcViewFirstRunTest {
                 assertEquals(screen.getString(R.string.headset_alpha_summary), summary.getText().toString());
                 assertEquals(screen.getString(R.string.headset_alpha_report), report.getText().toString());
                 assertFalse(summary.getText().toString().toLowerCase(java.util.Locale.ROOT).contains("experimental"));
+
+                // Even once PCs appear and PcView switches to the list header, the Headset alpha card stays visible.
+                support.report(ready("a", "Desk"));
+                ScreenShots.fit(screen, 1280, 800);
+                View listCard = screen.findViewById(R.id.pc_head_headset_alpha);
+                assertTrue(listCard.isShown());
+                assertEquals(screen.getString(R.string.headset_alpha_title),
+                        ((TextView) screen.findViewById(R.id.pc_head_headset_alpha_title)).getText().toString());
             } finally {
                 headset.pause().stop().destroy();
             }

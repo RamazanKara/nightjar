@@ -249,6 +249,10 @@ final class PcViewChrome {
         if (form != GlassForm.TELEVISION || page == Page.FOUND) return false;
         Configuration config = view.getResources().getConfiguration();
         int above = top + metrics.px(OVER_HEAD_DP + UNDER_HEAD_DP) + view.getResources().getDimensionPixelSize(R.dimen.touch_target);
+        View headsetAlpha = view.findViewById(R.id.pc_head_headset_alpha);
+        if (headsetAlpha != null && headsetAlpha.getVisibility() == View.VISIBLE) {
+            above += headsetAlpha.getHeight() + ((ViewGroup.MarginLayoutParams) headsetAlpha.getLayoutParams()).topMargin;
+        }
         if (tip != null && tip.getVisibility() == View.VISIBLE) above += tip.getHeight() + ((ViewGroup.MarginLayoutParams) tip.getLayoutParams()).topMargin;
         return metrics.px(config.screenHeightDp) - above - bottom - keysFoot() - metrics.px(UNDER_HEAD_DP) >= card(config);
     }
