@@ -1,0 +1,112 @@
+# Kodi Media Center language file
+# Addon Name: Nightjar
+# Addon id: script.nightjar
+# Addon Provider: RamazanKara
+msgid ""
+msgstr ""
+"Project-Id-Version: script.nightjar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: de_DE\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30001"
+msgid "Nightjar"
+msgstr "Nightjar"
+
+msgctxt "#30002"
+msgid "Ready to connect"
+msgstr "Bereit zum Verbinden"
+
+msgctxt "#30003"
+msgid "Ready"
+msgstr "Bereit"
+
+msgctxt "#30004"
+msgid "Playing now"
+msgstr "Läuft gerade"
+
+msgctxt "#30005"
+msgid "Asleep"
+msgstr "Im Energiesparmodus"
+
+msgctxt "#30006"
+msgid "Enter this PIN on your PC"
+msgstr "Gib diese PIN auf deinem PC ein"
+
+msgctxt "#30007"
+msgid "On the PC, a message about this device has appeared. Click it and enter the PIN above."
+msgstr "Am PC ist eine Meldung zu diesem Gerät erschienen. Klicke sie an und gib die PIN von oben ein."
+
+msgctxt "#30009"
+msgid "Could not connect to {0}. Please try again."
+msgstr "Verbindung zu {0} fehlgeschlagen. Bitte versuche es erneut."
+
+msgctxt "#30010"
+msgid "The PIN did not match. Please try again."
+msgstr "Die PIN hat nicht gestimmt. Bitte versuche es erneut."
+
+msgctxt "#30011"
+msgid "No PCs found yet"
+msgstr "Noch kein PC gefunden"
+
+msgctxt "#30012"
+msgid "Make sure Rubylight is running on your PC on the same home network."
+msgstr "Stelle sicher, dass Rubylight auf deinem PC im selben Heimnetz läuft."
+
+msgctxt "#30014"
+msgid "Sending wake signal to {0}."
+msgstr "Wecksignal wird an {0} gesendet."
+
+msgctxt "#30015"
+msgid "Preparing Nightjar"
+msgstr "Nightjar wird vorbereitet"
+
+msgctxt "#30016"
+msgid "Could not prepare Nightjar right now. Please try again later."
+msgstr "Nightjar konnte gerade nicht vorbereitet werden. Bitte versuche es später erneut."
+
+msgctxt "#30017"
+msgid "Check this box"
+msgstr "Gerät prüfen"
+
+msgctxt "#30018"
+msgid "This box is not supported yet."
+msgstr "Dieses Gerät wird noch nicht unterstützt."
+
+msgctxt "#30019"
+msgid "Playing games on CoreELEC boxes is not ready yet. You can run 'Check this box' to help us test your hardware."
+msgstr "Das Spielen auf CoreELEC-Geräten ist noch nicht fertig. Du kannst „Gerät prüfen“ starten, um deine Hardware zu prüfen."
+
+msgctxt "#30020"
+msgid "No games found on this PC yet."
+msgstr "Auf diesem PC wurden noch keine Spiele gefunden."
+
+msgctxt "#30021"
+msgid "Search again"
+msgstr "Erneut suchen"
+
+msgctxt "#30022"
+msgid "Could not load the game list right now."
+msgstr "Die Spieleliste konnte gerade nicht geladen werden."
+
+msgctxt "#30023"
+msgid "Other PCs"
+msgstr "Andere PCs"
+
+msgctxt "#30024"
+msgid "Nightjar check"
+msgstr "Nightjar-Prüfung"
+
+msgctxt "#30025"
+msgid "No message? Open Rubylight on your PC and select Devices."
+msgstr "Keine Meldung? Öffne Rubylight auf dem PC und wähle „Geräte“."
+
+msgctxt "#30026"
+msgid "Waiting for your PC…"
+msgstr "Warte auf deinen PC …"
+
+msgctxt "#30027"
+msgid "Cancel"
+msgstr "Abbrechen"
