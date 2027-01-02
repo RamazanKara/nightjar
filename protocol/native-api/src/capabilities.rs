@@ -14,6 +14,13 @@ pub struct Capabilities {
     /// missing. Omitted by hosts that never do and by older ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usb: Option<crate::usb::UsbHost>,
+    /// Active physical monitor privacy curtain modes this host can show
+    /// (for example `["blank"]` on a Mac and `["blank", "poster"]` on Windows
+    /// and Linux). Omitted when the caller cannot access the privacy curtain,
+    /// or by older hosts (which offer both when [`crate::feature::PRIVACY_CURTAIN`]
+    /// is listed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy_curtain_modes: Option<Vec<crate::privacy_curtain::PrivacyCurtainMode>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

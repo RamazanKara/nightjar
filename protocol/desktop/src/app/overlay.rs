@@ -12,16 +12,14 @@ pub(super) const NATIVE_NOTE: &str = crate::strings::en(
 
 pub(crate) type AudioDeviceEntry = (SDL_AudioDeviceID, String);
 
-/// Cycles the host physical monitor privacy curtain: `Off -> Blank -> Poster -> Off`.
+/// Cycles the host physical monitor privacy curtain through the modes the host offers:
+/// `Off -> Blank -> Poster -> Off` on Windows/Linux and older hosts, `Off -> Blank -> Off`
+/// on a Mac host that only offers `Blank`.
 pub(crate) fn next_privacy_curtain_mode(
-    mode: nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode,
+    status: &nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainStatus,
+    offered: &[nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode],
 ) -> nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode {
-    use nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode;
-    match mode {
-        PrivacyCurtainMode::Off | PrivacyCurtainMode::Unknown => PrivacyCurtainMode::Blank,
-        PrivacyCurtainMode::Blank => PrivacyCurtainMode::Poster,
-        PrivacyCurtainMode::Poster => PrivacyCurtainMode::Off,
-    }
+    nightjar_policy::privacy_curtain::next_mode(status, offered)
 }
 
 /// Localized short label for a privacy curtain mode.
@@ -138,6 +136,7 @@ impl PrivacyCurtainControl {
         &mut self,
         client: std::sync::Arc<nightjar_core::http::HostClient>,
         waker: std::sync::Arc<dyn Fn() + Send + Sync>,
+        offered: &[nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode],
     ) {
         // Require a successful current status read before issuing any write.
         if !self.can_write() {
@@ -146,7 +145,7 @@ impl PrivacyCurtainControl {
         let Some(status) = self.status.as_ref() else {
             return;
         };
-        let next = next_privacy_curtain_mode(status.mode);
+        let next = next_privacy_curtain_mode(status, offered);
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
         // Explicitly clear `loading` whenever a write supersedes an in-flight read so refresh can
@@ -3518,22 +3517,48 @@ mod overlay_font_tests {
 
     #[test]
     fn privacy_curtain_cycles_off_blank_poster_cleanly() {
-        use nightjar_core::http::native_api::privacy_curtain::PrivacyCurtainMode;
+        use nightjar_core::http::native_api::privacy_curtain::{
+            PrivacyCurtainMode, PrivacyCurtainStatus,
+        };
+        let status = |mode, active, covered| PrivacyCurtainStatus {
+            mode,
+            active,
+            emergency_dismissed: false,
+            can_toggle: true,
+            monitors_covered: covered,
+            monitors_total: None,
+            coverage_complete: None,
+        };
+        let both = [PrivacyCurtainMode::Blank, PrivacyCurtainMode::Poster];
         assert_eq!(
-            next_privacy_curtain_mode(PrivacyCurtainMode::Off),
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Off, false, 0), &both),
             PrivacyCurtainMode::Blank
         );
         assert_eq!(
-            next_privacy_curtain_mode(PrivacyCurtainMode::Blank),
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Blank, true, 1), &both),
             PrivacyCurtainMode::Poster
         );
         assert_eq!(
-            next_privacy_curtain_mode(PrivacyCurtainMode::Poster),
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Poster, true, 1), &both),
             PrivacyCurtainMode::Off
         );
         assert_eq!(
-            next_privacy_curtain_mode(PrivacyCurtainMode::Unknown),
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Unknown, false, 0), &both),
+            PrivacyCurtainMode::Off
+        );
+
+        let blank_only = [PrivacyCurtainMode::Blank];
+        assert_eq!(
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Off, false, 0), &blank_only),
             PrivacyCurtainMode::Blank
+        );
+        assert_eq!(
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Blank, true, 1), &blank_only),
+            PrivacyCurtainMode::Off
+        );
+        assert_eq!(
+            next_privacy_curtain_mode(&status(PrivacyCurtainMode::Poster, true, 1), &blank_only),
+            PrivacyCurtainMode::Off
         );
     }
 

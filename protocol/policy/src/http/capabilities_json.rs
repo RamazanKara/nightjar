@@ -1,7 +1,10 @@
 //! Versioned `"v": 1` camelCase JSON serialization for [`Evidence`] and [`HostCapabilities`],
 //! matching the host-capability cache format stored by Nightjar Android.
 
-use super::capabilities::{Evidence, HostCapabilities, PYROWAVE_CODEC_BITS, video_packet_offer};
+use super::capabilities::{
+    Evidence, HostCapabilities, PRIVACY_CURTAIN_BLANK, PRIVACY_CURTAIN_POSTER, PYROWAVE_CODEC_BITS,
+    video_packet_offer,
+};
 use serde_json::{Map, Value};
 
 const JSON_VERSION: i64 = 1;
@@ -311,6 +314,10 @@ impl Evidence {
             Value::from(self.privacy_curtain_offered),
         );
         map.insert(
+            "privacyCurtainModes".into(),
+            Value::from(self.privacy_curtain_modes),
+        );
+        map.insert(
             "monitorSwitchOffered".into(),
             Value::from(self.monitor_switch_offered),
         );
@@ -529,6 +536,16 @@ impl Evidence {
             access_notice_version: opt_i32("accessNoticeVersion", -1)?,
             guests_changed_version: opt_i32("guestsChangedVersion", -1)?,
             privacy_curtain_offered: opt_bool("privacyCurtainOffered")?,
+            privacy_curtain_modes: match obj.get("privacyCurtainModes") {
+                None | Some(Value::Null) => {
+                    if opt_bool("privacyCurtainOffered")? {
+                        PRIVACY_CURTAIN_BLANK | PRIVACY_CURTAIN_POSTER
+                    } else {
+                        0
+                    }
+                }
+                Some(value) => u8::try_from(value.as_u64()?).ok()?,
+            },
             monitor_switch_offered: opt_bool("monitorSwitchOffered")?,
             launch_monitor_offered: opt_bool("launchMonitorOffered")?,
             frame_generation_offered: opt_bool("frameGenerationOffered")?,

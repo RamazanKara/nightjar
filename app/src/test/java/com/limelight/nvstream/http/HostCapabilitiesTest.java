@@ -952,6 +952,20 @@ public class HostCapabilitiesTest {
             assertTrue(offered.has(f));
             assertTrue(restored.has(f));
         }
+        assertEquals(java.util.List.of("blank", "poster"), offered.privacyCurtainModes());
+        assertEquals(java.util.List.of("blank", "poster"), restored.privacyCurtainModes());
+
+        // Mac host omits `session.privacy_curtain` from `features` so older apps stay quiet, and
+        // advertises `privacy_curtain_modes: ["blank"]`.
+        String macJson = "{\"api_version\":1,\"host\":{\"name\":\"Mac\",\"version\":\"8.3.0\",\"unique_id\":\"mac\"},"
+                + "\"features\":[\"library\"],\"privacy_curtain_modes\":[\"blank\"],"
+                + "\"permissions\":{\"list\":true,\"view\":true,\"launch\":false,\"host_control\":false}}";
+        HostCapabilities mac = base.withNativeCapabilities(macJson);
+        assertTrue(mac.has(PRIVACY_CURTAIN));
+        assertEquals(java.util.List.of("blank"), mac.privacyCurtainModes());
+        HostCapabilities macRestored = HostCapabilities.fromJson(mac.toJson());
+        assertTrue(macRestored.has(PRIVACY_CURTAIN));
+        assertEquals(java.util.List.of("blank"), macRestored.privacyCurtainModes());
 
         String listOnlyJson = offeredJson.replace("\"view\":true", "\"view\":false");
         HostCapabilities listOnly = base.withNativeCapabilities(listOnlyJson);
