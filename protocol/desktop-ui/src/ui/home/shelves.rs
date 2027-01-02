@@ -68,6 +68,12 @@ pub(super) fn shelf_gap(ctx: &egui::Context, under_stage: bool) -> f32 {
     gap - HEAD_RISE
 }
 
+/// The air that puts what comes next under the window while the page is at its top, so no covers look in at its foot.
+pub(super) fn below_the_window(ui: &Ui) -> f32 {
+    let down = ui.cursor().top() - ui.max_rect().top();
+    ui.ctx().content_rect().height() - down
+}
+
 /// Between the covers of a shelf.
 pub(super) fn gap() -> f32 {
     crate::theme::plugin::active().map_or(POSTER_GAP, |p| (POSTER_GAP * p.spacing).round())
@@ -369,6 +375,19 @@ impl Launcher {
         if self.tv && self.focused_key.as_deref() != before {
             let row = ui.min_rect();
             centre(ui, row.with_min_y(head.unwrap_or(row.top())));
+        }
+    }
+
+    /// [`Self::centre_line`] for the first line of a grid under a row: its heading goes to the top, and the row, which ends at
+    /// `over`, just out of sight.
+    pub(super) fn lift_line(&self, ui: &Ui, before: Option<&str>, over: f32) {
+        if self.tv && self.focused_key.as_deref() != before {
+            // As high as the page, so its middle is the page's: egui keeps the page's spacing over what goes to the top.
+            let page = Rect::from_min_size(
+                pos2(ui.min_rect().left(), over),
+                frame::page_rect(ui.ctx()).size(),
+            );
+            ui.scroll_to_rect(page, Some(Align::Center));
         }
     }
 

@@ -183,7 +183,7 @@ fn shown(f: &Frames) -> String {
         .clone()
 }
 
-fn rest(f: &mut Frames) {
+pub(super) fn rest(f: &mut Frames) {
     (0..3).for_each(|_| drop(f.settle()));
 }
 

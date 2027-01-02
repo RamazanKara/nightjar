@@ -138,6 +138,22 @@ pub(crate) fn set(value: Option<Prepared>) {
     super::plugin_metrics::set(value.as_ref());
 }
 
+/// A look's wide cards are for its rows: a grid that `draw`s here has whole covers with their names under them.
+pub(crate) fn in_grid<R>(draw: impl FnOnce() -> R) -> R {
+    use nightjar_policy::plugin::Covers;
+    let Some(rows) = active().filter(|look| look.covers == Covers::Wide) else {
+        return draw();
+    };
+    ACTIVE.set(Some(Prepared {
+        covers: Covers::Poster,
+        over: false,
+        ..rows
+    }));
+    let result = draw();
+    ACTIVE.set(Some(rows));
+    result
+}
+
 /// Dialogs, pairing and the first run: Nightjar's own look in the launcher's roles and sizes and in
 /// egui's style, which new windows take from `ctx`.
 pub(crate) fn original<R>(ctx: &egui::Context, draw: impl FnOnce() -> R) -> R {

@@ -4,6 +4,7 @@ use super::*;
 use crate::config::Theme;
 
 mod bar;
+mod grid;
 mod one_row;
 mod placing;
 mod trial_pages;

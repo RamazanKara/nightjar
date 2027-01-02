@@ -470,6 +470,13 @@ impl Launcher {
             };
             return self.plugins.view.unwrap_or_else(|| PluginView {
                 layout: match look.parts.home.library {
+                    // Under a stage in the middle all games are a grid here. Android's are what the file says of the library.
+                    p::Library::Rows
+                        if look.parts.home.stage == p::Stage::Center
+                            && look.parts.home.rows.contains(&p::Row::All) =>
+                    {
+                        HomeLayout::Grid
+                    }
                     p::Library::Rows => HomeLayout::Rows,
                     p::Library::List => HomeLayout::List,
                     p::Library::Grid => HomeLayout::Grid,

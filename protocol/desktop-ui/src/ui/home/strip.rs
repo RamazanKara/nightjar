@@ -360,9 +360,13 @@ impl Launcher {
                 sources,
                 entries,
                 row,
-                &Stars::new(),
-                false,
-                gap,
+                Stands {
+                    stars: &Stars::new(),
+                    all: false,
+                    over: None,
+                    view: false,
+                    gap,
+                },
                 first,
                 commands,
             );
