@@ -612,14 +612,14 @@ pub extern "C" fn nj_stream_pause() -> i32 {
 /// Resumes the active streaming session when the Samsung TV restores visibility.
 #[cfg(target_arch = "wasm32")]
 #[unsafe(no_mangle)]
-pub extern "C" fn nj_stream_resume() -> i32 {
+pub extern "C" fn nj_stream_resume(now_us: f64) -> i32 {
     clear_last_error();
     LIVE_SESSION.with(|slot| {
         let mut guard = slot.borrow_mut();
         let Some(session) = guard.as_mut() else {
             return -1;
         };
-        match session.resume() {
+        match session.resume(f64_to_u64(now_us)) {
             Ok(()) => 0,
             Err(err) => {
                 set_last_error(err);

@@ -15,21 +15,25 @@
 //      and (c) stream start.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import net from 'node:net';
-import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { buildWgt } from '../tools/build.mjs';
-import { readZipEntries } from '../tools/verify-wgt.mjs';
+import {
+  HOST_BIN,
+  buildStrictBrowserTizenScript,
+  findChromium,
+  launchChromium,
+  startTestHost as startSharedTestHost,
+  unpackWgtToDir,
+  waitUntil as sharedWaitUntil,
+} from './test-harness.mjs';
 import { createLoopbackSocketsManager } from './tizen-sockets-bridge.mjs';
 
-const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO_ROOT = resolve(HERE, '..', '..');
-const HOST_BIN = join(REPO_ROOT, 'target', 'debug', 'examples', 'tizen_test_host');
 const HOST_IP = '127.0.0.42';
 const HOST_HTTP_PORT = 47989;
 
@@ -40,71 +44,16 @@ const ADDR_GRID = [
   ['Clear', '0', 'Pair'],
 ];
 
-function findChromium() {
-  if (process.env.CHROME && existsSync(process.env.CHROME)) return process.env.CHROME;
-  const cache = join(homedir(), '.cache', 'ms-playwright');
-  if (!existsSync(cache)) return null;
-  const dirs = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
-  for (const dir of dirs) {
-    for (const rel of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
-      const candidate = join(cache, dir, rel);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
-}
-
-async function waitForJson(url, timeoutMs = 10_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return await res.json();
-    } catch {}
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`Timed out waiting for ${url}`);
-}
-
 function startTestHost(extraEnv = {}) {
-  const proc = spawn(HOST_BIN, [], {
-    env: {
-      ...process.env,
-      NIGHTJAR_TEST_PIN: '4321',
-      NIGHTJAR_TEST_BIND_IP: HOST_IP,
-      NIGHTJAR_TEST_HTTP_PORT: String(HOST_HTTP_PORT),
-      ...extraEnv,
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
+  return startSharedTestHost({
+    NIGHTJAR_TEST_BIND_IP: HOST_IP,
+    NIGHTJAR_TEST_HTTP_PORT: String(HOST_HTTP_PORT),
+    ...extraEnv,
   });
-  let buf = '';
-  let errBuf = '';
-  proc.stderr.on('data', (d) => { errBuf += d.toString('utf8'); });
-  const ready = new Promise((res, rej) => {
-    const timer = setTimeout(() => rej(new Error(`tizen_test_host ready timeout: ${errBuf}`)), 15_000);
-    proc.stdout.on('data', (d) => {
-      buf += d.toString('utf8');
-      const m = /READY:(\{[^\n]+\})/.exec(buf);
-      if (m) {
-        clearTimeout(timer);
-        res(JSON.parse(m[1]));
-      }
-    });
-    proc.once('exit', (code) => {
-      clearTimeout(timer);
-      rej(new Error(`tizen_test_host exited early (${code}): ${errBuf}`));
-    });
-  });
-  async function stop() {
-    if (proc.exitCode !== null) return;
-    try { proc.stdin.write('QUIT\n'); proc.stdin.end(); } catch {}
-    await new Promise((r) => {
-      const t = setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} r(); }, 2000);
-      proc.once('exit', () => { clearTimeout(t); r(); });
-    });
-  }
-  return { proc, ready, stop };
 }
+
+const waitUntil = (fn, timeoutMs = 10_000, intervalMs = 60) =>
+  sharedWaitUntil(fn, timeoutMs, intervalMs, { throwOnTimeout: false });
 
 /** Exposes Node's loopback `tizen-sockets-bridge` + EMSS append telemetry over sync HTTP for the Worker. */
 function startSocketsHttpProxy(bridge) {
@@ -238,41 +187,6 @@ function startSocketsHttpProxy(bridge) {
   });
 }
 
-class CdpClient {
-  constructor(ws) {
-    this.ws = ws;
-    this.nextId = 1;
-    this.pending = new Map();
-    ws.addEventListener('message', (event) => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.id && this.pending.has(msg.id)) {
-        const { resolve: res, reject: rej } = this.pending.get(msg.id);
-        this.pending.delete(msg.id);
-        if (msg.error) rej(new Error(msg.error.message));
-        else res(msg.result);
-      }
-    });
-  }
-  send(method, params = {}) {
-    const id = this.nextId++;
-    return new Promise((res, rej) => {
-      this.pending.set(id, { resolve: res, reject: rej });
-      this.ws.send(JSON.stringify({ id, method, params }));
-    });
-  }
-  async eval(expression) {
-    const res = await this.send('Runtime.evaluate', {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (res.exceptionDetails) {
-      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
-    }
-    return res.result?.value;
-  }
-}
-
 /**
  * Builds the strict Worker-side `self.tizentvwasm` stub + `tizen-wasm-runtime.js` + `tizen-wasm-worker.js`
  * source for a genuine Chromium Web Worker (`webapis === undefined`, `tizen === undefined`).
@@ -369,44 +283,27 @@ function buildWorkerBlobSource({ proxyPort, quirksSrc, runtimeSrc, workerSrc }) 
 
 function buildStubbedIndexHtml(
   origHtml,
-  { wasmBase64, workerBlobSrc, proxyPort, tvIp, pin, discoveryOptions, configXml, disableAv1 = false },
+  {
+    wasmBase64,
+    workerBlobSrc,
+    proxyPort,
+    tvIp,
+    omitWebApisNetwork = false,
+    systemInfoIp = null,
+    pin,
+    discoveryOptions,
+    configXml,
+    disableAv1 = false,
+    rejectSurroundAudio = false,
+  },
 ) {
-  const hasNetworkPublic = configXml.includes('http://developer.samsung.com/privilege/network.public');
   const stubScript = `<script>
     window.__nightjarTestPin = ${JSON.stringify(pin)};
     window.__nightjarDiscoveryOptions = ${JSON.stringify(discoveryOptions || {})};
     window.__nightjarWorkerBlobSource = ${JSON.stringify(workerBlobSrc)};
-    window.__screenSaverCalls = [];
-    window.__exitCalled = false;
-    window.__emssTransitions = [];
-    window.__emssErrors = [];
-    // Use real Blob Worker so file:// headless Chromium runs an authentic OS-thread Web Worker.
     window.__nightjarCreateWorker = function () {
       var blob = new Blob([window.__nightjarWorkerBlobSource], { type: 'application/javascript' });
       return new Worker(URL.createObjectURL(blob));
-    };
-    window.webapis = {
-      productinfo: { getDuid: function () { return 'STUB'; } },
-      appcommon: {
-        AppCommonScreenSaverState: { SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1 },
-        setScreenSaver: function (state) { window.__screenSaverCalls.push(state); },
-      },
-      network: {
-        getIp: function () {
-          if (!${JSON.stringify(hasNetworkPublic)}) {
-            throw new Error('SecurityError: missing network.public privilege in config.xml');
-          }
-          return ${JSON.stringify(tvIp)};
-        },
-      },
-    };
-    window.tizen = {
-      tvinputdevice: { registerKey: function () {} },
-      application: {
-        getCurrentApplication: function () {
-          return { exit: function () { window.__exitCalled = true; } };
-        },
-      },
     };
     (function () {
       var raw = atob(${JSON.stringify(wasmBase64)});
@@ -414,292 +311,22 @@ function buildStubbedIndexHtml(
       for (var i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i);
       window.__nightjarWasmBytes = b;
     })();
-    // STRICT main-thread Samsung EMSS stub matching library_tizen_emss.js:1577-1591,1925-1937:
-    //   detached -> video.src = createObjectURL(source) -> sourceclosed ('closed')
-    //   -> addAudioTrackAsync / addVideoTrackAsync (validates real MIME/level!)
-    //   -> source.open() -> 'open-pending' + sourceopenpending
-    //   -> video.play() -> 'open' + sourceopen + trackopen
-    //   -> async close() -> destroy() (throws CloseInProgressError if premature!)
-    // Main-thread SocketsManager and SideThreadElementaryMediaTrack THROW immediately!
-    (function () {
-      var disableAv1Flag = ${JSON.stringify(Boolean(disableAv1))};
-      function mainRpc(payload) {
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', 'http://127.0.0.1:${proxyPort}/sock', false);
-        xhr.send(JSON.stringify(payload));
-        return JSON.parse(xhr.responseText);
-      }
-      var urlToSrc = new Map();
-      var origCreateUrl = URL.createObjectURL.bind(URL);
-      var urlSeq = 1;
-      URL.createObjectURL = function (obj) {
-        if (obj && obj.__isStubEmss) {
-          var u = 'blob:tizen-emss-stub-' + (urlSeq++);
-          urlToSrc.set(u, obj);
-          return u;
-        }
-        return origCreateUrl(obj);
-      };
-      // Hook HTMLMediaElement.prototype.src and .play so strict EMSS transitions require real <video> attach & play().
-      var srcDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
-      var origPlay = HTMLMediaElement.prototype.play;
-      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
-        configurable: true,
-        get: function () { return this.__stubEmssUrl || srcDesc.get.call(this); },
-        set: function (val) {
-          var s = urlToSrc.get(val);
-          if (s) {
-            this.__stubEmssUrl = val;
-            this.__stubEmssSource = s;
-            s._attachToVideo();
-          } else {
-            this.__stubEmssUrl = '';
-            this.__stubEmssSource = null;
-            srcDesc.set.call(this, val);
-          }
-        },
-      });
-      HTMLMediaElement.prototype.play = function () {
-        if (this.__stubEmssSource) {
-          this.__stubEmssSource._onVideoPlay();
-          return Promise.resolve();
-        }
-        return origPlay.apply(this, arguments);
-      };
-
-      function validateVideoConfig(cfg) {
-        if (!cfg || !cfg.mimeType || !cfg.width || !cfg.height || !cfg.framerateNum) return 'ConfigInvalidConfigError';
-        var m = String(cfg.mimeType);
-        if (m === 'video/av1' || /codecs="hvc1\\./i.test(m)) return 'ConfigInvalidCodecError';
-        if (disableAv1Flag && /av01\\./i.test(m)) return 'ConfigInvalidCodecError';
-        if (/avc1\\.640028/i.test(m) && (cfg.width > 1920 || cfg.framerateNum > 30)) return 'ConfigInvalidCodecError';
-        if (/hev1\\..*L153/i.test(m) && cfg.width >= 3840 && cfg.framerateNum > 60) return 'ConfigInvalidCodecError';
-        if (!/codecs="(avc1\\.|hev1\\.|av01\\.)/.test(m)) return 'ConfigInvalidCodecError';
-        return 'ConfigSupported';
-      }
-
-      var nextTid = 1;
-      function refuseMainThread(name) {
-        return function () {
-          throw new Error('Tizen TV error: ' + name + ' cannot be called on the main thread; run in a Web Worker');
-        };
-      }
-      function StubTrack(kind, cfg) {
-        this.trackId = nextTid++;
-        this.kind = kind;
-        this.sessionId = 1;
-        this.cfg = cfg;
-        this.isOpen = false;
-        this._listeners = {};
-      }
-      StubTrack.prototype.addEventListener = function (name, fn) {
-        if (!this._listeners[name]) this._listeners[name] = [];
-        this._listeners[name].push(fn);
-      };
-      StubTrack.prototype._emit = function (name, ev) {
-        var fns = this._listeners[name] || [];
-        for (var i = 0; i < fns.length; i++) fns[i](ev || {});
-      };
-      StubTrack.ValidateVideoConfig = validateVideoConfig;
-      StubTrack.ValidateAudioConfig = function () { return 'ConfigSupported'; };
-
-      window.tizentvwasm = {
-        availableApis: [
-          { name: 'ElementaryMediaStreamSource', version: '2.0', apiLevels: [1, 2, 3], features: ['base-emss', 'construct-with-modes', 'ultra-low-latency'] },
-          { name: 'TizenSockets', version: '1.0', apiLevels: [1], features: [] },
-        ],
-        ElementaryMediaTrack: StubTrack,
-        ElementaryMediaStreamSource: class {
-          constructor() {
-            this.__isStubEmss = true;
-            this.readyState = 'detached';
-            this.tracks = [];
-            this._listeners = {};
-            this._closing = false;
-            this._playReceived = false;
-            this._openResolve = null;
-          }
-          addEventListener(name, fn) {
-            if (!this._listeners[name]) this._listeners[name] = [];
-            this._listeners[name].push(fn);
-          }
-          _emit(name, ev) {
-            window.__emssTransitions.push(name);
-            var fns = this._listeners[name] || [];
-            for (var i = 0; i < fns.length; i++) fns[i](ev || {});
-          }
-          _attachToVideo() {
-            var selfSrc = this;
-            if (selfSrc.readyState === 'detached') {
-              setTimeout(function () {
-                if (selfSrc.readyState === 'detached') {
-                  selfSrc.readyState = 'closed';
-                  selfSrc._emit('sourceclosed');
-                }
-              }, 3);
-            }
-          }
-          _onVideoPlay() {
-            this._playReceived = true;
-            if (this.readyState === 'open-pending' && this._openResolve) {
-              var done = this._openResolve;
-              this._openResolve = null;
-              var selfSrc = this;
-              setTimeout(function () {
-                selfSrc.readyState = 'open';
-                mainRpc({ op: 'emss_set_open', open: true });
-                for (var i = 0; i < selfSrc.tracks.length; i++) selfSrc.tracks[i].isOpen = true;
-                selfSrc._emit('sourceopen');
-                for (var j = 0; j < selfSrc.tracks.length; j++) selfSrc.tracks[j]._emit('trackopen');
-                done();
-              }, 4);
-            }
-          }
-          _addTrack(kind, cfg) {
-            if (this.readyState !== 'closed') {
-              var err = new Error("Adding new tracks is allowed only in 'closed' state (currently " + this.readyState + ")");
-              window.__emssErrors.push(err.message);
-              throw err;
-            }
-            if (kind === 'video') {
-              var v = validateVideoConfig(cfg);
-              if (v !== 'ConfigSupported') {
-                var ce = new Error('EMSS rejected video config: ' + v + ' (' + cfg.mimeType + ')');
-                ce.name = v;
-                window.__emssErrors.push(ce.message);
-                throw ce;
-              }
-            }
-            var t = new StubTrack(kind, cfg);
-            this.tracks.push(t);
-            mainRpc({ op: 'emss_register_track', trackId: t.trackId, kind: kind, sessionId: 1 });
-            return t;
-          }
-          addVideoTrackAsync(cfg) {
-            var selfSrc = this;
-            return new Promise(function (resolve, reject) {
-              setTimeout(function () {
-                try { resolve(selfSrc._addTrack('video', cfg)); } catch (e) { reject(e); }
-              }, 2);
-            });
-          }
-          addAudioTrackAsync(cfg) {
-            var selfSrc = this;
-            return new Promise(function (resolve, reject) {
-              setTimeout(function () {
-                try { resolve(selfSrc._addTrack('audio', cfg)); } catch (e) { reject(e); }
-              }, 2);
-            });
-          }
-          open() {
-            if (this.tracks.length === 0) throw new Error('Cannot open with no tracks attached');
-            var selfSrc = this;
-            selfSrc.readyState = 'open-pending';
-            selfSrc._emit('sourceopenpending');
-            return new Promise(function (resolve) {
-              selfSrc._openResolve = resolve;
-              if (selfSrc._playReceived) selfSrc._onVideoPlay();
-            });
-          }
-          flush() { mainRpc({ op: 'emss_flush' }); }
-          close() {
-            var selfSrc = this;
-            for (var i = 0; i < selfSrc.tracks.length; i++) selfSrc.tracks[i].isOpen = false;
-            mainRpc({ op: 'emss_set_open', open: false });
-            selfSrc._closing = true;
-            return new Promise(function (resolve) {
-              setTimeout(function () {
-                selfSrc._closing = false;
-                selfSrc.readyState = 'closed';
-                selfSrc._emit('sourceclosed');
-                resolve();
-              }, 4);
-            });
-          }
-          destroy() {
-            if (this._closing) {
-              var err = new Error('CloseInProgressError');
-              err.name = 'CloseInProgressError';
-              window.__emssErrors.push('CloseInProgressError');
-              throw err;
-            }
-          }
-        },
-        SideThreadElementaryMediaTrack: {
-          appendPacketSync: refuseMainThread('SideThreadElementaryMediaTrack.appendPacketSync'),
-          appendPacketAsync: refuseMainThread('SideThreadElementaryMediaTrack.appendPacketAsync'),
-        },
-        SocketsManager: {
-          create: refuseMainThread('SocketsManager.create'),
-          bind: refuseMainThread('SocketsManager.bind'),
-          connect: refuseMainThread('SocketsManager.connect'),
-          send: refuseMainThread('SocketsManager.send'),
-          recv: refuseMainThread('SocketsManager.recv'),
-          poll: refuseMainThread('SocketsManager.poll'),
-          close: refuseMainThread('SocketsManager.close'),
-        },
-      };
-    })();
+    ${buildStrictBrowserTizenScript({
+      configXml,
+      tvIp,
+      omitWebApisNetwork,
+      systemInfoIp,
+      includeEmss: true,
+      proxyPort,
+      disableAv1,
+      rejectSurroundAudio,
+    })}
   </script>`;
   return origHtml.replace('<script src="$WEBAPIS/webapis/webapis.js"></script>', stubScript);
 }
 
-async function launchChromiumPage(chrome, profileDir) {
-  const proc = spawn(
-    chrome,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--disable-web-security',
-      '--window-size=1920,1080',
-      `--user-data-dir=${profileDir}`,
-      '--remote-debugging-port=0',
-      'about:blank',
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
-  );
-  const port = await new Promise((resolvePromise, reject) => {
-    let buf = '';
-    const timer = setTimeout(() => reject(new Error('Chromium timeout')), 10_000);
-    proc.stderr.on('data', (chunk) => {
-      buf += chunk.toString('utf8');
-      const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(buf);
-      if (m) { clearTimeout(timer); resolvePromise(Number(m[1])); }
-    });
-  });
-  const targets = await waitForJson(`http://127.0.0.1:${port}/json/list`);
-  const ws = new WebSocket(targets.find((x) => x.type === 'page').webSocketDebuggerUrl);
-  await new Promise((res, rej) => {
-    ws.addEventListener('open', res, { once: true });
-    ws.addEventListener('error', rej, { once: true });
-  });
-  const cdp = new CdpClient(ws);
-  await cdp.send('Runtime.enable');
-  await cdp.send('Page.enable');
-  return {
-    cdp,
-    async close() {
-      ws.close();
-      if (proc.exitCode === null) {
-        const exited = new Promise((r) => proc.once('exit', r));
-        proc.kill('SIGTERM');
-        await Promise.race([exited, new Promise((r) => setTimeout(r, 2000))]);
-      }
-    },
-  };
-}
-
-async function waitUntil(fn, timeoutMs = 10_000, intervalMs = 60) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const val = await fn();
-    if (val) return val;
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-  return null;
-}
+const launchChromiumPage = (chrome, profileDir) =>
+  launchChromium({ chrome, profileDir, windowSize: '1920,1080', disableWebSecurity: true });
 
 /** Starts a deliberately stalled TCP server (accepts and never replies) to test mid-handshake & mid-launch cancel. */
 function startStalledServer() {
@@ -738,27 +365,17 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
   const unpacked = join(temp, 'unpacked');
 
   try {
-    const info = await host.ready;
+    const info = await host.ready();
     assert.equal(info.bindIp, HOST_IP);
     assert.equal(info.httpPort, HOST_HTTP_PORT);
 
     buildWgt({ version: '0.1.0', stageDir: join(temp, 'stage'), outPath: wgtPath });
-    mkdirSync(unpacked, { recursive: true });
-    let wasmBase64 = '';
-    let quirksSrc = '';
-    let runtimeSrc = '';
-    let workerSrc = '';
-    let configXml = '';
-    for (const entry of readZipEntries(readFileSync(wgtPath))) {
-      const dest = join(unpacked, entry.name);
-      mkdirSync(dirname(dest), { recursive: true });
-      writeFileSync(dest, entry.data);
-      if (entry.name === 'nightjar_tizen_wasm.wasm') wasmBase64 = entry.data.toString('base64');
-      if (entry.name === 'tizen-tv-quirks.js') quirksSrc = entry.data.toString('utf8');
-      if (entry.name === 'tizen-wasm-runtime.js') runtimeSrc = entry.data.toString('utf8');
-      if (entry.name === 'tizen-wasm-worker.js') workerSrc = entry.data.toString('utf8');
-      if (entry.name === 'config.xml') configXml = entry.data.toString('utf8');
-    }
+    const { map } = unpackWgtToDir(wgtPath, unpacked);
+    const wasmBase64 = map.get('nightjar_tizen_wasm.wasm').toString('base64');
+    const quirksSrc = map.get('tizen-tv-quirks.js').toString('utf8');
+    const runtimeSrc = map.get('tizen-wasm-runtime.js').toString('utf8');
+    const workerSrc = map.get('tizen-wasm-worker.js').toString('utf8');
+    const configXml = map.get('config.xml').toString('utf8');
     assert.ok(wasmBase64.length > 0, 'nightjar_tizen_wasm.wasm must be bundled inside .wgt');
     assert.ok(quirksSrc.length > 0 && runtimeSrc.length > 0 && workerSrc.length > 0);
     const origIndexHtml = readFileSync(join(unpacked, 'index.html'), 'utf8');
@@ -1024,10 +641,13 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
         wasmBase64,
         workerBlobSrc,
         proxyPort: proxy.port,
-        tvIp: '127.0.0.1',
+        tvIp: null,
+        omitWebApisNetwork: true,
+        systemInfoIp: '127.0.0.1',
         pin: info.pin,
         configXml,
         disableAv1: true,
+        rejectSurroundAudio: true,
         discoveryOptions: { http_port: HOST_HTTP_PORT, connect_timeout_ms: 150, batch_size: 16, allow_loopback: true },
       }),
     );
@@ -1035,10 +655,26 @@ test('dedicated-Worker app passes strict main-thread refusal, auto-discovery (<=
     try {
       const { cdp } = browserNoAv1;
       await cdp.send('Page.navigate', { url: `${pathToFileURL(noAv1Index).href}?lang=en` });
+      // Medium #4: webapis.network is absent, so first-boot discovery MUST resolve IP via async tizen.systeminfo!
       await waitUntil(async () => (await cdp.eval('window.NightjarTizenApp && window.NightjarTizenApp.getState().discoveredHosts.length >= 1')), 8_000);
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter' });
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter' });
       await waitUntil(async () => (await cdp.eval('window.NightjarTizenApp.getState().page === "home" && window.NightjarTizenApp.getState().apps.length > 0')), 10_000);
+
+      // Medium #5 (Q11): 5.1 surround on a Stereo-only TV must fail with a clear Stereo recommendation!
+      await cdp.eval(`(() => {
+        const st = window.NightjarTizenApp.getState();
+        st.settings.audioChannels = '5.1 surround';
+        window.NightjarTizenApp.handleAction('launch-selected');
+      })()`);
+      const surroundRefused = await waitUntil(async () => {
+        const s = await cdp.eval('({ starting: window.NightjarTizenApp.getState().streamStarting, active: window.NightjarTizenApp.getState().streamActive, err: window.NightjarTizenApp.getState().error })');
+        return !s.starting && s.err ? s : null;
+      }, 6_000);
+      assert.ok(surroundRefused, 'Unsupported 5.1 surround audio must refuse cleanly');
+      assert.equal(surroundRefused.active, false);
+      assert.match(surroundRefused.err, /does not support 5\.1 audio.*Stereo/i);
+      await cdp.eval(`window.NightjarTizenApp.getState().settings.audioChannels = 'Stereo'`);
 
       // Pin AV1 on a TV without AV1 hardware -> MUST refuse immediately, zero silent H.264 fallback!
       await cdp.eval(`(() => {

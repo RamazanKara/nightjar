@@ -8,118 +8,19 @@
 //   5. Host gone detection, clean reconnect, and clean shutdown
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { HERE, HOST_BIN, WASM_PATH, sleep, startTestHost } from './test-harness.mjs';
 import { createLoopbackSocketsManager } from './tizen-sockets-bridge.mjs';
 import { createTizenWasmStub } from './tizen-stub.mjs';
 
-const HERE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO_ROOT = resolve(HERE, '..', '..');
-const WASM_PATH = join(
-  HERE,
-  'wasm',
-  'target',
-  'wasm32-wasip1',
-  'release',
-  'nightjar_tizen_wasm.wasm',
-);
-const HOST_BIN = join(REPO_ROOT, 'target', 'debug', 'examples', 'tizen_test_host');
 const SOAK_SECS = Number(process.env.NIGHTJAR_SOAK_SECS || 60);
 
 await import(join(HERE, 'app', 'tizen-wasm-runtime.js'));
 await import(join(HERE, 'app', 'tizen-input.js'));
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowUs = () => Math.round(performance.now() * 1000);
-
-function startTestHost(extraEnv = {}) {
-  const proc = spawn(HOST_BIN, [], {
-    env: { ...process.env, NIGHTJAR_TEST_PIN: '4321', ...extraEnv },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  let stderr = '';
-  let buf = '';
-  const lineWaiters = [];
-  proc.stderr.on('data', (d) => {
-    stderr += d.toString('utf8');
-  });
-  proc.stdout.on('data', (chunk) => {
-    buf += chunk.toString('utf8');
-    let nl;
-    while ((nl = buf.indexOf('\n')) !== -1) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      for (let i = 0; i < lineWaiters.length; i++) {
-        if (lineWaiters[i].match(line)) {
-          const [w] = lineWaiters.splice(i, 1);
-          w.resolve(line);
-          break;
-        }
-      }
-    }
-  });
-
-  function waitLine(prefix, timeoutMs = 15_000) {
-    return new Promise((resolvePromise, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error(`Timed out waiting for ${prefix} from tizen_test_host\nstderr:\n${stderr}`));
-      }, timeoutMs);
-      lineWaiters.push({
-        match: (line) => line.startsWith(prefix),
-        resolve: (line) => {
-          clearTimeout(timer);
-          resolvePromise(line.slice(prefix.length));
-        },
-      });
-    });
-  }
-
-  async function ready() {
-    const raw = await waitLine('READY:');
-    return JSON.parse(raw);
-  }
-
-  async function stats() {
-    const p = waitLine('STATS:', 5000);
-    proc.stdin.write('STATS\n');
-    return JSON.parse(await p);
-  }
-
-  async function triggerRumble() {
-    const p = waitLine('RUMBLE:', 5000);
-    proc.stdin.write('RUMBLE\n');
-    return Number(await p);
-  }
-
-  async function stop(killSignal = null) {
-    if (proc.exitCode !== null) return;
-    if (killSignal) {
-      proc.kill(killSignal);
-    } else {
-      try {
-        proc.stdin.write('QUIT\n');
-        proc.stdin.end();
-      } catch {}
-    }
-    await new Promise((r) => {
-      const t = setTimeout(() => {
-        try {
-          proc.kill('SIGKILL');
-        } catch {}
-        r();
-      }, 3000);
-      proc.once('exit', () => {
-        clearTimeout(t);
-        r();
-      });
-    });
-  }
-
-  return { proc, ready, stats, triggerRumble, stop };
-}
 
 async function pumpUntil(wasm, predicate, timeoutMs = 5000, onEvents = null) {
   const deadline = Date.now() + timeoutMs;
@@ -202,6 +103,65 @@ function makeStartCfg(conn, overrides = {}) {
     ...overrides,
   };
 }
+
+test('compiled nightjar_tizen_wasm.wasm pairs (wrong PIN rejected + real PIN pinned), fetches serverinfo/applist, launches with fresh CSPRNG rikey and runs RTSP', async () => {
+  assert.ok(existsSync(WASM_PATH), `Missing built wasm at ${WASM_PATH}`);
+  assert.ok(existsSync(HOST_BIN), `Missing tizen_test_host at ${HOST_BIN}`);
+  const host = startTestHost();
+  const bridge = await createLoopbackSocketsManager();
+  try {
+    const info = await host.ready();
+    const stub = createTizenWasmStub({ socketsBackend: bridge.socketsManager });
+    const mod = await globalThis.NightjarTizenWasm.instantiate(readFileSync(WASM_PATH), {
+      tizentvwasm: stub.tizentvwasm,
+      isWorker: true,
+    });
+    const identity = mod.generateIdentity();
+    assert.ok(identity.unique_id.length >= 16);
+    assert.ok(identity.certificate_pem.includes('BEGIN CERTIFICATE'));
+
+    const wrong = mod.pairHost({
+      host_ip: '127.0.0.1',
+      http_port: info.httpPort,
+      https_port: info.httpsPort,
+      pin: '0000',
+      unique_id: identity.unique_id,
+      certificate_pem: identity.certificate_pem,
+      private_key_pem: identity.private_key_pem,
+    });
+    assert.equal(wrong.status, 'pin_wrong');
+
+    const { conn } = await pairAndLaunch(mod, info, identity, false);
+    assert.equal(conn.paired, true);
+    assert.equal(conn.https_port, info.httpsPort);
+    assert.ok(conn.apps.length >= 1);
+    assert.notEqual(conn.rtsp.rikey_hex, '6e696768746a61722d74697a656e2d31');
+    assert.equal(conn.rtsp.rikey_hex.length, 32);
+
+    const conn2 = mod.connectHost({
+      host_ip: '127.0.0.1',
+      http_port: info.httpPort,
+      https_port: info.httpsPort,
+      unique_id: identity.unique_id,
+      certificate_pem: identity.certificate_pem,
+      private_key_pem: identity.private_key_pem,
+      server_certificate_pem: identity._serverCert,
+      launch_app_id: info.appId,
+      resume: true,
+      width: 1920,
+      height: 1080,
+      fps: 60,
+      bitrate_kbps: 20_000,
+      run_rtsp: false,
+    });
+    assert.notEqual(conn2.rtsp.rikey_hex, conn.rtsp.rikey_hex, 'consecutive launches must use fresh CSPRNG rikey');
+    assert.ok(bridge.stats.connected >= 8);
+    assert.equal(bridge.stats.closed, bridge.stats.created);
+  } finally {
+    await bridge.shutdown();
+    await host.stop();
+  }
+});
 
 test('full streaming E2E: first picture, Opus PCM audio, gamepad/remote/rumble, 60s soak, packet loss, pause/resume, host gone', { timeout: 120_000 }, async () => {
   assert.ok(existsSync(WASM_PATH), `Missing compiled wasm at ${WASM_PATH}`);

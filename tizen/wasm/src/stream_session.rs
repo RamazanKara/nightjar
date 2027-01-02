@@ -589,9 +589,10 @@ impl<S: TizenSockets, D: TizenMediaDecoder> StreamSession<S, D> {
         Ok(())
     }
 
-    /// TV resumed (`visibilitychange` -> visible): reopens EMSS tracks and requests a
-    /// fresh IDR keyframe over ENet so video resumes on the next frame.
-    pub fn resume(&mut self) -> Result<(), String> {
+    /// TV resumed (`visibilitychange` -> visible): reopens EMSS tracks, refreshes
+    /// `last_host_activity_us` so a >10 s Smart Hub pause never trips a false `HostGone`,
+    /// schedules an immediate UDP ping, and requests a fresh IDR keyframe over ENet.
+    pub fn resume(&mut self, now_us: u64) -> Result<(), String> {
         if self.state != StreamState::Paused {
             return Ok(());
         }
@@ -600,6 +601,8 @@ impl<S: TizenSockets, D: TizenMediaDecoder> StreamSession<S, D> {
             .open_video(&self.video_cfg, Some(&self.audio_cfg), self.latency_mode)
             .map_err(|e| format!("EMSS reopen on resume failed: {e}"))?;
         self.video_track = Some(track);
+        self.last_host_activity_us = now_us;
+        self.next_ping_us = now_us;
         self.state = if self.enet_connected {
             StreamState::Streaming
         } else {
@@ -1123,5 +1126,96 @@ mod tests {
             );
             assert_eq!(audio.stats().decode_errors, 0);
         }
+    }
+
+    #[test]
+    fn resume_after_long_background_pause_refreshes_host_activity_and_avoids_false_host_gone() {
+        struct IdleSockets {
+            next_fd: i32,
+        }
+        impl TizenSockets for IdleSockets {
+            fn create(&mut self, _f: SocketFamily, _k: SocketKind, _nb: bool) -> io::Result<SocketHandle> {
+                self.next_fd += 1;
+                Ok(SocketHandle(self.next_fd))
+            }
+            fn connect(&mut self, _h: SocketHandle, _a: SocketAddr) -> io::Result<()> { Ok(()) }
+            fn bind(&mut self, _h: SocketHandle, _a: SocketAddr) -> io::Result<()> { Ok(()) }
+            fn send(&mut self, _h: SocketHandle, d: &[u8]) -> io::Result<usize> { Ok(d.len()) }
+            fn send_to(&mut self, _h: SocketHandle, d: &[u8], _a: SocketAddr) -> io::Result<usize> { Ok(d.len()) }
+            fn recv(&mut self, _h: SocketHandle, _b: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::WouldBlock))
+            }
+            fn recv_from(&mut self, _h: SocketHandle, _b: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+                Err(io::Error::from(io::ErrorKind::WouldBlock))
+            }
+            fn poll_readable(&mut self, _h: SocketHandle, _t: i32) -> io::Result<bool> { Ok(false) }
+            fn set_recv_buffer(&mut self, _h: SocketHandle, _b: usize) -> io::Result<()> { Ok(()) }
+            fn close(&mut self, _h: SocketHandle) -> io::Result<()> { Ok(()) }
+        }
+        struct DummyDecoder;
+        impl TizenMediaDecoder for DummyDecoder {
+            fn open_video(
+                &mut self,
+                _v: &EmssVideoConfig,
+                _a: Option<&EmssAudioConfig>,
+                _l: EmssLatencyMode,
+            ) -> Result<TrackHandle, EmssError> {
+                Ok(TrackHandle(1))
+            }
+            fn append_video_packet(&mut self, _t: TrackHandle, _p: &EmssPacket<'_>) -> Result<(), EmssError> {
+                Ok(())
+            }
+            fn append_audio_packet(&mut self, _p: f64, _d: f64, _b: &[u8]) -> Result<(), EmssError> {
+                Ok(())
+            }
+            fn flush(&mut self) -> Result<(), EmssError> { Ok(()) }
+            fn session_id(&self, _t: TrackHandle) -> i32 { 1 }
+            fn close(&mut self) -> Result<(), EmssError> { Ok(()) }
+        }
+
+        let cfg = StreamStartConfig {
+            host_ip: "127.0.0.1".into(),
+            video_port: 47998,
+            audio_port: 48000,
+            control_port: 47999,
+            video_format: 0x0001,
+            width: 1920,
+            height: 1080,
+            fps: 60,
+            packet_size: Some(1024),
+            latency_mode: Some(2),
+            audio_channels: Some(2),
+            audio_packet_duration_ms: Some(5),
+            opus_streams: None,
+            opus_coupled_streams: None,
+            opus_mapping: None,
+            encryption_enabled: 0,
+            cipher_choice: None,
+            audio_aead: Some(false),
+            feature_flags: 0,
+            control_connect_data: 0,
+            app_version: Some("7.1.431.-1".into()),
+            rikey_hex: "00112233445566778899aabbccddeeff".into(),
+            rikeyid: 1,
+            video_ping_hex: None,
+            audio_ping_hex: None,
+            host_timeout_ms: Some(10_000),
+        };
+        let mut session = StreamSession::start(IdleSockets { next_fd: 0 }, DummyDecoder, &cfg, 1_000_000).unwrap();
+        session.enet_connected = true;
+        session.state = StreamState::Streaming;
+        session.pause().unwrap();
+        assert_eq!(session.state, StreamState::Paused);
+
+        // App returns from Smart Hub 30 seconds later (> 10 s host_timeout_ms).
+        let resumed_at = 31_000_000;
+        session.resume(resumed_at).unwrap();
+        assert_eq!(session.state, StreamState::Streaming);
+        assert_eq!(session.last_host_activity_us, resumed_at);
+
+        // First tick 50 ms after resume must NOT falsely trip HostGone!
+        let st = session.tick(resumed_at + 50_000);
+        assert_eq!(st, StreamState::Streaming, "must not trip HostGone right after resume");
+        session.stop();
     }
 }

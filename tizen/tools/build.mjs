@@ -122,6 +122,13 @@ export function generateLocalesJs(appSourcePaths = [join(HERE, 'app', 'tv-app.js
         }
       }
       tables[lang] = dict;
+      const missing = [];
+      for (const k of keys) {
+        if (!dict[k]) missing.push(k);
+      }
+      if (missing.length > 0) {
+        throw new Error(`Locale ${lang} missing ${missing.length} Tizen UI string(s): ${missing.slice(0, 5).join(', ')}`);
+      }
     }
   }
 

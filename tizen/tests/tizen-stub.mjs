@@ -111,6 +111,8 @@ export function createTizenWasmStub({
   legacyTizen55 = false,
   rejectVideoMime = null,
   disableAv1 = false,
+  rejectUltraLowVideo = false,
+  rejectSurroundAudio = false,
   socketsBackend = null,
   maxRecordedPackets = 512,
   enforceWorkerThread = true,
@@ -118,10 +120,13 @@ export function createTizenWasmStub({
   asyncOpen = false,
   maxPacketBytes = 4 * 1024 * 1024,
 } = {}) {
+  const VALID_LATENCY_MODES = ['latency-mode-normal', 'latency-mode-low', 'latency-mode-ultra-low'];
+  const VALID_RENDERING_MODES = ['rendering-mode-media-element', 'rendering-mode-video-texture'];
+  const VALID_LEGACY_MODES = ['normal', 'low-latency', 'video-texture'];
   const sources = [];
   const tracks = new Map();
   const appendedPackets = [];
-  const counters = { videoPackets: 0, audioPackets: 0, audioBytes: 0, flushes: 0 };
+  const counters = { videoPackets: 0, audioPackets: 0, audioBytes: 0, flushes: 0, ignoredEarlyPlays: 0 };
   let nextTrackId = 1;
   const urlToSource = new Map();
 
@@ -129,6 +134,12 @@ export function createTizenWasmStub({
     if (enforceWorkerThread && typeof window !== 'undefined' && typeof document !== 'undefined') {
       throw new Error(`Tizen TV error: ${apiName} cannot be called on the main thread; run in a Web Worker`);
     }
+  }
+
+  function makeNamedError(name, msg) {
+    const err = new Error(msg || name);
+    err.name = name;
+    return err;
   }
 
   function makeAppendError(name, legacyMsg) {
@@ -156,19 +167,54 @@ export function createTizenWasmStub({
       for (const fn of fns) fn(ev || {});
     }
     static ValidateAudioConfig(config) {
+      if (arguments.length < 1) {
+        throw new TypeError(
+          `Failed to execute 'ValidateAudioConfig' on 'ElementaryMediaTrack': 1 argument required, but only ${arguments.length} present.`,
+        );
+      }
+      if (!config || typeof config !== 'object') {
+        throw new TypeError('ValidateAudioConfig requires a config dictionary');
+      }
       if (config.sampleFormat !== 'SampleFormatS16') return 'ConfigInvalidSampleFormatError';
       if (!['ChannelLayoutStereo', 'ChannelLayout5_1', 'ChannelLayout7_1'].includes(config.channelLayout)) {
         return 'ConfigInvalidChannelLayoutError';
       }
+      if (rejectSurroundAudio && config.channelLayout !== 'ChannelLayoutStereo') {
+        return 'ConfigInvalidChannelLayoutError';
+      }
       return 'ConfigSupported';
     }
-    static ValidateVideoConfig(config) {
+    static ValidateVideoConfig(config, latencyMode, renderingMode) {
+      if (arguments.length < 3) {
+        throw new TypeError(
+          `Failed to execute 'ValidateVideoConfig' on 'ElementaryMediaTrack': 3 arguments required, but only ${arguments.length} present.`,
+        );
+      }
+      if (!VALID_LATENCY_MODES.includes(latencyMode)) {
+        throw new TypeError(`Invalid latencyMode '${latencyMode}'`);
+      }
+      if (!VALID_RENDERING_MODES.includes(renderingMode)) {
+        throw new TypeError(`Invalid renderingMode '${renderingMode}'`);
+      }
+      if (rejectUltraLowVideo && latencyMode === 'latency-mode-ultra-low') {
+        return 'ConfigInvalidCodecError';
+      }
       return validateEmssVideoConfig(config, { rejectVideoMime, disableAv1 });
     }
   }
 
   class StubElementaryMediaStreamSource {
     constructor(modeOrLatency, renderingMode) {
+      if (arguments.length < 1) {
+        throw new TypeError('ElementaryMediaStreamSource requires at least 1 argument');
+      }
+      if (arguments.length >= 2) {
+        if (!VALID_LATENCY_MODES.includes(modeOrLatency) || !VALID_RENDERING_MODES.includes(renderingMode)) {
+          throw makeNamedError('InvalidArgumentError', `Invalid EMSS modes (${modeOrLatency}, ${renderingMode})`);
+        }
+      } else if (!VALID_LEGACY_MODES.includes(modeOrLatency) && !VALID_LATENCY_MODES.includes(modeOrLatency)) {
+        throw makeNamedError('InvalidArgumentError', `Invalid legacy EMSS mode (${modeOrLatency})`);
+      }
       this.constructorArgs =
         renderingMode !== undefined ? [modeOrLatency, renderingMode] : [modeOrLatency];
       this.latencyMode = modeOrLatency;
@@ -177,10 +223,10 @@ export function createTizenWasmStub({
       this.tracks = [];
       this.listeners = {};
       this.closed = false;
+      this.opening = false;
       this.closing = false;
       this.destroyed = false;
       this._openPendingResolve = null;
-      this._playReceived = false;
       sources.push(this);
     }
     addEventListener(name, fn) {
@@ -202,11 +248,17 @@ export function createTizenWasmStub({
       }
     }
     _onVideoPlay() {
-      this._playReceived = true;
-      if (this.readyState === 'open-pending' && this._openPendingResolve) {
+      // Real Samsung TV EMSS ignores video.play() called before readyState === 'open-pending'.
+      if (this.readyState !== 'open-pending') {
+        counters.ignoredEarlyPlays += 1;
+        return;
+      }
+      if (this._openPendingResolve) {
         const done = this._openPendingResolve;
         this._openPendingResolve = null;
         setTimeout(() => {
+          if (this.destroyed || this.closing) return;
+          this.opening = false;
           this.readyState = 'open';
           for (const track of this.tracks) {
             track.isOpen = true;
@@ -218,17 +270,25 @@ export function createTizenWasmStub({
         }, 2);
       }
     }
-    _addVideoTrackImpl(config) {
-      if (this.readyState !== 'closed') {
-        const err = new Error("Adding new tracks is allowed only in 'closed' state");
-        err.name = this.readyState === 'detached' ? 'SourceNotAttachedError' : 'InvalidStateError';
-        throw err;
+    _assertTrackAddable() {
+      if (this.destroyed) {
+        throw makeNamedError('AlreadyDestroyedError', 'ElementaryMediaStreamSource is already destroyed');
       }
+      if (this.readyState !== 'closed') {
+        throw makeNamedError(
+          this.readyState === 'detached' ? 'SourceNotAttachedError' : 'SourceMustBeClosedError',
+          "Adding new tracks is allowed only in 'closed' state",
+        );
+      }
+    }
+    _addVideoTrackImpl(config) {
+      if (!config || typeof config !== 'object') {
+        throw new TypeError('addVideoTrack requires a config dictionary');
+      }
+      this._assertTrackAddable();
       const verdict = validateEmssVideoConfig(config, { rejectVideoMime, disableAv1 });
       if (verdict !== 'ConfigSupported') {
-        const err = new Error(`Invalid video config: ${verdict} (${config.mimeType})`);
-        err.name = verdict;
-        throw err;
+        throw makeNamedError(verdict, `Invalid video config: ${verdict} (${config.mimeType})`);
       }
       const track = new StubElementaryMediaTrack('video', config);
       this.tracks.push(track);
@@ -236,10 +296,13 @@ export function createTizenWasmStub({
       return track;
     }
     _addAudioTrackImpl(config) {
-      if (this.readyState !== 'closed') {
-        const err = new Error("Adding new tracks is allowed only in 'closed' state");
-        err.name = this.readyState === 'detached' ? 'SourceNotAttachedError' : 'InvalidStateError';
-        throw err;
+      if (!config || typeof config !== 'object') {
+        throw new TypeError('addAudioTrack requires a config dictionary');
+      }
+      this._assertTrackAddable();
+      const verdict = StubElementaryMediaTrack.ValidateAudioConfig(config);
+      if (verdict !== 'ConfigSupported') {
+        throw makeNamedError(verdict, `Invalid audio config: ${verdict} (${config.channelLayout})`);
       }
       const track = new StubElementaryMediaTrack('audio', config);
       this.tracks.push(track);
@@ -247,12 +310,15 @@ export function createTizenWasmStub({
       return track;
     }
     addVideoTrack(config) {
+      if (arguments.length < 1) throw new TypeError('addVideoTrack requires 1 argument');
       return this._addVideoTrackImpl(config);
     }
     addAudioTrack(config) {
+      if (arguments.length < 1) throw new TypeError('addAudioTrack requires 1 argument');
       return this._addAudioTrackImpl(config);
     }
     addVideoTrackAsync(config) {
+      if (arguments.length < 1) return Promise.reject(new TypeError('addVideoTrackAsync requires 1 argument'));
       return new Promise((resolve, reject) => {
         setTimeout(() => {
           try { resolve(this._addVideoTrackImpl(config)); } catch (e) { reject(e); }
@@ -260,6 +326,7 @@ export function createTizenWasmStub({
       });
     }
     addAudioTrackAsync(config) {
+      if (arguments.length < 1) return Promise.reject(new TypeError('addAudioTrackAsync requires 1 argument'));
       return new Promise((resolve, reject) => {
         setTimeout(() => {
           try { resolve(this._addAudioTrackImpl(config)); } catch (e) { reject(e); }
@@ -267,23 +334,42 @@ export function createTizenWasmStub({
       });
     }
     open() {
+      if (this.destroyed) {
+        throw makeNamedError('AlreadyDestroyedError', 'Cannot open destroyed ElementaryMediaStreamSource');
+      }
+      if (this.closing) {
+        throw makeNamedError('CloseInProgressError', 'Cannot call open() while close() is in progress');
+      }
+      if (this.opening) {
+        throw makeNamedError('OpenInProgressError', 'Cannot call open() while open() is already in progress');
+      }
+      if (this.readyState === 'detached') {
+        throw makeNamedError('SourceNotAttachedError', 'Cannot open detached ElementaryMediaStreamSource');
+      }
+      if (this.readyState !== 'closed') {
+        throw makeNamedError('InvalidStateError', `Cannot open ElementaryMediaStreamSource in state '${this.readyState}'`);
+      }
       if (this.tracks.length === 0) {
-        throw new Error('Cannot open ElementaryMediaStreamSource with no tracks attached.');
+        throw makeNamedError('NoTracksAttachedError', 'Cannot open ElementaryMediaStreamSource with no tracks attached.');
       }
       if (strictStateMachine) {
-        this.readyState = 'open-pending';
-        this._emit('sourceopenpending');
+        // Real Samsung TV transitions 'closed' -> 'open-pending' ASYNCHRONOUSLY after open().
+        this.opening = true;
         return new Promise((resolve) => {
           this._openPendingResolve = resolve;
-          if (this._playReceived) {
-            this._onVideoPlay();
-          }
+          setTimeout(() => {
+            if (this.destroyed || this.closing || !this.opening) return;
+            this.readyState = 'open-pending';
+            this._emit('sourceopenpending');
+          }, 2);
         });
       }
       if (asyncOpen) {
+        this.opening = true;
         this.readyState = 'open-pending';
         return new Promise((resolve) => {
           setTimeout(() => {
+            this.opening = false;
             this.readyState = 'open';
             for (const track of this.tracks) {
               track.isOpen = true;
@@ -305,6 +391,14 @@ export function createTizenWasmStub({
       return Promise.resolve();
     }
     close() {
+      if (this.destroyed) {
+        throw makeNamedError('AlreadyDestroyedError', 'Cannot close destroyed ElementaryMediaStreamSource');
+      }
+      if (this.closing) {
+        throw makeNamedError('CloseInProgressError', 'Cannot call close() while close() is already in progress');
+      }
+      this.opening = false;
+      this._openPendingResolve = null;
       for (const track of this.tracks) track.isOpen = false;
       if (strictStateMachine) {
         this.closing = true;
@@ -323,31 +417,57 @@ export function createTizenWasmStub({
       return Promise.resolve();
     }
     flush() {
+      if (this.destroyed) {
+        throw makeNamedError('AlreadyDestroyedError', 'Cannot flush destroyed ElementaryMediaStreamSource');
+      }
+      if (strictStateMachine && this.readyState !== 'open') {
+        throw makeNamedError('InvalidStateError', `Cannot flush ElementaryMediaStreamSource in state '${this.readyState}'`);
+      }
       counters.flushes += 1;
       for (const track of this.tracks) {
         if (track.kind === 'video') track.expectsKeyframe = true;
       }
     }
     destroy() {
-      if (this.closing) {
-        const err = new Error('Cannot destroy ElementaryMediaStreamSource while close() is in progress');
-        err.name = 'CloseInProgressError';
-        throw err;
+      if (this.destroyed) {
+        throw makeNamedError('AlreadyDestroyedError', 'ElementaryMediaStreamSource is already destroyed');
       }
+      if (this.closing) {
+        throw makeNamedError('CloseInProgressError', 'Cannot destroy ElementaryMediaStreamSource while close() is in progress');
+      }
+      this.opening = false;
+      this._openPendingResolve = null;
       this.destroyed = true;
     }
   }
 
   class StubNetAddress {
     constructor(family, bytes, port) {
+      if (arguments.length < 3) throw new TypeError('NetAddress requires 3 arguments (family, addrBytes, port)');
       this.family = family;
       this.bytes = new Uint8Array(bytes);
       this.port = port;
     }
   }
 
+  class StubInetAddress {
+    constructor(bytes) {
+      if (arguments.length < 1) throw new TypeError('InetAddress requires 1 argument (addrBytes)');
+      this.bytes = new Uint8Array(bytes);
+    }
+  }
+
+  class StubIpMreq {
+    constructor(multiaddr, iface) {
+      if (arguments.length < 2) throw new TypeError('IpMreq requires 2 arguments (multiaddr, interface)');
+      this.multiaddr = multiaddr;
+      this.iface = iface;
+    }
+  }
+
   class StubPollFd {
     constructor(fd, events) {
+      if (arguments.length < 2) throw new TypeError('PollFd requires 2 arguments (fd, events)');
       this.fd = fd;
       this.events = events;
       this.revents = 0;
@@ -356,6 +476,9 @@ export function createTizenWasmStub({
 
   const SideThreadElementaryMediaTrack = {
     appendPacketSync(trackId, packet, data) {
+      if (arguments.length < 3) {
+        throw new TypeError(`SideThreadElementaryMediaTrack.appendPacketSync requires 3 arguments, got ${arguments.length}`);
+      }
       assertWorkerThread('SideThreadElementaryMediaTrack.appendPacketSync');
       const track = tracks.get(trackId);
       if (!track || !track.isOpen) {
@@ -474,6 +597,8 @@ export function createTizenWasmStub({
     ElementaryMediaTrack: StubElementaryMediaTrack,
     SideThreadElementaryMediaTrack,
     NetAddress: StubNetAddress,
+    InetAddress: StubInetAddress,
+    IpMreq: StubIpMreq,
     PollFd: StubPollFd,
     SockFlags: { SOCK_NONBLOCK: 1, SOCK_CLOEXEC: 2 },
     PollFlags: { POLLIN: 1, POLLOUT: 4, POLLERR: 8, POLLHUP: 16, POLLNVAL: 32 },
@@ -493,8 +618,25 @@ export function createTizenWasmStub({
           get(target, prop) {
             const v = target[prop];
             if (typeof v !== 'function') return v;
+            const MIN_ARITY = {
+              create: 3,
+              bind: 2,
+              connect: 2,
+              send: 3,
+              sendTo: 4,
+              recv: 3,
+              recvFrom: 3,
+              poll: 2,
+              setSockOpt: 4,
+              getSockOpt: 3,
+              close: 1,
+            };
             return (...args) => {
               assertWorkerThread(`SocketsManager.${String(prop)}`);
+              const min = MIN_ARITY[String(prop)];
+              if (min !== undefined && args.length < min) {
+                throw new TypeError(`SocketsManager.${String(prop)} requires ${min} arguments, got ${args.length}`);
+              }
               return v.apply(target, args);
             };
           },

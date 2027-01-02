@@ -1005,8 +1005,9 @@
         var rc = exp.nj_stream_pause();
         if (rc !== 0) throw new Error(lastError() || 'nj_stream_pause failed (' + rc + ')');
       },
-      resumeStream: function () {
-        var rc = exp.nj_stream_resume();
+      resumeStream: function (nowUs) {
+        var ts = nowUs != null ? Number(nowUs) : Math.round(Date.now() * 1000);
+        var rc = exp.nj_stream_resume(ts);
         if (rc !== 0) throw new Error(lastError() || 'nj_stream_resume failed (' + rc + ')');
       },
       requestIdr: function () {

@@ -159,8 +159,17 @@
     if (/secure random|csprng|random generator/i.test(msg)) {
       return t('This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.');
     }
-    if (/does not support (AV1|HEVC|H\.264)/i.test(msg)) {
+    if (/does not support (AV1|HEVC|H\.264|5\.1|7\.1)/i.test(msg)) {
       return msg;
+    }
+    if (/socketsmanager|enosys|network sockets/i.test(msg)) {
+      return t('This TV does not allow Nightjar network sockets in a Web Worker, so it cannot connect to a PC.');
+    }
+    if (/background worker|wasm worker|worker crashed|could not load nightjar wasm/i.test(msg)) {
+      return t('Could not start Nightjar’s background worker on this TV. Check your TV firmware version.');
+    }
+    if (/ConfigInvalidChannelLayoutError|ValidateAudioConfig|audio track|surround audio/i.test(msg)) {
+      return t('This TV rejected the selected surround audio format. Switch Audio to Stereo in Settings.');
     }
     if (/pin|wrong|mismatch/i.test(msg)) {
       return t('The code did not match. Enter the 4-digit code shown on this TV into your PC and try again.');
@@ -510,15 +519,21 @@
     }
 
     var initInfo = null;
+    var workerInitErr = null;
     try {
       initInfo = await workerClient.init();
-    } catch (_e) {
+    } catch (e) {
+      workerInitErr = e;
       initInfo = null;
     }
     if (myGen !== discoveryGen) return;
 
-    if (!initInfo || !initInfo.hasSockets) {
+    if (!initInfo) {
       appState.discoveryState = 'done';
+      appState.error = friendlyError(
+        workerInitErr,
+        t('Could not start Nightjar’s background worker on this TV. Check your TV firmware version.'),
+      );
       if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
         appState.focusId = 'btn-search-again';
       }
@@ -526,7 +541,23 @@
       return;
     }
 
-    var localIp = bridge && typeof bridge.getLocalIp === 'function' ? bridge.getLocalIp() : null;
+    if (!initInfo.hasSockets) {
+      appState.discoveryState = 'done';
+      appState.error = t('This TV does not allow Nightjar network sockets in a Web Worker, so it cannot connect to a PC.');
+      if (appState.hosts.length === 0 && appState.page === 'pcs' && !appState.modal) {
+        appState.focusId = 'btn-search-again';
+      }
+      render();
+      return;
+    }
+
+    var localIp =
+      bridge && typeof bridge.getLocalIpAsync === 'function'
+        ? await bridge.getLocalIpAsync()
+        : bridge && typeof bridge.getLocalIp === 'function'
+          ? bridge.getLocalIp()
+          : null;
+    if (myGen !== discoveryGen) return;
     var discOpts = win.__nightjarDiscoveryOptions || {};
     var quirks = getQuirks();
     try {
@@ -885,7 +916,10 @@
         // Codec/level outside emss.rs bounds for this WxH@fps.
       }
     }
-    return wc.probeVideoCodecs(candidates);
+    return wc.probeVideoCodecs(candidates, {
+      latencyMode: eng.latencyMode,
+      allowSafeLatencyFallback: eng.codec === 'Automatic',
+    });
   }
 
   async function launchOrResumeApp(app, resume) {
@@ -907,11 +941,30 @@
     render();
     try {
       var wc = await ensureWorkerReady();
+      var initInfo = wc.getInitInfo();
+      if (initInfo && !initInfo.hasSockets) {
+        throw new Error('SocketsManager unavailable in Web Worker');
+      }
       var id = await ensureIdentity();
       if (myStart !== streamStartGen) return;
       var eng = resolveSettingsForEngine();
+      if (eng.audioChannels > 2 && typeof wc.probeAudioConfig === 'function') {
+        var audioProbe = wc.probeAudioConfig(eng.audioChannels, 48000);
+        if (audioProbe && audioProbe.validatorAvailable && !audioProbe.supported) {
+          throw new Error(
+            t(
+              'This TV does not support {} audio. Switch Audio to Stereo in Settings.',
+              eng.audioChannels === 8 ? '7.1' : '5.1',
+            ),
+          );
+        }
+      }
       var tvProbe = await probeTvVideoSupport(wc, eng);
       if (myStart !== streamStartGen) return;
+      var effectiveLatencyMode =
+        tvProbe && tvProbe.fallbackToSafeLatency && tvProbe.latencyModeIndex != null
+          ? tvProbe.latencyModeIndex
+          : eng.latencyMode;
 
       // Enforce user-pinned codec check immediately with zero silent fallback.
       if (eng.codec === 'AV1' && (tvProbe.supportedMask & (VIDEO_FMT.AV1_MAIN8 | VIDEO_FMT.AV1_MAIN10)) === 0) {
@@ -983,7 +1036,7 @@
           height: eng.height,
           fps: eng.fps,
           packet_size: 1024,
-          latency_mode: eng.latencyMode,
+          latency_mode: effectiveLatencyMode,
           audio_channels: eng.audioChannels,
           audio_packet_duration_ms: r.audio_packet_duration_ms || 5,
           opus_streams: r.opus_streams,
@@ -1747,7 +1800,7 @@
           '<div class="num" style="margin-top:20px;padding:18px 20px;border-radius:var(--radius-control);background:var(--tint-control-fill);font:700 42px/48px Figtree;letter-spacing:.38em;color:var(--color-label)">' +
           esc(appState.pinInput || '····') + '</div>' +
           (appState.modalError ? '<div style="margin-top:12px;color:var(--color-dangerText);font:600 15px/20px Figtree">' + esc(appState.modalError) + '</div>' : '') +
-          (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:12px">' + esc(t('Waiting for your PC…')) + '</div>' : '') +
+          (appState.modalBusy ? '<div class="t-sub sec" style="margin-top:12px">' + esc(t('Waiting for the PC…')) + '</div>' : '') +
           '<div class="nj-flex-row" style="justify-content:center;margin-top:22px">' +
           (!appState.modalBusy
             ? '<button class="play press' + (appState.focusId === 'pair-retry' ? ' fx' : '') + '" data-focus-id="pair-retry" data-action="pair-retry" style="height:48px;padding:0 24px">' + esc(t('Try again')) + '</button>'

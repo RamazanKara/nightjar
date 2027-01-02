@@ -109,8 +109,8 @@
         return { available: false, toggleOk: false };
       }
       var state = appcommon.AppCommonScreenSaverState || { SCREEN_SAVER_OFF: 0, SCREEN_SAVER_ON: 1 };
-      appcommon.setScreenSaver(state.SCREEN_SAVER_OFF);
-      appcommon.setScreenSaver(state.SCREEN_SAVER_ON);
+      appcommon.setScreenSaver(state.SCREEN_SAVER_OFF, function () {}, function () {});
+      appcommon.setScreenSaver(state.SCREEN_SAVER_ON, function () {}, function () {});
       return { available: true, toggleOk: true };
     } catch (err) {
       return { available: true, toggleOk: false, error: String(err && err.name ? err.name : err) };
@@ -241,43 +241,72 @@
     }
   }
 
-  function saveReportIfPossible(jsonText) {
-    try {
+  function saveReportIfPossible(reportObj) {
+    return new Promise(function (resolve) {
       var fsApi = win.tizen && win.tizen.filesystem;
-      if (!fsApi || typeof fsApi.resolve !== 'function') return 'memory-only';
+      if (!fsApi || typeof fsApi.resolve !== 'function') {
+        resolve('memory-only');
+        return;
+      }
       var fileName = 'nightjar-tizen-probe-report.json';
-      fsApi.resolve(
-        'documents',
-        function (dir) {
-          function writeFile(file) {
+      var settled = false;
+      function finish(val) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      }
+      var timer = setTimeout(function () { finish('memory-only (save timed out)'); }, 1500);
+      try {
+        fsApi.resolve(
+          'documents',
+          function (dir) {
+            function writeFile(file) {
+              try {
+                var target = 'documents/' + fileName;
+                reportObj.savedTo = target;
+                var jsonText = JSON.stringify(reportObj, null, 2);
+                file.openStream(
+                  'w',
+                  function (stream) {
+                    try {
+                      stream.write(jsonText);
+                      stream.close();
+                      finish(target);
+                    } catch (wErr) {
+                      finish('memory-only (' + String(wErr && wErr.name ? wErr.name : wErr) + ')');
+                    }
+                  },
+                  function (sErr) {
+                    finish('memory-only (' + String(sErr && sErr.name ? sErr.name : sErr) + ')');
+                  },
+                  'UTF-8',
+                );
+              } catch (e) {
+                finish('memory-only (' + String(e && e.name ? e.name : e) + ')');
+              }
+            }
             try {
-              file.openStream(
-                'w',
-                function (stream) {
-                  stream.write(jsonText);
-                  stream.close();
-                },
-                function () {},
-              );
-            } catch (_e) {}
-          }
-          try {
-            // Overwrite existing report file cleanly on repeat probe runs.
-            var existing = dir.resolve(fileName);
-            writeFile(existing);
-          } catch (_notFound) {
-            try {
-              writeFile(dir.createFile(fileName));
-            } catch (_e2) {}
-          }
-        },
-        function () {},
-        'rw',
-      );
-      return 'documents/' + fileName;
-    } catch (_err) {
-      return 'memory-only';
-    }
+              // Overwrite existing report file cleanly on repeat probe runs.
+              var existing = dir.resolve(fileName);
+              writeFile(existing);
+            } catch (_notFound) {
+              try {
+                writeFile(dir.createFile(fileName));
+              } catch (cErr) {
+                finish('memory-only (' + String(cErr && cErr.name ? cErr.name : cErr) + ')');
+              }
+            }
+          },
+          function (rErr) {
+            finish('memory-only (' + String(rErr && rErr.name ? rErr.name : rErr) + ')');
+          },
+          'rw',
+        );
+      } catch (err) {
+        finish('memory-only (' + String(err && err.name ? err.name : err) + ')');
+      }
+    });
   }
 
   function formatCompactSummary(report) {
@@ -348,6 +377,12 @@
       try { worker.terminate(); } catch (_e) {}
     }
 
+    var localIp =
+      bridge && typeof bridge.getLocalIpAsync === 'function'
+        ? await bridge.getLocalIpAsync()
+        : bridge && typeof bridge.getLocalIp === 'function'
+          ? bridge.getLocalIp()
+          : null;
     var report = {
       schema: 'nightjar.tizen.probe.v3',
       personalDataIncluded: false,
@@ -363,7 +398,7 @@
       hasGamepadApi: typeof nav.getGamepads === 'function',
       networkInfo: {
         hasWebApisNetwork: Boolean(win.webapis && win.webapis.network),
-        hasLocalIp: Boolean(bridge && typeof bridge.getLocalIp === 'function' && bridge.getLocalIp()),
+        hasLocalIp: Boolean(localIp),
       },
       screenSaver: probeScreenSaver(),
       availableApis: apis,
@@ -377,8 +412,7 @@
       workerProbe: workerProbe,
     };
 
-    var jsonText = JSON.stringify(report, null, 2);
-    report.savedTo = saveReportIfPossible(jsonText);
+    report.savedTo = await saveReportIfPossible(report);
     win.__nightjarProbeReport = report;
 
     if (statusEl) {

@@ -25,7 +25,7 @@ use rustls::{ClientConfig, ClientConnection, StreamOwned};
 use serde::{Deserialize, Serialize};
 
 use crate::platform::{
-    POLL_ERR, POLL_HUP, POLL_OUT, SocketFamily, SocketHandle, SocketKind, TizenSockets,
+    POLL_ERR, POLL_HUP, POLL_IN, POLL_OUT, SocketFamily, SocketHandle, SocketKind, TizenSockets,
 };
 
 const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
@@ -694,6 +694,19 @@ fn rtsp_exchange_over_tizen<S: TizenSockets>(
     rtsp_exchange_with_budget(sockets, addr, request, RTSP_REFUSED_RETRY_BUDGET)
 }
 
+/// Sleeps for `timeout_ms` inside a Tizen Web Worker without needing `SharedArrayBuffer`
+/// by polling a temporary unbound UDP socket fd (which never becomes readable) and
+/// closing it immediately afterwards.
+fn sleep_via_socket_poll<S: TizenSockets>(sockets: &mut S, timeout_ms: i32) {
+    if timeout_ms <= 0 {
+        return;
+    }
+    if let Ok(idle_fd) = sockets.create(SocketFamily::Ipv4, SocketKind::Udp, true) {
+        let _ = sockets.poll_many(&[(idle_fd, POLL_IN)], timeout_ms);
+        let _ = sockets.close(idle_fd);
+    }
+}
+
 /// Connects and performs one RTSP request/response exchange, retrying `ConnectionRefused`
 /// up to `retry_budget` (10 s) so GFE / Sunshine hosts that answer `/launch` before binding
 /// RTSP connect cleanly (matching `gamestream/src/rtsp/transport.rs`).
@@ -708,7 +721,7 @@ fn rtsp_exchange_with_budget<S: TizenSockets>(
         match connect_handle_with_timeout(sockets, addr, DEFAULT_CONNECT_TIMEOUT_MS) {
             Ok(h) => break h,
             Err(err) if err.kind() == ErrorKind::ConnectionRefused && Instant::now() < deadline => {
-                let _ = sockets.poll_many(&[], RTSP_REFUSED_RETRY_STEP_MS);
+                sleep_via_socket_poll(sockets, RTSP_REFUSED_RETRY_STEP_MS);
             }
             Err(err) => return Err(format!("RTSP TCP connect to {addr} failed: {err}")),
         }
@@ -1187,12 +1200,19 @@ mod tests {
         struct FlakyRtspSockets {
             refusals_left: u32,
             attempts: u32,
+            next_fd: i32,
+            open_fds: std::collections::BTreeSet<i32>,
+            wait_polls_with_fd: u32,
+            wait_ms_total: i32,
+            empty_polls: u32,
             sent: Vec<u8>,
             reply_read: bool,
         }
         impl TizenSockets for FlakyRtspSockets {
             fn create(&mut self, _f: SocketFamily, _k: SocketKind, _nb: bool) -> io::Result<SocketHandle> {
-                Ok(SocketHandle(1))
+                self.next_fd += 1;
+                self.open_fds.insert(self.next_fd);
+                Ok(SocketHandle(self.next_fd))
             }
             fn connect(&mut self, _h: SocketHandle, _addr: SocketAddr) -> io::Result<()> {
                 self.attempts += 1;
@@ -1224,18 +1244,38 @@ mod tests {
                 Err(io::Error::from(ErrorKind::WouldBlock))
             }
             fn poll_readable(&mut self, _h: SocketHandle, _t: i32) -> io::Result<bool> { Ok(true) }
-            fn poll_many(&mut self, handles: &[(SocketHandle, u16)], _t: i32) -> io::Result<Vec<u16>> {
+            fn poll_many(&mut self, handles: &[(SocketHandle, u16)], timeout_ms: i32) -> io::Result<Vec<u16>> {
+                // Mirror real WasmSockets::poll_many: empty handle list returns immediately (no wait!).
+                if handles.is_empty() {
+                    self.empty_polls += 1;
+                    return Ok(Vec::new());
+                }
+                if timeout_ms > 0 {
+                    for (h, _) in handles {
+                        assert!(self.open_fds.contains(&h.0), "polled closed/invalid fd {}", h.0);
+                    }
+                    self.wait_polls_with_fd += 1;
+                    self.wait_ms_total += timeout_ms;
+                }
                 Ok(vec![0; handles.len()])
             }
             fn set_recv_buffer(&mut self, _h: SocketHandle, _bytes: usize) -> io::Result<()> {
                 Ok(())
             }
-            fn close(&mut self, _h: SocketHandle) -> io::Result<()> { Ok(()) }
+            fn close(&mut self, h: SocketHandle) -> io::Result<()> {
+                self.open_fds.remove(&h.0);
+                Ok(())
+            }
         }
 
         let mut sock = FlakyRtspSockets {
             refusals_left: 2,
             attempts: 0,
+            next_fd: 0,
+            open_fds: std::collections::BTreeSet::new(),
+            wait_polls_with_fd: 0,
+            wait_ms_total: 0,
+            empty_polls: 0,
             sent: Vec::new(),
             reply_read: false,
         };
@@ -1247,6 +1287,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sock.attempts, 3);
+        assert_eq!(sock.empty_polls, 0, "must never busy-loop via poll_many(&[], ...)");
+        assert!(
+            sock.wait_polls_with_fd >= 2 && sock.wait_ms_total >= 200,
+            "RTSP ConnectionRefused retry must actually wait via a polled fd (got polls={}, ms={})",
+            sock.wait_polls_with_fd,
+            sock.wait_ms_total
+        );
         assert!(resp.starts_with(b"RTSP/1.0 200 OK"));
     }
 }

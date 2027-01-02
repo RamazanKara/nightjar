@@ -261,7 +261,7 @@
         if (msg.emssHandles) {
           emssHandles = msg.emssHandles;
         }
-        wasmMod.resumeStream();
+        wasmMod.resumeStream(Math.round(nowMs() * 1000));
         reply(id, true, { resumed: true });
       } else if (op === 'stream_request_idr') {
         wasmMod.requestIdr();

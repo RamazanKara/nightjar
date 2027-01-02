@@ -159,13 +159,19 @@
           fps: fps,
         });
       },
-      probeVideoCodecs: function (candidates) {
+      probeVideoCodecs: function (candidates, probeOpts) {
         if (emssHost && typeof emssHost.probeVideoCodecs === 'function') {
-          return emssHost.probeVideoCodecs(candidates);
+          return emssHost.probeVideoCodecs(candidates, probeOpts);
         }
         var mask = 0;
         for (var i = 0; i < candidates.length; i++) mask |= candidates[i].formatBit;
         return { validatorAvailable: false, supportedMask: mask, results: candidates };
+      },
+      probeAudioConfig: function (channels, sampleRate) {
+        if (emssHost && typeof emssHost.probeAudioConfig === 'function') {
+          return emssHost.probeAudioConfig(channels, sampleRate);
+        }
+        return { validatorAvailable: false, supported: true, status: 'unavailable' };
       },
       pairHost: function (req) { return call('pair_host', { req: req }); },
       connectHost: function (req) { return call('connect_host', { req: req }); },

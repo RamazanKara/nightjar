@@ -110,6 +110,8 @@ use sources::{marked_only, sources as ui_sources};
 
 /// Names the strings only iOS shows, such as what Siri listens for.
 const IOS_PACKAGE: &str = include_str!("../../../desktop/package-ios.py");
+/// Samsung Tizen TV UI strings translated through the shared tables.
+const TIZEN_APP: &str = include_str!("../../../../tizen/app/tv-app.js");
 
 /// The source before its test module: a `#[cfg(test)]` on a single item (a test-only helper)
 /// does not end it, or the production code after the helper would go unscanned.
@@ -676,10 +678,27 @@ fn every_table_is_clean() {
             line.starts_with("SHORTCUT_TITLES = ") || line.starts_with("SHORTCUT_PHRASES = ")
         })
         .flat_map(|line| line.split('"').skip(1).step_by(2));
+    let mut tizen_keys = Vec::new();
+    let mut scan = TIZEN_APP;
+    while let Some(idx) = scan.find("t(") {
+        let before = scan[..idx].chars().next_back();
+        scan = &scan[idx + 2..];
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            continue;
+        }
+        let rest = scan.trim_start();
+        if let Some(after_quote) = rest.strip_prefix('\'')
+            && let Some(end) = after_quote.find('\'')
+        {
+            tizen_keys.push(&after_quote[..end]);
+            scan = &after_quote[end + 1..];
+        }
+    }
     let used: std::collections::HashSet<&str> = marked()
         .iter()
         .map(|m| m.text.as_str())
         .chain(ios)
+        .chain(tizen_keys)
         .collect();
     for (lang, ..) in &LANGS[1..] {
         let mut seen = std::collections::HashSet::new();

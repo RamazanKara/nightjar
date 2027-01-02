@@ -111,9 +111,29 @@
     return mimeType;
   }
 
+  function resolveLatencyModeString(tw, latencyIndex) {
+    var apis = getAvailableApis(tw);
+    var features = [];
+    for (var i = 0; i < apis.length; i++) {
+      if (apis[i] && apis[i].name === 'ElementaryMediaStreamSource' && Array.isArray(apis[i].features)) {
+        features = apis[i].features;
+        break;
+      }
+    }
+    var mode = latencyIndex != null ? latencyIndex : 2;
+    if (mode === 2 && features.length > 0 && features.indexOf('ultra-low-latency') === -1) {
+      mode = 1;
+    }
+    return {
+      modeIndex: mode,
+      modeString: LATENCY_MODES[mode] || 'latency-mode-low',
+    };
+  }
+
   /**
-   * Probes Samsung's `ElementaryMediaTrack.ValidateVideoConfig` on the TV for each
-   * candidate `{ formatBit, label, mimeType, width, height, fps }` before `/launch` (Q10).
+   * Probes Samsung's `ElementaryMediaTrack.ValidateVideoConfig(config, latencyMode, renderingMode)`
+   * (3 required arguments per `library_tizen_emss.js:2438`) on the TV for each candidate
+   * `{ formatBit, label, mimeType, width, height, fps }` before `/launch` (Q10).
    */
   function probeVideoCodecs(tizenApi, candidates, options) {
     var tw = tizenApi || root.tizentvwasm;
@@ -124,44 +144,123 @@
       typeof tw.ElementaryMediaTrack.ValidateVideoConfig === 'function'
         ? tw.ElementaryMediaTrack.ValidateVideoConfig
         : null;
-    var results = [];
-    var supportedMask = 0;
-    for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i];
-      var mime = resolveMimeWithOverrides(c.mimeType, quirks);
-      var status = 'ConfigSupported';
-      var supported = true;
-      if (quirks.validateCodecBeforeLaunch !== false && validator) {
-        try {
-          status = validator({
-            mimeType: mime,
-            extradata: new Uint8Array(0),
-            decodingMode: 'hardware',
-            width: c.width,
-            height: c.height,
-            framerateNum: c.fps,
-            framerateDen: 1,
-          });
-          supported = status === 'ConfigSupported' || status === true;
-        } catch (err) {
-          status = (err && err.name) || String(err);
-          supported = false;
+    var requestedIndex = options && options.latencyMode != null ? options.latencyMode : 2;
+    var resolved = resolveLatencyModeString(tw, requestedIndex);
+    var renderingMode = 'rendering-mode-media-element';
+
+    function runPass(latencyStr) {
+      var results = [];
+      var supportedMask = 0;
+      for (var i = 0; i < candidates.length; i++) {
+        var c = candidates[i];
+        var mime = resolveMimeWithOverrides(c.mimeType, quirks);
+        var status = 'ConfigSupported';
+        var supported = true;
+        if (quirks.validateCodecBeforeLaunch !== false && validator) {
+          try {
+            status = validator(
+              {
+                mimeType: mime,
+                extradata: new Uint8Array(0),
+                decodingMode: 'hardware',
+                width: c.width,
+                height: c.height,
+                framerateNum: c.fps,
+                framerateDen: 1,
+              },
+              latencyStr,
+              renderingMode,
+            );
+            supported = status === 'ConfigSupported' || status === true;
+          } catch (err) {
+            status = (err && err.name) || String(err);
+            supported = false;
+          }
         }
+        if (supported) supportedMask |= c.formatBit;
+        results.push({
+          formatBit: c.formatBit,
+          label: c.label,
+          mimeType: mime,
+          supported: supported,
+          status: String(status),
+        });
       }
-      if (supported) supportedMask |= c.formatBit;
-      results.push({
-        formatBit: c.formatBit,
-        label: c.label,
-        mimeType: mime,
-        supported: supported,
-        status: String(status),
-      });
+      return { supportedMask: supportedMask, results: results };
     }
+
+    var pass = runPass(resolved.modeString);
+    var latencyUsed = resolved.modeString;
+    var latencyModeIndex = resolved.modeIndex;
+    var fallbackToSafeLatency = false;
+
+    // If a TV rejects ultra-low latency for all codecs (e.g. Tizen 9/10 quirk), test
+    // latency-mode-normal so Automatic can still launch safely instead of failing.
+    if (
+      pass.supportedMask === 0 &&
+      validator &&
+      resolved.modeString === 'latency-mode-ultra-low' &&
+      options &&
+      options.allowSafeLatencyFallback
+    ) {
+      var safePass = runPass('latency-mode-normal');
+      if (safePass.supportedMask !== 0) {
+        pass = safePass;
+        latencyUsed = 'latency-mode-normal';
+        latencyModeIndex = 0;
+        fallbackToSafeLatency = true;
+      }
+    }
+
     return {
       validatorAvailable: Boolean(validator),
-      supportedMask: supportedMask,
-      results: results,
+      supportedMask: pass.supportedMask,
+      results: pass.results,
+      latencyModeUsed: latencyUsed,
+      latencyModeIndex: latencyModeIndex,
+      fallbackToSafeLatency: fallbackToSafeLatency,
     };
+  }
+
+  /**
+   * Probes Samsung's `ElementaryMediaTrack.ValidateAudioConfig(config)` (1 required argument
+   * per `library_tizen_emss.js:2410`) for surround PCM channel layouts (Q11).
+   */
+  function probeAudioConfig(tizenApi, channels, sampleRate) {
+    var tw = tizenApi || root.tizentvwasm;
+    var layout = CHANNEL_LAYOUTS[channels] || 'ChannelLayoutStereo';
+    var validator =
+      tw &&
+      tw.ElementaryMediaTrack &&
+      typeof tw.ElementaryMediaTrack.ValidateAudioConfig === 'function'
+        ? tw.ElementaryMediaTrack.ValidateAudioConfig
+        : null;
+    if (!validator) {
+      return { validatorAvailable: false, supported: true, status: 'unavailable', channelLayout: layout };
+    }
+    try {
+      var status = validator({
+        mimeType: 'audio/webm; codecs="pcm"',
+        extradata: new Uint8Array(0),
+        decodingMode: 'hardware',
+        sampleFormat: 'SampleFormatS16',
+        channelLayout: layout,
+        samplesPerSecond: sampleRate || 48000,
+      });
+      return {
+        validatorAvailable: true,
+        supported: status === 'ConfigSupported' || status === true,
+        status: String(status),
+        channelLayout: layout,
+      };
+    } catch (err) {
+      return {
+        validatorAvailable: true,
+        supported: false,
+        status: (err && err.name) || String(err),
+        channelLayout: layout,
+      };
+    }
   }
 
   function waitWithTimeout(promise, ms, label) {
@@ -247,7 +346,11 @@
     }
 
     function flush() {
-      if (activeSource && typeof activeSource.flush === 'function') {
+      if (
+        activeSource &&
+        typeof activeSource.flush === 'function' &&
+        (!activeSource.readyState || activeSource.readyState === 'open')
+      ) {
         try { activeSource.flush(); } catch (_e) {}
       }
     }
@@ -446,14 +549,13 @@
               try {
                 transitions.push('source.open');
                 var openRes = source.open();
-                // In low/ultra-low latency mode on Tizen, readyState enters 'open-pending'
-                // and only completes 'sourceopen' once videoEl.play() is called.
+                // On real Samsung TVs, `source.open()` transitions 'closed' -> 'open-pending'
+                // asynchronously and emits `sourceopenpending`. Never call `video.play()` while
+                // `readyState === 'closed'`, or `playCalled` would suppress `onOpenPending()`.
                 if (source.readyState === 'open-pending') {
                   triggerPlay();
                 } else if (source.readyState === 'open') {
                   onSourceOpen();
-                } else {
-                  triggerPlay();
                 }
                 if (openRes && typeof openRes.then === 'function') {
                   openRes.then(
@@ -514,6 +616,9 @@
       probeVideoCodecs: function (candidates, probeOpts) {
         return probeVideoCodecs(tw || root.tizentvwasm, candidates, probeOpts || options);
       },
+      probeAudioConfig: function (channels, sampleRate) {
+        return probeAudioConfig(tw || root.tizentvwasm, channels, sampleRate);
+      },
     };
   }
 
@@ -521,5 +626,6 @@
     createEmssHost: createEmssHost,
     getAvailableApis: getAvailableApis,
     probeVideoCodecs: probeVideoCodecs,
+    probeAudioConfig: probeAudioConfig,
   };
 })(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

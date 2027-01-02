@@ -102,6 +102,74 @@
     return null;
   }
 
+  /**
+   * Async local-IP resolver (Q9): checks `webapis.network.getIp()` synchronously first,
+   * then awaits `tizen.systeminfo.getPropertyValue('ETHERNET_NETWORK' / 'WIFI_NETWORK')`
+   * with a bounded timeout so first-boot `/24` discovery never skips when `webapis.network`
+   * is absent.
+   */
+  function getLocalIpAsync(webapisObj, tizenApi, timeoutMs) {
+    var quirks = getQuirks();
+    var source = quirks.localIpSource || 'webapis-then-systeminfo';
+    if (source !== 'systeminfo-only') {
+      var api = webapisObj || root.webapis;
+      try {
+        if (api && api.network && typeof api.network.getIp === 'function') {
+          var ip = api.network.getIp();
+          if (isValidIpv4(ip)) return Promise.resolve(ip.trim());
+        }
+      } catch (_err) {}
+    }
+    if (source === 'webapis-only') {
+      return Promise.resolve(null);
+    }
+    if (isValidIpv4(cachedSystemInfoIp)) {
+      return Promise.resolve(cachedSystemInfoIp);
+    }
+    var tapi = tizenApi || root.tizen;
+    if (!tapi || !tapi.systeminfo || typeof tapi.systeminfo.getPropertyValue !== 'function') {
+      return Promise.resolve(null);
+    }
+    var limit = timeoutMs != null ? timeoutMs : 500;
+    return new Promise(function (resolve) {
+      var props = ['ETHERNET_NETWORK', 'WIFI_NETWORK'];
+      var remaining = props.length;
+      var settled = false;
+      function done(val) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      }
+      var timer = setTimeout(function () {
+        done(isValidIpv4(cachedSystemInfoIp) ? cachedSystemInfoIp : null);
+      }, limit);
+      for (var i = 0; i < props.length; i++) {
+        try {
+          tapi.systeminfo.getPropertyValue(
+            props[i],
+            function (info) {
+              if (info && isValidIpv4(info.ipAddress)) {
+                cachedSystemInfoIp = info.ipAddress.trim();
+                done(cachedSystemInfoIp);
+                return;
+              }
+              remaining -= 1;
+              if (remaining <= 0) done(isValidIpv4(cachedSystemInfoIp) ? cachedSystemInfoIp : null);
+            },
+            function () {
+              remaining -= 1;
+              if (remaining <= 0) done(isValidIpv4(cachedSystemInfoIp) ? cachedSystemInfoIp : null);
+            },
+          );
+        } catch (_err) {
+          remaining -= 1;
+          if (remaining <= 0) done(isValidIpv4(cachedSystemInfoIp) ? cachedSystemInfoIp : null);
+        }
+      }
+    });
+  }
+
   /** Returns the `/24` prefix (e.g. `203.0.113.`) for pre-filling the manual PC address box. */
   function subnetPrefixFromIp(ip) {
     if (!isValidIpv4(ip)) return '';
@@ -342,6 +410,7 @@
     setScreenSaver: setScreenSaver,
     checkTvCompatibility: checkTvCompatibility,
     getLocalIp: getLocalIp,
+    getLocalIpAsync: getLocalIpAsync,
     subnetPrefixFromIp: subnetPrefixFromIp,
     exitApp: exitApp,
     probeCapabilities: probeCapabilities,
