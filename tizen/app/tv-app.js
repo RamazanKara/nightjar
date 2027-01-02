@@ -154,13 +154,19 @@
     return { host: host, httpPort: httpPort, httpsPort: httpsPort };
   }
 
+  function userFacingError(message) {
+    var err = new Error(message);
+    err.userFacing = true;
+    return err;
+  }
+
   function friendlyError(err, fallbackNext) {
+    if (err && err.userFacing && err.message) {
+      return String(err.message);
+    }
     var msg = String((err && err.message) || err || '');
     if (/secure random|csprng|random generator/i.test(msg)) {
       return t('This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.');
-    }
-    if (/does not support (AV1|HEVC|H\.264|5\.1|7\.1)/i.test(msg)) {
-      return msg;
     }
     if (/socketsmanager|enosys|network sockets/i.test(msg)) {
       return t('This TV does not allow Nightjar network sockets in a Web Worker, so it cannot connect to a PC.');
@@ -470,8 +476,8 @@
       return win.__nightjarTestPin;
     }
     if (!win.crypto || typeof win.crypto.getRandomValues !== 'function') {
-      throw new Error(
-        'This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.',
+      throw userFacingError(
+        t('This TV does not provide a secure random generator, so Nightjar cannot pair or stream safely.'),
       );
     }
     // Rejection sampling avoids modulo bias across 0..9999.
@@ -951,7 +957,7 @@
       if (eng.audioChannels > 2 && typeof wc.probeAudioConfig === 'function') {
         var audioProbe = wc.probeAudioConfig(eng.audioChannels, 48000);
         if (audioProbe && audioProbe.validatorAvailable && !audioProbe.supported) {
-          throw new Error(
+          throw userFacingError(
             t(
               'This TV does not support {} audio. Switch Audio to Stereo in Settings.',
               eng.audioChannels === 8 ? '7.1' : '5.1',
@@ -968,22 +974,22 @@
 
       // Enforce user-pinned codec check immediately with zero silent fallback.
       if (eng.codec === 'AV1' && (tvProbe.supportedMask & (VIDEO_FMT.AV1_MAIN8 | VIDEO_FMT.AV1_MAIN10)) === 0) {
-        throw new Error(
+        throw userFacingError(
           t('This TV does not support AV1 at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
         );
       }
       if (eng.codec === 'HEVC' && (tvProbe.supportedMask & (VIDEO_FMT.H265 | VIDEO_FMT.H265_MAIN10)) === 0) {
-        throw new Error(
+        throw userFacingError(
           t('This TV does not support HEVC at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
         );
       }
       if (eng.codec === 'H.264' && (tvProbe.supportedMask & VIDEO_FMT.H264) === 0) {
-        throw new Error(
+        throw userFacingError(
           t('This TV does not support H.264 at {} × {} {} FPS. Choose Automatic or another codec in Settings.', eng.width, eng.height, eng.fps),
         );
       }
       if (tvProbe.supportedMask === 0) {
-        throw new Error(
+        throw userFacingError(
           t('This TV rejected all video formats at {} × {} {} FPS. Try a lower resolution or frame rate in Settings.', eng.width, eng.height, eng.fps),
         );
       }
@@ -2325,6 +2331,7 @@
     startAutoDiscovery: startAutoDiscovery,
     stopAutoDiscovery: stopAutoDiscovery,
     parsePcAddress: parsePcAddress,
+    userFacingError: userFacingError,
     friendlyError: friendlyError,
     resolveSettingsForEngine: resolveSettingsForEngine,
     getWorkerClient: function () { return workerClient; },

@@ -63,6 +63,29 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
       const deQuit = window.NightjarLocales.t('Quit Nightjar?');
       const bodyTextBeforeBack = document.getElementById('app').innerText;
       const errBeforeBack = window.NightjarTizenApp.getState().error;
+      // Non-English user-facing errors marked with err.userFacing must pass through friendlyError verbatim!
+      const deAv1Msg = window.NightjarLocales.t(
+        'This TV does not support AV1 at {} × {} {} FPS. Choose Automatic or another codec in Settings.',
+        3840, 2160, 60,
+      );
+      const deSurroundMsg = window.NightjarLocales.t(
+        'This TV does not support {} audio. Switch Audio to Stereo in Settings.',
+        '5.1',
+      );
+      const deAllRejectedMsg = window.NightjarLocales.t(
+        'This TV rejected all video formats at {} × {} {} FPS. Try a lower resolution or frame rate in Settings.',
+        3840, 2160, 120,
+      );
+      const friendlyDeAv1 = window.NightjarTizenApp.friendlyError(
+        window.NightjarTizenApp.userFacingError(deAv1Msg),
+      );
+      const friendlyDeSurround = window.NightjarTizenApp.friendlyError(
+        window.NightjarTizenApp.userFacingError(deSurroundMsg),
+      );
+      const friendlyDeAllRejected = window.NightjarTizenApp.friendlyError(
+        window.NightjarTizenApp.userFacingError(deAllRejectedMsg),
+      );
+      const friendlyUnknownDe = window.NightjarTizenApp.friendlyError(new Error('opaque internal failure'));
       // Back on root screen (empty PCs) must show Exit confirmation modal!
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', keyCode: 10009, cancelable: true }));
       const modalAfterBack = window.NightjarTizenApp.getState().modal;
@@ -78,6 +101,13 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
         deSettings,
         deDelay,
         deQuit,
+        deAv1Msg,
+        deSurroundMsg,
+        deAllRejectedMsg,
+        friendlyDeAv1,
+        friendlyDeSurround,
+        friendlyDeAllRejected,
+        friendlyUnknownDe,
         bodyTextBeforeBack,
         errBeforeBack,
         modalAfterBack,
@@ -105,6 +135,13 @@ test('packaged .wgt boots over file:// in headless Chromium with strict Tizen AP
     assert.equal(state.deSettings, 'Einstellungen');
     assert.equal(state.deDelay, 'Verzögerungsmodus');
     assert.equal(state.deQuit, 'Nightjar beenden?');
+    assert.equal(state.friendlyDeAv1, state.deAv1Msg, 'German AV1 userFacing error must not fall back to generic text');
+    assert.ok(state.friendlyDeAv1.includes('unterstützt kein AV1') && state.friendlyDeAv1.includes('3840 × 2160'));
+    assert.equal(state.friendlyDeSurround, state.deSurroundMsg, 'German 5.1 userFacing error must pass through verbatim');
+    assert.ok(state.friendlyDeSurround.includes('unterstützt kein 5.1-Audio'));
+    assert.equal(state.friendlyDeAllRejected, state.deAllRejectedMsg, 'German all-rejected userFacing error must pass through verbatim');
+    assert.ok(state.friendlyDeAllRejected.includes('alle Videoformate'));
+    assert.ok(state.friendlyUnknownDe.includes('Etwas ist schiefgelaufen'), 'unmarked error falls back to translated generic message');
     assert.ok(state.bodyTextBeforeBack.includes('Einstellungen'), 'German UI text must render');
     assert.ok(state.exitDialogText.includes('Nightjar beenden?'), 'German Exit dialog must be translated');
     assert.ok(
