@@ -6,8 +6,8 @@ use super::buttons::{Fit, Offer, Round};
 use super::*;
 use nightjar_policy::game_info::cache::Facts as Details;
 use nightjar_policy::plugin::{
-    At, Bar, Cells, Facts, Library, Look as Recipe, Order, Page, Part, Picture as Format, Place,
-    Room, Stage as Kind, Strip, cells as page_cells, place as places,
+    At, Bar, Cells, Covers, Facts, Library, Look as Recipe, Names, Order, Page, Part,
+    Picture as Format, Place, Room, Stage as Kind, Strip, cells as page_cells, place as places,
 };
 use std::sync::Arc;
 
@@ -20,6 +20,10 @@ pub(in crate::ui) struct Ask<'a> {
     pub cover: f32,
     /// It stands right over a phone's destinations, not under the bar.
     pub dock: bool,
+    /// Where the way back on a game's page ends.
+    pub back: Option<f32>,
+    /// What words in the middle go under where they would run into it.
+    pub clear: Option<Rect>,
     /// How much of a TV's hidden bar is there: it comes over the words of a stage in the middle.
     pub bar: f32,
     pub details: Option<&'a Details>,
@@ -30,6 +34,10 @@ pub(in crate::ui) struct Ask<'a> {
     pub one_row: bool,
     /// How the page's buttons would use the width they are offered.
     pub fit: &'a dyn Fn(&Ui, Offer) -> Fit,
+    /// What the line of facts takes under the buttons of a game's page that opens on its stage alone, see [`fronts`], and the
+    /// lines over and under the name that stand in for it where it has no room.
+    pub facts: f32,
+    pub usual: Option<&'a (Option<Line>, Option<Line>)>,
 }
 
 /// The least a word needs beside what stands next to it.
@@ -60,7 +68,7 @@ fn room(ctx: &egui::Context, page: &Page, over: f32, cover: f32, game: bool, par
         (Some(fold), Part::Games) => (fold.bottom(), foot),
         _ => (top, foot),
     };
-    Room {
+    let mut room = Room {
         width: (screen.width() - left - right).max(1.0),
         height: (end - top).max(1.0),
         text: 1.0,
@@ -70,10 +78,30 @@ fn room(ctx: &egui::Context, page: &Page, over: f32, cover: f32, game: bool, par
         hints: 0.0,
         over: taken,
         beside: true,
+        touch: Form::of(ctx) == Form::Handheld
+            && safe_area::is_touch_device(ctx)
+            && safe_area::duo(ctx).is_none(),
         tv,
         game,
         part,
+    };
+    if room.slim(page) {
+        // The line over the name may stand between the two ends of the bar.
+        room.over = SLIM_RISE;
+        room.height += SLIM_RISE;
     }
+    room
+}
+
+/// How far the words of a phone held sideways stand up towards the bar, and how far down in their first line its words start: they
+/// stay under what the bar has.
+const SLIM_RISE: f32 = 14.0;
+const SLIM_LOWER: f32 = 2.0;
+
+/// Whether Home is a phone's that is held sideways: its stage in the middle stands over a whole row, and its bar has icons alone.
+pub(in crate::ui) fn slims(ctx: &egui::Context, look: &Recipe) -> bool {
+    let page = &look.parts.home;
+    room(ctx, page, 0.0, 1.0, false, Part::Whole).slim(page)
 }
 
 /// Half open like a laptop the stage has the half that stands, and the games the one that lies.
@@ -105,6 +133,25 @@ pub(in crate::ui) fn strip(ctx: &egui::Context, look: &Recipe, cover: f32) -> St
     nightjar_policy::plugin::strip(look.parts.home.covers, &room)
 }
 
+/// [`cells`] of its grids. Where the rows have wide cards, a grid has whole covers, in columns of their own.
+pub(in crate::ui) fn grid_cells(ctx: &egui::Context, look: &Recipe, cover: f32) -> Cells {
+    if look.parts.home.covers != Covers::Wide {
+        return cells(ctx, look, cover);
+    }
+    let page = Page {
+        library: Library::Grid,
+        covers: Covers::Poster,
+        names: Names::Under,
+        ..look.parts.home.clone()
+    };
+    let room = Room {
+        // The row under the stage is not one of these, so they need not be small enough for it.
+        part: Part::Games,
+        ..room(ctx, &page, 0.0, cover, false, parted(ctx, Part::Games))
+    };
+    page_cells(&page, look.spacing, &room)
+}
+
 /// Whether Home's stage stands over a phone's destinations.
 pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
     let page = &look.parts.home;
@@ -112,11 +159,24 @@ pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
     frame::has_bottom_bar(ctx) && places(page, look.spacing, &room).dock
 }
 
+/// Whether a game's page opens on its stage alone: where Home's is in the middle too, one that has its facts as tiles has them
+/// in one line under its buttons, and the rest of the page a screen lower. Half open like a laptop, the page is on the half that
+/// lies.
+pub(in crate::ui) fn fronts(ctx: &egui::Context, look: &Recipe) -> bool {
+    let page = &look.parts.game;
+    look.parts.home.stage == Kind::Center
+        && page.stage == Kind::Center
+        && page.facts == Facts::Tiles
+        && safe_area::duo_fold_across(ctx).is_none()
+}
+
 /// The words of a stage, laid out but not painted.
 #[derive(Default)]
 pub(super) struct Words {
     parts: Vec<(Rect, Said)>,
     pub(super) size: Vec2,
+    /// In the middle of a page each row of a longer text is, too.
+    rows_in_middle: bool,
 }
 
 pub(super) enum Said {
@@ -157,6 +217,22 @@ impl Words {
         self.size.y += by;
     }
 
+    /// How far down the words go, each line in the middle of `width` from `at` on, to have none in `taken`.
+    fn under(&self, at: Pos2, width: f32, taken: Rect) -> f32 {
+        let mut by = 0.0;
+        loop {
+            let hit = self.parts.iter().find_map(|(rect, _)| {
+                let x = at.x + (width - rect.width()) * 0.5;
+                let rect = Rect::from_min_size(pos2(x, at.y + rect.top() + by), rect.size());
+                rect.intersects(taken).then_some(rect.top())
+            });
+            let Some(top) = hit else {
+                return by;
+            };
+            by += (taken.bottom() - top).ceil().max(1.0);
+        }
+    }
+
     /// Each of `text`'s facts on a fill of its own, as many beside each other as `width` holds.
     fn chips(&mut self, ui: &Ui, text: &str, width: f32) {
         let mut at = pos2(0.0, self.size.y + 10.0);
@@ -181,6 +257,7 @@ impl Words {
     /// Paints everything from `at`, or each line in the middle of `width`. Returns where the title is.
     pub(super) fn paint(self, ui: &Ui, at: Pos2, width: f32, center: bool, corner: f32) -> Rect {
         let mut title = Rect::from_min_size(at, Vec2::ZERO);
+        let middle = center && self.rows_in_middle;
         for (rect, said) in self.parts {
             let shift = if center {
                 (width - rect.width()) * 0.5
@@ -190,8 +267,13 @@ impl Words {
             let rect = rect.translate(at.to_vec2() + vec2(shift, 0.0));
             match said {
                 Said::Title(galley) => {
-                    ui.painter().galley(rect.min, galley, *ON_SURFACE);
+                    let (at, galley) = in_rows(ui, rect, galley, middle);
+                    ui.painter().galley(at, galley, *ON_SURFACE);
                     title = rect;
+                }
+                Said::Line(line, galley) if middle && line.dot.is_none() => {
+                    let (at, galley) = in_rows(ui, rect, galley, middle);
+                    ui.painter().galley(at, galley, line.ink);
                 }
                 Said::Line(line, galley) => paint_line(ui.painter(), rect.min, &line, galley),
                 Said::Chip(galley) => {
@@ -209,19 +291,50 @@ impl Words {
     }
 }
 
+/// `galley` and where it goes in `rect`, in whose `middle` each of its rows can be.
+fn in_rows(
+    ui: &Ui,
+    rect: Rect,
+    galley: Arc<egui::Galley>,
+    middle: bool,
+) -> (Pos2, Arc<egui::Galley>) {
+    if galley.job.halign == Align::Center {
+        return (rect.center_top(), galley);
+    }
+    if !middle || galley.rows.len() < 2 {
+        return (rect.min, galley);
+    }
+    let mut job = (*galley.job).clone();
+    job.halign = Align::Center;
+    (rect.center_top(), ui.painter().layout_job(job))
+}
+
 /// `words` in the title's face: as large as leaves them two lines, else as small as the look allows, and then cut after
 /// a word. A stage with room to spare has a third line for it.
 pub(super) fn title(
+    ui: &Ui,
+    words: &str,
+    sizes: [f32; 2],
+    width: f32,
+    rows: usize,
+    ink: Color32,
+) -> Arc<egui::Galley> {
+    title_aligned(ui, words, sizes, width, rows, ink, Align::LEFT)
+}
+
+fn title_aligned(
     ui: &Ui,
     words: &str,
     [large, small]: [f32; 2],
     width: f32,
     rows: usize,
     ink: Color32,
+    halign: Align,
 ) -> Arc<egui::Galley> {
     let job = |size: f32, rows: usize| {
         let font = crate::theme::plugin::game_title(size);
         let mut job = egui::text::LayoutJob::simple(words.to_owned(), font, ink, width);
+        job.halign = halign;
         job.wrap.max_rows = rows;
         job.wrap.overflow_character = Some('\u{2026}');
         job
@@ -314,6 +427,8 @@ struct Setting<'a> {
     ask: &'a Ask<'a>,
     /// What the words, the picture and Play may take of the first screen.
     screen: f32,
+    /// [`fronts`], on a game's page.
+    fronts: bool,
     /// The fold of a half open iPhone Duo that stands upright: nothing may lie on it.
     fold: Option<egui::Rangef>,
 }
@@ -370,6 +485,7 @@ impl Stage<'_> {
         let place = places(page, recipe.spacing, &room);
         let setting = Setting {
             screen: room.height - place.top - place.foot - 2.0 * place.pad,
+            fronts: ask.game && fronts(&ctx, recipe),
             place,
             page,
             ask,
@@ -416,6 +532,11 @@ impl Stage<'_> {
     ) -> Words {
         let (page, place) = (setting.page, &setting.place);
         let center = place.order == Order::Center;
+        let middle = center
+            && setting
+                .ask
+                .recipe
+                .is_some_and(|recipe| recipe.parts.home.stage == Kind::Center);
         let line = page.stage == Kind::Line;
         let (ink, quiet) = if center {
             (Color32::WHITE, Color32::from_gray(230))
@@ -430,7 +551,12 @@ impl Stage<'_> {
                 ink,
                 ..line.clone()
             };
-            let galley = line_galley(ui, &line, width);
+            let halign = if middle && line.dot.is_none() {
+                Align::Center
+            } else {
+                Align::LEFT
+            };
+            let galley = line_galley_aligned(ui, &line, width, halign);
             Said::Line(line, galley)
         };
         let rows = match given {
@@ -443,7 +569,16 @@ impl Stage<'_> {
         } else {
             place.title
         };
-        let title = Said::Title(title(ui, self.title, sizes, width, rows, ink));
+        let title_align = if middle { Align::Center } else { Align::LEFT };
+        let title = Said::Title(title_aligned(
+            ui,
+            self.title,
+            sizes,
+            width,
+            rows,
+            ink,
+            title_align,
+        ));
         let lines = if given > 0 { 1 } else { 2 };
         let status = self.status.as_ref().map(|line| set(line, lines, quiet));
         let gap = if center { 8.0 } else { 4.0 };
@@ -452,9 +587,10 @@ impl Stage<'_> {
             words.say(0.0, title);
             status.into_iter().for_each(|said| words.say(2.0, said));
         } else {
-            if center && !setting.ask.game && status.is_none() {
+            if center && (!setting.ask.game || setting.fronts) && status.is_none() {
                 // A game that was never played, without a store, leaves the line over its name empty, as the one under it below.
-                words.size.y = t::TYPE_BODY_LINE + gap;
+                // So does one that does not run on a page that opens on its stage alone: Play stays put when it starts or ends.
+                words.size.y = set(&Line::new("A", quiet), 1, quiet).size().y + gap;
             }
             status.into_iter().for_each(|said| words.say(0.0, said));
             words.say(gap, title);
@@ -513,11 +649,17 @@ impl Stage<'_> {
             round: true,
         };
         let fit = (setting.ask.fit)(ui, offer);
-        let round = Round::new(p.play, p.below, &fit.rest, inner);
+        let mut round = Round::new(p.play, p.below, &fit.rest, inner);
+        round.bare = p.slim;
         let height = round.height(setting.ask.game);
         let around = p.after + height;
         let free = p.most - p.top - p.foot - around;
-        let (words, _) = self.words(ui, setting, inner, free, setting.screen - around);
+        let words = if p.slim {
+            self.slim_words(ui, p.title, inner, SLIM_LOWER)
+        } else {
+            self.words(ui, setting, inner, free, setting.screen - around)
+                .0
+        };
         let row = top + words.size.y + p.after;
         Parts {
             words,
@@ -528,6 +670,58 @@ impl Stage<'_> {
             round: Some(round),
             picture: None,
             bottom: row + height,
+        }
+    }
+
+    /// The name in one line, with one over it that is `lower` in its place. What went wrong may take two.
+    fn slim_words(&self, ui: &Ui, sizes: [f32; 2], width: f32, lower: f32) -> Words {
+        let mut words = Words::default();
+        // What went wrong comes before what the game is doing.
+        let wrong = self.lines.iter().find(|line| line.rows > 1);
+        if let Some(line) = wrong.or(self.status.as_ref()).or(self.lines.first()) {
+            let line = Line {
+                rows: if wrong.is_some() { 2 } else { 1 },
+                ink: wrong.map_or(Color32::from_gray(230), |line| line.ink),
+                ..line.clone()
+            };
+            let galley = line_galley(ui, &line, width);
+            let high = galley.size().y;
+            words.put(pos2(0.0, lower), Said::Line(line, galley));
+            words.size.y = high;
+        } else {
+            words.size.y = t::TYPE_BODY_LINE;
+        }
+        let title = title(ui, self.title, sizes, width, 1, Color32::WHITE);
+        words.say(0.0, Said::Title(title));
+        words
+    }
+
+    /// The name with one line over it, and the buttons at the end, in the middle of the strip's height.
+    fn strip(&self, ui: &Ui, setting: &Setting<'_>, x: f32, inner: f32, top: f32) -> Parts {
+        let p = &setting.place;
+        let offer = Offer {
+            width: inner,
+            wide: false,
+            round: true,
+        };
+        let fit = (setting.ask.fit)(ui, offer);
+        let round = Round::last(p.play);
+        let mut width = inner - round.strip(&fit.rest) - p.gap;
+        if let Some(fold) = setting.fold.filter(|fold| x + COLUMN < fold.min) {
+            width = width.min(fold.min - x);
+        }
+        let width = width.max(COLUMN);
+        let words = self.slim_words(ui, p.title, width, 0.0);
+        let height = (p.most - p.top - p.foot).max(words.size.y);
+        Parts {
+            words_at: pos2(x, top + ((height - words.size.y) * 0.5).round()),
+            words,
+            width,
+            actions: Rect::from_min_size(pos2(x, top), vec2(inner, height)),
+            offer: inner,
+            round: Some(round),
+            picture: None,
+            bottom: top + height,
         }
     }
 
@@ -679,13 +873,21 @@ impl Stage<'_> {
         }
     }
 
-    fn arrange(self, ui: &mut Ui, recipe: &Recipe, room: &Room, setting: &Setting<'_>) -> Placed {
+    fn arrange(
+        mut self,
+        ui: &mut Ui,
+        recipe: &Recipe,
+        room: &Room,
+        setting: &Setting<'_>,
+    ) -> Placed {
         let (p, page, dock) = (&setting.place, setting.page, setting.ask.dock);
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
         let body = ui.available_rect_before_wrap();
         let alone = room.part == Part::Stage;
         let center = p.order == Order::Center;
+        let strip = p.order == Order::Strip;
+        let over_art = center || strip;
         let bar = body.top()
             + if dock {
                 0.0
@@ -696,17 +898,47 @@ impl Stage<'_> {
         let inner = (body.width() - 2.0 * p.pad).max(1.0);
         let left = body.left() + p.pad;
         let slot = ui.painter().add(egui::Shape::Noop);
+        let fronts = setting.fronts;
+        // The line of facts leaves the words and Play as they are. On a low page they make room for it where the words can stand
+        // beside the way back, not under it.
+        let lifted = |parts: &Parts| {
+            let over = parts.bottom + setting.ask.facts + p.foot - bar - room.height;
+            let over = over.max(0.0);
+            let beside = setting
+                .ask
+                .back
+                .is_some_and(|back| parts.words.size.x * 0.5 + p.gap <= body.center().x - back);
+            (over == 0.0 || over <= self.over && beside).then_some(over)
+        };
         let parts = if center {
-            self.center(ui, setting, left, inner, top)
+            let parts = self.center(ui, setting, left, inner, top);
+            match setting
+                .ask
+                .usual
+                .filter(|_| fronts && lifted(&parts).is_none())
+            {
+                Some((status, line)) => {
+                    self.status.clone_from(status);
+                    self.lines.splice(0..0, line.clone());
+                    self.center(ui, setting, left, inner, top)
+                }
+                None => parts,
+            }
+        } else if strip {
+            self.strip(ui, setting, left, inner, top)
         } else {
             self.beside(ui, setting, left, inner, top + p.pad)
         };
-        let bottom = parts.bottom + if center { 0.0 } else { p.pad };
+        let mut bottom = parts.bottom + if over_art { 0.0 } else { p.pad };
+        let mut up = 0.0;
+        if fronts && let Some(over) = lifted(&parts) {
+            (bottom, up) = (bottom + setting.ask.facts - over, over);
+        }
         let mut end = bottom + p.foot;
         if center {
             end = end.max(bar + p.fill);
         }
-        if alone {
+        if alone || fronts {
             end = end.max(bar + room.height);
         }
         // A stage with room to spare stands in the middle of it, on a narrow page a little lower: nearer to the thumb. Home's
@@ -718,14 +950,21 @@ impl Stage<'_> {
             () if center || alone => 0.5,
             () => 0.0,
         };
-        let down = vec2(0.0, (spare * share).round());
+        let mut down = vec2(0.0, (spare * share - up).round());
+        if let Some(taken) = setting.ask.clear.filter(|_| center) {
+            down.y += parts.words.under(parts.words_at + down, parts.width, taken);
+            end = end.max(bottom + down.y + p.foot);
+        }
         if let Some(fold) = safe_area::duo_fold_across(&ctx).filter(|_| alone) {
             end = end.max(body.top() + fold.bottom() - screen.top());
+        }
+        if fronts {
+            end = end.max(body.top() + screen.height());
         }
 
         let mut background = Vec::new();
         let edge = recipe.parts.shape;
-        if !center && (page.panel || page.stage == Kind::Line) {
+        if !over_art && (page.panel || page.stage == Kind::Line) {
             let card = body.with_min_y(top).with_max_y(bottom).translate(down);
             let radius = f32::from(edge.surface);
             glass::solid(&mut background, &ctx, card, radius, *SURFACE);
@@ -735,13 +974,14 @@ impl Stage<'_> {
                 glass::rim(&mut background, &ctx, card, radius, line, &|_| ink);
             }
         }
-        let cover = if center {
-            let foot = end + if alone { 0.0 } else { ART_FOOT };
+        let cover = if over_art {
+            let foot = end + if alone || fronts { 0.0 } else { ART_FOOT };
             self.behind(
                 ui,
                 &mut background,
                 screen.with_min_y(body.top()).with_max_y(foot),
                 (!setting.ask.game).then_some(end),
+                strip,
             );
             None
         } else {
@@ -752,7 +992,15 @@ impl Stage<'_> {
         };
         ui.painter().set(slot, egui::Shape::Vec(background));
         let corner = f32::from(edge.control);
-        let words = parts.words;
+        let words = Words {
+            rows_in_middle: recipe.parts.home.stage == Kind::Center,
+            ..parts.words
+        };
+        let size = vec2(words.size.x.min(parts.width), words.size.y);
+        let mut said = Rect::from_min_size(parts.words_at + down, size);
+        if center {
+            said.set_center(pos2(parts.words_at.x + parts.width * 0.5, said.center().y));
+        }
         let title = ui
             .scope(|ui| {
                 ui.multiply_opacity(1.0 - setting.ask.bar);
@@ -763,10 +1011,11 @@ impl Stage<'_> {
         Placed {
             stage: Rect::from_x_y_ranges(screen.x_range(), body.top()..=end),
             title,
+            words: said,
             actions: parts.actions.translate(down),
             cover,
             upright: false,
-            over_art: center,
+            over_art,
             offer: parts.offer,
             wide: p.wide_play,
             round: parts.round,
@@ -810,8 +1059,15 @@ impl Stage<'_> {
     }
 
     /// The picture over the whole width behind a stage's words, dark enough to read them and gone where the page goes on. That
-    /// of Home, whose stage ends at `home`, is bright over the words.
-    fn behind(&self, ui: &Ui, shapes: &mut Vec<egui::Shape>, rect: Rect, home: Option<f32>) {
+    /// of Home, whose stage ends at `home`, is bright over the words. A `strip` has no room for that: it is dark all over.
+    fn behind(
+        &self,
+        ui: &Ui,
+        shapes: &mut Vec<egui::Shape>,
+        rect: Rect,
+        home: Option<f32>,
+        strip: bool,
+    ) {
         let ctx = ui.ctx();
         let ground = |shapes: &mut Vec<egui::Shape>, soft: &Option<TextureHandle>| {
             glass::solid(shapes, ctx, rect, 0.0, shade::COVER_PLACEHOLDER.get());
@@ -843,6 +1099,7 @@ impl Stage<'_> {
             _ => self.art(ui, shapes, rect, 0.0, false),
         }
         let stops = match home.filter(|_| look() != Look::HighContrast) {
+            _ if strip => vec![(0.0, 190), (0.5, 210), (1.0, 255)],
             Some(end) => {
                 let stage = (end - rect.top()) / rect.height().max(1.0);
                 // Over a narrow page's words is art alone.

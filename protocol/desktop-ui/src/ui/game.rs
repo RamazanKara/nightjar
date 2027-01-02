@@ -8,10 +8,12 @@ use super::glass;
 use super::home::{Known, MainAction, game_lines, live_running};
 use super::stage::{Ask, Fit, Line, Offer, Picture, Placed, Stage, action_gap, icon_row};
 use super::*;
+use crate::ui::launch_scene::front::Before;
 use egui::Shape;
 
 mod about;
 mod blocks;
+pub(super) mod front;
 #[cfg(test)]
 pub(super) use blocks::table as table_of;
 pub(super) mod monitor;
@@ -136,6 +138,8 @@ impl Launcher {
         commands: &mut Vec<Command>,
     ) {
         ui.spacing_mut().item_spacing.y = 0.0;
+        self.walk.front = None;
+        let before = self.focused_key.clone();
         let Some(host) = view.hosts.get(host_id) else {
             self.leave();
             return;
@@ -179,6 +183,25 @@ impl Launcher {
         let update = console::update_line(source, game)
             .filter(|_| state.detail.state == GameState::Idle && !game.running);
         known.update = update;
+        let look = self.plugins.look.as_deref();
+        let fronts = look.is_some_and(|look| stage::fronts(ui.ctx(), look));
+        let store = known.store.clone();
+        let facts = view
+            .hosts
+            .facts(&facts_key)
+            .filter(|f| about::says_something(f));
+        let minutes = minutes.or(game.playtime_minutes);
+        let (mut short, mut under, mut usual) = (Vec::new(), 0.0, None);
+        if fronts {
+            short = front::short_facts(minutes, about::last_played(source, game), facts);
+            under = front::room(ui, &short);
+            usual = Some(game_lines(host, &state, running, known, String::new()));
+            // The line of facts and About say the rest.
+            known = Known {
+                update,
+                ..Default::default()
+            };
+        }
         let (status, facts_line) = game_lines(host, &state, running, known, String::new());
         let problem = state.list_problem(host);
         let note = state
@@ -201,6 +224,9 @@ impl Launcher {
                 Line::new(words, *ON_SURFACE_VARIANT).dot(*WARN).rows(2)
             });
         // That it ends another game is the one fact that matters then.
+        if let Some((_, line)) = usual.as_mut().filter(|_| note.is_some()) {
+            *line = None;
+        }
         let mut lines: Vec<Line> = note.or(facts_line).into_iter().collect();
         if let Some(why) = &problem {
             lines.push(Line::new(why.clone(), *ERROR).rows(3));
@@ -213,6 +239,11 @@ impl Launcher {
             favourite: false,
         };
         let quit = self.end_game_prompt(host, target);
+        let mut said: Vec<Line> = lines.iter().filter(|l| l.rows == 1).cloned().collect();
+        let room = ui.available_rect_before_wrap();
+        let back = ui.ctx().read_response(Id::unique("back"));
+        let back = back.map(|back| back.rect.right());
+        let rest = std::cell::RefCell::default();
         let placed = Stage {
             id: Id::unique("game-stage"),
             game: Id::unique(("stage", host_id, app_id)),
@@ -230,29 +261,65 @@ impl Launcher {
                 game: true,
                 cover: 1.0,
                 dock: false,
+                back,
                 bar: 0.0,
                 details: view.hosts.facts(&facts_key),
                 choice: 0.0,
                 between: 0.0,
                 one_row: false,
+                clear: None,
+                facts: under,
+                usual: usual.as_ref(),
                 fit: &|ui, offer| {
                     // Decide whether the icons wrap with room for Quit, so Play stays
                     // put when the game starts or ends. Only draw the actions available now.
-                    self.game_buttons(
-                        ui,
-                        host,
-                        source,
-                        game,
-                        &state,
-                        problem.is_some(),
-                        monitor,
-                        offer.round,
-                        offer,
-                    )
-                    .1
+                    let fit = self
+                        .game_buttons(
+                            ui,
+                            host,
+                            source,
+                            game,
+                            &state,
+                            problem.is_some(),
+                            monitor,
+                            offer.round,
+                            offer,
+                        )
+                        .1;
+                    rest.replace(fit.rest.clone());
+                    fit
                 },
             },
         );
+        let rest = rest.take();
+        let lowest = match placed.round {
+            Some(round) if round.below => {
+                let fit = stage::Fit {
+                    rest: rest.clone(),
+                    ..Default::default()
+                };
+                placed.buttons(&fit).1.first().map(Rect::top)
+            }
+            _ => None,
+        };
+        if let Some((_, line)) = usual.filter(|_| !front::fits(ui.ctx(), &placed, under)) {
+            said.splice(0..0, line);
+        }
+        self.before_start = placed.round.map(|_| Before {
+            strip: placed.is_strip(),
+            host: host_id,
+            app: app_id,
+            page: true,
+            room: Before::room(ui.ctx(), room, &placed, self.page_scrolled),
+            window: ui.ctx().content_rect().size(),
+            over: self.over_stage(ui.ctx()),
+            cover: 1.0,
+            dock: false,
+            back,
+            facts: said,
+            under,
+            rest,
+        });
         let heading = ui.interact(placed.title, Id::unique("game-title"), Sense::hover());
         heading.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, &game.title));
         self.way_back(ui, view, placed.stage.top());
@@ -279,23 +346,28 @@ impl Launcher {
 
         let form = Form::of(ui.ctx());
         ui.add_space(match form {
+            _ if fronts => frame::page_top(ui.ctx()) + crate::theme::plugin_metrics::gap(space::S),
             _ if placed.upright => crate::theme::plugin_metrics::gap(space::XXL),
             Form::Desktop => crate::theme::plugin_metrics::gap(space::L),
             _ => crate::theme::plugin_metrics::gap(space::XS),
         });
-        let facts = view
-            .hosts
-            .facts(&facts_key)
-            .filter(|f| about::says_something(f));
         use nightjar_policy::plugin::{Block, Facts as Style};
-        let minutes = minutes.or(game.playtime_minutes);
-        let personal = about::personal(source, game, steam);
+        let mut personal = about::personal(source, game, steam);
+        if fronts {
+            if front::show(ui, &placed, &short, under) {
+                front::slide(ui, placed.stage.bottom());
+            }
+            if !store.is_empty() {
+                personal.insert(0, (tr("Store"), store));
+            }
+        }
         let recipe = self.plugins.look.as_ref().map(|l| &l.parts.game);
         let blocks = recipe
             .map(|p| p.blocks.as_slice())
             .filter(|b| !b.is_empty());
         let alike = blocks.is_some_and(|b| b.contains(&Block::Alike));
-        let style = recipe.map_or(Style::Line, |p| p.facts);
+        // Under a first screen of its own, About has room for all of them.
+        let style = recipe.map_or(Style::Line, |p| if fronts { Style::Line } else { p.facts });
         let blocks = blocks.map(|b| [b.contains(&Block::Ratings), b.contains(&Block::Time)]);
         if style == Style::Tiles
             && let Some(l) = &self.plugins.look
@@ -351,6 +423,9 @@ impl Launcher {
             None => ROWS_MOST,
         };
         let mut bottom = page.top();
+        // Where the first row of each column may start.
+        let mut columns = Vec::new();
+        let mut cards = None;
         let room = |rect: Rect| {
             UiBuilder::new()
                 .max_rect(rect)
@@ -361,16 +436,24 @@ impl Launcher {
                 ui.set_max_width(left.width().min(most));
                 if clips {
                     column_heading(ui, tr("Clips"));
+                    columns.push(ui.cursor().min);
                     self.clip_rows(ui, host_id, |clip| clip.app_title == game.title);
                     ui.add_space(crate::theme::plugin_metrics::gap(space::XL));
                 }
                 if info {
-                    about::show(ui, facts, personal, self.tv, blocks, style, minutes);
+                    let low = self.tv && !fronts;
+                    about::show(ui, facts, personal, low, blocks, style, minutes);
                 }
                 if alike {
+                    let top = ui.cursor().top();
                     self.alike(ui, view, &sources, &facts_key, commands);
+                    let row = Rect::from_x_y_ranges(left.x_range(), top..=ui.cursor().top());
+                    cards = (!clips && row.height() > 0.0).then_some(row);
                 }
                 if !online.is_empty() {
+                    if !clips && cards.is_none() {
+                        columns.push(ui.cursor().min);
+                    }
                     self.paint_rows(ui, &online, host, commands);
                     flush_group_run(ui.ctx());
                 }
@@ -382,6 +465,7 @@ impl Launcher {
         } else {
             right
         };
+        let mut option = None;
         ui.scope_builder(room(controls), |ui| {
             ui.set_max_width(controls.width().min(most));
             column_heading(ui, tr("Options"));
@@ -407,6 +491,11 @@ impl Launcher {
             if open {
                 rows.splice(at + 1..at + 1, self.stream_controls(host, &state));
             }
+            // In one column with them the cards come before it.
+            if beside || cards.is_none() {
+                columns.push(ui.cursor().min);
+            }
+            option = rows.iter().find(|row| row.enabled).map(|r| r.key.clone());
             self.paint_rows(ui, &rows, host, commands);
             flush_group_run(ui.ctx());
             let end = ui.cursor().top();
@@ -420,6 +509,20 @@ impl Launcher {
             );
             bottom = bottom.max(notice.max(end));
         });
+        if fronts {
+            let second = placed.stage.bottom();
+            let front = front::Front {
+                second,
+                lowest: lowest.unwrap_or(f32::NEG_INFINITY),
+                option,
+                columns,
+                cards,
+                down: false,
+            };
+            self.follow_front(ui, &placed, front, before.as_deref());
+            // A few rows leave room for the page to go up whole.
+            bottom = bottom.max(second + frame::page_rect(ui.ctx()).height());
+        }
         ui.advance_cursor_after_rect(Rect::from_min_max(page.min, pos2(page.right(), bottom)));
     }
 

@@ -337,6 +337,11 @@ pub(super) fn paint_scrim_upright(
     clipped.add(veil(own, true, stops, canvas));
 }
 
+/// Lets go of the pictures the stages hold for their fades. Drawn again, a stage shows its picture at once.
+pub fn release_art(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove_by_type::<Fade>());
+}
+
 /// What a stage showed and shows, for the fade from one to the other.
 #[derive(Clone)]
 pub(super) struct Fade {

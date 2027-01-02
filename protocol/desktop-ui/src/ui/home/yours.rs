@@ -85,6 +85,7 @@ impl Launcher {
         let (focused, came) = (moved(&self.focused_key), moved(&self.walk.came));
         let sent = moved(&self.walk.sent);
         let restored = moved(&self.restore_key);
+        let pressed = moved(&self.pressed.from);
         if restored.is_some() {
             self.restore_key = restored;
         } else if self.restore_key.is_none() && ui.memory(|m| m.focused().is_some()) {
@@ -93,6 +94,7 @@ impl Launcher {
         if focused.is_some() {
             self.focused_key = focused;
         }
+        self.pressed.from = pressed;
         if came.is_some() {
             self.walk.came = came;
         }
