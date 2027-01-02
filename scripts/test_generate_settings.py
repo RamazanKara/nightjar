@@ -25,8 +25,7 @@ GEN = _load_generator()
 
 class NightjarSettingsCatalogTest(unittest.TestCase):
     def test_catalog_parses_with_stdlib_tomllib_and_valid_cross_refs(self):
-        raw = (CLIENT_ROOT / "protocol/policy/settings.toml").read_text(encoding="utf-8")
-        parsed = tomllib.loads(raw)
+        parsed = GEN.read_split_toml(CLIENT_ROOT / "protocol/policy/settings.toml")
         for section in ("constants", "android", "retired", "renamed", "android_const", "android_setting", "desktop_setting"):
             self.assertIn(section, parsed)
         cat = GEN.load_catalog(CLIENT_ROOT)
@@ -72,10 +71,13 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
             root = pathlib.Path(tmp)
             dst = root / "protocol/policy/settings.toml"
             dst.parent.mkdir(parents=True, exist_ok=True)
-            text = (CLIENT_ROOT / "protocol/policy/settings.toml").read_text(encoding="utf-8")
+            shutil.copyfile(CLIENT_ROOT / "protocol/policy/settings.toml", dst)
+            shutil.copytree(CLIENT_ROOT / "protocol/policy/settings.d", root / "protocol/policy/settings.d")
+            target = root / "protocol/policy/settings.d/04-input-controller.toml"
+            text = target.read_text(encoding="utf-8")
             broken = text.replace('desktop_key = "touch_mode"\n', "", 1)
             self.assertNotEqual(broken, text)
-            dst.write_text(broken, encoding="utf-8", newline="\n")
+            target.write_text(broken, encoding="utf-8", newline="\n")
             with self.assertRaisesRegex(ValueError, "Asymmetric mapping"):
                 GEN.load_catalog(root)
 
@@ -115,6 +117,7 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
                 dst = root / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(CLIENT_ROOT / rel, dst)
+            shutil.copytree(CLIENT_ROOT / "protocol/policy/settings.d", root / "protocol/policy/settings.d")
 
             self.assertEqual(GEN.run(check=True, root=root), [])
 

@@ -1561,7 +1561,24 @@ fn android_and_desktop_defaults_match_except_the_documented_divergences() {
         default: Option<String>,
         link: Option<String>,
     }
-    let catalog = include_str!("../../../../policy/settings.toml");
+    let policy_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../policy");
+    let mut catalog =
+        std::fs::read_to_string(policy_dir.join("settings.toml")).expect("read policy settings.toml");
+    let split_dir = policy_dir.join("settings.d");
+    if split_dir.is_dir() {
+        let mut parts: Vec<_> = std::fs::read_dir(&split_dir)
+            .expect("read policy settings.d")
+            .map(|e| e.expect("dir entry").path())
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        parts.sort();
+        for part in parts {
+            catalog.push('\n');
+            catalog.push_str(
+                &std::fs::read_to_string(&part).expect("read policy settings.d fragment"),
+            );
+        }
+    }
     let (mut android, mut desktop) = (
         std::collections::BTreeMap::new(),
         std::collections::BTreeMap::new(),

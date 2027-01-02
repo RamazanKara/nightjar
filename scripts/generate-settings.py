@@ -32,8 +32,17 @@ ALL_TARGETS = (
 )
 
 
+def read_split_toml(base_path):
+    """Load `settings.toml` plus any sorted `settings.d/*.toml` topic files."""
+    parts = [base_path.read_text(encoding="utf-8")]
+    split_dir = base_path.with_name("settings.d")
+    if split_dir.is_dir():
+        parts.extend(p.read_text(encoding="utf-8") for p in sorted(split_dir.glob("*.toml")))
+    return tomllib.loads("\n".join(parts))
+
+
 def load_catalog(root=ROOT):
-    data = tomllib.loads((root / "protocol/policy/settings.toml").read_text(encoding="utf-8"))
+    data = read_split_toml(root / "protocol/policy/settings.toml")
     android_keys = [s["key"] for s in data["android_setting"]]
     desktop_keys = [s["key"] for s in data["desktop_setting"]]
     const_names = [c["name"] for c in data["android_const"]]

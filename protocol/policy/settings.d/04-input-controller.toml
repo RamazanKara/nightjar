@@ -1,0 +1,1402 @@
+# Mouse, touch, keyboard, gamepad & USB input settings (Android + Desktop).
+# Part of the Nightjar settings catalog loaded alongside ../settings.toml.
+
+[[android_setting]]
+key = "touch_mode"
+search = ["touchscreen", "direct touch", "trackpad"]
+desktop_key = "touch_mode"
+category = "category_input_main"
+tier = "main"
+kind = "action"
+scope = "layer"
+advice = "Use Trackpad for relative cursor movement, Trackpad (touchpad gestures) for the same with a physical touchpad’s gestures (tap-and-a-half drag, flick momentum), Direct mouse to point at a screen location, Multi-touch for host touch input, Local cursor for a pointer drawn on this device with no round trip, or Touch off to ignore fingers while playing with a controller (Back still opens the Control Center). Unsupported native touch falls back to Direct mouse. The picker's Help explains each mode. See [touch modes](controls.md#touch-modes)."
+
+[[android_setting]]
+key = "checkbox_absolute_mouse_mode"
+search = ["relative mouse", "captured mouse", "mouse stuck", "camera spins", "remote desktop"]
+category = "category_input_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "mouse_mode"
+picker = { array = "@array/mouse_mode_names", default_index = 2 }
+advice = "Automatic by default: on a PC that reports its cursor, the mouse is captured when a game takes it and a desktop pointer drawn on this device when the PC shows its pointer; elsewhere it is Captured. Captured keeps game mouse look in every game; Desktop pointer moves the PC's pointer like a desktop mouse, with acceleration. Available on Android 8+ except devices using the separate raw pointer path, which stay Captured. Stored as `list_mouse_mode` (`captured`, `desktop`, `automatic`), with the switch `checkbox_absolute_mouse_mode` (on: Desktop pointer) still written for older versions."
+
+[[android_setting]]
+key = "controllers"
+search = ["gamepad", "multiplayer", "second player", "local coop"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+desktop_key = "controllers"
+picker = { array = "@array/controllers_names", default_index = 2 }
+advice = "Separate players by default: each controller is its own player and the PC sees controllers as they connect. Single player makes every controller player 1 and keeps one controller present on the PC, for games that need one before any connects. Off sends no controller to the PC. Stored as `checkbox_send_controllers` and `checkbox_multi_controller`; an older store with the multiple controllers switch off reads as Single player."
+
+[[android_setting]]
+key = "controller_players"
+search = ["player 1", "player order", "swap controllers", "which controller", "player two"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shown from two connected controllers on, with Separate players: choose who is Player 1. It changes places with the one that was, and rumbles briefly. The order lasts until Nightjar closes. See [who is Player 1](controls.md#who-is-player-1)."
+
+[[android_setting]]
+key = "controller_button_mapping"
+search = ["remap", "rebind", "back buttons", "paddles", "swap buttons"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Open Button remapping, press a digital button and choose its output or Nothing, and choose what the controller connects as (Automatic, Xbox without motion or touchpad, PlayStation or Nintendo). Mappings default to the original button and Connect as to Automatic; both are saved per controller model and apply next stream."
+
+[[android_setting]]
+key = "cover_controls"
+search = ["rear triggers", "foldable", "back buttons"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Use the cover as four buttons while playing on the inner screen of a supported foldable. Leave it off to save power."
+
+[[android_setting]]
+key = "controller_test"
+search = ["controller not working", "button test"]
+category = "category_controller_main"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Open Controller test to see buttons, sticks, triggers and the D-pad live and to try rumble, lights, motion sensors and the touchpad where the controller has them. Works with a D-pad or controller alone; hold B or Back for one second to leave. Leaving stops rumble and restores the lights. See [controller test](controls.md#controller-test)."
+
+[[android_setting]]
+key = "checkbox_show_onscreen_controls"
+search = ["virtual gamepad", "touch controls", "virtual controller", "onscreen buttons"]
+desktop_key = "show_onscreen_controls"
+category = "category_input_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+advice = "Enable a touchscreen gamepad. The group is hidden on devices without a touchscreen."
+
+[[android_setting]]
+key = "checkbox_osc_below"
+desktop_key = "osc_below"
+category = "category_input_main"
+tier = "main"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "The picture moves up and gets smaller if needed, so the controls sit below it and don’t cover the game."
+
+[[android_setting]]
+key = "checkbox_keyboard_follows_text_fields"
+search = ["soft keyboard", "virtual keyboard", "typing"]
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "keyboard_follows_text_fields"
+advice = "Opens the on-screen keyboard when a text field in the stream gets focus, with the field's type (numbers, no suggestions for passwords), and closes it when the field loses focus. Needs a host that sends text field notices; an attached hardware keyboard keeps typing instead."
+
+[[android_setting]]
+key = "checkbox_clipboard_sync"
+search = ["copy paste", "shared clipboard", "ctrl v"]
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "clipboard_sync"
+advice = "Off by default. Turn on to share copied text both ways while streaming. Android lets the app read the clipboard only while the stream is in front, so copies made in other apps go when you return. Needs a host that offers clipboard sync and lets this device read and write its clipboard. It carries text only: copy a PC image from the Control Center, and send large copies with Send clipboard to host."
+
+[[android_setting]]
+key = "more_input"
+category = "category_more_input"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Touch & keyboard rows that are not main, such as trackpad, mouse, keyboard and on-screen controls settings. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "more_controller"
+category = "category_more_controller"
+tier = "main"
+kind = "action"
+scope = "global"
+advice = "Shows or hides the Controller rows that are not main, such as dead zones, button shortcuts, controller mouse and USB controllers. Settings search and links find them while it is closed."
+
+[[android_setting]]
+key = "checkbox_flip_face_buttons"
+search = ["swap a and b", "wrong buttons", "xy swapped", "switch controller"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "swap_face_buttons"
+advice = "Enable to swap A/B and X/Y on physical gamepads."
+
+[[android_setting]]
+key = "list_gamepad_quit_combo"
+search = ["quit stream", "leave game", "disconnect", "close stream", "button combo"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "global"
+desktop_key = "gamepad_quit_combo"
+advice = "Off by default: Start+Select+LB+RB opens the Control Center, where Disconnect leaves. Choose a combination to leave the stream straight from the controller, for example on a TV; the stream ends once every button of it is let go, so none stays held on the PC. Pick one a game doesn't use. The Control Center's Controller mouse switch turns the controller mouse on or off whether or not holding Start does."
+
+[[android_setting]]
+key = "seekbar_deadzone"
+search = ["stick drift", "deadzone", "joystick"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "int"
+xml_default = "7"
+scope = "global"
+desktop_key = "deadzone"
+advice = "Raise to suppress stick drift; lower for small movements. Games can add their own deadzone on top. A Look (Stick) touch zone does not use this; it has its own **Skip the game's dead zone**, 0–40%."
+
+[[android_setting]]
+key = "seekbar_stick_outer_deadzone"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "int"
+xml_default = "0"
+scope = "global"
+desktop_key = "stick_outer_deadzone"
+advice = "Reaches full stick deflection before the physical edge. Raise it if a stick falls short of full speed at the rim; it reduces room for fine outer aim, so leave it at 0 otherwise."
+
+[[android_setting]]
+key = "controller_stick_calibration"
+search = ["stick drift", "joystick"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Samples analog stick rest center and full-circle outer range per connected controller to eliminate drift and restore full deflection before deadzone math runs. Saved per controller; reset anytime if you replace or recalibrate a pad."
+
+[[android_setting]]
+key = "seekbar_trigger_deadzone"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "int"
+xml_default = "2"
+scope = "global"
+desktop_key = "trigger_deadzone"
+advice = "Raise if a resting trigger presses by itself; lower so light presses register. 0% sends every press. Games can add their own deadzone on top."
+
+[[android_setting]]
+key = "checkbox_gamepad_motion_sensors"
+search = ["gyro", "motion aim", "gyroscope", "tilt"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "controller_motion"
+advice = "Enable for controller gyro/accelerometer input on Android 12+. Fresh Android 12 (API 31) installations override this to Off because of an OS sensor bug."
+
+[[android_setting]]
+key = "checkbox_gamepad_motion_fallback"
+search = ["phone gyro", "tilt", "motion aim", "gyroscope"]
+desktop_key = "gamepad_motion_fallback"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "layer"
+advice = "Enable to use this device's motion sensors when a controller lacks them. Player 1 also switches to them when the controller's gyroscope reports only zeros for a second. Hidden if the device has neither gyro nor accelerometer."
+
+[[android_setting]]
+key = "list_gyro_button"
+desktop_key = "gyro_button"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "list"
+xml_default = "always"
+scope = "global"
+advice = "Always sends the gyro whenever the game asks for it. Hold a button to aim with it only while you hold, or choose a stick click that turns it on and off; it starts off. The button still does its job in the game, so L2 suits games where it aims. Works for this device's own motion sensors and for a controller's gyro, and needs a game that reads the gyro, or Steam Input on the PC. The accelerometer keeps going. On-screen Look zones have their own setting. Hidden where nothing here has a gyro to send. Applies from the next stream."
+
+[[android_setting]]
+key = "gyro_mapping_profiles"
+search = ["gyro", "motion aim"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Standard by default for every controller. Pick a connected controller to use Standard, the Flydigi Apex 4 and Vader 4 Pro preset (Switch mode) or a custom profile, which chooses the controller axis behind each motion axis, inverts any of them and scales left-right and up-down speed from 0.10× to 3.00×. Saved per controller (per model for controllers Nightjar drives over USB itself) and applied from the next stream. Change it only when motion aiming turns on the wrong axis or too fast or too slowly."
+
+[[android_setting]]
+key = "list_rumble_feel"
+search = ["rumble", "haptics", "force feedback"]
+category = "category_controller_main"
+tier = "main"
+kind = "list"
+xml_default = "standard"
+scope = "global"
+desktop_key = "rumble_feel"
+advice = "Off stops every vibration the host asks for. Strong makes weak vibration strong enough for a small motor to show; Subtle caps strong vibration and softens weak. Either one changes the balance of weak and strong rumble the game chose, so leave it on Standard unless vibration is too faint or too harsh. Checked once at stream start."
+
+[[android_setting]]
+key = "checkbox_vibrate_fallback"
+desktop_key = "device_haptics_fallback"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable to feel host rumble on this device when the controller has no rumble motors."
+
+[[android_setting]]
+key = "checkbox_vibrate_always"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_vibrate_fallback", on = true }
+shown_only = "while Vibrate device for rumble is on"
+advice = "Feel Player 1 rumble here even when the controller vibrates. Turn this on if the controller’s motors are weak or broken."
+
+[[android_setting]]
+key = "seekbar_vibrate_fallback_strength"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_while = { parent = "checkbox_vibrate_fallback", on = true }
+shown_only = "while Vibrate device for rumble is on"
+advice = "Adjust device rumble strength; 100% is normal strength."
+
+[[android_setting]]
+key = "checkbox_mouse_emulation"
+search = ["controller as mouse", "mouse with stick", "virtual mouse"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "controller_mouse"
+advice = "Leave on to toggle controller mouse mode by holding Start."
+
+[[android_setting]]
+key = "gamepad_radial_wheel"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "gamepad_radial_wheel"
+advice = "Hold Start (or Guide, if chosen below) for about 0.4 seconds to open the wheel. You can open Control Center, switch mouse mode, open the PC keyboard, change the performance overlay, take a screenshot, save a clip, mute the mic, or disconnect with a chance to cancel. A short press still goes to the game, with no added delay when the wheel is off."
+
+[[android_setting]]
+key = "list_gamepad_radial_wheel_button"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "start"
+scope = "global"
+desktop_key = "gamepad_radial_wheel_button"
+shown_while = { parent = "gamepad_radial_wheel", on = true }
+advice = "Choose which button opens the radial wheel when held. Start is the default; Guide frees Start long-press for games and replaces holding Guide for the Control Center (a short press and chords still pass Guide to the PC)."
+
+[[android_setting]]
+key = "radial_wheel_places"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "radial_wheel_slots"
+shown_while = { parent = "gamepad_radial_wheel", on = true }
+advice = "Open to choose what sits in each of the wheel's eight places: one of its own actions, a built-in shortcut such as Alt+Tab or the Windows key, a Control Center tile, a saved keyboard shortcut, or nothing. **Suggested for Windows** fills in the keys a Windows PC needs most, and **Reset** brings the usual eight back. Disconnect and Quit game always count down for two seconds first. See [the wheel](controls.md#hold-start-radial-wheel)."
+
+[[android_setting]]
+key = "analog_scrolling"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "right"
+scope = "global"
+desktop_key = "analog_scrolling"
+shown_while = { parent = "checkbox_mouse_emulation", on = true }
+advice = "Choose which stick scrolls in controller mouse mode. The other moves the pointer; with None, both move it."
+
+[[android_setting]]
+key = "checkbox_mouse_emulation_fixed_step"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "mouse_fixed_step"
+shown_while = { parent = "checkbox_mouse_emulation", on = true }
+advice = "Enable for precise pointing in controller mouse mode: hold X while moving the stick to move a fixed step; Y doubles the step from 1 to 128 pixels, then wraps to 1."
+
+[[android_setting]]
+key = "seekbar_mouse_emulation_sensitivity"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+desktop_key = "mouse_emulation_sensitivity"
+shown_while = { parent = "checkbox_mouse_emulation", on = true }
+advice = "Adjust how fast the sticks move the pointer in controller mouse mode; 100% is default sensitivity."
+
+[[android_setting]]
+key = "checkbox_gamepad_touchpad_as_mouse"
+search = ["controller as mouse", "ps5 touchpad"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "gamepad_touchpad_as_mouse"
+advice = "Enable to always move the host pointer with the controller touchpad instead of forwarding native touchpad input."
+
+[[android_setting]]
+key = "checkbox_report_device_battery"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Enable on handhelds, USB-C telescopic grips or on-screen controls to report this Android device's battery level and charging status as the controller's battery so Steam Big Picture and games can display it. SHIELD controllers and controllers that Nightjar reads over USB keep showing their own battery."
+
+[[android_setting]]
+key = "list_steam_haptics_target"
+category = "category_gamepad_settings"
+tier = "more"
+kind = "list"
+xml_default = "controller"
+scope = "global"
+advice = "Selects where Steam Controller haptics play: the controller itself, this Android device's motor, or both simultaneously."
+
+[[android_setting]]
+key = "list_emulated_controller"
+search = ["ps5 controller", "ps4 controller", "xinput", "controller type", "vigem"]
+category = "category_gamepad_settings"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "layer"
+desktop_key = "emulated_controller"
+advice = "Overrides the virtual controller type the PC emulates for this stream (including Steam Controller and per-game overrides). Automatic follows the PC's own controller setting and per-controller mapping."
+
+[[android_setting]]
+key = "list_gamepad_menu_combo"
+search = ["button combo"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "start_select_lb_rb"
+scope = "global"
+desktop_key = "gamepad_menu_combo"
+advice = "Start+Select+LB+RB by default (on desktop Start+Select, or all four). Choose another combination, such as Start+Select, to open the Control Center from the controller in its place, and hold it again to close it, or Unset for none; the combination that leaves the stream can't be picked. While another is chosen, its buttons act in the Control Center when let go instead of when pressed."
+
+[[android_setting]]
+key = "controller_shortcuts_help"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Says how a controller opens the Control Center as shipped: Start+Select+LB+RB pressed together and let go (Start+Select on desktop), or Guide (Home/PS) held for a second. The rows below it change both. A PlayStation controller calls Start Options and Select Create (Share on PS4)."
+
+[[android_setting]]
+key = "controller_shortcut_combos"
+search = ["button combo", "key combo", "windows key"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Opens your keyboard shortcuts. Give one a **Controller combo** there, Select with X, B, A or a D-pad direction, and the PC gets the shortcut without the Control Center opening. The same editor is under Keyboard. See [custom keyboard shortcuts](controls.md#custom-keyboard-shortcuts)."
+
+[[android_setting]]
+key = "control_center_favorites"
+category = "category_stream_menu"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "control_center_favorites"
+search = ["pins", "compact", "favorites"]
+advice = "Choose up to seven actions and a compact layout. Unavailable actions stay saved for your next stream."
+
+[[android_setting]]
+key = "list_control_center_scale"
+category = "category_stream_menu"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+desktop_key = "control_center_scale"
+advice = "Auto follows Interface scale (with TV viewport scaling on TVs). Pick 75% to 150% to scale the in-stream Control Center independently without scaling the stream or the launcher."
+
+[[android_setting]]
+key = "list_guide_menu_hold"
+search = ["button combo", "ps button"]
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "1000"
+scope = "global"
+desktop_key = "guide_hold_ms"
+advice = "1 s by default: holding a controller's Guide (Home/PS) that long opens the Control Center, also with Back button as Guide on. On desktop, iPhone, iPad and Apple TV holding it again closes it. A shorter press still goes to the PC as Guide, and pressing another button while Guide is down sends Guide at once, so chords such as Guide+RB work as before. Turn it off if a game or the PC needs a long Guide press. Desktop has the same setting. Applies from the next stream."
+
+[[android_setting]]
+key = "back_button"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "back_opens_menu"
+picker = { array = "@array/back_button_names", default_index = 0 }
+advice = "Back by default. Control Center: a handheld's dedicated physical Back key, such as on AYN Thor, opens the Control Center instead of being forwarded as a controller button; Select/Start, mouse right-click and Keyboard Back sends Windows key keep their behavior. Guide: Back on any controller sends Guide (Home/PS), as does a handheld's system button that acts as Back, such as the Retroid Pocket's: a built-in Back key and a Back the firmware injects; a controller whose Select is Back sends Guide instead, and only a pad that uses Back as Start keeps it. Android's Back gesture and the controller menu chord still open the Control Center. Matches desktop's Back button. Stored as the switches `checkbox_back_opens_menu` and `checkbox_back_as_guide`; with both on, Control Center applies. Applies from the next stream."
+
+[[android_setting]]
+key = "checkbox_floating_menu_button"
+search = ["floating button", "overlay button"]
+category = "category_stream_menu"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Puts a round button over the stream. Tap it to open the Control Center, which drops down from the button on a tablet; drag it to move it, and it keeps its place across sessions and rotations. **Show menu button** under the menu's More turns it on or off during a stream. Not shown on TVs. See [the Control Center](controls.md#the-control-center)."
+
+[[android_setting]]
+key = "list_stream_menu_button_y"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+advice = "Default runs Keyboard, as the tile's corner shows. Choose what the button runs while the Control Center's first page is open, or Off. A way out such as Disconnect also runs from the button and asks first, Disconnect too, so a stray press never ends the stream; it shows the button's letter."
+
+[[android_setting]]
+key = "list_stream_menu_button_x"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+advice = "Default runs Mouse. See Y in the Control Center."
+
+[[android_setting]]
+key = "list_stream_menu_button_lb"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+advice = "Default runs Shortcuts. See Y in the Control Center."
+
+[[android_setting]]
+key = "list_stream_menu_button_rb"
+category = "category_controller_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+advice = "Default runs Overlay. See Y in the Control Center."
+
+[[android_setting]]
+key = "keyboard_shortcuts_editor"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Create, edit or delete up to 32 named keyboard chords; they show as tiles in the Control Center and on the extra keyboard toolbar. Import/export JSON files to transfer them; importing asks before replacing the saved list. See [custom keyboard shortcuts](controls.md#custom-keyboard-shortcuts)."
+
+[[android_setting]]
+key = "seekbar_mouse_speed"
+search = ["mouse sensitivity", "cursor speed", "pointer speed", "dpi"]
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+desktop_key = "mouse_speed"
+shown_only = "while a mouse or a touchpad is connected"
+advice = "Adjust physical relative mouse movement; 100% is normal speed."
+
+[[android_setting]]
+key = "checkbox_mouse_nav_buttons"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "mouse_nav_buttons"
+shown_only = "while a mouse is connected"
+advice = "Enable to send mouse Back/Forward buttons. Disable if it interferes with right-click."
+
+[[android_setting]]
+key = "checkbox_local_mouse_cursor"
+search = ["mouse lag", "invisible cursor", "two cursors"]
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "while a mouse or a touchpad is connected"
+advice = "Draw the mouse pointer on this device at display refresh rate with no round-trip delay; games that hide the cursor still get raw relative movement."
+
+[[android_setting]]
+key = "seekbar_trackpad_speed"
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_only = "on a device with a touch screen (in every touch mode: an external display, the on-screen controller or the second screen can use it)"
+advice = "Adjust how far a swipe moves the pointer in the Trackpad touch modes and on the on-screen touchpad, and how far it turns the camera in that touchpad’s Camera mode; 100% is normal speed."
+
+[[android_setting]]
+key = "seekbar_local_cursor_speed"
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Adjust Local cursor movement; with Trackpad acceleration off, 100% moves the drawn pointer as far as your finger."
+
+[[android_setting]]
+key = "list_trackpad_acceleration_curve"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "medium"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Off follows your finger one to one; Gentle, Medium and Strong speed up fast swipes more and more, so slow movement still aims precisely. Leave it on Medium unless you prefer the pointer to follow your finger one to one; Trackpad and Local cursor apply it from the next stream."
+
+[[android_setting]]
+key = "list_trackpad_momentum_glide"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "off"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Off by default. Short, Medium and Long keep the pointer gliding after a quick flick, slowing down; a new touch, a mode change, the Control Center, picture-in-picture and disconnecting stop it at once. Trackpad and Local cursor."
+
+[[android_setting]]
+key = "list_trackpad_area"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "full"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Limit where Trackpad and Local cursor gestures may start, for example to rest a thumb on one side; touches that start elsewhere are ignored."
+
+[[android_setting]]
+key = "list_three_finger_tap"
+desktop_key = "three_finger_tap"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "keyboard"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Choose System keyboard (default), PC keyboard, Keyboard & mouse, Middle click or Off. Works in Trackpad, Direct mouse and Local cursor modes."
+
+[[android_setting]]
+key = "list_four_finger_tap"
+desktop_key = "four_finger_tap"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "none"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Choose Keyboard & mouse, System keyboard, PC keyboard, Middle click or Off (default). Four fingers never also trigger the three-finger action."
+
+[[android_setting]]
+key = "checkbox_multi_touch_finger_taps"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Off by default. In Multi-touch, three- and four-finger taps normally reach the PC as touches. Turn on to use them for the finger-tap actions instead; a tap counts only when all fingers land together, and the touches the PC already had are cancelled when it starts."
+
+[[android_setting]]
+key = "checkbox_finger_tap_on_cancel"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "on a device with a touch screen, while a tap with three or four fingers does something"
+advice = "Off by default. Three- and four-finger taps that the system cancels, as some Oppo and ColorOS phones do, still run their action when the fingers landed together and stayed still; on Android 13 and newer only cancels the system flags count, on Android 12 and older any cancel in that window does. Turn on only if three- or four-finger taps do nothing when your fingers are close together."
+
+[[android_setting]]
+key = "checkbox_pinch_to_zoom"
+search = ["magnify", "small text", "zoom in"]
+desktop_key = "pinch_to_zoom"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "on a device with a touch screen"
+advice = "Off by default so two-finger touches scroll without unintended zooming. Turn on to allow passive two-finger pinch to zoom and pan at any time while Touch mode is enabled, or toggle Zoom temporarily from the Control Center."
+
+[[android_setting]]
+key = "seekbar_trackpad_sensitivity_x"
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_only = "while a touchpad is connected"
+advice = "Adjust the horizontal speed of a physical touchpad, such as a keyboard cover's, on top of Mouse speed; 100% is normal speed. Use a negative value to flip the direction. Touchscreen modes use Trackpad speed."
+
+[[android_setting]]
+key = "seekbar_trackpad_sensitivity_y"
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "100"
+scope = "global"
+shown_only = "while a touchpad is connected"
+advice = "Adjust the vertical speed of a physical touchpad, such as a keyboard cover's, on top of Mouse speed; 100% is normal speed. Use a negative value to flip the direction. Touchscreen modes use Trackpad speed."
+
+[[android_setting]]
+key = "seekbar_trackpad_scroll_speed"
+category = "category_input_settings"
+tier = "more"
+kind = "int"
+xml_default = "50"
+scope = "global"
+shown_only = "on a device with a touch screen or a connected touchpad"
+advice = "Adjust how far two fingers scroll on a physical touchpad or in the Trackpad (touchpad gestures) touch mode; 50% is the default. Lower it if scrolling is too sensitive."
+
+[[android_setting]]
+key = "checkbox_trackpad_swap_axis"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "while a touchpad is connected"
+advice = "Enable if a physical touchpad moves the pointer sideways when you swipe up or down. Swaps X and Y before Trackpad Sensitivity applies. Touchscreen modes are not affected."
+
+[[android_setting]]
+key = "checkbox_native_touchpad"
+category = "category_input_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "native_touchpad"
+shown_only = "while a touchpad is connected (always on the desktop, which can't tell)"
+advice = "Enable to send a physical touchpad's fingers, such as a keyboard cover's, to a PC that takes them, so the PC's own touchpad gestures (two-finger scroll, three- and four-finger swipes) work there. Needs a PC that takes touchpad fingers; otherwise the touchpad moves the mouse as before and the stream says so once. Off by default."
+
+[[android_setting]]
+key = "stylus_button_primary"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+shown_only = "while a stylus is connected"
+advice = "Choose what the stylus primary barrel button sends. Default uses the pen button or right-click; change it to another mouse button, holdable modifier key, Undo/Redo, or Control Center."
+
+[[android_setting]]
+key = "stylus_button_secondary"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+shown_only = "while a stylus is connected"
+advice = "Choose what the stylus secondary barrel button sends. Default uses the secondary pen button or middle-click; change it to another mouse button, holdable modifier key, Undo/Redo, or Control Center."
+
+[[android_setting]]
+key = "stylus_button_tertiary"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+shown_only = "while a stylus is connected"
+advice = "Choose what the stylus tertiary button (Android 14+) sends. Default sends Mouse Back; change it to another mouse button, holdable modifier key, Undo/Redo, or Control Center."
+
+[[android_setting]]
+key = "stylus_button_tail"
+category = "category_input_settings"
+tier = "more"
+kind = "list"
+xml_default = "default"
+scope = "global"
+shown_only = "while a stylus is connected"
+advice = "Choose what the stylus tail button (Android 14+) sends. Default acts as Eraser/right-click; change it to another mouse button, holdable modifier key, Undo/Redo, or Control Center."
+
+[[android_setting]]
+key = "stream_hotkeys"
+search = ["quit stream", "shortcuts", "key combo"]
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Open to change, turn off or reset Nightjar's own key combinations in a stream (the same ones as desktop Nightjar): the Control Center (Ctrl+Alt+Shift+Tab), Disconnect, Release input, the performance overlay, the PC keyboard and the local cursor. Change records 2 to 4 keys, Ctrl, Alt or Shift and one other key; a combination that types, belongs to Windows or another hotkey has is refused. See [stream hotkeys](controls.md#stream-hotkeys)."
+
+[[android_setting]]
+key = "checkbox_capture_system_keys"
+search = ["alt tab", "windows key", "super key", "keyboard grab"]
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "action"
+scope = "global"
+desktop_key = "capture_system_keys"
+picker = { array = "@array/system_keys_names", default_index = 1 }
+advice = "Always by default. Esc, Alt+Tab, the Windows key and similar go to the PC while input is captured, and an external keyboard's Back key (the Esc key of many Android keyboards) sends Esc on Android 10 and newer; a built-in keyboard's Back stays Back. Android 16.1 and newer support native keyboard capture for Alt+Tab and the Windows key. Many Samsung devices also support these keys. In GitHub builds, you can enable Nightjar’s keyboard accessibility service (`KeyboardAccessibilityService`) in Android Settings to send these shortcuts and keyboard Home while the stream has focus. Play Store builds omit the service. Power and volume stay with Android. In full screen: while the stream is in split screen, a freeform window or picture-in-picture, the system keys and a keyboard's Back as Esc stay with Android, and in full screen they go to the PC again; keys held at the change are released. Keyboard Back sends Windows key and Back button's Control Center take priority for keyboard Back. The Control Center's hotkey (Ctrl+Alt+Shift+Tab by default) and Android's Back gesture open the Control Center. Matches desktop's Send system keys. Stored as the switches `checkbox_capture_system_keys` and `checkbox_system_keys_fullscreen_only`. Applies from the next stream."
+
+[[android_setting]]
+key = "checkbox_back_as_meta"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_only = "while a physical keyboard is connected"
+advice = "Enable to send the Windows key from a physical keyboard's Back key. Android's Back gesture and TV remotes keep their local navigation; the controller menu chord remains available. See [keyboard options](controls.md#keyboard-options)."
+
+[[android_setting]]
+key = "checkbox_right_alt_as_meta"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "right_alt_as_meta"
+shown_only = "while a keyboard is connected"
+advice = "Enable on a Mac host so Right Alt acts as Command (the Windows key). Left Alt is unchanged; leave off if you type with AltGr."
+
+[[android_setting]]
+key = "list_work_shortcut_mode"
+search = ["alt tab", "ctrl c"]
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "smart"
+scope = "global"
+desktop_key = "work_shortcut_mode"
+advice = "Smart routes shortcuts like Ctrl+C and Alt+Tab to the remote PC while keeping window and Nightjar shortcuts local. Pick Remote to send almost everything to the PC, or Local to keep desktop shortcuts on this device."
+
+[[android_setting]]
+key = "list_pc_keyboard_layout"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "list"
+xml_default = "auto"
+scope = "global"
+advice = "Pick the legends of the on-screen PC keyboard. Automatic follows the system language (German, French or English). Keys send positions, so the PC's Windows layout decides the character: set both alike."
+
+[[android_setting]]
+key = "seekbar_pc_keyboard_size"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "int"
+xml_default = "50"
+scope = "global"
+advice = "How much of the screen height the PC keyboard may take, 30-70%. Smaller leaves more of the stream visible; larger gives bigger keys."
+
+[[android_setting]]
+key = "seekbar_pc_keyboard_opacity"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "int"
+xml_default = "90"
+scope = "global"
+advice = "How opaque the PC keyboard is, 30-100%. Lower shows more of the stream behind it."
+
+[[android_setting]]
+key = "checkbox_pc_keyboard_function_keys"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "pc_keyboard_function_keys"
+advice = "Turn off to give the other keys of the PC keyboard more room. Esc stays: it moves to the left of the number row, or of the Space row when the number row is hidden too. PrtSc, ScrLk and Pause go with the function keys."
+
+[[android_setting]]
+key = "checkbox_pc_keyboard_number_row"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "pc_keyboard_number_row"
+advice = "Turn off to give the other keys of the PC keyboard more room. Backspace moves beside the right Shift. The row also has the symbols beside the digits, and on AZERTY é, è, ç and à."
+
+[[android_setting]]
+key = "checkbox_pc_keyboard_navigation_keys"
+category = "category_keyboard_shortcuts"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "pc_keyboard_navigation_keys"
+advice = "Turn off to give the other keys of the PC keyboard more room if you do not need arrows, Home, End, PgUp, PgDn, Ins, Del, PrtSc, ScrLk and Pause."
+
+[[android_setting]]
+key = "list_osc_stick_mode"
+desktop_key = "osc_stick_mode"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "list"
+xml_default = "floating"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Floating centers a stick where your thumb lands, so you need not hit it exactly; pick Fixed if you prefer to aim at the drawn stick."
+
+[[android_setting]]
+key = "seekbar_osc_stick_deadzone"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "int"
+xml_default = "8"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Raise if a resting thumb drifts the camera or character; lower for finer aim. 8% suits most phones."
+
+[[android_setting]]
+key = "checkbox_vibrate_osc"
+desktop_key = "osc_haptics"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Vibrate when you press on-screen controls: the controller's buttons and sticks, the WASD stick (a light tick for W, A, S or D, a firmer click for a diagonal), the PC keyboard and the trackpads. Press feedback follows the phone's touch feedback setting. With on-screen controls on, a game's rumble also vibrates the phone when no physical controller takes it."
+
+[[android_setting]]
+key = "checkbox_osc_auto_hide"
+desktop_key = "osc_auto_hide"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Hides the on-screen controls while an external gamepad is connected and brings them back when it disconnects. Leave it on unless you use the touch controls and a controller at once."
+
+[[android_setting]]
+key = "checkbox_only_show_L3R3"
+desktop_key = "osc_only_l3_r3"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable when another controller supplies everything except stick clicks."
+
+[[android_setting]]
+key = "checkbox_onscreen_own_player"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Enable to map the on-screen controls apart from physical controllers, for example with a Steam layout: they are controller 1 on the PC and physical controllers, built-in ones too, count from 2. Needs Controllers On, and has no effect with Only show L3 and R3, which takes the row out of the list unless it is on. The gamepad controls of a game's own touch layout follow it only while Show on-screen controls is on; without it they keep sharing controller 1 with the first controller. Read once at stream start."
+
+[[android_setting]]
+key = "checkbox_show_guide_button"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Enable to expose the virtual Guide/Home button."
+
+[[android_setting]]
+key = "checkbox_show_touchpad_button"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Off by default. Adds a Touchpad button to the on-screen controller, below Home, that clicks the touchpad of a PlayStation controller on the PC. While it is on, player 1 (the on-screen controller, or a handheld's built-in controls) connects as a PlayStation controller, so the PC gets a DualSense or DualShock 4 with the host on Automatic."
+
+[[android_setting]]
+key = "checkbox_osc_steam_controls"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Enable when the PC turns these controls into a Steam Controller, as one whose controller type is the Steam Controller does, and your controller lacks its trackpads, back buttons or grip touch, for example to finish Steam Input's calibration. Some hosts also turn them into one on their own for games started through Steam. Adds both trackpads, L4, R4, L5, R5 and grip touch toggles to the on-screen controls; they join controller 1. On any other PC they do nothing, and the rest of the controller works as usual. Read once at stream start."
+
+[[android_setting]]
+key = "seekbar_osc_opacity"
+desktop_key = "osc_opacity"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "int"
+xml_default = "90"
+scope = "global"
+shown_while = { parent = "checkbox_show_onscreen_controls", on = true }
+advice = "Lower to see more of the game beneath the controls."
+
+[[android_setting]]
+key = "reset_osc"
+category = "category_onscreen_controls"
+tier = "more"
+kind = "action"
+scope = "global"
+advice = "Confirm to restore virtual button sizes and positions, including layouts kept for one game. This layout is kept separately from a global settings reset."
+
+[[android_setting]]
+key = "checkbox_usb_driver"
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+advice = "Leave on for built-in Xbox USB support. Android requests USB access when needed."
+
+[[android_setting]]
+key = "checkbox_usb_bind_all"
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+shown_while = { parent = "checkbox_usb_driver", on = true }
+advice = "Enable to prefer the app's built-in Xbox USB driver even when Android already recognizes the controller."
+
+[[android_setting]]
+key = "checkbox_usb_dualsense"
+search = ["ps5 controller", "adaptive triggers", "wired controller"]
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable for direct USB DualSense/Edge input, feedback and adaptive triggers. Accept the explanation and Android USB permission during a stream; Bluetooth retains Android's input path."
+
+[[android_setting]]
+key = "checkbox_usb_dualsense_haptics"
+search = ["ps5 controller", "adaptive triggers", "controller speaker"]
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+desktop_key = "controller_audio"
+shown_while = { parent = "checkbox_usb_dualsense", on = true }
+advice = "Enable alongside the USB DualSense driver for native waveform feedback. Hosts that support it (Rubylight) also forward controller speaker, headset and microphone audio; Vibepollo forwards the speaker. Microphone streaming needs its separate setting and Android permission; the controller mute button follows the stream mute. Reconnect after changing this option. USB only."
+
+[[android_setting]]
+key = "checkbox_waveform_rumble_fallback"
+category = "category_audio_settings"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Off by default. Converts incoming authored DualSense waveform haptics into smooth low- and high-frequency standard gamepad rumble on controllers without a hardware waveform sink (DualSense USB or a Razer Kishi). This also plays the host's own audio-to-haptics, which the host sends as waveform frames; while this is on, it outranks Nightjar's own audio-to-haptics on the controller."
+
+[[android_setting]]
+key = "checkbox_usb_switch_pro"
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "false"
+scope = "global"
+advice = "Enable to read a wired Nintendo Switch Pro Controller directly: calibrated sticks, Home and Capture, motion, rumble, player lights and battery. Accept Android's USB permission during a stream; Bluetooth and Joy-Con keep Android's input path. See [Switch Pro over USB](controls.md#switch-pro-over-usb)."
+
+[[android_setting]]
+key = "checkbox_usb_ask"
+search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough"]
+category = "category_usb_controllers"
+tier = "main"
+kind = "bool"
+xml_default = "true"
+scope = "global"
+desktop_key = "usb_ask"
+advice = "Asks once whether to use a wheel, pedals, a flight stick or a drawing tablet on the PC when you plug it in. The answer is kept for that model. Turn it off to choose only in the list of USB devices; see [USB devices](sharing.md#usb-devices)."
+
+[[android_setting]]
+key = "checkbox_usb_auto_forwarding"
+search = ["steering wheel", "racing wheel", "flight stick", "usb passthrough", "auto attach"]
+category = "category_usb_controllers"
+tier = "more"
+kind = "bool"
+xml_default = "true"
+scope = "layer"
+desktop_key = "usb_auto_forwarding"
+advice = "Devices that come along by themselves go to the PC when the stream starts or you plug them in. Turn this off to keep them here and choose under USB devices in the Control Center; see [USB devices](sharing.md#usb-devices)."
+
+[[desktop_setting]]
+key = "mouse_mode"
+rust_type = "MouseMode"
+default_expr = "MouseMode::Automatic"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_absolute_mouse_mode"
+
+[[desktop_setting]]
+key = "right_drag_camera"
+search = ["right click", "relative mouse", "camera"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "mouse_speed"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_mouse_speed"
+
+[[desktop_setting]]
+key = "scroll_speed"
+search = ["scroll sensitivity", "scrolling speed", "trackpad scroll", "wheel speed"]
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "mouse_nav_buttons"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mouse_nav_buttons"
+
+[[desktop_setting]]
+key = "native_touchpad"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_native_touchpad"
+
+[[desktop_setting]]
+key = "exclusive_trackpad"
+search = ["trackpad", "mission control", "swipe"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "right_alt_as_meta"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_right_alt_as_meta"
+
+[[desktop_setting]]
+key = "macos_command_key"
+search = ["command ctrl", "cmd ctrl", "copy paste"]
+rust_type = "MacCommandKey"
+default_expr = "super::MacCommandKey::Default"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "swap_macos_modifiers"
+search = ["cmd key", "command key"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "shift_wheel_vertical"
+search = ["shift scroll", "horizontal scroll", "scroll wheel"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "raw_mouse"
+search = ["pointer acceleration", "mouse acceleration", "raw mouse", "raw input"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "capture_system_keys"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_capture_system_keys"
+
+[[desktop_setting]]
+key = "system_keys_fullscreen_only"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "controllers"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "controllers"
+
+[[desktop_setting]]
+key = "emulated_controller"
+rust_type = "String"
+default_expr = "String::from(\"auto\")"
+scope = "layer"
+override_allowed = true
+android_key = "list_emulated_controller"
+
+[[desktop_setting]]
+key = "multi_controller"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "siri_remote_use"
+search = ["siri remote", "apple tv remote", "remote mouse", "trackpad", "arrow keys"]
+rust_type = "nightjar_policy::siri_remote::Use"
+default_expr = "nightjar_policy::siri_remote::Use::Default"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "swap_face_buttons"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_flip_face_buttons"
+
+[[desktop_setting]]
+key = "controller_motion"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_gamepad_motion_sensors"
+
+[[desktop_setting]]
+key = "gyro_button"
+rust_type = "nightjar_policy::controller::gyro_button::GyroButton"
+default_expr = "nightjar_policy::controller::gyro_button::GyroButton::Always"
+scope = "layer"
+override_allowed = true
+android_key = "list_gyro_button"
+
+[[desktop_setting]]
+key = "controller_audio"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_usb_dualsense_haptics"
+
+[[desktop_setting]]
+key = "back_opens_menu"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "back_button"
+
+[[desktop_setting]]
+key = "back_as_guide"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "guide_hold_ms"
+rust_type = "u32"
+default_expr = "1000"
+scope = "layer"
+override_allowed = true
+android_key = "list_guide_menu_hold"
+
+[[desktop_setting]]
+key = "gamepad_quit_combo"
+rust_type = "GamepadQuitCombo"
+default_expr = "GamepadQuitCombo::Off"
+scope = "layer"
+override_allowed = true
+android_key = "list_gamepad_quit_combo"
+
+[[desktop_setting]]
+key = "gamepad_menu_combo"
+rust_type = "GamepadMenuCombo"
+default_expr = "GamepadMenuCombo::StartSelect"
+scope = "layer"
+override_allowed = true
+android_key = "list_gamepad_menu_combo"
+
+[[desktop_setting]]
+key = "stream_menu_buttons"
+rust_type = "nightjar_policy::stream_menu::Buttons"
+default_expr = "Default::default()"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "controller_mouse"
+rust_type = "bool"
+default_expr = "true"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mouse_emulation"
+
+[[desktop_setting]]
+key = "gamepad_radial_wheel"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "gamepad_radial_wheel"
+
+[[desktop_setting]]
+key = "gamepad_radial_wheel_button"
+rust_type = "nightjar_policy::radial_wheel::HoldButton"
+default_expr = "nightjar_policy::radial_wheel::HoldButton::Start"
+scope = "layer"
+override_allowed = true
+android_key = "list_gamepad_radial_wheel_button"
+
+[[desktop_setting]]
+key = "control_center_favorites"
+rust_type = "String"
+default_expr = "String::new()"
+scope = "global"
+override_allowed = false
+android_key = "control_center_favorites"
+
+[[desktop_setting]]
+key = "radial_wheel_slots"
+rust_type = "String"
+default_expr = "String::new()"
+scope = "global"
+override_allowed = false
+android_key = "radial_wheel_places"
+
+[[desktop_setting]]
+key = "analog_scrolling"
+rust_type = "AnalogScrolling"
+default_expr = "AnalogScrolling::Right"
+scope = "layer"
+override_allowed = true
+android_key = "analog_scrolling"
+
+[[desktop_setting]]
+key = "mouse_fixed_step"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_mouse_emulation_fixed_step"
+
+[[desktop_setting]]
+key = "mouse_emulation_sensitivity"
+rust_type = "u32"
+default_expr = "100"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_mouse_emulation_sensitivity"
+
+[[desktop_setting]]
+key = "gamepad_touchpad_as_mouse"
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+android_key = "checkbox_gamepad_touchpad_as_mouse"
+
+[[desktop_setting]]
+key = "deadzone"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_deadzone"
+
+[[desktop_setting]]
+key = "stick_outer_deadzone"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_stick_outer_deadzone"
+
+[[desktop_setting]]
+key = "trigger_deadzone"
+rust_type = "u32"
+default_expr = "0"
+scope = "layer"
+override_allowed = true
+android_key = "seekbar_trigger_deadzone"
+
+[[desktop_setting]]
+key = "rumble_feel"
+search = ["rumble", "haptics", "force feedback"]
+rust_type = "nightjar_policy::rumble::RumbleFeel"
+default_expr = "nightjar_policy::rumble::RumbleFeel::Standard"
+scope = "layer"
+override_allowed = true
+android_key = "list_rumble_feel"
+
+[[desktop_setting]]
+key = "background_controllers"
+search = ["alt tab", "unfocused window"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "local_steam_buttons"
+search = ["steam button", "quick access", "steam menu", "guide button"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "steam_game_layout"
+search = ["steam input", "controller layout", "controller profile", "remote play", "back buttons"]
+rust_type = "bool"
+default_expr = "false"
+scope = "layer"
+override_allowed = true
+
+[[desktop_setting]]
+key = "steam_controller_direct"
+search = ["steam input", "back grips", "trackpads", "double input"]
+rust_type = "SteamControllerDirect"
+default_expr = "SteamControllerDirect::Automatic"
+scope = "global"
+override_allowed = false
