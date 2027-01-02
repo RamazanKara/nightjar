@@ -143,9 +143,12 @@ final class ShelfLayoutManager extends LinearLayoutManager {
                                                  boolean focusedChildVisible) {
         int row = cards || rowFocus == null ? 0 : getPosition(child);
         int room = getHeight() - getPaddingBottom() - getPaddingTop();
-        // The keys are on the row's heading, not on a card under it.
+        // The keys are on the row's heading, not on a card under it. Where a top bar covers the list (handheld),
+        // don't scroll the stage under the bar for the heading or for empty bottom shelf padding.
+        boolean barOver = !cards && rowFocus != null && rowFocus.topOf(row) > 0;
         boolean onHeading = !cards && !rect.isEmpty() && rect.bottom <= child.getHeight() / 2;
-        int rowBottom = onHeading ? child.getTop() + rect.bottom : child.getBottom() - child.getPaddingBottom();
+        int rowBottom = barOver && onHeading ? child.getTop() + rect.bottom
+                : barOver ? child.getBottom() - child.getPaddingBottom() : child.getBottom();
         int shift = cards
                 ? cardShift(child.getLeft(), child.getRight(), getPaddingLeft(), getWidth() - getPaddingRight())
                 : rowShift(child.getTop(), rowBottom, onHeading ? rect.bottom : rowBottom - child.getTop(),
