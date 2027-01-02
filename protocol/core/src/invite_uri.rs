@@ -25,6 +25,8 @@ pub const PREFIX: &str = "rubylight://invite#";
 const SHELL_PREFIX: &str = "rubylight://invite/#";
 /// Static HTTPS wrapper whose fragment carries the same payload without ever hitting the server.
 pub const WEB_PREFIX: &str = "https://rubylight.de/invite#";
+/// The same static HTTPS wrapper with the trailing slash Astro serves (`/invite/`).
+pub const WEB_SLASH_PREFIX: &str = "https://rubylight.de/invite/#";
 /// The v1 link version this module still reads for older hosts.
 pub const VERSION: u32 = 1;
 /// The v2 compact, IP-free invite link version.
@@ -174,11 +176,7 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
     let seg0 = ip.segments()[0];
     let is_ula = (seg0 & 0xfe00) == 0xfc00;
     let is_link_local = (seg0 & 0xffc0) == 0xfe80;
-    !ip.is_loopback()
-        && !ip.is_unspecified()
-        && !ip.is_multicast()
-        && !is_ula
-        && !is_link_local
+    !ip.is_loopback() && !ip.is_unspecified() && !ip.is_multicast() && !is_ula && !is_link_local
 }
 
 fn valid_server_addr(text: &str) -> bool {
@@ -343,13 +341,28 @@ impl InviteUriV2 {
     /// Whether `text` begins with a v2-capable invite link prefix (app scheme or static web URL).
     pub fn is_link(text: &str) -> bool {
         let text = text.trim();
-        text.starts_with(PREFIX) || text.starts_with(SHELL_PREFIX) || text.starts_with(WEB_PREFIX)
+        text.starts_with(PREFIX)
+            || text.starts_with(SHELL_PREFIX)
+            || text.starts_with(WEB_PREFIX)
+            || text.starts_with(WEB_SLASH_PREFIX)
     }
 
-    /// Extracts a valid v2 invite link (app scheme or `https://rubylight.de/invite#...`) from
-    /// pasted chat text.
+    /// Extracts a valid v2 invite link (app scheme or `https://rubylight.de/invite#...` / `/#...`)
+    /// from pasted chat text.
     pub fn extract(text: &str) -> Option<&str> {
-        for stem in [WEB_PREFIX, "rubylight://invite"] {
+        Self::extract_valid(text).or_else(|| Self::extract_fallback(text))
+    }
+
+    fn extract_valid(text: &str) -> Option<&str> {
+        Self::scan_tokens(text, |tok| Self::parse(tok).is_some())
+    }
+
+    fn extract_fallback(text: &str) -> Option<&str> {
+        Self::scan_tokens(text, Self::is_link)
+    }
+
+    fn scan_tokens<'a>(text: &'a str, mut accept: impl FnMut(&str) -> bool) -> Option<&'a str> {
+        for stem in ["https://rubylight.de/invite", "rubylight://invite"] {
             let mut offset = 0;
             let mut ws_end = 0;
             while offset < text.len() {
@@ -361,6 +374,7 @@ impl InviteUriV2 {
                 if rest.starts_with(PREFIX)
                     || rest.starts_with(SHELL_PREFIX)
                     || rest.starts_with(WEB_PREFIX)
+                    || rest.starts_with(WEB_SLASH_PREFIX)
                 {
                     if ws_end <= start {
                         ws_end = rest
@@ -373,7 +387,7 @@ impl InviteUriV2 {
                             '>' | '"' | '\'' | ')' | ']' | '}' | '.' | ',' | ';' | '`' | '*' | '!'
                         )
                     });
-                    if Self::parse(token).is_some() {
+                    if accept(token) {
                         return Some(token);
                     }
                 }
@@ -394,7 +408,8 @@ impl InviteUriV2 {
         let fragment = uri
             .strip_prefix(PREFIX)
             .or_else(|| uri.strip_prefix(SHELL_PREFIX))
-            .or_else(|| uri.strip_prefix(WEB_PREFIX))?;
+            .or_else(|| uri.strip_prefix(WEB_PREFIX))
+            .or_else(|| uri.strip_prefix(WEB_SLASH_PREFIX))?;
         let mut pairs: Vec<(&str, String)> = Vec::new();
         for part in fragment.split('&') {
             let (key, value) = part.split_once('=')?;
@@ -479,7 +494,10 @@ impl ParsedInvite {
     }
 
     pub fn extract(text: &str) -> Option<&str> {
-        InviteUriV2::extract(text).or_else(|| InviteUri::extract(text))
+        InviteUriV2::extract_valid(text)
+            .or_else(|| InviteUri::extract_valid(text))
+            .or_else(|| InviteUriV2::extract_fallback(text))
+            .or_else(|| InviteUri::extract_fallback(text))
     }
 
     /// Whether `text` begins with any invite link prefix (app scheme or static web wrapper).
@@ -487,21 +505,25 @@ impl ParsedInvite {
         InviteUriV2::is_link(text)
     }
 
-    /// Whether `text` looks like an invite link from a newer protocol version (`v > 2`).
+    /// Whether `text` contains an invite link from a newer protocol version (`v > 2`).
     pub fn is_newer(text: &str) -> bool {
-        let trimmed = text.trim();
-        let Some(fragment) = trimmed
-            .strip_prefix(PREFIX)
-            .or_else(|| trimmed.strip_prefix(SHELL_PREFIX))
-            .or_else(|| trimmed.strip_prefix(WEB_PREFIX))
-        else {
-            return false;
+        let check = |candidate: &str| {
+            let trimmed = candidate.trim();
+            let Some(fragment) = trimmed
+                .strip_prefix(PREFIX)
+                .or_else(|| trimmed.strip_prefix(SHELL_PREFIX))
+                .or_else(|| trimmed.strip_prefix(WEB_PREFIX))
+                .or_else(|| trimmed.strip_prefix(WEB_SLASH_PREFIX))
+            else {
+                return false;
+            };
+            fragment
+                .split('&')
+                .find_map(|part| part.strip_prefix("v="))
+                .and_then(|v| v.parse::<u32>().ok())
+                .is_some_and(|v| v > VERSION_V2)
         };
-        fragment
-            .split('&')
-            .find_map(|part| part.strip_prefix("v="))
-            .and_then(|v| v.parse::<u32>().ok())
-            .is_some_and(|v| v > VERSION_V2)
+        check(text) || InviteUriV2::scan_tokens(text, check).is_some()
     }
 
     pub fn is_v2(&self) -> bool {
@@ -740,10 +762,21 @@ impl InviteUri {
     /// "Copy invite" copies, or a chat message containing the link), returning the URI slice.
     /// Scans past malformed prefix occurrences until a valid invite link is found.
     pub fn extract(text: &str) -> Option<&str> {
+        Self::extract_valid(text).or_else(|| Self::extract_fallback(text))
+    }
+
+    fn extract_valid(text: &str) -> Option<&str> {
+        Self::scan_tokens(text, |tok| Self::parse(tok).is_some())
+    }
+
+    fn extract_fallback(text: &str) -> Option<&str> {
+        Self::scan_tokens(text, Self::is_link)
+    }
+
+    fn scan_tokens<'a>(text: &'a str, mut accept: impl FnMut(&str) -> bool) -> Option<&'a str> {
         const STEM: &str = "rubylight://invite";
         let mut offset = 0;
         let mut ws_end = 0;
-        let mut fallback: Option<&str> = None;
         while offset < text.len() {
             let Some(rel) = text[offset..].find(STEM) else {
                 break;
@@ -762,16 +795,13 @@ impl InviteUri {
                         '>' | '"' | '\'' | ')' | ']' | '}' | '.' | ',' | ';' | '`' | '*' | '!'
                     )
                 });
-                if Self::parse(token).is_some() {
+                if accept(token) {
                     return Some(token);
-                }
-                if fallback.is_none() && Self::is_link(token) {
-                    fallback = Some(token);
                 }
             }
             offset = start + STEM.len();
         }
-        fallback
+        None
     }
 
     /// Parses a link. Another scheme, more than [`MAX_LEN`] bytes, a version other than 1, a
@@ -1207,7 +1237,30 @@ mod tests {
         assert!(ParsedInvite::is_link(&invite_v2().to_web_uri()));
         assert!(!ParsedInvite::is_newer(&invite_v2().to_uri()));
         assert!(ParsedInvite::is_newer("rubylight://invite#v=3&k=abc"));
-        assert!(ParsedInvite::is_newer("https://rubylight.de/invite#v=99&k=abc"));
+        assert!(ParsedInvite::is_newer(
+            "https://rubylight.de/invite#v=99&k=abc"
+        ));
+        assert!(ParsedInvite::is_newer(
+            "https://rubylight.de/invite/#v=3&k=abc"
+        ));
+        assert!(ParsedInvite::is_newer(
+            "Join me: https://rubylight.de/invite#v=3&k=abc!"
+        ));
         assert!(!ParsedInvite::is_newer("rubylight://invite#v=1&k=abc"));
+
+        let app = invite_v2().to_uri();
+        let web = invite_v2().to_web_uri();
+        let web_slash = web.replacen("invite#", "invite/#", 1);
+        for pasted in [
+            format!("Hey! Open this in Nightjar:\n{app}\nSee you soon!"),
+            format!("Come play: <{web}>."),
+            format!("Join my game: ({web_slash})!"),
+        ] {
+            let extracted = ParsedInvite::extract(&pasted).expect("extracted from chat");
+            assert_eq!(
+                ParsedInvite::parse(extracted),
+                Some(ParsedInvite::V2(invite_v2()))
+            );
+        }
     }
 }

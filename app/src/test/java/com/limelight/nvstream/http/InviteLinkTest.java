@@ -82,19 +82,27 @@ public class InviteLinkTest {
         String fp = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo";
         String v2App = "rubylight://invite#v=2&k=" + k + "&fp=" + fp + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c";
         String v2Web = "https://rubylight.de/invite#v=2&k=" + k + "&fp=" + fp + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=v";
+        String v2WebSlash = "https://rubylight.de/invite/#v=2&k=" + k + "&fp=" + fp + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c";
         assertTrue(InviteLink.looksLikeLink(v2App));
         assertTrue(InviteLink.looksLikeLink(v2Web));
-        InviteLink appParsed = InviteLink.parse(v2App);
+        assertTrue(InviteLink.looksLikeLink(v2WebSlash));
+        InviteLink appParsed = InviteLink.parse("Hey join my game! " + v2App + " see you soon");
         assertNotNull(appParsed);
         assertEquals(2, appParsed.version);
         assertEquals("Living Room PC", appParsed.shownName());
         assertEquals(InviteLink.CONTROLLER, appParsed.permission);
-        InviteLink webParsed = InviteLink.parse("Come play: " + v2Web);
+        assertEquals(v2App, appParsed.text);
+        InviteLink webParsed = InviteLink.parse("Come play: <" + v2Web + ">!");
         assertNotNull(webParsed);
         assertEquals(2, webParsed.version);
         assertEquals(InviteLink.VIEW, webParsed.permission);
         assertEquals(v2Web, webParsed.text);
+        InviteLink slashParsed = InviteLink.parse("Open this in Nightjar:\n" + v2WebSlash + "\nthanks!");
+        assertNotNull(slashParsed);
+        assertEquals(2, slashParsed.version);
+        assertEquals(v2WebSlash, slashParsed.text);
         assertTrue(InviteLink.fromNewer("rubylight://invite#v=3&k=" + k));
+        assertTrue(InviteLink.fromNewer("Join me: https://rubylight.de/invite#v=3&k=" + k + " now"));
         assertFalse(InviteLink.fromNewer(v2App));
     }
 

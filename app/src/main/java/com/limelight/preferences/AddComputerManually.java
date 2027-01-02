@@ -995,7 +995,7 @@ public class AddComputerManually extends NightjarActivity {
         }
         boolean isInvite = InviteLink.looksLikeLink(hostAddress);
         if (isInvite && InviteLink.parse(hostAddress) == null) {
-            hostInput.setError(getString(R.string.invite_not_a_link));
+            hostInput.setError(getString(InviteLink.fromNewer(hostAddress) ? R.string.invite_newer : R.string.invite_not_a_link));
             return true;
         }
         boolean isLink = isInvite || PairingLink.looksLikeLink(hostAddress);

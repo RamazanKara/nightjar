@@ -1272,7 +1272,9 @@ pub fn invite_error(error: &str, failure: PathFailure) -> String {
         en(
             "The PC did not accept this invite: it was already used, taken back or has expired. Ask for a new one.",
         ),
-        en("The PC owner didn’t let this device in, or the request timed out. Ask them to try again."),
+        en(
+            "The PC owner didn’t let this device in, or the request timed out. Ask them to try again.",
+        ),
         en("Update Nightjar to open this invite."),
         en("Turn on Play over the internet in Nightjar's settings, then open the invite again."),
     ];
@@ -1554,5 +1556,42 @@ pub mod tests {
             let [left, top, wide, high] = card_part(size);
             assert!(left + wide <= size[0] && top + high <= size[1] && wide * high > 0);
         }
+    }
+
+    #[test]
+    fn add_pc_parses_v2_app_and_web_invites_inside_chat_messages() {
+        let k = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let fp = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo";
+        let app = format!(
+            "rubylight://invite#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        let web = format!(
+            "https://rubylight.de/invite#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        let web_slash = format!(
+            "https://rubylight.de/invite/#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        for pasted in [
+            app.clone(),
+            web.clone(),
+            web_slash.clone(),
+            format!("Hey! Hop in my game:\n{app}\nSee you there!"),
+            format!("Play with me on Rubylight! <{web}> (paste under Add PC)"),
+            format!("Come join: {web_slash}."),
+        ] {
+            let entry = super::parse_entry(&pasted).unwrap_or_else(|e| panic!("{pasted}: {e}"));
+            match entry {
+                super::Entry::Invite(inv) => {
+                    assert!(inv.is_v2());
+                    assert_eq!(inv.shown_name(), "Living Room PC");
+                    assert_eq!(inv.permission(), "controller");
+                }
+                other => panic!("expected Invite for {pasted}, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            super::parse_entry(&format!("Try this: https://rubylight.de/invite#v=3&k={k}")),
+            Err(super::INVITE_NEWER)
+        );
     }
 }
