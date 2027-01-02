@@ -25,4 +25,6 @@
     <string name="first_run_wifi_settings">Impostazioni Wi-Fi</string>
     <string name="first_run_vpn_settings">Impostazioni VPN</string>
     <string name="home_setup_line">Scegli un gioco per giocare. Nightjar ha già scelto le impostazioni per questo dispositivo e %1$s, quindi non devi cambiare nulla.</string>
+    <string name="first_run_transfer_action">Porta i miei PC e impostazioni</string>
+    <string name="first_run_transfer_title">Usi già Nightjar su un altro dispositivo?</string>
 </resources>

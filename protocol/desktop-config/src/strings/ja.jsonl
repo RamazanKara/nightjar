@@ -4083,3 +4083,7 @@
 ["Using {} (selected in Settings)", "{} を使用中（設定で選択）"]
 ["Using {} (supported by your TV and PC)", "{} を使用中（テレビと PC の両方で対応）"]
 ["Using {} ({} not supported on this TV)", "{0} を使用中（このテレビは {1} に非対応）"]
+["Choose Own Space as the window mode to use it.", "使うには、ウィンドウモードで「専用の操作スペース」を選んでください。"]
+["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "次のストリームから、PC 側ではなくこの端末の Steam でゲームに選んだレイアウトを使います。Nightjar の Steam Input をオンにし、ゲーム用のゲームパッドレイアウトを選んでください。"]
+["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "プレイ中にプロセッサコアを1つ稼働させ続け、各フレームを時間通りに表示します。充電器が必要で、電力を少し多く使い、アクティビティモニタに1つのコアが稼働中と表示されます。バッテリー駆動時や Mac が熱くなるとオフになります。"]
+["Steadier frames on a variable refresh display", "可変リフレッシュレート画面でフレームを安定化"]

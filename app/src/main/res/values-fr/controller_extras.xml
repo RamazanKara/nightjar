@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">Ouvrir les paramètres de l’application</string>
     <string name="bluetooth_rumble_question_android14_tv">Les vibrations peuvent faire redémarrer cette box TV. Autorisez les appareils à proximité, et Nightjar les enverra directement à la manette. Vous pourrez changer cela plus tard dans %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">Les vibrations peuvent faire redémarrer cette box TV. Autorisez les appareils à proximité, et Nightjar les enverra directement à la manette.</string>
+    <string name="bluetooth_controller_allow">Autoriser</string>
+    <string name="bluetooth_controller_not_now">Pas maintenant</string>
+    <string name="bluetooth_controller_open_settings">Ouvrir les paramètres</string>
+    <string name="bluetooth_controller_permission_body">Android appelle cela « Appareils à proximité ».</string>
+    <string name="bluetooth_controller_permission_body_tv">Votre téléviseur appelle cela « Appareils à proximité ».</string>
+    <string name="bluetooth_controller_permission_title">Laisser Nightjar utiliser pleinement votre manette</string>
+    <string name="usb_prompt_dualsense_body">Utiliser les gâchettes adaptatives, les vibrations fines et son haut-parleur ?</string>
+    <string name="usb_prompt_dualsense_title">DualSense branchée</string>
+    <string name="usb_prompt_not_now">Pas maintenant</string>
+    <string name="usb_prompt_switch_pro_body">Utiliser les commandes par mouvement, les vibrations et les boutons Home et Capture ?</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro branchée</string>
+    <string name="usb_prompt_turn_on">Activer</string>
 </resources>

@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">アプリの設定を開く</string>
     <string name="bluetooth_rumble_question_android14_tv">振動でこの TV ボックスが再起動することがあります。付近のデバイスを許可すると、Nightjar がコントローラーへ直接送ります。あとで「%1$s」で変更できます。</string>
     <string name="bluetooth_rumble_note_android14_tv">振動でこの TV ボックスが再起動することがあります。付近のデバイスを許可すると、Nightjar がコントローラーへ直接送ります。</string>
+    <string name="bluetooth_controller_allow">許可</string>
+    <string name="bluetooth_controller_not_now">今はしない</string>
+    <string name="bluetooth_controller_open_settings">設定を開く</string>
+    <string name="bluetooth_controller_permission_body">Android では「付近のデバイス」と呼ばれます。</string>
+    <string name="bluetooth_controller_permission_body_tv">テレビでは「付近のデバイス」と呼ばれます。</string>
+    <string name="bluetooth_controller_permission_title">Nightjar にコントローラーの全機能を使わせる</string>
+    <string name="usb_prompt_dualsense_body">アダプティブトリガー、繊細な振動、スピーカーを使いますか？</string>
+    <string name="usb_prompt_dualsense_title">DualSense が接続されました</string>
+    <string name="usb_prompt_not_now">今はしない</string>
+    <string name="usb_prompt_switch_pro_body">モーション操作、振動、ホームボタンとキャプチャーボタンを使いますか？</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro が接続されました</string>
+    <string name="usb_prompt_turn_on">オンにする</string>
 </resources>

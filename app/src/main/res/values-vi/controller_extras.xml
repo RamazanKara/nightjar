@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">Mở cài đặt ứng dụng</string>
     <string name="bluetooth_rumble_question_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm. Bạn có thể thay đổi sau trong %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm.</string>
+    <string name="bluetooth_controller_allow">Cho phép</string>
+    <string name="bluetooth_controller_not_now">Để sau</string>
+    <string name="bluetooth_controller_open_settings">Mở cài đặt</string>
+    <string name="bluetooth_controller_permission_body">Android gọi quyền này là “Thiết bị ở gần”.</string>
+    <string name="bluetooth_controller_permission_body_tv">TV của bạn gọi quyền này là “Thiết bị ở gần”.</string>
+    <string name="bluetooth_controller_permission_title">Cho phép Nightjar dùng hết tính năng tay cầm</string>
+    <string name="usb_prompt_dualsense_body">Dùng cò thích ứng, rung tinh tế và loa của tay cầm?</string>
+    <string name="usb_prompt_dualsense_title">Đã cắm DualSense</string>
+    <string name="usb_prompt_not_now">Để sau</string>
+    <string name="usb_prompt_switch_pro_body">Dùng điều khiển chuyển động, rung và các nút Home, Chụp?</string>
+    <string name="usb_prompt_switch_pro_title">Đã cắm Switch Pro</string>
+    <string name="usb_prompt_turn_on">Bật</string>
 </resources>

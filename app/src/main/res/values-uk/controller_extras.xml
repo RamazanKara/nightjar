@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">Відкрити налаштування програми</string>
     <string name="bluetooth_rumble_question_android14_tv">Вібрація може перезавантажувати цю ТВ-приставку. Дозвольте доступ до пристроїв поблизу, і Nightjar надсилатиме її напряму на контролер. Пізніше це можна змінити в розділі «%1$s».</string>
     <string name="bluetooth_rumble_note_android14_tv">Вібрація може перезавантажувати цю ТВ-приставку. Дозвольте доступ до пристроїв поблизу, і Nightjar надсилатиме її напряму на контролер.</string>
+    <string name="bluetooth_controller_allow">Дозволити</string>
+    <string name="bluetooth_controller_not_now">Не зараз</string>
+    <string name="bluetooth_controller_open_settings">Відкрити налаштування</string>
+    <string name="bluetooth_controller_permission_body">В Android це називається «Пристрої поблизу».</string>
+    <string name="bluetooth_controller_permission_body_tv">На вашому ТВ це називається «Пристрої поблизу».</string>
+    <string name="bluetooth_controller_permission_title">Дозволити Nightjar повністю використовувати геймпад</string>
+    <string name="usb_prompt_dualsense_body">Використовувати адаптивні тригери, тонку вібрацію та динамік?</string>
+    <string name="usb_prompt_dualsense_title">DualSense під’єднано</string>
+    <string name="usb_prompt_not_now">Не зараз</string>
+    <string name="usb_prompt_switch_pro_body">Використовувати керування рухом, вібрацію та кнопки Home і Capture?</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro під’єднано</string>
+    <string name="usb_prompt_turn_on">Увімкнути</string>
 </resources>
