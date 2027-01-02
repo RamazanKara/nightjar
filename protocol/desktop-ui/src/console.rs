@@ -920,5 +920,14 @@ pub(crate) fn played_when(at: u64, now: u64, local_day: fn(u64) -> i64) -> Strin
     }
 }
 
+/// [`played_when`] under a name that says what it is. None for a game that was never played.
+pub(crate) fn played_day(at: u64, now: u64, local_day: fn(u64) -> i64) -> Option<String> {
+    (at > 0).then(|| match (local_day(now) - local_day(at)).max(0) {
+        0 => tr("Today").to_owned(),
+        1 => tr("Yesterday").to_owned(),
+        n => trf("{} days ago", &[&n.to_string()]),
+    })
+}
+
 #[cfg(test)]
 mod tests;

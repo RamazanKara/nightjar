@@ -842,7 +842,7 @@ impl Launcher {
 
     /// Back: Escape, the Back button or the controller's B button (`_pad`).
     pub(super) fn back(&mut self, commands: &mut Vec<Command>, _pad: bool) {
-        if matches!(self.dialog, Dialog::None) && self.back_to_top() {
+        if matches!(self.dialog, Dialog::None) && (self.back_to_front() || self.back_to_top()) {
             return;
         }
         match &self.dialog {

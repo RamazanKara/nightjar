@@ -77,6 +77,8 @@ pub(in crate::ui) struct Walk {
     up: Option<f64>,
     /// A TV's hidden bar was drawn over the page.
     pub(in crate::ui) bar: bool,
+    /// A game's page that opens on its stage alone, as it was drawn last.
+    pub(in crate::ui) front: Option<crate::ui::game::front::Front>,
 }
 
 /// Presses of Up closer than this are one swipe or a held button.

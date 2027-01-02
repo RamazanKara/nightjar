@@ -36,6 +36,8 @@ pub(in crate::ui) struct Before {
     pub over: f32,
     pub cover: f32,
     pub dock: bool,
+    /// [`Ask::back`].
+    pub back: Option<f32>,
     /// The facts under the name.
     pub facts: Vec<Line>,
     /// How wide the buttons beside Play or under it were.
@@ -82,6 +84,7 @@ impl Before {
             game: self.page,
             cover: self.cover,
             dock: self.dock,
+            back: self.back,
             bar: 0.0,
             details: None,
             choice: 0.0,
@@ -109,6 +112,7 @@ impl Before {
             over: 0.0,
             cover: 1.0,
             dock: false,
+            back: None,
             facts: Vec::new(),
             rest: vec![Size::STAGE.height],
         }

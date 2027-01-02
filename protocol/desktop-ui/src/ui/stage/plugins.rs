@@ -20,6 +20,8 @@ pub(in crate::ui) struct Ask<'a> {
     pub cover: f32,
     /// It stands right over a phone's destinations, not under the bar.
     pub dock: bool,
+    /// Where the way back on a game's page ends.
+    pub back: Option<f32>,
     /// How much of a TV's hidden bar is there: it comes over the words of a stage in the middle.
     pub bar: f32,
     pub details: Option<&'a Details>,
@@ -129,6 +131,17 @@ pub(in crate::ui) fn docks(ctx: &egui::Context, look: &Recipe) -> bool {
     let page = &look.parts.home;
     let room = room(ctx, page, 0.0, 1.0, false, parted(ctx, Part::Stage));
     frame::has_bottom_bar(ctx) && places(page, look.spacing, &room).dock
+}
+
+/// Whether a game's page opens on its stage alone: where Home's is in the middle too, one that has its facts as tiles has them
+/// in one line under its buttons, and the rest of the page a screen lower. Half open like a laptop, the page is on the half that
+/// lies.
+pub(in crate::ui) fn fronts(ctx: &egui::Context, look: &Recipe) -> bool {
+    let page = &look.parts.game;
+    look.parts.home.stage == Kind::Center
+        && page.stage == Kind::Center
+        && page.facts == Facts::Tiles
+        && safe_area::duo_fold_across(ctx).is_none()
 }
 
 /// The words of a stage, laid out but not painted.
@@ -356,6 +369,8 @@ struct Setting<'a> {
     ask: &'a Ask<'a>,
     /// What the words, the picture and Play may take of the first screen.
     screen: f32,
+    /// [`fronts`], on a game's page.
+    fronts: bool,
     /// The fold of a half open iPhone Duo that stands upright: nothing may lie on it.
     fold: Option<egui::Rangef>,
 }
@@ -412,6 +427,7 @@ impl Stage<'_> {
         let place = places(page, recipe.spacing, &room);
         let setting = Setting {
             screen: room.height - place.top - place.foot - 2.0 * place.pad,
+            fronts: ask.game && fronts(&ctx, recipe),
             place,
             page,
             ask,
@@ -494,9 +510,10 @@ impl Stage<'_> {
             words.say(0.0, title);
             status.into_iter().for_each(|said| words.say(2.0, said));
         } else {
-            if center && !setting.ask.game && status.is_none() {
+            if center && (!setting.ask.game || setting.fronts) && status.is_none() {
                 // A game that was never played, without a store, leaves the line over its name empty, as the one under it below.
-                words.size.y = t::TYPE_BODY_LINE + gap;
+                // So does one that does not run on a page that opens on its stage alone: Play stays put when it starts or ends.
+                words.size.y = set(&Line::new("A", quiet), 1, quiet).size().y + gap;
             }
             status.into_iter().for_each(|said| words.say(0.0, said));
             words.say(gap, title);
@@ -743,12 +760,27 @@ impl Stage<'_> {
         } else {
             self.beside(ui, setting, left, inner, top + p.pad)
         };
-        let bottom = parts.bottom + if center { 0.0 } else { p.pad };
+        let fronts = setting.fronts;
+        let mut bottom = parts.bottom + if center { 0.0 } else { p.pad };
+        let mut up = 0.0;
+        if fronts {
+            // The line of facts leaves the words and Play as they are. On a low page they make room for it where the words can
+            // stand beside the way back, not under it.
+            let with = bottom + super::super::game::front::ROOM;
+            let over = (with + p.foot - bar - room.height).max(0.0);
+            let beside = setting
+                .ask
+                .back
+                .is_some_and(|back| parts.words.size.x * 0.5 + p.gap <= body.center().x - back);
+            if over == 0.0 || over <= self.over && beside {
+                (bottom, up) = (with - over, over);
+            }
+        }
         let mut end = bottom + p.foot;
         if center {
             end = end.max(bar + p.fill);
         }
-        if alone {
+        if alone || fronts {
             end = end.max(bar + room.height);
         }
         // A stage with room to spare stands in the middle of it, on a narrow page a little lower: nearer to the thumb. Home's
@@ -760,9 +792,12 @@ impl Stage<'_> {
             () if center || alone => 0.5,
             () => 0.0,
         };
-        let down = vec2(0.0, (spare * share).round());
+        let down = vec2(0.0, (spare * share - up).round());
         if let Some(fold) = safe_area::duo_fold_across(&ctx).filter(|_| alone) {
             end = end.max(body.top() + fold.bottom() - screen.top());
+        }
+        if fronts {
+            end = end.max(body.top() + screen.height());
         }
 
         let mut background = Vec::new();
@@ -778,7 +813,7 @@ impl Stage<'_> {
             }
         }
         let cover = if center {
-            let foot = end + if alone { 0.0 } else { ART_FOOT };
+            let foot = end + if alone || fronts { 0.0 } else { ART_FOOT };
             self.behind(
                 ui,
                 &mut background,

@@ -354,6 +354,9 @@ impl Launcher {
         if form != Form::Phone && !blocked {
             self.walk_game_page(&ctx);
         }
+        if !blocked {
+            self.walk_front(&ctx);
+        }
         if form != Form::Phone
             && let Some(look) = &self.plugins.look
         {

@@ -64,7 +64,7 @@ const WALKED: [(&str, [f32; 2]); 5] = [
     ("tablet", [750., 832.]),
     ("tv", [960., 540.]),
 ];
-const LOOKS: [&str; 6] = [
+pub(super) const LOOKS: [&str; 6] = [
     "",
     "almanac",
     "high-score",

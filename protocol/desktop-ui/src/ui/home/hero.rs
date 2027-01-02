@@ -28,6 +28,7 @@ pub(in crate::ui) struct Follow {
 }
 
 /// What is known of a game beyond its name.
+#[derive(Default)]
 pub(in crate::ui) struct Known {
     pub store: String,
     pub genres: Vec<String>,
@@ -433,6 +434,7 @@ impl Launcher {
                 game: false,
                 cover: self.home_view().size.scale(),
                 dock,
+                back: None,
                 bar: spring::glide(ui.ctx(), Id::unique("bar-over"), bar),
                 details,
                 choice,
@@ -457,6 +459,7 @@ impl Launcher {
             over: 0.0,
             cover: self.home_view().size.scale(),
             dock,
+            back: None,
             facts,
             rest: rest.take(),
         });
