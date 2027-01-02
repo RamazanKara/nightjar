@@ -690,6 +690,38 @@ final class ControllerDeviceClassifier {
     }
 
     private void configureVibrators(ControllerHandler.InputDeviceContext context, InputDevice dev) {
+        boolean canCheckBt = !handler.stopped
+                && handler.rumbleAllowed
+                && handler.prefConfig.sendControllers;
+        PadRumbleRoute.Way btWay = canCheckBt
+                ? PadRumbleRoute.of(handler.activityContext, dev)
+                : PadRumbleRoute.Way.NONE;
+        if (btWay == PadRumbleRoute.Way.BLUETOOTH) {
+            // On Android 14 TVs with permission, bypass Android's vibrator completely (including
+            // cancel()) so nothing hits the InputReader queued-listener race.
+            context.vibratorManager = null;
+            context.vibrator = null;
+            context.quadVibrators = false;
+            context.btNeedsPermission = false;
+            context.btDirectPreferred = true;
+            reportRumbleRoute(context, dev, "bt-hid-waiting");
+            return;
+        }
+        String route = attachAndroidVibrators(context, dev);
+        if (btWay == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
+            context.btNeedsPermission = true;
+            route = "none".equals(route) ? "bt-hid-no-permission" : route + ",bt-hid-no-permission";
+            handler.mainThreadHandler.post(() -> {
+                if (!handler.stopped && handler.activityContext instanceof com.limelight.Game) {
+                    ((com.limelight.Game) handler.activityContext).askForBluetoothRumble();
+                }
+            });
+        }
+        reportRumbleRoute(context, dev, route);
+    }
+
+    /** Attaches Android's own vibrators (InputDevice or internal handheld fallback) and returns the route name. */
+    String attachAndroidVibrators(ControllerHandler.InputDeviceContext context, InputDevice dev) {
         String route = "none";
         // Try to use the InputDevice's associated vibrators first (nightjar#277: accept 1/2/3/4+ motors
         // and non-amplitude-controlled vibrators instead of dropping to NullVibrator).
@@ -724,25 +756,7 @@ final class ControllerDeviceClassifier {
                 route = "device-vibrator";
             }
         }
-        if (route.equals("none")
-                && !handler.stopped
-                && handler.rumbleAllowed
-                && handler.prefConfig.sendControllers) {
-            PadRumbleRoute.Way btWay = PadRumbleRoute.of(handler.activityContext, dev);
-            if (btWay == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
-                context.btNeedsPermission = true;
-                route = "bt-hid-no-permission";
-                handler.mainThreadHandler.post(() -> {
-                    if (!handler.stopped && handler.activityContext instanceof com.limelight.Game) {
-                        ((com.limelight.Game) handler.activityContext).askForBluetoothRumble();
-                    }
-                });
-            } else if (btWay == PadRumbleRoute.Way.BLUETOOTH) {
-                context.btNeedsPermission = false;
-                route = "bt-hid-waiting";
-            }
-        }
-        reportRumbleRoute(context, dev, route);
+        return route;
     }
 
     /** For the log and the problem report; a later call for the same controller replaces the entry. */

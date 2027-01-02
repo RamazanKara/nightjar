@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android bu kumandayı titretemiyor. Yakındaki cihazlara erişim izni verdiğinde Nightjar bunu Bluetooth üzerinden yapabilir.</string>
     <string name="bluetooth_rumble_settings_note">Android izin sorusunu göstermedi. Ayarlar › Uygulamalar › %1$s › İzinler › Yakındaki cihazlar bölümünden izin verip buraya dön.</string>
     <string name="bluetooth_rumble_open_settings">Uygulama ayarlarını aç</string>
+    <string name="bluetooth_rumble_question_android14_tv">Titreşim bu TV kutusunu yeniden başlatabilir. Yakındaki cihazlara izin ver, Nightjar titreşimi doğrudan kumandaya göndersin. Bunu daha sonra %1$s bölümünden değiştirebilirsin.</string>
+    <string name="bluetooth_rumble_note_android14_tv">Titreşim bu TV kutusunu yeniden başlatabilir. Yakındaki cihazlara izin ver, Nightjar titreşimi doğrudan kumandaya göndersin.</string>
 </resources>

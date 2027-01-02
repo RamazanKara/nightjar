@@ -58,6 +58,7 @@ public final class BluetoothHidRumbleCompanion {
     static final int MAX_SEND_FAILURES = 3;
     static final long DEVICE_LOOKUP_RETRY_MS = 500L;
     static final int MAX_DEVICE_LOOKUP_RETRIES = 8;
+    static final long SERVICE_CONNECT_TIMEOUT_MS = 5_000L;
 
     enum SendForm {
         SEND_DATA_BYTES,
@@ -107,11 +108,22 @@ public final class BluetoothHidRumbleCompanion {
         @Override
         @SuppressLint("MissingPermission")
         public void open(Listener listener) {
+            boolean noAdapter = false;
             synchronized (lock) {
-                if (opened || closed || btAdapter == null) {
+                if (opened || closed) {
                     return;
                 }
                 opened = true;
+                if (btAdapter == null) {
+                    noAdapter = true;
+                }
+            }
+            if (noAdapter) {
+                LimeLog.info("BtHidRumble: BluetoothAdapter unavailable");
+                if (listener != null) {
+                    listener.onDisconnected();
+                }
+                return;
             }
             BluetoothHidMethodLookup.prepareBluetoothExemptions();
             try {
@@ -143,14 +155,23 @@ public final class BluetoothHidRumbleCompanion {
                 }, HID_HOST_PROFILE);
                 if (!requested) {
                     LimeLog.info("BtHidRumble: getProfileProxy(HID_HOST) returned false");
+                    if (listener != null) {
+                        listener.onDisconnected();
+                    }
                 }
             } catch (RuntimeException e) {
                 LimeLog.warning("BtHidRumble: getProfileProxy failed: " + e);
+                if (listener != null) {
+                    listener.onDisconnected();
+                }
             }
         }
 
         private void bindProxy(BluetoothProfile proxy, Listener listener) {
             if (proxy == null) {
+                if (listener != null) {
+                    listener.onDisconnected();
+                }
                 return;
             }
             Map<SendForm, Method> discovered;
@@ -158,6 +179,10 @@ public final class BluetoothHidRumbleCompanion {
                 discovered = discoverHidMethods(proxy.getClass());
             } catch (Throwable t) {
                 LimeLog.warning("BtHidRumble: failed to inspect BluetoothHidHost proxy: " + t);
+                closeProxyQuietly(proxy);
+                if (listener != null) {
+                    listener.onDisconnected();
+                }
                 return;
             }
             boolean alreadyClosed;
@@ -175,6 +200,9 @@ public final class BluetoothHidRumbleCompanion {
             }
             if (discovered.isEmpty()) {
                 LimeLog.info("BtHidRumble: BluetoothHidHost connected without usable output methods");
+                if (listener != null) {
+                    listener.onDisconnected();
+                }
                 return;
             }
             LimeLog.info("BtHidRumble: connected to BluetoothHidHost, methods=" + discovered.keySet());
@@ -275,6 +303,7 @@ public final class BluetoothHidRumbleCompanion {
     private final HidHostTransport transport;
     private final boolean checkPermission;
     private final long lookupRetryMs;
+    private final long connectTimeoutMs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object stateLock = new Object();
 
@@ -283,6 +312,7 @@ public final class BluetoothHidRumbleCompanion {
     private HandlerThread workerThread;
     private Handler workerHandler;
     private int lookupRetriesRemaining;
+    private volatile boolean serviceUnavailable;
     private volatile boolean stopped;
     private boolean started;
 
@@ -295,7 +325,8 @@ public final class BluetoothHidRumbleCompanion {
             };
 
     public BluetoothHidRumbleCompanion(Context context, ControllerHandler controllerHandler) {
-        this(context, controllerHandler, new AndroidHidHostTransport(context), true, DEVICE_LOOKUP_RETRY_MS);
+        this(context, controllerHandler, new AndroidHidHostTransport(context), true,
+                DEVICE_LOOKUP_RETRY_MS, SERVICE_CONNECT_TIMEOUT_MS);
     }
 
     /** Test constructor allowing a deterministic fake {@link HidHostTransport}. */
@@ -305,12 +336,23 @@ public final class BluetoothHidRumbleCompanion {
             HidHostTransport transport,
             boolean checkPermission,
             long lookupRetryMs) {
+        this(context, controllerHandler, transport, checkPermission, lookupRetryMs, SERVICE_CONNECT_TIMEOUT_MS);
+    }
+
+    BluetoothHidRumbleCompanion(
+            Context context,
+            ControllerHandler controllerHandler,
+            HidHostTransport transport,
+            boolean checkPermission,
+            long lookupRetryMs,
+            long connectTimeoutMs) {
         this.appContext = context.getApplicationContext();
         this.controllerHandler = controllerHandler;
         this.inputManager = (InputManager) appContext.getSystemService(Context.INPUT_SERVICE);
         this.transport = transport;
         this.checkPermission = checkPermission;
         this.lookupRetryMs = lookupRetryMs;
+        this.connectTimeoutMs = connectTimeoutMs;
     }
 
     public static boolean isBuildSupported() {
@@ -347,7 +389,8 @@ public final class BluetoothHidRumbleCompanion {
             if (!isPad) {
                 continue;
             }
-            if (!PadRumbleRoute.androidVibrates(device)
+            if ((!PadRumbleRoute.androidVibrates(device)
+                    || com.limelight.binding.input.InputRumbleThrottle.isAndroid14Tv(context))
                     && PadRumbleRoute.isBluetoothFallbackCandidate(context, device)) {
                 return true;
             }
@@ -359,16 +402,19 @@ public final class BluetoothHidRumbleCompanion {
         if (checkPermission && (!isBuildSupported() || !hasPermission(appContext))) {
             return;
         }
+        Handler h;
         synchronized (stateLock) {
             if (started || stopped) {
                 return;
             }
             started = true;
+            serviceUnavailable = false;
             lookupRetriesRemaining = MAX_DEVICE_LOOKUP_RETRIES;
             workerThread = new HandlerThread("BtHidRumble");
             workerThread.setDaemon(true);
             workerThread.start();
             workerHandler = new Handler(workerThread.getLooper());
+            h = workerHandler;
         }
 
         if (inputManager != null) {
@@ -378,9 +424,12 @@ public final class BluetoothHidRumbleCompanion {
             controllerHandler.addSlotTopologyListener(slotTopologyListener);
         }
 
+        h.postDelayed(serviceConnectTimeoutRunnable, connectTimeoutMs);
+
         transport.open(new HidHostTransport.Listener() {
             @Override
             public void onConnected() {
+                serviceUnavailable = false;
                 scheduleRefreshResetRetries();
             }
 
@@ -427,6 +476,7 @@ public final class BluetoothHidRumbleCompanion {
         if (h != null) {
             h.removeCallbacks(refreshRunnable);
             h.removeCallbacks(disconnectRunnable);
+            h.removeCallbacks(serviceConnectTimeoutRunnable);
         }
 
         // Send synchronous zero reports while the BluetoothHidHost proxy is still open.
@@ -470,11 +520,16 @@ public final class BluetoothHidRumbleCompanion {
             lookupRetriesRemaining = MAX_DEVICE_LOOKUP_RETRIES;
             h = workerHandler;
         }
+        if (transport.isConnected()) {
+            serviceUnavailable = false;
+            h.removeCallbacks(serviceConnectTimeoutRunnable);
+        }
         h.removeCallbacks(refreshRunnable);
         h.post(refreshRunnable);
     }
 
     private void scheduleDisconnect() {
+        serviceUnavailable = true;
         Handler h;
         synchronized (stateLock) {
             if (stopped || !started || workerHandler == null) {
@@ -483,11 +538,40 @@ public final class BluetoothHidRumbleCompanion {
             h = workerHandler;
         }
         h.removeCallbacks(refreshRunnable);
+        h.removeCallbacks(serviceConnectTimeoutRunnable);
         h.post(disconnectRunnable);
     }
 
     private final Runnable refreshRunnable = this::refreshOnWorker;
     private final Runnable disconnectRunnable = this::handleDisconnectOnWorker;
+    private final Runnable serviceConnectTimeoutRunnable = this::handleServiceConnectTimeoutOnWorker;
+
+    private void handleServiceConnectTimeoutOnWorker() {
+        if (stopped || transport.isConnected()) {
+            return;
+        }
+        serviceUnavailable = true;
+        fallbackWaitingControllersToAndroid();
+    }
+
+    private void fallbackWaitingControllersToAndroid() {
+        if (stopped || controllerHandler == null) {
+            return;
+        }
+        List<ControllerHandler.BtHidSlotCandidate> candidates = new ArrayList<>();
+        controllerHandler.collectVibrationlessBtHidSlots(candidates);
+        Set<Integer> boundDeviceIds = new HashSet<>();
+        synchronized (stateLock) {
+            for (ActiveBinding binding : activeBindings.values()) {
+                boundDeviceIds.add(binding.deviceId);
+            }
+        }
+        for (ControllerHandler.BtHidSlotCandidate candidate : candidates) {
+            if (!boundDeviceIds.contains(candidate.deviceId)) {
+                controllerHandler.fallbackToAndroidRumble(candidate.deviceId, true);
+            }
+        }
+    }
 
     private void handleDisconnectOnWorker() {
         List<ActiveBinding> lost;
@@ -503,9 +587,11 @@ public final class BluetoothHidRumbleCompanion {
             if (controllerHandler != null) {
                 controllerHandler.reportBluetoothRumbleRoute(binding.deviceId, "bt-hid-lost");
                 controllerHandler.unregisterCompanionRumbleSink(binding.slot, binding.sink);
+                controllerHandler.fallbackToAndroidRumble(binding.deviceId, false);
             }
             LimeLog.info("BtHidRumble: detached slot " + binding.slot + " after BluetoothHidHost disconnect");
         }
+        fallbackWaitingControllersToAndroid();
     }
 
     private void onSinkFailed(String address, int deviceId, BtHidRumbleSink failedSink) {
@@ -519,8 +605,9 @@ public final class BluetoothHidRumbleCompanion {
         if (removed != null) {
             removed.sink.markDetached();
             if (controllerHandler != null) {
-                controllerHandler.reportBluetoothRumbleRoute(deviceId, "bt-hid-lost");
+                controllerHandler.reportBluetoothRumbleRoute(removed.deviceId, "bt-hid-lost");
                 controllerHandler.unregisterCompanionRumbleSink(removed.slot, removed.sink);
+                controllerHandler.fallbackToAndroidRumble(removed.deviceId, false);
             }
             LimeLog.warning("Controller rumble: " + failedSink.protocol
                     + " takes no more commands over Bluetooth");
@@ -528,10 +615,16 @@ public final class BluetoothHidRumbleCompanion {
     }
 
     private void refreshOnWorker() {
-        if (stopped || !transport.isConnected() || controllerHandler == null || !controllerHandler.isRumbleAllowed()) {
+        if (stopped || controllerHandler == null || !controllerHandler.isRumbleAllowed()) {
             return;
         }
         if (checkPermission && !hasPermission(appContext)) {
+            return;
+        }
+        if (!transport.isConnected()) {
+            if (serviceUnavailable) {
+                fallbackWaitingControllersToAndroid();
+            }
             return;
         }
 
@@ -575,6 +668,7 @@ public final class BluetoothHidRumbleCompanion {
             if (existing != null) {
                 if (existing.slot != candidate.controllerNumber) {
                     controllerHandler.unregisterCompanionRumbleSink(existing.slot, existing.sink);
+                    existing.sink.deviceId = candidate.deviceId;
                     synchronized (stateLock) {
                         if (!stopped) {
                             activeBindings.put(address, new ActiveBinding(
@@ -582,6 +676,7 @@ public final class BluetoothHidRumbleCompanion {
                         }
                     }
                     if (controllerHandler.registerBluetoothRumbleSink(candidate.controllerNumber, existing.sink)) {
+                        controllerHandler.directBluetoothAttached(candidate.deviceId);
                         controllerHandler.reportBluetoothRumbleRoute(candidate.deviceId, "bt-hid");
                         LimeLog.info("BtHidRumble: rebound " + protocol + " controller to slot " + candidate.controllerNumber);
                     } else {
@@ -590,6 +685,16 @@ public final class BluetoothHidRumbleCompanion {
                         }
                         existing.sink.stop();
                     }
+                } else if (existing.deviceId != candidate.deviceId) {
+                    existing.sink.deviceId = candidate.deviceId;
+                    synchronized (stateLock) {
+                        if (!stopped) {
+                            activeBindings.put(address, new ActiveBinding(
+                                    candidate.controllerNumber, candidate.deviceId, existing.sink));
+                        }
+                    }
+                    controllerHandler.directBluetoothAttached(candidate.deviceId);
+                    controllerHandler.reportBluetoothRumbleRoute(candidate.deviceId, "bt-hid");
                 }
                 continue;
             }
@@ -602,6 +707,7 @@ public final class BluetoothHidRumbleCompanion {
                 activeBindings.put(address, new ActiveBinding(candidate.controllerNumber, candidate.deviceId, sink));
             }
             if (controllerHandler.registerBluetoothRumbleSink(candidate.controllerNumber, sink)) {
+                controllerHandler.directBluetoothAttached(candidate.deviceId);
                 controllerHandler.reportBluetoothRumbleRoute(candidate.deviceId, "bt-hid");
                 LimeLog.info("BtHidRumble: attached " + protocol + " fallback sink to slot " + candidate.controllerNumber);
             } else {
@@ -644,6 +750,12 @@ public final class BluetoothHidRumbleCompanion {
             if (h != null) {
                 h.removeCallbacks(refreshRunnable);
                 h.postDelayed(refreshRunnable, lookupRetryMs);
+            } else {
+                for (ControllerHandler.BtHidSlotCandidate candidate : supportedCandidates) {
+                    if (!assignments.containsKey(candidate)) {
+                        controllerHandler.fallbackToAndroidRumble(candidate.deviceId, true);
+                    }
+                }
             }
         }
     }
@@ -956,7 +1068,7 @@ public final class BluetoothHidRumbleCompanion {
 
     private final class BtHidRumbleSink implements UsbRumbleSink {
         private final String address;
-        private final int deviceId;
+        volatile int deviceId;
         private final BluetoothDevice device;
         final BluetoothHidRumbleReports.Protocol protocol;
         private final Object motorLock = new Object();

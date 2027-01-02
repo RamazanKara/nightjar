@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">O Android não consegue fazer este controle vibrar. O Nightjar consegue por Bluetooth quando você permitir o acesso a dispositivos por perto.</string>
     <string name="bluetooth_rumble_settings_note">O Android não mostrou o pedido de permissão. Abra Configurações › Apps › %1$s › Permissões › Dispositivos por perto, permita e volte aqui.</string>
     <string name="bluetooth_rumble_open_settings">Abrir configurações do app</string>
+    <string name="bluetooth_rumble_question_android14_tv">A vibração pode fazer esta TV box reiniciar. Permita dispositivos por perto e o Nightjar envia direto para o controle. Você pode mudar isso depois em %1$s.</string>
+    <string name="bluetooth_rumble_note_android14_tv">A vibração pode fazer esta TV box reiniciar. Permita dispositivos por perto e o Nightjar envia direto para o controle.</string>
 </resources>

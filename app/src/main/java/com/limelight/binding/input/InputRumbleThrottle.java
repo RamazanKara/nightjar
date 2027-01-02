@@ -9,7 +9,11 @@
  */
 package com.limelight.binding.input;
 
-final class InputRumbleThrottle {
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+public final class InputRumbleThrottle {
     private static final int ANDROID_14_SDK = 34;
     static final long MIN_INTERVAL_MS = 100;
     static final long ONE_SHOT_MS = 60_000;
@@ -27,6 +31,18 @@ final class InputRumbleThrottle {
     /** True for a television or TV box running Android 14 (API 34), whoever made it. */
     static boolean throttlesTvRumble(int sdkInt, boolean television) {
         return sdkInt == ANDROID_14_SDK && television;
+    }
+
+    /** True when {@code context} runs on a television or TV box with Android 14 (API 34). */
+    public static boolean isAndroid14Tv(Context context) {
+        if (context == null) {
+            return false;
+        }
+        PackageManager packageManager = context.getPackageManager();
+        return packageManager != null && throttlesTvRumble(
+                Build.VERSION.SDK_INT,
+                packageManager.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
+                        || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK));
     }
 
     /** Whether two motor levels differ enough to be worth another input-service call. */

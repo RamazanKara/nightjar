@@ -87,4 +87,6 @@
     <string name="bluetooth_rumble_note">Android can’t make this controller vibrate. Nightjar can do it over Bluetooth once you allow access to nearby devices.</string>
     <string name="bluetooth_rumble_settings_note">Android didn’t show its permission question. Open Settings › Apps › %1$s › Permissions › Nearby devices and allow it, then come back here.</string>
     <string name="bluetooth_rumble_open_settings">Open app settings</string>
+    <string name="bluetooth_rumble_question_android14_tv">Vibration can make this TV box restart. Allow nearby devices, and Nightjar sends it straight to the controller. You can change this later in %1$s.</string>
+    <string name="bluetooth_rumble_note_android14_tv">Vibration can make this TV box restart. Allow nearby devices, and Nightjar sends it straight to the controller.</string>
 </resources>

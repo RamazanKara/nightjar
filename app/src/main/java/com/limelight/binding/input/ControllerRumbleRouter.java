@@ -1698,8 +1698,8 @@ final class ControllerRumbleRouter {
                         } else {
                             driveInputDeviceVibrator(deviceContext, deviceContext.lowFreqMotor,
                                     deviceContext.highFreqMotor, effectiveLeft, effectiveRight);
+                            if (handler.stopped) deviceContext.cancelMotors();
                         }
-                        if (handler.stopped) deviceContext.cancelMotors();
                     }
                 }
             }
