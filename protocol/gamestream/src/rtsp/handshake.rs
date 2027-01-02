@@ -442,11 +442,12 @@ impl Handshake {
             fec_gf16_offered: describe.fec_gf16,
             wifi_keepawake_offered: describe.wifi_keepawake,
             hires_pcm_offered: describe.hires_pcm,
+            hires_pcm_rates_offered: describe.hires_pcm_rates,
             cipher_mask_offered: describe.cipher_mask,
         });
         self.out.ps_speaker_pcm = sdp.ps_speaker_pcm;
         self.out.mic_single_pkcs7 = sdp.mic_single_pkcs7;
-        self.out.audio_codec = audio_codec;
+        self.out.audio_codec = sdp.audio_codec;
         self.out.encryption_enabled = sdp.encryption_enabled;
         self.out.audio_encryption_enabled = sdp.audio_encryption_enabled;
         self.out.config.packet_size = sdp.packet_size;

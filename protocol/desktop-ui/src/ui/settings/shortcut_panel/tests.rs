@@ -366,16 +366,24 @@ fn live_hud_exposes_accesskit_nodes_with_raw_user_names_and_toggle_state() {
             .platform_output
             .accesskit_update
             .expect("shortcut HUD accesskit update");
-        let labels: Vec<_> = update
-            .nodes
-            .iter()
-            .filter_map(|(_, n)| n.label())
-            .collect();
+        let labels: Vec<_> = update.nodes.iter().filter_map(|(_, n)| n.label()).collect();
         // User-entered names must never be translated in German.
-        assert!(labels.contains(&"General"), "missing layout name in {labels:?}");
-        assert!(labels.contains(&"Edit"), "missing button name in {labels:?}");
-        assert!(!labels.contains(&"Allgemein"), "user name was translated in {labels:?}");
-        assert!(!labels.contains(&"Bearbeiten"), "user button name was translated in {labels:?}");
+        assert!(
+            labels.contains(&"General"),
+            "missing layout name in {labels:?}"
+        );
+        assert!(
+            labels.contains(&"Edit"),
+            "missing button name in {labels:?}"
+        );
+        assert!(
+            !labels.contains(&"Allgemein"),
+            "user name was translated in {labels:?}"
+        );
+        assert!(
+            !labels.contains(&"Bearbeiten"),
+            "user button name was translated in {labels:?}"
+        );
         assert!(
             labels.contains(&tr("Only the Pencil draws")),
             "missing pencil-only switch in {labels:?}"
@@ -451,7 +459,10 @@ fn shortcut_panel_value_text_reports_apple_pencil_when_only_pencil_is_customized
     };
     let style = crate::glyphs::Style::Xbox;
     let mut s = Settings::default();
-    assert_eq!(value_text_for("shortcut_panel", &s, &display, style, false), tr("Off"));
+    assert_eq!(
+        value_text_for("shortcut_panel", &s, &display, style, false),
+        tr("Off")
+    );
 
     s.shortcut_panel = Some(Box::new(Panel {
         placement: Placement::Off,
@@ -493,9 +504,10 @@ fn importing_layouts_reports_unshown_button_count() {
     editor.apply_imported(Ok(Some(one.clone())));
     assert_eq!(editor.problem, Some(Notice::ImportedUnshown(1)));
 
-    one.preserve
-        .custom_buttons
-        .extend([serde_json::json!({"id": "s1"}), serde_json::json!({"id": "s2"})]);
+    one.preserve.custom_buttons.extend([
+        serde_json::json!({"id": "s1"}),
+        serde_json::json!({"id": "s2"}),
+    ]);
     editor.apply_imported(Ok(Some(one)));
     assert_eq!(editor.problem, Some(Notice::ImportedUnshown(3)));
 
@@ -508,5 +520,52 @@ fn importing_layouts_reports_unshown_button_count() {
     })));
     assert_eq!(editor.problem, None);
     assert_eq!(editor.panel.layouts[editor.panel.selected].name, "Clean");
-    assert_eq!(editor.panel.layouts[editor.panel.selected - 1].name, "Pad (2)");
+    assert_eq!(
+        editor.panel.layouts[editor.panel.selected - 1].name,
+        "Pad (2)"
+    );
+}
+
+#[test]
+fn button_editor_exposes_keep_open_after_pressing_and_tracks_changes() {
+    let mut editor = Editor::new(drawing(), Some(7));
+    assert_eq!(
+        editor.panel.layouts[0].buttons[7].keep_open,
+        KeepOpen::Panel
+    );
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    theme::own_look(Look::Night);
+    theme::apply(&ctx);
+    let mut out = egui::FullOutput::default();
+    for frame in 0..2 {
+        let raw = egui::RawInput {
+            time: Some(f64::from(frame) * 0.1),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(600., 900.),
+            )),
+            ..Default::default()
+        };
+        out = ctx.run_ui(raw, |ui| {
+            let _ = editor.show(ui.ctx(), &[], None);
+        });
+        out.textures_delta.clear();
+    }
+    let update = out
+        .platform_output
+        .accesskit_update
+        .expect("button editor accesskit update");
+    let labels: Vec<_> = update.nodes.iter().filter_map(|(_, n)| n.label()).collect();
+    assert!(
+        labels
+            .iter()
+            .any(|l| l.contains("Keep open after pressing")),
+        "missing Keep open after pressing option in {labels:?}"
+    );
+
+    editor.panel.layouts[0].buttons[7].keep_open = KeepOpen::Stay;
+    let changed = editor.changed().expect("keep_open change should apply");
+    assert_eq!(changed.layouts[0].buttons[7].keep_open, KeepOpen::Stay);
 }

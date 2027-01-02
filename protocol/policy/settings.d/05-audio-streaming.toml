@@ -947,3 +947,11 @@ default_expr = "FrameGeneration::Off"
 scope = "layer"
 override_allowed = true
 android_key = "list_frame_generation"
+
+[[desktop_setting]]
+key = "sound_quality"
+search = ["high resolution", "sample rate", "192 khz", "96 khz", "dac", "lossless"]
+rust_type = "SoundQuality"
+default_expr = "SoundQuality::Standard"
+scope = "layer"
+override_allowed = true

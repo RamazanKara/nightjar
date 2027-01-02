@@ -432,6 +432,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             true,
             () -> connected && foreground && streamMenu == null && !isInPictureInPictureMode()
                     && !isHidingOverlays && !bluetoothRumbleQuestion.isShowing()
+                    && !usb.isQuestionOpen()
                     && !streamConnection.launchCurtain.isDown() && !(this instanceof GameSplitSide),
             kind -> {
                 if (prefConfig != null) {
@@ -445,7 +446,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (usbDriverBinder != null) {
                     usbDriverBinder.reloadPreferencesAndScan();
                 }
-            });
+            },
+            (dialog, onDismiss) -> menuActions.showStreamDialog(dialog, onDismiss),
+            null);
     static final int REQUEST_BLUETOOTH_RUMBLE = 0x5C27;
     boolean btRumblePermissionInFlight;
     boolean btRumbleLeftForeground;

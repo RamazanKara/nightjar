@@ -201,6 +201,10 @@ pub struct StreamConfig {
     /// Requested Hi-Res PCM format (`x-rl-audio.pcmFormat`) when PCM passthrough is selected;
     /// `None` keeps legacy 48 kHz s16le.
     pub audio_pcm_format: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// True when `CODEC_PCM` was added to `audio_passthrough` only to carry a requested Hi-Res
+    /// `audio_pcm_format` while the player left PCM passthrough off. If the host cannot offer
+    /// that exact Hi-Res format, SDP falls back to Opus instead of forcing 48 kHz 16-bit PCM.
+    pub audio_force_pcm_for_hires: bool,
     /// Accept loss-gated repeated audio packets (`x-rl-audio.redundancy:1`) when the host offers it.
     pub audio_redundancy: bool,
     /// Preference for ChaCha20-Poly1305 (`None` = auto based on target HW AES support).
@@ -252,6 +256,7 @@ impl Default for StreamConfig {
             video_fec: FecChoice::Host,
             fec_gf16: false,
             audio_pcm_format: None,
+            audio_force_pcm_for_hires: false,
             audio_redundancy: true,
             prefer_chacha20: None,
             audio_aead: true,

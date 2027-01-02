@@ -109,7 +109,11 @@ impl Editor {
         if let Some(group) = &new_group {
             groups.push((group.id.clone(), tr("New group").to_owned()));
         }
-        let (id, pressed) = (l.buttons[index].id.clone(), l.buttons[index].press);
+        let (id, pressed, old_keep_open) = (
+            l.buttons[index].id.clone(),
+            l.buttons[index].press,
+            l.buttons[index].keep_open,
+        );
         let b = &mut l.buttons[index];
         if line(ui, tr("Label"), &b.name, None, End::Value).0.clicked() {
             self.page = Page::Label(index);
@@ -172,6 +176,17 @@ impl Editor {
                 ),
                 Press::Toggle => note(ui, en("Press again to release.")),
             }
+            ui.add_space(8.);
+            choice(
+                ui,
+                en("Keep open after pressing"),
+                &mut b.keep_open,
+                options([
+                    (KeepOpen::Panel, en("As the panel says")),
+                    (KeepOpen::Close, en("Always close")),
+                    (KeepOpen::Stay, en("Always stay open")),
+                ]),
+            );
         }
         if let Some(mut group) = new_group
             && group.id == b.group
@@ -184,6 +199,9 @@ impl Editor {
         }
         if l.buttons[index].press != pressed {
             l.press_chosen(&id);
+        }
+        if l.buttons[index].keep_open != old_keep_open {
+            l.keep_open_chosen(&id);
         }
         ui.add_space(16.);
         let ordered = l.positions(&l.buttons[index].group);

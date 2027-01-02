@@ -51,7 +51,8 @@ mod vk_direct;
 #[cfg(any(windows, target_vendor = "apple", test))]
 pub(super) use audio::effective_stream_gain;
 pub use audio::{
-    Audio, audio_renderer, passthrough_codecs, playback_device_names, resolve_playback_device,
+    Audio, audio_renderer, audio_renderer_with_hires, passthrough_codecs, playback_device_names,
+    resolve_playback_device,
     sound_period_offered,
 };
 pub(super) use audio::{AudioDecoder, NO_OUTPUT};

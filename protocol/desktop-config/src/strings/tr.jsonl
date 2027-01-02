@@ -4084,3 +4084,7 @@
 ["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "Bir sonraki yayından itibaren PC’deki yerine bu cihazda Steam’de oyun için seçtiğiniz düzeni kullanır. Nightjar için Steam Input’u açın ve oyun için bir oyun kumandası düzeni seçin."]
 ["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "Oyun sırasında her karenin zamanında gösterilmesi için bir işlemci çekirdeğini uyanık tutar. Şarj cihazı gerekir, biraz daha fazla güç harcar ve Etkinlik Monitörü bir çekirdeği meşgul gösterir. Pilde ve Mac ısındığında kapanır."]
 ["Steadier frames on a variable refresh display", "Değişken yenileme hızlı ekranda daha dengeli kareler"]
+["Keep open after pressing", "Bastıktan sonra açık tut"]
+["As the panel says", "Panel ayarına göre"]
+["Always close", "Her zaman kapat"]
+["Always stay open", "Her zaman açık tut"]

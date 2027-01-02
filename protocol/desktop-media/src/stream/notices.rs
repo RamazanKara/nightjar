@@ -54,6 +54,22 @@ impl Streaming {
                         ));
                     }
                 }
+                Notice::HiResFallback {
+                    requested_hz,
+                    actual_hz,
+                    opus,
+                } => {
+                    let wanted = format!("{:.1} kHz", requested_hz as f64 / 1000.0)
+                        .replace(".0 ", " ");
+                    let actual = format!("{:.1} kHz", actual_hz as f64 / 1000.0)
+                        .replace(".0 ", " ");
+                    let text = if opus {
+                        format!("{wanted} sound is unavailable here. Playing Opus at {actual}.")
+                    } else {
+                        format!("{wanted} sound is unavailable here. Playing PCM at {actual}.")
+                    };
+                    self.show_toast(text);
+                }
                 Notice::LaunchWarning(warning) => {
                     if let Some(text) = launch_warning_text(&warning) {
                         // Keep setup notices in Control Center. Surface a missing second pad
@@ -163,6 +179,15 @@ impl Streaming {
                     if let Err(error) = self.host_audio.answered(answer) {
                         self.show_toast(error);
                     }
+                    let code = match self.host_audio.hires_status() {
+                        Some("exact") => 1,
+                        Some("converted") => 2,
+                        _ => 0,
+                    };
+                    self.shared
+                        .counters
+                        .audio_hires_status
+                        .store(code, std::sync::atomic::Ordering::Release);
                     self.needs_redraw = true;
                 }
                 Notice::SpatialSound(look) => self.looked_at_output(look),

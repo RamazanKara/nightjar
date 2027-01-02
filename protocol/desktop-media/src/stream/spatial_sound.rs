@@ -454,6 +454,7 @@ mod tests {
         ] {
             let older = Audio {
                 changes_end_with_stream: false,
+                hires_status: None,
                 ..answer(true, "configurable")
             };
             let look = follow(

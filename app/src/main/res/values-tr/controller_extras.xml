@@ -80,9 +80,7 @@
     <string name="controller_players_help">Nightjar kapanana kadar geçerlidir. Yeni Oyuncu %1$d kısa süre titrer.</string>
     <string name="controller_player_line">Oyuncu %1$d: %2$s</string>
     <string name="controller_player_first">Oyuncu %1$d yap</string>
-    <string name="bluetooth_rumble_question">Android bu kumandayı titretemiyor. Nightjar bunu Bluetooth üzerinden yapabilir, ancak Android’in yakındaki cihazlar iznine ihtiyacı var. Bunu daha sonra %1$s bölümünden değiştirebilirsin.</string>
     <string name="bluetooth_rumble_yes">Titreşime izin ver</string>
-    <string name="bluetooth_rumble_no">Şimdi değil</string>
     <string name="bluetooth_rumble_note">Android bu kumandayı titretemiyor. Yakındaki cihazlara erişim izni verdiğinde Nightjar bunu Bluetooth üzerinden yapabilir.</string>
     <string name="bluetooth_rumble_settings_note">Android izin sorusunu göstermedi. Ayarlar › Uygulamalar › %1$s › İzinler › Yakındaki cihazlar bölümünden izin verip buraya dön.</string>
     <string name="bluetooth_rumble_open_settings">Uygulama ayarlarını aç</string>

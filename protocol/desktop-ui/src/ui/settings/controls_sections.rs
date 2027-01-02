@@ -1019,6 +1019,55 @@ pub(super) fn draw_controls_sections(
         "Receive uncompressed PCM audio from the PC (~1.5 Mbps stereo, up to 6 Mbps for 7.1). Leave off on slow networks; requires PC support.",
         |ui, s| toggle(ui, &mut s.audio_passthrough),
     );
+    #[cfg(target_os = "linux")]
+    {
+        use crate::config::{AudioChannels, SoundQuality};
+        let hires_offered = ctx.hires_offered;
+        let reason = if !hires_offered {
+            Some(tr("Not offered by this PC"))
+        } else if s.mute_audio {
+            Some(tr("Not used with Mute audio"))
+        } else if s.spatial_sound {
+            Some(tr("Not used with Spatial sound"))
+        } else if s.audio != AudioChannels::Stereo {
+            Some(tr("For stereo sound"))
+        } else {
+            None
+        };
+        let description = "Higher rates send the PC's sound unchanged, for stereo and a good DAC. Needs up to 15 Mbps.";
+        let enabled = reason.is_none();
+        setting_row(
+            ui,
+            s,
+            rows,
+            &["sound_quality"],
+            "Sound quality",
+            description,
+            |ui, s| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if let Some(why) = reason {
+                        ui.label(
+                            egui::RichText::new(why)
+                                .size(12.0)
+                                .color(*ON_SURFACE_VARIANT),
+                        );
+                    }
+                    ui.add_enabled_ui(enabled, |ui| {
+                        widgets::choice(
+                            ui,
+                            "sound-quality",
+                            &mut s.sound_quality,
+                            SoundQuality::ALL,
+                            |v| tr(v.label()),
+                        )
+                    })
+                    .inner
+                })
+                .inner
+            },
+        );
+    }
     rows.applies(!s.mute_audio, || not_used_with(silent_label));
     setting_row(
         ui,

@@ -9,6 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -21,6 +22,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.hardware.input.InputManager;
+import android.media.MediaCodecInfo.CodecCapabilities;
+import android.media.MediaCodecInfo.CodecProfileLevel;
+import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
@@ -39,7 +43,10 @@ import com.limelight.binding.input.ControllerLights;
 import com.limelight.binding.input.ControllerMotors;
 import com.limelight.binding.input.driver.SteamController2026Driver;
 import com.limelight.binding.input.driver.UsbDriverService;
+import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.nvstream.NvConnection;
+import com.limelight.nvstream.http.NvApp;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.BluetoothPermissionCard;
 
 import org.junit.After;
@@ -51,7 +58,10 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.MediaCodecInfoBuilder;
+import org.robolectric.shadows.MediaCodecInfoBuilder.CodecCapabilitiesBuilder;
 import org.robolectric.shadows.ShadowInputDevice;
+import org.robolectric.shadows.ShadowMediaCodecList;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
@@ -100,6 +110,15 @@ public class GameBluetoothRumbleQuestionTest {
     public void setUp() {
         ControllerMotors.reset();
         clearInputDevices();
+        MediaCodecHelper.forgetCodecList();
+        ShadowMediaCodecList.reset();
+        CodecProfileLevel high = new CodecProfileLevel();
+        high.profile = CodecProfileLevel.AVCProfileHigh;
+        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName("c2.test.avc.decoder")
+                .setIsHardwareAccelerated(true).setCapabilities(CodecCapabilitiesBuilder.newBuilder()
+                        .setMediaFormat(MediaFormat.createVideoFormat("video/avc", 1920, 1080))
+                        .setProfileLevels(new CodecProfileLevel[] {high})
+                        .setColorFormats(new int[] {CodecCapabilities.COLOR_FormatYUV420Flexible}).build()).build());
         UsbDriverService service = Robolectric.buildService(UsbDriverService.class).create().get();
         UsbDriverService.UsbDriverBinder driver = service.new UsbDriverBinder() {
             @Override public void start() {}
@@ -144,7 +163,8 @@ public class GameBluetoothRumbleQuestionTest {
     private void startStream(Bundle savedState) {
         screen = Robolectric.buildActivity(Game.class, streamIntent()).create(savedState);
         game = screen.get();
-        if (game.streamMenu != null) {
+        BluetoothPermissionCard btCard = game.bluetoothRumbleQuestion.card();
+        if (game.streamMenu != null && (btCard == null || game.streamMenu != btCard.dialog())) {
             game.streamMenu.dismiss();
             game.streamMenu = null;
         }
@@ -179,6 +199,8 @@ public class GameBluetoothRumbleQuestionTest {
             if (!game.isDestroyed()) screen.destroy();
         }
         clearInputDevices();
+        ShadowMediaCodecList.reset();
+        MediaCodecHelper.forgetCodecList();
         PreferenceManager.getDefaultSharedPreferences(app).edit().clear().commit();
         app.getSharedPreferences("BluetoothRumble", Context.MODE_PRIVATE).edit().clear().commit();
     }
@@ -196,10 +218,14 @@ public class GameBluetoothRumbleQuestionTest {
         assertNotNull("card must show at stream start", card);
         assertTrue(card.isShowing());
         AlertDialog dialog = card.dialog();
+        assertSame("card must route through showStreamDialog", dialog, game.streamMenu);
         assertEquals(game.getString(R.string.bluetooth_controller_permission_body_tv),
                 ((TextView) dialog.findViewById(android.R.id.message)).getText().toString());
         Button positive = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        Button negative = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
         assertEquals(game.getString(R.string.bluetooth_controller_allow), positive.getText().toString());
+        assertFalse("initial focus over a stream must not start on Allow", positive.isFocusedByDefault());
+        assertTrue("initial focus over a stream must start on Not now", negative.isFocusedByDefault());
 
         // Tap Allow -> requests BLUETOOTH_CONNECT without closing the card.
         positive.performClick();
@@ -299,6 +325,8 @@ public class GameBluetoothRumbleQuestionTest {
         // Also verify saved state round-trips cleanly if restored on a fresh question instance.
         Bundle state = new Bundle();
         game.bluetoothRumbleQuestion.save(state);
+        game.bluetoothRumbleQuestion.stop();
+        idle(0);
         GameBluetoothRumbleQuestion restored = new GameBluetoothRumbleQuestion(game);
         restored.restore(state);
         restored.onStreamStart();
@@ -347,6 +375,14 @@ public class GameBluetoothRumbleQuestionTest {
         }
         BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
         assertNotNull("card must appear at stream start on Android 14 TV", card);
+        assertEquals(
+                game.getString(R.string.bluetooth_rumble_question_android14_tv,
+                        game.getString(R.string.controller_test_title)),
+                ((TextView) card.dialog().findViewById(android.R.id.message)).getText().toString());
+        assertFalse("initial focus over a stream must not start on Allow",
+                card.dialog().getButton(DialogInterface.BUTTON_POSITIVE).isFocusedByDefault());
+        assertTrue("initial focus over a stream must start on Not now",
+                card.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).isFocusedByDefault());
         card.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
         assertFalse(BluetoothRumblePermission.mayAskForController(app));
 
@@ -382,5 +418,61 @@ public class GameBluetoothRumbleQuestionTest {
         startStream(null);
         assertNull("USB Steam Controller must not ask for Bluetooth permission",
                 game.bluetoothRumbleQuestion.card());
+    }
+
+    @Test
+    public void controlCenterDoesNotStackOverOpenBluetoothCard() {
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        assertTrue(card.isShowing());
+        assertSame(card.dialog(), game.streamMenu);
+
+        game.connected = true;
+        game.showStreamMenu();
+        assertFalse("Control Center must not stack over open Bluetooth card",
+                game.menuActions.streamMenuOpen());
+        assertSame(card.dialog(), game.streamMenu);
+        assertTrue(card.isShowing());
+
+        // Closing the card frees streamMenu so Control Center can open normally.
+        card.dialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        idle(0);
+        assertNull(game.streamMenu);
+        game.showStreamMenu();
+        assertTrue("Control Center opens once Bluetooth card is closed",
+                game.menuActions.streamMenuOpen());
+    }
+
+    @Test
+    public void startupFailureReplacesOpenBluetoothCardInsteadOfStacking() {
+        addSteamControllerBle();
+        startStream(null);
+        BluetoothPermissionCard card = game.bluetoothRumbleQuestion.card();
+        assertNotNull(card);
+        assertTrue(card.isShowing());
+
+        game.streamRecovery.showStartupFailure("Connection refused", false, false);
+        idle(0);
+        assertFalse("startup failure must replace open Bluetooth card", card.isShowing());
+        assertNull("Bluetooth question must clear card when replaced", game.bluetoothRumbleQuestion.card());
+        assertNotNull("startup failure dialog must own streamMenu", game.streamMenu);
+        assertTrue(game.streamMenu.isShowing());
+        assertTrue("replacing card with failure must not mark Not now",
+                BluetoothRumblePermission.mayAskForController(app));
+    }
+
+    @Test
+    public void splitSideNeverOpensBluetoothCard() {
+        addSteamControllerBle();
+        SplitSideStateTest.Side side = Robolectric.buildActivity(SplitSideStateTest.Side.class).get();
+        side.setTheme(R.style.AppTheme);
+        side.prefConfig = new PreferenceConfiguration();
+        side.app = new NvApp("Game", 73, false);
+        side.bluetoothRumbleQuestion.onStreamStart();
+        assertNull("GameSplitSide must never open the Bluetooth permission card",
+                side.bluetoothRumbleQuestion.card());
+        assertNull(side.streamMenu);
     }
 }

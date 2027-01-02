@@ -80,9 +80,7 @@
     <string name="controller_players_help">Действует, пока Nightjar не будет закрыт. Контроллер нового игрока %1$d коротко вибрирует.</string>
     <string name="controller_player_line">Игрок %1$d: %2$s</string>
     <string name="controller_player_first">Сделать игроком %1$d</string>
-    <string name="bluetooth_rumble_question">Android не может включить вибрацию этого контроллера. Nightjar может сделать это по Bluetooth, но для этого нужно разрешение Android на доступ к устройствам поблизости. Позже это можно изменить в разделе «%1$s».</string>
     <string name="bluetooth_rumble_yes">Разрешить вибрацию</string>
-    <string name="bluetooth_rumble_no">Не сейчас</string>
     <string name="bluetooth_rumble_note">Android не может включить вибрацию этого контроллера. Nightjar сможет сделать это по Bluetooth, когда вы разрешите доступ к устройствам поблизости.</string>
     <string name="bluetooth_rumble_settings_note">Android не показал запрос разрешения. Откройте Настройки › Приложения › %1$s › Разрешения › Устройства поблизости, разрешите доступ и вернитесь сюда.</string>
     <string name="bluetooth_rumble_open_settings">Открыть настройки приложения</string>

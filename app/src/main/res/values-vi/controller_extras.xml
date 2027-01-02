@@ -80,9 +80,7 @@
     <string name="controller_players_help">Giữ nguyên đến khi đóng Nightjar. Tay cầm của người chơi %1$d mới rung nhẹ.</string>
     <string name="controller_player_line">Người chơi %1$d: %2$s</string>
     <string name="controller_player_first">Đặt làm người chơi %1$d</string>
-    <string name="bluetooth_rumble_question">Android không thể làm tay cầm này rung. Nightjar có thể làm việc đó qua Bluetooth nhưng cần quyền của Android đối với thiết bị ở gần. Bạn có thể thay đổi sau trong %1$s.</string>
     <string name="bluetooth_rumble_yes">Cho phép rung</string>
-    <string name="bluetooth_rumble_no">Để sau</string>
     <string name="bluetooth_rumble_note">Android không thể làm tay cầm này rung. Nightjar có thể làm việc đó qua Bluetooth khi bạn cho phép truy cập thiết bị ở gần.</string>
     <string name="bluetooth_rumble_settings_note">Android không hiển thị hộp thoại xin quyền. Hãy mở Cài đặt › Ứng dụng › %1$s › Quyền › Thiết bị ở gần, cho phép rồi quay lại đây.</string>
     <string name="bluetooth_rumble_open_settings">Mở cài đặt ứng dụng</string>

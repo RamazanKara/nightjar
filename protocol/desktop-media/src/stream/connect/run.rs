@@ -679,10 +679,34 @@ pub(crate) fn connect(
             COLOR_RANGE_LIMITED
         },
         microphone: !plan.speakers_only() && settings.microphone && role != AppRole::RemoteMonitor,
+        #[cfg(target_os = "linux")]
+        audio_passthrough: {
+            let hires = settings.sound_quality.pcm_format().is_some()
+                && settings.audio == crate::config::AudioChannels::Stereo
+                && !spatial_sound.placed()
+                && !settings.mute_audio;
+            pipeline::passthrough_codecs(
+                (settings.audio_passthrough && !spatial_sound.placed()) || hires,
+                settings.mute_audio,
+            )
+        },
+        #[cfg(not(target_os = "linux"))]
         audio_passthrough: pipeline::passthrough_codecs(
             settings.audio_passthrough && !spatial_sound.placed(),
             settings.mute_audio,
         ),
+        #[cfg(target_os = "linux")]
+        audio_pcm_format: (settings.audio == crate::config::AudioChannels::Stereo
+            && !spatial_sound.placed()
+            && !settings.mute_audio)
+            .then(|| settings.sound_quality.pcm_format())
+            .flatten(),
+        #[cfg(target_os = "linux")]
+        audio_force_pcm_for_hires: settings.sound_quality.pcm_format().is_some()
+            && settings.audio == crate::config::AudioChannels::Stereo
+            && !spatial_sound.placed()
+            && !settings.mute_audio
+            && !settings.audio_passthrough,
         haptics_pcm: !cfg!(any(target_os = "ios", target_os = "tvos"))
             && plan.audio_only.is_none()
             && settings.controllers
@@ -791,16 +815,40 @@ pub(crate) fn connect(
         .with_device(plan.device.clone());
     #[cfg(target_os = "linux")]
     let decoder = decoder.with_stable_clocks(plan.settings.amd_stable_clocks);
+    #[cfg(target_os = "linux")]
+    let requested_hires_rate = if settings.audio == crate::config::AudioChannels::Stereo
+        && !settings.mute_audio
+    {
+        settings
+            .sound_quality
+            .pcm_format()
+            .map_or(0, |fmt| fmt.rate_hz)
+    } else {
+        0
+    };
+    #[cfg(not(target_os = "linux"))]
+    let requested_hires_rate = 0u32;
+    let audio_init_hires_rate = if requested_hires_rate > 48_000 && spatial_sound.placed() {
+        shared.notify(Notice::HiResFallback {
+            requested_hz: requested_hires_rate,
+            actual_hz: 48_000,
+            opus: true,
+        });
+        0
+    } else {
+        requested_hires_rate
+    };
     let session = Session::start(
         &host,
         config,
         Box::new(decoder),
-        pipeline::audio_renderer(
+        pipeline::audio_renderer_with_hires(
             shared.clone(),
             passthrough,
             settings,
             spatial_sound.on_device(),
             sound_memory::SoundMemory::new(plan.record.sound_memory.clone(), &network),
+            audio_init_hires_rate,
         ),
         Arc::new(pipeline::Events::new(shared.clone())),
         interrupt,

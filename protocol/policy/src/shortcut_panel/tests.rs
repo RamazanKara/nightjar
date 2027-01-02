@@ -846,3 +846,161 @@ fn choosing_how_a_button_is_pressed_replaces_what_a_newer_app_had_set() {
     assert_eq!(back.buttons[0].press, Press::Tap);
     assert!(back.preserve.button_fields.is_empty());
 }
+
+#[test]
+fn popup_hold_allows_pencil_outside_and_closes_on_first_pencil_touch_after_release() {
+    use Contact::*;
+    use Target::*;
+    let mut c = session();
+    c.panel.stay_open = true;
+    c.pencil(true, Some([0.3, 0.4]), 0);
+    assert_eq!(c.popup, Some([0.3, 0.4]));
+
+    // Hold Pick color (Alt, button 7) with finger 1.
+    assert!(contact(&mut c, 1, Down, Button(7), 10));
+    assert_eq!(edges(&mut c.engine), [Change(Key(164), true)]);
+
+    // Pencil touches outside while finger 1 holds Alt: NOT consumed, popup stays, Alt stays down.
+    assert!(!c.pen_outside());
+    assert_eq!(c.popup, Some([0.3, 0.4]));
+    assert!(edges(&mut c.engine).is_empty());
+
+    // Finger 1 releases Alt: key goes up, popup stays open (stay_open = true).
+    assert!(contact(&mut c, 1, Up, Button(7), 50));
+    assert_eq!(edges(&mut c.engine), [Change(Key(164), false)]);
+    assert_eq!(c.popup, Some([0.3, 0.4]));
+
+    // First Pencil touch outside after release: closes popup AND is NOT consumed (reaches PC).
+    assert!(!c.pen_outside());
+    assert!(c.popup.is_none());
+}
+
+#[test]
+fn per_button_keep_open_overrides_panel_setting_and_round_trips_android_json() {
+    use Contact::*;
+    use Target::*;
+
+    // Default panel: stay_open = false ("Close after one press").
+    let mut c = session();
+    c.panel.stay_open = false;
+    c.panel.layouts[0].buttons[0].keep_open = KeepOpen::Panel; // Undo (Tap) -> closes
+    c.panel.layouts[0].buttons[7].keep_open = KeepOpen::Stay; // Pick color (Hold) -> stays
+
+    c.pencil(true, Some([0.2, 0.3]), 0);
+    assert!(contact(&mut c, 1, Down, Button(7), 10));
+    assert!(contact(&mut c, 1, Up, Button(7), 30));
+    assert!(
+        c.popup.is_some(),
+        "KeepOpen::Stay must keep popup open even when panel closes after one press"
+    );
+
+    // Undo (KeepOpen::Panel) still closes after its tap completes.
+    assert!(contact(&mut c, 2, Down, Button(0), 40));
+    assert!(contact(&mut c, 2, Up, Button(0), 50));
+    c.tick(300, [800., 600.]);
+    assert!(
+        c.popup.is_none(),
+        "KeepOpen::Panel follows panel stay_open=false"
+    );
+
+    // Flip panel to stay_open = true; KeepOpen::Close must still close after pressing.
+    c.panel.stay_open = true;
+    c.panel.layouts[0].buttons[0].keep_open = KeepOpen::Close;
+    c.pencil(true, Some([0.2, 0.3]), 400);
+    assert!(contact(&mut c, 3, Down, Button(0), 410));
+    assert!(contact(&mut c, 3, Up, Button(0), 420));
+    c.tick(700, [800., 600.]);
+    assert!(
+        c.popup.is_none(),
+        "KeepOpen::Close must close popup even when panel stay_open=true"
+    );
+
+    // Export / import round-trip, default omission, and unknown future value preservation.
+    let mut layout = sample();
+    layout.buttons[0].keep_open = KeepOpen::Close;
+    layout.buttons[7].keep_open = KeepOpen::Stay;
+    let encoded = layout.encode().expect("encode");
+    let json: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(json["buttons"][0]["keep_open"], "close");
+    assert_eq!(json["buttons"][7]["keep_open"], "stay");
+    assert!(
+        json["buttons"][1].get("keep_open").is_none(),
+        "default KeepOpen::Panel is omitted for clean older-version compatibility"
+    );
+    let parsed = super::Layout::parse(&encoded, "Game").expect("parse");
+    assert_eq!(parsed, layout);
+
+    // Unknown newer keep_open string loads as Panel and round-trips untouched until chosen.
+    let future = r#"{"version":1,"name":"Future","buttons":[{"id":"a","name":"A","type":"keyboard",
+        "keys":"A","toggle":false,"keep_open":"until_zoom","x":0.1,"y":0.1,"width":0.1,"height":0.06}]}"#;
+    let mut loaded = super::Layout::parse(future, "F").expect("future keep_open");
+    assert_eq!(loaded.buttons[0].keep_open, KeepOpen::Panel);
+    let re = serde_json::from_str::<serde_json::Value>(&loaded.encode().unwrap()).unwrap();
+    assert_eq!(re["buttons"][0]["keep_open"], "until_zoom");
+    loaded.buttons[0].keep_open = KeepOpen::Stay;
+    loaded.keep_open_chosen("a");
+    let chosen = super::Layout::parse(&loaded.encode().unwrap(), "F").unwrap();
+    assert_eq!(chosen.buttons[0].keep_open, KeepOpen::Stay);
+    assert!(chosen.preserve.button_fields.is_empty());
+}
+
+#[test]
+fn popup_without_hover_opens_at_last_pencil_touch_until_one_minute_or_turn() {
+    use crate::panel_follow::Rect;
+
+    let mut c = session();
+    c.panel.double_tap = Pencil::Popup;
+    c.panel.squeeze = Pencil::Popup;
+
+    // Never touched and no hover -> middle as today.
+    c.pencil(false, None, 100);
+    assert_eq!(c.popup, Some([0.5, 0.5]));
+    c.cancel();
+
+    // Touch near bottom-right corner -> double-tap without hover opens there (kept inside screen).
+    c.pen_touch([0.98, 0.96], 1_000);
+    c.pencil(false, None, 1_500);
+    assert_eq!(c.popup, Some([0.98, 0.96]));
+    let mut grid = Grid::default();
+    let safe = Rect {
+        x: 0.,
+        y: 24.,
+        w: 1194.,
+        h: 790.,
+    };
+    grid.arrange(&c, [1194., 834.], safe);
+    assert!(
+        grid.bounds.x >= safe.x
+            && grid.bounds.y >= safe.y
+            && grid.bounds.x + grid.bounds.w <= safe.x + safe.w + 0.001
+            && grid.bounds.y + grid.bounds.h <= safe.y + safe.h + 0.001,
+        "popup at edge must stay inside screen: {:?}",
+        grid.bounds
+    );
+
+    // With hover, hover still wins over last touch.
+    c.pencil(true, Some([0.2, 0.3]), 2_000);
+    assert_eq!(c.popup, Some([0.2, 0.3]));
+
+    // Still within 1 minute (59,999 ms later) -> uses last touch.
+    c.pencil(true, None, 60_999);
+    assert_eq!(c.popup, Some([0.98, 0.96]));
+
+    // After 1 minute without a touch (60,000 ms) -> middle as today.
+    c.pencil(true, None, 61_000);
+    assert_eq!(c.popup, Some([0.5, 0.5]));
+
+    // Fresh touch, then device turns -> middle as today.
+    c.pen_touch([0.25, 0.75], 70_000);
+    c.pencil(false, None, 70_500);
+    assert_eq!(c.popup, Some([0.25, 0.75]));
+    c.clear_pen_touch();
+    c.pencil(false, None, 71_000);
+    assert_eq!(c.popup, Some([0.5, 0.5]));
+
+    // center_popup still forces middle even with a recent touch.
+    c.pen_touch([0.25, 0.75], 72_000);
+    c.panel.center_popup = true;
+    c.pencil(false, None, 72_500);
+    assert_eq!(c.popup, Some([0.5, 0.5]));
+}

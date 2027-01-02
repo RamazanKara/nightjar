@@ -672,6 +672,7 @@ final class GameStreamUiSetup {
         // USB devices work with zero extra settings; UsbDriverService.shouldClaimDevice still gates
         // Xbox/DualSense/Switch Pro behind their existing preferences.
         // The driver's service lives in the main process: a stream in a process of its own never binds it.
+        boolean askBluetoothRumble = false;
         if (!DualScreen.isSecond(game.getIntent()) && !SplitScreen.isSide(game.getIntent())
                 && game.app.getRole() != NvApp.Role.REMOTE_MONITOR) {
             game.usbDriverReleased = false;
@@ -713,7 +714,7 @@ final class GameStreamUiSetup {
                 if (SteamControllerBleManager.hasPermission(game)) {
                     game.steamControllerBleManager.start();
                 }
-                game.bluetoothRumbleQuestion.onStreamStart();
+                askBluetoothRumble = true;
             }
         }
         if (mediaStream && !game.decoderRenderer.isAvcSupported()) {
@@ -728,6 +729,9 @@ final class GameStreamUiSetup {
         }
         game.renderView.getHolder().addCallback(game);
         game.grabbedInput = true;
+        if (askBluetoothRumble) {
+            game.bluetoothRumbleQuestion.onStreamStart();
+        }
         return true;
     }
 

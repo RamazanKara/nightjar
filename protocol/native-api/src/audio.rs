@@ -34,6 +34,8 @@ pub mod reason {
     /// The game started in stereo in a display of its own, and keeps that until it is started
     /// again.
     pub const NEXT_GAME_START: &str = "next_game_start";
+    /// High-resolution PCM audio (> 48 kHz) bypasses 48 kHz DSP processing.
+    pub const HIRES_PCM: &str = "hires_pcm";
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +47,10 @@ pub struct Audio {
     #[serde(default)]
     pub changes_end_with_stream: bool,
     pub settings: Vec<Setting>,
+    /// Live Hi-Res PCM rate verification reported by the PC for this stream (`"exact"` or
+    /// `"converted"`). Absent for 48 kHz streams or before the PC has measured the rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hires_status: Option<String>,
 }
 
 /// `POST /audio/settings`. A request: unknown fields are rejected.

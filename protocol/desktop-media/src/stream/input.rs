@@ -615,6 +615,9 @@ impl Streaming {
                     self.note_render_device_lost(reason.into());
                 }
                 SDL_EVENT_WINDOW_RESIZED | SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED => {
+                    if let Some(panel) = &mut self.mobile.shortcuts {
+                        panel.state.clear_pen_touch();
+                    }
                     #[cfg(target_os = "ios")]
                     {
                         // Release contacts in the old coordinate space once per resize gesture.
@@ -1147,6 +1150,15 @@ impl Streaming {
                             SDL_EVENT_PEN_PROXIMITY_OUT => (Contact::Cancel, [0.; 2], [1.; 2]),
                             _ => (Contact::Move, [0.; 2], [1.; 2]),
                         };
+                        if phase == Contact::Move
+                            && self.touch.pen_down()
+                            && size[0] > 0.0
+                            && size[1] > 0.0
+                        {
+                            panel
+                                .state
+                                .pen_touch([pos[0] / size[0], pos[1] / size[1]], now);
+                        }
                         if self.panel_pen(phase, pos, size, now, window, renderer) {
                             self.session.input(|q| self.touch.leave_hover(q));
                             return;

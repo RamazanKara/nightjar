@@ -4084,3 +4084,7 @@
 ["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "從下次串流起，使用此裝置上 Steam 為遊戲所選的配置，而不是電腦上的。請為 Nightjar 開啟 Steam Input 並為遊戲選擇手把配置。"]
 ["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "遊玩時保持一個處理器核心喚醒，讓每一影格準時顯示。需要連接電源，耗電略增，活動監視器會顯示一個核心處於忙碌狀態。使用電池或 Mac 過熱時自動關閉。"]
 ["Steadier frames on a variable refresh display", "在可變更新率螢幕上獲得更穩定的影格"]
+["Keep open after pressing", "按下後保持開啟"]
+["As the panel says", "跟隨面板設定"]
+["Always close", "總是關閉"]
+["Always stay open", "總是保持開啟"]

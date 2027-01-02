@@ -160,6 +160,11 @@ impl HostAudio {
         Some(Surround::of(on, setting.reason.as_deref()))
     }
 
+    /// The PC's live Hi-Res PCM verification status (`"exact"` or `"converted"`).
+    pub(super) fn hires_status(&self) -> Option<&str> {
+        self.audio.as_ref()?.hires_status.as_deref()
+    }
+
     /// The PC's state, read or changed by [`super::spatial_sound`].
     pub(super) fn now(&mut self, audio: Audio) {
         self.audio = Some(audio);
@@ -207,7 +212,11 @@ impl HostAudio {
 }
 
 /// The switches the PC offers, read once per stream, and their state now.
-fn read_host_audio(client: &HostClient, offered: Option<Vec<&'static str>>) -> AudioAnswer {
+fn read_host_audio(
+    client: &HostClient,
+    offered: Option<Vec<&'static str>>,
+    always_read_audio: bool,
+) -> AudioAnswer {
     let offered = match offered {
         Some(offered) => offered,
         None => match client.native_capabilities() {
@@ -220,7 +229,7 @@ fn read_host_audio(client: &HostClient, offered: Option<Vec<&'static str>>) -> A
             }
         },
     };
-    let audio = if offered.is_empty() {
+    let audio = if offered.is_empty() && !always_read_audio {
         Ok(None)
     } else {
         client.audio().map(Some).map_err(|e| e.to_string())
@@ -232,6 +241,17 @@ fn read_host_audio(client: &HostClient, offered: Option<Vec<&'static str>>) -> A
 }
 
 impl Streaming {
+    /// The PC's live Hi-Res PCM verification status, reported by `GET /audio`.
+    pub fn sound_quality_status(
+        &self,
+    ) -> Option<nightjar_desktop_config::config::SoundQualityStatus> {
+        match self.shared.counters.audio_hires_status.load(std::sync::atomic::Ordering::Acquire) {
+            1 => Some(nightjar_desktop_config::config::SoundQualityStatus::Exact),
+            2 => Some(nightjar_desktop_config::config::SoundQualityStatus::Converted),
+            _ => None,
+        }
+    }
+
     /// The PC's client for the native API, on a stream that may use it.
     pub(super) fn audio_client(&self) -> Option<Arc<HostClient>> {
         if self.facts.role != AppRole::Stream
@@ -243,9 +263,18 @@ impl Streaming {
     }
 
     /// Reads the switches as the stream controls open, on a thread. A PC that offers none is not
-    /// asked again in this stream.
+    /// asked again in this stream unless Linux Hi-Res PCM needs the live `hires_status` report.
     pub fn refresh_host_audio(&mut self) {
-        if self.host_audio.busy || self.host_audio.offered.as_ref().is_some_and(Vec::is_empty) {
+        let always_read_audio = cfg!(target_os = "linux")
+            && self
+                .shared
+                .counters
+                .audio_sample_rate
+                .load(std::sync::atomic::Ordering::Acquire)
+                > 48_000;
+        if self.host_audio.busy
+            || (!always_read_audio && self.host_audio.offered.as_ref().is_some_and(Vec::is_empty))
+        {
             return;
         }
         let Some(client) = self.audio_client() else {
@@ -255,7 +284,13 @@ impl Streaming {
         self.host_audio.busy = true;
         if let Err(error) = std::thread::Builder::new()
             .name("host-audio-read".into())
-            .spawn(move || shared.notify(Notice::HostAudio(read_host_audio(&client, offered))))
+            .spawn(move || {
+                shared.notify(Notice::HostAudio(read_host_audio(
+                    &client,
+                    offered,
+                    always_read_audio,
+                )))
+            })
         {
             self.host_audio.busy = false;
             eprintln!("nightjar: could not read PC audio switches: {error}");

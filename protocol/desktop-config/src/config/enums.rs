@@ -308,6 +308,73 @@ impl SoundPeriod {
     }
 }
 
+/// Stereo Hi-Res PCM sample rate choice ("Sound quality"); Linux only for now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundQuality {
+    #[default]
+    Standard,
+    Hz88200,
+    Hz96000,
+    Hz176400,
+    Hz192000,
+}
+
+impl SoundQuality {
+    pub const ALL: [Self; 5] = [
+        Self::Standard,
+        Self::Hz88200,
+        Self::Hz96000,
+        Self::Hz176400,
+        Self::Hz192000,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard (48 kHz)",
+            Self::Hz88200 => "88.2 kHz",
+            Self::Hz96000 => "96 kHz",
+            Self::Hz176400 => "176.4 kHz",
+            Self::Hz192000 => "192 kHz",
+        }
+    }
+
+    pub fn pcm_format(self) -> Option<rubylight_protocol::audio_ext::PcmFormat> {
+        let rate_hz = match self {
+            Self::Standard => return None,
+            Self::Hz88200 => 88_200,
+            Self::Hz96000 => 96_000,
+            Self::Hz176400 => 176_400,
+            Self::Hz192000 => 192_000,
+        };
+        Some(rubylight_protocol::audio_ext::PcmFormat { rate_hz, bits: 24 })
+    }
+}
+
+/// Live rate verification reported by the PC (never inferred from the dropdown choice).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundQualityStatus {
+    Exact,
+    Converted,
+}
+
+impl SoundQualityStatus {
+    pub fn from_host(value: Option<&str>) -> Option<Self> {
+        match value {
+            Some("exact") => Some(Self::Exact),
+            Some("converted") => Some(Self::Converted),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Exact => "Exact",
+            Self::Converted => "Converted",
+        }
+    }
+}
+
 /// Whether Nightjar reads a Steam Controller (2026) itself. `Automatic` leaves it to Steam Input
 /// under Steam or Gamescope and reads it everywhere else; `On` and `Off` override that choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
