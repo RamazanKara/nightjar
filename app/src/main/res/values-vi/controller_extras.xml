@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android không thể làm tay cầm này rung. Nightjar có thể làm việc đó qua Bluetooth khi bạn cho phép truy cập thiết bị ở gần.</string>
     <string name="bluetooth_rumble_settings_note">Android không hiển thị hộp thoại xin quyền. Hãy mở Cài đặt › Ứng dụng › %1$s › Quyền › Thiết bị ở gần, cho phép rồi quay lại đây.</string>
     <string name="bluetooth_rumble_open_settings">Mở cài đặt ứng dụng</string>
+    <string name="bluetooth_rumble_question_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm. Bạn có thể thay đổi sau trong %1$s.</string>
+    <string name="bluetooth_rumble_note_android14_tv">Rung có thể khiến TV box này khởi động lại. Hãy cho phép thiết bị ở gần để Nightjar gửi thẳng tới tay cầm.</string>
 </resources>

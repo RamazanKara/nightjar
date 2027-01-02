@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android no puede hacer vibrar este mando. Nightjar puede hacerlo por Bluetooth cuando permitas el acceso a dispositivos cercanos.</string>
     <string name="bluetooth_rumble_settings_note">Android no mostró su pregunta de permiso. Abre Ajustes › Aplicaciones › %1$s › Permisos › Dispositivos cercanos, permítelo y vuelve aquí.</string>
     <string name="bluetooth_rumble_open_settings">Abrir ajustes de la app</string>
+    <string name="bluetooth_rumble_question_android14_tv">La vibración puede reiniciar esta caja de TV. Permite dispositivos cercanos y Nightjar la enviará directamente al mando. Puedes cambiarlo más tarde en %1$s.</string>
+    <string name="bluetooth_rumble_note_android14_tv">La vibración puede reiniciar esta caja de TV. Permite dispositivos cercanos y Nightjar la enviará directamente al mando.</string>
 </resources>

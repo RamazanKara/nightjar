@@ -220,4 +220,54 @@ public class GameBluetoothRumbleQuestionTest {
         assertFalse(game.controllerHandler.rumbleNeedsBluetoothPermission());
         assertFalse(BluetoothRumblePermission.wasDeniedWithoutPrompt(app));
     }
+
+    @Test
+    public void android14TvWithAndroidVibratorUsesTvBoxQuestionAndKeepsPacedWayAfterNo() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        screen.destroy();
+        ControllerMotors.reset();
+        ControllerMotors.offered = 2;
+        shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true);
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        screen = Robolectric.buildActivity(Game.class, new Intent(app, Game.class)
+                .putExtra(Game.EXTRA_HOST, "192.0.2.1").putExtra(Game.EXTRA_UNIQUEID, "device")
+                .putExtra(Game.EXTRA_PC_UUID, "pc").putExtra(Game.EXTRA_APP_ID, 7)).create();
+        game = screen.get();
+        assertNull("must not ask during stream start", shadowOf(game).getLastRequestedPermission());
+        if (game.streamMenu != null) {
+            game.streamMenu.dismiss();
+            game.streamMenu = null;
+        }
+        idle(0);
+        game.streamConnection.launchCurtain.end();
+        real = game.conn;
+        game.conn = new GameKeyboardOverlayTest.RecordingConnection() {
+            @Override public boolean canSendControllerInput() { return true; }
+        };
+        game.connected = true;
+        game.foreground = true;
+        game.connectionStopThread = null;
+        game.controllerHandler.prepareControllersForLaunch();
+        idle(0);
+        assertTrue(game.controllerHandler.rumbleNeedsBluetoothPermission());
+        assertTrue(ReflectionHelpers.getField(game.controllerHandler, "throttleInputRumble"));
+
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true);
+        game.askForBluetoothRumble();
+        idle(4900);
+        assertNull(game.streamMenu);
+        idle(200);
+        assertNotNull(game.streamMenu);
+        String expected = game.getString(R.string.bluetooth_rumble_question_android14_tv,
+                game.getString(R.string.controller_test_title));
+        String shownText = ((android.widget.TextView) ((AlertDialog) game.streamMenu)
+                .findViewById(android.R.id.message)).getText().toString();
+        assertEquals(expected, shownText);
+
+        press(DialogInterface.BUTTON_NEGATIVE);
+        assertNeverAgain();
+        assertTrue(ReflectionHelpers.getField(game.controllerHandler, "throttleInputRumble"));
+    }
 }

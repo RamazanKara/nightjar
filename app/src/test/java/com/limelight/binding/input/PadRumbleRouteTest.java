@@ -48,7 +48,7 @@ public class PadRumbleRouteTest {
     @Test
     public void fullRouteTableAlwaysPrefersAndroidVibrators() {
         Object[][] table = {
-                // androidVibrates, bluetoothSupported, permission, expected
+                // androidVibrates, bluetoothSupported, permission, expected (preferBluetooth=false)
                 {true, true, true, Way.ANDROID},
                 {true, true, false, Way.ANDROID},
                 {true, false, true, Way.ANDROID},
@@ -62,6 +62,21 @@ public class PadRumbleRouteTest {
             assertEquals(Arrays.toString(row), row[3], PadRumbleRoute.choose(
                     (boolean) row[0], (boolean) row[1], (boolean) row[2]));
         }
+        Object[][] preferBtTable = {
+                // androidVibrates, bluetoothSupported, permission, expected (preferBluetooth=true)
+                {true, true, true, Way.BLUETOOTH},
+                {true, true, false, Way.BLUETOOTH_NEEDS_PERMISSION},
+                {true, false, true, Way.ANDROID},
+                {true, false, false, Way.ANDROID},
+                {false, true, true, Way.BLUETOOTH},
+                {false, true, false, Way.BLUETOOTH_NEEDS_PERMISSION},
+                {false, false, true, Way.NONE},
+                {false, false, false, Way.NONE},
+        };
+        for (Object[] row : preferBtTable) {
+            assertEquals(Arrays.toString(row), row[3], PadRumbleRoute.choose(
+                    (boolean) row[0], (boolean) row[1], (boolean) row[2], true));
+        }
     }
 
     @Test
@@ -70,11 +85,65 @@ public class PadRumbleRouteTest {
         ShadowBuild.setManufacturer("TCL");
         ShadowBuild.setBrand("TCL");
         ControllerMotors.offered = 2;
+        InputDevice xbox = makeExternalPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        assertEquals(
+                BuildConfig.BLUETOOTH_HID_RUMBLE ? Way.BLUETOOTH : Way.ANDROID,
+                PadRumbleRoute.of(app, xbox));
+        shadowOf(app).denyPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        assertEquals(
+                BuildConfig.BLUETOOTH_HID_RUMBLE ? Way.BLUETOOTH_NEEDS_PERMISSION : Way.ANDROID,
+                PadRumbleRoute.of(app, xbox));
+        assertTrue(InputRumbleThrottle.isAndroid14Tv(app));
+
+        // Unknown controller on Android 14 TV keeps Android's paced path.
+        InputDevice adaptive = makeExternalPad(0x045E, 0x0B21, "Xbox Adaptive Controller");
+        assertEquals(Way.ANDROID, PadRumbleRoute.of(app, adaptive));
+
+        // USB controller sharing the same VID:PID keeps Android's path.
+        android.hardware.usb.UsbDevice usbPad =
+                org.robolectric.shadow.api.Shadow.newInstanceOf(android.hardware.usb.UsbDevice.class);
+        ReflectionHelpers.setField(usbPad, "mName", "/dev/bus/usb/001/002");
+        ReflectionHelpers.setField(usbPad, "mVendorId", 0x045E);
+        ReflectionHelpers.setField(usbPad, "mProductId", 0x0B13);
+        shadowOf((android.hardware.usb.UsbManager) app.getSystemService(android.content.Context.USB_SERVICE))
+                .addOrUpdateUsbDevice(usbPad, false);
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        assertEquals(Way.ANDROID, PadRumbleRoute.of(app, xbox));
+    }
+
+    @Test
+    public void phoneOnAndroid14WithAndroidVibratorStaysOnAndroidRoute() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, false);
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEVISION, false);
+        ControllerMotors.offered = 2;
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
 
         InputDevice xbox = makeExternalPad(0x045E, 0x0B13, "Xbox Wireless Controller");
         assertEquals(Way.ANDROID, PadRumbleRoute.of(app, xbox));
-        assertTrue(InputRumbleThrottle.throttlesTvRumble(34, true));
+    }
+
+    @Test
+    @Config(sdk = 33)
+    public void android13TvWithAndroidVibratorStaysOnAndroidRoute() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        ControllerMotors.offered = 2;
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+
+        InputDevice xbox = makeExternalPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        assertEquals(Way.ANDROID, PadRumbleRoute.of(app, xbox));
+    }
+
+    @Test
+    @Config(sdk = 35)
+    public void android15TvWithAndroidVibratorStaysOnAndroidRoute() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        ControllerMotors.offered = 2;
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+
+        InputDevice xbox = makeExternalPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        assertEquals(Way.ANDROID, PadRumbleRoute.of(app, xbox));
     }
 
     @Test
@@ -128,6 +197,7 @@ public class PadRumbleRouteTest {
         ReflectionHelpers.setField(device, "mProductId", pid);
         ReflectionHelpers.setField(device, "mIsExternal", external);
         ReflectionHelpers.setField(device, "mSources", InputDevice.SOURCE_GAMEPAD);
+        ReflectionHelpers.setField(device, "mMotionRanges", new java.util.ArrayList<InputDevice.MotionRange>());
         return device;
     }
 }

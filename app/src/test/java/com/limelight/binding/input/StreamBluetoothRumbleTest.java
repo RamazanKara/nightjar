@@ -412,12 +412,127 @@ public class StreamBluetoothRumbleTest {
         permission(true);
 
         ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
-        assertTrue("Android 14 TV must still pace Android vibrators", handler.throttleInputRumble);
-        assertNotNull("Controller with Android vibrator keeps VibratorManager", pad.vibratorManager);
-        assertFalse(pad.btNeedsPermission);
-        assertEquals(MOTORS, wire.caps() & (MOTORS | TRIGGERS));
+        assertTrue("Android 14 TV must still pace Android vibrators on fallback", handler.throttleInputRumble);
+        transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
+        companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
+        companion.start();
 
-        // Even if BT HID companion runs, it must NOT attach to a pad with Android vibrators.
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            assertNotNull("Store builds keep Android VibratorManager", pad.vibratorManager);
+            assertFalse(pad.btNeedsPermission);
+            assertEquals(MOTORS, wire.caps() & (MOTORS | TRIGGERS));
+            try {
+                Thread.sleep(60);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            assertFalse(handler.companionRumbleSinks.containsKey(pad.controllerNumber));
+            return;
+        }
+
+        // GitHub builds bypass Android's vibrator completely on Android 14 TV with permission.
+        assertTrue(pad.btDirectPreferred);
+        assertFalse(pad.btNeedsPermission);
+        assertEquals(null, pad.vibratorManager);
+        assertEquals(null, pad.vibrator);
+        awaitWithClock("attached directly on Android 14 TV",
+                () -> (wire.caps() & (MOTORS | TRIGGERS)) == (MOTORS | TRIGGERS)
+                        && report().contains("route=bt-hid"));
+
+        handler.handleRumble(pad.controllerNumber, (short) 0x8000, (short) 0);
+        awaitWithClock("playing over BT HID", () -> "030F00003200FF00FF".equals(transport.lastHex()));
+        handler.rumble.pauseRumble(true);
+        awaitWithClock("paused over BT HID", () -> XBOX_STOP.equals(transport.lastHex()));
+        handler.onInputDeviceRemoved(ID);
+        companion.stop();
+        companion = null;
+        assertEquals("must never call Android vibrator cancel()", 0, ControllerMotors.cancelCalls);
+    }
+
+    @Test
+    public void android14TvDirectFailureFallsBackToPacedAndroidPath() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        shadowOf(screen.get().getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        ControllerMotors.offered = 2;
+        permission(true);
+
+        // Case 1: BluetoothHidHost service disconnect.
+        ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
+        companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
+        companion.start();
+        awaitWithClock("direct attached", () -> handler.companionRumbleSinks.containsKey(pad.controllerNumber));
+        assertEquals(null, pad.vibratorManager);
+
+        transport.setConnected(false);
+        awaitWithClock("fell back on disconnect", () -> pad.vibratorManager != null
+                && !handler.companionRumbleSinks.containsKey(pad.controllerNumber)
+                && report().contains("route=bt-hid-lost-vm-multi"));
+        assertTrue(pad.btDirectFailed);
+        assertTrue(handler.throttleInputRumble);
+        assertEquals(MOTORS, wire.caps() & (MOTORS | TRIGGERS));
+        companion.stop();
+        companion = null;
+        handler.destroy();
+        handler = null;
+
+        // Case 2: three consecutive send failures.
+        ReflectionHelpers.callStaticMethod(ProblemReport.class, "clearControllerRumbleForTests");
+        ControllerHandler.InputDeviceContext pad2 = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
+        companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
+        companion.start();
+        awaitWithClock("direct attached 2", () -> handler.companionRumbleSinks.containsKey(pad2.controllerNumber));
+
+        transport.refuseSends = true;
+        for (int i = 1; i <= 5 && !pad2.btDirectFailed; i++) {
+            int before = transport.sentHex().size();
+            handler.handleRumble(pad2.controllerNumber, (short) (i * 0x1000), (short) 0);
+            awaitWithClock("failure attempt " + i, () -> transport.sentHex().size() > before || pad2.btDirectFailed);
+        }
+        awaitWithClock("fell back after 3 failures", () -> pad2.vibratorManager != null
+                && !handler.companionRumbleSinks.containsKey(pad2.controllerNumber)
+                && report().contains("route=bt-hid-lost-vm-multi"));
+        assertTrue(pad2.btDirectFailed);
+        assertTrue(handler.throttleInputRumble);
+    }
+
+    @Test
+    public void android14TvWithoutPermissionKeepsPacedAndroidPathAndSwitchesOnGrantWithoutCancel() {
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            return;
+        }
+        shadowOf(screen.get().getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        ControllerMotors.offered = 2;
+        permission(false);
+
+        ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        assertNotNull("keeps Android VibratorManager until permission is granted", pad.vibratorManager);
+        assertTrue(handler.throttleInputRumble);
+        assertTrue(pad.btNeedsPermission);
+        assertTrue(report(), report().contains("route=vm-multi,bt-hid-no-permission"));
+
+        permission(true);
+        handler.bluetoothPermissionGranted();
+        assertFalse(pad.btNeedsPermission);
+        assertTrue(pad.btDirectPreferred);
+        assertEquals("must drop Android vibrator on switch", null, pad.vibratorManager);
+        assertEquals("must never call Android cancel() when switching", 0, ControllerMotors.cancelCalls);
+        assertTrue(report(), report().contains("route=bt-hid-waiting"));
+    }
+
+    @Test
+    public void phoneOnAndroid14WithAndroidVibratorNeverAttachesBluetoothSink() {
+        shadowOf(screen.get().getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, false);
+        shadowOf(screen.get().getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEVISION, false);
+        ControllerMotors.offered = 2;
+        permission(true);
+
+        ControllerHandler.InputDeviceContext pad = joinPad(0x045E, 0x0B13, "Xbox Wireless Controller");
+        assertNotNull(pad.vibratorManager);
+        assertFalse(pad.btDirectPreferred);
         transport = new FakeBtHidTransport(true, btDevice("00:11:22:33:44:55", "Xbox Wireless Controller"));
         companion = FakeBtHidTransport.createCompanion(screen.get(), handler, transport);
         companion.start();

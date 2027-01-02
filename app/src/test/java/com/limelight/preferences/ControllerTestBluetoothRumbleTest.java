@@ -262,4 +262,41 @@ public class ControllerTestBluetoothRumbleTest {
                 buttonWithText(R.string.bluetooth_rumble_yes));
         assertNull(buttonWithText(R.string.bluetooth_rumble_open_settings));
     }
+
+    @Test
+    public void android14TvWithAndroidVibratorAsksOnceAndUsesNoAndroidCallsWithPermission() {
+        shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK, true);
+        open(0x045E, 0x0B13, "Xbox Wireless Controller", 2);
+        if (!BuildConfig.BLUETOOTH_HID_RUMBLE) {
+            assertNull(shadowOf(screen.get()).getLastRequestedPermission());
+            assertNull(buttonWithText(R.string.bluetooth_rumble_yes));
+            return;
+        }
+        assertNotNull("Android 14 TV asks once even when Android offers a vibrator",
+                shadowOf(screen.get()).getLastRequestedPermission());
+        assertEquals(app.getString(R.string.bluetooth_rumble_note_android14_tv), note());
+        assertNotNull(buttonWithText(R.string.bluetooth_rumble_yes));
+        assertNotNull("keeps Android test buttons until allowed",
+                buttonWithText(R.string.controller_test_rumble_all));
+        assertTrue(report(), report().contains("route=vm-multi,bt-hid-no-permission"));
+
+        // Grant permission: Controller test switches to direct BT and drops Android vibrators without cancel().
+        ControllerMotors.cancelCalls = 0;
+        screen.get().onWindowFocusChanged(false);
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT);
+        screen.get().onRequestPermissionsResult(
+                REQUEST_NEARBY_DEVICES,
+                new String[] {Manifest.permission.BLUETOOTH_CONNECT},
+                new int[] {PackageManager.PERMISSION_GRANTED});
+        shadowOf(Looper.getMainLooper()).idle();
+
+        ControllerTestOutputs outputs = ReflectionHelpers.getField(screen.get(), "outputs");
+        assertNull(ReflectionHelpers.getField(outputs, "vibratorManager"));
+        assertNull(ReflectionHelpers.getField(outputs, "vibrator"));
+        outputs.stopRumble();
+        screen.destroy();
+        screen = null;
+        assertEquals("must never call Android cancel() on direct BT", 0, ControllerMotors.cancelCalls);
+        assertTrue(report(), report().contains("route=bt-hid-waiting"));
+    }
 }

@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android nie może wprawić tego kontrolera w wibracje. Nightjar może to zrobić przez Bluetooth, gdy zezwolisz na dostęp do urządzeń w pobliżu.</string>
     <string name="bluetooth_rumble_settings_note">Android nie pokazał pytania o uprawnienie. Otwórz Ustawienia › Aplikacje › %1$s › Uprawnienia › Urządzenia w pobliżu, zezwól i wróć tutaj.</string>
     <string name="bluetooth_rumble_open_settings">Otwórz ustawienia aplikacji</string>
+    <string name="bluetooth_rumble_question_android14_tv">Wibracje mogą powodować ponowne uruchamianie tego dekodera TV. Zezwól na dostęp do urządzeń w pobliżu, a Nightjar wyśle je prosto do kontrolera. Możesz to później zmienić w: %1$s.</string>
+    <string name="bluetooth_rumble_note_android14_tv">Wibracje mogą powodować ponowne uruchamianie tego dekodera TV. Zezwól na dostęp do urządzeń w pobliżu, a Nightjar wyśle je prosto do kontrolera.</string>
 </resources>

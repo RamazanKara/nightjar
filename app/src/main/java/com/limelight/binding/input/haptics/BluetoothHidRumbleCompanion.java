@@ -503,6 +503,7 @@ public final class BluetoothHidRumbleCompanion {
             if (controllerHandler != null) {
                 controllerHandler.reportBluetoothRumbleRoute(binding.deviceId, "bt-hid-lost");
                 controllerHandler.unregisterCompanionRumbleSink(binding.slot, binding.sink);
+                controllerHandler.fallbackToAndroidRumble(binding.deviceId);
             }
             LimeLog.info("BtHidRumble: detached slot " + binding.slot + " after BluetoothHidHost disconnect");
         }
@@ -521,6 +522,7 @@ public final class BluetoothHidRumbleCompanion {
             if (controllerHandler != null) {
                 controllerHandler.reportBluetoothRumbleRoute(deviceId, "bt-hid-lost");
                 controllerHandler.unregisterCompanionRumbleSink(removed.slot, removed.sink);
+                controllerHandler.fallbackToAndroidRumble(deviceId);
             }
             LimeLog.warning("Controller rumble: " + failedSink.protocol
                     + " takes no more commands over Bluetooth");

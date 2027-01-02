@@ -31,6 +31,7 @@ import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.BluetoothRumblePermission;
 import com.limelight.binding.input.ControllerButtonMap;
+import com.limelight.binding.input.InputRumbleThrottle;
 import com.limelight.binding.input.ControllerTestModel;
 import com.limelight.binding.input.RumblePolicy;
 import com.limelight.binding.input.RumbleTest;
@@ -166,9 +167,7 @@ final class ControllerTestOutputs {
         this.lightActions = lightActions;
         this.rumbleNote = rumbleNote;
         this.lightsNote = lightsNote;
-        this.bluetoothRumble = new BluetoothRumbleTest(context, () -> {
-            if (!paused && !destroyed) buildActions();
-        });
+        this.bluetoothRumble = new BluetoothRumbleTest(context, this::onBluetoothRumbleChanged);
         this.trial = new ControllerRumbleTrial(context, usbManager, handler, companionIoExecutor,
                 new ControllerRumbleTrial.Page() {
             @Override public boolean inFront() {
@@ -240,10 +239,18 @@ final class ControllerTestOutputs {
         paused = false;
         trial.resume();
         InputDevice dev = deviceSupplier.get();
-        if (dev != null && usbSupplier.get() == null && vibratorManager == null && vibrator == null) {
+        boolean tvDirectRumble = InputRumbleThrottle.isAndroid14Tv(context);
+        if (dev != null && usbSupplier.get() == null
+                && ((vibratorManager == null && vibrator == null) || tvDirectRumble)) {
             if (BluetoothHidRumbleCompanion.hasPermission(context)) {
                 BluetoothRumblePermission.granted(context);
-                if (bluetoothRumble.needsPermission() || !bluetoothRumble.ready()) {
+                if (bluetoothRumble.needsPermission()
+                        || (!bluetoothRumble.ready() && !bluetoothRumble.bluetoothActive() && !bluetoothRumble.androidVibrates())) {
+                    if (tvDirectRumble) {
+                        // Drop Android vibrators without calling cancel() (Android 14 InputReader race).
+                        vibratorManager = null;
+                        vibrator = null;
+                    }
                     bluetoothRumble.select(dev);
                     buildActions();
                 }
@@ -289,6 +296,11 @@ final class ControllerTestOutputs {
         if (granted || BluetoothHidRumbleCompanion.hasPermission(context)) {
             BluetoothRumblePermission.granted(context);
             if (dev != null) {
+                if (InputRumbleThrottle.isAndroid14Tv(context)) {
+                    // Drop Android vibrators without calling cancel() (Android 14 InputReader race).
+                    vibratorManager = null;
+                    vibrator = null;
+                }
                 bluetoothRumble.select(dev);
             }
         } else {
@@ -302,7 +314,8 @@ final class ControllerTestOutputs {
 
     private void maybeAutoAskBluetoothPermission(InputDevice dev) {
         if (paused || destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                || dev == null || usbSupplier.get() != null || vibratorManager != null || vibrator != null
+                || dev == null || usbSupplier.get() != null
+                || ((vibratorManager != null || vibrator != null) && !InputRumbleThrottle.isAndroid14Tv(context))
                 || !bluetoothRumble.needsPermission()
                 || !(context instanceof Activity)
                 || askedForNearbyDevices
@@ -452,20 +465,49 @@ final class ControllerTestOutputs {
 
     void selectInputDevice(InputDevice dev) {
         bluetoothRumble.select(dev);
+        boolean directBt = bluetoothRumble.bluetoothActive();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            selectOutputs(dev);
+            selectOutputs(dev, !directBt);
         }
-        else if (dev.getVibrator().hasVibrator()) {
+        else if (!directBt && dev.getVibrator().hasVibrator()) {
             vibrator = dev.getVibrator();
         }
-        if (vibratorManager == null && vibrator == null) {
+        if (directBt) {
+            closeCompanionRumble();
+        } else if (vibratorManager == null && vibrator == null) {
             openCompanionRumbleIfAvailable(dev, true);
             maybeAutoAskBluetoothPermission(dev);
         } else {
             closeCompanionRumble();
+            maybeAutoAskBluetoothPermission(dev);
         }
         selectDeviceMotion(dev.getVendorId(), dev.getProductId(), dev.getName());
         hasTouchpad = detectTouchpad(dev);
+    }
+
+    private void onBluetoothRumbleChanged() {
+        if (paused || destroyed) {
+            return;
+        }
+        InputDevice current = deviceSupplier.get();
+        if (current != null && usbSupplier.get() == null
+                && bluetoothRumble.androidVibrates() && vibratorManager == null && vibrator == null) {
+            attachAndroidVibrators(current);
+        }
+        buildActions();
+    }
+
+    private void attachAndroidVibrators(InputDevice dev) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager = dev.getVibratorManager();
+            if (manager.getVibratorIds().length > 0) {
+                vibratorManager = manager;
+                return;
+            }
+        }
+        if (dev.getVibrator().hasVibrator()) {
+            vibrator = dev.getVibrator();
+        }
     }
 
     private void openCompanionRumbleIfAvailable(InputDevice dev, boolean allowPermissionPrompt) {
@@ -709,13 +751,9 @@ final class ControllerTestOutputs {
     }
 
     @RequiresApi(31)
-    private void selectOutputs(InputDevice dev) {
-        VibratorManager manager = dev.getVibratorManager();
-        if (manager.getVibratorIds().length > 0) {
-            vibratorManager = manager;
-        }
-        else if (dev.getVibrator().hasVibrator()) {
-            vibrator = dev.getVibrator();
+    private void selectOutputs(InputDevice dev, boolean includeVibrators) {
+        if (includeVibrators) {
+            attachAndroidVibrators(dev);
         }
         for (Light light : dev.getLightsManager().getLights()) {
             if (ControllerTestModel.trustRgbLight(Build.VERSION.SDK_INT, dev.getVendorId(), light.hasRgbControl())) {
@@ -830,8 +868,10 @@ final class ControllerTestOutputs {
             addAction(rumbleActions, R.string.controller_test_rumble_stop, v -> stopRumble());
         }
         boolean canRumble = rumbleActions.getChildCount() > 0;
+        boolean tvDirectRumble = InputRumbleThrottle.isAndroid14Tv(context);
         boolean needsNearbyDevices = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && device != null
-                && usbController == null && !canRumble && bluetoothRumble.needsPermission() && context instanceof Activity;
+                && usbController == null && (!canRumble || tvDirectRumble)
+                && bluetoothRumble.needsPermission() && context instanceof Activity;
         boolean deniedWithoutPrompt = needsNearbyDevices && BluetoothRumblePermission.wasDeniedWithoutPrompt(context);
         if (needsNearbyDevices) {
             if (deniedWithoutPrompt) {
@@ -861,9 +901,11 @@ final class ControllerTestOutputs {
 
         boolean anyController = device != null || usbController != null;
         String rumbleText = !anyController ? context.getString(R.string.controller_test_waiting_short) :
-                canRumble ? null : deniedWithoutPrompt ?
+                deniedWithoutPrompt ?
                 context.getString(R.string.bluetooth_rumble_settings_note, context.getString(R.string.app_label)) :
-                needsNearbyDevices ? context.getString(R.string.bluetooth_rumble_note) : wiredXbox != null ? wiredXboxNote(wiredXbox) :
+                needsNearbyDevices ? context.getString(tvDirectRumble && canRumble
+                        ? R.string.bluetooth_rumble_note_android14_tv : R.string.bluetooth_rumble_note) :
+                canRumble ? null : wiredXbox != null ? wiredXboxNote(wiredXbox) :
                 androidPad && WiredXboxRumble.needsAlwaysUsb(context, usbManager, device, config) ?
                 context.getString(R.string.wired_xbox_rumble_note_always, context.getString(R.string.title_checkbox_usb_bind_all)) :
                 context.getString(R.string.controller_test_not_available);

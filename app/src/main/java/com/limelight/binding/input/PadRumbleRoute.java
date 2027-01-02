@@ -23,13 +23,17 @@ public final class PadRumbleRoute {
     }
 
     /**
-     * Chooses the rumble route: whenever Android offers a vibrator, Android's way is kept
-     * unchanged (paced by {@link InputRumbleThrottle} on Android 14 TVs). The Bluetooth HID
-     * fallback is used only when Android offers no vibrator, for a known Bluetooth controller in a
-     * build that supports it.
+     * Chooses the rumble route. When {@code preferBluetooth} is true (Android 14 TVs, where
+     * Android's own input-device vibrator path can abort {@code system_server}), a known
+     * Bluetooth controller uses the direct Bluetooth HID path even if Android offers a vibrator.
+     * Elsewhere, Android's own vibrator is always preferred.
      */
     static Way choose(boolean androidVibrates, boolean bluetoothSupported, boolean permission) {
-        if (androidVibrates) {
+        return choose(androidVibrates, bluetoothSupported, permission, false);
+    }
+
+    static Way choose(boolean androidVibrates, boolean bluetoothSupported, boolean permission, boolean preferBluetooth) {
+        if (androidVibrates && !(preferBluetooth && bluetoothSupported)) {
             return Way.ANDROID;
         }
         if (!bluetoothSupported) {
@@ -45,7 +49,8 @@ public final class PadRumbleRoute {
         return choose(
                 androidVibrates(device),
                 isBluetoothFallbackCandidate(context, device),
-                context != null && BluetoothHidRumbleCompanion.hasPermission(context));
+                context != null && BluetoothHidRumbleCompanion.hasPermission(context),
+                InputRumbleThrottle.isAndroid14Tv(context));
     }
 
     public static boolean androidVibrates(InputDevice device) {

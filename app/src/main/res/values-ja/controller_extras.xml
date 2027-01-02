@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android ではこのコントローラーを振動させられません。付近のデバイスへのアクセスを許可すると、Nightjar が Bluetooth 経由で振動させます。</string>
     <string name="bluetooth_rumble_settings_note">Android の権限ダイアログが表示されませんでした。設定 › アプリ › %1$s › 権限 › 付近のデバイス を開いて許可してから、ここに戻ってください。</string>
     <string name="bluetooth_rumble_open_settings">アプリの設定を開く</string>
+    <string name="bluetooth_rumble_question_android14_tv">振動でこの TV ボックスが再起動することがあります。付近のデバイスを許可すると、Nightjar がコントローラーへ直接送ります。あとで「%1$s」で変更できます。</string>
+    <string name="bluetooth_rumble_note_android14_tv">振動でこの TV ボックスが再起動することがあります。付近のデバイスを許可すると、Nightjar がコントローラーへ直接送ります。</string>
 </resources>

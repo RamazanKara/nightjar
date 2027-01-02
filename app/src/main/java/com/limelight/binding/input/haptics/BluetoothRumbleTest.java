@@ -40,7 +40,9 @@ public final class BluetoothRumbleTest {
     private PadRumbleRoute.Way way = PadRumbleRoute.Way.NONE;
     private int lookupRetriesRemaining;
     private int outputSeq;
+    private int consecutiveFailures;
     private boolean hasVibrated;
+    private volatile boolean directFailed;
     private volatile boolean closed;
 
     /** {@code changed} runs on the main thread when {@link #ready()} changes. */
@@ -60,13 +62,17 @@ public final class BluetoothRumbleTest {
             return;
         }
         closed = false;
+        directFailed = false;
+        consecutiveFailures = 0;
         selectedDevice = device;
         deviceId = device.getId();
         way = next;
         protocol = BluetoothHidRumbleReports.protocolFor(device.getVendorId(), device.getProductId());
 
         if (way == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION) {
-            ControllerHandler.recordRumbleRoute(device, "bt-hid-no-permission");
+            ControllerHandler.recordRumbleRoute(device, PadRumbleRoute.androidVibrates(device)
+                    ? androidRouteName(device) + ",bt-hid-no-permission"
+                    : "bt-hid-no-permission");
             return;
         }
         if (way == PadRumbleRoute.Way.ANDROID) {
@@ -99,10 +105,10 @@ public final class BluetoothRumbleTest {
             @Override
             public void onDisconnected() {
                 boolean wasReady = matchedBtDevice != null;
+                boolean wasDirect = way == PadRumbleRoute.Way.BLUETOOTH && !directFailed;
                 matchedBtDevice = null;
-                if (wasReady && !closed) {
-                    ControllerHandler.recordRumbleRoute(device, "bt-hid-lost");
-                    main.post(changed);
+                if ((wasReady || wasDirect) && !closed) {
+                    handleDirectFailure(device);
                 }
             }
         });
@@ -167,18 +173,34 @@ public final class BluetoothRumbleTest {
         }
     }
 
+    private void handleDirectFailure(InputDevice device) {
+        if (closed || device == null || directFailed) {
+            return;
+        }
+        boolean canFallBack = PadRumbleRoute.androidVibrates(device);
+        if (canFallBack) {
+            directFailed = true;
+            ControllerHandler.recordRumbleRoute(device, "bt-hid-lost-" + androidRouteName(device));
+        } else {
+            ControllerHandler.recordRumbleRoute(device, "bt-hid-lost");
+        }
+        main.post(changed);
+    }
+
     /** Whether Android's own vibrators should be used for the selected controller. */
     public boolean androidVibrates() {
-        return way == PadRumbleRoute.Way.ANDROID;
+        return way == PadRumbleRoute.Way.ANDROID
+                || ((directFailed || way == PadRumbleRoute.Way.BLUETOOTH_NEEDS_PERMISSION)
+                && PadRumbleRoute.androidVibrates(selectedDevice));
     }
 
     public boolean ready() {
-        return matchedBtDevice != null && protocol != null && !closed;
+        return matchedBtDevice != null && protocol != null && !directFailed && !closed;
     }
 
     /** True when the Bluetooth fallback route is active (connecting or ready) with permission granted. */
     public boolean bluetoothActive() {
-        return way == PadRumbleRoute.Way.BLUETOOTH && protocol != null && !closed;
+        return way == PadRumbleRoute.Way.BLUETOOTH && !directFailed && protocol != null && !closed;
     }
 
     public boolean hasTriggerMotors() {
@@ -206,7 +228,7 @@ public final class BluetoothRumbleTest {
         main.removeCallbacks(timeout);
         hasVibrated = true;
         h.post(() -> {
-            if (closed) {
+            if (closed || directFailed) {
                 return;
             }
             byte[] report = BluetoothHidRumbleReports.buildReport(
@@ -214,7 +236,12 @@ public final class BluetoothRumbleTest {
                     BluetoothHidRumbleReports.DEFAULT_DS4_LED_R,
                     BluetoothHidRumbleReports.DEFAULT_DS4_LED_G,
                     BluetoothHidRumbleReports.DEFAULT_DS4_LED_B);
-            t.send(bt, report);
+            if (t.send(bt, report)) {
+                consecutiveFailures = 0;
+            } else if (++consecutiveFailures >= BluetoothHidRumbleCompanion.MAX_SEND_FAILURES) {
+                matchedBtDevice = null;
+                handleDirectFailure(selectedDevice);
+            }
         });
         if (durationMs > 0L) {
             main.postDelayed(timeout, durationMs);

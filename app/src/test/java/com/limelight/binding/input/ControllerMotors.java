@@ -8,6 +8,7 @@ import org.robolectric.annotation.Resetter;
 @Implements(className = "android.hardware.input.InputDeviceVibratorManager")
 public class ControllerMotors {
     public static int offered;
+    public static int cancelCalls;
 
     /** Would ask Android's input service, which isn't there in a test. */
     @Implementation protected void initializeVibrators() {}
@@ -18,7 +19,12 @@ public class ControllerMotors {
         return ids;
     }
 
+    @Implementation protected void cancel() {
+        cancelCalls++;
+    }
+
     @Resetter public static void reset() {
         offered = 0;
+        cancelCalls = 0;
     }
 }

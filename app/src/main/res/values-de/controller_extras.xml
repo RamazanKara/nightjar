@@ -84,4 +84,6 @@
     <string name="bluetooth_rumble_note">Android kann diesen Controller nicht vibrieren lassen. Nightjar kann es über Bluetooth, sobald du den Zugriff auf Geräte in der Nähe erlaubst.</string>
     <string name="bluetooth_rumble_settings_note">Android hat seine Berechtigungsfrage nicht gezeigt. Öffne Einstellungen › Apps › %1$s › Berechtigungen › Geräte in der Nähe, erlaube den Zugriff und kehre hierher zurück.</string>
     <string name="bluetooth_rumble_open_settings">App-Einstellungen öffnen</string>
+    <string name="bluetooth_rumble_question_android14_tv">Vibration kann diese TV-Box neu starten lassen. Erlaube Geräte in der Nähe, dann sendet Nightjar sie direkt an den Controller. Das kannst du später unter %1$s ändern.</string>
+    <string name="bluetooth_rumble_note_android14_tv">Vibration kann diese TV-Box neu starten lassen. Erlaube Geräte in der Nähe, dann sendet Nightjar sie direkt an den Controller.</string>
 </resources>

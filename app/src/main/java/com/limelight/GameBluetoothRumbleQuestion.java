@@ -9,6 +9,7 @@ package com.limelight;
 import android.os.Build;
 
 import com.limelight.binding.input.BluetoothRumblePermission;
+import com.limelight.binding.input.InputRumbleThrottle;
 
 final class GameBluetoothRumbleQuestion {
     private static final long FIRST_MS = 3000, AGAIN_MS = 2000;
@@ -59,8 +60,11 @@ final class GameBluetoothRumbleQuestion {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !BluetoothRumblePermission.mayAsk(game)
                 || game.controllerHandler == null || !game.controllerHandler.rumbleNeedsBluetoothPermission()) return;
         shown = true;
+        int questionRes = InputRumbleThrottle.isAndroid14Tv(game)
+                ? R.string.bluetooth_rumble_question_android14_tv
+                : R.string.bluetooth_rumble_question;
         GameXboxRumbleQuestion.show(game, R.string.wired_xbox_rumble_title,
-                game.getString(R.string.bluetooth_rumble_question, game.getString(R.string.controller_test_title)),
+                game.getString(questionRes, game.getString(R.string.controller_test_title)),
                 R.string.bluetooth_rumble_no, () -> BluetoothRumblePermission.answered(game),
                 R.string.bluetooth_rumble_yes, () -> {
                     // Android's own question comes once the stream is in front again.

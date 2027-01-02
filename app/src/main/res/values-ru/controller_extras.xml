@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android не может включить вибрацию этого контроллера. Nightjar сможет сделать это по Bluetooth, когда вы разрешите доступ к устройствам поблизости.</string>
     <string name="bluetooth_rumble_settings_note">Android не показал запрос разрешения. Откройте Настройки › Приложения › %1$s › Разрешения › Устройства поблизости, разрешите доступ и вернитесь сюда.</string>
     <string name="bluetooth_rumble_open_settings">Открыть настройки приложения</string>
+    <string name="bluetooth_rumble_question_android14_tv">Вибрация может перезагружать эту ТВ-приставку. Разрешите доступ к устройствам поблизости, и Nightjar будет отправлять её напрямую на контроллер. Позже это можно изменить в разделе «%1$s».</string>
+    <string name="bluetooth_rumble_note_android14_tv">Вибрация может перезагружать эту ТВ-приставку. Разрешите доступ к устройствам поблизости, и Nightjar будет отправлять её напрямую на контроллер.</string>
 </resources>

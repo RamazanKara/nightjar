@@ -86,4 +86,6 @@
     <string name="bluetooth_rumble_note">Android 无法让此手柄振动。允许访问附近的设备后，Nightjar 可以通过蓝牙让它振动。</string>
     <string name="bluetooth_rumble_settings_note">Android 未显示权限请求。请打开 设置 › 应用 › %1$s › 权限 › 附近的设备 并允许，然后返回这里。</string>
     <string name="bluetooth_rumble_open_settings">打开应用设置</string>
+    <string name="bluetooth_rumble_question_android14_tv">振动可能导致此电视盒子重启。允许“附近的设备”权限后，Nightjar 会将振动直接发送给手柄。你以后可以在“%1$s”中更改。</string>
+    <string name="bluetooth_rumble_note_android14_tv">振动可能导致此电视盒子重启。允许“附近的设备”权限后，Nightjar 会将振动直接发送给手柄。</string>
 </resources>
