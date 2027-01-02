@@ -302,6 +302,7 @@ final class StreamSettingsChrome {
                 .remove(PreferenceConfiguration.BACK_AS_GUIDE_PREF_STRING)
                 .remove(PreferenceConfiguration.SYSTEM_KEYS_FULLSCREEN_ONLY_PREF_STRING)
                 .remove(PreferenceConfiguration.ROAMING_METERED_PREF_STRING)
+                .remove(PreferenceConfiguration.MUTE_AUDIO_PREF_STRING)
                 // Lower bitrate's switches before it was one value (AutoBitrateChoice).
                 .remove(AutoBitrateChoice.RETIRED_BUSY)
                 .remove(AutoBitrateChoice.RETIRED_LOST)

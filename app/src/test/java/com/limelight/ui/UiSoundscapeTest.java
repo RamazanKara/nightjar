@@ -263,6 +263,8 @@ public class UiSoundscapeTest {
         for (int i = 1; i <= 10; i++) {
             advanceAndPlay(100);
             assertTrue(pool.awaitPlays(i, 3000));
+            // Let playOne() finish recording nextMusicCheck before the clock advances again.
+            UiSoundscape.flushForTest();
             assertEquals(i, pool.plays().size());
         }
     }
