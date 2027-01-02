@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "nightjar-kodi"
-description = "Nightjar Kodi add-on launcher, protocol pairing helper, and LibreELEC box probe"
+description = "Nightjar Kodi add-on launcher, protocol pairing/discovery helper, and LibreELEC box probe"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
@@ -15,6 +15,7 @@ name = "nightjar-kodi"
 path = "src/main.rs"
 
 [dependencies]
+mdns-sd = { version = "0.21", default-features = false }
 nightjar-core = { path = "../protocol/client" }
 nightjar-desktop-config = { path = "../protocol/desktop-config" }
 nightjar-policy = { path = "../protocol/policy" }

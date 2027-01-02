@@ -1,5 +1,5 @@
 Nightjar Kodi Probe - 2-minute tester instructions
-1. Copy script.nightjar-0.1.0.zip onto a USB stick or your box's Downloads folder.
+1. Copy the matching zip for your CPU (for example script.nightjar-0.1.0-x86_64.zip) onto a USB stick or your box's Downloads folder.
 2. In Kodi, open Settings -> Add-ons -> Install from zip file and select the zip.
 3. Enable "Unknown sources" if Kodi asks (standard for third-party add-on zips).
 4. Run the read-only probe first:

@@ -1,11 +1,7 @@
-//! Nightjar for Kodi (LibreELEC companion binary, protocol pairing helper, and box probe).
-//!
-//! Invoked by `script.nightjar/default.py` for:
-//! - `pair --data-dir <dir> --address <ip> [--port <port>]`
-//! - `--probe --data-dir <dir> [--report <path>]`
-//! - LibreELEC stream handoff to `nightjar-desktop --kms` with shared `NIGHTJAR_CONFIG_DIR`.
+//! Nightjar for Kodi (LibreELEC companion binary, protocol pairing/discovery helper, and probe).
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use nightjar_kodi::backend::{self, Backend, Probes};
 use nightjar_kodi::libreelec;
@@ -34,6 +30,16 @@ fn main() -> ExitCode {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(err) => {
                     eprintln!("nightjar-kodi: pair failed: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Mode::Discover { timeout_ms } => {
+            let mut stdout = std::io::stdout().lock();
+            match pair::run_discover(Duration::from_millis(*timeout_ms), &mut stdout) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("nightjar-kodi: discover failed: {err}");
                     ExitCode::FAILURE
                 }
             }

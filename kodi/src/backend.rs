@@ -43,7 +43,9 @@ impl Probes {
         let dev = |abs: &str| join_root(dev_root, abs);
 
         let os_release = std::fs::read_to_string(sys("/etc/os-release")).unwrap_or_default();
-        let os_id = parse_os_id(&os_release);
+        let os_id = parse_kv_value(&os_release, "ID")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let has_amvideo = dev("/dev/amvideo").exists();
         let has_drm_card = std::fs::read_dir(dev("/dev/dri"))
             .ok()
@@ -97,14 +99,14 @@ pub fn select(requested: RequestedBackend, probes: &Probes) -> Backend {
     }
 }
 
-fn parse_os_id(text: &str) -> String {
-    text.lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("ID=")
-                .map(|v| v.trim_matches('"').trim_matches('\'').to_ascii_lowercase())
-        })
-        .unwrap_or_default()
+/// Parse a `KEY=value` line from `/etc/os-release`, stripping surrounding quotes.
+pub fn parse_kv_value(text: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}=");
+    text.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix(&prefix)
+            .map(|v| v.trim().trim_matches('"').trim_matches('\'').to_owned())
+    })
 }
 
 fn join_root(root: &Path, abs: &str) -> PathBuf {

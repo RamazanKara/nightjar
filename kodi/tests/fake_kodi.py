@@ -275,10 +275,16 @@ def verify_zip(zip_path):
 
     with zipfile.ZipFile(zip_path, "r") as zf:
         names = set(zf.namelist())
+        base = os.path.basename(zip_path)
+        assert base.endswith("-x86_64.zip") or base.endswith("-aarch64.zip"), (
+            f"zip filename must carry architecture: {base}"
+        )
+        arch = "x86_64" if base.endswith("-x86_64.zip") else "aarch64"
+        other_arch = "aarch64" if arch == "x86_64" else "x86_64"
+
         for req in [
             "script.nightjar/addon.xml",
             "script.nightjar/default.py",
-            "script.nightjar/discovery.py",
             "script.nightjar/fetch_desktop.py",
             "script.nightjar/desktop_release.json",
             "script.nightjar/session.sh",
@@ -289,20 +295,25 @@ def verify_zip(zip_path):
             "script.nightjar/LICENSE",
             "script.nightjar/licenses/punktfunk-LICENSE-MIT.txt",
             "script.nightjar/licenses/libopus0-copyright.txt",
-            "script.nightjar/licenses/libva2-copyright.txt",
             "script.nightjar/resources/language/resource.language.en_gb/strings.po",
             "script.nightjar/resources/language/resource.language.de_de/strings.po",
         ]:
             assert req in names, f"missing {req} in zip"
         assert "script.nightjar/probe.py" not in names, "redundant probe.py should be deleted"
-        assert "script.nightjar/licenses/libva-drm2-copyright.txt" not in names, (
-            "duplicate libva-drm2-copyright.txt should be deleted"
+        assert "script.nightjar/discovery.py" not in names, "discovery.py should be deleted"
+        assert "script.nightjar/licenses/libva-drm2-copyright.txt" not in names
+        assert not any(n.startswith(f"script.nightjar/lib/{other_arch}/") for n in names), (
+            f"{arch} zip must not bundle {other_arch} libraries"
         )
-        if "script.nightjar/lib/aarch64/libopus.so.0" in names:
-            assert "script.nightjar/lib/aarch64/libva.so.2" in names
-            assert "script.nightjar/lib/aarch64/libva-drm.so.2" in names
-            assert "script.nightjar/lib/x86_64/libopus.so.0" in names
-            assert "script.nightjar/lib/x86_64/libva.so.2" not in names
+        if arch == "x86_64":
+            assert "script.nightjar/licenses/libva2-copyright.txt" not in names
+            if "script.nightjar/lib/x86_64/libopus.so.0" in names:
+                assert "script.nightjar/lib/x86_64/libva.so.2" not in names
+        else:
+            assert "script.nightjar/licenses/libva2-copyright.txt" in names
+            if "script.nightjar/lib/aarch64/libopus.so.0" in names:
+                assert "script.nightjar/lib/aarch64/libva.so.2" in names
+                assert "script.nightjar/lib/aarch64/libva-drm.so.2" in names
 
         xml_bytes = zf.read("script.nightjar/addon.xml")
         xml_text = xml_bytes.decode("utf-8")
@@ -310,22 +321,6 @@ def verify_zip(zip_path):
             assert term not in xml_text.lower(), f"forbidden term '{term}' in addon.xml"
         root = ET.fromstring(xml_bytes)
         assert root.attrib["id"] == "script.nightjar"
-
-
-def build_synthetic_mdns_response(instance, hostname, ip, port=47989):
-    def enc(name):
-        return b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00"
-
-    service = "_nvstream._tcp.local"
-    full = f"{instance}.{service}"
-    ptr_rdata = enc(full)
-    srv_rdata = struct.pack("!HHH", 0, 0, port) + enc(hostname)
-    a_rdata = socket.inet_aton(ip)
-    packet = struct.pack("!HHHHHH", 0, 0x8400, 0, 3, 0, 0)
-    packet += enc(service) + struct.pack("!HHIH", 12, 1, 120, len(ptr_rdata)) + ptr_rdata
-    packet += enc(full) + struct.pack("!HHIH", 33, 1, 120, len(srv_rdata)) + srv_rdata
-    packet += enc(hostname) + struct.pack("!HHIH", 1, 1, 120, 4) + a_rdata
-    return packet
 
 
 def test_security_and_unit_guards(unpack_dir):
@@ -341,18 +336,47 @@ def test_security_and_unit_guards(unpack_dir):
         strings=en_strings,
     )
 
-    # 1. discovery.py: private RFC1918 + advertised SRV port only!
-    import discovery
-
-    lan = discovery.parse_mdns_response(
-        build_synthetic_mdns_response("LivingRoomPC", "living.local", "192.168.1.50", port=48010)
+    # 1. Real nightjar-kodi discover subcommand runs cleanly and returns JSON.
+    disc = subprocess.run(
+        [bin_path, "discover", "--timeout-ms", "200"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
     )
-    assert len(lan) == 1 and lan[0]["address"] == "192.168.1.50" and lan[0]["http_port"] == 48010
-    for forbidden_ip in ("8.8.8.8", "127.0.0.1", "169.254.1.10", "224.0.0.251", "0.0.0.0"):
-        res = discovery.parse_mdns_response(
-            build_synthetic_mdns_response("Evil", "evil.local", forbidden_ip, port=47989)
-        )
-        assert res == [], f"must reject non-private IP {forbidden_ip}, got {res}"
+    disc_json = json.loads(disc.stdout.strip().splitlines()[-1])
+    assert disc_json.get("ok") is True and isinstance(disc_json.get("hosts"), list)
+
+    # 1b. Opening root menu must NOT trigger first-run download (Finding 1).
+    dl_called = {"count": 0}
+    orig_resolve = mod._resolve_libreelec_desktop
+    orig_detect = mod.detect_backend
+    mod._resolve_libreelec_desktop = lambda *_a, **_kw: dl_called.__setitem__("count", dl_called["count"] + 1)
+    mod.detect_backend = lambda **_kw: "libreelec"
+    calls["items"].clear()
+    mod.route("plugin://script.nightjar/", 10, "", discover_fn=lambda: [])
+    assert dl_called["count"] == 0, "opening Nightjar menu must not trigger 50 MB download"
+    assert any("Check this box" in it["label"] for it in calls["items"])
+
+    # 1c. Cancelling download in progress dialog must NOT show an error popup (Finding 1).
+    calls["dialogs"].clear()
+
+    def _cancel_download(_root, _data_dir, progress_cb=None):
+        raise mod._DownloadCancelled()
+
+    mod._resolve_libreelec_desktop = _cancel_download
+    assert mod.ensure_desktop_ready(sys.modules["xbmcaddon"].Addon(), addon_dir, os.path.join(addon_dir, "profile")) is None
+    assert not any(d[0] == "ok" for d in calls["dialogs"]), f"Cancel must not show error dialog: {calls['dialogs']}"
+    mod._resolve_libreelec_desktop = orig_resolve
+
+    # 1d. pair_host refuses cleanly when backend is None (Finding 4).
+    calls["dialogs"].clear()
+    mod.detect_backend = lambda **_kw: None
+    ok, _hid, _hname = mod.pair_host(
+        sys.modules["xbmcaddon"].Addon(), addon_dir, os.path.join(addon_dir, "profile"), "PC", "192.168.1.9", "47989"
+    )
+    assert ok is False and any(d[0] == "ok" and "not supported" in d[2] for d in calls["dialogs"])
+    mod.detect_backend = orig_detect
 
     # 2. Kodi label escaping.
     escaped = mod.sanitize_kodi_label("[COLOR red][B]PC[/B][/COLOR] $INFO[System.FreeMemory]\n\x07")

@@ -19,14 +19,14 @@ nothing for it, and never linked into iOS, iPadOS, or Apple TV targets.
 ```sh
 python3 tools/dev.py cargo -- test --manifest-path client/kodi/Cargo.toml -j 4
 python3 tools/dev.py cargo -- build --manifest-path client/kodi/Cargo.toml -j 4 --release
-client/kodi/bundle.sh client/kodi/target/release/nightjar-kodi 0.1.0 client/kodi/dist
-python3 client/kodi/tests/fake_kodi.py client/kodi/dist/script.nightjar-0.1.0.zip
+client/kodi/bundle.sh client/kodi/target/release/nightjar-kodi 0.1.0 client/kodi/dist --max-glibc 2.38
+python3 client/kodi/tests/fake_kodi.py client/kodi/dist/script.nightjar-0.1.0-x86_64.zip
 ```
 
 ## Third-party notices
 
-The Kodi systemd handoff scripts (`bundle.sh`, `session.sh`, and the `audio_device` /
-`systemd-run` handoff in `default.py`) are adapted from Punktfunk (MIT; full text bundled
-in `licenses/punktfunk-LICENSE-MIT.txt` and recorded in `NOTICE` and `rust/THIRD_PARTY.md`).
-LibreELEC companion libraries (`libopus0`, `libva2`, `libva-drm2`) carry their Debian
-copyright files in `licenses/`.
+The Kodi systemd handoff scripts (`session.sh` and the `audio_device` / `systemd-run`
+handoff in `default.py`) are adapted from Punktfunk (MIT; full text bundled in
+`licenses/punktfunk-LICENSE-MIT.txt` and recorded in `NOTICE` and `rust/THIRD_PARTY.md`).
+LibreELEC companion libraries (`libopus0`, and `libva2`/`libva-drm2` on `aarch64`) carry
+their Debian copyright files in `licenses/`.

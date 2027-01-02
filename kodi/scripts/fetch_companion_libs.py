@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Downloads pinned Debian Bookworm .deb packages for LibreELEC companion libraries,
-verifies HTTPS-only URLs, exact size cap, and SHA-256, extracts only the shared libraries
-and copyright files, and checks ELF GLIBC/GLIBCXX symbol ceilings against LibreELEC 12.2.1.
-
-Requires only Python 3 stdlib, `ar`, and `readelf` (no root, no dpkg-deb, no system installs).
+reusing fetch_desktop.py's HTTPS/size-cap/SHA-256 helpers, extracts only the shared
+libraries and copyright files, and checks ELF GLIBC/GLIBCXX symbol ceilings.
 """
 
-import hashlib
 import json
 import os
 import re
@@ -15,28 +12,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.parse
-import urllib.request
 
-
-def _require_https(url):
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme.lower() != "https" or not parsed.netloc:
-        raise ValueError(f"refusing non-HTTPS URL: {url}")
-
-
-class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _require_https(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "addon", "script.nightjar"))
+from fetch_desktop import download_https_capped, sha256_file  # noqa: E402
 
 
 def ver_tuple(text):
@@ -58,31 +36,10 @@ def check_abi(so_path, max_glibc, max_glibcxx):
     return top_glibc, top_glibcxx, needed
 
 
-def download_capped(url, dest_path, max_bytes):
-    _require_https(url)
-    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
-    written = 0
-    with opener.open(url, timeout=60) as resp, open(dest_path, "wb") as out:
-        _require_https(resp.geturl())
-        while True:
-            chunk = resp.read(65536)
-            if not chunk:
-                break
-            written += len(chunk)
-            if written > max_bytes:
-                raise RuntimeError(f"{url}: exceeded size cap {max_bytes}")
-            out.write(chunk)
-    if written != max_bytes:
-        raise RuntimeError(f"{url}: size mismatch {written} != {max_bytes}")
-
-
 def extract_deb(deb_path, out_lib_dir, out_lic_dir, pkg):
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["ar", "x", deb_path], cwd=tmp, check=True)
-        data_tar = next(
-            (os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith("data.tar.")),
-            None,
-        )
+        data_tar = next((os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith("data.tar.")), None)
         if not data_tar:
             raise RuntimeError(f"no data.tar.* inside {deb_path}")
         os.makedirs(out_lib_dir, exist_ok=True)
@@ -92,11 +49,9 @@ def extract_deb(deb_path, out_lib_dir, out_lic_dir, pkg):
                 name = member.name.lstrip("./")
                 base = os.path.basename(name)
                 if name.endswith(f"share/doc/{pkg['name']}/copyright") and member.isfile():
-                    # libva-drm2 shares the identical libva2 copyright file.
                     lic_name = "libva2-copyright.txt" if pkg["name"] == "libva-drm2" else f"{pkg['name']}-copyright.txt"
-                    src = tf.extractfile(member)
                     with open(os.path.join(out_lic_dir, lic_name), "wb") as dst:
-                        shutil.copyfileobj(src, dst)
+                        shutil.copyfileobj(tf.extractfile(member), dst)
                 elif "/lib/" in f"/{name}" and any(base == s or base.startswith(s + ".") for s in pkg["sonames"]):
                     dest = os.path.join(out_lib_dir, base)
                     if member.issym():
@@ -104,9 +59,8 @@ def extract_deb(deb_path, out_lib_dir, out_lic_dir, pkg):
                             os.remove(dest)
                         os.symlink(os.path.basename(member.linkname), dest)
                     elif member.isfile():
-                        src = tf.extractfile(member)
                         with open(dest, "wb") as dst:
-                            shutil.copyfileobj(src, dst)
+                            shutil.copyfileobj(tf.extractfile(member), dst)
                         os.chmod(dest, 0o755)
 
 
@@ -130,7 +84,9 @@ def fetch_all(manifest_path, cache_dir, out_dir, lic_dir):
             if not os.path.isfile(deb_path):
                 tmp = deb_path + ".part"
                 try:
-                    download_capped(pkg["url"], tmp, int(pkg["size"]))
+                    written = download_https_capped(pkg["url"], tmp, int(pkg["size"]))
+                    if written != int(pkg["size"]):
+                        raise RuntimeError(f"{filename}: size mismatch {written} != {pkg['size']}")
                     os.replace(tmp, deb_path)
                 finally:
                     if os.path.exists(tmp):
@@ -144,12 +100,8 @@ def fetch_all(manifest_path, cache_dir, out_dir, lic_dir):
                 so_path = os.path.join(arch_out, soname)
                 if not os.path.exists(so_path):
                     raise RuntimeError(f"{filename}: missing expected {soname}")
-                real_so = os.path.realpath(so_path)
-                top_glibc, top_glibcxx, needed = check_abi(real_so, max_glibc, max_glibcxx)
-                print(
-                    f"  {soname}: GLIBC<={top_glibc or 'none'} "
-                    f"GLIBCXX<={top_glibcxx or 'none'} NEEDED={needed}"
-                )
+                top_glibc, top_glibcxx, needed = check_abi(os.path.realpath(so_path), max_glibc, max_glibcxx)
+                print(f"  {soname}: GLIBC<={top_glibc or 'none'} GLIBCXX<={top_glibcxx or 'none'} NEEDED={needed}")
 
 
 def main():

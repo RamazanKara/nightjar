@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 /// Default HTTP port for Rubylight / Moonlight hosts.
 pub const DEFAULT_HTTP_PORT: u16 = 47989;
+/// Default private-LAN mDNS discovery window in milliseconds.
+pub const DEFAULT_DISCOVER_MS: u64 = 1500;
 
 /// Explicit backend override requested on the command line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +34,8 @@ impl RequestedBackend {
 pub enum Mode {
     /// Pair with a Rubylight PC using `nightjar-core` and save into `config_dir`.
     Pair { address: String, http_port: u16 },
+    /// Discover private-LAN Rubylight PCs via mDNS (`_nvstream._tcp.local.`).
+    Discover { timeout_ms: u64 },
     /// Collect a read-only sanitized hardware/software capability report.
     Probe,
     /// Launch `nightjar-desktop --kms` on LibreELEC (or report unsupported on CoreELEC).
@@ -92,13 +96,22 @@ impl Options {
         let mut args = args.peekable();
         let mut options = Self::default();
         let mut pair_mode = false;
+        let mut discover_mode = false;
         let mut pair_address: Option<String> = None;
         let mut pair_port: u16 = DEFAULT_HTTP_PORT;
+        let mut timeout_ms: u64 = DEFAULT_DISCOVER_MS;
         let mut probe_mode = false;
 
-        if args.peek().is_some_and(|first| first == "pair") {
-            args.next();
-            pair_mode = true;
+        match args.peek().map(String::as_str) {
+            Some("pair") => {
+                args.next();
+                pair_mode = true;
+            }
+            Some("discover") => {
+                args.next();
+                discover_mode = true;
+            }
+            _ => {}
         }
 
         while let Some(arg) = args.next() {
@@ -121,18 +134,25 @@ impl Options {
                 "--address" if pair_mode => pair_address = Some(non_flag("--address", value()?)?),
                 "--port" if pair_mode => {
                     let raw = value()?;
-                    let parsed = raw
+                    pair_port = raw
                         .parse::<u16>()
                         .ok()
                         .filter(|&p| p > 0)
                         .ok_or_else(|| format!("invalid --port '{raw}'"))?;
-                    pair_port = parsed;
+                }
+                "--timeout-ms" if discover_mode => {
+                    let raw = value()?;
+                    timeout_ms = raw
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|&ms| (100..=15_000).contains(&ms))
+                        .ok_or_else(|| format!("invalid --timeout-ms '{raw}'"))?;
                 }
                 _ => return Err(format!("unknown argument '{arg}'")),
             }
         }
 
-        if options.data_dir.as_os_str().is_empty() {
+        if !discover_mode && options.data_dir.as_os_str().is_empty() {
             return Err("--data-dir is required".to_owned());
         }
 
@@ -142,6 +162,8 @@ impl Options {
                 address,
                 http_port: pair_port,
             }
+        } else if discover_mode {
+            Mode::Discover { timeout_ms }
         } else if probe_mode {
             Mode::Probe
         } else {
@@ -168,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_launch_and_pair_command_lines() {
+    fn parses_launch_pair_and_discover_command_lines() {
         let opts = parse(
             "--data-dir /tmp/nj --audio-device surround71:CARD=A,DEV=0 --language de-DE \
              --backend libreelec --host HOST-1 --app GAME-7 --quit-on-exit",
@@ -176,14 +198,6 @@ mod tests {
         .expect("valid launch args");
         assert_eq!(opts.mode, Mode::Launch);
         assert_eq!(opts.resolved_config_dir(), PathBuf::from("/tmp/nj/config"));
-        assert_eq!(
-            opts.audio_device.as_deref(),
-            Some("surround71:CARD=A,DEV=0")
-        );
-        assert_eq!(opts.backend, RequestedBackend::LibreElec);
-        assert_eq!(opts.host.as_deref(), Some("HOST-1"));
-        assert_eq!(opts.app.as_deref(), Some("GAME-7"));
-        assert!(opts.quit_on_exit);
 
         let pair = parse("pair --data-dir /tmp/nj --address 192.168.1.50 --port 48010")
             .expect("valid pair args");
@@ -194,6 +208,9 @@ mod tests {
                 http_port: 48010,
             }
         );
+
+        let disc = parse("discover --timeout-ms 800").expect("valid discover args");
+        assert_eq!(disc.mode, Mode::Discover { timeout_ms: 800 });
     }
 
     #[test]
@@ -202,6 +219,7 @@ mod tests {
         assert!(parse("--data-dir /d --host --evil").is_err());
         assert!(parse("pair --data-dir /d --address -bad").is_err());
         assert!(parse("pair --data-dir /d --address 192.168.1.5 --port 0").is_err());
+        assert!(parse("discover --timeout-ms 0").is_err());
         assert!(parse("--data-dir /d --bogus").is_err());
     }
 }

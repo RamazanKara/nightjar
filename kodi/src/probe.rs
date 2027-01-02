@@ -9,7 +9,7 @@ use std::process::Command;
 
 use serde_json::json;
 
-use crate::backend::{Backend, Probes, select};
+use crate::backend::{Backend, Probes, parse_kv_value, select};
 use crate::options::RequestedBackend;
 
 /// Default filename written inside `--data-dir` when `--report` is omitted.
@@ -60,8 +60,9 @@ impl ProbeReport {
 
         let probes = Probes::from_roots(sysfs_root, dev_root);
         let os_release = std::fs::read_to_string(sys("/etc/os-release")).unwrap_or_default();
-        let os_id = sanitize_token(&kv_value(&os_release, "ID").unwrap_or_default());
-        let os_version = sanitize_token(&kv_value(&os_release, "VERSION_ID").unwrap_or_default());
+        let os_id = sanitize_token(&parse_kv_value(&os_release, "ID").unwrap_or_default());
+        let os_version =
+            sanitize_token(&parse_kv_value(&os_release, "VERSION_ID").unwrap_or_default());
         let kernel_release = parse_kernel_release(
             &std::fs::read_to_string(sys("/proc/sys/kernel/osrelease")).unwrap_or_default(),
         );
@@ -284,8 +285,8 @@ fn parse_hdr_flags(text: &str) -> (bool, bool, bool) {
     let mut hlg = false;
     let mut hdr10_plus = false;
     for line in text.lines() {
-        let low = line.to_ascii_lowercase();
-        let enabled = low.ends_with(": 1") || low.ends_with(":1") || low.contains("supported");
+        let low = line.trim().to_ascii_lowercase();
+        let enabled = low.ends_with(": 1") || low.ends_with(":1");
         if low.contains("smpte st 2084") && enabled {
             pq = true;
         }
@@ -347,15 +348,6 @@ fn count_matching(dir: &Path, prefix: &str) -> u32 {
                 .is_some_and(|name| name.starts_with(prefix))
         })
         .count() as u32
-}
-
-fn kv_value(text: &str, key: &str) -> Option<String> {
-    let prefix = format!("{key}=");
-    text.lines().find_map(|line| {
-        line.trim()
-            .strip_prefix(&prefix)
-            .map(|v| v.trim_matches('"').to_owned())
-    })
 }
 
 fn parse_kernel_release(text: &str) -> String {
@@ -485,5 +477,20 @@ mod tests {
         assert!(!json.contains("Bob"));
         assert!(!json.contains(&dir.to_string_lossy().to_string()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hdr_cap_supported_zero_is_not_reported_as_hdr() {
+        let sdr = "HDR10Plus Supported: 0\n\
+                   Supported SMD type1: 0\n\
+                   SMPTE ST 2084: 0\n\
+                   Hybrid Log-Gamma: 0\n";
+        assert_eq!(parse_hdr_flags(sdr), (false, false, false));
+
+        let hdr = "HDR10Plus Supported: 1\n\
+                   SMPTE ST 2084: 1\n\
+                   Supported SMD type1: 1\n\
+                   Hybrid Log-Gamma: 1\n";
+        assert_eq!(parse_hdr_flags(hdr), (true, true, true));
     }
 }

@@ -75,10 +75,18 @@ def _profile_dir(addon):
     return path
 
 
+class _DownloadCancelled(Exception):
+    pass
+
+
 def _config_dir(data_dir):
     """One shared Nightjar settings folder (NIGHTJAR_CONFIG_DIR) for Kodi, pairing, and desktop."""
     path = os.path.join(data_dir, "config")
     os.makedirs(path, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
     return path
 
 
@@ -233,7 +241,7 @@ def _cached_desktop_binary(root, data_dir):
     if not asset:
         return None
     binary = os.path.join(data_dir, "desktop", manifest["version"], asset["top_dir"], "nightjar")
-    return binary if os.path.isfile(binary) else None
+    return binary if os.path.isfile(binary) and os.access(binary, os.X_OK) else None
 
 
 def _resolve_libreelec_desktop(root, data_dir, progress_cb=None):
@@ -270,14 +278,16 @@ def ensure_desktop_ready(addon, root, data_dir, show_errors=True):
         try:
             dlg.update(pct, _tr(addon, 30015))
             if dlg.iscanceled():
-                raise RuntimeError("cancelled")
-        except RuntimeError:
+                raise _DownloadCancelled()
+        except _DownloadCancelled:
             raise
         except Exception:
             pass
 
     try:
         return _resolve_libreelec_desktop(root, data_dir, progress_cb=_on_progress)
+    except _DownloadCancelled:
+        return None
     except Exception:
         if show_errors:
             xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30016))
@@ -314,12 +324,38 @@ def run_desktop_json(root, desktop_bin, data_dir, args):
         return None
 
 
+def _discover_lan_via_helper(root, timeout_ms=1500):
+    """Discover private-LAN PCs through ``nightjar-kodi discover`` (uses mdns-sd + RFC1918 filter)."""
+    cmd = _kodi_helper_argv(root) + ["discover", "--timeout-ms", str(int(timeout_ms))]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=(timeout_ms / 1000.0) + 5.0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    try:
+        reply = json.loads(proc.stdout.strip().splitlines()[-1])
+    except ValueError:
+        return []
+    return reply.get("hosts", []) if isinstance(reply, dict) and reply.get("ok") else []
+
+
 def list_hosts(addon, root, data_dir, discover_fn=None):
-    """Return paired PCs (from Nightjar's JSON interface) merged with private-LAN discoveries."""
+    """Return paired PCs (when desktop binary is already cached) merged with LAN discoveries.
+
+    Never starts the 50 MB first-run download when opening the menu; the download runs only
+    when the user actually pairs, opens games, wakes, or launches a stream.
+    """
     hosts = []
     seen_names = set()
 
-    desktop_bin = ensure_desktop_ready(addon, root, data_dir, show_errors=False)
+    desktop_bin = _cached_desktop_binary(root, data_dir)
     reply = run_desktop_json(root, desktop_bin, data_dir, ["hosts"])
     if isinstance(reply, dict) and reply.get("ok"):
         for item in reply.get("hosts", []):
@@ -341,11 +377,8 @@ def list_hosts(addon, root, data_dir, discover_fn=None):
             if name:
                 seen_names.add(name.lower())
 
-    if discover_fn is None:
-        import discovery
-
-        discover_fn = discovery.discover_lan
-    for found in discover_fn() or []:
+    found_list = discover_fn() if discover_fn is not None else _discover_lan_via_helper(root)
+    for found in found_list or []:
         fname = sanitize_kodi_label(found.get("name", ""))
         if not fname or fname.lower() in seen_names:
             continue
@@ -731,6 +764,9 @@ def pair_host(addon, root, data_dir, name, address, port):
     if backend == "coreelec":
         xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30019))
         return False, "", ""
+    if backend is None:
+        xbmcgui.Dialog().ok(_tr(addon, 30001), _tr(addon, 30018))
+        return False, "", ""
 
     target = _validate_pair_target(address, port)
     if target is None:
@@ -738,9 +774,8 @@ def pair_host(addon, root, data_dir, name, address, port):
         return False, "", ""
     addr, port_num = target
 
-    if backend == "libreelec":
-        if not ensure_desktop_ready(addon, root, data_dir, show_errors=True):
-            return False, "", ""
+    if not ensure_desktop_ready(addon, root, data_dir, show_errors=True):
+        return False, "", ""
 
     cmd = _kodi_helper_argv(root) + [
         "pair",
@@ -757,7 +792,7 @@ def pair_host(addon, root, data_dir, name, address, port):
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
             bufsize=1,
         )
