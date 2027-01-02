@@ -4083,3 +4083,7 @@
 ["Using {} (selected in Settings)", "{} 사용 중(설정에서 선택됨)"]
 ["Using {} (supported by your TV and PC)", "{} 사용 중(TV와 PC에서 지원됨)"]
 ["Using {} ({} not supported on this TV)", "{0} 사용 중(이 TV에서 {1} 미지원)"]
+["Choose Own Space as the window mode to use it.", "사용하려면 창 모드에서 ‘별도 Space’를 선택하세요."]
+["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "다음 스트림부터 PC가 아니라 이 기기의 Steam에서 게임용으로 선택한 레이아웃을 사용합니다. Nightjar의 Steam Input을 켜고 게임용 게임패드 레이아웃을 선택하세요."]
+["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "플레이하는 동안 프로세서 코어 하나를 깨워 두어 각 화면을 제때 표시합니다. 충전기가 필요하며 전력을 조금 더 사용하고, 활성 상태 보기에 바쁜 코어 하나가 표시됩니다. 배터리 사용 중이거나 Mac이 뜨거워지면 꺼집니다."]
+["Steadier frames on a variable refresh display", "가변 주사율 디스플레이에서 더 고른 프레임"]

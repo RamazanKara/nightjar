@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">Abrir ajustes de la app</string>
     <string name="bluetooth_rumble_question_android14_tv">La vibración puede reiniciar esta caja de TV. Permite dispositivos cercanos y Nightjar la enviará directamente al mando. Puedes cambiarlo más tarde en %1$s.</string>
     <string name="bluetooth_rumble_note_android14_tv">La vibración puede reiniciar esta caja de TV. Permite dispositivos cercanos y Nightjar la enviará directamente al mando.</string>
+    <string name="bluetooth_controller_allow">Permitir</string>
+    <string name="bluetooth_controller_not_now">Ahora no</string>
+    <string name="bluetooth_controller_open_settings">Abrir ajustes</string>
+    <string name="bluetooth_controller_permission_body">Android lo llama «Dispositivos cercanos».</string>
+    <string name="bluetooth_controller_permission_body_tv">Tu televisor lo llama «Dispositivos cercanos».</string>
+    <string name="bluetooth_controller_permission_title">Deja que Nightjar use tu mando al completo</string>
+    <string name="usb_prompt_dualsense_body">¿Usar gatillos adaptativos, vibración fina y su altavoz?</string>
+    <string name="usb_prompt_dualsense_title">DualSense conectado</string>
+    <string name="usb_prompt_not_now">Ahora no</string>
+    <string name="usb_prompt_switch_pro_body">¿Usar control por movimiento, vibración y los botones Home y Captura?</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro conectado</string>
+    <string name="usb_prompt_turn_on">Activar</string>
 </resources>

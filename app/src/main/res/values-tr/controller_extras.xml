@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">Uygulama ayarlarını aç</string>
     <string name="bluetooth_rumble_question_android14_tv">Titreşim bu TV kutusunu yeniden başlatabilir. Yakındaki cihazlara izin ver, Nightjar titreşimi doğrudan kumandaya göndersin. Bunu daha sonra %1$s bölümünden değiştirebilirsin.</string>
     <string name="bluetooth_rumble_note_android14_tv">Titreşim bu TV kutusunu yeniden başlatabilir. Yakındaki cihazlara izin ver, Nightjar titreşimi doğrudan kumandaya göndersin.</string>
+    <string name="bluetooth_controller_allow">İzin ver</string>
+    <string name="bluetooth_controller_not_now">Şimdi değil</string>
+    <string name="bluetooth_controller_open_settings">Ayarları aç</string>
+    <string name="bluetooth_controller_permission_body">Android buna “Yakındaki cihazlar” adını verir.</string>
+    <string name="bluetooth_controller_permission_body_tv">TV’n buna “Yakındaki cihazlar” adını verir.</string>
+    <string name="bluetooth_controller_permission_title">Nightjar’ın kumandanı tam kullanmasına izin ver</string>
+    <string name="usb_prompt_dualsense_body">Uyarlanabilir tetikleri, hassas titreşimi ve hoparlörünü kullan?</string>
+    <string name="usb_prompt_dualsense_title">DualSense takıldı</string>
+    <string name="usb_prompt_not_now">Şimdi değil</string>
+    <string name="usb_prompt_switch_pro_body">Hareket kontrollerini, titreşimi ve Home ile Yakalama düğmelerini kullan?</string>
+    <string name="usb_prompt_switch_pro_title">Switch Pro takıldı</string>
+    <string name="usb_prompt_turn_on">Aç</string>
 </resources>

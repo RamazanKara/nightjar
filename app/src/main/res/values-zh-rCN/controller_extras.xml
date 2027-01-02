@@ -88,4 +88,16 @@
     <string name="bluetooth_rumble_open_settings">打开应用设置</string>
     <string name="bluetooth_rumble_question_android14_tv">振动可能导致此电视盒子重启。允许“附近的设备”权限后，Nightjar 会将振动直接发送给手柄。你以后可以在“%1$s”中更改。</string>
     <string name="bluetooth_rumble_note_android14_tv">振动可能导致此电视盒子重启。允许“附近的设备”权限后，Nightjar 会将振动直接发送给手柄。</string>
+    <string name="bluetooth_controller_allow">允许</string>
+    <string name="bluetooth_controller_not_now">暂不</string>
+    <string name="bluetooth_controller_open_settings">打开设置</string>
+    <string name="bluetooth_controller_permission_body">Android 将其称为“附近的设备”。</string>
+    <string name="bluetooth_controller_permission_body_tv">电视将其称为“附近的设备”。</string>
+    <string name="bluetooth_controller_permission_title">让 Nightjar 完整使用你的手柄</string>
+    <string name="usb_prompt_dualsense_body">要使用自适应扳机、细腻振动和内置扬声器吗？</string>
+    <string name="usb_prompt_dualsense_title">已插入 DualSense</string>
+    <string name="usb_prompt_not_now">暂不</string>
+    <string name="usb_prompt_switch_pro_body">要使用体感控制、振动以及 Home 和截图键吗？</string>
+    <string name="usb_prompt_switch_pro_title">已插入 Switch Pro</string>
+    <string name="usb_prompt_turn_on">开启</string>
 </resources>

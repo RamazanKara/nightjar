@@ -4083,3 +4083,7 @@
 ["Using {} (selected in Settings)", "正在使用 {}（在设置中选择）"]
 ["Using {} (supported by your TV and PC)", "正在使用 {}（电视和电脑均支持）"]
 ["Using {} ({} not supported on this TV)", "正在使用 {0}（此电视不支持 {1}）"]
+["Choose Own Space as the window mode to use it.", "请在窗口模式中选择“独立空间”以使用。"]
+["From the next stream, use the layout you chose for the game in Steam on this device, not the one on the PC. Turn on Steam Input for Nightjar and choose a gamepad layout for the game.", "从下次串流起，使用此设备上 Steam 为游戏所选的布局，而不是电脑上的。请为 Nightjar 开启 Steam Input 并为游戏选择手柄布局。"]
+["Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.", "游玩时保持一个处理器核心唤醒，让每一帧准时显示。需要连接电源，耗电略增，活动监视器会显示一个核心处于忙碌状态。使用电池或 Mac 过热时自动关闭。"]
+["Steadier frames on a variable refresh display", "在可变刷新率屏幕上获得更稳定的帧"]
