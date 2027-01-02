@@ -193,6 +193,10 @@ final class HomeFocusManager {
                             && adapter.viewTypeAt(position) == ConsoleHomeListAdapter.SHELF;
                 }
 
+                @Override public boolean stageBeside() {
+                    return stageAt() == StageAt.BESIDE;
+                }
+
                 @Override public View downFromShelf(RecyclerView rv, View focused, int shelfPos) {
                     // Remember the card in Your games that we left, and jump to the matching column in the first row of All games.
                     ShelfAdapter.Item focusedItem = adapter.focusedShelfItem();

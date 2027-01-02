@@ -63,6 +63,8 @@ final class HomeGridLayoutManager extends GridLayoutManager {
         boolean isShelf(int position);
         View downFromShelf(RecyclerView list, View focused, int shelfPosition);
         View upFromGrid(RecyclerView list, View focused, int position, boolean onHeader);
+        /** Whether the stage stands beside the games: back from the first card of a row leads to it. */
+        boolean stageBeside();
     }
 
     private ShelfHandoff shelfHandoff;
@@ -110,7 +112,9 @@ final class HomeGridLayoutManager extends GridLayoutManager {
                     && !shelfHandoff.isShelf(position) && !heading.test(position) && keyAt.apply(position) != null) {
                 boolean forward = (direction == View.FOCUS_RIGHT) == (getLayoutDirection() == View.LAYOUT_DIRECTION_LTR);
                 int nextPos = position + (forward ? 1 : -1);
-                if (nextPos >= 0 && nextPos < getItemCount() && !heading.test(nextPos)
+                if (!forward && position == rowStart(position) && shelfHandoff.stageBeside()) {
+                    return super.onInterceptFocusSearch(focused, direction);
+                } else if (nextPos >= 0 && nextPos < getItemCount() && !heading.test(nextPos)
                         && !shelfHandoff.isShelf(nextPos) && keyAt.apply(nextPos) != null) {
                     View next = findViewByPosition(nextPos);
                     if (next != null && next.isFocusable()) return next;
