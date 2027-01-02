@@ -106,6 +106,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "macos_command_key" | "mic_input_channel" | "shift_wheel_vertical" | "raw_mouse" => {
             cfg!(target_os = "macos")
         }
+        "mac_vrr_awake_core" => cfg!(all(target_os = "macos", target_arch = "aarch64")) && vrr,
         "siri_remote_use" => cfg!(target_os = "tvos"),
         "webos_root_tune" => false,
         "webos_game_mode" => false,
@@ -2133,4 +2134,55 @@ fn scroll_speed_reaches_one_percent_with_room_for_slow_speeds() {
         "{}",
         f.l.settings.scroll_speed
     );
+}
+
+#[test]
+fn mac_vrr_awake_core_row_shows_only_on_apple_silicon_vrr_main_settings() {
+    let apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    let label = "Steadier frames on a variable refresh display";
+
+    let mut f = settings_with(Settings {
+        vrr: true,
+        ..Settings::default()
+    });
+    f.l.tearing_supported = true;
+    in_section(&mut f, "Display & image");
+
+    let keys = setting_keys(&f);
+    assert_eq!(shows(&f, label), apple_silicon, "{:?}", f.drawn);
+    assert_eq!(
+        keys.contains(&"mac_vrr_awake_core"),
+        apple_silicon,
+        "{keys:?}"
+    );
+    if apple_silicon {
+        let vrr_pos = keys.iter().position(|k| *k == "vrr").expect("vrr row");
+        assert_eq!(
+            keys.get(vrr_pos + 1),
+            Some(&"mac_vrr_awake_core"),
+            "directly below Variable refresh rate: {keys:?}"
+        );
+        assert!(!f.l.settings.mac_vrr_awake_core);
+        click_value(&mut f, label, "Off");
+        f.settle();
+        assert!(f.l.settings.mac_vrr_awake_core);
+    }
+
+    // Hidden when VRR is off.
+    f.l.settings.vrr = false;
+    f.settle();
+    assert!(!shows(&f, label), "{:?}", f.drawn);
+
+    // Hidden when display cannot follow VRR.
+    f.l.settings.vrr = true;
+    f.l.tearing_supported = false;
+    f.settle();
+    assert!(!shows(&f, label), "{:?}", f.drawn);
+
+    // Hidden on layered (PC/profile) settings.
+    f.l.tearing_supported = true;
+    f.l.go(Screen::HostSettings(1));
+    f.settle();
+    in_section(&mut f, "Display & image");
+    assert!(!shows(&f, label), "{:?}", f.drawn);
 }

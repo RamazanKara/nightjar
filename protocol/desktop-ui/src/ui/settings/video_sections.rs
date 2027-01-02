@@ -1109,6 +1109,13 @@ pub(super) fn draw_video_sections(
             }
         },
     );
+    if cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && vrr_capable
+        && s.vrr
+        && !ctx.layered
+    {
+        mac_vrr_awake_row(ui, s, rows);
+    }
     rows.always();
     let vrr = s.vrr && vrr_capable;
     let vrr_active = vrr && !windowed;
@@ -1523,6 +1530,22 @@ pub(super) fn needs_own_space_restart(
     fullscreen_spaces: bool,
 ) -> bool {
     macos && !layered && (mode == WindowMode::Space) != fullscreen_spaces
+}
+
+#[cfg_attr(
+    not(any(test, all(target_os = "macos", target_arch = "aarch64"))),
+    allow(dead_code)
+)]
+pub(super) fn mac_vrr_awake_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'_>) {
+    setting_row(
+        ui,
+        s,
+        rows,
+        &["mac_vrr_awake_core"],
+        "Steadier frames on a variable refresh display",
+        "Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.",
+        |ui, s| toggle(ui, &mut s.mac_vrr_awake_core),
+    );
 }
 
 /// The codec a TV shows for a PyroWave chosen on another device: the Automatic it streams with.

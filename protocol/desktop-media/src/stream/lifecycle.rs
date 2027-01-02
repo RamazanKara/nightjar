@@ -411,7 +411,7 @@ impl Streaming {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
             follows: Default::default(),
             #[cfg(target_os = "macos")]
-            awake: macos_metal_present::Awake::from_env(),
+            awake: macos_metal_present::Awake::new(connecting.settings.mac_vrr_awake_core),
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
             _macos_activity: macos_activity::LatencyActivity::begin(),
             #[cfg(windows)]

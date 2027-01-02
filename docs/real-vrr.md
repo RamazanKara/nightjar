@@ -171,9 +171,10 @@ most on a still desktop, which the PC sends again 48 times a second: on a displa
 48 Hz too, the display's own refreshes kept crossing those pictures, and the screen could flicker.
 
 A quiet Mac lets its processor doze between two pictures, and they then reach the display unevenly.
-While Real VRR pictures are shown, Nightjar on Apple silicon keeps one core lightly awake, which
-Activity Monitor shows as a busy core. It does not on battery or when the Mac is hot, and
-`NIGHTJAR_MAC_AWAKE=0` turns it off.
+On Apple silicon with Variable refresh rate on, **Settings → Display & image → Steadier frames on a
+variable refresh display** (off by default) keeps one core lightly awake while Real VRR pictures are
+shown, which Activity Monitor shows as a busy core. It rests on battery, when the Mac is hot, and
+when the stream stops presenting.
 
 On the desktop, the overlay's **Pacing** line reads **VRR, PC frame times**, with the average hold,
 and how many frames came later than the delay. On Android the decoder line of a PyroWave stream ends in **PC frame times**.

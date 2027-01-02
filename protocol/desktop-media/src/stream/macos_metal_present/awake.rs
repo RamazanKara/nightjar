@@ -43,16 +43,18 @@ struct Shared {
 }
 
 pub struct Awake {
-    /// `NIGHTJAR_MAC_AWAKE=0`, and an Intel Mac, which has no such wait.
+    /// Off by default (`mac_vrr_awake_core`), on an Intel Mac (which has no such wait), or when
+    /// overridden via `NIGHTJAR_MAC_AWAKE`.
     off: bool,
     shared: Arc<Shared>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl Awake {
-    pub fn from_env() -> Self {
+    pub fn new(enabled: bool) -> Self {
         Self {
-            off: !cfg!(target_arch = "aarch64") || env_flag("NIGHTJAR_MAC_AWAKE") == Some(false),
+            off: !cfg!(target_arch = "aarch64")
+                || !env_flag("NIGHTJAR_MAC_AWAKE").unwrap_or(enabled),
             shared: Arc::default(),
             thread: None,
         }
@@ -222,5 +224,17 @@ mod tests {
         };
         awake.presented(session::now_us());
         assert!(awake.thread.is_none());
+    }
+
+    #[test]
+    fn new_respects_enabled_setting_by_default() {
+        let mut off = Awake::new(false);
+        off.presented(session::now_us());
+        assert!(off.thread.is_none(), "off by default keeps every core free");
+
+        let mut on = Awake::new(true);
+        assert_eq!(on.off, !cfg!(target_arch = "aarch64"));
+        on.presented(0);
+        assert_eq!(on.thread.is_some(), cfg!(target_arch = "aarch64"));
     }
 }
