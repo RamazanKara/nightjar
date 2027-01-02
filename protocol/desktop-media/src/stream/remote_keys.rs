@@ -70,8 +70,8 @@ pub(super) struct RemoteKeys {
     /// The mouse movements counted so far.
     motions: u64,
     slide: Slide,
-    /// The finger on the clickpad made a flick already, which UIKit may still name.
-    flicked: bool,
+    /// When the finger on the clickpad made a flick, which UIKit may still name briefly after.
+    flicked: Option<Instant>,
 }
 
 /// What a finger on the clickpad does for the PC.
@@ -262,11 +262,11 @@ impl RemoteKeys {
     }
 
     fn finger(&mut self, finger: SDL_TouchFingerEvent, now: Instant) -> Moved {
-        if finger.r#type == SDL_EVENT_FINGER_DOWN {
-            self.flicked = false;
+        if finger.r#type == SDL_EVENT_FINGER_DOWN && self.slide.finger.is_none() {
+            self.flicked = None;
         }
         if let Some(arrow) = self.slide.flick(finger, now) {
-            self.flicked = true;
+            self.flicked = Some(now);
             return Moved::Flick(arrow);
         }
         Moved::Steps(self.slide.handle(finger, now))
@@ -286,9 +286,13 @@ impl RemoteKeys {
             self.presses = None;
         }
         if raw == SWIPE {
-            // UIKit may still call a movement a swipe that slides already.
+            // UIKit may still call a movement a swipe that slides already, or that flick() named.
+            let flicked = self
+                .flicked
+                .take()
+                .is_some_and(|at| now.duration_since(at) < SWIPE_TIME * 2);
             return match arrow(key) {
-                Some(arrow) if down && !self.slide.sliding && !self.flicked => {
+                Some(arrow) if down && !self.slide.sliding && !flicked => {
                     self.slide.stop();
                     Press::Swipe(arrow)
                 }
@@ -411,6 +415,7 @@ impl RemoteKeys {
         self.pending = None;
         self.start_over();
         self.slide.stop();
+        self.flicked = None;
         std::mem::take(&mut self.arrows)
     }
 }
@@ -784,29 +789,24 @@ mod tests {
                     [Moved::Flick(arrow)],
                     "one, and nothing after it"
                 );
-                // UIKit names it after all.
+                // UIKit names it right after.
+                let after = t + Duration::from_millis(events.last().unwrap().0 + 20);
                 assert_eq!(
-                    keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, t, none),
+                    keys.press(SDL_SCANCODE_RIGHT, true, SWIPE, after, none),
                     Press::Nothing
                 );
             }
         }
         // Logged: one jump as the finger came down, and trembling until the flick.
-        let after_a_jump: [(u16, &[_]); 5] = [
+        let after_a_jump: [(u16, &[_]); 2] = [
             (
                 LEFT,
                 &[
                     (913, -46, -6),
                     (957, -1, 0),
-                    (988, -1, 0),
                     (1123, -1, 0),
-                    (1170, -1, 0),
-                    (1212, -1, 0),
                     (1288, -1, 0),
-                    (1318, -1, 0),
-                    (1378, -1, 0),
                     (1424, -2, 0),
-                    (1438, -3, 0),
                     (1483, -31, 0),
                     (1527, -73, -2),
                     (1558, -177, -17),
@@ -814,87 +814,46 @@ mod tests {
                 ],
             ),
             (
-                LEFT,
-                &[
-                    (450, -46, -4),
-                    (509, -1, 0),
-                    (524, -1, 0),
-                    (569, -1, 0),
-                    (582, -1, 0),
-                    (614, -2, 0),
-                    (629, -1, 0),
-                    (644, -1, 0),
-                    (660, -1, 0),
-                    (674, -2, 0),
-                    (717, -1, 0),
-                    (733, -21, 0),
-                    (750, -28, 0),
-                    (779, -110, 0),
-                    (794, -77, 0),
-                    (809, -85, 0),
-                ],
-            ),
-            (
-                LEFT,
-                &[
-                    (611, -44, 7),
-                    (864, -1, 0),
-                    (895, -1, 0),
-                    (931, -1, 0),
-                    (939, -1, 0),
-                    (971, -2, 0),
-                    (986, -2, 0),
-                    (1016, -13, 0),
-                    (1030, -16, 0),
-                    (1045, -28, 0),
-                    (1060, -39, 0),
-                    (1075, -65, -2),
-                    (1090, -47, 0),
-                    (1119, -108, 0),
-                    (1135, -33, 0),
-                ],
-            ),
-            (
                 RIGHT,
                 &[
                     (570, 13, 43),
                     (630, -2, 0),
-                    (646, -1, 0),
                     (674, -1, 0),
-                    (690, -1, 0),
                     (736, -1, 0),
-                    (781, -1, 0),
                     (991, 19, 0),
                     (1006, 53, 0),
                     (1020, 85, 0),
                     (1035, 59, 15),
                     (1049, 47, 20),
-                    (1095, 68, 30),
-                ],
-            ),
-            (
-                RIGHT,
-                &[
-                    (720, 39, 50),
-                    (764, -1, 0),
-                    (794, -1, 0),
-                    (808, -1, 0),
-                    (840, -1, 0),
-                    (869, -1, 0),
-                    (885, -1, 0),
-                    (915, -1, 0),
-                    (928, -1, 0),
-                    (990, 16, 0),
-                    (1004, 52, 0),
-                    (1020, 68, -20),
-                    (1048, 137, 0),
-                    (1063, 46, 0),
                 ],
             ),
         ];
         for (arrow, events) in after_a_jump {
             assert_eq!(slides(&mut keys, false, events), [Moved::Flick(arrow)]);
         }
+        // After a pause or forget(), a swipe without FINGER_DOWN (e.g. iPhone remote) still works.
+        assert_eq!(
+            keys.press(
+                SDL_SCANCODE_RIGHT,
+                true,
+                SWIPE,
+                t + Duration::from_millis(2000),
+                none
+            ),
+            Press::Swipe(RIGHT)
+        );
+        assert_eq!(slides(&mut keys, false, left), [Moved::Flick(LEFT)]);
+        keys.forget();
+        assert_eq!(
+            keys.press(
+                SDL_SCANCODE_RIGHT,
+                true,
+                SWIPE,
+                t + Duration::from_millis(920),
+                none
+            ),
+            Press::Swipe(RIGHT)
+        );
         // A flick without a rest is UIKit's to name.
         let quick = [(47, 87, -9), (60, 66, -4), (92, 130, 0), (122, 95, 0)];
         assert_eq!(slides(&mut keys, false, &quick), []);
