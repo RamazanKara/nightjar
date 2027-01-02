@@ -392,28 +392,42 @@ fn detach_mount(mount: &Path) {
     }
 }
 
+/// Mounts `image` at `mount`. A Mac whose disk service is busy refuses with "Resource temporarily
+/// unavailable" and takes the same image a moment later, so only that answer is tried again.
+#[cfg(target_os = "macos")]
+fn attach(image: &Path, mount: &Path, cancel: Option<&AtomicBool>) -> Result<(), String> {
+    let mut left = 4;
+    loop {
+        let attached = run(
+            Command::new("/usr/bin/hdiutil")
+                .args([
+                    "attach",
+                    "-nobrowse",
+                    "-readonly",
+                    "-noautoopen",
+                    "-mountpoint",
+                ])
+                .arg(hdiutil_path(mount))
+                .arg(hdiutil_path(image)),
+            cancel,
+        );
+        left -= 1;
+        match attached {
+            Err(e) if left > 0 && e.contains("temporarily unavailable") => {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            attached => return attached,
+        }
+    }
+}
+
 /// Copies the image's bundle to `new`. The image is mounted at `mount`, where Finder does not show
 /// it, and unmounted again whatever came of the copy (including if `hdiutil attach` timed out or
 /// errored after mounting).
 #[cfg(target_os = "macos")]
 fn extract(image: &Path, mount: &Path, new: &Path, cancel: &AtomicBool) -> Result<(), String> {
     create_private_dir(mount).map_err(|e| format!("{}: {e}", mount.display()))?;
-    let mount_arg = hdiutil_path(mount);
-    let image_arg = hdiutil_path(image);
-    let attached = run(
-        Command::new("/usr/bin/hdiutil")
-            .args([
-                "attach",
-                "-nobrowse",
-                "-readonly",
-                "-noautoopen",
-                "-mountpoint",
-            ])
-            .arg(&mount_arg)
-            .arg(&image_arg),
-        Some(cancel),
-    );
-    let copied = match attached {
+    let copied = match attach(image, mount, Some(cancel)) {
         Ok(()) => {
             let source = mount.join(IMAGE_APP);
             let result = if is_real_dir(&source) {

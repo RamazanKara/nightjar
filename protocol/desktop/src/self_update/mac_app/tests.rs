@@ -52,7 +52,11 @@ fn only_a_bundle_this_user_can_replace_is_a_mac_app() {
         "a build"
     );
     let (_, exe) = bundle_in(&dir, "Nightjar.folder");
-    assert_eq!(copy(&exe, |_| true), CopyKind::Sideloaded("macos"), "no bundle");
+    assert_eq!(
+        copy(&exe, |_| true),
+        CopyKind::Sideloaded("macos"),
+        "no bundle"
+    );
     let (bundle, _) = bundle_in(&dir, "Tool.app");
     std::fs::write(bundle.join("Contents").join("nightjar"), b"").unwrap();
     assert_eq!(
@@ -474,16 +478,7 @@ mod on_a_mac {
         };
         let mount = |at: &Path| {
             std::fs::create_dir(at).unwrap();
-            run(Command::new("/usr/bin/hdiutil")
-                .args([
-                    "attach",
-                    "-nobrowse",
-                    "-readonly",
-                    "-noautoopen",
-                    "-mountpoint",
-                ])
-                .arg(at)
-                .arg(&image));
+            attach(&image, at, None).unwrap();
             assert!(mounted(at) && at.join(IMAGE_APP).is_dir());
         };
 
