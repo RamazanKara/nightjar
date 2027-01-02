@@ -4088,3 +4088,8 @@
 ["As the panel says", "パネルの設定に従う"]
 ["Always close", "常に閉じる"]
 ["Always stay open", "常に開いたままにする"]
+["For stereo sound", "ステレオ音声用"]
+["Not offered by this PC", "この PC では提供されていません"]
+["Not used with Mute audio", "「音声をミュート」とは併用できません"]
+["Not used with Spatial sound", "「立体音響」とは併用できません"]
+["Sound quality", "音質"]

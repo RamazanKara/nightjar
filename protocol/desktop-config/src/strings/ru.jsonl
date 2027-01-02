@@ -4088,3 +4088,8 @@
 ["As the panel says", "Как в настройках панели"]
 ["Always close", "Всегда закрывать"]
 ["Always stay open", "Всегда оставлять открытым"]
+["For stereo sound", "Для стереозвука"]
+["Not offered by this PC", "Не предлагается этим ПК"]
+["Not used with Mute audio", "Не используется с «Отключить звук»"]
+["Not used with Spatial sound", "Не используется с «Пространственный звук»"]
+["Sound quality", "Качество звука"]

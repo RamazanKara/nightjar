@@ -4088,3 +4088,8 @@
 ["As the panel says", "Panel ayarına göre"]
 ["Always close", "Her zaman kapat"]
 ["Always stay open", "Her zaman açık tut"]
+["For stereo sound", "Stereo ses için"]
+["Not offered by this PC", "Bu PC tarafından sunulmuyor"]
+["Not used with Mute audio", "Sesi kapat ile birlikte kullanılmaz"]
+["Not used with Spatial sound", "Uzamsal ses ile birlikte kullanılmaz"]
+["Sound quality", "Ses kalitesi"]

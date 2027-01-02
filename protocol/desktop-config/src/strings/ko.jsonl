@@ -4088,3 +4088,8 @@
 ["As the panel says", "패널 설정 따르기"]
 ["Always close", "항상 닫기"]
 ["Always stay open", "항상 열어 두기"]
+["For stereo sound", "스테레오 사운드용"]
+["Not offered by this PC", "이 PC에서 제공하지 않습니다"]
+["Not used with Mute audio", "오디오 음소거와 함께 사용되지 않습니다"]
+["Not used with Spatial sound", "공간 음향과 함께 사용되지 않습니다"]
+["Sound quality", "음질"]

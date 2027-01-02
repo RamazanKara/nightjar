@@ -4088,3 +4088,8 @@
 ["As the panel says", "跟隨面板設定"]
 ["Always close", "總是關閉"]
 ["Always stay open", "總是保持開啟"]
+["For stereo sound", "用於立體聲"]
+["Not offered by this PC", "此電腦未提供"]
+["Not used with Mute audio", "與「靜音」不同時使用"]
+["Not used with Spatial sound", "與「空間音訊」不同時使用"]
+["Sound quality", "音質"]
