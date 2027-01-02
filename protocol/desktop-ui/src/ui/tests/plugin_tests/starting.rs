@@ -173,7 +173,11 @@ fn plugin_a_start_that_failed_keeps_the_stage() {
             rest(&mut f);
             let what = format!("{form} {size:?} {language}");
             let retry = place(&f, "launch-retry");
-            assert_eq!(retry.center().x, play.center().x, "{what}");
+            // One slim line has no room for the reason: that is a page of its own.
+            let strip = size[0] > size[1] && size[1] < 500.;
+            if !strip {
+                assert_eq!(retry.center().x, play.center().x, "{what}");
+            }
             let retry_id = Id::unique("launch-retry");
             assert!(f.ctx.memory(|m| m.has_focus(retry_id)), "{what}");
             let details = place(&f, "launch-details");

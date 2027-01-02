@@ -277,6 +277,7 @@ impl Launcher {
             },
         );
         self.before_start = placed.round.map(|_| Before {
+            strip: placed.is_strip(),
             host: host_id,
             app: app_id,
             page: true,

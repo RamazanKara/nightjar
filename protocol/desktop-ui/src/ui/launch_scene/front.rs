@@ -38,6 +38,8 @@ pub(in crate::ui) struct Before {
     pub dock: bool,
     /// [`Ask::back`].
     pub back: Option<f32>,
+    /// Name and Play stood in one slim line, which has no room for why a start failed.
+    pub strip: bool,
     /// The facts under the name.
     pub facts: Vec<Line>,
     /// How wide the buttons beside Play or under it were.
@@ -113,6 +115,7 @@ impl Before {
             cover: 1.0,
             dock: false,
             back: None,
+            strip: false,
             facts: Vec::new(),
             rest: vec![Size::STAGE.height],
         }
@@ -232,6 +235,8 @@ impl Start<'_> {
         };
         let placed = before.place(ui, self.look, stage, before.room);
         let (play, _) = placed.buttons(&Fit::default());
+        // A strip has Play at its end, and the words in the middle under it.
+        let middle = placed.actions.center().x;
         let size = Size {
             height: play.height(),
             ..Size::PLAY
@@ -246,7 +251,8 @@ impl Start<'_> {
         let rows = key_rows(ui, self.keys, window.width() - 2.0 * space::L);
         let above = (rows.len().saturating_sub(1)) as f32 * (KEYS_H + KEYS_BETWEEN);
         let most = lowest - above - KEYS_H / 2.0 - KEYS_GAP;
-        let mut y = placed.say(ui, play, self.word) + LINES_GAP;
+        let under = Rect::from_center_size(pos2(middle, play.center().y), play.size());
+        let mut y = placed.say_anyway(ui, under, self.word) + LINES_GAP;
         for line in &self.lines {
             let format = egui::TextFormat {
                 font_id: regular(text::BODY),
@@ -263,7 +269,7 @@ impl Start<'_> {
             if y + h > most {
                 break;
             }
-            let at = pos2(play.center().x, y);
+            let at = pos2(middle, y);
             ui.painter().galley(at, galley, line.ink);
             y += h;
         }
@@ -273,7 +279,7 @@ impl Start<'_> {
         let mut pressed = None;
         for (n, row) in rows.into_iter().enumerate() {
             let y = keys - above + n as f32 * (KEYS_H + KEYS_BETWEEN);
-            pressed = key_line(ui, pos2(play.center().x, y), row).or(pressed);
+            pressed = key_line(ui, pos2(middle, y), row).or(pressed);
         }
         pressed
     }

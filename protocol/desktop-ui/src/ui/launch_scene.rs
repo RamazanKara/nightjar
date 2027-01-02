@@ -343,7 +343,9 @@ impl Launcher {
             let look = look
                 .as_deref()
                 .filter(|look| front::keeps_stage(Some(look)));
-            let kept = look.map(|look| (look, front::Before::of(&ctx, self.before_start.as_ref())));
+            let kept = look
+                .map(|look| (look, front::Before::of(&ctx, self.before_start.as_ref())))
+                .filter(|(_, before)| !before.strip);
             let action = page.draw(ui, picture, first, kept.as_ref());
             // A simultaneous Enter or pointer release must not retry a page dismissed with B.
             let action = if escape { Some(Remedy::Back) } else { action };
@@ -848,7 +850,7 @@ impl FailurePage<'_> {
         };
         let face = Face::new(Some(icon), "", Tone::Primary, size).said(label);
         let main = button_in(ui, rect, Id::unique(id), face, true);
-        let end = placed.say(ui, rect, label);
+        let end = placed.say_anyway(ui, rect, label);
         self.focus_main(ui, &main, rect.with_max_y(end), first);
         let mut pressed = main.clicked().then_some(self.primary);
 

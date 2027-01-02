@@ -19,7 +19,7 @@ pub(super) use buttons::{Fit, Offer, Round, action_gap, icon_row};
 pub(super) use movement::selected;
 #[cfg(test)]
 pub(super) use plugins::sharp_size;
-pub(super) use plugins::{Ask, cells, docks, fronts, grid_cells, strip};
+pub(super) use plugins::{Ask, cells, docks, fronts, grid_cells, slims, strip};
 
 /// Between a stage's buttons: the ring around one stays clear of the next.
 pub(super) const ACTION_GAP: f32 = 12.0;
@@ -127,7 +127,7 @@ pub(super) struct Placed {
     pub offer: f32,
     /// Play takes what its row has left.
     pub wide: bool,
-    /// Play is round and in the middle.
+    /// Play is round, in the middle or at the end of a strip.
     pub round: Option<Round>,
     /// The row of games under a stage at the foot of its artwork, and where the choice of it stands.
     pub strip: Option<(nightjar_policy::plugin::Strip, Rect)>,
