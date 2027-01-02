@@ -751,16 +751,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return hasFocus;
     }
 
+    /** A headset taken off keeps the stream, silent and unseen; links go on waiting for its end. */
+    private boolean sleepsWithHeadset() {
+        if (!holdsStreamAcrossXrSleep() || isFinishing() || isChangingConfigurations()) return false;
+        silenceXrStreamForSleep();
+        hideXrStreamOutput();
+        return true;
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
         com.limelight.ui.UiSoundscape.releaseForStream(this);
         endPlayingWhilePaused();
-        if (holdsStreamAcrossXrSleep() && !isFinishing() && !isChangingConfigurations()) {
-            silenceXrStreamForSleep();
-            hideXrStreamOutput();
-            return;
-        }
+        if (sleepsWithHeadset()) return;
         if (background.onStop()) return;
         // Home, or the screen going off; a finishing screen has been through finish or is handing off.
         if (!isFinishing() && !isChangingConfigurations()) streamConnection.playerLeft();

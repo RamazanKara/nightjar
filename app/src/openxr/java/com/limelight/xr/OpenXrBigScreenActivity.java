@@ -188,6 +188,8 @@ public final class OpenXrBigScreenActivity extends Game
         // Strictly detach MediaCodec and shut down Game BEFORE unblocking OpenXR surface/EGL teardown.
         hideXrStreamOutput();
         super.onDestroy();
+        // A headset asleep kept links waiting past onStop; the stream is over now.
+        com.limelight.preferences.LinkGate.release(this, this);
         if (screenHost != null) {
             screenHost.notifyDecoderDetached();
             screenHost.close();
