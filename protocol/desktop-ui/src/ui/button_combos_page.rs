@@ -774,6 +774,7 @@ mod tests {
             }],
             mappings: Default::default(),
             swap_face_buttons: false,
+            feedback_routes: Default::default(),
         }
     }
 
