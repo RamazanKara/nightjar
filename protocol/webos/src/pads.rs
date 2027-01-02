@@ -3124,7 +3124,8 @@ mod tests {
         let left_clicks = pkts
             .iter()
             .filter(|p| {
-                p.len() >= 8 && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 0x0000_0008
+                p.data.len() >= 8
+                    && u32::from_le_bytes(p.data[4..8].try_into().unwrap()) == 0x0000_0008
             })
             .count();
         assert_eq!(
