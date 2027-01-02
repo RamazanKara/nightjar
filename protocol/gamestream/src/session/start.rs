@@ -248,6 +248,7 @@ pub fn start(
         {
             // notifyAudioPortNegotiationComplete: ping before PLAY.
             let audio_target = net::media_target(remote, port);
+            // Start bound but unconnected: the first valid packet from the host settles the peer.
             let socket = net::bind_udp(
                 local,
                 AUDIO_RECV_BUFFER,
@@ -256,10 +257,6 @@ pub fn start(
                 config.network_priority,
                 |m| listener.warn(m),
             )
-            .and_then(|socket| {
-                socket.connect(audio_target)?;
-                Ok(socket)
-            })
             .map_err(|e| fail(Stage::RtspHandshake, io_code(&e), e.to_string()))?;
             parts.audio_pinger = Some(
                 ping::Pinger::start(
@@ -506,11 +503,19 @@ pub fn start(
     let pcm_format = (codec == rubylight_protocol::audio_ext::CODEC_PCM)
         .then_some(outcome.audio_pcm_format)
         .flatten();
-    let packet_us = crate::audio::passthrough::packet_us(
+    let pcm_version = if outcome.audio_pcm_version
+        >= rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION
+    {
+        rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION
+    } else {
+        rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1
+    };
+    let packet_us = crate::audio::passthrough::packet_us_for_version(
         codec,
         stream.audio.channel_count,
         u32::from(outcome.audio_packet_duration_ms),
         pcm_format,
+        pcm_version,
     );
     let duration = if pcm_format.is_some() {
         ((packet_us + 500) / 1000).max(1)
@@ -529,7 +534,9 @@ pub fn start(
         _ => outcome.opus.normal,
     };
     let hires_frames = pcm_format
-        .and_then(|fmt| fmt.frames_per_packet(stream.audio.channel_count as u8))
+        .and_then(|fmt| {
+            fmt.frames_per_packet_for_version(stream.audio.channel_count as u8, pcm_version)
+        })
         .map(|n| n as u32);
     let samples_per_frame = hires_frames.unwrap_or(48 * duration);
     let audio_setup = AudioSetup {
@@ -597,6 +604,7 @@ pub fn start(
             color_range: stream.color_range,
         };
         let video_fail = |code: i32, message: String| fail(Stage::VideoStreamStart, code, message);
+        // Start bound but unconnected: the first valid packet from the host settles the peer.
         let socket = match net::bind_udp_sized(
             local,
             video_buffer,
@@ -604,11 +612,7 @@ pub fn start(
             stream.location,
             config.network_priority,
             |m| listener.warn(m),
-        )
-        .and_then(|(socket, buffer)| {
-            socket.connect(video_target)?;
-            Ok((socket, buffer))
-        }) {
+        ) {
             Ok((socket, buffer)) => {
                 if let Some(buffer) = buffer {
                     let text = buffer.describe("Video");
@@ -735,8 +739,9 @@ pub fn start(
                 "no audio port was negotiated".into(),
             ));
         };
+        let audio_target = net::media_target(remote, outcome.audio_port);
         parts.audio = Some(
-            audio_recv::start(
+            audio_recv::start_with_peer(
                 socket,
                 parts.audio_next_socket.clone(),
                 receiver,
@@ -744,6 +749,11 @@ pub fn start(
                 stream.audio_capabilities & sdp::CAPABILITY_DIRECT_SUBMIT != 0,
                 parts.audio_shared.clone(),
                 parts.shared.clone(),
+                Some((
+                    audio_target,
+                    control.clone(),
+                    parts.audio_pinger.as_ref().map(ping::Pinger::handle),
+                )),
             )
             .map_err(|e| audio_fail(io_code(&e), e.to_string()))?,
         );

@@ -84,10 +84,7 @@ public final class OverlayPlacement {
             Rect bounds = bounds(spot, area, width, height, rtl);
             long covered = 0;
             for (Rect obstacle : obstacles) {
-                Rect overlap = new Rect();
-                if (overlap.setIntersect(bounds, obstacle)) {
-                    covered += (long) overlap.width() * overlap.height();
-                }
+                covered += intersectionArea(bounds, obstacle);
             }
             if (covered == 0) return spot;
             if (covered < bestCovered) {
@@ -186,7 +183,11 @@ public final class OverlayPlacement {
         return placeCollected(overlay, parent, covered, margin, corner);
     }
 
-    private static Spot placeCollected(View overlay, ViewGroup parent, List<Rect> covered, int margin, Corner corner) {
+    /** Places the overlay using obstacles already collected for this pass, avoiding a second traversal. */
+    public static Spot placeCollected(View overlay, ViewGroup parent, List<Rect> covered, int margin, Corner corner) {
+        if (overlay.getVisibility() != View.VISIBLE || parent.getWidth() == 0 || overlay.getWidth() == 0) {
+            return null;
+        }
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(parent);
         Insets cutout = insets == null ? Insets.NONE : insets.getInsets(WindowInsetsCompat.Type.displayCutout());
         Rect area = safeArea(parent, cutout, margin);
@@ -238,13 +239,19 @@ public final class OverlayPlacement {
 
     private static long overlapArea(Rect bounds, List<Rect> obstacles) {
         long covered = 0;
-        Rect overlap = new Rect();
         for (Rect obstacle : obstacles) {
-            if (overlap.setIntersect(bounds, obstacle)) {
-                covered += (long) overlap.width() * overlap.height();
-            }
+            covered += intersectionArea(bounds, obstacle);
         }
         return covered;
+    }
+
+    private static long intersectionArea(Rect a, Rect b) {
+        int left = Math.max(a.left, b.left);
+        int top = Math.max(a.top, b.top);
+        int right = Math.min(a.right, b.right);
+        int bottom = Math.min(a.bottom, b.bottom);
+        if (left >= right || top >= bottom) return 0;
+        return (long) (right - left) * (bottom - top);
     }
 
     /**

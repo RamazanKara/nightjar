@@ -74,7 +74,7 @@ public class SettingsKeysTest {
             StreamSettings.SHARP_COLOR_KEY, StreamSettings.CONTROLLERS_KEY,
             "simple_screen", "simple_back_to_recommended",
             "back_button",
-            "controller_shortcuts_help", "controller_shortcut_combos",
+            "controller_shortcuts_help", "controller_shortcut_combos", "controller_button_combos",
             "more_video", "more_display", "more_input", "more_audio", "more_streaming", "more_app", "more_advanced",
             "more_debug", "more_controller"));
     // Stored settings that a picker or a dialog writes without a row of their own.

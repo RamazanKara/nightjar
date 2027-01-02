@@ -39,6 +39,7 @@ final class HomeStage {
     private final Supplier<CoverLoaders> covers;
     private final Function<String, ComputerDetails> hosts;
     private final StagePicture picture;
+    private final MaterialButton favourite;
     private final MaterialButton more;
     private final MaterialButton profile;
     private final GameProfilePicker picker;
@@ -47,6 +48,8 @@ final class HomeStage {
     private final Map<String, String> summaries = new HashMap<>();
     private ExecutorService factsReader;
     private HomeModel.GameCard game;
+    private HomeModel.GameCard toggledCard;
+    private boolean toggledFavourite;
     private HomeModel.HostCard host;
     private boolean destroyed;
     private boolean searching;
@@ -67,7 +70,17 @@ final class HomeStage {
             profile.setEllipsize(android.text.TextUtils.TruncateAt.END);
             profile.setOnFocusChangeListener((v, focused) -> listener.onHeroFocus(focused ? profile.getText() : null));
         }
-        more = view.addAction(R.id.hero_more, R.drawable.ic_glass_more, null, context.getString(R.string.console_hint_options));
+        boolean showcase = PluginLibrary.isShowcase(context);
+        favourite = showcase
+                ? view.addAction(R.id.hero_favourite, R.drawable.ic_star, null, context.getString(R.string.console_favourite_add))
+                : null;
+        if (favourite != null) {
+            favourite.setOnClickListener(v -> toggleFavourite());
+            favourite.setOnFocusChangeListener((v, focused) -> listener.onHeroFocus(
+                    focused ? context.getString(R.string.console_favourite_description) : null));
+        }
+        more = view.addAction(R.id.hero_more, showcase ? R.drawable.ic_tune : R.drawable.ic_glass_more,
+                null, context.getString(R.string.console_hint_options));
         more.setOnClickListener(v -> openMenu());
         View.OnKeyListener menu = (v, keyCode, event) -> {
             if (!InputSource.isMoreKey(event) && keyCode != KeyEvent.KEYCODE_BUTTON_X && keyCode != KeyEvent.KEYCODE_MENU) return false;
@@ -76,6 +89,7 @@ final class HomeStage {
         };
         MaterialButton play = view.play();
         play.setOnKeyListener(menu);
+        if (favourite != null) favourite.setOnKeyListener(menu);
         more.setOnKeyListener(menu);
         play.setOnLongClickListener(v -> {
             openMenu();
@@ -93,6 +107,22 @@ final class HomeStage {
         else if (host != null) listener.onHostOptions(host);
     }
 
+    private void toggleFavourite() {
+        if (game == null || game.notAdded()) return;
+        boolean next = favourite != null ? !favourite.isSelected() : !game.favourite;
+        toggledCard = game;
+        toggledFavourite = next;
+        bindFavourite(next);
+        listener.onGameToggleFavourite(game);
+    }
+
+    private void bindFavourite(boolean starred) {
+        if (favourite == null) return;
+        favourite.setIconResource(starred ? R.drawable.ic_star_filled : R.drawable.ic_star);
+        favourite.setSelected(starred);
+        favourite.setContentDescription(context.getString(starred ? R.string.console_favourite_remove : R.string.console_favourite_add));
+    }
+
     HomeModel.GameCard game() {
         return game;
     }
@@ -107,6 +137,15 @@ final class HomeStage {
         HomeHero.bindAction(view.play(), listener, card, pc, OfflineLook.allAway(card.hostUuids, hosts));
         if (view.play().isFocused()) listener.onHeroFocus(view.play().getText());
         if (profile != null) bindProfile(card);
+        if (favourite != null) {
+            boolean showStar = !card.notAdded();
+            favourite.setVisibility(showStar ? View.VISIBLE : View.GONE);
+            if (showStar) {
+                boolean starred = card == toggledCard ? toggledFavourite : card.favourite;
+                if (card != toggledCard) toggledCard = null;
+                bindFavourite(starred);
+            }
+        }
         more.setVisibility(card.notAdded() ? View.GONE : View.VISIBLE);
         more.setContentDescription(context.getString(R.string.library_more_for, card.title));
         if (settled) picture.show(StagePicture.Subject.of(card), animate);
@@ -133,6 +172,7 @@ final class HomeStage {
             profile.setVisibility(View.GONE);
             view.play().setNextFocusRightId(View.NO_ID);
         }
+        if (favourite != null) favourite.setVisibility(View.GONE);
         picker.clear();
         game = null;
         host = card;

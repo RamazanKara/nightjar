@@ -104,6 +104,8 @@ final class GameConnection {
         launchCurtain = new LaunchCurtainController(game, LaunchCurtainController.NATIVE, screen -> {
             if (game.spinner == screen) game.spinner = null;
             screen.dismiss();
+            // Keep wide hero artwork alive until the launch curtain lifts so Showcase never flashes.
+            dropConnectingCover();
             game.videoOutput.screens.look();
         }, text -> game.messages.alert(text, Toast.LENGTH_LONG),
                 () -> LaunchCurtainController.dismissOnHost(game.conn != null ? game.conn.nativeApiClient() : null));
@@ -716,7 +718,6 @@ final class GameConnection {
                 if (openPlaySettled != null) game.bitrateHandler.removeCallbacks(openPlaySettled);
                 openPlaySettled = OpenPlay.settleAfter(game, game.bitrateHandler);
             }
-            dropConnectingCover();
             game.connected = true;
             GameClips.streamStarted();
             // It says how to start a game: they have.
@@ -738,6 +739,7 @@ final class GameConnection {
                     return game.spinner;
                 });
             }
+            if (!launchCurtain.isDown()) dropConnectingCover();
             game.videoOutput.startDecoderWarmup();
             game.videoOutput.updatePlaybackState();
             startHostLossWatch();

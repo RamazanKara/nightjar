@@ -150,6 +150,21 @@ impl AudioReceiver {
         self.max_packet
     }
 
+    /// Read-only cryptographic verification of an AEAD audio RTP datagram under this stream's
+    /// key. Returns `false` for unencrypted or legacy CBC streams, parity packets, replays, or
+    /// any tampered/wrong-key datagram without mutating receiver state or statistics.
+    pub(crate) fn authenticate_datagram(&self, datagram: &[u8]) -> bool {
+        let Some(AudioDecryptor::Aead(opener)) = &self.decryptor else {
+            return false;
+        };
+        let datagram = &datagram[..datagram.len().min(self.max_packet)];
+        if datagram.len() < 12 {
+            return false;
+        }
+        let header = RtpHeader::parse(datagram);
+        header.packet_type == RTP_PAYLOAD_TYPE_AUDIO && opener.verify_rtp(datagram)
+    }
+
     /// Processes one datagram received at `now_us` (monotonic microseconds) and passes the
     /// packets now due to `out`.
     pub fn receive(&mut self, datagram: &[u8], now_us: u64, out: &mut impl FnMut(AudioOutput<'_>)) {

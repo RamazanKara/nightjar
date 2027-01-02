@@ -256,6 +256,65 @@ pub fn probe_plan_with_extras(
     plan
 }
 
+/// Builds a direct probe plan like [`probe_plan_with_extras`] and appends host-reported system
+/// VPN addresses (`host_vpn_addresses`) after home and extra addresses so home addresses always
+/// retain priority in the race while VPN addresses are still probed without waiting.
+///
+/// When `slots.pinned` is set, only `[Pinned]` is probed.
+pub fn probe_plan_with_host_vpn(
+    slots: &HostSlots,
+    other_addresses: &[String],
+    host_vpn_addresses: &[String],
+    default_port: u16,
+    active_online: bool,
+    active_http_port: Option<u16>,
+    known_https_port: u16,
+) -> Vec<ProbeCandidate> {
+    let mut plan = probe_plan_with_extras(
+        slots,
+        other_addresses,
+        default_port,
+        active_online,
+        active_http_port,
+        known_https_port,
+    );
+    if slots.pinned.is_some() || host_vpn_addresses.is_empty() {
+        return plan;
+    }
+    let port = if default_port != 0 {
+        default_port
+    } else {
+        DEFAULT_HTTP_PORT
+    };
+    let https_port =
+        port_matches_active_address(active_online, active_http_port, port, known_https_port);
+    for raw in host_vpn_addresses {
+        let Some(ep) = EndpointSlot::new(raw, port) else {
+            continue;
+        };
+        if plan
+            .iter()
+            .any(|p| p.address == ep.address && p.port == ep.port)
+        {
+            continue;
+        }
+        let slot = if ep.address.contains(':') {
+            CandidateSlot::Ipv6
+        } else if public_ipv4(&ep.address).is_some() {
+            CandidateSlot::Remote
+        } else {
+            CandidateSlot::Manual
+        };
+        plan.push(ProbeCandidate {
+            slot,
+            address: ep.address,
+            port: ep.port,
+            https_port,
+        });
+    }
+    plan
+}
+
 fn is_wan_ipv6(address: &str) -> bool {
     let trimmed = address.trim();
     let unbracketed = trimmed

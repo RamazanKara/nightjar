@@ -715,6 +715,11 @@
             android:title="@string/title_controller_shortcut_combos"
             android:summary="@string/summary_controller_shortcut_combos"
             android:persistent="false" />
+        <!-- User-defined controller button combinations (ControllerPadCombos / PadCombos). -->
+        <Preference android:key="controller_button_combos"
+            android:title="@string/title_controller_button_combos"
+            android:summary="@string/summary_controller_button_combos"
+            android:persistent="false" />
         <com.limelight.preferences.MaterialListPreference
             android:key="list_stream_menu_button_y"
             android:title="@string/title_stream_menu_button_y"

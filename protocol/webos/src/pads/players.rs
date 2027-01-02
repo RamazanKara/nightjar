@@ -13,6 +13,8 @@ pub(super) struct Asked {
     pub(super) light: Option<[u8; 3]>,
     /// The rate of the accelerometer and of the gyro.
     pub(super) motion: [u16; 2],
+    /// Remembered DualSense adaptive trigger effects for this slot.
+    pub(super) triggers: crate::dualsense::TriggerMemory,
 }
 
 impl Pads {
@@ -108,15 +110,35 @@ impl Pads {
         }
         let now: Vec<_> = (self.pads.values()).map(|p| (p.who(), p.index)).collect();
         self.order.choose(&now);
+        self.sync_dualsense_hub();
     }
 
-    /// The lights and the motion sensors follow the numbers.
+    /// The lights, adaptive triggers and the motion sensors follow the numbers.
     pub fn settle(&mut self, sdl: &Sdl, both: [u8; 2]) {
         for number in both {
             self.show_number(sdl, number);
-            let [accel, gyro] = self.asked[usize::from(number)].motion;
+            let asked = self.asked[usize::from(number)];
+            let [accel, gyro] = asked.motion;
             self.set_motion(sdl, number.into(), motion_type::ACCEL, accel);
             self.set_motion(sdl, number.into(), motion_type::GYRO, gyro);
+            for pad in self.pads.values_mut().filter(|p| p.index == number) {
+                if let Some(ds) = &mut pad.dualsense {
+                    let mut state =
+                        nightjar_desktop_config::dualsense_reports::OutputState::default();
+                    asked.triggers.apply_to(&mut state);
+                    if state.triggers_owned {
+                        ds.set_adaptive_triggers(
+                            0x0C,
+                            state.left_trigger[0],
+                            state.right_trigger[0],
+                            state.left_trigger[1..].try_into().unwrap_or(&[0; 10]),
+                            state.right_trigger[1..].try_into().unwrap_or(&[0; 10]),
+                        );
+                    } else {
+                        ds.release_triggers();
+                    }
+                }
+            }
         }
         crate::logf!("players {} and {} changed places", both[0] + 1, both[1] + 1);
     }
@@ -149,6 +171,9 @@ impl Pads {
                 moved.push(number);
             }
         }
+        if !moved.is_empty() {
+            self.sync_dualsense_hub();
+        }
         moved
     }
 
@@ -170,14 +195,35 @@ impl Pads {
         let light = self.asked[usize::from(number)].light;
         for pad in self.pads.values_mut().filter(|p| p.index == number) {
             pad.controller.set_player(sdl, number.into());
-            if !pad.controller.led {
+            let direct = pad.dualsense.as_ref().is_some_and(|ds| ds.has_direct_hid());
+            if let Some(ds) = pad.dualsense.as_mut().filter(|ds| ds.has_direct_hid()) {
+                let leds = match number {
+                    0 => 0x04,
+                    1 => 0x0A,
+                    2 => 0x15,
+                    3 => 0x1B,
+                    _ => 0x1F,
+                };
+                ds.set_player_leds(leds);
+            }
+            if !pad.controller.led && !direct {
                 continue;
             }
             match light {
-                Some(rgb) => pad.controller.set_led(sdl, rgb),
+                Some(rgb) => {
+                    if let Some(ds) = pad.dualsense.as_mut().filter(|ds| ds.has_direct_hid()) {
+                        ds.set_lightbar(rgb);
+                    } else {
+                        pad.controller.set_led(sdl, rgb);
+                    }
+                }
                 None if pad.game_light => {
                     let own = pad.brand().resting_light(number.into());
-                    pad.controller.set_led(sdl, own);
+                    if let Some(ds) = pad.dualsense.as_mut().filter(|ds| ds.has_direct_hid()) {
+                        ds.set_lightbar(own);
+                    } else {
+                        pad.controller.set_led(sdl, own);
+                    }
                 }
                 None => {}
             }

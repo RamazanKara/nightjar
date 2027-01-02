@@ -133,6 +133,34 @@ public class RendererGateTest {
         }
     }
 
+    /** Google Play, 7.9.0: the end of a stream waited on the UI thread for a call that hung in the graphics driver. */
+    @Test(timeout = 5000)
+    public void aCallThatHangsInTheDriverHoldsACallerOnlySoLong() throws Exception {
+        RendererGate gate = new RendererGate();
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch gpu = new CountDownLatch(1);
+        Thread hung = new Thread(() -> {
+            assertTrue(gate.enter());
+            inside.countDown();
+            await(gpu);
+            gate.exit();
+        });
+        hung.start();
+        assertTrue(inside.await(1, TimeUnit.SECONDS));
+        long start = System.nanoTime();
+        assertFalse(gate.enter(100));
+        assertFalse("it hangs, it isn't stopped", gate.closed());
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue("" + waited, waited >= 95 && waited < 1000);
+        gpu.countDown();
+        hung.join();
+        // A free renderer answers, and calls inside the same thread's turn don't wait for it.
+        assertTrue(gate.enter(100));
+        assertTrue(gate.enter());
+        gate.exit();
+        gate.exit();
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await();

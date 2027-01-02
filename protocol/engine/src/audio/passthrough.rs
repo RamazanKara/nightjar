@@ -40,23 +40,40 @@ pub fn packet_ms(codec: u8, channels: u8, opus_ms: u32) -> u32 {
 }
 
 /// The microseconds of audio in each packet the renderer gets: exact rounded duration from
-/// `pcm_format` (`frames_per_packet * 1_000_000 / rate_hz`) for Hi-Res PCM, or [`packet_ms`]
-/// converted to microseconds otherwise.
-pub fn packet_us(
+/// `pcm_format` under the negotiated Hi-Res wire `version` (`1` = 1200 B, `2` = 1152 B), or
+/// [`packet_ms`] converted to microseconds otherwise.
+pub fn packet_us_for_version(
     codec: u8,
     channels: u8,
     opus_ms: u32,
     pcm_format: Option<audio_ext::PcmFormat>,
+    version: u8,
 ) -> u32 {
     if codec == CODEC_PCM
         && let Some(fmt) = pcm_format
-        && let Some(frames) = fmt.frames_per_packet(channels)
+        && let Some(frames) = fmt.frames_per_packet_for_version(channels, version)
     {
         let rate = u64::from(fmt.rate_hz.max(1));
         let us = (u64::from(frames as u32) * 1_000_000 + rate / 2) / rate;
         return us.max(1) as u32;
     }
     packet_ms(codec, channels, opus_ms).saturating_mul(1000)
+}
+
+/// The microseconds of audio in each packet the renderer gets (v1 / 1200 B default).
+pub fn packet_us(
+    codec: u8,
+    channels: u8,
+    opus_ms: u32,
+    pcm_format: Option<audio_ext::PcmFormat>,
+) -> u32 {
+    packet_us_for_version(
+        codec,
+        channels,
+        opus_ms,
+        pcm_format,
+        audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1,
+    )
 }
 
 /// The codec's name for logs and the overlay.
@@ -456,20 +473,39 @@ mod tests {
             rate_hz: 176_400,
             bits: 24,
         };
+        // v1 (8.3.1, 1200 B): 200 stereo 24-bit frames (1134 us), 66 5.1 frames (374 us).
         assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_176_24)), 1134);
         assert_eq!(packet_us(CODEC_PCM, 6, 5, Some(fmt_176_24)), 374);
+        // v2 (1152 B): 192 stereo 24-bit frames (1088 us), 64 5.1 frames (363 us).
+        assert_eq!(
+            packet_us_for_version(CODEC_PCM, 2, 5, Some(fmt_176_24), 2),
+            1088
+        );
+        assert_eq!(
+            packet_us_for_version(CODEC_PCM, 6, 5, Some(fmt_176_24), 2),
+            363
+        );
 
         let fmt_44_16 = PcmFormat {
             rate_hz: 44_100,
             bits: 16,
         };
+        // v1: 300 stereo 16-bit frames (6803 us); v2: 288 frames (6531 us).
         assert_eq!(packet_us(CODEC_PCM, 2, 5, Some(fmt_44_16)), 6803);
+        assert_eq!(
+            packet_us_for_version(CODEC_PCM, 2, 5, Some(fmt_44_16), 2),
+            6531
+        );
 
         let fmt_96_24 = PcmFormat {
             rate_hz: 96_000,
             bits: 24,
         };
         assert_eq!(packet_us(CODEC_PCM, 12, 5, Some(fmt_96_24)), 344);
+        assert_eq!(
+            packet_us_for_version(CODEC_PCM, 12, 5, Some(fmt_96_24), 2),
+            333
+        );
 
         // Legacy 48 kHz PCM and other codecs match `packet_ms * 1000`.
         assert_eq!(packet_us(CODEC_PCM, 2, 5, None), 5000);

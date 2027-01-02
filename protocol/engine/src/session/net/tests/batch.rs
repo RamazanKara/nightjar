@@ -592,3 +592,35 @@ fn writable_slots_remain_independent_across_short_and_full_batches() {
         }
     }
 }
+
+#[test]
+fn peek_from_leaves_datagram_queued_and_discard_one_drops_only_one() {
+    for coalescing in [false, true] {
+        let socket = media_socket();
+        socket.set_nonblocking(true).unwrap();
+        let mut batch = BatchReceiver::new(&socket, 1500, coalescing);
+        assert!(batch.peek_from(&socket).unwrap().is_none());
+
+        let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let target = socket.local_addr().unwrap();
+        stranger.send_to(b"stranger", target).unwrap();
+        let first = vec![0xA5u8; 1392];
+        let second = vec![0x5Au8; 1392];
+        host.send_to(&first, target).unwrap();
+        host.send_to(&second, target).unwrap();
+
+        let (peeked, from) = batch.peek_from(&socket).unwrap().expect("stranger queued");
+        assert_eq!(from, stranger.local_addr().unwrap());
+        assert_eq!(peeked, b"stranger");
+        batch.discard_one(&socket);
+
+        let (peeked, from) = batch.peek_from(&socket).unwrap().expect("host burst queued");
+        assert_eq!(from, host.local_addr().unwrap());
+        assert_eq!(peeked, first.as_slice());
+
+        socket.connect(from).unwrap();
+        let (received, _) = receive_all(&mut batch, &socket, 2);
+        assert_eq!(received, vec![first, second]);
+    }
+}

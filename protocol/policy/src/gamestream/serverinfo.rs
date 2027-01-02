@@ -138,6 +138,7 @@ impl HostStatus {
                 text("PrivateNetworksEpoch").as_deref(),
                 i64::MAX as u64,
             ),
+            vpn_addresses: parse_vpn_addresses(&root),
         })
     }
 
@@ -253,8 +254,48 @@ impl HostStatus {
             capabilities: HostCapabilities::from_evidence(evidence),
             last_failure: None,
             private_networks_epoch: 0,
+            vpn_addresses: None,
         }
     }
+}
+
+/// Maximum number of host-reported system VPN addresses accepted from `/serverinfo`.
+const MAX_HOST_VPN_ADDRESSES: usize = 8;
+
+/// Parses `<VpnAddresses>` from `/serverinfo`. Returns `None` when the element is absent
+/// (older host, unpaired, guest, or invited friend), `Some(vec![])` when present and empty,
+/// and `Some(valid_ips)` otherwise (excluding loopback, unspecified, and link-local IPs).
+fn parse_vpn_addresses(root: &Element) -> Option<Vec<String>> {
+    let element = root.elements().find(|child| child.name == "VpnAddresses")?;
+    let mut out = Vec::new();
+    for raw in element.text().split(',') {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(ip) = trimmed.parse::<std::net::IpAddr>() else {
+            continue;
+        };
+        let skip = match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback() || v4.is_unspecified() || v4.is_link_local()
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+        if skip {
+            continue;
+        }
+        let normalized = ip.to_string();
+        if !out.contains(&normalized) {
+            out.push(normalized);
+            if out.len() >= MAX_HOST_VPN_ADDRESSES {
+                break;
+            }
+        }
+    }
+    Some(out)
 }
 
 pub fn parse_version_quad(version: &str) -> Result<[i32; 4], Error> {

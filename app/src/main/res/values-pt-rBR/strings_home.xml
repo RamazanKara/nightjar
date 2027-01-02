@@ -21,7 +21,7 @@
     <string name="first_run_pair">Escolha “Parear”. Depois, digite um PIN no PC, só desta vez.</string>
     <string name="first_run_offline">Este dispositivo não está em nenhuma rede. Conecte-o ao mesmo roteador do PC, por cabo ou Wi-Fi.</string>
     <string name="first_run_mobile_data">Este dispositivo está só com dados móveis. Conecte-o ao Wi-Fi do roteador que seu PC usa.</string>
-    <string name="first_run_vpn">Uma VPN está ativa e pode esconder seu PC. Pause-a até seu PC aparecer.</string>
+    <string name="first_run_vpn">Uma VPN está ativa e pode esconder PCs na sua rede doméstica. Pause-a para encontrar um PC local, ou escolha Adicionar PC e digite um endereço do Tailscale ou da VPN.</string>
     <string name="first_run_wifi_settings">Configurações de Wi-Fi</string>
     <string name="first_run_vpn_settings">Configurações de VPN</string>
     <string name="home_setup_line">Escolha um jogo para jogar. O Nightjar já escolheu as configurações para este dispositivo e %1$s, então você não precisa mudar nada.</string>

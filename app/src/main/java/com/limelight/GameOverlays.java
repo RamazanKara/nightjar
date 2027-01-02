@@ -563,8 +563,8 @@ final class GameOverlays {
         java.util.List<android.graphics.Rect> probe = new java.util.ArrayList<>();
         collectOverlayObstacles(probe);
         int margin = Math.round((probe.isEmpty() ? 12 : 8) * game.performanceOverlayScroll.getResources().getDisplayMetrics().density);
-        com.limelight.ui.OverlayPlacement.Spot spot = com.limelight.ui.OverlayPlacement.place(
-                game.performanceOverlayScroll, parent, this::collectOverlayObstacles, margin, corner);
+        com.limelight.ui.OverlayPlacement.Spot spot = com.limelight.ui.OverlayPlacement.placeCollected(
+                game.performanceOverlayScroll, parent, probe, margin, corner);
         if (spot != null) alignOverlayText(spot);
         // The hint may have been stepped below the old spot; put it beside or under the new one.
         placeStreamMenuHint();

@@ -21,7 +21,7 @@
     <string name="first_run_pair">‘페어링’을 선택한 다음 PC에서 PIN을 입력하세요. 한 번만 하면 됩니다.</string>
     <string name="first_run_offline">이 기기가 네트워크에 연결되어 있지 않습니다. 케이블이나 Wi-Fi로 PC와 같은 공유기에 연결하세요.</string>
     <string name="first_run_mobile_data">이 기기는 모바일 데이터만 사용하고 있습니다. PC가 사용하는 공유기의 Wi-Fi에 연결하세요.</string>
-    <string name="first_run_vpn">VPN이 켜져 있어 PC가 보이지 않을 수 있습니다. PC가 나타날 때까지 일시 중지하세요.</string>
+    <string name="first_run_vpn">VPN이 켜져 있어 홈 네트워크의 PC가 보이지 않을 수 있습니다. 로컬 PC를 찾으려면 잠시 끄거나, PC 추가를 선택해 Tailscale 또는 VPN 주소를 입력하세요.</string>
     <string name="first_run_wifi_settings">Wi-Fi 설정</string>
     <string name="first_run_vpn_settings">VPN 설정</string>
     <string name="home_setup_line">게임을 선택하면 플레이할 수 있습니다. Nightjar가 이 기기와 %1$s에 맞는 설정을 이미 골랐으므로 아무것도 바꿀 필요가 없습니다.</string>

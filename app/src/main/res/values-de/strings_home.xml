@@ -22,7 +22,7 @@
     <string name="first_run_pair">Wähle „Koppeln“. Dann gibst du am PC einmalig eine PIN ein.</string>
     <string name="first_run_offline">Dieses Gerät ist mit keinem Netzwerk verbunden. Verbinde es mit demselben Router wie den PC, per Kabel oder WLAN.</string>
     <string name="first_run_mobile_data">Dieses Gerät nutzt nur mobile Daten. Verbinde es mit dem WLAN des Routers, an dem dein PC hängt.</string>
-    <string name="first_run_vpn">Ein VPN ist an und kann deinen PC verbergen. Pausiere es, bis dein PC erscheint.</string>
+    <string name="first_run_vpn">Ein VPN ist an und kann PCs im Heimnetz verbergen. Pausiere es für einen lokalen PC, oder wähle „PC hinzufügen“ und gib eine Tailscale- oder VPN-Adresse ein.</string>
     <string name="first_run_wifi_settings">WLAN-Einstellungen</string>
     <string name="first_run_vpn_settings">VPN-Einstellungen</string>
     <string name="home_setup_line">Wähle ein Spiel, um es zu spielen. Nightjar hat die Einstellungen für dieses Gerät und %1$s schon gewählt, du musst nichts ändern.</string>

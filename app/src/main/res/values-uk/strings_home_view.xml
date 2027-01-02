@@ -23,6 +23,14 @@
         <item quantity="many">Грали %d днів тому</item>
         <item quantity="other">Грали %d дня тому</item>
     </plurals>
+    <string name="console_day_today">Сьогодні</string>
+    <string name="console_day_yesterday">Вчора</string>
+    <plurals name="console_day_days_ago">
+        <item quantity="one">%d дн. тому</item>
+        <item quantity="few">%d дн. тому</item>
+        <item quantity="many">%d дн. тому</item>
+        <item quantity="other">%d дн. тому</item>
+    </plurals>
     <string name="home_view_group_collection">Колекція</string>
     <string name="console_row_no_collection">Без колекції</string>
     <string name="console_filter_hidden">Приховані</string>

@@ -51,8 +51,57 @@ final class PluginStage {
     private final GradientDrawable pictureEdge;
     private int pictureLeft, pictureTop;
     private int wordsX, wordsY, actionsX, actionsY, labelY;
+    /** Showcase game page first-screen facts strip and downward scroll cue; null outside Showcase detail. */
+    private final LinearLayout frontFacts;
+    private final android.widget.ImageView frontMore;
+    private java.util.List<GameAbout.Fact> shortFacts;
+    private String shortFactsKey = "";
+    private String laidFactsKey = "";
+    private int laidFactsMaxWidth = -1;
+    private int laidFactsHeight;
+    private Runnable onFrontMore;
+    private Runnable onFrontFitsChanged;
+    private boolean frontFactsFit = true;
+    private boolean frontActive;
+    private int frontFactsX, frontFactsY, frontMoreX, frontMoreY;
+    /** True when last measured as a sideways phone slim stage or a low-window horizontal strip. */
+    private boolean slimActive, stripActive;
+    /** True on TV Showcase when no "Your games" wide shelf sits under the stage, so the poster grid needs room above hints. */
+    private boolean gridDirectlyUnder;
     /** What the words give up so that Play stays on the first screen: 1 second lines, 2 the name's too, 3 the facts. */
     private int given;
+
+    boolean isSlim() { return slimActive; }
+    boolean isStrip() { return stripActive; }
+    boolean frontFactsFit() { return frontFactsFit; }
+
+    void setGridDirectlyUnder(boolean grid) {
+        if (this.gridDirectlyUnder == grid) return;
+        this.gridDirectlyUnder = grid;
+        stage.requestLayout();
+    }
+
+    void setFrontFacts(java.util.List<GameAbout.Fact> facts, Runnable onMore, Runnable onFitsChanged) {
+        if (frontFacts == null) return;
+        String key = factsKey(facts);
+        boolean moreChanged = (this.onFrontMore == null) != (onMore == null);
+        this.onFrontMore = onMore;
+        this.onFrontFitsChanged = onFitsChanged;
+        frontMore.setOnClickListener(onMore == null ? null : v -> onMore.run());
+        if (key.equals(shortFactsKey) && !moreChanged) return;
+        this.shortFacts = facts;
+        this.shortFactsKey = key;
+        stage.requestLayout();
+    }
+
+    private static String factsKey(java.util.List<GameAbout.Fact> facts) {
+        if (facts == null || facts.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (GameAbout.Fact f : facts) {
+            sb.append(f.name).append('=').append(f.value).append('\n');
+        }
+        return sb.toString();
+    }
 
     static PluginStage create(GameStage stage, PluginContext plugin) {
         if (plugin == null) return null;
@@ -126,7 +175,24 @@ final class PluginStage {
             stage.play().setPadding(0, 0, 0, 0);
             stage.play().setIconPadding(0);
             stage.art().center();
-        } else label = null;
+            if (detail && plugin.showcase && "tiles".equals(page.optString("facts"))) {
+                frontFacts = new LinearLayout(plugin);
+                frontFacts.setId(R.id.detail_front_facts);
+                frontFacts.setOrientation(LinearLayout.HORIZONTAL);
+                frontFacts.setGravity(Gravity.CENTER);
+                frontFacts.setVisibility(View.GONE);
+                stage.addView(frontFacts);
+                frontMore = ShowcaseGameFront.createMoreCue(plugin, m);
+                stage.addView(frontMore);
+            } else {
+                frontFacts = null;
+                frontMore = null;
+            }
+        } else {
+            label = null;
+            frontFacts = null;
+            frontMore = null;
+        }
         if (plugin.artPage) ((com.limelight.ui.GlassButton) stage.play()).setLight();
         if (foot) {
             fact = new LinearLayout(plugin);
@@ -235,6 +301,7 @@ final class PluginStage {
     private void words(PluginPlace p, int width, int height) {
         lines(status, given > 0 ? 1 : 2);
         lines(facts, given > 2 ? 0 : given > 0 ? 1 : 2);
+        facts.setVisibility(View.VISIBLE);
         if (chips != null) chips.setVisibility(given > 2 ? View.GONE : View.VISIBLE);
         float scale = stage.getResources().getDisplayMetrics().scaledDensity;
         TextPaint paint = new TextPaint(title.getPaint());
@@ -294,24 +361,83 @@ final class PluginStage {
     int measure(int width, int left, int right, int bar, int height, int hints, boolean alone) {
         int start = left + stage.side(width);
         int room = Math.max(1, width - start - right - stage.side(width));
-        PluginPlace p = PluginPlace.of(look, detail, room, height, hints, detail ? 1f : PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE);
+        PluginPlace p = gridDirectlyUnder && tv && !detail && look.showcase
+                ? PluginPlace.gridStageOf(look, room, height, hints, PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE)
+                : PluginPlace.of(look, detail, room, height, hints, detail ? 1f : PluginViews.read(look, tv).coverScale(look), alone ? PluginPlace.Part.STAGE : PluginPlace.Part.WHOLE);
         if (foot) return foot(p, width, bar, start, room, height, alone);
         int x = start + p.pad, inner = Math.max(1, room - p.pad * 2), y = bar + p.top + p.pad;
         // What the words, the picture and Play may take of the first screen.
         int screen = height - p.top - p.foot - 2 * p.pad;
-        int bottom = center ? center(p, bar, x, inner, screen) : beside(p, x, y, inner, screen) + p.pad;
-        int end = bottom + p.foot;
-        if (center) end = Math.max(end, bar + p.fill);
-        if (alone) end = Math.max(end, bar + height);
+        stripActive = center && p.order == PluginPlace.Order.STRIP;
+        slimActive = center && p.slim;
+        if (center) stage.art().setStrip(stripActive);
+        int bottom = stripActive ? strip(p, bar, x, inner)
+                : center ? center(p, bar, x, inner, screen, hints)
+                : beside(p, x, y, inner, screen) + p.pad;
+        frontActive = detail && !alone && frontFacts != null;
+        int factsRoom = 0;
+        int factsMeasuredH = 0;
+        if (frontActive) {
+            if (!shortFactsKey.equals(laidFactsKey) || inner != laidFactsMaxWidth) {
+                laidFactsHeight = ShowcaseGameFront.populateFactsRow(frontFacts, shortFacts, m, inner);
+                laidFactsKey = shortFactsKey;
+                laidFactsMaxWidth = inner;
+            }
+            factsMeasuredH = laidFactsHeight;
+            if (factsMeasuredH > 0) {
+                if (frontFacts.getVisibility() != View.VISIBLE) frontFacts.setVisibility(View.VISIBLE);
+                frontFacts.measure(makeMeasureSpec(inner, View.MeasureSpec.AT_MOST), makeMeasureSpec(factsMeasuredH, EXACTLY));
+                factsRoom = m.px(ShowcaseGameFront.OVER_DP) + frontFacts.getMeasuredHeight();
+            } else if (frontFacts.getVisibility() != View.GONE) {
+                frontFacts.setVisibility(View.GONE);
+            }
+        } else if (frontFacts != null) {
+            if (frontFacts.getVisibility() != View.GONE) frontFacts.setVisibility(View.GONE);
+            if (frontMore.getVisibility() != View.GONE) frontMore.setVisibility(View.GONE);
+        }
+        int end = bottom + (gridDirectlyUnder && tv ? m.px(8) : slimActive && hints > 0 ? m.px(4) : p.foot);
+        if (center && !stripActive && !(gridDirectlyUnder && tv)) end = Math.max(end, bar + p.fill);
+        if (alone || frontActive) end = Math.max(end, bar + height);
+        int contentBottom = bottom;
+        if (frontActive) {
+            boolean fits = factsRoom == 0 || bottom + factsRoom <= end - hints;
+            if (fits != frontFactsFit) {
+                frontFactsFit = fits;
+                if (onFrontFitsChanged != null) stage.post(onFrontFitsChanged);
+            }
+            if (fits && factsRoom > 0) {
+                contentBottom = bottom + factsRoom;
+            } else {
+                frontFacts.setVisibility(View.GONE);
+                factsRoom = 0;
+            }
+        }
         // A stage with room to spare stands in the middle of it, on a narrow page a little lower: nearer to the thumb.
-        int spare = Math.max(0, end - p.foot - bottom);
-        int down = center ? room < m.px(560) ? spare * 3 / 5 : spare / 2 : alone ? spare / 2 : 0;
+        int spare = Math.max(0, end - (frontActive ? hints : p.foot) - contentBottom);
+        int down = center && !stripActive ? room < m.px(560) ? spare * 3 / 5 : spare / 2 : alone ? spare / 2 : 0;
         wordsY += down;
         actionsY += down;
         labelY += down;
         pictureTop += down;
+        if (frontActive) {
+            int afterButtons = bottom + down;
+            if (factsRoom > 0) {
+                frontFactsY = afterButtons + m.px(ShowcaseGameFront.OVER_DP);
+                frontFactsX = x + Math.max(0, (inner - frontFacts.getMeasuredWidth()) / 2);
+                afterButtons = frontFactsY + frontFacts.getMeasuredHeight();
+            }
+            int cueHit = m.px(ShowcaseGameFront.MORE_HIT_DP);
+            frontMore.measure(makeMeasureSpec(cueHit, EXACTLY), makeMeasureSpec(cueHit, EXACTLY));
+            int cueTop = end - hints - cueHit;
+            boolean showCue = onFrontMore != null && afterButtons <= cueTop;
+            frontMore.setVisibility(showCue ? View.VISIBLE : View.GONE);
+            if (showCue) {
+                frontMoreX = x + Math.max(0, (inner - cueHit) / 2);
+                frontMoreY = cueTop;
+            }
+        }
         if (plate != null) plate.setBounds(start, bar + p.top + down, start + room, bottom + down);
-        if (center) stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(end + (alone ? 0 : m.px(68)), EXACTLY));
+        if (center) stage.art().measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(end + (alone || frontActive ? 0 : m.px(68)), EXACTLY));
         return end;
     }
 
@@ -370,21 +496,80 @@ final class PluginStage {
     static final int OVER_COVERS_DP = 12;
 
     /** Words, a round Play and its word in the middle, from {@code top}; gives where they end. */
-    private int center(PluginPlace p, int top, int x, int inner, int screen) {
-        if (!stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
-        measure(label, inner);
-        int under = m.px(p.play > m.px(64) ? 12 : 4);
-        actions.center(p.play, m.px(52), m.px(phone ? 12 : 22), p.below, under + label.getMeasuredHeight() + m.px(16));
-        stage.play().setIconSize(p.play * 7 / 16);
+    private int center(PluginPlace p, int top, int x, int inner, int screen, int hints) {
+        words.setGravity(Gravity.CENTER_HORIZONTAL);
+        for (TextView text : new TextView[] {status, title, facts}) text.setGravity(Gravity.CENTER);
+        boolean compactTv = gridDirectlyUnder && tv;
+        boolean tightSlim = p.slim && (hints > 0 && screen - hints < m.px(345) || hints == 0 && screen < m.px(320));
+        boolean bare = p.slim || compactTv;
+        int playSize = compactTv ? Math.min(p.play, m.px(56))
+                : tightSlim ? Math.min(p.play, m.px(hints > 0 && screen - hints < m.px(310) ? 60 : 64)) : p.play;
+        label.setVisibility(bare ? View.GONE : View.VISIBLE);
+        if (!bare && !stage.play().getText().equals(label.getText())) label.setText(stage.play().getText());
+        if (!bare) measure(label, inner);
+        int under = bare ? 0 : m.px(playSize > m.px(64) ? 12 : 4);
+        int labelH = bare ? 0 : label.getMeasuredHeight();
+        actions.center(playSize, m.px(compactTv || tightSlim ? 48 : 52), m.px(phone ? 20 : 28), p.below,
+                bare ? m.px(12) : under + labelH + m.px(16));
+        stage.play().setIconSize(playSize * 7 / 16);
         measure(actions, inner);
-        int said = p.play + under + label.getMeasuredHeight();
-        int around = p.after + Math.max(said, actions.getMeasuredHeight());
-        words(p, inner, p.most - p.top - p.foot - around, screen - around);
+        int said = playSize + under + labelH;
+        int afterGap = compactTv || tightSlim ? m.px(8) : p.after;
+        int around = afterGap + Math.max(said, actions.getMeasuredHeight());
+        if (bare) {
+            slimWords(p, inner);
+        } else {
+            words(p, inner, p.most - p.top - p.foot - around, screen - around);
+        }
         actionsX = wordsX = x;
-        wordsY = top + p.top;
-        actionsY = wordsY + words.getMeasuredHeight() + p.after;
-        labelY = actionsY + (actions.separate() ? p.play + under : actions.getMeasuredHeight() + under);
-        return Math.max(labelY + label.getMeasuredHeight(), actionsY + actions.getMeasuredHeight());
+        // On a sideways touch phone (icon-only top bar, wide open center), rise into the bar's empty middle so the 3 wide covers fit whole.
+        int slimRise = p.slim && hints == 0 && screen < m.px(320) ? m.px(24) : 0;
+        wordsY = slimRise > 0 ? Math.max(stage.windowTop() + m.px(8), top - slimRise) : top + (compactTv ? 0 : p.top);
+        actionsY = wordsY + words.getMeasuredHeight() + afterGap;
+        labelY = actionsY + (actions.separate() ? playSize + under : actions.getMeasuredHeight() + under);
+        return bare ? actionsY + actions.getMeasuredHeight()
+                : Math.max(labelY + labelH, actionsY + actions.getMeasuredHeight());
+    }
+
+    /** Compact single-line title + status line for sideways phone (slim) and low-window strip stages. */
+    private void slimWords(PluginPlace p, int width) {
+        lines(status, 2);
+        lines(facts, 0);
+        facts.setVisibility(View.GONE);
+        if (chips != null) chips.setVisibility(View.GONE);
+        float scale = stage.getResources().getDisplayMetrics().scaledDensity;
+        TextPaint paint = new TextPaint(title.getPaint());
+        float size = p.title;
+        for (float step : new float[] {p.title, (p.title + p.smallTitle) / 2, p.smallTitle}) {
+            size = step;
+            paint.setTextSize(step * scale);
+            if (lines(paint, width) <= 1) break;
+        }
+        if (title.getTextSize() != size * scale) title.setTextSize(size);
+        lines(title, 1);
+        CharSequence shown = NameFit.of(name, paint, width, 1);
+        if (!shown.toString().contentEquals(title.getText())) title.setText(shown);
+        measure(words, width);
+    }
+
+    /** Low-window horizontal strip: single-line name + status on the start, quiet buttons + round Play on the end. */
+    private int strip(PluginPlace p, int top, int x, int inner) {
+        words.setGravity(Gravity.START);
+        for (TextView text : new TextView[] {status, title, facts}) text.setGravity(Gravity.START);
+        label.setVisibility(View.GONE);
+        actions.strip(p.play, m.px(48), m.px(12));
+        stage.play().setIconSize(p.play * 7 / 16);
+        int taken = actions.stripWidth() + p.gap;
+        int wordsWidth = Math.max(m.px(160), inner - taken);
+        slimWords(p, wordsWidth);
+        measure(actions, inner);
+        int height = Math.max(Math.max(p.most - p.top - p.foot, words.getMeasuredHeight()), actions.getMeasuredHeight());
+        wordsX = x;
+        wordsY = top + p.top + (height - words.getMeasuredHeight()) / 2;
+        actionsX = x;
+        actionsY = top + p.top + (height - actions.getMeasuredHeight()) / 2;
+        labelY = actionsY + actions.getMeasuredHeight();
+        return top + p.top + height;
     }
 
     /** A picture with words and actions around it, from {@code y}; gives where they end. */
@@ -485,7 +670,9 @@ final class PluginStage {
         stage.put(actions, actionsX, actionsY, width);
         if (center) {
             stage.put(stage.art(), 0, 0, width);
-            stage.put(label, wordsX, labelY, width);
+            if (label.getVisibility() != View.GONE) stage.put(label, wordsX, labelY, width);
+            if (frontFacts != null && frontFacts.getVisibility() != View.GONE) stage.put(frontFacts, frontFactsX, frontFactsY, width);
+            if (frontMore != null && frontMore.getVisibility() != View.GONE) stage.put(frontMore, frontMoreX, frontMoreY, width);
         } else if (foot) {
             stage.put(stage.art(), 0, 0, width);
             if (fact.getVisibility() != View.GONE) stage.put(fact, factX, factY, width);

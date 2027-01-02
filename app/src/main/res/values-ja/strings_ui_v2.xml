@@ -34,7 +34,7 @@
     <string name="app_hidden">非表示</string>
     <string name="app_running_hidden">実行中 · 非表示</string>
     <string name="library_item_description">%1$s、%2$s</string>
-    <string name="add_pc_hint">PC のアドレスを入力します。PC の Rubylight に表示されています。</string>
+    <string name="add_pc_hint">PC のアドレスを入力します。VPN 経由で接続する場合は Tailscale または VPN のアドレスを入力してください。PC の Rubylight に表示されています。</string>
 
 <string name="add_pc_address_error">IP アドレスまたは PC 名を入力してください。必要に応じてポートも指定できます（例: 192.168.1.10:47989）。</string>
     <string name="add_pc_connecting">接続中…</string>

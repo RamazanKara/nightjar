@@ -27,6 +27,10 @@ public final class ShellItem extends MaterialButton {
     /** What is left of the other destinations' ink on artwork. */
     private static final float CALM = .68f;
     private boolean stacked;
+    private boolean iconOnly;
+    private CharSequence fullLabel;
+    private int savedIconPadding = -1;
+    private int savedPadStart = -1, savedPadEnd = -1;
     private float wordSize;
 
     public ShellItem(Context context, AttributeSet attrs) {
@@ -78,6 +82,30 @@ public final class ShellItem extends MaterialButton {
 
     boolean stacked() {
         return stacked;
+    }
+
+    /** Hides the destination's word on a sideways phone in Showcase while preserving its TalkBack name. */
+    void setIconOnly(boolean only) {
+        if (stacked || iconOnly == only) return;
+        iconOnly = only;
+        if (only) {
+            if (fullLabel == null) fullLabel = getText();
+            if (savedIconPadding < 0) savedIconPadding = getIconPadding();
+            if (savedPadStart < 0) {
+                savedPadStart = getPaddingStart();
+                savedPadEnd = getPaddingEnd();
+            }
+            setText("");
+            setContentDescription(fullLabel);
+            setIconPadding(0);
+            int pad = Math.round(10 * getResources().getDisplayMetrics().density);
+            setPaddingRelative(pad, getPaddingTop(), pad, getPaddingBottom());
+        } else {
+            if (fullLabel != null) setText(fullLabel);
+            setContentDescription(null);
+            if (savedIconPadding >= 0) setIconPadding(savedIconPadding);
+            if (savedPadStart >= 0) setPaddingRelative(savedPadStart, getPaddingTop(), savedPadEnd, getPaddingBottom());
+        }
     }
 
     /** Where the icon's middle lies from the item's top, once laid out: the same for every word, also one that is set smaller. */

@@ -299,7 +299,7 @@ final class HomeSearch {
         ShelfAdapter.keepRows(results, ShelfAdapter.COVER_GAME, columns);
         env.cardWidthPx = slot;
         env.nameLines = PluginLibrary.nameLines(results.getContext(), width, room, 1f, PluginPlace.Part.WHOLE);
-        env.coverHeightPx = ShelfAdapter.coverHeight(results.getContext(), false, slot);
+        env.coverHeightPx = ShelfAdapter.coverHeight(results.getContext(), false, slot, env.gridCovers);
         adapter.notifyDataSetChanged();
     }
 

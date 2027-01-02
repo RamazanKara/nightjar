@@ -34,7 +34,7 @@
     <string name="app_hidden">Đã ẩn</string>
     <string name="app_running_hidden">Đang chạy · Đã ẩn</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Nhập địa chỉ của PC. Rubylight hiển thị địa chỉ này trên PC.</string>
+    <string name="add_pc_hint">Nhập địa chỉ của PC, hoặc địa chỉ Tailscale hay VPN khi kết nối qua VPN. Rubylight hiển thị địa chỉ này trên PC.</string>
 
 <string name="add_pc_address_error">Nhập địa chỉ IP hoặc tên PC, có thể kèm cổng (ví dụ: 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">Đang kết nối…</string>

@@ -11,6 +11,8 @@ mod decoder_limit;
 #[cfg(target_os = "linux")]
 mod doctor;
 #[cfg(target_os = "linux")]
+mod dualsense;
+#[cfg(target_os = "linux")]
 mod extras;
 // What only Nightjar Root does; its tests run with the ordinary app's too.
 #[cfg(all(target_os = "linux", any(feature = "root", test)))]

@@ -108,6 +108,8 @@ pub struct SdpParams<'a> {
     pub wifi_keepawake_offered: bool,
     /// The DESCRIBE answer offered `a=x-rl-audio.pcmFormats:<hz>,<bits>` (and redundancy).
     pub hires_pcm_offered: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// The DESCRIBE answer offered `a=x-rl-audio.pcmVersion:<n>` (`0`/`1` = 1200 B, `2` = 1152 B).
+    pub hires_pcm_version_offered: u8,
     /// Exact allowed sample rates from `a=x-rl-audio.pcmRates:...`, `0` when absent.
     pub hires_pcm_rates_offered: u8,
     /// The DESCRIBE answer offered `a=x-rl-cipher:<mask>`.
@@ -198,6 +200,8 @@ pub struct Sdp {
     pub wifi_keepawake_ms: u16,
     /// The description selected Hi-Res PCM (`x-rl-audio.pcmFormat`).
     pub audio_pcm_format: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// Negotiated Hi-Res PCM wire version (`0` when unset, `1` = 1200 B, `2` = 1152 B).
+    pub audio_pcm_version: u8,
     /// The effective Rubylight audio codec after Hi-Res fallback checks (`0` for Opus).
     pub audio_codec: u8,
     /// The description opted into loss-gated audio redundancy (`x-rl-audio.redundancy:1`).
@@ -450,22 +454,39 @@ pub fn generate(p: &SdpParams<'_>) -> Sdp {
     if packed_hdr10_plus {
         a.add(rubylight_protocol::packed444::HDR10_PLUS_ANNOUNCE_ATTRIBUTE, 1);
     }
+    let v2_offered =
+        p.hires_pcm_version_offered >= rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION;
     let audio_pcm_format = c
         .audio_pcm_format
         .filter(|fmt| {
             p.audio_codec == rubylight_protocol::audio_ext::CODEC_PCM
                 && p.hires_pcm_offered.is_some_and(|max| {
+                    // Rates above 48 kHz require explicit v2 negotiation (1152 B, Traverse IPv6 safe).
+                    if fmt.rate_hz > 48_000 && !v2_offered {
+                        return false;
+                    }
                     let rate_ok = if p.hires_pcm_rates_offered != 0 {
                         rubylight_protocol::audio_ext::pcm_rates_contains(
                             p.hires_pcm_rates_offered,
                             fmt.rate_hz,
                         )
-                    } else {
+                    } else if v2_offered {
                         fmt.rate_hz <= max.rate_hz
+                    } else {
+                        fmt.rate_hz <= 48_000 && fmt.rate_hz <= max.rate_hz
                     };
                     rate_ok && fmt.bits <= max.bits && fmt.fits(channels as u8)
                 })
         });
+    let audio_pcm_version = if audio_pcm_format.is_some() {
+        if v2_offered {
+            rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION
+        } else {
+            rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1
+        }
+    } else {
+        0
+    };
     let audio_codec = if c.audio_force_pcm_for_hires
         && p.audio_codec == rubylight_protocol::audio_ext::CODEC_PCM
         && audio_pcm_format.is_none()
@@ -506,6 +527,12 @@ pub fn generate(p: &SdpParams<'_>) -> Sdp {
             rubylight_protocol::audio_ext::PCM_FORMAT_ANNOUNCE_ATTRIBUTE,
             fmt.to_attr(),
         );
+        if audio_pcm_version >= rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION {
+            a.add(
+                rubylight_protocol::audio_ext::HIRES_PCM_VERSION_ANNOUNCE_ATTRIBUTE,
+                audio_pcm_version,
+            );
+        }
     }
     let audio_redundancy = p.hires_pcm_offered.is_some() && c.audio_redundancy;
     if audio_redundancy {
@@ -627,6 +654,7 @@ pub fn generate(p: &SdpParams<'_>) -> Sdp {
         fec_gf16,
         wifi_keepawake_ms,
         audio_pcm_format,
+        audio_pcm_version,
         audio_codec,
         audio_redundancy,
         cipher_choice,

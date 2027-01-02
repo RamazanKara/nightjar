@@ -10,7 +10,7 @@ use super::{
 use crate::http::{Error, HostStatus, InfoPath, parse_app_list};
 use nightjar_policy::hosts::{
     CandidateSlot, HostReachState, ProbeCandidate, poll::filter_probe_plan_for_vpn,
-    probe_plan_with_extras,
+    probe_plan_with_host_vpn,
 };
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::{Duration, Instant};
@@ -211,9 +211,10 @@ impl HostManager {
                 verify_current: verify,
             },
             || {
-                let plan = probe_plan_with_extras(
+                let plan = probe_plan_with_host_vpn(
                     &entry.slots(),
                     &entry.shared.other_addresses,
+                    &entry.shared.host_vpn_addresses,
                     entry.shared.http_port,
                     true,
                     Some(ep.port),

@@ -411,6 +411,32 @@ fn the_hosts_private_networks_epoch_is_read_when_it_is_there() {
     );
 }
 
+#[test]
+fn vpn_addresses_are_parsed_and_capability_gated_across_host_versions() {
+    // Older host (no <VpnAddresses>): None and Feature::VpnAddresses is unsupported.
+    let older = ServerInfo::parse(RUBYLIGHT, 47989).unwrap();
+    assert_eq!(older.vpn_addresses, None);
+    assert!(!older.capabilities.has(Feature::VpnAddresses));
+
+    // New host with 0 VPN addresses: Some(empty) and Feature::VpnAddresses is supported.
+    let empty_reply = RUBYLIGHT.replace("</root>", "<VpnAddresses></VpnAddresses></root>");
+    let empty = ServerInfo::parse(&empty_reply, 47989).unwrap();
+    assert_eq!(empty.vpn_addresses, Some(Vec::new()));
+    assert!(empty.capabilities.has(Feature::VpnAddresses));
+
+    // New host with valid + invalid/loopback/duplicate entries.
+    let full_reply = RUBYLIGHT.replace(
+        "</root>",
+        "<VpnAddresses>100.64.0.10, 10.200.0.1, 127.0.0.1, 169.254.1.2, not-an-ip, 100.64.0.10</VpnAddresses></root>",
+    );
+    let full = ServerInfo::parse(&full_reply, 47989).unwrap();
+    assert_eq!(
+        full.vpn_addresses,
+        Some(vec!["100.64.0.10".to_owned(), "10.200.0.1".to_owned()])
+    );
+    assert!(full.capabilities.has(Feature::VpnAddresses));
+}
+
 /// Shared code compares and keeps a [`HostStatus`]; what only Moonlight needs sits apart from it.
 #[test]
 fn what_only_moonlight_needs_stays_beside_the_shared_status() {

@@ -10,6 +10,7 @@ mod deadzone;
 mod haptics_sensor;
 mod magnifier;
 mod mapping;
+mod pad_combo;
 mod pad_shortcut;
 mod players;
 mod sc26;

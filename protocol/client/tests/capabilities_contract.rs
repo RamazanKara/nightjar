@@ -171,6 +171,7 @@ fn feature_name(feature: Feature) -> &'static str {
         Feature::GameUpdates => "game_updates",
         Feature::ScreenChange => "screen_change",
         Feature::GuestsChanged => "guests_changed",
+        Feature::VpnAddresses => "vpn_addresses",
     }
 }
 

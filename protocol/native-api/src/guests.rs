@@ -130,9 +130,12 @@ pub struct InviteCreate {
     /// One of [`PERMISSIONS`]; the host's default without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission: Option<String>,
-    /// How long the link, and the access it gives, work: 300 to 604800 seconds; a day without it.
+    /// How long the link, and the access it gives, work: 300 to 86400 seconds; a day without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u64>,
+    /// When true, the first device to connect is admitted as controller-only without asking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_approve: Option<bool>,
 }
 
 /// The answer to [`InviteCreate`]: the link, which the host never shows again.

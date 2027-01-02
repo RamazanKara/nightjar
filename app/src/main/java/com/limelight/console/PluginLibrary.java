@@ -25,12 +25,26 @@ final class PluginLibrary {
         PluginContext plugin = PluginContext.of(context);
         if (plugin == null) return original;
         HomeView.Layout layout = HomeView.Layout.valueOf(plugin.home.optString("library", "rows").toUpperCase(Locale.ROOT));
+        // Under a stage in the middle (Showcase), All games defaults to a poster grid unless the player chose another layout.
+        if (PluginViews.layout(context) == null && isShowcaseGridDefault(plugin)) {
+            layout = HomeView.Layout.GRID;
+        }
         HomeView result = original.with(layout);
         // One row of all games starts with the ones somebody plays now.
         if (plugin.artPage && !PluginViews.sorted(context)) result = result.with(HomeView.Sort.LAST_PLAYED).with(HomeView.Order.DESCENDING);
         if (PluginViews.grouped(context)) return result;
         JSONArray rows = plugin.home.optJSONArray("rows");
         return result.with(has(rows, "stores") ? HomeView.Group.STORE : HomeView.Group.NONE);
+    }
+
+    static boolean isShowcaseGridDefault(PluginContext plugin) {
+        return plugin != null && plugin.showcase && has(plugin.home.optJSONArray("rows"), "all")
+                && "rows".equals(plugin.home.optString("library", "rows"));
+    }
+
+    static boolean isShowcase(Context context) {
+        PluginContext plugin = PluginContext.of(context);
+        return plugin != null && plugin.showcase;
     }
 
     static boolean has(JSONArray rows, String key) {
@@ -63,24 +77,38 @@ final class PluginLibrary {
         PluginContext look = PluginContext.of(context);
         if (look == null) return null;
         int inset = context.getResources().getDimensionPixelSize(com.limelight.R.dimen.cover_inset);
-        return PluginPlace.of(look, false, Math.max(1, width - 2 * inset), height, 0, scale, part);
+        return PluginPlace.gridOf(look, Math.max(1, width - 2 * inset), height, scale, part);
+    }
+
+    static int posterHeight(int width) {
+        return Math.max(1, width * 3 / 2);
     }
 
     static int height(Context context, int width) {
+        return height(context, width, false);
+    }
+
+    static int height(Context context, int width, boolean gridCovers) {
         PluginContext plugin = PluginContext.of(context);
-        if (plugin != null) {
+        if (plugin != null && !(gridCovers && plugin.showcase)) {
             switch (plugin.home.optString("covers")) {
                 case "wide": return Math.max(1, width * 9 / 16);
                 case "square": return width;
             }
         }
-        return Math.max(1, width * 3 / 2);
+        return posterHeight(width);
     }
 
     /** Put the existing label at the foot of the picture. The item still owns all speech and input. */
     static boolean decorate(View item, View frame, TextView title, TextView subtitle) {
+        return decorate(item, frame, title, subtitle, false);
+    }
+
+    static boolean decorate(View item, View frame, TextView title, TextView subtitle, boolean gridCovers) {
         PluginContext plugin = PluginContext.of(item.getContext());
         if (plugin == null || frame == null) return false;
+        // Showcase grids (All games, Search) keep captions under poster covers.
+        if (gridCovers && plugin.showcase) return false;
         PageMetrics m = PageMetrics.of(plugin);
         // A line of a list has its name beside the cover.
         if (subtitle != null) return false;

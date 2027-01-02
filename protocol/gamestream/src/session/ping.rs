@@ -30,6 +30,8 @@ struct PingState {
     stopped: bool,
     /// A socket to ping from now on ([`PingHandle::rebind`]).
     next: Option<UdpSocket>,
+    /// Connected socket and peer adopted once first-packet settling connects the media socket.
+    settled: Option<(UdpSocket, SocketAddr)>,
     /// Ping without waiting out the interval ([`PingHandle::ping_now`]).
     now: bool,
     /// Optional interval for padded `RLKA` returns on the video UDP socket.
@@ -80,6 +82,18 @@ impl PingHandle {
             .keepawake = keepawake;
         self.0.wake.notify_all();
     }
+
+    /// Adopts the connected socket once first-packet settling connects the media socket.
+    /// Needed on Windows where duplicated Winsock handles do not observe `connect()` made on a
+    /// sibling handle; also retargets pings when the host answered from another of its addresses.
+    pub fn settled(&self, socket: UdpSocket, peer: SocketAddr) {
+        self.0
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .settled = Some((socket, peer));
+        self.0.wake.notify_all();
+    }
 }
 
 impl Pinger {
@@ -112,22 +126,32 @@ impl Pinger {
             .name(name.into())
             .spawn(move || {
                 let mut count = 0u32;
-                let mut connected = socket.peer_addr().is_ok();
+                let mut target = target;
                 let mut next_ping = Instant::now();
                 let mut active_keepawake = keepawake;
-                let send = |sock: &UdpSocket, connected: bool, bytes: &[u8]| {
-                    let _ = if connected {
+                let send = |sock: &UdpSocket, target: SocketAddr, bytes: &[u8]| {
+                    // The receive thread may connect the shared socket once the first media
+                    // datagram settles the peer (macOS returns EISCONN on `send_to` afterward).
+                    let connected = sock.peer_addr().is_ok();
+                    let result = if connected {
                         sock.send(bytes)
                     } else {
                         sock.send_to(bytes, target)
                     };
+                    if let Err(err) = result {
+                        if !connected && is_already_connected(&err) {
+                            let _ = sock.send(bytes);
+                        } else if connected && is_not_connected(&err) {
+                            let _ = sock.send_to(bytes, target);
+                        }
+                    }
                 };
                 loop {
                     let now = Instant::now();
                     let next_wake = if now >= next_ping {
                         count = count.wrapping_add(1);
                         let datagram = ping_datagram(payload, count);
-                        send(&socket, connected, &datagram);
+                        send(&socket, target, &datagram);
                         next_ping = now + PING_INTERVAL;
                         active_keepawake
                             .map(|iv| (now + iv).min(next_ping))
@@ -135,7 +159,7 @@ impl Pinger {
                     } else if let Some(iv) = active_keepawake {
                         send(
                             &socket,
-                            connected,
+                            target,
                             &rubylight_protocol::wifi_keepawake::UPLINK_DATAGRAM,
                         );
                         (now + iv).min(next_ping)
@@ -149,6 +173,7 @@ impl Pinger {
                         .wait_timeout_while(state, wait, |s| {
                             !s.stopped
                                 && s.next.is_none()
+                                && s.settled.is_none()
                                 && !s.now
                                 && s.keepawake == active_keepawake
                         })
@@ -162,9 +187,16 @@ impl Pinger {
                         next_ping = Instant::now();
                     }
                     if let Some(next) = state.next.take() {
-                        connected = next.peer_addr().is_ok();
                         socket = next;
+                        state.settled = None;
                         next_ping = Instant::now();
+                    } else if let Some((connected, peer)) = state.settled.take() {
+                        let changed = peer != target;
+                        socket = connected;
+                        target = peer;
+                        if changed {
+                            next_ping = Instant::now();
+                        }
                     }
                 }
             })?;
@@ -205,6 +237,33 @@ impl Drop for Pinger {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+fn is_already_connected(err: &io::Error) -> bool {
+    // POSIX/Unix (Linux, Android, macOS, iOS): send_to on a connected UDP socket returns EISCONN.
+    #[cfg(unix)]
+    if err.raw_os_error() == Some(libc::EISCONN) {
+        return true;
+    }
+    #[cfg(windows)]
+    if err.raw_os_error() == Some(10056) {
+        return true;
+    }
+    let _ = err;
+    false
+}
+
+fn is_not_connected(err: &io::Error) -> bool {
+    // POSIX/Unix (Linux, Android, macOS, iOS): send on an unconnected UDP socket returns ENOTCONN.
+    #[cfg(unix)]
+    if err.raw_os_error() == Some(libc::ENOTCONN) {
+        return true;
+    }
+    #[cfg(windows)]
+    if err.raw_os_error() == Some(10057) {
+        return true;
+    }
+    err.kind() == io::ErrorKind::NotConnected
 }
 
 #[cfg(test)]
@@ -363,5 +422,32 @@ mod tests {
         let stopping = Instant::now();
         pinger.stop();
         assert!(stopping.elapsed() < PING_INTERVAL);
+    }
+
+    #[test]
+    fn pinger_keeps_sending_when_shared_socket_connects_externally() {
+        let host = UdpSocket::bind("127.0.0.1:0").unwrap();
+        host.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let target = host.local_addr().unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let payload = Some(*b"0123456789abcdef");
+        let mut pinger = Pinger::start("TestConnectSwitch", &client, target, payload).unwrap();
+
+        // Ping #1 leaves while the shared socket is unconnected (`send_to`).
+        let mut buf = [0u8; 64];
+        let (n, _) = host.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], ping_datagram(payload, 1).as_slice());
+
+        // Receive thread connects the shared socket externally (macOS would fail `send_to` with EISCONN).
+        client.connect(target).unwrap();
+        pinger.handle().ping_now();
+
+        let (n, _) = host.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], ping_datagram(payload, 2).as_slice());
+        pinger.handle().ping_now();
+        let (n, _) = host.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..n], ping_datagram(payload, 3).as_slice());
+
+        pinger.stop();
     }
 }

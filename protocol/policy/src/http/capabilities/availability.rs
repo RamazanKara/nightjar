@@ -503,10 +503,17 @@ impl Evidence {
                 }
             }
             Feature::Gf16Fec => self.serverinfo_version(self.fec_gf16_version),
-            Feature::HiResPcm | Feature::AudioRedundancy => self.serverinfo_version_known(
-                self.audio_hires_pcm_version,
-                i32::from(rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION),
-            ),
+            Feature::HiResPcm | Feature::AudioRedundancy => {
+                let v1 = i32::from(rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION_V1);
+                let v2 = i32::from(rubylight_protocol::audio_ext::HIRES_PCM_SERVERINFO_VERSION);
+                if (v1..=v2).contains(&self.audio_hires_pcm_version) {
+                    Availability::Supported
+                } else if self.audio_hires_pcm_version > v2 {
+                    Availability::Unsupported(Some(Reason::UpdateHost))
+                } else {
+                    self.absent(false)
+                }
+            }
             Feature::PakePairing => self.serverinfo_version(self.pairing_pake_version),
             Feature::ChaChaCipher => self.serverinfo_bits(
                 self.session_ciphers,
@@ -557,6 +564,13 @@ impl Evidence {
                 self.screen_change_version,
                 i32::from(rubylight_protocol::screen_change::SERVERINFO_VERSION),
             ),
+            Feature::VpnAddresses => {
+                if self.vpn_addresses_offered {
+                    Supported
+                } else {
+                    self.absent(false)
+                }
+            }
         }
     }
 
@@ -685,6 +699,15 @@ mod tests {
             Availability::Supported
         );
         evidence.audio_hires_pcm_version = 2;
+        assert_eq!(
+            evidence.availability(Feature::HiResPcm),
+            Availability::Supported
+        );
+        assert_eq!(
+            evidence.availability(Feature::AudioRedundancy),
+            Availability::Supported
+        );
+        evidence.audio_hires_pcm_version = 3;
         assert_eq!(evidence.availability(Feature::HiResPcm), update);
         assert_eq!(evidence.availability(Feature::AudioRedundancy), update);
 

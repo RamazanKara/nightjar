@@ -49,8 +49,11 @@ final class HomeAmbience implements ShelfAdapter.FocusListener, Choreographer.Fr
         return "game:" + hostUuid + ":" + id;
     }
 
-    /** What Go does on a card: a game opens its page, a PC its library. */
+    /** What Go does on a card: a game opens its page (or brings Play in Showcase), a PC its library. */
     static CharSequence goWord(android.content.Context context, boolean game) {
+        if (game && PluginLibrary.isShowcase(context)) {
+            return context.getString(com.limelight.R.string.library_play);
+        }
         return context.getString(game ? com.limelight.R.string.console_hint_open : com.limelight.R.string.library_open);
     }
 

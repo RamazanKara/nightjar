@@ -21,7 +21,7 @@
     <string name="first_run_pair">选择“配对”，然后在电脑上输入 PIN 码，只需这一次。</string>
     <string name="first_run_offline">此设备未连接到网络。请用网线或 Wi-Fi 将它连接到电脑所在的路由器。</string>
     <string name="first_run_mobile_data">此设备仅使用移动数据。请将它连接到电脑所用路由器的 Wi-Fi。</string>
-    <string name="first_run_vpn">VPN 已开启，可能会使电脑无法被发现。请先暂停 VPN，直到电脑出现。</string>
+    <string name="first_run_vpn">VPN 已开启，可能会使家庭网络中的电脑无法被发现。请暂停 VPN 以查找本地电脑，或选择“添加电脑”并输入 Tailscale 或 VPN 地址。</string>
     <string name="first_run_wifi_settings">Wi-Fi 设置</string>
     <string name="first_run_vpn_settings">VPN 设置</string>
     <string name="home_setup_line">选择一个游戏即可开始玩。Nightjar 已为此设备和 %1$s 选好设置，你无需更改任何内容。</string>

@@ -991,6 +991,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             "gamepad_radial_wheel",
             "gamepad_radial_wheel_button",
             "radial_wheel_slots",
+            "controller_button_combos",
             "stream_menu_buttons",
             "emulated_controller",
             "deadzone",
@@ -1032,6 +1033,7 @@ fn the_controller_editor_keeps_every_key_and_default() {
             && !d.mouse_fixed_step
             && !d.gamepad_radial_wheel
             && d.radial_wheel_slots.is_empty()
+            && d.controller_button_combos.is_empty()
             && !d.gamepad_touchpad_as_mouse
     );
     assert!(
@@ -2371,9 +2373,9 @@ fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
     assert!(!text_old.contains("Exact") && !text_old.contains("Converted"));
     let _ = help;
 
-    // 2. Baseline AudioHiResPcmVersion=1 alone (Windows/Mac/old Rubylight/48 kHz Linux) must stay
-    // greyed so players never hit a silent fallback to 48 kHz PCM.
-    let xml_v1 = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion></root>";
+    // 2. Baseline AudioHiResPcmVersion=1 (even with AudioHiResPcmMaxRate) must stay greyed:
+    // rates above 48 kHz require wire version 2 (1152 B, Traverse IPv6 safe).
+    let xml_v1 = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
     let info_v1 = nightjar_policy::http::ServerInfo::parse(xml_v1, 47989).unwrap();
     let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_v1), Vec::new());
     let text_v1 = render(&mut f, None);
@@ -2382,9 +2384,9 @@ fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
         "baseline AudioHiResPcmVersion=1 must not unlock Hi-Res rates: {text_v1}"
     );
 
-    // 3. PC advertising AudioHiResPcmMaxRate > 48000 enables the row with no dead badge on the
-    // launcher Settings page.
-    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
+    // 3. PC advertising AudioHiResPcmVersion=2 and AudioHiResPcmMaxRate > 48000 enables the row
+    // with no dead badge on the launcher Settings page.
+    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>2</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
     let info_new = nightjar_policy::http::ServerInfo::parse(xml_new, 47989).unwrap();
     let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_new), Vec::new());
     f.l.settings.sound_quality = SoundQuality::Hz96000;

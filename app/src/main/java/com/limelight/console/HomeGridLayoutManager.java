@@ -58,6 +58,32 @@ final class HomeGridLayoutManager extends GridLayoutManager {
         ring = PageMetrics.ringReach(context);
     }
 
+    /** Optional Showcase handoff between the "Your games" horizontal shelf and the "All games" grid below it. */
+    interface ShelfHandoff {
+        boolean isShelf(int position);
+        View downFromShelf(RecyclerView list, View focused, int shelfPosition);
+        View upFromGrid(RecyclerView list, View focused, int position, boolean onHeader);
+    }
+
+    private ShelfHandoff shelfHandoff;
+    private RecyclerView attached;
+
+    void setShelfHandoff(ShelfHandoff handoff) {
+        shelfHandoff = handoff;
+    }
+
+    @Override
+    public void onAttachedToWindow(RecyclerView view) {
+        super.onAttachedToWindow(view);
+        attached = view;
+    }
+
+    @Override
+    public void onDetachedFromWindow(RecyclerView view, RecyclerView.Recycler recycler) {
+        super.onDetachedFromWindow(view, recycler);
+        attached = null;
+    }
+
     /**
      * Up from the card a Down press landed on goes back to the card it came from (nightjar#7). The platform's search
      * takes the card nearest the middle of the one focused: from a List line as wide as the screen that was the second
@@ -67,6 +93,32 @@ final class HomeGridLayoutManager extends GridLayoutManager {
     public View onInterceptFocusSearch(View focused, int direction) {
         View card = findContainingItemView(focused);
         int position = card == null ? RecyclerView.NO_POSITION : getPosition(card);
+        if (shelfHandoff != null && attached != null && position != RecyclerView.NO_POSITION) {
+            if (direction == View.FOCUS_DOWN && shelfHandoff.isShelf(position)) {
+                View target = shelfHandoff.downFromShelf(attached, focused, position);
+                if (target != null) return target;
+            }
+            if (direction == View.FOCUS_UP && !shelfHandoff.isShelf(position)) {
+                boolean onHeader = heading.test(position);
+                if (onHeader || (rowStart(position) > 0 && heading.test(rowStart(position) - 1))) {
+                    View target = shelfHandoff.upFromGrid(attached, focused, position, onHeader);
+                    if (target != null) return target;
+                }
+            }
+            // Keep Left/Right inside Showcase's poster grid (advancing to the next/previous card rather than escaping to header View).
+            if ((direction == View.FOCUS_RIGHT || direction == View.FOCUS_LEFT)
+                    && !shelfHandoff.isShelf(position) && !heading.test(position) && keyAt.apply(position) != null) {
+                boolean forward = (direction == View.FOCUS_RIGHT) == (getLayoutDirection() == View.LAYOUT_DIRECTION_LTR);
+                int nextPos = position + (forward ? 1 : -1);
+                if (nextPos >= 0 && nextPos < getItemCount() && !heading.test(nextPos)
+                        && !shelfHandoff.isShelf(nextPos) && keyAt.apply(nextPos) != null) {
+                    View next = findViewByPosition(nextPos);
+                    if (next != null && next.isFocusable()) return next;
+                } else {
+                    return focused;
+                }
+            }
+        }
         searchDirection = direction;
         searchFrom = position == RecyclerView.NO_POSITION ? null : keyAt.apply(position);
         if (direction == View.FOCUS_UP && searchFrom != null && searchFrom.equals(downTo)) {
@@ -133,10 +185,23 @@ final class HomeGridLayoutManager extends GridLayoutManager {
     @Override
     public boolean requestChildRectangleOnScreen(RecyclerView parent, View child, android.graphics.Rect rect, boolean immediate,
             boolean focusedChildVisible) {
+        int position = getPosition(child);
+        // On TV in Showcase, returning to the "Your games" shelf brings the shelf cleanly to the top of the list.
+        if (television && shelfHandoff != null && position != RecyclerView.NO_POSITION && shelfHandoff.isShelf(position)) {
+            int dy = child.getTop() - parent.getPaddingTop();
+            if (dy == 0 || dy < 0 && !parent.canScrollVertically(-1)) return false;
+            if (immediate) parent.scrollBy(0, dy);
+            else parent.smoothScrollBy(0, dy);
+            return true;
+        }
         // Elsewhere the page runs under the frame's bar: a card comes in whole below it with its ring, the first row with its heading.
+        boolean shelfRow = !television && shelfHandoff != null && position != RecyclerView.NO_POSITION && shelfHandoff.isShelf(position);
+        boolean onShelfHeading = shelfRow && !rect.isEmpty() && rect.bottom <= child.getHeight() / 2;
+        int rowBottom = onShelfHeading ? child.getTop() + rect.bottom
+                : shelfRow ? child.getBottom() - child.getPaddingBottom() + ring : child.getBottom();
         int dy = television ? child.getTop() - keyline(parent, child)
-                : ShelfLayoutManager.rowShift(child.getTop() - headingOver(child), child.getBottom(),
-                        getPosition(child) == 0 ? 0 : Math.max(getPaddingTop(), barFoot), getPosition(child) == 0 ? 0 : clear,
+                : ShelfLayoutManager.rowShift(child.getTop() - headingOver(child), rowBottom,
+                        position == 0 ? 0 : Math.max(getPaddingTop(), barFoot), position == 0 ? 0 : clear,
                         getHeight() - getPaddingBottom());
         if (dy == 0 || dy < 0 && !parent.canScrollVertically(-1)) return false;
         if (immediate) parent.scrollBy(0, dy);

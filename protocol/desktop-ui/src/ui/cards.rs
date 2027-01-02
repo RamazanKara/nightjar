@@ -288,6 +288,7 @@ mod host_status_tests {
                 name: "Deck".into(),
                 address: "192.0.2.20".into(),
                 age_seconds: 1,
+                invite: None,
             });
         assert_eq!(host_status(&host).0, tr("Waiting to pair"));
 

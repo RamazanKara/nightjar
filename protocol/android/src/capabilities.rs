@@ -122,6 +122,7 @@ fn feature_key(feature: Feature) -> &'static str {
         Feature::WorkstationAgent => "workstation_agent",
         Feature::GameUpdates => "game_updates",
         Feature::GuestLaunch => "guest_launch",
+        Feature::VpnAddresses => "vpn_addresses",
         Feature::ScreenChange => "screen_change",
         Feature::GuestsChanged => "guests_changed",
     }

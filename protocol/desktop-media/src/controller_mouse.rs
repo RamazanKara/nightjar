@@ -143,6 +143,11 @@ impl Mouse {
         self.active
     }
 
+    #[cfg(test)]
+    pub(crate) fn backdate_start_for_test(&mut self, ago: Duration) {
+        self.start = Some(Instant::now() - ago);
+    }
+
     pub fn update(
         &mut self,
         report: Report,

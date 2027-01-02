@@ -444,6 +444,8 @@ fn change(f: &mut Frames, row: &DrawnRow) -> bool {
     changed(f)
 }
 
+const HIRES_SOUND_PC: &str = "<root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><AudioHiResPcmVersion>2</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
+
 /// Tries every row of `sections`: a change goes where the row says, whatever else of its group the profile
 /// sets, and what the profile holds can be let go of on the same row. The rows that no click changes.
 fn try_rows(sections: &[&'static str], place: Place) -> (usize, Vec<&'static str>) {
@@ -457,6 +459,10 @@ fn try_rows(sections: &[&'static str], place: Place) -> (usize, Vec<&'static str
         f.l.settings_view.hdr_probed = true;
         f.l.tearing_supported = true;
         f.l.profiles.entries[0].settings = own.clone();
+        // A PC that offers the higher sound rates, without which Linux shows that row greyed.
+        f.hosts.list[0].info = Some(
+            nightjar_policy::http::ServerInfo::parse(HIRES_SOUND_PC, 47989).unwrap(),
+        );
         in_section(&mut f, section);
         f.l.settings_view.query = query.into();
         f.settle();
@@ -562,8 +568,9 @@ fn try_rows(sections: &[&'static str], place: Place) -> (usize, Vec<&'static str
 }
 
 /// Rows that no click changes: text fields, editors, and lists that hold the one device of this system.
-const NO_CLICK: [&str; 7] = [
+const NO_CLICK: [&str; 8] = [
     "radial_wheel_slots",
+    "controller_button_combos",
     "control_center_favorites",
     "mic_input_device",
     "mic_input_channel",

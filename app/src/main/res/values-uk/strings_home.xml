@@ -21,7 +21,7 @@
     <string name="first_run_pair">Натисніть «Сполучити». Потім введіть PIN-код на ПК, лише один раз.</string>
     <string name="first_run_offline">Цей пристрій не підключено до мережі. Підключіть його до того самого роутера, що й ПК, кабелем або через Wi-Fi.</string>
     <string name="first_run_mobile_data">Цей пристрій використовує лише мобільні дані. Підключіть його до Wi-Fi роутера, до якого підключено ПК.</string>
-    <string name="first_run_vpn">Увімкнено VPN, і він може приховувати ПК. Призупиніть його, доки ПК не з’явиться.</string>
+    <string name="first_run_vpn">Увімкнено VPN, і він може приховувати ПК у домашній мережі. Призупиніть його, щоб знайти локальний ПК, або виберіть «Додати ПК» і введіть адресу Tailscale чи VPN.</string>
     <string name="first_run_wifi_settings">Налаштування Wi-Fi</string>
     <string name="first_run_vpn_settings">Налаштування VPN</string>
     <string name="home_setup_line">Виберіть гру, щоб почати. Nightjar уже підібрав налаштування для цього пристрою та %1$s, тож нічого змінювати не потрібно.</string>

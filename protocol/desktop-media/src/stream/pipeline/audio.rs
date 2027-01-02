@@ -2735,11 +2735,11 @@ mod drop_tests {
         assert!((out[0] - 0.5).abs() < 1e-6, "got {}", out[0]);
         assert!((out[1] - (-1.0)).abs() < 1e-6, "got {}", out[1]);
 
-        // Stereo 24-bit Hi-Res PCM carries 198 frames/packet (1188 bytes) for IPv6 1280 MTU safety.
-        let mut playout = Playout::with_sample_rate(AudioDecoder::pcm24(2), 96_000, 198, 0);
-        let wire_pkt = vec![0u8; 198 * 2 * 3];
+        // Stereo 24-bit v2 Hi-Res PCM carries 192 frames/packet (1152 bytes, Traverse IPv6 1280 MTU).
+        let mut playout = Playout::with_sample_rate(AudioDecoder::pcm24(2), 96_000, 192, 0);
+        let wire_pkt = vec![0u8; 192 * 2 * 3];
         let fed = playout.packet(Some(&wire_pkt), 0, 0);
-        // 10 ms lead at 96 kHz = 960 frames, plus 198 decoded frames = 1158 frames.
+        // 10 ms lead at 96 kHz = 960 frames, plus 192 decoded frames = 1152 frames.
         assert_eq!(
             fed,
             Fed::Play {
@@ -2747,7 +2747,7 @@ mod drop_tests {
                 underrun: false
             }
         );
-        assert_eq!(playout.pcm().len(), (960 + 198) * 2);
+        assert_eq!(playout.pcm().len(), (960 + 192) * 2);
     }
 
     #[test]

@@ -34,7 +34,7 @@
     <string name="app_hidden">Oculto</string>
     <string name="app_running_hidden">Em execução · Oculto</string>
     <string name="library_item_description">%1$s, %2$s</string>
-    <string name="add_pc_hint">Digite o endereço do PC. O Rubylight o mostra no PC.</string>
+    <string name="add_pc_hint">Digite o endereço do PC, ou o endereço do Tailscale ou da VPN ao conectar por uma VPN. O Rubylight o mostra no PC.</string>
 
 <string name="add_pc_address_error">Insira um endereço IP ou nome do PC, opcionalmente seguido de uma porta (por exemplo, 192.168.1.10:47989).</string>
     <string name="add_pc_connecting">Conectando…</string>
