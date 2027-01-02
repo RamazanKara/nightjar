@@ -6,9 +6,9 @@
 
 use crate::{
     audio_ext, capture_latency, control, controller_identity, cursor_shape, fec_report, frame_warp,
-    frame_warp_v2, keyboard_layout, pairing_uri, pen, phase_lock, pipeline_rates, play_uri,
-    ps_speaker_pcm, quick_suspend, rate_change, roaming, steam_controller, text_input, transport_feedback, usb,
-    usbip,
+    frame_warp_v2, invite_uri, keyboard_layout, pairing_uri, pen, phase_lock, pipeline_rates,
+    play_uri, ps_speaker_pcm, quick_suspend, rate_change, roaming, steam_controller, text_input,
+    transport_feedback, usb, usbip,
 };
 use alloc::{string::String, vec, vec::Vec};
 use proptest::collection::vec;
@@ -762,6 +762,64 @@ proptest! {
         }
         if let Some(notice) = Notice::decode(&bytes) {
             prop_assert_eq!(Notice::decode(&notice.encode()), Some(notice));
+        }
+    }
+}
+
+round_trip!(
+    invite_uri_v2,
+    (
+        any::<[u8; 32]>(),
+        any::<[u8; 32]>(),
+        "[A-Za-z0-9_-]{1,24}",
+        "[A-Za-z0-9 _-]{0,32}",
+        any::<u64>(),
+        select(&["view", "controller", "controller-keyboard-mouse"][..]),
+        proptest::option::of(any::<[u8; invite_uri::INVITE_ID_LEN]>()),
+        any::<bool>(),
+    )
+        .prop_map(|(secret, cert_sha256, unique_id, name, expires, perm, srv_id, web)| {
+            let v2 = invite_uri::InviteUriV2 {
+                secret,
+                cert_sha256,
+                unique_id,
+                name,
+                expires,
+                permission: perm.into(),
+                server: srv_id.map(|id| ("invite.rubylight.de:9770".into(), id)),
+            };
+            let text = if web { v2.to_web_uri() } else { v2.to_uri() };
+            text.into_bytes()
+        }),
+    |b| core::str::from_utf8(b).ok().and_then(invite_uri::InviteUriV2::parse),
+    |v| v.try_to_uri().map(String::into_bytes)
+);
+
+proptest! {
+    #[test]
+    fn invite_uri_v2_never_crosses_v1_or_accepts_ip_keys(
+        secret in any::<[u8; 32]>(),
+        fp in any::<[u8; 32]>(),
+        key in select(&["e", "v6", "lan", "ip4", "ports", "nat", "s", "mapped", "u", "extra"][..]),
+        raw_bytes in vec(any::<u8>(), 0..256),
+    ) {
+        let v2 = invite_uri::InviteUriV2 {
+            secret,
+            cert_sha256: fp,
+            unique_id: "HOST-1".into(),
+            name: "PC".into(),
+            expires: 1_800_000_000,
+            permission: "controller".into(),
+            server: None,
+        };
+        let uri = v2.to_uri();
+        prop_assert_eq!(invite_uri::InviteUri::parse(&uri), None);
+        let tampered = alloc::format!("{uri}&{key}=1");
+        prop_assert_eq!(invite_uri::InviteUriV2::parse(&tampered), None);
+        if let Ok(s) = core::str::from_utf8(&raw_bytes) {
+            let _ = invite_uri::InviteUriV2::parse(s);
+            let _ = invite_uri::InviteUriV2::extract(s);
+            let _ = invite_uri::ParsedInvite::parse(s);
         }
     }
 }

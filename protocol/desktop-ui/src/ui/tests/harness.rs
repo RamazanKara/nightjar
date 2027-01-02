@@ -878,6 +878,7 @@ pub(super) fn tv_request(id: &str) -> nightjar_policy::http::PairingRequest {
         name: "TV".into(),
         address: "192.168.6.116".into(),
         age_seconds: 3,
+        invite: None,
     }
 }
 

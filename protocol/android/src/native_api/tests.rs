@@ -331,6 +331,7 @@ impl Host for Fake {
                 name: "TV".into(),
                 address: "192.168.6.116".into(),
                 age_seconds: 12,
+                invite: None,
             }],
         })
     }
