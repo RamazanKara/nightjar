@@ -13,7 +13,7 @@
   {"ask": "4k", "android": ["list_resolution"], "desktop": ["width"], "console": ["dd_resolution_option", "max_stream_resolution"]},
   {"ask": "120 fps", "android": ["list_fps"], "desktop": ["fps"], "console": ["dd_refresh_rate_option", "virtual_display_refresh"]},
   {"ask": "hide desktop", "console": ["launch_curtain"]},
-  {"ask": "turn off monitor", "android": ["host_display_location"], "desktop": ["host_display"], "console": ["virtual_display_layout"]},
+  {"ask": "turn off monitor", "android": ["host_display_location"], "desktop": ["host_display"], "console": ["virtual_display_layout", "monitor_standby"]},
   {"ask": "black screen on pc", "android": ["host_display_location"], "desktop": ["host_display"], "console": ["virtual_display_layout", "privacy_curtain_mode"]},
   {"ask": "banding", "android": ["checkbox_enable_sdr_10bit"], "desktop": ["sdr_10bit"], "console": ["prefer_sdr_10bit"]},
   {"ask": "10 bit", "android": ["checkbox_enable_sdr_10bit"], "desktop": ["sdr_10bit"], "console": ["prefer_sdr_10bit"]},
