@@ -48,9 +48,9 @@ runs:
           "$bsdtar" -tf "$zip" | grep -qx "$file" || { echo "::error::$zip has no $file"; exit 1; }
         done
         # FFmpeg's and dav1d's licences (Compress-Archive may write the folder separator as \).
-        # The ARM64 exe imports LLVM's libunwind.dll, which ships with its licence.
+        # The ARM64 helper imports LLVM's libunwind.dll, which ships with its licence.
         licences="licenses-ffmpeg/COPYING.LGPLv2.1 licenses-ffmpeg/SOURCE.txt licenses-dav1d/COPYING"
-        if "$bsdtar" -tf "$zip" | grep -qix libunwind.dll; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
+        if "$bsdtar" -tf "$zip" | grep -Eqix '(assistant[/\\])?libunwind[.]dll'; then licences="$licences licenses-llvm/LICENSE.libunwind"; fi
         for file in $licences; do
           "$bsdtar" -tf "$zip" | grep -Eqx "${file%%/*}[/\\]${file#*/}" || { echo "::error::$zip has no $file"; exit 1; }
         done

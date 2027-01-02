@@ -33,7 +33,7 @@ try {
             TimeStamperCertificate = 'timestamp'
         }
         $targets = @(Get-UnsignedBinaries $root $arch)
-        $count = if ($arch -eq 'arm64') { 9 } else { 11 }
+        $count = if ($arch -eq 'arm64') { 10 } else { 11 }
         $enabled = $env:RUBYLIGHT_NETWORK_SDKS -eq '1' -or ($arch -eq 'x86_64' -and $env:RUBYLIGHT_NETWORK_X64 -eq '1')
         if ($enabled) {
             foreach ($name in 'rltsnet.dll', 'libzt-shared.dll') {
