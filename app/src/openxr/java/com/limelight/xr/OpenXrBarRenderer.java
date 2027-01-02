@@ -34,6 +34,8 @@ public final class OpenXrBarRenderer {
     private final Paint cellPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint exitHoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint reconnectingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint reconnectingBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint valuePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF outerRect = new RectF();
@@ -59,6 +61,13 @@ public final class OpenXrBarRenderer {
 
         exitHoverPaint.setColor(0xEEC53030);
         exitHoverPaint.setStyle(Paint.Style.FILL);
+
+        reconnectingPaint.setColor(0xDD1C3557);
+        reconnectingPaint.setStyle(Paint.Style.FILL);
+
+        reconnectingBorderPaint.setColor(0xEE5BA4F5);
+        reconnectingBorderPaint.setStyle(Paint.Style.STROKE);
+        reconnectingBorderPaint.setStrokeWidth(2.5f);
 
         titlePaint.setColor(Color.WHITE);
         titlePaint.setTextSize(21.0f);
@@ -104,9 +113,21 @@ public final class OpenXrBarRenderer {
         }
     }
 
+    /** Banner title shown across slots 0..4 while the video stream is recovering after wake. */
+    public static String formatReconnectingTitle() {
+        return "Reconnecting";
+    }
+
     /** Draws the bar directly onto an OpenXR Android swapchain {@link Surface} (top-down upright). */
     public boolean drawToSurface(
             Surface surface, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        return drawToSurface(surface, hoveredSlot, widthCm, distCm, curvePct, roomOn, false);
+    }
+
+    /** Draws the bar (or "Reconnecting" status + Exit) directly onto an OpenXR {@link Surface}. */
+    public boolean drawToSurface(
+            Surface surface, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn,
+            boolean reconnecting) {
         if (surface == null || !surface.isValid()) {
             return false;
         }
@@ -116,7 +137,7 @@ public final class OpenXrBarRenderer {
             if (canvas == null) {
                 return false;
             }
-            draw(canvas, hoveredSlot, widthCm, distCm, curvePct, roomOn);
+            draw(canvas, hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnecting);
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -138,12 +159,19 @@ public final class OpenXrBarRenderer {
      */
     public Bitmap drawToBitmap(
             int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        return drawToBitmap(hoveredSlot, widthCm, distCm, curvePct, roomOn, false);
+    }
+
+    /** Draws the bar (or "Reconnecting" status + Exit) into a bottom-up GLES {@link Bitmap}. */
+    public Bitmap drawToBitmap(
+            int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn,
+            boolean reconnecting) {
         if (backingBitmap == null || backingBitmap.isRecycled()) {
             backingBitmap = Bitmap.createBitmap(BAR_WIDTH, BAR_HEIGHT, Bitmap.Config.ARGB_8888);
             backingCanvas = new Canvas(backingBitmap);
             rgbaScratch = new byte[BAR_WIDTH * BAR_HEIGHT * 4];
         }
-        draw(backingCanvas, hoveredSlot, widthCm, distCm, curvePct, roomOn);
+        draw(backingCanvas, hoveredSlot, widthCm, distCm, curvePct, roomOn, reconnecting);
         if (backingBitmap.getByteCount() == rgbaScratch.length) {
             backingBitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgbaScratch));
             flipRgbaRowsVertically(rgbaScratch, BAR_WIDTH, BAR_HEIGHT);
@@ -173,6 +201,12 @@ public final class OpenXrBarRenderer {
 
     public void draw(
             Canvas canvas, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn) {
+        draw(canvas, hoveredSlot, widthCm, distCm, curvePct, roomOn, false);
+    }
+
+    public void draw(
+            Canvas canvas, int hoveredSlot, int widthCm, int distCm, int curvePct, boolean roomOn,
+            boolean reconnecting) {
         int w = canvas.getWidth();
         int h = canvas.getHeight();
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
@@ -187,6 +221,27 @@ public final class OpenXrBarRenderer {
         float gap = 6.0f;
         float slotWidth = (w - 2.0f * padX - gap * (SLOT_COUNT - 1)) / SLOT_COUNT;
         float cellRadius = (h - 2.0f * padY) * 0.28f;
+
+        if (reconnecting) {
+            float bannerRight = padX + 5 * slotWidth + 4 * gap;
+            cellRect.set(padX, padY, bannerRight, h - padY);
+            canvas.drawRoundRect(cellRect, cellRadius, cellRadius, reconnectingPaint);
+            canvas.drawRoundRect(cellRect, cellRadius, cellRadius, reconnectingBorderPaint);
+            float cx = cellRect.centerX();
+            canvas.drawText(formatReconnectingTitle(), cx, cellRect.top + 32.0f, titlePaint);
+            canvas.drawText("Restoring video…", cx, cellRect.top + 56.0f, valuePaint);
+
+            int exitSlot = OpenXrScreenBridge.BAR_EXIT;
+            float left = padX + exitSlot * (slotWidth + gap);
+            cellRect.set(left, padY, left + slotWidth, h - padY);
+            Paint fill = (hoveredSlot == exitSlot) ? exitHoverPaint : cellPaint;
+            canvas.drawRoundRect(cellRect, cellRadius, cellRadius, fill);
+            float ex = cellRect.centerX();
+            canvas.drawText(formatSlotTitle(exitSlot, roomOn), ex, cellRect.top + 32.0f, titlePaint);
+            canvas.drawText(formatSlotValue(exitSlot, widthCm, distCm, curvePct, roomOn),
+                    ex, cellRect.top + 56.0f, valuePaint);
+            return;
+        }
 
         for (int i = 0; i < SLOT_COUNT; i++) {
             float left = padX + i * (slotWidth + gap);

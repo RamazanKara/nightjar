@@ -79,7 +79,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     int videoFormat, consecutiveCrashCount, codecRecoveryThreadQuiescedFlags, pyroWaveUnavailableReason, requiredInputBufferSize, heldIndex, lastFrameNumber, hdrStaticInfoOutputs, numSpsIn, numPpsIn, numVpsIn;
     volatile int initialWidth, initialHeight, renderWidth, renderHeight, codecRecoveryAttempts, hangResetGeneration;
     Packed444 packing;
-    volatile int maxDecodeWidth, maxDecodeHeight, expectedWidth, expectedHeight, framesOutAtHangReset = -1, hottestThermalLevel = ThermalMonitor.NORMAL, thermalLevel = ThermalMonitor.NORMAL, refreshRate, streamFrameRateMilliHz, streamBitrateKbps, heldAnchorRefreshes = 1, numFramesIn, numFramesOut, decoderDepthBase;
+    volatile int maxDecodeWidth, maxDecodeHeight, expectedWidth, expectedHeight, framesOutAtHangReset = -1, hottestThermalLevel = ThermalMonitor.NORMAL, thermalLevel = ThermalMonitor.NORMAL, refreshRate, streamFrameRateMilliHz, streamBitrateKbps, heldAnchorRefreshes = 1, numPicturesReceived, numFramesIn, numIdrFramesIn, numFramesOut, decoderDepthBase;
+    final AtomicInteger numFramesRendered = new AtomicInteger();
     int[] coveringSize;
     volatile Surface renderTarget;
     private final BackgroundOutput backgroundOutput = new BackgroundOutput(this);
@@ -1006,8 +1007,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public boolean canHideOutput() { return backgroundOutput.direct(); }
     public boolean hideOutput() { return backgroundOutput.hide(); }
     public boolean showOutput(Surface surface) { return backgroundOutput.show(surface); }
+    public boolean reattachOutputSurface(Surface surface) { return backgroundOutput.reattachWithRestart(surface); }
+    void closeBackgroundOutputSinkIfDetached() { backgroundOutput.closeIfDetached(); }
     /** Requests an immediate IDR keyframe on the next non-IDR frame (e.g. after surface rebind). */
     public void requestIdrFrame() { decodeLoop.requestIdrFrame(); }
+    public int getPicturesReceived() { return numPicturesReceived; }
+    public int getFramesIn() { return numFramesIn; }
+    public int getIdrFramesIn() { return numIdrFramesIn; }
+    public int getFramesOut() { return numFramesOut; }
+    public int getFramesRendered() { return numFramesRendered.get(); }
     public void prepareForStop() { session.prepareForStop(); }
     @Override public void stop() { session.stop(); }
     @Override public void cleanup() {
@@ -1037,6 +1045,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 int frameNumber, int frameType, char frameHostProcessingLatency,
                                 long receiveTimeUs, long enqueueTimeUs, long receiveTimeNs,
                                 long presentationTimeUs) {
+        if (decodeUnitType == MoonBridge.BUFFER_TYPE_PICDATA) {
+            numPicturesReceived++;
+        }
         SubmitHandoff<MediaCodecDecodeLoop.HandedUnit> handoff = submitHandoff;
         if (handoff == null || stopping) {
             return submitInPlace(decodeUnitData, decodeUnitLength, decodeUnitType, frameNumber, frameType,

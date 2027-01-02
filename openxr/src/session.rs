@@ -471,6 +471,28 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
         }
     }
 
+    /// Recreates the video swapchain (direct Android `Surface` or GLES fallback) at `(width, height)`,
+    /// destroying the previous swapchain cleanly.
+    ///
+    /// **Caller invariant (teardown/wake order):** `MediaCodec` MUST already be detached from the old
+    /// `Surface` (parked on `BackgroundOutput`'s draining sink) before calling this on the render thread.
+    pub fn recreate_video_swapchain(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<*mut c_void, OpenXrError> {
+        let (w, h) = (width.max(1), height.max(1));
+        let next = self.create_swapchain_backing(w, h)?;
+        if let Some(old) = self.backing.replace(next) {
+            old.destroy(&mut self.runtime, self.surface_hooks);
+        }
+        self.swapchain_width = w;
+        self.swapchain_height = h;
+        self.screen.video_width = w;
+        self.screen.video_height = h;
+        Ok(self.surface_ptr())
+    }
+
     pub fn surface_ptr(&self) -> *mut c_void {
         self.backing
             .as_ref()
@@ -563,6 +585,10 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
 
     pub fn bar_hovered(&self) -> Option<BarAction> {
         self.bar_hovered
+    }
+
+    pub fn frames_submitted(&self) -> u64 {
+        self.frames_submitted
     }
 
     pub fn frames_late(&self) -> u64 {
@@ -846,8 +872,10 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
     /// 2. `IDLE`: `begin_tick()` returns `TickAction::NotRunning`; Java sleeps 60 ms.
     /// 3. `READY`: calls `xrBeginSession`, probes/applies refresh rate & passthrough, and ONLY
     ///    when `had_stopping` was true clears `had_stopping`, increments `resume_count`, and sets
-    ///    `needs_stream_rebind = true` so `OpenXrBigScreenActivity` restores audio and reattaches
-    ///    `MediaCodec` to the XR surface + requests an IDR keyframe.
+    ///    `needs_stream_rebind = true`. Java immediately shows "Reconnecting" on the slim bar,
+    ///    confirms `MediaCodec` is parked, recreates the video swapchain via
+    ///    `recreate_video_swapchain` (avoiding stale pre-sleep `SurfaceSwapchain` consumers), and
+    ///    reattaches `MediaCodec` via a planned restart + fresh IDR keyframe.
     fn handle_session_state(&mut self, state: i32) -> Result<(), OpenXrError> {
         self.session_state = state;
         match state {
@@ -1107,7 +1135,9 @@ mod tests {
             "STOPPING must NOT trigger rebind while headset is asleep"
         );
 
-        // Headset wakes: READY triggers stream rebind once.
+        // Headset wakes: READY triggers stream rebind once; recreating the video swapchain
+        // produces a brand-new Surface handle and destroys the old one cleanly.
+        let before_surface = session.surface_ptr();
         session
             .runtime_mut()
             .push_session_state(XR_SESSION_STATE_READY);
@@ -1121,6 +1151,36 @@ mod tests {
         assert_eq!(session.resume_count(), 1);
         assert!(session.take_stream_rebind_needed());
         assert!(!session.take_stream_rebind_needed());
+        let after_surface = session.recreate_video_swapchain(1920, 1080).unwrap();
+        assert!(!after_surface.is_null());
+        assert_ne!(after_surface, before_surface);
+
+        // Rapid second sleep/wake cycle also succeeds and leaks zero XR objects on drop.
+        let leaks = session.runtime_mut().leak_tracker();
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_STOPPING);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_IDLE);
+        assert_eq!(session.tick_frame().unwrap(), FrameOutcome::NotRunning);
+        assert!(session.take_stopping_event());
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_READY);
+        session
+            .runtime_mut()
+            .push_session_state(XR_SESSION_STATE_FOCUSED);
+        assert!(matches!(
+            session.tick_frame().unwrap(),
+            FrameOutcome::Submitted { .. }
+        ));
+        assert_eq!(session.resume_count(), 2);
+        assert!(session.take_stream_rebind_needed());
+        let third_surface = session.recreate_video_swapchain(1920, 1080).unwrap();
+        assert_ne!(third_surface, after_surface);
+        drop(session);
+        assert_eq!(leaks.live_objects(), 0);
 
         // Dropping a READY/VISIBLE session (such as probe exit) must NOT call xrEndSession
         // outside STOPPING (avoids XR_ERROR_SESSION_NOT_STOPPING on Android XR).

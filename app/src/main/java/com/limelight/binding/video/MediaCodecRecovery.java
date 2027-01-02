@@ -463,6 +463,7 @@ final class MediaCodecRecovery {
 
             @Override public void configure() {
                 if (r.stopping) return;
+                r.closeBackgroundOutputSinkIfDetached();
                 if (r.packing != null && r.upscalingPolicy.getReason() == UpscalingPolicy.Reason.NONE) {
                     r.vulkanHelper.closeUpscaler();
                     r.vulkanHelper.setupUpscaling();

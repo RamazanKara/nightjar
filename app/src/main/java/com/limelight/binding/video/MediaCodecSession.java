@@ -835,6 +835,7 @@ final class MediaCodecSession {
                 @Override
                 public void onFrameRendered(MediaCodec mediaCodec, long presentationTimeUs, long renderTimeNanos) {
                     // Callbacks may be batched; their timestamp, not delivery time, measures rendering.
+                    r.numFramesRendered.incrementAndGet();
                     r.frameLatencyStats.onFrameRendered(presentationTimeUs, renderTimeNanos, System.nanoTime());
                     r.vsyncPacer.onFrameShown(presentationTimeUs, renderTimeNanos);
                     if (r.hostFrameTimes) {

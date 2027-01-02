@@ -44,6 +44,32 @@ final class BackgroundOutput {
         return true;
     }
 
+    /**
+     * Reattaches the decoder onto a freshly created {@link Surface} (for example a recreated
+     * OpenXR swapchain surface after headset sleep/wake) by requesting a planned decoder restart
+     * instead of relying on {@link MediaCodec#setOutputSurface(Surface)}, which silently fails
+     * with {@code queueBuffer -32} on some codecs/consumers across session stop/start.
+     *
+     * <p>The draining {@link ImageReader} sink stays alive until {@link MediaCodecRecovery}
+     * stops the codec and detaches it, then {@link #closeIfDetached()} frees the sink cleanly.
+     */
+    synchronized boolean reattachWithRestart(Surface surface) {
+        if (surface == null || !surface.isValid() || renderer.videoDecoder == null || renderer.stopping
+                || renderer.vulkanRenderer != null || renderer.upscaler != null || renderer.packing != null) {
+            return false;
+        }
+        renderer.renderTarget = surface;
+        renderer.codecRecoveryAttempts = 0;
+        renderer.session.requestRestart("headset wake surface reattach");
+        return true;
+    }
+
+    synchronized void closeIfDetached() {
+        if (sink != null && renderer.renderTarget != sink.getSurface()) {
+            close();
+        }
+    }
+
     // Never change a GL/Vulkan consumer or wait on codecRecoveryMonitor from SurfaceHolder callbacks.
     boolean direct() {
         return renderer.videoDecoder != null && !renderer.stopping && renderer.vulkanRenderer == null

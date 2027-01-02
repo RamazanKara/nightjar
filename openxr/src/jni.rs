@@ -516,6 +516,15 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeRunProbe
 jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetSurface(env, h) -> JObject {
     if env.is_null() { std::ptr::null_mut() } else { unsafe { with_session(h, |s| new_local_ref(env, s.surface_ptr())) } }
 });
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeRecreateVideoSwapchain(env, h, w: JInt, ht: JInt) -> JObject {
+    if env.is_null() { return std::ptr::null_mut(); }
+    unsafe {
+        with_session_mut(h, |s| {
+            s.recreate_video_swapchain(w.max(1) as u32, ht.max(1) as u32)
+                .map_or(std::ptr::null_mut(), |g| new_local_ref(env, g))
+        })
+    }
+});
 jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeIsGlesFallback(_env, h) -> JBoolean {
     unsafe { with_session(h, |s| u8::from(s.video_surface_path() == VideoSurfacePath::GlesSurfaceTextureFallback)) }
 });
@@ -583,6 +592,9 @@ jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetLifecycleCode(_env
             SessionLifecycle::Exiting => 6,
         })
     }
+});
+jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetFramesSubmitted(_env, h) -> JLong {
+    unsafe { with_session(h, |s| s.frames_submitted() as JLong) }
 });
 jni_export!(Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagnosticsSummary(env, h) -> JString {
     if env.is_null() { return std::ptr::null_mut(); }

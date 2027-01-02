@@ -659,6 +659,9 @@ final class MediaCodecDecodeLoop {
             queued = true;
             if ((codecFlags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                 r.frameLatencyStats.onDecoderQueued(timestampUs, System.nanoTime());
+                if ((codecFlags & MediaCodec.BUFFER_FLAG_SYNC_FRAME) != 0) {
+                    r.numIdrFramesIn++;
+                }
             }
 
             nextInputBufferIndex = -1;

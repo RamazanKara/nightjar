@@ -178,6 +178,58 @@ public final class OpenXrHeadsetFlowTest {
         assertEquals("Flat", OpenXrBarRenderer.formatSlotValue(OpenXrScreenBridge.BAR_CURVE, 260, 250, 0, false));
         assertEquals("Passthrough", OpenXrBarRenderer.formatSlotValue(OpenXrScreenBridge.BAR_ROOM_DARK, 260, 250, 35, true));
         assertEquals("Theater", OpenXrBarRenderer.formatSlotValue(OpenXrScreenBridge.BAR_ROOM_DARK, 260, 250, 35, false));
+        assertEquals("Reconnecting", OpenXrBarRenderer.formatReconnectingTitle());
+    }
+
+    @Test
+    public void wakeCoordinatorHandlesShortSleepLongSleepDoubleSleepAndLeave() {
+        OpenXrWakeCoordinator wc = new OpenXrWakeCoordinator();
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+        assertFalse(wc.isReconnecting());
+
+        // 1. Short sleep (5 s): sleep -> wake shows Reconnecting -> first rendered frame clears it.
+        wc.onSleep();
+        assertEquals(OpenXrWakeCoordinator.State.SLEEPING, wc.state());
+        int gen1 = wc.onWakeStart(100, 1000L);
+        assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
+        assertTrue(wc.isReconnecting());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen1, 100, 1500L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onWakeTick(gen1, 101, 1600L, true));
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+        assertFalse(wc.isReconnecting());
+
+        // 2. Rapid double sleep (sleep -> wake -> sleep -> wake): stale wake gen is ignored.
+        wc.onSleep();
+        int gen2a = wc.onWakeStart(200, 5000L);
+        wc.onSleep();
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen2a, 205, 5100L, true));
+        int gen2b = wc.onWakeStart(205, 5200L);
+        assertTrue(gen2b > gen2a);
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen2a, 210, 5300L, true));
+        assertEquals(OpenXrWakeCoordinator.State.RECONNECTING, wc.state());
+        assertEquals(OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE, wc.onWakeTick(gen2b, 206, 5400L, true));
+        assertEquals(OpenXrWakeCoordinator.State.LIVE, wc.state());
+
+        // 3. Long sleep (60 s) where no post-wake frame arrives: escalates once after watchdog timeout.
+        wc.onSleep();
+        int gen3 = wc.onWakeStart(300, 65_000L);
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen3, 300, 67_000L, true));
+        assertEquals(OpenXrWakeCoordinator.Action.ESCALATE_FULL_RECONNECT,
+                wc.onWakeTick(gen3, 300, 65_000L + OpenXrWakeCoordinator.RECONNECT_WATCHDOG_MS, true));
+        assertEquals("Escalation fires at most once per wake",
+                OpenXrWakeCoordinator.Action.NONE,
+                wc.onWakeTick(gen3, 300, 70_000L, true));
+
+        // 4. Long sleep where stream already disconnected: escalates immediately on first tick.
+        wc.onSleep();
+        int gen4 = wc.onWakeStart(300, 80_000L);
+        assertEquals(OpenXrWakeCoordinator.Action.ESCALATE_FULL_RECONNECT,
+                wc.onWakeTick(gen4, 300, 80_100L, false));
+
+        // 5. Leave after/during wake cancels pending state cleanly.
+        wc.onLeave();
+        assertEquals(OpenXrWakeCoordinator.State.EXITED, wc.state());
+        assertEquals(OpenXrWakeCoordinator.Action.NONE, wc.onWakeTick(gen4, 305, 80_200L, true));
     }
 
     @Test

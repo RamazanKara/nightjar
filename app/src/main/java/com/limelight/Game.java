@@ -1227,6 +1227,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return rebound;
     }
 
+    /**
+     * Reattaches the decoder onto a freshly created XR swapchain surface via a planned decoder
+     * restart (which clears CSD and requests a fresh IDR keyframe without closing NvConnection).
+     */
+    protected final boolean reattachXrStreamOutput(Surface surface) {
+        if (!connected || decoderRenderer == null || surface == null || !surface.isValid()) return false;
+        return decoderRenderer.reattachOutputSurface(surface);
+    }
+
+    protected final boolean isXrStreamConnected() {
+        return connected && conn != null;
+    }
+
     /** Reconnects the active stream when live surface rebind is unsupported by the codec. */
     protected final void reconnectXrStream() {
         if (!isFinishing() && !isDestroyed()) {

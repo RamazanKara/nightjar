@@ -14,6 +14,9 @@ import android.content.Context;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -22,7 +25,9 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import com.limelight.Game;
+import com.limelight.LimeLog;
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.nvstream.NvConnection;
 
 import java.util.Locale;
@@ -36,11 +41,60 @@ public final class OpenXrBigScreenActivity extends Game
     private static final int VENDOR_META_OCULUS = 0x2833;
     private static final int VENDOR_VALVE = 0x28DE;
 
+    private static final long WAKE_POLL_INTERVAL_MS = 100L;
+
     private OpenXrScreenHost screenHost;
     private InputManager inputManager;
     private Object backInvokedCallback;
     private volatile boolean cachedExternalGamepad;
     private boolean xrOutputParked;
+    private int currentVideoWidth;
+    private int currentVideoHeight;
+    private final OpenXrWakeCoordinator wakeCoordinator = new OpenXrWakeCoordinator();
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private int activeWakeGen;
+    private final Runnable wakePollTick = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || isDestroyed() || screenHost == null) return;
+            OpenXrWakeCoordinator.Action action = wakeCoordinator.onWakeTick(
+                    activeWakeGen, currentRenderedFrameCount(), SystemClock.uptimeMillis(), isXrStreamConnected());
+            if (action == OpenXrWakeCoordinator.Action.RECOVERED_TO_LIVE) {
+                screenHost.setReconnecting(false);
+                logXrWakeEvent("wake_first_frame");
+                return;
+            }
+            if (action == OpenXrWakeCoordinator.Action.ESCALATE_FULL_RECONNECT) {
+                logXrWakeEvent("wake_watchdog_reconnect");
+                reconnectXrStream();
+                return;
+            }
+            if (wakeCoordinator.isReconnecting()) {
+                uiHandler.postDelayed(this, WAKE_POLL_INTERVAL_MS);
+            }
+        }
+    };
+
+    private int currentRenderedFrameCount() {
+        if (screenHost != null && screenHost.isGlesFallbackActive()) {
+            return screenHost.getGlesFramesDrawn();
+        }
+        MediaCodecDecoderRenderer dr = getDecoderRenderer();
+        return dr == null ? 0 : dr.getFramesRendered();
+    }
+
+    private void logXrWakeEvent(String event) {
+        MediaCodecDecoderRenderer dr = getDecoderRenderer();
+        LimeLog.info(String.format(Locale.US,
+                "XR-WAKE event=%s state=%s rx=%d in=%d idr=%d out=%d ren=%d xrSub=%d",
+                event,
+                wakeCoordinator.state().name(),
+                dr == null ? -1 : dr.getPicturesReceived(),
+                dr == null ? -1 : dr.getFramesIn(),
+                dr == null ? -1 : dr.getIdrFramesIn(),
+                dr == null ? -1 : dr.getFramesOut(),
+                dr == null ? -1 : dr.getFramesRendered(),
+                screenHost == null ? -1L : screenHost.getFramesSubmitted()));
+    }
 
     private final InputManager.InputDeviceListener inputDeviceListener =
             new InputManager.InputDeviceListener() {
@@ -71,6 +125,8 @@ public final class OpenXrBigScreenActivity extends Game
 
         int width = getRequestedStreamWidth();
         int height = getRequestedStreamHeight();
+        currentVideoWidth = width;
+        currentVideoHeight = height;
         float fps = getRequestedStreamFps();
         screenHost = new OpenXrScreenHost(this, width, height, fps, this, this);
         if (!screenHost.start(DEFAULT_WIDTH_METERS, DEFAULT_DISTANCE_METERS, DEFAULT_CURVE, false)
@@ -86,6 +142,8 @@ public final class OpenXrBigScreenActivity extends Game
     protected void onStop() {
         if (!isFinishing() && !isChangingConfigurations()) {
             xrOutputParked = true;
+            wakeCoordinator.onSleep();
+            uiHandler.removeCallbacks(wakePollTick);
         }
         super.onStop();
     }
@@ -95,7 +153,7 @@ public final class OpenXrBigScreenActivity extends Game
         super.onStart();
         if (xrOutputParked && screenHost != null && screenHost.isSessionRunning()
                 && screenHost.getVideoSurface() != null) {
-            unparkXrStream(screenHost.getVideoSurface());
+            unparkXrStream();
         }
     }
 
@@ -122,21 +180,42 @@ public final class OpenXrBigScreenActivity extends Game
 
     private void parkXrStream() {
         xrOutputParked = true;
+        wakeCoordinator.onSleep();
+        uiHandler.removeCallbacks(wakePollTick);
         silenceXrStreamForSleep();
         hideXrStreamOutput();
+        logXrWakeEvent("park");
     }
 
-    private void unparkXrStream(Surface streamSurface) {
-        if (isFinishing() || isDestroyed() || streamSurface == null) return;
+    private void unparkXrStream() {
+        if (isFinishing() || isDestroyed() || screenHost == null) return;
         xrOutputParked = false;
+        screenHost.setReconnecting(true);
+        activeWakeGen = wakeCoordinator.onWakeStart(currentRenderedFrameCount(), SystemClock.uptimeMillis());
+        uiHandler.removeCallbacks(wakePollTick);
+
+        // Authoritative wake recovery order:
+        // 1) Confirm MediaCodec is detached from the pre-sleep XR Surface onto the draining sink.
+        // 2) Recreate the OpenXR video swapchain on the render thread so the resumed session owns
+        //    a live BufferQueue consumer (pre-sleep SurfaceSwapchains fail to latch after xrEndSession).
+        // 3) Reattach MediaCodec onto the brand-new Surface via a planned decoder restart (fresh
+        //    configure + automatic DR_NEED_IDR, avoiding silent setOutputSurface -32 failures).
+        // 4) Keep "Reconnecting" on the slim bar until the first post-wake rendered frame arrives;
+        //    escalate once to a full stream reconnect if the connection timed out during a long sleep.
+        hideXrStreamOutput();
+        Surface freshSurface = screenHost.recreateVideoSwapchain(currentVideoWidth, currentVideoHeight);
         restoreXrStreamAfterWake();
-        if (!showXrStreamOutput(streamSurface)) {
+        boolean attached = freshSurface != null && reattachXrStreamOutput(freshSurface);
+        logXrWakeEvent("wake_reattach_" + attached);
+        if (!attached) {
             reconnectXrStream();
+            return;
         }
+        uiHandler.postDelayed(wakePollTick, WAKE_POLL_INTERVAL_MS);
     }
 
     @Override public void onXrSessionStopping() { runOnUiThread(this::parkXrStream); }
-    @Override public void onXrStreamRebindNeeded(Surface s) { runOnUiThread(() -> unparkXrStream(s)); }
+    @Override public void onXrStreamRebindNeeded(Surface s) { runOnUiThread(this::unparkXrStream); }
     @Override public void onXrSessionExited() { runOnUiThread(this::leaveBigScreen); }
     @Override public void onBarExitRequested() { runOnUiThread(this::leaveBigScreen); }
     @Override public NvConnection getActiveConnection() { return super.getActiveConnection(); }
@@ -175,6 +254,8 @@ public final class OpenXrBigScreenActivity extends Game
 
     @Override
     protected void onDestroy() {
+        wakeCoordinator.onLeave();
+        uiHandler.removeCallbacks(wakePollTick);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
                     (OnBackInvokedCallback) backInvokedCallback);
