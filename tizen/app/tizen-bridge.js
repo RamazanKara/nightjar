@@ -305,6 +305,14 @@
     return false;
   }
 
+  function extractChromiumMajor(ua) {
+    var text = typeof ua === 'string' ? ua : '';
+    var m =
+      /Chrom(?:e|ium)\/(\d+)/i.exec(text) ||
+      /(?:Gecko\)| )\s*(\d+)\.\d+\.\d+\.\d+\/\d+(?:\.\d+)?\s+TV\b/i.exec(text);
+    return m ? Number(m[1]) : null;
+  }
+
   /**
    * Checks whether this Samsung TV firmware meets Nightjar's minimum runtime
    * requirements (Q2: Tizen 6.0 / Chromium M76+ for prebuilt rust-std WASM,
@@ -334,12 +342,12 @@
       };
     }
 
-    var chromeMatch = /Chrome\/(\d+)/i.exec(ua);
-    if (chromeMatch && Number(chromeMatch[1]) < minChrome) {
+    var chromeMajor = extractChromiumMajor(ua);
+    if (chromeMajor != null && chromeMajor < minChrome) {
       return {
         supported: false,
         code: 'engine-too-old',
-        chromeMajor: Number(chromeMatch[1]),
+        chromeMajor: chromeMajor,
         reason:
           'This Samsung TV web engine is too old for Nightjar. A 2021 or newer Samsung TV (Tizen ' +
           quirks.minTizenVersion +
@@ -408,6 +416,7 @@
     isBackKeyEvent: isBackKeyEvent,
     registerRemoteKeys: registerRemoteKeys,
     setScreenSaver: setScreenSaver,
+    extractChromiumMajor: extractChromiumMajor,
     checkTvCompatibility: checkTvCompatibility,
     getLocalIp: getLocalIp,
     getLocalIpAsync: getLocalIpAsync,

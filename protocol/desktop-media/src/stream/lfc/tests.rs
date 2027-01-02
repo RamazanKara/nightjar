@@ -455,6 +455,20 @@ fn a_still_desktop_at_the_floors_own_rate_is_shown_twice_as_often_on_a_mac() {
 }
 
 #[test]
+fn a_sooner_picture_on_its_way_cancels_the_repeat_on_a_mac() {
+    let (mut keeper, last) = shown(5_555, 25_000, 6);
+    keeper.set_range(5_555, 20_833);
+    let due = keeper.repeat_due_us(None, None, last).unwrap();
+    assert!((last + 10_000..last + 15_000).contains(&due));
+    // The repeat would still be on the display when a picture due after 15 ms comes.
+    let sooner = Some((6, rtp(last + 15_000)));
+    assert_eq!(keeper.repeat_due_us(None, sooner, last), None);
+    assert_eq!(keeper.repeat_due_us(None, sooner, due), None);
+    let usual = Some((6, rtp(last + 25_000)));
+    assert_eq!(keeper.repeat_due_us(None, usual, last), Some(due));
+}
+
+#[test]
 fn a_told_range_is_kept_until_the_display_tells_another() {
     let (mut keeper, at) = shown(5_556, 25_000, 6);
     keeper.set_range(5_556, 20_833);

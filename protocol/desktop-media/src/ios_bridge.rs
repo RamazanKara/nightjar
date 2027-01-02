@@ -332,7 +332,10 @@ unsafe fn delivered_finger(event: *const sdl3_sys::everything::SDL_Event) -> Opt
 /// # Safety
 /// Register only as an SDL event watch on iOS. The pinned UIKit backend pushes direct
 /// touches synchronously on the main thread with a live UITouch pointer as the finger ID.
-pub unsafe extern "C" fn watch_events(_: *mut c_void, event: *mut sdl3_sys::everything::SDL_Event) -> bool {
+pub unsafe extern "C" fn watch_events(
+    _: *mut c_void,
+    event: *mut sdl3_sys::everything::SDL_Event,
+) -> bool {
     #[cfg(target_os = "ios")]
     // SAFETY: a live event; the display link is touched on the main thread only.
     if is_use(unsafe { (*event).r#type }) && unsafe { sdl3_sys::everything::SDL_IsMainThread() } {
@@ -378,7 +381,10 @@ unsafe fn note_finger(id: u64) {
 /// The last radius [`watch_events`] kept for a finger, in points.
 pub fn finger_radius(id: u64) -> Option<f32> {
     let fingers = FINGERS.lock().ok()?;
-    fingers.iter().find(|(known, _)| *known == id).map(|(_, radius)| *radius)
+    fingers
+        .iter()
+        .find(|(known, _)| *known == id)
+        .map(|(_, radius)| *radius)
 }
 
 /// Keeps the screen at its full refresh rate while `hold`: iOS lowers it in the middle of a scroll
@@ -471,7 +477,12 @@ pub fn fold_division(ui_window: *mut c_void) -> Option<nightjar_policy::panel_fo
         let mut rect = [0.0f32; 4];
         // SAFETY: `rect` holds the four floats written; `ui_window` is null or a live `UIWindow*`.
         unsafe { ffi::nj_ios_fold_division(ui_window, rect.as_mut_ptr()) }.then(|| {
-            nightjar_policy::panel_follow::Rect { x: rect[0], y: rect[1], w: rect[2], h: rect[3] }
+            nightjar_policy::panel_follow::Rect {
+                x: rect[0],
+                y: rect[1],
+                w: rect[2],
+                h: rect[3],
+            }
         })
     }
     #[cfg(not(target_os = "ios"))]
@@ -540,19 +551,27 @@ pub fn set_hdr_brightness(ui_window: *mut c_void, boost: bool) {
 }
 
 /// The orientations the window may take, as SDL's hint names them.
-pub const ANY_ORIENTATION: &std::ffi::CStr = c"LandscapeLeft LandscapeRight Portrait PortraitUpsideDown";
+pub const ANY_ORIENTATION: &std::ffi::CStr =
+    c"LandscapeLeft LandscapeRight Portrait PortraitUpsideDown";
 
 /// iPhone Duo: the window may turn any way when `free`, else only between the two landscapes, where
 /// it turns at once. Main thread only.
 pub fn allow_turning(ui_window: *mut c_void, free: bool) {
     #[cfg(target_os = "ios")]
     if known_foldable() {
-        let allowed = if free { ANY_ORIENTATION } else { c"LandscapeLeft LandscapeRight" };
+        let allowed = if free {
+            ANY_ORIENTATION
+        } else {
+            c"LandscapeLeft LandscapeRight"
+        };
         crate::sdl::set_hint(sdl3_sys::everything::SDL_HINT_ORIENTATIONS, allowed);
         // SAFETY: the app's live window, or null, on the main thread.
         unsafe { ffi::nj_ios_orientations_changed(ui_window, !free) };
         if !free {
-            request_orientation(ui_window, nightjar_policy::touch_modes::StreamOrientation::LandscapeFlip);
+            request_orientation(
+                ui_window,
+                nightjar_policy::touch_modes::StreamOrientation::LandscapeFlip,
+            );
         }
     }
     #[cfg(not(target_os = "ios"))]
@@ -1358,9 +1377,7 @@ pub fn take_search_press() -> Option<String> {
 #[cfg(target_os = "ios")]
 pub fn take_shortcut() -> i32 {
     // SAFETY: a call without arguments, on the main thread.
-    unsafe {
-        ffi::nj_ios_take_shortcut()
-    }
+    unsafe { ffi::nj_ios_take_shortcut() }
 }
 
 /// Opens the camera to scan a pairing or invite code, with `cancel` on the button that closes it.
@@ -1598,7 +1615,9 @@ mod tests {
             }
         }
         assert_eq!(finger(SDL_EVENT_FINGER_UP, SDL_TouchID(1), 123), None);
-        let quit = SDL_Event { r#type: SDL_EVENT_QUIT.0 };
+        let quit = SDL_Event {
+            r#type: SDL_EVENT_QUIT.0,
+        };
         // SAFETY: only the tag is read for a non-touch event.
         assert_eq!(unsafe { delivered_finger(&quit) }, None);
     }
@@ -1641,6 +1660,26 @@ mod tests {
         assert!(bridge.contains("AVAudioSessionMediaServicesWereResetNotification"));
         assert!(bridge.contains("g_audio_prefer_builtin_mic"));
         assert!(bridge.contains("UIBackgroundTaskIdentifier expired = my_task;"));
+    }
+
+    #[test]
+    fn ios_touch_radius_returns_zero_on_simulator_so_palm_rejection_does_not_swallow_touches() {
+        let bridge = include_str!("ios_bridge.m").replace("\r\n", "\n");
+        let body = bridge
+            .split_once("float nj_ios_touch_radius(void *touch) {")
+            .expect("nj_ios_touch_radius missing")
+            .1
+            .split_once("\n}")
+            .expect("nj_ios_touch_radius closing brace missing")
+            .0;
+        assert!(
+            body.contains("#if TARGET_OS_SIMULATOR") && body.contains("return 0.0f;"),
+            "simulator has no capacitive sensor and reports synthetic majorRadius > 32 pt"
+        );
+        assert!(
+            body.contains("#else") && body.contains("live.majorRadius"),
+            "real iOS devices must keep reading UITouch.majorRadius for palm rejection"
+        );
     }
 
     #[test]

@@ -968,15 +968,22 @@ final class GameLifecycle {
         if (game.audioHapticsEngine != null) {
             game.audioHapticsEngine.setPaused(false);
         }
-        if (game.controllerHandler != null
-                && !game.usbDriverReleased
-                && com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasPermission(game)) {
-            if (game.controllerHandler.rumbleNeedsBluetoothPermission()) {
-                com.limelight.binding.input.BluetoothRumblePermission.granted(game);
-                game.controllerHandler.bluetoothPermissionGranted();
+        game.bluetoothRumbleQuestion.onResume();
+        game.usbControllerPrompt.resume();
+        if (!game.usbDriverReleased
+                && com.limelight.binding.input.BluetoothRumblePermission.hasBluetoothConnect(game)) {
+            if (game.steamControllerBleManager != null) {
+                game.steamControllerBleManager.start();
             }
-            if (game.btHidRumbleCompanion != null) {
-                game.btHidRumbleCompanion.start();
+            if (game.controllerHandler != null
+                    && com.limelight.binding.input.haptics.BluetoothHidRumbleCompanion.hasPermission(game)) {
+                if (game.controllerHandler.rumbleNeedsBluetoothPermission()) {
+                    com.limelight.binding.input.BluetoothRumblePermission.granted(game);
+                    game.controllerHandler.bluetoothPermissionGranted();
+                }
+                if (game.btHidRumbleCompanion != null) {
+                    game.btHidRumbleCompanion.start();
+                }
             }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) applyAudioFrontState(true);
@@ -1027,6 +1034,7 @@ final class GameLifecycle {
         // Shown again on the next stream unless it was read.
         game.overlays.dismissStreamMenuHint(false);
         game.foreground = false;
+        game.usbControllerPrompt.pause();
         game.darkSecondScreen.dismiss();
         if (game.btRumblePermissionInFlight) {
             game.btRumbleLeftForeground = true;

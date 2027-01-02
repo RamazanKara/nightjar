@@ -276,8 +276,8 @@ use nightjar_core::http::{ClientIdentity, ServerInfo};
 use nightjar_core::input::packets::{modifier, mouse_button};
 use nightjar_core::sdp::*;
 use nightjar_core::session::{
-    self, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session,
-    SessionConfig, Stage,
+    self, Interrupt, Location, NetworkChange, NetworkHint, RoamingConfig, Session, SessionConfig,
+    Stage,
 };
 use nightjar_policy::health::TrialOffer;
 use nightjar_policy::overlay::{HardwareAnswer, HardwarePoll};
@@ -780,6 +780,9 @@ pub struct Streaming {
     pub close_session_page_requested: bool,
     /// Quit game was confirmed on a PC without the native API: leaving quits the game too.
     pub quit_on_leave: bool,
+    /// Leaving from outside the app (such as the iOS Live Activity) cannot ask before quitting
+    /// the game, so it leaves the stream and keeps the game running even if quit-on-leave is on.
+    pub keep_game_on_leave: bool,
     /// The shortcut sheet over the stream controls, and how it was opened.
     pub shortcut_sheet: Option<Sheet>,
     keys_down: HashSet<u16>,
@@ -1198,7 +1201,8 @@ impl Streaming {
                 .spawn(move || {
                     for (action, stop) in rx {
                         let client = lock(&shared.host_client).clone();
-                        let done = clipboard_sync::run_async_action(client.as_deref(), action, &stop);
+                        let done =
+                            clipboard_sync::run_async_action(client.as_deref(), action, &stop);
                         shared.notify(Notice::ClipboardSyncAsync(done));
                     }
                 })

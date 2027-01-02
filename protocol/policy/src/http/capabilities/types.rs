@@ -409,6 +409,10 @@ pub const PERMISSION_LIST: u32 = 1 << 24;
 pub const PERMISSION_VIEW: u32 = 1 << 25;
 pub const PERMISSION_LAUNCH: u32 = 1 << 26;
 
+/// Bitmask bits for [`Evidence::privacy_curtain_modes`].
+pub const PRIVACY_CURTAIN_BLANK: u8 = 1;
+pub const PRIVACY_CURTAIN_POSTER: u8 = 2;
+
 /// The serverinfo fields capabilities are derived from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Evidence {
@@ -589,8 +593,12 @@ pub struct Evidence {
     pub pairing_guide_version: i32,
     /// -1 without `WifiKeepAwakeVersion`: the host does not offer opt-in Wi-Fi radio keep-awake.
     pub wifi_keepawake_version: i32,
-    /// `session.privacy_curtain` in native features, with View or Launch.
+    /// `session.privacy_curtain` or non-empty `privacy_curtain_modes` in native capabilities,
+    /// with View or Launch.
     pub privacy_curtain_offered: bool,
+    /// Supported active privacy curtain modes bitmask (`PRIVACY_CURTAIN_BLANK` /
+    /// `PRIVACY_CURTAIN_POSTER`).
+    pub privacy_curtain_modes: u8,
     /// `session.monitor_switch` in native features, with View or Launch.
     pub monitor_switch_offered: bool,
     /// `session.launch_monitor` in native features, with Launch.

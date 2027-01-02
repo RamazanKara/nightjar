@@ -434,6 +434,14 @@ public class UsbDriverService extends Service implements UsbDriverListener {
             recheckForRumble();
         }
 
+        /** Re-reads USB controller preferences after a prompt turned one on and scans attached devices. */
+        public void reloadPreferencesAndScan() {
+            boolean keepAutoForwarding = prefConfig != null && prefConfig.usbAutoForwarding;
+            prefConfig = PreferenceConfiguration.readPreferences(UsbDriverService.this);
+            prefConfig.usbAutoForwarding = keepAutoForwarding;
+            recheckAttachedDevices();
+        }
+
         /**
          * In picture-in-picture another app is in front, and the stream plays nothing a controller sends. So Android gets
          * the controllers back that Nightjar runs for their vibration alone, until the stream fills the screen again.

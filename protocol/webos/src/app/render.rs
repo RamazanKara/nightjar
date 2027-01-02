@@ -154,8 +154,9 @@ impl<'a> App<'a> {
             for texture in nightjar_desktop_ui::hosts_model::covers_noted(&self.egui) {
                 self.art_used.insert(texture, self.art_frame);
             }
-            if std::mem::take(&mut self.art_landed) {
-                self.evict_covers();
+            let wide_goes = nightjar_desktop_ui::hosts_model::wide_goes(&self.egui);
+            if std::mem::take(&mut self.art_landed) || wide_goes {
+                self.evict_covers(if wide_goes { 0 } else { MAX_WIDE_TEXTURES });
             }
         }
         let commands = std::mem::take(&mut self.commands);
@@ -174,8 +175,8 @@ impl<'a> App<'a> {
     }
 
     /// Drops distant `Art::Ready` textures back to `Art::Dropped` when the TV holds more than
-    /// [`MAX_COVER_TEXTURES`] covers or [`MAX_WIDE_TEXTURES`] wide pictures.
-    fn evict_covers(&mut self) {
+    /// [`MAX_COVER_TEXTURES`] covers or `most_wide` wide pictures.
+    fn evict_covers(&mut self, most_wide: usize) {
         let mut covers = Vec::new();
         for (at, host) in self.model.list.iter().enumerate() {
             let own = host.art.iter().map(|art| (false, art));
@@ -202,9 +203,9 @@ impl<'a> App<'a> {
             .chain(wide.iter().map(|c| c.3))
             .collect();
         self.art_used.retain(|id, _| live_art.contains(id));
-        if wide.len() > MAX_WIDE_TEXTURES {
+        if wide.len() > most_wide {
             wide.sort_unstable_by_key(|&(used, at, app, _)| (used, at, app));
-            let most = wide.len() - MAX_WIDE_TEXTURES;
+            let most = wide.len() - most_wide;
             for (used, at, app, texture) in wide.into_iter().take(most) {
                 if used >= self.art_frame {
                     break;
@@ -378,32 +379,61 @@ pub(super) fn duration_to_wait_ms(d: Duration) -> i32 {
     }
 }
 
-/// Only the launch curtain can still draw a poster. Dropped entries keep their version
-/// so the launcher asks the disk cache for just the pictures it shows on return.
+/// Only the launch curtain can still draw a poster, and with `wide` the wide art until
+/// [`release_wide`]. Dropped entries keep their version so the launcher asks the disk cache
+/// for just the pictures it shows on return.
 pub(super) fn trim_stream_art(
     model: &mut super::UiHosts,
     ctx: &egui::Context,
     playing: (u64, i32),
+    wide: bool,
 ) {
-    let mut curtain = None;
+    let mut curtain = Vec::new();
     for host in &mut model.list {
         for (&app, art) in Arc::make_mut(&mut host.art) {
             if (host.id, app) == playing {
                 if let Art::Ready(texture) = art {
-                    curtain = Some(texture.id());
+                    curtain.push(texture.id());
                 }
             } else if matches!(art, Art::Ready(_) | Art::Loading) {
                 *art = Art::Dropped;
             }
         }
-        let wide = Arc::make_mut(&mut host.hero_art).values_mut();
-        for art in wide.chain(Arc::make_mut(&mut host.card_art.art).values_mut()) {
+        for (&app, art) in Arc::make_mut(&mut host.hero_art) {
+            if wide && (host.id, app) == playing {
+                if let Art::Ready(texture) = art {
+                    curtain.push(texture.id());
+                }
+            } else if matches!(art, Art::Ready(_) | Art::Loading) {
+                *art = Art::Dropped;
+            }
+        }
+        for art in Arc::make_mut(&mut host.card_art.art).values_mut() {
             if matches!(art, Art::Ready(_) | Art::Loading) {
                 *art = Art::Dropped;
             }
         }
     }
-    nightjar_desktop_ui::ambient::retain_covers(ctx, |id| Some(id) == curtain);
+    nightjar_desktop_ui::ambient::retain_covers(ctx, |id| curtain.contains(&id));
+    nightjar_desktop_ui::ui::release_stage_art(ctx);
+}
+
+/// No curtain is down any more: gives up the wide art it stood on, also what is still on its way.
+pub(super) fn release_wide(model: &mut super::UiHosts, ctx: &egui::Context, playing: (u64, i32)) {
+    nightjar_desktop_ui::ui::release_stage_art(ctx);
+    let Some(host) = model.get_mut(playing.0) else {
+        return;
+    };
+    let Some(art) = Arc::make_mut(&mut host.hero_art).get_mut(&playing.1) else {
+        return;
+    };
+    if let Art::Ready(texture) = art {
+        let id = texture.id();
+        nightjar_desktop_ui::ambient::retain_covers(ctx, |kept| kept != id);
+    } else if !matches!(art, Art::Loading) {
+        return;
+    }
+    *art = Art::Dropped;
 }
 
 #[cfg(test)]
@@ -443,7 +473,7 @@ mod art_tests {
         let other = other.id();
         let soft = ambient::soft_texture(&ctx, other).unwrap().id();
         let playing = model.list[0].id;
-        trim_stream_art(&mut model, &ctx, (playing, 1));
+        trim_stream_art(&mut model, &ctx, (playing, 1), false);
         assert!(matches!(model.list[0].art[&1], Art::Ready(_)));
         assert!(ctx.tex_manager().read().meta(other).is_none());
         assert!(ctx.tex_manager().read().meta(soft).is_none());
@@ -454,5 +484,40 @@ mod art_tests {
             assert_eq!(host.begin_hero_art(1, "").as_deref(), Some("wide"));
             assert_eq!(host.card_art.begin(1, "", false).as_deref(), Some("card"));
         }
+    }
+
+    /// The wide art of the game that starts is there while the curtain is down and gone from the memory with it.
+    #[test]
+    fn wide_art_stays_for_the_curtain_and_goes_as_it_lifts() {
+        let ctx = egui::Context::default();
+        let mut model = Hosts::without_discovery(vec![Default::default()], Arc::new(|| {}));
+        let image = egui::ColorImage::filled([64, 20], egui::Color32::RED);
+        let host = &mut model.list[0];
+        let id = host.id;
+        let mut textures = Vec::new();
+        for app in [1, 2] {
+            let handle = ctx.load_texture("wide", image.clone(), egui::TextureOptions::LINEAR);
+            let prepared = ambient::PreparedCover::from_cover(&image);
+            ambient::register_prepared(&ctx, handle.id(), prepared);
+            textures.push(handle.id());
+            host.begin_hero_art(app, "wide");
+            Arc::make_mut(&mut host.hero_art).insert(app, Art::Ready(handle));
+        }
+        let held = |at: usize| ctx.tex_manager().read().meta(textures[at]).is_some();
+        trim_stream_art(&mut model, &ctx, (id, 1), true);
+        assert!(matches!(model.list[0].hero_art[&1], Art::Ready(_)));
+        assert!(held(0) && !held(1));
+        assert!(ambient::soft_texture(&ctx, textures[0]).is_some());
+        release_wide(&mut model, &ctx, (id, 1));
+        assert!(matches!(model.list[0].hero_art[&1], Art::Dropped));
+        assert!(!held(0));
+        assert!(ambient::soft_texture(&ctx, textures[0]).is_none());
+
+        // What comes in after the curtain has lifted is not taken.
+        Arc::make_mut(&mut model.list[0].hero_art).insert(1, Art::Loading);
+        trim_stream_art(&mut model, &ctx, (id, 1), true);
+        assert!(matches!(model.list[0].hero_art[&1], Art::Loading));
+        release_wide(&mut model, &ctx, (id, 1));
+        assert!(matches!(model.list[0].hero_art[&1], Art::Dropped));
     }
 }

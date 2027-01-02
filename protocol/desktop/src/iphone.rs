@@ -27,10 +27,37 @@ enum Status {
     Background = 3,
 }
 
+/// Decision for a Live Activity "Leave" intent carrying `token`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeaveDecision {
+    /// Invalid (zero) token: ignore completely.
+    Ignore,
+    /// Stale activity, stream already ended, killed/fresh process, or a later stream:
+    /// only dismiss the matching activity and leave Nightjar untouched.
+    EndActivityOnly,
+    /// Matches the active stream: leave the stream (keeping the game running) and end its activity.
+    LeaveStream,
+}
+
+#[cfg(target_os = "ios")]
+fn random_stream_token() -> u64 {
+    loop {
+        let token = u64::from_ne_bytes(nightjar_core::http::crypto::random::<8>());
+        if token != 0 {
+            return token;
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Phone {
     last: Option<(Status, Instant)>,
     pub(crate) in_stream: bool,
+    /// Fresh random non-zero token for the current stream's Live Activity.
+    /// Carries no game title, PC name, pairing data or identifier.
+    active_token: Option<u64>,
+    /// Previous stream's token, so the next stream never collides with it.
+    previous_token: u64,
     // Only the in-process Swift bridge can put Continue here. A URL only opens a page.
     shortcut: Option<Destination>,
 }
@@ -59,9 +86,37 @@ impl Phone {
 
     /// Refresh the three-minute stale date sparingly while running. Neither a connection
     /// attempt nor a background callback starts an activity. The first idle clears orphans.
-    fn report(&mut self, status: Status, private: bool, now: Instant) -> Option<Status> {
+    #[cfg(target_os = "ios")]
+    fn report(&mut self, status: Status, private: bool, now: Instant) -> Option<(Status, u64)> {
+        self.report_with(status, private, now, random_stream_token)
+    }
+
+    fn report_with(
+        &mut self,
+        status: Status,
+        private: bool,
+        now: Instant,
+        mut next_token: impl FnMut() -> u64,
+    ) -> Option<(Status, u64)> {
         self.in_stream = status != Status::Idle;
         let status = if private { Status::Idle } else { status };
+        if status == Status::Idle {
+            if let Some(old) = self.active_token.take() {
+                self.previous_token = old;
+            }
+            if self.last.is_some_and(|(last, _)| last == Status::Idle) {
+                return None;
+            }
+            self.last = Some((Status::Idle, now));
+            return Some((Status::Idle, 0));
+        }
+        if self.active_token.is_none() && status == Status::Playing {
+            let mut token = next_token();
+            while token == 0 || token == self.previous_token {
+                token = next_token();
+            }
+            self.active_token = Some(token);
+        }
         if let Some((last, sent)) = self.last
             && last == status
             && (matches!(last, Status::Idle | Status::Background)
@@ -69,8 +124,30 @@ impl Phone {
         {
             return None;
         }
+        let token = self.active_token.unwrap_or(0);
         self.last = Some((status, now));
-        Some(status)
+        Some((status, token))
+    }
+
+    /// Decide whether a Live Activity "Leave" press for `token` should end the running stream.
+    pub(crate) fn decide_activity_leave(
+        &mut self,
+        token: u64,
+        stale: bool,
+        app_has_stream: bool,
+        now: Instant,
+    ) -> LeaveDecision {
+        if token == 0 {
+            return LeaveDecision::Ignore;
+        }
+        if stale || !app_has_stream || self.active_token != Some(token) {
+            return LeaveDecision::EndActivityOnly;
+        }
+        self.previous_token = token;
+        self.active_token = None;
+        self.in_stream = false;
+        self.last = Some((Status::Idle, now));
+        LeaveDecision::LeaveStream
     }
 }
 
@@ -108,9 +185,46 @@ impl crate::App {
 
     fn phone_status(&mut self, state: Status) {
         let private = self.launcher.pin.as_ref().is_some_and(|pin| pin.lock_on());
-        if let Some(change) = self.iphone.report(state, private, Instant::now()) {
-            crate::ios_bridge::launcher::stream_activity(change as i32);
+        if let Some((change, token)) = self.iphone.report(state, private, Instant::now()) {
+            crate::ios_bridge::launcher::stream_activity(change as i32, token);
         }
+    }
+
+    /// Leave the stream matching `token` from the expanded Dynamic Island or Lock Screen.
+    /// Returns true if a live stream or reconnect attempt was ended for this token.
+    pub(crate) fn leave_from_activity(&mut self, token: u64, backgrounded: bool) -> bool {
+        let has_stream = self.streaming.is_some()
+            || self
+                .attempts
+                .current()
+                .is_some_and(|c| c.plan().reconnecting);
+        if self
+            .iphone
+            .decide_activity_leave(token, false, has_stream, Instant::now())
+            != LeaveDecision::LeaveStream
+        {
+            return false;
+        }
+        if let Some((streaming, _)) = self.streaming.as_mut() {
+            // The Live Activity button cannot ask before quitting the game, so it leaves the
+            // stream and keeps the game running even if "Quit game when I leave" is on.
+            streaming.keep_game_on_leave = true;
+            self.finish_stream_exit(crate::stream::Exit::User);
+        } else if self
+            .attempts
+            .current()
+            .is_some_and(|c| c.plan().reconnecting)
+        {
+            self.command(crate::ui::Command::CancelConnect);
+        }
+        if backgrounded {
+            self.ui_feedback.suspend_for_stream();
+            crate::private_networks::background(
+                self.streaming.is_some() || self.attempts.is_busy(),
+            );
+        }
+        self.window_changed = true;
+        true
     }
 
     pub(crate) fn phone_away(&mut self, quitting: bool) {
@@ -228,11 +342,21 @@ mod tests {
         let mut phone = Phone::default();
         let now = Instant::now();
         let later = now + Duration::from_secs(181);
-        assert_eq!(phone.report(Playing, false, now), Some(Playing));
-        assert_eq!(phone.report(Background, false, now), Some(Background));
-        assert_eq!(phone.report(Background, false, later), None);
-        assert_eq!(phone.report(Reconnecting, false, later), Some(Reconnecting));
-        assert_eq!(phone.report(Idle, false, later), Some(Idle));
+        let (state, token) = phone.report_with(Playing, false, now, || 42).unwrap();
+        assert_eq!((state, token), (Playing, 42));
+        assert_eq!(
+            phone.report_with(Background, false, now, || 99),
+            Some((Background, 42))
+        );
+        assert_eq!(phone.report_with(Background, false, later, || 99), None);
+        assert_eq!(
+            phone.report_with(Reconnecting, false, later, || 99),
+            Some((Reconnecting, 42))
+        );
+        assert_eq!(
+            phone.report_with(Idle, false, later, || 99),
+            Some((Idle, 0))
+        );
         assert!(!phone.in_stream);
     }
 
@@ -241,19 +365,129 @@ mod tests {
         use Status::*;
         let mut phone = Phone::default();
         let start = Instant::now();
-        assert_eq!(phone.report(Idle, false, start), Some(Idle));
-        assert_eq!(phone.report(Idle, false, start), None);
-        assert_eq!(phone.report(Playing, false, start), Some(Playing));
-        assert_eq!(phone.report(Playing, false, start), None);
+        let mut next = [0u64, 11, 11, 22, 33].into_iter();
+        let mut next_token = || next.next().unwrap();
+        assert_eq!(
+            phone.report_with(Idle, false, start, &mut next_token),
+            Some((Idle, 0))
+        );
+        assert_eq!(phone.report_with(Idle, false, start, &mut next_token), None);
+        // Zero is skipped; the first stream gets 11.
+        assert_eq!(
+            phone.report_with(Playing, false, start, &mut next_token),
+            Some((Playing, 11))
+        );
+        assert_eq!(
+            phone.report_with(Playing, false, start, &mut next_token),
+            None
+        );
         let later = start + Duration::from_secs(60);
-        assert_eq!(phone.report(Playing, false, later), Some(Playing));
-        for change in [Reconnecting, Playing, Background, Playing, Idle] {
-            assert_eq!(phone.report(change, false, later), Some(change));
+        assert_eq!(
+            phone.report_with(Playing, false, later, &mut next_token),
+            Some((Playing, 11))
+        );
+        for (change, want) in [
+            (Reconnecting, 11),
+            (Playing, 11),
+            (Background, 11),
+            (Playing, 11),
+            (Idle, 0),
+        ] {
+            assert_eq!(
+                phone.report_with(change, false, later, &mut next_token),
+                Some((change, want))
+            );
         }
         assert!(!phone.in_stream);
-        assert_eq!(phone.report(Playing, true, later), None);
+        assert_eq!(
+            phone.report_with(Playing, true, later, &mut next_token),
+            None
+        );
         assert!(phone.in_stream);
-        assert_eq!(phone.report(Playing, false, later), Some(Playing));
-        assert_eq!(phone.report(Playing, true, later), Some(Idle));
+        // Previous token 11 is skipped; the next stream gets 22.
+        assert_eq!(
+            phone.report_with(Playing, false, later, &mut next_token),
+            Some((Playing, 22))
+        );
+        assert_eq!(
+            phone.report_with(Playing, true, later, &mut next_token),
+            Some((Idle, 0))
+        );
+    }
+
+    #[test]
+    fn activity_leave_only_ends_its_own_live_stream() {
+        use LeaveDecision::*;
+        use Status::*;
+        let now = Instant::now();
+
+        // Killed / freshly started app has no active stream: only dismiss the old activity.
+        let mut fresh = Phone::default();
+        assert_eq!(fresh.decide_activity_leave(0, false, false, now), Ignore);
+        assert_eq!(
+            fresh.decide_activity_leave(0x1234, false, false, now),
+            EndActivityOnly
+        );
+
+        // First stream starts with token 101.
+        let mut phone = Phone::default();
+        let (_, t1) = phone.report_with(Playing, false, now, || 101).unwrap();
+        assert_eq!(t1, 101);
+        // Stale activity never ends a live stream.
+        assert_eq!(
+            phone.decide_activity_leave(t1, true, true, now),
+            EndActivityOnly
+        );
+        assert!(phone.in_stream);
+        // Wrong/old token never ends the current stream.
+        assert_eq!(
+            phone.decide_activity_leave(999, false, true, now),
+            EndActivityOnly
+        );
+        assert!(phone.in_stream);
+        // Matching live token leaves the stream once, and a repeat press is harmless.
+        assert_eq!(
+            phone.decide_activity_leave(t1, false, true, now),
+            LeaveStream
+        );
+        assert!(!phone.in_stream);
+        assert_eq!(
+            phone.decide_activity_leave(t1, false, false, now),
+            EndActivityOnly
+        );
+
+        // A second stream starts with a fresh token != t1; pressing the old t1 ends nothing.
+        let mut seq = [101u64, 202].into_iter();
+        let (_, t2) = phone
+            .report_with(Playing, false, now, || seq.next().unwrap())
+            .unwrap();
+        assert_eq!(t2, 202);
+        assert_eq!(
+            phone.decide_activity_leave(t1, false, true, now),
+            EndActivityOnly
+        );
+        assert!(phone.in_stream);
+        // Reconnecting and background keep the same token t2 and still accept Leave.
+        assert_eq!(
+            phone.report_with(Background, false, now, || 303),
+            Some((Background, t2))
+        );
+        assert_eq!(
+            phone.report_with(Reconnecting, false, now, || 303),
+            Some((Reconnecting, t2))
+        );
+        assert_eq!(
+            phone.decide_activity_leave(t2, false, true, now),
+            LeaveStream
+        );
+        assert!(!phone.in_stream);
+
+        // Stream ended on its own before the press arrived: only dismiss the activity.
+        let (_, t3) = phone.report_with(Playing, false, now, || 303).unwrap();
+        assert_eq!(phone.report_with(Idle, false, now, || 404), Some((Idle, 0)));
+        assert_eq!(
+            phone.decide_activity_leave(t3, false, false, now),
+            EndActivityOnly
+        );
     }
 }

@@ -34,10 +34,19 @@
   function parseVersions(ua) {
     var text = typeof ua === 'string' ? ua : '';
     var tizenMatch = /Tizen\s+(\d+(?:\.\d+)?)/i.exec(text);
-    var chromeMatch = /Chrom(?:e|ium)\/(\d+)/i.exec(text);
+    var chromeMajor =
+      bridge && typeof bridge.extractChromiumMajor === 'function'
+        ? bridge.extractChromiumMajor(text)
+        : null;
+    if (chromeMajor == null) {
+      var chromeMatch =
+        /Chrom(?:e|ium)\/(\d+)/i.exec(text) ||
+        /(?:Gecko\)| )\s*(\d+)\.\d+\.\d+\.\d+\/\d+(?:\.\d+)?\s+TV\b/i.exec(text);
+      chromeMajor = chromeMatch ? Number(chromeMatch[1]) : null;
+    }
     return {
       tizenVersion: tizenMatch ? tizenMatch[1] : 'unknown',
-      chromiumMajor: chromeMatch ? Number(chromeMatch[1]) : null,
+      chromiumMajor: chromeMajor,
     };
   }
 

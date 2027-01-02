@@ -104,6 +104,8 @@ struct Pen {
     roll: u16,
     in_proximity: bool,
     sent: bool,
+    /// Where the PC last saw the pen in range, until it lifts or leaves.
+    seen: Option<(f32, f32)>,
     down: bool,
     pending_up: bool,
     /// Pending batchable pen sample (`HOVER` or `MOVE`), flushed once all axis events of the
@@ -198,6 +200,7 @@ impl Pen {
             roll: ROLL_UNKNOWN,
             in_proximity: true,
             sent: false,
+            seen: None,
             down: false,
             pending_up: false,
             pending: None,
@@ -233,6 +236,13 @@ impl Pen {
             )
             .is_ok();
         if ok {
+            match event {
+                touch_event::HOVER | touch_event::DOWN | touch_event::MOVE => {
+                    self.seen = Some(self.position);
+                }
+                touch_event::BUTTON_ONLY => {}
+                _ => self.seen = None,
+            }
             if event == touch_event::HOVER_LEAVE {
                 self.sent = false;
                 self.down = false;
@@ -493,14 +503,17 @@ impl Touch {
             pen.in_proximity = true;
             // Flush any pending sample before applying an event from a newer sample or a
             // discrete transition (press, release, button). Pre-press axes at the same spot
-            // and timestamp fold straight into DOWN without emitting a redundant HOVER first.
+            // and timestamp fold straight into DOWN without emitting a redundant HOVER first,
+            // but only where the PC already sees the pen: programs that pick the control under
+            // the pen by its movement would press the previous one (nightjar #557).
             if let Some(pending) = pen.pending {
                 let next_pos = position(x * density, y * density, rect, pen.down);
                 let same_sample_axis = kind == SDL_EVENT_PEN_AXIS && timestamp == pending.timestamp;
                 let same_press_hover = kind == SDL_EVENT_PEN_DOWN
                     && pending.action == touch_event::HOVER
                     && timestamp == pending.timestamp
-                    && next_pos == Some(pending.position);
+                    && next_pos == Some(pending.position)
+                    && pen.seen == next_pos;
                 if same_press_hover {
                     pen.pending = None;
                 } else if !same_sample_axis {
@@ -1150,6 +1163,80 @@ mod tests {
         assert!((hx - 30).abs() <= 1 && (hy - 22).abs() <= 1, "({hx}, {hy})");
     }
 
+    // nightjar #557: an iPad without Pencil hover reports the place only with the press itself.
+    #[test]
+    fn a_press_where_the_pc_has_not_seen_the_pen_moves_there_first() {
+        let mut touch = Touch::default();
+        let mut q = InputQueue::new(&HostCapabilities {
+            feature_flags: 1,
+            ..Default::default()
+        });
+        q.drain(std::time::Instant::now(), false, &mut Vec::new());
+        let area = (200, 200);
+        let rect = letterbox((160, 90), area);
+        let mut sample = |q: &mut InputQueue, ts: u64, x: f32, tip: Option<bool>, lifts: bool| {
+            let motion = SDL_Event {
+                pmotion: SDL_PenMotionEvent {
+                    r#type: SDL_EVENT_PEN_MOTION,
+                    timestamp: ts,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_IN_PROXIMITY,
+                    x,
+                    y: 100.0,
+                    ..Default::default()
+                },
+            };
+            let tip = tip.map(|down| SDL_Event {
+                ptouch: SDL_PenTouchEvent {
+                    r#type: if down {
+                        SDL_EVENT_PEN_DOWN
+                    } else {
+                        SDL_EVENT_PEN_UP
+                    },
+                    timestamp: ts,
+                    which: SDL_PenID(1),
+                    pen_state: SDL_PEN_INPUT_IN_PROXIMITY,
+                    x,
+                    y: 100.0,
+                    down,
+                    ..Default::default()
+                },
+            });
+            // SDL's iPad backend: place, then press; on a lift the other way round.
+            let events = if lifts {
+                [tip, Some(motion)]
+            } else {
+                [Some(motion), tip]
+            };
+            for event in events.into_iter().flatten() {
+                touch.handle(&event, rect, area, 1.0, q);
+            }
+            touch.flush_pen(q);
+            let mut out = Vec::new();
+            q.drain(std::time::Instant::now(), false, &mut out);
+            out.iter()
+                .map(|p| decode_pen_wire(&p.data).0)
+                .collect::<Vec<_>>()
+        };
+        let press = vec![touch_event::HOVER, touch_event::DOWN];
+        assert_eq!(sample(&mut q, 10, 40.0, Some(true), false), press);
+        assert_eq!(
+            sample(&mut q, 20, 40.0, Some(false), true),
+            [touch_event::UP, touch_event::HOVER]
+        );
+        // The PC has the pen at the old place: the press at a new one still moves there first.
+        assert_eq!(sample(&mut q, 30, 160.0, Some(true), false), press);
+        assert_eq!(
+            sample(&mut q, 40, 160.0, Some(false), true),
+            [touch_event::UP, touch_event::HOVER]
+        );
+        // Pressed again where it is seen: nothing to add.
+        assert_eq!(
+            sample(&mut q, 50, 160.0, Some(true), false),
+            [touch_event::DOWN]
+        );
+    }
+
     #[test]
     fn pen_hover_begin_move_down_lift_leave_and_reentry() {
         let mut touch = Touch::default();
@@ -1541,10 +1628,13 @@ mod tests {
         touch.flush_pen(&mut q);
         q.drain(std::time::Instant::now(), false, &mut packets);
         let events: Vec<u8> = packets.iter().map(|p| decode_pen_wire(&p.data).0).collect();
-        assert_eq!(events, vec![touch_event::DOWN, touch_event::MOVE, touch_event::UP]);
-        assert!((decode_pen_wire(&packets[0].data).3 - 0.5).abs() < 1e-5);
-        assert!((decode_pen_wire(&packets[1].data).1 - 0.7).abs() < 1e-5);
-        assert!((decode_pen_wire(&packets[1].data).3 - 0.9).abs() < 1e-5);
+        // The pen went down away from where it hovered, so it moves there first (nightjar #557).
+        let (press, moved) = (touch_event::DOWN, touch_event::MOVE);
+        assert_eq!(events, vec![touch_event::HOVER, press, moved, touch_event::UP]);
+        assert!((decode_pen_wire(&packets[0].data).1 - 0.5).abs() < 1e-5);
+        assert!((decode_pen_wire(&packets[1].data).3 - 0.5).abs() < 1e-5);
+        assert!((decode_pen_wire(&packets[2].data).1 - 0.7).abs() < 1e-5);
+        assert!((decode_pen_wire(&packets[2].data).3 - 0.9).abs() < 1e-5);
     }
 
     #[test]

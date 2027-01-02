@@ -203,6 +203,7 @@ public class HostStreamSettingsTest {
     @Test
     public void gameCanKeepAutomaticUsbDevicesLocalAndStillAllowManualForwarding() {
         Shadows.shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST, true);
+        Shadows.shadowOf(app).grantPermissions(app.getPackageName() + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
         Intent intent = HostStreamSettings.intentForGame(app, "pc", "PC", "split", 7, "Split");
         try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class, intent).setup()) {
             HostStreamSettings screen = controller.get();
@@ -234,23 +235,32 @@ public class HostStreamSettingsTest {
             HostStreamSettings screen = controller.get();
             HostStreamSettings.SettingsFragment fragment = (HostStreamSettings.SettingsFragment)
                     screen.getFragmentManager().findFragmentById(R.id.host_profile_settings);
-            Preference mute = fragment.findPreference("mute_audio");
-            assertNotNull(mute);
-            click(mute);
+            Preference destination = fragment.findPreference("sound_destination");
+            assertNotNull(destination);
+            click(destination);
             AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
-            dialog.getListView().performItemClick(null, 1, 1);
+            assertEquals(app.getString(R.string.sound_destination_pc),
+                    dialog.getListView().getAdapter().getItem(3).toString());
+            dialog.getListView().performItemClick(null, 3, 3);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(summary(mute).startsWith(app.getString(R.string.host_profile_on) + "\n"));
+            assertTrue(summary(destination),
+                    summary(destination).startsWith(app.getString(R.string.sound_destination_pc) + "\n"));
             screen.findViewById(R.id.host_profile_save).performClick();
-            assertTrue(PreferenceConfiguration.readPreferences(
+            PreferenceConfiguration monitorResolved = PreferenceConfiguration.readPreferences(
                     app, "pc", HostCapabilities.UNKNOWN, AppStreamSettings.profileUuid(resume),
-                    AppStreamSettings.profileId(resume), StreamLayers.Network.OTHER).muteAudio);
+                    AppStreamSettings.profileId(resume), StreamLayers.Network.OTHER);
+            assertTrue(monitorResolved.muteAudio);
+            assertTrue(monitorResolved.playHostAudio);
             resume.setMonitorResume(false);
-            assertFalse(PreferenceConfiguration.readPreferences(
+            PreferenceConfiguration nonMonitor = PreferenceConfiguration.readPreferences(
                     app, "pc", HostCapabilities.UNKNOWN, AppStreamSettings.profileUuid(resume),
-                    AppStreamSettings.profileId(resume), StreamLayers.Network.OTHER).muteAudio);
-            assertFalse(PreferenceConfiguration.readPreferences(
-                    app, "pc", HostCapabilities.UNKNOWN, "desktop", 43, StreamLayers.Network.OTHER).muteAudio);
+                    AppStreamSettings.profileId(resume), StreamLayers.Network.OTHER);
+            assertFalse(nonMonitor.muteAudio);
+            assertFalse(nonMonitor.playHostAudio);
+            PreferenceConfiguration desktop = PreferenceConfiguration.readPreferences(
+                    app, "pc", HostCapabilities.UNKNOWN, "desktop", 43, StreamLayers.Network.OTHER);
+            assertFalse(desktop.muteAudio);
+            assertFalse(desktop.playHostAudio);
         } finally {
             controller.pause().stop().destroy();
         }
@@ -264,32 +274,90 @@ public class HostStreamSettingsTest {
             HostStreamSettings screen = controller.get();
             HostStreamSettings.SettingsFragment fragment = (HostStreamSettings.SettingsFragment)
                     screen.getFragmentManager().findFragmentById(R.id.host_profile_settings);
-            Preference hostAudio = fragment.findPreference("host_audio");
-            assertNotNull("per-game stream settings must offer Play audio on the PC too", hostAudio);
+            Preference destination = fragment.findPreference("sound_destination");
+            assertNotNull("per-game stream settings must offer Where the sound plays", destination);
 
-            String expectedDefault = fromMain(app.getString(R.string.host_profile_off));
-            assertTrue(summary(hostAudio), summary(hostAudio).startsWith(expectedDefault + "\n"));
+            String thisDevice = app.getString(R.string.sound_destination_this_device);
+            String both = app.getString(R.string.sound_destination_both);
+            String expectedDefault = fromMain(thisDevice);
+            assertTrue(summary(destination), summary(destination).startsWith(expectedDefault + "\n"));
 
-            click(hostAudio);
+            click(destination);
             AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
-            assertEquals(usingMain(app.getString(R.string.host_profile_off)),
+            assertEquals(usingMain(thisDevice),
                     dialog.getListView().getAdapter().getItem(0).toString());
-            dialog.getListView().performItemClick(null, 1, 1);
+            assertEquals(both, dialog.getListView().getAdapter().getItem(2).toString());
+            dialog.getListView().performItemClick(null, 2, 2);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(summary(hostAudio), summary(hostAudio).startsWith(app.getString(R.string.host_profile_on) + "\n"));
+            assertTrue(summary(destination), summary(destination).startsWith(both + "\n"));
 
             screen.findViewById(R.id.host_profile_save).performClick();
             HostStreamProfile saved = AppStreamSettings.load(app, "mirror-pc", "mirror-uuid", 42);
             assertEquals(Boolean.TRUE, saved.playHostAudio);
+            assertEquals(Boolean.FALSE, saved.muteAudio);
 
             PreferenceConfiguration resolved = PreferenceConfiguration.readPreferences(
                     app, "mirror-pc", HostCapabilities.UNKNOWN, "mirror-uuid", 42, StreamLayers.Network.OTHER);
             assertTrue("resolved per-game config enables playHostAudio", resolved.playHostAudio);
+            assertFalse("resolved per-game config keeps local audio unmuted", resolved.muteAudio);
             PreferenceConfiguration otherGame = PreferenceConfiguration.readPreferences(
                     app, "mirror-pc", HostCapabilities.UNKNOWN, "other-uuid", 99, StreamLayers.Network.OTHER);
             assertEquals("other games keep global default", false, otherGame.playHostAudio);
+            assertEquals("other games keep global default", false, otherGame.muteAudio);
         } finally {
             controller.pause().stop().destroy();
+        }
+    }
+
+    @Test
+    public void legacyPerGameHostAudioAndMuteAudioStillCountAndPreservePcSource() {
+        AppStreamSettings.save(app, "legacy-pc", "game-host", 1, HostStreamProfile.deserialize("v2;host_audio=true"));
+        AppStreamSettings.save(app, "legacy-pc", "game-mute", 2, HostStreamProfile.deserialize("v2;mute_audio=true"));
+        HostStreamProfile.deserialize("v2;mute_audio=true").save(app, "pc-mute");
+
+        PreferenceConfiguration hostResolved = PreferenceConfiguration.readPreferences(
+                app, "legacy-pc", HostCapabilities.UNKNOWN, "game-host", 1, StreamLayers.Network.OTHER);
+        assertTrue(hostResolved.playHostAudio);
+        assertFalse(hostResolved.muteAudio);
+
+        PreferenceConfiguration muteResolved = PreferenceConfiguration.readPreferences(
+                app, "legacy-pc", HostCapabilities.UNKNOWN, "game-mute", 2, StreamLayers.Network.OTHER);
+        assertFalse(muteResolved.playHostAudio);
+        assertTrue(muteResolved.muteAudio);
+
+        PreferenceConfiguration otherResolved = PreferenceConfiguration.readPreferences(
+                app, "legacy-pc", HostCapabilities.UNKNOWN, "game-other", 3, StreamLayers.Network.OTHER);
+        assertFalse(otherResolved.playHostAudio);
+        assertFalse(otherResolved.muteAudio);
+
+        Intent mutedGame = HostStreamSettings.intentForGame(app, "legacy-pc", "Legacy", "game-mute", 2, "Muted");
+        try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class, mutedGame).setup()) {
+            HostStreamSettings screen = controller.get();
+            HostStreamSettings.SettingsFragment fragment = (HostStreamSettings.SettingsFragment)
+                    screen.getFragmentManager().findFragmentById(R.id.host_profile_settings);
+            Preference destination = fragment.findPreference("sound_destination");
+            assertTrue(summary(destination),
+                    summary(destination).startsWith(app.getString(R.string.sound_destination_muted) + "\n"));
+            click(destination);
+            AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertEquals("legacy (false, true) leaves no segment checked until changed",
+                    -1, dialog.getListView().getCheckedItemPosition());
+            dialog.dismiss();
+        }
+
+        Intent inheritedMute = HostStreamSettings.intentForGame(app, "pc-mute", "Quiet PC", "game-a", 4, "Quiet");
+        try (ActivityController<HostStreamSettings> controller = Robolectric.buildActivity(HostStreamSettings.class, inheritedMute).setup()) {
+            HostStreamSettings screen = controller.get();
+            HostStreamSettings.SettingsFragment fragment = (HostStreamSettings.SettingsFragment)
+                    screen.getFragmentManager().findFragmentById(R.id.host_profile_settings);
+            Preference destination = fragment.findPreference("sound_destination");
+            String expectedFromPc = app.getString(R.string.layers_value_from,
+                    app.getString(R.string.sound_destination_muted), app.getString(R.string.layers_from_pc));
+            assertTrue(summary(destination), summary(destination).startsWith(expectedFromPc + "\n"));
+            click(destination);
+            AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertEquals(expectedFromPc, dialog.getListView().getAdapter().getItem(0).toString());
+            dialog.dismiss();
         }
     }
 

@@ -117,13 +117,19 @@ fn showcase_words_clear_the_bar_in_a_short_split_window() {
         let mut f = page("phone", size, "showcase", "de", false);
         rename(&mut f, "The Long Road Beyond the Northern Mountains");
         f.settle();
-        let title = home::placed(&f.ctx).unwrap().title;
+        let placed = home::placed(&f.ctx).unwrap();
+        let title = placed.title;
         let play = part(&f, "hero-play").unwrap();
         assert!(
             title.top() >= frame::bar_end(&f.ctx) - 0.5,
             "{size:?} {title:?}"
         );
-        assert!(title.bottom() <= play.top());
+        // In one slim line the name stands before Play.
+        if placed.is_strip() {
+            assert!(title.right() <= play.left(), "{size:?} {title:?}");
+        } else {
+            assert!(title.bottom() <= play.top());
+        }
         assert!(play.bottom() <= f.size.y - frame::planned_foot(&f.ctx));
     }
 }

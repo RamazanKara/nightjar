@@ -15,6 +15,7 @@ import com.limelight.ui.NavigationDialogBuilder;
 import com.limelight.utils.FrontendSync;
 import com.limelight.utils.LaunchSource;
 import com.limelight.utils.PlayLinks;
+import com.limelight.utils.ServerHelper;
 import com.limelight.utils.UiHelper;
 
 import java.util.ArrayList;
@@ -270,6 +271,10 @@ final class HomeGameActions {
                 actions.add(() -> quitHero(card, shown));
             }
         }
+        ComputerDetails linked = host.feed().host(card.hostUuid);
+        ServerHelper.addHeadsetBigScreenMenuItem(activity, linked,
+                CoverLoaders.appOf(card.title, card.appId, card.source),
+                host.feed().binder(), LaunchSource.CONSOLE_PLAY, labels, actions);
         labels.add(star);
         actions.add(() -> setFavourite(card, !remove));
         labels.add(openPlay);
@@ -277,7 +282,6 @@ final class HomeGameActions {
                 card.source != null ? card.source.stableId() : "", card.title));
         labels.add(activity.getString(R.string.picture_choose));
         actions.add(() -> host.choosePicture(PictureChoice.of(card.title, card.hostUuid, card.appId, card.source, copies)));
-        ComputerDetails linked = host.feed().host(card.hostUuid);
         if (PlayLinks.offered(activity, linked)) {
             labels.add(activity.getString(R.string.play_link_copy));
             actions.add(() -> PlayLinks.copy(activity, linked, card.source, card.appId, card.title));

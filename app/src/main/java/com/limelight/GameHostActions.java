@@ -258,7 +258,9 @@ final class GameHostActions {
         }
         com.limelight.nativeapi.NativeApiClient client = game.conn.nativeApiClient();
         if (client == null) return;
-        NativePrivacyCurtain.Mode next = nextPrivacyCurtainMode(privacyCurtainStatus);
+        java.util.List<NativePrivacyCurtain.Mode> offered =
+                NativePrivacyCurtain.hostModes(game.conn.getHostDetails());
+        NativePrivacyCurtain.Mode next = nextPrivacyCurtainMode(privacyCurtainStatus, offered);
         if (next == null) return;
         int generation = game.foregroundGeneration;
         privacyCurtainBusy = true;
@@ -318,13 +320,21 @@ final class GameHostActions {
      * or {@code Unknown} states reset safely to {@code Off}.
      */
     static NativePrivacyCurtain.Mode nextPrivacyCurtainMode(NativePrivacyCurtain.Status status) {
+        return nextPrivacyCurtainMode(status, java.util.Arrays.asList(
+                NativePrivacyCurtain.Mode.BLANK, NativePrivacyCurtain.Mode.POSTER));
+    }
+
+    static NativePrivacyCurtain.Mode nextPrivacyCurtainMode(
+            NativePrivacyCurtain.Status status,
+            java.util.List<NativePrivacyCurtain.Mode> offered) {
         if (status == null) return null;
         if (status.mode == NativePrivacyCurtain.Mode.OFF) {
-            return (status.active || status.monitorsCovered > 0)
-                    ? NativePrivacyCurtain.Mode.OFF
-                    : NativePrivacyCurtain.Mode.BLANK;
+            if (status.active || status.monitorsCovered > 0) {
+                return NativePrivacyCurtain.Mode.OFF;
+            }
+            return NativePrivacyCurtain.Mode.OFF.next(offered);
         }
-        return status.mode.next();
+        return status.mode.next(offered);
     }
 
     static boolean curtainConfirmed(NativePrivacyCurtain.Mode requested, NativePrivacyCurtain.Status answer) {

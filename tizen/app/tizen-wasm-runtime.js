@@ -106,12 +106,13 @@
           return SOCKET_ERROR_TABLE[i][1];
         }
       }
-      if (code === 115) return -115;
-      if (code === 11) return -11;
-      if (code === 111) return -111;
-      if (code === 110) return -110;
-      if (code === 104) return -104;
-      if (code === 95) return -95;
+      if (code > 0) {
+        for (var j = 0; j < SOCKET_ERROR_TABLE.length; j++) {
+          if (-code === SOCKET_ERROR_TABLE[j][1]) {
+            return SOCKET_ERROR_TABLE[j][1];
+          }
+        }
+      }
       return -22;
     } catch (_err) {
       return -9;
@@ -1079,6 +1080,7 @@
   root.NightjarTizenWasm = {
     instantiate: instantiate,
     getAvailableApis: getAvailableApis,
+    mapSocketError: mapSocketError,
     LATENCY_MODES: LATENCY_MODES,
   };
 })(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this)));

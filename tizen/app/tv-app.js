@@ -1168,8 +1168,11 @@
     }
     var videoEl = document.getElementById('stream-video');
     if (videoEl) videoEl.style.display = 'none';
-    if (errMsg) appState.error = errMsg;
     navigate(appState.hosts.length > 0 ? 'home' : 'pcs');
+    if (errMsg) {
+      appState.error = errMsg;
+      render();
+    }
   }
 
   async function quitRunningGame() {
@@ -1187,6 +1190,7 @@
     }
     var videoEl = document.getElementById('stream-video');
     if (videoEl) videoEl.style.display = 'none';
+    var quitErr = '';
     if (host && host.serverCertPem) {
       try {
         var wc = await ensureWorkerReady();
@@ -1204,11 +1208,15 @@
         persistHosts();
       } catch (err) {
         if (!(err && err.cancelled)) {
-          appState.error = friendlyError(err, t('Could not quit the game on your PC.'));
+          quitErr = friendlyError(err, t('Could not quit the game on your PC.'));
         }
       }
     }
     navigate('home');
+    if (quitErr) {
+      appState.error = quitErr;
+      render();
+    }
   }
 
   // Standard CSS transform scaling (replaces non-standard style.zoom for Chromium 69-120).
@@ -1286,8 +1294,8 @@
   function renderErrorBanner() {
     if (!appState.error) return '';
     return (
-      '<div style="position:absolute;left:64px;right:64px;top:96px;z-index:9;padding:12px 18px;border-radius:var(--radius-control);' +
-      'background:var(--color-dangerSoftFill);border:1px solid var(--color-dangerBorder);color:var(--color-dangerText);font:600 15px/20px Figtree">' +
+      '<div data-banner="error" style="position:absolute;left:64px;right:64px;bottom:36px;z-index:9;padding:12px 18px;border-radius:var(--radius-control);' +
+      'background:rgba(38,14,19,.96);border:1px solid var(--color-dangerBorder);color:var(--color-dangerText);font:600 15px/20px Figtree">' +
       esc(appState.error) + '</div>'
     );
   }
@@ -2328,6 +2336,7 @@
   win.NightjarTizenApp = {
     navigate: navigate,
     handleAction: handleAction,
+    disconnectStream: disconnectStream,
     startAutoDiscovery: startAutoDiscovery,
     stopAutoDiscovery: stopAutoDiscovery,
     parsePcAddress: parsePcAddress,

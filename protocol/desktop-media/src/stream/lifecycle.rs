@@ -600,6 +600,7 @@ impl Streaming {
             session_page_busy: false,
             close_session_page_requested: false,
             quit_on_leave: false,
+            keep_game_on_leave: false,
             shortcut_sheet: None,
             keys_down: HashSet::new(),
             pending_macro: Default::default(),

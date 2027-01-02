@@ -415,6 +415,21 @@ public class SteamControllerBleDriverTest {
     }
 
     @Test
+    public void usbSteamControllerIsNotClassifiedAsBluetoothInputDevice() {
+        android.view.InputDevice usb = org.robolectric.shadows.ShadowInputDevice.makeInputDeviceNamed("Steam Controller");
+        org.robolectric.util.ReflectionHelpers.setField(usb, "mId", 31);
+        org.robolectric.util.ReflectionHelpers.setField(usb, "mVendorId", SteamController2026Driver.VALVE_VENDOR_ID);
+        org.robolectric.util.ReflectionHelpers.setField(usb, "mProductId", SteamController2026Driver.PRODUCT_ID_USB);
+        assertFalse(SteamControllerBleManager.isSteamControllerInputDevice(usb));
+
+        android.view.InputDevice ble = org.robolectric.shadows.ShadowInputDevice.makeInputDeviceNamed("Steam Controller");
+        org.robolectric.util.ReflectionHelpers.setField(ble, "mId", 32);
+        org.robolectric.util.ReflectionHelpers.setField(ble, "mVendorId", SteamController2026Driver.VALVE_VENDOR_ID);
+        org.robolectric.util.ReflectionHelpers.setField(ble, "mProductId", SteamController2026Driver.PRODUCT_ID_BLE);
+        assertTrue(SteamControllerBleManager.isSteamControllerInputDevice(ble));
+    }
+
+    @Test
     public void enqueueReplacesOlderSetSettingsValuesLatestWins() {
         BleFixture fx = BleFixture.withFeature(0x5C01);
 

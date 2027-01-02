@@ -13,9 +13,11 @@ import org.json.JSONException;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -242,6 +244,7 @@ public final class HostCapabilities {
     private final boolean supportsClientWirelessHint;
     private final boolean virtualDisplayDefault;
     private final boolean mayProbeFoundationAbr;
+    private final List<String> privacyCurtainModes;
     private final Map<Feature, Availability> availabilities;
 
     private HostCapabilities() {
@@ -259,6 +262,7 @@ public final class HostCapabilities {
         this.supportsClientWirelessHint = false;
         this.virtualDisplayDefault = false;
         this.mayProbeFoundationAbr = true;
+        this.privacyCurtainModes = Collections.emptyList();
         EnumMap<Feature, Availability> map = new EnumMap<>(Feature.class);
         for (Feature f : Feature.values()) {
             map.put(f, Availability.UNKNOWN);
@@ -281,6 +285,17 @@ public final class HostCapabilities {
         this.supportsClientWirelessHint = snap.optBoolean("supports_client_wireless_hint", false);
         this.virtualDisplayDefault = snap.optBoolean("virtual_display_default", false);
         this.mayProbeFoundationAbr = snap.optBoolean("may_probe_foundation_abr", true);
+        Json.Arr modesJson = snap.optArray("privacy_curtain_modes");
+        if (modesJson != null && modesJson.length() > 0) {
+            List<String> modes = new ArrayList<>(modesJson.length());
+            for (int i = 0; i < modesJson.length(); i++) {
+                String mode = modesJson.optString(i, null);
+                if (mode != null && !mode.isEmpty()) modes.add(mode);
+            }
+            this.privacyCurtainModes = Collections.unmodifiableList(modes);
+        } else {
+            this.privacyCurtainModes = Collections.emptyList();
+        }
         Json.Obj features = snap.getObject("features");
         EnumMap<Feature, Availability> map = new EnumMap<>(Feature.class);
         for (Feature feature : Feature.values()) {
@@ -371,6 +386,8 @@ public final class HostCapabilities {
     public boolean supportsClientWirelessHint() { return supportsClientWirelessHint; }
     public boolean virtualDisplayDefault() { return virtualDisplayDefault; }
     public boolean mayProbeFoundationAbr() { return mayProbeFoundationAbr; }
+    /** Active physical monitor privacy curtain modes this host offers ({@code ["blank"]} on a Mac, {@code ["blank","poster"]} elsewhere). */
+    public List<String> privacyCurtainModes() { return privacyCurtainModes; }
     public int trustedCodecModeSupport(int serverCodecModeSupport) {
         return has(Feature.PYROWAVE) ? serverCodecModeSupport : serverCodecModeSupport & ~PYROWAVE_CODEC_BITS;
     }
@@ -420,9 +437,11 @@ public final class HostCapabilities {
         if (this == other) return true;
         if (!(other instanceof HostCapabilities)) return false;
         HostCapabilities that = (HostCapabilities) other;
-        return Objects.equals(json, that.json) && availabilities.equals(that.availabilities);
+        return Objects.equals(json, that.json)
+                && availabilities.equals(that.availabilities)
+                && privacyCurtainModes.equals(that.privacyCurtainModes);
     }
-    @Override public int hashCode() { return Objects.hash(json, availabilities); }
+    @Override public int hashCode() { return Objects.hash(json, availabilities, privacyCurtainModes); }
     @Override public String toString() { return family + (hostVersion == null ? "" : " " + hostVersion) + " " + supported(); }
 
     static long[] parseRubylightVersion(String version) {

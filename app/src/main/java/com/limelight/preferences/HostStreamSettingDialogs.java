@@ -64,8 +64,7 @@ final class HostStreamSettingDialogs {
         HostStreamProfile own = activity.overrides;
         int inherited = SwitchPairChoice.soundDestination(activity.global.playHostAudio, activity.global.muteAudio);
         String inheritedLabel = SwitchPairChoice.soundDestinationLabel(activity, inherited);
-        HostStreamProfile.Field field = own.playHostAudio == null && own.muteAudio != null
-                ? HostStreamProfile.Field.MUTE_AUDIO : HostStreamProfile.Field.PLAY_HOST_AUDIO;
+        HostStreamProfile.Field field = HostStreamProfileSummary.soundDestinationField(activity);
         CharSequence[] items = {
                 inheritOption(activity, field, inheritedLabel),
                 activity.getString(R.string.sound_destination_this_device),

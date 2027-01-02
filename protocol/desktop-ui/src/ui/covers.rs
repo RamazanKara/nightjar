@@ -845,9 +845,20 @@ pub(super) fn cover_dots(ui: &mut Ui, cover: &Response, image: Rect) -> Option<R
     if !pointed && !response.contains_pointer() {
         return Some(response);
     }
-    let fill = if response.is_pointer_button_down_on() {
+    paint_dots(
+        ui,
+        rect,
+        response.is_pointer_button_down_on(),
+        response.hovered(),
+    );
+    Some(response)
+}
+
+/// What [`cover_dots`] shows at `rect`.
+pub(super) fn paint_dots(ui: &Ui, rect: Rect, held: bool, hovered: bool) {
+    let fill = if held {
         Color32::from_black_alpha(235)
-    } else if response.hovered() {
+    } else if hovered {
         Color32::from_black_alpha(215)
     } else {
         SCRIM
@@ -861,7 +872,6 @@ pub(super) fn cover_dots(ui: &mut Ui, cover: &Response, image: Rect) -> Option<R
     let glyph = Rect::from_center_size(rect.center(), Vec2::splat(18.0));
     shapes.extend(icons::shapes(Icon::Dots, glyph, Color32::WHITE));
     ui.painter().extend(shapes);
-    Some(response)
 }
 
 /// A place in a grid while the list is on its way: where a cover will land, so nothing moves. Its
