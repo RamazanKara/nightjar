@@ -679,11 +679,12 @@ impl<'a> App<'a> {
                     self.remember_game(&running);
                 }
                 self.running_launch = Some(connecting.launch);
+                let kept_start = self.launcher.kept_start();
                 super::render::trim_stream_art(
                     &mut self.model,
                     &self.egui,
                     (connecting.launch.host, connecting.launch.app),
-                    self.launcher.kept_start().is_some(),
+                    kept_start.is_some(),
                 );
                 self.art_used.clear();
                 self.art_landed = false;
@@ -756,6 +757,7 @@ impl<'a> App<'a> {
                 let mut curtain = nightjar_policy::launch_curtain::Curtain::new(Instant::now());
                 if running.role == AppRole::Stream && curtain.offered(curtain_offered).is_none() {
                     self.overlay.curtain = Some(curtain);
+                    self.overlay.curtain_kept = kept_start;
                 } else {
                     self.release_curtain_art();
                 }
@@ -1309,7 +1311,8 @@ impl<'a> App<'a> {
     }
 
     /// The launch curtain is up, or never came: nothing of a start is kept during play.
-    fn release_curtain_art(&mut self) {
+    pub(super) fn release_curtain_art(&mut self) {
+        self.overlay.curtain_kept = None;
         if let Some(launch) = self.running_launch {
             let playing = (launch.host, launch.app);
             super::render::release_wide(&mut self.model, &self.egui, playing);
