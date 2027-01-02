@@ -29,7 +29,7 @@ Download `nightjar-headset-alpha-<version>.apk` (or the fixed link `nightjar-hea
 
 Problem reports include the headset section automatically (OpenXR runtime, enabled extensions, refresh rate, chosen video path and late frames — no names, IP addresses or accounts).
 
-1. Tap **Send problem report** on the first screen, or open **Settings → Help → Send problem report** and choose **Share problem report** or **Send to PC**.
+1. Tap **Send problem report** on the first screen, or open **Settings → Help → Share problem report** (or **Settings → App → Report a problem**) and choose **Share problem report** or **Send to PC**.
 2. To run the 5-second OpenXR check by itself, open **Settings → Help → Headset XR Probe** and tap **Send report**.
 3. If your headset has neither a sharing app nor a paired PC, pull the probe report over ADB:
    `adb pull /sdcard/Android/data/com.butterpollo.client.headset/files/nightjar-xr-probe-report.txt .`
