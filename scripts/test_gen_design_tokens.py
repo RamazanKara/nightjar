@@ -54,17 +54,16 @@ class OutputTest(unittest.TestCase):
     def setUp(self):
         self.tokens = gen.load()
 
-    def test_every_token_reaches_every_client(self):
-        rust = gen.rust(self.tokens) + gen.rust_looks(self.tokens)
+    def test_every_token_reaches_android(self):
+        android_xml = gen.android(self.tokens)
         for key in self.tokens:
             name = gen.snake(key)
-            self.assertIn(f'name="nj_{name}"', gen.android(self.tokens))
-            expected_rust = 0 if key.startswith(gen.RUST_SKIP_PREFIXES) else 1
-            self.assertEqual(rust.count(f"pub const {name.upper()}:"), expected_rust, name)
+            self.assertIn(f'name="nj_{name}"', android_xml)
 
-    def test_no_rust_file_passes_the_size_limit(self):
-        for text in (gen.rust(self.tokens), gen.rust_looks(self.tokens)):
-            self.assertLessEqual(text.count("\n"), 800)
+    def test_desktop_ui_build_rs_int_tokens_match_python(self):
+        build_rs = (Path(__file__).resolve().parents[1] / "protocol/desktop-ui/build.rs").read_text(encoding="utf-8")
+        for suffix in sorted(gen.INT_LAST):
+            self.assertIn(f'"{suffix}"', build_rs, f"desktop-ui/build.rs missing INT_LAST suffix {suffix!r}")
 
     def test_the_committed_output_is_current(self):
         for path, text in gen.outputs(self.tokens).items():

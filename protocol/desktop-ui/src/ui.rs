@@ -14,9 +14,24 @@ mod covers;
 pub mod demo;
 #[allow(
     dead_code,
-    reason = "generated: every token is listed, the pages use them as they are redesigned"
+    reason = "generated from client/design/tokens.json in build.rs: every token is listed"
 )]
-pub(crate) mod design_tokens;
+pub(crate) mod design_tokens {
+    include!(concat!(env!("OUT_DIR"), "/design_tokens.rs"));
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn generated_tokens_cover_colors_scalars_and_mark() {
+            assert_eq!(COLOR_MOON, egui::Color32::from_rgb(245, 176, 65));
+            assert_eq!(MOTION_FADE_MS, 120u32);
+            assert!(RADIUS_PANEL > 0.0f32);
+            assert!(!NIGHTJAR.is_empty());
+        }
+    }
+}
 mod destinations;
 mod dialogs;
 pub mod doctor_card;
