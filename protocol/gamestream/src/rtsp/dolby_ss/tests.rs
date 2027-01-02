@@ -248,6 +248,7 @@ fn confirm_audio_quality_and_dolby_sdp_audio_quality_negotiation() {
         fec_gf16_offered: false,
         wifi_keepawake_offered: false,
         hires_pcm_offered: None,
+        hires_pcm_version_offered: 0,
         hires_pcm_rates_offered: 0,
         cipher_mask_offered: 0,
     };

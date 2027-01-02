@@ -112,16 +112,25 @@ pub fn pcm_packet_bytes(channels: u8) -> Option<usize> {
 
 /// Serverinfo element: the host takes Hi-Res PCM formats ([`PcmFormat`]).
 pub const HIRES_PCM_SERVERINFO_FIELD: &str = "AudioHiResPcmVersion";
-/// The version [`HIRES_PCM_SERVERINFO_FIELD`] carries.
-pub const HIRES_PCM_SERVERINFO_VERSION: u8 = 1;
+/// Legacy Hi-Res PCM wire version (8.3.1 / beta.2): 1200-byte payload ceiling.
+pub const HIRES_PCM_SERVERINFO_VERSION_V1: u8 = 1;
+/// Current Hi-Res PCM wire version: 1152-byte payload ceiling (fits 1280 B IPv6 over Traverse)
+/// and required for sample rates above 48 kHz.
+pub const HIRES_PCM_SERVERINFO_VERSION: u8 = 2;
 /// Serverinfo XML field: highest native Hi-Res PCM sample rate (> 48 kHz) this host can serve.
 /// Absent on hosts that only support baseline 48 kHz PCM (Windows, macOS, old hosts, 48 kHz Linux).
 pub const HIRES_PCM_MAX_RATE_SERVERINFO_FIELD: &str = "AudioHiResPcmMaxRate";
-/// DESCRIBE attribute: the largest PCM format this stream takes, as [`PcmFormat::to_attr`].
+/// DESCRIBE attribute: the largest PCM format a v1 client may ask for, as [`PcmFormat::to_attr`].
 pub const HIRES_PCM_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmFormats";
+/// DESCRIBE attribute: highest Hi-Res PCM wire version this stream supports (`2` = 1152 B and
+/// rates above 48 kHz). Absent means version `1` (1200 B).
+pub const HIRES_PCM_VERSION_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmVersion";
+/// ANNOUNCE attribute: Hi-Res PCM wire version selected by the client (`2` = 1152 B).
+/// Absent means version `1` (1200 B, exact 8.3.1 wire format).
+pub const HIRES_PCM_VERSION_ANNOUNCE_ATTRIBUTE: &str = "x-rl-audio.pcmVersion";
 /// Additive DESCRIBE attribute: comma-separated list of exact sample rates this stream can keep
 /// natively (e.g. `48000,88200,96000,176400,192000`). Older clients ignore it and keep reading
-/// [`HIRES_PCM_DESCRIBE_ATTRIBUTE`], which stays capped at [`PCM_MAX_LEGACY_RATE`].
+/// [`HIRES_PCM_DESCRIBE_ATTRIBUTE`].
 pub const HIRES_PCM_RATES_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmRates";
 /// Highest rate shipped Nightjar builds accept in [`HIRES_PCM_DESCRIBE_ATTRIBUTE`].
 pub const PCM_MAX_LEGACY_RATE: u32 = 176_400;
@@ -139,10 +148,24 @@ pub const PCM_MAX_SURROUND_RATE: u32 = 96_000;
 /// Sample depths Hi-Res PCM carries. 32-bit float is absent: 24 bits holds the mix.
 pub const PCM_BITS_16: u8 = 16;
 pub const PCM_BITS_24: u8 = 24;
-/// The most sample bytes one Hi-Res packet carries: 1188 bytes (198 stereo 24-bit frames) so
-/// that with RTP, AEAD tag or CBC padding, and 4+2 FEC headers it stays within IPv6's 1280-byte
-/// minimum MTU (1276 B AEAD / 1272 B CBC).
-pub const HIRES_PCM_MAX_PAYLOAD: usize = 1188;
+/// Version 1 (8.3.1 / beta.2) Hi-Res PCM payload ceiling: 1200 bytes (200 stereo 24-bit frames).
+pub const HIRES_PCM_MAX_PAYLOAD_V1: usize = 1200;
+/// Version 2 Hi-Res PCM payload ceiling: 1152 bytes (192 stereo 24-bit frames = 1.000 ms at
+/// 192 kHz). With RTP (12 B), FEC header (12 B), AEAD tag or CBC PKCS#7 pad (16 B), Traverse
+/// tunnel overhead (40 B), UDP (8 B), and IPv6 (40 B), total datagram size is exactly 1280 B.
+pub const HIRES_PCM_MAX_PAYLOAD_V2: usize = 1152;
+/// Default (v1) payload ceiling kept at 8.3.1's exact 1200 bytes; version-aware paths use
+/// [`hires_pcm_max_payload`].
+pub const HIRES_PCM_MAX_PAYLOAD: usize = HIRES_PCM_MAX_PAYLOAD_V1;
+
+/// Maximum Hi-Res PCM payload size in bytes for the negotiated wire `version`.
+pub const fn hires_pcm_max_payload(version: u8) -> usize {
+    if version >= HIRES_PCM_SERVERINFO_VERSION {
+        HIRES_PCM_MAX_PAYLOAD_V2
+    } else {
+        HIRES_PCM_MAX_PAYLOAD_V1
+    }
+}
 
 /// A PCM stream's sample rate and depth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,18 +248,29 @@ impl PcmFormat {
         usize::from(self.bits / 8)
     }
 
-    /// Sample frames (one sample for each channel) in one Hi-Res packet for `channels`: as many
-    /// as [`HIRES_PCM_MAX_PAYLOAD`] holds. The RTP timestamp steps by this many. `None` when the
-    /// format does not carry `channels`.
-    pub fn frames_per_packet(&self, channels: u8) -> Option<usize> {
+    /// Sample frames (one sample for each channel) in one Hi-Res packet for `channels` under
+    /// the negotiated wire `version` (`1` = 1200 B, `2` = 1152 B). The RTP timestamp steps by
+    /// this many. `None` when the format does not carry `channels`.
+    pub fn frames_per_packet_for_version(&self, channels: u8, version: u8) -> Option<usize> {
+        let max_payload = hires_pcm_max_payload(version);
         self.fits(channels)
-            .then(|| HIRES_PCM_MAX_PAYLOAD / (usize::from(channels) * self.bytes_per_sample()))
+            .then(|| max_payload / (usize::from(channels) * self.bytes_per_sample()))
     }
 
-    /// Bytes of one Hi-Res packet for `channels`.
-    pub fn packet_bytes(&self, channels: u8) -> Option<usize> {
-        self.frames_per_packet(channels)
+    /// Bytes of one Hi-Res packet for `channels` under the negotiated wire `version`.
+    pub fn packet_bytes_for_version(&self, channels: u8, version: u8) -> Option<usize> {
+        self.frames_per_packet_for_version(channels, version)
             .map(|frames| frames * usize::from(channels) * self.bytes_per_sample())
+    }
+
+    /// Sample frames (one sample for each channel) in one v1 (8.3.1, 1200 B) Hi-Res packet.
+    pub fn frames_per_packet(&self, channels: u8) -> Option<usize> {
+        self.frames_per_packet_for_version(channels, HIRES_PCM_SERVERINFO_VERSION_V1)
+    }
+
+    /// Bytes of one v1 (8.3.1, 1200 B) Hi-Res packet for `channels`.
+    pub fn packet_bytes(&self, channels: u8) -> Option<usize> {
+        self.packet_bytes_for_version(channels, HIRES_PCM_SERVERINFO_VERSION_V1)
     }
 
     /// The stream's sample bitrate in kbit/s, rounded down.
@@ -548,36 +582,50 @@ mod tests {
     #[test]
     fn hires_packets_stay_within_1200_bytes_and_step_by_frames() {
         let hi = PcmFormat::MAX;
-        // 192 kHz 24-bit stereo: 198 frames, 1.031 ms, 1188 bytes (fits 1280 B IPv6 FEC MTU).
-        assert_eq!(hi.frames_per_packet(2), Some(198));
-        assert_eq!(hi.packet_bytes(2), Some(1188));
-        // AEAD: 48 B IPv6+UDP + 12 B FEC + 12 B RTP + 16 B tag + 1188 B payload = 1276 B <= 1280 B.
-        assert!(48 + 12 + 12 + 16 + hi.packet_bytes(2).unwrap() <= 1280);
-        // AES-CBC: 1188 pads +12 B PKCS#7 to 1200 B => 48 + 12 + 12 + 1200 = 1272 B <= 1280 B.
-        let cbc_padded = (hi.packet_bytes(2).unwrap() / 16 + 1) * 16;
-        assert!(48 + 12 + 12 + cbc_padded <= 1280);
+        // v1 (8.3.1 / beta.2): 1200-byte ceiling verbatim.
+        assert_eq!(hi.frames_per_packet(2), Some(200));
+        assert_eq!(hi.packet_bytes(2), Some(1200));
+        assert_eq!(hi.frames_per_packet_for_version(2, 1), Some(200));
+        assert_eq!(hi.packet_bytes_for_version(2, 1), Some(1200));
+        // v2: 1152-byte ceiling (192 stereo 24-bit frames = 1.000 ms at 192 kHz), fitting 1280 B
+        // IPv6 even over Traverse UDP tunnel (+40 B overhead).
+        assert_eq!(hi.frames_per_packet_for_version(2, 2), Some(192));
+        assert_eq!(hi.packet_bytes_for_version(2, 2), Some(1152));
+        // Traverse IPv6: 40 B IPv6 + 8 B UDP + 40 B Traverse + 12 B RTP + 12 B FEC + 1152 + 16 tag/pad = 1280 B.
+        assert_eq!(
+            40 + 8 + 40 + 12 + 12 + 16 + hi.packet_bytes_for_version(2, 2).unwrap(),
+            1280
+        );
+        let cbc_padded = (hi.packet_bytes_for_version(2, 2).unwrap() / 16 + 1) * 16;
+        assert_eq!(40 + 8 + 40 + 12 + 12 + cbc_padded, 1280);
         assert_eq!(hi.frames_per_packet(6), None, "5.1 stops at 176.4 kHz");
         assert_eq!(hi.frames_per_packet(8), None, "7.1 stops at 96 kHz");
         let surround = PcmFormat {
             rate_hz: 96_000,
             bits: 24,
         };
-        assert_eq!(surround.frames_per_packet(8), Some(49));
-        assert_eq!(surround.frames_per_packet(12), Some(33));
-        assert_eq!(surround.packet_bytes(12), Some(33 * 36));
-        for rate in PCM_RATES {
-            for bits in [PCM_BITS_16, PCM_BITS_24] {
-                for channels in [2, 6, 8, 12] {
-                    let format = PcmFormat {
-                        rate_hz: rate,
-                        bits,
-                    };
-                    if let Some(bytes) = format.packet_bytes(channels) {
-                        assert!(bytes <= HIRES_PCM_MAX_PAYLOAD, "{format:?} {channels}");
-                        assert!(
-                            bytes + usize::from(channels) * format.bytes_per_sample()
-                                > HIRES_PCM_MAX_PAYLOAD
-                        );
+        assert_eq!(surround.frames_per_packet_for_version(8, 1), Some(50));
+        assert_eq!(surround.frames_per_packet_for_version(12, 1), Some(33));
+        assert_eq!(surround.packet_bytes_for_version(12, 1), Some(33 * 36));
+        assert_eq!(surround.frames_per_packet_for_version(8, 2), Some(48));
+        assert_eq!(surround.frames_per_packet_for_version(12, 2), Some(32));
+        assert_eq!(surround.packet_bytes_for_version(12, 2), Some(32 * 36));
+        for version in [1u8, 2u8] {
+            let max_payload = hires_pcm_max_payload(version);
+            for rate in PCM_RATES {
+                for bits in [PCM_BITS_16, PCM_BITS_24] {
+                    for channels in [2, 6, 8, 12] {
+                        let format = PcmFormat {
+                            rate_hz: rate,
+                            bits,
+                        };
+                        if let Some(bytes) = format.packet_bytes_for_version(channels, version) {
+                            assert!(bytes <= max_payload, "v{version} {format:?} {channels}");
+                            assert!(
+                                bytes + usize::from(channels) * format.bytes_per_sample()
+                                    > max_payload
+                            );
+                        }
                     }
                 }
             }

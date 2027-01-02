@@ -48,6 +48,7 @@ fn params<'a>(
         fec_gf16_offered: false,
         wifi_keepawake_offered: false,
         hires_pcm_offered: None,
+        hires_pcm_version_offered: 0,
         hires_pcm_rates_offered: 0,
         cipher_mask_offered: 0,
     }
@@ -79,19 +80,20 @@ fn hevc_without_rfi_requests_one_reference_and_one_slice() {
 #[test]
 fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
     use rubylight_protocol::audio_ext;
-    // Exact DESCRIBE lines a new Linux host sends when PipeWire allows 48..=192 kHz.
+    // Exact DESCRIBE lines a new v2 host sends when PipeWire allows 48..=192 kHz.
     let sdp_text = document(
         14,
         "IPv4 127.0.0.1",
         &[
             "x-rl-audio.codecs:2",
-            "x-rl-audio.pcmFormats:176400,24",
+            "x-rl-audio.pcmFormats:48000,24",
+            "x-rl-audio.pcmVersion:2",
             "x-rl-audio.pcmRates:48000,88200,96000,176400,192000",
         ],
         47998,
     );
-    // Simulate shipped Nightjar's pre-192 kHz rules: rejects 192000,24 in pcmFormats and
-    // skips unknown x-rl-audio.pcmRates lines.
+    // Simulate shipped Nightjar's pre-v2 rules: rejects >176.4 kHz in pcmFormats and
+    // skips unknown x-rl-audio.pcmVersion / x-rl-audio.pcmRates lines.
     let old_parse_pcm_format = |line: &str| {
         let fmt = audio_ext::PcmFormat::parse(line)?;
         (fmt.rate_hz <= audio_ext::PCM_MAX_LEGACY_RATE).then_some(fmt)
@@ -103,15 +105,15 @@ fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
     assert_eq!(
         old_hires_offer,
         Some(audio_ext::PcmFormat {
-            rate_hz: 176_400,
+            rate_hz: 48_000,
             bits: 24
         }),
-        "old Nightjar must still parse pcmFormats and keep redundancy + 24-bit PCM"
+        "old Nightjar must still parse pcmFormats:48000,24 and keep redundancy + 24-bit PCM"
     );
 
     let config = StreamConfig {
         audio_pcm_format: Some(audio_ext::PcmFormat {
-            rate_hz: 176_400,
+            rate_hz: 48_000,
             bits: 24,
         }),
         audio_redundancy: true,
@@ -121,16 +123,43 @@ fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
     old_p.audio_codec = audio_ext::CODEC_PCM;
     old_p.audio_codecs_offered = audio_ext::CODEC_PCM;
     old_p.hires_pcm_offered = old_hires_offer;
+    old_p.hires_pcm_version_offered = 0; // old client ignores pcmVersion
     old_p.hires_pcm_rates_offered = 0; // old client ignores pcmRates
     let old_out = generate(&old_p);
     assert!(old_out.audio_redundancy);
     assert_eq!(
         old_out.audio_pcm_format,
         Some(audio_ext::PcmFormat {
-            rate_hz: 176_400,
+            rate_hz: 48_000,
             bits: 24
         })
     );
+    assert_eq!(old_out.audio_pcm_version, 1);
+    assert!(!old_out.text.contains("x-rl-audio.pcmVersion"));
+
+    // Without pcmVersion:2, rates above 48 kHz must never be negotiated even if offered.
+    let cfg_176 = StreamConfig {
+        audio_pcm_format: Some(audio_ext::PcmFormat {
+            rate_hz: 176_400,
+            bits: 24,
+        }),
+        audio_redundancy: true,
+        ..Default::default()
+    };
+    let mut legacy_hi_p = params(&cfg_176, SUNSHINE, "127.0.0.1", VIDEO_FORMAT_H265);
+    legacy_hi_p.audio_codec = audio_ext::CODEC_PCM;
+    legacy_hi_p.audio_codecs_offered = audio_ext::CODEC_PCM;
+    legacy_hi_p.hires_pcm_offered = Some(audio_ext::PcmFormat {
+        rate_hz: 176_400,
+        bits: 24,
+    });
+    legacy_hi_p.hires_pcm_version_offered = 0;
+    legacy_hi_p.hires_pcm_rates_offered = 0;
+    let legacy_hi_out = generate(&legacy_hi_p);
+    assert!(legacy_hi_out.audio_redundancy);
+    assert_eq!(legacy_hi_out.audio_pcm_format, None);
+    assert_eq!(legacy_hi_out.audio_pcm_version, 0);
+    assert!(!legacy_hi_out.text.contains("x-rl-audio.pcmVersion"));
 
     // New Nightjar against old host (pcmFormats:48000,24, no pcmRates): refuses 192 kHz.
     let old_host_sdp = document(
@@ -153,19 +182,27 @@ fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
     p_old_host.hires_pcm_rates_offered = parsed_old_host.hires_pcm_rates;
     assert_eq!(generate(&p_old_host).audio_pcm_format, None);
 
-    // New Nightjar against non-contiguous pcmRates (48k, 96k, 192k): accepts 96/192, refuses 88.2/176.4.
+    // New Nightjar against non-contiguous pcmRates (48k, 96k, 192k) WITH pcmVersion:2 accepts
+    // 96/192 and refuses 88.2/176.4; WITHOUT pcmVersion:2, >48 kHz is refused.
     let gap_sdp = document(
         14,
         "IPv4 127.0.0.1",
         &[
             "x-rl-audio.codecs:2",
             "x-rl-audio.pcmFormats:48000,24",
+            "x-rl-audio.pcmVersion:2",
             "x-rl-audio.pcmRates:48000,96000,192000",
         ],
         47998,
     );
     let parsed_gap = crate::rtsp::DescribeInfo::parse(&gap_sdp);
-    for (rate, allowed) in [(88_200, false), (96_000, true), (176_400, false), (192_000, true)] {
+    assert_eq!(parsed_gap.hires_pcm_version, 2);
+    for (rate, allowed) in [
+        (88_200, false),
+        (96_000, true),
+        (176_400, false),
+        (192_000, true),
+    ] {
         let cfg = StreamConfig {
             audio_pcm_format: Some(audio_ext::PcmFormat {
                 rate_hz: rate,
@@ -177,13 +214,46 @@ fn old_nightjar_keeps_pcm_and_redundancy_against_new_host_192khz_describe() {
         p.audio_codec = audio_ext::CODEC_PCM;
         p.audio_codecs_offered = audio_ext::CODEC_PCM;
         p.hires_pcm_offered = parsed_gap.hires_pcm;
+        p.hires_pcm_version_offered = parsed_gap.hires_pcm_version;
         p.hires_pcm_rates_offered = parsed_gap.hires_pcm_rates;
+        let out = generate(&p);
         assert_eq!(
-            generate(&p).audio_pcm_format.is_some(),
+            out.audio_pcm_format.is_some(),
             allowed,
-            "rate {rate} allowed={allowed}"
+            "v2 rate {rate} allowed={allowed}"
         );
+        if allowed {
+            assert_eq!(out.audio_pcm_version, 2);
+            assert!(out.text.contains("a=x-rl-audio.pcmVersion:2"));
+        }
+
+        // Same rate under v1 offer MUST be rejected.
+        p.hires_pcm_version_offered = 1;
+        let out_v1 = generate(&p);
+        assert_eq!(out_v1.audio_pcm_format, None, "v1 must refuse rate {rate}");
+        assert_eq!(out_v1.audio_pcm_version, 0);
+        assert!(!out_v1.text.contains("x-rl-audio.pcmVersion"));
     }
+
+    // 48 kHz 24-bit against v1 host (no pcmVersion) negotiates v1 (1200 B) and omits pcmVersion.
+    let cfg_48 = StreamConfig {
+        audio_pcm_format: Some(audio_ext::PcmFormat {
+            rate_hz: 48_000,
+            bits: 24,
+        }),
+        ..Default::default()
+    };
+    let mut p_48 = params(&cfg_48, SUNSHINE, "127.0.0.1", VIDEO_FORMAT_H265);
+    p_48.audio_codec = audio_ext::CODEC_PCM;
+    p_48.audio_codecs_offered = audio_ext::CODEC_PCM;
+    p_48.hires_pcm_offered = Some(audio_ext::PcmFormat {
+        rate_hz: 48_000,
+        bits: 24,
+    });
+    let out_48 = generate(&p_48);
+    assert_eq!(out_48.audio_pcm_format, cfg_48.audio_pcm_format);
+    assert_eq!(out_48.audio_pcm_version, 1);
+    assert!(!out_48.text.contains("x-rl-audio.pcmVersion"));
 }
 
 #[test]

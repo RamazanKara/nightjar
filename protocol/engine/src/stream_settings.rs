@@ -326,6 +326,8 @@ pub struct NegotiatedStream {
     pub audio_unchunked: bool,
     /// The Hi-Res PCM format, or `None` for legacy 48 kHz s16le.
     pub audio_pcm_format: Option<rubylight_protocol::audio_ext::PcmFormat>,
+    /// Negotiated Hi-Res PCM wire version (`0` unset, `1` = 1200 B, `2` = 1152 B).
+    pub audio_pcm_version: u8,
     /// The packed 4:4:4 modes the host offered (`packed444::mode_bit`), 0 without.
     pub host_packed444_modes: u8,
     /// PyroWave frames carry their records' sizes, so decoding can begin before a frame is whole.
