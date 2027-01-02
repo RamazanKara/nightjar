@@ -700,6 +700,95 @@ impl MobileRuntime {
         flush_pad
     }
 
+    /// Touch configuration for Linux/Windows Direct-mouse fallback when the host lacks native
+    /// multi-touch. Three- and four-finger taps stay owned by `finger_taps::follow_taps`.
+    pub fn desktop_direct_touch_config(
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+    ) -> TouchConfig {
+        TouchConfig {
+            mode: nightjar_policy::touch_modes::TouchMode::Direct,
+            sensitivity: nightjar_policy::touch_modes::touch_sensitivity(settings.mouse_speed),
+            pinch_to_zoom: false,
+            three_finger_tap: FingerTapAction::None,
+            four_finger_tap: FingerTapAction::None,
+            host_supports_multi_touch: false,
+            scroll_run_on,
+        }
+    }
+
+    /// Feeds one direct `SDL_EVENT_FINGER_*` event through the shared `TouchStateMachine` in
+    /// Direct mouse mode for desktop hosts without native multi-touch.
+    pub fn handle_desktop_direct_finger(
+        &mut self,
+        event: &SDL_Event,
+        now_ms: u64,
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+        vp: VideoViewport,
+        out: &mut Vec<TouchAction>,
+    ) {
+        // SAFETY: caller passes only `SDL_EVENT_FINGER_*` events.
+        let (kind, f) = unsafe { (SDL_EventType(event.r#type), event.tfinger) };
+        let cfg = Self::desktop_direct_touch_config(settings, scroll_run_on);
+        match kind {
+            SDL_EVENT_FINGER_DOWN => {
+                self.touch_sm
+                    .finger_down(f.fingerID.0, f.x, f.y, now_ms, &cfg, vp, out);
+            }
+            SDL_EVENT_FINGER_MOTION => {
+                self.touch_sm
+                    .finger_move(f.fingerID.0, f.x, f.y, now_ms, &cfg, vp, out);
+            }
+            SDL_EVENT_FINGER_UP | SDL_EVENT_FINGER_CANCELED => {
+                let _ = self.touch_sm.finger_up(
+                    f.fingerID.0,
+                    f.x,
+                    f.y,
+                    now_ms,
+                    kind == SDL_EVENT_FINGER_CANCELED,
+                    &cfg,
+                    out,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Advances pending tap button releases and flicked two-finger scroll momentum for the
+    /// desktop Direct-mouse fallback.
+    pub fn tick_desktop_direct(
+        &mut self,
+        now_ms: u64,
+        settings: &Settings,
+        scroll_run_on: Option<f32>,
+        vp: VideoViewport,
+        out: &mut Vec<TouchAction>,
+    ) {
+        let dt_ms = if self.last_tick_ms == 0 {
+            16
+        } else {
+            now_ms.saturating_sub(self.last_tick_ms).min(100)
+        };
+        self.last_tick_ms = now_ms;
+        let cfg = Self::desktop_direct_touch_config(settings, scroll_run_on);
+        self.touch_sm.tick(now_ms, dt_ms, &cfg, vp, out);
+    }
+
+    /// Converts normalized `[0.0, 1.0]` video coordinates to Moonlight `send_mouse_position`
+    /// `(x, y, ref_w, ref_h)` values.
+    pub(super) fn absolute_mouse_ref(
+        nx: f32,
+        ny: f32,
+        ref_size: (i16, i16),
+    ) -> (i16, i16, i16, i16) {
+        let rw = ref_size.0.max(1);
+        let rh = ref_size.1.max(1);
+        let ax = (nx.clamp(0.0, 1.0) * f32::from(rw - 1)).round() as i16;
+        let ay = (ny.clamp(0.0, 1.0) * f32::from(rh - 1)).round() as i16;
+        (ax, ay, rw, rh)
+    }
+
     /// Dispatches a list of [`TouchAction`] values into the Moonlight [`InputQueue`].
     pub fn apply_touch_actions(
         &mut self,
@@ -717,10 +806,7 @@ impl MobileRuntime {
                     }
                 }
                 TouchAction::AbsoluteMouse { nx, ny } => {
-                    let rw = ref_size.0.max(1);
-                    let rh = ref_size.1.max(1);
-                    let ax = (nx.clamp(0.0, 1.0) * f32::from(rw - 1)).round() as i16;
-                    let ay = (ny.clamp(0.0, 1.0) * f32::from(rh - 1)).round() as i16;
+                    let (ax, ay, rw, rh) = Self::absolute_mouse_ref(nx, ny, ref_size);
                     let _ = q.send_mouse_position(ax, ay, rw, rh);
                 }
                 TouchAction::MouseButton { button, pressed } => {

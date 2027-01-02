@@ -1,0 +1,2 @@
+## desktop
+- **Direct touch mouse fallback on Linux and Windows.** When a streamed PC does not accept native touch (such as a Linux game in headless Gamescope or a PC with native pen and touch off), touching the screen now works like Direct mouse: tap to click where you touch, drag with the left button held, two-finger scroll and two-finger tap to right-click. Thanks to **Felitendo** (@Felitendo, [nightjar#553](https://github.com/RamazanKara/nightjar/issues/553)).

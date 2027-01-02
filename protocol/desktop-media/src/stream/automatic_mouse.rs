@@ -632,7 +632,12 @@ impl Streaming {
     /// queued ahead of any click; motion queued behind a click waits for it.
     pub(super) fn switch_on_motion(&mut self, window: *mut SDL_Window, delta: (f32, f32)) {
         // SAFETY: on the main thread, in the event loop.
-        let queued = unsafe { take_queued_motion(self.facts.touch) };
+        let queued = unsafe {
+            take_queued_motion(
+                super::input::suppress_touch_mouse(self.facts.touch),
+                super::input::suppress_pen_mouse(self.facts.touch),
+            )
+        };
         self.enter_relative(
             window,
             Some((delta.0 + queued.first.0, delta.1 + queued.first.1)),
@@ -867,10 +872,11 @@ impl Streaming {
             }
             return;
         }
-        if let Some((x, y)) = recapture_position(
+        if let Some((x, y)) = recapture_position_split(
             window,
             self.camera_drag_enabled(),
-            self.facts.touch,
+            super::input::suppress_touch_mouse(self.facts.touch),
+            super::input::suppress_pen_mouse(self.facts.touch),
             self.settings.mouse_nav_buttons,
         ) && self.pointer_map(window, renderer).local(x, y).is_some()
         {
@@ -928,10 +934,21 @@ impl Streaming {
 
 /// SDL's current pointer can be ahead of the first input after recapture.
 /// A move positions itself. A click or wheel turn needs its own point first.
+#[cfg(test)]
 pub(super) fn recapture_position(
     window: *mut SDL_Window,
     camera: bool,
     touch: bool,
+    nav_buttons: bool,
+) -> Option<(f32, f32)> {
+    recapture_position_split(window, camera, touch, touch, nav_buttons)
+}
+
+fn recapture_position_split(
+    window: *mut SDL_Window,
+    camera: bool,
+    suppress_touch: bool,
+    suppress_pen: bool,
     nav_buttons: bool,
 ) -> Option<(f32, f32)> {
     // SAFETY: a live stream window on the main thread. Read each event by type.
@@ -942,7 +959,14 @@ pub(super) fn recapture_position(
         if camera {
             let id = SDL_GetWindowID(window);
             for event in &queued_events() {
-                match classify_queued_event(event, touch).0 {
+                match classify_pointer_event_split(
+                    event,
+                    suppress_touch,
+                    suppress_pen,
+                    cfg!(target_os = "tvos"),
+                )
+                .0
+                {
                     Queued::Barrier => return None,
                     Queued::Motion(..) if event.motion.windowID == id => return None,
                     Queued::Click(_) if !direct_motion::sent(event) => {}
@@ -956,7 +980,11 @@ pub(super) fn recapture_position(
                 } else {
                     let b = event.button;
                     if b.windowID == id
-                        && !(touch && matches!(b.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID))
+                        && !super::input::suppressed_synthetic_mouse(
+                            b.which,
+                            suppress_touch,
+                            suppress_pen,
+                        )
                         && super::input::mouse_button_code(b.button, nav_buttons).is_some()
                     {
                         return Some((b.x, b.y));
@@ -1097,13 +1125,24 @@ fn hold_motion(restore: Option<(f32, f32)>) -> Option<impl FnOnce(bool)> {
 /// whether it is an `SDL_EVENT_MOUSE_MOTION` that must be removed from SDL's queue ahead of the
 /// switch to relative mode. Focus-loss, minimize, hide and close events become [`Queued::Barrier`]
 /// so motion generated after focus left the stream never leaks to the host.
+#[cfg(test)]
 pub(super) fn classify_queued_event(event: &SDL_Event, touch: bool) -> (Queued, bool) {
     classify_pointer_event(event, touch, cfg!(target_os = "tvos"))
 }
 
+#[cfg(test)]
 pub(super) fn classify_pointer_event(
     event: &SDL_Event,
     touch: bool,
+    apple_tv: bool,
+) -> (Queued, bool) {
+    classify_pointer_event_split(event, touch, touch, apple_tv)
+}
+
+fn classify_pointer_event_split(
+    event: &SDL_Event,
+    suppress_touch: bool,
+    suppress_pen: bool,
     apple_tv: bool,
 ) -> (Queued, bool) {
     if super::input::remote_touch_mouse_event(apple_tv, event) {
@@ -1120,8 +1159,11 @@ pub(super) fn classify_pointer_event(
                 let motion = event.motion;
                 // Motion the input filter sent as a position is out already.
                 let kind = if direct_motion::sent(event)
-                    || (touch && matches!(motion.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID))
-                {
+                    || super::input::suppressed_synthetic_mouse(
+                        motion.which,
+                        suppress_touch,
+                        suppress_pen,
+                    ) {
                     Queued::Other
                 } else {
                     Queued::Motion(motion.xrel, motion.yrel)
@@ -1169,11 +1211,16 @@ fn queued_events() -> Vec<SDL_Event> {
 ///
 /// # Safety
 /// On the main thread, which owns SDL's event queue.
-unsafe fn take_queued_motion(touch: bool) -> QueuedMotion {
+unsafe fn take_queued_motion(suppress_touch: bool, suppress_pen: bool) -> QueuedMotion {
     let queued = queued_events();
     let mut motions = 0;
     let split = mouse_mode::split_queued_motion(queued.iter().map(|event| {
-        let (kind, is_motion) = classify_queued_event(event, touch);
+        let (kind, is_motion) = classify_pointer_event_split(
+            event,
+            suppress_touch,
+            suppress_pen,
+            cfg!(target_os = "tvos"),
+        );
         if is_motion {
             motions += 1;
         }

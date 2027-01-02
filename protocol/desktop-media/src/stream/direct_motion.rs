@@ -618,8 +618,12 @@ struct Shared<I = InputHandle> {
     /// Relative movement belongs to an opt-in right drag until the main loop releases it.
     camera_drag: AtomicBool,
     speed: AtomicU32,
-    /// Touch and pen arrive as mouse events too; with touch on they are not mouse motion.
+    /// Touch arrives as synthetic mouse events (`SDL_TOUCH_MOUSEID`) too; when true they stay
+    /// out of the direct filter (native touch or desktop/iOS touch engine handles the fingers).
     touch: bool,
+    /// Pen arrives as synthetic mouse events (`SDL_PEN_MOUSEID`) too; suppressed only when native
+    /// pen input (or iOS touch engine) handles the pen directly.
+    pen_touch: bool,
     /// Touchpad contacts go to the PC: SDL's global mouse, where the touchpad's pointer comes
     /// from, stays on the main loop, which swallows it.
     touchpad: AtomicBool,
@@ -959,10 +963,10 @@ enum Verdict {
     Pass,
 }
 
-/// Whether motion is a mouse's own: not touch or a pen with touch on, nor the touchpad's while its
-/// contacts go to the PC. The main loop sorts those out.
-fn own_pointer(which: SDL_MouseID, touch: bool, touchpad: bool) -> bool {
-    !(touch && matches!(which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID))
+/// Whether motion is a mouse's own: not synthetic touch/pen when handled elsewhere, nor the
+/// touchpad's while its contacts go to the PC. The main loop sorts those out.
+fn own_pointer_for(which: SDL_MouseID, touch: bool, pen_touch: bool, touchpad: bool) -> bool {
+    !super::input::suppressed_synthetic_mouse(which, touch, pen_touch)
         && !(touchpad && super::touchpad::pointer_from_touchpad(which))
 }
 
@@ -981,6 +985,26 @@ fn push_position(sent: &mut VecDeque<(u16, u16)>, at: (u16, u16)) {
 
 /// Clicks and wheel turns are marked captured or not: one queued before the capture starts still
 /// holds the first direct motion back.
+fn verdict_for(
+    kind: SDL_EventType,
+    which: SDL_MouseID,
+    active: bool,
+    ordered: u32,
+    touch: bool,
+    pen_touch: bool,
+    touchpad: bool,
+) -> Verdict {
+    let own = own_pointer_for(which, touch, pen_touch, touchpad);
+    match kind {
+        SDL_EVENT_MOUSE_MOTION if active && ordered == 0 && own => Verdict::Sent,
+        SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP | SDL_EVENT_MOUSE_WHEEL => {
+            Verdict::Ordered
+        }
+        _ => Verdict::Pass,
+    }
+}
+
+#[cfg(test)]
 fn verdict(
     kind: SDL_EventType,
     which: SDL_MouseID,
@@ -989,14 +1013,7 @@ fn verdict(
     touch: bool,
     touchpad: bool,
 ) -> Verdict {
-    let own = own_pointer(which, touch, touchpad);
-    match kind {
-        SDL_EVENT_MOUSE_MOTION if active && ordered == 0 && own => Verdict::Sent,
-        SDL_EVENT_MOUSE_BUTTON_DOWN | SDL_EVENT_MOUSE_BUTTON_UP | SDL_EVENT_MOUSE_WHEEL => {
-            Verdict::Ordered
-        }
-        _ => Verdict::Pass,
-    }
+    verdict_for(kind, which, active, ordered, touch, touch, touchpad)
 }
 
 /// Returns `true` for physical `Ctrl+Alt+Esc` (left or right Ctrl + left or right Alt + Escape).
@@ -1267,12 +1284,13 @@ unsafe fn route_for_platform<I: InputSink>(
             }
             let raw = shared.raw.load(Ordering::Acquire)
                 && !lock(&shared.other_pointer).moved(m.timestamp);
-            if verdict(
+            if verdict_for(
                 kind,
                 m.which,
                 shared.active.load(Ordering::Acquire) && !banner_isolated,
                 ordered,
                 shared.touch,
+                shared.pen_touch,
                 touchpad,
             ) == Verdict::Sent
             {
@@ -1291,7 +1309,7 @@ unsafe fn route_for_platform<I: InputSink>(
             }
             // Desktop pointer mode: the position goes now. The event stays for the main loop's own
             // use of the pointer, marked, and sends nothing there.
-            let own = own_pointer(m.which, shared.touch, touchpad);
+            let own = own_pointer_for(m.which, shared.touch, shared.pen_touch, touchpad);
             let position = shared.direct(|rules, _| {
                 let at = direct_position(
                     rules,
@@ -1325,19 +1343,23 @@ unsafe fn route_for_platform<I: InputSink>(
                 .load(Ordering::Acquire)
                 .saturating_add(shared.queued_pads.load(Ordering::Acquire)),
         );
-        if verdict(
+        if verdict_for(
             kind,
             SDL_MouseID(0),
             shared.active.load(Ordering::Acquire) && !banner_isolated,
             ordered,
             shared.touch,
+            shared.pen_touch,
             touchpad,
         ) == Verdict::Ordered
         {
             let own = !touchpad
                 && !(kind != SDL_EVENT_MOUSE_WHEEL
-                    && shared.touch
-                    && matches!(event.button.which, SDL_TOUCH_MOUSEID | SDL_PEN_MOUSEID));
+                    && super::input::suppressed_synthetic_mouse(
+                        event.button.which,
+                        shared.touch,
+                        shared.pen_touch,
+                    ));
             let sent = shared.direct(|rules, _| {
                 if rules.right_drag
                     && kind != SDL_EVENT_MOUSE_WHEEL
@@ -2075,6 +2097,7 @@ impl DirectMotion {
     pub fn new(
         input: InputHandle,
         touch: bool,
+        pen_touch: bool,
         raw_mouse: bool,
         wheel: crate::sdl::ScrollAxisLock,
     ) -> Self {
@@ -2084,6 +2107,7 @@ impl DirectMotion {
             camera_drag: AtomicBool::new(false),
             speed: AtomicU32::new(1.0f32.to_bits()),
             touch,
+            pen_touch,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
             radial_button: AtomicU32::new(u32::MAX),
@@ -2693,6 +2717,7 @@ mod sc26_warp_echo_tests {
             camera_drag: AtomicBool::new(false),
             speed: AtomicU32::new(1.0f32.to_bits()),
             touch: true,
+            pen_touch: true,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
             radial_button: AtomicU32::new(u32::MAX),
@@ -2949,6 +2974,7 @@ mod split_screen_filter_tests {
             camera_drag: AtomicBool::new(false),
             speed: AtomicU32::new(1.0f32.to_bits()),
             touch: false,
+            pen_touch: false,
             touchpad: AtomicBool::new(false),
             banner_pointer_isolated: AtomicBool::new(false),
             radial_button: AtomicU32::new(u32::MAX),
