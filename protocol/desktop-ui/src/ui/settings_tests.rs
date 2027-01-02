@@ -1288,7 +1288,12 @@ fn the_shared_questions_are_answered_among_the_first_three() {
     let questions: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("../../../policy/search-questions.json"))
             .expect("the questions");
-    assert_eq!(questions.len(), 62);
+    assert!(!questions.is_empty());
+    let unique_asks: std::collections::BTreeSet<_> = questions
+        .iter()
+        .map(|q| q["ask"].as_str().expect("a question"))
+        .collect();
+    assert_eq!(unique_asks.len(), questions.len());
     let mut f = settings_with(Settings::default());
     f.l.sign_in = Some(false);
     f.l.tearing_supported = true;

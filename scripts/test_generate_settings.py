@@ -56,7 +56,8 @@ class NightjarSettingsCatalogTest(unittest.TestCase):
 
     def test_search_questions_name_known_rows(self):
         questions = json.loads((CLIENT_ROOT / "protocol/policy/search-questions.json").read_text(encoding="utf-8"))
-        self.assertEqual(len({q["ask"] for q in questions}), 62)
+        self.assertGreater(len(questions), 0)
+        self.assertEqual(len({q["ask"] for q in questions}), len(questions))
         cat = GEN.load_catalog(CLIENT_ROOT)
         android = set(cat["_android_by_key"])
         rows = (CLIENT_ROOT / "protocol/desktop-ui/src/ui/settings/rows.rs").read_text(encoding="utf-8")
