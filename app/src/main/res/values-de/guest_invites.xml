@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Die Einladung konnte nicht erstellt werden. Prüfe, ob der PC eingeschaltet und online ist, und versuche es dann erneut.</string>
     <string name="invite_pc_silent">Der PC, zu dem diese Einladung gehört, hat nicht geantwortet. Bitte deinen Freund zu prüfen, ob er eingeschaltet, wach und online ist, und öffne die Einladung dann erneut. Sie ist noch nicht verbraucht.</string>
     <string name="invite_network_blocks">Von diesem Netzwerk aus ist keine direkte Verbindung zum PC deines Freundes möglich. Versuche es mit einem anderen Netzwerk oder einem Smartphone-Hotspot und öffne die Einladung dann erneut. Sie ist noch nicht verbraucht.</string>
+    <string name="invite_declined">Der PC-Besitzer hat dieses Gerät nicht reingelassen oder die Anfrage ist abgelaufen. Bitte ihn, es erneut zu versuchen.</string>
+    <string name="invite_newer">Aktualisiere Nightjar, um diese Einladung zu öffnen.</string>
+    <string name="invite_confirm_join_title">%1$s beitreten?</string>
+    <string name="invite_sees_address">Dieser PC sieht deine Internetadresse.</string>
+    <string name="invite_waiting_title">Warten auf %1$s…</string>
+    <string name="invite_waiting_code">Code: %1$s\nDer PC-Besitzer kann dich jetzt reinlassen.</string>
+    <string name="invite_ends_in_min">Endet in %1$d Min.</string>
+    <string name="invite_ends_in_one_hour">Endet in 1 Stunde</string>
+    <string name="invite_ends_in_hours">Endet in %1$d Stunden</string>
+    <string name="invite_approval_device_title">Gerätename: %1$s</string>
+    <string name="invite_wants_watch">Möchte zuschauen</string>
+    <string name="invite_wants_controller">Möchte mit Controller spielen</string>
+    <string name="invite_wants_keyboard_mouse">Möchte mit Tastatur und Maus spielen</string>
+    <string name="invite_origin_internet">Aus dem Internet</string>
+    <string name="invite_origin_network">Aus deinem Netzwerk</string>
+    <string name="invite_code_both_screens">Code auf beiden Bildschirmen: %1$s</string>
+    <string name="invite_let_in">Reinlassen</string>
+    <string name="invite_dont_let_in">Nicht reinlassen</string>
+    <string name="invite_reason_two_devices">Zwei Geräte haben diesen Link genutzt. Frag deinen Freund nach dem Code.</string>
+    <string name="invite_reason_refused_once">Dieser Link wurde einmal abgelehnt. Frag deinen Freund nach dem Code.</string>
+    <string name="invite_reason_keyboard_mouse">Für Einladungen mit Tastatur und Maus wird der Code vom Bildschirm deines Freundes benötigt.</string>
 </resources>

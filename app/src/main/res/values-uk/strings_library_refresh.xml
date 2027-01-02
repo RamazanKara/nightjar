@@ -14,6 +14,8 @@
     <string name="library_clear_search">Очистити пошук</string>
     <string name="library_all_hidden">Усі ігри приховано</string>
     <string name="library_no_apps">Ще немає спільних програм</string>
+    <string name="library_nobody_playing">Зараз ніхто не грає</string>
+    <string name="library_nobody_playing_hint">Коли на %1$s запустять гру, вона з’явиться тут, і ви зможете приєднатися.</string>
     <string name="library_offline">Цей ПК не в мережі. Збережена бібліотека нікуди не зникла. Підключіться знову, щоб грати.</string>
     <string name="library_hidden_notice">Гру приховано з бібліотеки</string>
     <string name="library_undo">Скасувати</string>

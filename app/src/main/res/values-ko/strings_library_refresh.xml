@@ -14,6 +14,8 @@
     <string name="library_clear_search">검색어 지우기</string>
     <string name="library_all_hidden">모든 게임이 숨겨져 있습니다</string>
     <string name="library_no_apps">아직 공유된 앱이 없습니다</string>
+    <string name="library_nobody_playing">지금은 플레이 중인 사람이 없습니다</string>
+    <string name="library_nobody_playing_hint">%1$s에서 게임을 시작하면 여기에 표시되어 참여할 수 있습니다.</string>
     <string name="library_offline">이 PC는 오프라인입니다. 저장된 라이브러리는 그대로 있습니다. 플레이하려면 다시 연결하세요.</string>
     <string name="library_hidden_notice">라이브러리에서 게임을 숨겼습니다</string>
     <string name="library_undo">실행취소</string>

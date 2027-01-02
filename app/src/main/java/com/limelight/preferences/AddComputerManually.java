@@ -419,18 +419,19 @@ public class AddComputerManually extends NightjarActivity {
         InviteLink invite = InviteLink.parse(text);
         String name = Invites.shownName(this, invite);
         final Thread attempt = Thread.currentThread();
-        beginConnecting(attempt, getString(R.string.invite_connecting, name), getString(R.string.invite_connecting_hint));
+        beginConnecting(attempt, getString(R.string.invite_waiting_title, name), getString(R.string.invite_connecting_hint));
         ComputerDetails added = null;
         String failure = null;
         Context app = getApplicationContext();
         try {
             if (invite == null) {
-                failure = getString(R.string.invite_not_a_link);
+                failure = getString(InviteLink.fromNewer(text) ? R.string.invite_newer : R.string.invite_not_a_link);
             } else if (invite.expired(System.currentTimeMillis() / 1000)) {
                 failure = getString(R.string.invite_expired);
             } else {
                 added = kept.redeem(invite.text, pc -> binder.getComputer(pc.uuid) != null,
-                        () -> redeem(app, invite.text, binder)).get();
+                        () -> redeem(app, invite.text, binder, code -> updateConnectingMessage(
+                                attempt, getString(R.string.invite_waiting_code, code)))).get();
             }
         } catch (ExecutionException e) {
             if (!(e.getCause() instanceof InternetPlay.Unreachable)) throw new IllegalStateException(e.getCause());
@@ -493,13 +494,19 @@ public class AddComputerManually extends NightjarActivity {
     @androidx.annotation.VisibleForTesting
     static ComputerDetails redeem(Context app, String invite, ComputerManagerService.ComputerManagerBinder binder)
             throws InternetPlay.Unreachable {
+        return redeem(app, invite, binder, null);
+    }
+
+    static ComputerDetails redeem(Context app, String invite, ComputerManagerService.ComputerManagerBinder binder,
+                                  com.limelight.nvstream.jni.NightjarHostsJni.InviteCodeListener onCode)
+            throws InternetPlay.Unreachable {
         ServiceConnection hold = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder service) { }
             @Override public void onServiceDisconnected(ComponentName name) { }
         };
         boolean bound = app.bindService(new Intent(app, ComputerManagerService.class), hold, Service.BIND_AUTO_CREATE);
         try {
-            return Invites.redeem(app, invite, binder);
+            return Invites.redeem(app, invite, binder, onCode);
         } finally {
             if (bound) app.unbindService(hold);
         }
@@ -691,6 +698,16 @@ public class AddComputerManually extends NightjarActivity {
             spinnerTitle = title;
             spinnerMessage = message;
             showConnecting();
+        });
+    }
+
+    private void updateConnectingMessage(Thread attempt, String message) {
+        runOnUiThread(() -> {
+            if (addThread != attempt || isFinishing() || isDestroyed()) return;
+            spinnerMessage = message;
+            if (spinner != null) {
+                spinner.setMessage(message);
+            }
         });
     }
 
@@ -978,7 +995,7 @@ public class AddComputerManually extends NightjarActivity {
         }
         boolean isInvite = InviteLink.looksLikeLink(hostAddress);
         if (isInvite && InviteLink.parse(hostAddress) == null) {
-            hostInput.setError(getString(R.string.invite_not_a_link));
+            hostInput.setError(getString(InviteLink.fromNewer(hostAddress) ? R.string.invite_newer : R.string.invite_not_a_link));
             return true;
         }
         boolean isLink = isInvite || PairingLink.looksLikeLink(hostAddress);

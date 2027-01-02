@@ -395,6 +395,7 @@ impl Launcher {
                         pc: pc.display_name().to_owned(),
                         pin: "48".to_owned(),
                         busy: false,
+                        invite: None,
                     },
                     DemoDialog::QuitGame => Dialog::ConfirmClose {
                         host: id,

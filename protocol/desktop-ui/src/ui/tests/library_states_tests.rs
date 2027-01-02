@@ -389,9 +389,13 @@ fn a_desktop_left_running_ends_its_session_instead_of_quitting_a_game() {
     );
     let commands = click_text(&mut f, "End session");
     assert!(
-        commands
-            .iter()
-            .any(|c| matches!(c, Command::QuitApp { named: Some(1000), .. })),
+        commands.iter().any(|c| matches!(
+            c,
+            Command::QuitApp {
+                named: Some(1000),
+                ..
+            }
+        )),
         "the button ends it"
     );
 }
@@ -830,6 +834,36 @@ fn saved_games_respect_hidden_entries_and_open_only_their_own_details() {
         focused(&f, "library-check", id),
         "Refresh returns when the list is still empty"
     );
+}
+
+#[test]
+fn an_invited_friend_with_no_running_game_sees_nobody_playing_and_keeps_buttons() {
+    let mut f = app_grid(0, 0);
+    f.hosts.list[0].record.name = "Living Room PC".into();
+    // Invited friend: list + view, no launch permission.
+    let perm = nightjar_policy::http::PERMISSION_LIST | nightjar_policy::http::PERMISSION_VIEW;
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>Living Room PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>{perm}</Permission></root>"
+    );
+    let info = nightjar_policy::http::ServerInfo::parse(&xml, 47989).expect("parses");
+    f.hosts.list[0].info = Some(info);
+    f.hosts.list[0].apps = Apps::Loaded(Arc::new(Vec::new()));
+    f.settle();
+    assert!(
+        shows(&f, "Nobody is playing right now"),
+        "expected guest empty title, drew: {:?}",
+        f.drawn
+    );
+    assert!(
+        shows(
+            &f,
+            "When Living Room PC starts a game, it shows up here and you can join."
+        ),
+        "expected guest empty line, drew: {:?}",
+        f.drawn
+    );
+    assert!(!shows(&f, "No apps shared yet"));
+    assert!(shows(&f, "Refresh") && shows(&f, "Go to PCs"));
 }
 
 #[test]

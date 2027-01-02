@@ -21,7 +21,7 @@ use nightjar_policy::http::{
 use nightjar_policy::hub_sync::{ProfileConflict, SyncStatus};
 use nightjar_policy::internet_path::InternetPath;
 use rubylight_native_api::hub::{HostOverrideSummary, InputDeckSummary, SyncProfile};
-use rubylight_protocol::invite_uri::InviteUri;
+use rubylight_protocol::invite_uri::ParsedInvite;
 use rubylight_protocol::pairing_uri::PairingUri;
 
 use crate::config::{self, HostRecord};
@@ -1251,6 +1251,7 @@ pub const PORT_INVALID: &str =
     en("Use a port from 1 to 65535, or remove the port to use the default.");
 pub const CLIPBOARD_NO_LINK: &str = en("Copy a pairing link from the PC, then paste it here.");
 pub const INVITE_INVALID: &str = en("This is not a Nightjar invite link");
+pub const INVITE_NEWER: &str = en("Update Nightjar to open this invite.");
 pub const CODE_INVALID: &str =
     en("This is not a valid pairing code. Show a new QR code on the PC and scan it again.");
 pub const NOT_A_PAIRING_CODE: &str = en("This QR code is not a pairing code from a PC.");
@@ -1265,12 +1266,16 @@ pub fn invite_error(error: &str, failure: PathFailure) -> String {
     if let Some(reason) = invite_pc_reason(error) {
         return trf("The PC says: “{}”", &[&reason]);
     }
-    const KNOWN: [&str; 4] = [
+    const KNOWN: [&str; 6] = [
         en("This is not a Nightjar invite link"),
         en("This invite has expired. Ask for a new one."),
         en(
             "The PC did not accept this invite: it was already used, taken back or has expired. Ask for a new one.",
         ),
+        en(
+            "The PC owner didn’t let this device in, or the request timed out. Ask them to try again.",
+        ),
+        en("Update Nightjar to open this invite."),
         en("Turn on Play over the internet in Nightjar's settings, then open the invite again."),
     ];
     KNOWN
@@ -1331,13 +1336,16 @@ pub use nightjar_desktop_config::failure_text::ANOTHER_PC_ANSWERS;
 pub enum Entry {
     Address(String, Option<u16>),
     Link(Box<PairingUri>),
-    Invite(Box<InviteUri>),
+    Invite(Box<ParsedInvite>),
 }
 
 pub fn parse_entry(text: &str) -> Result<Entry, &'static str> {
     let text = text.trim();
-    if let Some(link) = InviteUri::extract(text) {
+    if let Some(link) = ParsedInvite::extract(text) {
         return parse_invite(link).map(Entry::Invite);
+    }
+    if ParsedInvite::is_newer(text) {
+        return Err(INVITE_NEWER);
     }
     if let Some(link) = PairingUri::extract(text) {
         return parse_link(link).map(Entry::Link);
@@ -1356,6 +1364,7 @@ pub fn parse_entry(text: &str) -> Result<Entry, &'static str> {
 pub fn scanned_code_refusal(text: &str) -> Option<&'static str> {
     match parse_entry(text) {
         Ok(Entry::Link(_) | Entry::Invite(_)) => None,
+        Err(INVITE_NEWER) => Some(INVITE_NEWER),
         Err(LINK_INVALID | INVITE_INVALID) => Some(CODE_INVALID),
         _ => Some(NOT_A_PAIRING_CODE),
     }
@@ -1373,10 +1382,15 @@ pub fn parse_link(text: &str) -> Result<Box<PairingUri>, &'static str> {
     Ok(Box::new(link))
 }
 
-pub fn parse_invite(text: &str) -> Result<Box<InviteUri>, &'static str> {
-    InviteUri::parse(text.trim())
-        .map(Box::new)
-        .ok_or(INVITE_INVALID)
+pub fn parse_invite(text: &str) -> Result<Box<ParsedInvite>, &'static str> {
+    let trimmed = text.trim();
+    if let Some(parsed) = ParsedInvite::parse(trimmed) {
+        return Ok(Box::new(parsed));
+    }
+    if ParsedInvite::is_newer(trimmed) {
+        return Err(INVITE_NEWER);
+    }
+    Err(INVITE_INVALID)
 }
 
 #[cfg(test)]
@@ -1542,5 +1556,42 @@ pub mod tests {
             let [left, top, wide, high] = card_part(size);
             assert!(left + wide <= size[0] && top + high <= size[1] && wide * high > 0);
         }
+    }
+
+    #[test]
+    fn add_pc_parses_v2_app_and_web_invites_inside_chat_messages() {
+        let k = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        let fp = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo";
+        let app = format!(
+            "rubylight://invite#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        let web = format!(
+            "https://rubylight.de/invite#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        let web_slash = format!(
+            "https://rubylight.de/invite/#v=2&k={k}&fp={fp}&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c"
+        );
+        for pasted in [
+            app.clone(),
+            web.clone(),
+            web_slash.clone(),
+            format!("Hey! Hop in my game:\n{app}\nSee you there!"),
+            format!("Play with me on Rubylight! <{web}> (paste under Add PC)"),
+            format!("Come join: {web_slash}."),
+        ] {
+            let entry = super::parse_entry(&pasted).unwrap_or_else(|e| panic!("{pasted}: {e}"));
+            match entry {
+                super::Entry::Invite(inv) => {
+                    assert!(inv.is_v2());
+                    assert_eq!(inv.shown_name(), "Living Room PC");
+                    assert_eq!(inv.permission(), "controller");
+                }
+                other => panic!("expected Invite for {pasted}, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            super::parse_entry(&format!("Try this: https://rubylight.de/invite#v=3&k={k}")),
+            Err(super::INVITE_NEWER)
+        );
     }
 }

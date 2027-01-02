@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::jstring;
-use rubylight_protocol::invite_uri::InviteUri;
+use rubylight_protocol::invite_uri::ParsedInvite;
 use rubylight_protocol::pairing_uri::PairingUri;
 use rubylight_protocol::play_uri::{PlayUri, Refused};
 use serde_json::{Value, json};
@@ -53,38 +53,80 @@ pub fn call(request: Option<&str>) -> String {
             });
             json!({"ok": parsed}).to_string()
         }
-        Some("invite_is_link") => json!({"ok": InviteUri::extract(text).is_some()}).to_string(),
+        Some("invite_is_link") => {
+            json!({"ok": ParsedInvite::extract(text).is_some() || ParsedInvite::is_newer(text)})
+                .to_string()
+        }
+        Some("invite_is_newer") => json!({"ok": ParsedInvite::is_newer(text)}).to_string(),
         Some("invite_parse") => {
-            let parsed = InviteUri::extract(text).and_then(|extracted| {
-                InviteUri::parse(extracted).map(|inv| {
-                    let endpoints: Vec<String> =
-                        inv.endpoints.iter().map(ToString::to_string).collect();
-                    let ipv6: Vec<String> = inv.ipv6.iter().map(ToString::to_string).collect();
-                    let lan: Vec<String> = inv.lan.iter().map(ToString::to_string).collect();
+            let parsed = ParsedInvite::extract(text).and_then(|extracted| {
+                ParsedInvite::parse(extracted).map(|inv| {
+                    let (
+                        ports,
+                        session_hex,
+                        endpoints,
+                        nat,
+                        ipv6,
+                        lan,
+                        external_ipv4,
+                        mapped_ports,
+                    ) = match &inv {
+                        ParsedInvite::V1(v1) => (
+                            json!({
+                                "http": v1.ports.http,
+                                "https": v1.ports.https,
+                                "rtsp": v1.ports.rtsp,
+                                "video": v1.ports.video,
+                                "audio": v1.ports.audio,
+                                "control": v1.ports.control,
+                                "mic": v1.ports.mic,
+                            }),
+                            v1.session.map(|s| hex(&s)),
+                            v1.endpoints
+                                .iter()
+                                .map(ToString::to_string)
+                                .collect::<Vec<_>>(),
+                            v1.nat.as_str(),
+                            v1.ipv6.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                            v1.lan.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                            v1.external_ipv4.map(|ip| ip.to_string()),
+                            v1.mapped_ports,
+                        ),
+                        ParsedInvite::V2(_) => (
+                            json!({
+                                "http": 47989,
+                                "https": 47984,
+                                "rtsp": 48010,
+                                "video": 47998,
+                                "audio": 48000,
+                                "control": 47999,
+                                "mic": 0,
+                            }),
+                            None,
+                            Vec::new(),
+                            "",
+                            Vec::new(),
+                            Vec::new(),
+                            None,
+                            false,
+                        ),
+                    };
                     json!({
-                        "secret_hex": hex(&inv.secret),
-                        "unique_id": inv.unique_id,
-                        "cert_sha256_hex": hex(&inv.cert_sha256),
-                        "name": inv.name,
+                        "version": inv.version(),
+                        "unique_id": inv.unique_id(),
+                        "cert_sha256_hex": hex(&inv.cert_sha256()),
+                        "name": inv.name(),
                         "shown_name": inv.shown_name(),
-                        "expires": inv.expires,
-                        "permission": inv.permission,
-                        "ports": {
-                            "http": inv.ports.http,
-                            "https": inv.ports.https,
-                            "rtsp": inv.ports.rtsp,
-                            "video": inv.ports.video,
-                            "audio": inv.ports.audio,
-                            "control": inv.ports.control,
-                            "mic": inv.ports.mic,
-                        },
-                        "session_hex": inv.session.map(|s| hex(&s)),
+                        "expires": inv.expires(),
+                        "permission": inv.permission(),
+                        "ports": ports,
+                        "session_hex": session_hex,
                         "endpoints": endpoints,
-                        "nat": inv.nat,
+                        "nat": nat,
                         "ipv6": ipv6,
                         "lan": lan,
-                        "external_ipv4": inv.external_ipv4.map(|ip| ip.to_string()),
-                        "mapped_ports": inv.mapped_ports,
+                        "external_ipv4": external_ipv4,
+                        "mapped_ports": mapped_ports,
                         "extracted": extracted,
                         "to_uri": inv.to_uri(),
                     })
@@ -249,7 +291,10 @@ mod tests {
         assert_eq!(clean("homepc:47990/"), "homepc");
         assert_eq!(clean("https://[fe80::1]:47990/pin"), "[fe80::1]");
         assert_eq!(clean("homepc:47989"), "homepc:47989");
-        assert_eq!(clean("https://user@homepc:47990"), "https://user@homepc:47990");
+        assert_eq!(
+            clean("https://user@homepc:47990"),
+            "https://user@homepc:47990"
+        );
         assert_eq!(clean("ftp://homepc"), "ftp://homepc");
     }
 }

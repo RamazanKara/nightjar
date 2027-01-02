@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">無法建立邀請。請檢查電腦是否已開機並在線上，然後再試一次。</string>
     <string name="invite_pc_silent">此邀請對應的電腦沒有回應。請讓你的朋友確認電腦已開機、已喚醒且已連上網路，然後再次開啟邀請。邀請尚未被使用。</string>
     <string name="invite_network_blocks">無法從此網路直接連線到你朋友的電腦。請嘗試其他網路或手機熱點，然後再次開啟邀請。邀請尚未被使用。</string>
+    <string name="invite_declined">PC 主人未允許此裝置加入，或要求已逾時。請讓對方重試。</string>
+    <string name="invite_newer">請更新 Nightjar 以開啟此邀請。</string>
+    <string name="invite_confirm_join_title">加入 %1$s？</string>
+    <string name="invite_sees_address">這台 PC 將會看到你的網際網路位址。</string>
+    <string name="invite_waiting_title">正在等待 %1$s…</string>
+    <string name="invite_waiting_code">驗證碼 %1$s\nPC 主人現在可以允許你加入了。</string>
+    <string name="invite_ends_in_min">%1$d 分鐘後到期</string>
+    <string name="invite_ends_in_one_hour">1 小時後到期</string>
+    <string name="invite_ends_in_hours">%1$d 小時後到期</string>
+    <string name="invite_approval_device_title">裝置名稱：%1$s</string>
+    <string name="invite_wants_watch">想觀戰</string>
+    <string name="invite_wants_controller">想使用控制器遊玩</string>
+    <string name="invite_wants_keyboard_mouse">想使用鍵盤和滑鼠遊玩</string>
+    <string name="invite_origin_internet">來自網際網路</string>
+    <string name="invite_origin_network">來自區域網路</string>
+    <string name="invite_code_both_screens">雙端螢幕驗證碼：%1$s</string>
+    <string name="invite_let_in">允許加入</string>
+    <string name="invite_dont_let_in">不允許加入</string>
+    <string name="invite_reason_two_devices">已有兩台裝置使用了此連結。請向好友詢問驗證碼。</string>
+    <string name="invite_reason_refused_once">此連結曾被拒絕過一次。請向好友詢問驗證碼。</string>
+    <string name="invite_reason_keyboard_mouse">包含鍵鼠權限的邀請需要輸入好友螢幕上的驗證碼。</string>
 </resources>

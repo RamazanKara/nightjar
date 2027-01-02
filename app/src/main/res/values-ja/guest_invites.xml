@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">招待を作成できませんでした。PC の電源が入っていてオンラインか確認して、もう一度お試しください。</string>
     <string name="invite_pc_silent">この招待の PC が応答しませんでした。PC の電源が入っていて、スリープ中でなく、オンラインであることをフレンドに確認してもらってから、招待をもう一度開いてください。招待はまだ使用されていません。</string>
     <string name="invite_network_blocks">このネットワークからはフレンドの PC に直接接続できません。別のネットワークかスマートフォンのテザリングを試してから、招待をもう一度開いてください。招待はまだ使用されていません。</string>
+    <string name="invite_declined">PCの所有者がこのデバイスを許可しなかったか、リクエストがタイムアウトしました。もう一度試してもらうよう頼んでください。</string>
+    <string name="invite_newer">この招待を開くには Nightjar を更新してください。</string>
+    <string name="invite_confirm_join_title">%1$s に参加しますか？</string>
+    <string name="invite_sees_address">このPCにはあなたのインターネットアドレスが表示されます。</string>
+    <string name="invite_waiting_title">%1$s を待っています…</string>
+    <string name="invite_waiting_code">コード %1$s\nPCの所有者が今すぐ参加を許可できます。</string>
+    <string name="invite_ends_in_min">残り%1$d分</string>
+    <string name="invite_ends_in_one_hour">残り1時間</string>
+    <string name="invite_ends_in_hours">残り%1$d時間</string>
+    <string name="invite_approval_device_title">デバイス名: %1$s</string>
+    <string name="invite_wants_watch">観戦を希望</string>
+    <string name="invite_wants_controller">コントローラーでプレイ希望</string>
+    <string name="invite_wants_keyboard_mouse">キーボードとマウスでプレイ希望</string>
+    <string name="invite_origin_internet">インターネット経由</string>
+    <string name="invite_origin_network">ローカルネットワークから</string>
+    <string name="invite_code_both_screens">両方の画面のコード: %1$s</string>
+    <string name="invite_let_in">許可する</string>
+    <string name="invite_dont_let_in">許可しない</string>
+    <string name="invite_reason_two_devices">2台のデバイスがこのリンクを使用しました。友達にコードを聞いてください。</string>
+    <string name="invite_reason_refused_once">このリンクは一度拒否されました。友達にコードを聞いてください。</string>
+    <string name="invite_reason_keyboard_mouse">キーボードとマウスの招待では、友達の画面に表示されるコードが必要です。</string>
 </resources>

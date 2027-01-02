@@ -583,4 +583,20 @@ public class HomeEmptyStateTest {
         View openPcs = home.findViewById(R.id.console_empty_hosts);
         assertTrue("Open PCs action is visible and focusable", openPcs.getVisibility() == View.VISIBLE && openPcs.isFocusable());
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    public void invitedFriendWithNoRunningGameSeesNobodyPlayingAndKeepsButtons() throws Exception {
+        ComputerDetails pc = nativeHost("studio", "Studio PC", true);
+        pc.permission = ComputerDetails.PERMISSION_LIST | ComputerDetails.PERMISSION_VIEW;
+        rig.transport.reply("studio", "library", com.limelight.nativeapi.NativeApiFixtures.ok(
+                com.limelight.nativeapi.NativeApiFixtures.library("empty")));
+        Home home = open(pc);
+        settle(home);
+        assertEquals(home.getString(R.string.library_nobody_playing), label(home, R.id.app_list_status));
+        assertEquals(home.getString(R.string.library_nobody_playing_hint, "Studio PC"),
+                label(home, R.id.console_empty_body));
+        assertTrue(shows(home, R.id.library_retry));
+        assertTrue(shows(home, R.id.console_empty_hosts));
+    }
 }

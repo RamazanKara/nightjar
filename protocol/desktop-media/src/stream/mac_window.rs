@@ -23,18 +23,91 @@ impl Layout {
 pub(super) struct Watch {
     last: Option<Layout>,
     attempts: u8,
+    grab_attempts: u8,
     pending: bool,
     lost: bool,
-    reported_loss: bool,
     logged: Option<Instant>,
     lines: u8,
     #[cfg(target_os = "macos")]
     checked: Option<Instant>,
 }
 
+/// Action for the periodic macOS system-keys check in `follow_mac_window`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum SystemKeysAction {
+    Take,
+    Release,
+    Leave,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+struct SystemKeysInput {
+    sdl_focus: bool,
+    captured: bool,
+    system_keys: bool,
+    input: bool,
+    session_locked: bool,
+    shown: bool,
+    front: bool,
+    grab: bool,
+    wanted: bool,
+}
+
+/// The periodic check may TAKE system keys back only when everything is ready (`front && grab`),
+/// and may RELEASE them only for certain reasons (SDL focus lost, capture or setting off,
+/// overlay/menu/curtain open, session locked, or window hidden/minimized). AppKit-only glitches
+/// (`isActive`, `isOnActiveSpace`, `inLiveResize`, `attachedSheet`, `modalWindow`, `isKeyWindow`)
+/// alone leave the current state untouched; `FOCUS_LOST` still releases unconditionally.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn system_keys_action(s: SystemKeysInput) -> SystemKeysAction {
+    let certain_release =
+        !s.sdl_focus || !s.captured || !s.system_keys || !s.input || s.session_locked || !s.shown;
+    if certain_release {
+        return if s.wanted {
+            SystemKeysAction::Release
+        } else {
+            SystemKeysAction::Leave
+        };
+    }
+    if s.front && s.grab && !s.wanted {
+        SystemKeysAction::Take
+    } else {
+        SystemKeysAction::Leave
+    }
+}
+
+/// Whether a frontmost borderless stream that expects keyboard capture lost its SDL grab.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn needs_grab_restore(
+    front: bool,
+    input: bool,
+    captured: bool,
+    system_keys: bool,
+    grab: bool,
+) -> bool {
+    front && input && captured && system_keys && !grab
+}
+
 impl Watch {
     pub(super) fn focus_lost(&mut self) {
-        self.lost = !self.reported_loss;
+        self.lost = true;
+        self.grab_attempts = 0;
+    }
+
+    /// Bounds automatic re-grab attempts per focus cycle so a refused grab never spins.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn take_grab_restore(&mut self, needed: bool) -> bool {
+        if !needed {
+            self.grab_attempts = 0;
+            return false;
+        }
+        if self.grab_attempts >= 3 {
+            return false;
+        }
+        self.grab_attempts += 1;
+        true
     }
 
     fn observe(&mut self, layout: Layout) {
@@ -63,7 +136,6 @@ impl Watch {
         self.logged = Some(now);
         self.lines += 1;
         self.pending = false;
-        self.reported_loss |= self.lost;
         Some(std::mem::take(&mut self.lost))
     }
 }
@@ -117,7 +189,7 @@ impl Watch {
 }
 
 #[cfg(target_os = "macos")]
-mod cocoa {
+pub(super) mod cocoa {
     use super::*;
     use crate::stream::{Streaming, system_keys};
     use objc2_app_kit::{
@@ -125,6 +197,40 @@ mod cocoa {
     };
     use objc2_foundation::{MainThreadMarker, NSRect};
     use sdl3_sys::everything::*;
+
+    /// Activates the app and makes `window` key when a mouse press arrives while SDL reports no
+    /// input focus, so the normal focus path raises a lowered borderless stream back above the
+    /// menu bar. `SDL3Window.canBecomeKeyWindow` already returns `YES` for borderless windows;
+    /// `SDL3View.acceptsFirstMouse:` defaults to `NO`, so this handles clickthrough / stale focus.
+    pub(in crate::stream) fn activate_window(window: *mut SDL_Window) {
+        if window.is_null() {
+            return;
+        }
+        // SAFETY: SDL owns the window on the main thread; check focus before activating.
+        let flags = unsafe { SDL_GetWindowFlags(window) };
+        if flags & SDL_WINDOW_INPUT_FOCUS != 0 {
+            return;
+        }
+        let Some(main) = MainThreadMarker::new() else {
+            return;
+        };
+        let win = unsafe {
+            SDL_GetPointerProperty(
+                SDL_GetWindowProperties(window),
+                SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+                std::ptr::null_mut(),
+            )
+            .cast::<NSWindow>()
+            .as_ref()
+        };
+        let Some(win) = win else {
+            return;
+        };
+        let app = NSApplication::sharedApplication(main);
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+        win.makeKeyAndOrderFront(None);
+    }
 
     struct Cocoa<'a>(&'a NSWindow, NSRect);
 
@@ -200,15 +306,16 @@ mod cocoa {
             let app = NSApplication::sharedApplication(main);
             let spaces = crate::sdl::fullscreen_spaces_on();
             // SAFETY: read-only SDL and AppKit queries on the main thread.
-            let (exclusive, topmost, grab, ready) = unsafe {
+            let (exclusive, topmost, grab, shown, ready) = unsafe {
+                let shown = win.isVisible() && !win.isMiniaturized();
                 (
                     !SDL_GetWindowFullscreenMode(window).is_null(),
                     SDL_GetHintBoolean(SDL_HINT_WINDOW_ALLOW_TOPMOST, true),
                     SDL_GetWindowKeyboardGrab(window),
+                    shown,
                     app.isActive()
                         && !self.session_locked
-                        && win.isVisible()
-                        && !win.isMiniaturized()
+                        && shown
                         && win.isOnActiveSpace()
                         && !win.inLiveResize()
                         && win.attachedSheet().is_none()
@@ -224,6 +331,17 @@ mod cocoa {
                 && !self.curtain_down()
                 && !self.menu_visible;
             let mut watch = std::mem::take(&mut self.mac_window);
+            let regrab = gained.is_none()
+                && !(front && !self.focused)
+                && borderless
+                && self.focused
+                && watch.take_grab_restore(needs_grab_restore(
+                    front,
+                    input,
+                    self.captured,
+                    self.system_keys(),
+                    grab,
+                ));
             watch.follow(&surface, front && topmost, NSMainMenuWindowLevel, |moved| {
                 if moved {
                     self.needs_redraw = true;
@@ -237,11 +355,34 @@ mod cocoa {
                         moved,
                     );
                 } else if borderless && self.focused {
-                    // An AppKit deactivation can release the shortcuts without SDL dropping
-                    // its keyboard grab. Respect a loan to Mission Control (wanted stays true).
-                    let hold = front && input && self.captured && grab && self.system_keys();
-                    if hold != system_keys::macos::wanted() {
-                        self.direct_motion.set_mac_system_keys(window, hold);
+                    // An AppKit deactivation can release the grab or shortcuts without SDL
+                    // dropping `self.focused`. Restore the grab first (bounded per focus cycle),
+                    // then keep macOS system keys aligned. Respect a loan to Mission Control
+                    // (wanted stays true).
+                    if regrab {
+                        self.capture(window, true, false);
+                    }
+                    // SAFETY: read-only SDL query on the main thread after any re-grab.
+                    let grab_now = unsafe { SDL_GetWindowKeyboardGrab(window) };
+                    let action = system_keys_action(SystemKeysInput {
+                        sdl_focus: focus,
+                        captured: self.captured,
+                        system_keys: self.system_keys(),
+                        input,
+                        session_locked: self.session_locked,
+                        shown,
+                        front,
+                        grab: grab_now,
+                        wanted: system_keys::macos::wanted(),
+                    });
+                    match action {
+                        SystemKeysAction::Take => {
+                            self.direct_motion.set_mac_system_keys(window, true);
+                        }
+                        SystemKeysAction::Release => {
+                            self.direct_motion.set_mac_system_keys(window, false);
+                        }
+                        SystemKeysAction::Leave => {}
                     }
                 }
                 if moved && input && self.focused && self.captured && self.absolute {
@@ -258,14 +399,27 @@ mod cocoa {
                 }
             });
             if let Some(lost) = watch.log_due(Instant::now()) {
-                // SAFETY: AppKit on the main thread.
-                let menu = unsafe { NSMenu::menuBarVisible(main) };
+                // SAFETY: AppKit and SDL queries on the main thread, read after repair.
+                let (menu, grab_now, active, on_space) = unsafe {
+                    (
+                        NSMenu::menuBarVisible(main),
+                        SDL_GetWindowKeyboardGrab(window),
+                        app.isActive(),
+                        win.isOnActiveSpace(),
+                    )
+                };
+                let key_win = win.isKeyWindow();
+                let style = win.styleMask().bits();
+                let wanted = system_keys::macos::wanted();
                 let layout = watch.last.unwrap();
                 eprintln!(
-                    "nightjar: Mac window {:?} exclusive={exclusive} spaces={spaces} {layout:?} lost={lost} focus={focus} key={} menu={menu} grab={grab} attempts={}/3",
+                    "nightjar: Mac window {:?} exclusive={exclusive} spaces={spaces} {layout:?} lost={lost} focus={focus} self_focus={} key_win={key_win} active={active} space_on={on_space} ready={ready} input={input} cap={} sys_keys={} wanted={wanted} menu={menu} grab={grab_now} style={style:#x} attempts={}/3 grab_attempts={}/3",
                     self.settings.window_mode,
-                    win.isKeyWindow(),
+                    self.focused,
+                    self.captured,
+                    self.system_keys(),
                     watch.attempts,
+                    watch.grab_attempts,
                 );
             }
             self.mac_window = watch;
@@ -375,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn the_log_coalesces_changes_and_reports_focus_loss_once() {
+    fn the_log_coalesces_changes_and_reports_every_focus_loss() {
         let mut watch = Watch::default();
         let mut layout = shifted().layout();
         let mut now = Instant::now();
@@ -387,12 +541,119 @@ mod tests {
         assert_eq!(watch.log_due(now), Some(true));
         watch.focus_lost();
         watch.observe(layout);
-        assert_eq!(watch.log_due(now + Duration::from_secs(1)), None);
-        for n in 3..=41 {
+        assert_eq!(watch.log_due(now + Duration::from_secs(1)), Some(true));
+        now += Duration::from_secs(1);
+        for n in 4..=41 {
             now += Duration::from_secs(1);
             layout.frame[1] -= 1;
             watch.observe(layout);
             assert_eq!(watch.log_due(now), (n <= 40).then_some(false));
+        }
+    }
+
+    #[test]
+    fn a_dropped_grab_is_restored_at_most_three_times_per_focus_cycle() {
+        let mut watch = Watch::default();
+        assert!(!needs_grab_restore(false, true, true, true, false));
+        assert!(!needs_grab_restore(true, false, true, true, false));
+        assert!(!needs_grab_restore(true, true, false, true, false));
+        assert!(!needs_grab_restore(true, true, true, false, false));
+        assert!(!needs_grab_restore(true, true, true, true, true));
+        assert!(needs_grab_restore(true, true, true, true, false));
+
+        assert!(watch.take_grab_restore(true));
+        assert!(watch.take_grab_restore(true));
+        assert!(watch.take_grab_restore(true));
+        assert!(!watch.take_grab_restore(true));
+
+        // A focus loss resets the retry budget for the next return to the stream.
+        watch.focus_lost();
+        assert!(watch.take_grab_restore(true));
+        assert!(!watch.take_grab_restore(false));
+        assert_eq!(watch.grab_attempts, 0);
+    }
+
+    #[test]
+    fn periodic_system_keys_only_release_for_certain_reasons() {
+        let base = SystemKeysInput {
+            sdl_focus: true,
+            captured: true,
+            system_keys: true,
+            input: true,
+            session_locked: false,
+            shown: true,
+            front: true,
+            grab: true,
+            wanted: true,
+        };
+        // Reporter's case: SDL focus, grab, capture, system_keys, input and visibility are all
+        // on, while an AppKit-only predicate made `front` false. Never release on that alone.
+        let appkit_false = SystemKeysInput {
+            front: false,
+            ..base
+        };
+        assert_eq!(system_keys_action(appkit_false), SystemKeysAction::Leave);
+        // Also never take while `front` is false.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                ..appkit_false
+            }),
+            SystemKeysAction::Leave
+        );
+        // Take back when fully frontmost and grabbed.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                ..base
+            }),
+            SystemKeysAction::Take
+        );
+        // Do not take if grab is missing.
+        assert_eq!(
+            system_keys_action(SystemKeysInput {
+                wanted: false,
+                grab: false,
+                ..base
+            }),
+            SystemKeysAction::Leave
+        );
+        // Certain releases drop wanted keys, and leave already-released keys alone.
+        let releases = [
+            SystemKeysInput {
+                sdl_focus: false,
+                ..base
+            },
+            SystemKeysInput {
+                captured: false,
+                ..base
+            },
+            SystemKeysInput {
+                system_keys: false,
+                ..base
+            },
+            SystemKeysInput {
+                input: false,
+                ..base
+            },
+            SystemKeysInput {
+                session_locked: true,
+                ..base
+            },
+            SystemKeysInput {
+                shown: false,
+                ..base
+            },
+        ];
+        for case in releases {
+            assert_eq!(system_keys_action(case), SystemKeysAction::Release);
+            assert_eq!(
+                system_keys_action(SystemKeysInput {
+                    wanted: false,
+                    ..case
+                }),
+                SystemKeysAction::Leave
+            );
         }
     }
 }

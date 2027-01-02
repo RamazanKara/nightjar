@@ -401,7 +401,7 @@ final class AppViewChrome {
                 action = R.string.console_empty_wake_pc;
                 retry = v -> view.wakePc();
             }
-        } else if (message == R.string.library_no_apps || message == R.string.applist_permission_required) {
+        } else if (message == R.string.library_no_apps || message == R.string.library_nobody_playing || message == R.string.applist_permission_required) {
             action = R.string.library_refresh;
         }
         // Keep saved tiles readable and selectable on every form, including phones.

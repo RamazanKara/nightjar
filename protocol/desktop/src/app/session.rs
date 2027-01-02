@@ -2662,13 +2662,15 @@ impl App {
             .flatten();
         // SAFETY: a key event's members.
         let repeat = kind == SDL_EVENT_KEY_DOWN && unsafe { event.key.repeat };
-        // A Mac's way out of full screen must also work over the Control Center, the
-        // keyboard or the split selector. Keep the stream's normal release and ordering.
+        // A Mac's way out of full screen or out of the stream must also work over the
+        // Control Center, the keyboard or the split selector. Keep the stream's normal
+        // release and ordering.
         if cfg!(target_os = "macos")
-            && key_action == Some(Action::Fullscreen)
             && !repeat
-            // SAFETY: this is the live stream window, on the main thread.
-            && unsafe { SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN != 0 }
+            && (key_action == Some(Action::Disconnect)
+                || (key_action == Some(Action::Fullscreen)
+                    // SAFETY: this is the live stream window, on the main thread.
+                    && unsafe { SDL_GetWindowFlags(self.window) & SDL_WINDOW_FULLSCREEN != 0 }))
             && let Some((streaming, _)) = self.streaming.as_mut()
         {
             let mut released = Vec::new();
@@ -5556,13 +5558,18 @@ mod pc_keyboard_routing_tests {
             shortcuts_runtime::key_action(Scope::Stream, SDL_SCANCODE_X, held),
             Some(Action::Fullscreen)
         );
+        assert_eq!(
+            shortcuts_runtime::key_action(Scope::Stream, SDL_SCANCODE_Q, held),
+            Some(Action::Disconnect)
+        );
         let source = include_str!("session.rs");
         let dispatch = &source[source.find("pub(super) fn dispatch_stream_event(").unwrap()..];
         let before_overlays = &dispatch[..dispatch.find("self.split_selector_event(").unwrap()];
         let exit = &before_overlays[before_overlays
-            .find("key_action == Some(Action::Fullscreen)")
+            .find("key_action == Some(Action::Disconnect)")
             .unwrap()..];
-        assert!(exit.contains("!repeat") && exit.contains("SDL_WINDOW_FULLSCREEN"));
+        assert!(exit.contains("key_action == Some(Action::Fullscreen)"));
+        assert!(before_overlays.contains("!repeat") && exit.contains("SDL_WINDOW_FULLSCREEN"));
         assert!(exit.contains("pc_keyboard.release_modifiers("));
         assert!(exit.contains("streaming.handle(") && exit.contains("direct_motion.dispatched("));
     }

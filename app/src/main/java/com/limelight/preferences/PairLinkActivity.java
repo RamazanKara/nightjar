@@ -99,7 +99,7 @@ public class PairLinkActivity extends NightjarActivity {
             if (InviteLink.looksLikeLink(text)) {
                 InviteLink invite = InviteLink.parse(text);
                 if (invite == null) {
-                    refuse(R.string.invite_not_a_link);
+                    refuse(InviteLink.fromNewer(text) ? R.string.invite_newer : R.string.invite_not_a_link);
                 } else {
                     confirmInvite(invite);
                 }
@@ -224,9 +224,10 @@ public class PairLinkActivity extends NightjarActivity {
             return;
         }
         AlertDialog dialog = new NavigationDialogBuilder(this)
-                .setTitle(getString(R.string.invite_confirm_title, name))
-                .setMessage(getString(R.string.invite_confirm_body) + "\n\n"
-                        + getString(R.string.invite_permission, Invites.permissionLabel(this, invite.permission)))
+                .setTitle(getString(R.string.invite_confirm_join_title, name))
+                .setMessage(Invites.endsIn(this, invite.expires) + "\n"
+                        + getString(R.string.invite_permission, Invites.permissionLabel(this, invite.permission))
+                        + "\n\n" + getString(R.string.invite_sees_address))
                 .setNegativeButton(android.R.string.cancel, (ignored, which) -> askNext())
                 .setPositiveButton(R.string.guests_join, (ignored, which) -> pair(invite.text))
                 .setOnCancelListener(ignored -> askNext())

@@ -13,6 +13,8 @@
     <string name="library_clear_search">Clear search</string>
     <string name="library_all_hidden">All games are hidden</string>
     <string name="library_no_apps">No apps shared yet</string>
+    <string name="library_nobody_playing">Nobody is playing right now</string>
+    <string name="library_nobody_playing_hint">When %1$s starts a game, it shows up here and you can join.</string>
     <string name="library_offline">This PC is offline. Your saved library is still here. Reconnect to play.</string>
     <string name="library_hidden_notice">Game hidden from your library</string>
     <string name="library_undo">Undo</string>

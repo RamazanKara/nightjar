@@ -219,7 +219,7 @@ final class AppViewReconciler {
             } else {
                 view.showAppListStatus(view.computer.state == ComputerDetails.State.OFFLINE ? R.string.library_offline
                         : !view.computer.hasPermission(ComputerDetails.PERMISSION_LIST) ? R.string.applist_permission_required
-                        : appList.isEmpty() ? R.string.library_no_apps : 0);
+                        : appList.isEmpty() ? (view.computer.isJoinOnlyGuest() ? R.string.library_nobody_playing : R.string.library_no_apps) : 0);
             }
         });
     }

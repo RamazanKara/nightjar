@@ -127,7 +127,6 @@ impl<P> Client<P> {
         info.connected_peer = peer;
         Ok(info)
     }
-
 }
 
 impl<P: Protocol> Client<P> {
@@ -164,6 +163,61 @@ impl<P: Protocol> Client<P> {
             Some(&link.passphrase),
             Some(link.cert_sha256),
         )
+    }
+
+    /// Pairs with an Invite v2 link strictly over SPAKE2 (`Feature::PakePairing`, never legacy
+    /// `/pair`). Once `PAKE_START` returns `host_nonce_hex` over `fp`-pinned TLS, invokes
+    /// `on_host_nonce(host_fp, client_fp, host_nonce)` so the caller can display the 6-digit
+    /// confirmation code immediately while `PAKE_FINISH` awaits owner approval (up to 5 minutes).
+    pub fn pair_invite_v2(
+        &self,
+        server_info: &ServerInfo,
+        pin: &str,
+        passphrase: &str,
+        fingerprint: [u8; 32],
+        on_host_nonce: impl FnOnce([u8; 32], [u8; 32], [u8; 16]),
+    ) -> Result<PairResult, Error> {
+        let _route = self.host.pin_route();
+        self.take_pairing_refusal();
+        if !server_info
+            .capabilities
+            .has(nightjar_policy::http::Feature::PakePairing)
+        {
+            return Err(Error::NotFound(
+                rubylight_protocol::session_cipher::PAKE_START_PATH.into(),
+            ));
+        }
+        let previous = {
+            let mut state = self.state.lock().unwrap();
+            if state.https_port == 0 {
+                state.https_port = server_info.https_port;
+            }
+            state.server_certificate.clone()
+        };
+        let identity = self
+            .identity
+            .as_deref()
+            .ok_or_else(|| Error::InvalidIdentity("missing client certificate".into()))?;
+        match self.pair_pake_inner(
+            server_info,
+            identity,
+            pin,
+            Some(passphrase),
+            Some(fingerprint),
+            Some(Box::new(on_host_nonce)),
+            Some(Duration::from_secs(305)),
+        ) {
+            Ok(result) => {
+                if !matches!(result, PairResult::Paired { .. }) {
+                    self.pin(previous);
+                }
+                Ok(result)
+            }
+            Err(err) => {
+                self.pin(previous);
+                Err(err)
+            }
+        }
     }
 
     fn pair_with(
@@ -251,7 +305,6 @@ impl<P: Protocol> Client<P> {
         }
         result
     }
-
 }
 
 impl<P> Client<P> {
@@ -284,6 +337,28 @@ impl<P> Client<P> {
         pin: &str,
         passphrase: Option<&str>,
         fingerprint: Option<[u8; 32]>,
+    ) -> Result<PairResult, Error> {
+        self.pair_pake_inner(
+            server_info,
+            identity,
+            pin,
+            passphrase,
+            fingerprint,
+            None,
+            Some(READ_TIMEOUT),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn pair_pake_inner(
+        &self,
+        server_info: &ServerInfo,
+        identity: &ClientIdentity,
+        pin: &str,
+        passphrase: Option<&str>,
+        fingerprint: Option<[u8; 32]>,
+        on_host_nonce: Option<Box<dyn FnOnce([u8; 32], [u8; 32], [u8; 16]) + '_>>,
+        finish_read_timeout: Option<Duration>,
     ) -> Result<PairResult, Error> {
         use rubylight_protocol::session_cipher::{PAKE_FINISH_PATH, PAKE_START_PATH};
         use rubylight_wire::spake2::{CONFIRM_LEN, ClientPairing, cert_fingerprint_der};
@@ -379,6 +454,8 @@ impl<P> Client<P> {
             host_confirm_hex: String,
             #[serde(default)]
             host_cert_pem: Option<String>,
+            #[serde(default)]
+            host_nonce_hex: Option<String>,
         }
         let reply: StartReply = serde_json::from_slice(&start_resp.body)
             .map_err(|e| Error::Malformed(format!("invalid SPAKE2 start reply: {e}")))?;
@@ -400,6 +477,16 @@ impl<P> Client<P> {
         let Ok(client_confirm) = pake.finish(&host_msg, &host_confirm) else {
             return Ok(PairResult::PinWrong);
         };
+        if let Some(notify) = on_host_nonce {
+            let nonce_hex = reply.host_nonce_hex.as_deref().ok_or_else(|| {
+                Error::Malformed("missing host_nonce_hex in SPAKE2 invite reply".into())
+            })?;
+            let nonce_vec = der::hex_decode(nonce_hex)?;
+            let host_nonce: [u8; 16] = nonce_vec
+                .try_into()
+                .map_err(|_| Error::Malformed("invalid SPAKE2 host_nonce_hex length".into()))?;
+            notify(host_fp, client_fp, host_nonce);
+        }
         let finish_bytes = serde_json::to_vec(&serde_json::json!({
             "session_id": reply.session_id,
             "client_confirm_hex": der::hex_encode(&client_confirm).to_ascii_lowercase(),
@@ -414,14 +501,33 @@ impl<P> Client<P> {
                 tls: Some(tls),
                 timeouts: Timeouts {
                     connect: LONG_CONNECT_TIMEOUT,
-                    read: Some(READ_TIMEOUT),
+                    read: finish_read_timeout,
                 },
                 body_limit: MAX_XML_RESPONSE_BYTES,
             },
             &self.cancel,
             Some(transport::Body::json(&finish_bytes)),
         )?;
+        if refuses_pairing(finish_resp.status.into())
+            && !matches!(finish_resp.status, 404 | 409)
+            && let Some(reason) = refusal_text(&finish_resp.body)
+        {
+            let mut state = self.state.lock().unwrap();
+            if state
+                .server_certificate
+                .as_ref()
+                .is_none_or(|pinned| *pinned == server_der)
+            {
+                state.pairing_refusal = Some(reason);
+            }
+        }
         match finish_resp.status {
+            408 => {
+                return Ok(PairResult::Failed(PairFailure::Declined(
+                    PairStep::ClientChallenge,
+                )));
+            }
+            409 => return Ok(PairResult::AlreadyInProgress),
             403 | 429 => return Ok(PairResult::PinWrong),
             200..=299 => {}
             code => {

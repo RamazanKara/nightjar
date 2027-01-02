@@ -23,4 +23,25 @@
     <string name="invite_make_failed_generic">Impossible de créer une invitation. Vérifiez que le PC est allumé et en ligne, puis réessayez.</string>
     <string name="invite_pc_silent">Le PC de cette invitation n’a pas répondu. Demandez à votre ami de vérifier qu’il est allumé, éveillé et en ligne, puis rouvrez l’invitation. Elle n’a pas été consommée.</string>
     <string name="invite_network_blocks">Aucune connexion directe au PC de votre ami n’est possible depuis ce réseau. Essayez un autre réseau ou le partage de connexion d’un téléphone, puis rouvrez l’invitation. Elle n’a pas été consommée.</string>
+    <string name="invite_declined">Le propriétaire du PC n’a pas laissé entrer cet appareil ou la demande a expiré. Demandez-lui de réessayer.</string>
+    <string name="invite_newer">Mettez à jour Nightjar pour ouvrir cette invitation.</string>
+    <string name="invite_confirm_join_title">Rejoindre %1$s ?</string>
+    <string name="invite_sees_address">Ce PC verra votre adresse Internet.</string>
+    <string name="invite_waiting_title">En attente de %1$s…</string>
+    <string name="invite_waiting_code">Code : %1$s\nLe propriétaire du PC peut maintenant vous laisser entrer.</string>
+    <string name="invite_ends_in_min">Se termine dans %1$d min</string>
+    <string name="invite_ends_in_one_hour">Se termine dans 1 heure</string>
+    <string name="invite_ends_in_hours">Se termine dans %1$d heures</string>
+    <string name="invite_approval_device_title">Nom de l’appareil : %1$s</string>
+    <string name="invite_wants_watch">Veut regarder</string>
+    <string name="invite_wants_controller">Veut jouer avec une manette</string>
+    <string name="invite_wants_keyboard_mouse">Veut jouer au clavier et à la souris</string>
+    <string name="invite_origin_internet">Depuis Internet</string>
+    <string name="invite_origin_network">Depuis votre réseau</string>
+    <string name="invite_code_both_screens">Code sur les deux écrans : %1$s</string>
+    <string name="invite_let_in">Laisser entrer</string>
+    <string name="invite_dont_let_in">Ne pas laisser entrer</string>
+    <string name="invite_reason_two_devices">Deux appareils ont utilisé ce lien. Demandez le code à votre ami.</string>
+    <string name="invite_reason_refused_once">Ce lien a déjà été refusé une fois. Demandez le code à votre ami.</string>
+    <string name="invite_reason_keyboard_mouse">Les invitations avec clavier et souris nécessitent le code affiché sur l’écran de votre ami.</string>
 </resources>

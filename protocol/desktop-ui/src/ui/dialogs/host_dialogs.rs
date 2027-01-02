@@ -789,7 +789,7 @@ impl Launcher {
                 let expired = link.expired(unix);
                 modal(ctx, "confirm-invite", |ui| {
                     fit_width(ui, 460.0);
-                    dialog_title(ui, trf("Join {} over the internet?", &[&shown]));
+                    dialog_title(ui, trf("Join {}?", &[&shown]));
                     if expired {
                         ui.label(
                             RichText::new(tr("This invite has expired. Ask for a new one."))
@@ -797,19 +797,22 @@ impl Launcher {
                         );
                     } else {
                         ui.label(
-                            RichText::new(tr(
-                                "This device pairs with that PC as a guest: you can join a game someone plays there when they let you in. The invite works once.",
-                            ))
-                            .color(ON_SURFACE_VARIANT),
+                            RichText::new(invite_ends_in(link.expires(), unix))
+                                .color(ON_SURFACE_VARIANT),
                         );
                         ui.label(
                             RichText::new(trf(
                                 "What you may do: {}",
                                 &[&crate::stream_overlay_widgets::permission_label(
-                                    &link.permission,
+                                    link.permission(),
                                 )],
                             ))
                             .color(ON_SURFACE_VARIANT),
+                        );
+                        ui.add_space(space::S);
+                        ui.label(
+                            RichText::new(tr("This PC will see your internet address."))
+                                .color(ON_SURFACE_VARIANT),
                         );
                     }
                     dialog_buttons(ui, |ui| {
@@ -834,11 +837,22 @@ impl Launcher {
                     });
                 });
             }
-            Dialog::Inviting { name } => {
+            Dialog::Inviting { name, code } => {
                 modal(ctx, "inviting", |ui| {
                     fit_width(ui, 440.0);
-                    dialog_title(ui, trf("Connecting to {} over the internet…", &[name]));
-                    waiting_row(ui, tr("This can take up to a minute."));
+                    dialog_title(ui, trf("Waiting for {}…", &[name]));
+                    if let Some(code) = code {
+                        ui.label(
+                            RichText::new(trf("Code {}", &[code]))
+                                .size(text::TITLE)
+                                .strong()
+                                .color(ON_SURFACE),
+                        );
+                        ui.add_space(space::S);
+                        waiting_row(ui, tr("The PC owner can let you in now."));
+                    } else {
+                        waiting_row(ui, tr("This can take up to a minute."));
+                    }
                     dialog_buttons(ui, |ui| {
                         // Hiding it leaves the attempt running: its answer comes as a message.
                         let button = quiet_button(ui, "Close");

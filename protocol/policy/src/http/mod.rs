@@ -35,8 +35,9 @@ pub use coop::{
     CoopSession, JoinRequest,
 };
 pub use device_approval::{
-    FEATURE_PAIRING_APPROVE, PairingApprove, PairingApproved, PairingDeny, PairingRequest,
-    PairingRequests, valid_pairing_pin,
+    FEATURE_PAIRING_APPROVE, INVITE_ONE_CLICK, PairingApprove, PairingApproved, PairingDeny,
+    PairingInviteInfo, PairingRequest, PairingRequests, normalize_invite_code,
+    valid_any_pairing_approval, valid_invite_code, valid_pairing_approval, valid_pairing_pin,
 };
 pub use files_types::{FileError, FileList, FileRefusal, RemoteFile, TransferCancel, Uploaded};
 pub use folders_types::{

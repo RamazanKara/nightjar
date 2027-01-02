@@ -202,6 +202,12 @@ pub enum Event {
         version: String,
         image: Option<egui::ColorImage>,
     },
+    /// The 6-digit visual confirmation code for an in-flight v2 invite.
+    InviteCode(String),
+    /// An invite opened: the PC reached and paired, or why not.
+    Invited {
+        result: Result<(String, String), String>,
+    },
     /// A host's native API read (Rubylight): its capabilities, library, session and more.
     Native {
         uuid: String,

@@ -1027,4 +1027,46 @@ public class AddComputerInputTest {
         }
         LinkGate.reset();
     }
+
+    @Test public void addPcAcceptsV2AppAndWebInvitesInsideChatMessages() {
+        String k = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
+        String fp = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo";
+        String v2App = "rubylight://invite#v=2&k=" + k + "&fp=" + fp
+                + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c";
+        String v2Web = "https://rubylight.de/invite#v=2&k=" + k + "&fp=" + fp
+                + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c";
+        String v2WebSlash = "https://rubylight.de/invite/#v=2&k=" + k + "&fp=" + fp
+                + "&id=0123ABCD-ef&name=Living%20Room%20PC&exp=1900000000&perm=c";
+        String[] pastedForms = {
+                v2App,
+                v2Web,
+                v2WebSlash,
+                "Hey! Hop in my game:\n" + v2App + "\nSee you there!",
+                "Play with me on Rubylight! <" + v2Web + "> (paste under Add PC)",
+                "Come join: " + v2WebSlash + ".",
+        };
+        for (String pasted : pastedForms) {
+            try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
+                Screen activity = controller.get();
+                TextView field = activity.findViewById(R.id.hostTextView);
+                TextInputLayout input = activity.findViewById(R.id.host_input);
+                field.setText(pasted);
+                activity.findViewById(R.id.addPcButton).performClick();
+                assertNull("unexpected error for: " + pasted, input.getError());
+                LinkedBlockingQueue<?> queue = ReflectionHelpers.getField(activity, "computersToAdd");
+                assertEquals("queued invite for: " + pasted, 1, queue.size());
+                assertEquals(pasted.trim(), queue.peek());
+            }
+        }
+        try (var controller = Robolectric.buildActivity(Screen.class).setup()) {
+            Screen activity = controller.get();
+            TextView field = activity.findViewById(R.id.hostTextView);
+            TextInputLayout input = activity.findViewById(R.id.host_input);
+            field.setText("New link: https://rubylight.de/invite#v=3&k=" + k);
+            activity.findViewById(R.id.addPcButton).performClick();
+            assertEquals(activity.getString(R.string.invite_newer), input.getError());
+            LinkedBlockingQueue<?> queue = ReflectionHelpers.getField(activity, "computersToAdd");
+            assertTrue(queue.isEmpty());
+        }
+    }
 }

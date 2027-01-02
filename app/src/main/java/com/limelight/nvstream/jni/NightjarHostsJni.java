@@ -144,6 +144,10 @@ public final class NightjarHostsJni {
             byte[] clientKeyPkcs8,
             byte[] serverCertDer,
             String deviceName);
+    public interface InviteCodeListener {
+        void onCode(String code);
+    }
+
     public static native String hostFlowRedeemInvite(
             String link,
             String uniqueId,
@@ -151,6 +155,14 @@ public final class NightjarHostsJni {
             String keyPem,
             String deviceName,
             long nowSec);
+    public static native String hostFlowRedeemInviteWithCode(
+            String link,
+            String uniqueId,
+            String certPem,
+            String keyPem,
+            String deviceName,
+            long nowSec,
+            InviteCodeListener listener);
     public static native String hostFlowSleepOffer(FlowTransport transport);
     public static native String hostFlowSleepSpend(
             FlowTransport transport,

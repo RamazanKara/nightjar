@@ -524,6 +524,13 @@ impl Streaming {
     pub(super) fn focus_returned(&mut self, window: *mut SDL_Window, timestamp: u64, moved: bool) {
         self.focused = true;
         self.focus_gained_at = timestamp;
+        // NSDistributedNotificationCenter can miss an unlock notification; re-read when locked.
+        #[cfg(target_os = "macos")]
+        if self.session_locked
+            && let Some(locked) = super::macos_activity::screen_locked()
+        {
+            self.set_session_locked(locked, true);
+        }
         // The player may come from the system's touch settings.
         self.taps_kept = finger_taps::system_keeps_taps();
         self.audio_follows_focus(true);
@@ -792,6 +799,10 @@ impl Streaming {
                     }
                     if self.fingers_go_out() && self.suppresses_synthetic_mouse(b.which) {
                         return;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if b.down && !self.focused {
+                        super::mac_window::cocoa::activate_window(window);
                     }
                     if !self.captured {
                         if self.agent_approval_holds_cursor {

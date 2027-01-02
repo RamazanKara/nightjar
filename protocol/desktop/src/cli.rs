@@ -426,6 +426,7 @@ pub enum Parsed {
 pub(crate) fn is_link(arg: &str) -> bool {
     arg.get(.."rubylight:".len())
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("rubylight:"))
+        || rubylight_protocol::invite_uri::ParsedInvite::is_link(arg)
 }
 
 /// Strips `--disable-ui-gamepad` from the command line (when not a standalone pairing link)

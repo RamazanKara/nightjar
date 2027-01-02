@@ -14,6 +14,8 @@
     <string name="library_clear_search">Xóa tìm kiếm</string>
     <string name="library_all_hidden">Tất cả trò chơi đều bị ẩn</string>
     <string name="library_no_apps">Chưa có ứng dụng nào được chia sẻ</string>
+    <string name="library_nobody_playing">Hiện không có ai đang chơi</string>
+    <string name="library_nobody_playing_hint">Khi %1$s bắt đầu một trò chơi, trò chơi sẽ hiện ở đây và bạn có thể tham gia.</string>
     <string name="library_offline">PC này đang ngoại tuyến. Thư viện đã lưu của bạn vẫn còn đây. Hãy kết nối lại để chơi.</string>
     <string name="library_hidden_notice">Đã ẩn trò chơi khỏi thư viện</string>
     <string name="library_undo">Hoàn tác</string>

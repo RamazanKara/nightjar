@@ -1849,6 +1849,11 @@ impl App {
         }
         for event in events {
             match event {
+                HostEvent::InviteCode(shown) => {
+                    if let Dialog::Inviting { code, .. } = &mut self.launcher.dialog {
+                        *code = Some(shown);
+                    }
+                }
                 HostEvent::Invited { result, id } => {
                     if matches!(self.launcher.dialog, Dialog::Inviting { .. }) {
                         self.launcher.dialog = Dialog::None;

@@ -464,6 +464,103 @@ impl Hosts {
         );
     }
 
+    /// Opens a v2 or legacy v1 invite link on a worker thread and saves the paired PC.
+    pub fn redeem_invite(&self, link: rubylight_protocol::invite_uri::ParsedInvite) {
+        if self
+            .manager
+            .invite_claims_known_pc(link.unique_id(), link.cert_sha256())
+        {
+            send_event(
+                &self.events,
+                Event::Invited {
+                    result: Err(tr(words::INVITE_KNOWN_PC).to_owned()),
+                },
+            );
+            return;
+        }
+        let manager = self.manager.clone();
+        let events = self.events.clone();
+        let identity = manager.pool().identity();
+        let dev_name = manager.pool().device_name();
+        let mut extra_lan = Vec::new();
+        let mut direct = Vec::new();
+        if let Some(snap) = manager.get_snapshot(link.unique_id()) {
+            let port = snap.entry.shared.http_port;
+            for raw in [
+                snap.entry
+                    .local_endpoint
+                    .as_ref()
+                    .map(|e| e.address.as_str()),
+                snap.entry
+                    .manual_endpoint
+                    .as_ref()
+                    .map(|e| e.address.as_str()),
+                Some(snap.entry.shared.address.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Ok(ip) = raw.parse::<std::net::IpAddr>() {
+                    if !extra_lan.contains(&ip) {
+                        extra_lan.push(ip);
+                    }
+                    let sock = std::net::SocketAddr::new(
+                        ip,
+                        if port == 0 { DEFAULT_HTTP_PORT } else { port },
+                    );
+                    if !direct.contains(&sock) {
+                        direct.push(sock);
+                    }
+                }
+            }
+        }
+        std::thread::Builder::new()
+            .name("invite".into())
+            .spawn(move || {
+                let now = SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
+                let code_tx = events.clone();
+                let redeemed = nightjar_core::invite::redeem_pending_with_code(
+                    &link,
+                    &extra_lan,
+                    &direct,
+                    identity,
+                    &dev_name,
+                    now,
+                    move |code| {
+                        send_event(&code_tx, Event::InviteCode(code.to_owned()));
+                    },
+                );
+                let result = redeemed.and_then(|r| {
+                    let mut entry = HostEntry::default();
+                    entry.shared.unique_id = r.unique_id.clone();
+                    entry.shared.name = r.name.clone();
+                    entry.shared.address = r.address.ip().to_string();
+                    entry.shared.http_port = r.address.port();
+                    entry.shared.https_port = r.https_port;
+                    entry.shared.server_certificate = Some(r.server_certificate_pem.clone());
+                    let slot = EndpointSlot {
+                        address: r.address.ip().to_string(),
+                        port: r.address.port(),
+                    };
+                    if !nightjar_policy::hosts::is_tunnel_address(&slot.address) {
+                        entry.manual_endpoint = Some(slot.clone());
+                    }
+                    if r.path == nightjar_core::internet::InternetPath::Lan {
+                        entry.local_endpoint = Some(slot);
+                    }
+                    match manager.add_invited_computer(entry, &r.reply) {
+                        Ok(true) => Ok((r.unique_id, r.name)),
+                        Ok(false) => Err(tr(words::INVITE_KNOWN_PC).to_owned()),
+                        Err(e) => Err(e.to_string()),
+                    }
+                });
+                send_event(&events, Event::Invited { result });
+            })
+            .ok();
+    }
+
     pub fn remove(&self, uuid: &str) {
         if let Some(pc) = self.manager.get_snapshot(uuid) {
             let mut removed = self.removed();
