@@ -2279,8 +2279,12 @@ fn macos_fullscreen_leaves_spaces_for_the_notch() {
     );
     assert_eq!(
         crate::config::Settings::default().window_mode,
-        crate::config::WindowMode::Borderless,
-        "covering the notch stays the default"
+        if cfg!(target_os = "macos") {
+            crate::config::WindowMode::Space
+        } else {
+            crate::config::WindowMode::Borderless
+        },
+        "a Mac starts in Own Space, where an Adaptive-Sync display follows the stream"
     );
 }
 

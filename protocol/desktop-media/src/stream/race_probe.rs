@@ -157,6 +157,11 @@ pub struct Surroundings {
     pub fullscreen: bool,
     /// The window has the keyboard focus.
     pub focused: bool,
+    /// The window keeps its display without the focus: a Mac's fullscreen Space of its own, where
+    /// other apps' windows open on other Spaces. With the focus on another display a 60 fps stream
+    /// still reached a 48-144 Hz Adaptive-Sync screen every 16.7 ms. Anywhere else a fullscreen
+    /// window without the focus may lie under another one.
+    pub keeps_display: bool,
     /// The stream's frame rate.
     pub content_hz: f64,
 }
@@ -178,7 +183,8 @@ pub struct RaceProbe {
     /// the first. Only those feed the check: a composed present never restarts a scan.
     direct: Option<bool>,
     /// The window had the focus once. A fullscreen window that lost it may lie under another
-    /// (Alt-Tab in borderless fullscreen), composed, until it has it again (`covered`).
+    /// (Alt-Tab in borderless fullscreen), composed, until it has it again (`covered`), unless it
+    /// keeps its display (`Surroundings::keeps_display`).
     had_focus: bool,
     covered: bool,
     beam: Option<Result<Beam, CalibrationError>>,
@@ -430,7 +436,8 @@ impl RaceProbe {
         if around.focused {
             self.had_focus = true;
         }
-        self.covered = around.fullscreen && self.had_focus && !around.focused;
+        self.covered =
+            around.fullscreen && self.had_focus && !around.focused && !around.keeps_display;
         let direct = around.fullscreen && !self.covered;
         let was = self.direct.replace(direct);
         if self.fixed_refresh() {
@@ -1120,6 +1127,11 @@ fn surroundings(
             || crate::kms::active()
             || crate::handheld::gamescope(),
         focused: has(SDL_WINDOW_INPUT_FOCUS),
+        // SDL never puts an exclusive display mode in a Space.
+        keeps_display: crate::sdl::fullscreen_spaces_on()
+            && !window.is_null()
+            // SAFETY: a live window; null is a fullscreen without a display mode of its own.
+            && unsafe { SDL_GetWindowFullscreenMode(window) }.is_null(),
         content_hz,
     };
     (surroundings, window)

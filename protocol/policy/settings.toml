@@ -5037,7 +5037,8 @@ override_allowed = false
 key = "window_mode"
 search = ["full screen", "borderless", "exclusive fullscreen", "windowed"]
 rust_type = "WindowMode"
-default_expr = "WindowMode::Borderless"
+# A Mac starts in Own Space, where an Adaptive-Sync display follows the stream (Real VRR).
+default_expr = "if cfg!(target_os = \"macos\") { WindowMode::Space } else { WindowMode::Borderless }"
 scope = "layer"
 override_allowed = true
 

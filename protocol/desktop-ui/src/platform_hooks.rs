@@ -175,7 +175,8 @@ const DEFAULT_HOOKS: PlatformHooks = PlatformHooks {
     installed_by: || None,
     kms_active: || false,
     fills_screen: || false,
-    fullscreen_spaces: || false,
+    // A Mac starts in Own Space, the default Window mode (`sdl::fullscreen_spaces`).
+    fullscreen_spaces: || cfg!(target_os = "macos"),
     gpu_pair: || None,
     #[cfg(test)]
     sound_period: || SOUND_PERIOD_FOR_TEST.with(Cell::get),

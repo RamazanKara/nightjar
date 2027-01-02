@@ -420,7 +420,7 @@ pub(super) fn default_settings() -> Settings {
         audio_passthrough: false,
         sound_buffer: nightjar_policy::audio_reserve::SoundBuffer::Automatic,
         sound_period: SoundPeriod::Automatic,
-        window_mode: WindowMode::Borderless,
+        window_mode: if cfg!(target_os = "macos") { WindowMode::Space } else { WindowMode::Borderless },
         windowed_launcher: cfg!(target_os = "macos"),
         video_scaling: VideoScaling::Fit,
         screen_timeout_minutes: 0,
