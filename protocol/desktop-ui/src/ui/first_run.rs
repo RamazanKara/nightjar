@@ -43,9 +43,10 @@ const RISE_TUNE: spring::Tune = spring::Tune {
     stiffness: design_tokens::MOTION_SHEET_STIFFNESS,
     ratio: design_tokens::MOTION_SHEET_RATIO,
 };
-/// How long a search with nothing found is given before it counts as settled: while the
-/// browse runs `discovering` stands, so elapsed time is the only settle signal there is.
-const SEARCH_SETTLED_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long a search with nothing found is given before it counts as settled (matching Android's
+/// `FirstRunWords.SETTLED_MS`): while the browse runs `discovering` stands, so elapsed time is
+/// the only settle signal there is.
+const SEARCH_SETTLED_AFTER: std::time::Duration = std::time::Duration::from_secs(8);
 
 /// Whether a still-running search has settled with no results: `discovering` true, the
 /// list empty, and the search elapsed past [`SEARCH_SETTLED_AFTER`]. On macOS this is
@@ -960,7 +961,7 @@ mod tests {
         use std::time::Duration;
         assert_eq!(
             settle_repaint_delay(true, true, true, Duration::from_secs(3)),
-            Some(Duration::from_secs(7))
+            Some(Duration::from_secs(5))
         );
         assert_eq!(
             settle_repaint_delay(true, true, true, SEARCH_SETTLED_AFTER),
