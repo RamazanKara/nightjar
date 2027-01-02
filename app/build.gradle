@@ -1018,6 +1018,15 @@ abstract class CargoAndroidBuild extends DefaultTask {
     @Input
     abstract Property<Boolean> getNetworkSdks()
 
+    @Input @Optional
+    abstract ListProperty<String> getCargoExtraArgs()
+
+    @Input @Optional
+    abstract Property<String> getOutputLibName()
+
+    @Internal @Optional
+    abstract DirectoryProperty getCustomTargetDir()
+
     @Internal
     abstract Property<String> getNdkPath()
 
@@ -1144,7 +1153,8 @@ abstract class CargoAndroidBuild extends DefaultTask {
         if (cargoJobs != null) {
             cmd.addAll(['--jobs', cargoJobs.toString()])
         }
-        cmd.addAll(['-p', 'nightjar-android', '--target', triple])
+        cmd.addAll(cargoExtraArgs.getOrElse(['-p', 'nightjar-android']))
+        cmd.addAll(['--target', triple])
 
         if (!parallel) {
             execOperations.exec { spec ->
@@ -1188,7 +1198,7 @@ abstract class CargoAndroidBuild extends DefaultTask {
         }
 
         def profileDir = (profileName in ['dev', 'test']) ? 'debug' : (profileName == 'bench' ? 'release' : profileName)
-        def lib = new File(groupTargetRoot, "$triple/$profileDir/libnightjar_core.so")
+        def lib = new File(groupTargetRoot, "$triple/$profileDir/${outputLibName.getOrElse('libnightjar_core.so')}")
         checkPageAlignment(lib)
         def dir = new File(out, abi)
         dir.mkdirs()
@@ -1215,7 +1225,8 @@ abstract class CargoAndroidBuild extends DefaultTask {
         def profileName = cargoProfile.get()
         def profileArgs = profileName == 'release' ? ['--release'] : ['--profile', profileName]
         def cacheEnv = sccacheEnv(windows)
-        String targetDirRaw = targetDirEnv()
+        File customTarget = customTargetDir.isPresent() ? customTargetDir.get().asFile : null
+        String targetDirRaw = customTarget != null ? customTarget.absolutePath : targetDirEnv()
         File targetRoot = targetDirRaw ?
                 (new File(targetDirRaw).isAbsolute() ? new File(targetDirRaw) : new File(protocol, targetDirRaw)) :
                 new File(protocol, 'target')
@@ -1600,103 +1611,25 @@ abstract class VerifyInstallPermission extends DefaultTask {
     }
 }
 
-abstract class CargoOpenXrBuild extends DefaultTask {
-    @InputFiles @PathSensitive(PathSensitivity.RELATIVE) @IgnoreEmptyDirectories
-    abstract ConfigurableFileCollection getSources()
-
-    @Input
-    abstract ListProperty<String> getAbis()
-
-    @Input
-    abstract Property<String> getCargoProfile()
-
-    @Input
-    abstract Property<String> getNdkVersion()
-
-    @Internal
-    abstract Property<String> getNdkPath()
-
-    @Internal
-    abstract DirectoryProperty getOpenXrDir()
-
-    @Internal
-    abstract DirectoryProperty getTargetDir()
-
-    @OutputDirectory
-    abstract DirectoryProperty getOutputDir()
-
-    @TaskAction
-    void build() {
-        def windows = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('windows')
-        def host = windows ? 'windows-x86_64' :
-                System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT).contains('mac') ? 'darwin-x86_64' : 'linux-x86_64'
-        def bin = new File(ndkPath.get(), "toolchains/llvm/prebuilt/$host/bin")
-        def clang = new File(bin, windows ? 'clang.exe' : 'clang').absolutePath
-        def ar = new File(bin, windows ? 'llvm-ar.exe' : 'llvm-ar').absolutePath
-        def cargo = System.getenv('CARGO') ?: 'cargo'
-        def homeCargo = new File(System.getProperty('user.home'), ".cargo/bin/${windows ? 'cargo.exe' : 'cargo'}")
-        if (!System.getenv('CARGO') && homeCargo.exists()) cargo = homeCargo.absolutePath
-        def out = outputDir.get().asFile
-        out.deleteDir()
-        out.mkdirs()
-        def targetRoot = targetDir.get().asFile
-        targetRoot.mkdirs()
-        def releaseMode = cargoProfile.get() != 'dev'
-        def profileArgs = releaseMode ? ['--release'] : []
-        def profileDir = releaseMode ? 'release' : 'debug'
-        abis.get().each { abi ->
-            def (triple, clangTarget) = CargoAndroidBuild.TARGETS[abi]
-            def upper = triple.toUpperCase(java.util.Locale.ROOT).replace('-', '_')
-            def lower = triple.replace('-', '_')
-            def env = [
-                    ("CARGO_TARGET_${upper}_LINKER".toString())   : clang,
-                    ("CARGO_TARGET_${upper}_RUSTFLAGS".toString()): "-C link-arg=--target=$clangTarget -C link-arg=-Wl,-z,max-page-size=16384".toString(),
-                    ("CC_$lower".toString())                      : clang,
-                    ("CFLAGS_$lower".toString())                  : "--target=$clangTarget".toString(),
-                    ("AR_$lower".toString())                      : ar,
-            ]
-            def pb = new ProcessBuilder([
-                    cargo, 'build', *profileArgs, '--locked', '--jobs', '4',
-                    '--features', 'android-jni',
-                    '--target-dir', targetRoot.absolutePath,
-                    '--target', triple
-            ])
-            pb.directory(openXrDir.get().asFile)
-            pb.redirectErrorStream(true)
-            pb.environment().putAll(env)
-            def proc = pb.start()
-            def logText = proc.inputStream.getText('UTF-8')
-            int exitCode = proc.waitFor()
-            if (exitCode != 0) {
-                throw new GradleException("nightjar-openxr cargo build failed for ${abi} (${triple}) (exit ${exitCode}):\n${logText}")
-            }
-            def lib = new File(targetRoot, "$triple/$profileDir/libnightjar_openxr.so")
-            CargoAndroidBuild.checkPageAlignment(lib)
-            def abiDir = new File(out, abi)
-            abiDir.mkdirs()
-            java.nio.file.Files.copy(
-                    lib.toPath(),
-                    new File(abiDir, lib.name).toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
-            )
-        }
-    }
-}
-
 def buildOpenXrEngine = null
 if (openxrBuild) {
     def openxrRoot = rootProject.file('openxr')
-    buildOpenXrEngine = tasks.register('buildOpenXrEngine', CargoOpenXrBuild) {
+    buildOpenXrEngine = tasks.register('buildOpenXrEngine', CargoAndroidBuild) {
         sources.from(fileTree(openxrRoot) {
             include 'Cargo.toml', 'Cargo.lock', 'src/**/*.rs'
             exclude '**/target/**'
         })
         abis.set(rustAbis)
-        cargoProfile.set(rustProfile)
         ndkVersion.set(android.ndkVersion)
+        rustcVersion.set(CargoAndroidBuild.resolveRustcVersion(openxrRoot, null))
+        cargoProfile.set(rustProfile == 'dev' ? 'dev' : 'release')
+        networkSdks.set(false)
+        cargoExtraArgs.set(['--features', 'android-jni'])
+        outputLibName.set('libnightjar_openxr.so')
         ndkPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
-        openXrDir.set(openxrRoot)
-        targetDir.set(layout.buildDirectory.dir('openxrCargoTarget'))
+        abiParallelism.set(1)
+        protocolDir.set(openxrRoot)
+        customTargetDir.set(layout.buildDirectory.dir('openxrCargoTarget'))
         outputDir.set(layout.buildDirectory.dir('openxrJniLibs'))
     }
 }

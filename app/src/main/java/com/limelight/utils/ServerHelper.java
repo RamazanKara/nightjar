@@ -304,6 +304,19 @@ public class ServerHelper {
         doStart(parent, app, computer, managerBinder, smallStreamInputOnly, null, source);
     }
 
+    /** Shared menu helper: adds the opt-in "Big screen" action once for Home/All Games menus. */
+    public static void addHeadsetBigScreenMenuItem(
+            Activity parent, ComputerDetails computer, NvApp app,
+            ComputerManagerService.ComputerManagerBinder binder, String source,
+            java.util.List<CharSequence> labels, java.util.List<Runnable> actions) {
+        CharSequence label = headsetBigScreenLabel(parent);
+        if (label != null && computer != null && computer.state == ComputerDetails.State.ONLINE
+                && binder != null && app != null && app.getControl() == NvApp.Control.NONE) {
+            labels.add(label);
+            actions.add(() -> doStartBigScreen(parent, app, computer, binder, source));
+        }
+    }
+
     /** Starts the game inside the opt-in OpenXR Big Screen activity when available in this build. */
     public static void doStartBigScreen(Activity parent, NvApp app, ComputerDetails computer,
                                         ComputerManagerService.ComputerManagerBinder managerBinder, String source) {

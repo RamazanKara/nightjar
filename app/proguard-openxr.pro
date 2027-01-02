@@ -13,6 +13,7 @@
 -keep class com.limelight.xr.OpenXrBigScreenActivity { *; }
 -keep class com.limelight.xr.OpenXrScreenHost { *; }
 -keep class com.limelight.xr.OpenXrScreenHost$LifecycleListener { *; }
+-keep class com.limelight.xr.OpenXrScreenHost$InputCallbacks { *; }
 -keep class com.limelight.xr.OpenXrVirtualDisplayHost { *; }
 -keep class com.limelight.xr.OpenXrBarRenderer { *; }
 -keep class com.limelight.xr.GlSurfaceTextureFallback { *; }

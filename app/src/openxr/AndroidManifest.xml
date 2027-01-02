@@ -30,6 +30,10 @@
         android:required="false" />
 
     <application>
+        <!-- Android XR system runtime library (optional; ignored on Quest 3 / Steam Frame). -->
+        <uses-native-library
+            android:name="libopenxr.google.so"
+            android:required="false" />
         <meta-data
             android:name="com.oculus.supportedDevices"
             android:value="quest2|questpro|quest3|quest3s" />
@@ -63,6 +67,11 @@
             android:excludeFromRecents="true"
             android:preferMinimalPostProcessing="true"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection|density|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
             <property
                 android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
                 android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED" />
