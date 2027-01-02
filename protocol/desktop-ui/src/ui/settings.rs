@@ -398,6 +398,8 @@ mod row;
 mod rows;
 #[cfg(test)]
 pub(in crate::ui) use controls_sections::{draw_mac_rows_preview, mic_input_channel_label};
+#[cfg(test)]
+pub(in crate::ui) use video_sections::{draw_mac_vrr_rows_preview, mac_vrr_needs_own_space};
 mod scope;
 mod tv;
 mod video_sections;

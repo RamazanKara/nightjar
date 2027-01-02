@@ -1070,11 +1070,24 @@ pub(super) fn draw_video_sections(
     rows.always();
     let windowed = crate::platform_hooks::hooks().windowed_stream(s.window_mode);
     let windowed_vrr_fallback = s.vrr && vrr_capable && windowed;
+    let mac_vrr_own_space_hint = vrr_capable
+        && !windowed_vrr_fallback
+        && mac_vrr_needs_own_space(
+            cfg!(target_os = "macos"),
+            ctx.layered,
+            s.window_mode,
+            (crate::platform_hooks::hooks().fullscreen_spaces)(),
+        );
     rows.when(vrr_capable);
     if windowed_vrr_fallback {
         rows.note(
             tr("In Windowed mode, Variable refresh rate falls back to your V-Sync setting.")
                 .to_owned(),
+            *ON_SURFACE_VARIANT,
+        );
+    } else if mac_vrr_own_space_hint {
+        rows.note(
+            tr("Choose Own Space as the window mode to use it.").to_owned(),
             *ON_SURFACE_VARIANT,
         );
     }
@@ -1532,6 +1545,19 @@ pub(super) fn needs_own_space_restart(
     macos && !layered && (mode == WindowMode::Space) != fullscreen_spaces
 }
 
+/// Whether `mode` on macOS does not get Real VRR (only Own Space — or Borderless on a layered page
+/// while Nightjar is running with Own Space — gets macOS Adaptive-Sync direct scanout).
+pub(in crate::ui) fn mac_vrr_needs_own_space(
+    macos: bool,
+    layered: bool,
+    mode: WindowMode,
+    fullscreen_spaces: bool,
+) -> bool {
+    macos
+        && mode != WindowMode::Space
+        && !(layered && fullscreen_spaces && mode == WindowMode::Borderless)
+}
+
 #[cfg_attr(
     not(any(test, all(target_os = "macos", target_arch = "aarch64"))),
     allow(dead_code)
@@ -1546,6 +1572,123 @@ pub(super) fn mac_vrr_awake_row(ui: &mut Ui, s: &mut Settings, rows: &mut Rows<'
         "Keeps a processor core awake while you play, so each picture is shown on time. Needs the charger, uses a little more power, and Activity Monitor shows one busy core. Off on battery and when the Mac gets hot.",
         |ui, s| toggle(ui, &mut s.mac_vrr_awake_core),
     );
+}
+
+/// Draws the macOS Display & image Variable refresh rate rows on a standalone preview canvas so
+/// tests can capture the exact Apple Silicon layout on any host OS.
+#[cfg(test)]
+pub(in crate::ui) fn draw_mac_vrr_rows_preview(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    defaults: &'static Settings,
+    open_previews: &mut Vec<&'static str>,
+) {
+    let mut rows = Rows {
+        open: en("Display & image"),
+        query: Query::default(),
+        pass: 0,
+        hits: Vec::new(),
+        at: 0,
+        also: None,
+        found: [0; SECTION_COUNT],
+        layer: None,
+        screen: Screen::Settings,
+        commands_offered: true,
+        layer_id: Id::unique("mac-vrr-rows-preview"),
+        display_modes: true,
+        profile: None,
+        sources: &[],
+        own: "",
+        tv: false,
+        apple_tv: false,
+        ios: false,
+        touch_screen: false,
+        section: en("Display & image"),
+        group: "",
+        heading: None,
+        only: &[],
+        part: None,
+        line: None,
+        above: None,
+        actions: Vec::new(),
+        shown: true,
+        more: [false; SECTION_COUNT],
+        mains: 0,
+        folded: 0,
+        fold: None,
+        fold_at: None,
+        toggled: None,
+        focus_first: false,
+        reset_drawn: Vec::new(),
+        defaults,
+        display: Display {
+            width: 3840,
+            height: 2160,
+            refresh_hz: 180.0,
+            refresh_reported: true,
+        },
+        style: crate::glyphs::Style::Xbox,
+        drawn: Vec::new(),
+        action: None,
+        note: None,
+        room: 0.0,
+        idle: None,
+        held: false,
+        defer_reset: false,
+        reset_clicked: false,
+        custom_reset: None,
+        under: None,
+        of_profile: false,
+        preview: None,
+        preview_override: None,
+        preview_matched: false,
+        open_previews,
+        customized: None,
+    };
+    let window_help = format!(
+        "{} {}",
+        tr(
+            "Fullscreen switches display mode for lowest latency; Borderless fills the screen without changing display mode; Windowed runs in a normal window."
+        ),
+        tr("Own Space puts the stream in its own macOS Space below the display notch."),
+    );
+    setting_row(
+        ui,
+        settings,
+        &mut rows,
+        &["window_mode"],
+        "Window mode",
+        &window_help,
+        |ui, s| {
+            let modes = window_modes(true, false);
+            widgets::choice(
+                ui,
+                "window-mac-preview",
+                &mut s.window_mode,
+                modes.iter().copied(),
+                window_name,
+            )
+        },
+    );
+    if mac_vrr_needs_own_space(true, false, settings.window_mode, false) {
+        rows.note(
+            tr("Choose Own Space as the window mode to use it.").to_owned(),
+            *ON_SURFACE_VARIANT,
+        );
+    }
+    setting_row(
+        ui,
+        settings,
+        &mut rows,
+        &["vrr", "vrr_tear_free"],
+        "Variable refresh rate",
+        "Syncs G-Sync, FreeSync, or adaptive displays to incoming frames (replaces Frame pacing).",
+        |ui, s| toggle(ui, &mut s.vrr),
+    );
+    if settings.vrr {
+        mac_vrr_awake_row(ui, settings, &mut rows);
+    }
+    rows.finish(ui);
 }
 
 /// The codec a TV shows for a PyroWave chosen on another device: the Automatic it streams with.
