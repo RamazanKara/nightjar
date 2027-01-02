@@ -621,3 +621,55 @@ fn standard_surround_opus_requests_normal_51_at_5ms() {
         sdp_hq.text
     );
 }
+
+#[test]
+fn hires_fallback_does_not_force_pcm_when_passthrough_was_off() {
+    use rubylight_protocol::audio_ext::{CODEC_PCM, PcmFormat};
+    let config = StreamConfig {
+        audio_passthrough: CODEC_PCM,
+        audio_pcm_format: Some(PcmFormat {
+            rate_hz: 96_000,
+            bits: 24,
+        }),
+        audio_force_pcm_for_hires: true,
+        ..Default::default()
+    };
+    let mut p = params(&config, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H264);
+    p.audio_codec = CODEC_PCM;
+    p.audio_codecs_offered = CODEC_PCM;
+    p.hires_pcm_offered = Some(PcmFormat {
+        rate_hz: 48_000,
+        bits: 24,
+    });
+    let sdp = generate(&p);
+    assert_eq!(sdp.audio_pcm_format, None);
+    assert_eq!(sdp.audio_codec, 0, "must fall back to Opus, not 16-bit PCM");
+    assert!(
+        !sdp.text.contains("x-rl-audio.codec:"),
+        "must not emit CODEC_PCM when passthrough was off: {}",
+        sdp.text
+    );
+
+    // When the player explicitly enabled Audio passthrough, keep 48 kHz 16-bit PCM.
+    let explicit = StreamConfig {
+        audio_force_pcm_for_hires: false,
+        ..config
+    };
+    let mut p_explicit = params(&explicit, SUNSHINE, "10.0.0.1", VIDEO_FORMAT_H264);
+    p_explicit.audio_codec = CODEC_PCM;
+    p_explicit.audio_codecs_offered = CODEC_PCM;
+    p_explicit.hires_pcm_offered = Some(PcmFormat {
+        rate_hz: 48_000,
+        bits: 24,
+    });
+    let sdp_explicit = generate(&p_explicit);
+    assert_eq!(sdp_explicit.audio_pcm_format, None);
+    assert_eq!(sdp_explicit.audio_codec, CODEC_PCM);
+    assert!(
+        sdp_explicit
+            .text
+            .contains(&format!("x-rl-audio.codec:{CODEC_PCM}")),
+        "{}",
+        sdp_explicit.text
+    );
+}

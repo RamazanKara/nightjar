@@ -1021,13 +1021,14 @@ pub(super) fn draw_controls_sections(
     );
     #[cfg(target_os = "linux")]
     {
-        use crate::config::{AudioChannels, SoundQuality, SoundQualityStatus};
+        use crate::config::{AudioChannels, SoundQuality};
         let hires_offered = ctx.hires_offered;
-        let hires_status = ctx.sound_quality_status;
         let reason = if !hires_offered {
             Some(tr("Not offered by this PC"))
         } else if s.mute_audio {
             Some(tr("Not used with Mute audio"))
+        } else if s.spatial_sound {
+            Some(tr("Not used with Spatial sound"))
         } else if s.audio != AudioChannels::Stereo {
             Some(tr("For stereo sound"))
         } else {
@@ -1050,35 +1051,6 @@ pub(super) fn draw_controls_sections(
                             egui::RichText::new(why)
                                 .size(12.0)
                                 .color(*ON_SURFACE_VARIANT),
-                        );
-                    } else if let Some(status) =
-                        hires_status.filter(|_| s.sound_quality != SoundQuality::Standard)
-                    {
-                        let (fg, bg) = match status {
-                            SoundQualityStatus::Exact => (*OK, OK.linear_multiply(0.16)),
-                            SoundQualityStatus::Converted => (*WARN, WARN.linear_multiply(0.16)),
-                        };
-                        let text = ui.painter().layout_no_wrap(
-                            tr(status.label()).to_owned(),
-                            egui::FontId::proportional(12.0),
-                            fg,
-                        );
-                        let pill_size = egui::vec2(text.size().x + 18.0, 22.0);
-                        let (rect, _) = ui.allocate_exact_size(pill_size, egui::Sense::hover());
-                        ui.painter().rect(
-                            rect,
-                            egui::CornerRadius::same(11),
-                            bg,
-                            egui::Stroke::new(1.0, fg.linear_multiply(0.45)),
-                            egui::StrokeKind::Inside,
-                        );
-                        ui.painter().galley(
-                            egui::pos2(
-                                rect.center().x - text.size().x * 0.5,
-                                rect.center().y - text.size().y * 0.5,
-                            ),
-                            text,
-                            fg,
                         );
                     }
                     ui.add_enabled_ui(enabled, |ui| {

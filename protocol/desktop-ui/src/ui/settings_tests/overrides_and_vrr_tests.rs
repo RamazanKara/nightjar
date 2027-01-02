@@ -89,6 +89,7 @@ fn the_section_key_table_is_what_the_page_draws() {
         "frame_pacing" => !vrr,
         "fractional_vsync" => fractional_vsync_applies(&video_driver()),
         "renderer" | "display_output" => cfg!(target_os = "linux"),
+        "sound_quality" => cfg!(target_os = "linux"),
         "amd_low_latency_decode" => (crate::platform_hooks::hooks().amd_graphics)(),
         "local_steam_buttons" => cfg!(target_os = "linux"),
         "steam_game_layout" => (crate::platform_hooks::hooks().launched_in_steam)(),
@@ -2298,7 +2299,7 @@ fn mac_vrr_own_space_hint_matches_window_mode() {
 #[cfg(target_os = "linux")]
 #[test]
 fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
-    use crate::config::{SoundQuality, SoundQualityStatus};
+    use crate::config::SoundQuality;
     let help = "Higher rates send the PC's sound unchanged, for stereo and a good DAC. Needs up to 15 Mbps.";
     let render = |f: &mut Frames, shot: Option<&std::path::Path>| -> String {
         let size = vec2(1180.0, 900.0);
@@ -2370,34 +2371,44 @@ fn sound_quality_row_gates_on_pc_offer_and_reports_only_pc_status() {
     assert!(!text_old.contains("Exact") && !text_old.contains("Converted"));
     let _ = help;
 
-    // 2. PC with Hi-Res PCM offer: enabled, NO badge from choice alone.
-    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion></root>";
+    // 2. Baseline AudioHiResPcmVersion=1 alone (Windows/Mac/old Rubylight/48 kHz Linux) must stay
+    // greyed so players never hit a silent fallback to 48 kHz PCM.
+    let xml_v1 = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion></root>";
+    let info_v1 = nightjar_policy::http::ServerInfo::parse(xml_v1, 47989).unwrap();
+    let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_v1), Vec::new());
+    let text_v1 = render(&mut f, None);
+    assert!(
+        text_v1.contains("Not offered by this PC"),
+        "baseline AudioHiResPcmVersion=1 must not unlock Hi-Res rates: {text_v1}"
+    );
+
+    // 3. PC advertising AudioHiResPcmMaxRate > 48000 enables the row with no dead badge on the
+    // launcher Settings page.
+    let xml_new = "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"200\"><hostname>PC</hostname><uniqueid>uid</uniqueid><HttpsPort>47984</HttpsPort><ExternalPort>47989</ExternalPort><PairStatus>1</PairStatus><currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state><Permission>1</Permission><AudioHiResPcmVersion>1</AudioHiResPcmVersion><AudioHiResPcmMaxRate>192000</AudioHiResPcmMaxRate></root>";
     let info_new = nightjar_policy::http::ServerInfo::parse(xml_new, 47989).unwrap();
     let mut f = Frames::with(record("PC", true, false), Reach::Online, Some(info_new), Vec::new());
     f.l.settings.sound_quality = SoundQuality::Hz96000;
-    f.l.sound_quality_status = None;
-    let text_none = render(&mut f, None);
-    assert!(text_none.contains("Sound quality"));
-    assert!(text_none.contains("96 kHz"));
-    assert!(!text_none.contains("Not offered by this PC"));
-    assert!(
-        !text_none.contains("Exact") && !text_none.contains("Converted"),
-        "never badge from choice alone: {text_none}"
-    );
-
-    // 3. Real PC report drives the badge: Exact vs Converted; save real.png.
-    f.l.sound_quality_status = Some(SoundQualityStatus::Exact);
     let shot_path = std::env::var_os("NIGHTJAR_SHOTS").map(|d| {
         let d = std::path::PathBuf::from(d);
         std::fs::create_dir_all(&d).unwrap();
         d.join("real.png")
     });
-    let text_exact = render(&mut f, shot_path.as_deref());
-    assert!(text_exact.contains("Exact") && !text_exact.contains("Converted"));
+    let text_new = render(&mut f, shot_path.as_deref());
+    assert!(text_new.contains("Sound quality"));
+    assert!(text_new.contains("96 kHz"));
+    assert!(!text_new.contains("Not offered by this PC"));
+    assert!(
+        !text_new.contains("Exact") && !text_new.contains("Converted"),
+        "launcher Settings page must not show a dead Exact/Converted badge: {text_new}"
+    );
 
-    f.l.sound_quality_status = Some(SoundQualityStatus::Converted);
-    let text_conv = render(&mut f, None);
-    assert!(text_conv.contains("Converted") && !text_conv.contains("Exact"));
+    // 4. Spatial sound greys the row with a clear reason.
+    f.l.settings.spatial_sound = true;
+    let text_spatial = render(&mut f, None);
+    assert!(
+        text_spatial.contains("Not used with Spatial sound"),
+        "{text_spatial}"
+    );
 }
 
 #[test]

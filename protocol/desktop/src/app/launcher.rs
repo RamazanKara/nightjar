@@ -2473,15 +2473,6 @@ impl App {
             } else {
                 Vec::new()
             });
-            #[cfg(target_os = "linux")]
-            {
-                launcher.sound_quality_status = stream.sound_quality_status();
-            }
-        } else {
-            #[cfg(target_os = "linux")]
-            {
-                launcher.sound_quality_status = None;
-            }
         }
         let rumble_map = self.pads.rumble_support_map();
         if launcher.pad_rumble_support != rumble_map {

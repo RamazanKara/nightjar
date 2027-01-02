@@ -114,6 +114,9 @@ pub fn pcm_packet_bytes(channels: u8) -> Option<usize> {
 pub const HIRES_PCM_SERVERINFO_FIELD: &str = "AudioHiResPcmVersion";
 /// The version [`HIRES_PCM_SERVERINFO_FIELD`] carries.
 pub const HIRES_PCM_SERVERINFO_VERSION: u8 = 1;
+/// Serverinfo XML field: highest native Hi-Res PCM sample rate (> 48 kHz) this host can serve.
+/// Absent on hosts that only support baseline 48 kHz PCM (Windows, macOS, old hosts, 48 kHz Linux).
+pub const HIRES_PCM_MAX_RATE_SERVERINFO_FIELD: &str = "AudioHiResPcmMaxRate";
 /// DESCRIBE attribute: the largest PCM format this stream takes, as [`PcmFormat::to_attr`].
 pub const HIRES_PCM_DESCRIBE_ATTRIBUTE: &str = "x-rl-audio.pcmFormats";
 /// Additive DESCRIBE attribute: comma-separated list of exact sample rates this stream can keep
@@ -136,9 +139,10 @@ pub const PCM_MAX_SURROUND_RATE: u32 = 96_000;
 /// Sample depths Hi-Res PCM carries. 32-bit float is absent: 24 bits holds the mix.
 pub const PCM_BITS_16: u8 = 16;
 pub const PCM_BITS_24: u8 = 24;
-/// The most sample bytes one Hi-Res packet carries, as legacy PCM's packets do: with the RTP
-/// header and the AES-CBC padding it stays inside Moonlight's 1400-byte audio datagrams.
-pub const HIRES_PCM_MAX_PAYLOAD: usize = 1200;
+/// The most sample bytes one Hi-Res packet carries: 1188 bytes (198 stereo 24-bit frames) so
+/// that with RTP, AEAD tag or CBC padding, and 4+2 FEC headers it stays within IPv6's 1280-byte
+/// minimum MTU (1276 B AEAD / 1272 B CBC).
+pub const HIRES_PCM_MAX_PAYLOAD: usize = 1188;
 
 /// A PCM stream's sample rate and depth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -544,16 +548,21 @@ mod tests {
     #[test]
     fn hires_packets_stay_within_1200_bytes_and_step_by_frames() {
         let hi = PcmFormat::MAX;
-        // 192 kHz 24-bit stereo: 200 frames, 1.042 ms, 1200 bytes.
-        assert_eq!(hi.frames_per_packet(2), Some(200));
-        assert_eq!(hi.packet_bytes(2), Some(1200));
+        // 192 kHz 24-bit stereo: 198 frames, 1.031 ms, 1188 bytes (fits 1280 B IPv6 FEC MTU).
+        assert_eq!(hi.frames_per_packet(2), Some(198));
+        assert_eq!(hi.packet_bytes(2), Some(1188));
+        // AEAD: 48 B IPv6+UDP + 12 B FEC + 12 B RTP + 16 B tag + 1188 B payload = 1276 B <= 1280 B.
+        assert!(48 + 12 + 12 + 16 + hi.packet_bytes(2).unwrap() <= 1280);
+        // AES-CBC: 1188 pads +12 B PKCS#7 to 1200 B => 48 + 12 + 12 + 1200 = 1272 B <= 1280 B.
+        let cbc_padded = (hi.packet_bytes(2).unwrap() / 16 + 1) * 16;
+        assert!(48 + 12 + 12 + cbc_padded <= 1280);
         assert_eq!(hi.frames_per_packet(6), None, "5.1 stops at 176.4 kHz");
         assert_eq!(hi.frames_per_packet(8), None, "7.1 stops at 96 kHz");
         let surround = PcmFormat {
             rate_hz: 96_000,
             bits: 24,
         };
-        assert_eq!(surround.frames_per_packet(8), Some(50));
+        assert_eq!(surround.frames_per_packet(8), Some(49));
         assert_eq!(surround.frames_per_packet(12), Some(33));
         assert_eq!(surround.packet_bytes(12), Some(33 * 36));
         for rate in PCM_RATES {

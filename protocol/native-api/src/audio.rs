@@ -34,6 +34,8 @@ pub mod reason {
     /// The game started in stereo in a display of its own, and keeps that until it is started
     /// again.
     pub const NEXT_GAME_START: &str = "next_game_start";
+    /// High-resolution PCM audio (> 48 kHz) bypasses 48 kHz DSP processing.
+    pub const HIRES_PCM: &str = "hires_pcm";
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

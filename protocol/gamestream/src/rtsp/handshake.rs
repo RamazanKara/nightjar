@@ -447,7 +447,7 @@ impl Handshake {
         });
         self.out.ps_speaker_pcm = sdp.ps_speaker_pcm;
         self.out.mic_single_pkcs7 = sdp.mic_single_pkcs7;
-        self.out.audio_codec = audio_codec;
+        self.out.audio_codec = sdp.audio_codec;
         self.out.encryption_enabled = sdp.encryption_enabled;
         self.out.audio_encryption_enabled = sdp.audio_encryption_enabled;
         self.out.config.packet_size = sdp.packet_size;

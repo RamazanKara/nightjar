@@ -472,8 +472,6 @@ pub struct Launcher {
     pub pad_rumble_support: std::collections::BTreeMap<String, bool>,
     /// Live status of manual/automatic update checks, fed by `App`.
     pub update_status: UpdateCheckStatus,
-    /// Live Hi-Res PCM rate status reported by the PC (`None` when unknown or not streaming).
-    pub sound_quality_status: Option<crate::config::SoundQualityStatus>,
 }
 
 /// Seconds a pairing link's question shows before Pair can be chosen.
@@ -702,7 +700,6 @@ impl Launcher {
             assist: AssistView::default(),
             pad_rumble_support: std::collections::BTreeMap::new(),
             update_status: UpdateCheckStatus::Idle,
-            sound_quality_status: None,
         }
     }
 

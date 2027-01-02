@@ -141,6 +141,12 @@ pub enum Notice {
     EchoCancelOff(String),
     /// Audio passthrough was asked for, but the PC sends Opus; the stream plays on with a message.
     PassthroughOpus,
+    /// A requested Hi-Res PCM rate (> 48 kHz) could not be used; the stream plays another format.
+    HiResFallback {
+        requested_hz: u32,
+        actual_hz: u32,
+        opus: bool,
+    },
     /// The PC started the stream after a setup fallback (`<clientWarning>`); shown once.
     LaunchWarning(nightjar_core::http::LaunchWarning),
     Clipboard(Result<Option<String>, String>),

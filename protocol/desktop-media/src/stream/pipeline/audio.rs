@@ -199,6 +199,7 @@ pub(in crate::stream) enum AudioDecoder {
     /// s24le samples (packed 3 bytes/sample), `channels` interleaved.
     Pcm24 {
         channels: usize,
+        last_frame: Vec<f32>,
     },
     /// Decoded PCM linearly resampled to `dst_rate` for fixed-rate sinks such as Windows 7.1.4 WASAPI.
     #[cfg(any(windows, test))]
@@ -214,10 +215,17 @@ pub(in crate::stream) enum AudioDecoder {
 }
 
 impl AudioDecoder {
+    pub(in crate::stream) fn pcm24(channels: usize) -> Self {
+        Self::Pcm24 {
+            channels,
+            last_frame: vec![0.0; channels.max(1)],
+        }
+    }
+
     pub(in crate::stream) fn channels(&self) -> usize {
         match self {
             Self::Opus(decoder) => decoder.channels,
-            Self::Pcm { channels } | Self::Pcm24 { channels } => *channels,
+            Self::Pcm { channels } | Self::Pcm24 { channels, .. } => *channels,
             #[cfg(any(windows, test))]
             Self::Resample { inner, .. } => inner.channels(),
         }
@@ -245,16 +253,32 @@ impl AudioDecoder {
     pub(in crate::stream) fn decode(&mut self, packet: Option<&[u8]>, pcm: &mut [f32]) -> i32 {
         match self {
             Self::Opus(decoder) => decoder.decode(packet, pcm),
-            Self::Pcm24 { channels } => {
+            Self::Pcm24 {
+                channels,
+                last_frame,
+            } => {
                 let ch = (*channels).max(1);
                 let max_frames = pcm.len() / ch;
                 let Some(bytes) = packet else {
-                    pcm[..max_frames * ch].fill(0.0);
+                    // Micro-fade from the last decoded sample over up to 16 frames to avoid a
+                    // sharp click on unrecovered burst loss without allocating.
+                    let fade_frames = max_frames.min(16);
+                    for i in 0..fade_frames {
+                        let gain = (fade_frames - i) as f32 / (fade_frames + 1) as f32;
+                        for c in 0..ch {
+                            pcm[i * ch + c] = last_frame[c] * gain;
+                        }
+                    }
+                    pcm[fade_frames * ch..max_frames * ch].fill(0.0);
+                    last_frame.fill(0.0);
                     return max_frames as i32;
                 };
                 let frame_bytes = ch * 3;
                 let frames = (bytes.len() / frame_bytes).min(max_frames);
                 unpack_pcm24(&bytes[..frames * frame_bytes], &mut pcm[..frames * ch]);
+                if frames > 0 {
+                    last_frame[..ch].copy_from_slice(&pcm[(frames - 1) * ch..frames * ch]);
+                }
                 frames as i32
             }
             Self::Pcm { channels } => {
@@ -413,6 +437,19 @@ pub fn audio_renderer(
     place: bool,
     known: SoundMemory,
 ) -> Box<dyn AudioRenderer> {
+    audio_renderer_with_hires(shared, passthrough, settings, place, known, 0)
+}
+
+/// Like [`audio_renderer`], also recording any explicitly requested Hi-Res PCM rate (> 48 kHz)
+/// so `Audio::init` emits a visible `Notice::HiResFallback` if negotiation fell back.
+pub fn audio_renderer_with_hires(
+    shared: Arc<Shared>,
+    passthrough: u8,
+    settings: &crate::config::Settings,
+    place: bool,
+    known: SoundMemory,
+    requested_hires_rate: u32,
+) -> Box<dyn AudioRenderer> {
     if settings.mute_audio {
         Box::new(session::SilentAudio)
     } else {
@@ -420,7 +457,8 @@ pub fn audio_renderer(
             Audio::new(shared, passthrough, settings.audio_output_device.clone())
                 .placing(place)
                 .sound_buffer(settings.sound_buffer.floor_us(), known)
-                .sound_period(settings.sound_period),
+                .sound_period(settings.sound_period)
+                .with_requested_hires_rate(requested_hires_rate),
         )
     }
 }
@@ -798,6 +836,8 @@ pub struct Audio {
     channels: usize,
     /// Stream sample rate in Hz once initialized, for reopening SDL output on hotplug.
     sample_rate: u32,
+    /// Hi-Res PCM rate (> 48 kHz) explicitly requested by the player, or `0` when none.
+    requested_hires_rate: u32,
     /// Last observed `shared.audio_devices_changed` generation.
     last_device_gen: u64,
     /// The system places the channels around the player, where it can.
@@ -868,6 +908,7 @@ impl Audio {
             opened_device_name: String::new(),
             channels: 0,
             sample_rate: 48_000,
+            requested_hires_rate: 0,
             last_device_gen,
             place: false,
             floor_us: 0,
@@ -894,6 +935,11 @@ impl Audio {
             haptics_mono_scratch: Vec::new(),
             last_sdl_gain_bits: 1.0_f32.to_bits(),
         }
+    }
+
+    fn with_requested_hires_rate(mut self, rate_hz: u32) -> Self {
+        self.requested_hires_rate = rate_hz;
+        self
     }
 
     fn placing(mut self, place: bool) -> Self {
@@ -1941,9 +1987,7 @@ impl AudioRenderer for Audio {
         let name = nightjar_core::audio::passthrough::codec_name(setup.codec);
         let pcm_bits = setup.pcm_format.map_or(16, |fmt| fmt.bits);
         let decoder = match setup.codec {
-            CODEC_PCM if pcm_bits == 24 => AudioDecoder::Pcm24 {
-                channels: usize::from(channels),
-            },
+            CODEC_PCM if pcm_bits == 24 => AudioDecoder::pcm24(usize::from(channels)),
             CODEC_PCM => AudioDecoder::Pcm {
                 channels: usize::from(channels),
             },
@@ -1964,7 +2008,30 @@ impl AudioRenderer for Audio {
                 "nightjar: audio: PCM passthrough, {channels} channels, {pcm_bits}-bit, {} ms packets",
                 setup.packet_duration_ms
             );
-        } else if self.passthrough != 0 {
+        }
+        let negotiated_hires_rate = if setup.codec == CODEC_PCM {
+            setup.pcm_format.map_or(48_000, |fmt| fmt.rate_hz)
+        } else {
+            0
+        };
+        if self.requested_hires_rate > 48_000 && negotiated_hires_rate != self.requested_hires_rate {
+            let actual_hz = if setup.codec == CODEC_PCM {
+                negotiated_hires_rate
+            } else if setup.opus.sample_rate > 0 {
+                setup.opus.sample_rate
+            } else {
+                48_000
+            };
+            eprintln!(
+                "nightjar: audio: requested {} Hz PCM was not negotiated; playing {name} at {actual_hz} Hz",
+                self.requested_hires_rate
+            );
+            self.shared.notify(Notice::HiResFallback {
+                requested_hz: self.requested_hires_rate,
+                actual_hz,
+                opus: setup.codec != CODEC_PCM,
+            });
+        } else if setup.codec != CODEC_PCM && self.passthrough != 0 {
             eprintln!(
                 "nightjar: audio: the PC did not offer PCM audio for {channels} channels; playing Opus"
             );
@@ -2638,7 +2705,7 @@ mod drop_tests {
     fn packed_pcm24_matches_signed_scalar_and_leaves_partial_frames_alone() {
         let bytes: Vec<u8> = (0..256).map(|i| (i * 193) as u8).collect();
         for channels in [1, 2, 6, 8, 12] {
-            let mut decoder = AudioDecoder::Pcm24 { channels };
+            let mut decoder = AudioDecoder::pcm24(channels);
             for len in 0..=bytes.len() {
                 let mut actual = [2.0; 79];
                 let frames = (len / (channels * 3)).min(actual.len() / channels);
@@ -2660,7 +2727,7 @@ mod drop_tests {
 
     #[test]
     fn hires_pcm24_decodes_signed_samples_and_scales_96khz_playout() {
-        let mut decoder = AudioDecoder::Pcm24 { channels: 2 };
+        let mut decoder = AudioDecoder::pcm24(2);
         // +0.5 (+4194304 = 0x400000 -> [0x00, 0x00, 0x40]) and -1.0 (-8388608 = 0x800000 -> [0x00, 0x00, 0x80])
         let packet = [0x00, 0x00, 0x40, 0x00, 0x00, 0x80];
         let mut out = [0.0f32; 4];
@@ -2668,12 +2735,11 @@ mod drop_tests {
         assert!((out[0] - 0.5).abs() < 1e-6, "got {}", out[0]);
         assert!((out[1] - (-1.0)).abs() < 1e-6, "got {}", out[1]);
 
-        // Stereo 24-bit Hi-Res PCM carries 200 frames/packet (1200 bytes) on the wire.
-        let mut playout =
-            Playout::with_sample_rate(AudioDecoder::Pcm24 { channels: 2 }, 96_000, 200, 0);
-        let wire_pkt = vec![0u8; 200 * 2 * 3];
+        // Stereo 24-bit Hi-Res PCM carries 198 frames/packet (1188 bytes) for IPv6 1280 MTU safety.
+        let mut playout = Playout::with_sample_rate(AudioDecoder::pcm24(2), 96_000, 198, 0);
+        let wire_pkt = vec![0u8; 198 * 2 * 3];
         let fed = playout.packet(Some(&wire_pkt), 0, 0);
-        // 10 ms lead at 96 kHz = 960 frames, plus 200 decoded frames = 1160 frames (2320 samples).
+        // 10 ms lead at 96 kHz = 960 frames, plus 198 decoded frames = 1158 frames.
         assert_eq!(
             fed,
             Fed::Play {
@@ -2681,14 +2747,29 @@ mod drop_tests {
                 underrun: false
             }
         );
-        assert_eq!(playout.pcm().len(), (960 + 200) * 2);
+        assert_eq!(playout.pcm().len(), (960 + 198) * 2);
+    }
+
+    #[test]
+    fn pcm24_lost_packet_micro_fades_instead_of_hard_zero_step() {
+        let mut decoder = AudioDecoder::pcm24(2);
+        let pkt = [0x00, 0x00, 0x40, 0x00, 0x00, 0xC0]; // +0.5, -0.5
+        let mut decoded = [0.0f32; 2];
+        assert_eq!(decoder.decode(Some(&pkt), &mut decoded), 1);
+        let mut concealed = [1.0f32; 40]; // 20 stereo frames
+        assert_eq!(decoder.decode(None, &mut concealed), 20);
+        assert!(concealed[0] > 0.4 && concealed[0] < 0.5, "L start {}", concealed[0]);
+        assert!(concealed[1] < -0.4 && concealed[1] > -0.5, "R start {}", concealed[1]);
+        assert!(concealed[30] > 0.0 && concealed[30] < concealed[0]);
+        assert_eq!(concealed[32], 0.0);
+        assert_eq!(concealed[33], 0.0);
     }
 
     #[test]
     fn hires_714_wasapi_resampler_converts_all_hires_rates_to_48khz() {
         for (src_rate, packet_frames) in [(44_100u32, 220usize), (88_200, 220), (96_000, 200)] {
             let channels = 12usize;
-            let decoder = AudioDecoder::Pcm24 { channels }.with_target_rate(src_rate, WASAPI_RATE);
+            let decoder = AudioDecoder::pcm24(channels).with_target_rate(src_rate, WASAPI_RATE);
             let scaled = scaled_frame_samples(src_rate, WASAPI_RATE, packet_frames);
             let mut playout = Playout::with_sample_rate(decoder, WASAPI_RATE, scaled, 0);
 
