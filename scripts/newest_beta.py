@@ -5,10 +5,10 @@ GitHub shows a full release as the latest one, so that page is where players loo
 the beta; updates stay with the full releases for everybody who didn't turn betas on.
 """
 
+import argparse
 import json
 import re
 import subprocess
-import sys
 
 LINE = re.compile(r'\A> \*\*Want the newest features first\?[^\n]*\n\s*')
 
@@ -43,4 +43,7 @@ def main(repository: str, tag: str) -> None:
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('repository', help='such as RamazanKara/nightjar')
+    parser.add_argument('tag', help='the beta that came out, such as v8.3.2-beta.3')
+    main(**vars(parser.parse_args()))
