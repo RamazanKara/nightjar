@@ -37,9 +37,56 @@ public final class UpdateFlow {
     private static boolean offerWaits;
     /** Where the Settings action asks; a test answers instead. */
     static Source source = UpdateChecker::fetchLatest;
+    /** Headset-alpha release lookup; tests can substitute a stub. */
+    static HeadsetSource headsetSource = UpdateChecker::fetchLatestHeadsetAlpha;
+    /** Test-only override for {@link #isHeadsetAlphaBuild()}. */
+    static Boolean headsetAlphaOverride;
+
+    /** Sets a test-only override for {@link #isHeadsetAlphaBuild()}; pass {@code null} to restore. */
+    @androidx.annotation.VisibleForTesting
+    public static void setHeadsetAlphaOverrideForTest(Boolean value) {
+        headsetAlphaOverride = value;
+    }
 
     interface Source {
         ReleaseInfo latest(boolean beta) throws Exception;
+    }
+
+    interface HeadsetSource {
+        ReleaseInfo latest() throws Exception;
+    }
+
+    /** True when this APK is the standalone OpenXR headset alpha ({@code com.butterpollo.client.headset*}). */
+    public static boolean isHeadsetAlphaBuild() {
+        Boolean override = headsetAlphaOverride;
+        if (override != null) {
+            return override;
+        }
+        String id = BuildConfig.APPLICATION_ID;
+        return id.endsWith(".headset") || id.contains(".headset.");
+    }
+
+    /** Whether {@code release} is eligible to be offered to this build. */
+    static boolean isEligibleUpdate(ReleaseInfo release, String currentVersion, boolean beta) {
+        if (release == null) {
+            return false;
+        }
+        if (isHeadsetAlphaBuild()) {
+            return release.hasHeadsetAlphaApk() && release.isUpdateFor(currentVersion, true);
+        }
+        return release.isUpdateFor(currentVersion, beta);
+    }
+
+    /** Whether an automatic check should offer {@code release} to this build. */
+    static boolean shouldAutoOffer(ReleaseInfo release, String currentVersion, String skippedVersion, boolean beta) {
+        if (release == null) {
+            return false;
+        }
+        if (isHeadsetAlphaBuild()) {
+            return release.hasHeadsetAlphaApk()
+                    && UpdatePolicy.shouldOffer(release, currentVersion, skippedVersion, true);
+        }
+        return UpdatePolicy.shouldOffer(release, currentVersion, skippedVersion, beta);
     }
 
     private UpdateFlow() {
@@ -57,6 +104,13 @@ public final class UpdateFlow {
 
     /** The newest release as the Beta releases switch stands: turned while GitHub answers, it is asked again. */
     private static Answer ask(UpdatePrefs prefs, long now) throws Exception {
+        if (isHeadsetAlphaBuild()) {
+            // Headset alpha updates ONLY to the next headset alpha beta file, never to the ordinary APK.
+            ReleaseInfo release = headsetSource.latest();
+            ReleaseInfo eligible = (release != null && release.hasHeadsetAlphaApk()) ? release : null;
+            prefs.recordRelease(eligible, now, true);
+            return new Answer(eligible, true);
+        }
         while (true) {
             boolean beta = prefs.isBeta();
             ReleaseInfo release = source.latest(beta);
@@ -112,8 +166,8 @@ public final class UpdateFlow {
                 Answer answer = ask(prefs, now);
                 ReleaseInfo release = answer.release;
                 boolean beta = answer.beta;
-                if (resumed ? release.isUpdateFor(BuildConfig.VERSION_NAME, beta)
-                        : UpdatePolicy.shouldOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
+                if (resumed ? isEligibleUpdate(release, BuildConfig.VERSION_NAME, beta)
+                        : shouldAutoOffer(release, BuildConfig.VERSION_NAME, prefs.skippedVersion(), beta)) {
                     activity.runOnUiThread(() -> {
                         if (canShow.getAsBoolean() && !activity.isFinishing() && !activity.isDestroyed()) {
                             prefs.clearAwaitedPermission();
@@ -121,7 +175,7 @@ public final class UpdateFlow {
                         }
                     });
                 }
-                if (release.isUpdateFor(BuildConfig.VERSION_NAME, beta)) {
+                if (isEligibleUpdate(release, BuildConfig.VERSION_NAME, beta)) {
                     offer = release;
                 } else {
                     prefs.clearAwaitedPermission();
@@ -190,7 +244,7 @@ public final class UpdateFlow {
             Activity latest = null;
             try {
                 Answer answer = ask(prefs, System.currentTimeMillis());
-                if (answer.release.isUpdateFor(BuildConfig.VERSION_NAME, answer.beta)) {
+                if (isEligibleUpdate(answer.release, BuildConfig.VERSION_NAME, answer.beta)) {
                     found = answer.release;
                 } else {
                     message = R.string.update_up_to_date;
@@ -235,9 +289,14 @@ public final class UpdateFlow {
             long now = System.currentTimeMillis();
             if (isAvailable(app) && !updating.get() && UpdatePolicy.isCheckDue(true, prefs.lastCheck(), now) &&
                     checking.compareAndSet(false, true)) {
-                boolean beta = prefs.isBeta();
+                boolean beta = isHeadsetAlphaBuild() || prefs.isBeta();
                 try {
-                    prefs.recordRelease(UpdateChecker.fetchLatest(beta), now, beta);
+                    if (isHeadsetAlphaBuild()) {
+                        ReleaseInfo release = headsetSource.latest();
+                        prefs.recordRelease(release != null && release.hasHeadsetAlphaApk() ? release : null, now, true);
+                    } else {
+                        prefs.recordRelease(UpdateChecker.fetchLatest(beta), now, beta);
+                    }
                 } catch (UpdateException.RateLimited e) {
                     prefs.markChecked(now, beta);
                 } catch (Exception e) {

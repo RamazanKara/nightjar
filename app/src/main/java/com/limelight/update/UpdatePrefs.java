@@ -50,14 +50,15 @@ public final class UpdatePrefs {
 
     public void recordRelease(ReleaseInfo release, long nowMs, boolean beta) {
         markChecked(nowMs, beta);
-        state.edit().putString(LATEST_VERSION, release.isUpdateFor("0.0.0", beta) ? release.version() : "").apply();
+        String latest = (release != null && release.isUpdateFor("0.0.0", beta)) ? release.version() : "";
+        state.edit().putString(LATEST_VERSION, latest).apply();
     }
 
     public String availableVersion(String currentVersion) {
         String latest = state.getString(LATEST_VERSION, "");
         SemVer version = SemVer.parse(latest);
-        // Found as a beta, and Beta releases is off again.
-        if (version != null && version.isPrerelease() && !isBeta()) return null;
+        // Found as a beta, and Beta releases is off again (headset alpha always follows betas).
+        if (version != null && version.isPrerelease() && !isBeta() && !UpdateFlow.isHeadsetAlphaBuild()) return null;
         return SemVer.isNewer(latest, currentVersion) && !latest.equals(skippedVersion()) ? latest : null;
     }
 

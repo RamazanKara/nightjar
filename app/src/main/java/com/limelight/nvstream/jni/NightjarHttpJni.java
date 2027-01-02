@@ -112,8 +112,11 @@ public final class NightjarHttpJni {
     // Update
     public static native String updateFetchLatest(int target);
     public static native String updateFetchBeta();
+    public static native String updateFetchHeadsetAlpha();
     public static native String updateDownloadApk(String releaseJson, boolean root, String dirPath,
                                                   FolderProgress progress, long cancelHandle);
+    public static native String updateDownloadHeadsetApk(String releaseJson, String dirPath,
+                                                         FolderProgress progress, long cancelHandle);
 
     // GameInfo metadata & art HTTPS transport (rustls + WebPKI roots)
     public static native String gameInfoExchange(String method, String url, String headersJson,

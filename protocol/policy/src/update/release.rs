@@ -174,11 +174,16 @@ impl Release {
     }
 
     /// The APK for this build: `nightjar-X.Y.Z.apk`, or `nightjar-X.Y.Z-root.apk` for root.
+    /// Explicitly excludes standalone headset alpha APKs (`nightjar-headset-*`) so ordinary
+    /// Android builds never pick a headset package even if assets arrive out of order.
     pub fn apk_asset(&self, root: bool) -> Option<&ReleaseAsset> {
         let mut fallback = None;
         for asset in &self.assets {
             let lower = asset.name.to_ascii_lowercase();
-            if !lower.ends_with(".apk") || lower.ends_with("-root.apk") != root {
+            if !lower.ends_with(".apk")
+                || lower.starts_with("nightjar-headset-")
+                || lower.ends_with("-root.apk") != root
+            {
                 continue;
             }
             if lower.starts_with("nightjar-") {
@@ -189,6 +194,35 @@ impl Release {
             }
         }
         fallback
+    }
+
+    /// The standalone headset alpha APK: prefers versioned `nightjar-headset-alpha-X.Y.Z-beta.N.apk`,
+    /// falling back to `nightjar-headset-alpha.apk` only if no versioned file is present.
+    /// Never matches an ordinary `nightjar-*.apk` or `nightjar.apk`.
+    pub fn headset_alpha_apk_asset(&self) -> Option<&ReleaseAsset> {
+        let mut fixed_fallback = None;
+        for asset in &self.assets {
+            let lower = asset.name.to_ascii_lowercase();
+            if !lower.ends_with(".apk") {
+                continue;
+            }
+            if lower.starts_with("nightjar-headset-alpha-") {
+                return Some(asset);
+            }
+            if lower == "nightjar-headset-alpha.apk" && fixed_fallback.is_none() {
+                fixed_fallback = Some(asset);
+            }
+        }
+        fixed_fallback
+    }
+
+    /// Selects the APK matching this Android build (`headset_alpha` vs ordinary / root).
+    pub fn apk_asset_for(&self, root: bool, headset_alpha: bool) -> Option<&ReleaseAsset> {
+        if headset_alpha {
+            self.headset_alpha_apk_asset()
+        } else {
+            self.apk_asset(root)
+        }
     }
 
     /// `SHA256SUMS-X.Y.Z.txt`, or `None` when the release has none.
@@ -324,6 +358,54 @@ mod tests {
         format!(
             r#"{{"name":"{name}","size":{size},"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v0.7.0/{name}"}}"#
         )
+    }
+
+    #[test]
+    fn headset_alpha_and_ordinary_apks_never_cross_select() {
+        // Even if the headset alpha APK appears FIRST in the release's assets, ordinary Android
+        // picks nightjar-<version>.apk and never the headset build.
+        let both = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{},{},{},{}]}}"#,
+            android_asset("nightjar-headset-alpha-8.3.2-beta.3.apk", 20_000_000),
+            android_asset("nightjar-headset-alpha.apk", 20_000_000),
+            android_asset("nightjar-8.3.2-beta.3.apk", 18_000_000),
+            android_asset("nightjar.apk", 18_000_000),
+        ))
+        .unwrap();
+        assert_eq!(
+            both.apk_asset(false).unwrap().name,
+            "nightjar-8.3.2-beta.3.apk"
+        );
+        assert_eq!(
+            both.headset_alpha_apk_asset().unwrap().name,
+            "nightjar-headset-alpha-8.3.2-beta.3.apk"
+        );
+
+        // Full release or beta whose optional headset job failed: headset_alpha_apk_asset() is None
+        // so the headset build is never offered or replaced by the ordinary APK.
+        let ordinary_only = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2","draft":false,"prerelease":false,"assets":[{},{}]}}"#,
+            android_asset("nightjar-8.3.2.apk", 18_000_000),
+            android_asset("nightjar.apk", 18_000_000),
+        ))
+        .unwrap();
+        assert_eq!(
+            ordinary_only.apk_asset(false).unwrap().name,
+            "nightjar-8.3.2.apk"
+        );
+        assert!(ordinary_only.headset_alpha_apk_asset().is_none());
+
+        // Release with only headset APK: ordinary Android sees None.
+        let headset_only = Release::parse(&format!(
+            r#"{{"tag_name":"v8.3.2-beta.3","draft":false,"prerelease":true,"assets":[{}]}}"#,
+            android_asset("nightjar-headset-alpha.apk", 20_000_000),
+        ))
+        .unwrap();
+        assert!(headset_only.apk_asset(false).is_none());
+        assert_eq!(
+            headset_only.headset_alpha_apk_asset().unwrap().name,
+            "nightjar-headset-alpha.apk"
+        );
     }
 
     #[test]

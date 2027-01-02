@@ -121,6 +121,19 @@ pub fn fetch_newest_android(net: &dyn Transport, root: bool) -> Result<Release, 
     newest.map_or_else(|| fetch_latest(net, UpdateTarget::Nightjar), Ok)
 }
 
+/// Headset alpha updates: the newest Nightjar beta release that ships `nightjar-headset-alpha-*.apk`
+/// and its checksum file. Never falls back to `/releases/latest` (full releases carry no headset
+/// alpha APK), so the headset build is never offered an ordinary APK.
+pub fn fetch_newest_headset_alpha(net: &dyn Transport) -> Result<Option<Release>, UpdateError> {
+    let text = fetch_releases_text(net, NIGHTJAR_RELEASES_URL, api_host)?;
+    let releases = Release::parse_list(&text).map_err(UpdateError::Malformed)?;
+    // waits_for_package = true so final releases (which never ship the headset alpha APK) are
+    // skipped rather than returned as an ordinary-only update.
+    Ok(Release::newest(releases, true, |release| {
+        release.headset_alpha_apk_asset().is_some() && release.checksum_asset().is_some()
+    }))
+}
+
 fn fetch_releases_text(
     net: &dyn Transport,
     url: &str,
@@ -267,11 +280,34 @@ pub fn download_android_apk(
     cancel: Option<&TransferCancel>,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PathBuf, UpdateError> {
-    download_android_apk_with(
+    download_android_apk_inner(
         net,
         download_host,
         release,
         root,
+        false,
+        dir,
+        cancel,
+        true,
+        on_progress,
+    )
+}
+
+/// Downloads the standalone headset alpha APK (`nightjar-headset-alpha-*.apk`), failing closed with
+/// [`UpdateError::NoApk`] if the release only carries an ordinary APK.
+pub fn download_headset_alpha_apk(
+    net: &dyn Transport,
+    release: &Release,
+    dir: &Path,
+    cancel: Option<&TransferCancel>,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, UpdateError> {
+    download_android_apk_inner(
+        net,
+        download_host,
+        release,
+        false,
+        true,
         dir,
         cancel,
         true,
@@ -290,7 +326,57 @@ pub(crate) fn download_android_apk_with(
     pin_urls: bool,
     on_progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PathBuf, UpdateError> {
-    let apk = release.apk_asset(root).ok_or(UpdateError::NoApk)?;
+    download_android_apk_inner(
+        net,
+        allow,
+        release,
+        root,
+        false,
+        dir,
+        cancel,
+        pin_urls,
+        on_progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn download_headset_alpha_apk_with(
+    net: &dyn Transport,
+    allow: fn(&Url) -> bool,
+    release: &Release,
+    dir: &Path,
+    cancel: Option<&TransferCancel>,
+    pin_urls: bool,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, UpdateError> {
+    download_android_apk_inner(
+        net,
+        allow,
+        release,
+        false,
+        true,
+        dir,
+        cancel,
+        pin_urls,
+        on_progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn download_android_apk_inner(
+    net: &dyn Transport,
+    allow: fn(&Url) -> bool,
+    release: &Release,
+    root: bool,
+    headset_alpha: bool,
+    dir: &Path,
+    cancel: Option<&TransferCancel>,
+    pin_urls: bool,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> Result<PathBuf, UpdateError> {
+    let apk = release
+        .apk_asset_for(root, headset_alpha)
+        .ok_or(UpdateError::NoApk)?;
     if !is_safe_asset_name(&apk.name) {
         return Err(UpdateError::Malformed("unsafe asset name".into()));
     }

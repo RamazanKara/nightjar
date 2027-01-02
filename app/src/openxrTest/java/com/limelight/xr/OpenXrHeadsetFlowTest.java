@@ -10,6 +10,8 @@
  */
 package com.limelight.xr;
 
+import com.limelight.BuildConfig;
+import com.limelight.update.UpdateFlow;
 import com.limelight.utils.ProblemReport;
 import com.limelight.utils.ServerHelper;
 
@@ -189,6 +191,14 @@ public final class OpenXrHeadsetFlowTest {
         assertFalse(OpenXrBigScreenActivity.isBuiltInHeadsetController(0x054C, "DualSense Wireless Controller"));
         assertFalse(OpenXrBigScreenActivity.isBuiltInHeadsetController(0x057E, "Pro Controller"));
         assertFalse(OpenXrBigScreenActivity.isBuiltInHeadsetController(0x28DE, "Steam Controller"));
+    }
+
+    @Test
+    public void openxrBuildUsesDedicatedHeadsetApplicationIdAndUpdaterTrack() {
+        assertTrue("Headset alpha must have its own applicationId (.headset)",
+                BuildConfig.APPLICATION_ID.contains(".headset"));
+        assertTrue("Headset alpha must use the headset-only updater track",
+                UpdateFlow.isHeadsetAlphaBuild());
     }
 
     @Test

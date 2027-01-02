@@ -50,6 +50,10 @@ public final class UpdateDownloader {
         if (release == null) {
             throw new UpdateException(UpdateException.Reason.NO_APK);
         }
+        boolean headsetAlpha = UpdateFlow.isHeadsetAlphaBuild();
+        if (headsetAlpha && !release.hasHeadsetAlphaApk()) {
+            throw new UpdateException(UpdateException.Reason.NO_APK);
+        }
         long handle = NightjarHttpJni.transferCancelCreate();
         synchronized (this) {
             cancelHandle = handle;
@@ -60,12 +64,18 @@ public final class UpdateDownloader {
         try {
             NightjarHttpJni.FolderProgress jniProgress =
                     progress == null ? null : (done, total) -> progress.onProgress(done, total);
-            String raw = NightjarHttpJni.updateDownloadApk(
-                    release.toJson(),
-                    root,
-                    directory(context).getAbsolutePath(),
-                    jniProgress,
-                    handle);
+            String raw = headsetAlpha
+                    ? NightjarHttpJni.updateDownloadHeadsetApk(
+                            release.toJson(),
+                            directory(context).getAbsolutePath(),
+                            jniProgress,
+                            handle)
+                    : NightjarHttpJni.updateDownloadApk(
+                            release.toJson(),
+                            root,
+                            directory(context).getAbsolutePath(),
+                            jniProgress,
+                            handle);
             if (raw == null) {
                 throw new UpdateException(UpdateException.Reason.DOWNLOAD_FAILED);
             }

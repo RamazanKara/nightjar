@@ -21,6 +21,14 @@ public final class UpdateChecker {
         return beta ? read(NightjarHttpJni.updateFetchBeta()) : fetchTarget(TARGET_NIGHTJAR);
     }
 
+    /**
+     * The newest Nightjar beta release that carries a standalone headset alpha APK and its checksums,
+     * or {@code null} when no recent release includes one. Never returns an ordinary-only release.
+     */
+    public static ReleaseInfo fetchLatestHeadsetAlpha() throws IOException {
+        return readNullable(NightjarHttpJni.updateFetchHeadsetAlpha());
+    }
+
     static ReleaseInfo fetchLatestHost() throws IOException {
         return fetchTarget(TARGET_RUBYLIGHT);
     }
@@ -30,6 +38,14 @@ public final class UpdateChecker {
     }
 
     private static ReleaseInfo read(String raw) throws IOException {
+        ReleaseInfo parsed = readNullable(raw);
+        if (parsed == null) {
+            throw new IOException("Release check failed");
+        }
+        return parsed;
+    }
+
+    private static ReleaseInfo readNullable(String raw) throws IOException {
         if (raw == null) {
             throw new IOException("Release check failed");
         }
@@ -40,7 +56,7 @@ public final class UpdateChecker {
             throw new IOException("Unreadable release", e);
         }
         if (reply.has("ok")) {
-            return ReleaseInfo.fromJsonObj(reply.getObject("ok"));
+            return reply.isNull("ok") ? null : ReleaseInfo.fromJsonObj(reply.getObject("ok"));
         }
         Json.Obj err = reply.optObject("error");
         if (err != null && "rate_limited".equals(err.optString("kind", ""))) {

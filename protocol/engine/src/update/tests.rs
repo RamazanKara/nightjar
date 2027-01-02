@@ -17,8 +17,8 @@ use super::net::{
     format_host_header, open,
 };
 use super::{
-    UpdateError, UpdateTarget, download_android_apk_with, fetch_latest, fetch_latest_with,
-    fetch_newest_android, sha256_hex,
+    UpdateError, UpdateTarget, download_android_apk_with, download_headset_alpha_apk_with,
+    fetch_latest, fetch_latest_with, fetch_newest_android, fetch_newest_headset_alpha, sha256_hex,
 };
 use crate::http::transport::Host;
 
@@ -884,4 +884,70 @@ fn download_android_apk_rejects_unpinned_release_urls() {
         &mut |_, _| {},
     );
     assert!(matches!(res, Err(UpdateError::Address(_))), "{res:?}");
+}
+
+#[test]
+fn headset_alpha_fetch_and_download_never_pick_ordinary_apk() {
+    struct Stub(String);
+    impl Transport for Stub {
+        fn get(&self, url: &Url, _: bool) -> Result<Response, String> {
+            assert!(
+                url.path.contains("/releases?per_page=30"),
+                "headset alpha must never fall back to /releases/latest: {url:?}"
+            );
+            Ok(Response {
+                status: 200,
+                length: Some(self.0.len() as u64),
+                location: None,
+                body: Box::new(std::io::Cursor::new(self.0.clone().into_bytes())),
+            })
+        }
+    }
+
+    // Newer full release v8.3.2 and newer beta v8.3.2-beta.5 (where optional headset job failed)
+    // must be skipped; v8.3.2-beta.4 carrying nightjar-headset-alpha-8.3.2-beta.4.apk is chosen.
+    let list = r#"[
+        {"tag_name":"v8.3.2","draft":false,"prerelease":false,"assets":[
+            {"name":"nightjar-8.3.2.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2/nightjar-8.3.2.apk"},
+            {"name":"SHA256SUMS-8.3.2.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2/SHA256SUMS-8.3.2.txt"}
+        ]},
+        {"tag_name":"v8.3.2-beta.5","draft":false,"prerelease":true,"assets":[
+            {"name":"nightjar-8.3.2-beta.5.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/nightjar-8.3.2-beta.5.apk"},
+            {"name":"SHA256SUMS-8.3.2-beta.5.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.5/SHA256SUMS-8.3.2-beta.5.txt"}
+        ]},
+        {"tag_name":"v8.3.2-beta.4","draft":false,"prerelease":true,"assets":[
+            {"name":"nightjar-8.3.2-beta.4.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-8.3.2-beta.4.apk"},
+            {"name":"nightjar-headset-alpha-8.3.2-beta.4.apk","size":12,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/nightjar-headset-alpha-8.3.2-beta.4.apk"},
+            {"name":"SHA256SUMS-8.3.2-beta.4.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2-beta.4/SHA256SUMS-8.3.2-beta.4.txt"}
+        ]}
+    ]"#;
+    let chosen = fetch_newest_headset_alpha(&Stub(list.into()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(chosen.tag, "v8.3.2-beta.4");
+
+    // When NO release carries a headset alpha APK, return Ok(None) (never /releases/latest!).
+    let ordinary_only = r#"[{"tag_name":"v8.3.2","draft":false,"prerelease":false,"assets":[
+        {"name":"nightjar-8.3.2.apk","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2/nightjar-8.3.2.apk"},
+        {"name":"SHA256SUMS-8.3.2.txt","size":10,"browser_download_url":"https://github.com/RamazanKara/nightjar/releases/download/v8.3.2/SHA256SUMS-8.3.2.txt"}
+    ]}]"#;
+    assert!(
+        fetch_newest_headset_alpha(&Stub(ordinary_only.into()))
+            .unwrap()
+            .is_none()
+    );
+
+    // download_headset_alpha_apk fails closed with NoApk on an ordinary-only release.
+    let ordinary_rel = Release::parse(&ordinary_only[1..ordinary_only.len() - 1]).unwrap();
+    let dir = temp_dir("headset-no-apk");
+    let err = download_headset_alpha_apk_with(
+        &Stub(String::new()),
+        download_host,
+        &ordinary_rel,
+        &dir,
+        None,
+        true,
+        &mut |_, _| {},
+    );
+    assert!(matches!(err, Err(UpdateError::NoApk)), "{err:?}");
 }
