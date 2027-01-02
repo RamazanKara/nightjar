@@ -7,6 +7,8 @@ package com.limelight.xr;
 
 import android.view.InputDevice;
 
+import com.limelight.utils.ProblemReport;
+
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -191,5 +193,32 @@ public final class OpenXrHeadsetFlowTest {
                 false);
         assertEquals(OpenXrInputArbiter.Target.SUPPRESSED, menu.target);
         assertEquals(OpenXrInputArbiter.Source.NONE, menu.source);
+    }
+
+    @Test
+    public void headsetDiagnosticsRecordsFactsAndRedactsAddresses() {
+        ProblemReport.setHeadsetDiagnostics(
+                "runtime=Meta Quest OpenXR\n"
+                        + "path=DirectAndroidSurface\n"
+                        + "refresh_rate=90.0 Hz\n"
+                        + "extensions=android_surface_swapchain,cylinder,fb_passthrough,fb_refresh_rate\n"
+                        + "frames_late=1\n"
+                        + "leaked_ip=192.168.1.42");
+        try {
+            // Invoke package-private helper via reflection-free check through RedactedLog contract.
+            java.lang.reflect.Method m = ProblemReport.class.getDeclaredMethod("headsetDiagnosticsSection");
+            m.setAccessible(true);
+            String section = (String) m.invoke(null);
+            assertTrue(section.contains("Headset (OpenXR) diagnostics:"));
+            assertTrue(section.contains("runtime=Meta Quest OpenXR"));
+            assertTrue(section.contains("path=DirectAndroidSurface"));
+            assertTrue(section.contains("refresh_rate=90.0 Hz"));
+            assertTrue(section.contains("frames_late=1"));
+            assertFalse(section.contains("192.168.1.42"));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        } finally {
+            ProblemReport.setHeadsetDiagnostics("");
+        }
     }
 }

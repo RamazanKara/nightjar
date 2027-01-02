@@ -233,6 +233,7 @@ pub struct OpenXrScreenSession<R: OpenXrRuntime> {
     needs_stream_rebind: bool,
     resume_count: u32,
     recenter_events: u32,
+    frames_submitted: u64,
     loss_pending: bool,
     exiting: bool,
 }
@@ -484,6 +485,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             needs_stream_rebind: false,
             resume_count: 0,
             recenter_events: 0,
+            frames_submitted: 0,
             loss_pending: false,
             exiting: false,
         })
@@ -712,6 +714,65 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
 
     pub fn resume_count(&self) -> u32 {
         self.resume_count
+    }
+
+    pub fn frames_submitted(&self) -> u64 {
+        self.frames_submitted
+    }
+
+    /// Formats a zero-personal-data summary of headset runtime, negotiated extensions, refresh
+    /// rate, chosen video path, and late frames for Nightjar's built-in diagnostics report.
+    pub fn diagnostics_summary(&self, frames_late: u64) -> String {
+        let mut exts: Vec<&str> = Vec::new();
+        if self.extensions.android_surface_swapchain {
+            exts.push("android_surface_swapchain");
+        }
+        if self.extensions.fb_android_surface_swapchain_create {
+            exts.push("fb_surface_create");
+        }
+        if self.extensions.opengl_es_enable {
+            exts.push("opengl_es");
+        }
+        if self.extensions.composition_layer_cylinder {
+            exts.push("cylinder");
+        }
+        if self.extensions.fb_passthrough {
+            exts.push("fb_passthrough");
+        }
+        if self.extensions.alpha_blend_supported {
+            exts.push("alpha_blend");
+        }
+        if self.extensions.fb_display_refresh_rate {
+            exts.push("fb_refresh_rate");
+        }
+        if self.extensions.ext_hand_tracking {
+            exts.push("ext_hand_tracking");
+        }
+        if self.extensions.fb_hand_tracking_aim {
+            exts.push("fb_hand_aim");
+        }
+        let runtime_clean: String = self
+            .runtime_name
+            .chars()
+            .filter(|c| c.is_ascii_graphic() || *c == ' ')
+            .take(64)
+            .collect();
+        let rate_str = self
+            .display_refresh_rate_hz()
+            .map_or_else(|| "system".to_string(), |hz| format!("{hz:.1} Hz"));
+        format!(
+            "runtime={}\npath={:?}\nrefresh_rate={}\nextensions={}\nframes_submitted={}\nframes_late={}",
+            runtime_clean,
+            self.video_surface_path(),
+            rate_str,
+            if exts.is_empty() {
+                "none".to_string()
+            } else {
+                exts.join(",")
+            },
+            self.frames_submitted,
+            frames_late,
+        )
     }
 
     /// Returns true once after waking from sleep / returning from `STOPPING` so the caller knows
@@ -1060,6 +1121,7 @@ impl<R: OpenXrRuntime> OpenXrScreenSession<R> {
             return Err(err);
         }
 
+        self.frames_submitted = self.frames_submitted.saturating_add(1);
         Ok(FrameOutcome::Submitted {
             predicted_display_time: frame_state.predicted_display_time,
             predicted_display_period: frame_state.predicted_display_period,
@@ -1469,6 +1531,13 @@ mod tests {
         assert_eq!(session.resume_count(), 1);
         assert!(session.take_stream_rebind_needed());
         assert!(!session.take_stream_rebind_needed());
+
+        let diag = session.diagnostics_summary(2);
+        assert!(diag.contains("runtime=FakeOpenXR"));
+        assert!(diag.contains("path=DirectAndroidSurface"));
+        assert!(diag.contains("refresh_rate=90.0 Hz"));
+        assert!(diag.contains("cylinder"));
+        assert!(diag.contains("frames_late=2"));
 
         // Lost session from runtime exits gracefully without panicking or leaking.
         session.runtime_mut().fail_next_wait_with_session_lost = true;

@@ -636,6 +636,34 @@ pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeTakeStre
     .unwrap_or(0)
 }
 
+/// Returns a zero-personal-data diagnostics summary (runtime, extensions, refresh rate, chosen
+/// video path, frames submitted/late) for Nightjar's built-in ProblemReport page.
+///
+/// # Safety
+/// Must be called by the Android JVM with a valid `JNIEnv*` and an active session handle (or `0`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_com_limelight_xr_OpenXrScreenBridge_nativeGetDiagnosticsSummary(
+    env: JniEnvPtr,
+    _class: JObject,
+    handle: JLong,
+    frames_late: JLong,
+) -> JString {
+    if env.is_null() || handle == 0 {
+        return std::ptr::null_mut();
+    }
+    let text = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is an active pointer created by `nativeCreate`.
+        let session = unsafe { &*(handle as usize as *const LiveSession) };
+        session.diagnostics_summary(frames_late.max(0) as u64)
+    }))
+    .unwrap_or_default();
+    if text.is_empty() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: `env` comes from the JVM calling this JNI method.
+    unsafe { make_java_string(env, &text) }
+}
+
 /// Advances one OpenXR compositor frame. Returns `1` while active, `0` when the session exited or failed.
 ///
 /// # Safety

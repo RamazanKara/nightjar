@@ -20,6 +20,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.limelight.utils.ProblemReport;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -131,6 +133,7 @@ public final class OpenXrProbeActivity extends Activity {
             }
         }
 
+        ProblemReport.setHeadsetDiagnostics(reportText);
         String savedPath = writeReportFile(reportText);
         final String uiHeadline = headline;
         final String uiBody = reportText + "\nreport_saved=" + (savedPath != null ? REPORT_FILE_NAME : "write_failed");

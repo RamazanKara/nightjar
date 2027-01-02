@@ -37,6 +37,7 @@ public final class ProblemReport {
     private static volatile String audioDiagnostics = "No audio output configured in this app process.";
     private static volatile String microphoneDiagnostics = "";
     private static volatile String streamDiagnostics = "";
+    private static volatile String headsetDiagnostics = "";
     private static final int MAX_CONTROLLER_RUMBLE_ENTRIES = 8;
     private static final java.util.LinkedHashMap<String, String> CONTROLLER_RUMBLE =
             new java.util.LinkedHashMap<>();
@@ -149,6 +150,26 @@ public final class ProblemReport {
             }
         }
         return out.length() > "Last stream & device diagnostics:\n".length() ? out.append('\n').toString() : "";
+    }
+
+    /** Records redacted headset OpenXR diagnostics (runtime, extensions, refresh rate, path, late frames) for ProblemReport. */
+    public static void setHeadsetDiagnostics(String diagnostics) {
+        headsetDiagnostics = diagnostics == null ? "" : diagnostics;
+    }
+
+    static String headsetDiagnosticsSection() {
+        String raw = headsetDiagnostics;
+        if (raw == null || raw.trim().isEmpty()) return "";
+        StringBuilder out = new StringBuilder("Headset (OpenXR) diagnostics:\n");
+        for (String line : raw.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            String safe = RedactedLog.redact(trimmed);
+            if (safe != null && !safe.isEmpty()) {
+                out.append(safe).append('\n');
+            }
+        }
+        return out.length() > "Headset (OpenXR) diagnostics:\n".length() ? out.append('\n').toString() : "";
     }
 
     /** Records privacy-safe controller vibrator IDs, amplitude flags, and rumble route for ProblemReport. */
@@ -421,6 +442,7 @@ public final class ProblemReport {
                 + RecentStreams.section()
                 + engineSection()
                 + streamDiagnosticsSection()
+                + headsetDiagnosticsSection()
                 + "Last decoder configuration:\n" + decoderDiagnostics.get() + "\n\n"
                 + "Last audio configuration:\n" + audioDiagnostics + "\n\n"
                 + microphoneDiagnosticsSection()

@@ -16,6 +16,7 @@ import android.view.Surface;
 import com.limelight.binding.video.MediaCodecDecoderRenderer;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.MouseButtonPacket;
+import com.limelight.utils.ProblemReport;
 
 /**
  * Coordinates the OpenXR frame loop thread alongside an active Nightjar stream.
@@ -49,6 +50,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
     private volatile int videoWidth;
     private volatile int videoHeight;
     private volatile int lastLifecycleCode = OpenXrScreenBridge.LIFECYCLE_IDLE;
+    private volatile long framesLate;
 
     private boolean prevLeftDown;
     private boolean prevRightDown;
@@ -108,6 +110,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
                 }
                 bridge.setScreenLayout(widthMeters, distanceMeters, curve, 0.0f, false, passthrough);
                 bridge.requestStreamRefreshRate(streamFps, passthrough);
+                publishDiagnostics();
 
                 Surface targetSurface;
                 if (bridge.isGlesFallback()) {
@@ -144,6 +147,7 @@ public final class OpenXrScreenHost implements AutoCloseable {
             } catch (Throwable ignored) {
                 signalReady(readyLock, readyDone, readyOk, false);
             } finally {
+                publishDiagnostics();
                 if (bridge != null) {
                     bridge.close();
                     bridge = null;
@@ -308,8 +312,21 @@ public final class OpenXrScreenHost implements AutoCloseable {
         }
     }
 
+    private void publishDiagnostics() {
+        OpenXrScreenBridge b = bridge;
+        if (b != null) {
+            String summary = b.getDiagnosticsSummary(framesLate);
+            if (summary != null && !summary.isEmpty()) {
+                ProblemReport.setHeadsetDiagnostics(summary);
+            }
+        }
+    }
+
     private void runFrameLoop() {
         boolean notifiedStopping = false;
+        long expectedPeriodNs = streamFps > 1.0f ? (long) (1_000_000_000.0f / streamFps) : 16_666_667L;
+        long lateThresholdNs = (expectedPeriodNs * 3L) / 2L;
+        long lastFrameNs = 0L;
         while (running && bridge != null) {
             if (bridge.isGlesFallback()) {
                 if (glFallback != null) {
@@ -330,9 +347,15 @@ public final class OpenXrScreenHost implements AutoCloseable {
             if (!bridge.tickFrame()) {
                 break;
             }
+            long nowNs = System.nanoTime();
+            if (lastFrameNs != 0L && (nowNs - lastFrameNs) > lateThresholdNs) {
+                framesLate++;
+            }
+            lastFrameNs = nowNs;
             int code = bridge.getLifecycleCode();
             if (code != lastLifecycleCode) {
                 lastLifecycleCode = code;
+                publishDiagnostics();
                 if (listener != null) {
                     listener.onXrLifecycleChanged(code);
                 }

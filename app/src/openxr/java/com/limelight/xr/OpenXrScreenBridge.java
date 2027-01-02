@@ -216,6 +216,12 @@ public final class OpenXrScreenBridge implements AutoCloseable {
         return handle != 0L && nativeTakeStreamRebindNeeded(handle);
     }
 
+    /** Returns zero-PII headset facts (runtime, extensions, refresh rate, path, frames late). */
+    public String getDiagnosticsSummary(long framesLate) {
+        long handle = nativeHandle;
+        return handle == 0L ? "" : nativeGetDiagnosticsSummary(handle, framesLate);
+    }
+
     private void transition(int op) {
         long handle = nativeHandle;
         if (handle != 0L) {
@@ -357,6 +363,8 @@ public final class OpenXrScreenBridge implements AutoCloseable {
     private static native int nativeGetLifecycleCode(long handle);
 
     private static native boolean nativeTakeStreamRebindNeeded(long handle);
+
+    private static native String nativeGetDiagnosticsSummary(long handle, long framesLate);
 
     private static native boolean nativeTickFrame(long handle);
 
