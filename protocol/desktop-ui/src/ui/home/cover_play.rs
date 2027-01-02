@@ -22,7 +22,7 @@ pub(in crate::ui) struct Pressed {
     /// The game with Play on its cover.
     pub(in crate::ui) cover: Option<CoverPlay>,
     /// The card the focus left for the stage's Play, which Back returns to.
-    pub(super) from: Option<String>,
+    pub(in crate::ui) from: Option<String>,
     /// The stage's Play was whole in the window.
     pub(super) stage_seen: bool,
     /// A tap moved the row last, not a swipe: the stage keeps the game that was tapped.

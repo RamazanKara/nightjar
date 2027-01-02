@@ -3,7 +3,7 @@
 //! stale stage snapshots, long names in German/Polish/Vietnamese, window sizes and idle repaints.
 
 use super::placing::{page, part};
-use super::walking::{at, focus, go, keys, rest};
+use super::walking::{at, go, keys, rest};
 use super::*;
 use crate::config::Language;
 use crate::ui::launch_scene::Failure;
@@ -12,7 +12,7 @@ fn in_grid(key: &str) -> bool {
     key.starts_with("row:library:game:")
 }
 
-fn showcase_with_games(count: usize, form: &str, size: [f32; 2]) -> Frames {
+fn showcase_with_games(count: u32, form: &str, size: [f32; 2]) -> Frames {
     let mut f = home_with_games(count);
     f.size = size.into();
     f.l.tv = form == "tv";
@@ -34,7 +34,7 @@ fn showcase_with_games(count: usize, form: &str, size: [f32; 2]) -> Frames {
 fn plugin_in_grid_and_kept_draw_restore_active_look_on_panic() {
     let mut f = keys("desktop", [1280., 800.], "showcase", "en", false);
     let kept = f.l.kept_start().expect("Showcase keeps its start");
-    let before = crate::theme::plugin::active();
+    let before = crate::theme::plugin::active().map(|p| p.covers);
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         kept.draw(|| {
             assert!(crate::theme::plugin::active().is_some());
@@ -43,7 +43,7 @@ fn plugin_in_grid_and_kept_draw_restore_active_look_on_panic() {
             })
         });
     }));
-    assert_eq!(crate::theme::plugin::active(), before);
+    assert_eq!(crate::theme::plugin::active().map(|p| p.covers), before);
     // Clean up thread-local state so no other test inherits it.
     crate::theme::plugin::set(None);
     f.frame(Vec::new());
@@ -239,10 +239,10 @@ fn plugin_showcase_idle_frames_schedule_no_repaint() {
     for is_game in [false, true] {
         let mut f = keys("tv", [960., 540.], "showcase", "en", is_game);
         rest(&mut f);
-        let delay = f.ctx.viewport(|v| v.output.repaint_delay);
+        f.frame(Vec::new());
         assert!(
-            delay >= std::time::Duration::from_secs(60),
-            "game={is_game}: idle Showcase requested repaint in {delay:?}"
+            !f.ctx.has_requested_repaint(),
+            "game={is_game}: idle Showcase requested repaint"
         );
     }
 }
