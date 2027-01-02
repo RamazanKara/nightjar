@@ -917,7 +917,7 @@ fn button_combos_sheet_screenshots() {
             f.settle();
         }
         if open_add {
-            act(&mut f, &Do::Press("Add combination".into()));
+            f.l.button_combos_editor.demo_start_add(PADDLE1 | PADDLE2);
             for _ in 0..4 {
                 f.settle();
             }

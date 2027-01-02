@@ -103,6 +103,17 @@ impl Editor {
         self.last_recognised = Some((buttons, target, true, Instant::now()));
     }
 
+    #[cfg(any(test, feature = "demo-library"))]
+    pub(super) fn demo_start_add(&mut self, picked: u32) {
+        self.step = Step::Capture {
+            peak: 0,
+            saw_down: false,
+            picked,
+            baseline: 0,
+            error: None,
+        };
+    }
+
     fn now_ms(&self, now: Instant) -> u64 {
         now.saturating_duration_since(self.clock_start).as_millis() as u64
     }
@@ -305,6 +316,7 @@ impl Launcher {
                     let add = ui
                         .add_enabled_ui(can_add, |ui| primary_button(ui, "Add combination"))
                         .inner;
+                    name_for_readers(ui, &add, "Add combination", "");
                     self.focus_item(&add, "combo-add", combos.entries().is_empty());
                     if add.clicked() {
                         next_step = Some(Step::Capture {
@@ -378,7 +390,7 @@ impl Launcher {
                             // Button chips so remote, mouse, touch, or keyboard can build a combo too.
                             let picked_count = picked.count_ones() as usize;
                             ui.horizontal_wrapped(|ui| {
-                                ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+                                ui.spacing_mut().item_spacing = vec2(space::S, space::XS);
                                 for (i, button) in [
                                     ComboButton::Paddle1,
                                     ComboButton::Paddle2,
@@ -408,11 +420,11 @@ impl Launcher {
                                     let selected = picked & button.flag() != 0;
                                     let can_toggle = selected || picked_count < MAX_BUTTONS;
                                     let label = tr(button.label(style));
-                                    let chip = ui
-                                        .add_enabled_ui(can_toggle, |ui| {
-                                            ui.selectable_label(selected, label)
-                                        })
-                                        .inner;
+                                    let chip = ui.add_enabled(
+                                        can_toggle,
+                                        egui::Button::selectable(selected, label)
+                                            .wrap_mode(egui::TextWrapMode::Extend),
+                                    );
                                     self.focus_item(&chip, &format!("combo-pick:{i}"), i == 0);
                                     if chip.clicked() {
                                         if selected {
@@ -501,8 +513,13 @@ impl Launcher {
                                     [Target::Guide, Target::QuickAccess].into_iter().enumerate()
                                 {
                                     let chosen = target == quick;
-                                    let chip =
-                                        ui.selectable_label(chosen, target_label(quick, style));
+                                    let chip = ui.add(
+                                        egui::Button::selectable(
+                                            chosen,
+                                            target_label(quick, style),
+                                        )
+                                        .wrap_mode(egui::TextWrapMode::Extend),
+                                    );
                                     self.focus_item(
                                         &chip,
                                         &format!("combo-quick-target:{idx}"),

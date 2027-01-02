@@ -160,10 +160,13 @@ public class PadCombosTest {
                      Robolectric.buildActivity(ControllerButtonCombosActivity.class).setup()) {
             ControllerButtonCombosActivity activity = ctrl.get();
             assertNotNull(activity);
-            assertTrue(activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4)));
+            activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_DOWN, 0x2c4));
             assertTrue(activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_DOWN, 0x2c5)));
-            assertTrue(activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c4)));
-            assertTrue(activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c5)));
+            String line = activity.getTestLineText().toString();
+            assertTrue("expected recognised test line, got: " + line,
+                    line.contains("Recognised") && line.contains("Guide"));
+            activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c4));
+            activity.dispatchKeyEvent(paddleKey(KeyEvent.ACTION_UP, 0x2c5));
         }
     }
 
@@ -171,8 +174,8 @@ public class PadCombosTest {
         final List<Integer> buttons = new ArrayList<>();
 
         Recorder() {
-            super(RuntimeEnvironment.getApplication(), new ComputerDetails.AddressTuple("127.0.0.1", 47989),
-                    0, new StreamConfiguration.Builder().build(), null, null, null);
+            super(null, new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
+                    new StreamConfiguration.Builder().build(), null, null);
         }
 
         @Override

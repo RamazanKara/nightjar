@@ -4,7 +4,7 @@
 
 use jni::JNIEnv;
 use jni::objects::{JClass, JIntArray, JString};
-use jni::sys::{jint, jintArray, jlong, jstring};
+use jni::sys::{jboolean, jint, jintArray, jlong, jstring};
 use nightjar_policy::controller::pad_combo::{
     Gate, PadCombos, Reserved, Rule, Target, format_buttons,
 };
@@ -254,6 +254,21 @@ pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padCombo
 ) -> jstring {
     let style = Style::of_vendor(u16::try_from(vendor).unwrap_or(0));
     new_jstring(&mut env, &format_buttons(mask as u32, style))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_limelight_nvstream_jni_NightjarInputJni_padComboButtonFlag(
+    _: JNIEnv,
+    _: JClass,
+    key_code: jint,
+    scan_code: jint,
+    has_paddles: jboolean,
+) -> jint {
+    nightjar_policy::controller::mapping::key_code_to_controller_flag(
+        key_code,
+        scan_code,
+        has_paddles != 0,
+    ) as jint
 }
 
 #[cfg(test)]

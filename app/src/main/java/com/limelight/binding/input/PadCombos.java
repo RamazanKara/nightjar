@@ -124,14 +124,10 @@ public final class PadCombos {
                                       int removeIndex, int vendor, boolean save) {
         SharedPreferences prefs = preferences(context);
         String text = prefs.getString(PREF, "");
-        String menuPref = prefs.getString(
-                com.limelight.preferences.PreferenceConfiguration.GAMEPAD_MENU_COMBO_PREF_STRING,
-                com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_MENU_COMBO);
-        String quitPref = prefs.getString(
-                com.limelight.preferences.PreferenceConfiguration.GAMEPAD_QUIT_COMBO_PREF_STRING,
-                com.limelight.preferences.PreferenceConfiguration.DEFAULT_GAMEPAD_QUIT_COMBO);
-        int menuMask = NightjarInputJni.menuComboMask(menuPref, quitPref);
-        int quitMask = NightjarInputJni.quitComboMask(quitPref);
+        com.limelight.preferences.PreferenceConfiguration cfg =
+                com.limelight.preferences.PreferenceConfiguration.readPreferences(context);
+        int menuMask = NightjarInputJni.menuComboMask(cfg.gamepadMenuCombo, cfg.gamepadQuitCombo);
+        int quitMask = NightjarInputJni.quitComboMask(cfg.gamepadQuitCombo);
         int shortcutMask = PadShortcuts.load(context).assigned;
         String raw = NightjarInputJni.padComboEdit(
                 text, op, buttons, targetIndex, removeIndex,

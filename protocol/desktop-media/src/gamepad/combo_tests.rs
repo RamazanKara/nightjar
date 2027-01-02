@@ -84,12 +84,12 @@ impl Stream {
             .iter()
             .map(|p| &p.data)
             .filter(|d| {
-                d.len() >= 30
+                d.len() >= 32
                     && u32::from_le_bytes([d[4], d[5], d[6], d[7]]) == magic::MULTI_CONTROLLER
             })
             .map(|d| {
                 let lo = u32::from(u16::from_le_bytes([d[16], d[17]]));
-                let hi = u32::from(u16::from_le_bytes([d[28], d[29]]));
+                let hi = u32::from(u16::from_le_bytes([d[30], d[31]]));
                 lo | (hi << 16)
             })
             .collect();

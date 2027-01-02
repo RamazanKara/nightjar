@@ -280,7 +280,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
 
     private boolean handleCaptureKey(KeyEvent event) {
         if (!capturing || !isGamepadEvent(event)) return false;
-        int flag = NightjarInputJni.keyCodeToControllerFlag(event.getKeyCode(), event.getScanCode(), true);
+        int flag = NightjarInputJni.padComboButtonFlag(event.getKeyCode(), event.getScanCode(), true);
         if (flag == 0) return false;
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             if (event.getRepeatCount() == 0) {
@@ -310,12 +310,16 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (!capturing && testRules.length > 0 && isGamepadEvent(event)) {
-            int flag = NightjarInputJni.keyCodeToControllerFlag(event.getKeyCode(), event.getScanCode(), true);
+            int flag = NightjarInputJni.padComboButtonFlag(event.getKeyCode(), event.getScanCode(), true);
             if (flag != 0) {
+                boolean recognised = false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                    stepTest(testHeld | flag);
+                    recognised = stepTest(testHeld | flag);
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                    stepTest(testHeld & ~flag);
+                    recognised = stepTest(testHeld & ~flag);
+                }
+                if (recognised) {
+                    return true;
                 }
             }
         }
@@ -337,7 +341,7 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
         return super.dispatchGenericMotionEvent(event);
     }
 
-    private void stepTest(int held) {
+    private boolean stepTest(int held) {
         testHeld = held;
         NightjarInputJni.padComboGate(
                 testGateState, NightjarInputJni.PAD_SHORTCUT_STEP, held, testRules,
@@ -347,10 +351,16 @@ public final class ControllerButtonCombosActivity extends NightjarActivity {
             for (PadCombos.Entry entry : current.entries) {
                 if (entry.targetFlag == injected && (held & entry.buttons) == entry.buttons) {
                     showRecognised(entry.buttonsLabel, entry.targetLabel);
-                    break;
+                    return true;
                 }
             }
         }
+        return false;
+    }
+
+    /** Current text of the live test line (used by unit tests). */
+    public CharSequence getTestLineText() {
+        return testLine != null ? testLine.getText() : "";
     }
 
     /** Updates the live test line (package-private for UI/screenshot tests). */

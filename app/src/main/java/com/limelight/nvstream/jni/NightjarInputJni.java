@@ -325,6 +325,9 @@ public final class NightjarInputJni {
     /** Formats a physical Moonlight button mask in the controller's own button names. */
     public static native String padComboFormat(int mask, int vendor);
 
+    /** Maps an Android keyCode + scanCode (including back paddles) to a Moonlight button flag. */
+    public static native int padComboButtonFlag(int keyCode, int scanCode, boolean hasPaddles);
+
     /**
      * The combos saved in {@code text} that still fit the {@code saved} shortcuts ({@code [{"id","keys"}]}), after giving
      * the shortcut {@code id} (null: no change) the combo {@code combo} (-1: none). JSON: {@code text} to save (null when

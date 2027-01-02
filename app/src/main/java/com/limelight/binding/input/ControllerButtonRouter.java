@@ -433,7 +433,7 @@ final class ControllerButtonRouter {
             holdQuitCombo(context, context.quitButtons);
         }
         if (!context.comboReplaying && !context.shortcutReplaying && watchesComboPress(context)) {
-            int comboButton = NightjarInputJni.keyCodeToControllerFlag(keyCode, event.getScanCode(), context.hasPaddles);
+            int comboButton = NightjarInputJni.padComboButtonFlag(keyCode, event.getScanCode(), context.hasPaddles);
             if (handler.padCombos.keyDown(context, event, comboButton)) return true;
         }
         if (context.shortcutReplaying) return false;
@@ -448,7 +448,7 @@ final class ControllerButtonRouter {
             releaseQuitCombo(context, context.quitButtons);
         }
         if (!context.comboReplaying && !context.shortcutReplaying && watchesComboPress(context)) {
-            int comboButton = NightjarInputJni.keyCodeToControllerFlag(keyCode, event.getScanCode(), context.hasPaddles);
+            int comboButton = NightjarInputJni.padComboButtonFlag(keyCode, event.getScanCode(), context.hasPaddles);
             if (handler.padCombos.keyUp(context, event, comboButton)) return true;
         }
         if (context.shortcutReplaying) return false;
